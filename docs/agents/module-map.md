@@ -399,6 +399,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `analyze.ts` | Shared semantic-analysis layer for the agent-facing tools. | none |
 | `any-catalog-fix.ts` | The catalogued remediation for any catalogue code (card NR.10): {@link catalogFix}'s table, the codes `compile()` raises, then the intent violations' (`E_INTENT_*`, which only `validateIntent` raises). The two generated tables are… | none |
 | `area-reading.ts` | Measure floor areas for lint and intent limits and choose the precision quoted in messages. Pure. Charges the step meter for the ring and its curved edges. | charges the step meter |
+| `article.ts` | `a` or `an` before a word a message reads from the plan: a wall's or a piece's category, an element's kind, a label, a size. The one place that chooses; `test/article.test.ts` refuses a message that types the article itself before a word… | none |
 | `ast.ts` | Abstract syntax tree for an ArchLang `plan`. All distances are in millimetres. | none |
 | `attach-pos-fix.ts` | Only a caller offering edits needs to search the run and verify a printed position. | none |
 | `attach.ts` | Opening attachment (`door\|window\|opening … on <wall> at <pos>`). | none |
@@ -542,7 +543,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `num-format-ratio.ts` | How a ratio is printed (`keep site coverage`, `keep site far`, ADR 0038). Apart from `./num-format.ts` because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing prints one. | none |
 | `num-format.ts` | The one deterministic number → string formatter (round to N decimals, strip the `-0`). Previously copy-pasted in scene-build, the SVG/DXF backends, the expression evaluator and the source formatter — same shape, three precisions. Output… | none |
 | `opening-anchor.ts` | A physical cut in the live declaration index, shared by placement and editor probes. The caller charges the step meter for each lookup. | none |
-| `opening-junctions.ts` | Where other walls meet a host wall's run: the measure `W_OPENING_AT_JUNCTION` reports with (`src/lint/rules/openings.ts`) and a relational opening is refused by (`E_OPENING_NIB`, ADR 0028 §5), so the warning and the refusal can never… | none |
+| `opening-junctions.ts` | Where other walls meet a host wall's run: the measure `W_OPENING_AT_JUNCTION` reports with (`src/lint/rules/openings.ts`) and a relational opening is refused by (`E_OPENING_NIB`, ADR 0028 §5), so a wall both read is measured one way. The… | none |
 | `opening-measure.ts` | Opening measurements in the author's frame. The embed loads this with other measurements only when requested. Ordinary positions never enter this path. The step meter pays for wall points, meeting intervals and printed spans. | charges the step meter; Prepay at most two moves and one width against the run, host and neighbours. |
 | `opening-relation.ts` | Openings by relation (ADR 0028 §5): where a `door\|window\|opening` stands when its position is written against the rooms rather than against a wall. | charges the step meter |
 | `opening-schedule.ts` | **`schedule openings`** — the door and window TAGS drawn beside each opening, and the rows of the DOOR & WINDOW SCHEDULE table the sheet carries (`sheet-tables.ts` lays the table out and lowers it; this module derives what it says and… | charges the step meter |
@@ -616,6 +617,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `terrain-diagnostics.ts` | Storey datum advice and the diagnostic filter shared by compile and analysis. These apply even without a survey. The triangle checks and ground readings load with the site reader in the playground (RM9.662). The step meter pays for the… | charges the step meter |
 | `terrain-numbers.ts` | Exact arithmetic shared by the site reader and the height facts. | none |
 | `terrain.ts` | The checks of a site's `terrain { tri … }` (BW15.2, design `docs/plans/product-roadmap/design/terrain-and-retaining.md` § 3.1): the author's triangles are taken as written, never re-triangulated, snapped or rounded, and refused when they… | charges the step meter |
+| `text-cuts.ts` | Where the playground and its short-link Worker may cut a name (card RM9.900): the compiler's own {@link clusterCut}, with the prefix that counts code points, as those places count. `tsup.config.ts` builds it as a file of its own… | none |
 | `text-layout.ts` | Line breaking for a drawn name, and where each line of a multi-line text is drawn. | none |
 | `text-metrics.ts` | The closed-form text widths in the tree: {@link textWidth}, the one shared estimate, and {@link inkWidth}, from the advances of the two faces a label is drawn in, for a test a label stands right up against. | none |
 | `text-safe.ts` | Output-text safety — the single place a string that came from user source is made safe to embed in a **container format**. | none |
@@ -633,7 +635,9 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `vocabulary-match.ts` | Room names against the vocabulary, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `vocabulary-words.ts` | Room words only lint and intents match. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `vocabulary.ts` | Closed-vocabulary, token-bounded label matching — the one place ArchLang turns a free-text room label into a controlled classification. | none |
+| `wall-advice.ts` | The edits that put an opening on a wall, held to what stands in the way besides `keepOuts` (RM9.704): a wall whose end stands against the run on its cap, a curve that passes it part-way along (`./wall-bodies.ts`), and a column in front of… | none |
 | `wall-band.ts` | Is a point of the floor under a wall that nobody walks through? The one question a reader of "the room beyond this edge" must ask before it names the room on the far side (RM9.567): a stair's foot hard against a solid wall, run into it or… | none |
+| `wall-bodies.ts` | The walls that stand in a straight host's run and that `junctionSpans` (`./opening-junctions.ts`) does not read (RM9.704), for the lint rules and the edits that place an opening: | none |
 | `wall-classify.ts` | The lowered walls by status and material, for the exports and `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |
 | `wall-join.ts` | The lowered walls by material and status, for the exports and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `wall-lowering.ts` | **The one wall-lowering path** — a set of resolved walls to the Scene nodes that draw them: one poché fill per material group, and ONE outline for the whole set. | none |
@@ -748,6 +752,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `wall-faces.ts` | **Walled faces** — the closed regions of floor a storey's wall bodies enclose, and how much of each one the rooms cover (plan-soundness PS2.4: `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`). | none |
 | `walled-courts.ts` | The open air a storey's own walls close in (card RM9.613): a door onto it is no way into the building. | none |
 | `woflv.ts` | `describe --facts woflv` (card RM9.75, owner ruling RM-D189): per room, the floor under each clear-height band of `describe --facts headroom` and the area the German Wohnflächenverordnung counts of it (WoFlV §4 Nr. 1–2: floor with a clear… | charges the step meter |
+| `written-contacts.ts` | Where a room meets the face of a wall, by the lengths as written (RM9.839). | charges the step meter |
 
 ## `src/backends/`
 
@@ -778,7 +783,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `commands-meta.ts` | The metadata / info commands — `manifest`, `spec`, `context`, `new`, `explain`. They print the CLI's own surface (manifest), the shipped language docs (spec / context), scaffold a starter plan (new), or look up an error code (explain).… | none |
 | `commands-render.ts` | The file-producing commands — `compile`, `watch`, `preview`, `batch`, `md`. They share the render/serialize core in {@link ./serialize.js}. Split out of the former monolithic `src/cli.ts` (mechanical; behavior unchanged). | none |
 | `commands-share.ts` | `link` — print a URL that opens the plan in the hosted playground, so an agent can hand a person a rendered plan with nothing to install. The plan travels in the URL fragment; the minting and the `--json` shape are `linkResult`… | none |
-| `commands-transform.ts` | `transform <file.arch> --scale <k>`: scale a whole plan in one command (card RM9.7). The rewrite is `scaleSource` (`./transform.ts`); this command reads the file under `--expected-hash`, compiles both texts, compares them with `impact()`… | none |
+| `commands-transform.ts` | `transform <file.arch> --scale <k>`: scale a whole plan in one command (card RM9.7). The rewrite is `scaleSource` (`./transform.ts`); this command reads the file under `--expected-hash`, compiles both texts, compares them as `impact()`… | none |
 | `context-starter.ts` | `archlang context --level starter` — the one-screen starter for a weak model: the same truth as the full context (`llms-full.txt`), less of it (PS7.2). | none |
 | `help.ts` | `archlang --help` / `archlang <cmd> --help`, rendered from the capability manifest. | none |
 | `io.ts` | Shared CLI infrastructure — argument parsing, the {@link World}/IO seam, exit codes, and the small emit/format helpers every command module reuses. Split out of the former monolithic `src/cli.ts` (mechanical; behavior unchanged). Node… | none |
@@ -990,6 +995,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `block-stair-match.ts` | Whether two stops of a shaft draw one block stair ({@link sameBlock}), and what differs when they do not ({@link blockDiffers}). `W_SHAFT_FOOTPRINT_MISMATCH` (`./rules/vertical.ts`) reports the difference; the stair facts… | none |
+| `carried.ts` | What a move or a new width of one opening takes with it (RM9.911): the openings measured from its jamb (`at 400 from sky.end to jamb`), and those measured from them in turn. Lint-only. | none |
 | `clearance-facts.ts` | `describe --facts clearances` (plan-soundness PS2.72): what each clearance rule measured, per storey, so a reviewer can check a warning, or its absence, from the CLI instead of re-measuring the resolved geometry in a script. | none |
 | `clearance-measure.ts` | Shared clearance measures for WC side strips, window spans and doorway approaches. The clearance rules and placementClear use the same WC and window geometry to check a proposed fixture position. blockedApproach measures a doorway's clear… | none |
 | `context.ts` | The shared, precomputed context every lint rule checks against — element subsets, room rectangles and the hoisted wall-segment list are built exactly once per `lint()` run, so no rule re-derives them. | none |

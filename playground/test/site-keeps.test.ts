@@ -473,8 +473,8 @@ suite("the reader loads only for a source that writes `keep site`", () => {
           // `compile` also takes captions, measures, sheet renderers and, on the main page, edit advice (keep-measures.test.ts).
           expect(call, `${f}: ${call}`).toMatch(
             name === "compile"
-              ? /,\s*(?:siteKeepsNow\(\)|site),\s*(?:describeDoor\.value\?\.captions|undefined),\s*(?:KEEP_MEASURES,\s*SHEET_RENDERERS,\s*EDIT_ADVICE|keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(\)),?\s*\)$/
-              : /,\s*(?:siteKeepsNow\(\)|site),?\s*\)$/,
+              ? /,\s*(?:siteKeepsNow\(\)|site),\s*(?:describeDoor\.value\?\.captions|undefined),\s*(?:KEEP_MEASURES,\s*SHEET_RENDERERS,\s*(?:EDIT_ADVICE|adviceFor\(req\))|keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(\)),?\s*\)$/
+              : /,\s*(?:siteKeepsNow\(\)|site)(?:,\s*adviceFor\(req\))?,?\s*\)$/,
           );
         }
       }

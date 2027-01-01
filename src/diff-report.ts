@@ -23,11 +23,13 @@ import type { Diagnostic } from "./diagnostics.js";
 import {
   derivedWallKey,
   type ImpactChange,
+  type ImpactNetArea,
   type ImpactOptions,
   impactOf,
   type ImpactReport,
   type ImpactSeen,
   type ImpactTotals,
+  netAreaLines,
 } from "./impact.js";
 import type { ImpactCoverage, ImpactCoveragePart, ImpactStorey } from "./impact-coverage.js";
 import type { ResolvedPlan } from "./ir.js";
@@ -66,7 +68,9 @@ export interface DiffReport extends DiffGroups {
   /** The storeys only one plan has, lowest first: nothing on them is compared, so no group counts them. */
   storeys_only?: Array<{ level: number; side: "before" | "after" }>;
   /** The storeys above the lowest with a changed row, level with level, grouped the same way. */
-  other_storeys?: Array<{ level: number } & DiffGroups>;
+  other_storeys?: Array<{ level: number; net_areas?: ImpactNetArea[] } & DiffGroups>;
+  /** The lowest storey's rooms with no row whose net area changed, as `impact` lists them (RM9.712). */
+  net_areas?: ImpactNetArea[];
   /** Which storeys were compared and what the comparison does not read, as `impact` states it. */
   coverage: Pick<ImpactCoverage, "storeys" | "elements" | "roofs" | "totals" | "id_deltas" | "other_storeys">;
   /** The report as lines. */
@@ -226,8 +230,12 @@ export function diffReport(
   const compared = r.ok && c.elements.status === "compared";
   const levelIr = (level: number): ResolvedPlan | undefined => seen.after?.find((l) => l.level === level)?.ir;
   const storeys = (r.other_storeys ?? [])
-    .filter((s) => s.changed.length > 0)
-    .map((s) => ({ level: s.level, ...groupsOf(s.changed, levelIr(s.level)) }));
+    .filter((s) => s.changed.length > 0 || s.net_areas)
+    .map((s) => ({
+      level: s.level,
+      ...groupsOf(s.changed, levelIr(s.level)),
+      ...(s.net_areas ? { net_areas: s.net_areas } : {}),
+    }));
   // A storey only one side has, by its number: whatever the comparison read, nothing pairs with it
   // (the lowest storeys are compared with each other, and that is said apart).
   const numbers = (side: "before" | "after"): number[] =>
@@ -276,6 +284,7 @@ export function diffReport(
     ...(r.roofs_omitted ? { roofs_omitted: r.roofs_omitted } : {}),
     ...(only.length > 0 ? { storeys_only: only } : {}),
     ...(storeys.length > 0 ? { other_storeys: storeys } : {}),
+    ...(r.net_areas ? { net_areas: r.net_areas } : {}),
     coverage: {
       storeys: c.storeys,
       elements: c.elements,
@@ -305,15 +314,18 @@ export function diffReport(
   else {
     const rows =
       r.changed.length +
-      storeys.reduce((n, s) => n + DIFF_GROUPS.reduce((m, g) => m + s[g].changed.length, 0), 0) +
+      (r.net_areas?.length ?? 0) +
+      storeys.reduce((n, s) => n + DIFF_GROUPS.reduce((m, g) => m + s[g].changed.length, s.net_areas?.length ?? 0), 0) +
       (r.roofs?.length ?? 0) +
       (r.roof_windows?.length ?? 0);
     // "No differences" is a claim about the two plans: only for the same text, all of it compared.
     if (rows === 0) lines.push(same && whole ? "No differences" : "No differences in what is compared");
     pushAll(lines, groupLines(out, ""));
+    pushAll(lines, netAreaLines(r.net_areas));
     for (const s of storeys) {
       lines.push(`Level ${s.level}:`);
       pushAll(lines, groupLines(s, "  "));
+      for (const line of netAreaLines(s.net_areas)) lines.push(`  ${line}`);
     }
   }
   if (r.ok) {

@@ -31,6 +31,7 @@
  * does not carry the tables (card RM9.598, `src/compile-path.ts`). `hasColumnBox` is in `plugin-shape.ts`.
  */
 
+import { an } from "./article.js";
 import { COMPASS_DIRECTIONS, FENCE_STYLES, OUTDOOR_KINDS, ROUTE_KINDS, VERTICAL_DIRS } from "./ast.js";
 import { DOOR_ENUMS } from "./grammar/tokens.js";
 import { KNOWN_MATERIALS } from "./hatches.js";
@@ -317,7 +318,7 @@ export function pluginShapeMessage(kind: string, gaps: readonly ShapeGap[]): str
   const each = gaps.map((g) => `\`${g.field}\` (${g.wants})`);
   const list = each.length === 1 ? each[0]! : `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]!}`;
   const verb = each.length === 1 ? "is" : "are";
-  return `A plugin resolved this statement to a \`${kind}\` without the fields the core reads for one: ${list} ${verb} missing or hold${each.length === 1 ? "s" : ""} the wrong kind of value. The element is left out of the plan`;
+  return `A plugin resolved this statement to ${an(`\`${kind}\``)} without the fields the core reads for one: ${list} ${verb} missing or hold${each.length === 1 ? "s" : ""} the wrong kind of value. The element is left out of the plan`;
 }
 
 /** `el` as the core may write on it: a frozen plugin element that `e` gives a field to is copied

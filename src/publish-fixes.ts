@@ -1,7 +1,7 @@
 /** The checks on a finished report, before an editor or API can publish the edits.
  * The embed needs only the drawing and error messages, so these stay off its path. */
 import type { PlanNode } from "./ast.js";
-import { attachPosFix } from "./attach-pos-fix.js";
+import { POSITION_ADVICE, type PositionFix } from "./attach-pos-fix.js";
 import type { Diagnostic, FixEdit, FixSuggestion } from "./diagnostics.js";
 import { coversComment, modulesOf } from "./import.js";
 import { lexUnmemoised } from "./lexer.js";
@@ -9,8 +9,14 @@ import { lexUnmemoised } from "./lexer.js";
 /** Reason for withholding a machine edit, shared by the compiler and fix clients. */
 export const COMMENT_LOSS = "The automatic edit would remove a comment.";
 
-export const EDIT_ADVICE = { attachPosFix, publishFixes };
-export type EditAdvice = typeof EDIT_ADVICE;
+/** What a caller showing edits hands a compile: where an opening may go, and the last check on a finished edit. */
+export interface EditAdvice {
+  attachPosFix: PositionFix;
+  publishFixes: typeof publishFixes;
+}
+
+/** The advice of the playground page's first compile, before its editor has loaded `WALL_ADVICE` (`./wall-advice.ts`). */
+export const EDIT_ADVICE: EditAdvice = { attachPosFix: POSITION_ADVICE, publishFixes };
 
 export function publishFixes(source: string, plan: PlanNode | undefined, diagnostics: Diagnostic[]): void {
   reconcileArcFixes(diagnostics);

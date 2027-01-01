@@ -69,6 +69,7 @@ import { roomBox, DEFAULT_TOL, type AnalyzeOptions, type RoomBox } from "./analy
 import { accessGraphOf, buildDoorAccessGraph } from "./analyze/access-graph.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { rectOf } from "./analyze/size-rect.js";
+import type { EditAdvice } from "./publish-fixes.js";
 import { resolvePlanWith } from "./resolve-plan.js";
 import { gapOwners } from "./analyze/room-holding-most.js";
 import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
@@ -650,18 +651,22 @@ function summarizeStorey(
   const fenceEls = ir.elements.filter((e): e is RFence => e.kind === "fence");
 
   const roomRects = new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox(r)]));
+  // Extents and shared edges are the drawn ones, not the wall faces an opening is read across (`RRoom._contact`).
+  const drawnRects = roomEls.some((r) => r._contact)
+    ? new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox({ ...r, _contact: undefined })]))
+    : roomRects;
 
   // Under a step meter of its own: past it, the rooms it did not reach have no list.
   let adjacency = adjacencies?.byStorey.get(ir);
   if (!adjacency) {
-    adjacency = meteredAdjacency(roomEls, roomRects, tol, adjacencies?.plan);
+    adjacency = meteredAdjacency(roomEls, drawnRects, tol, adjacencies?.plan);
     adjacencies?.byStorey.set(ir, adjacency);
     noteAnalysisSteps(adjacency.steps);
   }
   // The storey's wall bands, once: every room's net area reads them.
   const bands = storeyNetAreaBands(ir.walls);
 
-  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency, bands);
+  const rooms: RoomSummary[] = roomSummaries(roomEls, drawnRects, adjacency, bands);
 
   // Which rooms' perimeters does this opening sit on? (≤2 for a door, 1 for a window.)
   // Shared with the lint connectivity rules — see analyze.ts.
@@ -712,7 +717,7 @@ function summarizeStorey(
   // probe cannot decide — it is NOT a datum for anything else: a courtyard plan's midpoint
   // lies in the courtyard, i.e. outside the building. Cheap and deterministic to compute
   // up front.
-  const planCenter: Point = planCenterOfRooms(roomRects);
+  const planCenter: Point = planCenterOfRooms(drawnRects);
 
   // The plan's declared `north`, as clockwise quarter-turns off the page top. Zero for
   // the default `north up`, in which case the compass answer IS the page answer and no
@@ -953,14 +958,14 @@ function summarizeStorey(
     if (y > maxY) maxY = y;
   };
   for (const w of ir.walls) for (const p of w.points) ext(p.x, p.y);
-  for (const rect of roomRects.values()) {
+  for (const rect of drawnRects.values()) {
     ext(rect.x, rect.y);
     ext(rect.x + rect.w, rect.y + rect.h);
   }
   const bbox = minX === Infinity ? { w: 0, h: 0 } : { w: maxX - minX, h: maxY - minY };
   // The drawing already knows where each pair of straight wall ends meets.
   // Read those faces without changing the sheet's square-cap fit calculation.
-  const ob = outerFaceBounds(ir.walls, [...roomRects.values()], "drawn");
+  const ob = outerFaceBounds(ir.walls, [...drawnRects.values()], "drawn");
   const bbox_outer = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
 
   const union = ir._roomUnions;
@@ -1139,11 +1144,12 @@ export function describeSource(
   opts: DescribeOptions,
   optInFacts?: OptInFacts,
   site?: SiteKeepReader,
+  advice?: EditAdvice,
 ): SceneSummary {
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
-  const { ir, diagnostics, levels, plan } = resolvePlanWith(site, source, opts);
+  const { ir, diagnostics, levels, plan } = resolvePlanWith(site, source, opts, advice);
   // Each storey summarised under its own net-area total (U.22, `summarize`).
   return summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts, source);
 }
@@ -1151,7 +1157,7 @@ export function describeSource(
 /**
  * `site`, when given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`): the
  * playground hands it in once it has loaded it, and without it a site keep's row is
- * `holds: false`, `unknown: ["not-loaded"]`.
+ * `holds: false`, `unknown: ["not-loaded"]`. `advice` is the compile's own, so the two share one resolution.
  *
  * `describe()` without the readers of the {@link HANDED_IN_FACTS} and of the net floor rings: every other option, and every summary that asks for none of them, is `describe()`'s. The playground's `describe` chunk serves it as its
  * `describe` (`src/describe-path.ts`), so that chunk does not carry the readers. Not part of the
@@ -1166,12 +1172,13 @@ export function describeWithoutClearHeights(
   source: string,
   opts: DescribeWithoutClearHeightsOptions = {},
   site?: SiteKeepReader,
+  advice?: EditAdvice,
 ): SceneSummary {
   const asked: readonly DescribeFact[] = opts.facts ?? [];
   const missing = HANDED_IN_FACTS.find((f) => asked.includes(f));
   if (missing) throw new RangeError(`describe: this build has no reader of the "${missing}" fact`);
   if (opts.netFloorRings) throw new RangeError("describe: this build has no reader of netFloorRings");
-  return describeSource(source, opts, undefined, site);
+  return describeSource(source, opts, undefined, site, advice);
 }
 
 /** @internal Takeoff reads the same summary, choosing its wall grouping on the same resolve. The

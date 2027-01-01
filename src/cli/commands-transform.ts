@@ -1,7 +1,7 @@
 /**
  * `transform <file.arch> --scale <k>`: scale a whole plan in one command (card RM9.7).
  * The rewrite is `scaleSource` (`./transform.ts`); this command reads the file under `--expected-hash`,
- * compiles both texts, compares them with `impact()` and writes the result the way `fix` and `finish`
+ * compiles both texts, compares them as `impact()` does and writes the result the way `fix` and `finish`
  * do: in place by default, with a diff on stderr, `--dry-run`, `--backup` and `-o`.
  *
  * It refuses, writing nothing (exit 2), when the plan or the result does not compile, when the result
@@ -11,7 +11,8 @@
  * comparison, a refusal included.
  */
 
-import { compile, diagnosticToJson, impact, unifiedDiff } from "../index.js";
+import { compile, diagnosticToJson, unifiedDiff } from "../index.js";
+import { impactOf } from "../impact.js";
 import type { ImpactReport } from "../index.js";
 import {
   type Args,
@@ -104,7 +105,10 @@ export function cmdTransform(args: Args, io: CliIo): number {
   const draft = scaleSource(source, factor);
   if (!draft.ok) return refuse(draft.reason, draft.error, draft.line !== undefined ? { line: draft.line } : {});
 
-  const report = impact(source, draft.source, { world });
+  // The two plans, storey by storey: whatever was rewritten, the drawing is the old one times the factor or nothing
+  // is written. Once it says so, every element of the report is the one of its own place in the plan (RM9.897).
+  const compared = compareScaled(source, draft.source, k, { world });
+  const report = impactOf(source, draft.source, { world, numbersOnly: compared.ok });
   const summary = report.summary.map((line) => `  ${line}`);
   const broke = report.diagnostics.broke;
   const newErrors = broke.filter((d) => d.severity === "error");
@@ -114,8 +118,6 @@ export function cmdTransform(args: Args, io: CliIo): number {
       `the scaled plan does not compile (${plural(newErrors.length, "error")}): a size that stays no longer fits where the plan shrank or grew`,
       { report, lines: newErrors.map((d) => `  ${d.code}: ${d.message}`) },
     );
-  // The two plans, storey by storey: whatever was rewritten, the drawing is the old one times the factor or nothing is written.
-  const compared = compareScaled(source, draft.source, k, { world });
   if (!compared.ok) {
     const { reason, error, ok: _ok, ...where } = compared as CheckRefusal;
     return refuse(reason, error, { report, where });

@@ -6,8 +6,7 @@
  * (`factsParts`).
  */
 import type { SceneSummary } from "archlang";
-import { factsParts } from "./facts-line.js";
-import { factsLine, factsLineAll } from "./room-facts.js";
+import { factsLine, factsLineAll, factsParts } from "./room-facts.js";
 
 /**
  * The line while `describe()` is owed (it loads after the first drawing), and when it did not load. It

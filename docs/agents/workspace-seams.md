@@ -25,6 +25,7 @@ imports `archlang-3d` or `three`.
 | `playground/tsconfig.json` | `paths archlang/compile-path` | types for the compiler door's build entry come from src/: the build emits no declaration for dist/compile-path.js (card 3.19) |
 | `playground/tsconfig.json` | `paths archlang/site-keeps-path` | types for the site keeps' build entry come from src/: the build emits no declaration for dist/site-keeps-path.js (ADR 0038) |
 | `playground/tsconfig.json` | `paths archlang/opening-measure` | the playground loads the near-jamb calculation from its own build entry (RM9.845) |
+| `playground/tsconfig.json` | `paths archlang/lint-path` | types for the lint door's build entry come from src/: the build emits no declaration for dist/lint-path.js (card RM9.704) |
 | `playground/tsconfig.json` | `paths archlang/keep-measures-path` | types for the keep measures' build entry come from src/: the build emits no declaration for dist/keep-measures-path.js (card RM9.627) |
 | `playground/tsconfig.json` | `paths archlang/describe-path` | types for the describe door's build entry come from src/: the build emits no declaration for dist/describe-path.js (card RM9.285) |
 | `playground/tsconfig.json` | `paths archlang/pdf-path` | types for the PDF door's build entry come from src/: the build emits no declaration for dist/pdf-path.js (backlog U.18) |
@@ -38,14 +39,18 @@ imports `archlang-3d` or `three`.
 | `playground/vite.config.js` | `alias archlang/compile-path` | the compiler door reads compileDrawing from its build entry (dist/compile-path.js), which dist/index.js does not export, so the compiler chunk carries no error card (card 3.19); listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias archlang/site-keeps-path` | the site keeps' door reads siteKeepReader from its build entry (dist/site-keeps-path.js), which dist/index.js does not export, so no compile or describe chunk carries the lot's geometry (ADR 0038); listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias archlang/opening-measure` | the playground loads the near-jamb calculation from its own build entry (RM9.845) |
+| `playground/vite.config.js` | `alias archlang/lint-path` | the lint door reads WALL_ADVICE from its build entry (dist/lint-path.js), which dist/index.js does not export (card RM9.704); listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias archlang/keep-measures-path` | the keep measures' door reads KEEP_MEASURES from its build entry (dist/keep-measures-path.js), which dist/index.js does not export, so the compiler chunk carries none of it (card RM9.627); listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias archlang/describe-path` | the describe door reads describeWithoutClearHeights from its build entry (dist/describe-path.js), which dist/index.js does not export, so the embed page loads none of describe() (card RM9.285); listed before the bare name (prefix match) |
+| `playground/tsconfig.json` | `paths archlang/text-cuts` | types for the rule that cuts a name come from src/: the build emits no declaration for dist/text-cuts.js (RM9.900) |
+| `playground/vite.config.js` | `alias archlang/text-cuts` | the facts line cuts a name by the compiler's rule from its own built file with no export (dist/text-cuts.js), so a visit loads no compiler for it (RM9.900); listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias archlang/pdf-path` | Download PDF reads toPdf from its build entry (dist/pdf-path.js), so the exporter is a chunk of its own that only a PDF download loads (backlog U.18); listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias @chanmeng666/archlang` | archlang-3d imports the core by its published name; same built file so the lazy chunk shares the core |
 | `playground/vite.config.js` | `alias @chanmeng666/archlang-3d` | archlang-3d is read from source: its published exports name a dist/ the build has no reason to need |
 | `playground/vite.config.js` | `alias @chanmeng666/archlang-3d/browser` | the browser entry of archlang-3d, from source; longer key first |
 | `playground/wrangler.jsonc` | `alias archlang` | the short-link Worker bundles the built core by name |
 | `playground/wrangler.jsonc` | `alias archlang/share` | the short-link Worker reads its caps and inflater from the core's ./share export, the built dist/share.js |
+| `playground/wrangler.jsonc` | `alias archlang/text-cuts` | the short-link Worker cuts a shared plan's title by the compiler's rule, the built dist/text-cuts.js (RM9.900) |
 | `docs-site/.vitepress/config.ts` | `alias archlang` | examples compile client-side against the built core, the same alias the playground uses |
 | `docs-site/.vitepress/config.ts` | `alias archlang/share` | the widget's Open in playground link takes base64url and the edit flag from the core's ./share export; listed before the bare name (prefix match) |
 | `docs-site/tsconfig.json` | `paths archlang` | mirrors the VitePress alias to the built core |
@@ -61,6 +66,7 @@ imports `archlang-3d` or `three`.
 | `packages/mcp-worker/tsconfig.json` | `paths @chanmeng666/archlang` | types come from the same built core that scripts/build.mjs bundles |
 | `packages/mcp-worker/tsconfig.json` | `paths @chanmeng666/archlang/link` | tsc must type the Worker's /link import from the same build the bundler inlines (scripts/build.mjs), not an installed copy that could differ |
 | `packages/mcp-worker/tsconfig.json` | `paths @chanmeng666/archlang/share` | types the Worker's ./share import from the same build the bundler inlines, as for /link |
+| `packages/mcp/src/tools.ts` | `../../../src/element-name.js` | an error quotes a caller's name as the core's diagnostics do; bundled from the one dependency-free function, which no package export names (RM9.900) |
 | `packages/mcp/scripts/gen-capabilities.ts` | `../../mcp-worker/src/limits.js` | the capabilities resource states the hosted caps from the Worker's own constants, not a retyped copy |
 | `packages/mcp/scripts/gen-capabilities.ts` | `../../mcp-worker/src/server.js` | the capabilities resource lists the tools only the hosted server adds, read off createHostedServer's tools/list |
 | `packages/mcp/scripts/gen-capabilities.ts` | `../../../src/fixable-codes.js` | the capabilities resource lists the codes fix resolves from FIX_PRODUCERS, a table of the fix producers that is held to their source by a test and is not a package export (no library API) |
@@ -74,6 +80,7 @@ imports `archlang-3d` or `three`.
 | `docs-site/three-d.mjs` | `path packages/archlang-3d/src/replay/payload.ts` | reads the 3D preview's lines out of the package's source, so the site copy cannot drift from the package's PREVIEW_* constants |
 | `docs-site/three-d.mjs` | `path playground/src/share.ts` | reads the playground's own VIEW3D_FLAG constant, so the docs links open the 3D tab with the flag the playground parses |
 | `playground/scripts/gen-static.mjs` | `path dist/index.js` | the served default drawing and facts line are compiled with the built core, the same file the page loads |
+| `playground/scripts/gen-static.mjs` | `path dist/text-cuts.js` | the prerendered facts line cuts a name by the rule the page's own does (RM9.900) |
 | `playground/tsconfig.json` | `include ../packages/archlang-3d/src/types/gltf-validator.d.ts` | archlang-3d ships no declaration for glTF-Validator; a playground test runs its CLI build, whose checks import it |
 | `playground/vite.config.js` | `path dist` | the config reads the built core's files to split them into the compiler chunk (scripts/core-files.mjs) |
 | `packages/mcp-worker/scripts/build.mjs` | `path dist` | hashes the built core's library files into the render version, so a core change without a version bump still re-keys the edge cache |
@@ -87,6 +94,7 @@ imports `archlang-3d` or `three`.
 | `vitest.config.ts` | `alias archlang/compile-path` | the playground's compiler door imports its build entry by name; to src/compile-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/site-keeps-path` | the playground's site keeps door imports its build entry by name; to src/site-keeps-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/opening-measure` | the playground loads the near-jamb calculation from its own build entry (RM9.845) |
+| `vitest.config.ts` | `alias archlang/lint-path` | the playground's lint door imports its build entry by name; to src/lint-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/keep-measures-path` | the playground's keep measures door imports its build entry by name; to src/keep-measures-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/describe-path` | the playground's describe door imports its build entry by name; to src/describe-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/pdf-path` | the playground's PDF door imports its build entry by name; to src/pdf-path.ts, listed before the bare name (prefix match) |
@@ -95,4 +103,6 @@ imports `archlang-3d` or `three`.
 | `vitest.config.ts` | `alias @chanmeng666/archlang` | the MCP shim and archlang-3d import the core by its published name; this runs their tests against src/ |
 | `vitest.config.ts` | `alias @chanmeng666/archlang/link` | the Node-only subpath, listed before the bare name since an alias also matches name/...; to src/cli/link.ts |
 | `vitest.config.ts` | `alias @chanmeng666/archlang/share` | the mcp-worker imports the share subpath by its published name; to src/share.ts |
+| `vitest.config.ts` | `alias archlang/text-cuts` | the playground imports the rule that cuts a name by this; to src/text-cuts.ts, listed before the bare name (prefix match) (RM9.900) |
+| `vitest.config.ts` | `alias @chanmeng666/archlang-3d/browser` | the 3D tab's tests import the page's module, which reads the browser entry by name; listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias @chanmeng666/archlang-3d` | playground modules that playground tests read import archlang-3d by name; its source entry, as the Vite alias does |

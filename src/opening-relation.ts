@@ -37,6 +37,7 @@
  * make there. What is not a true corner of two walls refuses (`E_WINDOW_CORNER`).
  */
 
+import { an } from "./article.js";
 import { noteIdUse } from "./id-spans.js";
 import type { AttachPos, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import { type Diagnostic, plainOf, rootNote, type Span } from "./diagnostics.js";
@@ -726,10 +727,7 @@ function positionOnRun(
       return undefined;
     case "percent":
       manual(
-        datumDiag(
-          `${what} is placed \`at ${written}\`, which names no datum: along ${runWord === "edge" ? "an" : "a"} ${runWord} ${forms}`,
-          posSpan,
-        ),
+        datumDiag(`${what} is placed \`at ${written}\`, which names no datum: along ${an(runWord)} ${forms}`, posSpan),
         "<mm> from <start or end>",
         "write it in mm from an end of the run",
       );
@@ -1206,7 +1204,7 @@ function placeOnRun(
     const alt = wall ? otherEdge(hostWall, pos, placed, relation, width, flushOk, kind, ctx) : undefined;
     ctx.diag({
       severity: "error",
-      message: `${what} needs an exterior wall on \`${where}\`, but the wall there is ${hostWall ? wallPhraseOf(hostWall) : `wall "${host.wallId}"`}, a ${host.category}: the edge is shared with another room`,
+      message: `${what} needs an exterior wall on \`${where}\`, but the wall there is ${hostWall ? wallPhraseOf(hostWall) : `wall "${host.wallId}"`}, ${an(host.category)}: the edge is shared with another room`,
       code: "E_OPENING_NO_SHARED_WALL",
       span,
       hints: [
@@ -1617,7 +1615,7 @@ function placeCorner(
     if (ending.length > 1) return `${ending.length} walls on \`${name}\` end at the corner`;
     const s = ending[0]!;
     const w = wallOfSeg(ctx.walls, s);
-    if (s.category !== "exterior") return `the wall on \`${name}\` there is a ${s.category}`;
+    if (s.category !== "exterior") return `the wall on \`${name}\` there is ${an(s.category)}`;
     return w?.status === "demolish" ? `the wall on \`${name}\` there is marked \`status demolish\`` : s;
   };
   const host = wallOn(bodies, attach.wall, run);
@@ -1799,7 +1797,7 @@ function reportParty(
     }
     return {
       hints: [
-        `${drawn} No position on this edge fits a ${numStr(width)} mm opening clear of the walls that meet it and the openings there: narrow it.`,
+        `${drawn} No position on this edge fits ${an(numStr(width))} mm opening clear of the walls that meet it and the openings there: narrow it.`,
         ...rest,
       ],
     };
@@ -1943,7 +1941,7 @@ function edgeHints(
     fits.push(
       doubled
         ? ONE_WALL_HINT
-        : `No position along the ${runWord} \`${where}\` names fits a ${numStr(width)} mm opening with its nibs in an exterior wall: narrow it, or move a wall that meets the ${runWord}.`,
+        : `No position along the ${runWord} \`${where}\` names fits ${an(numStr(width))} mm opening with its nibs in an exterior wall: narrow it, or move a wall that meets the ${runWord}.`,
     );
   }
   return { hints: fits, moves };

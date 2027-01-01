@@ -19,7 +19,8 @@
  * `depends.elements[].contacts` ({@link withoutContacts}) and `impact`'s contact `held` steps
  * with the rows and summary lines they make ({@link withoutContactHeld}). RM9.46's areas and
  * RM9.308's roof report are removed the same way ({@link withoutImpactAreas}, {@link withoutImpactRoofs}),
- * as are RM9.504's other storeys ({@link withoutImpactStoreys}), RM9.381's coverage (`./impact-coverage.ts`) and RM9.197's refusal kind ({@link withoutErrorKind}).
+ * as are RM9.504's other storeys ({@link withoutImpactStoreys}), RM9.381's coverage (`./impact-coverage.ts`), RM9.197's refusal kind ({@link withoutErrorKind})
+ * and RM9.712's net areas ({@link withoutImpactNetAreas}).
  *
  * Beside the digest, the resolver's evaluation-step count of the whole resolution (every storey),
  * which a keep-free plan must not move either.
@@ -245,6 +246,52 @@ export function withoutImpactStoreys(stdout: string): string {
   return `${stdout.slice(0, nl + 1)}${JSON.stringify(j, null, 2)}\n`;
 }
 
+type NetArea = { name: string; id: string; net_area_m2: { before: number; after: number; delta: number } };
+
+/**
+ * `impact --json` less RM9.712's additive `net_areas`, as it printed before it: the key, here and on each
+ * `other_storeys` entry, and the summary section that states exactly those rows. The section is rebuilt
+ * from the key and removed only where every line is the same, and a key with any other field stays: what
+ * the addition does not account for still moves the digest. Runs before {@link withoutImpactStoreys},
+ * which drops the storeys that say which sections theirs are. A report that is not JSON or has no such
+ * key comes back byte for byte.
+ */
+export function withoutImpactNetAreas(stdout: string): string {
+  const nl = stdout.indexOf("\n");
+  type Storey = { level?: number; net_areas?: NetArea[] };
+  let j: Storey & { other_storeys?: Storey[]; summary?: string[] };
+  try {
+    j = JSON.parse(stdout.slice(nl + 1));
+  } catch {
+    return stdout;
+  }
+  let removed = false;
+  for (const storey of [j, ...(j.other_storeys ?? [])]) {
+    const rows = storey.net_areas;
+    if (!rows) continue;
+    const plain = rows.map(({ name, id, net_area_m2: { before, after, delta } }) => ({
+      name,
+      id,
+      net_area_m2: { before, after, delta },
+    }));
+    if (JSON.stringify(plain) !== JSON.stringify(rows)) continue;
+    const lines = [
+      `Net area changed${storey === j ? "" : ` on level ${storey.level}`}, outline the same (${rows.length}):`,
+      ...rows.map(({ name, net_area_m2: { before, after, delta } }) => {
+        return `  room ${name} ${before} m² → ${after} m² (${delta > 0 ? "+" : ""}${delta} m²)`;
+      }),
+    ];
+    const at = (j.summary ?? []).indexOf(lines[0]!);
+    if (at < 0 || lines.some((l, i) => j.summary![at + i] !== l)) continue;
+    // A line more in the section would pass to the one before it, which may be left out whole.
+    if (j.summary![at + lines.length]?.startsWith("  ")) continue;
+    j.summary!.splice(at, lines.length);
+    delete storey.net_areas;
+    removed = true;
+  }
+  return removed ? `${stdout.slice(0, nl + 1)}${JSON.stringify(j, null, 2)}\n` : stdout;
+}
+
 /** {@link withoutCoverage} (RM9.381) on `impact --json`'s output; not JSON comes back as it is. */
 function withoutImpactCoverage(stdout: string): string {
   const nl = stdout.indexOf("\n");
@@ -270,12 +317,15 @@ function withoutErrorKind(stdout: string): string {
 }
 
 /** `impact`'s output less every fact added since the baseline. */
-function impactPayload(argv: string[]): string {
-  const stdout = withoutErrorKind(runCli(cmdImpact, argv));
-  return withoutImpactRoofs(
-    withoutImpactAreas(withoutContactHeld(withoutImpactStoreys(withoutImpactCoverage(stdout)))),
-  );
+export function impactWithoutAdditions(stdout: string): string {
+  const report = withoutImpactNetAreas(withoutImpactCoverage(withoutErrorKind(stdout)));
+  return withoutImpactRoofs(withoutImpactAreas(withoutContactHeld(withoutImpactStoreys(report))));
 }
+
+/** What `impact` prints for `argv`, its exit code on the first line. */
+export const impactOutput = (argv: string[]): string => runCli(cmdImpact, argv);
+
+const impactPayload = (argv: string[]): string => impactWithoutAdditions(impactOutput(argv));
 
 /** The weak law's payload for one file (see the header). */
 export function keepWeakLawPayload(file: string): string {
