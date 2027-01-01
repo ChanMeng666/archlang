@@ -77,7 +77,7 @@ import { keepHalfOf } from "../keep-summary.js";
 import { keepRefsOf } from "../keep-refs.js";
 import { COMPASS_DATUM_ALIASES } from "../room-datums.js";
 import { keepRefText } from "../statement-print-placed.js";
-import { type DependsFacts, exprNames, listSteps, walkComponents } from "./depends.js";
+import { type DependsFacts, type DerivedWallDepends, exprNames, listSteps, walkComponents } from "./depends.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
 import { type Calls, calledIn } from "../import.js";
 import { pushAll } from "../many.js";
@@ -680,7 +680,6 @@ export function keepFacts(
     const memo = indexes.get(st);
     if (memo) return memo;
     const rows = new Map((st.facts?.elements ?? []).map((r) => [r.id, r]));
-    const derived = new Map((st.facts?.derived_walls ?? []).map((r) => [r.name, r]));
     const unproven = new Set((st.facts?.unknown ?? []).map((u) => u.id));
     const instanceOf = new Map<string, string>();
     const keyOf = new Map<string, string>();
@@ -691,12 +690,18 @@ export function keepFacts(
       if (k && !keyOf.has(e.id)) keyOf.set(e.id, k);
       if (e.kind !== "wall") others.add(e.id);
     }
+    // An element can have the name of a wall the rooms gave (`room id=exterior`): the wall then has a
+    // key of its own here, and a host that is it is looked up by that (RM9.712).
+    const derived = new Map<string, DerivedWallDepends>();
+    const ringKey = (id: string): string => (others.has(id) ? `wall\u0000${id}` : id);
+    for (const r of st.facts?.derived_walls ?? []) derived.set(ringKey(r.name), r);
     const walls = new Set<string>();
     for (const w of st.ir.walls) {
       walls.add(w.id);
-      if (w._instance !== undefined && !instanceOf.has(w.id)) instanceOf.set(w.id, w._instance);
+      const id = w._derived ? ringKey(w.id) : w.id;
+      if (w._instance !== undefined && !instanceOf.has(id)) instanceOf.set(id, w._instance);
       const k = spanKey(w.span, w._file);
-      if (k && !keyOf.has(w.id)) keyOf.set(w.id, k);
+      if (k && !keyOf.has(id)) keyOf.set(id, k);
     }
     const closures = new Map<string, Reached>();
     const closure: StoreyIndex["closure"] = (ids, scoped = false) => {
@@ -763,7 +768,10 @@ export function keepFacts(
         }
         pushAll(queue, row?.on ?? drow?.on ?? []);
         if (row?.hostWallIds) pushAll(queue, row.hostWallIds);
-        if (row?.hostWallId !== undefined) queue.push(row.hostWallId);
+        if (row?.hostWallId !== undefined) {
+          const ring = ringKey(row.hostWallId);
+          queue.push(derived.has(ring) ? ring : row.hostWallId);
+        }
       }
       const all = scoped ? outOf(written) : withChains(names);
       return { ...all, omitted: all.omitted || omitted, unknown };

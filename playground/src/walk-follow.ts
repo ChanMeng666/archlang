@@ -1,6 +1,18 @@
 /** Follow a verified route by distance, independent of the frame rate. */
 import type { WalkPose, WalkFloor, Vec3 } from "@chanmeng666/archlang-3d";
 
+/** What became of the walk to a chosen point. Seeing a room, by foot or by a jump, is none of these. */
+const routeWords = {
+  finding: "Finding a route",
+  walking: "Walking",
+  arrived: "Arrived",
+  stopped: "Stopped before arrival",
+  blocked: "Route blocked",
+  none: "No clear route",
+};
+export type RouteState = keyof typeof routeWords;
+export const routeText = (state: RouteState, name: string) => routeWords[state] + ": " + name;
+
 const delta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 

@@ -3,11 +3,20 @@
  * `docs/plans/product-roadmap/design/visual-language.md` §2.1, §2.2): a minimal plan for each kind
  * of detail, its parts and its ledger rows; then, over the corpus, every trim shell closed, square
  * and in whole micrometres, and the side the 3D calls a window's outside the side the core's own
- * drawing puts the sill on (the rule is written again here, so the two are held together).
+ * drawing puts the sill on.
  */
 import { compile, resolvePlan } from "@chanmeng666/archlang";
 import { describe, expect, it, vi } from "vitest";
-import { adaptPlan, buildMesh, insideOf, type Mesh3D, type MeshNode, OPENING_DETAIL } from "../src/index.js";
+import {
+  adaptPlan,
+  buildMesh,
+  insideOf,
+  validateScene3D,
+  type Mesh3D,
+  type MeshNode,
+  OPENING_DETAIL,
+} from "../src/index.js";
+import * as extrude from "../src/mesh/extrude.js";
 import { nameOf } from "../src/mesh/types.js";
 import { checkNaming, readGlbNodes, writeGlb } from "../src/node.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
@@ -465,6 +474,110 @@ describe("a window's reveal, sill and board (§2.2)", () => {
       expect(node(m, "L1/window:x:sill")).toBeUndefined();
       expect(node(m, "L1/window:x:board")).toBeUndefined();
     }
+  });
+
+  it("bounds mesh floor reads and includes the polygon edge tolerance", () => {
+    const src = plan(`grid 0 wall id=w exterior thickness 720 { (0,0) (6000,0) }
+      room id=far circle at (3000,6000) radius 1000
+      room id=near at (0,251) size 6000x110
+      window on w at 50% width 800`);
+    const r = adaptPlan(src);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const lv = r.scene.levels[0]!;
+    const o = lv.openings[0]!;
+    const near = lv.floors.find((f) => f.id === "near")!;
+    const calls = vi.spyOn(extrude, "where");
+    try {
+      for (const gap of [0, 2, 3]) {
+        calls.mockClear();
+        const outer = near.polygon.outer.map(([x, y]): [number, number] => [x, y - gap]);
+        const floors = lv.floors.map((f) => (f === near ? { ...f, polygon: { outer } } : f));
+        expect(insideOf(o, 720 * MM, { ...lv, floors })).toBe(gap <= 2 ? 1 : null);
+        expect(calls.mock.calls.map(([, ring]) => ring)).toEqual(gap <= 2 ? [outer] : []);
+      }
+    } finally {
+      calls.mockRestore();
+    }
+  });
+
+  const ring = (outer: number, inner: number) =>
+    `room id=a polygon (${3000 - outer},3000) arc (${3000 + outer},3000) radius ${outer} cw
+      (${3000 + inner},3000) arc (${3000 - inner},3000) radius ${inner} ccw`;
+  const curved = (room: string, reverse = false) =>
+    `wall id=w exterior thickness 720 { ${reverse ? "(0,3000) arc (6000,3000) radius 3000 cw" : "(6000,3000) arc (0,3000) radius 3000 ccw"} }
+    ${room}
+    window id=x on w at ${reverse ? 49 : 51}% width 800`;
+
+  it.each(["", "rotate 90", "mirror x", "rotate 270 mirror x"])(
+    "keeps the sill outside a narrow curved floor between chord vertices (%s)",
+    (pose) => {
+      // The floor occupies radii 2340..2640. The near probe is at 2639,
+      // outside the mesh chord at 51%, and the far one at 2280 misses.
+      const src = plan(`component Wing() {
+        ${curved(ring(2640, 2340))}
+      }
+      place Wing() as k at (9000,9000) ${pose}`);
+      const c = compile(src);
+      expect(c.errors).toEqual([]);
+      expect(
+        c.scene!.nodes.filter((n) => n.layer === "windows" && n.prim.t === "path" && n.paint.fill === "none"),
+      ).toHaveLength(1);
+      const r = adaptPlan(src);
+      if (!r.ok) throw new Error(r.refusal.code);
+      const scene = JSON.parse(JSON.stringify(r.scene));
+      expect(validateScene3D(scene)).toEqual([]);
+      const m = buildMesh(scene);
+      expect(rows(m, "k.x")).toContainEqual(["window-inside-probe", pose.includes("mirror") ? "+normal" : "-normal"]);
+      expect(node(m, "L1/window:k.x:sill")).toBeDefined();
+      expect(node(m, "L1/window:k.x:board")).toBeDefined();
+      expect(node(m, "L1/window:k.x:reveal")!.shells).toHaveLength(3);
+    },
+  );
+
+  it("keeps the exact boundary on either face and the storeys separate", () => {
+    const src = plan(`grid 0
+      level 1 { ${curved(ring(2638, 2340))} }
+      level 2 { ${curved(ring(2639, 2340), true)} }
+      level 3 { ${curved(ring(3660, 3360))} }
+      level 4 { ${curved(ring(2640, 2340) + "\nroom id=b at (0,-800) size 6000x440")} }`);
+    const c = compile(src);
+    expect(c.errors).toEqual([]);
+    expect(
+      c.pages!.map((p) =>
+        p.scene!.nodes.some((n) => n.layer === "windows" && n.prim.t === "path" && n.paint.fill === "none"),
+      ),
+    ).toEqual([false, true, true, false]);
+    const m = mesh(src);
+    expect(m.nodes.filter((n) => n.part === "sill").map((n) => n.key)).toEqual([
+      "L2/window:x:sill",
+      "L3/window:x:sill",
+    ]);
+    expect(node(m, "L4/window:x:reveal")!.shells).toHaveLength(6);
+    // Every sill vertex is on the non-room side of the wall centreline.
+    for (const [level, sign] of [
+      [2, 1],
+      [3, -1],
+    ] as const) {
+      const [shell] = node(m, `L${level}/window:x:sill`)!.shells;
+      for (let i = 0; i < shell!.positions.length; i += 3) {
+        const r = Math.hypot(shell!.positions[i]! - 3000 * MM, shell!.positions[i + 2]! - 3000 * MM);
+        expect((r - 3000 * MM) * sign).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it.each([800, 3000])("keeps the sill on a full semicircle of radius %i", (r) => {
+    const src = plan(`grid 0 wall id=w exterior thickness 720 { (${2 * r},${r}) arc (0,${r}) radius ${r} }
+      room id=a circle at (${r},${r}) radius ${r - 360}
+      window id=x on w at 50% width ${Math.PI * r}`);
+    const c = compile(src);
+    expect(c.errors).toEqual([]);
+    expect(c.scene!.nodes.some((n) => n.layer === "windows" && n.prim.t === "path" && n.paint.fill === "none")).toBe(
+      true,
+    );
+    const m = mesh(src);
+    expect(node(m, "L1/window:x:sill")).toBeDefined();
+    expect(rows(m, "x")).toContainEqual(["window-inside-probe", "-normal"]);
   });
 
   it.each([350, 3000])("puts the sill outside a 1000 mm wall with %i mm of floor", (depth) => {
