@@ -402,3 +402,60 @@ it("offers an unmet intent doors that join a round room to a faceted bay, each w
     }
   }
 });
+
+it("recognises a short faceted bay written in whole millimetres", () => {
+  const bay = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((i) => {
+    const y = [0, 145, 291, 436, 581][Math.abs(i)]!;
+    return [[10100, 10099, 10096, 10091, 10083][Math.abs(i)]!, i < 0 ? -y : y] as const;
+  });
+  const points = [...bay, [12000, 581], [12000, -581]] as const;
+  for (const [a, b, c, d] of [
+    [1, 0, 0, 1],
+    [0, -1, 1, 0],
+    [-1, 0, 0, -1],
+    [0, 1, -1, 0],
+    [-1, 0, 0, 1],
+    [0, 1, 1, 0],
+  ] as const) {
+    const ring = points.map(([x, y]) => `(${a * x + b * y},${c * x + d * y})`);
+    for (const start of [0, 3, 8, 10]) {
+      const turned = [...ring.slice(start), ...ring.slice(0, start)];
+      for (const list of [turned, turned.slice().reverse()]) {
+        check(pair(circle(10000), `polygon ${list.join(" ")}`), true);
+        check(pair(circle(9890), `polygon ${list.join(" ")}`), false);
+        check(pair(circle(10310), `polygon ${list.join(" ")}`), false);
+      }
+    }
+  }
+});
+
+it("recognises partial runs of any length and facet size, exact or in whole millimetres", () => {
+  for (const unit of [1e-6, 1]) {
+    for (const [rim, step] of [
+      [10000, 0.95],
+      [10000, 0.97],
+      [2000, 3],
+      [2000, 7.5],
+      [5000, 2],
+    ] as const) {
+      for (const n of [5, 7, 8, 9, 20, 33, 40]) {
+        for (const turn of [0, 0.4, 1.1, 2.9, 4.6]) {
+          const bay = (off: number) => {
+            const at = (r: number, k: number) => {
+              const angle = turn + ((k - n / 2) * step * Math.PI) / 180;
+              const near = (v: number) => (Math.round(v / unit) * unit).toFixed(6);
+              return `(${near(r * Math.cos(angle))},${near(r * Math.sin(angle))})`;
+            };
+            const inner = Array.from({ length: n + 1 }, (_, k) => at(rim + off, k));
+            // Close it behind the rim with long edges that stay clear of it.
+            const sides = Math.ceil((n * step) / 40);
+            const back = Array.from({ length: sides + 1 }, (_, k) => at(2 * rim, n - (k * n) / sides));
+            return `polygon ${[...inner, ...back].join(" ")}`;
+          };
+          check(pair(circle(rim), bay(100)), true);
+          check(pair(circle(rim), bay(230)), false);
+        }
+      }
+    }
+  }
+}, 30_000);

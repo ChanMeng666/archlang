@@ -48,7 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not measured.
 - **Behaviour change.** `describe()` now lists a round room and a polygon that follows its curve as
   adjacent when they stay within the adjacency tolerance, not only when the polygon's corners lie on
-  the curve. A 48-sided room of radius 2100 around a circle of radius 2000 is one example. Two
+  the curve. A 48-sided room of radius 2100 around a circle of radius 2000 is one example. A short
+  run of facets that leads smoothly into more short edges may need corners written more exactly than
+  whole millimetres. Following a curve now counts towards the step budget of `describe()`. Two
   circles, one just inside the other, no longer stop being adjacent at the exact distance where they
   touch. Existing plans can gain entries in `rooms[].adjacent`. Rooms that meet only at a point are
   still not adjacent.

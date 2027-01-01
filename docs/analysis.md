@@ -229,10 +229,15 @@ where the sum equals the tolerance exactly, they are not adjacent.
 A polygon can trace the curve with two or more consecutive edges. The edges must
 turn about one circle, span about 7.5° each at most, and keep every point within
 tolerance of the curve. That circle follows the rule for arcs, so the polygon can
-stand on the curve, inside it or outside it. Corners rounded to whole millimetres
-still trace it. A run that bends by less than about 1.4 mm counts only where its corners
-lie on the curve itself. A straight tangent, even one split into several edges,
-does not follow the rim.
+stand on the curve, inside it or outside it.
+
+A ring that traces the curve all the way round can have its corners rounded to
+whole millimetres. So can a shorter run that ends at each side with a longer edge
+or a corner sharper than 30°. A short run that leads smoothly into more short
+edges may need corners written more exactly. A run that bends by less than about
+1.4 mm counts only where its corners lie on the curve itself. A straight tangent
+with corners in whole millimetres, even one split into several edges, does not
+follow the rim. Coarser rounding can bend a split tangent enough to count.
 
 A door at a tangent point can still connect the rooms. It appears in
 `describe().doors[].between` and carries reachability, as it does for the
