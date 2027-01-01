@@ -91,6 +91,7 @@ import { digestFiles, EXCLUDED, readTree } from "../scripts/digest-preview/selec
 import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
 import { INDEX_PATHSPECS } from "../scripts/gen-test-index.js";
 import { sha256 } from "./helpers/digest.js";
+import { gitTemplate } from "./helpers/git-template.js";
 import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -102,6 +103,8 @@ beforeAll(() => {
   inputs = selectionInputs(ROOT, files);
 });
 const nearest = (changed: string[]) => nearestTests(ROOT, changed, [], inputs);
+const realTreeGuards = (changed: string[], maxFiles?: number, maxSecs?: number) =>
+  treeGuards(ROOT, changed, files, maxFiles, maxSecs, undefined, inputs) as Pick[];
 type Pick = { file: string; secs?: number; why?: string; rule?: string };
 const files_ = (l: Pick[]): string[] => l.map((g) => g.file);
 const integrationFiles = {
@@ -230,6 +233,17 @@ const gitIn =
       stdio: "pipe",
     });
 
+// The common gate fixture starts on mine. Install the tools after copying, as they log to absolute paths.
+const copyBranch = gitTemplate((dir) => {
+  copyGate(dir);
+  writeFileSync(join(dir, "package.json"), `{ "workspaces": [] }\n`);
+  const git = gitIn(dir);
+  git("init", "-q", "--template=", "-b", "main");
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  git("switch", "-q", "-c", "mine");
+});
+
 type SlowRow = { file: string; test: string; ms: number; limit?: number };
 /**
  * Stand-ins for `npx` and `npm` in the repository `dir`: each logs its call and exits as `fails` says, 0 by default. A
@@ -265,17 +279,25 @@ function standIns(dir: string, fails: Record<string, number> = {}, slow: SlowRow
 }
 
 describe("check-quick.mjs refuses to run inside an uncommitted merge", () => {
+  const write = (dir: string, f: string) => {
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    writeFileSync(join(dir, f), `it("x", () => 1);\n`);
+  };
+  const copyMine = gitTemplate((dir) => {
+    copyBranch(dir);
+    const git = gitIn(dir);
+    write(dir, "test/z-mine.test.ts");
+    git("add", "-A");
+    git("commit", "-q", "-m", "mine");
+  });
+
   it.each(["merge", "squash", "missing guards"])(
     "protects the branch's test plan during %s",
     (mode) => {
       const dir = mkdtempSync(join(tmpdir(), "check-quick-merge-"));
       try {
-        copyGate(dir);
+        copyMine(dir);
         const git = gitIn(dir);
-        const write = (f: string) => {
-          mkdirSync(dirname(join(dir, f)), { recursive: true });
-          writeFileSync(join(dir, f), `it("x", () => 1);\n`);
-        };
         const list = () =>
           spawnSync(
             process.execPath,
@@ -285,17 +307,9 @@ describe("check-quick.mjs refuses to run inside an uncommitted merge", () => {
               encoding: "utf8",
             },
           );
-        writeFileSync(join(dir, "package.json"), `{ "workspaces": [] }\n`);
-        git("init", "-q", "-b", "main");
-        git("add", "-A");
-        git("commit", "-q", "-m", "base");
-        git("switch", "-q", "-c", "mine");
-        write("test/z-mine.test.ts");
-        git("add", "-A");
-        git("commit", "-q", "-m", "mine");
         expect(list().stdout).toContain("test/z-mine.test.ts");
         git("switch", "-q", "main");
-        for (let i = 0; i < 5; i++) write(`test/a-main-${i}.test.ts`);
+        for (let i = 0; i < 5; i++) write(dir, `test/a-main-${i}.test.ts`);
         git("add", "-A");
         git("commit", "-q", "-m", "main moves on");
         git("switch", "-q", "mine");
@@ -402,17 +416,12 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
   /** A repository with the gate in it, one commit on `main` and a branch `mine`; `run` takes the first `--base`. */
   const repo = () => {
     const dir = mkdtempSync(join(tmpdir(), "check-quick-early-"));
-    copyGate(dir);
+    copyBranch(dir);
     const git = gitIn(dir);
     const write = (f: string, text: string) => {
       mkdirSync(dirname(join(dir, f)), { recursive: true });
       writeFileSync(join(dir, f), text);
     };
-    write("package.json", `{ "workspaces": [] }\n`);
-    git("init", "-q", "-b", "main");
-    git("add", "-A");
-    git("commit", "-q", "-m", "base");
-    git("switch", "-q", "-c", "mine");
     const { env, calls } = standIns(dir);
     const run = (...args: string[]) =>
       spawnSync(process.execPath, [join(dir, "scripts", "check-quick.mjs"), ...args, "--base", "main"], {
@@ -848,10 +857,9 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
       // Each branch merged the other's first commit, independently.
       git("branch", "peer");
       git("commit", "--allow-empty", "-qm", "left");
-      const left = git("rev-parse", "HEAD").toString().trim();
       git("switch", "-q", "peer");
       git("commit", "--allow-empty", "-qm", "right");
-      const right = git("rev-parse", "HEAD").toString().trim();
+      const [left, right] = git("rev-parse", "mine", "peer").toString().trim().split("\n") as [string, string];
       git("merge", "--no-ff", "-qm", "right then left", left);
       git("switch", "-q", "mine");
       git("merge", "--no-ff", "-qm", "left then right", right);
@@ -901,19 +909,16 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
 });
 
 describe("check-quick.mjs runs every step and reports the failures together (RM9.573)", () => {
+  const copyStaged = gitTemplate((dir) => {
+    copyBranch(dir);
+    writeFileSync(join(dir, "test", "mine.test.ts"), "export {};\n");
+    gitIn(dir)("add", "-A");
+  });
+
   /** The gate over a tiny repository with stand-ins for `npx` and `npm`: each logs its call and exits as told. */
   const rig = (fails: Record<string, number>, slow: SlowRow[] | null = []) => {
     const dir = mkdtempSync(join(tmpdir(), "check-quick-all-"));
-    copyGate(dir);
-    const git = gitIn(dir);
-    writeFileSync(join(dir, "package.json"), `{ "workspaces": [] }\n`);
-    git("init", "-q", "-b", "main");
-    git("add", "-A");
-    git("commit", "-q", "-m", "base");
-    git("switch", "-q", "-c", "mine");
-    mkdirSync(join(dir, "test"), { recursive: true });
-    writeFileSync(join(dir, "test", "mine.test.ts"), "export {};\n");
-    git("add", "-A");
+    copyStaged(dir);
     const { env, calls } = standIns(dir, fails, slow);
     const run = (...args: string[]) => {
       const r = spawnSync(process.execPath, [join(dir, "scripts", "check-quick.mjs"), ...args], {
@@ -1369,9 +1374,9 @@ describe("treeGuards: the scanners no import reaches", () => {
   });
 
   it("finds a scan in a helper and leaves unrelated paths out of the source scan", () => {
-    const scripts = files_(treeGuards(ROOT, ["scripts/gen-doors.ts"], files));
+    const scripts = files_(realTreeGuards(["scripts/gen-doors.ts"]));
     expect(scripts).toContain("test/sync-main.test.ts");
-    const src = files_(treeGuards(ROOT, ["src/lint.ts"], files, Infinity, Infinity));
+    const src = files_(realTreeGuards(["src/lint.ts"], Infinity, Infinity));
     const unrelated = [
       "dataset",
       "docs-page-meta",
@@ -1408,7 +1413,7 @@ describe("treeGuards: the scanners no import reaches", () => {
   });
 
   it("a changed test file wakes no-cli-spawn", () => {
-    expect(files_(treeGuards(ROOT, ["test/cache.test.ts"], files))).toContain("test/no-cli-spawn.test.ts");
+    expect(files_(realTreeGuards(["test/cache.test.ts"]))).toContain("test/no-cli-spawn.test.ts");
   }, 30_000);
 
   it("a changed playground or editor file wakes the scanners of that folder, a folder beside it none", () => {
@@ -1417,39 +1422,33 @@ describe("treeGuards: the scanners no import reaches", () => {
     expect([...listedTrees(text, ["editors/vscode/test/a.test.ts"])].sort()).toEqual(["editors", "test"]);
     expect([...listedTrees(text, ["playground/src/a.ts"])]).toEqual(["test"]);
     for (const f of ["playground/test/share.test.ts", "editors/vscode/test/x.test.ts"])
-      expect(files_(treeGuards(ROOT, [f], files)), f).toContain("test/process-time-limits.test.ts");
+      expect(files_(realTreeGuards([f])), f).toContain("test/process-time-limits.test.ts");
   }, 30_000);
 
   it("a changed src/ file wakes the provenance walk and the escaper-chain scan", () => {
-    const got = files_(treeGuards(ROOT, ["src/cli/commands-analyze.ts"], files));
+    const got = files_(realTreeGuards(["src/cli/commands-analyze.ts"]));
     expect(got).toContain("test/lint-provenance.test.ts");
     expect(got).toContain("test/no-replace-chain-escapers.test.ts");
   }, 30_000);
 
   it("keeps the guards of the changed source subtrees", () => {
     const changed = ["src/algebra/x.ts", "src/view/camera.ts", "src/cli/io.ts"];
-    const got = files_(treeGuards(ROOT, changed, files));
+    const got = files_(realTreeGuards(changed));
     for (const name of ["algebra-leaf", "iso-camera", "cli-io-seam"]) expect(got).toContain(`test/${name}.test.ts`);
   }, 30_000);
 
   it("a changed eval/ or scripts/ file wakes the escaper-chain scan, a changed docs page wakes none", () => {
-    expect(files_(treeGuards(ROOT, ["eval/l2-run.ts"], files))).toContain("test/no-replace-chain-escapers.test.ts");
-    expect(files_(treeGuards(ROOT, ["scripts/gen-module-map.ts"], files))).toContain(
-      "test/no-replace-chain-escapers.test.ts",
-    );
-    expect(treeGuards(ROOT, ["docs/agents/commands.md"], files)).toEqual([]);
+    expect(files_(realTreeGuards(["eval/l2-run.ts"]))).toContain("test/no-replace-chain-escapers.test.ts");
+    expect(files_(realTreeGuards(["scripts/gen-module-map.ts"]))).toContain("test/no-replace-chain-escapers.test.ts");
+    expect(realTreeGuards(["docs/agents/commands.md"])).toEqual([]);
   }, 30_000);
 
   it("a data file under a tree wakes nothing", () => {
-    expect(treeGuards(ROOT, ["src/error-catalog/rooms.json"], files)).toEqual([]);
+    expect(realTreeGuards(["src/error-catalog/rooms.json"])).toEqual([]);
   }, 30_000);
 
   it("on the real tree, for a change under every tree: the ceiling on files, the budget on the 1-s scanners", () => {
-    const got = treeGuards(
-      ROOT,
-      ["src/lint.ts", "test/a.test.ts", "scripts/a.mjs", "eval/a.ts", ".claude/hooks/a.mjs"],
-      files,
-    ) as Pick[];
+    const got = realTreeGuards(["src/lint.ts", "test/a.test.ts", "scripts/a.mjs", "eval/a.ts", ".claude/hooks/a.mjs"]);
     expect(got.length).toBeLessThanOrEqual(TREE_MAX_FILES);
     const budgeted = got.filter((g) => (g.secs ?? 0) >= TREE_FREE_SECS);
     expect(budgeted.length).toBeGreaterThan(0);
@@ -1870,15 +1869,18 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
     expect(p.picked).toContain("test/impact-renumbered.test.ts");
   }, 60_000);
 
+  let digestTree: ReturnType<typeof readTree>;
+  const realDigests = () => (digestTree ??= readTree(ROOT));
+
   it("a test named for digest:preview is one it runs", () => {
-    const digests = new Set(files_(digestFiles(readTree(ROOT))));
+    const digests = new Set(files_(digestFiles(realDigests())));
     const pinned = planOf(["src/elements/room.ts", "src/identity.ts"]).unrun.filter((g) => g.pinned);
     expect(pinned.length).toBeGreaterThan(10);
     expect(names(pinned).filter((f) => !digests.has(f))).toEqual([]);
   }, 60_000);
 
   it("every test that reads a shared digest table counts as pinned, and digest:preview runs every one that does", () => {
-    const tree = readTree(ROOT);
+    const tree = realDigests();
     const digests = new Set([...files_(digestFiles(tree)), ...Object.keys(EXCLUDED)]);
     const pinned = tree.files.filter((f) => f.endsWith(".test.ts") && pinsDigest(tree.text.get(f)));
     expect(pinned.filter((f) => !digests.has(f))).toEqual([]);
@@ -1949,7 +1951,7 @@ describe("corpusPins", () => {
   }
 
   it("the real lint change reaches each surface and the clause-order change reaches its law", () => {
-    const guards = scanningGuards(ROOT, ["examples"], files);
+    const guards = scanningGuards(ROOT, ["examples"], files, undefined, undefined, inputs);
     const pins = new Set(files_(guards.filter((g: { pins: boolean }) => g.pins)));
     for (const file of PIN_SURFACES.keys()) expect(pins.has(file), file).toBe(true);
     const related = nearest(["src/lint.ts"]);
@@ -1966,7 +1968,7 @@ describe("corpusPins", () => {
   }, 30_000);
 
   it("finds keep-digests among the example pins of the real tree", () => {
-    const keep = scanningGuards(ROOT, ["examples"], files).filter(
+    const keep = scanningGuards(ROOT, ["examples"], files, undefined, undefined, inputs).filter(
       (g: { file: string }) => g.file === "test/keep-digests.test.ts",
     );
     expect(keep).toHaveLength(1);
@@ -3167,9 +3169,7 @@ ${added}`.split("\n");
 
     it("cost no other extra its place and run once even when also reached by imports", () => {
       const p = plan(["src/lint.ts", "test/cache.test.ts"], ["test/workspace-seams.test.ts"]);
-      expect(p.picked).toEqual(
-        expect.arrayContaining(files_(treeGuards(ROOT, ["src/lint.ts", "test/cache.test.ts"], files))),
-      );
+      expect(p.picked).toEqual(expect.arrayContaining(files_(realTreeGuards(["src/lint.ts", "test/cache.test.ts"]))));
       expect(new Set(p.picked).size).toBe(p.picked.length);
     }, 30_000);
   });
