@@ -606,7 +606,129 @@ suite("the readers", () => {
   });
 });
 
+suite("`clear corners allow <kind>`", () => {
+  const BENCH = piece("b", "bench", 2150, 2200, 1700, 400);
+  const withAllow = (allow: string, body: string, front = "") =>
+    room(`${bed(`clear front 750${front} clear sides 750 clear corners${allow}`)}\n${body}`);
+  const allowedIn = (src: string) => {
+    const c = facts(src).corners as Record<"left" | "right", { allowed?: string[]; allowed_omitted?: number }>;
+    return [c.left.allowed, c.right.allowed];
+  };
+
+  it("the bench across the foot is quiet with it at both, and named by the one that does not have it", () => {
+    const both = withAllow(" allow bench", BENCH, " allow bench");
+    expect(clears(both)).toEqual([]);
+    expect(shorts(both)).toEqual([0, 0]);
+    expect(allowedIn(both)).toEqual([["b"], ["b"]]);
+    expect(inCorner(withAllow("", BENCH, " allow bench"))).toHaveLength(1);
+    expect(clears(withAllow(" allow bench", BENCH)).map((d) => d.code)).toEqual(["W_FURN_CLEAR_FRONT"]);
+  });
+
+  it("the sides' own `allow` does not reach into a corner, nor the reverse", () => {
+    const chair = piece("c", "chair", 3800, 2200);
+    const beside = piece("c", "chair", 3800, 1000);
+    expect(
+      inCorner(room(`${bed("clear front 750 clear sides 750 allow chair clear corners")}\n${chair}`)),
+    ).toHaveLength(1);
+    expect(clears(withAllow(" allow chair", chair))).toEqual([]);
+    expect(clears(withAllow(" allow chair", beside))).toHaveLength(1);
+  });
+
+  it("counts by family, a kind of the author's own too", () => {
+    for (const [word, kind] of [
+      ["bedside_table", "nightstand"],
+      ["nightstand", "bedside_table"],
+      ["my_box", "my_box"],
+    ]) {
+      const src = withAllow(` allow ${word}`, piece("n", kind!, 3800, 2200));
+      expect(clears(src), word).toEqual([]);
+      expect(allowedIn(src)).toEqual([undefined, ["n"]]);
+    }
+  });
+
+  it("a wall, a column and a door still count, and so does a wardrobe behind the bench", () => {
+    for (const line of [
+      "  wall id=p partition thickness 100 { (4000,2400) (4000,3500) }",
+      "  column id=p at (3900,2300) size 300x300",
+      "  furniture id=robe wardrobe at (3900,2650) size 600x600 in r",
+    ])
+      expect(inCorner(withAllow(" allow bench", `${BENCH}\n${line}`, " allow bench")), line).toHaveLength(1);
+    const swung = room(
+      `${bed(`${ALL} allow chair`, "(3600,150)")}\n  door id=d at (6000,2900) width 900 wall w hinge left swing in`,
+    );
+    expect(inCorner(swung)).toHaveLength(1);
+  });
+
+  it.each([
+    [" allow bench within 300", "`within` on `clear corners`"],
+    [" allow wall", "cannot `allow wall`"],
+    [" allow column", "cannot `allow column`"],
+    [" allow door", "cannot `allow door`"],
+    [" allow any", "cannot `allow any`"],
+    [" allow bench allow bench", 'allows "bench" twice in `clear corners`'],
+    [" allow nightstand allow bedside_table", "are the same kind"],
+  ])("refuses%s", (allow, said) => {
+    const src = withAllow(allow, BENCH);
+    const found = errors(src);
+    expect(found.map((d) => d.code)).toEqual(["E_FURN_CLEAR"]);
+    expect(found[0]!.message).toContain(said);
+    expect(src.slice(found[0]!.span!.start, found[0]!.span!.end)).toMatch(/^allow /);
+  });
+
+  it("lists what it let in in source order, 50 at most, and the rest by number", () => {
+    const chairs = Array.from({ length: 60 }, (_, i) => piece(`c${60 - i}`, "chair", 3800 + i, 2850 - i));
+    const src = withAllow(" allow chair", chairs.join("\n"));
+    const { right } = facts(src).corners as { right: { allowed: string[]; allowed_omitted: number } };
+    expect(right.allowed).toEqual(Array.from({ length: 50 }, (_, i) => `c${60 - i}`));
+    expect(right.allowed_omitted).toBe(10);
+  });
+
+  it("every reader keeps it: `fmt`, Plan JSON, `impact`, the editor, `transform --scale`", () => {
+    const src = withAllow(" allow bench allow chair", BENCH, " allow bench");
+    expect(format(src)).toContain("clear corners allow bench allow chair in r");
+    expect(format(format(src))).toBe(format(src));
+    const { json } = planToJson(src);
+    expect(json!.furniture[0]!.clear_allow).toEqual({
+      front: [{ kind: "bench" }],
+      corners: [{ kind: "bench" }, { kind: "chair" }],
+    });
+    const back = planJsonToArch(json);
+    expect(back.diagnostics).toEqual([]);
+    expect(compile(back.source!).svg).toBe(compile(src).svg);
+    expect(planToJson(back.source!).json).toEqual(json);
+    for (const [change, at] of [
+      [{ clear_corners: undefined }, "corners: needs `clear_corners`"],
+      [{ clear_corners: false }, "corners: needs `clear_corners`"],
+      [{ clear_allow: { corners: [{ kind: "bench", within: 300 }] } }, "within: does not belong to `corners`"],
+      [{ clear_allow: { corners: [{ kind: "wall" }] } }, "expected a furniture kind"],
+      [{ clear_allow: { corners: "bench" } }, "expected an array"],
+    ] as const) {
+      const row = { ...json!.furniture[0]!, ...change };
+      const { diagnostics } = planJsonToArch({ ...json!, furniture: [row, ...json!.furniture.slice(1)] } as never);
+      expect(diagnostics.map((d) => d.code)).toEqual(["E_JSON_SCHEMA"]);
+      expect(diagnostics[0]!.message).toContain(at);
+    }
+    const said = (a: string, b: string) => JSON.stringify(impact(withAllow(a, BENCH), withAllow(b, BENCH)));
+    expect(said("", " allow bench")).toContain("clear corners yes → yes allow bench");
+    expect(said(" allow nightstand", " allow bedside_table")).not.toContain("clear corners");
+    const at = src.indexOf("allow chair") + "allow ".length;
+    const offered = completion(src, at).map((i) => i.label);
+    expect(offered).toContain("nightstand");
+    expect(offered).not.toContain("bench");
+    expect(scaleSource(src, "0.5")).toMatchObject({
+      source: expect.stringContaining("clear corners allow bench allow chair"),
+    });
+  });
+});
+
 suite("bounded work", () => {
+  it("pays for a copied `allow` list, and for each name it lists", () => {
+    const { self, w } = world(bare(`  furniture id=bed bed at (0,0) size 900x2000 ${ALL} allow chair`));
+    const copy = { ...self, _clear: { ...self._clear!, cornersAllow: [...self._clear!.cornersAllow!] } };
+    const broke = { ...storeyAllowance(undefined), take: (n: number) => n !== 1 };
+    expect(measureCorner(clearCorners(copy)[0]!, copy, { ...w, furniture: [] }, broke)).toBeNull();
+  });
+
   it("charges before it reads, more for each thing that meets the square", () => {
     const spent = (src: string): number => {
       const { self, w } = world(src);

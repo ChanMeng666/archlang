@@ -394,7 +394,8 @@ function emitFurniture(f: FurnitureJson): string {
     for (const a of f.clear_allow?.[zone] ?? [])
       line += ` allow ${a.kind}${a.within !== undefined ? ` within ${num(a.within)}` : ""}`;
   }
-  if (f.clear_corners === true) line += " clear corners";
+  if (f.clear_corners === true)
+    line += ` clear corners${(f.clear_allow?.corners ?? []).map((a) => ` allow ${a.kind}`).join("")}`;
   // The trailing `in <room>` is what an `against wall` piece with no explicit `side`
   // infers its wall FACE from, so it has to survive — it used to be suppressed here,
   // which was invisible only because nothing ever emitted `against_wall` alongside it.

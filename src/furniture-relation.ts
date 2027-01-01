@@ -86,7 +86,7 @@ export function clearStrips(rect: BBox, turn: number | undefined, zone: "front" 
 /** Slack, in mm, for a reach that is `within` its distance but for rounding. */
 const WITHIN_EPS_MM = 1e-6;
 
-const familyOf = (word: string): string => FAMILY_OF.get(word) ?? word;
+export const familyOf = (word: string): string => FAMILY_OF.get(word) ?? word;
 
 /** Moving a piece back must also bring in any part beyond the foot. */
 function farEdge(s: Strip, self: RFurniture, piece: RFurniture): number {
@@ -98,6 +98,17 @@ function farEdge(s: Strip, self: RFurniture, piece: RFurniture): number {
 /** Both side strips run the same distance from the back. Only the part beside the piece counts. */
 function sideReach(s: Strip, self: RFurniture, piece: RFurniture): number {
   return Math.min(farEdge(s, self, piece), s.hi - s.lo);
+}
+
+/** A zone's `allow` by family. `null`: `steps` ran out. */
+export function allowOf(
+  written: readonly RClearAllow[] | undefined,
+  steps: Pick<StoreyAllowance, "take">,
+): ReadonlyMap<string, ClearEntry> | undefined | null {
+  const known = written && clearByFamily.get(written);
+  if (!written || known) return known;
+  // A copy of the IR may have lost its source information.
+  return steps.take(written.length) ? new Map(written.map((a) => [familyOf(a.kind), a])) : null;
 }
 
 /** Whether `allow`, by family, lets `piece` stand in the strip `s` of a zone of `self` (ADR 0029 §4). */
@@ -484,13 +495,8 @@ export function measureClear(
   if (pairs && (pairs.stop || !pairs.take(Math.ceil((strips.length * obstacles) / RING_READS_PER_STEP)))) return null;
   const reads = strips.length * world.columns.length;
   const readable = reads === 0 || allowance.take(Math.ceil(reads / RING_READS_PER_STEP));
-  const written = world.furniture.length > 0 ? f._clear?.[`${zone}Allow`] : undefined;
-  let allow: ReadonlyMap<string, ClearEntry> | undefined = written && clearByFamily.get(written);
-  if (written && !allow) {
-    // A copy of the IR may have lost its source information.
-    if (!(pairs ?? allowance).take(written.length)) return null;
-    allow = new Map(written.map((a) => [familyOf(a.kind), a]));
-  }
+  const allow = allowOf(world.furniture.length > 0 ? f._clear?.[`${zone}Allow`] : undefined, pairs ?? allowance);
+  if (allow === null) return null;
   for (const s of strips) {
     const letIn = allow && { allows: (piece: RFurniture) => letsIn(allow, s, f, piece), passed };
     const strip = readStrip(s, world, f, pairs, letIn);

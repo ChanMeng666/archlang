@@ -103,7 +103,7 @@ function clearDetail(a: RFurniture, b: RFurniture): string {
   const said = (v: number | undefined): string => (v === undefined ? "none" : `${fmt3(v)} mm`);
   const allowed = (list: readonly RClearAllow[] | undefined): string =>
     (list ?? []).map((x) => ` allow ${x.kind}${x.within === undefined ? "" : ` within ${fmt3(x.within)} mm`}`).join("");
-  const corners = (f: RFurniture): string => (f._clear?.corners ? "yes" : "none");
+  const corners = (f: RFurniture): string => (f._clear?.corners ? `yes${allowed(f._clear.cornersAllow)}` : "none");
   const parts = CLEAR_ZONES.flatMap((side) => {
     const [was, is] = [said(a._clear?.[side]), said(b._clear?.[side])];
     const [had, has] = [a._clear?.[`${side}Allow`], b._clear?.[`${side}Allow`]];
@@ -111,7 +111,8 @@ function clearDetail(a: RFurniture, b: RFurniture): string {
       ? []
       : [`clear ${side} ${was}${allowed(had)} → ${is}${allowed(has)}`];
   });
-  if (corners(a) !== corners(b)) parts.push(`clear corners ${corners(a)} → ${corners(b)}`);
+  const key = (f: RFurniture): string | false => f._clear?.corners === true && allowKey(f._clear.cornersAllow);
+  if (key(a) !== key(b)) parts.push(`clear corners ${corners(a)} → ${corners(b)}`);
   return parts.join(", ");
 }
 

@@ -171,6 +171,8 @@ furniture wardrobe against bed.right clear front 600
   beyond the foot and to the side stands in neither strip, and only `clear corners` finds it. The warning is
   `W_FURN_CLEAR_SIDES`, once for a piece, for the worse corner. It gives the shortest straight move that clears
   the corner, and the hint says which way. It does not name again what the front or the side already reports.
+  An `allow` on the front or the sides does not reach the corners: write `clear corners allow bench` for a bench
+  that is longer than the bed is wide.
 - **`allow <kind> [within <mm>]`** after a `clear` zone names a kind of piece that may stand in it, such
   as a bedside table beside a bed: `clear sides 750 allow bedside_table within 600`. Everything else is
   still an obstacle, a wardrobe behind the table included. `within`, on any zone but `clear front`, is measured from the piece's own back

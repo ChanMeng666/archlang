@@ -772,6 +772,7 @@ export interface FurnitureClear {
   rightAllow?: FurnitureAllow[];
   /** `clear corners`: where `front` meets each written side. Its depths are theirs, so it is no {@link CLEAR_ZONES} word. */
   corners?: { span: Span };
+  cornersAllow?: FurnitureAllow[];
   /** The span of a repeated `clear` zone, refused at resolve. */
   dupSpan?: Span;
 }

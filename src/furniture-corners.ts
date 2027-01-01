@@ -13,11 +13,13 @@ import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import type { StoreyAllowance } from "./lint/storey-allowance.js";
 import { maxOf } from "./many.js";
 import {
+  allowOf,
   type Axis,
   BOX_SLACK_MM,
   clearStrips,
   type DeclaredObstacle,
   type DeclaredWorld,
+  familyOf,
   ownSideEdge,
   POLYGON_STEPS,
   polygonStandoff,
@@ -98,18 +100,21 @@ function shapeWays(
   return [way(c.beside, c.ahead), way(c.ahead, c.beside)];
 }
 
-/** Measure one corner against a world. `named` are obstacles passed over. `null`: `pairs` ran out, and
- *  nothing is known. A tie keeps the first, in the order furniture, walls, swings, columns. */
+/** Measure one corner against a world. `named` are obstacles passed over, and `clear corners allow <kind>` passes
+ *  over its pieces, adding to `passed` those in the square. `null`: `pairs` ran out, and nothing is known. A tie keeps the first, in the order furniture, walls, swings, columns. */
 export function measureCorner(
   c: ClearCorner,
   self: RFurniture,
   world: DeclaredWorld,
   pairs: StoreyAllowance,
   named?: ReadonlySet<object>,
+  passed?: Map<number, number>,
 ): CornerMeasure | null {
   const { furniture, segments, swings, columns } = world;
   const reads = furniture.length + segments.length + swings.length + columns.length;
   if (pairs.stop || !pairs.take(Math.ceil((2 * reads) / RING_READS_PER_STEP))) return null;
+  const allow = allowOf(self._clear?.cornersAllow, pairs);
+  if (allow === null) return null;
   let out: CornerMeasure = { short: 0, by: null };
   const take = (ways: [number, number] | null, by: DeclaredObstacle): void => {
     if (!ways || named?.has(obstacleOf(by))) return;
@@ -117,9 +122,11 @@ export function measureCorner(
     const short = Math.min(aside, on);
     if (short > out.short) out = { short, way: on <= aside ? c.ahead.u : c.beside.u, by };
   };
-  for (const piece of furniture) {
+  for (const [i, piece] of furniture.entries()) {
     if (piece === self) continue;
-    take(boxWays(c, { ...piece.at, ...piece.size }), { kind: "furniture", piece });
+    const ways = boxWays(c, { ...piece.at, ...piece.size });
+    if (!ways || !allow?.has(familyOf(piece.category))) take(ways, { kind: "furniture", piece });
+    else passed?.set(i, 0);
   }
   for (const { seg, body, x0, y0, x1, y1, square } of wallBoxes(segments)) {
     const ways = boxWays(c, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });

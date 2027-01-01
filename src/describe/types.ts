@@ -443,6 +443,10 @@ export interface CornerFact {
   side: number;
   front: number;
   short: number;
+  /** Pieces that `clear corners allow <kind>` lets stand in this square, in source order; at most 50. */
+  allowed?: string[];
+  /** How many more there are. */
+  allowed_omitted?: number;
 }
 
 /** One declared clear zone: the depth the author asked for and the depth measured free (capped

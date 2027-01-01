@@ -115,6 +115,7 @@ function clearJson(c: NonNullable<RFurniture["_clear"]>): Partial<FurnitureJson>
     if (list) allow[zone] = list.map((x) => ({ ...x }));
   }
   if (c.corners) out.clear_corners = true;
+  if (c.cornersAllow) allow.corners = c.cornersAllow.map(({ kind }) => ({ kind }));
   if (Object.keys(allow).length > 0) out.clear_allow = allow;
   return out;
 }

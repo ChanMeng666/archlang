@@ -96,6 +96,12 @@ const ALLOW_KIND = /* @__PURE__ */ pure(() => {
   } as const;
 });
 
+/** What may stand in front of a piece, or at a corner of its front. */
+const END_ALLOW = {
+  type: "array",
+  items: { type: "object", additionalProperties: false, required: ["kind"], properties: { kind: ALLOW_KIND } },
+} as const;
+
 /** What may stand in a clear zone along a side. */
 const SIDE_ALLOW = {
   type: "array",
@@ -632,18 +638,11 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             additionalProperties: false,
             description: "Kinds of piece that may stand in a declared clear zone; a zone listed here needs its depth.",
             properties: {
-              front: {
-                type: "array",
-                items: {
-                  type: "object",
-                  additionalProperties: false,
-                  required: ["kind"],
-                  properties: { kind: ALLOW_KIND },
-                },
-              },
+              front: END_ALLOW,
               sides: SIDE_ALLOW,
               left: SIDE_ALLOW,
               right: SIDE_ALLOW,
+              corners: END_ALLOW,
             },
           },
           label: { type: "string", description: "Label for the generic rectangle fallback." },

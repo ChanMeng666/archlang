@@ -318,7 +318,7 @@ export function statementText(s: LeafStatement): Doc {
         const depth = s.clear?.[zone];
         return depth === undefined ? "" : ` clear ${zone} ${exprStr(depth)}${allowed(s.clear?.[`${zone}Allow`])}`;
       }).join("");
-      const corners = s.clear?.corners ? " clear corners" : "";
+      const corners = s.clear?.corners ? ` clear corners${allowed(s.clear.cornersAllow)}` : "";
       return `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${corners}${roomTail}`;
     }
     case "strip": {

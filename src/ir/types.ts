@@ -738,6 +738,7 @@ export interface RFurniture extends RBase {
     rightAllow?: readonly RClearAllow[];
     /** `clear corners`; only beside `front` and a side. */
     corners?: true;
+    cornersAllow?: readonly RClearAllow[];
   };
   /** The author wrote this piece's `id=` (set only then). Read by lint's seat hint. Internal. */
   _idAuthored?: true;

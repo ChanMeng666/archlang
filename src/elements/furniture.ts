@@ -319,9 +319,13 @@ export const furniture: ElementDef = {
                 after,
               );
             const span = { start: kw.start, end: z.end };
+            const allow = eatAllows(ctx);
             clear ??= {};
             if (clear.corners) clear.dupSpan ??= span;
-            else clear.corners = { span };
+            else {
+              clear.corners = { span };
+              if (allow.length > 0) clear.cornersAllow = allow;
+            }
             return;
           }
           const zone = CLEAR_ZONES.find((w) => w === z.value);
@@ -1389,9 +1393,9 @@ function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
   return out;
 }
 
-/** The `allow` clauses of one zone, evaluated: a kind each once by family, `within` positive and never on `front`. */
+/** The `allow` clauses of one zone, evaluated: a kind each once by family, `within` positive and never on `front` or `corners`. */
 function resolveAllows(
-  zone: ClearZone,
+  zone: ClearZone | "corners",
   list: readonly FurnitureAllow[],
   ctx: ResolveCtx,
   refuse: (message: string, span: Span) => void,
@@ -1413,8 +1417,8 @@ function resolveAllows(
           : `allows "${before}" and "${a.kind}" in \`clear ${zone}\`, which are the same kind; keep one`,
         a.span,
       );
-    else if (within !== undefined && zone === "front")
-      refuse("has `within` on `clear front`, which starts where the piece ends; drop it", a.span);
+    else if (within !== undefined && (zone === "front" || zone === "corners"))
+      refuse(`has \`within\` on \`clear ${zone}\`, which starts where the piece ends; drop it`, a.span);
     else if (within !== undefined && (!Number.isFinite(within) || within <= 0 || within > MODEL_RANGE_MM))
       refuse(`needs a positive distance in mm after \`within\`, at most ${MODEL_RANGE_MM}`, a.span);
     else {
@@ -1454,12 +1458,16 @@ function resolveClear(id: string, c: FurnitureClear, ctx: ResolveCtx): RFurnitur
     if (allow?.length) out[`${zone}Allow`] = allow;
   }
   if (c.corners) {
+    const allow = c.cornersAllow && resolveAllows("corners", c.cornersAllow, ctx, refuse);
     if (c.front === undefined || (c.sides === undefined && !own))
       refuse(
         "has `clear corners`, which needs `clear front` and a side (`clear sides`, `clear left` or `clear right`): a corner is where the two meet",
         c.corners.span,
       );
-    else if (out.front !== undefined && (out.sides ?? out.left ?? out.right) !== undefined) out.corners = true;
+    else if (out.front !== undefined && (out.sides ?? out.left ?? out.right) !== undefined) {
+      out.corners = true;
+      if (allow?.length) out.cornersAllow = allow;
+    }
   }
   return CLEAR_ZONES.some((zone) => out[zone] !== undefined) ? out : undefined;
 }

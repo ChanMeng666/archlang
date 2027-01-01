@@ -484,6 +484,12 @@ const AGREEMENT: [string, string][] = [
   ["room size last", P(`  room id=r2 at (6000,0) floor tile label "x" uses living size 1000x1000`)],
   // A rectangle by its clear size (ADR 0039): `clear` stands where `size` does.
   [
+    "furniture clear corners allow",
+    P(
+      `  furniture bed at (1000,1000) size 1000x2000 clear front 600 clear sides 700 clear corners allow bench allow chair`,
+    ),
+  ],
+  [
     "furniture clear corners",
     P(`  furniture id=f bed at (1000,1000) size 1000x2000 clear corners clear front 600 clear left 700 in r1`),
   ],

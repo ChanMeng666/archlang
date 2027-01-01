@@ -328,7 +328,7 @@ export interface FurnitureJson extends InstanceMark {
   /** `clear corners` beside `clear_front` and a side. */
   clear_corners?: boolean;
   /** The `allow <kind> [within <mm>]` clauses of those zones, as declared. */
-  clear_allow?: { [Z in ClearZone]?: ClearAllowJson[] };
+  clear_allow?: { [Z in ClearZone | "corners"]?: ClearAllowJson[] };
   label?: string;
 }
 

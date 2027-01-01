@@ -580,7 +580,7 @@ function allowItems(
   const { plan } = parseForEditor(probe, registry);
   const stmt = plan && nodeAt(plan, kw.start).stmt;
   if (stmt?.kind !== "furniture" || !stmt.clear) return;
-  for (const zone of CLEAR_ZONES) {
+  for (const zone of [...CLEAR_ZONES, "corners"] as const) {
     const list = stmt.clear[`${zone}Allow`];
     if (!list?.some((a) => a.span.start === kw.start)) continue;
     const used = new Set<string>();

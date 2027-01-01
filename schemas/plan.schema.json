@@ -1027,6 +1027,22 @@
                     }
                   }
                 }
+              },
+              "corners": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within, any, door, wall, column."
+                    }
+                  }
+                }
               }
             }
           },

@@ -50,7 +50,7 @@ lint, never solved.** Nothing here searches, and every case with no single answe
       [size WxH] [label "…"]
       [rotate 0|90|180|270 | facing <id>]
       [clear front <mm> [<allow>]…] [clear sides <mm> [<allow>]… | [clear left <mm> [<allow>]…] [clear right <mm> [<allow>]…]]
-      [clear corners]
+      [clear corners [<allow>]…]
       [in <room>]
 
     <allow> = allow <kind> [within <mm>]
@@ -232,6 +232,10 @@ it clear. It is a rectangle and not a quarter circle, so it joins the two strips
 `W_FURN_CLEAR_SIDES`, once for a piece, for the worse corner, and a hint gives the direction, because only that one
 is enough. An obstacle the front or side warning of the same piece names is not named again.
 
+`clear corners allow <kind>` lets a kind stand there. An `allow` belongs to the zone it follows, so one on `front` or a
+side does not reach a corner, nor the reverse: joined, they would let a side's `allow chair` hide a chair in the
+corner. `within` is an error there, as on `front`, since the rectangle starts where the piece ends.
+
 ### 5. Facts
 
 `describe()`'s `furniture[]` row gains, each only when declared, so every other row is unchanged:
@@ -249,7 +253,7 @@ is enough. An obstacle the front or side warning of the same piece names is not 
   source order, in `allowed`. The list may be shorter if it reaches its work limit.
   `allowed_omitted` counts any remaining qualifying ids. With `clear corners` the key `corners` holds
   `{ left?, right? }`, each `{ side, front, short }`, where `short` is the move above and 0 is clear. A corner the
-  step budget did not reach is absent, and `corners_omitted` gives the `reason`.
+  step budget did not reach is absent, `allowed` and `allowed_omitted` list what `allow` let in, and `corners_omitted` gives the `reason`.
 
 Plan JSON gains `against_edge`, `facing`, `clear_front`, `clear_sides`, `clear_left`, `clear_right`, `clear_corners` and `clear_allow` on `FurnitureJson`,
 additive, and round-trips them; a payload with `facing` re-emits `facing <id>` and not its
