@@ -443,6 +443,7 @@ export function onDependsBudget<T>(spent: DependsSpent, read: () => T, stopped: 
 function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
   // A plugin's room is not read as a built-in room (AF27): `kind` is all the core knows of it.
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room" && !index.plugin(e.kind));
+  const roomIds = new Set(rooms.map((r) => r.id));
   const wallsById = new Map(ir.walls.map((w) => [w.id, w]));
   const statements = ir.elements.filter((e): e is RWallsFromRooms => e.kind === "walls");
   const ns = (e: { _instance?: string }) => (id: string) => (e._instance ? `${e._instance}.${id}` : id);
@@ -672,13 +673,15 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
         unlisted();
         continue;
       }
-      for (const id of source.walls) on.add(id);
     }
-    if (hostWallIds) for (const id of hostWallIds) on.add(id);
-    if (hostWallId !== undefined) on.add(hostWallId);
     // A derived wall is never named in `on` (ADR 0028 §3), even where the author could spell
-    // it: it is reached through `hostWallId` and its own `derived_walls[]` row.
-    for (const id of [...on]) if (wallsById.get(id)?._derived) on.delete(id);
+    // it: it is reached through `hostWallId` and its own `derived_walls[]` row. A room can have
+    // the ring's name, and a statement that names an element means the room: only a `dim radius`
+    // names a wall by it (RM9.712).
+    const isDerived = (id: string): boolean => wallsById.get(id)?._derived !== undefined;
+    for (const id of [...on]) if (isDerived(id) && (e.kind === "dim" || !roomIds.has(id))) on.delete(id);
+    for (const id of [...(source ? source.walls : []), ...(hostWallIds ?? []), hostWallId])
+      if (id !== undefined && !isDerived(id)) on.add(id);
     on.delete(e.id);
     const touches =
       core && ((e.kind === "wall" && !(e as RWall)._derived) || e.kind === "furniture")
