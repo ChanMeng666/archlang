@@ -21,6 +21,7 @@ const PLACINGS = Array.from({ length: 8 }, (_, k) => {
     },
   };
 });
+const PLACED = [0, 90, 180, 270].flatMap((t) => ["", " mirror x"].map((m) => `rotate ${t}${m}`));
 type Placing = (typeof PLACINGS)[number];
 const [W, H] = [7000, 3000];
 const pt = (p: Placing, q: Point): string => `(${p.at(q, W, H).join(",")})`;
@@ -96,6 +97,35 @@ suite("a plan without levels is the lowest storey of one with them", () => {
         expect(r.coverage.id_deltas).toEqual(r.coverage.diagnostics);
       }
     }
+  });
+  it.each(PLACINGS.map((p) => [p.name, p] as const))("its keeps are the same keeps, held or broken. %s", (_, p) => {
+    const lines = [...bedroom(p), "keep min clear r 2500", "keep min clear r 9000"];
+    for (const n of [0, -1])
+      for (const [a, b] of [
+        [plan(lines), plan([level(n, lines)])],
+        [plan([level(n, lines)]), plan(lines)],
+      ] as const)
+        expect(impact(a, b).keeps).toEqual({
+          broke: [],
+          healed: [],
+          added: [],
+          removed: [],
+          held: [],
+          unchanged_count: 2,
+        });
+  });
+  it("a keep that breaks as the plan is wrapped names the room that changed, and no other", () => {
+    const at = (w: number) => [
+      `room id=r at (0,0) size ${w}x5000`,
+      "room id=s at (0,9000) size 3000x3000",
+      "keep min clear r 3500",
+      "keep min clear s 4000",
+    ];
+    const [a, b] = [plan(at(4000)), plan([level(0, at(3000)), level(1, ["room id=t at (0,0) size 3000x3000"])])];
+    const r = impact(a, b).keeps!;
+    expect(r.broke.map((k) => [k.keep, k.changed])).toEqual([["min clear r 3500", ["r"]]]);
+    expect([r.added, r.removed, r.healed, r.unchanged_count]).toEqual([[], [], [], 1]);
+    expect(impact(b, a).keeps!.healed.map((k) => [k.keep, k.changed])).toEqual([["min clear r 3500", ["r"]]]);
   });
   it("a storey added in the same edit: only its own findings are new", () => {
     const p = PLACINGS[0]!;
@@ -173,6 +203,68 @@ suite("an edit of `walls from rooms` is a cause", () => {
     const r = impact(s(4000, 200), s(4500, 300)).changed;
     const partition = r.find((c) => c.name.startsWith("the partition"))!;
     expect([partition.root, partition.why.map((w) => `${w.via} ${w.name}`)]).toEqual(["edited", ["on a"]]);
+  });
+  const row = (r: ReturnType<typeof impact>, name: string) => {
+    const c = r.changed.find((x) => x.name === name)!;
+    return [c.root, c.why.map((w) => `${w.via} ${w.name}`)];
+  };
+  it("a far room left out is no cause of a wall a resized room moved", () => {
+    const s = (w: number, except: string) =>
+      plan([
+        "room id=s at (-6000,0) size 3000x3000",
+        "room id=m at (-3000,0) size 3000x3000",
+        `room id=a at (0,0) size ${w}x3000`,
+        "room id=b right-of a size 3000x3000",
+        `walls from rooms exterior 200 partition 100${except}`,
+      ]);
+    for (const r of [impact(s(4000, ""), s(4500, " { except s }")), impact(s(4500, " { except s }"), s(4000, ""))]) {
+      const inner = r.changed.find((c) => c.name === 'the partition between "a" and "b"')!;
+      expect([inner.root, inner.why.map((w) => `${w.via} ${w.name}`)]).toEqual(["edited", ["on a"]]);
+      const outer = r.changed.filter(
+        (c) => c.name.startsWith("the exterior") && c.change !== "removed" && c.change !== "added",
+      );
+      for (const c of outer) expect(c.why.map((w) => w.name)).toEqual(["a"]);
+    }
+  });
+  it("and is the cause where no room changed", () => {
+    const s = (except: string) =>
+      plan([...rooms(PLACINGS[0]!), `walls from rooms exterior 200 partition 100${except}`]);
+    for (const rows of both(s(""), s(" { except b }"))) {
+      expect(rows.length).toBeGreaterThan(1);
+      for (const x of rows) expect(x).toMatch(/, edited$/);
+    }
+  });
+  it("a room written `clear` is resized by the walls it is measured inside", () => {
+    const s = (x: number, t = "") =>
+      plan([
+        ...(t ? [t] : []),
+        "room id=a at (0,0) clear 3000x3000",
+        "room id=b right-of a clear 3000x3000",
+        `walls from rooms exterior ${t ? "T" : x} partition 100`,
+      ]);
+    for (const r of [impact(s(200), s(300)), impact(s(300), s(200))]) {
+      expect(row(r, "a")).toEqual(["edited", [`on ${ring}`]]);
+      expect(row(r, ring)).toEqual(["edited", []]);
+    }
+    const named = impact(s(0, "let T = 200"), s(0, "let T = 300"));
+    expect(row(named, "a")).toEqual(["let", [`on ${ring}`, "param T"]]);
+    // Nothing of the thickness: the room itself was edited, and the ring follows it.
+    const wider = impact(s(200), s(200).replace("clear 3000x3000", "clear 3500x3000"));
+    expect([row(wider, "a"), row(wider, ring)]).toEqual([
+      ["edited", []],
+      ["edited", ["on a"]],
+    ]);
+  });
+  it.each(PLACED)("the same in a placed component: %s", (frame) => {
+    const s = (t: number) =>
+      plan([
+        `component u() {\n    room id=a at (0,0) clear 3000x3000\n    room id=b right-of a clear 3000x3000\n    walls from rooms exterior 200 partition ${t}\n  }`,
+        `place u() as k at (0,0) ${frame}`,
+      ]);
+    for (const r of [impact(s(100), s(200)), impact(s(200), s(100))]) {
+      expect(r.changed.map((c) => c.root)).toEqual(r.changed.map(() => "edited"));
+      expect(row(r, "k.a")).toEqual(["edited", ['on the partition between "k.a" and "k.b"']]);
+    }
   });
   it("the thickness through a name is still the name's", () => {
     const s = (t: number) =>

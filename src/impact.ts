@@ -609,8 +609,14 @@ const letChangePhrase = (l: ImpactLet): string =>
       ? "changed"
       : `${l.before ?? "(none)"} → ${l.after ?? "(none)"}`;
 
+/** The thickness written for a derived wall, the rooms left out that matter to it, and the status. */
+interface RingSays {
+  thickness: string;
+  leftOut: string;
+  status: string;
+}
 /** Made by {@link ringReader}. */
-type RingReader = (w: RWall, thickness: boolean) => string;
+type RingReader = (w: RWall) => RingSays;
 
 interface Side {
   /** Bare call identities, shared by the storeys of this draft. */
@@ -647,6 +653,8 @@ interface Side {
   stmt: Map<string, string>;
   /** What its `strip` gives each room of one (RM9.458), span-blind; the rooms share the text. */
   strip: Map<string, string>;
+  /** The rooms written `clear`: `walls from rooms` gives the thickness their size adds (RM9.932). */
+  clear: Map<string, true>;
   /** By instance path, what its `walls from rooms` says of a wall derived there (RM9.932), span-blind. Asked of
    *  a wall of either side: one only the other side has is missing for its rooms' sake when this is the same. */
   rings: Map<string, RingReader>;
@@ -773,6 +781,7 @@ function emptyIndexes(): Omit<
     demolished: new Set(),
     stmt: new Map(),
     strip: new Map(),
+    clear: new Map(),
     rings: new Map(),
     instance: new Map(),
     traced: new Map(),
@@ -934,6 +943,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     if (!plugin && !isPluginElement(e) && ASIDE_KINDS.has(e.kind)) side.aside.set(e.id, e);
     const s = index?.statement(e.span, e._file);
     if (s && !n.derived) side.stmt.set(e.id, statementKey(s));
+    if (s?.kind === "room" && s.clear) side.clear.set(e.id, true);
     // An opening of `walls from rooms` is written by its own clause, not by the rest of the statement.
     const clause = e.kind === "opening" && e._derived ? index?.clause(e.span, e._file) : undefined;
     if (clause) side.stmt.set(e.id, keyOf(clause.pair));
@@ -973,21 +983,23 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
   if (opts.lock) side.lock = lockSideOf(ir, levels, index);
 }
 
-/** What a `walls from rooms` says of one wall it derives: its `thickness` (the ring's or that partition's), or
- *  else what it says of where its walls stand, the rooms left out and the status. */
+/** What a `walls from rooms` says of one wall it derives ({@link RingSays}). Of a partition, the rooms left out
+ *  are read for the two it stands between alone: another room's `except` does not touch it (RM9.932). */
 function ringReader(s: WallsFromRoomsNode, instance: string | undefined): RingReader {
   const own = (id: string): string => (instance === undefined ? id : `${instance}.${id}`);
   const pairKey = (a: string, b: string): string => [a, b].sort(cmp).join("\u0000");
   const pairs = new Map<string, unknown>();
   for (const p of s.pairs ?? []) if (p.kind === "thickness") pairs.set(pairKey(own(p.a.id), own(p.b.id)), p.thickness);
+  const except = new Set(s.except.map((e) => own(e.id)));
+  const all = [...except].sort(cmp).join("\u0000");
   const keys = new Map<unknown, string>();
-  return ({ _derived: d }, thickness) => {
-    const part = !thickness
-      ? s
-      : d?.between
-        ? (pairs.get(pairKey(d.between[0], d.between[1])) ?? s.partition)
-        : s.exterior;
-    return getOrPut(keys, part, () => keyOf(part === s ? [s.except, s.status] : part));
+  return ({ _derived: d }) => {
+    const thickness = d?.between ? (pairs.get(pairKey(d.between[0], d.between[1])) ?? s.partition) : s.exterior;
+    return {
+      thickness: getOrPut(keys, thickness, () => keyOf(thickness)),
+      leftOut: d?.between ? d.between.map((r) => except.has(r)).join() : all,
+      status: s.status ?? "",
+    };
   };
 }
 
@@ -1626,6 +1638,7 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
     s.fp,
     s.stmt,
     s.strip,
+    s.clear,
     s.rows,
     s.derivedRows,
     s.bodies,
@@ -2245,6 +2258,20 @@ function buildChanges(
   const unknownAfter = new Set(B.unknown.map((u) => u.id));
   const omittedIds = (s: Side): Set<string> => new Set(s.unknown.filter((u) => u.reason === "budget").map((u) => u.id));
   const omittedOn = { before: omittedIds(A), after: omittedIds(B) };
+  /** Each room written `clear` beside a derived wall whose thickness changed, which its size adds, and those
+   *  walls (RM9.932). Once, on the first ask. */
+  let clearMemo: Map<string, string[]> | undefined;
+  const clearWalls = (): Map<string, string[]> => {
+    if (clearMemo) return clearMemo;
+    clearMemo = new Map();
+    for (const [key, row] of B.derivedRows) {
+      const [a, b] = [A.bodies.get(key), B.bodies.get(key)];
+      if (a?.kind !== "wall" || b?.kind !== "wall" || a.thickness === b.thickness) continue;
+      chargeSteps(row.on.length);
+      for (const r of row.on) if (A.clear.has(r) && B.clear.has(r)) getOrPut(clearMemo, r, () => []).push(key);
+    }
+    return clearMemo;
+  };
   /** A node's dependency edges in a fixed order: on, host, axes, params, joins. */
   const edges = (key: string): Array<{ via: ImpactStep["via"]; key: string }> => {
     const out: Array<{ via: ImpactStep["via"]; key: string }> = [];
@@ -2265,13 +2292,17 @@ function buildChanges(
       if ((B.rows.has(key) ? B : A).derived.has(ring)) host = ring;
     }
     // Against the host's own key: a room can have the name of the ring that hosts (RM9.712).
-    for (const id of row?.on ?? drow?.on ?? []) if (id !== host && !hosts?.has(id)) out.push({ via: "on", key: id });
+    // A room this wall's thickness sized is its effect, not its cause.
+    const sized = (id: string): boolean => drow !== undefined && clearWalls().get(id)?.includes(key) === true;
+    for (const id of row?.on ?? drow?.on ?? [])
+      if (id !== host && !hosts?.has(id) && !sized(id)) out.push({ via: "on", key: id });
     // A derived wall that stays also stood on the rooms that are gone (RM9.932).
     if (drow && B.derivedRows.has(key))
       for (const r of A.derivedRows.get(key)?.on ?? []) {
         const gone = nodes.has(removedKey(r)) ? removedKey(r) : r;
         if (nodes.get(gone)?.change === "removed") out.push({ via: "on", key: gone });
       }
+    for (const w of B.kind.get(key) === "room" ? (clearWalls().get(key) ?? []) : []) out.push({ via: "on", key: w });
     if (hosts) for (const id of hosts) out.push({ via: "host", key: id });
     if (host !== undefined) out.push({ via: "host", key: host });
     for (const a of row?.axes ?? []) out.push({ via: "axis", key: `axis\u0000${a}` });
@@ -2303,19 +2334,31 @@ function buildChanges(
     return out;
   };
   const editedMemo = new Map<string, boolean>();
+  /** Whether what `walls from rooms` says is the cause of a change of wall `w`, which it derives (RM9.932). */
+  const ringEdited = (key: string, w: RWall): boolean => {
+    const node = nodes.get(key);
+    // One that took over from a written wall has its own reason ({@link rootOf}).
+    if (!node || node.replacedWall) return false;
+    const a = A.rings.get(w._instance ?? "")?.(w);
+    const b = B.rings.get(w._instance ?? "")?.(w);
+    // The whole statement is new or gone, or a room a partition stood on is left out or let in.
+    if (!a || !b) return a !== b;
+    if (w._derived?.between && a.leftOut !== b.leftOut && (node.change === "added" || node.change === "removed"))
+      return true;
+    // A thickness changes a wall's thickness, and the size of a room written `clear` that stands within it.
+    const sizes = (): boolean =>
+      (B.derivedRows.get(key) ?? A.derivedRows.get(key))?.on.some((r) => clearWalls().has(r)) === true;
+    if (a.thickness !== b.thickness && (node.change === "rethickened" || sizes())) return true;
+    // Otherwise a wall stands where its rooms do: one that changed is the cause before the rest of the clause is.
+    if (node.change === "rethickened" || (a.leftOut === b.leftOut && a.status === b.status)) return false;
+    return !edges(key).some((e) => e.via === "on" && moves(e.key));
+  };
   const edited = (key: string): boolean => {
     if (isLetNode(key) || key.startsWith("axis\u0000")) return false;
     const body = B.bodies.get(key) ?? A.bodies.get(key);
-    // A derived wall stands where its rooms do: the thickness is a cause of a new thickness alone (RM9.932). One that
-    // took over from a written wall has its own reason ({@link rootOf}).
-    const ring = body?.kind === "wall" && body._derived ? body : undefined;
-    if (ring && nodes.get(key)?.replacedWall) return false;
-    const says = (side: Side): string | undefined =>
-      ring
-        ? side.rings.get(ring._instance ?? "")?.(ring, nodes.get(key)?.change === "rethickened")
-        : side.stmt.get(key);
-    const a = says(A);
-    const b = says(B);
+    if (body?.kind === "wall" && body._derived) return getOrPut(editedMemo, key, () => ringEdited(key, body));
+    const a = A.stmt.get(key);
+    const b = B.stmt.get(key);
     if (a === undefined && b === undefined) return false;
     // Once per element: every step of every chain asks, and a strip's text can be long.
     let known = editedMemo.get(key);
@@ -2556,6 +2599,11 @@ const lowestOf = (side: Side): number | undefined => side.levels.find((l) => l.i
 /** One side has no `level` blocks and the other has: the plan without them is the other's lowest storey (RM9.932),
  *  as `changed` and the roofs compare them. Two numbers that differ stay two storeys. */
 const flatBeside = (A: Side, B: Side): boolean => A.ok && B.ok && (A.levels.length === 0) !== (B.levels.length === 0);
+
+/** The storey something on `side` is compared on. Beside a plan without `level` blocks the lowest storey has no
+ *  number: such a plan cannot say whether a finding is about the storey or about the whole plan. */
+const storeyIn = (side: Side, flat: boolean, level: number | undefined): number | undefined =>
+  flat && level === lowestOf(side) ? undefined : level;
 
 /** The two lowest storeys are one storey, so what pairs storeys by number pairs them too. */
 const sameLowest = (A: Side, B: Side): boolean => lowestOf(A) === lowestOf(B) || flatBeside(A, B);
@@ -2936,10 +2984,7 @@ function diagnosticDelta(
   // the same on both sides.
   const paired = sameLowest(A, B) ? keys : undefined;
   const flat = flatBeside(A, B);
-  // The storey a finding is compared on. Beside a plan without `level` blocks, the lowest storey has no number:
-  // such a plan cannot say whether a finding is about the storey or about the whole plan.
-  const storeyOf = (side: Side, level: number | undefined): number | undefined =>
-    flat && level === lowestOf(side) ? undefined : level;
+  const storeyOf = (side: Side, level: number | undefined): number | undefined => storeyIn(side, flat, level);
   const elementsOf = (side: Side, level: number | undefined): readonly ResolvedElement[] =>
     (level === undefined ? undefined : side.levels.find((l) => l.level === level)?.ir.elements) ?? side.allElements;
   const onStorey = (side: Side, level: number | undefined): readonly ResolvedElement[] =>
@@ -3221,9 +3266,9 @@ function storeyFacts(ir: ResolvedPlan): Map<string, string> {
   return out;
 }
 
-/** One side's view of its keeps' targets: per storey (`""` for a single-storey plan), what a
- *  keep reads of each element, built once per storey on first use. */
-function targetReader(side: Side): (level: number | undefined, id: string) => string | undefined {
+/** One side's view of its keeps' targets: per storey (`""` for a single-storey plan, and for the lowest storey
+ *  beside one: {@link storeyIn}), what a keep reads of each element, built once per storey on first use. */
+function targetReader(side: Side, flat: boolean): (level: number | undefined, id: string) => string | undefined {
   const byLevel = new Map<string, Map<string, string>>();
   return (level, id) => {
     const k = level === undefined ? "" : String(level);
@@ -3231,7 +3276,7 @@ function targetReader(side: Side): (level: number | undefined, id: string) => st
     if (!m) {
       const ir =
         level === undefined
-          ? side.levels.length === 0
+          ? flat || side.levels.length === 0
             ? side.ir
             : null
           : side.levels.find((l) => l.level === level)?.ir;
@@ -3264,10 +3309,11 @@ function limitChange(before: number | undefined, after: number | undefined): Pic
  */
 function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
   type Entry = { base: string; n: number; r: KeepResult; limit: number | string | undefined; match?: Entry };
-  const keyed = (rs: readonly KeepResult[] | undefined): Entry[] => {
+  const flat = flatBeside(A, B);
+  const keyed = (side: Side): Entry[] => {
     const seen = new Map<string, number>();
-    return (rs ?? []).map((r) => {
-      const base = `${r.level ?? ""}\u0000${r.instance ?? ""}\u0000${r.keep}`;
+    return (side.keeps ?? []).map((r) => {
+      const base = `${storeyIn(side, flat, r.level) ?? ""}\u0000${r.instance ?? ""}\u0000${r.keep}`;
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
       // Equal text fixes the form and the order of the (at most three) written setback sides.
@@ -3275,8 +3321,8 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
       return { base, n, r, limit };
     });
   };
-  const a = keyed(A.keeps);
-  const b = keyed(B.keeps);
+  const a = keyed(A);
+  const b = keyed(B);
   // Reserve equal limits before pairing the rest. Push backwards so pop takes the earliest
   // unused occurrence, including when a loop repeats the same value many times.
   const pairBy = (key: (x: Entry) => string) => {
@@ -3296,12 +3342,14 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
   };
   pairBy((x) => `${x.base}\u0000${x.limit}`);
   pairBy((x) => x.base);
-  const readA = targetReader(A);
-  const readB = targetReader(B);
+  const readA = targetReader(A, flat);
+  const readB = targetReader(B, flat);
   /** The targets of `r` whose element differs between the sides, on the storeys it reads. */
   const changedOf = (r: KeepResult): string[] => {
     const out: string[] = [];
-    const levels = r.levels ?? [r.level];
+    // A keep of either side: on the levelled one, the lowest storey is the other plan.
+    const low = lowestOf(A) ?? lowestOf(B);
+    const levels = (r.levels ?? [r.level]).map((lv) => (flat && lv === low ? undefined : lv));
     for (const ref of keepRefsOf(r.node)) {
       const name = ref.t === "axis" ? `axis ${ref.label}` : planIdOf(r, ref.t === "room" ? ref.room : ref.id);
       if (out.includes(name)) continue;
