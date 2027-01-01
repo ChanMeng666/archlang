@@ -477,6 +477,19 @@ function readVersion(): string {
 }
 export const VERSION = readVersion();
 
+/** Read the original bytes so a command can reject lossy decoding before it writes. */
+export function readInputBytes(io: CliIo, path: string): Buffer {
+  return path === "-" ? io.readStdin() : readFileSync(resolvePath(path));
+}
+
+export function decodeInput(bytes: Buffer): { source: string; lossless: boolean } {
+  const source = bytes.toString("utf8");
+  // A decoder substitution always produces U+FFFD, but an author can also write U+FFFD.
+  // Only that case needs a round trip. Buffer keeps a leading BOM in the text.
+  const lossless = !source.includes("\uFFFD") || bytes.equals(Buffer.from(source));
+  return { source, lossless };
+}
+
 /** Read source from a file, or from stdin when `path` is `-`. */
 export function readInput(io: CliIo, path: string): string {
   return path === "-" ? io.readStdin().toString("utf8") : readFileSync(resolvePath(path), "utf8");
