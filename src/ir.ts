@@ -18,6 +18,7 @@
  * `E_STEP_LIMIT`, and the plan then resolves to no elements.
  */
 
+import { an } from "./article.js";
 import { doorwayJambs } from "./elements/curved-jambs.js";
 import { indexRoofWalls } from "./roof-ring.js";
 import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
@@ -1479,7 +1480,7 @@ function resolveBody(
   let seeded = false;
   let rootNames: ReturnType<typeof assignIds>["names"];
   for (const grp of groups) {
-    const { names, seeds } = assignIds(grp.entries, registry, diagnostics);
+    const { names, seeds } = assignIds(grp, registry, diagnostics);
     if (seeds) seeded = true;
     if (!grp.frame) rootNames = names;
   }
@@ -1581,7 +1582,7 @@ function resolveBody(
     const subject = ctx.id ? `${kind.charAt(0).toUpperCase()}${kind.slice(1)} "${ctx.id}"` : `\`${kind}\``;
     // Proof only, never the name-times-itself signal a size reads: a coordinate is as often a
     // plain function of a counter (`at (t*600, t*t)`, a parabola) as a length.
-    noteDimension(ctx, subject, `a coordinate of a \`${kind}\``, e, v, node.span);
+    noteDimension(ctx, subject, `a coordinate of ${an(`\`${kind}\``)}`, e, v, node.span);
   };
   const evalStr = (e: Expr): string => {
     const before = refusalHits;
@@ -1903,6 +1904,7 @@ function resolveBody(
     if (grp.frame && notingIds())
       for (const rec of keepSink.list) if (rec.frame === grp.frame && rec.file === undefined) noteKeepIds(rec.node);
     ctx.walls = grpWalls;
+    ctx.jambs = grp.jambs;
     let roofWalls: Map<string, RWall> | undefined;
     ctx.roofWallIndex = () => (roofWalls ??= indexRoofWalls(grpWalls));
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);

@@ -1,0 +1,84 @@
+{
+  "project": "Garden workshop",
+  "revision": "P1",
+  "frame": { "level": 1, "origin": "northwest axis corner", "x": "east", "y": "south" },
+  "views": [
+    {
+      "id": "plan",
+      "page": "A1",
+      "kind": "plan",
+      "level": 1,
+      "scale": 48,
+      "mirrored": false,
+      "check": { "written": "20ft", "paper": "5in" }
+    },
+    {
+      "id": "detail",
+      "page": "A2",
+      "kind": "detail",
+      "level": 1,
+      "scale": 24,
+      "mirrored": false,
+      "check": { "written": "10ft", "paper": "5in" }
+    },
+    {
+      "id": "legend",
+      "page": "A2",
+      "kind": "legend",
+      "level": 1,
+      "scale": 12,
+      "mirrored": false,
+      "check": { "written": "1ft", "paper": "1in" }
+    }
+  ],
+  "legend": { "view": "legend", "symbols": { "CL": "centred on wall", "DIM": "distance from wall end" } },
+  "shell": { "width": "20ft", "depth": "15ft", "thickness": "8in", "overhang": "1ft" },
+  "walls": [
+    { "id": "northwall", "from": "nw", "to": "ne" },
+    { "id": "eastwall", "from": "ne", "to": "se" },
+    { "id": "southwall", "from": "se", "to": "sw" },
+    { "id": "westwall", "from": "sw", "to": "nw" }
+  ],
+  "openings": [
+    {
+      "id": "W1",
+      "level": 1,
+      "kind": "window",
+      "wall": "northwall",
+      "view": "plan",
+      "centre": ["10ft", "0ft"],
+      "width": "1200mm"
+    },
+    {
+      "id": "D1",
+      "level": 1,
+      "kind": "barn door",
+      "wall": "westwall",
+      "view": "plan",
+      "centre": ["0ft", "5ft"],
+      "width": "3ft"
+    }
+  ],
+  "basis": [
+    {
+      "opening": "W1",
+      "level": 1,
+      "view": "detail",
+      "on": "northwall",
+      "symbol": "DIM",
+      "from": { "end": "west", "point": ["0ft", "0ft"] },
+      "to": "centre",
+      "parts": ["9ft", "1in", "1in", "1in", "1in", "1in", "1in", "1in", "1in", "1in", "1in", "1in", "1in"]
+    },
+    {
+      "opening": "D1",
+      "level": 1,
+      "view": "plan",
+      "on": "westwall",
+      "symbol": "DIM",
+      "from": { "end": "north", "point": ["0ft", "0ft"] },
+      "to": "centre",
+      "parts": ["5ft"]
+    }
+  ]
+}

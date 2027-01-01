@@ -370,6 +370,8 @@ test.describe("storey switcher", () => {
     expect((await downloadAs(page, "svg")).suggestedFilename()).toBe("floorplan.L1.svg");
 
     await levelButtons(page).nth(2).click();
+    // A download is the drawing on screen: L3's, once it has landed.
+    await expect(levelButtons(page).nth(2)).toHaveAttribute("aria-pressed", "true");
     // `<stem>.L<n>.<ext>` — the same scheme `arch compile -o floorplan.svg` writes.
     expect((await downloadAs(page, "svg")).suggestedFilename()).toBe("floorplan.L3.svg");
   });

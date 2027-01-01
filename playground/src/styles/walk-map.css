@@ -147,6 +147,13 @@
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
+.atlas-path[data-walked] {
+  stroke-width: 2;
+  stroke-dasharray: 1 5;
+}
+.atlas-route {
+  color: var(--ink-muted);
+}
 .walk-atlas[data-open] {
   display: flex;
   flex-direction: column;
@@ -433,6 +440,27 @@
   visibility: hidden;
 }
 
+/* On a short screen the route's line lies over the foot of the map, so it takes no height. */
+@container (max-height: 500px) {
+  .walk-atlas .atlas-route {
+    height: 18px;
+    margin: 0 1px 1px;
+    padding: 0 6px;
+    line-height: 18px;
+    background: var(--paper-panel);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    z-index: 1;
+    pointer-events: none;
+  }
+}
+@container (max-width: 479px) and (max-height: 500px) {
+  .walk-atlas .atlas-route {
+    margin-top: -23px;
+  }
+}
+
 /* Keep a complete room row within reach on a short phone screen. The
    heading already includes the visited count and percentage. */
 @container (max-width: 479px) and (max-height: 500px) {
@@ -468,6 +496,10 @@
   }
   .walk-atlas .atlas-tools {
     grid-area: 4 / 1;
+  }
+  .walk-atlas .atlas-route {
+    grid-area: 2 / 1 / 4 / 2;
+    align-self: end;
   }
   .walk-atlas .atlas-heading {
     grid-area: 1 / 2;

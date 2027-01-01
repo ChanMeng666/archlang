@@ -80,9 +80,9 @@ suite("a WC drawn up to thick walls (#2642)", () => {
       return HAUS.slice(0, start) + HAUS.slice(end + 5);
     };
     expect(gaps(HAUS)).toEqual([]);
-    // Top edge starts at 4720 and the first wall ends at 5416. 2156 - (5416 - 4720) = 1460.
-    expect(gaps(without("w_aussenflur2"))).toEqual(["~1460 mm"]);
-    expect(gaps(without("w_aussenkuecheflur"))).toEqual(["~1250 mm"]);
+    // The first wall ends at x=5416 and the east wall starts at x=6860. The gap is 6860 - 5416 = 1444 mm.
+    expect(gaps(without("w_aussenflur2"))).toEqual(["~1444 mm"]);
+    expect(gaps(without("w_aussenkuecheflur"))).toEqual(["~1240 mm"]);
   });
 
   it.each(["rotate 90", "rotate 270 mirror x"])("measures a face in inches under %s", (turn) => {
@@ -546,7 +546,7 @@ suite("an independently rounded wall face (RM9.809)", () => {
     expect(gaps(flush)).toEqual([]);
     expect(describe(flush).windows[0]).toMatchObject({ room: "bad" });
     const apart = flush.replaceAll("6876 +10.5in", "6877 +10.5in");
-    expect(gaps(apart)).toEqual(["~1250 mm"]);
+    expect(gaps(apart)).toEqual(["~1240 mm"]);
     expect(describe(apart).windows[0]!.room).toBeNull();
   });
 

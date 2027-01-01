@@ -701,7 +701,7 @@ function rules(): [string, string][] {
      */
     [
       "attach-pos",
-      `"center" | "axis" rws axis-label | "corner" rws ref | attach-expr ws "%" | attach-expr ( rws "from" rws ( ref | ( "face" rws )? ( "start" | "end" | edge-ref ) rws "to" rws "jamb" ) )?`,
+      `"center" | "axis" rws axis-label | "corner" rws ref | attach-expr ws "%" | attach-expr ( rws "from" rws ( ref | ( ( "face" rws )? ( "start" | "end" | edge-ref ) | ref "." ( "start" | "end" ) ) rws "to" rws "jamb" ) )?`,
     ],
     ["axis-label", `[0-9]+ | ident`],
     /*

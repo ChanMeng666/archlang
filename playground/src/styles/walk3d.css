@@ -212,6 +212,9 @@
 .walk-status:empty {
   display: none;
 }
+.walk-status[data-quiet] {
+  clip-path: inset(50%);
+}
 @starting-style {
   .walk-status:not(:empty) {
     opacity: 0;
