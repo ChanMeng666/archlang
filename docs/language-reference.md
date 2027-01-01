@@ -5223,7 +5223,7 @@ every `level` (`E_KEEP_PLACEMENT`): each is measured once, over every storey.
 - **A ring of exterior wall standing inside a building** is read by what stands in it. With a
   room under a roof in it (the inner leaf of a cavity wall, a stair or lift shaft in exterior
   wall), it is the building's own floor and nothing is taken out. With only open-air rooms in it
-  (a courtyard, a terrace), it is a court: taken out, and listed in `courts_left_out[]` (`rooms`,
+  (a courtyard, a terrace, a `庭院`: [outdoor room names](analysis.md#outdoor-room-names)), it is a court: taken out, and listed in `courts_left_out[]` (`rooms`,
   `area_m2`, `level`). With no room in it, the keep is unknown (`ring-inside-building-unread`,
   listed in `unread_rings[]`) and the ring is left out of the figure, so what is measured is the
   least the buildings can be.

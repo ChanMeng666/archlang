@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
+import { divided } from "./tables/ring-by-roof-plans.js";
 
 type P = [number, number];
 /** A frame for a whole plan, written out as numbers: what `place` would turn or reflect. */
@@ -229,5 +230,36 @@ describe("the plans round it", () => {
         expect(describePlan(followed).keeps![0]).toMatchObject({ holds: true });
       expect(describePlan(src).keeps![0]!.unknown).toBeUndefined();
     }
+  });
+
+  it("the wall the ring warning asks for closes a shell that opens onto a court", () => {
+    for (const [, at, back] of FRAMES)
+      for (const name of ["庭院", "天井", "Light well"]) {
+        const src = plan(
+          `  wall exterior thickness 200 { ${pts(at, back, [
+            [6000, 4000],
+            [9000, 4000],
+            [9000, 0],
+            [0, 0],
+            [0, 4000],
+            [3000, 4000],
+          ])} }`,
+          `  room id=a polygon ${pts(at, back, box(0, 0, 9000, 4000))} uses living`,
+          `  room id=r polygon ${pts(at, back, box(3000, 4000, 6000, 6000))} ${label(name)}`,
+        );
+        const [d, ...rest] = lint(src).filter((x) => x.code === "W_EXTERIOR_RING_OPEN");
+        expect(rest).toEqual([]);
+        const bridge = /`(wall exterior [^`]+)`/.exec(d!.hints![0]!)![1]!;
+        const closed = src.replace("  room id=a", `  ${bridge}\n  room id=a`);
+        expect(compile(closed).errors).toEqual([]);
+        expect(shell(closed)).toMatchObject({ warned: 0, leavesOut: undefined, gia: 33.44 });
+      }
+  });
+
+  it("a court over the gap between two attic rooms is open ground there, as a deck is", () => {
+    const warned = (name: string): number =>
+      shell(divided(true, `room id=r at (4000,2900) size 1000x1100 ${name}`)).warned;
+    for (const name of ["Courtyard", "庭院", "露台", "Light well"]) expect(warned(label(name)), name).toBe(1);
+    for (const name of [label("中庭"), label("阳台"), `${label("露台")} uses hall`]) expect(warned(name), name).toBe(0);
   });
 });
