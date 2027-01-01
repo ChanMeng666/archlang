@@ -195,8 +195,7 @@ describe("up to four expects on one element", () => {
   const repeated = (c: string) => `${c} is already expected on this element`;
   const repeatHint = "Delete this prefix, or name the element's other warning. Each code is written once per element.";
   const refusal = "An element takes at most four `expect` prefixes";
-  const hint =
-    "Keep four and delete the rest. A warning with no `expect` still fails strict validation.";
+  const hint = "Keep four and delete the rest. A warning with no `expect` still fails strict validation.";
   const host = "wall id=w exterior thickness 200 {(0,0) (6000,0)}";
   /** What stands before the element, and the element, for every kind that can take a prefix. */
   const elements: Record<string, readonly [head: string, element: string]> = {

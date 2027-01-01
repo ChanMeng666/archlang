@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- A furniture piece drawn as an outline (`furniture <kind> polygon …`) is shown as a plain block the
+  size of the box around the outline, and the assumptions list says so
+  (`furniture-polygon-as-bounding-block`).
+
 ## [0.21.0] - 2027-01-01
 
 ### Changed

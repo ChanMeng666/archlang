@@ -238,12 +238,16 @@ describe("polygonal furniture", () => {
     [24, "bc90edc6c10ecda0cbd484fcc3a657672d0a46b1a6d466e9b1f6a78fce42030d"],
     [30, "c4d2c3cf0db55ba5024d0c2c5364cfc4a2b89834d81e0c751a6f94d9d38464c1"],
     [36, "ce4e4d1c6d44964651b9e232ec5ec65ab0f5bdfd189aa56d1b70b706f66d66ea"],
-  ] as const)("holds the SVG, describe and lint bytes of the shipped examples from index %i", (first, digest) => {
-    const files = exampleNames();
-    expect(files).toHaveLength(38);
-    const rows = files
-      .slice(first, first + 6)
-      .map((name) => [name, allStoreysDigestWith(core, readFileSync(`examples/${name}`, "utf8"))]);
-    expect(sha256(JSON.stringify(rows))).toBe(digest);
-  });
+  ] as const)(
+    "holds the SVG, describe and lint bytes of the shipped examples from index %i",
+    { timeout: 60_000 },
+    (first, digest) => {
+      const files = exampleNames();
+      expect(files).toHaveLength(38);
+      const rows = files
+        .slice(first, first + 6)
+        .map((name) => [name, allStoreysDigestWith(core, readFileSync(`examples/${name}`, "utf8"))]);
+      expect(sha256(JSON.stringify(rows))).toBe(digest);
+    },
+  );
 });

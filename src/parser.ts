@@ -2959,9 +2959,7 @@ class Parser {
         message: "An element takes at most four `expect` prefixes",
         code: "E_PARSE",
         span: tokenSpan(this.#peek()),
-        hints: [
-          "Keep four and delete the rest. A warning with no `expect` still fails strict validation.",
-        ],
+        hints: ["Keep four and delete the rest. A warning with no `expect` still fails strict validation."],
       });
       // Every prefix past the fourth goes, well formed or not, so one mistake is one error.
       while (this.#atExpectation())
