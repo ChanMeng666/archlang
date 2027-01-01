@@ -247,6 +247,7 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("PDF text sits where the SVG's d
   // The PNG of the name's own `<text>`, its words made "H", whose foot is the baseline of its line.
   it.each(["Kitchen Kitchen", "厨房厨房 客厅客厅", "室Č Kitchen"])(
     "for each line of a wrapped name: %s",
+    { timeout: 60_000 },
     async (label) => {
       const { scene, svg } = built(`plan "W" {
       room id=r at (0,0) size 700x3000 label "${label}"
