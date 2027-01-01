@@ -282,7 +282,7 @@ Errors can never be expected.
 | [`W_FURNITURE_WALL_COLLISION`](#w_furniture_wall_collision) | warning | Furniture penetrates a wall. |
 | [`W_FURN_CLEARANCE`](#w_furn_clearance) | warning | A fixture's use-space is blocked. |
 | [`W_FURN_CLEAR_FRONT`](#w_furn_clear_front) | warning | A declared `clear front` is not free. |
-| [`W_FURN_CLEAR_SIDES`](#w_furn_clear_sides) | warning | A declared `clear sides`, `clear left` or `clear right` is not free. |
+| [`W_FURN_CLEAR_SIDES`](#w_furn_clear_sides) | warning | A declared `clear sides`, `clear left`, `clear right` or `clear corners` is not free. |
 | [`W_GARAGE_OPENING_UNDERSIZED`](#w_garage_opening_undersized) | warning | A garage's vehicle door is too narrow to drive a car through. |
 | [`W_GARAGE_TOO_NARROW`](#w_garage_too_narrow) | warning | A garage is too narrow, or too shallow, to park in. |
 | [`W_GLYPH_UNSUPPORTED`](#w_glyph_unsupported) | warning | PDF/PNG text has characters no embedded font can draw. |
@@ -1177,9 +1177,9 @@ wall id=p partition thickness 100 { (4000,0) (4000,5000) }
 
 *error* — Invalid furniture `clear` clause.
 
-**Cause.** `clear front|sides|left|right <mm>` declares a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. `clear sides` is both sides, so it cannot stand beside `clear left` or `clear right`. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone. Name each kind once (an alias is the same kind). Use a positive `within`, and never on `front`. `allow any`, `allow door`, `allow wall` and `allow column` are refused. Door swings, walls and columns always count.
+**Cause.** `clear front|sides|left|right <mm>` declares a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. `clear sides` is both sides, so it cannot stand beside `clear left` or `clear right`. `clear corners` takes no depth: it asks for the square where `clear front` meets each side written, so it needs both. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone. Name each kind once (an alias is the same kind). Use a positive `within`, and never on `front`. `allow any`, `allow door`, `allow wall` and `allow column` are refused. Door swings, walls and columns always count.
 
-**Fix.** Write one positive depth per zone, e.g. `clear front 600`, keep either `clear sides` or the sides one by one, name a furniture kind after `allow`, or drop the clause.
+**Fix.** Write one positive depth per zone, e.g. `clear front 600`, keep either `clear sides` or the sides one by one, write `clear front` and a side beside `clear corners`, name a furniture kind after `allow`, or drop the clause.
 
 ```arch static
 furniture wardrobe at (0,0) size 1800x600 clear front 0   # error: a clear depth must be positive
@@ -5495,15 +5495,15 @@ furniture bed at (0,1200) size 1500x2000   # fixed: the bed leaves 600 mm
 
 ## W_FURN_CLEAR_SIDES
 
-*warning* — A declared `clear sides`, `clear left` or `clear right` is not free.
+*warning* — A declared `clear sides`, `clear left`, `clear right` or `clear corners` is not free.
 
 **Category.** correctness
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). `clear left <mm>` or `clear right <mm>` asks for one of them, the piece's own left or right. A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side asked for. The warning names the narrower side's free depth, and for one side of a turned or mirrored piece a hint names its edge on the page. A piece of a kind the zone names with `allow <kind> [within <mm>]` does not count. It counts again if the part beside the declaring piece reaches past `within`, measured from the declaring piece's back edge. In that case the hints give a distance to move it back when possible and the `within` value that includes it.
+**Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). `clear left <mm>` or `clear right <mm>` asks for one of them, the piece's own left or right. A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side asked for. The warning names the narrower side's free depth, and for one side of a turned or mirrored piece a hint names its edge on the page. A piece of a kind the zone names with `allow <kind> [within <mm>]` does not count. It counts again if the part beside the declaring piece reaches past `within`, measured from the declaring piece's back edge. In that case the hints give a distance to move it back when possible and the `within` value that includes it. With `clear corners` the square where the front meets each side written must be free too. The warning then gives the shortest straight move that takes the worst obstacle out of it, and the hint the direction. It does not repeat an obstacle that the front or side warning of the piece names.
 
-**Fix.** Move the obstruction or the piece apart by the shortfall, or declare only the zones the piece needs.
+**Fix.** Move the obstruction or the piece apart by the shortfall, for a corner in the direction the hint gives, or declare only the zones the piece needs.
 
 ```arch static
 furniture bed at (0,0) size 1500x2000 clear sides 500

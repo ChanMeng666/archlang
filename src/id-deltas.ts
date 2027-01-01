@@ -130,6 +130,7 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
         ...(CLEAR_ZONES.some((zone) => e._clear?.[`${zone}Allow`])
           ? { allow: CLEAR_ZONES.map((zone) => allowKey(e._clear?.[`${zone}Allow`])) }
           : {}),
+        ...(e._clear?.corners ? { corners: true } : {}),
         facing: e._facing,
       };
     case "stair":

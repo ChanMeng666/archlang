@@ -18,9 +18,18 @@ import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixture-fa
 import { drawnSeatLanes } from "../../elements/furniture-frame.js";
 import { sofaLRunDepth } from "../../elements/glyphs-living.js";
 import { chargeSteps, numberSpelling } from "../../expr.js";
+import {
+  type ClearCorner,
+  clearCorners,
+  type CornerMeasure,
+  measureCorner,
+  obstacleOf,
+} from "../../furniture-corners.js";
 import type { WallSegment } from "../../geometry.js";
+import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
 import {
+  type Axis,
   type DeclaredObstacle,
   clearWorldOf,
   facingTurn,
@@ -96,11 +105,17 @@ function moveBackHint(
   if (clear(moved, piece)) return `Move "${piece.id}" back ${pasted(distance)} mm toward the back of "${f.id}".`;
 }
 
+/** A move along `way` on the page, as a hint says it; `back` is the opposite one. */
+const moveWords = (way: Axis, back: boolean): string => {
+  const sign = back ? -1 : 1;
+  return way.x !== 0 ? (way.x * sign > 0 ? "right" : "left") : way.y * sign > 0 ? "down the page" : "up the page";
+};
+
 /** Where each zone is, in a warning. */
 const ZONE_PHRASE = { front: "in front", sides: "at each side", left: "on its left", right: "on its right" } as const;
 
 /**
- * A declared `clear front|sides|left|right <mm>` (ADR 0029 §4) that measures short: a
+ * A declared `clear front|sides|left|right <mm>` or `clear corners` (ADR 0029 §4) that measures short: a
  * solid piece, a wall body, a door swing or a column stands inside the zone the author asked to keep
  * free. Fires only on a piece that declares a zone, so no plan without one can see it.
  */
@@ -126,12 +141,15 @@ export const furnClearDeclared: LintRule = {
     zones: for (const f of furniture) {
       const c = f._clear;
       if (!c) continue;
+      /** What the front and the sides warn of: the corner between them does not name it again. */
+      const named = new Set<object>();
       for (const zone of CLEAR_ZONES) {
         const declared = c[zone];
         if (declared === undefined) continue;
         const m = measureClear(f, zone, declared, world, allowance, pairs);
         if (!m) break zones;
         if (m.measured >= declared || m.by === null) continue;
+        named.add(obstacleOf(m.by));
         const o = obstaclePhrase(m.by, ctx);
         const past = m.pastWithin;
         let why = "";
@@ -173,6 +191,37 @@ export const furnClearDeclared: LintRule = {
             `Move ${m.by.kind === "column" ? `"${f.id}" ${distance} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${distance} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
             ...(edge === zone ? [] : [`The ${zone} of "${f.id}" is its ${edge} edge on the page.`]),
           ],
+        });
+      }
+      let worst: (CornerMeasure & { corner: ClearCorner }) | undefined;
+      for (const corner of clearCorners(f)) {
+        const m = measureCorner(corner, f, world, pairs, named);
+        if (!m) break zones;
+        if (m.short > (worst?.short ?? 0)) worst = { ...m, corner };
+      }
+      if (worst?.by && worst.way) {
+        const { by, way, corner } = worst;
+        const o = obstaclePhrase(by, ctx);
+        // Whole millimetres, up: what is moved by this has left the corner.
+        const short = Math.max(1, Math.ceil(worst.short - VERTEX_EPS));
+        const distance = pasted(gridMove(short, ir.grid));
+        const [side, ahead] = [pasted(corner.beside.depth), pasted(corner.ahead.depth)];
+        // Only one direction is enough, and the piece may go the other way instead. Whether a column can move is
+        // not in the plan, so only the piece is offered.
+        const back = `"${f.id}" ${distance} mm ${moveWords(way, true)}`;
+        const there = `${o.hint} ${distance} mm ${moveWords(way, false)}`;
+        const move =
+          by.kind === "furniture"
+            ? `Move ${there}`
+            : by.kind === "column"
+              ? `Move ${back}, away from ${o.hint}`
+              : `Move ${there} or ${back}`;
+        out.push({
+          severity: "warning",
+          code: "W_FURN_CLEAR_SIDES",
+          ...at(f),
+          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs the ${side} by ${ahead} mm corner between its front and its ${corner.side} clear, but ${o.prose} is ${short} mm inside it.`,
+          hints: [`${move}, or drop \`clear corners\` on "${f.id}" if that corner may be used.`],
         });
       }
     }

@@ -86,6 +86,8 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     front: "front 100 allow bench",
     sides: "sides 100",
     left: "left 100",
+    // It needs the two it stands between.
+    corners: "corners clear front 500 clear sides 500",
   },
   "furniture size": { "<W>x<H>": "1500x2000" },
   "stair body": {

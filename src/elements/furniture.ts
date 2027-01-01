@@ -303,7 +303,7 @@ export const furniture: ElementDef = {
         },
       },
       {
-        // `clear front|sides|left|right <mm>` (ADR 0029 §4): declarations, each at most once,
+        // `clear front|sides|left|right <mm>` and `clear corners` (ADR 0029 §4): declarations, each at most once,
         // a repeat recorded for resolve (`dupSpan`). `allow <kind> [within <mm>]` belongs to the zone it follows.
         word: "clear",
         rank: 4,
@@ -311,12 +311,25 @@ export const furniture: ElementDef = {
         read() {
           const kw = ctx.next();
           const z = ctx.eatIdent();
+          if (z.value === "corners") {
+            const after = ctx.peek();
+            if (after.line === z.line && !["ident", "rcurly", "equals"].includes(after.type))
+              ctx.fail(
+                "`clear corners` takes no depth: each corner is as deep as `clear front` and the side beside it. Write `clear front <mm> clear sides <mm> clear corners`",
+                after,
+              );
+            const span = { start: kw.start, end: z.end };
+            clear ??= {};
+            if (clear.corners) clear.dupSpan ??= span;
+            else clear.corners = { span };
+            return;
+          }
           const zone = CLEAR_ZONES.find((w) => w === z.value);
           if (!zone)
             return failNear(
               ctx,
-              `Expected \`front\`, \`sides\`, \`left\` or \`right\` after \`clear\` but found "${z.value}"`,
-              CLEAR_ZONES,
+              `Expected \`front\`, \`sides\`, \`left\`, \`right\` or \`corners\` after \`clear\` but found "${z.value}"`,
+              [...CLEAR_ZONES, "corners"],
               z,
             );
           const v = ctx.parseExpr();
@@ -1414,8 +1427,8 @@ function resolveAllows(
   return out;
 }
 
-/** `clear front|sides|left|right <mm>` evaluated (ADR 0029 §4): positive, finite, in range, each once, and
- *  `sides` never beside the `left` or `right` it already states. */
+/** `clear front|sides|left|right <mm>` evaluated (ADR 0029 §4): positive, finite, in range, each once,
+ *  `sides` never beside the `left` or `right` it already states, and `corners` only where two of them meet. */
 function resolveClear(id: string, c: FurnitureClear, ctx: ResolveCtx): RFurniture["_clear"] {
   const refuse = (message: string, span: Span | undefined): void =>
     ctx.diag({ severity: "error", code: "E_FURN_CLEAR", message: `Furniture "${id}" ${message}`, span });
@@ -1439,6 +1452,14 @@ function resolveClear(id: string, c: FurnitureClear, ctx: ResolveCtx): RFurnitur
     }
     out[zone] = v;
     if (allow?.length) out[`${zone}Allow`] = allow;
+  }
+  if (c.corners) {
+    if (c.front === undefined || (c.sides === undefined && !own))
+      refuse(
+        "has `clear corners`, which needs `clear front` and a side (`clear sides`, `clear left` or `clear right`): a corner is where the two meet",
+        c.corners.span,
+      );
+    else if (out.front !== undefined && (out.sides ?? out.left ?? out.right) !== undefined) out.corners = true;
   }
   return CLEAR_ZONES.some((zone) => out[zone] !== undefined) ? out : undefined;
 }

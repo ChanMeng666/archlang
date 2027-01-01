@@ -9,6 +9,7 @@
 
 import { CLEAR_ZONES } from "../ast.js";
 import type { RColumn, RDoor, RFurniture, RWall as RWallFact } from "../ir.js";
+import { clearCorners, measureCorner } from "../furniture-corners.js";
 import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import type { PlanSteps } from "../lint/plan-steps.js";
@@ -58,6 +59,9 @@ export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureS
       const omitted = row.clear[`${zone}_omitted`];
       if (omitted) clear[`${zone}_omitted`] = { ...omitted };
     }
+    const { corners, corners_omitted: missed } = row.clear;
+    if (corners) clear.corners = Object.fromEntries(Object.entries(corners).map(([side, fact]) => [side, { ...fact }]));
+    if (missed) clear.corners_omitted = { ...missed };
     return { ...row, clear };
   });
 }
@@ -124,6 +128,17 @@ function clearFacts(
       measured,
       ...(passed ? allowedIds(world.furniture, passed, measured, lists) : {}),
       ...(columnsOmitted ? { columns_omitted: columnsOmitted } : {}),
+    };
+  }
+  for (const corner of clearCorners(f)) {
+    const m = measureCorner(corner, f, world, pairs);
+    if (!m) {
+      out.corners_omitted = { reason: pairs.stop! };
+      break;
+    }
+    out.corners = {
+      ...out.corners,
+      [corner.side]: { side: corner.beside.depth, front: corner.ahead.depth, short: m.short },
     };
   }
   return out;

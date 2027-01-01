@@ -477,6 +477,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `frame.ts` | Instance frames — the rigid transform behind `place` (component v2). | none |
 | `furnish-table.ts` | The furnish table and the family reading of a held piece, shared by `src/furnish.ts` (the `finish` stage that writes the pieces) and the `W_ROOM_MISSING_DEFINING` lint rule (`src/lint/rules/room-contents.ts`, which reads the piece that… | none |
 | `furnish.ts` | The `furnish` stage of `finish()` — furniture by room use, in rooms that hold none (`docs/adr/0025-furnish-as-explicit-transform.md`). | none |
+| `furniture-corners.ts` | The corner between a piece's front and its side (ADR 0029 §4): the geometry behind `clear corners`. | none |
 | `furniture-facing.ts` | `facing <id>`'s quarter-turn and an opening's body on its host (ADR 0029): what resolving a furniture piece reads. Apart from `furniture-relation.ts` (card RM9.500), whose clear-zone measures only lint, `describe()` and the furnisher run… | none |
 | `furniture-relation.ts` | Furniture clear zones (ADR 0029 §4): the closed-form geometry behind `clear front\|sides\|left\|right <mm>`. | none |
 | `furniture-strips.ts` | The free strip between two pieces, for `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |

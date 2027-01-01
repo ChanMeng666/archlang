@@ -107,7 +107,7 @@ function letsIn(allow: ReadonlyMap<string, RClearAllow>, s: Strip, self: RFurnit
 }
 
 /** Standoff of `p` from the strip's face along its normal. */
-const standoff = (s: Strip, p: Point): number => (s.u.x !== 0 ? (p.x - s.face) * s.u.x : (p.y - s.face) * s.u.y);
+export const standoff = (s: Strip, p: Point): number => (s.u.x !== 0 ? (p.x - s.face) * s.u.x : (p.y - s.face) * s.u.y);
 /** The strip as a plan rectangle. */
 export function stripRect(s: Strip): BBox {
   const a = s.face;
@@ -317,7 +317,7 @@ interface WallBox {
 
 /** The wall bodies of a list of segments, worked out once: every zone is measured against them all. */
 const WALL_BOXES = new WeakMap<readonly WallSegment[], WallBox[]>();
-function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
+export function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
   let boxes = WALL_BOXES.get(segments);
   if (boxes === undefined) {
     boxes = [];
@@ -336,12 +336,12 @@ function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
 }
 
 /** What measuring one shape in full costs, in steps: a polygon clipped to the strip, a door's swing. */
-const POLYGON_STEPS = 4;
-const SWING_STEPS = 16;
+export const POLYGON_STEPS = 4;
+export const SWING_STEPS = 16;
 
 /** Slack, in mm, for a shape whose nearest point is not a corner of its box (an oblique wall, a door's swing):
  *  more than the tolerances and the rounding of {@link polygonStandoff} and {@link swingStandoff}. */
-const BOX_SLACK_MM = 1e-3;
+export const BOX_SLACK_MM = 1e-3;
 
 /** Only describe needs the nearest standoff of each piece let in. */
 interface LetIn {

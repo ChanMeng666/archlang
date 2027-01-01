@@ -1056,6 +1056,13 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
     if ((zone === "left" || zone === "right") && f.clear_sides !== undefined)
       val.err(`${path}/${k}`, "cannot stand beside `clear_sides`, which is both sides");
   }
+  if (f.clear_corners !== undefined && typeof f.clear_corners !== "boolean")
+    val.err(`${path}/clear_corners`, "expected a boolean");
+  else if (
+    f.clear_corners === true &&
+    (f.clear_front === undefined || (f.clear_sides ?? f.clear_left ?? f.clear_right) === undefined)
+  )
+    val.err(`${path}/clear_corners`, "needs `clear_front` and `clear_sides`, `clear_left` or `clear_right`");
   clearAllow(f, path, val);
   if (f.rotate !== undefined) {
     const at = `${path}/rotate`;

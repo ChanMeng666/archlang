@@ -225,6 +225,11 @@ describe("arch transform --scale: which numbers scale", () => {
       "  furniture bed at (1000, 2000) size 900x2000 clear left 700 clear right 600",
       "  furniture bed at (500, 1000) size 900x2000 clear left 700 clear right 600",
     ],
+    [
+      "furniture: clear corners stay",
+      "  furniture bed at (1000, 2000) size 900x2000 clear front 700 clear sides 600 clear corners rotate 180",
+      "  furniture bed at (500, 1000) size 900x2000 clear front 700 clear sides 600 clear corners rotate 180",
+    ],
     ["column: size stays", "  column at (3000, 3000) size 300x300", "  column at (1500, 1500) size 300x300"],
     [
       "stair: footprint stays",
