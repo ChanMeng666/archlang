@@ -166,11 +166,13 @@ export function wallSurvey(
       if (diagnostics.length > before) ownerOf.set(diagnostics[before]!, s.entry!);
       return;
     }
+    const stepped = result.axes.some((a) => a.step);
     for (const [i, axis] of result.axes.entries()) {
       const s = group[i]!;
       const e = s.entry!;
       s.wall.points = axis.points;
       if (axis.step) s.wall._step = axis.step;
+      if (stepped) s.wall._face = { side: runs[i]!.side, points: s.written };
       s.paired = axis.paired;
       if (e.frame) s.written = s.written.map((p) => tp(e.frame!, p));
       for (const k of ends) {

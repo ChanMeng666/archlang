@@ -183,6 +183,13 @@ export interface WallJson extends InstanceMark {
    * in no area, so it is in no `edges`/`input_graph` fact as a wall.
    */
   status?: WallStatus;
+  /**
+   * `face left|right` and the two points measured along that face (RM9.928). Emitted, beside the
+   * centreline in `points`, on the measured walls of a plan or component body where two of them
+   * change thickness on one face: the step between them cannot be read off centrelines. On input it
+   * is the run `planJsonToArch` writes back, and `points` is then not read.
+   */
+  face?: { side: "left" | "right"; points: [PointJson, PointJson] };
   /** Whether the polyline closes into a loop. */
   closed?: boolean;
   /** Hatch material (omitted when the default poché). */

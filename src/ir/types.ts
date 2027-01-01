@@ -182,6 +182,9 @@ export interface RWall extends RBase {
   kind: "wall";
   /** Ends paired across a thickness change on one surveyed face, in traversal order. */
   _step?: { start?: true; end?: true };
+  /** The measured run as written, snapped, in its own resolution group's frame: on every `face` wall
+   *  of a group that has a {@link _step}, which centrelines alone cannot state (RM9.928). */
+  _face?: { side: "left" | "right"; points: readonly Point[] };
   category: string;
   thickness: number;
   /** Resolved hatch material (always a known material; defaults to "poche"). */

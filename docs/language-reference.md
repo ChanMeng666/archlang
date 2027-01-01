@@ -1238,7 +1238,8 @@ The top axis lies at y = 360. The east axis lies at x = 7190, half of 660 back
 from the east face. Both go to (7190,360). Check the signed points with
 `archlang describe house.arch --json --facts walls`. The top centreline starts
 at (360,360), so the window centre is at x = 3775. Opening offsets and percentages
-use that centreline. Plan JSON exports it too. Formatting preserves the measured face.
+use that centreline. Plan JSON exports it too, with the measured run beside it where two
+walls change thickness on one face. Formatting preserves the measured face.
 
 - Write one side and exactly two distinct points on a horizontal or vertical line.
   Extra points, `arc`, `close`, `between` and `around` are incompatible with `face`
@@ -5404,6 +5405,12 @@ A wall's `arc`, the `paper`, the ground (`outdoor[]`), the fences (`fences[]`) a
 `floor` are carried, and a document still says `version: 1`: the format only grows. A core older
 than the one that added them reads such a document without a word, as the chord, with no sheet and
 no ground, because it ignores keys it does not know.
+
+Where two measured walls change thickness on one face, every `face` wall of that plan, storey or
+component body also has a `face`: its `side` and the two `points` as written. Centrelines cannot
+say where such a step stops. On input `face` sets the wall. If `points` then gives another
+centreline, `W_JSON_IGNORED_FIELD` names it. To move the wall, edit `face.points`, or remove `face`
+from every wall and edit `points`.
 
 **Stairs, shafts and floor voids are listed, to be read.** Each storey's document lists the
 `stair`, `elevator` and `escalator` runs drawn on it under `verticals` (`kind`, `id`, `dir` as

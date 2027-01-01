@@ -31,6 +31,7 @@ import {
   DOOR_SWING_BUILDING,
   WALL_STATUSES,
   WINDOW_KINDS,
+  RETAINING_SIDES,
 } from "../grammar/tokens.js";
 import { MAX_HEIGHT } from "../datum.js";
 import { SEGMENT_SELECT_PATTERNS } from "./segment-select-text.js";
@@ -413,6 +414,26 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             enum: [...WALL_STATUSES],
             description:
               "What becomes of the wall in a remodel: `existing` (the default when omitted), `demolish` or `new`. A `demolish` wall is drawn but encloses nothing, hosts nothing (a door, window or opening in it is E_OPENING_ON_DEMOLISHED_WALL) and counts in no area; where it stood between two rooms, they are joined. Omitted when not written.",
+          },
+          face: {
+            type: "object",
+            additionalProperties: false,
+            required: ["side", "points"],
+            description:
+              "`face left|right`: the two points measured along one face of a straight wall. Written beside the centreline in `points` where measured walls change thickness on one face, which centrelines cannot state. On input it sets the wall: to move it, edit `face.points`, or remove `face` from every wall and edit `points`.",
+            properties: {
+              side: {
+                enum: [...RETAINING_SIDES],
+                description: "The side of the run the face is on, walking from the first point to the second.",
+              },
+              points: {
+                type: "array",
+                minItems: 2,
+                maxItems: 2,
+                description: "The two ends of the run.",
+                items: POINT_SCHEMA,
+              },
+            },
           },
           closed: { type: "boolean", description: "Whether the polyline closes back to its first vertex." },
           material: {

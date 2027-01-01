@@ -44,12 +44,14 @@ import {
   WALL_STATUSES,
   WINDOW_KIND_HINGED,
   WINDOW_KINDS,
+  RETAINING_SIDES,
 } from "../grammar/tokens.js";
 import { parseUnmemoised } from "../parser.js";
 import { isDrawableHeight, isPlacedHeight, MAX_HEIGHT } from "../datum.js";
 import { SEGMENT_SELECT_PATTERNS } from "./segment-select-text.js";
 import { type KindsWith, kindsWith } from "../elements/facets.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES, scaleDenominator } from "../sheet.js";
+import { wallAxes } from "../geometry/wall-by-face.js";
 import { roomTypeForUses } from "./room-types.js";
 import { ROOM_TYPES } from "./room-type-uses.js";
 import type { PointJson, PlanJson } from "./types.js";
@@ -95,6 +97,7 @@ const IGNORED = {
   segment_select: "`segment_select` ignored outside wall placement. Remove it.",
   side: "`side` ignored outside wall placement. Remove it.",
   offset: "`offset` ignored without a wall or edge. Remove it.",
+  face: "`points` ignored because `face` sets the line and gives another one. Edit `face.points`, or remove `face` from every wall.",
   width: "`width` ignored without `height`. Give both dimensions or remove `width` to use the catalogue size.",
   height: "`height` ignored without `width`. Give both dimensions or remove `height` to use the catalogue size.",
   door_kind: "`door_kind` ignored on a non-door. Remove it or set `kind` to `door`.",
@@ -519,6 +522,7 @@ function validateRows(
   };
   rows("rooms", validateRoom);
   rows("walls", validateWall);
+  checkFaces(o.walls, base, val);
   if (base === "" && o.walls_from_rooms !== undefined)
     validateWallsFromRooms(o.walls_from_rooms, "/walls_from_rooms", val);
   rows("openings", validateOpening);
@@ -779,6 +783,37 @@ function validateWall(w: unknown, path: string, val: Validator, inComponent: boo
   if (w.height !== undefined && !(isNum(w.height) && isDrawableHeight(w.height)))
     val.err(`${path}/height`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
   validateWallStatus(w.status, `${path}/status`, val);
+  const { face } = w;
+  if (face === undefined) return;
+  if (!isObj(face)) {
+    val.err(`${path}/face`, "expected an object { side, points }");
+    return;
+  }
+  if (!(isStr(face.side) && (RETAINING_SIDES as readonly string[]).includes(face.side)))
+    val.err(`${path}/face/side`, `expected ${enumList(RETAINING_SIDES)}`);
+  if (!Array.isArray(face.points) || face.points.length !== 2) val.err(`${path}/face/points`, "expected two points");
+  else face.points.forEach((p, i) => void reqPoint(p, `${path}/face/points/${i}`, val));
+}
+
+/** Name the walls whose `points` is not the centreline their `face` gives, as an edit to one of the two
+ *  leaves them. Runs that give no centrelines are left to the compiler, which says why. */
+function checkFaces(walls: unknown, base: string, val: Validator): void {
+  if (!Array.isArray(walls) || val.hasError()) return;
+  const rows = [...walls.entries()].filter(([, w]) => w.face !== undefined && w.instance === undefined);
+  const result = wallAxes(
+    rows.map(([, w]) => ({ ...w.face, thickness: w.thickness ?? 100, demolished: w.status === "demolish" })),
+  );
+  if ("error" in result) return;
+  // The same allowance as a polygon's reported extent: each number can be rounded by itself.
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= 0.0015;
+  for (const [n, [i, { points, closed }]] of rows.entries())
+    if (
+      closed ||
+      points.length !== 2 ||
+      points[1].arc ||
+      !result.axes[n]!.points.every((p, k) => near(p.x, points[k].x) && near(p.y, points[k].y))
+    )
+      val.ignore(`${base}/walls/${i}/points`, "face");
 }
 
 /** A wall's `status` (B3a), when present: one of {@link WALL_STATUSES}. */
