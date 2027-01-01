@@ -7,18 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- When another opening is measured from a door, window or cased opening
-  (`at 400 from sky.end to jamb`), lint hints that move or resize `sky` now name what it
-  carries. `W_OPENING_AT_JUNCTION` and the other opening warnings quote a position for `sky` again, checked
-  with the carried openings where they land, or say why they quote none.
-  `W_OPENING_PAST_WALL_END` and `W_OPENING_LONGER_THAN_WALL` check a narrower width the same way.
-  The `W_DOORWAY_BLOCKED` fix is offered for such a door and its title lists the openings that move with it.
-- The refusal of `400 from x.sky.start to jamb` names `x.sky`. When an id cannot be renamed, the editor
-  now says that a door, window or cased opening can be renamed once another is measured from it.
-- `archlang context --level starter` shows `at 400 from <id>.start|end to jamb`.
-
 ### Fixed
 
 - **Behaviour change.** `lint` and design brief checks now use measured floor
@@ -83,6 +71,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
   or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
   for rename and go to definition.
+  Lint hints that suggest moving or resizing `sky` name the openings that go with it.
+  A position quoted by `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP`, `W_OPENING_PAST_WALL_END` or
+  `W_CONNECTOR_AMBIGUOUS`, a narrower width and the `W_DOORWAY_BLOCKED` fix are checked with them
+  where they land, in the same rooms.
 
 ## [1.88.0] - 2027-01-01
 

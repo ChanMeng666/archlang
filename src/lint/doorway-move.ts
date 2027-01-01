@@ -28,7 +28,7 @@ import { rectOf } from "../analyze/size-rect.js";
 import type { FixSuggestion } from "../diagnostics.js";
 import { doorLeaves, segmentLength } from "../geometry.js";
 import { sectorIntersectsRect, swingsCollide } from "../geometry/swing-overlap.js";
-import { DOORWAY_WIDTH_MM } from "../geometry/door-rects.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/door-rects.js";
 import type { BBox } from "../geometry/rect.js";
 import type { RDoor, RFurniture, ROpening, RStair, RWindow } from "../ir.js";
 import { fmt3 as numStr } from "../num-format.js";
@@ -38,6 +38,7 @@ import { verticalRect } from "../vertical.js";
 import { sameStanding } from "./run-standing.js";
 import { relationalClause } from "./relational-clause.js";
 import { carriedNames } from "./carried.js";
+import { blockedApproach, isServiceCounter, columnsInApproach } from "./clearance-measure.js";
 import type { LintContext } from "./context.js";
 import { mm } from "./measure.js";
 import {
@@ -131,19 +132,29 @@ export function doorwayMoves(
       })
       .map(spanOf);
   pushAll(ks, inApproach(el, inWay));
-  /** Is a carried opening one whose approach the warning reads at a door's width? */
+  /** Is a carried opening one whose whole approach the warning reads? A wider cased opening keeps a
+   *  doorway's width of it clear ({@link openingBlock}), asked where it lands. */
   const walked = (c: RDoor | RWindow | ROpening): c is RDoor | ROpening =>
-    c.kind !== "window" && c.width <= DOORWAY_WIDTH_MM && !(c.kind === "door" && c.doorKind === "garage");
+    c.kind === "door" ? c.doorKind !== "garage" : c.kind === "opening" && c.width <= DOORWAY_WIDTH_MM;
+  /** What the warning reads in front of a carried opening: a service counter blocks a door alone. */
+  const before = (c: RDoor | ROpening): RFurniture[] =>
+    ctx.furniture.filter(
+      (f) => (c.kind === "door" || !isServiceCounter(f.category)) && !storedBehind(ctx, c, rectOf(f)),
+    );
+  const stopped = (c: RDoor | RWindow | ROpening): boolean => {
+    if (c.kind !== "opening" || walked(c))
+      return walked(c) && blockedApproach(c, ctx, (f) => c.kind === "door" || !isServiceCounter(f.category)) !== null;
+    const depth = ctx.rules.doorwayLandingMm;
+    const landing = doorLandingRect(c, depth);
+    const parts = landing ? columnsInApproach(ctx, c, landing) : null;
+    const rects = [...before(c).map(rectOf), ...(parts ?? []).map((x) => x.rect)];
+    return openingBlock(c, depth, rects)?.blocked === true;
+  };
   pushAll(
     ks,
     carriedKeepouts(ctx, u, runs, still, (p) => {
       const c = p.el;
-      return walked(c)
-        ? inApproach(
-            c,
-            ctx.furniture.filter((f) => counts(f) && !storedBehind(ctx, c, rectOf(f))),
-          )
-        : [];
+      return walked(c) ? inApproach(c, before(c)) : [];
     }),
   );
   /** The flights that meet the landing the door stands on, taken in by 1 mm as `W_SWING_OVER_STAIR` reads them. */
@@ -184,7 +195,7 @@ export function doorwayMoves(
     if (!carriedServe(ctx, seg, runs, m.lo - u.lo)) continue;
     const by = { x: at.x - el.at.x, y: at.y - el.at.y };
     const taken = runs.map(({ el: c }) => ({ ...c, at: { x: c.at.x + by.x, y: c.at.y + by.y } }));
-    if (taken.some((c) => (walked(c) && blocked(c)) || (c.kind !== "window" && !standing.offDoorway(c)))) continue;
+    if (taken.some((c) => stopped(c) || (c.kind !== "window" && !standing.offDoorway(c)))) continue;
     if (blocked(moved) || same([{ el, at }]) === null || !standing.offDoorway(moved)) continue;
     if (
       [moved, ...taken].some(

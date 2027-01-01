@@ -66,9 +66,13 @@ export function carriedBy(ctx: LintContext, el: Hosted, most = Infinity): Hosted
   if (!el._jambAnchor) return [];
   const { from } = indexOf(ctx);
   // Each opening has one anchor, already placed when it is read, so no chain returns to its start.
-  const out = [...(from.get(el.id) ?? [])];
-  for (let i = 0; i < out.length && out.length < most; i++) for (const e of from.get(out[i]!.id) ?? []) out.push(e);
-  return out.length > most ? out.slice(0, most) : out;
+  const out: Hosted[] = [];
+  for (let at: Hosted | undefined = el, i = 0; at; at = out[i++])
+    for (const e of from.get(at.id) ?? []) {
+      if (out.length >= most) return out;
+      out.push(e);
+    }
+  return out;
 }
 
 /** Does moving `el` move `other`? Reads up from `other`, so a long chain after it costs nothing. */

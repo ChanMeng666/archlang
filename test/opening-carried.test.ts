@@ -3,7 +3,7 @@
  * move or resize it names them, and each quoted place is pasted back and compiled.
  */
 import { expect, it } from "vitest";
-import { applyFixes, compile, lint, repair, reroll, resolvePlan, suggestTopology } from "../src/index.js";
+import { applyFixes, compile, describe, lint, repair, reroll, resolvePlan, suggestTopology } from "../src/index.js";
 import type { Diagnostic } from "../src/index.js";
 
 const plan = (body: string) => `plan "T" {\n${body}\n}`;
@@ -163,6 +163,70 @@ window id=f on w at 300 from e.end to jamb width 900`);
   expect(new Set(Object.values(d)).size).toBe(1);
   expect(out).toContain("300 from d.end to jamb");
   expect(codes(out)).not.toContain("W_DOORWAY_BLOCKED");
+});
+
+it("never takes a carried opening into another room", () => {
+  const rooms = (src: string) => describe(src).windows.map((w) => [w.id, w.room]);
+  for (const kind of ["window", "opening"])
+    for (const [from, to] of [
+      ["(0,0)", "(9000,0)"],
+      ["(9000,0)", "(0,0)"],
+    ]) {
+      const end = from === "(0,0)" ? "end" : "start";
+      const src = plan(`room id=a at (0,0) size 4000x3600
+room id=b at (4000,0) size 5000x3600
+wall id=w exterior thickness 200 { ${from} ${to} }
+wall id=p partition thickness 100 { (4000,0) (4000,3600) }
+furniture bed at (700,150) size 1700x1000
+door id=d on w at ${end === "end" ? 1400 : 7600} width 800
+${kind} id=f on w at 300 from d.${end} to jamb width 900`);
+      // At 3450 the door is clear and still in "a", with "f" at 4150 to 5050 in "b".
+      const d = warning(src, "W_DOORWAY_BLOCKED");
+      expect(d.fixes ?? []).toEqual([]);
+      expect(d.hints!.join("\n")).toContain(`door "d" also moves ${kind === "window" ? "window" : "opening"} "f"`);
+      // Without the second room the same move stands.
+      const one = src.replace("size 4000x3600", "size 9000x3600").replace(/room id=b.*\n/, "");
+      const fixes = warning(one, "W_DOORWAY_BLOCKED").fixes!;
+      const out = applyFixes(one, fixes, { maxApplicability: "maybe-incorrect" }).output;
+      expect(Object.keys(moved(one, out))).toEqual(["d", "f"]);
+      expect(rooms(out)).toEqual(rooms(one));
+    }
+  // At width 1000 "next" would stand at 1700: still beside "n" when "n" ends at 2000, past it at 1600.
+  const beside = (kind: string, x: number) =>
+    overhang("", 200, `room id=n at (0,-3000) size ${x}x3000`)
+      .replace("window id=next", `${kind} id=next`)
+      .replace("width 600", "width 200");
+  for (const kind of ["window", "opening"]) {
+    const hints = (x: number) => warning(beside(kind, x), "W_OPENING_PAST_WALL_END").hints!.join("\n");
+    expect(hints(2000)).toContain("Or use width 1000");
+    expect(hints(1600)).not.toContain("Or use width");
+    expect(hints(1600)).toContain(`Narrowing it also moves ${kind} "next"`);
+  }
+  // "f" stands across "a" and "b", and the move would put it wholly in "b".
+  const across = plan(`room id=a at (0,0) size 3000x3600
+room id=b at (3000,0) size 6000x3600
+wall id=w exterior thickness 200 { (0,0) (9000,0) }
+wall id=q partition thickness 100 { (1500,0) (1600,-2000) }
+door id=d on w at 1900 width 800
+window id=f on w at 500 from d.end to jamb width 600`);
+  const hint = warning(across, "W_OPENING_AT_JUNCTION").hints!.join("\n");
+  expect(hint).toContain("No checked position is quoted for it.");
+  expect(hint).not.toContain("2250");
+});
+
+it("reads the approach of a carried cased opening wider than a doorway", () => {
+  const src = (kind: string, width: number) =>
+    plan(`${wall.replace("9000", "12000")}
+furniture bed at (1800,150) size 1400x1000
+door id=d on w at 2400 width 800
+${kind} id=f on w at 300 from d.end to jamb width ${width}`);
+  const titles = (s: string) =>
+    lint(s).flatMap((d) => (d.code === "W_DOORWAY_BLOCKED" ? (d.fixes ?? []).map((f) => f.title) : []));
+  // The move puts the near jamb of "f" at 2100, with the bed in front of it as far as 3200.
+  expect(titles(src("window", 1500))).toEqual([expect.stringContaining("(`at 1400`)")]);
+  expect(titles(src("opening", 1500))).toEqual([]);
+  // A wider one keeps a doorway's width clear past the bed.
+  expect(titles(src("opening", 3000))).toEqual([expect.stringContaining("(`at 1400`)")]);
 });
 
 it("keeps one pass from applying two fixes worked out from the same places", () => {

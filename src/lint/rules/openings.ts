@@ -678,15 +678,21 @@ export function carriedKeepouts(
 }
 
 /** Do the carried openings, moved by `shift` along `seg`, keep their own runs and rooms? */
-export function carriedServe(ctx: LintContext, seg: WallSegment, runs: readonly OnRun[], shift: number): boolean {
+export function carriedServe(
+  ctx: LintContext,
+  seg: WallSegment,
+  runs: readonly OnRun[],
+  shift: number,
+  anchorWidth?: number,
+): boolean {
   if (runs.length === 0) return true;
   const u = unitOf(sub(seg.b, seg.a))!;
-  const same = servesSame(ctx);
-  // Each keeps its own rooms, so each is asked alone.
+  const same = servesSame(ctx, true);
+  // Each keeps its own rooms, so each is asked alone. Left where it stands, it has none to change.
   return runs.every(
     ({ el }) =>
-      staysOnRun(ctx, el, seg, shift) &&
-      (el.kind === "window" || same([{ el, at: { x: el.at.x + shift * u.x, y: el.at.y + shift * u.y } }]) !== null),
+      staysOnRun(ctx, el, seg, shift, anchorWidth) &&
+      (Math.abs(shift) <= EPS || same([{ el, at: { x: el.at.x + shift * u.x, y: el.at.y + shift * u.y } }]) !== null),
   );
 }
 
@@ -721,11 +727,7 @@ function narrowed(
     const from = p.el._jamb?.opening;
     const anchor = o.el.id === from || o.el.id === `${p.el._instance}.${from}` ? to : undefined;
     const ks = keepouts(ctx, p, { leaves: [p], lo: p.lo, hi: p.hi }, still, jsOf(p));
-    return (
-      staysOnRun(ctx, p.el, o.seg, shift, anchor) &&
-      !ks.some((k) => hits(k, p.lo + shift, p.hi + shift)) &&
-      (shift === 0 || p.el.kind === "window" || carriedServe(ctx, o.seg, [p], shift))
-    );
+    return !ks.some((k) => hits(k, p.lo + shift, p.hi + shift)) && carriedServe(ctx, o.seg, [p], shift, anchor);
   });
   if (!fits) return refused(els);
   const moved = els.filter((el) => shifts.has(el));
@@ -804,9 +806,10 @@ const joins = new WeakMap<LintContext, Map<Hosted, Map<string, Joined>>>();
 /**
  * Does each moved leaf still serve exactly the rooms it serves now, with each side of it in
  * one room? The adjacency precondition every quoted move is held to: a move that clears the
- * junction by carrying a door into a different room is a different plan, not a fix.
+ * junction by carrying a door into a different room is a different plan, not a fix. `settled` also
+ * refuses an opening that stands across two rooms now: the move would pick one of them for it.
  */
-export function servesSame(ctx: LintContext): MoveCheck {
+export function servesSame(ctx: LintContext, settled = false): MoveCheck {
   const key = (b: readonly string[]): string => [...b].sort().join("|");
   const read = joins.get(ctx) ?? new Map<Hosted, Map<string, Joined>>();
   joins.set(ctx, read);
@@ -824,7 +827,9 @@ export function servesSame(ctx: LintContext): MoveCheck {
   return (moved) => {
     let first: readonly string[] | null = null;
     for (const { el, at } of moved) {
-      const before = key(joinsAt(el, el.at).between);
+      const now = joinsAt(el, el.at);
+      if (settled && (now.ambiguous || now.straddles !== undefined)) return null;
+      const before = key(now.between);
       const r = joinsAt(el, at);
       if (r.ambiguous || r.straddles !== undefined || key(r.between) !== before) return null;
       first ??= r.between;
