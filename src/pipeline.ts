@@ -380,7 +380,9 @@ export function compileUncachedWithoutErrorCard(
   // A truncated error still blocks rendering above and yields E_DIAGNOSTIC_LIMIT here; the layer's own
   // error is always kept.
   const diagnostics = capDiagnostics(all, source.length, false, layerError);
-  advice?.publishFixes(source, linked?.plan, diagnostics);
+  advice?.publishFixes(source, linked?.plan, diagnostics, registry, world, resolved, (ast, spent) =>
+    advice.resolveAllUnmemoisedWith(site, ast, registry, world, spent, advice.attachPosFix, keeps, checks),
+  );
   // Preserve report order, then resolve each file's spans together so they share one line table.
   const errors: CompileError[] = [];
   const warnings: CompileError[] = [];

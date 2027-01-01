@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+### Added
+
+- A furniture piece drawn as an outline (`furniture <kind> polygon …`) is shown as a plain block the
+  size of the box around the outline, and the assumptions list says so
+  (`furniture-polygon-as-bounding-block`).
+
+### Changed
+
+- The places come from the core's new `symbolSeating`. Beside a core without it, these nine kinds stand as grey boxes
+  and `assumptions` has a `furniture-seats-not-read` row for each. Update the two packages together.
+- For code that reads the family tables: `T0_FAMILIES` has a new `dining_table` family, which takes its word from
+  `table`, so the piece now carries the asset `t0:dining_table` and is 820 mm high, to the top of the chairs (it was 750).
+  `t0LocalParts` also gives `null` for the nine families beside a core without `symbolSeating`.
+
+### Fixed
+
+- A section or elevation sheet no longer splits an emoji, a flag or a letter with its marks where it
+  shortens a storey's or plan's name or breaks a row of text.
+- In the 3D preview, a `dining_table` is now built as the plan draws it: the table top in the middle of its
+  space, with the chairs round it. It was one table top as big as the whole space, chairs' places
+  included, with no chair. A 2000x1400 mm one has a 1384x784 mm top and six chairs.
+- Other furniture that draws its own seats now has them in the plan's places too. The chairs of a
+  `meeting_table`, an `outdoor_table` and a `workstation` stand tucked under the top, as drawn, where they
+  reached out to the edge of the space. The stools of a `bar_counter` and the stool of a `vanity` have the
+  drawn size and place, the bench of a `piano` stands where it is drawn, and the top and benches of a
+  `picnic_table` have their drawn length. A `reception_desk` already matched.
+
 ## [0.22.0] - 2027-01-01
 
 ### Added

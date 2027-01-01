@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { applyFixes, compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
 import { stepsOf } from "../src/ir/side-tables.js";
+import { named } from "./helpers/off-wall.js";
 
 const corner = "The nearest point is a wall corner. Move along one wall segment.";
 const ring = "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
@@ -30,7 +31,9 @@ function clean(src: string) {
   }
 }
 
-function paste(src: string, kind: string, where: string, review: boolean) {
+/** `review` false: applied unasked once the statement names its wall, and for review until then (RM9.915). */
+function paste(from: string, kind: string, where: string, review: boolean) {
+  const src = review ? from : named(from, warning(from, kind));
   const d = warning(src, kind);
   expect(d.hints).toBeUndefined();
   expect(d.fixes).toHaveLength(1);
@@ -273,7 +276,7 @@ it("keeps shared notes and hints without spending the later edit's allowance", (
 });
 
 it("keeps nearest spans and shared and computed hints on a later storey after exhausting advice", () => {
-  // With 300 walls, 600 vertices and 360 elements the first 47 edits cost 5220 each.
+  // With 300 walls, 600 vertices and 360 elements the first 47 edits cost 5306 each (86 of it to scan the wall ends, listed once for 86).
   // The 13 remaining attempts each spend 300 on the wall scan. Under 1000 steps remain.
   const windows = Array.from({ length: 60 }, (_, i) => `window at (3000,${2000 * i - 500}) width W`);
   const src = plan(

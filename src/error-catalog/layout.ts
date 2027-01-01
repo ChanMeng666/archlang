@@ -7,6 +7,10 @@
 
 import { defineEntries, e } from "./entry.js";
 
+/** What `STRIP_PLACE` (`src/level-mix-fix.ts`) says, in full and here because the compile path does not hold the catalogue. */
+export const STRIP_LEVEL_FIX =
+  "A plan with `level` blocks takes no `strip`, beside them or inside one: write its rooms in the `level`, each with an `id`, the first `at (x,y)` and each next one `right-of`, `left-of`, `below` or `above` the one before, with the same `gap`.";
+
 export const LAYOUT_ENTRIES = defineEntries({
   E_SEGMENT_SELECT: e(
     "A segment selector (`segment north`, `segment containing <room>.<edge>`) does not name exactly one segment.",
@@ -25,7 +29,7 @@ export const LAYOUT_ENTRIES = defineEntries({
   E_ATTACH_POS_RANGE: e(
     "Opening attachment position is out of range.",
     "The `at <pos>` of an attached opening is outside the host wall: a percentage outside 0–100%, a millimetre distance outside `0 … wall length`, or — since the position may be an expression — a value that is not a finite number at all.",
-    "Use a percentage in 0–100%, a millimetre distance within the wall's run, or `center`. The fix moves the opening to the nearest place, on the end segment it ran past, where it fits: clear of the walls that meet it and of the other openings there, with room for a pocket door's panel. It does not check where a leaf swings (`W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY`) or what stands before the opening, furniture or a column. There is none when nothing there fits, for a sliding or pocket door on a curve, on a wall that is `status demolish` or an `open between` boundary, for an opening written inside a placed component or on its wall, when the statement draws several openings, or when earlier refusals have used up the steps set aside for advice. A position measured `from` an end, an edge or an axis has none either, and the non-finite case carries no fix: check the expression that produced it.",
+    "Use a percentage in 0–100%, a millimetre distance within the wall's run, or `center`. The fix moves the opening to the nearest place, on the straight run it ran past, where it fits: clear of the walls that meet it and of the other openings there, with room for a pocket door's panel. Where another wall meets the host between its ends, the position also chooses a room, so the fix needs review. It needs review too where a column of the plan stands in front of the door or doorway, as far out as its leaf reaches (a garage door's panel as if it wrote no `lift`). It does not check where a leaf swings (`W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY`), or whether furniture or a placed component's column stands before the opening. There is none when nothing there fits, for a sliding or pocket door on a curve, on a wall that is `status demolish` or an `open between` boundary, for an opening written inside a placed component or on its wall, when the statement draws several openings, or when earlier refusals have used up the steps set aside for advice. A position measured `from` an end, an edge or an axis has none either, and the non-finite case carries no fix: check the expression that produced it.",
     "door on w1 at 150% width 900   # error: 150% is past the wall end",
   ),
   E_PLACE_REF: e(
@@ -38,7 +42,7 @@ export const LAYOUT_ENTRIES = defineEntries({
   E_PLACE_POLY: e(
     "A placement clause aimed at a polygon room that has no one edge or corner to stand on.",
     "Relational room placement (`right-of`/`left-of`/`below`/`above`) and room-relative furniture placement (`in <room> centered|anchor …`) are closed-form arithmetic on a room's edges. A polygon whose every edge is horizontal or vertical has them: a side is the ring's run on its outermost line, a corner anchor is a vertex of the ring on two such lines, and a side anchor centres on the run. The rest is refused, because a bounding box is not a floor and the compiler does not guess (ADR 0005): a circle or a slanted polygon, a side that is several runs (the prongs of a U), a corner in a notch, `centered` or `anchor center` (the middle of the outline may not be floor), and a footprint that would leave the ring.",
-    "Name a side with one run or a corner that is a vertex of the ring, or give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`).",
+    "Give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`), or on a rectilinear ring name a side with one run or a corner that is a vertex of the ring.",
     "room id=L polygon (0,0) (6000,0) (6000,4000) (3000,4000) (3000,6000) (0,6000)\nfurniture wc in L anchor bottom-right size 400x700   # error: that corner is in the L's notch",
     "room id=L polygon (0,0) (6000,0) (6000,4000) (3000,4000) (3000,6000) (0,6000)\nfurniture wc in L anchor bottom-left size 400x700   # fixed: a corner the L has",
   ),
@@ -79,8 +83,8 @@ export const LAYOUT_ENTRIES = defineEntries({
   ),
   E_STRIP_NEST: e(
     "Illegal `strip` nesting.",
-    "A `strip` block appears inside a component, a control-flow block, or another `strip`. Strips place rooms and are only legal as direct plan-level statements.",
-    "Move the `strip` to the plan body, alongside the other elements.",
+    "A `strip` block appears inside a component, a control-flow block, a `level`, or another `strip`. Strips place rooms and are only legal as direct plan-level statements of a plan with no `level` block.",
+    `Move the \`strip\` to the plan body, alongside the other elements. ${STRIP_LEVEL_FIX}`,
     "component c() { strip right at (0,0) gap 0 { … } }   # error: nested strip",
     "component c() { }\nstrip right at (0,0) gap 0 { room size 3000x3000 room size 3000x3000 }   # fixed: at plan level",
   ),

@@ -39,6 +39,7 @@
  */
 
 import { pointAt, rectangle } from "../algebra/coordinates.js";
+import type { Point } from "../ast.js";
 import type { PathLoop, SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { GlyphCtx, GlyphWeight, Rect } from "./glyph-lib.js";
@@ -423,11 +424,16 @@ export function drawVanity(r: Rect, g: GlyphCtx): SceneNode[] {
     g.horizontal(py, x + ped.w * 0.25, x + ped.w * 0.75);
   }
   // Leave knee room on narrow tables, too.
-  const rad = Math.min(s * 0.29, Math.max(0, r.w * 0.245));
-  const stool = pointAt(r.x + r.w / 2, r.y + r.h * 0.63);
-  g.dot(stool, rad, g.basin, "extraThin");
-  g.ring(stool, rad * 0.75, "extraThin");
+  const stool = vanityStool(r);
+  g.dot(stool.c, stool.r, g.basin, "extraThin");
+  g.ring(stool.c, stool.r * 0.75, "extraThin");
   return g.nodes;
+}
+
+/** The stool {@link drawVanity} draws at footprint `r`, its seat disc, from the footprint alone. */
+export function vanityStool(r: Rect): { c: Point; r: number } {
+  const rad = Math.min(Math.max(0, shortSide(r)) * 0.29, Math.max(0, r.w * 0.245));
+  return { c: pointAt(r.x + r.w / 2, r.y + r.h * 0.63), r: rad };
 }
 
 // ---------------------------------------------------------------------------

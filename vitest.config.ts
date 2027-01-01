@@ -25,9 +25,12 @@ export default defineConfig({
       "archlang/compile-path": resolve(__dirname, "src/compile-path.ts"),
       // Its site keeps door's, likewise (ADR 0038).
       "archlang/site-keeps-path": resolve(__dirname, "src/site-keeps-path.ts"),
+      // Its lint door's, likewise (card RM9.704).
+      "archlang/lint-path": resolve(__dirname, "src/lint-path.ts"),
       // Its keep measures door's, likewise (card RM9.627).
       "archlang/keep-measures-path": resolve(__dirname, "src/keep-measures-path.ts"),
       "archlang/opening-measure": resolve(__dirname, "src/opening-measure.ts"),
+      "archlang/scene-annotations": resolve(__dirname, "src/scene-annotations.ts"),
       // Its describe door's, likewise (card RM9.285).
       "archlang/describe-path": resolve(__dirname, "src/describe-path.ts"),
       // Its PDF door's, likewise (backlog U.18).

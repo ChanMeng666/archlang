@@ -23,13 +23,14 @@
  * returned as violations/diagnostics, never thrown.
  */
 
+import { pieceMid } from "./outline-reads.js";
 import { closedGroundNote } from "../site-shared/closed-ground-note.js";
 import { resolvePlan, resolveAllUnmemoised } from "./resolve-full.js";
 import { diag as catalogDiag } from "./diag.js";
 import { type Diagnostic, sourceLineAt } from "./diagnostics.js";
 import { describe } from "./describe-full.js";
 import type { DescribeOptions, RoomSummary, SceneSummary } from "./describe.js";
-import { buildingLight, type StoreyLight } from "./analyze/storey-light.js";
+import { meteredBuildingLight, type StoreyLight } from "./analyze/storey-light.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
 import { fullCircleArc } from "./geometry/arc.js";
 import { polygonLabelPoint } from "./geometry/polygon.js";
@@ -81,7 +82,6 @@ import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { lex } from "./lexer.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { DEFAULT_TOL, pointInRoomBox, roomBox } from "./analyze/rooms.js";
-import { rectOf } from "./analyze/size-rect.js";
 import { memoRoomNetAreaMm2, roomKey, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
 import { outlineRoomTotal, roomUnion } from "./analyze/room-union.js";
 import { ringArcVertexCount, ringOfCircle, ringOfEdges, roomAreaMm2, roomExtent } from "./geometry/room-ring.js";
@@ -1338,6 +1338,14 @@ function checkRoomWindows(
       detail: `windows: facing "${p.facing}" needs a \`site\` block — the plan declares none, so the direction has no value`,
     };
   }
+  // Past the step count a storey's windows have no rooms, which is not a count of none.
+  // Nothing is charged where every storey was read, so the matching keeps the steps it always had.
+  if (light?.some((s) => s.stop)) {
+    chargeSteps(assigned.length);
+    const wanted = new Set(assigned);
+    const unread = storeysOf(summary).some((s, k) => light[k]?.stop && s.rooms.some((r) => wanted.has(r)));
+    if (unread) return { predicate: p, pass: false, unread: true, detail: INTENT_BUDGET };
+  }
   // By element: one window, glazed door or roof window may light two rooms of the concept.
   const found = tally(assigned, windowOffers(assigned, summary, letter, light));
   const pass = missBy(p, found) === 0;
@@ -1382,8 +1390,7 @@ function piecesOfStorey(ir: ResolvedPlan): { family: string; room: string | null
     .filter((e): e is RFurniture => e.kind === "furniture")
     .map((f) => {
       if (f.room !== undefined && ids.has(f.room)) return { family: familyOf(f.category), room: f.room };
-      const b = rectOf(f);
-      const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+      const c = pieceMid(f);
       return { family: familyOf(f.category), room: boxes.find(([, box]) => pointInRoomBox(c, box))?.[0] ?? null };
     });
 }
@@ -2119,7 +2126,7 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   const pieces = predicates.some((p) => p.kind === "room-fixtures") ? storeyPieces(source, opts) : undefined;
   // What lights a room besides its windows, likewise, at the tolerance `describe()` gave them rooms by.
   const light = predicates.some((p) => p.kind === "room-windows")
-    ? buildingLight(storeyIrs(source, opts), opts.adjacencyTolMm ?? DEFAULT_TOL)
+    ? meteredBuildingLight(storeyIrs(source, opts), opts.adjacencyTolMm ?? DEFAULT_TOL)
     : undefined;
   // An unmet adjacency carries what its rooms share (AF30), a door tried in the plan only where they
   // share a wall, at most MAX_ADJACENCY_DOOR_TRIALS trials a call.

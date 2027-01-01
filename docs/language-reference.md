@@ -103,8 +103,9 @@ still overrides the first one's value (the last one wins), and is
 [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated), on the later line with the earlier one
 named; so is a field written twice in one `site { … }` or `title { … }` block. A clause of the
 earlier statement the later one does not write still applies, and the warning says so: a `height`'s
-`clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys; keep one statement and
-move such a clause onto it. Lists that append
+`clear`, a `scale` or `north` `hidden`, a `theme <name> { … }` block's keys, a `title` block's
+fields; keep one statement and move such a clause onto it. For a `title` the warning also names the
+fields it overrides. Lists that append
 (`axes`, `notes`), flags that only turn on (`schedule`, `legend`, `hidden`) and the keyed
 `theme { … }` and `style` blocks are not repeats.
 
@@ -1238,7 +1239,8 @@ The top axis lies at y = 360. The east axis lies at x = 7190, half of 660 back
 from the east face. Both go to (7190,360). Check the signed points with
 `archlang describe house.arch --json --facts walls`. The top centreline starts
 at (360,360), so the window centre is at x = 3775. Opening offsets and percentages
-use that centreline. Plan JSON exports it too. Formatting preserves the measured face.
+use that centreline. Plan JSON exports it too, with the measured run beside it where two
+walls change thickness on one face. Formatting preserves the measured face.
 
 - Write one side and exactly two distinct points on a horizontal or vertical line.
   Extra points, `arc`, `close`, `between` and `around` are incompatible with `face`
@@ -1253,6 +1255,11 @@ use that centreline. Plan JSON exports it too. Formatting preserves the measured
   For example, if a 720 mm wall continues as a 450 mm wall at (5000,0), the
   thick part ends at x = 5000. The axes remain 135 mm apart. A transverse
   wall at the joint keeps the usual corner or crossing treatment.
+  If a 100 mm partition crosses at x = 5000, the thick end reaches x = 5360.
+  Its projection of 310 mm past the partition's far face at x = 5050 gives
+  `W_WALL_FACE_OVERRUN`. The thinner continuation leaves that end exposed.
+  With the grid off, move the shared endpoint of **both** measured walls to
+  (4999.99,0) to stop the projection. Leave the crossing partition in place.
 - A centreline endpoint or the middle of a run never requests a face corner.
   Starting the east face at (7520,1) leaves the top end unpaired. Its cap reaches
   x = 7880, 360 mm beyond the east face. `W_WALL_FACE_OVERRUN` reports the projection
@@ -1455,7 +1462,7 @@ first: an error elsewhere in such a plan can turn a branch that tests a sum. Eac
 
 | Condition | Code |
 |---|---|
-| A `circle` room, or a `polygon` with an edge neither horizontal nor vertical, in the set | `E_ROOM_NOT_RECTANGLE` (leave it out with `except`) |
+| A `circle` room, or a `polygon` with an edge neither horizontal nor vertical, in the set | `E_ROOM_NOT_RECTANGLE` (leave it out with `except` if other rooms remain, and draw its walls by hand) |
 | Two rooms overlap | `E_ROOMS_OVERLAP` |
 | Two parts, rooms touching only at a corner, or a hole (a corridor left as the leftover) | `E_ROOMS_NOT_TILING` |
 | A shared edge shorter than the partition is thick | `E_PARTITION_TOO_SHORT` |
@@ -1472,8 +1479,8 @@ first: an error elsewhere in such a plan can turn a branch that tests a sum. Eac
 | An authored wall beside it takes the id `exterior` (the derived ring's name) | `E_WALL_ID_RESERVED` |
 | What it would derive (authored walls on its lines split the runs) passes the element budget | `E_ELEMENT_LIMIT` |
 
-To make a courtyard, cover the entire hole exactly with `outdoor` surfaces in the same
-plan or component. Every edge of each surface must be horizontal or vertical. A surface
+To make a courtyard, cover the entire hole exactly, out to the wall centrelines, with
+`outdoor` surfaces in the same plan or component. Every edge of each surface must be horizontal or vertical. A surface
 with even one slanted edge does not count toward coverage, so two triangles that fill
 a square still leave it uncovered. Use a rectangle or split the square into rectangles.
 The courtyard gets an inner exterior ring. A `void` with horizontal and vertical edges
@@ -1846,9 +1853,18 @@ several shared runs. Unknown names give `E_UNKNOWN_REF`. A declared but
 unavailable anchor, including a corner window, a generated cut, a cycle or
 a reference to the opening itself, gives `E_OPENING_DATUM`.
 
-Plan JSON keeps a room relation's measured gap. If the anchor would come
-back on another segment, the export reports the lost opening host and
-writes the dependent opening at its resolved point instead.
+Plan JSON keeps a measured gap. On a room relation it is in `relation`. On a
+wall with a written `id` it is in `on`, such as
+`{ "wall": "p", "at": "900 from start to jamb" }`, with the gap in millimetres.
+Change `width` in the document and the measured jamb stays put. When you pass
+the document back, `on` sets the position and `x` and `y` are not read. To move
+the opening, edit `on.at`, or remove `on` and edit `x` and `y`. On a wall with
+no written `id`, or an `id` over 80 characters or one that could also name
+another wall or a room edge, the export writes the resolved point alone. It
+does the same on a wall with `status demolish`, as in a component whose door a
+new wall outside takes over. If the anchor would come back on
+another segment, the export reports the lost opening host and writes the
+dependent opening at its resolved point instead.
 
 **The same datums on a wall.** `on <wall> at <mm> from start|end`,
 `on <wall> at <mm> from <room>.<edge>` and `on <wall> at axis <label>` read the run of an
@@ -2353,7 +2369,11 @@ wall's machine-applicable fix to the minimum (none when the statement draws seve
 computed values). The edge stays straight. The compiler checks crossings and area on the true arcs.
 A ring with an arc needs at least two vertices and nonzero area. Otherwise it reports
 [`E_ROOM_POLY_DEGENERATE`](error-codes.md). Adjacent edges can share their endpoints.
-Any other contact, including a tangency, reports [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md).
+Any other contact, including a tangency, reports [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md),
+with one exception. An arc's rounded end can make it cross the edge beside it a second time, usually
+close to the corner they share. That is accepted where the two part by no more than 0.01 mm between the
+corner and the second contact. It is still refused where the far end of either edge lies within 0.01 mm
+of the other.
 An arc-edged room is a polygon
 with a curved edge, so it refuses what a slanted polygon refuses (the table above): datums,
 relational placement against it, anchors, `walls from rooms` and `between`.
@@ -2506,6 +2526,15 @@ an overall span is omitted when an end reaches the curved wall, including either
 face and the 0.5 mm tick tolerance.
 A straight room edge reaching that end takes precedence. A curved partition inside
 a rectangular room leaves both overall spans intact.
+`dims auto overall` and `dims auto all` check each end separately.
+With a straight partition in a circular building, the overall spans reach
+the outside faces even with a courtyard ring inside or a drum drawn as two
+matching semicircles. Radius 3000 mm and wall thickness 200 mm give 6200 mm
+in both directions. If adjoining arcs leave a gap and the end cannot be
+determined, that overall span is omitted. A closed exterior wall can also
+curve out beyond a room edge that has no straight wall there. The overall
+span reaches that outer arc even when another room is rectangular.
+
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
 never relocates a dimension to make room for a label. A `dim radius` or `dim diameter` you wrote
@@ -2533,7 +2562,9 @@ its **main-axis extent** with `size <main>`, and may override the shared cross w
 `strip` is pure sugar: it expands to ordinary absolute-placed rooms during resolve,
 so everything downstream — walls, doors, relational references **to** the strip's
 rooms — is unchanged. It is a **plan-level block only** (nesting it inside a
-component, control-flow block, or another strip is `E_STRIP_NEST`); a room that
+component, control-flow block, `level`, or another strip is `E_STRIP_NEST`). A plan with `level`
+blocks takes no strip at all: write its rooms in their `level`, each with an `id` and `right-of`, `left-of`, `below` or
+`above` the one before, with the same `gap`. A room that
 supplies no cross dimension while the strip supplies none is `E_STRIP_SIZE`.
 
 ```
@@ -2589,7 +2620,8 @@ slanted or curved wall the plan's `grid` can carry the point beside the wall; th
 opening then stands on the wall's line straight across from it. An
 unknown/ambiguous wall is [`E_ATTACH_WALL_REF`](error-codes.md); a position past
 the wall is `E_ATTACH_POS_RANGE`, whose fix moves the opening to the nearest place at
-that end where it fits.
+that end where it fits. The fix needs review where a column stands in front of that place, or where another wall meets
+the host between its ends, since the place then chooses which room the opening is in.
 
 **`<pos>` is an expression (v1.27.0).** It takes the same arithmetic every other
 numeric slot does — literals, `let` bindings, unit suffixes, calls — so a
@@ -3000,6 +3032,7 @@ furniture <kind> [id=<id>] in <room> centered [size <w>x<h>] [label …] [rotate
 furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
 … [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [clear corners [<allow>]…] [in <room>]
+furniture <kind> [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>"] [in <room>]
 <allow> = allow <kind> [within <mm>]
 ```
 
@@ -3013,7 +3046,11 @@ wall from its first point to its next, `side left` is on your right as the plan 
 door's `swing in` opens to and `retaining right` marks. On a closed wall whose points run clockwise on
 the page, `side left` is inside. With `in <room>` instead of `side`, the room picks the face.
 
-Omit `size` only for a kind with a catalogued footprint, even at an absolute point.
+A `polygon` placement takes its footprint from at least three vertices in perimeter order.
+Coordinates accept expressions, and the last edge closes back to the first vertex. A polygon
+accepts `label` and `in <room>`. See [polygonal footprints](furniture.md#polygonal-footprints).
+
+For rectangular placements, omit `size` only for a kind with a catalogued footprint, even at an absolute point.
 For example, `furniture wc at (0,0)` uses 400 × 700 mm. A sofa needs a size.
 
 Every **catalogued** kind draws a real
@@ -3145,7 +3182,8 @@ Five symbols draw their own seats inside their footprint, which is the whole zon
 `bar_counter` (stools along its front). Do not add a `chair`, `office_chair`, `outdoor_chair` or
 `stool` there: one that stands on a drawn seat, or within `seatTableReachMm` behind it, is drawn
 twice ([`W_SEAT_DRAWN_TWICE`](error-codes.md)). To place the seats yourself, write the plain piece
-(`table`, `desk`, `counter`) instead.
+(`table`, also for a bar, or `desk`) instead. A `counter` needs a wall behind it and clear floor where
+the stools stand, and a long `island` draws a hob.
 
 **Room-relative placement (v1.13).** `in <room> centered` centres the fixture in
 that room's box; `in <room> anchor <a> [inset <mm>]` snaps it to a corner or edge.
@@ -3254,8 +3292,9 @@ Each endpoint uses the nearest perpendicular wall in reach that crosses the
 measurement line. At a corner, each end of a wall counts for another half of its
 thickness along the wall. If no such wall crosses the line, a nearby perpendicular
 wall end can still supply the face. A point already on the requested face stays put.
-A boundary fully opened by `open between` supplies no face. An endpoint without
-a wall keeps its written coordinate and raises `W_DIM_NO_WALL`.
+A boundary fully opened by `open between` supplies no face. Across that opening,
+a nearby wall end cannot substitute for a wall that crosses the measurement line.
+An endpoint without a wall keeps its written coordinate and raises `W_DIM_NO_WALL`.
 
 #### Automatic dimension chains
 
@@ -3392,7 +3431,9 @@ column [id=<id>] at (x,y) size <w>x<h>
 
 A solid structural column (filled square). Useful for grids of columns in
 larger plans. `at` is the **top-left corner**, like a room's — the opening elements
-(`door`, `window`, `opening`) take `at (x,y)` at the centre on a wall.
+(`door`, `window`, `opening`) take `at (x,y)` at the centre on a wall. To centre a
+300x300 column on two axes, take half its size off each:
+`at (axis.1 - 150, axis.A - 150)`. `keep on axis` measures to the column's centre.
 
 ### Vertical circulation — `stair`, `elevator`, `escalator` (v1.21)
 
@@ -4846,7 +4887,7 @@ The page grows to hold the row when it exceeds the available space.
 | Column | Contents |
 |--------|----------|
 | `NO.` | 1-based **source order**, zero-padded to a uniform width (`01`…`09`, `001`…`100`). |
-| `NAME` | The room's `label`, falling back to its `id` when unlabelled. A name with Chinese, Japanese or Korean characters is clipped to the column with `...`. |
+| `NAME` | The room's `label`, falling back to its `id` when unlabelled. A name with Chinese, Japanese or Korean characters is clipped to the column with `...`. Any other name can run into the empty half of the next column, and is clipped there. |
 | `AREA (CENTRELINE, m²)` | The room's area on wall centrelines, to two decimals — the same number `describe()` reports as `rooms[].area_m2`. |
 | `NET AREA (m²)` | The room's net internal area, the floor no wall stands on: its area less every wall band inside it, to two decimals — `describe()`'s `rooms[].net_area_m2`. `-` when that is omitted, and then the net TOTAL is `-` too. |
 
@@ -4879,8 +4920,8 @@ plan "Net stamp" {
 | Column | Contents |
 |--------|----------|
 | `TAG` | The tag drawn beside the opening. |
-| `ROOM(S)` | The room(s) it opens onto, by name — a door's are `describe().doors[].between`, `exterior` for the outside; a window lists the room it serves (`describe().windows[].room`) and, on a wall between two rooms, the other one too. Clipped to the column with `...`. |
-| `WIDTH` | The nominal width in mm. |
+| `ROOM(S)` | The room(s) it opens onto, by name — a door's are `describe().doors[].between`, `exterior` for the outside; a window lists the room it serves (`describe().windows[].room`) and, on a wall between two rooms, the one across it, chosen the same way; centred on a gap between two rooms, with none across, it lists both. A room that ends before the glass is not listed. If that reading reaches its step limit, every window shows `-`. Clipped to the column with `...`. |
+| `WIDTH` | The nominal width in mm, to two decimals. A width that would round to `0` prints `<0.01`. The column widens for a longer figure. |
 | `TYPE` | A door's kind (`hinged`, `sliding`, …); a window's kind, or `window` for a window with none. |
 | `HAND` | A hinged door's hand, by the EN 12519 / DIN 107 convention: stand on the side it opens into (the pull side), face it, and the hinge is on your `left` or `right`. North American (ANSI/BHMA) handing is read from the other side, so an inswing door reads the other way there. Read off the drawn leaf, so it does not depend on which way the wall's points run; `-` for anything else. |
 
@@ -4965,8 +5006,8 @@ row says nothing about parking duty or a count of cars.
 
 **`notes "…"`** draws the sheet's general notes as a numbered **NOTES** table in source
 order; a statement may carry several strings and repeated statements append. The text
-column is a fixed width: a note wraps onto further unnumbered lines at its spaces (a `\n`
-always breaks; a run with no space, such as a Chinese sentence, breaks where the line is full), so long text makes the table taller, never wider, and the sheet fit counts
+column is a fixed width, narrower by the room a two- or three-digit number needs: a note wraps onto further unnumbered lines at its spaces (a `\n`
+always breaks; a run with no space, such as a Chinese sentence, breaks where the line is full, and a line in wide letters is full sooner), so long text makes the table taller, never wider, and the sheet fit counts
 every wrapped line. Notes past 200 lines of 57 characters are refused with `E_DRAWING_LIMIT`. A line holds
 about 35 Chinese characters, but that limit counts them like letters, so such notes can draw more lines.
 A line break keeps a letter with its marks and a joined emoji together. The fixed set covers
@@ -4993,7 +5034,8 @@ a reader cannot read off the plan unaided:
 - one row per **window kind** in use and one for a `glazed_sliding` door, each swatch the real
   symbol. The other door kinds have no row;
 - last, one row per **zone** whose `fill` colours a ground surface, its swatch that colour and its
-  name the zone's label ([zone colours](#colouring-a-zones-ground-surfaces)).
+  name the zone's label ([zone colours](#colouring-a-zones-ground-surfaces)). A long name widens the
+  table, and one past 40 characters is cut with `...`.
 
 If rounding would give two hatch rows the same name, the legend prints their scale and angle
 values in full.
@@ -5153,7 +5195,8 @@ counted under `sheet text` and the mark on a `decimal mark` row of its own.
 **Fit.** A table column widens for a word you wrote, so a longer word is not clipped, and the page
 grows with it as it does for any table. The title block has a fixed width: a caption and value that
 no longer fit their row, or a value too long for it on its own (about 25 Latin letters, or 16 Chinese,
-Japanese or Korean characters), raise [`W_TITLE_OVERFLOW`](error-codes.md). A longer word in a stamp is placed and
+Japanese or Korean characters), raise [`W_TITLE_OVERFLOW`](error-codes.md). So does a storey's name
+whose letters draw wider than the row. A longer word in a stamp is placed and
 shrunk like a longer room name, and `W_ANNOTATION_OVERLAP` reads it as it is drawn.
 
 **Refused**, each as `E_PARSE`: an unknown key (with a did-you-mean), a key written twice, a second
@@ -5379,6 +5422,15 @@ is inserted ahead of it, so a lock on one, on a name neither version carries, or
 only above the lowest storey is refused with `E_LOCK_UNNAMED` and also exits 2. A lock also
 works with `--set`.
 
+**The placement rule is locked too.** An element that stays where it is counts as changed when another rule places it (`at center` → `at 2000 from start`, `at (4000,0)` → `right-of a`), or when a name its placement reads is defined another way.
+Two rules that agree today can part at the next edit: on a wall that grows, a door `at center` moves and
+one `at 2000 from start` does not. Spaces and comments are no change. Nor are arithmetic on written numbers
+(`1000+1000`), `50%` for `center`, `a.north` for `a.top`, the rooms of `between` in the other order, a
+default written out (`align top`, `gap 0`), or a room or top-level `let` that was only renamed. A component's parameter, a `for`
+variable or a `let` inside a body that was renamed is reported, and so is a rule written in some other
+equivalent way. The violation quotes both clauses. Put the old clause back, or drop the id from
+`--lock`.
+
 Locks check only the lowest storey. If a checked id also occurs on a higher storey in either
 version, `lock.lowest_only` lists it. For example, if both storeys have a room with `id=a`
 and only the upper room changes, `lock.lowest_only` contains `a` and `lock.ok` can still be true.
@@ -5438,6 +5490,15 @@ A wall's `arc`, the `paper`, the ground (`outdoor[]`), the fences (`fences[]`) a
 than the one that added them reads such a document without a word, as the chord, with no sheet and
 no ground, because it ignores keys it does not know.
 
+Where two measured walls change thickness on one face, every `face` wall of that plan, storey or
+component body also has a `face`: its `side` and the two `points` as written. Centrelines cannot
+say where such a step stops. An instance the document only flattens (a nested `place`, a component
+from an `import`) has no `face`, and `dropped` lists it under `place`. On input `face` sets the wall
+and `points` is not read. To move the wall or change its thickness, edit `face.points` or
+`thickness`, then make `points` agree: `W_JSON_IGNORED_FIELD` names a row where they differ. To work
+with centrelines alone, remove `face` from every wall. Removing it from one wall at a step loses the
+step, and the same warning names that wall.
+
 **Stairs, shafts and floor voids are listed, to be read.** Each storey's document lists the
 `stair`, `elevator` and `escalator` runs drawn on it under `verticals` (`kind`, `id`, `dir` as
 that storey declares it) and its `void`s under `voids` (`id`), under the ids `describe --json`
@@ -5457,7 +5518,7 @@ the four kinds stay in the report below.
 | `keep` | a `keep` that reads an axis, another storey, the lot or a flattened instance; every other one is a row of `keeps` |
 | `poche hatch` | `scale` or `angle` on a wall of the default `poche` material |
 | `door landing` | a door's `on <stair>.landing`: the document lists the stair's landings (`verticals`) and has no field for which door stands on one, so the door comes back on the floor, at its own height |
-| `opening host` | which wall a door, window or opening stands in. For a hosted opening, the document writes the point and wall category, so another wall of that category at the same point can take the opening on import. If no wall matched the requested category, the document omits that restriction. The report includes an opening that had no host and gains one on import. It also covers a demolished host replaced by a wall of another category, or an exported category that names the demolished wall by id, which makes the compiler reject the opening. The outer ring derived by `walls from rooms` always has the id `exterior`. An opening in a carried instance (`components`/`instances`) is named by its plan id (`u.o`). A flattened instance's openings are covered by `place` |
+| `opening host` | which wall a door, window or opening stands in. For a hosted opening written by neither `relation` nor `on`, the document writes the point and wall category, so another wall of that category at the same point can take the opening on import. If no wall matched the requested category, the document omits that restriction. The report includes an opening that had no host and gains one on import. It also covers a demolished host replaced by a wall of another category, or an exported category that names the demolished wall by id, which makes the compiler reject the opening. The outer ring derived by `walls from rooms` always has the id `exterior`. An opening in a carried instance (`components`/`instances`) is named by its plan id (`u.o`). A flattened instance's openings are covered by `place` |
 | `dim radius` | under `dims auto overall`, `rooms` or `all`, that a `dim radius` measures an arc: the document writes it as two points and its text, so `dims auto` draws the same radius a second time. `ids` names the walls |
 | `circle` | a circular room: the document keeps its 48-sided polygon |
 | `label at` | a room's `label … at` position |
@@ -5554,7 +5615,7 @@ a `level` block has no floor to belong to — that is
 [`E_LEVEL_MIX`](error-codes.md#e_level_mix), reported on the offending statement. What
 stays outside (and applies to **every** level):
 
-- every plan **setting** — `units`, `grid`, `paper`, `scale`, `height`, `north`, `site`,
+- every plan **setting** — `units`, `grid`, `paper`, `scale`, `height`, `datum level`, `north`, `site`,
   `dims`, `title`, `axes`, `schedule`, `legend`, `notes`, `accTitle`/`accDescr`,
   `theme`/`style`, `show route` and `sheet text`;
 - **declarations** — `component` and `import`;
@@ -5854,7 +5915,12 @@ crosses it (a room drawn to a wall's inner face stops there, so the line of a pa
 the wall it meets). The wall's own other edges count too, so a wall bent round a corner reads as
 the same route drawn as two walls. A body alongside never counts: a lining in front of the shell,
 a new wall on a demolished wall's line, or a wall drawn along the outline keeps its figures, since
-beyond it is the building's edge, not a room. Two straight edges run alongside when they turn by
+beyond it is the building's edge, not a room. A room drawn to the shell's centreline covers the shell's
+body too, so where only a room's floor covers the line inside a body alongside, the line one wall
+thickness past that body decides: a lining on the shell keeps its figures, one on a partition is
+`interior`, also where the partition is two walls that touch. It moves on like this at most three times.
+Where an open cavity stands behind the wall a lining is on, the lining keeps its figures, as the two
+leaves do. Two straight edges run alongside when they turn by
 less than 5° and, over the longer of them, one's line moves less than the probed wall's thickness
 (at least 1 mm) sideways from the other's, so a lining drawn on whole millimetres a hair off the
 shell's line still runs alongside it, while a short nib square to a short wall still crosses it.
@@ -6430,7 +6496,9 @@ handles three warnings separately.
   dining table cannot fit in a kitchen-diner, `finish` can keep the kitchen and
   omit the dining furniture. The room's `unresolved` note names the omitted use
   and missing piece, sometimes without a code. Running `lint` can then report
-  the warning.
+  the warning. In a room that already holds furniture, `finish` adds nothing and names the
+  pieces its own table requires. It then names the ones only `lint` warns of, such as a bathtub or shower,
+  with this code ([how the two lists differ](furniture.md#furnishing-empty-rooms--archlang-finish)).
 - `W_HOB_NO_LANDING` can occur if `finish` finds no layout with a worktop on
   each side of the hob. `finish` keeps the kitchen and names the code in the room's
   `unresolved` note.
@@ -6483,7 +6551,9 @@ The returned `PlanDiff` reports:
   a lock too, curved edges included (there exactly; here a curved edge is the same within 10 mm at
   each end), and such a room that also moved is `moved`. A `moved` room has the same shape at
   another position and carries only its `offset` (`dx`, `dy` in mm, +y down the page), no
-  area fields. The offset is the translation that carries the room's floor vertices onto the
+  area fields. A room that stands where it stood by another rule (`at (4000,0)` → `right-of a`) is
+  `changed`, with `placementBefore` and `placementAfter`; a `relabeled` room carries those two as well.
+  The offset is the translation that carries the room's floor vertices onto the
   new ones within 10 mm each, also when the ring is written from another vertex or in the
   other direction (a circle: its centre); it is never read off the bbox.
 - **`openings`** — doors, windows, and openings `added` / `removed` / `resized` (before/after
@@ -6494,7 +6564,7 @@ The returned `PlanDiff` reports:
   `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
-  quote a relational placement as written, and `betweenBefore` gives the spaces before. They pair by
+  quote a relational placement as written (when only the position changed, the whole clause, up to 80 characters), and `betweenBefore` gives the spaces before. They pair by
   a written `id=`, and with none by the place they stand, as in
   [`impact`](analysis.md#following-an-automatic-id-across-drafts): put a door in ahead of two others and it is the one row. A row with
   `by_number: true` compares two that only the order written pairs,
@@ -6556,7 +6626,8 @@ The returned `PlanDiff` reports:
   [circulation](#circulation) model.
 - **`totals`** — floor area and room count before and after.
 - **`summary`** — human-readable one-line sentences describing each change above: rooms,
-  then openings. A new placement rule on the same wall between the same spaces gives
+  then openings. A room that another rule puts in the same place gives `… placement rule changed: …`.
+  A new placement rule on the same wall between the same spaces gives
   `… placement rule changed: …`. A change of wall or joined spaces gives
   `… re-hosted: …` or `… joins … → …`. These lines follow any width change.
   Next come furniture, then walls (`Moved the partition between "a" and "b" 500 mm
@@ -7319,7 +7390,17 @@ of three reasons:
   or `reads` threw. Checking it never throws. The sweep takes nothing from such an
   element. The editor, which does not resolve, treats an id that no statement of
   the plan writes as naming nothing, and also treats as malformed an expression
-  whose span lies outside its statement, so it never edits there.
+  whose span lies outside its statement, so it never edits there. Nor does it
+  read a name such a statement binds (a `let` or a loop variable its `parse`
+  returned) that is not written where the statement puts it.
+  A `parse` that throws, reads no token, or returns something that is not a
+  statement, is not listed here: it is the error `E_PARSE` ("Invalid plugin
+  statement") at that statement, in `compile()` and in the editor alike. So is a
+  statement of a built-in kind without the fields of that kind, or of a kind no
+  element is registered for, when the plan cannot be resolved with it. The hint
+  names a missing field of the statement, or quotes what the plugin threw. For a
+  value inside a field that is missing or cannot be read it may name the
+  statement alone.
 - `no-statement`: the resolved element carries no span that finds its statement
   (its `resolve` dropped `span`), so the entry has no `span` either.
 

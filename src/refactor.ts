@@ -32,6 +32,7 @@ import { lex, type Token } from "./lexer.js";
 import { isLexWord } from "./lex-word.js";
 import { lint as lintPlan } from "./lint.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
+import { clusterCut, clusterEnd, cutBack } from "./text-metrics.js";
 import { NULL_WORLD } from "./world.js";
 
 /** One occurrence of a number in the text, 1-based as an editor shows it. */
@@ -609,7 +610,7 @@ function mover(edits: readonly RefactorEdit[]): Mover {
 
 const shown = (v: unknown): string => {
   const s = v === undefined ? "nothing" : JSON.stringify(v);
-  return s.length > 120 ? `${s.slice(0, 117)}...` : s;
+  return s.length > 120 ? `${s.slice(0, clusterCut(s, 117))}...` : s;
 };
 
 /** The first place two values part, comparing key order too, with `span`s into this file moved by the
@@ -664,15 +665,20 @@ export function firstDifference(
   return undefined;
 }
 
-function svgDifference(before: string, after: string, page: number): RefactorDifference {
+export function svgDifference(before: string, after: string, page: number): RefactorDifference {
   let i = 0;
   while (i < before.length && i < after.length && before[i] === after[i]) i++;
-  const from = Math.max(0, i - 30);
+  // 30 characters each side of the difference, whole letters, the one that differs always shown.
+  const near = (s: string): string => {
+    const from = i > 30 ? cutBack(s, i - 30) : 0;
+    const to = cutBack(s, i + 30, from);
+    return s.slice(from, to > i || to >= s.length ? to : clusterEnd(s, to));
+  };
   return {
     surface: "svg",
     path: `page ${page + 1}, character ${i}`,
-    before: before.slice(from, i + 30),
-    after: after.slice(from, i + 30),
+    before: near(before),
+    after: near(after),
   };
 }
 

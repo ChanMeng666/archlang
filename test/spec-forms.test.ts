@@ -1923,7 +1923,7 @@ describe("spec.llm.md — the gate is not vacuous", () => {
     // The whole point of the coverage case above. Plant a clause on a real grammar line and
     // prove the same computation reports it — if this passes vacuously, so does the gate.
     const keyword = "column";
-    const planted = `${DOCUMENTED[keyword]} [bollard <mm>]`;
+    const planted = DOCUMENTED[keyword]!.replace(/(?=\s+#|$)/, " [bollard <mm>]");
     const exercise = POSITIVE.filter((s) => s.keyword === keyword)
       .map((s) => s.src)
       .join("\n");

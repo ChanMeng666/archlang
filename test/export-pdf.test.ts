@@ -874,9 +874,12 @@ describe("PDF export", () => {
     it("recomputes an identical chrome layout for a hand-built Scene that carries none", async () => {
       // `toPdf` and `drawChrome` both fall back to `layoutChrome(...)` when a Scene was
       // assembled by hand rather than by `toScene`. On the historical (no-`paper`) path
-      // that fallback lands in exactly the same place as the stored layout.
-      const s = planOf(RICH);
+      // that fallback lands in exactly the same place as the stored layout, where the north arrow
+      // stands at its usual spot: a layout that holds none says so. RICH's overall dimensions reach
+      // past its curved wall into that spot and move the arrow, so they are left out.
+      const s = planOf(RICH.replace("  dims auto\n", ""));
       expect(s.sheet).toBeUndefined();
+      expect(s.chrome?.north).toBeUndefined();
       expect(pdfBytes(await toPdf({ ...s, chrome: undefined }))).toBe(pdfBytes(await toPdf(s)));
     });
 

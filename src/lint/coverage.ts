@@ -201,7 +201,8 @@ export type LintSkipReason =
   /** The storey's roof pairs still to compare when the step meter ran out. */
   | "roof-conflict-budget"
   /** A curved wall crosses the space in front of a sink, basin or WC, so which side of it a fixed piece
-   *  or an appliance near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): it is not judged. */
+   *  or an appliance near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): it is not judged. Under a ruleset's own
+   *  deeper figure, so it is for any fixture and a free-standing piece (RM9.955). */
   | "curved-front-wall"
   /** A plugin draws a `column` with no `size`, so there is no rectangle to measure a fixture's front, a
    *  declared `clear` zone (RM9.377), a WC's side, a door's swing or a walk to (RM9.469). */
@@ -383,6 +384,8 @@ export interface SkipNote {
   reason: LintSkipReason;
   /** Preserve the existing explanation when only slanted straight walls were skipped. */
   straightHost?: boolean;
+  /** The search for walls that stand in a run stopped (`spansOn`, `./in-line-run.ts`), whichever rule asked for it. */
+  inRun?: boolean;
   /** The room the skip is about; absent for a plan-level skip. */
   room?: RRoom;
   /** The storey, on a multi-storey plan. */
@@ -469,12 +472,12 @@ export function foldCoverage(
     const listed = new Set<string>();
     for (const n of mine) {
       // The plan's total can stop several rules of a family, on different storeys: one entry each.
-      const wallEnd = n.reason === "opening-budget" && n.rule === "opening-past-wall-end";
+      const wallEnd = n.reason === "opening-budget" && (!!n.inRun || n.rule !== "opening-overlap");
       const whole = n.reason === "plan-budget" || n.reason === "arrival-budget" || wallEnd;
       const asked = n.reason === "caller-skipped";
       const key = n.room
-        ? `${n.reason}|room|${n.level ?? ""}`
-        : `${n.reason}|plan|${whole ? [n.rule, ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;
+        ? `${n.reason}|room|${n.level ?? ""}|${whole ? codesOf(n).join(" ") : ""}`
+        : `${n.reason}|plan|${whole ? [n.rule, ...(n.inRun ? ["in-run"] : []), ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;
       let g = groups.get(key);
       if (!g) {
         g = {
@@ -496,7 +499,11 @@ export function foldCoverage(
           ...(n.room ? { rooms: [], roomIds: [] } : {}),
           ...(n.room && n.level !== undefined ? { level: n.level } : {}),
         };
-        if (wallEnd) g.why = "the step limit stopped the wall-end check for openings on this storey";
+        if (wallEnd)
+          g.why =
+            n.rule === "opening-past-wall-end" && !n.inRun
+              ? "the step limit stopped the wall-end check for openings on this storey"
+              : "the step limit stopped the search for walls that stand in openings on this storey";
         if (n.straightHost) g.why = "the door's wall is angled or curved";
         groups.set(key, g);
       } else if (n.reason === "unsupported-host-geometry" && !n.straightHost) {

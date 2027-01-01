@@ -232,6 +232,20 @@ suite("describe --facts provenance: how a position was written", () => {
     for (const r of looped) expect(r).toMatchObject({ how: "computed", params: ["i"], loops: ["i"] });
   });
 
+  it("a piece of furniture drawn by its outline reads the names its corners read", () => {
+    const of = (ring: string) =>
+      provenance(`plan "P" {
+  let W = 2000
+  room id=hall at (0,0) size 4000x4000 uses kitchen
+  furniture counter id=c polygon ${ring}
+}`).elements.find((e) => e.id === "c")!;
+    expect(of("(0,0) (2000,0) (2000,600) (0,600)")).toMatchObject({ how: "literal" });
+    const computed = of("(0,0) (W,0) (W,600) (0,600)");
+    expect(computed.how).not.toBe("literal");
+    expect(JSON.stringify(computed)).toContain('"W"');
+    expect(JSON.stringify(of("(hall.left,0) (2000,0) (2000,600) (hall.left,600)"))).toContain('"hall"');
+  });
+
   it("a macro call's room is in the caller's frame and reads the component's parameter", () => {
     const r = p.elements.find((e) => e.component === "cell")!;
     expect(r).toMatchObject({ kind: "room", how: "computed", params: ["x"], component: "cell" });
