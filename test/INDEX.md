@@ -821,6 +821,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/process-time-limits.test.ts` — A test that starts a process states its own time limit (RM9.573). Imports `test/helpers/corpus.ts`.
 - `test/public-surface.test.ts` — the public type surface is closed; resolvePlan from the package root keeps linked content; DIM_TICK is the drawn tick. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/pure-guard.test.ts` — `pure()` (src/pure.ts): every call is marked, takes an arrow, and the arrow has no outside effect (card RM0.7e).
+- `test/quantity-review-allocation.test.ts` — Measured lines shared out by phase and by trade (AF142): every line is kept, nothing is lost or given twice, and each column of the CSV adds up by itself.
 - `test/quantity-review-face.test.ts` — One face of one straight wall (AF140): gross, openings and net from two stated ends, and no net area where an end, height, top or opening is left open. Imports `src/index.ts`.
 - `test/quantity-review-supplement.test.ts` — Quantities added by hand (AF141): each thing on the list counts once whatever arrives later, and no total is given while an item is open.
 - `test/rank-fixes.test.ts` — rankFixes; cmdFix pick-one reduction (rankFixes + applyFixes); L1's pick (l1Fixes). Imports `src/index.ts`.

@@ -9,6 +9,7 @@ A second example lists [the walls to check again when the plan did not change](#
 A third measures [one face of one wall](#how-much-of-this-wall-face).
 A fourth finds [which objects a reissued detail reaches](#a-detail-was-reissued-who-relied-on-it).
 A fifth counts [a quantity once when a figure by hand is later drawn](#it-was-measured-by-hand-and-now-it-is-drawn).
+A sixth shares [measured lines out by phase or by trade](#now-it-is-wanted-by-phase).
 
 From the repository root with workspace dependencies installed, run
 
@@ -386,3 +387,67 @@ that holds one thing twice, or one side of a part beside `both` or a null side.
 The script compares names and knows no geometry. If a wall got a new name and the list holds both, both
 are counted. A record is limited to 262,144 characters, 500 items, 1000 rows and 1000 confirmations. The
 [tests](../../test/quantity-review-supplement.test.ts) compare it with a slower second reading.
+
+## Now it is wanted by phase
+
+The quantities are done. Then an addendum asks for them in two phases, and the trades want their own list. The 14.40 m²
+of the north wall become 9.60 and 4.80 in one view and stay 14.40 in the other. The measured line does not change.
+
+```sh
+node tools/quantity-review/allocation.mjs tools/quantity-review/allocation.json
+node tools/quantity-review/allocation.mjs tools/quantity-review/allocation.json phases
+```
+
+The first command prints the whole check as JSON. The second prints one view as CSV. Neither writes a file.
+Both exit 1 with the lines to look at if something does not add up.
+
+In [allocation.json](allocation.json) the client has withdrawn phase 2. Its share stays in sight and out of the order.
+
+| `phases`, line 1 | `original` | `in_scope` | `not_allocated` | `withdrawn` |
+| --- | --- | --- | --- | --- |
+| The line as measured | 14.40 | | | |
+| Phase 1 | | 9.60 | | |
+| Phase 2 | | | | 4.80 |
+
+### Do you need this?
+
+If every line goes to one phase as a whole, put a phase column beside your lines and use a pivot table. That is
+enough, and quicker. This script helps when one line is split between groups, when the shares are revised,
+or when a phase is taken out and somebody will ask later where its quantity went.
+
+### What the record holds
+
+- `lines`, each with its own number, method, unit and value as text.
+- `views`, one for each way of sharing. Each has its `groups` and `revisions`.
+- A revision holds every share of its view, not only the changed ones. `replaces` names the one before it. `changes`
+  in the report lists the lines whose shares differ between the last two.
+- `withdraw` takes a group out, with everything `within` it. It stays out in later revisions until `restore` names it.
+
+Every share comes from the record. The script never works out how to split a line.
+
+| `kind` | What is wrong with the line |
+| --- | --- |
+| `not allocated` | Its shares come to less than the line. The rest is shown in a row of its own |
+| `too much` | Its shares come to more |
+| `given twice` | One group has two shares of it |
+| `overlap` | A group and another one within it both have a share |
+| `split piece` | A window or another whole piece is shared in fractions |
+| `other unit` | A share is not in the unit of the line |
+| `withdrawn share changed` | What a withdrawn group held was moved, dropped or added to |
+| `two views` | A group is in two views, so a phase would be added to a trade |
+| `unknown line`, `unknown group` | The share points nowhere |
+
+With a rest the CSV is still printed and the command exits 1. With any other fault in the view there is no CSV.
+
+### In a spreadsheet
+
+Each share stands in one of the last three columns, so you can add up every column. `in_scope`, `not_allocated` and
+`withdrawn` together make `original`. Filter by `method` and `unit` first. Keep one view in a sheet, because each
+view holds every line.
+
+Import `line` and the four quantities as text if their ending matters. A spreadsheet that reads them as
+numbers turns line 1.10 into 1.1 and 4.80 into 4.8. A name that starts with `=`, `+`, `-` or `@` is refused,
+because a spreadsheet may run it as a formula.
+
+A record is limited to 262,144 characters, 1000 lines, eight views, 200 groups and 50 revisions, with 5000 shares in all
+revisions of a view. The [tests](../../test/quantity-review-allocation.test.ts) read the CSV back and add it up again.
