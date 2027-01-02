@@ -985,7 +985,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.954 | 3D 窗下的地面，按网页读到的和按完整解析读到的不同 | `todo` | 依赖 RM9.850 |  | 找错与审查留下的卡（2026-12-30 第三批） / 先讲清给谁用、有什么用（2026-12-31） | [↗](cards.md#rm9-954) |
 | RM9.970 | 公开署名统一为 “ArchLang by Chan Meng”，并链到 archlang.uk | `todo` | 依赖无 |  | 影响力调研建议的卡片与排期（2027-01-02） | [↗](cards.md#rm9-970) |
 | RM9.971 | README 与网站写明与其他同名项目无关 | `todo` | 依赖 RM9.970 |  | 影响力调研建议的卡片与排期（2027-01-02） | [↗](cards.md#rm9-971) |
-| RM9.972 | 准备指向正式包的 npm 指针包，并准备 PyPI `archlang` | `parked` | 依赖所有者同意 | RM-D300 | 影响力调研建议的卡片与排期（2027-01-02） | [↗](cards.md#rm9-972) |
+| RM9.972 | 准备指向正式包的占位包 | `parked` | 依赖所有者同意 | RM-D300 | 影响力调研建议的卡片与排期（2027-01-02） | [↗](cards.md#rm9-972) |
 | RM9.973 | 查清 archlang.uk 一次 5xx 集中出现的主机、路径与原因 | `todo` | 依赖无；读 Cloudflare 面板需所有者登录 |  | 影响力调研建议的卡片与排期（2027-01-02） | [↗](cards.md#rm9-973) |
 | RM9.974 | 为 archlang-mcp 与 archlang-docs 打开 Workers 可观测性 | `parked` | 依赖所有者同意 |  | 影响力调研建议的卡片与排期（2027-01-02） | [↗](cards.md#rm9-974) |
 | RM9.975 | 评审 luhtfiimanal 分支上的 `floor_offset` 三步实现，按步上游（#2693，接 RM9.796） | `todo` | 依赖 RM9.796（设计稿已定） | RM-D475 | 影响力调研建议的卡片与排期（2027-01-02） | [↗](cards.md#rm9-975) |
