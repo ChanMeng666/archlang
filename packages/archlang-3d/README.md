@@ -99,7 +99,7 @@ on a node that has `float32LostFaces` (below), as long as another shell of the n
 The checks are for files as `build` writes them. In one that another tool has saved with its triangles in another order,
 or with quantized positions and a scale on the nodes to match, they can fail a good model or miss a fault.
 
-A file of more than 256 MiB, 16 MiB of JSON or 100,000 nodes (whichever comes first), 12 million vertices, normals and
+A file of more than 256 MiB, 16 MiB of JSON or 100,000 nodes (whichever it reaches sooner), 12 million vertices, normals and
 indices, or 9 million triangle corners is not read, and fails. So does one with a node's name or id of more than 4,096
 characters, or a storey's name of more than 400.
 
