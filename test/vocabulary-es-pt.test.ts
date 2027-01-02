@@ -1,16 +1,16 @@
 /**
  * Spanish and Portuguese room words in the use classifier (backlog NR.16, product-roadmap RM-D68):
  * `USE_VOCABULARY` / `FALLBACK_USE_VOCABULARY` (`src/vocabulary.ts`) read a small, closed set of
- * es/pt words, and `classifyLabelUses` alone compares without accents, token-bounded like every
- * English word. The intent concept table (`CONCEPTS`) and its matcher are unchanged: an es/pt
- * room reaches a concept through the `uses` the classifier gives it (or the `room_type` those
- * uses imply), never by its label.
+ * es/pt words, and `classifyLabelUses` compares without accents, token-bounded like every
+ * English word. An es/pt room reaches most concepts through the `uses` the classifier gives it (or
+ * the `room_type` those uses imply). The concepts with es/pt names of their own are held by
+ * `test/intent-concepts-es-pt.test.ts`.
  *
  * Pinned here, on the classifier directly (a label with no authored `uses`): one label per
  * language per use kind, the aliases, the "quarto" guard (consecutive phrases only), the accent
  * fold and what it does not fold, that nothing outside the classifier folds, the token boundary,
  * the deliberate absences, the English prefix of every row, the concepts reached through `uses`
- * and `room_type`, the label-only concepts that stay English, and `dwellingReading` on es/pt
+ * and `room_type`, the label-only concepts, and `dwellingReading` on es/pt
  * flats. That no English answer moves is held by `test/vocabulary-matcher-oracle.test.ts` and
  * `test/vocabulary-equivalence.test.ts`.
  */
@@ -313,7 +313,7 @@ function room(label: string, type: "Room" | "fromUses" = "Room"): RoomSummary {
 }
 const matches = (concept: string, r: RoomSummary): boolean => roomsMatchingConcept(concept, [r]).length === 1;
 
-describe("NR.16: brief concepts are reached through uses, never through es/pt label words", () => {
+describe("NR.16: brief concepts are reached through uses", () => {
   /** [concept, es label, pt label]: the home concepts that carry `uses`. */
   const BY_USES: readonly (readonly [string, string, string])[] = [
     ["bathroom", "Baño", "Banheiro"],
@@ -350,17 +350,17 @@ describe("NR.16: brief concepts are reached through uses, never through es/pt la
       }
     });
 
-  it("the label-only concepts stay English (residue: an owner-approved SYNONYMS_VERSION bump)", () => {
-    for (const [concept, l] of [
-      ["reception", "Recepción"],
-      ["meeting-room", "Sala de reuniones"],
-      ["consulting-room", "Consultorio"],
-      ["private-office", "Escritório"],
-      ["study", "Escritorio"],
-      ["unit", "Apartamento"],
+  it("the label-only concepts have names of their own, and `study` still reads no es/pt office word", () => {
+    for (const [concept, l, met] of [
+      ["reception", "Recepción", true],
+      ["meeting-room", "Sala de reuniones", true],
+      ["consulting-room", "Consultorio", true],
+      ["private-office", "Escritório", true],
+      ["study", "Escritorio", false],
+      ["unit", "Apartamento", true],
     ] as const)
-      expect(matches(concept, room(l, "fromUses")), l).toBe(false);
-    expect(SYNONYMS_VERSION).toBe(1);
+      expect(matches(concept, room(l, "fromUses")), l).toBe(met);
+    expect(SYNONYMS_VERSION).toBe(2);
   });
 });
 

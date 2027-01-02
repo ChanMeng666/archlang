@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** An intent check understands more room labels. `dining-room` is now the same concept as `dining`,
+  so a room labelled just "Dining" meets it. `reception`, `meeting-room`, `consulting-room`, `private-office`, `suite`,
+  `unit` and `master-bedroom` read Spanish and Portuguese names, with or without accents: "Recepción", "Sala de reuniões",
+  "Apartamento". The name has to come first, so "Quarto de banho principal" is not the main bedroom. A brief that
+  failed on such a room can now pass, and one that sets a maximum can now count it. `SYNONYMS_VERSION` is 2: never compare
+  scores or evaluation rates from before and after this change. Drawings, `describe` and `lint` are unchanged. See
+  [concept matching](https://github.com/ChanMeng666/archlang/blob/main/docs/intent.md#concept-matching).
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island

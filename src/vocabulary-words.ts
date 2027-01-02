@@ -30,16 +30,19 @@ export function synonymMatchesLabel(syn: string, label: string): boolean {
  *
  * `notNext`: words that, straight after the phrase, make it name something else ("Recepción de
  * mercancías" is a goods entrance).
+ *
+ * The words are prepared once, for however many labels the returned test reads.
  */
-export function phraseNamesLabel(phrases: readonly string[], notNext: readonly string[], label: string): boolean {
+export function phraseReader(phrases: readonly string[], notNext: readonly string[]): (label: string) => boolean {
   const runs = phrases.map((p) => synTokens(p, true));
   const stops = notNext.map((p) => synTokens(p, true));
-  return label.split(/[/+&]/).some((part) => {
-    const toks = foldedTokensOf(part);
-    const at = toks.findIndex((t) => /\p{L}/u.test(t));
-    if (at < 0) return false;
-    return runs.some((r) => runAt(toks, at, r) && !stops.some((s) => runAt(toks, at + r.length, s)));
-  });
+  return (label) =>
+    label.split(/[/+&]/).some((part) => {
+      const toks = foldedTokensOf(part);
+      const at = toks.findIndex((t) => /\p{L}/u.test(t));
+      if (at < 0) return false;
+      return runs.some((r) => runAt(toks, at, r) && !stops.some((s) => runAt(toks, at + r.length, s)));
+    });
 }
 
 /**

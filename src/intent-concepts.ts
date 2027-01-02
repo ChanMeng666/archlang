@@ -4,7 +4,8 @@
  *
  * A "concept" is a brief-level room idea ("bathroom", "master bedroom", "tea point").
  * A produced room (a {@link RoomSummary}) matches a concept by, in order:
- *   1. its normalized `label` matching one of the concept's `labels` (token-bounded), then
+ *   1. its normalized `label` matching one of the concept's `labels` (token-bounded), or starting
+ *      with one of its Spanish or Portuguese `phrases`, then
  *   2. its `room_type` being in the concept's `roomTypes`, then
  *   3. its `uses[]` intersecting the concept's `uses`.
  * Label match wins so a specifically-labelled room is not miscounted by a broad type.
@@ -28,21 +29,29 @@
 
 import type { RoomSummary } from "./describe.js";
 import { normalizeLabel } from "./vocabulary.js";
-import { synonymMatchesLabel } from "./vocabulary-words.js";
+import { phraseReader, synonymMatchesLabel } from "./vocabulary-words.js";
 
 // The token-bounded matcher core (`normalizeLabel`, `synonymMatchesLabel`) lives in
 // `vocabulary.ts` and is shared with the use-kind classifier; this module keeps the
 // concept table and re-exports `normalizeLabel` for the eval's `synonyms.ts` shim.
 export { normalizeLabel } from "./vocabulary.js";
 
-/** Bump when the concept table or matching semantics change (pinned by a test). */
-export const SYNONYMS_VERSION = 1;
+/** Bump when the concept table or matching semantics change (pinned by a test). Never compare eval
+ *  rates across a bump.
+ *  2: the `dining-room` key, and Spanish and Portuguese `phrases` for the six concepts only a label
+ *  reaches and for `master-bedroom`. */
+export const SYNONYMS_VERSION = 2;
 
 /** One brief-level room concept. All three matcher inputs are optional but `labels`
  *  is always present (a concept is named, first, by the words a brief would use). */
 export interface Concept {
   /** Natural-language names a brief might use; matched against a room label. */
   labels: string[];
+  /** Spanish and Portuguese names. Unlike `labels`, each is read at the start of the label as
+   *  consecutive words, without accents ({@link phraseReader}). */
+  phrases?: string[];
+  /** Words that, straight after one of `phrases`, make it name another room. */
+  notNext?: string[];
   /** Canonical `room_type` values that satisfy the concept (fallback after labels). */
   roomTypes?: string[];
   /** ArchLang `uses` tags that satisfy the concept (last-resort fallback). */
@@ -58,6 +67,14 @@ export interface Concept {
  *     labelled like "Office 1"/"Office 2" and NOT sibling `StudyRoom`s such as a
  *     Reception or Meeting Room (which the golden also types `StudyRoom`). Needed by
  *     the `reception-suite` brief's "two private offices".
+ *   - `dining-room`: `dining` under its other natural name, so "Dining" meets both.
+ *
+ * `phrases` stand on the concepts no room kind reaches, and on `master-bedroom`; a room of any
+ * other concept gets its `uses` from the same languages through the use classifier. A word
+ * that is also the name of another room is left out: "suíte" alone (a bedroom with its bathroom, never
+ * the commercial `suite`), "sala", "cuarto", "oficina" (a workshop in Portuguese), "gabinete",
+ * "local" (any premises or plant space), "unidad" / "unidade" (also an air-conditioning unit),
+ * "departamento" (a department) and "piso" (a storey).
  */
 export const CONCEPTS: Readonly<Record<string, Concept>> = Object.freeze({
   bathroom: {
@@ -85,12 +102,18 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = Object.freeze({
   },
   "consulting-room": {
     labels: ["consulting room", "consult", "treatment room", "exam room", "room"],
+    phrases: ["consultorio", "consulta", "sala de exploración", "gabinete médico"],
+    notNext: ["de libros", "de catálogo", "de archivo"],
   },
   corridor: {
     labels: ["corridor", "hall", "hallway", "passage", "circulation"],
     roomTypes: ["Entrance"],
   },
   dining: {
+    labels: ["dining", "dining room", "dining area"],
+    roomTypes: ["DiningRoom"],
+  },
+  "dining-room": {
     labels: ["dining", "dining room", "dining area"],
     roomTypes: ["DiningRoom"],
   },
@@ -139,10 +162,33 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = Object.freeze({
   },
   "master-bedroom": {
     labels: ["master bedroom", "main bedroom", "primary bedroom", "principal bedroom", "bedroom 1", "master suite"],
+    phrases: [
+      "dormitorio principal",
+      "dormitorio de matrimonio",
+      "recámara principal",
+      "habitación principal",
+      "habitación de matrimonio",
+      "alcoba principal",
+      "quarto principal",
+      "quarto de casal",
+      "quarto do casal",
+      "suíte principal",
+      "suíte master",
+    ],
+    notNext: ["de", "baño", "banho", "banheiro", "aseo", "lavabo", "closet", "vestidor", "terraza", "varanda"],
     roomTypes: ["MasterRoom"],
   },
   "meeting-room": {
     labels: ["meeting room", "meeting", "conference room", "boardroom"],
+    phrases: [
+      "sala de reuniones",
+      "sala de reunión",
+      "sala de juntas",
+      "reuniones",
+      "sala de reuniões",
+      "sala de reunião",
+      "reuniões",
+    ],
   },
   "open-office": {
     labels: ["open office", "open plan", "open work area", "work area", "workspace", "open area", "office"],
@@ -150,9 +196,13 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = Object.freeze({
   },
   "private-office": {
     labels: ["office", "private office"],
+    phrases: ["despacho", "oficina privada", "escritorio"],
+    notNext: ["de", "aduanero", "aduaneiro", "abierto", "aberto"],
   },
   reception: {
     labels: ["reception", "lobby", "waiting area", "front desk"],
+    phrases: ["recepción", "recepção", "receção", "sala de espera"],
+    notNext: ["de", "mercancías", "mercadorias"],
   },
   "studio-room": {
     labels: ["studio", "studio room", "living", "main room", "living space", "bedsit"],
@@ -165,6 +215,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = Object.freeze({
   },
   suite: {
     labels: ["suite", "demised suite", "tenant suite", "office suite", "unit"],
+    phrases: ["local comercial", "conjunto comercial", "sala comercial"],
   },
   "tea-point": {
     labels: ["tea point", "teapoint", "kitchenette", "pantry", "break area", "breakout", "tea"],
@@ -172,6 +223,7 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = Object.freeze({
   },
   unit: {
     labels: ["unit", "studio", "apartment", "flat"],
+    phrases: ["apartamento", "vivienda"],
   },
   utility: {
     labels: ["utility", "utility room", "laundry"],
@@ -187,13 +239,22 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = Object.freeze({
   },
 });
 
+/** {@link roomMatchesConcept} for many rooms: the concept's phrases are prepared once. */
+function conceptMatcher(concept: Concept): (room: RoomSummary) => boolean {
+  const named = concept.phrases && phraseReader(concept.phrases, concept.notNext ?? []);
+  return (room) => {
+    const label = room.label ?? "";
+    if (concept.labels.some((syn) => synonymMatchesLabel(syn, label))) return true;
+    if (named?.(label)) return true;
+    if (concept.roomTypes?.includes(room.room_type)) return true;
+    if (concept.uses && room.uses.some((u) => concept.uses!.includes(u))) return true;
+    return false;
+  };
+}
+
 /** Whether a produced room satisfies a concept (label → room_type → uses order). */
 export function roomMatchesConcept(concept: Concept, room: RoomSummary): boolean {
-  const label = room.label ?? "";
-  if (concept.labels.some((syn) => synonymMatchesLabel(syn, label))) return true;
-  if (concept.roomTypes?.includes(room.room_type)) return true;
-  if (concept.uses && room.uses.some((u) => concept.uses!.includes(u))) return true;
-  return false;
+  return conceptMatcher(concept)(room);
 }
 
 /** Whether `concept` is a known key in the {@link CONCEPTS} table. */
@@ -209,12 +270,17 @@ export function isKnownConcept(concept: string): boolean {
  * leniency; the eval corpus never hits this — its concepts are all table keys) falls back
  * to a literal match: `normalized(id)` equals the normalized concept, OR the concept
  * token-matches the label, OR the concept is one of the room's `uses`, OR it equals the
- * room's `room_type` case-insensitively.
+ * room's `room_type` case-insensitively. `dining-room` was such a concept before it was a key, and
+ * still takes a room by that id.
  */
 export function roomsMatchingConcept(concept: string, rooms: readonly RoomSummary[]): RoomSummary[] {
   const c = CONCEPTS[concept];
-  if (c) return rooms.filter((r) => roomMatchesConcept(c, r));
   const norm = normalizeLabel(concept);
+  if (c) {
+    const meets = conceptMatcher(c);
+    const byId = concept === "dining-room";
+    return rooms.filter((r) => meets(r) || (byId && normalizeLabel(r.id) === norm));
+  }
   const lower = concept.toLowerCase();
   return rooms.filter((r) => {
     if (normalizeLabel(r.id) === norm) return true;
