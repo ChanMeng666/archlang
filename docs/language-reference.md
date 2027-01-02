@@ -2870,17 +2870,19 @@ plan "Sectional door" {
 A `glazed_sliding` door is a terrace or patio door. It takes the `slide` and `open` clauses of
 the sliding family, and it counts as a door in the access graph, the schedule and `describe`.
 `slide` says which way the moving panel goes; left out, it is `left`, as for every sliding kind.
-A person passes through the one panel that moves, so [`W_DOOR_CLEARANCE`](error-codes.md#w_door_clearance)
-and the route width read **half** the door's `width`, the nominal share of one panel of two, as they
-read one leaf of a `double` door.
+
+A `sliding` or `glazed_sliding` door has two panels and only one moves, so a person passes through half
+the doorway. [`W_DOOR_CLEARANCE`](error-codes.md#w_door_clearance) and the route width read **half** the
+door's `width`, the nominal share of one panel of two, as they read one leaf of a `double` door. A
+1500 mm `sliding` door is estimated at 690 mm clear: 750 less the 60 mm allowance. For one panel that
+leaves the whole doorway free, write `pocket` or `barn`: both keep the whole `width`.
 
 **What `width` means.** On every kind, `width` is the **structural opening**: the gap cut through
 the wall from jamb to jamb, along the wall's line. It is the figure `describe --json` reports. It
 is not the moving leaf and not the clear glass. A `sliding` or `glazed_sliding` panel is drawn at
 55% of `width`, so the two overlap by 10% when closed, and on the drawing a panel pushed fully open
 leaves 45% of `width`. Lint does not read that 45%. It reads a nominal figure, as it does for any
-door: half the `width` for `glazed_sliding`, and the whole `width` for `sliding`, which it has always
-read that way. ArchLang models no frame, so it has no clear-glass figure. A window's `width` is the
+door: half the `width` for both kinds. ArchLang models no frame, so it has no clear-glass figure. A window's `width` is the
 same gap.
 
 **Other clauses are refused, not ignored.** `hinge` is hinged-only (a `double` door has a

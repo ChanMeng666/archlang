@@ -49,7 +49,7 @@ import { fmt2, fmt3, fmtMessage, fmtWritten } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../door-nib.js";
 import { inLineRunOf } from "../in-line-run.js";
-import { POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
+import { isBypass, POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
 import { approachColumns, type ColumnHit, leafColumns } from "../standing-columns.js";
 import { sameStanding } from "../run-standing.js";
 import { pairReads } from "../pair-steps.js";
@@ -398,6 +398,14 @@ function noHangingFound(door: string, double: boolean, hang: HangingRemedies, ba
     return `No other ${sides} for ${door} was found that clears this without a new warning${where}. A \`pocket\` or \`sliding\` door was not checked: ${short}.`;
   return `No other ${sides} for ${door}${noKind ? "" : ", nor a `sliding` door,"} was found that clears this without a new warning${where}.`;
 }
+
+/** What a bypass door is called in a message. */
+export const bypassName = (kind: string | undefined): string =>
+  kind === "sliding" ? "a sliding door" : "a glazed sliding door";
+
+/** Would a `sliding` door in a doorway this wide still let a person through its one open half? */
+const slidesClear = (width: number, rules: LintContext["rules"]): boolean =>
+  activeLeafWidth({ width, doorKind: "sliding" }) >= passableDoorWidthMm(rules);
 
 /**
  * The narrowest whole-mm door width the active ruleset passes: it raises neither
@@ -852,7 +860,8 @@ function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorCha
       const tries: DoorChange[] = [
         { kind: "pocket", slide: "left" },
         { kind: "pocket", slide: "right" },
-        { kind: "sliding" },
+        // Half of a sliding door stays shut, so a doorway this narrow would only trade one warning for another.
+        ...(slidesClear(d.width, ctx.rules) ? [{ kind: "sliding" } as const] : []),
       ];
       const change = tries.find((c) => ends(c).on !== false);
       if (!change) return seen;
@@ -1404,16 +1413,16 @@ export const doorClearance: LintRule = {
   check({ doors, rules, at }: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     for (const d of doors) {
-      // A `double` door is passed through one leaf (ADA 2010 404.2.3), so its leaf is judged.
+      // A `double` door is passed through one leaf (ADA 2010 404.2.3), so its leaf is judged; a bypass door, one panel.
       const leaf = activeLeafWidth(d);
       if (leaf >= rules.minDoorWidthMm) continue;
-      if (d.doorKind === "glazed_sliding") {
+      if (isBypass(d.doorKind)) {
         out.push(
           cite(rules, "minDoorWidthMm", {
             severity: "warning",
             code: "W_DOOR_CLEARANCE",
             ...at(d),
-            message: `Door is a glazed sliding door that leaves ${mm(leaf)} mm to walk through (under the ${rules.minDoorWidthMm} mm minimum nominal width): one panel of two moves.`,
+            message: `Door is ${bypassName(d.doorKind)} that leaves ${mm(leaf)} mm to walk through (under the ${rules.minDoorWidthMm} mm minimum nominal width): one panel of two moves.`,
             hints: [`Widen it to at least ${mm(2 * rules.minDoorWidthMm)} mm, two ${rules.minDoorWidthMm} mm panels.`],
           }),
         );
@@ -1921,7 +1930,9 @@ export const leafTooWide: LintRule = {
       if (leaf <= max) continue;
       const name = openingName(ctx, d);
       const ref = d._idAuthored === true ? `door "${d.id}"` : name;
-      const panels = d.host?.arc ? "use " : "make it a `sliding` or `bifold` door, or ";
+      const panels = d.host?.arc
+        ? "use "
+        : `make it a ${slidesClear(d.width, ctx.rules) ? "`sliding` or " : ""}\`bifold\` door, or `;
       const { width: pair = null, clash } = kind === "double" ? {} : pairWidth(d);
       const what =
         kind === "double"

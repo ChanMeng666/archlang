@@ -60,7 +60,7 @@ import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2, snapToGrid } from "../../num-format.js";
 import type { Point } from "../../ast.js";
 import type { RDoor, RFurniture, ROpening, RStair } from "../../ir.js";
-import { MEET_TOL_MM } from "../../opening-junctions.js";
+import { isBypass, MEET_TOL_MM } from "../../opening-junctions.js";
 import type { RVertical } from "../../vertical.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { openingName, withStorey } from "../element-phrases.js";
@@ -70,7 +70,7 @@ import { distPointToRect, mm, shortfall } from "../measure.js";
 import { withRise } from "../climb-rise.js";
 import { widenedStair } from "../widened-stair.js";
 import { MAX_ATTRIBUTION_MEASURES, MAX_PINCH_MEASURES } from "../work.js";
-import { passableDoorWidthMm } from "./doors.js";
+import { bypassName, passableDoorWidthMm } from "./doors.js";
 import { stairName } from "./stairs.js";
 import { cite } from "../rule-ref.js";
 import {
@@ -1476,8 +1476,8 @@ function widenedClear(e: AccessEdge, wider: ReadonlyMap<string, number>, ctx: Li
       );
 }
 
-/** How many leaves share a connector's width ({@link leavesOf}): 2 for a `double` or
- *  `glazed_sliding` door, and for a pair of leaves drawn as two doors. */
+/** How many leaves share a connector's width ({@link leavesOf}): 2 for a `double`,
+ *  `sliding` or `glazed_sliding` door, and for a pair of leaves drawn as two doors. */
 const edgeLeaves = (e: AccessEdge, ctx: LintContext): number => {
   if (e.leaves) return 2;
   if (e.kind !== "door") return 1;
@@ -1486,10 +1486,10 @@ const edgeLeaves = (e: AccessEdge, ctx: LintContext): number => {
 };
 
 /** What a door whose width two leaves share is called, and what each of them is. */
-const pairOf = (e: AccessEdge, ctx: LintContext): { name: string; leaf: string } =>
-  doorOf(e, ctx)?.doorKind === "glazed_sliding"
-    ? { name: "a glazed sliding door", leaf: "panel" }
-    : { name: "a double door", leaf: "leaf" };
+const pairOf = (e: AccessEdge, ctx: LintContext): { name: string; leaf: string } => {
+  const kind = doorOf(e, ctx)?.doorKind;
+  return isBypass(kind) ? { name: bypassName(kind), leaf: "panel" } : { name: "a double door", leaf: "leaf" };
+};
 
 /**
  * The widest door-only way to `roomId` that USES a widened door of `set` — an upper bound on

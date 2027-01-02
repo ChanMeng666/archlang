@@ -38,13 +38,18 @@ export const MIN_DOOR_WIDTH_MM = 700;
 /**
  * The width a person passes through: a `double` door's one active leaf, half its width (the
  * ADA 2010 Standards 404.2.3: "for a pair of doors, at least one of the active leaves" gives the
- * clear width), or the half a `glazed_sliding` door's one moving panel leaves when it parks over
- * the fixed one, else the whole width. Read by `W_DOOR_CLEARANCE` and by every connector's clear
- * width (`connectorClearWidth`), so `W_PATH_TOO_NARROW` reads the leaf too.
+ * clear width), or the half a bypass door (`sliding`, `glazed_sliding`) leaves when its one moving
+ * panel parks over the fixed one, else the whole width. Read by `W_DOOR_CLEARANCE` and by every
+ * connector's clear width (`connectorClearWidth`), so `W_PATH_TOO_NARROW` reads the leaf too.
  */
-export function activeLeafWidth(d: { width: number; doorKind?: string }): number {
-  return d.doorKind === "double" || d.doorKind === "glazed_sliding" ? d.width / 2 : d.width;
-}
+export const activeLeafWidth = (d: { width: number; doorKind?: string }): number => d.width / leavesAcross(d.doorKind);
+
+/** How many leaves share a door's width, of which a person passes one: 2 for a `double` or bypass door.
+ *  A `barn` or `pocket` door parks clear of the doorway (`slide both` too) and keeps its whole width. */
+export const leavesAcross = (kind: string | undefined): 1 | 2 => (kind === "double" || isBypass(kind) ? 2 : 1);
+
+/** Two panels on two tracks inside the doorway: one is fixed and the other slides over it. */
+export const isBypass = (kind: string | undefined): boolean => kind === "sliding" || kind === "glazed_sliding";
 
 /** The end clearance a pocket panel needs beyond its own width: `clearanceMm`, or `ratio` of the leaf where
  *  that is more (`W_POCKET_RUN`; the ruleset reads the length from here). */
