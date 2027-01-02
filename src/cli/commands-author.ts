@@ -921,7 +921,7 @@ export function cmdReroll(args: Args, io: CliIo): number {
  * through a bedroom, or a windowless bedroom, prints ready-to-paste `door`/`window`
  * statements (furniture-aware, each referencing its wall by a stable ref — an authored
  * id or a unique category — or absolute coordinates) plus a rationale, and under it each
- * warning that pasting the statement would add.
+ * warning that pasting the statement would add, then each standing one that would read differently.
  */
 export function cmdSuggest(args: Args, io: CliIo): number {
   if (args.profile !== undefined && !LINT_PROFILE_NAMES.includes(args.profile)) {
@@ -960,6 +960,10 @@ export function cmdSuggest(args: Args, io: CliIo): number {
         for (const w of c.warnings ?? []) {
           const where = w.level !== undefined ? ` (level ${w.level})` : "";
           lines.push(`    ! adds ${w.code}${where}: ${w.message}`);
+        }
+        for (const w of c.standingWarnings ?? []) {
+          const where = w.level !== undefined ? ` (level ${w.level})` : "";
+          lines.push(`    ~ standing ${w.code}${where} now reads: ${w.message}`);
         }
       }
     }

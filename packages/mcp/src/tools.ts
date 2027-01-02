@@ -1954,11 +1954,11 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Suggest topology fixes (advisory)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Suggest topology fixes (advisory)" },
       description:
-        "Suggest ready-to-paste `door` or `window` statements. Nothing is applied. Choose one of up to three per fault. For entrances, `roomId` names the first choice's room. Each rationale names the room the door opens into. Each opening uses an authored wall id, a unique wall category or absolute `at (x, y)` coordinates. Doors avoid furniture. `warnings` lists any a choice adds. In `level` blocks, `level` gives the storey and `insertAt` the offset of its closing `}`. No outside door is offered on a storey reached only by stair or lift, or onto a lower roof. " +
-        "On a flat plan, `insertAt` points to the plan's closing `}` when the last `}` is in a comment. " +
-        "Use it when `lint` reports an unreachable room, no entrance, a bath reachable only through a bedroom or a windowless bedroom. `repair` moves furniture and never adds an opening. " +
+        "Suggest ready-to-paste `door` or `window` statements. Nothing is applied. Choose one of up to three per fault. For entrances, `roomId` names the first choice's room. Each rationale names the room a door opens into. Each opening uses an authored wall id, a unique wall category or absolute `at (x, y)` coordinates. Doors avoid furniture. `warnings`: added by a choice. `standingWarnings`: reworded. In `level` blocks, `level` is the storey and `insertAt` the offset of its closing `}`. No outside door is offered on a storey reached only by stair or lift, or onto a lower roof. " +
+        "On a flat plan, `insertAt` is the plan's closing `}` when the last `}` is in a comment. " +
+        "Use when `lint` reports an unreachable room, no entrance, a bath reachable only through a bedroom or a windowless bedroom. `repair` moves furniture and never adds an opening. " +
         'Example: { "source": "plan \\"R\\" { wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'Returns { ok, suggestions } with `incomplete:true` if a work limit stopped the search. Otherwise an empty list means no suitable opening. Openings need walls even where `lint` warns. An invalid plan returns `ok:false`, `error_kind` "source" and errors in `diagnostics`. The same call returns the same result.',
+        'Returns { ok, suggestions } with `incomplete:true` if a work limit stopped the search. Else an empty list means no suitable opening. Openings need walls even where `lint` warns. An invalid plan returns `ok:false`, `error_kind` "source" and errors in `diagnostics`. The same call returns the same result.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         profile: z.string().optional().describe("`lint` profile."),

@@ -123,8 +123,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names. `impact` no longer lists such a warning as new on one room and gone from the other. A passage that furniture
   narrows is still compared room by room, so there the order of the rooms can still decide the first choice.
 - `suggest` says when a choice would add a warning: the choice lists it in `warnings`, with its code and message, in
-  `--json`, the printed answer, MCP and the playground. A standing warning that the choice makes say more is listed
-  too. They come from the lint profile the search was given.
+  `--json`, the printed answer, MCP and the playground. A warning the plan has already that would read differently, such as a walk with another
+  figure, is listed apart in `standingWarnings` with its new message. It can be better or worse than before, and the
+  order of the choices does not depend on it. Both come from the lint profile the search was given.
+- In a plan with no furniture and no door, a choice that was the only one for its problem can now stand elsewhere. Its
+  own warnings are read too, so where it adds one, it moves off the place of the choice suggested before it, as other
+  choices do. On `grid 650`, the one window of a 6500 mm square bedroom with one wall was suggested on top of the door.
 - When a work limit stops `suggest`, a choice it had already checked stays in the answer. It could be lost while a
   better place was being looked for.
 - `W_HABITABLE_NO_WINDOW` says where on a curved bay the window goes when another run of the same wall only touches

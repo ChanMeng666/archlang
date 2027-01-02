@@ -116,9 +116,15 @@ export interface SuggestionCandidate {
   /** Why this candidate is proposed (which wall, what it connects / lights). */
   rationale: string;
   /** The `compile` and `lint` warnings that pasting this statement alone adds, under the rules asked
-   *  for, and standing ones it makes say something more, each with its message. Absent when there are
-   *  none. `level` names the storey only when it is not the suggestion's. */
+   *  for, each with its message. Absent when there are none. `level` names the storey only when it is
+   *  not the suggestion's. Among choices with an equally good route (through a hall before through a
+   *  bedroom, inside before outside), those without any come first. */
   warnings?: Array<{ code: string; message: string; level?: number }>;
+  /** Warnings the plan has already that read differently with this statement pasted, each with its new
+   *  message: another figure, or something more in the way. It can be better or worse than before, which
+   *  a warning's data does not say, so the order of the choices does not take it into account. One that
+   *  only leaves something out is not listed. Absent when there are none. */
+  standingWarnings?: Array<{ code: string; message: string; level?: number }>;
 }
 
 /** A topology suggestion: a fault, the `W_*` code it would resolve, and 1–3
@@ -615,59 +621,83 @@ const warningKey = (d: Diagnostic): string => JSON.stringify([d.level, d.code, o
 
 type Warnings = NonNullable<SuggestionCandidate["warnings"]>;
 
-/** Does `now` only leave out some of what `was` said? */
-function saysLess(now: string, was: string): boolean {
+/** How many words of `now` are not in `was`. None: it only leaves out some of what `was` said. */
+function newWords(now: string, was: string): number {
   chargeSteps(now.length + was.length);
   const left = new Map<string, number>();
   for (const word of was.split(/[\s,]+/)) left.set(word, (left.get(word) ?? 0) + 1);
-  return now.split(/[\s,]+/).every((word) => {
+  return now.split(/[\s,]+/).filter((word) => {
     const n = left.get(word) ?? 0;
     left.set(word, n - 1);
-    return n > 0;
-  });
+    return n <= 0;
+  }).length;
 }
 
-/** What a choice says of the plan with it pasted: the warnings of `added`, and each standing one that now says
- *  something it did not (one more thing in the way, another distance). One that only says less is no new problem,
- *  and one about a narrow door or passage is known by that place, whatever room it names (`src/pinch-compare.ts`). */
+/** What a choice says of the plan with it pasted: the warnings it adds, and the standing ones that read differently.
+ *  `added` says how many of a code are new on an element, not which: there, a warning said word for word before stands
+ *  unchanged, one that only says less is no news, and of the others those nearest to what was said before are the
+ *  standing ones. One about a narrow door or passage is known by that place (`src/pinch-compare.ts`). */
 function saidOf(
   before: readonly Diagnostic[],
   after: readonly Diagnostic[],
   added: readonly Diagnostic[],
   level?: number,
-): Warnings {
-  chargeSteps(before.length + 2 * after.length);
-  const spare = new Map<string, string[]>();
-  for (const d of before) {
+): { said: Warnings; standing: Warnings } {
+  chargeSteps(before.length + 2 * after.length + added.length);
+  const pinched = (d: Diagnostic) => !!ownerOfSpan(d.span)?.pinch?.length;
+  const fresh = new Set<Diagnostic>();
+  const stands = new Set<Diagnostic>();
+  /** By element and code: what was said before, how many are new, and those not matched with one of before. */
+  const groups = new Map<string, { had: string[]; news: number; open: Diagnostic[] }>();
+  const groupOf = (d: Diagnostic) => {
     const key = warningKey(d);
-    const list = spare.get(key);
-    if (list) list.push(d.message);
-    else spare.set(key, [d.message]);
-  }
-  const fresh = new Set(added);
-  const changed = after.filter((d) => {
-    if (fresh.has(d)) return false;
-    const had = spare.get(warningKey(d)) ?? [];
+    let group = groups.get(key);
+    if (!group) {
+      group = { had: [], news: 0, open: [] };
+      groups.set(key, group);
+    }
+    return group;
+  };
+  for (const d of before) if (!pinched(d)) groupOf(d).had.push(d.message);
+  for (const d of added)
+    if (pinched(d)) fresh.add(d);
+    else groupOf(d).news++;
+  for (const d of after) {
+    if (pinched(d)) continue;
+    const { had, open } = groupOf(d);
     chargeSteps(had.length);
     const at = had.indexOf(d.message);
     if (at >= 0) had.splice(at, 1);
-    return at < 0 && !ownerOfSpan(d.span)?.pinch?.length;
-  });
-  for (const d of changed) {
-    // What is left of `had` is no longer said word for word.
-    const had = spare.get(warningKey(d)) ?? [];
-    const at = had.findIndex((was) => saysLess(d.message, was));
-    if (at >= 0) had.splice(at, 1);
-    else fresh.add(d);
+    else open.push(d);
   }
-  return after
-    .filter((d) => fresh.has(d))
-    .map((d) => {
-      chargeSteps(d.message.length);
-      const said: Warnings[number] = { code: d.code!, message: d.message };
-      if (d.level !== undefined && d.level !== level) said.level = d.level;
-      return said;
+  for (const group of groups.values()) {
+    const { had, news } = group;
+    const open = group.open.filter((d) => {
+      const at = had.findIndex((was) => newWords(d.message, was) === 0);
+      if (at >= 0) had.splice(at, 1);
+      return at < 0;
     });
+    while (open.length > news) {
+      const was = news > 0 ? had.pop() : undefined;
+      let at = 0;
+      if (was !== undefined) {
+        const far = open.map((d) => newWords(d.message, was));
+        for (let i = 1; i < far.length; i++) if (far[i]! < far[at]!) at = i;
+      }
+      stands.add(open.splice(at, 1)[0]!);
+    }
+    for (const d of open) fresh.add(d);
+  }
+  const list = (of: ReadonlySet<Diagnostic>) =>
+    after
+      .filter((d) => of.has(d))
+      .map((d) => {
+        chargeSteps(d.message.length);
+        const said: Warnings[number] = { code: d.code!, message: d.message };
+        if (d.level !== undefined && d.level !== level) said.level = d.level;
+        return said;
+      });
+  return { said: list(fresh), standing: list(stands) };
 }
 
 /** Did a work limit keep lint from judging `code` for this room? Its silence then proves no fix.
@@ -859,7 +889,7 @@ function pasteCheck(
     const after = warningsOf(result.diagnostics, linted);
     const added = addedWarnings(warnings, after, warningKey);
     return {
-      said: saidOf(warnings, after, added, hint.level),
+      ...saidOf(warnings, after, added, hint.level),
       misplaced: added.some((d) => PLACE_CODES.has(d.code ?? "")),
       clean: added.length === 0,
     };
@@ -891,6 +921,8 @@ interface Settled {
   text: string;
   /** The warnings it is offered with. */
   said: Warnings;
+  /** The standing warnings that read differently with it. */
+  standing: Warnings;
   clean: boolean;
   misplaced: boolean;
   /** The choice as ranked, and where it was found to stand. */
@@ -930,7 +962,10 @@ function suggestionsInOrder(
   /** A choice proved for the problem in hand while a better one is looked for, so a work limit does not lose it. */
   let held: (First & { own: Settled }) | undefined;
   const hold = (first: First, c: RawCandidate, proof: Omit<Settled, "ranked">) => {
-    if (held?.hint !== first.hint) held = { ...first, own: { ...proof, ranked: c } };
+    // The first one stays, but for a cleaner one of the same tier.
+    const was = held?.hint === first.hint ? held.own : undefined;
+    if (!was || (proof.clean && !was.clean && c.tier === was.ranked.tier))
+      held = { ...first, own: { ...proof, ranked: c } };
   };
   /** `c` as pasted or, where it warns about its place, the first other place that does not: one that adds
    *  no warning at all before one that adds another kind. */
@@ -975,11 +1010,11 @@ function suggestionsInOrder(
         if (place.pct !== c.pct && !moved.has(c)) {
           // It ranks by the run left to it, not by the one it was first found in.
           const waits = { ...c, len: place.len, pct: place.pct };
+          hold({ s, hint, best }, c, proof);
           let to = next;
           while (to < s.candidates.length && byRank(s.candidates[to]!, waits) < 0) to++;
           chargeSteps(1 + to - next);
           if (to > next) {
-            hold({ s, hint, best }, c, proof);
             moved.set(waits, proof);
             s.candidates.splice(to, 0, waits);
             continue;
@@ -1085,9 +1120,14 @@ function suggestionsInOrder(
         const lead = leading(f);
         const choice = (b: Settled, text = b.text): SuggestionCandidate => {
           const [was, now] = [idIn(b.text), idIn(text)];
-          const said =
-            was === now ? b.said : b.said.map((w) => ({ ...w, message: w.message.replaceAll(was!, () => now!) }));
-          return { insertText: text, rationale: b.ranked.rationale, ...(said.length > 0 ? { warnings: said } : {}) };
+          const read = (list: Warnings) =>
+            was === now ? list : list.map((w) => ({ ...w, message: w.message.replaceAll(was!, () => now!) }));
+          return {
+            insertText: text,
+            rationale: b.ranked.rationale,
+            ...(b.said.length > 0 ? { warnings: read(b.said) } : {}),
+            ...(b.standing.length > 0 ? { standingWarnings: read(b.standing) } : {}),
+          };
         };
         // One choice for each side of the room: a place on another side goes ahead of the one it stands for.
         const rest = lead === own ? others : others.filter((b) => b.ranked.side !== lead.ranked.side);

@@ -17,23 +17,38 @@ function warningsOf(source: string): Diagnostic[] {
   return [...result.diagnostics, ...lint(source)].filter((d) => d.severity === "warning");
 }
 
-const codes = (c: SuggestionCandidate) => (c.warnings ?? []).map((w) => w.code);
-
-/** Paste the choice and compare whole messages. What it says is there and was not before. What it leaves unsaid is
- *  the walk through a door or passage that was too narrow before, reported again in other words (RM9.1073). */
-function checkChoice(source: string, before: Diagnostic[], hint: Suggestion, c: SuggestionCandidate): Diagnostic[] {
-  const edited = paste(source, hint, c.insertText);
+/** What was said before and is not said word for word now, and the other way round. */
+function news(before: readonly Diagnostic[], after: readonly Diagnostic[]) {
   const rest = [...before];
-  const added = warningsOf(edited).filter((d) => {
+  const added = after.filter((d) => {
     const i = rest.findIndex((was) => was.message === d.message);
     if (i >= 0) rest.splice(i, 1);
     return i < 0;
   });
+  return { added, rest };
+}
+
+const codes = (c: SuggestionCandidate) => (c.warnings ?? []).map((w) => w.code);
+
+/** Paste the choice and compare whole messages. Each warning it lists is there and was not said before, and one
+ *  listed as standing had one of its code before. What it leaves unsaid only says less, or is the walk through a door
+ *  or passage that was too narrow before, reported again in other words (RM9.1073). */
+function checkChoice(source: string, before: Diagnostic[], hint: Suggestion, c: SuggestionCandidate): Diagnostic[] {
+  const edited = paste(source, hint, c.insertText);
+  const { added, rest } = news(before, warningsOf(edited));
   const unsaid = [...added];
-  for (const w of c.warnings ?? []) {
+  const take = (w: { code: string; message: string }) => {
     const i = unsaid.findIndex((d) => d.code === w.code && d.message === w.message);
     expect(i, `${w.code} ${w.message}\n${edited}`).toBeGreaterThanOrEqual(0);
     unsaid.splice(i, 1);
+  };
+  for (const w of c.warnings ?? []) take(w);
+  for (const w of c.standingWarnings ?? []) {
+    take(w);
+    expect(
+      rest.some((was) => was.code === w.code),
+      `${w.message}\n${edited}`,
+    ).toBe(true);
   }
   for (const d of unsaid) {
     const i = rest.findIndex((was) => was.code === "W_PATH_TOO_NARROW" && d.code === was.code);
@@ -41,6 +56,7 @@ function checkChoice(source: string, before: Diagnostic[], hint: Suggestion, c: 
     rest.splice(i, 1);
   }
   if (c.warnings) expect(c.warnings.length).toBeGreaterThan(0);
+  if (c.standingWarnings) expect(c.standingWarnings.length).toBeGreaterThan(0);
   return added;
 }
 
@@ -156,8 +172,9 @@ it("says a standing warning that the paste makes worse", () => {
   expect(after).toHaveLength(overlaps(before).length);
   const worse = after.filter((m) => m.includes('the swing of the door between "Room 0" and "Room 1"'));
   expect(worse).toHaveLength(2);
-  const said = (choice.warnings ?? []).filter((w) => w.code === "W_ANNOTATION_OVERLAP").map((w) => w.message);
+  const said = (choice.standingWarnings ?? []).filter((w) => w.code === "W_ANNOTATION_OVERLAP").map((w) => w.message);
   expect(said).toEqual(worse);
+  expect(codes(choice)).not.toContain("W_ANNOTATION_OVERLAP");
 });
 
 it("does not count a standing warning that the paste makes lighter", () => {
@@ -176,7 +193,8 @@ it("does not count a standing warning that the paste makes lighter", () => {
   const reworded = now.filter((m) => !was.includes(m));
   // Room 1's name moves off one of the two swings it printed over; Room 2's now meets one.
   expect(reworded.map((m) => /"Room \d"/.exec(m)![0])).toEqual(['"Room 1"', '"Room 2"']);
-  expect(choice.warnings).toEqual([{ code: "W_ANNOTATION_OVERLAP", message: reworded[1] }]);
+  expect(choice.standingWarnings).toEqual([{ code: "W_ANNOTATION_OVERLAP", message: reworded[1] }]);
+  expect(choice.warnings).toBeUndefined();
 });
 
 it("says so where the grid redraws the door of an empty plan, which keeps its text", () => {
@@ -212,6 +230,108 @@ it("names warnings on the storey of the suggestion, with repeated ids", () => {
       }
     }
   expect(warned).toBeGreaterThan(0);
+});
+
+it("lists only the new one of two warnings of one code on one wall, whichever is reported first", () => {
+  const top = [1340, 2830, 4280, 5730, 7310, 8830, 10390].map((x) => `window at (${x},0) width 360`);
+  const source = `plan "P" {
+    dims auto
+    room id=a at (0,0) size 11800x4200 uses bedroom
+    wall id=w exterior thickness 200 { (0,0) (11800,0) (11800,4200) (0,4200) close }
+    window at (11800,420) width 120
+    window at (11800,670) width 120
+    ${top.join("\n    ")}
+    ${[100, 1770, 3130].map((y) => `window at (0,${y}) width 200`).join("\n    ")}
+  }`;
+  const crowds = (list: Diagnostic[]) => list.filter((d) => d.code === "W_ANNOTATION_OVERLAP").map((d) => d.message);
+  const before = warningsOf(source);
+  const standing = crowds(before);
+  expect(standing).toHaveLength(1);
+  let met = 0;
+  for (const h of suggestTopology(source))
+    for (const c of h.candidates) {
+      checkChoice(source, before, h, c);
+      const now = crowds(warningsOf(paste(source, h, c.insertText)));
+      if (now.length !== 2 || now[1] !== standing[0]) continue;
+      met++;
+      expect(c.warnings?.filter((w) => w.code === "W_ANNOTATION_OVERLAP").map((w) => w.message)).toEqual([now[0]]);
+      expect(c.standingWarnings).toBeUndefined();
+    }
+  expect(met).toBeGreaterThan(0);
+});
+
+// A bath reached through the bedroom. Its new door can leave the walk from the front door a shorter or a longer detour.
+it.each([
+  ["shorter", 8100, 4100, 2600, 4600, 2400, 700, 5100, ""],
+  ["longer", 8600, 2700, 2500, 3500, 5300, 900, 2900, "furniture table at (2100,1100) size 1400x500"],
+] as const)(
+  "lists a standing walk that gets %s apart from what a door adds",
+  (way, H, bed, bath, W, front, d1, d2, more) => {
+    const source = `plan "P" {
+    room id=hall at (0,0) size 1200x${H} uses hall
+    room id=bed at (1200,0) size ${W}x${bed} uses bedroom
+    room id=bath at (1200,${bed}) size ${W}x${bath} uses bath
+    walls from rooms exterior 200 partition 100
+    door id=front on hall.left at ${front} from start width 900
+    door id=d1 at (1200,${d1}) width 800
+    door id=d2 at (${d2},${bed}) width 800
+    ${more}
+  }`;
+    const ruleset = { maxDetourRatio: 1.3 };
+    const walks = (text: string) => lint(text, { ruleset }).filter((d) => d.code === "W_CIRCUITOUS_PATH");
+    const ratio = (message: string) => Number(/ is ([\d.]+)×/.exec(message)![1]);
+    const hint = suggestTopology(source, { ruleset }).find((h) => h.code === "W_BATH_VIA_BEDROOM")!;
+    let met = 0;
+    for (const c of hint.candidates) {
+      expect(codes(c)).not.toContain("W_CIRCUITOUS_PATH");
+      const { added, rest } = news(walks(source), walks(paste(source, hint, c.insertText)));
+      const listed = (c.standingWarnings ?? []).filter((w) => w.code === "W_CIRCUITOUS_PATH");
+      expect(listed.map((w) => w.message)).toEqual(added.map((d) => d.message));
+      for (const w of listed) {
+        const was = rest.find((d) => d.message.replace(/is [\d.]+×/, "") === w.message.replace(/is [\d.]+×/, ""));
+        if (!was) continue; // Measured from another entrance now.
+        if (ratio(w.message) < ratio(was.message) === (way === "shorter")) met++;
+      }
+    }
+    expect(met).toBeGreaterThan(0);
+  },
+);
+
+it("prints a standing warning apart in the CLI", async () => {
+  // A wall down the hall sends every walk round its end, so the new door shortens the detour and leaves it too long.
+  const input = `plan "P" {
+    room id=hall at (0,0) size 2400x9000 uses hall
+    room id=bed at (2400,0) size 4000x5400 uses bedroom
+    room id=bath at (2400,5400) size 4000x2400 uses bath
+    walls from rooms exterior 200 partition 100
+    wall partition thickness 100 { (1200,1800) (1200,9000) }
+    door id=front on hall.left at 6600 from start width 900
+    door id=d1 at (2400,700) width 800
+    door id=d2 at (6000,5400) width 800
+  }`;
+  const { stdout } = await runArch(["suggest", "-"], { input });
+  expect(stdout).toMatch(/^ {4}~ standing W_CIRCUITOUS_PATH now reads: The walk from .*× the straight-line/m);
+  expect(stdout).not.toContain("adds W_CIRCUITOUS_PATH");
+});
+
+it("moves the one window of an empty plan off the door suggested before it, where the grid redraws it", () => {
+  const source = `plan "P" {
+    grid 650
+    room id=a at (0,0) size 6500x6500 uses bedroom
+    wall id=w exterior thickness 200 { (0,0) (6500,0) }
+  }`;
+  const hints = suggestTopology(source);
+  const place = (code: string) => {
+    const { candidates } = hints.find((h) => h.code === code)!;
+    expect(candidates).toHaveLength(1);
+    const [, pct, width] = / at ([\d.]+)% width (\d+)/.exec(candidates[0]!.insertText)!;
+    return { at: Number(pct) * 65, half: Number(width) / 2 };
+  };
+  const [door, window] = [place("W_NO_ENTRANCE"), place("W_BEDROOM_NO_WINDOW")];
+  expect(door.at).toBe(3250);
+  expect(Math.abs(door.at - window.at)).toBeGreaterThan(door.half + window.half);
+  const both = hints.reduce((text, h) => paste(text, h, h.candidates[0]!.insertText), source);
+  expect(compile(both).errors).toEqual([]);
 });
 
 /** Rooms in a row with scattered tables. One plan in two is on a grid; half are mirrored, half swapped. */

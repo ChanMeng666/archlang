@@ -23,19 +23,22 @@ it("shows budget stops with or without completed choices and clears the notice o
   expect(panel.innerHTML).toContain("Search incomplete");
   expect(panel.innerHTML).toContain(`data-stmt="${insertText}"`);
   expect(panel.innerHTML).not.toContain("Adds ");
+  expect(panel.innerHTML).not.toContain("now reads");
   const warnings = [{ code: "W_GRID_SNAPPED", message: "a <b>" }];
+  const standingWarnings = [{ code: "W_CIRCUITOUS_PATH", message: "2 > 1", level: 1 }];
   renderSuggest(panel, {
     suggestions: [
       {
         problem: "No way in.",
         code: "W_NO_ENTRANCE",
         roomId: "hall",
-        candidates: [{ insertText, rationale: "Entry", warnings }],
+        candidates: [{ insertText, rationale: "Entry", warnings, standingWarnings }],
       },
     ],
     incomplete: false,
   });
   expect(panel.innerHTML).toContain("Adds <code>W_GRID_SNAPPED</code>: a &lt;b&gt;");
+  expect(panel.innerHTML).toContain("Standing <code>W_CIRCUITOUS_PATH</code> (level 1) now reads: 2 &gt; 1");
   renderSuggest(panel, { suggestions: [], incomplete: false });
   expect(panel.innerHTML).toContain("No suitable opening was found.");
   expect(panel.innerHTML).not.toContain("Search incomplete");
