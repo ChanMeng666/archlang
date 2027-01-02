@@ -178,6 +178,16 @@ sheet reports that it does not fit. Where hand-written dimensions or an axis dra
 building push the row out, the drawing is what does not fit
 ([`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow)), and a coarser scale can help.
 
+A room's or ground's name, or a `dim … text`, that would run past the page's edge is moved or wrapped
+instead, at the size it has, clear of other text, lines, walls, the north arrow and the title block. A name
+goes to clear space on its own floor, off that floor's own outline and railings, then to clear paper beside it, never onto another room. The name of a
+room that stands inside another or on a lawn may go to clear paper or onto the lawn, and a thin line then leads from it to a dot
+on its own floor. A name pinned with `at` only wraps, and one pinned off the page stays there.
+A dimension's text slides along its own line, or crosses to the other side of that line; it stays nearer that
+line than any other dimension's, and never between it and another one close beside it. A line of text ends at a
+space or beside a Chinese or other full-width character. Text with no clear place stays where it is and
+the page's margins make room for it. If the page is then larger than the `paper`, `W_DRAWING_OVERFLOW` quotes the text.
+
 #### When it does not fit
 
 An authored `scale` is **never silently overridden** — a drawing is issued at the scale

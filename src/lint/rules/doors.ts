@@ -60,7 +60,6 @@ import { outlinesUnread, partIn, partsAlong } from "../outline-steps.js";
 import { jambsFit } from "../../geometry/arc.js";
 import { junctionLookup, keepouts, moveUnit, type OnRun, onRun, openingsOnRuns } from "./openings.js";
 import { pieceName } from "../../element-name.js";
-import { minOf } from "../../many.js";
 import { islandOf, sameIsland } from "../../seating-stools.js";
 
 /** A second cause on the same door shares the first report's remedy. Keep this beside
@@ -2034,19 +2033,19 @@ function exitStripOf(ctx: LintContext, d: RDoor, roomId: string, push: number, p
   return { door: d, room: roomId, strip, depth, line, half, horiz };
 }
 
-/** What {@link exitApproachBlocked} reports of a strip: the first piece of `rects` it names, and the stretch left.
- *  `null` for clear, `undefined` when unread columns leave the answer unknown. Furniture alone
+/** What {@link exitApproachBlocked} reports of a strip: the first eligible piece, its nearest gap and the stretch left.
+ *  `null` for clear, `undefined` when unread parts leave the answer unknown. Furniture alone
  *  can prove the strip too narrow even then, with its stretch an upper bound. */
 function exitBlocker(
   ctx: LintContext,
-  { door: d, strip, depth, horiz }: ExitApproachStrip,
+  { door: d, strip, depth, horiz, line, half }: ExitApproachStrip,
   pieces: readonly RFurniture[],
 ):
   | {
       piece: RFurniture;
-      rect: BBox;
-      /** What else of the piece's own island stands in the strip: its stools, which move with it. */
-      own: BBox[];
+      gap: number;
+      /** Nearest part of the same island that moves with the named piece, if any. */
+      companionGap: number | undefined;
       stretch: number;
       need: number;
       column: boolean;
@@ -2061,22 +2060,46 @@ function exitBlocker(
   const block = openingBlock(d, depth, inside);
   if (!block) return null;
   const columns = approachColumns(ctx);
-  const gap = columns.gap(d, inside);
+  const columnGap = columns.gap(d, inside);
   if (columns.unread()) columns.file();
   const unread = missed || columns.unread();
-  const stretch = Math.min(block.stretch, gap ?? d.width);
+  const stretch = Math.min(block.stretch, columnGap ?? d.width);
   // The door's width, up to a doorway's: a wide garden door keeps a way out while a
   // doorway's width of it is clear, as a wide cased opening does (`openingBlock`).
   const need = Math.min(d.width, DOORWAY_WIDTH_MM);
   if (stretch >= need) return unread ? undefined : null;
   // The sibling's landing, on the inside: a piece in it is `W_DOORWAY_BLOCKED`'s.
   const landing = doorLandingRect(d, ctx.rules.doorwayLandingMm);
-  const by = parts.find(
-    (p) => !landing || !(p.piece.poly ? partIn(ctx, p.piece, landing) : rectsOverlap(landing, p.rect)),
-  );
-  if (by === undefined) return null;
-  const own = parts.flatMap((p) => (sameIsland(p.piece, by.piece) ? [p.rect] : []));
-  return { ...by, own, stretch, need, column: stretch < block.stretch, unread };
+  // partsAlong groups the spans of each piece. Check the sibling once per piece.
+  let by: RFurniture | undefined;
+  let sibling: RFurniture | undefined;
+  for (const { piece } of parts) {
+    if (piece === sibling) continue;
+    if (landing && rectsOverlap(landing, rectOf(piece))) {
+      if (!piece.poly || partIn(ctx, piece, landing)) {
+        sibling = piece;
+        continue;
+      }
+      if (outlinesUnread(ctx)) return undefined;
+    }
+    by = piece;
+    break;
+  }
+  if (!by) return null;
+
+  // The message measures the named piece. The move also clears its island's other
+  // parts. Stools follow all written furniture, so scan the full strip in either case.
+  let gap = depth;
+  let companionGap: number | undefined;
+  for (const { piece, rect } of parts) {
+    if (piece !== by && !sameIsland(piece, by)) continue;
+    const near = horiz
+      ? approachGapMm(line, half, rect.y, rect.y + rect.h, depth)
+      : approachGapMm(line, half, rect.x, rect.x + rect.w, depth);
+    if (piece === by) gap = Math.min(gap, near);
+    else companionGap = Math.min(companionGap ?? depth, near);
+  }
+  return { piece: by, gap, companionGap, stretch, need, column: stretch < block.stretch, unread };
 }
 
 /** Would `alt`, a changed `d`, be reported by {@link exitApproachBlocked} where `d` is not? Only a ruleset whose pull
@@ -2147,20 +2170,16 @@ export const exitApproachBlocked: LintRule = {
     const pieces = solidFurniture(ctx.furniture);
     const out: Diagnostic[] = [];
     for (const strip of exitApproachStrips(ctx, push, pull)) {
-      const { door: d, depth, line, half, horiz } = strip;
+      const { door: d, depth } = strip;
       const block = exitBlocker(ctx, strip, pieces);
       if (!block) continue;
-      const { need, piece: blocker, rect: br, own } = block;
-      const gapOf = (r: BBox): number =>
-        horiz ? approachGapMm(line, half, r.y, r.y + r.h, depth) : approachGapMm(line, half, r.x, r.x + r.w, depth);
-      const gap = gapOf(br);
+      const { need, piece: blocker, gap, companionGap } = block;
       const gn = pieceName(blocker);
       const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
       const name = openingName(ctx, d);
       const doorRef = d._idAuthored === true ? `door "${d.id}"` : name;
-      // An island goes as far as the one of its stools that is nearest the door.
-      const short = shortfall(depth, minOf([gap, ...own.map(gapOf)]));
-      const mover = islandOf(blocker) ?? (own.length > 0 ? `island "${blocker.id}" and its stools` : ref);
+      const short = shortfall(depth, Math.min(gap, companionGap ?? gap));
+      const mover = islandOf(blocker) ?? (companionGap !== undefined ? `island "${blocker.id}" and its stools` : ref);
       // The pull side's own key only where it set a different depth (a strip's depth is one of the two).
       out.push(
         cite(ctx.rules, depth === push ? "exitApproachMm" : "exitApproachPullMm", {

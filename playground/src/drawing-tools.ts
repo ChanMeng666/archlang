@@ -55,6 +55,7 @@ export const SHEET_RENDERERS: Tools["SHEET_RENDERERS"] = {
   startGroundOrder: (...args) => need().SHEET_RENDERERS.startGroundOrder(...args),
   openingTagNodes: (...args) => need().SHEET_RENDERERS.openingTagNodes(...args),
   openingRows: (...args) => need().SHEET_RENDERERS.openingRows(...args),
+  keepOnPage: (...args) => need().SHEET_RENDERERS.keepOnPage(...args),
   sceneLegend: (...args) => need().SHEET_RENDERERS.sceneLegend(...args),
 };
 
