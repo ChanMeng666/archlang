@@ -39,7 +39,7 @@ import type { BBox } from "../geometry/rect.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RWall } from "../ir.js";
 import type { AccessConnector } from "./connectors.js";
-import { maxOf, minOf } from "../many.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** One side of a passage: a wall, or a column, by its index. */
 export interface PassageSide {
@@ -420,7 +420,7 @@ function runsOf(edges: readonly { e: Edge; name: string; next: number }[]): stri
         const found = runs(round, (i) => [from(i), from(i) + Math.abs(arcs.get(i)!.sweep)], by);
         // The last can run on past the half turn the angles start at, into the first.
         const end = maxOf(found.at(-1)!.map((i) => from(i) + Math.abs(arcs.get(i)!.sweep)));
-        if (found.length > 1 && end - 2 * Math.PI >= from(found[0]![0]!) - by) found[0]!.push(...found.pop()!);
+        if (found.length > 1 && end - 2 * Math.PI >= from(found[0]![0]!) - by) pushAll(found[0]!, found.pop()!);
         for (const run of found) join(run);
       }
   return edges.map((_, i) => edges[root(i)]!.name);
