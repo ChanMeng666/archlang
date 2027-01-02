@@ -162,6 +162,7 @@ describe("the stage ladder and the per-rule table", () => {
       W_UNKNOWN_FURNITURE: "fixtures",
       W_DXF_XDATA_TRUNCATED: "drafting",
       W_PDF_SCALE_REDUCED: "drafting",
+      W_PDF_COLOR_UNSUPPORTED: "drafting",
       W_CJK_FONT_MISSING: "drafting",
       W_GLYPH_UNSUPPORTED: "drafting",
       W_DUP_ACC_METADATA: "drafting",

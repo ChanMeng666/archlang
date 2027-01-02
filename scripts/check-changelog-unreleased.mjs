@@ -8,6 +8,7 @@
  *
  * Rules, read from the full-context diff of `CHANGELOG.md` (`git diff -U… <base>...HEAD`), tracking
  * the `## ` heading each line sits under in the new file (added lines) and the old file (deleted ones):
+ *   - in the root file, links touching added prose must be absolute. The release copies it verbatim.
  *   - every ADDED line sits under `## [Unreleased]`, or under a `## [x.y.z]` heading the same diff
  *     ADDS (a release PR cutting its section). A line added under an older, already-released heading
  *     fails even in a release PR;
@@ -30,13 +31,151 @@ import { fileURLToPath } from "node:url";
 const UNRELEASED = /^## \[Unreleased\]/i;
 const RELEASE_HEADING = /^## \[\d+\.\d+\.\d+\]/;
 
+// A backtick run closes only a run of the same length. Leave unmatched runs literal.
+// Mask spans across paragraph lines without changing their line numbers.
+function maskCode(text) {
+  const ticks = [...text.matchAll(/`+/g)];
+  const next = new Map();
+  const ends = [];
+  for (let i = ticks.length - 1; i >= 0; i--) {
+    const width = ticks[i][0].length;
+    // Outside code a backslash can escape the first tick. Inside code it is literal,
+    // so the full run remains available to close an earlier span.
+    let from = ticks[i].index;
+    while (from > 0 && text[from - 1] === "\\") from--;
+    const escaped = (ticks[i].index - from) % 2;
+    ends[i] = next.get(width - escaped);
+    next.set(width, i);
+  }
+  const parts = [];
+  let start = 0;
+  for (let i = 0; i < ticks.length; i++) {
+    if (ends[i] === undefined) continue;
+    const open = ticks[i].index;
+    i = ends[i];
+    const end = ticks[i].index + ticks[i][0].length;
+    parts.push(text.slice(start, open), text.slice(open, end).replaceAll(/[^\n]/g, " "));
+    start = end;
+  }
+  return parts.join("") + text.slice(start);
+}
+
+// The Release has no directory from which to resolve a Markdown destination.
+function absoluteExample(target) {
+  const repo = "https://github.com/ChanMeng666/archlang";
+  if (target.length > 512) return `${repo}/blob/main/docs/testing.md`;
+  if (target.startsWith("//")) return `https:${target}`;
+  const path = target.replaceAll("\\", "/").trim().replaceAll(/^\/+/g, "/");
+  const url = new URL(path, "https://github.com/CHANGELOG.md");
+  const kind = url.pathname.endsWith("/") ? "tree" : "blob";
+  return `${repo}/${kind}/main${url.pathname}${url.search}${url.hash}`;
+}
+
+/** Half-open spans in a masked paragraph, including the label, destination and optional title. */
+function* relativeLinks(text) {
+  const absolute = /^[a-z][a-z\d+.-]*:/i;
+  // A bracketed prose prefix is ambiguous. Require a path or an explicit angle destination,
+  // and leave footnote bodies to the ordinary inline scan.
+  const definition =
+    /^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(?:<([^<>\n]*)>|([^\s<>]+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$/gm;
+  for (const m of text.matchAll(definition)) {
+    const dest = m[1] ?? m[2];
+    if (!absolute.test(dest) && (m[1] !== undefined || /[./?#]/.test(dest))) {
+      yield { start: m.index, end: m.index + m[0].length, dest };
+    }
+  }
+
+  const token = /\\.|\[|\](\(\s*)?/g;
+  const destination = /<([^<>\n]*)>|((?:\\.|[^\s()<>\\]|\([^()\s]*\))+)/y;
+  const close = /\s*(?:(?:"[^"]*"|'[^']*'|\([^()]*\))\s*)?\)/y;
+  const openings = [];
+  for (let m = token.exec(text); m; m = token.exec(text)) {
+    if (m[0] === "[") openings.push(m.index);
+    if (m[0][0] !== "]" || !openings.length) continue;
+    const start = openings.pop();
+    if (!m[1]) continue;
+    let dest = "";
+    close.lastIndex = token.lastIndex;
+    if (text[token.lastIndex] !== ")") {
+      destination.lastIndex = token.lastIndex;
+      const match = destination.exec(text);
+      if (!match) continue;
+      dest = match[1] ?? match[2];
+      close.lastIndex = destination.lastIndex;
+    }
+    if (!close.test(text)) continue;
+    token.lastIndex = close.lastIndex;
+    if (!absolute.test(dest)) yield { start, end: token.lastIndex, dest };
+  }
+}
+
+/** Context can open or close a code block. Only added prose can produce a finding. */
+function checkLinks(rows, file, violations) {
+  let fence;
+  let paragraph = [];
+  const flush = () => {
+    const added = [];
+    let offset = 0;
+    for (const row of paragraph) {
+      const end = offset + row.text.length;
+      if (row.added) added.push({ start: offset, end, number: row.number });
+      offset = end + 1;
+    }
+    if (added.length) {
+      const text = maskCode(paragraph.map((row) => row.text).join("\n"));
+      for (const link of relativeLinks(text)) {
+        // Find the first added row overlapping this link, even if both ends are context.
+        let lo = 0;
+        let hi = added.length;
+        while (lo < hi) {
+          const mid = Math.floor((lo + hi) / 2);
+          if (added[mid].end <= link.start) lo = mid + 1;
+          else hi = mid;
+        }
+        if (lo < added.length && added[lo].start < link.end) added[lo].dest ??= link.dest;
+      }
+      for (const { number, dest } of added) {
+        if (dest === undefined) continue;
+        violations.push(
+          `${file}:${number}: relative link in GitHub Release notes. Use an absolute URL such as ${absoluteExample(dest)}`,
+        );
+      }
+    }
+    paragraph = [];
+  };
+  for (const row of rows) {
+    const { text } = row;
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text);
+    if (fence) {
+      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = undefined;
+      continue;
+    }
+    if (marker && (marker[1][0] === "~" || !marker[2].includes("`"))) {
+      flush();
+      fence = marker[1];
+      continue;
+    }
+    if (!text.trim() || /^ {0,3}(?:#{1,6}|[-+*])\s/.test(text)) flush();
+    if (!text.trim() || (!paragraph.length && /^(?: {4}|\t)/.test(text))) continue;
+    paragraph.push(row);
+  }
+  flush();
+}
+
 /**
  * Check a full-context unified diff of CHANGELOG.md. Returns `{ release, violations }`: `release`
  * says the diff adds a `## [x.y.z]` heading; each violation names the line (new-file number for an
- * added line, base-file number for a deleted one), its section and its text. `file` names the changelog.
+ * added line, base-file number for a deleted one). Link failures suggest an absolute URL.
+ * `file` names the changelog.
  */
 export function checkChangelogDiff(diff, file = "CHANGELOG.md") {
+  const { release, violations } = inspectChangelogDiff(diff, file);
+  return { release, violations };
+}
+
+function inspectChangelogDiff(diff, file) {
   const violations = [];
+  const rows = [];
   let release = false;
   let newHeading = null;
   let newHeadingAdded = false;
@@ -58,6 +197,8 @@ export function checkChangelogDiff(diff, file = "CHANGELOG.md") {
     if (!inHunk || line.startsWith("\\")) continue;
     const mark = line[0];
     const text = line.slice(1);
+    if (file === "CHANGELOG.md" && (mark === "+" || mark === " "))
+      rows.push({ number: newLine + 1, text, added: mark === "+" });
     if (mark === "+") {
       newLine++;
       if (text.startsWith("## ")) {
@@ -86,14 +227,16 @@ export function checkChangelogDiff(diff, file = "CHANGELOG.md") {
       }
     }
   }
-  return { release, violations };
+  const placements = violations.length;
+  checkLinks(rows, file, violations);
+  return { release, violations, placement: placements > 0, links: violations.length > placements };
 }
 
 /** The exit code and the lines to print for a diff; `exempt` (the PR label) turns a refusal into notices. */
 export function changelogVerdict(diff, { exempt = false, file = "CHANGELOG.md" } = {}) {
   if (diff.trim() === "") return { code: 0, out: [`check-changelog-unreleased: ${file} unchanged.`] };
-  const { release, violations } = checkChangelogDiff(diff, file);
-  const kind = release ? "a release PR: lines under its new `## [x.y.z]` section pass" : "not a release PR";
+  const { release, violations, placement, links } = inspectChangelogDiff(diff, file);
+  const kind = release ? "a release PR may also add a new `## [x.y.z]` section" : "not a release PR";
   if (violations.length === 0) {
     return { code: 0, out: [`check-changelog-unreleased: every changed CHANGELOG line is in place (${kind}).`] };
   }
@@ -108,9 +251,17 @@ export function changelogVerdict(diff, { exempt = false, file = "CHANGELOG.md" }
   }
   return {
     code: 1,
+    placement,
+    links,
     out: [
-      `CHANGELOG lines outside \`## [Unreleased]\` (${kind}; move them under it, or label a deliberate`,
-      "edit of released history `changelog-exempt` and re-run the job):",
+      `CHANGELOG check failed (${kind}).`,
+      ...(links ? ["Use absolute links in the root CHANGELOG.md for GitHub Releases."] : []),
+      ...(placement
+        ? [
+            "Put new entries under `## [Unreleased]`.",
+            "Label a deliberate edit of released history `changelog-exempt` and re-run the job.",
+          ]
+        : []),
       ...violations.map((v) => `  ${v}`),
     ],
   };

@@ -53,7 +53,7 @@ import {
   toDxf,
   validateIntent,
 } from "../src/index.js";
-import { pdfPageScale } from "../src/export/pdf.js";
+import { toPdf } from "../src/export/pdf.js";
 
 /**
  * The reasons an example legitimately cannot reproduce its own code.
@@ -197,6 +197,16 @@ const WORLD = makeVirtualWorld({
 /** The JSON document of a snippet that is one: all of it before its trailing comment. */
 const jsonOf = (snippet: string): unknown => JSON.parse(snippet.split("   # ")[0]!);
 
+/** What `toPdf` reports on each example that says `# compile -f pdf`. Run ahead, since it is async. */
+const PDF_CODES = new Map<string, string[]>();
+for (const example of Object.values(ERROR_CATALOG).flatMap((e) => [e.example, e.fixed ?? ""])) {
+  if (!example.includes("# compile -f pdf")) continue;
+  const codes: string[] = [];
+  const { scene } = compile(wrap(example), { noCache: true, world: WORLD });
+  await toPdf(scene!, { onDiagnostic: (d) => codes.push(d.code ?? "<uncoded>") });
+  PDF_CODES.set(example, codes);
+}
+
 /** Every code an example raises through both channels a `.arch` source has, through `lint()`
  *  under the profile its comment names (`# lint --profile <name>: …`), when it names one, and through
  *  `compile()` with the opt-in headroom overlay when its comment asks for it
@@ -212,8 +222,7 @@ function codesRaisedBy(example: string): string[] {
     const rendered: string[] = [];
     if (result.scene && example.includes("# compile -f dxf"))
       toDxf(result.scene, { roomAreas: true, onDiagnostic: (d) => rendered.push(d.code ?? "<uncoded>") });
-    if (result.scene && example.includes("# compile -f pdf"))
-      pdfPageScale(result.scene, (d) => rendered.push(d.code ?? "<uncoded>"));
+    if (result.scene && example.includes("# compile -f pdf")) rendered.push(...PDF_CODES.get(example)!);
     return [
       ...rendered,
       ...result.diagnostics.map((d) => d.code ?? "<uncoded>"),
