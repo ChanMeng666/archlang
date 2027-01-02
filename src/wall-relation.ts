@@ -26,7 +26,8 @@
 import { noteIdUse } from "./id-spans.js";
 import type { Point, WallRelationNode, WallsPairRoom } from "./ast.js";
 import type { Diagnostic } from "./diagnostics.js";
-import { chargeSteps, closest } from "./expr.js";
+import { chargeSteps, idHint } from "./expr.js";
+import { noLine } from "./room-datums.js";
 import type { WallRelation } from "./ir.js";
 import type { DatumAccess } from "./opening-relation.js";
 import { deriveAround, deriveBetween, type TileRoom, type TilingRefusal } from "./room-tiling.js";
@@ -57,8 +58,28 @@ export function resolveWallRelation(
 ): ResolvedWallRelation | undefined {
   if (rel.kind === "between") {
     const what = `Wall "${wallId}" cannot stand between "${rel.a.id}" and "${rel.b.id}"`;
-    const a = roomOf(rel.a, ctx, what);
-    const b = a ? roomOf(rel.b, ctx, what) : undefined;
+    const [ida, idb] = [rel.a.id, rel.b.id];
+    // A room offered for one of the two is not the other, and shares an edge with it.
+    const apart = (one: string, other: string): string | undefined => {
+      const [x, y] = [tileOf(one, ctx), tileOf(other, ctx)];
+      return x && y && !deriveBetween(x, y, thickness).ok ? `shares no edge with "${other}"` : undefined;
+    };
+    const a = roomOf(
+      rel.a,
+      ctx,
+      what,
+      (c) => c === idb,
+      (c) => apart(c, idb),
+    );
+    const b = a
+      ? roomOf(
+          rel.b,
+          ctx,
+          what,
+          (c) => c === ida,
+          (c) => apart(c, ida),
+        )
+      : undefined;
     if (!a || !b) return undefined;
     if (a.id === b.id) {
       ctx.diag(refusalDiag("E_WALL_BETWEEN_NOT_ADJACENT", `${what}: a room shares no edge with itself`, rel.span));
@@ -75,6 +96,12 @@ export function resolveWallRelation(
   const what = `Wall "${wallId}" cannot go around [${list}]`;
   const seen = new Set<string>();
   const rooms: TileRoom[] = [];
+  const listed = new Set(rel.rooms.map((r) => r.id));
+  // A room offered for one of the list goes round with the others.
+  const apart = (one: string, lost: string): string | undefined => {
+    const all = rel.rooms.map((r) => tileOf(r.id === lost ? one : r.id, ctx));
+    return all.every((r) => r !== undefined) && !deriveAround(all).ok ? "the wall cannot go around it here" : undefined;
+  };
   for (const r of rel.rooms) {
     if (seen.has(r.id)) {
       ctx.diag(
@@ -83,7 +110,13 @@ export function resolveWallRelation(
       return undefined;
     }
     seen.add(r.id);
-    const room = roomOf(r, ctx, what);
+    const room = roomOf(
+      r,
+      ctx,
+      what,
+      (c) => listed.has(c),
+      (c) => apart(c, r.id),
+    );
     if (!room) return undefined;
     rooms.push(room);
   }
@@ -95,23 +128,36 @@ export function resolveWallRelation(
   return { points: got.points, closed: true, relation: { around: rel.rooms.map((r) => r.id) } };
 }
 
+/** A rectangular room of the group's table, or `undefined` with no diagnostic. */
+function tileOf(id: string, ctx: WallRelationCtx): TileRoom | undefined {
+  const lines = ctx.datums?.table?.rooms.get(id);
+  return (
+    lines && {
+      id,
+      size: lines.size,
+      rect: { x0: lines.left, y0: lines.top, x1: lines.right, y1: lines.bottom },
+    }
+  );
+}
+
 /**
  * A named room as a rectangle, read from the group's frozen datum table, or `undefined`
  * after a diagnostic on the name: a polygon or circle room (`E_ROOM_NOT_RECTANGLE`), a room
  * that could not be placed or has no size (`E_DATUM_UNPLACED`), or a room the group cannot
  * see (`E_UNKNOWN_REF`). One step per name, as a datum read costs.
  */
-function roomOf(room: WallsPairRoom, ctx: WallRelationCtx, what: string): TileRoom | undefined {
+function roomOf(
+  room: WallsPairRoom,
+  ctx: WallRelationCtx,
+  what: string,
+  taken: (c: string) => boolean,
+  apart: (c: string) => string | undefined,
+): TileRoom | undefined {
   chargeSteps(1);
   noteIdUse("room", room.id, room.span);
   const table = ctx.datums?.table;
-  const lines = table?.rooms.get(room.id);
-  if (lines)
-    return {
-      id: room.id,
-      size: lines.size,
-      rect: { x0: lines.left, y0: lines.top, x1: lines.right, y1: lines.bottom },
-    };
+  const own = tileOf(room.id, ctx);
+  if (own) return own;
   const why = table?.refused.get(room.id);
   if (why === "polygon" || why === "circle") {
     ctx.diag(
@@ -135,10 +181,18 @@ function roomOf(room: WallsPairRoom, ctx: WallRelationCtx, what: string): TileRo
     );
     return undefined;
   }
-  const hint = table ? closest(room.id, [...table.rooms.keys(), ...table.refused.keys()]) : undefined;
+  const hint = table
+    ? idHint(
+        room.id,
+        [...table.rooms.keys(), ...table.refused.keys()],
+        (word) => `did you mean "${word}"?`,
+        taken,
+        (c) => noLine(table, c) ?? apart(c),
+      )
+    : undefined;
   ctx.diag({
     ...refusalDiag("E_UNKNOWN_REF", `${what}: "${room.id}" is not a room this plan or component can see`, room.span),
-    ...(hint ? { hints: [`did you mean "${hint}"?`] } : {}),
+    ...(hint ? { hints: [hint] } : {}),
   });
   return undefined;
 }
