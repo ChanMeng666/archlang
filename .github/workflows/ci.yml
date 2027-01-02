@@ -65,7 +65,8 @@ jobs:
   # is itself records-only, so did each one behind it on the first-parent line, back to the last
   # full or proven run. Any doubt, error or failed step: the push runs in full, as before. A
   # records run re-reads the same runs when it ends (the `Node 22` aggregator, newest attempts) and
-  # fails if one has been re-run and is red or still running, or if GitHub gives no answer. A records push run
+  # fails if one has been re-run and is red or still running, if the full run the start found is gone
+  # from the line, or if GitHub gives no answer in three tries. A records push run
   # proves nothing for ci-proven.mjs: it reads only `pull_request` runs, and its skipped leaves
   # run a "nothing to run on this leg" step.
   #
@@ -125,6 +126,7 @@ jobs:
       proven: ${{ steps.verdict.outputs.proven }}
       proof: ${{ steps.verdict.outputs.proof }}
       records_push: ${{ steps.verdict.outputs.records_push }}
+      anchor: ${{ steps.range.outputs.anchor }}
       windows_tests: ${{ steps.early.outputs.tests }}
     steps:
       # The proven fast path and the push range (header): a push to `main` only. Every push step
@@ -620,7 +622,8 @@ jobs:
           fi
 
       # The end of a records-only push run (header): every Node 22 job is done, so the push runs from
-      # `before` back to the last full or proven one are read once more, newest attempts. A failure fails this required check and with it the
+      # `before` back to the last full or proven one are read once more, newest attempts, and must end at the full run the start
+      # found (`anchor`) or a newer one. A failure fails this required check and with it the
       # run, which deploy.yml and main-red.yml read. The start's read (`changes`) fails open, since
       # doubt there still runs every leg; this one fails closed, since the platform legs were already
       # skipped on their word.
@@ -640,6 +643,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_ANCHOR: ${{ needs.changes.outputs.anchor }}
         run: node scripts/ci-push-range.mjs --recheck
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
