@@ -88,6 +88,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was too much to read, nothing said so, and a door into it was listed as an entrance. `describe` now gives
   `access.walled_courts_omitted`, `lint` lists the check as skipped and `suggest` answers `incomplete: true`.
   [Analysis](https://archlang.uk/analysis).
+- A door's side is now read from the drawn faces of its wall beside a room drawn with `polygon` or `circle`.
+  A room that went less than half the wall's thickness past the face was missed in a wall under 400 mm:
+  `swing into <room>` warned `W_SWING_ROOM_NOT_ADJACENT` and drew the default swing, and `swing inward` and
+  `swing outward` stopped with `E_SWING_SIDE`. In a thicker wall the same happened to a shallow room drawn a little
+  off the face. Beside such a room, floor at one face now wins over floor that starts off the other face in a
+  thin wall, as it did in a thick one, so a door there can change sides. In a thin wall this reads the plan as
+  drawn, in millimetres or in feet and inches alike. A `garage` door's open panel follows the same side.
+  Doors with only rectangular rooms beside them draw as before.
 
 ### Added
 

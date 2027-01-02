@@ -8,9 +8,9 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
-import { onFace, openingSides } from "../analyze/connectors.js";
+import { faceProbe, firstFloor, isOnHost, onFace, openingSides } from "../analyze/connectors.js";
 import { writtenGapOf } from "../written-faces.js";
-import { pointOnRoomEdge, roomBox, roomRing } from "../analyze/rooms.js";
+import { DEFAULT_TOL, pointOnRoomEdge, type RoomBox, roomBox, roomRing } from "../analyze/rooms.js";
 import { charge } from "../analyze/ring-charge.js";
 import { translated } from "../algebra/coordinates.js";
 import { doorwayJambs, readDoorwayWidth } from "./curved-jambs.js";
@@ -21,7 +21,7 @@ import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { CadPart, SceneNode } from "../scene.js";
 import type { RDoor, RRoom } from "../ir.js";
-import type { Value } from "../expr.js";
+import { chargeSteps, type Value } from "../expr.js";
 import type { DoorSwing, WallSegment } from "../geometry.js";
 import { cadTurnOf, doorLeafPen, weightWidth } from "../scene.js";
 import {
@@ -36,8 +36,9 @@ import {
   onWallReach,
 } from "../geometry.js";
 import { settledPoint, standingPoint } from "../geometry/band.js";
-import { pointInPolygon, pointOnPolygonEdge, VERTEX_EPS } from "../geometry/polygon.js";
-import { costedOverlapIndex } from "../geometry/grid-index.js";
+import { pointInPolygon, pointOnPolygonEdge, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
+import { roomCurveCount } from "../geometry/room-ring.js";
+import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import { gridBox } from "../label-placement.js";
 import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
 import type { DoorSwingBuilding } from "../grammar/tokens.js";
@@ -116,8 +117,8 @@ function enumDefault<T extends string>(
  * - **Does the room border this wall?** — the door point must lie on the room's
  *   perimeter. A rectangle's perimeter is its four sides; a `polygon`/`circle` room's
  *   is its ring ({@link RRoom.poly}, which a circle also carries).
- * - **Which side is the room on?** On an arc or for a room with a ring, use
- *   {@link openingSides} along the normal at the door. A rectangle can also
+ * - **Which side is the room on?** A room with a ring is read from the wall's drawn faces
+ *   ({@link shapedSides}) where the far reading can be wrong ({@link unsettled}), a rectangle on an arc by {@link openingSides}. A rectangle can also
  *   use its centre when both probes agree. Straight rectangles keep the centre test.
  */
 function swingInto(
@@ -146,15 +147,12 @@ function swingInto(
     // On a curve use the distance to the nearest point on the ring,
     // including a rectangle's corner, as for a polygon.
     if (!pointOnPolygonEdge(at, roomRing(box), tol)) return notAdjacent();
-    const { plus, minus } = openingSides(
-      host,
-      at,
-      (p, exact) => onFace(p, box, exact),
-      true,
-      undefined,
-      undefined,
-      metFloor(host, rooms, [room]),
-    );
+    const met = metFloor(host, rooms, [room]);
+    const far = openingSides(host, at, (p, exact) => onFace(p, box, exact), true, undefined, undefined, met);
+    const { plus, minus } =
+      room.poly && unsettled(host, at, far, [room], rooms)
+        ? shapedSides(host, at, (p) => onFace(p, box, true, charge), new Map([[roomId, box]]), met)
+        : far;
     if (plus !== minus) return plus ? "in" : "out";
     if (room.poly) return notAdjacent();
   } else if (!pointOnRoomEdge(at, box, tol)) return notAdjacent();
@@ -166,11 +164,99 @@ function swingInto(
   return dot > 0 ? "in" : "out";
 }
 
+/** Past a wall's drawn face by more than the vertex tolerance, so floor that only ends there is not past it. */
+const PAST_FACE = 2 * VERTEX_EPS;
+
+/**
+ * Can the wall's drawn faces still change the side {@link openingSides} gave beside a room with a ring? Yes where
+ * it found no one side. A thick wall is read at its faces there already. A thin one is read only past them, so
+ * yes too where there is floor of `some` of the group's `rooms` at the face on the other side. That question is asked of every door the far
+ * reading settles, so its reads are added up over the group and paid for before they are made
+ * ({@link payShare}).
+ */
+function unsettled(
+  host: WallSegment,
+  at: Point,
+  { n, plus, minus }: { n: Point; plus: boolean; minus: boolean },
+  some: readonly RRoom[],
+  rooms: readonly RRoom[],
+): boolean {
+  if (!isOnHost({ at, host })) return false;
+  if (!plus && !minus) return true;
+  if (host.thickness >= 2 * DEFAULT_TOL) return false;
+  if (plus && minus) return true;
+  const p = translated(at, n, (plus ? -1 : 1) * faceProbe({ host, at }, 0).dist);
+  payShare(rooms, some.length);
+  return some.some((r) => {
+    const { x, y } = r.at;
+    if (r._unplaced || p.x < x || p.x > x + r.size.w || p.y < y || p.y > y + r.size.h) return false;
+    payShare(rooms, 2 * roomCurveCount(r));
+    return onFace(p, roomBox(r));
+  });
+}
+
+/** What the doors of a group have read in {@link unsettled}, and whether any of its rooms has a ring. */
+const shares = new WeakMap<readonly RRoom[], { reads: number; ring: boolean }>();
+/** The ring reads a group's doors make there before any is charged: a fixed amount for a whole group. */
+const FREE_READS = 256;
+
+function shareOf(rooms: readonly RRoom[]): { reads: number; ring: boolean } {
+  let share = shares.get(rooms);
+  if (!share) {
+    share = { reads: 0, ring: false };
+    shares.set(rooms, share);
+    payShare(rooms, rooms.length);
+    share.ring = rooms.some((r) => r.poly);
+  }
+  return share;
+}
+
+/** Charge `more` reads of a group's rooms before they are made: past the free ones, each step as it fills. */
+function payShare(rooms: readonly RRoom[], more: number): void {
+  const share = shareOf(rooms);
+  const steps = (reads: number): number => Math.floor(Math.max(0, reads - FREE_READS) / RING_READS_PER_STEP);
+  const before = steps(share.reads);
+  share.reads += more;
+  chargeSteps(steps(share.reads) - before);
+}
+
+/** The first floor past each drawn face of `host`, as far out as {@link openingSides} reads. */
+function pastFaces(host: WallSegment, at: Point, boxes: Map<string, RoomBox>): { plus: boolean; minus: boolean } {
+  const n = normal(segmentDirAt(host, at));
+  const from = host.thickness / 2 + PAST_FACE;
+  const to = Math.max(host.thickness, 1);
+  const past = (dir: Point): boolean => {
+    // Floor at the start is asked of the true edges: a curved room's chords can leave the face out.
+    const start = translated(at, dir, from);
+    for (const box of boxes.values()) if (onFace(start, box, true, charge)) return true;
+    return firstFloor(at, dir, boxes, from, to, undefined, charge).distance <= to;
+  };
+  return { plus: past(n), minus: past(mul(n, -1)) };
+}
+
+/**
+ * The sides of `host` with floor, where a room with a ring stands by the door. The wall is read at its drawn
+ * faces whatever its thickness (tolerance zero), as a thick one always is. Where neither that nor the
+ * far reading finds one side, a room too shallow to reach the far point, or drawn just off the face, is
+ * found by its own edges between the two ({@link pastFaces}).
+ */
+function shapedSides(
+  host: WallSegment,
+  at: Point,
+  floor: (p: Point) => boolean,
+  boxes: Map<string, RoomBox>,
+  met: ReturnType<typeof metFloor>,
+): { plus: boolean; minus: boolean } {
+  const sides = openingSides(host, at, floor, true, 0, undefined, met);
+  return sides.plus || sides.minus ? sides : pastFaces(host, at, boxes);
+}
+
 /** Floor of one of `some` of the group's `rooms` past the gap it is drawn off the host's face, where
- * the written lengths meet (RM9.945). Absent on a plan in millimetres. */
+ * the written lengths meet (RM9.945). Absent on a plan in millimetres, and for a thin wall, where no gap is
+ * recorded (`src/analyze/written-contacts.ts`): it is read as drawn, whatever unit the plan is written in. */
 function metFloor(host: WallSegment, rooms: readonly RRoom[], some: readonly RRoom[]) {
   const gapOf = writtenGapOf(rooms);
-  if (!gapOf) return undefined;
+  if (!gapOf || host.thickness < 2 * DEFAULT_TOL) return undefined;
   return (at: (gap: number) => Point): boolean => {
     charge(some.length);
     return some.some((r) => {
@@ -180,9 +266,49 @@ function metFloor(host: WallSegment, rooms: readonly RRoom[], some: readonly RRo
   };
 }
 
+/** The floor of a group's rooms: whether a point is on any, and which rooms' boxes meet a box. */
+interface GroupFloor {
+  on: (p: Point) => boolean;
+  near: (box: GridBox) => number[];
+  boxes: readonly RoomBox[];
+}
+
 // Resolution finishes the group's rooms before its doors. Share one index
 // for that room array, with the same lifetime as the group.
-const floors = new WeakMap<readonly RRoom[], (p: Point) => boolean>();
+const floors = new WeakMap<readonly RRoom[], GroupFloor>();
+
+function groupFloor(rooms: readonly RRoom[]): GroupFloor {
+  let floor = floors.get(rooms);
+  if (!floor) {
+    charge(2 * rooms.length);
+    const boxes = rooms.map(roomBox);
+    const near = costedOverlapIndex(
+      boxes.map((b, i) => (rooms[i]!._unplaced ? null : gridBox(b))),
+      charge,
+    );
+    const on = ({ x, y }: Point): boolean => {
+      const e = VERTEX_EPS;
+      return near({ minX: x - e, minY: y - e, maxX: x + e, maxY: y + e }).some((i) =>
+        onFace({ x, y }, boxes[i]!, true, charge),
+      );
+    };
+    floor = { on, near, boxes };
+    floors.set(rooms, floor);
+  }
+  return floor;
+}
+
+/** {@link shapedSides} over the whole group, where a room with a ring has floor beside the door. Rectangles
+ * alone keep the reading of {@link floorSides}, and so their drawings. */
+function shapedFloorSides(at: Point, host: WallSegment, rooms: readonly RRoom[]) {
+  const { on, near, boxes } = groupFloor(rooms);
+  const reach = Math.max(host.thickness, 1);
+  const beside = near({ minX: at.x - reach, minY: at.y - reach, maxX: at.x + reach, maxY: at.y + reach });
+  const only = (some: number[]) => new Map(some.map((i) => [String(i), boxes[i]!]));
+  const shaped = pastFaces(host, at, only(beside.filter((i) => rooms[i]!.poly)));
+  if (!shaped.plus && !shaped.minus) return undefined;
+  return shapedSides(host, at, on, only(beside), metFloor(host, rooms, rooms));
+}
 
 /**
  * Floor on +normal is "in", on -normal "out". Ask every room's own
@@ -196,43 +322,26 @@ function floorSides(
   rooms: readonly RRoom[],
 ): "in" | "out" | "both" | "none" | "nohost" {
   if (!host) return "nohost";
-  const { plus, minus } = openingSides(
+  const far = openingSides(
     host,
     at,
     (p, exact) => {
-      if (!exact) {
-        // Keep the thin-wall scan on the resolved ring or rectangle itself.
-        const { x, y } = p;
-        return rooms.some((r) => {
-          if (r._unplaced) return false;
-          if (r.poly) return pointInPolygon(x, y, r.poly);
-          return x >= r.at.x && x <= r.at.x + r.size.w && y >= r.at.y && y <= r.at.y + r.size.h;
-        });
-      }
-      let floor = floors.get(rooms);
-      if (!floor) {
-        charge(2 * rooms.length);
-        const boxes = rooms.map(roomBox);
-        const near = costedOverlapIndex(
-          boxes.map((b, i) => (rooms[i]!._unplaced ? null : gridBox(b))),
-          charge,
-        );
-        floor = (point) => {
-          const { x, y } = point;
-          const e = VERTEX_EPS;
-          return near({ minX: x - e, minY: y - e, maxX: x + e, maxY: y + e }).some((i) =>
-            onFace(point, boxes[i]!, true, charge),
-          );
-        };
-        floors.set(rooms, floor);
-      }
-      return floor(p);
+      if (exact) return groupFloor(rooms).on(p);
+      // Keep the thin-wall scan on the resolved ring or rectangle itself.
+      const { x, y } = p;
+      return rooms.some((r) => {
+        if (r._unplaced) return false;
+        if (r.poly) return pointInPolygon(x, y, r.poly);
+        return x >= r.at.x && x <= r.at.x + r.size.w && y >= r.at.y && y <= r.at.y + r.size.h;
+      });
     },
     true,
     undefined,
     undefined,
     metFloor(host, rooms, rooms),
   );
+  const shaped = shareOf(rooms).ring && unsettled(host, at, far, rooms, rooms);
+  const { plus, minus } = (shaped && shapedFloorSides(at, host, rooms)) || far;
   return plus ? (minus ? "both" : "in") : minus ? "out" : "none";
 }
 
