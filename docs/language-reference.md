@@ -2531,9 +2531,15 @@ With a straight partition in a circular building, the overall spans reach
 the outside faces even with a courtyard ring inside or a drum drawn as two
 matching semicircles. Radius 3000 mm and wall thickness 200 mm give 6200 mm
 in both directions. If adjoining arcs leave a gap and the end cannot be
-determined, that overall span is omitted. A closed exterior wall can also
-curve out beyond a room edge that has no straight wall there. The overall
-span reaches that outer arc even when another room is rectangular.
+determined, that overall span is omitted. Where there is no parallel straight facade,
+the overall span and `dims auto walls` reach the outside of the curved
+exterior wall, including an arc between two chamfers. A semicircle of
+radius 2500 mm with a straight return and 200 mm walls measures 5200 by
+2700 mm. A window draws the outer face through the opening. If a door
+or an `opening` removes the point that would end the span, that span
+is omitted. The other spans in a wall or opening chain remain. Declared
+axes can reach the curve even without rooms. A bay projecting past a
+straight facade keeps the straight facade as the reference.
 
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
@@ -3033,6 +3039,8 @@ furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
 … [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [clear corners [<allow>]…] [in <room>]
 furniture <kind> [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>"] [in <room>]
+furniture island … seating top|right|bottom|left stools <n> overhang <mm> [clear behind <mm>]
+furniture island polygon … seating edge from (x,y) to (x,y) stools <n> overhang <mm> [clear behind <mm>]
 <allow> = allow <kind> [within <mm>]
 ```
 
@@ -3172,7 +3180,33 @@ checks the rest in closed form; it never searches for a layout.
   `mirror` included). The resolver refuses `allow any`, `allow door`, `allow wall` and `allow column`
   ([`E_FURN_CLEAR`](error-codes.md)).
 
-Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`). Undeclared,
+**Stools at an island.** `seating` puts stools along one side of a `furniture island`.
+
+```arch static
+furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 300 clear behind 900
+```
+
+- The `size`, or the outline, is the finished worktop. The cabinets under it stop `overhang` short of the seated
+  side, and a dashed line on the plan marks where. The other sides don't move.
+- The side is the island's own `top`, `right`, `bottom` or `left` at `rotate 0`. It turns with `rotate` and `facing`,
+  and `mirror` swaps left and right. An island drawn with `polygon` has no such sides: write the two corners of one
+  edge, in either order, `seating edge from (0,0) to (2400,0)`. Its outline must have no corner that turns inward.
+- `stools` takes a whole number from 1 to 100. The stools stand outside the worktop against that side, evenly spaced,
+  each on 400 by 400 mm of floor. Less than 400 mm of side for each is an error.
+- The clause needs an island placed `at (x,y) size WxH` or drawn with `polygon`. Don't count the stools in `size`.
+- Lint reads the worktop and each stool, by its own outline, wherever a piece of furniture is read: overlaps, walls,
+  doors, stairs, voids and the width of a walk. `repair` moves the stools with their island.
+- Less than 600 mm of side for each stool is [`W_SEAT_SPACING`](error-codes.md#w_seat_spacing), which says how many fit.
+- `clear behind <mm>` asks for free floor behind the stools. It is measured from each stool's outer face straight out
+  from that side, at any angle, to the nearest wall, piece of furniture, column or door swing.
+  [`W_FURN_CLEAR_FRONT`](error-codes.md#w_furn_clear_front) says when less is left. Without it nothing is measured there.
+- A `stool` or chair you write on top of one of these stools is
+  [`W_SEAT_DRAWN_TWICE`](error-codes.md#w_seat_drawn_twice).
+- One island takes one seated side for now. A second clause is [`E_FURN_SEATING`](error-codes.md#e_furn_seating).
+- `describe()` keeps one furniture entry. Its `seating` gives the seated edge and where each stool stands, and `cabinet`
+  gives the outline of the cabinets. A `clear behind` adds `seating[].clear`.
+
+Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`, `seating`). Undeclared,
 lint still reports a chair at a table or desk in the same room drawn with its back to it
 ([`W_SEAT_FACING_AWAY`](error-codes.md)).
 
@@ -3751,7 +3785,8 @@ plan "Separate exterior walls" {
 }
 ```
 
-- Use each wall once, on this storey, without `close` or `status demolish`. Ends must coincide
+- Use each wall once, on this storey, without `close`, and without `status demolish` unless the roof
+  [comes out too](#status-in-a-remodel). Ends must coincide
   exactly after grid snapping. A path can be read backwards to meet the next one. If either
   direction works, the first wall keeps its written direction. Doors and windows stay on their walls.
 - The walls must form one simple loop with at least three corners. A branch outside the list
@@ -4072,7 +4107,12 @@ the resolved plan. It supplies no ceiling on its own storey or above. Headroom, 
 lines and the WoFlV table use the roofs that remain. The checks for rooms, stairs, wall
 openings and the exterior wall ring use those same roofs. A roof marked `existing` or `new`
 counts just like one with no status. Where an existing and a new roof both have a lining over
-the same floor, the room still reads `overlapping-ceilings`.
+the same floor, the room still reads `overlapping-ceilings`. A room whose only roof on its own storey comes out has no
+headroom figures: it reads `omitted: "roof-demolished"`, and the overlay draws no line from the old roof.
+
+A roof marked `demolish` may name walls that are marked `demolish` too, as `wall <id>` or in a list, so
+the old walls and the old eaves can be written together. A roof with any other status, or none, still
+needs walls that stay ([`E_ROOF_WALL`](error-codes.md#e_roof_wall)).
 
 The 3D preview and the roof plan omit a roof marked for demolition along with its skylights.
 The preview records the omission once per roof. If no roof remains over the top storey,
@@ -5206,7 +5246,8 @@ widths, a scale or angle in a legend row (`Mauerwerk x1,5`), the scale bar (`0,5
 
 **What it never reaches.** `describe()` does not read the block and its numbers keep their point, as
 do Plan JSON and every coordinate. `lint()` messages stay English. A DXF's numeric fields keep their
-point; its `TEXT` entities are drawn text, so they carry the comma as the SVG does. The accessible
+point; its `TEXT` entities are drawn text, so they carry the comma as the SVG does. The sections, elevations
+and roof plan that `archlang3d` draws from the same file take the decimal mark, but none of the words. The accessible
 `<title>` and `<desc>`, the CLI's messages and the review sheet stay English, as do the markers and
 footnotes of the `woflv` overlay's table, and the deprecated `--view`
 draws no sheet. Plan JSON has no field for the block: an export reports it in `dropped`, the words
@@ -6545,7 +6586,9 @@ rewrites the file in place, prints the diff on stderr, and takes `--dry-run`, `-
 for, and every room left empty, one the furnish table has no row for included, is an `unresolved`
 note with that `room` (and the blocking `codes`, when a diagnostic blocked it). The first kind also
 carries `scope: "outside-table"`: it asks nothing of the author unless the room should hold
-furniture, and `scope`, never `reason`, is what tells it from a note to act on. A room that holds
+furniture, and `scope`, never `reason`, is what tells it from a note to act on. On a storey where the
+stair check passes its work limit (`stair-budget` in `archlang lint --json`), the floor its stairs need is not
+known, so the furnish stage leaves every room it would fill empty and says so. A room that holds
 some furniture but lacks a piece its use requires is an `unresolved` note with that `room` too,
 naming the missing pieces; it is never topped up. On a plan with `level` blocks a furnish change or
 room note also carries the `level`, because the same id on two levels is two rooms.
@@ -7088,7 +7131,7 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
   leaves out (`omitted` in `describe`), or draws with its 0.00 m lines only
   (its `unlined`), is named by [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn).
-  For `no-lining`, the overlay skips rooms that read as open to the sky. It names indoor rooms if
+  For `no-lining` and `roof-demolished`, the overlay skips rooms that read as open to the sky. It names indoor rooms if
   another room on the storey was measured under a finished roof lining, even without a contour.
   A hint quotes the storey's clear height when known. For `slab-above-too-thick`, the overlay also
   names open-air rooms such as a covered terrace where a lining's bounding box overlaps the room's

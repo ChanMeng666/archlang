@@ -1,13 +1,16 @@
 /**
  * Every package the core's `optionalDependencies` bring runs on the oldest Node the core supports (card TR58).
  *
- * npm skips an optional dependency when the `engines.node` of anything in its tree leaves the running Node out.
+ * npm skips an optional dependency when the `engines` of anything it needs leave out the running Node or npm.
  * It says nothing and exits 0, so a PDF or a PNG export goes missing on that Node. CI's own Node 18 legs cannot
  * see it: the playground has pdfkit as an ordinary dependency, which npm installs whatever `engines` says.
  * (pdfkit 0.21 was that case: fontkit 3, linebreak 2 and `@noble` 2 ask for Node 20.)
  *
- * Read from `package-lock.json` alone: nothing is installed and nothing is fetched. So it speaks for the versions
- * the lockfile holds; a newer one that a range also allows is seen when the lockfile takes it.
+ * Read from `package-lock.json` alone: nothing is installed and nothing is fetched. What it cannot see:
+ * - a newer release a range also allows. A user's npm takes the newest one; this sees it when the lockfile does.
+ * - a Node between the core's oldest and today's: `18 || 22` passes here and leaves Node 20 out.
+ * - an npm other than the one that oldest Node came with (`BUNDLED_NPM`).
+ * - `os`, `cpu` and `libc`, which npm skips by as well, and a package that installs and then fails to run.
  */
 
 import { readFileSync } from "node:fs";
@@ -17,7 +20,7 @@ interface LockEntry {
   version?: string;
   link?: boolean;
   resolved?: string;
-  engines?: { node?: string };
+  engines?: { node?: string; npm?: string };
   dependencies?: Record<string, string>;
   optionalDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
@@ -60,8 +63,8 @@ function span(comparator: string): [from: Version, to: Version] {
   }
 }
 
-/** Whether an `engines.node` range takes `node`: any `||` part whose every comparator does. */
-function takes(range: string, node: Version): boolean {
+/** Whether an `engines` range takes `version`: any `||` part whose every comparator does. */
+function takes(range: string, version: Version): boolean {
   return range.split("||").some((part) => {
     const comparators = part
       .trim()
@@ -69,7 +72,7 @@ function takes(range: string, node: Version): boolean {
       .split(/\s+/)
       .filter((c) => c !== "");
     // Read them all before judging, so an unread one is never hidden behind a refusal.
-    return comparators.map(span).every(([from, to]) => compare(from, node) <= 0 && compare(node, to) < 0);
+    return comparators.map(span).every(([from, to]) => compare(from, version) <= 0 && compare(version, to) < 0);
   });
 }
 
@@ -79,6 +82,9 @@ function floorOf(range: string | undefined): Version {
   if (!m) throw new Error(`the core's engines.node "${range}" is not one ">="`);
   return [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)];
 }
+
+/** The npm each oldest Node came with (nodejs.org/dist/index.json). Raising the core's floor adds its own line. */
+const BUNDLED_NPM: Record<string, Version> = { "18.0.0": [8, 6, 0] };
 
 /** Where `name` resolves from the package at `at`, as Node looks it up: its own folder, then each one above. */
 function resolveFrom(packages: Packages, at: string, name: string): string | undefined {
@@ -90,34 +96,82 @@ function resolveFrom(packages: Packages, at: string, name: string): string | und
   }
 }
 
+/** One package needing another. npm gives up on an `optional` one alone; any other takes its dependent with it. */
+interface Edge {
+  from: string;
+  to: string;
+  optional: boolean;
+}
+
+/**
+ * What npm leaves out when it cannot install the package at `key`: it climbs from there through every dependent
+ * that needs it, and stops where a dependent has it as optional. Each is named with the dependents that stay.
+ */
+function leftOut(packages: Packages, edges: readonly Edge[], key: string): string {
+  const gone = new Set([key]);
+  // A Set grows while it is walked, and takes each package once, so a cycle ends.
+  for (const at of gone) for (const e of edges) if (e.to === at && !e.optional) gone.add(e.from);
+  const named: string[] = [];
+  for (const at of gone) {
+    const from = edges.filter((e) => e.to === at && e.optional && !gone.has(e.from)).map((e) => e.from);
+    if (from.length === 0) continue;
+    const stay = [...new Set(from)].filter((f) => f !== "").map((f) => nameOf(packages, f));
+    named.push(
+      `${nameOf(packages, at)}${stay.length > 0 ? ` (${stay.join(" and ")} ${stay.length > 1 ? "stay" : "stays"})` : ""}`,
+    );
+  }
+  return named.join(" and ");
+}
+
+/** A package's own name from its key; a linked workspace's is the name it is linked under. */
+function nameOf(packages: Packages, key: string): string {
+  const at = key.lastIndexOf("node_modules/");
+  if (at >= 0) return key.slice(at + "node_modules/".length);
+  const link = Object.keys(packages).find((k) => packages[k]!.link && packages[k]!.resolved === key);
+  return link ? nameOf(packages, link) : key;
+}
+
 /** Every package under the core's optional dependencies, and a line for each that leaves the core's floor out. */
 function checkOptional(packages: Packages): { seen: string[]; problems: string[] } {
   const core = packages[""]!;
   const node = floorOf(core.engines?.node);
-  const seen = new Set<string>();
+  const npm = BUNDLED_NPM[node.join(".")];
+  if (!npm) throw new Error(`BUNDLED_NPM has no npm for Node ${node.join(".")}`);
+  const seen = new Map<string, string[]>();
+  const edges: Edge[] = [];
   const problems: string[] = [];
-  const visit = (at: string, name: string, via: string[], mayMiss: boolean): void => {
+  const visit = (at: string, name: string, via: string[], optional: boolean, mayMiss = false): void => {
     const key = resolveFrom(packages, at, name);
     if (key === undefined) {
       if (!mayMiss) problems.push(`${[...via, name].join(" > ")}: not in package-lock.json`);
       return;
     }
+    edges.push({ from: at, to: key, optional });
     if (seen.has(key)) return;
-    seen.add(key);
-    const entry = packages[key]!;
     const path = [...via, name];
-    const range = entry.engines?.node;
-    if (range !== undefined && !takes(range, node))
-      problems.push(
-        `${name}@${entry.version} (${path.join(" > ")}) needs Node ${range}, and the core supports ${core.engines!.node}: on Node ${node.join(".")} npm leaves ${path[0]} out without an error`,
-      );
-    for (const dep of Object.keys({ ...entry.dependencies, ...entry.optionalDependencies }))
-      visit(key, dep, path, false);
-    for (const dep of Object.keys(entry.peerDependencies ?? {}))
-      visit(key, dep, path, entry.peerDependenciesMeta?.[dep]?.optional === true);
+    seen.set(key, path);
+    const entry = packages[key]!;
+    const loose = entry.optionalDependencies ?? {};
+    for (const dep of Object.keys({ ...entry.dependencies, ...loose }))
+      visit(key, dep, path, Object.hasOwn(loose, dep));
+    for (const dep of Object.keys(entry.peerDependencies ?? {})) {
+      const spare = entry.peerDependenciesMeta?.[dep]?.optional === true;
+      visit(key, dep, path, spare, spare);
+    }
   };
-  for (const name of Object.keys(core.optionalDependencies ?? {})) visit("", name, [], false);
-  return { seen: [...seen], problems };
+  for (const name of Object.keys(core.optionalDependencies ?? {})) visit("", name, [], true);
+  // Judged once every edge is known: a package two others bring is left out with both.
+  for (const [key, path] of seen) {
+    const { version, engines } = packages[key]!;
+    const needs: string[] = [];
+    if (engines?.node !== undefined && !takes(engines.node, node)) needs.push(`Node ${engines.node}`);
+    if (engines?.npm !== undefined && !takes(engines.npm, npm)) needs.push(`npm ${engines.npm}`);
+    if (needs.length > 0)
+      problems.push(
+        `${path.at(-1)}@${version} (${path.join(" > ")}) needs ${needs.join(" and ")}, and the core supports Node ${core.engines!.node}: Node ${node.join(".")} with its npm ${npm.join(".")} leaves out ${leftOut(packages, edges, key)} without an error`,
+      );
+  }
+  return { seen: [...seen.keys()], problems };
 }
 
 const read = (file: string): unknown => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
@@ -130,43 +184,74 @@ describe("the core's optional dependencies run on the oldest Node it supports", 
     expect(packages[""]!.optionalDependencies).toEqual(manifest.optionalDependencies);
     expect(packages[""]!.engines).toEqual(manifest.engines);
     const { seen, problems } = checkOptional(packages);
-    for (const name of Object.keys(manifest.optionalDependencies!))
-      expect(
-        seen.some((key) => key === `node_modules/${name}` || packages[`node_modules/${name}`]?.resolved === key),
-        name,
-      ).toBe(true);
-    // pdfkit's own dependencies are among them, so the walk went past the first level.
-    expect(seen).toContain("node_modules/fontkit");
-    expect(seen).toContain("node_modules/unicode-trie");
     expect(problems).toEqual([]);
+    const direct = Object.keys(manifest.optionalDependencies!).map((name) => resolveFrom(packages, "", name)!);
+    expect(seen).toEqual(expect.arrayContaining(direct));
+    // The walk went past the first level.
+    expect(seen.length).toBeGreaterThan(direct.length);
   });
 
+  const lock = (entries: Packages): Packages => ({
+    "": { engines: { node: ">=18" }, optionalDependencies: { pdf: "1", font: "1" } },
+    "node_modules/pdf": { version: "1.0.0", dependencies: { deep: "2", fine: "1" } },
+    "node_modules/fine": { version: "1.1.0", engines: { node: ">=18", npm: ">=8" }, dependencies: { pdf: "1" } },
+    "node_modules/deep": { version: "1.0.0", engines: { node: "*" } },
+    "node_modules/pdf/node_modules/deep": { version: "2.0.0", engines: { node: ">=18" } },
+    "node_modules/font": { link: true, resolved: "packages/font" },
+    "packages/font": { version: "1.0.1", engines: { node: ">=18" } },
+    "node_modules/unrelated": { version: "1.0.0", engines: { node: ">=24" } },
+    ...entries,
+  });
+  const problemsOf = (entries: Packages) => checkOptional(lock(entries)).problems;
+  const WITH = "and the core supports Node >=18: Node 18.0.0 with its npm 8.6.0 leaves out";
+  const DEEP = "node_modules/pdf/node_modules/deep";
+
   it("names the package that leaves it out, wherever it sits in the tree", () => {
-    const packages: Packages = {
-      "": { engines: { node: ">=18" }, optionalDependencies: { pdf: "1", font: "1" } },
-      "node_modules/pdf": { version: "1.0.0", dependencies: { deep: "2", fine: "1" } },
-      "node_modules/fine": { version: "1.1.0", engines: { node: ">=18" }, dependencies: { pdf: "1" } },
-      "node_modules/deep": { version: "1.0.0", engines: { node: "*" } },
-      "node_modules/pdf/node_modules/deep": {
-        version: "2.0.0",
-        engines: { node: ">= 20.19.0" },
-        optionalDependencies: { binary: "1" },
-        peerDependencies: { host: "1", extra: "1" },
-        peerDependenciesMeta: { extra: { optional: true } },
-      },
-      "node_modules/binary": { version: "1.0.0", engines: { node: "^16 || >=18.1" } },
-      "node_modules/font": { link: true, resolved: "packages/font" },
-      "packages/font": { version: "1.0.1", engines: { node: ">=22" } },
-      "node_modules/unrelated": { version: "1.0.0", engines: { node: ">=24" } },
-    };
-    const { problems } = checkOptional(packages);
-    const tail = (name: string) => `and the core supports >=18: on Node 18.0.0 npm leaves ${name} out without an error`;
-    expect(problems).toEqual([
-      `deep@2.0.0 (pdf > deep) needs Node >= 20.19.0, ${tail("pdf")}`,
-      `binary@1.0.0 (pdf > deep > binary) needs Node ^16 || >=18.1, ${tail("pdf")}`,
-      "pdf > deep > host: not in package-lock.json",
-      `font@1.0.1 (font) needs Node >=22, ${tail("font")}`,
+    expect(problemsOf({})).toEqual([]);
+    expect(problemsOf({ [DEEP]: { version: "2.0.0", engines: { node: ">= 20.19.0" } } })).toEqual([
+      `deep@2.0.0 (pdf > deep) needs Node >= 20.19.0, ${WITH} pdf without an error`,
     ]);
+    expect(problemsOf({ "packages/font": { version: "1.0.1", engines: { node: ">=22" } } })).toEqual([
+      `font@1.0.1 (font) needs Node >=22, ${WITH} font without an error`,
+    ]);
+    const peers = { peerDependencies: { host: "1", extra: "1" }, peerDependenciesMeta: { extra: { optional: true } } };
+    expect(problemsOf({ [DEEP]: { version: "2.0.0", ...peers } })).toEqual([
+      "pdf > deep > host: not in package-lock.json",
+    ]);
+  });
+
+  // Each as npm 10.8.2 on Node 18.20.8 was seen to install it.
+  it("says what npm leaves out: an optional package alone, or all that needs the one that fails", () => {
+    const old = { version: "3.0.0", engines: { node: ">=20" } };
+    // `deep` can do without it, so it goes alone.
+    expect(
+      problemsOf({ [DEEP]: { version: "2.0.0", optionalDependencies: { binary: "3" } }, "node_modules/binary": old }),
+    ).toEqual([`binary@3.0.0 (pdf > deep > binary) needs Node >=20, ${WITH} binary (deep stays) without an error`]);
+    // `mid` needs it, and `deep` can do without `mid`: both go, and `mid` is what `deep` is left without.
+    const mid = { version: "1.0.0", dependencies: { binary: "3" } };
+    const under = { [DEEP]: { version: "2.0.0", optionalDependencies: { mid: "1" } }, "node_modules/mid": mid };
+    expect(problemsOf({ ...under, "node_modules/binary": old })).toEqual([
+      `binary@3.0.0 (pdf > deep > mid > binary) needs Node >=20, ${WITH} mid (deep stays) without an error`,
+    ]);
+    // `font` needs `mid` too, and goes with it, though the path shown is the first one.
+    const font = { version: "1.0.1", dependencies: { mid: "1" } };
+    expect(problemsOf({ ...under, "node_modules/binary": old, "packages/font": font })).toEqual([
+      `binary@3.0.0 (pdf > deep > mid > binary) needs Node >=20, ${WITH} mid (deep stays) and font without an error`,
+    ]);
+  });
+
+  it("reads `engines.npm` against the npm that Node came with", () => {
+    const deep = (engines: LockEntry["engines"]) => problemsOf({ [DEEP]: { version: "2.0.0", engines } });
+    for (const npm of ["*", ">=6", "^8", ">= 8.6.0"]) expect(deep({ node: ">=18", npm }), npm).toEqual([]);
+    expect(deep({ npm: ">=8.6.1" })).toEqual([
+      `deep@2.0.0 (pdf > deep) needs npm >=8.6.1, ${WITH} pdf without an error`,
+    ]);
+    expect(deep({ node: ">=20", npm: ">=10" })).toEqual([
+      `deep@2.0.0 (pdf > deep) needs Node >=20 and npm >=10, ${WITH} pdf without an error`,
+    ]);
+    expect(() => checkOptional(lock({ "": { engines: { node: ">=22" } } }))).toThrow(
+      /BUNDLED_NPM has no npm for Node 22/,
+    );
   });
 
   it("reads the forms `engines` is written in, and refuses one it cannot", () => {

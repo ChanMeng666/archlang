@@ -478,7 +478,12 @@ interface WindowedRing {
  * is a false crossing: two disjoint edges on one skew line whose cross products round to opposite
  * signs read as crossing to a test of every pair, and an edge outside the window is not tested.
  */
-export function overlapWindow(a: readonly Point[], b: readonly Point[], eps: number): [WindowedRing, WindowedRing] {
+export function overlapWindow(
+  a: readonly Point[],
+  b: readonly Point[],
+  eps: number,
+  simple = true,
+): [WindowedRing, WindowedRing] {
   const ba = polygonBounds(a);
   const bb = polygonBounds(b);
   const x0 = Math.max(ba.x, bb.x);
@@ -489,7 +494,21 @@ export function overlapWindow(a: readonly Point[], b: readonly Point[], eps: num
     Math.max(eps, VERTEX_EPS) + 1e-6 + 1e-12 * Math.max(Math.abs(x0), Math.abs(y0), Math.abs(x1), Math.abs(y1));
   const inWindow = (p: Point): boolean =>
     p.x >= x0 - margin && p.x <= x1 + margin && p.y >= y0 - margin && p.y <= y1 + margin;
-  const windowed = (ring: readonly Point[]): WindowedRing => {
+  const windowed = (source: readonly Point[]): WindowedRing => {
+    // A straight run traversed in both directions bounds no interior on the retraced part.
+    // Use the same corners as the simplicity check. Keep ordinary rings (including straight
+    // subdivisions) intact so crossings and containment retain their original witnesses.
+    const retraced =
+      simple &&
+      source.some((p, i) => {
+        const prev = source[(i + source.length - 1) % source.length]!;
+        const next = source[(i + 1) % source.length]!;
+        return (
+          (p.x - prev.x) * (next.x - p.x) + (p.y - prev.y) * (next.y - p.y) <= 0 &&
+          Math.abs(cross3(prev, p, next)) < VERTEX_EPS
+        );
+      });
+    const ring = retraced ? effectiveVertices(source) : source;
     const edges: Array<[Point, Point]> = [];
     const points: Point[] = [];
     let area2 = 0;
@@ -557,25 +576,15 @@ export function containmentReads(a: readonly Point[], b: readonly Point[], wa: W
  * partition — is NOT an overlap, matching {@link import("./rect.js").rectsOverlap},
  * which needs more than 1 mm on both axes before it calls two rectangles overlapping.
  *
- * Exact, four closed-form cases: a properly crossing edge pair (two rings cutting through
- * each other), a vertex of one strictly inside the other (containment), an edge midpoint
- * strictly inside the other (a shared-edge pair where one ring's vertices all sit on the
- * boundary), or a run of edge both rings share with the interiors on the same side, longer than
- * `eps` (and than {@link VERTEX_EPS}, so two edges meeting end to end on one line share none),
- * when no run longer than {@link VERTEX_EPS} has them on opposite sides (backlog SR.26: two
- * identical outlines, or a rectangle filling one arm of an L, have every vertex and midpoint on
- * the other's boundary). The side is read from the run's direction in each ring and the two
- * windings: two rooms either side of a partition share it running opposite ways when they wind
- * alike. A ring that doubles back on one line (a spike or a back-track, whose vertices
- * {@link effectiveVertices} drops) shares such a run both ways, so it reads as the effective ring
- * the compiler accepts would, or as apart, even when it goes up in pieces of `eps` or less and back
- * in one longer edge. A winding is read only when the caller passes `simple` (a ring refused as
- * self-intersecting has none). The
- * run says nothing of depth: a sliver thinner than `eps` along a shared run reads as overlapping,
- * as a shallow crossing does (backlog SR.26a). Each case reads only what reaches the window the
- * two boxes share ({@link overlapWindow}), so two round rooms that clip at a corner read a few
- * edges of each. The shared runs are read with the crossings, on their charge, and answer only
- * once containment has not, so every pair pays what it paid before.
+ * A proper crossing or a vertex or midpoint strictly inside the other ring suffices.
+ * Along a shared boundary, the interior beside each edge is on the side given by its
+ * direction and the ring's winding. Any common open run with the same interior side
+ * proves overlap locally. Contact elsewhere has no bearing on that neighbourhood.
+ * Only simple rings have this winding test. As for a shallow crossing, the tolerance
+ * on the run measures length, not penetration depth (SR.26a).
+ *
+ * Read the shared boundary in the existing edge-pair pass. Keep the containment
+ * charge and the window used by callers outside a resolution (polygonsOverlapCost).
  *
  * Past the box test each case is charged before it runs, in {@link RING_READS_PER_STEP}, so a pair
  * that a box rejects costs nothing and the charge falls with the work. Outside a resolution
@@ -590,33 +599,24 @@ export function polygonsOverlap(
 ): boolean {
   if (ringBoxesMiss(a, b, eps)) return false;
   chargeRingReads(a.length + b.length);
-  const [wa, wb] = overlapWindow(a, b, eps);
+  const [wa, wb] = overlapWindow(a, b, eps, simple);
   chargeRingReads(wa.edges.length * wb.edges.length);
   const turns = simple ? wa.w * wb.w : 0;
-  // The shared runs, by side: 1 with the interiors on one side, 2 on opposite sides.
-  let runs = 0;
+  let sharedInterior = false;
   for (const [a1, a2] of wa.edges) {
     for (const [b1, b2] of wb.edges) {
       if (segmentsProperlyCross(a1, a2, b1, b2) && !(sharedCurves && crossingAtAnEnd(a1, a2, b1, b2, eps))) return true;
-      // A run of rounding (edges meeting end to end on one line) is no run, whatever `eps` is. One
-      // side: alike windings with the edges running alike, or opposite ones with them opposed.
-      // `cross3` is twice the area b1 makes with a: past `VERTEX_EPS` times a's taxicab length, b1 is
-      // off a's line by more than that, so the run is not measured (two hypots and a call spared).
-      const run =
-        Math.abs(cross3(a1, a2, b1)) > VERTEX_EPS * (Math.abs(a2.x - a1.x) + Math.abs(a2.y - a1.y))
-          ? 0
-          : collinearOverlapLength(a1, a2, b1, b2, VERTEX_EPS);
-      // A run with the interiors on opposite sides vetoes past rounding; one on the same side counts
-      // past `eps` too, so a spike drawn up in pieces of `eps` or less still runs back down.
-      if (run > VERTEX_EPS)
-        runs |= ((a2.x - a1.x) * (b2.x - b1.x) + (a2.y - a1.y) * (b2.y - b1.y)) * turns > 0 ? +(run > eps) : 2;
+      if (sharedInterior || ((a2.x - a1.x) * (b2.x - b1.x) + (a2.y - a1.y) * (b2.y - b1.y)) * turns <= 0) continue;
+      // Reject distinct lines before measuring a shared interval. Ignore endpoint rounding even at eps zero.
+      if (Math.abs(cross3(a1, a2, b1)) <= VERTEX_EPS * (Math.abs(a2.x - a1.x) + Math.abs(a2.y - a1.y)))
+        sharedInterior = collinearOverlapLength(a1, a2, b1, b2, VERTEX_EPS) > Math.max(eps, VERTEX_EPS);
     }
   }
   chargeRingReads(containmentReads(a, b, wa, wb));
+  if (sharedInterior) return true;
   for (const p of wa.points) if (strictlyInside(p, b, eps)) return true;
   for (const p of wb.points) if (strictlyInside(p, a, eps)) return true;
-  // A doubled-back ring's run is read both ways (2 with 1): only runs all on one side overlap.
-  return runs === 1;
+  return false;
 }
 
 /**

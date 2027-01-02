@@ -280,7 +280,8 @@ export const ROOF_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
   verge: "verge 500",
 };
 
-/** The words after `allow` that name no kind: the furniture statement's own clauses, and {@link ALLOW_WORDS}.
+/** The words after `allow` that name no kind: the furniture statement's own clauses, and {@link ALLOW_WORDS}. Not
+ *  `seating` and the words of its clause, which plans already used as kinds: `eatAllows` tells the two apart.
  *  `mirror` is a catalogued kind too; it is refused with the others, since it reads as the clause. */
 export const ALLOW_NO_KIND_WORDS = [
   "size",

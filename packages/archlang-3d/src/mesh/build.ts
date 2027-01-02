@@ -113,6 +113,7 @@
  * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
  * ledger says so.
  */
+import { WORKTOP_UNDERSIDE_MM } from "./island.js";
 import { SLAB_MM, slabBottom, slabTooThick } from "../scene3d/slab-height.js";
 import { fromBelow, threshold } from "../scene3d/landing-doors.js";
 import { outdoorReach } from "../scene3d/steps.js";
@@ -3651,6 +3652,18 @@ function levelNodes(
         });
       }
     }
+    // The stools beside an island, and the worktop's underside: what its own family does not say.
+    if (f.seating)
+      for (const [field, value, rule] of [
+        ["height_mm(stool)", T0_HEIGHT_MM.stool!, "furniture-height-t0"],
+        ["material(stool)", [...T0_MATERIALS.stool!], "furniture-material-default"],
+        ["underside_mm(worktop)", WORKTOP_UNDERSIDE_MM, "island-worktop-underside-default"],
+      ] as const) {
+        const family = field.startsWith("height_mm") ? "stool" : field;
+        if (defaulted.has(family)) continue;
+        defaulted.add(family);
+        ledger.push({ kind: "furniture", field, value: value as number | string[], provenance: "default", rule });
+      }
     const asset = parts ? f.asset : "greybox";
     if (f.asset !== asset) {
       // A T0 family at a turn that is not a quarter turn: the grey box stands, never silently.

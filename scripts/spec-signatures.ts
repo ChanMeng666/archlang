@@ -119,7 +119,7 @@ const PLACED_ONLY: Readonly<Record<string, Readonly<Record<string, readonly stri
   door: { wall: ["at"] },
   window: { wall: ["at"] },
   opening: { wall: ["at"] },
-  furniture: { "rotate|facing": ["at", "in"], in: ["at", "against"] },
+  furniture: { "rotate|facing": ["at", "in"], in: ["at", "against"], seating: ["at"] },
 };
 
 /** The statements a clause names by a bare id (`furniture … facing <id>`), beside its own kind. */

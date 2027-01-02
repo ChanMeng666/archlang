@@ -179,6 +179,11 @@ const PAGE_META = [
     "Seven small plans the checks flag, with the real lint, validate and impact output, what validate --strict does, and where the numbers in each lint profile come from.",
   ],
   [
+    "/passed-check",
+    "What a passed check says",
+    "What it means when ArchLang finds no problems in a floor plan, what each group of checks reads, what no check looks for, and what can make a pass misleading.",
+  ],
+  [
     "/start",
     "Get a floor plan from your AI",
     "Five ways to get a floor plan from your AI, from no install at all to your own coding agent, each with the exact link, prompt or command to use.",
@@ -1012,6 +1017,7 @@ export default defineConfig({
               { text: "Furniture & fixtures", link: "/furniture" },
               { text: "Common mistakes", link: "/common-mistakes" },
               { text: "When the compiler says no", link: "/says-no" },
+              { text: "What a passed check says", link: "/passed-check" },
               { text: "Find and repair a disconnected room", link: "/repair-a-room" },
             ],
           },
@@ -1089,6 +1095,7 @@ export default defineConfig({
           { text: "Check a floor plan", link: "/check-a-floor-plan" },
           { text: "Common mistakes", link: "/common-mistakes" },
           { text: "When the compiler says no", link: "/says-no" },
+          { text: "What a passed check says", link: "/passed-check" },
           { text: "Find and repair a disconnected room", link: "/repair-a-room" },
         ],
       },

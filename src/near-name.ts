@@ -106,7 +106,7 @@ type Lent = readonly [
 type Refs = { id?: string } & Pick<Partial<DoorNode>, "attach" | "landing" | "swingInto"> &
   Pick<Partial<FurnitureNode>, "against" | "room" | "facing"> &
   Pick<Partial<DimNode>, "curve"> &
-  Pick<Partial<RoofNode>, "wall" | "walls"> &
+  Pick<Partial<RoofNode>, "wall" | "walls" | "status"> &
   Pick<Partial<WallsFromRoomsNode>, "except" | "pairs">;
 
 const instancesOf = ([, , groups]: Lent): ReadonlySet<string> => {
@@ -168,13 +168,15 @@ function nearFixes(
     chargeSteps(own.length);
     return own;
   };
+  // A roof that comes out may follow walls that do.
+  const gone = d.code === "E_ROOF_WALL" && n.status === "demolish";
   const amongWalls = (takes: (w: RWall) => boolean, category = true): void => {
     if (ref && !ctx.unplacedWall?.(ref.id))
       among(
         walls,
         // A wall a plugin gave no points was refused, and is still in the list.
         (w) =>
-          w.status !== "demolish" && !ctx.unplacedWall?.(w.id) && Array.isArray(w.points) && takes(w)
+          (gone || w.status !== "demolish") && !ctx.unplacedWall?.(w.id) && Array.isArray(w.points) && takes(w)
             ? [written(w), category && w.category]
             : [],
         (w) => w.id === ref!.id || (category && w.category === ref!.id),
@@ -195,7 +197,7 @@ function nearFixes(
       ref = listed;
       chargeSteps(n.walls!.length);
       const others = new Set(n.walls!.map((o) => o.id));
-      amongWalls((w) => openExterior(w) && !wallHasArc(w) && !others.has(w.id), false);
+      amongWalls((w) => openExterior(w, gone) && !wallHasArc(w) && !others.has(w.id), false);
     } else if (!n.walls) {
       named(n.wall, refSpanOf(n, "wall"));
       amongWalls(hasClosingSegment, false);
