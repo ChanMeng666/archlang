@@ -68,7 +68,7 @@ import {
 } from "./helpers/d4-oracle.js";
 import { KNOWN_CLASSES } from "./tables/equivariance-known.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
-import { runs } from "./setup/fast-check.js";
+import { fuzzOptions, runs } from "./setup/fast-check.js";
 
 /** Every non-identity element (P₀ is the identity). */
 const element: fc.Arbitrary<GroupElement> = fc.constantFrom(...D4_TEST_ELEMENTS.filter((g) => g.name !== "e"));
@@ -93,7 +93,7 @@ const geometryCount = (svg: string): number =>
   (svg.match(/<(path|rect|line|circle|polyline|polygon|text)\b/g) ?? []).length;
 
 describe("the instance variant of the arbitrary", () => {
-  it("emits only plans that render — no error diagnostic, real geometry", () => {
+  it("emits only plans that render — no error diagnostic, real geometry", fuzzOptions(30_000), () => {
     fc.assert(
       fc.property(planSpec, element, (spec, g) => {
         const src = withInstance(spec, placedBy(spec, g));
@@ -107,7 +107,7 @@ describe("the instance variant of the arbitrary", () => {
       }),
       { numRuns: runs(60) },
     );
-  }, 30_000);
+  });
 });
 
 describe("facts(gP) = g · facts(P₀) over random plans, modulo the pinned classes", () => {

@@ -619,7 +619,9 @@ const STEP_IFS: Record<string, string> = (() => {
     ...oldNode("node-18-tests"),
     ...oldNode("node-20-tests"),
     [`build: Every Node ${gh("matrix.node")} shard gave the expected result`]: "always()",
+    "node-18-tests: Upload the shard's per-file durations": "always()",
     "node-22-tests: Upload the shard's per-file durations": "always()",
+    "windows-tests: Upload the shard's per-file durations": "always()",
     "node-22: Every Node 22 job gave the expected result": "always()",
     "node-22: Check out the push scripts": recordsPush,
     "node-22: Is before's push run still green?": recordsPush,
@@ -785,7 +787,9 @@ describe("ci.yml and the proof agree", () => {
       "e2e-docs-shard: Upload flaky cases",
       "e2e-playground-chromium: Upload flaky cases",
       "e2e-playground-engines: Upload flaky cases",
+      "node-18-tests: Upload the shard's per-file durations",
       "node-22-tests: Upload the shard's per-file durations",
+      "windows-tests: Upload the shard's per-file durations",
     ]);
     // The classification is lenient on a push only: a PR's failed classification still fails `changes`.
     const classify = jobs.get("changes")?.steps.find((s) => s.name === "Classify the changed paths");

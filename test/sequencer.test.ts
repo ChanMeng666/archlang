@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — zero-dependency .mjs scripts without type declarations.
 import { failures } from "../scripts/nightly-matrix.mjs";
 // @ts-expect-error — zero-dependency .mjs script without type declarations.
@@ -23,6 +23,11 @@ import DurationSequencer, {
   shardCosts,
   startOrder,
 } from "./sequencer.js";
+
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+  return { ...fs, readFileSync: vi.fn(fs.readFileSync) };
+});
 
 const ROOT = resolve(__dirname, "..");
 const TABLE = readDurations(new URL("./.ci.durations.json", import.meta.url));
@@ -184,6 +189,27 @@ describe("ci.yml's vitest shard jobs", () => {
       expect(list, id).toEqual(Array.from({ length: n }, (_, i) => i + 1));
       for (const m of b.matchAll(/if: matrix\.shard == (\d+)/g)) expect(Number(m[1]), id).toBe(n);
     }
+  });
+
+  it.each([
+    ["node-18-tests", "node18-"],
+    ["windows-tests", "windows-"],
+    ["node-22-tests", ""],
+  ])("%s records its own timings and only the upload may fail", (id, prefix) => {
+    const job = blocks.find((b) => b.startsWith(`  ${id}:`))!;
+    const steps = job.split(/^ {6}- /m);
+    const test = steps.find((s) => s.startsWith("name: Test\n"));
+    const upload = steps.find((s) => s.includes("uses: actions/upload-artifact@"));
+    const name = `${prefix}test-durations-${expression("matrix.shard")}`;
+    expect(test).toContain(`TEST_DURATIONS_OUT: ${name}.json\n`);
+    expect(test).toContain(
+      `run: npx vitest run --shard=${expression("matrix.shard")}/7 --reporter=default --reporter=github-actions --reporter=./test/durations-reporter.ts\n`,
+    );
+    expect(upload).toContain(`name: ${name}\n`);
+    expect(upload).toContain(`path: ${name}.json\n`);
+    expect(upload).toContain("if: always()\n");
+    expect(upload).toContain("continue-on-error: true\n");
+    expect(steps.filter((s) => s.includes("continue-on-error"))).toEqual([upload]);
   });
 
   it("the Node 22 shards and nightly's duration leg record with test/durations-reporter.ts, never a JSON report", () => {
@@ -569,16 +595,25 @@ describe("test/durations-reporter.ts", () => {
   });
 });
 
+// Keep simulated shards out of the real runner's startup log.
+function captureShardLogs() {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  return () => {
+    log.mockRestore();
+    vi.mocked(readFileSync).mockReset();
+  };
+}
+
 describe("DurationSequencer.shard()", () => {
+  beforeEach(captureShardLogs);
+
   it("gives every collected file to exactly one shard index, N=3, 4, 5, 6 and 7", async () => {
     const files = SUITE.map((p) => ({ moduleId: resolve(ROOT, p) }));
     for (const count of [3, 4, 5, 6, 7]) {
       const seen: string[] = [];
       for (let index = 1; index <= count; index++) {
-        const self = { ctx: { config: { root: ROOT, shard: { index, count } } } };
-        const mine = (await DurationSequencer.prototype.shard.call(self as never, files as never)) as {
-          moduleId: string;
-        }[];
+        const sequencer = new DurationSequencer({ config: { root: ROOT, shard: { index, count } } } as never);
+        const mine = await sequencer.shard(files as never);
         seen.push(...mine.map((f) => f.moduleId));
       }
       expect(seen.length, `N=${count}`).toBe(files.length);
@@ -588,6 +623,8 @@ describe("DurationSequencer.shard()", () => {
 });
 
 describe("startOrder and DurationSequencer.sort()", () => {
+  beforeEach(captureShardLogs);
+
   it("starts the longest recorded file first, a file the table lacks at its median, ties by path", () => {
     const table: Durations = { "a.test.ts": 1, "b.test.ts": 9, "c.test.ts": 3, "d.test.ts": 3, "e.test.ts": 5 };
     // Median 3: the unrecorded `z` ties with c and d and sorts after them by path.
@@ -596,19 +633,95 @@ describe("startOrder and DurationSequencer.sort()", () => {
     ).toEqual(["b.test.ts", "e.test.ts", "c.test.ts", "d.test.ts", "z.test.ts", "a.test.ts"]);
   });
 
-  it("shard() then sort(), as vitest calls them: each index runs its own files, in startOrder", async () => {
+  const checkShards = async (table: Durations, platform?: NodeJS.Platform, node?: string) => {
     const files = SUITE.map((p) => ({ moduleId: resolve(ROOT, p) }));
-    const rel = (l: { moduleId: string }[]) => l.map((f) => f.moduleId.slice(ROOT.length + 1).replace(/\\/g, "/"));
-    const shards = assignShards(SUITE, TABLE, 7);
+    const shards = assignShards(SUITE, table, 7);
     const seen: string[] = [];
     for (let index = 1; index <= 7; index++) {
-      const self = { ctx: { config: { root: ROOT, shard: { index, count: 7 } } } };
-      const mine = await DurationSequencer.prototype.shard.call(self as never, files as never);
-      const got = rel((await DurationSequencer.prototype.sort.call(self as never, mine)) as { moduleId: string }[]);
-      expect(got, `index ${index}`).toEqual(startOrder(shards[index - 1]!, TABLE));
+      const ctx = { config: { root: ROOT, shard: { index, count: 7 } } };
+      const sequencer = new DurationSequencer(ctx as never, platform, node);
+      const mine = await sequencer.shard(files as never);
+      const sorted = await sequencer.sort(mine);
+      const got = sorted.map((f) => f.moduleId.slice(ROOT.length + 1).replaceAll("\\", "/"));
+      expect(got, `index ${index}`).toEqual(startOrder(shards[index - 1]!, table));
       seen.push(...got);
     }
     expect(seen.sort()).toEqual([...SUITE].sort());
+  };
+
+  it("shard() then sort(), as vitest calls them: each index runs its own files, in startOrder", async () => {
+    const suffix = process.platform === "win32" ? ".windows" : process.versions.node.startsWith("18.") ? ".node18" : "";
+    await checkShards(readDurations(resolve(ROOT, `test/.ci.durations${suffix}.json`)));
+  });
+
+  it.each([
+    ["win32", "22.12.0", ".windows"],
+    ["win32", "18.20.8", ".windows"],
+    ["linux", "18.20.8", ".node18"],
+    ["linux", "20.18.0", ""],
+    ["linux", "22.18.0", ""],
+  ] as const)(
+    "%s Node %s uses the same table on all seven shards and runs each file once",
+    async (platform, node, suffix) => {
+      const table = JSON.parse(readFileSync(resolve(ROOT, `test/.ci.durations${suffix}.json`), "utf8"));
+      await checkShards(table, platform, node);
+      const rows = Object.keys(table).length;
+      expect(vi.mocked(console.log).mock.calls).toEqual(
+        Array.from({ length: 7 }, (_, i) => [`Shard ${i + 1}/7 uses .ci.durations${suffix}.json (${rows} rows)`]),
+      );
+    },
+  );
+
+  it("falls back to the default table only when a platform table is unavailable or unreadable", async () => {
+    await withTmpDir((dir) => {
+      const file = join(dir, "platform.json");
+      const fallback = join(dir, "default.json");
+      const base = { "test/a.test.ts": 42 };
+      writeFileSync(fallback, JSON.stringify(base));
+      expect(readDurations(file, fallback)).toEqual(base);
+      for (const bad of ["{", "null", "[]", "42", '{"bad":-1}']) {
+        writeFileSync(file, bad);
+        expect(readDurations(file, fallback)).toEqual(base);
+      }
+      const partial = { "test/新.test.ts": 0 };
+      writeFileSync(file, JSON.stringify(partial));
+      expect(readDurations(file, fallback)).toEqual(partial);
+      writeFileSync(file, "{");
+      writeFileSync(fallback, "{");
+      expect(readDurations(file, fallback)).toEqual({});
+    });
+  });
+
+  it("fails the shard on a busy timing file, including a busy fallback", () => {
+    const ctx = { config: { root: ROOT, shard: { index: 1, count: 7 } } };
+    const construct = () => new DurationSequencer(ctx as never, "win32", "22.0.0");
+    const busy = Object.assign(new Error("timing file is busy"), { code: "EBUSY" });
+    const fail = () => {
+      throw busy;
+    };
+    vi.mocked(readFileSync).mockImplementationOnce(fail);
+    expect(construct).toThrow(busy);
+    vi.mocked(readFileSync)
+      .mockImplementationOnce(() => {
+        throw Object.assign(new Error("missing"), { code: "ENOENT" });
+      })
+      .mockImplementationOnce(fail);
+    expect(construct).toThrow(busy);
+  });
+
+  it("uses and reports the default table when the platform file is missing at construction", async () => {
+    const ctx = { config: { root: ROOT, shard: { index: 1, count: 7 } } };
+    const files = SUITE.map((p) => ({ moduleId: resolve(ROOT, p) }));
+    vi.mocked(readFileSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error("missing"), { code: "ENOENT" });
+    });
+    const sequencer = new DurationSequencer(ctx as never, "win32", "22.0.0");
+    const sorted = await sequencer.sort(await sequencer.shard(files as never));
+    const expected = startOrder(assignShards(SUITE, TABLE, 7)[0]!, TABLE);
+    expect(sorted.map((f) => f.moduleId)).toEqual(expected.map((p) => resolve(ROOT, p)));
+    expect(vi.mocked(console.log).mock.calls).toEqual([
+      [`Shard 1/7 uses .ci.durations.json (${Object.keys(TABLE).length} rows)`],
+    ]);
   });
 
   it("without --shard leaves the order to vitest's default", async () => {
@@ -618,8 +731,10 @@ describe("startOrder and DurationSequencer.sort()", () => {
     }));
     // No cached results or stats: vitest's default keeps the input order.
     const cache = { getFileTestResults: () => undefined, getFileStats: () => undefined };
-    const self = { ctx: { config: { root: ROOT }, cache } };
-    const got = (await DurationSequencer.prototype.sort.call(self as never, files as never)) as { moduleId: string }[];
+    const sequencer = new DurationSequencer({ config: { root: ROOT }, cache } as never);
+    expect(await sequencer.shard(files as never)).toEqual(files);
+    const got = await sequencer.sort(files as never);
     expect(got.map((f) => f.moduleId)).toEqual(files.map((f) => f.moduleId));
+    expect(console.log).not.toHaveBeenCalled();
   });
 });

@@ -22,7 +22,7 @@ import type { Arc } from "../src/geometry/arc.js";
 import type { Point } from "../src/ast.js";
 import type { WallSegment } from "../src/geometry.js";
 import type { RColumn, RDim, RDoor, RFurniture, RRoom, RWall, ResolvedElement } from "../src/ir.js";
-import { runs } from "./setup/fast-check.js";
+import { fuzzOptions, runs } from "./setup/fast-check.js";
 
 /**
  * Direct coverage of `src/frame.ts` — the exact-isometry layer behind `place` (and, via
@@ -124,7 +124,7 @@ describe("frame algebra — signed permutation + translation", () => {
     }
   });
 
-  it("entries are always in {-1, 0, 1} — no trig, so no float is ever introduced", () => {
+  it("entries are always in {-1, 0, 1} — no trig, so no float is ever introduced", fuzzOptions(), () => {
     fc.assert(
       fc.property(frameArb(), frameArb(), (f, g) => {
         for (const h of [f, g, composeFrame(f, g), inverse(f)]) {
@@ -135,7 +135,7 @@ describe("frame algebra — signed permutation + translation", () => {
     );
   });
 
-  it("det is multiplicative: det(f∘g) = det(f)·det(g)", () => {
+  it("det is multiplicative: det(f∘g) = det(f)·det(g)", fuzzOptions(), () => {
     fc.assert(
       fc.property(frameArb(), frameArb(), (f, g) => {
         expect(det(composeFrame(f, g))).toBe(det(f) * det(g));
@@ -144,7 +144,7 @@ describe("frame algebra — signed permutation + translation", () => {
     );
   });
 
-  it("compose(f, inverse(f)) and compose(inverse(f), f) are both the identity — exactly", () => {
+  it("compose(f, inverse(f)) and compose(inverse(f), f) are both the identity — exactly", fuzzOptions(), () => {
     fc.assert(
       fc.property(frameArb(), (f) => {
         expect(isIdentity(composeFrame(f, inverse(f)))).toBe(true);
@@ -154,7 +154,7 @@ describe("frame algebra — signed permutation + translation", () => {
     );
   });
 
-  it("composition is associative", () => {
+  it("composition is associative", fuzzOptions(), () => {
     fc.assert(
       fc.property(frameArb(), frameArb(), frameArb(), (f, g, h) => {
         expect(mat(composeFrame(composeFrame(f, g), h))).toEqual(mat(composeFrame(f, composeFrame(g, h))));
@@ -163,7 +163,7 @@ describe("frame algebra — signed permutation + translation", () => {
     );
   });
 
-  it("IDENTITY is a two-sided unit for composition", () => {
+  it("IDENTITY is a two-sided unit for composition", fuzzOptions(), () => {
     fc.assert(
       fc.property(frameArb(), (f) => {
         expect(mat(composeFrame(IDENTITY, f))).toEqual(mat(f));
@@ -173,7 +173,7 @@ describe("frame algebra — signed permutation + translation", () => {
     );
   });
 
-  it("a composed frame's re-derived (rotate, mirror) pair rebuilds its own matrix", () => {
+  it("a composed frame's re-derived (rotate, mirror) pair rebuilds its own matrix", fuzzOptions(), () => {
     // `composeFrame` re-derives the human-facing pair so `describe().instances[]` reports
     // the transform the instance actually carries. The law that makes that report
     // trustworthy is that feeding the pair back through `makeFrame` returns the same
@@ -231,7 +231,7 @@ describe("tp — mapping a point local → global", () => {
     expect(m("y")).toEqual({ x: 30, y: -40 });
   });
 
-  it("round-trips through the inverse bit-exactly, for arbitrary frames and points", () => {
+  it("round-trips through the inverse bit-exactly, for arbitrary frames and points", fuzzOptions(), () => {
     fc.assert(
       fc.property(frameArb(), pointArb(), (f, p) => {
         expect(pt(tp(inverse(f), tp(f, p)))).toEqual(pt(p));
@@ -240,7 +240,7 @@ describe("tp — mapping a point local → global", () => {
     );
   });
 
-  it("composing frames composes the mapping: tp(f∘g, p) = tp(f, tp(g, p))", () => {
+  it("composing frames composes the mapping: tp(f∘g, p) = tp(f, tp(g, p))", fuzzOptions(), () => {
     fc.assert(
       fc.property(frameArb(), frameArb(), pointArb(), (f, g, p) => {
         expect(pt(tp(composeFrame(f, g), p))).toEqual(pt(tp(f, tp(g, p))));
@@ -249,15 +249,19 @@ describe("tp — mapping a point local → global", () => {
     );
   });
 
-  it("preserves distance — it is an isometry, exactly (Pythagorean triple, so no rounding hides it)", () => {
-    fc.assert(
-      fc.property(frameArb(), pointArb(), (f, p) => {
-        const q = { x: p.x + 300, y: p.y + 400 };
-        expect(Math.hypot(tp(f, q).x - tp(f, p).x, tp(f, q).y - tp(f, p).y)).toBe(500);
-      }),
-      { numRuns: runs(500) },
-    );
-  });
+  it(
+    "preserves distance — it is an isometry, exactly (Pythagorean triple, so no rounding hides it)",
+    fuzzOptions(),
+    () => {
+      fc.assert(
+        fc.property(frameArb(), pointArb(), (f, p) => {
+          const q = { x: p.x + 300, y: p.y + 400 };
+          expect(Math.hypot(tp(f, q).x - tp(f, p).x, tp(f, q).y - tp(f, p).y)).toBe(500);
+        }),
+        { numRuns: runs(500) },
+      );
+    },
+  );
 });
 
 describe("transformRect — a top-left + size box", () => {
@@ -285,7 +289,7 @@ describe("transformRect — a top-left + size box", () => {
     }
   });
 
-  it("is the tight bounding box of the two transformed opposite corners", () => {
+  it("is the tight bounding box of the two transformed opposite corners", fuzzOptions(), () => {
     fc.assert(
       fc.property(frameArb(), pointArb(), fc.nat({ max: 20_000 }), fc.nat({ max: 20_000 }), (f, at, w, h) => {
         const out = transformRect(f, at, { w, h });
@@ -300,7 +304,7 @@ describe("transformRect — a top-left + size box", () => {
     );
   });
 
-  it("preserves area, and round-trips through the inverse", () => {
+  it("preserves area, and round-trips through the inverse", fuzzOptions(), () => {
     fc.assert(
       fc.property(frameArb(), pointArb(), fc.nat({ max: 20_000 }), fc.nat({ max: 20_000 }), (f, at, w, h) => {
         const out = transformRect(f, at, { w, h });
@@ -322,7 +326,7 @@ describe("transformDeg — carrying a fixture's quarter-turn through a frame", (
   const frame = (rotate: 0 | 90 | 180 | 270, mirror?: "x" | "y") =>
     makeFrame({ origin: { x: 0, y: 0 }, rotate, ...(mirror ? { mirror } : {}), prefix: "", component: "c" });
 
-  it("treats an absent rotation as 0 and always returns a quarter-turn", () => {
+  it("treats an absent rotation as 0 and always returns a quarter-turn", fuzzOptions(), () => {
     expect(transformDeg(IDENTITY, undefined)).toBe(0);
     fc.assert(
       fc.property(frameArb(), fc.integer({ min: -4, max: 4 }), (f, k) => {
@@ -359,7 +363,7 @@ describe("transformDeg — carrying a fixture's quarter-turn through a frame", (
     expect(transformDeg(frame(0, "y"), 90)).toBe(90);
   });
 
-  it("is functorial: transformDeg(f∘g, d) = transformDeg(f, transformDeg(g, d))", () => {
+  it("is functorial: transformDeg(f∘g, d) = transformDeg(f, transformDeg(g, d))", fuzzOptions(), () => {
     fc.assert(
       fc.property(frameArb(), frameArb(), fc.constantFrom(...ROTATIONS), (f, g, d) => {
         expect(transformDeg(composeFrame(f, g), d)).toBe(transformDeg(f, transformDeg(g, d)));
@@ -368,7 +372,7 @@ describe("transformDeg — carrying a fixture's quarter-turn through a frame", (
     );
   });
 
-  it("round-trips through the inverse", () => {
+  it("round-trips through the inverse", fuzzOptions(), () => {
     fc.assert(
       fc.property(frameArb(), fc.constantFrom(...ROTATIONS), (f, d) => {
         expect(transformDeg(inverse(f), transformDeg(f, d))).toBe(d);
@@ -389,7 +393,7 @@ describe("nsId — namespacing an id with the instance path", () => {
     expect(nsId(IDENTITY, "main")).toBe("main");
   });
 
-  it("never collides for distinct (instance, id) pairs", () => {
+  it("never collides for distinct (instance, id) pairs", fuzzOptions(), () => {
     fc.assert(
       fc.property(fc.array(fc.tuple(prefixArb, identArb), { minLength: 2, maxLength: 40 }), (pairs) => {
         const seen = new Map<string, string>();
@@ -578,7 +582,7 @@ describe("transformElement — an instance's resolved element crossing into plan
     expect(pt(c.circle!.c)).toEqual({ x: 5, y: 7 });
   });
 
-  it("preserves a polygon room's exact area under every frame (shoelace, absolute)", () => {
+  it("preserves a polygon room's exact area under every frame (shoelace, absolute)", fuzzOptions(), () => {
     const shoelace = (ring: Point[]) => {
       let s = 0;
       for (let i = 0; i < ring.length; i++) {
@@ -690,28 +694,32 @@ describe("transformElement — an instance's resolved element crossing into plan
     }
   });
 
-  it("is exactly invertible on geometry: transforming by f then by inverse(f) restores every coordinate", () => {
-    fc.assert(
-      fc.property(frameArb(), (f) => {
-        const back = transformElement(inverse(f), transformElement(f, wall())) as RWall;
-        expect(back.points.map(pt)).toEqual(wall().points.map(pt));
-        expect(back.openings.map((o) => pt(o.at))).toEqual(wall().openings.map((o) => pt(o.at)));
+  it(
+    "is exactly invertible on geometry: transforming by f then by inverse(f) restores every coordinate",
+    fuzzOptions(),
+    () => {
+      fc.assert(
+        fc.property(frameArb(), (f) => {
+          const back = transformElement(inverse(f), transformElement(f, wall())) as RWall;
+          expect(back.points.map(pt)).toEqual(wall().points.map(pt));
+          expect(back.openings.map((o) => pt(o.at))).toEqual(wall().openings.map((o) => pt(o.at)));
 
-        const r = transformElement(inverse(f), transformElement(f, polyRoom())) as RRoom;
-        expect(r.poly!.map(pt)).toEqual(polyRoom().poly!.map(pt));
-        expect(pt(r.at)).toEqual(pt(polyRoom().at));
-        expect(r.size).toEqual(polyRoom().size);
+          const r = transformElement(inverse(f), transformElement(f, polyRoom())) as RRoom;
+          expect(r.poly!.map(pt)).toEqual(polyRoom().poly!.map(pt));
+          expect(pt(r.at)).toEqual(pt(polyRoom().at));
+          expect(r.size).toEqual(polyRoom().size);
 
-        // Two reflections cancel, so the handed fields come back too.
-        const d = transformElement(inverse(f), transformElement(f, door("in"))) as RDoor;
-        expect(d.swing).toBe("in");
-        expect((transformElement(inverse(f), transformElement(f, dim(300))) as RDim).offset).toBe(300);
-      }),
-      { numRuns: runs(400) },
-    );
-  });
+          // Two reflections cancel, so the handed fields come back too.
+          const d = transformElement(inverse(f), transformElement(f, door("in"))) as RDoor;
+          expect(d.swing).toBe("in");
+          expect((transformElement(inverse(f), transformElement(f, dim(300))) as RDim).offset).toBe(300);
+        }),
+        { numRuns: runs(400) },
+      );
+    },
+  );
 
-  it("agrees with composing the frames first: t(f∘g, el) = t(f, t(g, el)) on geometry", () => {
+  it("agrees with composing the frames first: t(f∘g, el) = t(f, t(g, el)) on geometry", fuzzOptions(), () => {
     // This is what makes a `place` inside a component body free — the nesting is a matrix
     // multiply, not a second pass over the elements.
     fc.assert(
