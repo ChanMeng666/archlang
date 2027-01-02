@@ -1262,7 +1262,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/recovery-metric.ts` — imports `src/ast.ts`, `src/lexer.ts`, `src/parser.ts`.
 - `test/helpers/rectilinear-rooms-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/walls-from-rooms-plans.ts`.
 - `test/helpers/rendered-theme-law.ts` — imports `src/theme.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
-- `test/helpers/repair-conflicts.ts` — imports `src/fixtures-catalog-facts.ts`, `src/fixtures-catalog.ts`, `src/geometry.ts`, `src/geometry/door-rects.ts`, `src/geometry/rect.ts`, `src/geometry/swing-overlap.ts`, `src/geometry/wall-intrusion.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/clearance-measure.ts`, `src/lint/context.ts`, `src/lint/reach-in-closet.ts`, `src/lint/rules/stairs.ts`, `src/lint/storeys.ts`, `src/resolve-full.ts`.
+- `test/helpers/repair-conflicts.ts` — imports `src/fixtures-catalog-facts.ts`, `src/fixtures-catalog.ts`, `src/geometry.ts`, `src/geometry/door-rects.ts`, `src/geometry/polygon.ts`, `src/geometry/rect.ts`, `src/geometry/swing-overlap.ts`, `src/geometry/wall-intrusion.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/clearance-measure.ts`, `src/lint/context.ts`, `src/lint/reach-in-closet.ts`, `src/lint/rules/stairs.ts`, `src/lint/storeys.ts`, `src/resolve-full.ts`.
 - `test/helpers/repair-fix-corpus.ts` — imports `test/helpers/cli.ts`, `test/helpers/digest.ts`.
 - `test/helpers/reroll-law.ts` — imports `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/digest.ts`, `test/helpers/world.ts`.
 - `test/helpers/roboto.ts` — imports `test/helpers/corpus.ts`.

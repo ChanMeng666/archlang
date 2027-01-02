@@ -962,7 +962,7 @@ suite("a stair with both its ends in one room is read as it was", () => {
   const PINNED: ReadonlyArray<[string, string]> = [
     // RM9.667: round deducted stamps once (was e01686a5).
     ["garden-house.arch", "15134134f994f0098f7d95f32ff7304076f7f0abafc6c83403dd001535ad33b4"], // RM9.735: pool fence over lawn (was 542e5e5b).
-    ["hillside-villa.arch", "fbdde8f5037677f5e506da4cfa48930d0c2f9347fb75d115a1357a3a8c2337dc"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
+    ["hillside-villa.arch", "3cb69f6de854e85086f05b27844ca4d89e580c59cfbfdc9232e7bb2334990c53"], // RM9.1013: a `sofa_l` is checked by the L it draws (was fbdde8f5). RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8e4277dc)
     ["townhouse.arch", "0cfb237de00fc3f1ac71cd55a8401c261f9d57dfea5284da6e2196e855218eef"],
     ["turning-stair.arch", "8a7dbb755ef79afdd7f531ed979373aa78b1bd8a5429b6245d3f95e57d21bcf7"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9c4345e2). RM9.516: a default sill is marked `sill_default` (was 4e85972b)

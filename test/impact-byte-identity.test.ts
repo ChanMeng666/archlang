@@ -165,7 +165,8 @@ const BASELINE: [string, string][] = [
 
   ["test/fixtures/diff-circ-b.arch", "3412a47f53f779ca62ea0d6acffd596c66bdb2bd3539fb6536b0d94bc2593187"],
 
-  ["test/fixtures/gaps/gaps.arch", "0cdfb409578abd36c30ab4058a6ea88bf148ef84469154632ae7452dbcccb8fb"],
+  // RM9.1013: a `sofa_l` is checked by the L it draws (was 0cdfb409).
+  ["test/fixtures/gaps/gaps.arch", "a95d285b2070ae1d1041e120b278b831376a1faa9bad71e93705a4d239e4f790"],
 
   ["test/fixtures/lock-before.arch", "680e2dec09af4987b908afd24f751f7a518a7ebfc7a350d2808ce9f943cbc3a7"],
 
