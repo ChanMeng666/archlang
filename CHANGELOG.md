@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the library, `diagnosticToJson(source, d, { values: diagnosticValues })` adds the same key. It is read where
   `lint()` ran, as `rule` is, since a copy of a diagnostic has none. `codeActions` takes the same options as a fourth
   argument. New types: `CatalogValueField`, `DiagnosticObjectJson`, `DiagnosticReadingJson`, `DiagnosticValuesJson`.
+- A Python package, [`archlang` on PyPI](https://pypi.org/project/archlang/): `pip install archlang` gives the `archlang`
+  command and a `compile()` function. Both run the npm package, so Node.js is needed too.
 - New kinds of `overprint` in `lint --json`, `dim-text` and `opening-tag` (`OverprintKind`), for the two texts
   `W_ANNOTATION_OVERLAP` now reports too. New exports for the seats: `SEATING_SIDES`, `SeatingSide`,
   `FurnitureSeating` and `SeatingFact`.
@@ -47,8 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It also lists net floor areas, the floor laid through doorways, doors, windows and panes, with the unrounded
   change since the parent revision, and checks such a table when one is sent back. Both read your own plan from a
   file. The tables are for checking, not for ordering.
-- In the repository only: the source of a Python package, `archlang`, whose command and `compile()` function
-  run the npm package, and a workflow, started by hand, that publishes it to PyPI. It is not published yet.
 - In the repository only: [tools/editor-host/interchange](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md) takes two
   plans that may export the same files and lists, for each one, what a Plan JSON round trip and a tracing of the
   sheet still say about it. A window that only stands at the right coordinate is never called centred, and
