@@ -515,6 +515,51 @@ suite("one island's stools in a narrow way", () => {
     const [hint] = found(src).find((d) => d.code === "W_PATH_TOO_NARROW")!.hints!;
     expect(hint).toMatch(/^Move (island )?`isl` clear of the doorway it closes, so 700 mm of clear width survives\.$/);
   });
+
+  it("says so of a worktop and its one stool in a closed corridor, with no door to blame", () => {
+    const src = plan(`room id=hall at (0,0) size 6000x1500 uses hall
+  room id=liv at (6000,0) size 4000x4000 uses living
+  wall exterior thickness 200 { (0,0) (10000,0) (10000,4000) (6000,4000) (6000,1500) (0,1500) close }
+  wall id=p partition thickness 100 { (6000,0) (6000,1500) }
+  door id=f on hall.left at center width 900 swing into hall
+  door id=d on p at 500 width 900 swing into liv
+  furniture island id=isl polygon (4700,0) (5600,0) (5800,1500) (4700,1500) seating edge from (5600,0) to (5800,1500) stools 1 overhang 200`);
+    const hint = found(src)
+      .flatMap((d) => d.hints ?? [])
+      .find((h) => h.includes("clear of the doorway"));
+    expect(hint).toBe("Move `isl` clear of the doorway it closes, so 700 mm of clear width survives.");
+  });
+});
+
+suite("a slanted island's stools beside an outline", () => {
+  // The middle of one stool is (564,1329). Turned with its edge, it is a diamond 283 from middle to corner, so its box
+  // has empty corners. The first outline stands in the lower left one; the second reaches 64 left of and 71 below the
+  // middle, well inside.
+  const CLEAR = ["(281,1611)", "(401,1611)", "(281,1491)"];
+  const INTO = ["(300,1600)", "(500,1600)", "(500,1400)"];
+  const hits = (corners: string[], first: boolean, frame: number): Diagnostic[] => {
+    const island = five("stools 2 overhang 300");
+    const other = `furniture sideboard id=s polygon ${corners.join(" ")}`;
+    return found(
+      plan(`component kit() {
+  ${first ? `${other}\n  ${island}` : `${island}\n  ${other}`}
+}
+place kit() as k at (5000,5000) rotate ${(frame % 4) * 90}${frame > 3 ? " mirror x" : ""}`),
+    ).filter((d) => d.code === "W_FURNITURE_OVERLAP");
+  };
+
+  it("is judged by the two outlines in every frame, order and winding", () => {
+    for (let frame = 0; frame < 8; frame++)
+      for (const first of [false, true])
+        for (const turn of [false, true]) {
+          const way = (c: string[]) => (turn ? [...c].reverse() : c);
+          expect(hits(way(CLEAR), first, frame)).toEqual([]);
+          const into = hits(way(INTO), first, frame);
+          expect(into).toHaveLength(1);
+          const ids = first ? '"k.s" or island "k.kitchen_island"' : 'island "k.kitchen_island" or "k.s"';
+          expect(into[0]!.hints).toEqual([`Move ${ids} so that they stand apart: a stool moves with its island.`]);
+        }
+  });
 });
 
 suite("a seat written on a placed stool", () => {

@@ -28,11 +28,11 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Two pieces of furniture overlap, or one is drawn into a column.",
     /* @__PURE__ */ pure(
       () =>
-        "Two furniture/fixture rectangles occupy the same floor area, so they would physically collide — usually a coordinate or size mistake. Only pieces at the same height collide: a piece on a rug (below the plane the plan is cut at) or under a wall cabinet, a hood, a mirror or a picture (above it, drawn dashed) is the arrangement, and so is a unit low enough to stand under a piece hung clear of the floor (" +
+        "Two furniture or fixture footprints occupy the same floor area, so they would physically collide — usually a coordinate or size mistake. Only pieces at the same height collide: a piece on a rug (below the plane the plan is cut at) or under a wall cabinet, a hood, a mirror or a picture (above it, drawn dashed) is the arrangement, and so is a unit low enough to stand under a piece hung clear of the floor (" +
         familiesWith("clearOfFloor") +
         "): " +
         familiesWith("low") +
-        ". Two rugs, two overhead pieces or two hung pieces overlapping each other still collide, and so does a hung piece over anything else (a fireplace's mantel, a wardrobe) or over a unit whose symbol already draws it: a `tv_unit` draws its own television, so a `tv` over it draws two (a console under a wall `tv` is a `sideboard`). A piece drawn 1 mm or more into a `column` is reported too, whatever height it hangs at, unless it is a rug; touching the column is clear. There, move or shrink the piece: whether a column can move is not in the plan.",
+        ". Two rugs, two overhead pieces or two hung pieces overlapping each other still collide, and so does a hung piece over anything else (a fireplace's mantel, a wardrobe) or over a `tv_unit`. The standard `tv_unit` symbol draws its own television. A `tv_unit` drawn with `polygon` has no built-in TV. Use a `sideboard` for a console under a wall `tv`. A piece drawn 1 mm or more into a `column` is reported too, whatever height it hangs at, unless it is a rug; touching the column is clear. There, move or shrink the piece: whether a column can move is not in the plan.",
     ),
     "Move or resize one so they no longer intersect; leave a walkway between them.",
     "furniture sofa at (300,300) size 2000x900\nfurniture bed  at (1000,500) size 1500x2000   # lint: overlaps the sofa",

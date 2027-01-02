@@ -8,6 +8,7 @@
  * use what remains for host and obstacle scans, ordering, room and placement checks.
  */
 
+import type { Point } from "../../ast.js";
 import { an } from "../../article.js";
 import { isDerivedWall, wallRef } from "../../wall-ref.js";
 import { backCandidateEdges, backEdgeForRotate, rotateForBackEdge, type RectEdge } from "../../analyze.js";
@@ -29,8 +30,10 @@ import { doorLeaves } from "../../geometry.js";
 import type { WallSegment } from "../../geometry.js";
 import type { RColumn, RFurniture } from "../../ir.js";
 import { hasColumnBox } from "../../plugin-shape.js";
-import { pointInPolygon, polygonsOverlap, rectRing, VERTEX_EPS } from "../../geometry/polygon.js";
-import { polygonsOverlapCost } from "../../geometry/polygon-extra.js";
+import { cross3, pointInPolygon, segmentsProperlyCross, VERTEX_EPS } from "../../geometry/polygon.js";
+import { clipToBox } from "../../geometry/slab-area.js";
+import { edgesOf, type SlabEdge, slabBreaks, step, yAt } from "../../geometry/slab-intervals.js";
+import { clipSteps } from "../../outline-reads.js";
 import { fmt2 } from "../../num-format.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { fixtureRotateFix } from "../../lint-fix-producers.js";
@@ -90,14 +93,177 @@ export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance)
   for (const stop of pairs.refused) skip(stop === "budget" ? "furniture-budget" : stop);
 }
 
-function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
-  const ar = rectOf(a);
-  const br = rectOf(b);
-  return (
-    collidesInPlan(a.category, b.category) &&
-    rectsOverlap(ar, br) &&
-    ((!a.poly && !b.poly) || polygonsOverlap(a.poly ?? rectRing(ar), b.poly ?? rectRing(br), VERTEX_EPS))
-  );
+/** A shared band at its right edge. A step restricts the height that carries through it. */
+interface Contact {
+  lo: number;
+  hi: number;
+  stepped: boolean;
+  patch: BBox;
+}
+
+/** Compare measured sizes at vertex precision so placement rounding cannot decide a tie.
+ *  Break equal areas by the shorter side, then by width for congruent spans. */
+function broader(a: BBox, b: BBox): boolean {
+  const aw = Math.round(a.w / VERTEX_EPS);
+  const ah = Math.round(a.h / VERTEX_EPS);
+  const bw = Math.round(b.w / VERTEX_EPS);
+  const bh = Math.round(b.h / VERTEX_EPS);
+  return (aw * ah - bw * bh || Math.min(aw, ah) - Math.min(bw, bh) || aw - bw) > 0;
+}
+
+/** Only edges from different simple rings can cross. Charge the reads together and
+ *  each new cut before storing it. The same crossing supplies both axis projections. */
+function contactCuts(a: readonly Point[], b: readonly Point[], pairs: StoreyAllowance): Point[] | undefined {
+  if (!pairs.take(pairReads(a.length * b.length))) return undefined;
+  const cuts: Point[] = [];
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i]!;
+    const q = a[(i + 1) % a.length]!;
+    for (let j = 0; j < b.length; j++) {
+      const r = b[j]!;
+      const s = b[(j + 1) % b.length]!;
+      if (!segmentsProperlyCross(p, q, r, s)) continue;
+      if (!pairs.take(1)) return undefined;
+      const start = cross3(r, s, p);
+      const t = start / (start - cross3(r, s, q));
+      cuts.push({ x: r.x === s.x ? r.x : p.x + (q.x - p.x) * t, y: r.y === s.y ? r.y : p.y + (q.y - p.y) * t });
+    }
+  }
+  return cuts;
+}
+
+/**
+ * A cut through an uninterrupted band preserves both ends of the interval at the cut.
+ * Such cuts, including ones from unrelated corners, only extend the same projection.
+ * At a step, only the height shared across the step can carry through. Later steps
+ * can narrow that height again. A slope does not undo a step.
+ */
+function extendContact(
+  previous: Contact[],
+  next: Contact[],
+  x: number,
+  end: number,
+  low: { left: number; right: number },
+  high: { left: number; right: number },
+): void {
+  const y = Math.min(low.left, low.right);
+  const bottom = Math.max(high.left, high.right);
+  const patch = { x, y, w: end - x, h: bottom - y };
+  for (const prev of previous) {
+    const lo = Math.max(prev.lo, low.left);
+    const hi = Math.min(prev.hi, high.left);
+    if (hi - lo <= VERTEX_EPS) continue;
+    const old = prev.patch;
+    const continuous = Math.abs(prev.lo - low.left) <= VERTEX_EPS && Math.abs(prev.hi - high.left) <= VERTEX_EPS;
+    if (continuous && !prev.stepped) {
+      patch.x = old.x;
+      patch.w = end - old.x;
+      patch.y = Math.min(y, old.y);
+      patch.h = Math.max(bottom, old.y + old.h) - patch.y;
+      continue;
+    }
+    const top = continuous ? old.y : Math.max(old.y, lo);
+    const base = continuous ? old.y + old.h : Math.min(old.y + old.h, hi);
+    if (base - top <= VERTEX_EPS) continue;
+    next.push({
+      lo: low.right,
+      hi: high.right,
+      stepped: true,
+      patch: { x: old.x, y: top, w: end - old.x, h: base - top },
+    });
+  }
+  next.push({ lo: low.right, hi: high.right, stepped: false, patch });
+}
+
+/**
+ * Keep disjoint contacts separate. A straight-edged band has its extrema at the
+ * ends of each slab. Read both axes for sloping boundaries so the choice of sweep
+ * cannot change the answer. Orthogonal bands give the same rectangles either way.
+ * Null means no qualifying contact, undefined means the allowance refused a read.
+ */
+function footprintContact(
+  poly: readonly Point[],
+  other: readonly Point[] | undefined,
+  box: BBox,
+  pairs: StoreyAllowance,
+  column?: ColumnPart,
+): BBox | null | undefined {
+  if (!other && !pairs.take(clipSteps(poly))) return undefined;
+  const ring = other ? poly : clipToBox(poly, box.x, box.y, box.x + box.w, box.y + box.h);
+  if (ring.length < 3) return null;
+  const n = ring.length + (other?.length ?? 0);
+  if (!pairs.take(pairReads(n))) return undefined;
+  const sloping = (p: Point, i: number, ps: readonly Point[]) => {
+    const q = ps[(i + 1) % ps.length]!;
+    return p.x !== q.x && p.y !== q.y;
+  };
+  const diagonal = ring.some(sloping) || other?.some(sloping);
+  const crossings = other && diagonal ? contactCuts(ring, other, pairs) : [];
+  if (!crossings) return undefined;
+  const sort = (length: number) => pairReads(length * Math.ceil(Math.log2(length + 1)));
+  let best: BBox | null = null;
+  for (const swap of diagonal ? [false, true] : [false]) {
+    const count = n + crossings.length + 2;
+    if (!pairs.take(n + count + sort(count))) return undefined;
+    const edges = edgesOf(ring, other ? [[other]] : [], swap);
+    const start = swap ? box.y : box.x;
+    const extra = edges.map((e) => e.ax);
+    for (const p of crossings) extra.push(swap ? p.y : p.x);
+    const cuts = slabBreaks([], start, start + (swap ? box.h : box.w), extra);
+    let previous: Contact[] = [];
+    let shared = false;
+    for (let i = 1; i < cuts.length; i++) {
+      const x = cuts[i - 1]!;
+      const end = cuts[i]!;
+      if (!pairs.take(pairReads(n))) return undefined;
+      const live: { e: SlabEdge; left: number; right: number }[] = [];
+      for (const e of edges) {
+        if (Math.min(e.ax, e.bx) > x || Math.max(e.ax, e.bx) < end) continue;
+        if (!pairs.take(1)) return undefined;
+        live.push({ e, left: yAt(e, x), right: yAt(e, end) });
+      }
+      if (!pairs.take(sort(live.length))) return undefined;
+      live.sort((a, b) => a.left + a.right - (b.left + b.right));
+      const winding = [0, 0];
+      const next: Contact[] = [];
+      for (let j = 0; j + 1 < live.length; j++) {
+        const low = live[j]!;
+        const high = live[j + 1]!;
+        step(winding, low.e);
+        if (!winding[0] || (other && !winding[1])) continue;
+        if (high.left > low.left || high.right > low.right) shared = true;
+        if (Math.max(high.left - low.left, high.right - low.right) <= VERTEX_EPS) continue;
+        if (!pairs.take(previous.length + 1)) return undefined;
+        extendContact(previous, next, x, end, low, high);
+      }
+      if (!pairs.take(pairReads(next.length))) return undefined;
+      for (const { patch } of next) {
+        const r = swap ? { x: patch.y, y: patch.x, w: patch.h, h: patch.w } : patch;
+        if (!column && rectsOverlap(r, box)) return r;
+        if (column && intoColumn(r, column) && (!best || broader(r, best))) best = r;
+      }
+      previous = next;
+    }
+    // If the interiors are disjoint there is nothing to project onto the other axis.
+    if (!shared) break;
+  }
+  return best;
+}
+
+function furnitureCollides(
+  a: RFurniture,
+  b: RFurniture,
+  pairs: StoreyAllowance,
+  ar = rectOf(a),
+  br = rectOf(b),
+): boolean | undefined {
+  if (!rectsOverlap(ar, br) || !collidesInPlan(a.category, b.category)) return false;
+  if (!a.poly && !b.poly) return true;
+  const x = Math.max(ar.x, br.x);
+  const y = Math.max(ar.y, br.y);
+  const box = { x, y, w: Math.min(ar.x + ar.w, br.x + br.w) - x, h: Math.min(ar.y + ar.h, br.y + br.h) - y };
+  const hit = a.poly ? footprintContact(a.poly, b.poly, box, pairs) : footprintContact(b.poly!, undefined, box, pairs);
+  return hit === undefined ? undefined : hit !== null;
 }
 
 /** Furniture that overlaps another piece — a physical collision (each unordered
@@ -114,9 +280,8 @@ function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
  *  The test is on the PAIR, not on either piece, so two rugs overlapping each other still warn,
  *  and so do two wall cabinets and two TVs: those pairs are not the exempt case, and one piece
  *  half through another at the same height is a drawing mistake whatever height that is. So does a
- *  TV over anything not `low` (a fireplace's mantel, a wardrobe), and over a `tv_unit`, whose symbol
- *  already draws a television: the plan would show two, and the hint says which word draws the
- *  console without one.
+ *  TV over anything not `low` (a fireplace's mantel, a wardrobe), and over a `tv_unit`. Its standard symbol
+ *  already draws a television. An outline has no built-in fittings.
  *
  *  A piece drawn into a `column` overlaps it too (card RM9.469), whatever height it hangs at, since a
  *  column stands the height of the storey; a rug laid round one does not. One warning a piece and column.
@@ -138,24 +303,21 @@ export const furnitureOverlap: LintRule = {
     scan: for (let i = 0; i < furniture.length; i++) {
       if (!pairs.take(pairReads(furniture.length - 1 - i))) break;
       for (let j = i + 1; j < furniture.length; j++) {
-        if (!rectsOverlap(rects[i]!, rects[j]!)) continue; // before any catalogue lookup: most pairs stand apart
         const a = furniture[i]!;
         const b = furniture[j]!;
-        if (!collidesInPlan(a.category, b.category) || sameIsland(a, b)) continue;
-        // A seat on a stool an island already places is `W_SEAT_DRAWN_TWICE`'s, and named once.
-        if (seatOnSeat(a, b) && ctx.rules.seatTableReachMm !== null) continue;
-        if (a.poly || b.poly) {
-          const ar = a.poly ?? rectRing(rects[i]!);
-          const br = b.poly ?? rectRing(rects[j]!);
-          if (!pairs.take(ar.length + br.length + polygonsOverlapCost(ar, br, VERTEX_EPS))) break scan;
-          if (!polygonsOverlap(ar, br, VERTEX_EPS)) continue;
-        }
+        if (!rectsOverlap(rects[i]!, rects[j]!)) continue; // before any catalogue lookup: most pairs stand apart
+        // Two parts of one island stand where the island puts them, and a seat on a stool an island already places is
+        // `W_SEAT_DRAWN_TWICE`'s, named once: neither is measured, so neither costs a step.
+        if (sameIsland(a, b) || (seatOnSeat(a, b) && ctx.rules.seatTableReachMm !== null)) continue;
+        const hit = furnitureCollides(a, b, pairs, rects[i]!, rects[j]!);
+        if (hit === undefined) break scan;
+        if (!hit) continue;
         if (!pairs.take(PAIR_WARNING_STEPS)) break scan;
         const nameI = pieceName(a);
         const nameJ = pieceName(b);
         // A hung piece over a unit whose symbol already draws it: the plan shows two.
         const [under, hung] = drawsAlready(a.category, b.category) !== null ? [a, b] : [b, a];
-        const without = drawsAlready(under.category, hung.category);
+        const without = under.poly ? null : drawsAlready(under.category, hung.category);
         out.push({
           severity: "warning",
           code: "W_FURNITURE_OVERLAP",
@@ -185,15 +347,11 @@ export const furnitureOverlap: LintRule = {
         const c = parts[k]!.column;
         // A column cut by a wall has parts of its own, next to each other: one warning for them all.
         if (c === last || !intoColumn(rects[i]!, parts[k]!)) continue;
-        if (f.poly) {
-          const part = rectRing(parts[k]!.rect);
-          if (!pairs.take(f.poly.length + polygonsOverlapCost(f.poly, part, VERTEX_EPS))) break onColumns;
-          if (!polygonsOverlap(f.poly, part, VERTEX_EPS)) continue;
-        }
         last = c;
-        if (!pairs.take(PAIR_WARNING_STEPS + (f.poly ? 8 * f.poly.length : 0))) break onColumns;
-        const { x, y, w, h } = drawnBy(rects[i]!, parts, k);
-        const into = (f.poly && clippedFootprintBounds(f.poly, { x, y, w, h })) || { w, h };
+        const into = drawnBy(rects[i]!, f.poly, parts, k, pairs);
+        if (into === undefined) break onColumns;
+        if (!into) continue;
+        if (!pairs.take(PAIR_WARNING_STEPS)) break onColumns;
         out.push({
           severity: "warning",
           code: "W_FURNITURE_OVERLAP",
@@ -213,17 +371,26 @@ export const furnitureOverlap: LintRule = {
 
 /** Where a footprint is drawn into a column: what it shares with the column's parts from
  *  the `k`th on, which stand next to each other in `parts`. */
-function drawnBy(r: BBox, parts: readonly ColumnPart[], k: number): BBox {
+function drawnBy(
+  r: BBox,
+  poly: readonly Point[] | undefined,
+  parts: readonly ColumnPart[],
+  k: number,
+  pairs: StoreyAllowance,
+): BBox | null | undefined {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (let i = k; parts[i]?.column === parts[k]!.column; i++) {
     const p = parts[i]!;
     if (!intoColumn(r, p)) continue;
-    x0 = Math.min(x0, Math.max(r.x, p.rect.x));
-    y0 = Math.min(y0, Math.max(r.y, p.rect.y));
-    x1 = Math.max(x1, Math.min(r.x + r.w, p.rect.x + p.rect.w));
-    y1 = Math.max(y1, Math.min(r.y + r.h, p.rect.y + p.rect.h));
+    const contact = poly ? footprintContact(poly, undefined, p.rect, pairs, p) : r;
+    if (contact === undefined) return undefined;
+    if (!contact) continue;
+    x0 = Math.min(x0, Math.max(contact.x, p.rect.x));
+    y0 = Math.min(y0, Math.max(contact.y, p.rect.y));
+    x1 = Math.max(x1, Math.min(contact.x + contact.w, p.rect.x + p.rect.w));
+    y1 = Math.max(y1, Math.min(contact.y + contact.h, p.rect.y + p.rect.h));
   }
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  return x0 === Infinity ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
 /**
@@ -329,6 +496,7 @@ export const furnClearance: LintRule = {
       );
     };
     for (const f of furniture) {
+      if (pairs.refused.size) break;
       const clear = f.poly ? 0 : frontNeedMm(ctx.rules, f.category);
       if (clear <= 0) continue;
       // The number, the ruleset's own or else the catalogue's, is a FLOOR (ADR 0029 §4, amended 2026-10-23): a declared `clear
@@ -363,10 +531,17 @@ export const furnClearance: LintRule = {
         const rect = poly ? clippedFootprintBounds(poly, zone, 2 * VERTEX_EPS) : rectOf(g);
         if (!rect) continue;
         // So does it a column the fixture is drawn into.
-        if (g.kind === "column" && drawnInto(f, g)) continue;
+        if (g.kind === "column") {
+          if (drawnInto(f, g)) continue;
+          if (pairs.refused.size) break;
+        }
         // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
         // obstruction, and leave placementClear's checks on both footprints intact.
-        if (appliances && g.kind === "furniture" && furnitureCollides(f, g)) continue;
+        if (appliances && g.kind === "furniture") {
+          const collision = furnitureCollides(f, g, pairs);
+          if (collision === undefined) break;
+          if (collision) continue;
+        }
         const distance = frontGapMm(rectOf(f), zone, rect, clear);
         const name = g.kind === "column" ? "column" : pieceName(g);
         if (g.kind !== "column" && (!beside || distance < beside.gap)) beside = { piece: g, gap: distance };
@@ -386,13 +561,16 @@ export const furnClearance: LintRule = {
       const fn = pieceName(f);
       const { required, available, short } = deficitMm(clear, gap);
       // Another piece or column in front would leave the finding standing, however short this one is cut.
-      const alone = blockers.every(
-        (g) => g === named || (g.kind === "column" ? drawnInto(f, g) : appliances && furnitureCollides(f, g)),
-      );
+      // A refused read can rule out the shrink hint, never a clearance already measured.
+      const alone =
+        !pairs.refused.size &&
+        blockers.every(
+          (g) => g === named || (g.kind === "column" ? drawnInto(f, g) : appliances && furnitureCollides(f, g, pairs)),
+        );
       const less =
         named && alone && shrinkWords(ctx, named, (f.rotate ?? 0) % 180 === 0 ? "y" : "x", clear - gap, rectOf(f));
       const body = ctx.rules.frontBodyDepthMm;
-      const pieces = column && beside ? blockers.filter((g) => g.kind !== "column") : [];
+      const pieces = !pairs.refused.size && column && beside ? blockers.filter((g) => g.kind !== "column") : [];
       const away =
         beside && body !== null && pieces.length > 0 && opensWithout(metered, f, clear, pieces, beside.piece)
           ? {
