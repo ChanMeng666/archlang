@@ -7,9 +7,10 @@ import { cutPlaneLayer, isClearOfFloor } from "./fixtures-catalog-facts.js";
 import { CATALOG } from "./fixtures-catalog.js";
 
 /**
- * `floor`: on the floor. `underlay`: flat on it, with other pieces on top (a rug). `hung`: on the wall at the height
- * the plan is cut at, with room for a low unit under it (a television). `overhead`: above that height (a wall
- * cabinet, an extract hood).
+ * `underlay`: flat on the floor, with other pieces on top (a rug). `hung`: on the wall at the height the plan is cut
+ * at, with room for a low unit under it (a television). `overhead`: above that height (a wall cabinet, an extract
+ * hood). `floor`: every other word. The catalogue does not mark it as off the floor, and the overlap check takes it as
+ * standing there. It is no claim that it does: a `urinal`, a `whiteboard` and a `towel_rail` hang on a wall and read `floor`.
  */
 export type FixtureSits = "floor" | "underlay" | "hung" | "overhead";
 

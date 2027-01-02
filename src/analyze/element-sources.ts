@@ -6,7 +6,8 @@
  * in through an `import` (absent: the source given). What the span covers is `written_as`:
  *
  * - `statement`: the element's own statement. In a loop or a component it is the one statement there, and the row
- *   says `repeats`: changing the text changes every element it makes.
+ *   says `repeats`: changing the text changes every element it makes. A `walls from rooms` statement and a `place`
+ *   say it the same way, so a `place` inside a component that is itself placed twice does.
  * - `strip`: the room's line of a `strip`.
  * - `open-between`: the clause of `walls from rooms` that makes the opening.
  * - `unknown`: no statement of the element's kind stands where it says, so there is no span. Never a guess.
@@ -34,6 +35,8 @@ export interface SourceRange {
   span?: { start: number; end: number };
   /** The imported file, named as a diagnostic names it. Absent: the source given. */
   file?: string;
+  /** The statement stands in a loop or a component, so the same text can make other elements too. */
+  repeats?: true;
   /** No range was read: the fact's step budget is spent. */
   omitted?: "budget";
 }
@@ -44,10 +47,9 @@ export interface ElementSource extends SourceRange {
   kind: string;
   /** What `span` covers (the module header). Absent only when `omitted`. */
   written_as?: "statement" | "strip" | "open-between" | "unknown";
-  /** The statement stands in a loop or a component, so the same text can make other elements too. */
-  repeats?: true;
-  /** A door, window or opening, and a piece of furniture not placed `against wall`: the clause that places it
-   *  (`at (x,y)`, `on w1 at 900`, `in bath anchor top flush`), in the same file as `span`. */
+  /** A door, window or opening, and a piece of furniture placed by `at`, `in` or `against <room>.<edge>`: the clause that places it
+   *  (`at (x,y)`, `on w1 at 900`, `in bath anchor top flush`), in the same file as `span`. Absent on a piece
+   *  placed `against wall` or drawn with `polygon`. */
   placement?: { start: number; end: number };
 }
 
@@ -100,13 +102,20 @@ function readSources(ir: ResolvedPlan, index: ProvenanceIndex): ElementSources {
     }
     return span ? { span: range(span), ...(file !== undefined ? { file } : {}) } : {};
   };
+  const repeated = (site: { plain: boolean } | undefined): { repeats?: true } =>
+    site && !site.plain ? { repeats: true } : {};
+  /** A whole statement: its span, and whether it can make others. */
+  const statementAt = (span: Span | undefined, file: string | undefined): SourceRange => {
+    const where = at(span, file);
+    return where.omitted ? where : { ...where, ...repeated(index.site(span, file)) };
+  };
   const elements: ElementSource[] = [];
   const derived_walls: ElementSources["derived_walls"] = [];
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls") {
       // A derived wall carries no file of its own: its statement does.
       for (const w of (e as RWallsFromRooms)._derivedWalls)
-        if (w.status !== "demolish") derived_walls.push({ name: w.id, ...at(e.span, e._file) });
+        if (w.status !== "demolish") derived_walls.push({ name: w.id, ...statementAt(e.span, e._file) });
       continue;
     }
     const site = index.site(e.span, e._file);
@@ -129,7 +138,7 @@ function readSources(ir: ResolvedPlan, index: ProvenanceIndex): ElementSources {
         ? {}
         : {
             written_as: as,
-            ...(site && as !== "unknown" && !site.plain ? { repeats: true as const } : {}),
+            ...(as !== "unknown" ? repeated(site) : {}),
             ...(placement ? { placement: range(placement) } : {}),
           }),
     });
@@ -139,7 +148,7 @@ function readSources(ir: ResolvedPlan, index: ProvenanceIndex): ElementSources {
   const places = instancePlacesOf(ir);
   const instances = (ir.instances ?? []).map((i) => {
     const p = places.get(i.name);
-    return { name: i.name, ...at(p?.span, p?.file) };
+    return { name: i.name, ...statementAt(p?.span, p?.file) };
   });
   return {
     ...(omitted ? { omitted: "budget" as const } : {}),

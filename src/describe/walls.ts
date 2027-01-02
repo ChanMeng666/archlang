@@ -58,7 +58,6 @@ export function wallFacts(ir: ResolvedPlan): WallFact[] {
       }),
       closed: w.closed,
       ...(w.status !== undefined ? { status: w.status } : {}),
-      ...(w.loadBearing ? { load_bearing: true as const } : {}),
       ...(heights ? { height: w.height } : {}),
       ...(w.material !== DEFAULT_MATERIAL ? { material: w.material } : {}),
       ...(d ? { spec: specs.has(w.id) ? w.id : w.id.replace(PIECE_SUFFIX, "") } : {}),

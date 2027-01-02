@@ -37,7 +37,7 @@ import {
 } from "./io.js";
 import { DEFAULT_TEMPLATE, listTemplates } from "./templates.js";
 
-/** Where a piece that is not on the floor sits, as `manifest --fixtures` prints it. */
+/** Where a piece marked as under others or off the floor sits, as `manifest --fixtures` prints it. */
 const SITS_TEXT = {
   underlay: "lies under other pieces",
   hung: "hangs clear of the floor",

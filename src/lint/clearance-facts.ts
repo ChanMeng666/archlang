@@ -206,8 +206,9 @@ export interface FurnitureFact {
   room?: string;
   /** The catalogue's front clearance for the category; absent when it lists none. */
   catalogue_front_mm?: number;
-  /** Where the catalogue says the piece sits when that is not on the floor: an `underlay` other pieces stand on, `hung`
-   *  on the wall at the height the plan is cut at, or `overhead`, above it. Absent for a piece on the floor, and for a
+  /** Where the piece sits when the catalogue marks it as under others or off the floor: an `underlay` other pieces
+   *  stand on, `hung` on the wall at the height the plan is cut at, or `overhead`, above it. Absent for every other
+   *  piece, which the overlap check takes as standing on the floor though some hang on a wall (a `urinal`), and for a
    *  word the catalogue does not have. `fixtureSizes()` gives it for every word, `floor` included. */
   sits?: Exclude<FixtureSits, "floor">;
 }

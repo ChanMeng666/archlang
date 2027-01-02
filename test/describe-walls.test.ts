@@ -259,45 +259,9 @@ suite("describe --facts walls: the fields", () => {
     expect("material" in tall[1]!).toBe(false);
   });
 
-  it("`load_bearing` is the word as written: on that wall's row alone, `true`, and only when asked (RM9.1037)", () => {
-    const body = (word: string) => `  component c() {
-    wall id=w partition thickness 200${word} { (0,0) arc (2000,0) radius 1000 cw (4000,0) }
-  }
-  level 1 {
-    ${TILING}
-    wall id=mid partition thickness 100${word} between a and b
-    wall id=old partition thickness 100 status demolish${word} { (1000,0) (1000,3000) }
-    wall id=plain partition thickness 100 { (2000,0) (2000,3000) }
-    door id=d at (4000,1000) width 800 wall mid
-    walls from rooms exterior 200 partition 100
-  }
-  level 2 {
-    place c() as p at (0,0) mirror x
-    place c() as q at (10000,0) rotate 90
-  }`;
-    const read = (word: string) => {
-      const s = describe(plan(body(word)), { facts: ["walls"] });
-      expect(s.ok, JSON.stringify(s.diagnostics)).toBe(true);
-      return s;
-    };
-    const marked = read(" load_bearing");
-    const bare = read("");
-    const ids = (s: SceneSummary) =>
-      s.levels!.map((l) => l.walls!.filter((w) => "load_bearing" in w).map((w) => [w.id, w.load_bearing]));
-    expect(ids(marked)).toEqual([
-      [
-        ["mid", true],
-        ["old", true],
-      ],
-      [
-        ["p.w", true],
-        ["q.w", true],
-      ],
-    ]);
-    expect(ids(bare)).toEqual([[], []]);
-    // The word adds the key and moves nothing else in the summary.
-    expect(JSON.stringify(marked).replaceAll(',"load_bearing":true', "")).toBe(JSON.stringify(bare));
-    expect(JSON.stringify(describe(plan(body(" load_bearing"))))).not.toContain("load_bearing");
+  it("says nothing of `load_bearing`: the word is for the drawing, the legend and the DXF layer (D25)", () => {
+    const src = plan("  wall id=w partition thickness 200 load_bearing { (0,0) (4000,0) }");
+    expect(wallsOf(src)).toEqual(wallsOf(src.replaceAll(" load_bearing", "")));
   });
 
   it("derived pieces: the ring, the partition's rooms, and the spec each is a piece of", () => {

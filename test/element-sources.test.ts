@@ -4,7 +4,15 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { compile, DESCRIBE_FACTS, describe, type ElementSource, planToJson, type SceneSummary } from "../src/index.js";
+import {
+  compile,
+  DESCRIBE_FACTS,
+  describe,
+  describeKeys,
+  type ElementSource,
+  planToJson,
+  type SceneSummary,
+} from "../src/index.js";
 import { describeWithoutClearHeights } from "../src/describe.js";
 import { makeVirtualWorld } from "../src/world.js";
 import { runArch } from "./helpers/cli.js";
@@ -165,6 +173,88 @@ suite("generated elements", () => {
   });
 });
 
+suite("what `repeats` says of a `place` and a derived wall", () => {
+  const src = `plan "N" {
+    component inner() { room id=r at (0,0) size 3000x3000 label "R"
+      walls from rooms exterior 200 partition 100 }
+    component outer() { place inner() as b at (500,500) }
+    place outer() as x at (0,0)
+    place outer() as y at (9000,0)
+    room id=own at (20000,0) size 3000x3000 label "Own"
+    walls from rooms exterior 200 partition 100
+  }`;
+
+  it("a `place` inside a component placed twice repeats, and the two outer ones do not", () => {
+    const { s, row, text } = read(src);
+    const by = new Map(s.sources!.instances!.map((i) => [i.name, i]));
+    expect([...by.keys()].sort()).toEqual(["x", "x.b", "y", "y.b"]);
+    expect(text(by.get("x.b")!)).toBe("place inner() as b at (500,500)");
+    expect(by.get("x.b")).toEqual({ ...by.get("y.b"), name: "x.b" });
+    expect(by.get("x.b")!.repeats).toBe(true);
+    for (const n of ["x", "y"]) expect(by.get(n)).not.toHaveProperty("repeats");
+    expect(row("x.b.r").repeats).toBe(true);
+    // What the page says: the inner `place` moves both copies, an outer one its own alone.
+    const at = (plan: string, id: string) => describe(plan).rooms.find((r) => r.id === id)!.bbox;
+    const moved = (span: { start: number; end: number }, from: string, to: string) =>
+      src.slice(0, span.start) + src.slice(span.start, span.end).replace(from, to) + src.slice(span.end);
+    const both = moved(by.get("x.b")!.span!, "(500,500)", "(600,500)");
+    const one = moved(by.get("x")!.span!, "(0,0)", "(100,0)");
+    for (const id of ["x.b.r", "y.b.r"]) expect(at(both, id)).not.toEqual(at(src, id));
+    expect(at(one, "x.b.r")).not.toEqual(at(src, "x.b.r"));
+    expect(at(one, "y.b.r")).toEqual(at(src, "y.b.r"));
+  });
+
+  it("a wall derived inside a component repeats, and one of the plan's own does not", () => {
+    const walls = read(src).s.sources!.derived_walls;
+    const own = walls.filter((w) => !w.name.includes("."));
+    expect(own.length).toBeGreaterThan(0);
+    expect(walls.length).toBeGreaterThan(own.length);
+    for (const w of walls) expect(w.repeats, w.name).toBe(own.includes(w) ? undefined : true);
+  });
+
+  it("a `place` in a loop repeats, and a statement in an `if` does not", () => {
+    const { s, row, text } = read(`plan "I" {
+      let wide = 1
+      if wide == 1 { room id=a at (0,0) size 4000x3000 label "A" } else { room id=a at (0,0) size 2000x3000 label "A" }
+      component u() { room id=r at (0,0) size 2000x2000 }
+      for i in 0..1 { place u() as p at (9000,0) }
+    }`);
+    expect(text(row("a"))).toBe('room id=a at (0,0) size 4000x3000 label "A"');
+    expect(row("a")).not.toHaveProperty("repeats");
+    expect(s.sources!.instances!.map((i) => [i.name, i.repeats])).toEqual([["p", true]]);
+  });
+});
+
+suite("offsets are UTF-16 units of the source as given", () => {
+  const body =
+    'room id=r at (0,0) size 5000x4000 label "😀客厅"\n  furniture id=t desk at (500,500) size 1200x600\n  walls from rooms exterior 200 partition 100';
+  it.each([
+    ["LF", "\n", ""],
+    ["CRLF", "\r\n", ""],
+    ["a character outside the basic plane before it", "\n", "# 😀𠮷🛋️\n"],
+    ["both", "\r\n", "# 😀𠮷🛋️\n"],
+  ])("%s", (_name, eol, before) => {
+    const src = `${before}plan "😀" {\n  ${body}\n}`.replaceAll("\n", eol);
+    const { s, row, text } = read(src);
+    expect(text(row("r"))).toBe('room id=r at (0,0) size 5000x4000 label "😀客厅"');
+    expect(text(row("t"))).toBe("furniture id=t desk at (500,500) size 1200x600");
+    expect(text({ span: row("t").placement })).toBe("at (500,500)");
+    for (const w of s.sources!.derived_walls) expect(text(w)).toMatch(/^walls from rooms .*100$/);
+  });
+});
+
+it("a piece `against wall` or drawn with `polygon` has its statement and no placement", () => {
+  const { row, text } = read(`plan "P" {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) }
+    room id=r at (0,0) size 6000x5000 label "R"
+    furniture id=a desk against wall w offset 3000 size 1200x600 in r
+    furniture id=p counter polygon (1000,3000) (2000,3000) (2000,3600) (1000,3600)
+  }`);
+  expect(text(row("a"))).toMatch(/^furniture id=a /);
+  expect(text(row("p"))).toMatch(/^furniture id=p /);
+  for (const id of ["a", "p"]) expect(row(id)).not.toHaveProperty("placement");
+});
+
 suite("several files", () => {
   const wing = {
     "wing.arch":
@@ -190,6 +280,22 @@ suite("several files", () => {
     expect(s.sources!.instances).toHaveLength(1);
     expect(s.sources!.instances![0]!.file).toBeUndefined();
     expect(text(s.sources!.instances![0]!)).toBe("place wing() as n at (9000,0)");
+  });
+
+  it("an `open between` in an imported file names that file, though the importer has one too", () => {
+    const halves = (a: string, b: string) =>
+      `room id=${a} at (0,0) size 3000x3000 label "A" room id=${b} at (3000,0) size 3000x3000 label "B" walls from rooms exterior 200 partition 100 { open between ${a} and ${b} }`;
+    const { s, text } = read(
+      `plan "M" { import "two.arch" as two ${halves("m1", "m2")} place two() as n at (20000,0) }`,
+      {
+        "two.arch": `plan "Two" { ${halves("c", "d")} }`,
+      },
+    );
+    const opens = s.sources!.elements.filter((e) => e.written_as === "open-between");
+    expect(opens.map((o) => [o.file, text(o), o.repeats])).toEqual([
+      [undefined, "open between m1 and m2", undefined],
+      ["two.arch", "open between c and d", true],
+    ]);
   });
 
   it("an import of an import names the inner file", () => {
@@ -264,6 +370,20 @@ suite("describe --sources", () => {
     const text = (await runArch(["describe", "examples/two-storey.arch", "--sources"])).stdout;
     const rows = lib.levels!.reduce((n, l) => n + l.sources!.elements.length, 0);
     expect(text).toContain(`sources: ${rows} element(s) on ${lib.levels!.length} storeys`);
+  }, 30_000);
+
+  it("`--select` takes `sources` beside the flag and refuses it without, and the library keeps it as the flag does", async () => {
+    const file = "examples/two-bed.arch";
+    const picked = await runArch(["describe", file, "--sources", "--select", "sources", "--json"]);
+    expect(picked.status).toBe(0);
+    expect(Object.keys(JSON.parse(picked.stdout)).sort()).toEqual(["diagnostics", "ok", "plan", "sources", "units"]);
+    const alone = await runArch(["describe", file, "--select", "rooms,sources", "--json"]);
+    expect(alone.status).toBe(3);
+    expect(alone.stderr).toContain("--select sources requires --sources");
+    const src = EXAMPLE_FILES["two-bed.arch"]!;
+    const keys = (o: SceneSummary) => Object.keys(describeKeys({ ...o }, ["rooms"])).sort();
+    expect(keys(describe(src, { sources: true }))).toEqual(["diagnostics", "ok", "plan", "rooms", "sources", "units"]);
+    expect(keys(describe(src))).not.toContain("sources");
   }, 30_000);
 
   it("names an imported file as the import does, from disk", async () => {
