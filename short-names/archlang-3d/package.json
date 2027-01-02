@@ -1,0 +1,36 @@
+{
+  "name": "archlang-3d",
+  "version": "1.0.0",
+  "description": "Short name for @chanmeng666/archlang-3d, the 3D preview of ArchLang floor plans by Chan Meng.",
+  "keywords": [
+    "archlang",
+    "floor-plan",
+    "3d-preview"
+  ],
+  "license": "MIT",
+  "author": "Chan Meng <chanmeng.dev@gmail.com>",
+  "homepage": "https://archlang.uk/3d",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChanMeng666/archlang.git",
+    "directory": "short-names/archlang-3d"
+  },
+  "bugs": {
+    "url": "https://github.com/ChanMeng666/archlang/issues"
+  },
+  "type": "module",
+  "exports": "./index.js",
+  "bin": {
+    "archlang-3d": "cli.js"
+  },
+  "files": [
+    "cli.js",
+    "index.js"
+  ],
+  "engines": {
+    "node": ">=20.6"
+  },
+  "dependencies": {
+    "@chanmeng666/archlang-3d": ">=0.23.0 <1"
+  }
+}

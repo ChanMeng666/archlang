@@ -1,0 +1,36 @@
+{
+  "name": "arch-lang",
+  "version": "1.0.0",
+  "description": "Short name for @chanmeng666/archlang, the floor plan language and compiler by Chan Meng.",
+  "keywords": [
+    "archlang",
+    "floor-plan",
+    "architecture"
+  ],
+  "license": "MIT",
+  "author": "Chan Meng <chanmeng.dev@gmail.com>",
+  "homepage": "https://archlang.uk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChanMeng666/archlang.git",
+    "directory": "short-names/arch-lang"
+  },
+  "bugs": {
+    "url": "https://github.com/ChanMeng666/archlang/issues"
+  },
+  "type": "module",
+  "exports": "./index.js",
+  "bin": {
+    "arch-lang": "cli.js"
+  },
+  "files": [
+    "cli.js",
+    "index.js"
+  ],
+  "engines": {
+    "node": ">=18.19"
+  },
+  "dependencies": {
+    "@chanmeng666/archlang": "^1.90.0"
+  }
+}
