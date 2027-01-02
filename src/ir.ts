@@ -129,6 +129,7 @@ import {
 import type { KeepNode } from "./ast.js";
 import { keepFormText } from "./statement-print-placed.js";
 import type {
+  RColumn,
   RInstance,
   RRoofWindow,
   RWall,
@@ -222,6 +223,7 @@ import {
   hostWallOf,
   refusedRoom,
   registerOpenings,
+  columnsSeen,
   settleOnLine,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
@@ -1702,7 +1704,11 @@ function resolveBody(
   let openingFixes: { d: Diagnostic; answer: Parameters<NonNullable<ResolveCtx["diagWithOpenings"]>>[1] }[] = [];
   /** How many of this storey's elements each statement draws: built when a fix first asks. */
   let drawnBy: Map<Entry["node"], number> | undefined;
+  /** Does this storey write a column? One pass over its statements, when a refusal first asks. */
+  let anyColumn: boolean | undefined;
+  const hasColumns = (): boolean => (anyColumn ??= entries.some((e) => e.node.kind === "column"));
   const ctx: ResolveCtx & PositionAdvice = {
+    hasColumns,
     attachPosFix: extras.attachPosFix,
     measureOpening: extras.keepMeasures?.measureOpening,
     grid: g,
@@ -1933,6 +1939,9 @@ function resolveBody(
     if (refusals.length > 0) refusals = [];
     openingFixes = [];
     ctx.entries = grp.entries;
+    let columns: RColumn[] | undefined;
+    ctx.columns = (pay) =>
+      hasColumns() ? (columns ??= pay(entries.length) ? columnsSeen(grp, groups, placed) : undefined) : [];
     // The group's OWN elements resolved so far, in source order (never a descendant's).
     ctx.group = () => {
       chargeSteps(grp.entries.length + 1);

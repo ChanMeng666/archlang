@@ -1685,7 +1685,10 @@ An opening may be placed by the rooms instead of by a wall
 - **The nib is enforced, never slid.** A jamb nearer than `max(100 mm, host thickness / 2)` to
   the face of a wall meeting the host, a meeting wall standing inside the span, or a span past
   the end of the run or of its wall is refused with `E_OPENING_NIB`, whose hint names the
-  nearest legal position. These are the default values and the measure of
+  nearest legal position. That position also keeps off three things the refusal itself does not
+  read and `lint` reports: a wall that reaches the host by its square end only, a curved wall that
+  passes it part-way along, and a column before a door or a cased opening. Written by you, such a
+  position compiles. These are the default values and the measure of
   [`W_OPENING_AT_JUNCTION`](error-codes.md), including its exemption for a cased opening flush
   with a meeting wall's face; `compile()` reads no lint profile. An `open between` boundary
   voided over its whole clear span is no meeting wall, unless the host stops at it with nothing

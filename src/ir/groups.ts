@@ -21,7 +21,7 @@ import type { WallSegment } from "../geometry.js";
 import type { Standing } from "../host-spot.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall } from "../geometry.js";
 import { bindDoorRun, ON_LINE_MM, openingOnLine, standingPoint } from "../geometry/band.js";
-import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
+import type { RColumn, RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
 import { carryPrefix, isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
@@ -228,6 +228,25 @@ export function descendantOpenings(
           ...(o.slide ? { slide: o.slide } : {}),
         });
     }
+  }
+  return out;
+}
+
+/** The columns `grp` can see, its own and those of the instances it reaches, in its own frame, once all have
+ *  resolved. Read for a hint or a fix alone, as {@link descendantOpenings} is: the caller charges for it. */
+export function columnsSeen(
+  grp: ResolveGroup,
+  groups: readonly ResolveGroup[],
+  placed: ReadonlyMap<ResolveGroup, PlacedGroup>,
+): RColumn[] {
+  const isColumn = (e: ResolvedElement | undefined): e is RColumn => e?.kind === "column" && !isPluginElement(e);
+  const out = grp.entries.flatMap(({ resolved: e }) => (isColumn(e) ? [e] : []));
+  for (const d of groups) {
+    const done = placed.get(d);
+    const rel = d.frame && done && (grp.frame ? relativeFrame(grp.frame, d.frame) : d.frame);
+    if (!rel) continue;
+    const t = makeTransformCtx(rel, "");
+    for (const c of done.local) if (isColumn(c)) out.push({ ...c, ...t.rect(c.at, c.size) });
   }
   return out;
 }

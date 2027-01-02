@@ -28,6 +28,7 @@ import {
   type RelationCtx,
   type Run,
   standsAlone,
+  standsBeside,
   wallPoints,
 } from "./opening-relation.js";
 
@@ -230,13 +231,14 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
               hi = c + width / 2;
             if (!text || lo < run.r0 - JUNCTION_EPS || hi > run.r1 + JUNCTION_EPS) return;
             const t = alongHost(host, point(c));
+            const more = standsBeside({ ...ctx.leaf, at: point(c), width, host }, kind, segs, ctx);
             if (
               t === undefined ||
-              !clearAt(
-                t,
-                width / 2,
-                keepOuts(host, segs, voided, kind === "door", others, panelOf({ ...ctx.leaf, width })),
-              )
+              !more ||
+              !clearAt(t, width / 2, [
+                ...keepOuts(host, segs, voided, kind === "door", others, panelOf({ ...ctx.leaf, width })),
+                ...more,
+              ])
             )
               return;
             if (

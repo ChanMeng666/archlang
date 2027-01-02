@@ -1,9 +1,10 @@
 /**
  * The edits that put an opening on a wall, held to what stands in the way besides `keepOuts` (RM9.704): a wall
  * whose end stands against the run on its cap, a curve that passes it part-way along (`./wall-bodies.ts`), and a
- * column in front of a door or doorway. Where another wall meets the host between its ends, a position past the
- * wall's end is moved to one of several rooms, which a person confirms. An off-wall edit also has to show that
- * its wall is the one meant (RM9.915).
+ * column in front of a door or doorway, one a placed component draws included. Where another wall meets the
+ * host between its ends, a position past the wall's end is moved to one of several rooms, which a person
+ * confirms. An off-wall edit also has to show that its wall is the one meant (RM9.915). A position the refusal of a relational opening offers is held to the
+ * same walls and columns (RM9.951, {@link obstacles}).
  *
  * It is marked free of side effects, so a page whose chunk only names this file's importers leaves it out.
  *
@@ -12,12 +13,13 @@
  * an assistant carries the catalogue's advice, never an edit. The editor's compile loads these with `lint`.
  */
 
-import { distanceBetween, pointAt } from "./algebra/coordinates.js";
+import { difference, distanceBetween, pointAt } from "./algebra/coordinates.js";
 import { connectorConnection, connectorFaces } from "./analyze/connectors.js";
 import { DEFAULT_TOL, pointInRoomBox, pointOnRoomEdge, roomBox, type RoomBox } from "./analyze/rooms.js";
 import type { Point } from "./ast.js";
 import {
   attachPosFix,
+  type ColumnsSeen,
   type Doorway,
   type Meant,
   type PositionFix,
@@ -28,23 +30,25 @@ import { DIAGNOSTIC_STEPS, tryChargeAdvice } from "./expr.js";
 import { distPointToWallSegment, segmentDirAt, segmentLength, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { arcSteps, arcTessellate } from "./geometry/arc.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
-import { cross2, sub2 } from "./geometry/intersect.js";
+import { cross2, dot2, sub2 } from "./geometry/intersect.js";
 import { convexMeet, rectRing } from "./geometry/polygon.js";
-import { alongHost, clearAt, type Stretch } from "./host-spot.js";
+import { alongHost, clearAt, straightRun, type Stretch } from "./host-spot.js";
 import type { RDoor, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import {
   activeLeafWidth,
   FLUSH_MM,
   JUNCTION_EPS,
+  type JunctionSpan,
   MEET_TOL_MM,
   openBoundaryIds,
   requiredOpeningNib,
   standingJunctionSpans,
+  unitOf,
 } from "./opening-junctions.js";
 import { pairReads } from "./lint/pair-steps.js";
 import { type EditAdvice, publishFixes } from "./publish-fixes.js";
 import { resolveAllUnmemoisedWith } from "./resolve-unmemoised.js";
-import { bodyReads, DOORWAY_LANDING_MM, type WallBody, wallBodies, wallBodySpans } from "./wall-bodies.js";
+import { bodyReads, DOORWAY_LANDING_MM, ringIn, type WallBody, wallBodies, wallBodySpans } from "./wall-bodies.js";
 
 /** A read of `n` plain comparisons, as `lint` counts it. A small one is covered by the diagnostic's fixed charge. */
 const pay = (n: number): boolean => pairReads(n) <= DIAGNOSTIC_STEPS || tryChargeAdvice(pairReads(n));
@@ -136,13 +140,8 @@ function contacts(s: WallSegment, host: WallSegment, line: readonly Point[], rea
 /** {@link WallChecks.choice} of a wall, by how many segments its group had: one read for all the openings on it. */
 const CHOICES = new WeakMap<RWall, { of: number; note: string }>();
 
-/** What stands in `host` besides what `keepOuts` reads: {@link WallChecks.bodies} without the vertices. */
-function standing(
-  host: WallSegment,
-  all: readonly WallSegment[],
-  walls: readonly RWall[],
-  flush = false,
-): Stretch[] | null {
+/** The walls that stand in `host` and that `junctionSpans` does not read, by the spans `lint` reports them at. */
+function bodySpans(host: WallSegment, all: readonly WallSegment[], walls: readonly RWall[]): JunctionSpan[] | null {
   const group = groupOf(walls, all);
   if (!group) return null;
   if (host.arc || group.list.length === 0) return [];
@@ -162,21 +161,72 @@ function standing(
     return b.s.arc || cap.a || cap.b ? [{ ...b, cap }] : [];
   });
   if (near.length === 0) return [];
-  const need = requiredOpeningNib(host.thickness);
-  return wallBodySpans(host, near, standingJunctionSpans(host, all, group.voided)).flatMap(
-    ({ lo, hi, foot }): Stretch[] => {
-      if (foot === undefined) return [];
-      const strip: Stretch = { lo: lo - need, hi: hi + need };
-      // A cased opening can use the wall's face as its jamb, as `keepOuts` has it.
-      if (flush)
-        strip.allows = (c, half) => {
-          const gap = Math.max(lo - c - half, c - half - hi);
-          return gap >= -JUNCTION_EPS && gap <= FLUSH_MM;
-        };
-      return [strip];
-    },
-  );
+  return wallBodySpans(host, near, standingJunctionSpans(host, all, group.voided)).filter((j) => j.foot !== undefined);
 }
+
+/** {@link JunctionSpan}s as stretches of `host`, each with the wall a jamb needs beside it. */
+const stretchesOf = (host: WallSegment, spans: readonly JunctionSpan[], flush: boolean): Stretch[] =>
+  spans.map(({ lo, hi, nib = requiredOpeningNib(host.thickness) }) => {
+    const strip: Stretch = { lo: lo - nib, hi: hi + nib };
+    // A cased opening can use the wall's face as its jamb, as `keepOuts` has it.
+    if (flush)
+      strip.allows = (c, half) => {
+        const gap = Math.max(lo - c - half, c - half - hi);
+        return gap >= -JUNCTION_EPS && gap <= FLUSH_MM;
+      };
+    return strip;
+  });
+
+/** What stands in `host` besides what `keepOuts` reads: {@link WallChecks.bodies} without the vertices. */
+function standing(
+  host: WallSegment,
+  all: readonly WallSegment[],
+  walls: readonly RWall[],
+  flush = false,
+): Stretch[] | null {
+  const spans = bodySpans(host, all, walls);
+  return spans && stretchesOf(host, spans, flush);
+}
+
+/** How far from a wall's centreline a door's or a doorway's clear depth reaches: its landing, and a leaf that swings. */
+const depthOf = (o: Doorway, host: WallSegment): number =>
+  Math.max(DOORWAY_LANDING_MM, o.kind === "door" ? reachOf(o) : 0) + host.thickness / 2;
+
+/** The columns that stand before `host`, on either side of it: which way a leaf swings is not settled yet. */
+function columnSpans(o: Doorway, host: WallSegment, seen: ColumnsSeen): JunctionSpan[] | null {
+  const u = unitOf(difference(host.b, host.a));
+  if (o.kind === "window" || host.arc || !u) return [];
+  const columns = seen(pay);
+  if (!columns || !pay(8 * columns.length)) return null;
+  // One that only touches the depth is clear of it.
+  const depth = depthOf(o, host) - JUNCTION_EPS;
+  return columns.flatMap((c): JunctionSpan[] => {
+    const ring = rectRing({ ...c.at, ...c.size }).map((p) => {
+      const d = difference(p, host.a);
+      return pointAt(dot2(d, u), cross2(u, d));
+    });
+    const span = ringIn(ring, depth);
+    return span ? [{ ...span, wall: host, nib: 0 }] : [];
+  });
+}
+
+/** {@link PositionFix.obstacles}. A wall past a vertex or a joint the host's line carries on over is read too. */
+const obstacles: NonNullable<PositionFix["obstacles"]> = (o, host, all, walls, columns) => {
+  if (host.arc || !pay(7 * all.length)) return host.arc ? [] : null;
+  const { run, offset } = straightRun(host, all, openBoundaryIds(walls));
+  const spans = bodySpans(run, all, walls);
+  const before = columns ? columnSpans(o, host, columns) : [];
+  const len = segmentLength(host);
+  const need = requiredOpeningNib(host.thickness);
+  // What is out of reach of every jamb on the host would only lengthen the search.
+  return (
+    spans &&
+    before &&
+    [...spans.map((j) => ({ ...j, lo: j.lo - offset, hi: j.hi - offset })), ...before].filter(
+      (j) => j.lo < len + need && j.hi > -need,
+    )
+  );
+};
 
 const CHECKS: WallChecks = {
   bodies(host, all, walls, panel) {
@@ -210,16 +260,15 @@ const CHECKS: WallChecks = {
     CHOICES.set(wall, { of: all.length, note });
     return note;
   },
-  // A column a placed component draws is not in the group, and is not seen.
-  front(o, at, run, entries) {
+  front(o, at, run, seen) {
     if (o.kind === "window") return "";
     const d = segmentDirAt(run, at);
     const corner = (x: number, y: number): Point => pointAt(at.x + d.x * x - d.y * y, at.y + d.y * x + d.x * y);
     const w = o.width / 2;
-    const deep = Math.max(DOORWAY_LANDING_MM, o.kind === "door" ? reachOf(o) : 0) + run.thickness / 2;
+    const deep = depthOf(o, run);
     const landing = [corner(-w, -deep), corner(w, -deep), corner(w, deep), corner(-w, deep)];
-    if (!pay(entries.length)) return UNCHECKED;
-    const columns = entries.flatMap(({ resolved: e }) => (e?.kind === "column" ? [e] : []));
+    const columns = seen ? seen(pay) : [];
+    if (!columns) return UNCHECKED;
     if (columns.length > DIAGNOSTIC_STEPS && !tryChargeAdvice(columns.length)) return UNCHECKED;
     return columns.some((e) => convexMeet(landing, rectRing({ ...e.at, ...e.size })))
       ? ", where a column stands in front of it"
@@ -304,18 +353,14 @@ const checked: PositionFix = /* @__PURE__ */ Object.assign(
   (...[f, others]: Parameters<PositionFix>) => attachPosFix(f, others, CHECKS),
   {
     key: "",
-    stands: ((o, at, half, run, all, walls, own, meant) => {
+    obstacles,
+    stands: ((o, at, half, run, all, walls, columns, meant) => {
       const bodies = standing(run, all, walls, o.kind === "opening");
       if (!bodies) return UNCHECKED;
       const c = alongHost(run, at);
       if (!run.arc && (c === undefined || !clearAt(c, half, bodies))) return null;
       const leaf: Doorway = { kind: o.kind, width: o.width, ...(o.kind === "door" ? { doorKind: o.doorKind } : {}) };
-      const front = CHECKS.front(
-        leaf,
-        at,
-        run,
-        own.map((resolved) => ({ resolved })),
-      );
+      const front = CHECKS.front(leaf, at, run, columns);
       return !meant || wallIsMeant(o, at, run, walls, meant) ? front : front + WHICH_WALL;
     }) satisfies PositionFix["stands"],
   },
