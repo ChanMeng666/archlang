@@ -54,7 +54,7 @@ export function resolvePlanWith(
       parse(source, registry),
       registry,
       world,
-      (a, r, w) => resolveAllWith(site, a, r, w, fix, KEEP_MEASURES, PLUGIN_CHECKS),
+      (a, r, w, unread) => resolveAllWith(site, a, r, w, (unread && fix.unread) || fix, KEEP_MEASURES, PLUGIN_CHECKS),
       parse,
       (a, spent) => advice.resolveAllUnmemoisedWith(site, a, registry, world, spent, fix, KEEP_MEASURES, PLUGIN_CHECKS),
     );

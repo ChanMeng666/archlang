@@ -50,6 +50,7 @@ import type {
 } from "./ir.js";
 import type { PlanNode, Point } from "./ast.js";
 import type { CeilingFacts } from "./datum.js";
+import { storeyHasFloorOffsets } from "./floor-offset.js";
 import { polygonBounds } from "./geometry/polygon.js";
 import { measuredRingAreaMm2 } from "./geometry/room-ring.js";
 import {
@@ -134,6 +135,7 @@ import { withRise } from "./lint/climb-rise.js";
 import { storeyAllowance } from "./lint/storey-allowance.js";
 import { roundArea, roundHundredths } from "./num-format.js";
 import { outdoorAreaTotal, r2 } from "./describe/shared.js";
+import { atMicron } from "./datum.js";
 import { r3 } from "./describe/shared-rows.js";
 import { barriersOf } from "./wall-band.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
@@ -176,6 +178,7 @@ export type {
   ProvenanceHint,
   ProvenanceHow,
 } from "./analyze/placement-written.js";
+export type { ElementSource, ElementSources, SourceRange } from "./analyze/element-sources.js";
 export type {
   ApproachFact,
   ClearanceFacts,
@@ -307,6 +310,9 @@ export interface DescribeOptions extends AnalyzeOptions {
   wastePct?: number;
   /** With the quantities fact, include the closed net floor rings of each room in mm. */
   netFloorRings?: boolean;
+  /** Say where each element is written, as {@link SceneSummary.sources}: a UTF-16 span and its file. Absent or false
+   *  (the default), the summary is byte-identical to one written before the option existed. */
+  sources?: boolean;
 }
 
 /** The largest waste percentage {@link DescribeOptions.wastePct} accepts. */
@@ -338,7 +344,7 @@ const HANDED_IN_FACTS = DESCRIBE_FACTS;
 type HandedInFact = (typeof HANDED_IN_FACTS)[number];
 
 /** The opt-in facts of one storey's own rows, which follow its other facts on it. */
-export type StoreyOptInFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends" | "provenance">;
+export type StoreyOptInFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends" | "provenance" | "sources">;
 
 /** The summary {@link OptInRun.finish} adds the other opt-in facts to: the top level, the storeys, and what they were read from. */
 export interface OptInTarget {
@@ -375,12 +381,15 @@ export interface OptInRun {
 export type OptInFacts = (opts: DescribeOptions, plan: PlanNode | undefined, source?: string) => OptInRun;
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
- * {@link HANDED_IN_FACTS} and the net floor rings. */
-export interface DescribeWithoutClearHeightsOptions extends Omit<DescribeOptions, "facts" | "netFloorRings"> {
+ * {@link HANDED_IN_FACTS}, the net floor rings and the element sources. */
+export interface DescribeWithoutClearHeightsOptions
+  extends Omit<DescribeOptions, "facts" | "netFloorRings" | "sources"> {
   /** {@link DescribeOptions.facts}, but never one of the {@link HANDED_IN_FACTS}. */
   facts?: readonly Exclude<DescribeFact, HandedInFact>[];
   /** Never asked for here. */
   netFloorRings?: never;
+  /** Never asked for here. */
+  sources?: never;
 }
 
 /** {@link HeightFacts}' `slab` and clear-height keys, from one storey's resolved facts. */
@@ -701,13 +710,15 @@ function summarizeStorey(
   // the resolver found (`groundOf`); here they are only printed, the embedment measured from this
   // storey's elevation by one exact subtraction.
   const terrain = siteBlock(ir)?.terrain;
+  const floorOffsets = storeyHasFloorOffsets(roomEls);
   const heightsBlock =
     heights ||
     ceiling !== undefined ||
     datumElevation !== undefined ||
     ground !== undefined ||
     siteDatum !== undefined ||
-    terrain !== undefined;
+    terrain !== undefined ||
+    floorOffsets;
   // The walls' remodel status (B3a): a per-storey block, absent unless a wall here writes one.
   const wallStatus = wallStatusFacts(ir);
   // `wall … retaining left|right` (BW15.4), echoed as written: an annotation no other fact reads.
@@ -1142,6 +1153,21 @@ function summarizeStorey(
             ...(ceiling ? ceilingRows(ceiling) : {}),
             // Every wall as drawn: a demolished wall (B3a) still has a height.
             walls: wallHeightRows(ir, datumElevation ?? ir.elevation),
+            ...(floorOffsets
+              ? {
+                  rooms: roomEls.map((r) => {
+                    const offset = r.floorOffset ?? 0;
+                    // Only from a clear height the storey itself reports: none is made up for the room.
+                    const clear = ceiling?.clearHeight === undefined ? 0 : atMicron(ceiling.clearHeight - offset);
+                    return {
+                      id: r.id,
+                      floor_offset: offset,
+                      elevation: atMicron((datumElevation ?? ir.elevation) + offset),
+                      ...(clear > 0 ? { clear_height: clear } : {}),
+                    };
+                  }),
+                }
+              : {}),
           },
         }
       : {}),
@@ -1217,6 +1243,7 @@ export function describeWithoutClearHeights(
   const missing = HANDED_IN_FACTS.find((f) => asked.includes(f));
   if (missing) throw new RangeError(`describe: this build has no reader of the "${missing}" fact`);
   if (opts.netFloorRings) throw new RangeError("describe: this build has no reader of netFloorRings");
+  if (opts.sources) throw new RangeError("describe: this build has no reader of sources");
   return describeSource(source, opts, undefined, site, advice);
 }
 

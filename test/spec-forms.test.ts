@@ -213,6 +213,11 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "room",
+    note: "floor_offset on a rectangle",
+    src: plan(`  room id=k at (0,0) size 3000x3000 floor_offset 300`),
+  },
+  {
+    keyword: "room",
     note: "floor boards with every clause: joint, along by axis and by angle, origin",
     src: plan(
       `  room id=a at (0,0) size 4000x3000 floor boards 240x7000 joint 1 along y origin (1845,0)\n` +
@@ -2023,6 +2028,31 @@ describe("spec.llm.md — the stair line's entry sentence (issue #370)", () => {
     // south or east, so nothing blocks it and the pressed end is not the entry.
     expect(noLanding(pressed("1000x3300", "2000x4500", "(1900,100)", "x"))).toEqual([]);
     expect(noLanding(pressed("3300x1000", "4500x2000", "(100,1900)", "y"))).toEqual([]);
+  });
+});
+
+describe("spec.llm.md — the dim line's offset sentence (TR64)", () => {
+  it("a positive offset lands right of from→to as drawn, a negative one left, whichever way it runs", () => {
+    const dimLine = specText()
+      .split("\n")
+      .find((l) => l.startsWith("dim "));
+    expect(dimLine).toContain(
+      "A positive offset lands RIGHT of from→to as drawn, a negative one LEFT; inside the building: `W_DIM_INSIDE`.",
+    );
+    const inside = (ends: string, offset: number): boolean =>
+      lint(
+        plan(
+          `  room id=r at (0,0) size 4000x4000\n  walls from rooms exterior 200 partition 100\n` +
+            `  dim ${ends} offset ${offset}`,
+        ),
+      ).some((d) => d.code === "W_DIM_INSIDE");
+    // Each run has the building on its left: north side going west, east going north, and so on.
+    for (const ends of ["(4000,0)->(0,0)", "(4000,4000)->(4000,0)", "(0,4000)->(4000,4000)", "(0,0)->(0,4000)"]) {
+      expect(
+        [600, -600].map((o) => inside(ends, o)),
+        ends,
+      ).toEqual([false, true]);
+    }
   });
 });
 

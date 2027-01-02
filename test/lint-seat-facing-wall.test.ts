@@ -383,19 +383,22 @@ suite("repair and W_SEAT_FACING_WALL: a moved seat is turned or reported (ruling
 
   it("never turns an L-sofa: half a turn would move its open quadrant", () => {
     // Pushed off the shell and the partition, it ends parked on a cycle with a front on the partition.
-    const src = grid50(
-      "  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,5000) (0,5000) close }",
-      "  door id=d at (5000,5000) width 900 wall shell",
-      "  window at (2000,0) width 1500 wall shell",
-      '  room id=r at (0,0) size 6000x5000 label "Living" uses living',
-      "  wall id=p partition thickness 100 { (0,3300) (2650,3300) }",
-      "  door at (1300,3300) width 900 wall p",
-      "  furniture corner_sofa at (0,2650) size 1800x2400 rotate 90",
-    );
-    const r = outcome(src);
+    const src = (y: number) =>
+      grid50(
+        "  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,5000) (0,5000) close }",
+        "  door id=d at (5000,5000) width 900 wall shell",
+        "  window at (2000,0) width 1500 wall shell",
+        '  room id=r at (0,0) size 6000x5000 label "Living" uses living',
+        "  wall id=p partition thickness 100 { (0,3300) (2650,3300) }",
+        "  door at (1300,3300) width 900 wall p",
+        `  furniture corner_sofa at (0,${y}) size 1800x2400 rotate 90`,
+      );
+    const r = outcome(src(3300));
     expect(r.kinds).toEqual(["moved"]);
     expect(r.reasons.filter((x) => x.includes("L-sofa"))).toEqual([
       'has its front against wall "p" where repair moved it, with no floor in front to sit down from — an L-sofa\'s fronts are inside its box, and half a turn would move its open quadrant; turn or move it by hand',
     ]);
+    // Drawn 650 mm higher, the parked place is no better than the author's, so it is not moved at all.
+    expect(outcome(src(2650)).kinds).toEqual([]);
   });
 });

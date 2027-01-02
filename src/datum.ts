@@ -293,6 +293,15 @@ export interface UnplacedOpening {
   fits?: boolean;
 }
 
+/** `E_OPENING_ABOVE_WALL`'s fix: the written `head` at `height`, which fits. `to` names that height. */
+export function lowerHeadFix(span: Span, height: number, to: string): FixSuggestion {
+  return {
+    title: `lower the head to ${to}`,
+    applicability: "machine-applicable",
+    edits: [{ span, newText: `head ${plainDigits(height)}` }],
+  };
+}
+
 /**
  * Resolve one opening's `sill`/`head` against its defaults and refuse anything impossible.
  *
@@ -302,7 +311,8 @@ export interface UnplacedOpening {
  * opening is cut in. The returned numbers are always usable — a refused value falls back
  * to its default — so a downstream consumer never meets a nonsense datum even on a plan
  * that failed to compile. `_head` is the head as written, before the host wall's height clamps it,
- * and is absent when the statement writes none (or a refused one).
+ * and is absent when the statement writes none (or a refused one). `_headSpan` is its clause, for the fix of a head
+ * that `settleOpeningFloors` has still to hold to the wall.
  *
  * A door `onLanding` starts above the floor, by a height known only once its stair has resolved: its
  * head is not held to the wall here but by `settleLanding` (`src/elements/door-landing.ts`).
@@ -316,7 +326,7 @@ export function resolveOpeningHeights(
   stmtSpan?: Span,
   onLanding = false,
   unplaced?: UnplacedOpening,
-): { sill: number; head: number; _head?: number } {
+): { sill: number; head: number; _head?: number; _headSpan?: Span } {
   const wallHeight = unplaced?.wall?.height ?? hostWallHeight(host, ctx.walls, ctx.storeyHeight);
   const known = !unplaced || !!unplaced.wall;
 
@@ -369,9 +379,13 @@ export function resolveOpeningHeights(
     });
   }
 
+  // Where a room of the storey writes `floor_offset`, the floor this head is measured from is known only once
+  // every room stands, those a component cannot see included: `settleOpeningFloors` (`src/opening-floor.ts`) judges it.
+  const later = known && !unplaced && !onLanding && headValid && head > wallHeight && ctx.floorsVary?.() === true;
+
   // Diagnose both constraints before recovering either height. A default substituted
   // for a refused head must never be reported as the head the author wrote.
-  if (known && !onLanding && headValid && head > wallHeight) {
+  if (known && !onLanding && !later && headValid && head > wallHeight) {
     const span = clauses.headSpan ?? stmtSpan;
     const authoredHere = unplaced?.wall?._heightAuthored ?? hostHeightAuthored(host, ctx.walls);
     const fits = sillValid && sill < wallHeight;
@@ -396,13 +410,7 @@ export function resolveOpeningHeights(
       ...(span ? { span } : {}),
       ...(fits && isDrawableHeight(wallHeight) && written !== undefined && clauses.headSpan && ownStatement(ctx)
         ? {
-            fixes: [
-              {
-                title: `lower the head to the wall's own height (${fmtMessage(wallHeight)} mm)`,
-                applicability: "machine-applicable" as const,
-                edits: [{ span: clauses.headSpan, newText: `head ${plainDigits(wallHeight)}` }],
-              },
-            ],
+            fixes: [lowerHeadFix(clauses.headSpan, wallHeight, `the wall's own height (${fmtMessage(wallHeight)} mm)`)],
           }
         : {}),
     });
@@ -414,12 +422,17 @@ export function resolveOpeningHeights(
     sill = defaults.sill;
     if (sill >= head) head = defaults.head;
   }
-  if (!onLanding && head > wallHeight) {
+  if (!onLanding && !later && head > wallHeight) {
     head = wallHeight;
     if (sill >= head) sill = 0;
   }
 
-  return { sill, head, ...(written !== undefined ? { _head: written } : {}) };
+  return {
+    sill,
+    head,
+    ...(written !== undefined ? { _head: written } : {}),
+    ...(later && written !== undefined && clauses.headSpan && ownStatement(ctx) ? { _headSpan: clauses.headSpan } : {}),
+  };
 }
 
 /**

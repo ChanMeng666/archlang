@@ -9,6 +9,25 @@
   takes the place of the 2100 mm a `tall_cabinet` stands at otherwise. `assumptions` lists the details the plan does
   not write, such as the size of each door, window and handle. Needs a core that reads `sections`; update the two
   packages together (#2782).
+- `squat_wc` and `squat_toilet` are built with a model of their own: a slab 20 mm high with the pan let into it, and
+  footrests to 30 mm. Nothing is built below the floor (card RM9.1031).
+- `assumptions` has a `room-floor-offset-omitted` row for each room that writes a `floor_offset` other than 0: the
+  preview does not raise or lower a floor yet, so the room, its doors and its windows stand on the storey floor
+  (card RM9.975).
+
+### Fixed
+
+- `assumptions` lists the reveal round a window (`window-reveal-lining`) as it is built. It gave a head piece (`head: true`) to
+  a window too narrow to have one, and in a curved wall just over 62 mm thick where the head, or all of the reveal, was
+  too thin to build (card RM9.1049).
+- The number of parts the furniture of one 3D model is built of is bounded. Past the bound every piece of furniture is a
+  plain box, from its own underside to its own top, and `assumptions` says how many and why
+  (`furniture-parts-over-limit`). Walls, slabs, roofs, doors, windows and their trim are built as before (card RM9.1049).
+- `archlang3d <command> --help` and `-h` print what each flag of that command does and exit 0. They were an unknown flag.
+- `archlang3d --help` and `-h` print the commands with their flags and exit 0. They were an unknown command, exit 3.
+  With no command at all the exit is still 3.
+
+## [0.24.1] - 2027-01-02
 
 ### Fixed
 

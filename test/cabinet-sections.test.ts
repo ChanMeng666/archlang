@@ -122,7 +122,48 @@ suite("the cabinet of the request", () => {
     ]);
   });
 
-  it("adds up in whole micrometres", () => {
+  it("adds up the heights as written, and rounds each boundary to a micrometre", () => {
+    const of = (block: string) => {
+      const src = cabinet(block);
+      expect(said(src), block).toEqual([]);
+      const { height_mm, sections } = row(src, "c");
+      return [height_mm, sections!.map((s) => [s.base_mm, s.height_mm])];
+    };
+    expect(of("sections height 2000 { drawer height 2000/3 oven height 2000/3 cabinet height 2000/3 }")).toEqual([
+      2000,
+      [
+        [0, 666.667],
+        [666.667, 666.666],
+        [1333.333, 666.667],
+      ],
+    ]);
+    // Every list of equal parts makes up its whole, and each section starts where the one under it ends.
+    for (let n = 1; n <= MAX_SECTIONS; n++)
+      for (const whole of [1000, 2100, 2400.001]) {
+        const [height, rows] = of(`sections height ${whole} { ${`drawer height ${whole}/${n} `.repeat(n)}}`) as [
+          number,
+          [number, number][],
+        ];
+        expect(height).toBe(whole);
+        const um = rows.map((r) => r.map((v) => Math.round(v * 1000)) as [number, number]);
+        expect(um.map(([base]) => base)).toEqual([0, ...um.slice(0, -1).map(([base, high]) => base + high)]);
+        expect(um.at(-1)![0] + um.at(-1)![1]).toBe(Math.round(whole * 1000));
+      }
+    // A section too thin to have a height of its own is refused, and does not make the next one wrong too.
+    expect(said(cabinet("sections height 600 { oven height 600 drawer height 0.0001 }"))[0]![0]).toBe("E_HEIGHT_RANGE");
+    expect(said(cabinet("sections height 600 { drawer height 1/0 oven height 600 }")).map((d) => d[0])).not.toContain(
+      "E_HEIGHT_RANGE",
+    );
+  });
+
+  it("rounds each length in feet and inches by itself, as everywhere", () => {
+    expect(said(cabinet("sections height 3ft { oven height 1ft oven height 1ft oven height 1ft }"))).toEqual([
+      ["E_FURN_SECTIONS", "Sections total 915 mm. Cabinet height is 914 mm.", "sections height 3ft"],
+    ]);
+    expect(said(cabinet("sections height 3 * 1ft { oven height 1ft oven height 1ft oven height 1ft }"))).toEqual([]);
+  });
+
+  it("adds up to a micrometre", () => {
     expect(said(cabinet("sections height 0.9 { oven height 0.3 drawer height 0.1 + 0.2 oven height 0.3 }"))).toEqual(
       [],
     );

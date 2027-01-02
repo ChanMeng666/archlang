@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 842 exports (275 values, 567 types), 497 flagged (65 values).
+Totals: 850 exports (276 values, 574 types), 503 flagged (65 values).
 
 ## `src/algebra/d4.ts`
 
@@ -95,6 +95,14 @@ Totals: 842 exports (275 values, 567 types), 497 flagged (65 values).
 | `EgressPlaceKind` | type | none |
 | `EgressRoom` | type | `test` |
 | `EgressStep` | type | `test` |
+
+## `src/analyze/element-sources.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `ElementSource` | type | `test` |
+| `ElementSources` | type | none |
+| `SourceRange` | type | none |
 
 ## `src/analyze/gross-area.ts`
 
@@ -571,7 +579,7 @@ Totals: 842 exports (275 values, 567 types), 497 flagged (65 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `BUILTIN_REGISTRY` | value | `test` |
+| `BUILTIN_REGISTRY` | value | `src/cli`, `test` |
 | `createRegistry` | value | `test` |
 
 ## `src/elements/fixture-families.ts`
@@ -688,6 +696,20 @@ Totals: 842 exports (275 values, 567 types), 497 flagged (65 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `FixtureScheduleRow` | type | `test` |
+
+## `src/fixture-sits.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `FixtureSits` | type | none |
+
+## `src/fixture-sizes.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `FixtureSize` | type | none |
+| `FixtureSizes` | type | none |
+| `fixtureSizes` | value | `src/cli`, `test` |
 
 ## `src/format.ts`
 
@@ -1010,6 +1032,7 @@ Totals: 842 exports (275 values, 567 types), 497 flagged (65 values).
 | `LintFamily` | type | none |
 | `LintSkipReason` | type | none |
 | `LintUnclassifiedRoom` | type | none |
+| `SkippedCheck` | type | none |
 
 ## `src/lint/overprint-ref.ts`
 

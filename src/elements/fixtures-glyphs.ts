@@ -34,6 +34,7 @@ import {
   drawBidet,
   drawMirror,
   drawShower,
+  drawSquatWc,
   drawTowelRail,
   drawUrinal,
   drawWc,
@@ -186,7 +187,8 @@ export interface FamilyMaterials {
 const M = (primary: FixtureMaterial, secondary?: FixtureMaterial): FamilyMaterials =>
   Object.freeze(secondary === undefined ? { primary } : { primary, secondary });
 
-type DrawFn = (r: Rect, g: GlyphCtx) => SceneNode[];
+/** `cabinet` is the part of `r` with cabinets under it, where that is not all of it (a seated `island`). */
+type DrawFn = (r: Rect, g: GlyphCtx, cabinet?: Rect) => SceneNode[];
 
 /** Each row gives the drawer, materials and aliases of one canonical family.
  * Append new rows at the end. Their order is the legend order. */
@@ -325,6 +327,8 @@ const DRAW_BY_FAMILY = {
   bamboo: [drawBamboo, M("foliage")],
   potted_tree: [drawPottedTree, M("foliage", "ceramic"), "indoor_tree"],
   stepping_stones: [drawSteppingStones, M("stone")],
+  // ── regional fixtures (RM9.1031) ──
+  squat_wc: [drawSquatWc, M("ceramic"), "squat_toilet"],
 } as const satisfies Record<string, readonly [DrawFn, FamilyMaterials, ...string[]]>;
 
 export type CanonicalFamily = keyof typeof DRAW_BY_FAMILY;
@@ -399,12 +403,19 @@ export const FIXTURE_FAMILY_MATERIALS: Readonly<Record<string, FamilyMaterials>>
 /**
  * Scene primitives drawing a plan symbol for fixture `category` inside footprint `r`, or
  * `null` if the category has no special symbol (the caller draws a labelled rectangle).
+ * `cabinet` is a seated island's (`symbolCabinet`, `./seating.js`).
  */
-export function fixtureGlyph(category: string, r: Rect, theme: Theme, sizes: RenderSizes): SceneNode[] | null {
+export function fixtureGlyph(
+  category: string,
+  r: Rect,
+  theme: Theme,
+  sizes: RenderSizes,
+  cabinet?: Rect,
+): SceneNode[] | null {
   const family = FAMILY_OF.get(category);
   if (family === undefined) return null;
-  const [draw, materials] = DRAW_BY_FAMILY[family];
-  return draw(r, glyphCtx(theme, sizes, materials));
+  const [draw, materials]: readonly [DrawFn, FamilyMaterials, ...string[]] = DRAW_BY_FAMILY[family];
+  return draw(r, glyphCtx(theme, sizes, materials), cabinet);
 }
 
 /** A unit footprint and unit pen sizes — enough to ask a glyph whether it draws at all. */

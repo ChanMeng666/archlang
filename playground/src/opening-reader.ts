@@ -59,7 +59,13 @@ export const readSeating: Reader["readSeating"] = (...args) => required().readSe
 export const resolveSeating: Reader["resolveSeating"] = (...args) => required().resolveSeating(...args);
 export const settleSeating: Reader["settleSeating"] = (...args) => required().settleSeating(...args);
 export const seatingOf: Reader["seatingOf"] = (...args) => required().seatingOf(...args);
+export const symbolCabinet: Reader["symbolCabinet"] = (...args) => required().symbolCabinet(...args);
 export const drawSeating: Reader["drawSeating"] = (...args) => required().drawSeating(...args);
+
+// What only a tall cabinet's `sections` runs (src/elements/cabinet-sections.ts), in the same way.
+export const readSections: Reader["readSections"] = (...args) => required().readSections(...args);
+export const startsSections: Reader["startsSections"] = (...args) => required().startsSections(...args);
+export const resolveSections: Reader["resolveSections"] = (...args) => required().resolveSections(...args);
 
 // What only a plan written in feet and inches runs (src/written-reading.ts, RM9.945).
 export const onWrittenFaces: Reader["onWrittenFaces"] = (...args) => required().onWrittenFaces(...args);

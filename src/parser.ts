@@ -96,6 +96,7 @@ import { idToken } from "./identity.js";
 import type { ElementDef, ParseCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
 import { floorClause, roomUsesOutdoorHint, USE_SET, usesClause } from "./elements/room.js";
+import { floorOffsetClause } from "./floor-offset.js";
 import {
   missingClause,
   readClauses,
@@ -3463,7 +3464,7 @@ class Parser {
     let main: StripRoomChild["main"] | undefined;
     let cross: StripRoomChild["cross"];
     const tail: Pick<StripRoomChild, "label" | "uses"> = {};
-    const floor: Pick<StripRoomChild, "floor"> = {};
+    const floor: Pick<StripRoomChild, "floor" | "floorOffset" | "floorOffsetSpan"> = {};
     // Inside a strip only a `room` (or a refused nested `strip`) may follow, so no clause word
     // here can begin the next item: every clause reads in any position.
     const inStrip = (c: TailClause): TailClause => ({ ...c, startsStatement: () => false });
@@ -3502,6 +3503,7 @@ class Parser {
       },
       usesClause(this.#ctx, tail),
       floorClause(this.#ctx, 3, floor),
+      floorOffsetClause(this.#ctx, 3, floor),
     ];
     readClauses(this.#ctx, "room", clauses.map(inStrip));
     // The one clause a strip room cannot leave out; a `size` still at the cursor begins a statement.
@@ -3510,6 +3512,10 @@ class Parser {
     if (tail.label !== undefined) child.label = tail.label;
     if (tail.uses !== undefined) child.uses = tail.uses;
     if (floor.floor !== undefined) child.floor = floor.floor;
+    if (floor.floorOffset !== undefined) {
+      child.floorOffset = floor.floorOffset;
+      child.floorOffsetSpan = floor.floorOffsetSpan;
+    }
     child.span = this.#spanFrom(start);
     if (idSpan && id) recordIdSpan(child, idSpan);
     return child;

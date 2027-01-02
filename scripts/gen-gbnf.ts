@@ -517,7 +517,7 @@ function rules(): [string, string][] {
     // `room-label`. Its clauses come in any order, as a `room`'s do, `size` once among them.
     ["strip-room", `"room" rws id-opt ${anyOrder("strip-room-clause", "strip-room-size")}`],
     ["strip-room-size", `"size" ws strip-size`],
-    ["strip-room-clause", `strip-label | room-uses | room-floor`],
+    ["strip-room-clause", `strip-label | room-uses | room-floor | room-floor-offset`],
     ["strip-label", `"label" ws string`],
     ["strip-size", `expr ( ws "x" ws expr )?`],
 
@@ -581,7 +581,12 @@ function rules(): [string, string][] {
     ["room-clear-clause", `room-clause | room-faces`],
     ["room-faces", `"faces" rws ( ${litAlt(ROOM_EDGES)} ) rws ( ${litAlt(ROOM_FACE_CLASSES)} )`],
     ["room-tail", anyOrder("room-clause")],
-    ["room-clause", `room-label | room-uses | room-floor`],
+    ["room-clause", `room-label | room-uses | room-floor | room-floor-offset`],
+    // `floor_offset (…)` is the call of a component of that name (`isClause`), so a value never OPENS with a
+    // parenthesis: its first operand is a signed one or an atom without one, and the rest is an expression's.
+    ["room-floor-offset", `"floor_offset" ws offset-first ( ws offset-op ws unary-expr )*`],
+    ["offset-first", `unary-op ws unary-expr | bare-atom ( ws "[" ws expr ws "]" )*`],
+    ["offset-op", `"||" | "&&" | eq-op | cmp-op | ".." | add-op | mul-op`],
     // THREE vertices minimum, not two — `parseRoom` fails outright below three
     // ("A polygon room needs at least three vertices"), and a two-point ring is
     // exactly the degenerate thing a decoder would otherwise be free to emit.
@@ -933,7 +938,8 @@ function rules(): [string, string][] {
     // used to be defined a second time here as a bare `ident`, which is a duplicate
     // rule name in the emitted file: one of the two lines is dead in any GBNF engine,
     // and some reject the grammar outright.
-    ["atom", `number | string | array | if-expr | call | ref | "(" ws expr ws ")"`],
+    ["atom", `bare-atom | "(" ws expr ws ")"`],
+    ["bare-atom", `number | string | array | if-expr | call | ref`],
     ["call", `ident ws "(" ws ( expr ( ws "," ws expr )* )? ws ")"`],
     ["array", `"[" ws ( expr ( ws "," ws expr )* )? ws "]"`],
     ["if-expr", `"if" ws expr ws "{" ws expr ws "}" ws "else" ws "{" ws expr ws "}"`],

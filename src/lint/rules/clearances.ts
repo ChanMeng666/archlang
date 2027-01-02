@@ -25,7 +25,7 @@ import type { DeclaredObstacle, DeclaredWorld } from "../../furniture-relation.j
 import { measureStripToColumns } from "../../furniture-strips.js";
 import type { GridBox } from "../../geometry/grid-index.js";
 import type { BBox } from "../../geometry/rect.js";
-import type { RColumn, RFurniture } from "../../ir.js";
+import type { RColumn, RFurniture, RRoom } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { snapToGrid } from "../../num-format.js";
 import { wallRef } from "../../wall-ref.js";
@@ -39,6 +39,7 @@ import {
   isFloorLength,
   isLowUnit,
   isShort,
+  isSquatWc,
   isWc,
   lowUnitCover,
   labelSaysAccessible,
@@ -56,7 +57,8 @@ import {
   type WindowCover,
   windowCover,
 } from "../clearance-measure.js";
-import { isVerifying } from "../defining.js";
+import { isVerifying, pasteSet, withClearances } from "../defining.js";
+import { FURNISH_TABLE } from "../../furnish-table.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { type HobLandingSide, hobLandings, isLandingCounter } from "../hob-landing.js";
 import {
@@ -131,6 +133,7 @@ export const wcSideClearance: LintRule = {
     const need = ctx.rules.wcSideClearanceMm;
     if (need === null) return [];
     chargeSteps(ctx.furniture.length);
+    if (ctx.furniture.some((f) => isSquatWc(f.category))) ctx.skip("squat-pan");
     const wcs = ctx.furniture.filter((f) => !f.poly && isWc(f.category) && wcHalf(rectOf(f), f.rotate) < need);
     if (wcs.length === 0) return [];
     elementSite(wcs[0]!);
@@ -280,6 +283,71 @@ export const accessibleWcSideWall: LintRule = {
     return out;
   },
 };
+
+/**
+ * A room labelled accessible ({@link labelSaysAccessible}) whose only WC is a squat pan: a person who
+ * uses a wheelchair moves across onto a seat, and a squat pan has none. Reads which pieces the room
+ * holds, never a distance. One warning per room, on its first squat pan; hint only, no fix (a seated WC
+ * needs a place of its own, {@link seatHint}).
+ */
+export const accessibleWcNoSeat: LintRule = {
+  name: "accessible-wc-no-seat",
+  family: "furniture",
+  layer: "validity",
+  category: "suspicious",
+  stage: "fixtures",
+  codes: ["W_ACCESSIBLE_WC_NO_SEAT"],
+  check(ctx: LintContext): Diagnostic[] {
+    const pans = new Map<RRoom, RFurniture>();
+    for (const f of ctx.furniture) {
+      if (!isSquatWc(f.category)) continue;
+      chargeSteps(ctx.rooms.length);
+      const room = roomOf(f, ctx);
+      if (room && labelSaysAccessible(room.label) && !pans.has(room)) pans.set(room, f);
+    }
+    if (pans.size === 0) return [];
+    for (const f of ctx.furniture) {
+      if (!isWc(f.category)) continue;
+      chargeSteps(ctx.rooms.length);
+      const room = roomOf(f, ctx);
+      if (room) pans.delete(room);
+    }
+    if (pans.size > MAX_SEAT_HINTS) ctx.skip("hint-budget");
+    return [...pans].map(([room, f], i) => ({
+      severity: "warning",
+      code: "W_ACCESSIBLE_WC_NO_SEAT",
+      ...ctx.at(f),
+      message: `${echoLabel(room)} is labelled accessible but holds only a squat WC, which has no seat to transfer onto.`,
+      hints: [i < MAX_SEAT_HINTS ? seatHint(ctx, room, f) : SEAT_UNTRIED],
+    }));
+  },
+};
+
+/** The rooms of a storey {@link seatHint} looks for a place in: each look reads the storey's walls and pieces. */
+const MAX_SEAT_HINTS = 16;
+const SEAT_UNTRIED =
+  "Add a seated `wc` to the room, or put one in place of the squat WC. This lint run has looked for a place in as many rooms as it may, so none is quoted. Its footprint is not the squat WC's: decide its size and position anew.";
+
+/**
+ * A statement that stands a seated WC in `room`, checked as `W_ROOM_NO_FIXTURE`'s are ({@link pasteSet}): beside the
+ * squat pan `f`, else in its place. The pan is offered for removal only when its statement draws it alone and nothing
+ * faces it. Where neither is quoted the hint says what is left to decide. At most two sets are tried for a room, out of
+ * the run's allowance for quoted placements.
+ */
+function seatHint(ctx: LintContext, room: RRoom, f: RFurniture): string {
+  const item = FURNISH_TABLE.wc!.find((i) => i.category === "wc")!;
+  const quoted = (c: LintContext) => withClearances(c, room, [item], pasteSet(c, room, [item]));
+  const beside = quoted(ctx);
+  if ("stmts" in beside) return `Add a seated WC (nothing to import), e.g. \`${beside.stmts[0]}\`.`;
+  chargeSteps(ctx.furniture.length);
+  const tied = ctx.furniture.some((g) => g !== f && (g._facing === f.id || g.span?.start === f.span?.start));
+  const instead = tied ? beside : quoted({ ...ctx, furniture: ctx.furniture.filter((g) => g !== f) });
+  if ("stmts" in instead) return `Remove "${f.id}" and add a seated WC in its stead, e.g. \`${instead.stmts[0]}\`.`;
+  const size = beside.footprint
+    ? ` (${mm(beside.footprint.along)} mm along its wall, ${mm(beside.footprint.depth)} deep)`
+    : "";
+  return `No place for a seated \`wc\`${size} passed the checks in "${room.id}", so none is quoted: decide its size and position anew, or make room first. Its footprint is not the squat WC's, so the word alone is not enough to change.`;
+}
 
 /**
  * The remedy for a short WC side, measured rather than guessed. Sliding the pan along its back
@@ -772,9 +840,11 @@ export const hobNoLanding: LintRule = {
     const greater = ctx.rules.hobLandingLongMm;
     if (lesser === null && greater === null) return [];
     // A free-standing cooking surface only, not an island's drawn hob plate (`cooksOn`, which the
-    // two rules above judge): the plate stands on the island's own worktop, drawn at least
-    // `HOB_LANDING_MM` from the island's end with more beyond its far side (`hobEndGap`,
-    // `elements/glyphs-kitchen.ts`), so the island is its landing (PR #1092 round 2).
+    // two rules above judge): the plate stands on the island's own worktop, so the island is its
+    // landing (PR #1092 round 2). How much worktop is left beside it is not read. The symbol keeps
+    // `HOB_LANDING_MM` at the island's end where it has the length (`hobEndGap`,
+    // `elements/glyphs-kitchen.ts`), but a plate moved onto the cabinets of a seated island
+    // (`ontoCabinet`) can stand nearer: 244 mm on `size 1200x600 seating right stools 1 overhang 500`.
     // One drawn by its outline has no back, so no side to land a pan on.
     const hobs = ctx.furniture.filter((f) => !f.poly && isCookingSurface(f.category));
     if (hobs.length === 0) return [];

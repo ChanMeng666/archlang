@@ -413,10 +413,11 @@ function wallIsMeant(
   return !ambiguous && near.every((id) => between.includes(id));
 }
 
-const checked: PositionFix = /* @__PURE__ */ Object.assign(
-  (...[f, others, columns]: Parameters<PositionFix>) => attachPosFix(f, others, columns, CHECKS),
-  {
-    key: "",
+/** The search with every place checked; `isMeant` says whether the source shows which wall an opening belongs on. */
+const checkedBy = (key: string, isMeant: typeof wallIsMeant, unread?: PositionFix): PositionFix =>
+  Object.assign((...[f, others, columns]: Parameters<PositionFix>) => attachPosFix(f, others, columns, CHECKS), {
+    key,
+    unread,
     obstacles,
     stands: ((o, at, half, run, all, walls, columns, meant) => {
       const bodies = standing(run, all, walls, o.kind === "opening");
@@ -425,9 +426,14 @@ const checked: PositionFix = /* @__PURE__ */ Object.assign(
       if (!run.arc && (c === undefined || !clearAt(c, half, bodies))) return null;
       const leaf: Doorway = { kind: o.kind, width: o.width, ...(o.kind === "door" ? { doorKind: o.doorKind } : {}) };
       const front = CHECKS.front(leaf, at, run, columns);
-      return !meant || wallIsMeant(o, at, run, walls, meant) ? front : front + WHICH_WALL;
+      return !meant || isMeant(o, at, run, walls, meant) ? front : front + WHICH_WALL;
     }) satisfies PositionFix["stands"],
-  },
+  });
+
+const checked: PositionFix = /* @__PURE__ */ checkedBy(
+  "",
+  wallIsMeant,
+  /* @__PURE__ */ checkedBy("|unread", () => false),
 );
 
 /** `EDIT_ADVICE` with every place it offers checked. */

@@ -115,6 +115,9 @@ export const ATTRIBUTE_KEYWORDS = [
   // `room … floor tile`: leads a clause of the `room` line. Its values are in `enum` below or
   // are the hatch words. `floor(x)`, the built-in, reads the same word in an expression.
   "floor",
+  // `room … floor_offset 300`: signed mm relative to the storey floor. Contextual, so
+  // `room id=floor_offset` and `let floor_offset = 1` keep parsing.
+  "floor_offset",
   "rotate",
   "against",
   "segment",
@@ -786,6 +789,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   ...ALLOW_WORDS,
   ...ROOF_CLAUSE_WORDS,
   ...OUTDOOR_STEPS_WORDS,
+  "floor_offset",
 ];
 
 /**

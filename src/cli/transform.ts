@@ -39,7 +39,7 @@
  * **Checked by compiling.** Nothing here decides that the result is right: the command compiles it and
  * compares it with the plan storey by storey (`./transform-check.ts`), and writes nothing on a difference.
  *
- * Cost: one resolve of the plan for the rooms' places; each token is read once per block it is nested
+ * Cost: one resolve of the plan for the rooms' places, and one more for the statements it runs when it has a block; each token is read once per block it is nested
  * in, with a union-find over one variable per number and name; the sums and products are swept at most
  * {@link MAX_PRODUCT_PASSES} times. Counts only, never time.
  */
@@ -50,11 +50,14 @@ import { exprChildren } from "../cursor.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
 import { measuredRingAreaMm2 } from "../geometry/room-ring.js";
 import { DOOR_LIFTS } from "../grammar/tokens.js";
+import { collectIdScopes } from "../id-spans.js";
 import { lex, type Token } from "../lexer.js";
 import { pushAll } from "../many.js";
 import { plainDigits } from "../num-format.js";
-import { parse, resolvePlan } from "../index.js";
+import { BUILTIN_REGISTRY, parse, resolvePlan } from "../index.js";
 import type { ResolvedElement } from "../ir/types.js";
+import { resolveAllUnmemoised } from "../resolve-full.js";
+import { NULL_WORLD } from "../world.js";
 
 /** How often the sums and products are swept for a degree that has become known. A plan that needs more is refused. */
 export const MAX_PRODUCT_PASSES = 64;
@@ -219,6 +222,7 @@ const CLAUSES: Readonly<Record<string, Cls>> = {
   swing: "-",
   slide: "-",
   floor: "-",
+  floor_offset: "F",
   dir: "-",
   rail: "-",
   look: "-",
@@ -685,8 +689,6 @@ interface Geometry {
   boxes: ReadonlyMap<number, Box>;
   /** By where a void's statement starts: where the stair it lies over starts. */
   over: ReadonlyMap<number, { start: number; end: number }>;
-  /** Where every statement that made an element starts, in order. */
-  live: readonly number[];
 }
 
 /** The names a statement's expressions read. */
@@ -1532,14 +1534,11 @@ function geometryOf(source: string): Geometry {
   const resolved = resolvePlan(source);
   const storeys = resolved.levels.length > 0 ? resolved.levels.map((l) => l.ir) : resolved.ir ? [resolved.ir] : [];
   const made = new Map<number, number>();
-  const live: number[] = [];
   for (const ir of storeys)
     for (const el of ir.elements) {
       if (!el.span) continue;
-      live.push(el.span.start);
       if (el._instance === undefined) made.set(el.span.start, (made.get(el.span.start) ?? 0) + 1);
     }
-  live.sort((a, b) => a - b);
   const single = (el: ResolvedElement): boolean =>
     el.span !== undefined && el._instance === undefined && made.get(el.span.start) === 1;
   storeys.forEach((ir, n) => {
@@ -1554,7 +1553,16 @@ function geometryOf(source: string): Geometry {
       if (rect) boxes.set(el.span!.start, { x: el.at.x, y: el.at.y, w: el.size.w, h: el.size.h });
     }
   });
-  return { boxes, over, live };
+  return { boxes, over };
+}
+
+/** Where every statement the plan runs starts, over all storeys: one more resolve, in no memo, so that it is run.
+ *  An element's own place would not do: what a component call makes is written in the component. */
+function statementsRun(plan: PlanNode): ReadonlySet<number> {
+  const run = new Set<number>();
+  for (const storey of collectIdScopes(() => resolveAllUnmemoised(plan, BUILTIN_REGISTRY, NULL_WORLD)).reached)
+    for (const start of storey) run.add(start);
+  return run;
 }
 
 /** Parse `--scale`: a plain decimal in {@link SCALE_RANGE}, not 1. */
@@ -1706,21 +1714,16 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     }
     out += source.slice(at);
 
-    // The blocks that made nothing: a component's body, a branch, a loop's body with no element of any storey in it.
+    // The blocks no storey runs: a component's body, a branch, a loop's body.
     const dead: Array<[number, number]> = [];
-    const makes = (from: number, to: number): boolean => {
-      let lo = 0;
-      let hi = geometry.live.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (geometry.live[mid]! < from) lo = mid + 1;
-        else hi = mid;
-      }
-      return lo < geometry.live.length && geometry.live[lo]! < to;
+    let run: ReadonlySet<number> | undefined;
+    const runs = (body: readonly Statement[]): boolean => {
+      run ??= statementsRun(plan);
+      return body.some((s) => s.span !== undefined && run!.has(s.span.start));
     };
     const blocks = (body: readonly Statement[], own: boolean): void => {
       const [first, last] = [body[0]?.span, body[body.length - 1]?.span];
-      if (own && first && last && !makes(first.start, last.end)) {
+      if (own && first && last && !runs(body)) {
         dead.push([first.start, last.end]);
         return;
       }
