@@ -446,7 +446,7 @@ export function readStrip(
     Number.isInteger(y1);
   for (let index = 0; index < world.furniture.length; index++) {
     const f = world.furniture[index]!;
-    if (f === self) continue;
+    if (f === self || f._seat?.of === self) continue;
     // Reject only disjoint rectangles before allocating and clipping four points. Leave
     // contact, tiny overlaps and the area tolerance to the same clip as every other polygon.
     const { x, y } = f.at;

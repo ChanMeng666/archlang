@@ -1873,7 +1873,8 @@ export const connectorAmbiguous: LintRule = {
       for (const i of [0, 1] as const) {
         const f = faces[i];
         const nm = sideName(i);
-        const side = isOuter(i) ? "outer" : isOuter(i === 0 ? 1 : 0) ? "inner" : i === 0 ? "one" : "other";
+        // An outer side holds no room, so it has no reading.
+        const side = isOuter(i === 0 ? 1 : 0) ? "inner" : i === 0 ? "one" : "other";
         if (f.cover.length > 1) {
           const spans = f.cover.map((x) => {
             const measured = mm(x.mm);

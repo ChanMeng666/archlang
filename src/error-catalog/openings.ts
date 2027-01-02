@@ -282,7 +282,7 @@ export const OPENINGS_ENTRIES = defineEntries({
       ),
       limit_mm: sometimes(
         mmField(
-          "the height of the lining there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: the hint gives the `head` to write",
+          "the height of the lining there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: when one can be written, the hint gives the `head` to write",
         ),
       ),
       residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
@@ -301,7 +301,7 @@ export const OPENINGS_ENTRIES = defineEntries({
       ),
       limit_mm: sometimes(
         mmField(
-          "the height of the roof there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: the hint gives the `head` to write",
+          "the height of the roof there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: when one can be written, the hint gives the `head` to write",
         ),
       ),
       residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
@@ -333,7 +333,9 @@ export const OPENINGS_ENTRIES = defineEntries({
         "each room a side spans together with another, first one side, then the other",
         {
           measured_mm: mmField("how much of that side the room takes"),
-          side: sideField("the side of the doorway: `inner` or `outer`, or `one` and `other` where neither is outside"),
+          side: sideField(
+            "the side of the doorway: `inner` of an exterior wall, or `one` and `other` where neither is outside",
+          ),
           other: elementField("the room"),
         },
         true,

@@ -493,6 +493,17 @@ const AGREEMENT: [string, string][] = [
     "furniture clear corners",
     P(`  furniture id=f bed at (1000,1000) size 1000x2000 clear corners clear front 600 clear left 700 in r1`),
   ],
+  [
+    "furniture seating",
+    P(`  furniture island at (1000,1000) size 2000x1000 seating bottom stools 3 overhang 300 clear behind 900 in r1`),
+  ],
+  [
+    "furniture polygon seating",
+    P(
+      `  furniture island polygon (0,0) (2000,0) (2000,1000) label "x" seating edge from (0,0) to (2000,0) stools 2 overhang 30cm`,
+    ),
+  ],
+  ["furniture seating, no count", P(`  furniture island at (0,0) size 2000x1000 seating bottom overhang 300`)],
   ["room clear literal", P(`  room id=r2 at (6000,0) clear 1000x1000`)],
   ["room clear with units", P(`  room id=r2 at (6000,0) clear 3m x 2m`)],
   ["room clear + faces", P(`  room id=r2 right-of r1 clear 1000x1000 faces left partition faces top exterior`)],

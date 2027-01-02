@@ -25,7 +25,7 @@ import {
   lint,
   lintReport,
 } from "../src/index.js";
-import { citeValues, MAX_READINGS, MAX_VALUE_ID } from "../src/lint/values-ref.js";
+import { MAX_READINGS, MAX_VALUE_ID } from "../src/lint/values-ref.js";
 import { NIB, NIB_HOSTS, NIB_PLACED } from "./tables/open-crossing-plans.js";
 
 type Figures = Omit<DiagnosticReadingJson, "other" | "side">;
@@ -42,7 +42,7 @@ function figures(message: string, pattern: string, ...names: Name[]): Figures | 
 const first = (...xs: (Stated | null)[]): Stated => xs.find((x) => x !== null) ?? {};
 const clear = (m: string) =>
   first(figures(m, `needs ${N} .*leaves ${N} \\(${N} short\\)`, "limit", "measured", "residual"));
-/** An island's stools, whose sentence states no shortfall (#2825). */
+/** An island's stools, whose sentence states no shortfall. */
 const behind = (m: string) =>
   first(figures(m, `leaves ${N} behind the stools\\. You asked for ${N}`, "measured", "limit"), clear(m));
 const head = (m: string) =>
@@ -79,6 +79,7 @@ const SENTENCES: Record<string, (message: string) => Stated> = {
   },
   W_FURN_CLEARANCE: clear,
   W_FURN_CLEAR_FRONT: behind,
+  W_SEAT_SPACING: (m) => first(figures(m, `leaves? ${N} per person\\. Allowing ${N} `, "measured", "limit")),
   W_FURN_CLEAR_SIDES: (m) => first(figures(m, `is ${N} inside it`, "overlap"), clear(m)),
   W_OPENING_LONGER_THAN_WALL: (m) => first(figures(m, `is ${N} wide, longer than its ${N} host`, "measured", "limit")),
   W_OPENING_AT_JUNCTION: (m) => {
@@ -177,6 +178,18 @@ const attic = (from: number, head: number, lining = "") =>
 
 /** Plans whose sentence takes each of a code's forms. */
 const FORMS: [name: string, code: string, src: string, want: object][] = [
+  [
+    "the floor behind an island's stools, with no shortfall stated",
+    "W_FURN_CLEAR_FRONT",
+    plan(`furniture island id=isl at (0,0) size 2400x900 seating bottom stools 2 overhang 300 clear behind 900
+  furniture sofa id=s at (0,1800) size 2400x900`),
+    {
+      subject: { kind: "furniture", id: "isl", authored: true },
+      measured_mm: 500,
+      limit_mm: 900,
+      other: { kind: "furniture", id: "s", authored: true },
+    },
+  ],
   [
     "an accessible WC with no side wall at all",
     "W_ACCESSIBLE_WC_SIDE_WALL",
@@ -291,12 +304,8 @@ suite("a field is the sentence's own figure", () => {
         if (k === "readings_omitted") continue; // Its own test, below.
         const n = seen.get(code)!.filter((has) => has.has(k)).length;
         expect(n, `${code}.${k} is never carried`).toBeGreaterThan(0);
-        // A ruleset with no landing figure, and an ambiguous point with no spans, need plans of their own. The
-        // shortfall in front of a piece is the sentence's to state or not, and every sentence here states it.
-        const own =
-          code === "W_HOB_NO_LANDING" ||
-          code === "W_CONNECTOR_AMBIGUOUS" ||
-          (code === "W_FURN_CLEAR_FRONT" && k === "residual_mm");
+        // A ruleset with no landing figure, and an ambiguous point with no spans, need plans of their own.
+        const own = code === "W_HOB_NO_LANDING" || code === "W_CONNECTOR_AMBIGUOUS";
         if (f.optional && !own) expect(n, `${code}.${k} is always carried`).toBeLessThan(seen.get(code)!.length);
       }
   });
@@ -426,7 +435,7 @@ suite("which elements a diagnostic names", () => {
       expect(v.measured_mm, turn).toBe(200);
       return v.side;
     });
-    expect(new Set(sides.slice(0, 4))).toEqual(new Set([sides[0]]));
+    expect(sides).toEqual(Array(6).fill(sides[0]));
     const named = (side: string) =>
       lint(bed("").replace("clear sides", `clear ${side}`)).some((d) => d.code === "W_FURN_CLEAR_SIDES");
     expect([named("left"), named("right")]).toEqual([sides[0] === "left", sides[0] === "right"]);
@@ -440,7 +449,9 @@ suite("which elements a diagnostic names", () => {
   room id=c at (0,3000) size 4000x3000
   room id=e at (4000,3000) size 4000x3000
   door id=d on m at 4000 width 900`);
-    for (const d of found(inner, "W_CONNECTOR_AMBIGUOUS"))
+    const between = found(inner, "W_CONNECTOR_AMBIGUOUS");
+    expect(between.length).toBeGreaterThan(0);
+    for (const d of between)
       expect(diagnosticValues(d)!.readings!.map((r) => r.side)).toEqual(["one", "one", "other", "other"]);
   });
 
@@ -461,15 +472,41 @@ suite("which elements a diagnostic names", () => {
     }
   });
 
-  it("names a stool an island's `seating` places as a stool of the island (#2825)", () => {
-    const island = { kind: "furniture", id: "isl", _idAuthored: true };
-    const stool = { kind: "furniture", id: "isl", _seat: { of: island } };
-    const d: Diagnostic = { severity: "warning", code: "W_FURN_CLEARANCE", message: "m" };
-    citeValues(d, { subject: island, other: stool });
-    expect(diagnosticValues(d)).toEqual({
-      subject: { kind: "furniture", id: "isl", authored: true },
-      other: { kind: "furniture", id: "isl", authored: true, part: "stool" },
-    });
+  it("names a stool an island's `seating` places as a stool of the island", () => {
+    const src = (id: string) =>
+      plan(`furniture island ${id} at (0,0) size 2400x900 seating bottom stools 2 overhang 300
+  furniture wardrobe id=w at (-900,1100) size 600x600 rotate 270 clear front 900`);
+    const [d] = found(src("id=isl"), "W_FURN_CLEAR_FRONT");
+    expect(d!.message).toContain("but the stool leaves 700 mm (200 mm short)");
+    check(d!);
+    expect(diagnosticValues(d!)!.other).toEqual({ kind: "furniture", id: "isl", authored: true, part: "stool" });
+    expect(one(src(""), "W_FURN_CLEAR_FRONT").other).toMatchObject({ authored: false, part: "stool" });
+  });
+
+  it("reads each thing behind an island's stools, and a side too short for them", () => {
+    const behind = (thing: string) =>
+      one(
+        plan(`furniture island id=isl at (0,0) size 2400x900 seating bottom stools 2 overhang 300 clear behind 900
+  ${thing}`),
+        "W_FURN_CLEAR_FRONT",
+      );
+    const subject = { kind: "furniture", id: "isl", authored: true };
+    for (const [thing, other] of [
+      ["wall id=p partition thickness 100 { (-500,1800) (3000,1800) }", { kind: "wall", id: "p", authored: true }],
+      ["column id=c at (400,1800) size 400x400", { kind: "column", id: "c", authored: true }],
+      [
+        `wall id=p partition thickness 100 { (-500,2500) (3000,2500) }
+  door id=d on p at 1200 width 900 swing out`,
+        { kind: "door", id: "d", authored: true, part: "swing" },
+      ],
+    ] as const) {
+      const v = behind(thing);
+      expect(v).toMatchObject({ subject, limit_mm: 900, other });
+      expect(v).not.toHaveProperty("residual_mm");
+    }
+    const near = plan("furniture island id=isl at (0,0) size 1799x900 seating bottom stools 3 overhang 300");
+    // 599.67 mm a person is printed below the 600 it misses.
+    expect(one(near, "W_SEAT_SPACING")).toEqual({ subject, measured_mm: 599, limit_mm: 600 });
   });
 
   it("a figure rounded up to its limit still comes from a limit missed", () => {
@@ -605,6 +642,10 @@ suite("no site raises a declaring code without its figures", () => {
       return false;
     };
     const walk = (n: ts.Node): void => {
+      if (ts.isShorthandPropertyAssignment(n) && n.name.text === "code") {
+        const line = file.getLineAndCharacterOfPosition(n.getStart(file)).line + 1;
+        out.push({ at: `${name}:${line} (not a literal)`, cited: false });
+      }
       if (ts.isPropertyAssignment(n) && n.name.getText(file) === "code") {
         const line = file.getLineAndCharacterOfPosition(n.getStart(file)).line + 1;
         const code = ts.isAsExpression(n.initializer) ? n.initializer.expression : n.initializer;
@@ -646,5 +687,6 @@ suite("no site raises a declaring code without its figures", () => {
       [false, true],
     );
     expect(read(`out.push({ code: CODE });`)).toEqual([false]);
+    expect(read(`out.push({ severity, code, message });`)).toEqual([false]);
   });
 });

@@ -8,7 +8,7 @@
  * the currently lightest shard, using the platform's CI table (seconds per file).
  *
  * `test/durations-reporter.ts` includes importing and collecting the file in its worker cost.
- * The initial Windows and Node 18 tables come from logs without imports (test/.durations.README.md).
+ * The Windows and Node 18 tables were rebuilt from CI job logs, imports included (test/.durations.README.md).
  * The default table used to come from vitest's JSON report, whose per-file
  * span is test time only: one shard then collected for 300 s against 57-83 s for the others while
  * the table called them equal. Every file also costs FILE_OVERHEAD_S on top, for what no per-file

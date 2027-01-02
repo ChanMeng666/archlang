@@ -155,9 +155,9 @@ export interface DiagnosticReadingJson {
   overlap_mm?: number;
   /**
    * The side measured: a piece's own `left` or `right`, before any turn or mirror, or a doorway's
-   * `inner` or `outer` side, or the `one` and the `other` where neither is outside.
+   * `inner` side, or the `one` and the `other` where neither is outside.
    */
-  side?: "left" | "right" | "inner" | "outer" | "one" | "other";
+  side?: "left" | "right" | "inner" | "one" | "other";
   /** What it was measured to. */
   other?: DiagnosticObjectJson;
 }

@@ -54,6 +54,13 @@ export const offsetSupport: Reader["offsetSupport"] = (...args) => required().of
 export const planeOf: Reader["planeOf"] = (...args) => required().planeOf(...args);
 export const zAt: Reader["zAt"] = (...args) => required().zAt(...args);
 
+// What only an island's `seating` clause runs (src/elements/seating.ts), in the same way.
+export const readSeating: Reader["readSeating"] = (...args) => required().readSeating(...args);
+export const resolveSeating: Reader["resolveSeating"] = (...args) => required().resolveSeating(...args);
+export const settleSeating: Reader["settleSeating"] = (...args) => required().settleSeating(...args);
+export const seatingOf: Reader["seatingOf"] = (...args) => required().seatingOf(...args);
+export const drawSeating: Reader["drawSeating"] = (...args) => required().drawSeating(...args);
+
 // What an error suggests for a misspelt name, and no part of a drawing: without the reader the error
 // comes without it. The editor, which shows suggestions, waits for the reader (compile-worker.ts).
 export const near: Reader["near"] = () => reader?.near();

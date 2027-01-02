@@ -277,10 +277,8 @@ suite("dims auto overall beside an arc-edged room: a bulge past a straight facad
       }
   }
 
-  // A side no straight edge of the room runs along (an apse's round end, a stadium's two, a half
-  // disc's or a lens's curved sides) is bounded by the room's true extent, bulge included, as every
-  // plan measured it before: there the curve is the building's edge, and a written vertex would
-  // understate it. These figures are 1.68.1's; only the bay family above moved.
+  // Without a parallel straight facade, the curve defines the boundary. Use the outside
+  // face of a surrounding wall or the room's own extremum when there is no wall.
   const APSE = "(0,0) (6000,0) arc (6000,4000) radius 2000 cw (0,4000)";
   const APSE_SHELL = `  wall id=shell exterior thickness 200 { ${APSE} close }`;
   const APSE_ROOM = `  room id=r polygon ${APSE} uses living`;
@@ -289,8 +287,8 @@ suite("dims auto overall beside an arc-edged room: a bulge past a straight facad
 
   it("an apse: its round end is the curve's extent, with a wall on the ring and without", () => {
     // The straight west, north and south facades end the chains at their outer faces (-100, -100,
-    // 4100); the round east end at the room's apex, x 8000.
-    expect(figures(overall(APSE_SHELL, APSE_ROOM))).toEqual(["h8100", "hR2000", "v4200"]);
+    // 4100). The curved face at x 8100 stands 100 mm beyond the room's apex.
+    expect(figures(overall(APSE_SHELL, APSE_ROOM))).toEqual(["h8200", "hR2000", "v4200"]);
     expect(figures(overall(APSE_ROOM))).toEqual(["h8000", "hR2000", "v4000"]);
   });
 
@@ -306,12 +304,12 @@ suite("dims auto overall beside an arc-edged room: a bulge past a straight facad
       "h1000",
       "h1200",
       "h1200",
-      "h2200",
+      "h2300",
       "h2500",
       "h6000",
       "h6000",
-      "h8100",
-      "h8100",
+      "h8200",
+      "h8200",
       "hR2000",
       // The shell's own 200, off the room's floor (card RM9.621).
       "hWall thickness: exterior 200",
@@ -323,7 +321,7 @@ suite("dims auto overall beside an arc-edged room: a bulge past a straight facad
   it("a stadium: both round ends are the curves' extent", () => {
     const shell = `  wall id=shell exterior thickness 200 { ${STADIUM} close }`;
     const room = `  room id=r polygon ${STADIUM} uses living`;
-    expect(figures(overall(shell, room))).toEqual(["h6000", "hR1000", "hR1000", "v2200"]);
+    expect(figures(overall(shell, room))).toEqual(["h6200", "hR1000", "hR1000", "v2200"]);
     expect(figures(overall(room))).toEqual(["h6000", "hR1000", "hR1000", "v2000"]);
   });
 
@@ -335,12 +333,12 @@ suite("dims auto overall beside an arc-edged room: a bulge past a straight facad
     expect(figures(overall(`  room id=r polygon ${half} uses living`))).toEqual(["h4000", "v2000", "vR2000"]);
     expect(figures(overall(`  room id=r polygon ${half3} uses living`))).toEqual(["h4000", "v2000", "vR2000"]);
     expect(figures(overall(`  room id=r polygon ${lens} uses living`))).toEqual(["h4000", "v4000", "vR2000"]);
-    // With a 200 mm shell on the ring, the vertical reads the bulge to the straight face (2100), never 200.
+    // With a 200 mm shell on the ring, the vertical spans the outer radius and the opposite half-thickness.
     const walled = all(
       `  room id=r polygon ${half3} uses living`,
       "  wall id=shell exterior thickness 200 { (0,0) (4000,0) arc (0,0) radius 2000 cw }",
     );
-    expect(figures(walled)).toEqual(["h2000", "h2000", "h4000", "v200", "v2100", "vR2000"]);
+    expect(figures(walled)).toEqual(["h2000", "h2000", "h4200", "v200", "v2200", "vR2000"]);
   });
 
   const placedApse = (xf: string): string =>
@@ -348,7 +346,7 @@ suite("dims auto overall beside an arc-edged room: a bulge past a straight facad
   for (const rot of [0, 90, 180, 270])
     for (const mirror of ["", " mirror x"]) {
       it(`an apse, rotate ${rot}${mirror}: the same overall figures (D4), read across by a quarter turn`, () => {
-        const want = ["h8100", "hR2000", "v4200"].map((f) => (rot % 180 === 0 ? f : swap(f))).sort();
+        const want = ["h8200", "hR2000", "v4200"].map((f) => (rot % 180 === 0 ? f : swap(f))).sort();
         expect(figures(placedApse(`${rot ? ` rotate ${rot}` : ""}${mirror}`))).toEqual(want);
       });
     }

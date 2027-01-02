@@ -5,7 +5,7 @@
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const stub = vi.hoisted(() => ({ offline: false, disposed: 0 }));
+const stub = vi.hoisted(() => ({ offline: false, misses: 0, disposed: 0 }));
 vi.mock("@chanmeng666/archlang-3d/browser", async (original) => ({
   ...(await original<typeof import("@chanmeng666/archlang-3d/browser")>()),
   mountReplay: () => ({
@@ -24,7 +24,7 @@ vi.mock("../src/plan3d.js", async (original) => {
   return {
     ...real,
     adapt3d: (...args: Parameters<typeof real.adapt3d>) => {
-      if (stub.offline) throw OPENING_FAILED;
+      if (stub.offline || stub.misses-- > 0) throw OPENING_FAILED;
       return real.adapt3d(...args);
     },
   };
@@ -33,6 +33,8 @@ vi.mock("../src/plan3d.js", async (original) => {
 // The page's modules read `window` as they load. Loaded here, they spend no test's time.
 vi.stubGlobal("window", new JSDOM().window);
 const { mountPreview3d } = await import("../src/preview3d.js");
+const { withPlan } = await import("../src/lib-world.js");
+await Promise.all([import("../src/tools-core.js"), import("../src/opening-core.js")]);
 
 const plan = (name: string) =>
   `plan "${name}" { room id=a at (0,0) size 4000x3000 label "A" walls from rooms exterior 200 partition 100 }`;
@@ -42,6 +44,7 @@ const B = plan("After");
 let host: HTMLElement;
 beforeEach(() => {
   stub.offline = false;
+  stub.misses = 0;
   stub.disposed = 0;
   const { window } = new JSDOM("<!doctype html><body><div class=pane><div id=p></div></div></body>", {
     url: "https://example.test/",
@@ -97,4 +100,62 @@ it("clears it too when the plan was never tried, and keeps a plan that is alread
   // The plan from before can be opened again.
   view.show(A, null);
   expect(stage()).toEqual(DRAWN);
+});
+
+// What opening the tab does (card RM9.866): the page's own fetch of what is missing, with the real `withPlan`.
+const pageOf = (source: string) => {
+  const page = { text: source, visible: true, said: [] as string[] };
+  return {
+    page,
+    asked: {
+      source: () => page.text,
+      level: () => null,
+      drawn: () => undefined,
+      visible: () => page.visible,
+      load: async () => ({ withPlan }),
+      flash: (message: string) => void page.said.push(message),
+    },
+  };
+};
+
+it("opened with a part missing, it fetches that part and draws the plan", async () => {
+  const view = mount();
+  const { page, asked } = pageOf(A);
+  stub.misses = 1;
+  expect(await view.open(A, asked)).toBe(true);
+  expect(stage()).toEqual(DRAWN);
+  expect(page.said).toEqual([]);
+});
+
+it("opened when that part does not come, the status and the stage both say so", async () => {
+  const view = mount();
+  view.show(A, null);
+  const { page, asked } = pageOf(B);
+  stub.offline = true;
+  expect(await view.open(B, asked)).toBe(false);
+  expect(page.said).toEqual([FAILED]);
+  expect(stage()).toEqual(CLEARED);
+  stub.offline = false;
+  expect(await view.open(B, asked)).toBe(true);
+  expect(stage()).toEqual(DRAWN);
+});
+
+it.each([
+  ["the text", "text", true],
+  ["the tab", "visible", true],
+  ["the text, and the part does not come", "text", false],
+] as const)("leaves the stage alone when %s has changed by then", async (_, what, online) => {
+  const view = mount();
+  view.show(A, null);
+  const { page, asked } = pageOf(B);
+  stub.offline = !online;
+  const load = async () => {
+    if (what === "text") page.text = A;
+    else page.visible = false;
+    if (!online) throw new Error(FAILED);
+    return { withPlan };
+  };
+  expect(await view.open(B, { ...asked, load })).toBe(false);
+  expect(stage()).toEqual(DRAWN);
+  expect(stub.disposed).toBe(0);
 });

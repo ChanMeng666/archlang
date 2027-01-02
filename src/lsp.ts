@@ -761,7 +761,12 @@ function fixtureCategoryItems(used?: ReadonlySet<string>, beforeWithin = false):
     if (alias) facts.push(`another name for \`${alias}\` — one family, one symbol`);
     if (fp) facts.push(`default footprint ${fp}, so any placement may omit \`size\``);
     if (spec?.requiresWall) facts.push("needs a wall behind it (supply / waste / venting)");
-    if (spec?.directional) facts.push("has a back worth turning to a wall");
+    if (spec?.directional)
+      facts.push(
+        spec.servedAtBack
+          ? "drawn with the side visitors come to along its back"
+          : "has a back worth turning to a wall",
+      );
     if (spec?.underlay) facts.push("lies flat and is walked over rather than round");
     if (spec?.overhead) facts.push("hangs above the plan's cut plane, and draws dashed");
     if (spec?.clearanceMm) facts.push(`wants ${spec.clearanceMm} mm of clear floor in front`);

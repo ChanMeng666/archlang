@@ -3,6 +3,7 @@
  * The step meter pays for pairing, declaration and storey indexes and shared candidate lists
  * before allocation.
  */
+import { seatingOf } from "./elements/seating.js";
 import type { Binding, ScopeAt, ScopeTrace } from "./scope-trace.js";
 import type { BindingSide } from "./impact-bindings.js";
 import { isPluginStatement } from "./parser.js";
@@ -104,6 +105,22 @@ export function sameFingerprint(a: string, b: string, plugin = false): boolean {
   return JSON.stringify(stripped(left, false, right)) === b;
 }
 
+/** A piece's `seating` in words, on the printed lattice. An outline's edge has no name that survives an edit: see
+ *  {@link seatedEdge}. */
+export function seatingText({ _seating: s }: RFurniture): string {
+  if (!s) return "none";
+  const side = typeof s.edge === "string" ? `${s.edge} ` : "";
+  const behind = s.behind === undefined ? "" : ` clear behind ${fmt3(s.behind)} mm`;
+  return `${side}stools ${s.stools} overhang ${fmt3(s.overhang)} mm${behind}`;
+}
+
+/** Which edge is seated, whatever corner the outline starts from and wherever the piece stands: no two edges of an
+ *  outline that turns one way face the same way. */
+export function seatedEdge(f: RFurniture): string {
+  const row = seatingOf(f);
+  return row ? `${fmt3(row.out.x)},${fmt3(row.out.y)}` : "";
+}
+
 /** What the `allow` of one clear zone lets in: families, not words, in an order of their own, since neither the
  *  alias written nor the order of the clauses changes what is let in. */
 export const allowKey = (list: readonly RClearAllow[] | undefined): string =>
@@ -135,6 +152,7 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
           ? { allow: CLEAR_ZONES.map((zone) => allowKey(e._clear?.[`${zone}Allow`])) }
           : {}),
         ...(e._clear?.corners ? { corners: allowKey(e._clear.cornersAllow) } : {}),
+        ...(e._seating ? { seating: [seatedEdge(e), seatingText(e)] } : {}),
         facing: e._facing,
       };
     case "stair":

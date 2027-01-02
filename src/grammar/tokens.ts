@@ -174,6 +174,10 @@ export const ATTRIBUTE_KEYWORDS = [
   // `furniture … clear <zone> <mm> allow <kind> [within <mm>]` (ADR 0029 §4): read only after a zone's
   // depth, on its line, so contextual: `let allow = 1` and `room id=within` keep parsing.
   ...ALLOW_WORDS,
+  // `furniture island … seating <edge> stools <n> overhang <mm> [clear behind <mm>]`: contextual like them.
+  "seating",
+  "stools",
+  "behind",
   // `segment containing <room>.<edge>` (plan card PS3.5): a segment selector. The compass
   // selector words (`segment north`) are already here or in `enum`.
   "containing",
@@ -743,10 +747,13 @@ export const TOKEN_TEXT = {
  * Nor is `turn`, read only after a `landing` in a block `stair` and before `left` or `right`: it is never offered
  * for a misspelt word outside one.
  *
- * Nor is `corners`, read only after a furniture `clear` (ADR 0029 §4).
+ * Nor is `corners`, read only after a furniture `clear` (ADR 0029 §4), nor the words of an island's `seating` clause.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
   "corners",
+  "seating",
+  "stools",
+  "behind",
   "section",
   "slab",
   "look",
