@@ -58,6 +58,8 @@ export {
   refusePosition,
   refuseUnseen,
 } from "./opening-refusals.js";
+// So does the place a refused `against wall` piece is offered (EMBED-SLIM7).
+export { besideRoom } from "./elements/furniture-beside.js";
 // And what only an island's `seating` clause runs.
 export * from "./elements/seating.js";
 

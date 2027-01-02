@@ -93,6 +93,8 @@ export const OPENING_MODULES = [
     "src/elements/seating.ts",
     // Why an opening placed by relation is refused, and what to write instead (EMBED-SLIM7).
     "src/opening-refusals.ts",
+    // Where a piece refused by `against wall` would stand.
+    "src/elements/furniture-beside.ts",
   ],
   ["src/written-reading.ts", "src/analyze/written-contacts.ts"],
 ];

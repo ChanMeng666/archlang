@@ -81,6 +81,9 @@ export const refuseOverlap: Reader["refuseOverlap"] = (...args) => required().re
 export const refusePosition: Reader["refusePosition"] = (...args) => required().refusePosition(...args);
 export const refuseUnseen: Reader["refuseUnseen"] = (...args) => required().refuseUnseen(...args);
 
+// Where a piece refused by `against wall` would stand (src/elements/furniture-beside.ts), in the same way.
+export const besideRoom: Reader["besideRoom"] = (...args) => required().besideRoom(...args);
+
 // What an error suggests for a misspelt name, and no part of a drawing: without the reader the error
 // comes without it. The editor, which shows suggestions, waits for the reader (compile-worker.ts).
 export const near: Reader["near"] = () => reader?.near();

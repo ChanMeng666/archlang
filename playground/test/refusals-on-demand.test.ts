@@ -3,12 +3,14 @@
  * opening reader's (EMBED-SLIM7). Here the page's forwarders stand in that module's place, as in the build. An
  * opening that stands is drawn without the reader. One that is refused ends the compile with `OPENING_FAILED`, never
  * with a drawing or a diagnostic that lacks something, and gives what `compile()` gives once the reader is in.
+ * So does the place a refused `against wall` piece is offered (`src/elements/furniture-beside.ts`).
  */
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, it, vi } from "vitest";
 
 vi.mock("../../src/opening-refusals.js", () => import("../src/opening-reader.js"));
+vi.mock("../../src/elements/furniture-beside.js", () => import("../src/opening-reader.js"));
 
 import * as core from "../../src/index.js";
 import { corpusFiles } from "../../test/helpers/corpus.js";
@@ -73,6 +75,11 @@ const REFUSED: [called: string, code: string, source: string][] = [
     "E_WINDOW_CORNER",
     plan("wall id=w exterior thickness 200 { (0,0) (4000,0) }", "window on w at corner a.left width 800"),
   ],
+  [
+    "besideRoom",
+    "E_FURN_AGAINST",
+    plan(PAIR, "wall id=w exterior thickness 200 { (0,0) (7000,0) }", "furniture wc against wall w offset 6000 in a"),
+  ],
 ];
 
 const read = (source: string, world?: core.CompileOptions["world"]) => {
@@ -104,7 +111,10 @@ it("ends with OPENING_FAILED where it needs the reader, and never with a part of
 });
 
 it("gives what compile() gives once the reader is in, through every function it forwards", async () => {
-  const real = await vi.importActual<typeof import("../../src/opening-refusals.js")>("../../src/opening-refusals.js");
+  const real = {
+    ...(await vi.importActual<object>("../../src/opening-refusals.js")),
+    ...(await vi.importActual<object>("../../src/elements/furniture-beside.js")),
+  };
   const called = new Set<string>();
   const counted = Object.fromEntries(
     Object.entries(real).map(([name, value]) => [
@@ -132,6 +142,7 @@ it("gives what compile() gives once the reader is in, through every function it 
     return read(source);
   });
   vi.doUnmock("../../src/opening-refusals.js");
+  vi.doUnmock("../../src/elements/furniture-beside.js");
   vi.resetModules();
   const whole = await import("../../src/index.js");
   REFUSED.forEach(([, , source], i) => {

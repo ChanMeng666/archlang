@@ -887,6 +887,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `fence.ts` | `fence [id=] [picket\|panel\|post] { (x,y) (x,y) … [close] }` — a boundary line on the ground. | none |
 | `fixture-families.ts` | What the checks ask of a fixture family's drawing. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `fixtures-glyphs.ts` | The fixture vocabulary and the dispatch to each category's drawn plan symbol. | none |
+| `furniture-beside.ts` | Where along a wall a piece refused by `against wall` would stand beside its room: what the hint of that one refusal (`E_FURN_AGAINST`, `src/elements/furniture.ts`) works out. In a file of its own because the playground loads it with the… | none |
 | `furniture-frame.ts` | Where a piece's drawn seats, hob and symbol lie on the plan, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `furniture.ts` | `furniture [id=] <category> [id=] at (x,y) size WxH [label "…"]` — outlined fill + label; the clauses after the placement come in any order (`src/clause-order.ts`). | charges the step meter |
 | `glyph-chirality.ts` | The handedness of a drawn fixture symbol, and what a mirrored `place` does to it. | none |
