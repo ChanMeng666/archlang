@@ -11,9 +11,13 @@ import {
   firstUseFiles,
   KEEP_MEASURES_ENTRY,
   keepMeasuresFiles,
+  OPENING_ENTRY,
+  OPENING_MODULES,
+  openingFiles,
   LINT_ENTRY,
   lintFiles,
   resolverFiles,
+  settleFile,
 } from "../scripts/core-files.mjs";
 
 /** An in-memory dist/: relative path → text. */
@@ -159,6 +163,55 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     const { [KEEP_MEASURES_ENTRY]: _entry, ...without } = files;
     expect(() => over(without)).toThrow(/keep-measures-path\.js is missing/);
     expect([...over({})]).toEqual([]);
+  });
+
+  it("settleFile is the built file with settleAnnotations alone, and refuses one that brings more", () => {
+    // Card RM9.713: the page's first drawing loads it, so nothing of the keep measures may come along.
+    const built = (modules: string[], from = "chunk-A.js"): Record<string, string> => ({
+      "index.js": 'import { compile } from "./chunk-A.js";\nexport { compile };\n',
+      [ENTRY]: 'import { compile } from "./chunk-A.js";\nexport { compile };\n',
+      [KEEP_MEASURES_ENTRY]: 'import { k } from "./chunk-K.js";\nexport { k };\n',
+      "chunk-A.js": "var compile = 1;\nexport { compile };\n",
+      "chunk-K.js": 'import { settleAnnotations } from "./chunk-S.js";\nvar k = 3;\nexport { k };\n',
+      "chunk-S.js": `import {\n  compile\n} from "./${from}";\n${modules.map((m) => `// src/${m}.ts\n`).join("")}function settleAnnotations() {}\nexport { settleAnnotations };\n`,
+    });
+    const over = (files: Record<string, string>) => {
+      const read = (rel: string) => files[rel]!;
+      const exists = (rel: string) => rel in files;
+      const core = coreFiles(read, exists);
+      return settleFile(read, exists, core, keepMeasuresFiles(read, exists, core));
+    };
+    expect(over(built(["annotation-settle"]))).toBe("chunk-S.js");
+    expect(() => over(built(["annotation-settle", "sheet-table-nodes"]))).toThrow(/not in a built file of its own/);
+    expect(() => over(built(["annotation-settle"], "chunk-K.js"))).toThrow(/not in a built file of its own/);
+    expect(over({})).toBeUndefined();
+    const config = readFileSync(join(REPO, "playground/vite.config.js"), "utf8");
+    expect(config.indexOf('name: "settle"')).toBeGreaterThan(0);
+    expect(config.indexOf('name: "settle"')).toBeLessThan(config.indexOf('name: "keep-measures"'));
+  });
+
+  it("openingFiles is the two built files whose modules the page forwards, each alone in its file", () => {
+    const built = (roofs: readonly string[]): Record<string, string> => ({
+      "index.js": 'import { compile } from "./chunk-A.js";\nexport { compile };\n',
+      [OPENING_ENTRY]:
+        'import {\n  parseRoof\n} from "./chunk-R.js";\nimport {\n  near\n} from "./chunk-J.js";\nimport "./chunk-A.js";\n',
+      "chunk-A.js": "// src/datum.ts\nvar a = 1;\n",
+      "chunk-R.js": roofs.map((m) => `// ${m}\n`).join(""),
+      "chunk-J.js": OPENING_MODULES[0]!.map((m) => `// ${m}\n`).join(""),
+    });
+    const over = (files: Record<string, string>) => [
+      ...openingFiles(
+        (rel) => files[rel]!,
+        (rel) => rel in files,
+      ),
+    ];
+    const roofs = OPENING_MODULES[1]!;
+    expect(over(built(roofs)).sort()).toEqual(["chunk-J.js", "chunk-R.js"]);
+    // One more module there would be swapped out too; one missing would be back in the compiler.
+    expect(() => over(built([...roofs, "src/attach.ts"]))).toThrow(/not together in a built file of their own/);
+    expect(() => over(built(roofs.slice(1)))).toThrow(/not together in a built file of their own/);
+    expect(over({})).toEqual([]);
+    for (const file of OPENING_MODULES.flat()) expect(existsSync(join(REPO, file)), file).toBe(true);
   });
 
   it("firstUseFiles is first-use-path.js's imports, transitively, stopping at the compiler chunk's files", () => {

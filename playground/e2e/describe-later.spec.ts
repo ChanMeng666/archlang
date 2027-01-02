@@ -440,7 +440,7 @@ test.describe("the first drawing does not wait for describe()", () => {
     await page.setViewportSize({ width: 1280, height: 720 });
     const blocked = SIMPLE_PLAN.replace("\n}", "\n  furniture sofa at (200,200) size 5600x3600 in main\n}");
     await setEditorSource(page, blocked);
-    await expect(text).toHaveText("No clear way in. Check for furniture or columns blocking the path.");
+    await expect(text).toHaveText("No clear way in. Check for furniture, stairs or columns blocking the path.");
     await setEditorSource(page, blocked.replace("5600x3600", "2400x900"));
     await waitForPlan(page);
     await expect(page.locator('[data-pz="paths"]')).toHaveAttribute("aria-pressed", "true");

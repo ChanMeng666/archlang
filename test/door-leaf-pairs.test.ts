@@ -229,7 +229,10 @@ suite("a pair's threshold is the whole doorway, not one leaf's width about its m
   furniture bookshelf at (2500,150) size ${x2 - 2500}x1500
 }`;
     expect(errors(poly(5300))).toEqual([]);
-    expect(describePlan(poly(5300)).circulation!.rooms.map((r) => r.bottleneckClearWidthMm)).toEqual([940]);
+    // From the shelf, 50 mm inside the wall's face, to the jamb at 6000.
+    expect(describePlan(poly(5300)).circulation!.rooms.map((r) => r.bottleneckClearWidthMm)).toEqual([
+      Math.round(Math.hypot(700, 50)),
+    ]);
     expect(describePlan(poly(7500)).circulation!.rooms).toEqual([]);
   });
 });

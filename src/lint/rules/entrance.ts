@@ -32,7 +32,7 @@ import { capFirst } from "../../naming.js";
 import type { RVertical } from "../../vertical.js";
 import { escalatorTravel, roomToward, type VerticalConnection, type VerticalStop } from "../../vertical-links.js";
 import type { LintContext, LintRule } from "../context.js";
-import { closedGroundWords, OPEN_COURT, openGround } from "../ground-hint.js";
+import { closedGroundWords, openCourt, openGround } from "../ground-hint.js";
 
 /** What the warning says: the storey's fact, and in the hint the ids to act on. */
 interface Gap {
@@ -234,7 +234,7 @@ function closedGap(
   if (ground.courts)
     return {
       message: `${where}'s ${doors} onto ${others > 0 ? "water or " : ""}open ground the storey's walls close in${inside}`,
-      hint: `${list.join("; ")}, walled in on every side: ${OPEN_COURT}. Or: ${ADD_DOOR_FREE}`,
+      hint: `${list.join("; ")}, walled in on every side: ${openCourt(ground)}. Or: ${ADD_DOOR_FREE}`,
     };
   const open = openGround(ground, new Set(closed.map((e) => e.closedGround!)));
   return {

@@ -78,7 +78,8 @@ suite("a section mark across two dimensions and a desk in a doorway", () => {
   });
 
   it("reports an unavailable measurement without implying that the keep was checked", () => {
-    const c = compileDrawing(dense);
+    // Its `dims auto` needs the sheet renderers (RM9.713); what measures the keep stays out.
+    const c = compileDrawing(dense, {}, undefined, undefined, undefined, SHEET_RENDERERS);
     expect(c.errors).toEqual([]);
     expect(c.diagnostics.map((d) => [d.code, d.message])).toEqual([
       [

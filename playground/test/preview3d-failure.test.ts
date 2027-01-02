@@ -17,7 +17,7 @@ vi.mock("@chanmeng666/archlang-3d/browser", async (original) => ({
     },
   }),
 }));
-// What the built page's stand-in for the dormer reader does until its chunk is in.
+// What the built page's stand-in for the opening reader does until its chunk is in.
 vi.mock("../src/plan3d.js", async (original) => {
   const real = await original<typeof import("../src/plan3d.js")>();
   const { OPENING_FAILED } = await import("../src/opening-reader.js");

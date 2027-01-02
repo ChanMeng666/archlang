@@ -111,6 +111,7 @@ import { computeCirculation, type CirculationModel, walkedFromShafts } from "./a
 import { type ColumnPart, columnParts, ownAllowance, type TakeSteps, walkSolids } from "./analyze/column-parts.js";
 import { intoColumn, wholeColumns } from "./analyze/column-inside.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
+import { withRise } from "./lint/climb-rise.js";
 import { verticalsOf } from "./vertical.js";
 import { type ArrivingRun, arrivalRuns } from "./vertical-links.js";
 import { mergedLength, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
@@ -3369,7 +3370,7 @@ function repairStorey(
         walkedFromShafts(access, arrivals, roomEls, ir),
         DEFAULT_TOL,
         undefined,
-        verticalsOf(ir),
+        withRise(ir),
         ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces),
         arrivals,
         { deadEnds },
