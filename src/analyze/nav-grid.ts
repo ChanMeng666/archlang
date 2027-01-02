@@ -1961,6 +1961,8 @@ export type Nav =
       sourceEntrance: number[];
       /** Per seeding entrance, in entrance order, every seed cell it contributes. */
       entranceSeeds: number[][];
+      /** Per seeding entrance, how far its nearest seed stands from the wall's inner face ({@link faceToSeed}). */
+      entranceLead: number[];
       /** The first entrance's id and point (the model's header; the overlay's anchor). */
       entranceId: string;
       entrancePoint: Point;
@@ -2146,6 +2148,7 @@ export function buildNav(
   };
   const sourceEntrance: number[] = [];
   const entranceSeeds: number[][] = [];
+  const entranceLead: number[] = [];
   // A storey reached only by a shaft: each arriving run is an entrance whose seeds are the
   // landing in front of its entry edge(s), multi-source exactly as front doors are, each
   // seed carrying the run's width the way a doorway's seed carries its clear width.
@@ -2169,6 +2172,7 @@ export function buildNav(
     if (ks.length === 0) continue; // that landing is covered; another run's may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);
+    entranceLead.push(0);
     const clear = runWidth(a.flight, a.edges[0]!);
     for (const k of ks) {
       g.clearMm[k] = clear;
@@ -2316,6 +2320,7 @@ export function buildNav(
     if (ks.length === 0) continue; // that doorway is sealed by furniture; the others may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);
+    entranceLead.push(foot || !own || !inPlan ? 0 : faceToSeed(g, ks, own.at, inPlan, bandOf(edge.hostWallId)));
     // Of several gaps, each start takes the width of the one it is behind, and the floor each gap runs across
     // takes that gap's: a start between the door and the pieces pays for the gap it leaves by. Each gap has a start
     // of its own past it too, for the width alone, where a cell this body can stand on is in reach.
@@ -2364,6 +2369,7 @@ export function buildNav(
     starts,
     sourceEntrance,
     entranceSeeds,
+    entranceLead,
     entranceId,
     entrancePoint,
     tight,
@@ -2375,6 +2381,24 @@ const cellCentre = (g: NavGrid, k: number): Point => ({
   x: g.minX + ((k % g.nx) + 0.5) * g.cell,
   y: g.minY + (Math.floor(k / g.nx) + 0.5) * g.cell,
 });
+
+/**
+ * From the inner face of a door's wall, `half` off its host's line, to the nearest of its seeds `ks`. A walk starts at
+ * a cell's centre, and how deep in the room that is depends on where the cells fall: a ratio counts it on both sides.
+ * The door is `at` in the grid's frame. Its host is written in the plan's, where `inPlan` stands.
+ */
+function faceToSeed(g: NavGrid, ks: readonly number[], at: Point, inPlan: RDoor | ROpening, half: number): number {
+  if (!inPlan.host) return 0;
+  const { a, b, arc } = inPlan.host;
+  const off = ks.map((k) => {
+    const s = cellCentre(g, k);
+    const c = { x: s.x - at.x + inPlan.at.x, y: s.y - at.y + inPlan.at.y };
+    return arc
+      ? Math.abs(Math.hypot(c.x - arc.center.x, c.y - arc.center.y) - arc.r)
+      : Math.abs((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+  });
+  return Math.max(0, minOf(off) - half);
+}
 
 /** The cells the segment `a`–`b` runs over, or along a side of: no walk from cell to cell crosses it past them. One it
  *  only touches at a point is left out. */
@@ -2553,14 +2577,14 @@ function labelPointOrbit(poly: readonly Point[]): Point[] {
  * that seeds one cell reads exactly that cell's centre, as it always did; one on a lattice
  * line seeds both sides, and which side the search reached a cell from first is a queue
  * order, so the straight line takes the nearer side — the same number however the plan is
- * turned or flipped.
+ * turned or flipped. `detour` is the ratio of `walk` mm to that line, both taken from the door's inner face.
  */
 export function entranceAim(nav: Extract<Nav, { kind: "ok" }>): {
   straightSq(k: number, s: number): number;
-  straight(k: number, s: number): number;
+  detour(walk: number, k: number, s: number): number;
   entranceOf(s: number): number;
 } {
-  const { g, sourceEntrance, entranceSeeds } = nav;
+  const { g, sourceEntrance, entranceSeeds, entranceLead } = nav;
   const seedsOf = (s: number): number[] => entranceSeeds[sourceEntrance[s]!]!;
   return {
     straightSq(k, s) {
@@ -2572,14 +2596,15 @@ export function entranceAim(nav: Extract<Nav, { kind: "ok" }>): {
       }
       return best;
     },
-    straight(k, s) {
+    detour(walk, k, s) {
       const c = centreOf(g, k);
       let best = Infinity;
       for (const e of seedsOf(s)) {
         const o = centreOf(g, e);
         best = Math.min(best, Math.hypot(c.x - o.x, c.y - o.y));
       }
-      return best;
+      const lead = entranceLead[sourceEntrance[s]!]!;
+      return best > 0 ? r2((walk + lead) / (best + lead)) : 1;
     },
     entranceOf: (s) => sourceEntrance[s]!,
   };
