@@ -193,21 +193,20 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
 export const facesFloor = (e: ResolvedElement): boolean =>
   e.kind === "door" && (e.doorKind === "garage" ? e.lift?.depth !== 0 : opensInMiddle(e));
 
-/** The `swing` of `e` as its drawing shows it. Of a door that only {@link facesFloor} it is read on its wall taken
- *  one way round, since a wall written backwards turns the word and not the door; no drawing shows a garage door's
- *  with `lift vertical`. */
-export function asDrawn(e: ResolvedElement): ResolvedElement {
-  if (isPluginElement(e) || e.kind !== "door") return e;
-  if (!facesFloor(e)) return e.doorKind === "garage" ? ({ ...e, swing: undefined } as unknown as RDoor) : e;
-  if (!e.host) return e;
-  const d = segmentDirAt(e.host, e.at);
-  const back = Math.abs(d.x) > 1e-6 ? d.x < 0 : d.y < 0;
-  return back ? { ...e, swing: e.swing === "in" ? "out" : "in" } : e;
-}
+/** `e` without the `swing` of a door that takes no such clause and is drawn by its floor: the word turns with the
+ *  wall's direction while the door stays. {@link faceDetail} compares the face itself. */
+export const asDrawn = (e: ResolvedElement): ResolvedElement =>
+  !isPluginElement(e) && e.kind === "door" && (e.doorKind === "garage" || opensInMiddle(e))
+    ? ({ ...e, swing: undefined } as unknown as RDoor)
+    : e;
 
-/** What changed of a door that only {@link facesFloor}, in words, where it is on the other face now. */
+/** What changed of a door that only {@link facesFloor}, in words, where it is on the other face now: the two
+ *  faces look away from each other, whichever way each wall is written or turned. */
 export function faceDetail(a: RDoor, b: RDoor): string | undefined {
-  if (!facesFloor(a) || !facesFloor(b) || (asDrawn(a) as RDoor).swing === (asDrawn(b) as RDoor).swing) return undefined;
+  if (!facesFloor(a) || !facesFloor(b) || !a.host || !b.host) return undefined;
+  const [p, q] = [segmentDirAt(a.host, a.at), segmentDirAt(b.host, b.at)];
+  const along = p.x * q.x + p.y * q.y;
+  if (!((a.swing === b.swing ? along : -along) < 0)) return undefined;
   return b.doorKind === "garage" ? "overhead projection changed sides" : "panels changed sides";
 }
 

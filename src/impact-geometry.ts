@@ -303,13 +303,15 @@ export function geometryChange(a: ResolvedElement, b: ResolvedElement): Change |
       if (!dx && !dy) continue;
       // Reversing the host can swap the order of two stationary jambs.
       if (p.length === 2 && samePoint(p[0]!, q[1]!) && samePoint(p[1]!, q[0]!)) {
-        if (a.kind === "door" && b.kind === "door" && facesFloor(a) && facesFloor(b) && !faceDetail(a, b))
-          return undefined;
-        const detail = reversalDetail(b) ?? reversalDetail(a);
+        const faced = a.kind === "door" && b.kind === "door" && facesFloor(a) && facesFloor(b);
+        const detail = faced ? faceDetail(a, b) : (reversalDetail(b) ?? reversalDetail(a));
         return detail ? changed(detail) : undefined;
       }
       return changed(`jamb moved ${offsetPhrase({ dx: mmNumber(dx), dy: mmNumber(dy) })}`);
     }
+    // The jambs stand, and the floor is on the other side of the wall.
+    const face = a.kind === "door" && b.kind === "door" ? faceDetail(a, b) : undefined;
+    if (face) return changed(face);
   }
   return undefined;
 }

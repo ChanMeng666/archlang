@@ -3564,7 +3564,7 @@ function levelNodes(
           kind: "door",
           id: o.id,
           field: "glazed_mm",
-          value: { frame: [GLAZED_FRAME_MM, LEAF_MM], glass: GLASS_MM, panels: 2 },
+          value: { frame: [GLAZED_FRAME_MM, LEAF_MM], glass: GLASS_MM, panels: 2 * leaves.length },
           provenance: "default",
           rule: "door-glazed-frame-default",
         });

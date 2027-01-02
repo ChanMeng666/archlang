@@ -122,9 +122,12 @@ suite("the four panels of `glazed_sliding … slide both` (RM9.1063)", () => {
   it("a column in the middle half narrows it, one before a fixed panel does not", () => {
     const inside = (x: number): string =>
       house("door id=d glazed_sliding on p at 2500 width 3000 slide both", `column at (3900,${x}) size 200x200`);
-    expect(room(inside(1100)).bottleneckClearWidthMm).toBe(1200);
+    // The doorway's own row reads the same part of it as the walk.
+    const row = (src: string) =>
+      describe(src, { facts: ["clearances"] }).clearances!.doorways.find((d) => d.id === "u.d")!.clear_width_mm;
+    expect([row(inside(1100)), room(inside(1100)).bottleneckClearWidthMm]).toEqual([1440, 1200]);
     // The middle half runs from 1750 to 3250: 1750 to 2400 is left, or 2600 to 3250.
-    expect(room(inside(2400)).bottleneckClearWidthMm).toBe(650);
+    expect([row(inside(2400)), room(inside(2400)).bottleneckClearWidthMm]).toEqual([650, 650]);
   });
 
   it("the warnings name the panels that move, and the width they quote clears them", () => {

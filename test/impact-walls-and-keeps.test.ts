@@ -144,6 +144,20 @@ suite("opening jambs in impact", () => {
         const wide = impact(src(there, one, at), src(back, one, at).replace("2400", "2500"), { lock: ["d"] });
         expect(wide.lock?.violations[0]?.detail).not.toMatch(/swing|sides/);
       }
+      // A wall turned a little past the vertical about the door: the floor is on its right before and after,
+      // whichever way each is written, so the jambs moved and the face did not.
+      const [lean, other] = [
+        ["(50,0) (-50,4000)", "(-50,4000) (50,0)"],
+        ["(0,0) (0,4000)", "(0,4000) (0,0)"],
+      ] as const;
+      for (const [p, q] of [
+        ...other.flatMap((a) => lean.map((b) => [a, b])),
+        ...lean.flatMap((a) => other.map((b) => [a, b])),
+      ]) {
+        const r = impact(src(p!, "(0,0)", "(0,2000)"), src(q!, "(0,0)", "(0,2000)"), { lock: ["d"] });
+        expect(r.changed.find((c) => c.id === "d")?.detail, `${p} to ${q}`).toMatch(/^jamb moved /);
+        expect(r.lock?.violations.map((v) => v.detail)).toEqual([expect.stringMatching(/^jamb moved /)]);
+      }
     },
   );
 

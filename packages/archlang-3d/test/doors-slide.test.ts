@@ -218,6 +218,10 @@ describe("the four panels of `glazed_sliding … slide both` (card RM9.1063)", (
     expect(plan.assumptions.filter((a) => a.rule === rule)).toMatchObject([{ id: "d", value: "closed" }]);
     // Four panels of glass stand in the closed door.
     expect(leafNodes(closed, "d").find((n) => n.part === "glass")!.shells).toHaveLength(4);
+    for (const m of [plan, closed])
+      expect(m.assumptions.find((a) => a.field === "glazed_mm")).toMatchObject({ id: "d", value: { panels: 4 } });
+    const one = buildMesh(adapted(ring("glazed_sliding", "slide left")).scene);
+    expect(one.assumptions.find((a) => a.field === "glazed_mm")).toMatchObject({ value: { panels: 2 } });
   });
 });
 

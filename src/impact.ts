@@ -248,7 +248,6 @@ import type {
 import {
   asDrawn,
   elementKey,
-  faceDetail,
   furnitureCalls,
   type FurnitureCalls,
   idDeltas,
@@ -1846,9 +1845,7 @@ function asideOnly(a: ResolvedElement | undefined, b: ResolvedElement | undefine
   if (!a || !b) return undefined;
   // The host segment is no part of an opening's own row, as in its fingerprint. Nor is the face a door with no
   // `swing` clause is drawn on, which has words of its own.
-  const said = a.kind === "door" && b.kind === "door" && faceDetail(a, b);
-  const rest = (e: ResolvedElement) =>
-    keyOf({ ...asDrawn(e), id: undefined, host: undefined, ...(said ? { swing: undefined } : {}) });
+  const rest = (e: ResolvedElement) => keyOf({ ...asDrawn(e), id: undefined, host: undefined });
   return sameFingerprint(rest(a), rest(b)) ? asideDetail(a, b) || undefined : undefined;
 }
 
