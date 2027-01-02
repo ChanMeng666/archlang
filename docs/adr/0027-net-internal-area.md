@@ -245,7 +245,7 @@ stop on the line between those two points.
   triangle between the two outer corners.
 - At a right angle two equal walls already drew this corner, so nothing about them moves. Of two
   unequal walls the thicker now stops at the thinner's outer face, and owns the overlap as before.
-- A free end (since 2026-12-25 only one that meets something, see [Free ends](#free-ends-owner-ruling-2026-12-25)), a T, two walls in line, a curved end, a junction of three or more ends and an end with
+- A free end (since 2026-12-25 only one that meets something, see [Free ends](#free-ends-owner-ruling-2026-12-25)), a T, two walls in line, a curved end, a junction of three or more ends (but one, since 2027-01-02: [Three ends on a point](#three-ends-on-a-point-delegated-ruling-2027-01-02)) and an end with
   another wall running through it keep the square cap. So do both walls when one is too short for the
   mitre (the corner would take more than half its end segment, or more than the wall's own next bend
   leaves of that face), and an end an `open between` clause
@@ -265,6 +265,36 @@ Over the shipped examples only the drawing of `materials` moves: its 300 mm wall
 warnings move. A plan with a room outside such a corner gains a little net area there: 5.84 m²
 becomes 5.85 m² beside a 300 mm and a 100 mm wall.
 
+## Three ends on a point (delegated ruling, 2027-01-02)
+
+A 300 mm wall and two of 100 mm met on one point, one of the thin walls carrying the thick one's line on and
+the other square to it. The thick wall's square cap ran 150 mm past the point, 25,000 mm² of wall that nobody
+wrote, 10,000 mm² of it in the room in the corner.
+
+Where exactly three straight wall ends meet on a point, two in line and the third square to them, with nothing
+else on it:
+
+- Of the two in line the thicker stops flush on the written point, and the thinner keeps the cap that is buried
+  in it. Two of one thickness keep what they had.
+- The third stops on the thinner one's far face at the furthest: its cap is no deeper than half that wall.
+- The point, not the far face of the third wall: the change of thickness stays where it was written, whatever
+  the thickness of the wall that meets it.
+- All three keep their square caps when taking one off would part it from another wall it touches (one written
+  to the line of any of the three still meets it there), when an opening reaches the point, and when one of the
+  three is no longer than the caps cover. An opening counts where it stands on its wall's line, and a point
+  written along that line does not hide it.
+- Everything else keeps its caps as before: four ends or more, any other angle, ends folded onto one line, a
+  wall ending halfway along another, a curved end, a run an `open between` clause voids, a measured change of
+  thickness, and three walls to be demolished. Standing and demolished walls are two sets here too.
+
+At other angles and with four ends the ends would leave notches, or need a rule for which wall owns the middle.
+
+It is worked out with the two-wall corners, so every reader of a wall's band has it. A copied Scene, which has
+lost what resolving recorded, works it out again before the joints of new and existing walls are moved. Over the repository's plans
+it changes 22 junctions in 8 files and takes 72,206.5 mm² of wall off them. Some net areas grow by 0.01 m². No
+outer box and no `lint` result moves there. On a plan whose third wall is the thicker one and stands on the edge,
+`bbox_outer` loses the cap that stood proud, and agrees with `dims auto`.
+
 ## Free ends (owner ruling, 2026-12-25)
 
 A wall's written length means one thing, so this holds for every plan, with no setting.
@@ -279,7 +309,7 @@ corners, curves and caps, and the rest of the same wall, within the joinery's 0.
 as touching, not columns.
 
 - An end whose cap touches anything keeps it, with whatever it closes. So a T, a junction of three or
-  more ends, a thickness change in line, a curve running on from a wall and two ends a small gap apart
+  more ends (but [one](#three-ends-on-a-point-delegated-ruling-2027-01-02)), a thickness change in line, a curve running on from a wall and two ends a small gap apart
   are drawn as before.
 - A cap that touched nothing left no gap, ring or slit open when it goes.
 - An end can meet a wall one storey down. A gable may end on the eaves wall under it, or stop at the knee

@@ -191,6 +191,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such a room lost its overall width, or was given 6600 or 6700 mm, depending on which walls were marked `exterior`.
   It reads 6200 mm, to the straight facade, as it did without the room. A bay that stands out on straight sides, with
   a flat or a bowed front, is still measured to its outer edge when it has its own room.
+- Plan JSON (`compile -f json`, then `compile --from-json`) brings more of a plan back as it was written.
+  The format only gains optional fields, and a document written before them is read as before.
+  - A height the plan did not write is named in `defaults` beside it: `storey_height` on the document,
+    `height` on a wall, `head` on an opening. A wall that wrote no `height` used to come back writing
+    `height 3000`, and a window with no `head` writing `head 2100`. They now come back writing none.
+  - A door, window or opening written `on <wall> at <pos>` on a wall with a written id carries `on` and comes
+    back on that wall. It used to come back as a point. One whose position the document cannot say again is
+    written as its point and reported in `dropped` as `opening on`.
+  - A circular room on a plan with a `grid` carries `circle` (its centre and radius) where the grid would move
+    a vertex of its 48-sided polygon, and comes back the same circle with the same area. It used to come back
+    as a polygon snapped to the grid, with another area. Such a room is no longer reported as `circle`.
+  - An id the plan did not write is named in its row's `defaults` and comes back unwritten, so a `lint` hint
+    names the element the way it did before the export. `dropped` reports `auto id` only for an element of
+    an instance exported flattened.
+  - `W_JSON_IGNORED_FIELD` reports a number changed beside a `defaults`, an `on` or a `circle` that sets it,
+    and says which of the two to edit.
+  See [Plan JSON's `dropped` report](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md).
 
 ### Added
 
@@ -275,6 +292,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as you come near it, and the page no longer moves when it does.
 - Plan JSON leaves `head` out of an `opening` that writes none. It gave the height of the wall, which came back as a
   height the author had written. The plan compiles the same: such an opening ends at the top of its wall.
+- Where three straight wall ends meet on one point, two in line and the third square to them, the thicker of
+  the two in line now stops on that point instead of half its thickness past it, and the third stands no
+  further out than the thinner one's face (#2822, ADR 0027). Only square caps nobody wrote go. A room beside
+  such a junction can gain a little net area: in the issue's example 11.64 m² becomes 11.65 m². The drawing,
+  DXF, areas, quantities and 3D have the same shape. Among the examples the drawings of `hillside-villa` and
+  `materials`, and of `studio-office` and the materials sheet in the showcase, change. Other angles, four ends
+  or more, and a junction where a cap touches another wall or an opening reaches the point stay as they were.
 
 ## [1.92.0] - 2027-01-02
 
@@ -310,24 +334,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comment after it as a key.
 
 ### Fixed
-
-- Plan JSON (`compile -f json`, then `compile --from-json`) brings more of a plan back as it was written.
-  The format only gains optional fields, and a document written before them is read as before.
-  - A height the plan did not write is named in `defaults` beside it: `storey_height` on the document,
-    `height` on a wall, `head` on an opening. A wall that wrote no `height` used to come back writing
-    `height 3000`, and a window with no `head` writing `head 2100`. They now come back writing none.
-  - A door, window or opening written `on <wall> at <pos>` on a wall with a written id carries `on` and comes
-    back on that wall. It used to come back as a point. One whose position the document cannot say again is
-    written as its point and reported in `dropped` as `opening on`.
-  - A circular room on a plan with a `grid` carries `circle` (its centre and radius) where the grid would move
-    a vertex of its 48-sided polygon, and comes back the same circle with the same area. It used to come back
-    as a polygon snapped to the grid, with another area. Such a room is no longer reported as `circle`.
-  - An id the plan did not write is named in its row's `defaults` and comes back unwritten, so a `lint` hint
-    names the element the way it did before the export. `dropped` reports `auto id` only for an element of
-    an instance exported flattened.
-  - `W_JSON_IGNORED_FIELD` reports a number changed beside a `defaults`, an `on` or a `circle` that sets it,
-    and says which of the two to edit.
-  See [Plan JSON's `dropped` report](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md).
 
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
@@ -4375,8 +4381,6 @@ Nothing is breaking. **Five new warnings** (`W_LENGTH_IN_METRES`, `W_GRID_SNAPPE
   drawn. A plan that relied on the refusal or the warning sees neither now. A relational door or window in a plan
   with such a boundary spends more evaluation steps, for the scans past its host's ends.
 
-
-
 - Plan JSON's report of what it leaves out (`dropped`, issue #366) now reaches the two paths that
   lost it: `batch -f json` adds `dropped` to each file's `--json` row and prints the same stderr notes
   as `compile`, and the MCP `compile` tool with `format:"json"` returns `dropped` (per storey with
@@ -6661,7 +6665,6 @@ shipped examples).
   single attention accent for CTAs — `--src-surface` on `--redline` is 5.26:1, and the hover
   darkens to `--redline-ink` so contrast rises rather than falls.
 
-
 ### Fixed — the nightly secret scan was red on five false positives, excluded by fingerprint
 
 - **The nightly `secrets` job had been RED since 2026-09-18** with every other nightly job
@@ -7528,7 +7531,6 @@ draws a measurement and nothing measured reaches this drawing. New public export
 P3-2 stays open, and now records what building the first consumer of the height datum discovered:
 nothing was missing for a 2.5D slice, but there is still no slab thickness.
 
-
 ### Added — the vertical datum layer (heights, sills and heads)
 
 A floor plan is a horizontal cut, so ArchLang has never had a third dimension: a wall had a
@@ -7959,7 +7961,6 @@ one pixel of anything.
   intrinsic to the wall being measured, so it needs no new constant and self-scales. On a curve the
   nib is an **arc length**, not a chord. No machine fix is offered, and narrowing the leaf is refused
   by name as constraint-laundering.
-
 
 - **A piece drawn through a CURVED wall linted clean** (backlog 3.15). `wallIntrusionDepth` measures
   in a wall segment's own frame, which has no meaning on an arc — the across-wall direction turns
