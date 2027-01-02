@@ -110,13 +110,39 @@ it("asks for the list again, once, when the editor picks the profile itself", as
 
 it("asks again for a list made under the profile just left, unless it is of a text the document has left too", async () => {
   // A request sent before the change lands after it.
-  select.value = "residential-basic";
+  select.value = "accessibility-advisory";
   land(HOME, "");
   await vi.waitFor(() => expect(rerender).toHaveBeenCalledTimes(2));
   edit.replaceDoc(OFFICE); // whose own render is on its way
   land(HOME, "");
   await Promise.resolve();
   expect(rerender).toHaveBeenCalledTimes(2);
+});
+
+it("asks once for a text and a profile, though every render of them fails and shows the old list again", async () => {
+  // As main.ts does where a render fails before `describe()` is in: `compileFailed` and the panels, with no facts.
+  const fail = (source: string) =>
+    edit.updatePanels(source, true, null, null, { diagnostics: lint(source), profile: "" });
+  rerender.mockReset();
+  rerender.mockImplementation(() => {
+    if (rerender.mock.calls.length < 20) fail(edit.getDoc()); // a stop for the test's own sake
+  });
+  const settle = () => new Promise((done) => setTimeout(done, 0));
+  select.value = "residential-basic";
+  edit.replaceDoc(OFFICE);
+  fail(OFFICE);
+  await settle();
+  expect(rerender).toHaveBeenCalledTimes(1);
+  // Another text, and another profile for it, are each asked for once.
+  edit.replaceDoc(HOME);
+  fail(HOME);
+  await settle();
+  expect(rerender).toHaveBeenCalledTimes(2);
+  select.value = "accessibility-advisory";
+  fail(HOME);
+  await settle();
+  expect(rerender).toHaveBeenCalledTimes(3);
+  rerender.mockReset();
 });
 
 it("offers Suggest for every fault suggestTopology answers, and for no other", () => {

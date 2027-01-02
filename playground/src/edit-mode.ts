@@ -155,6 +155,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   }
   /** Soft suggestion from the plan's traits (Priority 3 UX); never a jurisdiction profile. */
   let suggestedProfile: ReturnType<typeof suggestLintProfile> = null;
+  /** The text and profile `updatePanels` last asked a list for itself. */
+  let askedFor: { source: string; profile: string } | undefined;
   /** True once we have applied an automatic pre-select for this editor mount (no saved preference). */
   let appliedSuggestion = false;
   function syncLintCaption() {
@@ -632,9 +634,18 @@ export function mountEditMode(ctx: EditCtx): EditMode {
           }));
       // The selector names another profile than the list's: the pre-select above, or a change made while it was on
       // its way (RM9.1017). Once this render is done, ask for the same text again. A text the document has left is not
-      // asked for: its successor's render is on its way, and lands here too.
-      if (linted && linted.profile !== lintProfileSelect.value && source === currentSource())
+      // asked for: its successor's render is on its way, and lands here too. One ask per text and profile: a render
+      // that fails shows the old list again, and asking at each showing would never end.
+      const profile = lintProfileSelect.value;
+      if (
+        linted &&
+        linted.profile !== profile &&
+        source === currentSource() &&
+        (askedFor?.source !== source || askedFor.profile !== profile)
+      ) {
+        askedFor = { source, profile };
         queueMicrotask(ctx.rerender);
+      }
       // `repair` only corrects furniture-placement faults — offer it exactly when one
       // is present (ADR 0006: an explicit, reviewable transform, never auto-applied).
       const repairable = lintDiags.some((d) => /FURNITURE|FIXTURE|DOORWAY|SWING/.test(d.code ?? ""));

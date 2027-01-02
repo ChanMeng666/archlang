@@ -1,6 +1,14 @@
 /** Storey access in review sheets, intent and taste, including the no-street fallback (RM9.659). */
 import { expect, it } from "vitest";
-import { describe as facts, lintWithCoverage, suggestTopology, taste, validateIntent } from "../src/index.js";
+import { storeyGroundOf } from "../src/analyze/ground-walk.js";
+import {
+  describe as facts,
+  lintWithCoverage,
+  resolvePlan,
+  suggestTopology,
+  taste,
+  validateIntent,
+} from "../src/index.js";
 import { buildReviewSheet } from "../src/cli/review.js";
 
 const house = `
@@ -278,4 +286,81 @@ it("identifies the court check that depends on an unread storey at the other end
   expect(summary.ok).toBe(true);
   expect(summary.access).toMatchObject({ entrances: ["back"], walled_courts_omitted: "budget" });
   expect(summary.levels![1]!.access).not.toHaveProperty("walled_courts_omitted");
+});
+
+/** A pen whose only gate opens onto water drawn inside it, apart from the house and its yard. */
+const pen = `wall id=pen exterior thickness 200 { (12000,0) (16000,0) (16000,4000) (12000,4000) close }
+  opening id=gate on pen at 2000 width 1000
+  outdoor water at (12100,100) size 3000x2000`;
+
+const ownSluice = `${wall} opening id=sluice on yard at 9000 width 1000
+  outdoor id=pond water at (1000,11100) size 5000x3000`;
+const secondYard = `${wall} wall id=far exterior thickness 200 { (0,11000) (0,15000) (8000,15000) (8000,11000) }
+  opening id=between on yard at 9000 width 1000
+  opening id=sluice on far at 8000 width 1000
+  outdoor id=pond water at (1000,15100) size 6000x2000`;
+it.each([
+  ["a yard with no gate", wall, false],
+  ["a yard beside another court with a gate onto water", `${wall} ${pen}`, false],
+  ["a yard with a gate onto water", ownSluice, true],
+  ["a yard a dry gate joins to one with a gate onto water", secondYard, true],
+  ["such a pair with a dry gate out", `${secondYard} opening id=out on far at 2000 width 1000`, false],
+])("leaves only what a gate onto water may shut in doubt: %s (RM9.1017)", (_, ground, doubt) => {
+  // The storey upstairs is past the cap, so which of the yards below lie open to its stair is not read.
+  const source = `plan "Above" {
+    level 0 { ${house} ${ground} ${street}
+      stair id=st at (500,500) size 1000x2600 dir up
+    }
+    level 2 {
+      room at (0,0) size 8000x5000
+      stair id=st at (500,500) size 1000x2600 dir down
+      ${grid}
+    }
+  }`;
+  const { ok, access } = facts(source);
+  expect(ok).toBe(true);
+  expect(access.entrances).toEqual(["back"]);
+  expect(access.walled_courts_omitted).toBe(doubt ? "budget" : undefined);
+  const reach = lintWithCoverage(source).coverage!.families.find((f) => f.family === "reachability")!;
+  expect(reach.skipped?.some((s) => s.reason === "walled-courts-budget") ?? false).toBe(doubt);
+  let incomplete = false;
+  suggestTopology(source, {}, () => {
+    incomplete = true;
+  });
+  expect(incomplete).toBe(doubt);
+});
+
+it("pays for every wall a probe of an unread court reads before it reads one, at each line asked (RM9.1017)", () => {
+  const yard = `${wall} opening id=gate on yard at 9000 width 1000 outdoor water at (1000,11100) size 5000x3000`;
+  for (const ground of [`${yard} ${street}`, wall]) {
+    const { ir } = resolvePlan(plan(`${ground}\n${grid}`));
+    const reads = ir!.walls.reduce((n, w) => n + 1 + w.points.length, 0);
+    const [a, b] = [
+      { x: 1000, y: 5200 },
+      { x: 7000, y: 5200 },
+    ];
+    for (let ask = 0; ask < 2; ask++) {
+      const log: unknown[] = [];
+      storeyGroundOf(ir!).closedAlong(
+        a,
+        b,
+        (n) => log.push(n),
+        () => log.push("unread"),
+      );
+      expect(log.slice(0, log.indexOf("unread"))).toContain(reads);
+    }
+    // A meter that has run out stops it before the walls are read.
+    const spent = storeyGroundOf({ ...ir! });
+    const stop = new Error("spent");
+    const pay = (n: number) => {
+      if (n === reads) throw stop;
+    };
+    let unread = false;
+    expect(() =>
+      spent.closedAlong(a, b, pay, () => {
+        unread = true;
+      }),
+    ).toThrow(stop);
+    expect(unread).toBe(false);
+  }
 });

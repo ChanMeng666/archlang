@@ -29,6 +29,7 @@ import { backEdgeForRotate } from "../fixture-orientation.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { kindsWith } from "../elements/facets.js";
 import { groundRoute, groundWalkable, outdoorRing } from "../elements/outdoor.js";
+import { chargeSteps } from "../expr.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall, type WallLike } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
 import { pointInPolygon, polygonBounds } from "../geometry/polygon.js";
@@ -187,11 +188,11 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
         const top = topmost(surfaces, p);
         // Onto a balcony or water another rule reads the door, as below.
         if (top !== undefined && !isPlainGround(surfaces[top]!.o)) return undefined;
-        if (onUncertain && read().uncertainAt?.(p)) onUncertain(true);
+        if (onUncertain && read().uncertainAt?.(p, chargeSteps)) onUncertain(true);
         return read().at(p);
       },
       closedAlong: (a, b, pay, onUnread) => {
-        if (onUnread && read().uncertainAt?.({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })) onUnread();
+        if (onUnread && read().uncertainAt?.({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pay)) onUnread();
         return read().along(a, b, pay, onUnread);
       },
     };
@@ -229,7 +230,8 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       const had = known.get(key) ?? closedOn(p);
       known.set(key, had);
       // A court left unread may be one a gate onto water shuts (RM9.1017).
-      if (onUncertain && had.court && had.id === undefined && readCourts()?.uncertainAt?.(p)) onUncertain(true);
+      if (onUncertain && had.court && had.id === undefined && readCourts()?.uncertainAt?.(p, chargeSteps))
+        onUncertain(true);
       return had.id;
     };
     g = {
@@ -246,7 +248,7 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       closedAt,
       closedAlong: (a, b, pay, onUnread) => {
         const spans = read().along(a, b, pay, onUnread);
-        if (onUnread && readCourts()?.uncertainAt?.({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })) onUnread();
+        if (onUnread && readCourts()?.uncertainAt?.({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pay)) onUnread();
         const wet = wetCourts();
         if (!wet) return spans;
         const more = wet.along(a, b, pay, onUnread).filter((s) => wetCourt(s.key));
