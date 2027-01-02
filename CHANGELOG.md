@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   happens the rows now share a number in `statement` and come back as one loop. A `dim faces` or
   `dim clear` with no wall at one end lost its `W_DIM_NO_WALL`. Such a row now also has `measure`, the two points as
   written. The version is still 1, and every other document is unchanged.
+- `@chanmeng666/archlang-mcp`: after `npm i -g archlang-mcp`, the command ended at once without starting the server.
+  It starts now; install `archlang-mcp` again to get it. `npx archlang-mcp` was not affected.
 
 ### Added
 
@@ -85,12 +87,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Beside a curved wall, `dims auto walls` no longer drops a chain because a wall on decimal coordinates was written from its other end.
 - **Behaviour change.** With rooms drawn to the inner wall faces, automatic overall dimensions now include a
   shallow sloping step in the facade, as they did for rooms drawn to the centrelines: 4733.58 mm instead of 4450 in the case we checked.
+- In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
+  as published, with a test that holds them to those files and runs each one offline.
 
 ### Changed
 
 - The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
   Next.js, a plugin for Rollup and two flags for esbuild.
   [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
+- The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
+  page `npx -y archlang-3d`.
 
 ## [1.91.0] - 2027-01-02
 

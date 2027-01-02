@@ -246,6 +246,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `canonical-json.ts` | One text for one JSON value, whatever order its keys arrived in: RFC 8785 (JSON Canonicalization Scheme) for the values JSON.parse makes. No whitespace, keys sorted by UTF-16 code unit, strings and numbers as `JSON.stringify` writes them. | none |
+| `entry.ts` | Whether the server module is what this process was started to run, or was only imported. | none |
 | `json-bytes.ts` | The size of a value's compact JSON, counted without building it: {@link jsonBytesOver} walks the value the way `JSON.stringify` (no replacer, no indent) writes it and adds up the UTF-8 bytes it would write, stopping as soon as the count… | none |
 | `png.ts` | What `compile` says about `format:"png"`, written once. | none |
 | `server.ts` | ArchLang MCP server — a thin stdio Model Context Protocol shim over the `@chanmeng666/archlang` LIBRARY (never a subprocess of the CLI). Every tool wraps one pure, exported function; the core stays zero-dependency — the MCP SDK lives ONLY… | none |
