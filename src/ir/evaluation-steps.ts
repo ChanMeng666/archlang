@@ -2,7 +2,7 @@
  * The step count of a whole resolution, read from the side tables. Apart from `./side-table-reads.ts`
  * because the playground's first edit loads it with the trials of spelling fixes, and none of those readers.
  */
-import { stackedStepsOfIr, stepsOf } from "./side-tables.js";
+import { stackedStepsOfIr, stepsOf, stepsSpent } from "./side-tables.js";
 import type { PlanResolution } from "./types.js";
 
 /** The evaluation steps a whole resolution spent (every storey). Internal: for the
@@ -16,4 +16,16 @@ export function evaluationSteps(res: Pick<PlanResolution, "ir" | "levels">): num
   const first = res.levels[0]?.ir;
   if (first) used = Math.max(used, stackedStepsOfIr.get(first) ?? 0);
   return used;
+}
+
+/** `res`, resolved with `before` steps on the counter already, recorded as having spent its own alone: what an
+ *  analysis of it counts on from. For a resolution nobody else holds. */
+export function withoutSteps(res: PlanResolution, before: number): PlanResolution {
+  for (const ir of new Set([res.ir, ...res.levels.map((l) => l.ir)])) {
+    const spent = stepsOf(ir);
+    stepsSpent.set(ir, { ...spent, used: Math.max(0, spent.used - before) });
+    const stacked = stackedStepsOfIr.get(ir);
+    if (stacked !== undefined) stackedStepsOfIr.set(ir, stacked - before);
+  }
+  return res;
 }

@@ -1,0 +1,9 @@
+{
+  "wall": { "between": ["bedroom", "living"], "axis": "x", "parameter": "split", "sense": 1 },
+  "openings": {
+    "inside": { "rooms": ["bedroom", "living"], "width": 1049, "stays": false },
+    "entry": { "rooms": ["exterior", "living"], "width": 900, "stays": true },
+    "east": { "rooms": ["living"], "width": 1800, "stays": true }
+  },
+  "entrance": "entry"
+}

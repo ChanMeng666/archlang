@@ -232,6 +232,14 @@ export function textBox(prim: TextPrim, w = textExtent(prim).w): TextBox {
   return { rect, box, area: w * h };
 }
 
+/** Is `prim` a text whose drawn ink passes the edge of `page`, by more than rounding? */
+export function textLeaves(prim: ScenePrim, page: { x: number; y: number; w: number; h: number }): boolean {
+  if (prim.t !== "text") return false;
+  const { minX, minY, maxX, maxY } = textBox(prim, inkExtent(prim).w).box;
+  const slack = prim.size * 1e-6;
+  return Math.max(page.x - minX, page.y - minY, maxX - page.x - page.w, maxY - page.y - page.h) > slack;
+}
+
 /** A box that holds nothing yet; {@link grow} widens it. */
 export const emptyBox = (): Box => ({ minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
 

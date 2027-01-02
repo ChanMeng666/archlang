@@ -384,7 +384,15 @@ export interface RRoom extends RBase {
   _clearSize?: readonly [string, string];
   /** The shape the analysis reads where the written lengths put an edge on a wall's face and the
    *  rounded ones do not (`src/analyze/written-contacts.ts`). Never drawn, never printed. */
-  _contact?: { at: Point; size: { w: number; h: number }; poly?: Point[]; circle?: { c: Point; r: number } };
+  _contact?: {
+    at: Point;
+    size: { w: number; h: number };
+    poly?: Point[];
+    circle?: { c: Point; r: number };
+    edges?: EdgeLoop;
+  };
+  /** The same shape on a plan `compile()` draws, which only the opening schedule's ROOM(S) cells read there. */
+  _onFaces?: RRoom["_contact"];
   /** `floor <pattern>`, read only by the drawing and the legend. Never reaches `describe()` or `lint()`. */
   floor?: FloorMaterial;
   /** `floor boards …`, read only by the drawing and the legend, as {@link RRoom.floor}. */
@@ -469,6 +477,8 @@ export interface RDoor extends RBase {
   hinge: DoorHinge;
   swing: DoorSwingDir;
   host: WallSegment | null;
+  /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
+  _hostNamed?: true;
   /** The author wrote this door's `id=` (set only then). Read by lint's door–door hint, which
    *  quotes an id only when the author wrote one. Internal. */
   _idAuthored?: true;
@@ -651,6 +661,8 @@ export interface ROpening extends RBase {
   at: Point;
   width: number;
   host: WallSegment | null;
+  /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
+  _hostNamed?: true;
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
   /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
@@ -891,6 +903,8 @@ export interface RColumn extends RBase {
   kind: "column";
   at: Point;
   size: { w: number; h: number };
+  /** The author wrote this column's `id=` (set only then). Read by lint's `values`. Internal. */
+  _idWritten?: true;
 }
 
 /** One rectangle of a block stair. */

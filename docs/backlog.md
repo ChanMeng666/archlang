@@ -1255,9 +1255,8 @@ person arrives by (ADR 0008's addendum). Left out, each re-run unless noted:
   on reaches none of its rooms).
 - `suggestTopology` per storey: done by RM9.10 (each storey walked as
   lint walks it, `level` and `insertAt` on a level plan, no door to the outside on a storey
-  reached only by a shaft nor onto a roof). Still open: it fixes its tolerance at `DEFAULT_TOL` (`src/suggest.ts`), while
-  lint's access graph reads the ruleset's `tolMm`, so under a custom tolerance the two can
-  disagree on what connects (code read).
+  reached only by a shaft nor onto a roof). Its tolerance is the ruleset's `tolMm`, as lint's access
+  graph reads it (RM9.864).
 - `diffPlans` compares the lowest storey only (documented), so upper storeys are never diffed.
 - An ungrounded storey's balcony doors share one exterior node, so a room opening only onto
   balcony B counts as reachable from a room opening onto balcony A, and the room-aware fixpoint

@@ -498,10 +498,10 @@ export function resolveAttachment(
     // A context that wraps the report may hand on the two declared arguments alone: what it kept of the
     // compiler's own context then answers. `false` is an answer: no edit.
     else
-      opening.report(d, (others, inInstance, search: Move[0] = rel.attachPosFix, entries: Move[1] = rel.entries) =>
+      opening.report(d, (others, inInstance, search: Move[0] = rel.attachPosFix, columns: Move[1] = rel.columns) =>
         inInstance || !unplaced.fits || !search
           ? undefined
-          : search({ attach, wall, segs, total, past, unit, door: onLanding, ...opening, rel }, others, entries),
+          : search({ attach, wall, segs, total, past, unit, door: onLanding, ...opening, rel }, others, columns),
       );
     return null;
   };

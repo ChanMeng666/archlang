@@ -183,6 +183,27 @@ describe("lint tool", () => {
     expect(disconnected).not.toHaveProperty("rule");
   });
 
+  it("a clearance warning carries its figures in `values`; a code that declares none has no such key (AF125)", async () => {
+    const source = `plan "P" { units mm
+furniture wc id=pan at (0,0) size 400x700
+furniture basin at (500,0) size 600x450
+room at (4000,0) size 900x900 }`;
+    const client = await connect();
+    for (const tool of ["lint", "validate"]) {
+      const ds = (await call(client, tool, { source })).diagnostics as Array<Record<string, unknown>>;
+      expect(ds.find((d) => d.code === "W_WC_SIDE_CLEARANCE")!.values, tool).toEqual({
+        subject: { kind: "furniture", id: "pan", authored: true },
+        measured_mm: 300,
+        limit_mm: 400,
+        residual_mm: 100,
+        other: { kind: "furniture", id: "basin_2", authored: false },
+      });
+      const rest = ds.filter((d) => d.code === "W_ROOM_TOO_SMALL");
+      expect(rest.length, tool).toBeGreaterThan(0);
+      for (const d of rest) expect(d, tool).not.toHaveProperty("values");
+    }
+  });
+
   it("a `W_ANNOTATION_OVERLAP` warning says what overprints what in `overprint`; others carry none (AL6)", async () => {
     const client = await connect();
     for (const tool of ["lint", "validate"]) {

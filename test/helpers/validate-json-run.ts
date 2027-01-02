@@ -57,6 +57,9 @@ export const withoutRuleKeys = (stdout: string): string => withoutObjectKeys(std
  */
 export const withoutOverprintKeys = (stdout: string): string => withoutObjectKeys(stdout, "overprint");
 
+/** `stdout` without the `"values": { … }` object AF125 adds after `overprint`, in the same way. */
+export const withoutValuesKeys = (stdout: string): string => withoutObjectKeys(stdout, "values");
+
 /**
  * `stdout` without every `"see": [ … ]` member, byte for byte: the key, its multi-line list and
  * the comma before it, wherever it stands (a `"see": []` written on one line is not matched).
@@ -89,15 +92,15 @@ function withoutObjectKeys(stdout: string, key: string, open: "{" | "[" = "{"): 
 /**
  * What the digest laws that hash `validate --json` (`keep-byte-identity` K1, `keep-digests` K3)
  * measure: the output without the keys added after their pins (PS7.6's `summary`, PS7.1's
- * `stage`, RM1.6b's `rule`, AL6's `overprint`, AF43's `next.see`), so no pin is re-blessed.
- * `summary` is held by `../lint-summary.test.ts` (the corpus, cut at 200 bytes); `rule`, `overprint` and `stage` in
+ * `stage`, RM1.6b's `rule`, AL6's `overprint`, AF125's `values`, AF43's `next.see`), so no pin is re-blessed.
+ * `summary` is held by `../lint-summary.test.ts` (the corpus, cut at 200 bytes); `rule`, `overprint`, `values` and `stage` in
  * `validate --json` by its corpus test "the lint diagnostics equal lint()'s with their rule and
  * overprint, then a stage", which compares every lint diagnostic with
  * `diagnosticToJson(src, d, { rule: diagnosticRule, overprint: diagnosticOverprint })` and needs a
  * warning to carry each.
  */
 export const validateDigestView = (stdout: string): string =>
-  withoutSeeKeys(withoutOverprintKeys(withoutRuleKeys(withoutStageKeys(withoutSummary(stdout)))));
+  withoutSeeKeys(withoutRuleKeys(withoutOverprintKeys(withoutValuesKeys(withoutStageKeys(withoutSummary(stdout))))));
 
 /** Run `validate <argv…>` in-process; return its exit code and everything it wrote to stdout. */
 export function runValidate(argv: string[]): { exit: number; stdout: string } {
