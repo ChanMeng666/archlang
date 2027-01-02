@@ -603,7 +603,16 @@ ${extra}}
     expect(words(src)).toEqual(["wc", "basin", "bathtub"]);
     const r = finish(src, { only: "furnish" });
     expect(r.changes.at(-1)!.text).toBe("furniture bathtub in r_x anchor left flush size 700x1700");
-    expect(refused(r)).toEqual([]);
+    const start = src.indexOf("room id=r_x");
+    expect(refused(r)).toEqual([
+      {
+        stage: "furnish",
+        room: "r_x",
+        span: { start, end: src.indexOf("\n", start) },
+        reason:
+          'The extra wall check was incomplete for piece 3 (`bathtub`) in "r_x". Check the space in front against the walls before using this layout.',
+      },
+    ]);
     expect(lint(r.source).map((d) => d.code)).not.toContain("W_ROOM_MISSING_DEFINING");
   });
 
