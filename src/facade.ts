@@ -629,7 +629,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
             edges.push(e);
           }
           const pair: Run[] | undefined = h.runs.get(run.end);
-          const wall = run.wall;
+          const wall: RWall = run.wall;
           run = pair?.length === 2 ? pair.find((r) => r.wall !== wall) : undefined;
         }
         if (run !== start) {
