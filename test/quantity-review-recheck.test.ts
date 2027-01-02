@@ -251,48 +251,56 @@ function reissued(w: World, host: Json) {
   }
 }
 
-it.each(["one", "several"])("finds the same lines as working %s changes out by hand", (how) => {
-  const other: World = {
-    north: 3000,
-    east: 3000,
-    south: 2500,
-    west: 2800,
-    at: 3000,
-    width: 1000,
-    five: 2,
-    six: 3,
-    net: "2",
-    gross: "2",
-    covers: "three walls",
-  };
-  const keys = Object.keys(base) as (keyof World)[];
-  const pick = (chosen: (keyof World)[]) =>
-    ({ ...base, ...Object.fromEntries(chosen.map((k) => [k, other[k]])) }) as World;
-  // Each change alone, each pair beside it and some larger sets.
-  const several = (i: number) => keys.filter((_, j) => (i * j + j + i) % 4 === 0);
-  const sets = how === "one" ? [[], ...keys.map((k) => [k])] : keys.map((_, i) => several(i));
-  let kept = 0;
-  for (const set of sets) {
-    const world = pick(set);
-    const report = still({
-      plan: drawn(world),
-      was: (h) => {
-        noShed(h);
-        written(base, h);
-      },
-      now: (h) => {
-        written(world, h);
-        reissued(world, h);
-      },
-    });
-    const [a, b] = [byHand(base), byHand(world)];
-    const expected = FACES.filter((id) => JSON.stringify(a[id]) !== JSON.stringify(b[id]));
-    expect([set, back(report)]).toEqual([set, expected]);
-    for (const l of report.lines) expect(Number(l.after.value)).toBe(Number(b[l.id][0]));
-    kept += FACES.length - expected.length;
-  }
-  expect(kept).toBeGreaterThan(how === "one" ? 20 : 10);
-});
+it.each(["each change of the plan", "each other change", "several at once"])(
+  "finds the same lines by hand: %s",
+  (how) => {
+    const other: World = {
+      north: 3000,
+      east: 3000,
+      south: 2500,
+      west: 2800,
+      at: 3000,
+      width: 1000,
+      five: 2,
+      six: 3,
+      net: "2",
+      gross: "2",
+      covers: "three walls",
+    };
+    const keys = Object.keys(base) as (keyof World)[];
+    const pick = (chosen: (keyof World)[]) =>
+      ({ ...base, ...Object.fromEntries(chosen.map((k) => [k, other[k]])) }) as World;
+    // Each change alone, each pair beside it and some larger sets.
+    const several = (i: number) => keys.filter((_, j) => (i * j + j + i) % 4 === 0);
+    const ones = keys.map((k) => [k]);
+    const sets = how.startsWith("several")
+      ? keys.map((_, i) => several(i))
+      : how.endsWith("plan")
+        ? [[], ...ones.slice(0, 6)]
+        : ones.slice(6);
+    let kept = 0;
+    for (const set of sets) {
+      const world = pick(set);
+      const report = still({
+        plan: drawn(world),
+        was: (h) => {
+          noShed(h);
+          written(base, h);
+        },
+        now: (h) => {
+          written(world, h);
+          reissued(world, h);
+        },
+      });
+      const [a, b] = [byHand(base), byHand(world)];
+      const expected = FACES.filter((id) => JSON.stringify(a[id]) !== JSON.stringify(b[id]));
+      expect([set, back(report)]).toEqual([set, expected]);
+      for (const l of report.lines) expect(Number(l.after.value)).toBe(Number(b[l.id][0]));
+      kept += FACES.length - expected.length;
+    }
+    expect(kept).toBeGreaterThan(10);
+  },
+);
 
 it("sees two changes that cancel out in the total", () => {
   const tall = (source: string, wall: string, mm: number) =>
@@ -356,6 +364,9 @@ it("sends areas back when something it cannot place changed beside the walls", (
   };
   expect(back(still({ wasPlan: roof(30), plan: roof(30), was: level }))).toEqual([]);
   only(still({ wasPlan: roof(30), plan: roof(40), was: level }), AREAS, "geometry", /in a roof/);
+});
+
+it("leaves the areas alone when nothing that covers a wall changed", () => {
   // A dimension or a room's name covers no wall.
   expect(back(still({ plan: swap(plan, '"Studio"', '"Workshop"') }))).toEqual([]);
   expect(back(still({ plan: `# reviewed\n${plan}` }))).toEqual([]);
@@ -465,6 +476,10 @@ it("keeps a detail that was repeated, and not one that says something else", () 
   // The condition is not known, so it may be about the south wall as well.
   const open = run({ now: reissue((e) => delete five(e).scope) });
   expect(back(open)).toContain("east gross");
+});
+
+it("does not take a detail for settled because both drafts say the same of it", () => {
+  const east = ["east gross"];
   const both = reissue((e) => e.statements.push({ ...five(e), id: "five-B2", value: 2 }));
   only(run({ now: both }), east, "construction", /not settled now: conflict/, UNSURE);
   // Nobody had read it on a drawing, and nobody has now.
@@ -659,6 +674,11 @@ it("lets no withdrawn, late or repeated check stand", () => {
       "record",
       /looked at another draft/,
     );
+});
+
+it("holds a check to the value on its line and to the parts it looked at", () => {
+  const line = ["north net"];
+  const put = (edit: (c: Json[]) => Json[]) => run({ checks: edit });
   // Its value was not the one on the line. That also casts doubt on the check beside it.
   for (const more of [0, 1])
     only(
@@ -722,6 +742,12 @@ it("accepts the versions of the host file only as one unbroken chain", () => {
     "method",
     /in between/,
   );
+});
+
+it("sends the whole list back when a version in between is missing or not as named", () => {
+  const middle = text({ ...JSON.parse(first), methods: [] });
+  const chain = (make: (a: string, b: string) => Json) => run({ materials: make });
+  const returned = (a: string, b: string) => [step(a, middle), step(middle, b, "m2")];
   whole(
     chain(() => null),
     /nobody said whether the host file had other versions/,
