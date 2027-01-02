@@ -9,6 +9,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
+  above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
+  and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island
+  without `seating` is unchanged. See [stools at an island](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#furniture).
+- `W_SEAT_SPACING`, and `W_FURN_CLEAR_FRONT` for the floor behind stools, name their island by its id, so two islands
+  in one plan can be told apart.
+- `archlang.compile()` of the Python package says how to choose a storey in Python. On a plan with `level` blocks the error
+  gives `level=1` beside the command line's `--level 1`. It used to give only `--level <n>` and `-o <file>`. The `archlang`
+  command that the package installs gives the same message when it is run as `archlang compile - -o -` with both outputs
+  redirected, as in a CI step. All other messages of the command line are unchanged. The words come with the compiler, so the
+  package itself needs no update. npm 9 and 10 keep the compiler they downloaded first: delete the `_npx` folder inside
+  the folder that `npm config get cache` prints to get the new one.
+- **Behaviour change.** A `sofa_l` or `corner_sofa` is now checked as the L it draws, not as its whole rectangle
+  ([#2836](https://github.com/ChanMeng666/archlang/issues/2836)). A coffee table, the end of a partition or a column in its empty
+  corner no longer raises `W_FURNITURE_OVERLAP` or `W_FURNITURE_WALL_COLLISION`, and the corner is floor for the walking checks, for doorway
+  approaches and for the clear space in front of other pieces. `repair` and `furnish` read the same L, turned
+  and mirrored as it is drawn, so `repair` leaves such a table where it is. Each run is measured by itself, so a wall or an
+  approach that both only graze is clear. Existing plans can lose warnings, and the
+  figures in `describe().circulation` can change. A plan can gain one too: where only the box stood in a doorway, the plan
+  that had `W_DOORWAY_BLOCKED` can now have `W_EXIT_APPROACH_BLOCKED`, for a run that crosses the way out farther in. The
+  piece's `size`, its label and the drawing do not change. A door's swing is still checked against the whole rectangle, and
+  `suggest` still keeps clear of the whole rectangle.
+
+### Added
+
+- `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
+  documentation is, and `--version` (or `-V`) prints its version. It used to print nothing and wait for a client. Started any
+  other way, the server is unchanged.
+
+## [1.92.0] - 2027-01-02
+
+### Added
+
+- In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
+  as published, with a test that holds them to those files and runs each one offline.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)
+  also draws a detail of one door to scale. The widths at the stop and at the handle each run between the two
+  faces they are taken from, apart from the plan's estimate. A width the records do not settle is left
+  off, with the reason. A sheet that comes back is measured, and a dimension on the wrong face is named.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#it-was-measured-by-hand-and-now-it-is-drawn) also counts a
+  quantity once when a figure by hand is later drawn. A person confirms which figure stands in for which, every row is kept, and
+  a total with an open item is not given.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
+  measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
+  over, and keeps a withdrawn phase in sight and out of the order.
+
+### Changed
+
+- The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
+  Next.js, a plugin for Rollup and two flags for esbuild.
+  [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
+- The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
+  page `npx -y archlang-3d`.
+- The README, both sites' footers, the MCP registry title and the descriptions of six npm packages, the VS Code
+  extension, the Gemini CLI extension and the Cursor marketplace files now say "ArchLang by Chan Meng" and give
+  <https://archlang.uk>. The README and the [related work page](https://archlang.uk/related-work) say that other
+  projects named ArchLang are not related.
+- In the repository only: two docs-site browser tests wait for the new page itself, not only its address, before
+  they check where it stopped and which sidebar group is open. A digest row whose plan name starts with `access`
+  keeps its comment on the line above, and a test says so, because the nightly secret scan read such a row with a
+  comment after it as a key.
+
+### Fixed
+
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
@@ -127,62 +191,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `W_HABITABLE_NO_WINDOW` hint says that a `glazed_sliding` door onto a light well or a courtyard counts. It no
   longer says to accept the warning for a room lit by a light well, and it says when a wall close in front of the door
   makes it not count.
-- The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
-  above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
-  and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island
-  without `seating` is unchanged. See [stools at an island](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#furniture).
-- `W_SEAT_SPACING`, and `W_FURN_CLEAR_FRONT` for the floor behind stools, name their island by its id, so two islands
-  in one plan can be told apart.
-- `archlang.compile()` of the Python package says how to choose a storey in Python. On a plan with `level` blocks the error
-  gives `level=1` beside the command line's `--level 1`. It used to give only `--level <n>` and `-o <file>`. The `archlang`
-  command that the package installs gives the same message when it is run as `archlang compile - -o -` with both outputs
-  redirected, as in a CI step. All other messages of the command line are unchanged. The words come with the compiler, so the
-  package itself needs no update. npm 9 and 10 keep the compiler they downloaded first: delete the `_npx` folder inside
-  the folder that `npm config get cache` prints to get the new one.
-- **Behaviour change.** A `sofa_l` or `corner_sofa` is now checked as the L it draws, not as its whole rectangle
-  ([#2836](https://github.com/ChanMeng666/archlang/issues/2836)). A coffee table, the end of a partition or a column in its empty
-  corner no longer raises `W_FURNITURE_OVERLAP` or `W_FURNITURE_WALL_COLLISION`, and the corner is floor for the walking checks, for doorway
-  approaches and for the clear space in front of other pieces. `repair` and `furnish` read the same L, turned
-  and mirrored as it is drawn, so `repair` leaves such a table where it is. Each run is measured by itself, so a wall or an
-  approach that both only graze is clear. Existing plans can lose warnings, and the
-  figures in `describe().circulation` can change. A plan can gain one too: where only the box stood in a doorway, the plan
-  that had `W_DOORWAY_BLOCKED` can now have `W_EXIT_APPROACH_BLOCKED`, for a run that crosses the way out farther in. The
-  piece's `size`, its label and the drawing do not change. A door's swing is still checked against the whole rectangle, and
-  `suggest` still keeps clear of the whole rectangle.
-
-### Added
-
-- In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
-  as published, with a test that holds them to those files and runs each one offline.
-- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)
-  also draws a detail of one door to scale. The widths at the stop and at the handle each run between the two
-  faces they are taken from, apart from the plan's estimate. A width the records do not settle is left
-  off, with the reason. A sheet that comes back is measured, and a dimension on the wrong face is named.
-- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#it-was-measured-by-hand-and-now-it-is-drawn) also counts a
-  quantity once when a figure by hand is later drawn. A person confirms which figure stands in for which, every row is kept, and
-  a total with an open item is not given.
-- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
-  measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
-  over, and keeps a withdrawn phase in sight and out of the order.
-- `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
-  documentation is, and `--version` (or `-V`) prints its version. It used to print nothing and wait for a client. Started any
-  other way, the server is unchanged.
-
-### Changed
-
-- The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
-  Next.js, a plugin for Rollup and two flags for esbuild.
-  [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
-- The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
-  page `npx -y archlang-3d`.
-- The README, both sites' footers, the MCP registry title and the descriptions of six npm packages, the VS Code
-  extension, the Gemini CLI extension and the Cursor marketplace files now say "ArchLang by Chan Meng" and give
-  <https://archlang.uk>. The README and the [related work page](https://archlang.uk/related-work) say that other
-  projects named ArchLang are not related.
-- In the repository only: two docs-site browser tests wait for the new page itself, not only its address, before
-  they check where it stopped and which sidebar group is open. A digest row whose plan name starts with `access`
-  keeps its comment on the line above, and a test says so, because the nightly secret scan read such a row with a
-  comment after it as a key.
 
 ## [1.91.0] - 2027-01-02
 
