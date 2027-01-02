@@ -549,7 +549,8 @@ export interface RDoor extends RBase {
    *  r.top at center`), in the frame it is written in: `describe()`, hints and Plan JSON quote
    *  it, never the internal name of its derived host. Internal. */
   _relation?: OpeningRelation;
-  /** The `on <wall> at <pos>` placement as written, in the frame it is written in. Internal. */
+  /** The `on <wall> at <pos>` placement as written, in the frame it is written in: a placed instance's
+   *  opening, in the plan's frame, has none (`src/frame.ts`). Internal. */
   _on?: OpeningOn;
   /** The `at <pos>` clause a `W_DOORWAY_BLOCKED` move rewrites (card AF9), present only when the
    *  position is a literal offset (`from` names the end of a hosted wall it is measured from).

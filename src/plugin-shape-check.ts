@@ -40,7 +40,7 @@ import { needsDoorRun } from "./ir/groups.js";
 import { checkedWalls, frozenPluginElements, isPluginElement, stampDerived, thawed } from "./ir/side-tables.js";
 import type { ResolvedElement } from "./ir/types.js";
 import { readsFrom } from "./analyze/statement-names.js";
-import { isPluginStatement } from "./parser.js";
+import { isPluginStatement } from "./while-deprecation.js";
 import { statementReads } from "./cursor-reads.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, currentStepSite, stepSite } from "./expr.js";
