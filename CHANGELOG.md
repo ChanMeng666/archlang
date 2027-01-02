@@ -66,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [tools/editor-host/interchange](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md#is-this-draft-really-that-sheet)
   also compares a draft made from a sheet with a separate list of what should be there and points measured on
   that sheet. It lists what is off, missing, extra or not checked.
+- In the repository only: [send the sources along](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md#send-the-sources-along)
+  puts a drawing and the sources you cleared into a plain folder, and checks such a folder against an order sent
+  another way. It says apart whether the sources came back, whether they draw the same files and whether the next
+  edit goes as agreed. Sources with a comment or a storey you did not clear stay behind, and the drawings still go.
 
 ## [1.92.0] - 2027-01-02
 
