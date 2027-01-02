@@ -632,7 +632,8 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds, outline?: EdgeLoop[]): 
   // both jambs, before putting a witness on a point that no longer exists.
   // In the absence of rooms, a joined cap can also pass a straight
   // face when the authored endpoint sits exactly on that face.
-  if (outline && (!hasRooms || h.curves.length)) {
+  // A straight walls chain still ticks the authored wall faces only.
+  if (outline && (h.curves.length || (!hasRooms && ir.autoDims !== "walls"))) {
     const ink: Partial<Record<Side, Point>> = {};
     for (const loop of outline)
       for (const e of loop)
