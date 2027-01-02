@@ -228,7 +228,7 @@
       "coverage": "nearby only"
     },
     {
-      "functions": ["src/elements/wall-soil-band.ts:meet"],
+      "functions": ["src/elements/soil-band-cuts.ts:meet"],
       "bound": "Swaps a circle followed by a line once, never the reverse.",
       "test": "test/retaining-band.test.ts",
       "coverage": "nearby only"
