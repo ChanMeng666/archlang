@@ -38,7 +38,8 @@ import { statementIds } from "./analyze/statement-reads.js";
 import { ELEMENT_EXPRS, readRow } from "./cursor.js";
 import { numberAxes } from "./axes.js";
 import type { Frame } from "./frame.js";
-import { tryTransformElement } from "./frame.js";
+import { nsId, tryTransformElement } from "./frame.js";
+import { markOnFaces, noteAsked, segKey, setWrittenGap, stepsBeforeIn, writtenAnswers } from "./written-faces.js";
 import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnostics.js";
 import type { Env, Expr, Value } from "./expr.js";
 import type { Dim } from "./dimension.js";
@@ -77,7 +78,7 @@ import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./registry.js";
 import type { indexedRooms, StoreyRooms } from "./keep-naming.js";
-import type { PositionAdvice } from "./attach-pos-fix.js";
+import type { Move, PositionAdvice } from "./attach-pos-fix.js";
 import type { KeepMeasures } from "./keep-measure.js";
 import type { PluginChecks } from "./plugin-shape-check.js";
 import type { World } from "./world.js";
@@ -97,10 +98,10 @@ import {
   heightRangeDiagnostic,
   isDrawableHeight,
   plansAuthorCeiling,
-  plansAuthorHeights,
   resolveCeiling,
   STOREY_HEIGHT,
 } from "./datum.js";
+import { plansAuthorHeights } from "./heights-authored.js";
 import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
 import { fixtureSchedule } from "./fixture-schedule.js";
 import { chargeOutdoorSchedule, measureRoomUnions } from "./sheet-tables.js";
@@ -129,6 +130,7 @@ import {
 import type { KeepNode } from "./ast.js";
 import { keepFormText } from "./statement-print-placed.js";
 import type {
+  RColumn,
   RInstance,
   RRoofWindow,
   RWall,
@@ -222,6 +224,7 @@ import {
   hostWallOf,
   refusedRoom,
   registerOpenings,
+  columnsSeen,
   settleOnLine,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
@@ -251,6 +254,7 @@ export type {
   ROpening,
   RClearAllow,
   RFurniture,
+  RSeating,
   RDim,
   RColumn,
   RStairPiece,
@@ -453,15 +457,7 @@ export const siteExtras = (
   attachPosFix?: PositionAdvice["attachPosFix"],
   keeps?: KeepMeasures,
   checks?: PluginChecks,
-): ResolveExtras | undefined =>
-  site || attachPosFix || keeps || checks
-    ? {
-        attachPosFix,
-        ...(site ? { siteReader: site } : {}),
-        ...(keeps ? { keepMeasures: keeps } : {}),
-        ...(checks ? { pluginChecks: checks } : {}),
-      }
-    : undefined;
+): ResolveExtras => ({ siteReader: site, attachPosFix, keepMeasures: keeps, pluginChecks: checks });
 
 /** A preview can lack measures or position advice. Neither result can answer an editor. */
 const servicesKey = (keeps: KeepMeasures | undefined, move: PositionAdvice["attachPosFix"]) =>
@@ -511,6 +507,7 @@ function memoised<V extends { diagnostics: Diagnostic[] }>(
  *
  * `checks` is `PLUGIN_CHECKS` (`src/plugin-shape-check.ts`), handed in for the same reason. It is no part of
  * the memo's key: every entry that takes plugins passes it, and the built-ins never meet it.
+ * A reading of the written lengths counts on from the steps its `world` carries (`startingAt`, `src/written-faces.ts`).
  */
 export function resolveAllWith(
   site: SiteKeepReader | undefined,
@@ -521,9 +518,12 @@ export function resolveAllWith(
   keeps?: KeepMeasures,
   checks?: PluginChecks,
 ): PlanResolution {
+  const stepsBefore = stepsBeforeIn(world);
   const blocks = levelBlocks(ast);
   if (blocks.length === 0) {
-    const { ir, diagnostics } = resolveCached(ast, registry, world, siteExtras(site, attachPosFix, keeps, checks));
+    const extras = siteExtras(site, attachPosFix, keeps, checks);
+    const from = stepsBefore ? { ...extras, stepsBefore } : extras;
+    const { ir, diagnostics } = resolveCached(ast, registry, world, from);
     return { ir, diagnostics, levels: [] };
   }
   const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}${servicesKey(keeps, attachPosFix)}`;
@@ -551,7 +551,7 @@ export function resolveAllWith(
             world,
             resolveCached,
             levelPlanFor,
-            0,
+            stepsBefore,
             attachPosFix,
             keeps,
             checks,
@@ -730,8 +730,8 @@ export function resolveLevelsImpl(
         adviceBefore: probeAdvice,
         probe: true,
         attachPosFix,
-        ...(keepMeasures ? { keepMeasures } : {}),
-        ...(pluginChecks ? { pluginChecks } : {}),
+        keepMeasures,
+        pluginChecks,
         ...keepsBeforeOf(probeKeeps),
         ...wallsBelowOf(probes[probes.length - 1]?.ir),
       });
@@ -838,8 +838,9 @@ export function resolveLevelsImpl(
       level: stampOf(b),
       storeyCount: blocks.length,
       attachPosFix,
-      ...(keepMeasures ? { keepMeasures } : {}),
-      ...(pluginChecks ? { pluginChecks } : {}),
+      keepMeasures,
+      pluginChecks,
+      siteReader: site,
       ...(sheet ? { sheet, openingTags: extents[i]!.tagsAt(sheet.denom) } : {}),
       elevation: elevationOf(heightsBelow),
       heightsAuthored,
@@ -848,7 +849,6 @@ export function resolveLevelsImpl(
       ...keepsBeforeOf(keeps),
       ...(rootStacked.length > 0 ? { keepAuthored: true } : {}),
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
-      ...(site ? { siteReader: site } : {}),
       ...(i === 0 && siteBlock(ast)?.terrain ? { terrain: true } : {}),
       ...(i > 0 && terrainSound ? { terrainSound: true } : {}),
       ...wallsBelowOf(under),
@@ -1264,16 +1264,16 @@ function resolveCached(
   ast: PlanNode,
   registry: Registry,
   world: World,
-  extras?: ResolveExtras,
+  extras: ResolveExtras,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
   // Extras that hold what is handed in alone are a plain plan's: its key is the one it has with none.
-  const { siteReader, attachPosFix, keepMeasures, pluginChecks: _checks, ...rest } = extras ?? {};
+  const { siteReader, attachPosFix, keepMeasures, pluginChecks: _checks, ...rest } = extras;
   const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${extrasKey(Object.keys(rest).length > 0 ? rest : undefined)}${servicesKey(keepMeasures, attachPosFix)}`;
   return memoised(resolveCache, key, siteReader, keepMeasures, () => {
     // A storey is read again with its building (`resolveAllWith`), never alone.
-    if (extras?.level) return resolveImpl(ast, registry, world, extras);
-    return twoReadings((before) =>
-      resolveImpl(ast, registry, world, before !== undefined ? { ...extras, stepsBefore: before } : extras),
+    if (extras.level) return resolveImpl(ast, registry, world, extras);
+    return twoReadings((stepsBefore = extras.stepsBefore) =>
+      resolveImpl(ast, registry, world, { ...extras, stepsBefore }),
     );
   });
 }
@@ -1699,10 +1699,20 @@ function resolveBody(
   const afterHosting: (() => void)[] = [];
   /** The reports of the group resolving now whose fix or hint waits for its openings (RM9.564,
    *  `ResolveCtx.diagWithOpenings`): answered, and emptied, after the group's passes. */
-  let openingFixes: { d: Diagnostic; answer: Parameters<NonNullable<ResolveCtx["diagWithOpenings"]>>[1] }[] = [];
+  type OpeningAnswer = Parameters<NonNullable<ResolveCtx["diagWithOpenings"]>>[1];
+  let openingFixes: [
+    Diagnostic,
+    (...args: [...Parameters<OpeningAnswer>, ...Move]) => ReturnType<OpeningAnswer>,
+    Move[0],
+  ][] = [];
   /** How many of this storey's elements each statement draws: built when a fix first asks. */
   let drawnBy: Map<Entry["node"], number> | undefined;
+  /** Does this storey write a column, or may a plugin draw one under another name? One pass over its statements,
+   *  when a refusal first asks. */
+  let anyColumn: boolean | undefined;
+  const hasColumns = (): boolean => (anyColumn ??= !!plugins || entries.some((e) => e.node.kind === "column"));
   const ctx: ResolveCtx & PositionAdvice = {
+    hasColumns,
     attachPosFix: extras.attachPosFix,
     measureOpening: extras.keepMeasures?.measureOpening,
     grid: g,
@@ -1741,13 +1751,17 @@ function resolveBody(
       }
       if ((drawnBy.get(node) ?? 0) > 1) return true;
       const building = buildingOf.get(ast);
-      return building !== undefined && storeySharedStatements(building).has(node);
+      if (building === undefined) return false;
+      const shared = storeySharedStatements(building);
+      return shared === "all" || shared.has(node);
     },
     ...(world.now ? { now: () => world.now!() } : {}),
     diag: pushDiag,
     rootDiag: evalDiag,
     diagWithOpenings: (d, answer) => {
-      openingFixes.push({ d: pushDiag(d), answer });
+      // A plugin's own context has the declared members alone, and may leave out the one asked here: the search is
+      // handed to the answer and never read off the context.
+      openingFixes.push([pushDiag(d), answer, extras.attachPosFix && !ctx.sharedStatement!() && extras.attachPosFix]);
     },
     diagAfterHosting: (d, answer) => {
       const out = pushDiag(d);
@@ -1897,6 +1911,9 @@ function resolveBody(
     ((f: Frame, local: ResolvedElement, e: Entry) =>
       dropped.has(e) ? ("none" as const) : tryTransformElement(f, local, registry.byKind.get(local.kind)));
 
+  /** Where the written lengths of an imperial plan meet and its drawn ones do not, once known. */
+  const onFaces = ast.imperial ? writtenAnswers(world, extras.level?.level) : undefined;
+  let askedWritten = false;
   const resolveGroup = (
     grp: ResolveGroup,
     grpWalls: RWall[],
@@ -1929,10 +1946,22 @@ function resolveBody(
     ctx.roofWallIndex = () => (roofWalls ??= indexRoofWalls(grpWalls));
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
     ctx.rooms = grpRooms;
+    if (ast.imperial)
+      setWrittenGap(grpRooms, (room, seg) => {
+        askedWritten = true;
+        const id = (x: string): string => (grp.frame ? nsId(grp.frame, x) : x);
+        return onFaces?.get(id(room.id))?.gaps.get(segKey(id(seg.wallId), seg.index));
+      });
     delete ctx.datums;
     if (refusals.length > 0) refusals = [];
     openingFixes = [];
     ctx.entries = grp.entries;
+    let columns: RColumn[] | undefined;
+    ctx.columns = (pay) => {
+      if (!hasColumns()) return [];
+      if (!columns && pay(entries.length)) columns = columnsSeen(grp, groups, placed);
+      return columns;
+    };
     // The group's OWN elements resolved so far, in source order (never a descendant's).
     ctx.group = () => {
       chargeSteps(grp.entries.length + 1);
@@ -2116,6 +2145,10 @@ function resolveBody(
           // Only when authored, so a plan's IR gains no key: lint's seat hint (ADR 0029 §6)
           // names a piece by id only when the author gave it one.
           if (e.idAuthored === true) r._idAuthored = true;
+        } else if (r.kind === "column") {
+          // For the `values` of a warning that names a column (AF125). A name of its own: the readers of
+          // `_idAuthored` would word a column's warning and its Plan JSON differently.
+          if (e.idAuthored === true) r._idWritten = true;
         } else if (r.kind === "door") {
           // The same, for `W_LEAF_ACROSS_DOORWAY`'s hints (plan-soundness PS2.11d).
           if (e.idAuthored === true) r._idAuthored = true;
@@ -2248,8 +2281,8 @@ function resolveBody(
       if (openingFixes.length === 0 || !tryChargeAdvice(entries.length)) return;
       const standing = descendantOpenings(grp, groups, placed, registry);
       for (const { resolved: r } of grp.entries) if (r) pushAll(standing, openingsOf(r, registry));
-      for (const { d, answer } of openingFixes) {
-        const got = answer(standing, grp.frame !== undefined);
+      for (const [d, answer, search] of openingFixes) {
+        const got = answer(standing, grp.frame !== undefined, search, ctx.columns);
         if (!got) continue;
         if (got.hints) d.hints = got.hints;
         publishFixes(d, got);
@@ -2796,6 +2829,12 @@ function resolveBody(
     for (const w of keptWalls) walls.push(w);
   }
   const elements = outside.size > 0 ? resolvedElements.filter((e) => !outside.has(e)) : resolvedElements;
+  if (onFaces) {
+    for (const e of elements) {
+      const met = e.kind === "room" && onFaces.get(e.id);
+      if (met) markOnFaces(e as RRoom, met);
+    }
+  }
 
   // 3b'. Where two straight wall ends meet, the face each stops on (`geometry/corners.ts`), and the end
   //     point a free end stops on (`geometry/free-ends.ts`, which reads the exterior walls below too):
@@ -3080,6 +3119,7 @@ function resolveBody(
     ...afterDemolition(elements, walls, rehosted),
     ...(instances.length > 0 ? { instances } : {}),
   };
+  if (askedWritten) noteAsked(ir);
   // A door on a stair landing: is the foot of its stair hard against a wall nobody walks through?
   // The room that door joins is read at that edge (`footRoom`), and the readers that ask have no
   // walls. Asked of the plan AFTER the demolition: a demolished wall stands across nothing, and a

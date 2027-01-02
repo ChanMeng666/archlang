@@ -50,6 +50,7 @@
  */
 
 import { resolvePlan } from "./resolve-full.js";
+import { gapOfResolved } from "./written-faces.js";
 import type { FurnitureAnchor, LevelNode, PlanNode, Point, Statement, UseKind, VerticalDir } from "./ast.js";
 import { type AnalyzeOptions, EXTERIOR_NODE, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2 } from "./analyze.js";
 import { computeCirculation, walkedFromShafts, type NavCache } from "./analyze/circulation.js";
@@ -696,8 +697,11 @@ export function furnishStage(
      * a shaft's stop is read with its neighbours (`st.building`), so the head of a flight arriving
      * from below is here. Then the flights of the storeys either side, which pass through this floor.
      */
+    const stairFloor = storeyStairs(lintCtx);
+    // Past its work limit the stair check says nothing of the floor a stair needs: that is not a storey with none.
+    const stairsUnread = stairFloor === null && lintCtx.verticals.some((v) => v.kind === "stair");
     const stairs = [
-      ...stairZones(storeyStairs(lintCtx) ?? { stairs: [], left: 0 }).map((z) => z.rect),
+      ...stairZones(stairFloor ?? { stairs: [], left: 0 }).map((z) => z.rect),
       ...flightsThrough(storeys, i),
     ];
     const gaps = floorGaps(st);
@@ -720,6 +724,13 @@ export function furnishStage(
     for (const e of ir.elements) if (e.kind === "room") ids.set(e.id, (ids.get(e.id) ?? 0) + 1);
 
     const judge = (room: RRoom): void => {
+      if (stairsUnread) {
+        note(
+          room,
+          `${said(room)} was not furnished — the stair check ran out of its work limit on this storey (\`lint\` skips it as \`stair-budget\`), so the floor the stairs need kept clear is not known`,
+        );
+        return;
+      }
       const uses = usesOf(room);
       if (room.circle || (room.poly && !rectilinear(room.poly))) {
         note(
@@ -1863,7 +1874,10 @@ class Site {
     // A polygon reads what the compiler reads: the walls that stand, along each run of its own.
     const scanned = ring ? walls.filter((w) => w.status !== "demolish") : walls;
     const scannedSegs = ring ? scanned.flatMap((w) => segmentsOfWall(w)) : segs;
-    this.faceOf = (run, edge) => innerFaceOfRoomEdge(runRect(run), edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
+    // An edge drawn off a wall's face that it meets by its written lengths is backed by that wall, as `flush` reads it.
+    const gap = gapOfResolved(room);
+    this.faceOf = (run, edge) =>
+      innerFaceOfRoomEdge(runRect(run), edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs, gap);
     const sides: Readonly<Record<RectEdge, EdgeLine[]>> | null = ring
       ? {
           top: extremeRuns(ring, "top"),
@@ -1883,8 +1897,8 @@ class Site {
     const backing = (edge: RectEdge): { seg: WallSegment; face: number } | null => {
       const scan = scanOf(edge);
       if (scan === null) return null;
-      const seg = backingWallForRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
-      const face = innerFaceOfRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
+      const seg = backingWallForRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs, gap);
+      const face = innerFaceOfRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs, gap);
       return seg && face !== null ? { seg, face } : null;
     };
     const back = { top: backing("top"), right: backing("right"), bottom: backing("bottom"), left: backing("left") };

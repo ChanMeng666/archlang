@@ -499,18 +499,18 @@ export function indexProvenance(plan: PlanNode, statements: StatementIndex, sour
   /** The names each component is bound by, the plan's own first. */
   const namesOf = new Map<ComponentDef, Set<string>>();
   go(plan.body, undefined, NO_LOOPS, NO_NAMES, true, 0);
-  walkComponents(plan.components, (c, name) => {
+  const whole = walkComponents(plan.components, (c, name) => {
     const held = namesOf.get(c);
     if (held) {
       held.add(name);
-      return false;
+      return;
     }
     const names = new Set([name]);
     namesOf.set(c, names);
     if (cost > MAX_EVAL_STEPS) return "leave";
     go(c.body, c.file, NO_LOOPS, names, false, 0);
-    return true;
   });
+  if (!whole) cost = MAX_EVAL_STEPS + 1;
   const over = cost > MAX_EVAL_STEPS;
 
   const memo = new Map<Site, Written>();

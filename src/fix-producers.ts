@@ -538,11 +538,11 @@ export function offWallFix(
           near.unique = false;
         }
         if (tied || wrapped.has(node.width)) near.unique = false;
-        const { attachPosFix, entries } = ctx as PositionAdvice;
+        const { attachPosFix, columns, entries } = ctx as PositionAdvice;
         const meant = near.unique
           ? { ref: node.wall ?? "", rooms: ctx.rooms, placed: !!entries?.[0]?.frame }
           : undefined;
-        const front = attachPosFix?.stands(o, landed, half, run, all, walls, own, meant);
+        const front = attachPosFix?.stands(o, landed, half, run, all, walls, columns, meant);
         if (front === null) continue;
         // Nearest is not proof. Without the service nobody asked, so a person confirms.
         if (front !== "") near.unique = false;

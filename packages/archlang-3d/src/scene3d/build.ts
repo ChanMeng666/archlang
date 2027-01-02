@@ -50,7 +50,7 @@ import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormersOmitted, NO_PLANES } from "./dormers.js";
 import { freeWalls } from "./free-walls.js";
 import { groundLevelsOf, groundZOf, zeroOf } from "./ground.js";
-import { carryPolygons, type WrittenRoofs } from "./polygon-carry.js";
+import { carryPolygons, shareWalls, type WrittenRoofs } from "./polygon-carry.js";
 import { terrainOf } from "./terrain.js";
 import { planesUnder, roofOf, withoutDormers } from "./roof.js";
 import type { Dormered, RoofValleys } from "./roof-valleys.js";
@@ -65,6 +65,7 @@ import type {
   Fence,
   Floor,
   Furniture,
+  SeatedSide,
   Level,
   Opening,
   Outdoor,
@@ -187,6 +188,11 @@ export interface BuildOptions {
    * id (card RM9.432). Omitted: not known, and steps are built flat. `adaptPlan` fills it from `describe()`.
    */
   steps?: ReadonlyArray<ReadonlyMap<string, StepsFact>>;
+  /**
+   * Per storey (in `storeys` order), the seated side of each island that has one, by the island's id (card RM9.957).
+   * Omitted: not known, and an island has no stools. `adaptPlan` fills it from `describe()`.
+   */
+  seated?: ReadonlyArray<ReadonlyMap<string, SeatedSide>>;
   /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
   headroom?: readonly (HeadroomVerdicts | undefined)[];
 }
@@ -257,10 +263,19 @@ function floorOf(r: RRoom, tol: number): Floor {
  * it, and when that fact is unknown (`null`: the core could not project the plan) it stands as a
  * grey box, ledgered, rather than show a hand the drawing may not.
  */
-function furnitureOf(f: RFurniture, mirrored: ReadonlySet<string> | null, ledger: Assumption[]): Furniture {
+function furnitureOf(
+  f: RFurniture,
+  mirrored: ReadonlySet<string> | null,
+  ledger: Assumption[],
+  seating: SeatedSide | undefined,
+): Furniture {
   const rotate = f.rotate ?? 0;
-  let asset = f.poly ? "greybox" : assetFor(f.category);
-  const unread = f.poly ? "furniture-polygon-as-bounding-block" : seatingUnread(asset) && "furniture-seats-not-read";
+  let asset = seating ? "t0:island" : f.poly ? "greybox" : assetFor(f.category);
+  const unread = seating
+    ? false
+    : f.poly
+      ? "furniture-polygon-as-bounding-block"
+      : seatingUnread(asset) && "furniture-seats-not-read";
   if (unread) {
     asset = "greybox";
     ledger.push({
@@ -299,6 +314,7 @@ function furnitureOf(f: RFurniture, mirrored: ReadonlySet<string> | null, ledger
     yawDeg: rotate === 0 ? 0 : -rotate,
     asset,
     ...(handed && mirrored?.has(f.id) ? { mirror: true as const } : {}),
+    ...(seating ? { seating: { top: (f.poly ?? rectRing(f.at, f.size)).map(umPoint), ...seating } } : {}),
   };
 }
 
@@ -813,6 +829,7 @@ function levelOf(
   roofWallLists: ReadonlyMap<string, string[]> | undefined,
   dormered: Dormered | undefined,
   steps: ReadonlyMap<string, StepsFact> | undefined,
+  seated: ReadonlyMap<string, SeatedSide> | undefined,
   hasAbove: boolean,
   roofed: boolean,
   outlines: Beside["outlineOf"][],
@@ -979,7 +996,7 @@ function levelOf(
     walls,
     ...(demolished.length > 0 ? { demolished } : {}),
     openings,
-    furniture: of("furniture").map((f) => furnitureOf(f, mirrored, ledger)),
+    furniture: of("furniture").map((f) => furnitureOf(f, mirrored, ledger, seated?.get(f.id))),
     stairs: of("stair").map((st) => stairOf(st, ledger)),
     // A core `void … polygon` (an L) carries the rectangles its hole is made of (`parts`): each is
     // one box, ids `<id>#<k>` (unique per collection), `source` still naming the void.
@@ -995,18 +1012,21 @@ function levelOf(
     // The axes the plan declares, in the core's label order (DS12); none declared, none written.
     ...(ir.axes?.length ? { axes: ir.axes.map((a): Axis => ({ axis: a.axis, pos: um(a.pos), label: a.label })) } : {}),
   };
-  // Between two chord vertices the point just inside a thick face can
-  // miss a curved floor. Keep the plan's answer through a Scene3D round trip.
-  // An older peer has only the polygon reading.
+  // The plan's own answer decides which side of a window the floor is on. The mesh has it only
+  // from the floors' chords, rounded to whole micrometres, so write the plan's down where the
+  // two differ: it then lasts through a Scene3D round trip. An older peer has only the polygon reading.
+  // Each window asks over the storey's rooms and voids; the core's limit on a plan's elements
+  // (`E_ELEMENT_LIMIT`) bounds both counts, and so their product.
   const read = (core as Partial<typeof core>).windowFloorSide;
-  if (read && els.some((r) => r.kind === "room" && (r.circle || r.edges))) {
+  if (read) {
     const meshSide = windowSides(result);
     let sideOf: ReturnType<typeof read> | undefined;
     for (const o of openings) {
       if (o.kind !== "window") continue;
       const w = byId.get(o.id);
-      if (w?.kind !== "window" || !w.host || w.host.thickness < 2 * core.DEFAULT_RULESET.tolMm) continue;
-      sideOf ??= read(els);
+      if (w?.kind !== "window" || !w.host) continue;
+      // As drawn: 1.89 and 1.90 read `_contact`, the faces an imperial length would meet unrounded, here.
+      sideOf ??= read(els.map((r) => (r.kind === "room" ? { ...r, _contact: undefined } : r)));
       const side = sideOf(w);
       if (side !== meshSide(o, um(w.host.thickness))) o.floorSide = side ?? "neither";
     }
@@ -1087,6 +1107,7 @@ export function assembleScene(
       opts.roofWallLists?.[i],
       allowance?.surfaces,
       opts.steps?.[i],
+      opts.seated?.[i],
       i + 1 < storeys.length,
       standing.some((roofs) => roofs.length > 0),
       outlines,
@@ -1225,6 +1246,7 @@ export function assembleScene(
     if (found && wings.some((w) => !beside.includes(w)))
       record.planes = planesUnder(c.roof, found, beside, withDormers.has(c.roof) ? opts.dormered : undefined);
   }
+  shareWalls(levels, standing, opts.writtenRoofs, ledger);
   const jointCuts = new SlabCuts(tol);
   levels.forEach((lv, i) => {
     const walls = (storeys[i] as Storey).ir.walls;

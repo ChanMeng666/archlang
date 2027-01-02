@@ -19,6 +19,7 @@ import {
   PARSE_NEEDS_NEWER_CORE,
   REFERENCE_NEEDS_NEWER_CORE,
   REROLL_NEEDS_NEWER_CORE,
+  SUGGEST_PROFILE_NEEDS_NEWER_CORE,
 } from "../src/tools.js";
 import { call, connect, TWO_ROOMS, TWO_STOREY } from "./helpers.js";
 
@@ -37,6 +38,11 @@ const OVERLAP = `plan "Overlap" {
   room id=b at (6000,0) size 6000x8000
 }
 `;
+
+/** A WC 300 mm from the basin beside it (AF125). */
+const TIGHT_WC = `plan "P" { units mm
+furniture wc at (0,0) size 400x700
+furniture basin at (500,0) size 600x450 }`;
 
 /** The defect corpus's room label pinned over the WC (AL6). */
 const LABEL_OVER_WC = readFileSync(
@@ -70,16 +76,20 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     MAX_REFERENCE_TOPICS: undefined,
     withSee: undefined,
     diagnosticOverprint: undefined,
+    diagnosticValues: undefined,
     strictDiagnostics: undefined,
     explainUnfixed: undefined,
     proveWhileFixes: undefined,
     intentScope: undefined,
     measuredKeeps: undefined,
-    // A core before card AF5: no catalogue entry has `fixed`. Widened, not destructured by type:
+    // Before RM9.864 `suggestTopology` dropped `profile` without a word.
+    suggestTopology: (source: string, _opts: unknown, onIncomplete?: () => void) =>
+      core.suggestTopology(source, {}, onIncomplete),
+    // A core before cards AF5 and AF125: no catalogue entry has `fixed` or `values`. Widened, not destructured by type:
     // typed against a core older than AF5 (a worktree's), `CatalogEntry` has no such key.
     ERROR_CATALOG: Object.fromEntries(
       Object.entries(core.ERROR_CATALOG).map(([code, e]) => {
-        const { fixed: _f, ...entry } = e as typeof e & { fixed?: string };
+        const { fixed: _f, values: _v, ...entry } = e as typeof e & { fixed?: string; values?: unknown };
         return [code, entry];
       }),
     ),
@@ -113,6 +123,15 @@ describe("the shim on a core older than its release", () => {
       const ds = (await call(client, tool, { source: LABEL_OVER_WC })).diagnostics as Array<Record<string, unknown>>;
       expect(ds.map((d) => d.code)).toContain("W_ANNOTATION_OVERLAP");
       for (const d of ds) expect(d).not.toHaveProperty("overprint");
+    }
+  });
+
+  it("lint and validate still report a side clearance, with no `values` (AF125)", async () => {
+    const client = await connect();
+    for (const tool of ["lint", "validate"]) {
+      const ds = (await call(client, tool, { source: TIGHT_WC })).diagnostics as Array<Record<string, unknown>>;
+      expect(ds.map((d) => d.code)).toContain("W_WC_SIDE_CLEARANCE");
+      for (const d of ds) expect(d).not.toHaveProperty("values");
     }
   });
 
@@ -182,6 +201,18 @@ describe("the shim on a core older than its release", () => {
       suggestions: [],
     });
     expect(REROLL_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it("suggest refuses a `profile` the core would ignore, and works without one (RM9.864)", async () => {
+    const client = await connect();
+    expect(await call(client, "suggest", { source: TWO_ROOMS, profile: "residential-basic" })).toMatchObject({
+      ok: false,
+      error_kind: "environment",
+      error: SUGGEST_PROFILE_NEEDS_NEWER_CORE,
+      suggestions: [],
+    });
+    expect(SUGGEST_PROFILE_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+    expect((await call(client, "suggest", { source: TWO_ROOMS })).ok).toBe(true);
   });
 
   it("reference says it needs a newer core, as data, and validate's next has no `see` (AF43)", async () => {

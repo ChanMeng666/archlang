@@ -32,8 +32,10 @@ export {
   writeGlb,
 } from "./glb/write.js";
 export type { GlbNode } from "./glb/write.js";
+export { glbOmissions } from "./glb/notes.js";
 export {
   checkGlb,
+  checkGlbFile,
   checkNaming,
   checkScene,
   checkShells,
@@ -43,4 +45,4 @@ export {
   openEdges,
   signedVolume,
 } from "./check/verify.js";
-export type { CheckId, CheckResult } from "./check/verify.js";
+export type { CheckId, CheckResult, GlbReport, NotRun } from "./check/verify.js";

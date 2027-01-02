@@ -46,8 +46,8 @@ export interface Annotated {
   ground: { z: Um; open: ReadonlyArray<readonly [Um, Um]> | null };
   /** A mark a height, its figure from the datum, lowest first. */
   levels: ReadonlyArray<{ z: Um; text: string }>;
-  /** The storeys' heights, floor to floor, lowest first. */
-  storeys: ReadonlyArray<{ z0: Um; z1: Um }>;
+  /** The storeys' heights, floor to floor, lowest first, each with its figure in millimetres. */
+  storeys: ReadonlyArray<{ z0: Um; z1: Um; text: string }>;
   axes: ReadonlyArray<{ u: Um; label: string }>;
   /** Whether the axis lines run up through the drawing, or only from their bubbles to the ground line. */
   axesThrough: boolean;
@@ -86,9 +86,6 @@ export interface Laid {
   y: (z: Um) => number;
 }
 
-/** A height in whole millimetres, or with what it has past them. */
-const millimetres = (v: Um): string => String(v / 1000);
-
 /** Everything at `1:denom`, its top left corner at `(left, top)`, the text under it in rows of `width`. */
 export function layOut(a: Annotated, denom: number, width: number, left = 0, top = 0): Laid {
   const per = 1000 * denom;
@@ -102,7 +99,7 @@ export function layOut(a: Annotated, denom: number, width: number, left = 0, top
   );
   const texts = a.levels.map((l) => fitText(l.text, TEXT.dim, LEVEL_NAME));
   const longest = texts.reduce((m, t) => Math.max(m, widthOf(t, TEXT.dim)), 0);
-  const dims = a.storeys.map((s) => ({ ...s, text: millimetres(s.z1 - s.z0) }));
+  const dims = a.storeys;
   // Along the line, unless one storey is too low on the sheet for its figure: then each beside it.
   const along = dims.every((d) => (d.z1 - d.z0) / per > widthOf(d.text, TEXT.dim) + 1);
   const beside = spread(

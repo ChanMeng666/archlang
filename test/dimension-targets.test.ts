@@ -126,7 +126,7 @@ it("omits overall spans on arc-only walls and preserves radius and diameter call
     expect(plan("overall", "").figures).toEqual(["R2500"]);
     expect(plan("all", back, "room circle at (2500,0) radius 2500").figures.sort()).toEqual(["R2500", "φ5000"]);
     // A single straight return, visible in only one of the two facade profiles, still counts.
-    expect(plan("overall", "(0,0)").figures.sort()).toEqual(["2600", "5000", "R2500"]);
+    expect(plan("overall", "(0,0)").figures.sort()).toEqual(["2700", "5200", "R2500"]);
   }
   expect(drawing("dims auto overall\nroom at (0,0) size 4000x3000").figures).toEqual(["4000", "3000"]);
 });

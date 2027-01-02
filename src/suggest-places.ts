@@ -6,7 +6,7 @@
  * door from outside, and every other door's leaf. What is found here is still pasted and linted.
  * The step meter is charged for the walls, openings, pieces and leaves each function reads, before it reads them.
  */
-import { DEFAULT_RULESET } from "./lint.js";
+import type { LintRuleset } from "./lint/ruleset.js";
 import { leafOverApproach } from "./lint/rules/doors.js";
 import { wholeColumns } from "./analyze/column-inside.js";
 import { rectOf } from "./analyze/size-rect.js";
@@ -40,9 +40,11 @@ export interface Standing {
   solid: Piece[];
   doors: RDoor[];
   leaves: DoorSwing[];
+  /** The rules the reader lints with. */
+  rules: LintRuleset;
 }
 
-export function standingOf(furniture: RFurniture[], columns: RColumn[], doors: RDoor[]): Standing {
+export function standingOf(furniture: RFurniture[], columns: RColumn[], doors: RDoor[], rules: LintRuleset): Standing {
   chargeSteps(2 * furniture.length + columns.length + doors.length);
   const posts = wholeColumns(columns).map((c): Piece => ({ box: c.rect }));
   const piece = (f: RFurniture): Piece => ({ box: rectOf(f), poly: f.poly });
@@ -51,6 +53,7 @@ export function standingOf(furniture: RFurniture[], columns: RColumn[], doors: R
     solid: [...solidFurniture(furniture).map(piece), ...posts],
     doors,
     leaves: doors.flatMap(doorLeaves),
+    rules,
   };
 }
 
@@ -90,10 +93,16 @@ function spansIn(list: readonly Piece[], axis: Axis, line: number, into: 1 | -1,
   });
 }
 
-/** Stretches of a run where furniture stands in the floor a way out needs, from the wall's inside face. */
-export function exitSpans(run: WallSegment, axis: Axis, into: 1 | -1, on: Standing): Span[] {
-  const depth = DEFAULT_RULESET.exitApproachMm;
-  if (depth === null) return [];
+/** How deep the floor inside a way out is kept clear: the pull side's where the leaf opens over it. 0 asks for none. */
+function exitDepth({ exitApproachMm: push, exitApproachPullMm: pull }: LintRuleset, pulled: boolean): number {
+  return push === null ? 0 : pulled ? (pull ?? push) : push;
+}
+
+/** Stretches of a run where furniture stands in the floor a way out needs, from the wall's inside face. `pulled`
+ *  is a leaf that opens over that floor. */
+export function exitSpans(run: WallSegment, axis: Axis, into: 1 | -1, on: Standing, pulled: boolean): Span[] {
+  const depth = exitDepth(on.rules, pulled);
+  if (depth === 0) return [];
   return spansIn(on.solid, axis, axis === "h" ? run.a.y : run.a.x, into, run.thickness / 2 + depth, 0);
 }
 
@@ -105,6 +114,7 @@ export function wallSpans(
   voided: ReadonlySet<string>,
   door: boolean,
   connectors: readonly (RDoor | ROpening | RWindow)[],
+  rules: LintRuleset,
 ): Span[] {
   chargeSteps(8 * segs.length + 2 * connectors.length);
   const len = segmentLength(run);
@@ -117,7 +127,7 @@ export function wallSpans(
   const c = axis === "h" ? "x" : "y";
   const from = run.a[c];
   const way = Math.sign(run.b[c] - from);
-  return keepOuts(run, others, voided, door, connectors).map(({ lo, hi }) =>
+  return keepOuts(run, others, voided, door, connectors, undefined, undefined, undefined, rules).map(({ lo, hi }) =>
     way > 0 ? [from + lo, from + hi] : [from - hi, from - lo],
   );
 }
@@ -136,7 +146,7 @@ export function floorSpans(
   outside: boolean,
   on: Standing,
 ): Span[][] {
-  const landing = DEFAULT_RULESET.doorwayLandingMm;
+  const { doorwayLandingMm: landing, swingClearanceMm: clearance } = on.rules;
   const line = axis === "h" ? run.a.y : run.a.x;
   chargeSteps(2 * on.leaves.length + on.doors.length);
   const boxes = (list: BBox[]) => list.map((box): Piece => ({ box }));
@@ -144,24 +154,33 @@ export function floorSpans(
   const parked = boxes(on.leaves.map(parkedBox));
   const stand = run.thickness / 2 + landing;
   // A leaf turns about the wall's line, and a piece it only grazes is in its way. Less than 1 mm is no overlap here.
-  const leaf = Math.max(width + 2, stand);
-  const side = (near: number, far: number): Span[] => [
-    ...spansIn(on.pieces, axis, line, into, near, far),
-    ...spansIn(parked, axis, line, into, stand, stand),
-    ...spansIn(swept, axis, line, into, near > stand ? near : 0, far > stand ? far : 0),
+  const leaf = Math.max(width + clearance + 2, stand);
+  const grown = ([a, b]: Span): Span => [a - clearance, b + clearance];
+  const side = (near: number, far: number): Span[] => {
+    const [n, f] = [near > stand ? near : 0, far > stand ? far : 0];
+    return [
+      ...spansIn(on.pieces, axis, line, into, near, far),
+      ...(clearance > 0 ? spansIn(on.pieces, axis, line, into, n, f).map(grown) : []),
+      ...spansIn(parked, axis, line, into, stand, stand),
+      ...spansIn(swept, axis, line, into, n, f).map(grown),
+    ];
+  };
+  const [inward, outward] = [side(leaf, stand), side(stand, leaf)];
+  if (!outside) return [side(leaf, leaf), inward, outward];
+  return [
+    [...inward, ...exitSpans(run, axis, into, on, true)],
+    [...outward, ...exitSpans(run, axis, into, on, false)],
   ];
-  const oneSide = [side(leaf, stand), side(stand, leaf)];
-  if (!outside) return [side(leaf, leaf), ...oneSide];
-  const exit = exitSpans(run, axis, into, on);
-  return oneSide.map((spans) => [...spans, ...exit]);
 }
 
 /** The leaf of a door written without `hinge` or `swing`, where no `set` rule says otherwise. */
 export const PLAIN_LEAF = " hinge left swing in";
 
-/** The words that hang a door at `at` so its leaf clears the floor and every other leaf, {@link PLAIN_LEAF} first. */
-export function hangingsAt(at: Point, width: number, host: WallSegment, on: Standing): string[] {
-  const { doorwayLandingMm: landing, minDoorWidthMm, swingClearanceMm: clearance } = DEFAULT_RULESET;
+/** The words that hang a door at `at` so its leaf clears the floor and every other leaf, {@link PLAIN_LEAF} first.
+ *  `exit` is the direction into the room from a door to the outside: a leaf that opens over floor the way out
+ *  needs comes last. */
+export function hangingsAt(at: Point, width: number, host: WallSegment, on: Standing, exit?: 1 | -1): string[] {
+  const { doorwayLandingMm: landing, minDoorWidthMm, swingClearanceMm: clearance } = on.rules;
   const corners = on.pieces.reduce((n, p) => n + (p.poly?.length ?? 0), 0);
   chargeSteps(1 + 48 * corners + 5 * on.pieces.length + 12 * on.leaves.length + 8 * on.doors.length);
   const plain = { at, width, host, hinge: "left", swing: "in" } as const;
@@ -174,6 +193,17 @@ export function hangingsAt(at: Point, width: number, host: WallSegment, on: Stan
   };
   if (on.leaves.some((s) => covers(s, plain))) return [];
   const words: string[] = [];
+  const last: string[] = [];
+  const [line, half] = [axis === "h" ? at.y : at.x, width / 2];
+  const along = axis === "h" ? at.x : at.y;
+  const over = (leaf: DoorSwing): boolean => {
+    if (exit === undefined) return false;
+    const pulled = ((axis === "h" ? leaf.leafEnd.y : leaf.leafEnd.x) - line) * exit > 0;
+    const depth = exitDepth(on.rules, pulled);
+    if (depth === 0) return false;
+    const spans = spansIn(on.solid, axis, line, exit, host.thickness / 2 + depth, 0);
+    return spans.some(([a, b]) => Math.min(b, along + half) - Math.max(a, along - half) > 1);
+  };
   for (const swing of ["in", "out"] as const)
     for (const hinge of ["left", "right"] as const) {
       const leaf = doorSwing({ ...plain, hinge, swing })!;
@@ -182,7 +212,7 @@ export function hangingsAt(at: Point, width: number, host: WallSegment, on: Stan
       if (on.pieces.some(meets)) continue;
       if (on.leaves.some((s) => swingsCollide(leaf, s, clearance))) continue;
       if (on.doors.some((d) => covers(leaf, d))) continue;
-      words.push(` hinge ${hinge} swing ${swing}`);
+      (over(leaf) ? last : words).push(` hinge ${hinge} swing ${swing}`);
     }
-  return words;
+  return [...words, ...last];
 }

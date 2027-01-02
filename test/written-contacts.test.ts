@@ -17,9 +17,13 @@ import {
   planFromJson,
   format,
   resolvePlan,
+  type Scene,
+  toScene,
+  windowFloorSide,
   type World,
 } from "../src/index.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { lspDiagnostics } from "../editors/vscode/src/diagnostics.js";
 import { worldOver } from "../src/analyze/written-contacts.js";
 import { roomBox } from "../src/analyze.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
@@ -201,14 +205,19 @@ place C(8ft9in) as v at (12000,0) mirror x
     expect(Math.abs(inches.walkDistanceMm! - metric.walkDistanceMm!)).toBeLessThanOrEqual(100);
   });
 
-  it("leaves an edge shared with another room where it is", () => {
+  it("reads the part of a shared edge beside the wall on its face, and keeps it shared", () => {
     const src = `plan "p" {
   wall id=w exterior thickness 16in { (0,8ft) (4000,8ft) }
   room id=r at (0,8ft8in) size 6000x3000 uses bedroom
   room id=b at (4203,0) size 1797x8ft8in uses hall
 }`;
     expect(describe(src).rooms.find((x) => x.id === "r")!.adjacent).toEqual(["b"]);
-    expect(room(src)._contact).toBeUndefined();
+    const corners = "0,2641 4000,2641 4000,2642 6000,2642 6000,5642 0,5642";
+    expect(room(src)._contact).toMatchObject({
+      at: { x: 0, y: 2641 },
+      size: { w: 6000, h: 3001 },
+      poly: corners.split(" ").map((c) => ({ x: Number(c.split(",")[0]), y: Number(c.split(",")[1]) })),
+    });
   });
 });
 
@@ -407,6 +416,23 @@ suite("what does not move", () => {
     expect([r.bbox, r.area_m2, r.floor_polygon]).toEqual([m.bbox, m.area_m2, m.floor_polygon]);
   });
 
+  it("a window's inside is read by the lengths drawn, as compile() reads it (RM9.954)", () => {
+    // 20 sixteenths of an inch are drawn 8 mm longer than 1.25in, so the floor is off the face by 8 mm.
+    const src = (depth: number) => plan("16in", "8ft", "8ft+8in+20*0.0625in-1.25in").replace("x3000", `x${depth}`);
+    for (const [depth, side] of [
+      [100, null],
+      [3000, 1],
+    ] as const) {
+      const { ir } = resolvePlan(src(depth));
+      expect(room(src(depth))._contact).toBeDefined();
+      const window = ir!.elements.find((e) => e.kind === "window")!;
+      expect(windowFloorSide(ir!.elements)(window)).toBe(side);
+      // The drawing of the same resolution is compile()'s.
+      const nodes = (s: Scene) => s.nodes.filter((n) => n.layer === "windows");
+      expect(nodes(toScene(ir!))).toEqual(nodes(compile(src(depth)).scene!));
+    }
+  });
+
   it("the circulation overlay stays rounded, and the docs list what does", () => {
     const src = plan("16in", "8ft", "8ft8in");
     const metric = plan("406", "2438", "2642");
@@ -416,8 +442,27 @@ suite("what does not move", () => {
     expect([walks(src), walks(metric)]).toEqual([1, 0]);
     const docs = readFileSync("docs/analysis.md", "utf8").replace(/\s+/g, " ");
     const list = /These also use the rounded lengths: ([^.]+)\./.exec(docs)?.[1];
-    for (const reader of ["opening schedule", "swing", "language server", "3D model", "`--overlay circulation`"])
+    for (const reader of ["opening schedule", "swing", "3D model", "`--overlay circulation`"])
       expect(list).toContain(reader);
+    expect(list).not.toContain("language server");
+  });
+
+  it("the diagnostics the language server publishes go by the lengths as written, and the docs say so", () => {
+    const published = (s: string) => lspDiagnostics(compile, s, undefined, lint).map((d) => d.code);
+    const metric = published(plan("406", "2438", "2642"));
+    expect(metric).toContain("W_BEDROOM_NO_WINDOW");
+    expect(published(plan("16in", "8ft", "8ft8in"))).not.toContain("W_BEDROOM_NO_WINDOW");
+    // The compiler's own, which `compile` decides as it places: a door that has floor on both faces.
+    const both = (y: string) => `plan "p" {
+  wall id=w exterior thickness 16in { (0,8ft) (8000,8ft) }
+  room id=r at (0,${y}) size 8000x3000
+  room id=q at (0,0) size 8000x88in
+  door id=d on w at 50% width 900 swing inward
+}`;
+    expect(published(both("8ft+16*0.5in"))).toContain("E_SWING_SIDE");
+    expect(published(both("2646"))).not.toContain("E_SWING_SIDE");
+    const docs = readFileSync("docs/analysis.md", "utf8").replace(/\s+/g, " ");
+    expect(docs).toContain("The language server's diagnostics are those of `compile` and `lint`, so they go by");
   });
 
   it("a site datum with a fraction of an inch does not stop the reading", () => {

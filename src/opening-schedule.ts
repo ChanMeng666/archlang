@@ -148,11 +148,12 @@ export function doorHand(d: RDoor): "left" | "right" | null {
   return innerProduct(h, right) > 0 ? "right" : "left";
 }
 
-/** The rooms (and voids) whose floors the probes test, in element order. */
+/** The rooms (and voids) whose floors the probes test, in element order, as drawn: what the analysis
+ *  reads off the written lengths (`RRoom._contact`) is never drawn, and `compile()` has none of it. */
 export function floorBoxes(elements: readonly ResolvedElement[], includeVoids = true): RoomBox[] {
   return elements
     .filter((e): e is RRoom | RVoid => e.kind === "room" || (includeVoids && e.kind === "void"))
-    .map(roomBox);
+    .map((e) => roomBox("_contact" in e ? { ...e, _contact: undefined } : e));
 }
 
 /** One-based floor order, with zero for no floor. */
@@ -176,7 +177,8 @@ export function windowSide(host: WallSegment, at: Point, boxes: readonly RoomBox
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
 export function cellNamer(elements: readonly ResolvedElement[], text: SheetText) {
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-  const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
+  // A room meets a wall by its written lengths here as it does in `describe()`.
+  const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r._contact ?? r._onFaces ?? r)]));
   const nameOf = new Map(rooms.map((r) => [r.id, nameOrId(r)]));
   const named = (ids: readonly string[]): string =>
     ids.length === 0

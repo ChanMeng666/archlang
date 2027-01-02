@@ -347,12 +347,21 @@ function emitOpening(o: OpeningJson): string {
   return line;
 }
 
+function emitSeating(f: FurnitureJson): string {
+  const s = f.seating?.[0];
+  if (!s) return "";
+  const at = (p: PointJson): string => `(${num(p.x)},${num(p.y)})`;
+  const edge = f.polygon ? `edge from ${at(s.from!)} to ${at(s.to!)}` : s.side!;
+  const behind = s.clear_behind === undefined ? "" : ` clear behind ${num(s.clear_behind)}`;
+  return ` seating ${edge} stools ${num(s.stools)} overhang ${num(s.overhang)}${behind}`;
+}
+
 function emitFurniture(f: FurnitureJson): string {
   let line = `  furniture ${idAttr(f.id)}${f.category}`;
   const labelClause = f.label !== undefined ? ` label ${q(f.label)}` : "";
   if (f.polygon) {
     line += ` polygon ${f.polygon.map((p) => `(${num(p.x)},${num(p.y)})`).join(" ")}`;
-    line += labelClause;
+    line += labelClause + emitSeating(f);
     if (f.room) line += ` in ${f.room}`;
     return line;
   }
@@ -407,6 +416,7 @@ function emitFurniture(f: FurnitureJson): string {
   }
   if (f.clear_corners === true)
     line += ` clear corners${(f.clear_allow?.corners ?? []).map((a) => ` allow ${a.kind}`).join("")}`;
+  line += emitSeating(f);
   // The trailing `in <room>` is what an `against wall` piece with no explicit `side`
   // infers its wall FACE from, so it has to survive — it used to be suppressed here,
   // which was invisible only because nothing ever emitted `against_wall` alongside it.

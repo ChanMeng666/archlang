@@ -123,6 +123,36 @@ const shell = (body: string) => `plan "T" {
 ${body}
 }`;
 
+it("lists the lint warnings about each door with their figures, read from the fields (AF125)", () => {
+  const near = shell(`door id=d at (4490,4000) width 800 wall w
+  door id=e at (5390,4000) width 950 wall w
+  door id=f at (10000,4000) width 900 wall w`);
+  const { row, text } = read(near);
+  const nib = row("d").checks.find((c: Row) => c.code === "W_OPENING_AT_JUNCTION");
+  expect(nib).toMatchObject({ role: "subject", values: { measured_mm: 40, other: { kind: "wall", id: "p" } } });
+  // The warning is the later door's. The earlier one has it too, as the other door.
+  const pier = { code: "W_OPENING_OVERLAP", values: { subject: { id: "e" }, measured_mm: 25, other: { id: "d" } } };
+  expect(row("e").checks).toContainEqual(expect.objectContaining({ role: "subject" }));
+  for (const [id, role] of [
+    ["d", "other"],
+    ["e", "subject"],
+  ] as const)
+    expect(row(id).checks.find((c: Row) => c.code === pier.code)).toMatchObject({ ...pier, role });
+  expect(row("f")).toMatchObject({ checks: [], checks_count: 0 });
+  expect(text).toContain(`W_OPENING_AT_JUNCTION, measured 40 mm, limit ${nib.values.limit_mm} mm`);
+  // The fields are the source. Its code never touches a diagnostic's sentence.
+  expect(readFileSync(join(folder, "check.mjs"), "utf8")).not.toMatch(/\bd\.(message|hints)\b/);
+});
+
+it("keeps each level's warnings to its own doors", () => {
+  const wall = "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
+  const storey = (n: number, door: string) =>
+    `level ${n} {\n${wall}\nwall id=p partition thickness 100 { (3000,0) (3000,4000) }\nroom id=a at (0,0) size 3000x4000\nroom id=b at (3000,0) size 3000x4000\n${door}\n}`;
+  const src = `plan "T" {\nunits mm\n${storey(1, "door id=d at (1500,0) width 900 wall w")}\n${storey(2, "door id=d2 at (3500,0) width 840 wall w")}\n}`;
+  expect(read(src).row("d").checks_count).toBe(0);
+  expect(read(src, undefined, 1).row("d2").checks[0]).toMatchObject({ values: { measured_mm: 30 } });
+});
+
 it("takes the allowance off one leaf of a double door or a pair, and never off an opening", () => {
   const { row, room, storey } = read(
     shell(`door double id=d at (2000,4000) width 1600

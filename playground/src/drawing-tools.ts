@@ -1,6 +1,6 @@
 /**
  * What the main page hands the compiler door's `compile`: what measures keeps, what draws tables and ground
- * layers, and what checks an edit before it is offered (card RM9.926). The code is keep-measures-core.ts's
+ * layers, and what checks an edit before it is offered (card RM9.926). The code is tools-core.ts's
  * chunk, which the built-in plan's drawing needs none of, so these three stand in for it until it has run.
  *
  * A stand-in never answers for the code it stands for. With nothing to do it returns what that code returns.
@@ -23,10 +23,10 @@ import { accessibleSvg, annotateScene, annotateSvg } from "archlang/scene-annota
 import { settleAnnotations } from "archlang/annotation-settle";
 import { near, OPENING_FAILED } from "./opening-reader.js";
 
-type Tools = Pick<typeof import("./keep-measures-core.js"), "EDIT_ADVICE" | "KEEP_MEASURES" | "SHEET_RENDERERS">;
+type Tools = Pick<typeof import("./tools-core.js"), "EDIT_ADVICE" | "KEEP_MEASURES" | "SHEET_RENDERERS">;
 export type PublishedTools = Tools & { url: string };
 
-/** Where keep-measures-core.ts publishes them when it runs (its `TOOLS_KEY`), as site-keeps.ts reads its reader. */
+/** Where tools-core.ts publishes them when it runs (its `TOOLS_KEY`), as site-keeps.ts reads its reader. */
 export const TOOLS_KEY = "__archlangTools";
 /** The chunk's code, if it has run here; undefined until then. */
 export const toolsNow = (): PublishedTools | undefined => (globalThis as Record<string, unknown>)[TOOLS_KEY] as never;
@@ -55,6 +55,7 @@ export const SHEET_RENDERERS: Tools["SHEET_RENDERERS"] = {
   startGroundOrder: (...args) => need().SHEET_RENDERERS.startGroundOrder(...args),
   openingTagNodes: (...args) => need().SHEET_RENDERERS.openingTagNodes(...args),
   openingRows: (...args) => need().SHEET_RENDERERS.openingRows(...args),
+  keepOnPage: (...args) => need().SHEET_RENDERERS.keepOnPage(...args),
   sceneLegend: (...args) => need().SHEET_RENDERERS.sceneLegend(...args),
 };
 

@@ -1,0 +1,9 @@
+{
+  "wall": { "between": ["work", "hall"], "axis": "x", "parameter": "divider", "sense": 1 },
+  "openings": {
+    "link": { "rooms": ["work", "hall"], "width": 800, "stays": false },
+    "north": { "rooms": ["exterior", "hall"], "width": 1000, "stays": true },
+    "west": { "rooms": ["work"], "width": 1600, "stays": true }
+  },
+  "entrance": "north"
+}

@@ -1,6 +1,6 @@
 /** An opening `suggest` offers must not bring a warning about its own place (RM9.986), whichever way the plan is turned. */
 import { describe as suite, expect, it } from "vitest";
-import { compile, lint, suggestTopology } from "../src/index.js";
+import { compile, lint, suggestTopology, type SuggestOptions } from "../src/index.js";
 import { resolvePlan } from "../src/resolve-full.js";
 
 type XY = [number, number];
@@ -49,11 +49,11 @@ function draw(p: Plan, turn: number): string {
   return `plan "P" {\n  ${p.grid ? `grid ${p.grid}\n  ` : ""}${lines.join("\n  ")}\n}\n`;
 }
 
-const findings = (source: string) => {
+const findings = (source: string, opts: SuggestOptions = {}) => {
   const c = compile(source);
   expect(c.errors, source).toEqual([]);
   const all = new Map<string, number>();
-  for (const d of [...c.diagnostics, ...lint(source)]) {
+  for (const d of [...c.diagnostics, ...lint(source, opts)]) {
     // A room with no door at all has its own code. `suggest` answers both under one.
     const code = d.code === "W_ROOM_DISCONNECTED" ? "W_ROOM_UNREACHABLE" : (d.code ?? "");
     all.set(code, (all.get(code) ?? 0) + 1);
@@ -62,12 +62,12 @@ const findings = (source: string) => {
 };
 
 /** Every choice, pasted alone: its text, where it stands, and the warnings that are new. */
-function offered(source: string, code: string) {
-  const before = findings(source);
-  const hint = suggestTopology(source).find((h) => h.code === code);
+function offered(source: string, code: string, opts: SuggestOptions = {}) {
+  const before = findings(source, opts);
+  const hint = suggestTopology(source, opts).find((h) => h.code === code);
   return (hint?.candidates ?? []).map(({ insertText: text }) => {
     const edited = source.replace(/\}\s*$/, `${text}\n}\n`);
-    const after = findings(edited);
+    const after = findings(edited, opts);
     expect(after.get(code) ?? 0, edited).toBeLessThan(before.get(code)!);
     const o = resolvePlan(edited).ir!.elements.filter((e) => e.kind === "door" || e.kind === "window");
     const last = o[o.length - 1]!;
@@ -279,6 +279,72 @@ it.each([
   expect(choices).toHaveLength(1);
   expect(choices[0]!.text).toMatch(new RegExp(` width ${width}$`));
   expect(choices[0]!.gained).toEqual([]);
+});
+
+const ACCESS: SuggestOptions = { profile: "accessibility-advisory" };
+
+/** The profile asks 900 clear and 60 for leaf and stop: 960. That is 4 x 250 and 3 x 400. The plan without the sofa
+ *  has nothing standing in it, and keeps the old words for its place. */
+it.each([
+  [250, 1000],
+  [400, 1200],
+])("keeps the width the rules ask of a door on grid %i", (grid, width) => {
+  const full = hallFront(String(grid), "living");
+  for (const source of [full, full.replace(/\n {2}furniture.*/, "")]) {
+    const choices = offered(source, "W_NO_ENTRANCE", ACCESS);
+    expect(choices).toHaveLength(1);
+    expect(choices[0]!.text).toMatch(new RegExp(` width ${width}$`));
+    expect(choices[0]!.gained).toEqual([]);
+  }
+});
+
+it("does not let the grid draw a door under the width a ruleset asks, whatever its text says", () => {
+  // 900 is drawn 800 on this grid. The default rules take that, and a rule of 850 does not.
+  const source = hallFront("400", "living").replace(/\n {2}furniture.*/, "");
+  expect(offered(source, "W_NO_ENTRANCE")[0]!.text).toBe("door on w at 50% width 900");
+  expect(offered(source, "W_NO_ENTRANCE", { ruleset: { minDoorWidthMm: 850 } })[0]!.text).toMatch(/ width 1200$/);
+});
+
+/** A sofa `gap` from the face of a 3000 mm wall, drawn either way round so that `in` opens to each side. */
+it.each([
+  ["(0,0) (3000,0)", "out"],
+  ["(3000,0) (0,0)", "in"],
+])("keeps the floor the rules ask inside a way out, by the side the leaf opens to: wall %s", (ends, outward) => {
+  const source = (gap: number) => `plan "P" {
+    wall id=w exterior thickness 200 { ${ends} }
+    room id=a at (0,0) size 3000x4000 uses living
+    furniture sofa at (0,${100 + gap}) size 3000x900
+  }`;
+  const texts = (gap: number, opts: SuggestOptions) =>
+    offered(source(gap), "W_NO_ENTRANCE", opts).map((c) => {
+      expect(c.gained, c.text).toEqual([]);
+      return c.text.replace(/^.* width \d+/, "");
+    });
+  // 1525 on the pull side, 1220 on the push side, and 914 by default. `in` needs no words.
+  const push = outward === "in" ? "" : ` hinge left swing ${outward}`;
+  expect(texts(1530, ACCESS)).toEqual([""]);
+  expect(texts(1300, ACCESS)).toEqual([push]);
+  expect(texts(1200, ACCESS)).toEqual([]);
+  expect(texts(1200, {})).toEqual([""]);
+  // `null` asks for no floor there. The leaf turns 900 about the wall's line, and the sofa is 950 from it.
+  expect(texts(850, {})).toEqual([]);
+  expect(texts(850, { ruleset: { exitApproachMm: null } })).toEqual([""]);
+});
+
+it("leaves beside a jamb the wall the rules ask for", () => {
+  // The stub's face is at 3050. A door whose jamb needs 100 stands nearer to it than one whose jamb needs 400.
+  const source = `plan "P" {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) }
+    wall partition id=p thickness 100 { (3000,0) (3000,1000) }
+    room id=a at (0,0) size 6000x4000 uses living
+    furniture sofa at (2000,2400) size 2000x800
+  }`;
+  for (const minJunctionNibMm of [100, 400, 900]) {
+    const choices = offered(source, "W_NO_ENTRANCE", { ruleset: { minJunctionNibMm } });
+    expect(choices, String(minJunctionNibMm)).toHaveLength(1);
+    expect(choices[0]!.gained).toEqual([]);
+    expect(Math.abs(choices[0]!.at[0] - 3000)).toBeGreaterThanOrEqual(50 + minJunctionNibMm + 450);
+  }
 });
 
 it("writes no leaf on a window where a `set` rule changes the doors", () => {

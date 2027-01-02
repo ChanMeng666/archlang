@@ -10,76 +10,82 @@
  * Read off the statements alone, never evaluated: a call in an untaken `if` counts, which can only
  * withhold a fix. A pure function of the plan, so a storey's memoised resolution may depend on it.
  */
-import type { ComponentDef, PlanNode, Statement } from "../ast.js";
+import type { PlanNode, Statement } from "../ast.js";
+import { type Calls, calledIn } from "../import.js";
 
 /** Reached by two or more storeys. */
 const MANY = Symbol("many");
 type From = Statement | typeof MANY;
-type Scope = ReadonlyMap<string, ComponentDef>;
 
-/** Who reached a body or a statement first, and the components its calls were looked up in. */
-interface Reach {
-  from: From;
-  scope: Scope;
-}
+/** The statements read again from another place the body is called, before every one counts as shared. */
+const MAX_REREAD = 300_000;
 
-const MEMO = new WeakMap<PlanNode, ReadonlySet<Statement>>();
+const MEMO = new WeakMap<PlanNode, ReadonlySet<Statement> | "all">();
 
 /**
  * The statements of `plan` that can draw on two or more of its storeys: those of every component two
  * storeys reach, directly or through another component, and those beside the `level` blocks, which
  * every storey draws (`makeLevelPlan`, `src/ir.ts`).
  *
- * A call names a component of the scope it is written in, as `expandScope` reads it: an imported
- * file's own components for its statements, else the caller's. Statements are what is shared, so they
+ * A call names the component `expandScope` finds ({@link calledIn}). Statements are what is shared, so they
  * are what is counted: `import "m.arch": Unit as A, Unit as B` gives one body two names.
  *
- * Linear in the source: each body and each statement is read at most twice, once for the storey
- * that first reaches it and once when a second one does. One reached again in another scope counts
- * as reached by many, which can only withhold a fix.
+ * A name can stand for one component where one storey calls the body and for another where the next does,
+ * so each body is read from every place its calls are looked up: there at most twice, once for the storey that
+ * first reaches it and once when a second one does. That is linear in the source but for the places past a
+ * body's first, which are counted: after {@link MAX_REREAD} statements the answer is `"all"`, every statement
+ * shared, which can only withhold a fix.
  */
-export function storeySharedStatements(plan: PlanNode): ReadonlySet<Statement> {
-  const hit = MEMO.get(plan);
-  if (hit) return hit;
-  const reached = new Map<Statement | readonly Statement[], Reach>();
+export function storeySharedStatements(plan: PlanNode): ReadonlySet<Statement> | "all" {
+  const shared = MEMO.get(plan) ?? sharedOf(plan);
+  MEMO.set(plan, shared);
+  return shared;
+}
+
+function sharedOf(plan: PlanNode): ReadonlySet<Statement> | "all" {
   const shared = new Set<Statement>();
-  const work: Array<Reach & { body: readonly Statement[] }> = [];
-  /** Record the visit; `undefined` when it brings nothing new, else who has reached `x` now. */
-  const mark = (x: Statement | readonly Statement[], from: From, scope: Scope): From | undefined => {
-    const seen = reached.get(x);
-    if (seen && (seen.from === MANY || (seen.from === from && seen.scope === scope))) return undefined;
-    const now = seen ? MANY : from;
-    reached.set(x, { from: now, scope });
-    return now;
-  };
-  const visit = (body: readonly Statement[], from: From, scope: Scope): void => {
+  const levels = plan.body.filter((s) => s.kind === "level");
+  if (levels.length < 2) return shared;
+  const root: Calls = { comps: plan.components };
+  /** The storey that reached each statement first, from any place. */
+  const first = new Map<Statement, From>();
+  /** Who reached each component's body, by the place its calls are looked up. */
+  const reached = new Map<readonly Statement[], Map<Calls, From>>();
+  const work: { body: readonly Statement[]; from: From; scope: Calls }[] = [];
+  let left = MAX_REREAD;
+  const visit = (body: readonly Statement[], from: From, scope: Calls, again: boolean): void => {
+    if (again) left -= 1 + body.length;
+    if (left < 0) return;
     for (const s of body) {
-      const now = mark(s, from, scope);
-      if (now === undefined) continue;
-      if (now === MANY) shared.add(s);
+      const by = first.get(s);
+      if (by === undefined) first.set(s, from);
+      if (from === MANY || (by !== undefined && by !== from)) shared.add(s);
       if (s.kind === "if") {
-        visit(s.then, now, scope);
-        if (s.else) visit(s.else, now, scope);
-      } else if (s.kind === "for" || s.kind === "while" || s.kind === "zone") visit(s.body, now, scope);
+        visit(s.then, from, scope, again);
+        if (s.else) visit(s.else, from, scope, again);
+      } else if (s.kind === "for" || s.kind === "while" || s.kind === "zone") visit(s.body, from, scope, again);
       else if (s.kind === "instance" || s.kind === "place") {
-        const def = scope.get(s.name);
-        if (def) work.push({ body: def.body, from: now, scope: def.scope ?? scope });
+        const to = calledIn(s.name, scope);
+        if (to) work.push({ body: to.def.body, from, scope: to.calls });
       }
     }
   };
-  const levels = plan.body.filter((s) => s.kind === "level");
-  if (levels.length > 1) {
-    for (const s of levels) visit(s.body, s, plan.components);
-    visit(
-      plan.body.filter((s) => s.kind !== "level"),
-      MANY,
-      plan.components,
-    );
-  }
+  for (const s of levels) visit(s.body, s, root, false);
+  visit(
+    plan.body.filter((s) => s.kind !== "level"),
+    MANY,
+    root,
+    false,
+  );
   for (let w = work.pop(); w; w = work.pop()) {
-    const now = mark(w.body, w.from, w.scope);
-    if (now !== undefined) visit(w.body, now, w.scope);
+    const places = reached.get(w.body) ?? new Map<Calls, From>();
+    reached.set(w.body, places);
+    const by = places.get(w.scope);
+    if (by === MANY || by === w.from) continue;
+    const from = by === undefined ? w.from : MANY;
+    places.set(w.scope, from);
+    visit(w.body, from, w.scope, places.size > 1);
+    if (left < 0) return "all";
   }
-  MEMO.set(plan, shared);
   return shared;
 }

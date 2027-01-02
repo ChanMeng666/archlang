@@ -38,6 +38,7 @@
 import type { MaterialSlot } from "../materials.js";
 import type { Assumption, Furniture, Pt, Um } from "../scene3d/types.js";
 import { C16, S16 } from "./c16.js";
+import { islandShells, STOOL_MM } from "./island.js";
 import { degenerateHoles, prism } from "./extrude.js";
 import {
   bevel,
@@ -641,7 +642,7 @@ export function t0LocalParts(family: string, W: number, D: number): Part[] | nul
 const TURN_OVER = [0, 2, 1] as const;
 
 /** A quarter turn's (cos, sin), exact; `null` for any other angle. */
-function quarter(rotateDeg: number): [number, number] | null {
+export function quarter(rotateDeg: number): [number, number] | null {
   const r = ((rotateDeg % 360) + 360) % 360;
   return r === 0 ? [1, 0] : r === 90 ? [0, 1] : r === 180 ? [-1, 0] : r === 270 ? [0, -1] : null;
 }
@@ -661,6 +662,10 @@ function quarter(rotateDeg: number): [number, number] | null {
  * vertex, each triangle turned back over so the shell stays outward-wound. Exact in integers.
  */
 export function t0Shells(f: Furniture, floor: number): { shells: Array<Shell | null>; holesDropped: number } | null {
+  if (f.seating) {
+    const stool = t0LocalParts("stool", STOOL_MM, STOOL_MM)!.map((p) => partShell(p));
+    return { shells: islandShells(f.seating, floor, T0_HEIGHT_MM.island!, stool), holesDropped: 0 };
+  }
   const family = f.asset.startsWith("t0:") ? f.asset.slice(3) : undefined;
   const cs = quarter(-f.yawDeg);
   const turned = cs !== null && cs[1] !== 0;

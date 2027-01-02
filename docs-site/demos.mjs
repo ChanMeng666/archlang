@@ -365,7 +365,11 @@ export async function demosPage(repo, core, run, table = DEMOS) {
         } else if (t.tool === "lint") {
           const errors = resolvePlan(args.source).diagnostics.filter((x) => x.severity === "error");
           if (errors.length > 0) fail(`${key}: the ${t.plan} plan does not resolve`);
-          const opts = { rule: core.diagnosticRule, overprint: core.diagnosticOverprint };
+          const opts = {
+            rule: core.diagnosticRule,
+            overprint: core.diagnosticOverprint,
+            values: core.diagnosticValues,
+          };
           const diagnostics = lint(args.source).map((x) => diagnosticToJson(args.source, x, opts));
           answer = { ok: true, diagnostics, source_hash: sha(args.source) };
         } else fail(`${key}: the chat cannot show a ${t.tool} call`);

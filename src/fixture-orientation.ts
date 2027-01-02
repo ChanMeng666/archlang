@@ -172,6 +172,9 @@ export function anchoredAt(
   return { x, y };
 }
 
+/** How far off a wall's face the rectangle's edge is drawn, where the written lengths meet (`src/written-faces.ts`). */
+export type SegmentGap = (s: WallSegment) => number | undefined;
+
 /** Geometry of one rectangle edge as a 1-D run on a fixed orthogonal line. */
 function edgeRun(rect: BBox, edge: RectEdge): { axis: "h" | "v"; fixed: number; lo: number; hi: number } {
   switch (edge) {
@@ -204,10 +207,17 @@ function backingScan(
   edge: RectEdge,
   tol: number,
   segs: readonly WallSegment[],
+  gap?: SegmentGap,
 ): { all: WallSegment[]; best: WallSegment } | null {
   const e = edgeRun(rect, edge);
   const len = e.hi - e.lo;
   if (len <= 0) return null;
+  /** Past the reach, a wall still backs the edge where the written lengths meet and the drawn ones are that far apart. */
+  const misses = (off: number, s: WallSegment): boolean => {
+    if (off <= wallReach(s.thickness, tol)) return false;
+    const by = off <= s.thickness ? gap?.(s) : undefined;
+    return by === undefined || Math.abs(off - s.thickness / 2 - by) > VERTEX_EPS;
+  };
   const covered: Array<[number, number]> = [];
   const all: WallSegment[] = [];
   let best: { seg: WallSegment; overlap: number } | null = null;
@@ -220,15 +230,14 @@ function backingScan(
     if (s.arc) continue;
     const isH = Math.abs(s.a.y - s.b.y) < VERTEX_EPS;
     const isV = Math.abs(s.a.x - s.b.x) < VERTEX_EPS;
-    const reach = wallReach(s.thickness, tol);
     let slo: number;
     let shi: number;
     if (e.axis === "h") {
-      if (!isH || Math.abs((s.a.y + s.b.y) / 2 - e.fixed) > reach) continue;
+      if (!isH || misses(Math.abs((s.a.y + s.b.y) / 2 - e.fixed), s)) continue;
       slo = Math.min(s.a.x, s.b.x);
       shi = Math.max(s.a.x, s.b.x);
     } else {
-      if (!isV || Math.abs((s.a.x + s.b.x) / 2 - e.fixed) > reach) continue;
+      if (!isV || misses(Math.abs((s.a.x + s.b.x) / 2 - e.fixed), s)) continue;
       slo = Math.min(s.a.y, s.b.y);
       shi = Math.max(s.a.y, s.b.y);
     }
@@ -263,8 +272,9 @@ export function backingWallForRoomEdge(
   tol: number = FIXTURE_WALL_TOL_MM,
   // Callers looping over many rooms/fixtures hoist the segment list once and pass it in.
   segs: readonly WallSegment[] = walls.flatMap((w) => segmentsOfWall(w)),
+  gap?: SegmentGap,
 ): WallSegment | null {
-  return backingScan(rect, edge, tol, segs)?.best ?? null;
+  return backingScan(rect, edge, tol, segs, gap)?.best ?? null;
 }
 
 /**
@@ -306,8 +316,9 @@ export function innerFaceOfRoomEdge(
   walls: WallLike[],
   tol: number = FIXTURE_WALL_TOL_MM,
   segs: readonly WallSegment[] = walls.flatMap((w) => segmentsOfWall(w)),
+  gap?: SegmentGap,
 ): number | null {
-  const hit = backingScan(rect, edge, tol, segs);
+  const hit = backingScan(rect, edge, tol, segs, gap);
   if (!hit) return null;
   // Each backing segment's own face, then the one that reaches furthest into the room:
   // `+half` faces (top/left) take the max, `−half` faces (bottom/right) the min.

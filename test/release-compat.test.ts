@@ -22,7 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer } from "../packages/mcp/src/server.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as compatModule from "../scripts/compat-check.mjs";
-import { ERROR_CODES } from "../src/error-catalog.js";
+import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
 
 interface Finding {
   surface: string;
@@ -51,6 +51,7 @@ const compat = compatModule as {
   checkMcpSchemas: (r: Release, create: typeof createServer) => Promise<Check>;
   checkPlanSchema: (r: Release) => Promise<Check>;
   checkErrorCodes: (r: Release, codes: readonly string[]) => Promise<Check>;
+  checkCodeValues: (r: Release, catalog: typeof ERROR_CATALOG) => Promise<Check>;
   repoBreakingLines: () => string[];
   breakingLines: (changelog: string) => string[];
   parseWaiver: (line: string) => { surface: string; all: boolean; items: string[] } | null;
@@ -63,6 +64,7 @@ const compat = compatModule as {
   compareMcpTools: (o: unknown, n: unknown) => Finding[];
   compareJsonSchemas: (o: unknown, n: unknown, opts: { surface: string; name: string; path?: string }) => Finding[];
   compareErrorCodes: (o: readonly string[], n: readonly string[]) => Finding[];
+  compareCodeValues: (o: unknown, n: unknown) => Finding[];
   unwrapParens: (s: string) => string;
   compatible: (oldT: string, newT: string, role: "input" | "output") => boolean;
 };
@@ -141,6 +143,17 @@ describe("release compatibility (against the last published release)", () => {
       const check = await compat.checkErrorCodes(r, ERROR_CODES);
       expect(check.note).toMatch(/^[1-9]\d* codes/);
       expectAdditive("error-codes", check);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "code values: every published field of a code's `values` still exists, with its type (AF125)",
+    async (ctx) => {
+      const r = needRelease(ctx);
+      const check = await compat.checkCodeValues(r, ERROR_CATALOG);
+      expect(check.note).toMatch(/^\d+ fields in .*, [1-9]\d* now$/);
+      expectAdditive("code-values", check);
     },
     TIMEOUT,
   );
@@ -630,6 +643,31 @@ describe("release compatibility: the comparisons are not vacuous", () => {
 
     expect(compat.compareErrorCodes(["E_A", "W_B", "E_C"], ["E_A", "E_C", "E_D"])).toEqual([
       { surface: "error-codes", kind: "removed code", name: "W_B" },
+    ]);
+  });
+
+  it("code values: a field added is fine; removed, retyped or made optional is not, nor a code that loses them", () => {
+    const was = {
+      W_A: {
+        values: { subject: { type: "element" }, limit_mm: { type: "mm" }, other: { type: "element", optional: true } },
+      },
+      W_B: { values: { measured_mm: { type: "mm" } } },
+      W_C: {},
+    };
+    const more = { ...was, W_C: { values: { limit_mm: { type: "mm" } } }, W_D: { values: {} } };
+    expect(compat.compareCodeValues(was, was)).toEqual([]);
+    expect(compat.compareCodeValues(was, more)).toEqual([]);
+    const now = {
+      W_A: {
+        values: { subject: { type: "list" }, limit_mm: { type: "mm", optional: true }, other: { type: "element" } },
+      },
+      W_B: {},
+    };
+    const surface = "code-values";
+    expect(compat.compareCodeValues(was, now)).toEqual([
+      { surface, kind: "changed field type", name: "W_A.subject" },
+      { surface, kind: "field now optional", name: "W_A.limit_mm" },
+      { surface, kind: "removed field", name: "W_B.measured_mm" },
     ]);
   });
 

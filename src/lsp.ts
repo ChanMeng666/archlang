@@ -42,7 +42,7 @@ import {
   tokenFrom,
   unread,
 } from "./lsp-scope.js";
-import { diagnosticToJson, type DiagnosticJson } from "./diagnostic-json.js";
+import { diagnosticToJson, type DiagnosticJson, type DiagnosticJsonOptions } from "./diagnostic-json.js";
 import { rankFixes } from "./fix-apply.js";
 import { BODY_CLAUSES } from "./elements/walls-from-rooms.js";
 import { FIXTURE_CATEGORIES, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
@@ -761,7 +761,12 @@ function fixtureCategoryItems(used?: ReadonlySet<string>, beforeWithin = false):
     if (alias) facts.push(`another name for \`${alias}\` — one family, one symbol`);
     if (fp) facts.push(`default footprint ${fp}, so any placement may omit \`size\``);
     if (spec?.requiresWall) facts.push("needs a wall behind it (supply / waste / venting)");
-    if (spec?.directional) facts.push("has a back worth turning to a wall");
+    if (spec?.directional)
+      facts.push(
+        spec.servedAtBack
+          ? "drawn with the side visitors come to along its back"
+          : "has a back worth turning to a wall",
+      );
     if (spec?.underlay) facts.push("lies flat and is walked over rather than round");
     if (spec?.overhead) facts.push("hangs above the plan's cut plane, and draws dashed");
     if (spec?.clearanceMm) facts.push(`wants ${spec.clearanceMm} mm of clear floor in front`);
@@ -1728,8 +1733,15 @@ const spansTouch = (a: Span, b: Span): boolean => a.start <= b.end && a.end >= b
  * action is produced, so the editor never auto-elevates an ambiguous choice.
  * Editors can include trusted lint diagnostics for this exact source. Both sets
  * then participate in the same range, file, and preferred-action decisions.
+ * `options` is passed to `diagnosticToJson` for each action's `diagnostic`, so an editor that wants
+ * a lint warning's `rule` or `values` asks for it there.
  */
-export function codeActions(source: string, range: Span, lintDiagnostics: readonly Diagnostic[] = []): CodeAction[] {
+export function codeActions(
+  source: string,
+  range: Span,
+  lintDiagnostics: readonly Diagnostic[] = [],
+  options?: DiagnosticJsonOptions,
+): CodeAction[] {
   const { diagnostics } = resolvePlan(source);
   // Build each action, remembering its applicability so a lone machine-applicable
   // one can be marked preferred afterward.
@@ -1746,7 +1758,7 @@ export function codeActions(source: string, range: Span, lintDiagnostics: readon
       )
     )
       return;
-    const dj = diagnosticToJson(source, d);
+    const dj = diagnosticToJson(source, d, options);
     // Present a diagnostic's mutually-exclusive alternatives in one canonical
     // order (identity on today's singleton arrays).
     for (const fix of rankFixes(d.fixes)) {
