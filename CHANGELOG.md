@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A garage drawn 2800 mm wide in 200 mm walls is 2600 mm clear and is now reported.
   An existing plan can gain this warning and fail `lint --strict`.
   `examples/hillside-villa.arch` is such a plan, and now says `expect` with the reason.
+- The room labels' work limit now also counts indexing a storey's walls and the lines its labels keep off,
+  past a fixed 1,059,000 reads a storey, and counts it before doing it. The limits are unchanged. Only a
+  storey with about ten thousand wall pieces, or several thousand edges on its labelled outdoor surfaces,
+  counts more, and it can reach `W_LABEL_LIMIT` sooner.
 - The GBNF grammar (`grammars/archlang.gbnf`) now accepts `expect <CODE> reason "…"` before an element.
   A model held to it could not write an expected warning.
 - **Behaviour change.** A window between two rooms indoors no longer counts as daylight, as a

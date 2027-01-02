@@ -1,8 +1,8 @@
 /**
  * Charged before the work, not only charged (card RM9.150): the costed overlap index (its fill, its walk
  * and its priced fallback), `W_BOUNDARY_NO_WALL`'s boundary reads and the room-label relocation's
- * `BoxSums` each pay for a piece of work before it starts, and the check fails when a charge is placed
- * after its work.
+ * `BoxSums`, groups, walls, extents and stroke index (card RM9.184) each pay for a piece of work before it
+ * starts, and the check fails when a charge is placed after its work.
  *
  * A prefix or truncation test (`test/grid-index.test.ts`, `test/analysis-meter-byte-identity.test.ts`,
  * `test/drawing-meter.test.ts`) proves the work let through was charged; charged after the work, it
@@ -24,11 +24,14 @@ import {
   type Entry,
   firstSitesRed,
   firstUnpaid,
+  meanExtentEntries,
   OVERLAP_BOXES,
   overlapIndexEntries,
   plantSites,
   relocationGroupEntries,
+  strokeIndexEntries,
   unpricedFallbackEntries,
+  wallBandsEntries,
 } from "./helpers/charge-order.js";
 
 const red = (kinds: readonly string[]): Record<string, string> => Object.fromEntries(kinds.map((k) => [k, "red"]));
@@ -143,10 +146,37 @@ describe("the joinery split's fallback charges its keys before it reads them, an
   });
 });
 
-describe("the room-label relocation charges its groups before it reads them (RM9.184)", () => {
+describe("the room-label relocation charges its setup before it does it (RM9.184)", () => {
   it("relocateLabels' first loop over its groups, off the drawing's meter", () => {
     const entries = relocationGroupEntries();
     expect(firstUnpaid(entries)).toBeUndefined();
     expect(firstSitesRed(entries, ["groups"])).toEqual(red(["groups"]));
+  });
+
+  it("wallBands: each wall's points, and each segment's pieces, straight or curved", () => {
+    const entries = wallBandsEntries();
+    const kinds = ["wall points", "band piece", "curved band pieces"];
+    expect(entries.flatMap((e) => ("work" in e ? [e.work] : []))).toEqual([kinds[0], kinds[1], kinds[0], kinds[2]]);
+    expect(firstUnpaid(entries)).toBeUndefined();
+    expect(firstSitesRed(entries, kinds)).toEqual(red(kinds));
+  });
+
+  it("meanExtent: the boxes, before any is read", () => {
+    const entries = meanExtentEntries();
+    expect(entries).toEqual([{ pay: 40 }, { work: "extents", cost: 40 }]);
+    expect(firstSitesRed(entries, ["extents"])).toEqual(red(["extents"]));
+  });
+
+  it("the index of a surface's own lines: built on the first read, its strokes and each insert paid ahead", () => {
+    const { entries, eager } = strokeIndexEntries();
+    expect(eager).toBe(0);
+    expect(entries.flatMap((e) => ("work" in e ? [e.work] : [])).slice(0, 4)).toEqual([
+      "strokes",
+      "insert",
+      "insert",
+      "insert",
+    ]);
+    expect(firstUnpaid(entries)).toBeUndefined();
+    expect(firstSitesRed(entries, ["strokes", "insert"])).toEqual(red(["strokes", "insert"]));
   });
 });

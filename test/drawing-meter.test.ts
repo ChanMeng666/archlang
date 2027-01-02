@@ -28,7 +28,9 @@ import { describe as suite, expect, it, vi } from "vitest";
 import { genPlan, OPENING_HEAVY } from "../bench/gen.js";
 import {
   chargeDraw,
+  chargeLabelSetup,
   drawStorey,
+  FREE_LABEL_SETUP,
   labelSteps,
   labelsStopped,
   MAX_JOINERY_SPLIT_WORK,
@@ -901,6 +903,48 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     const x = draw(src, 0, true).used[3]!;
     expect(x).toBeGreaterThan(0);
     expect(x).toBeLessThan(1_000);
+  });
+
+  // Card RM9.184: the walls' bands, the boxes' mean extents and the index of a surface's own lines. A
+  // storey's first FREE_LABEL_SETUP reads of them count nothing, so an ordinary plan counts as it did;
+  // here the free reads are spent before the drawing starts, so every one of them shows.
+  it("the relocation's setup counts past the storey's free reads, and a stop there leaves the labels drawn", () => {
+    const ground = `plan "G" {
+  units mm
+  wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  room at (0,0) size 8000x6000 label "Living"
+  outdoor deck at (0,6000) size 8000x3000 label "Deck"
+}
+`;
+    const spent = (src: string, before: number, start = 0) => {
+      let texts: string[] = [];
+      const m = meterDraw(() => {
+        chargeLabelSetup(before);
+        const { nodes } = drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined, SHEET_RENDERERS);
+        texts = nodes.flatMap((n) => (n.layer === "labels" ? [JSON.stringify(n.prim)] : []));
+      }, [0, 0, 0, start]);
+      return { m, texts };
+    };
+    const free = spent(ground, 0);
+    const paid = spent(ground, FREE_LABEL_SETUP);
+    expect(free.m.used[3]).toBe(draw(ground, 0, false).used[3]);
+    expect(paid.texts).toEqual(free.texts);
+    // Four walls' pieces at 80, their four points at 20, and the deck's four edges at 60, at the least.
+    expect(paid.m.used[3]! - free.m.used[3]!).toBeGreaterThanOrEqual(4 * 80 + 4 * 20 + 4 * 60);
+    // The cap met inside the setup: the relocation stops, nothing escapes it, the labels are drawn.
+    const stopped = spent(ground, FREE_LABEL_SETUP, MAX_LABEL_WORK - 50);
+    expect(stopped.m.stops).toEqual([{ whole: false, prior: 0 }]);
+    expect(stopped.texts).toHaveLength(free.texts.length);
+    // Each storey has its own free reads.
+    const again = meterDraw(() => {
+      chargeLabelSetup(FREE_LABEL_SETUP);
+      drawStorey(1);
+      chargeLabelSetup(FREE_LABEL_SETUP);
+      expect(storeyDrawn()![3]).toBe(0);
+      chargeLabelSetup(7);
+      expect(storeyDrawn()![3]).toBe(7);
+    });
+    expect(again.used[3]).toBe(7);
   });
 
   // The 2,000 labelled rooms the card measured, three stores 5 m off widening the grid's cells:

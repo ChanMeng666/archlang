@@ -75,7 +75,9 @@
  * A fourth count, {@link MAX_LABEL_WORK}, is the room-label relocation (`relocateLabels`,
  * `src/label-placement.ts`; card RM9.152), in reads at the rate the step meter's ring reads are
  * charged (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`): each place scored, each floor test, each
- * grid cell and box its sums read, each charged before it is done. `lint()`'s own drawing is held
+ * grid cell and box its sums read, each charged before it is done. Its setup (the walls' bands, the
+ * boxes' mean extent and the index of the lines a label keeps off; card RM9.184) is charged to it too,
+ * past a fixed number of free reads a storey ({@link FREE_LABEL_SETUP}). `lint()`'s own drawing is held
  * to it ({@link meterDraw}'s `hold`) as to the other counts. `compile()` is never refused by it: past
  * it, the relocation stops and the labels it had not moved stay where they are drawn (card RM9.178;
  * {@link LabelStopSignal}), the storey is named in {@link meterDraw}'s `stops`, and its Scene is not
@@ -140,6 +142,14 @@ export const TOTALS = [
   MAX_JOINERY_SPLIT_WORK_TOTAL,
   MAX_LABEL_WORK_TOTAL,
 ] as const;
+
+/**
+ * The reads one storey's label setup may take before any is counted ({@link chargeLabelSetup}; card
+ * RM9.184): a fixed amount a storey, as the cells past forty are for the joinery's cut index. Not a cap:
+ * past it, every read counts to {@link MAX_LABEL_WORK}. Ten times the corpus's largest setup, rounded up to
+ * thousands: 105,806 reads (`comb(200)`, `test/drawing-meter.test.ts`).
+ */
+export const FREE_LABEL_SETUP = 1_059_000;
 
 /** The count past whose cap `compile()` stops relocating instead of refusing ({@link MAX_LABEL_WORK}). */
 const LABELS = 3;
@@ -206,6 +216,8 @@ let storey: number | undefined;
 let limit: number[] = [...CAPS];
 /** Whether past {@link MAX_LABEL_WORK} the drawing is refused (`lint()`'s own) or stops relocating (`compile()`). */
 let holdLabels = false;
+/** The reads of label setup this storey has asked for, its free ones among them. */
+let setup = 0;
 /** The storeys of this drawing whose room-label relocation stopped, in the order drawn. */
 let stops: LabelStop[] = [];
 
@@ -232,6 +244,19 @@ export function chargeDraw(k: DrawCount, n: number): void {
   }
 }
 
+/**
+ * Charge `n` reads of the room-label relocation's setup (the walls' bands, the mean of the boxes' extents,
+ * the index of the lines a label keeps off) before they are made: nothing for the storey's first
+ * {@link FREE_LABEL_SETUP}, then each to the relocation's count as {@link chargeDraw} does.
+ */
+export function chargeLabelSetup(n: number): void {
+  if (!used) return;
+  const past = Math.max(0, setup - FREE_LABEL_SETUP);
+  setup += n;
+  const due = Math.max(0, setup - FREE_LABEL_SETUP) - past;
+  if (due > 0) chargeDraw(LABELS, due);
+}
+
 /** Whether the storey being drawn stopped its room-label relocation ({@link LabelStopSignal}). */
 export function labelsStopped(): boolean {
   return used !== null && limit[LABELS]! < 0;
@@ -245,6 +270,7 @@ export function drawStorey(level?: number): void {
   if (!used) return;
   spent = spent.map((v, k) => v + used![k]! - from[k]!);
   used = [...from];
+  setup = 0;
   storey = level;
   limit = limits();
 }
@@ -264,7 +290,7 @@ export function meterDraw(
   total: readonly number[] = ZERO,
   hold = false,
 ): { used: number[]; signal?: DrawLimitSignal; stops: LabelStop[] } {
-  const outer = [used, from, spent, storey, limit, holdLabels, stops] as const;
+  const outer = [used, from, spent, storey, limit, holdLabels, stops, setup] as const;
   // A caller's offsets name the counts it knows; the rest start at 0.
   start = ZERO.map((z, k) => start[k] ?? z);
   total = ZERO.map((z, k) => total[k] ?? z);
@@ -274,6 +300,7 @@ export function meterDraw(
   storey = undefined;
   holdLabels = hold;
   stops = [];
+  setup = 0;
   limit = limits();
   const out = (signal?: DrawLimitSignal) => ({
     used: spent.map((v, k) => v + used![k]! - start[k]! - total[k]!),
@@ -287,7 +314,7 @@ export function meterDraw(
     if (e instanceof DrawLimitSignal) return out(e);
     throw e;
   } finally {
-    [used, from, spent, storey, limit, holdLabels, stops] = outer;
+    [used, from, spent, storey, limit, holdLabels, stops, setup] = outer;
   }
 }
 

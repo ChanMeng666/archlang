@@ -1032,7 +1032,8 @@ while i < COUNT {
   annotation rules, and that drawing is held to the same caps, the storeys of one run summed: past
   one, those rules skip the storey (`annotation-budget` in its coverage) and nothing is drawn. It is
   also held to the room labels' relocation, at most 147,002,000 reads a storey and 742,112,000 a run (a
-  read is one test of a box, a cell or a floor edge, charged before it is made), as `compile` is,
+  read is one test of a box, a cell or a floor edge, charged before it is made; a storey's first
+  1,059,000 reads of indexing its walls and the lines its labels keep off are not counted), as `compile` is,
   which is never refused by it: past either cap `compile` stops moving labels, leaves each label it
   had not moved where it is drawn without the move, draws the plan and warns `W_LABEL_LIMIT` at the
   plan header for each storey where it stopped, while `lint` skips those rules there. 2,000 small rooms
