@@ -207,8 +207,8 @@ export interface WallJson extends InstanceMark {
   /**
    * `face left|right` and the two points measured along that face (RM9.928). Emitted, beside the
    * centreline in `points`, on the measured walls of a plan or component body where two of them
-   * change thickness on one face: the step between them cannot be read off centrelines. On input it
-   * is the run `planJsonToArch` writes back, and `points` is then not read.
+   * change thickness on one face, or where the end of one only lies against another wall (RM9.1106): neither
+   * can be read off centrelines. On input it is the run `planJsonToArch` writes back, and `points` is then not read.
    */
   face?: { side: "left" | "right"; points: [PointJson, PointJson] };
   /** Whether the polyline closes into a loop. */

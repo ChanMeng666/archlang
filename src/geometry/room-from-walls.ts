@@ -429,6 +429,7 @@ function prepare(
       _derived: w._derived,
       _capped: w._capped,
       _step: w._step,
+      _measured: w._measured,
       status: w.status,
     };
     const n = runCount(normalized);
@@ -455,7 +456,12 @@ function prepare(
   // Duplicate runs can leave the cap reader on its small-set path even
   // when the full input is larger than SCAN_SEGMENTS.
   if (final === undefined)
-    chargeSteps(count * Math.min(count, CELL_FILL_READS) + 2 * Math.min(count, SCAN_SEGMENTS) ** 2);
+    chargeSteps(
+      count * Math.min(count, CELL_FILL_READS) +
+        2 * Math.min(count, SCAN_SEGMENTS) ** 2 +
+        // A measured end that only lies against a wall is read again, sliver by sliver.
+        8 * Math.min(standing.filter((w) => w._measured).length, SCAN_SEGMENTS) * Math.min(count, SCAN_SEGMENTS),
+    );
   const local = final === undefined ? wallEndFaces(standing) : null;
   capture?.(local);
   const runs: Run[] = [];

@@ -1241,6 +1241,8 @@ storey, it stays. This closes gaps at corners and T-junctions.
 The extra piece can touch a wall's side, a bend, a curve, another end's extra piece or
 another part of the same wall. On the same storey, a gap of up to 0.015 mm between the
 extra piece and the wall counts as contact. Columns and duplicate walls don't count.
+A wall written with [`face`](#a-wall-against-another-wall) has one exception: where the extra
+piece touches only a wall its own side already stands against, the end is free.
 
 Two walls that meet end to end on a straight line make no corner. Both ends stay square
 and each extends half its own thickness past the meeting point.
@@ -1291,8 +1293,8 @@ The top axis lies at y = 360. The east axis lies at x = 7190, half of 660 back
 from the east face. Both go to (7190,360). Check the signed points with
 `archlang describe house.arch --json --facts walls`. The top centreline starts
 at (360,360), so the window centre is at x = 3775. Opening offsets and percentages
-use that centreline. Plan JSON exports it too, with the measured run beside it where two
-walls change thickness on one face. Formatting preserves the measured face.
+use that centreline. Plan JSON exports it too, with the measured run beside it where
+centrelines cannot say how a `face` wall ends. Formatting preserves the measured face.
 
 - Write one side and exactly two distinct points on a horizontal or vertical line.
   Extra points, `arc`, `close`, `between` and `around` are incompatible with `face`
@@ -1318,6 +1320,33 @@ walls change thickness on one face. Formatting preserves the measured face.
   and keeps it. Its hint gives the common vertex (7520,0). Start the east face there.
   For a placed component the message uses storey coordinates. The hint identifies
   the component coordinates to edit in its definition.
+
+#### A wall against another wall
+
+A lining or a boxed-out front stands with its side against another wall. Written with
+`face`, it stops at the points you wrote. Here the 160 mm lining stands against the east
+wall. It starts exactly at y = 2000, and its other end still joins the bottom wall.
+
+```arch
+plan "Lining" {
+  units mm
+  dims auto walls
+  wall id=east exterior thickness 400 face left { (4000,0) (4000,4000) }
+  wall id=bottom exterior thickness 400 face right { (0,4000) (4000,4000) }
+  wall id=lining partition thickness 160 material tile face left { (3600,2000) (3600,3600) }
+}
+```
+
+Each end is checked separately. An end that runs into a third wall, or into the
+other leg where the wall beside it turns, still joins it. Written by its centreline, a lining extends half its
+thickness past both points, as any wall that touches another does.
+
+A wall drawn into the one beside it by more than a few hundredths of a millimetre doesn't
+stand against it: the two are joined as before. So is an end of an upstairs lining that
+stands over an exterior wall of the storey below, where that wall is thick enough to reach
+under it. That end extends half the lining's thickness.
+
+#### Materials and the other clauses
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.
@@ -5769,9 +5798,10 @@ A wall's `arc`, the `paper`, the ground (`outdoor[]`), the fences (`fences[]`) a
 than the one that added them reads such a document without a word, as the chord, with no sheet and
 no ground, because it ignores keys it does not know.
 
-Where two measured walls change thickness on one face, every `face` wall of that plan, storey or
+Where two measured walls change thickness on one face, or the end of one
+[stands against another wall](#a-wall-against-another-wall), every `face` wall of that plan, storey or
 component body also has a `face`: its `side` and the two `points` as written. Centrelines cannot
-say where such a step stops. An instance the document only flattens (a nested `place`, a component
+say where such a step or end stops. An instance the document only flattens (a nested `place`, a component
 from an `import`) has no `face`, and `dropped` lists it under `place`. On input `face` sets the wall
 and `points` is not read. To move the wall or change its thickness, edit `face.points` or
 `thickness`, then make `points` agree: `W_JSON_IGNORED_FIELD` names a row where they differ. To work

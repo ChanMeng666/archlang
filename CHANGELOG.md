@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** A wall written with `face` that stands against another wall, such as a lining or a
+  boxed-out front, now stops at the points you wrote. It used to run on for half its thickness, into a column
+  beside it in the reported plan (#2858). An end that runs into a third wall still joins it. Walls written by
+  their centreline draw as before. The room beside the wall gains that floor in its net area, and Plan JSON
+  writes `face` for the walls of such a plan. If you moved a point by half the thickness to make up for the extra
+  piece, take that out again, or the wall now stops short. One limit remains: an upstairs lining that stands over a
+  thicker exterior wall of the storey below still runs on.
 - **Behaviour change.** On a house drawn slightly off square, `dims auto` no longer runs its witness lines far past the
   building: a 4 m square turned by 0.1 degrees came out on a page about 120 m wide. Beside a wall less than about
   10 degrees off square, each witness line now starts on the wall faces as drawn. Witness lines that ran along such a
