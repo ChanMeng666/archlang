@@ -706,7 +706,10 @@ function inTheWay(ctx: LintContext, s: OpenStretch, thick: number, ext: Extensio
     // unless it is written at a point and names no wall: then the plan's walls may host it (ADR 0016 §3).
     const group = "_instance" in c ? c._instance : undefined;
     const home = ext?.wall._instance;
-    const left = "_hostLeft" in c && c._hostLeft !== undefined;
+    // Of any category, or of the one the quoted wall would have.
+    const asks = "_hostLeft" in c ? c._hostLeft : undefined;
+    const left =
+      asks !== undefined && (asks.category === undefined || asks.category === (ext?.wall.category ?? "partition"));
     if (group !== undefined && home !== group && !home?.startsWith(`${group}.`) && !left)
       return `${what} on its line is in the component placed as \`${group}\`, and names its wall or its place on one, so it stands only in walls drawn there: draw the partition in that component`;
     if ("_hostNamed" in c && c._hostNamed && (!ext || c.host?.wallId !== ext.wall.id))

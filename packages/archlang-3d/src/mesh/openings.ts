@@ -1032,30 +1032,38 @@ function planDoor(
         ]
       : []
     : [[-half, half]];
+  // What the row says is what was built: no head where the sides leave no room for one (card RM9.1058).
+  let headBuilt = false;
+  const headOf = (shell: Shell | null): Shell | null => {
+    if (shell) headBuilt = true;
+    return shell;
+  };
+  const headed = withHead && f.w > 2 * l;
+  const perBand = stands.filter(Boolean).length;
   const lining: Array<Shell | null> =
     o.jambForm === "parallel"
       ? [
           ...(stands[0] ? [prism(liningStrip(o, 0, l), z0, zh)] : []),
           ...(stands[1] ? [prism(liningStrip(o, f.w - l, f.w), z0, zh)] : []),
-          ...(withHead && f.w > 2 * l ? [prism(liningStrip(o, l, f.w - l), zh - l, zh)] : []),
+          ...(headed ? [headOf(prism(liningStrip(o, l, f.w - l), zh - l, zh))] : []),
         ]
       : sector
-        ? curvedLining(sector, l, bands, z0, zh, withHead, prism, stands)
+        ? // One band, a cased opening's: the sides that stand, then the head.
+          curvedLining(sector, l, bands, z0, zh, withHead, prism, stands).map((s, i) => (i < perBand ? s : headOf(s)))
         : bands.flatMap(([v0, v1]) => [
             ...(stands[0] ? [prism(f.quad(0, l, v0, v1), z0, zh)] : []),
             ...(stands[1] ? [prism(f.quad(f.w - l, f.w, v0, v1), z0, zh)] : []),
-            ...(withHead && f.w > 2 * l ? [prism(f.quad(l, f.w - l, v0, v1), zh - l, zh)] : []),
+            ...(headed ? [headOf(prism(f.quad(l, f.w - l, v0, v1), zh - l, zh))] : []),
           ]);
   if (lining.length) parts.push({ part: "lining", shells: lining });
+  const built = lining.some((s) => s !== null);
   ledger.push({
     kind,
     id: o.id,
     field: "lining_mm",
-    value: bands.length
-      ? { thickness: l / MM, ...(door ? { slot: OPENING_DETAIL.slot } : {}), head: withHead }
-      : "omitted",
+    value: built ? { thickness: l / MM, ...(door ? { slot: OPENING_DETAIL.slot } : {}), head: headBuilt } : "omitted",
     provenance: "default",
-    rule: bands.length ? "door-lining-default" : "door-lining-omitted",
+    rule: built ? "door-lining-default" : "door-lining-omitted",
   });
   // The casing, on each face the kind takes it on.
   const why = o.doorKind === "garage" ? "garage" : sector || o.jambForm === "parallel" ? "curved" : null;
@@ -1242,6 +1250,8 @@ function planWindow(
   // corner and has no jamb.
   const reveal = (boardBuilt: boolean): void => {
     const shells: Array<Shell | null> = [];
+    // What the row says is what was built: no side or head a micrometre deep that rounded away (card RM9.1049).
+    let headBuilt = false;
     if (half - ff >= MM && !proud) {
       for (const s of sides) {
         const [v0, v1] = s > 0 ? [ff, half] : [-half, -ff];
@@ -1251,33 +1261,29 @@ function planWindow(
           // would otherwise overlap the frame by a sliver in the plane of its head.
           const k = sectorSign(o, sector);
           const [a, b] = s > 0 ? [ff + MM, half] : [-half, -ff - MM];
-          pushAll(
-            shells,
-            curvedLining(
-              sector,
-              rl,
-              [[a * k, b * k].sort((x, y) => x - y) as [number, number]],
-              base,
-              zh,
-              withHead,
-              prism,
-            ),
-          );
+          const band = [a * k, b * k].sort((x, y) => x - y) as [number, number];
+          // One band: its two sides, then its head.
+          const built = curvedLining(sector, rl, [band], base, zh, withHead, prism);
+          if (built[2]) headBuilt = true;
+          pushAll(shells, built);
           continue;
         }
         const m0 = ends?.mitred[0] ?? false;
         const m1 = ends?.mitred[1] ?? false;
         // Clip both head and free jamb. On a short return even the jamb can reach the mitre.
         const band = m0 || m1 ? jambBand(f, v0, v1, 0, ends) : null;
-        const line = (a: number, b: number, z: number) => {
+        const line = (a: number, b: number, z: number): boolean => {
           const strip = f.quad(a, b, v0, v1);
           const poly = band ? insideCut(strip, band.outer) : strip;
-          if (poly) shells.push(prism(poly, z, zh));
+          if (!poly) return false;
+          const shell = prism(poly, z, zh);
+          shells.push(shell);
+          return shell !== null;
         };
         if (!m0) line(0, rl, base);
         if (!m1) line(f.w - rl, f.w, base);
         const [a, b] = [m0 ? 0 : rl, m1 ? f.w : f.w - rl];
-        if (withHead && b > a) line(a, b, zh - rl);
+        if (withHead && b > a && line(a, b, zh - rl)) headBuilt = true;
       }
     }
     // The reveal comes first among the window's parts and rows.
@@ -1286,7 +1292,7 @@ function planWindow(
       kind: "window",
       id: o.id,
       field: "reveal_mm",
-      value: shells.length ? { thickness: rl / MM, head: withHead } : "omitted",
+      value: shells.some((s) => s !== null) ? { thickness: rl / MM, head: headBuilt } : "omitted",
       provenance: "default",
       rule: "window-reveal-lining",
     });

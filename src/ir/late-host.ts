@@ -3,7 +3,7 @@
  *
  * A `door`, `window` or `opening` born in a `place`d instance and written at a point, which lies
  * on no wall its component could see, is asked once more of every wall of the plan at its placed
- * point: the nearest of the standing walls that reach it. Two different walls equally near are a
+ * point: the nearest standing wall, where it reaches the point. Two different walls equally near are a
  * tie, which is reported and never guessed, whatever order they were written in. A curved segment
  * never hosts here (its jambs and width limit are resolved with the statement), and neither does a
  * wall being demolished. The opening's heights are then read again against its new wall.
@@ -11,13 +11,17 @@
  * Whether an opening is off its component's walls is read in the component's own frame, where it
  * was resolved, so a `place` at a fractional point cannot make one a candidate by rounding.
  *
+ * A `wall <name>` written in a component that draws no wall names nothing, and is reported here,
+ * where the plan's categories are known: a category is a kind of wall, not a name.
+ *
  * Step meter: two steps per wall segment of the plan for each candidate, charged before its scans,
- * and a tie's report by the length of the names it prints. Finding the candidates reads each
+ * and a report by the length of the names it prints. The first name asked about costs one step per
+ * statement and per wall of the plan, and the length of each instance path that draws one. Finding the candidates reads each
  * instance's openings once, which the element budget bounds; it is not charged, so a plan with no
  * such opening charges nothing and is unchanged.
  */
 import { chargeSteps } from "../expr.js";
-import type { DoorNode, OpeningNode, Point, WindowNode } from "../ast.js";
+import { type DoorNode, type OpeningNode, type Point, ROOM_FACE_CLASSES, type WindowNode } from "../ast.js";
 import { DOOR_HEAD, hostWallHeight, resolveOpeningHeights, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall, type WallSegment } from "../geometry.js";
@@ -56,10 +60,14 @@ const offItsWalls = (el: Hosted): boolean =>
 type OpeningStatement = DoorNode | WindowNode | OpeningNode;
 
 /**
- * Does `e`'s statement leave its host to its position? Written at a point, in an instance, with
- * no `wall <id>` and on no stair landing; `category` is its `wall <category>` word, when it wrote one.
+ * Does `e`'s statement leave its host to its position? Written at a point, in an instance, on no
+ * stair landing; `category` is its `wall <category>` word, when it wrote one, and `name` the word
+ * of a `wall <id>`, which is neither a category's word nor the category of a wall of the plan.
  */
-function byPosition(e: Entry, categories: ReadonlySet<string>): { category?: string } | undefined {
+function byPosition(
+  e: Entry,
+  categories: ReadonlySet<string>,
+): { category?: string; name?: undefined } | { name: string } | undefined {
   if (!e.frame) return undefined;
   const n = e.node as OpeningStatement;
   if (n.at === undefined || n.attach !== undefined) return undefined;
@@ -67,40 +75,42 @@ function byPosition(e: Entry, categories: ReadonlySet<string>): { category?: str
   if (n.kind === "door" && n.landing !== undefined) return undefined;
   if (n.wall === undefined) return {};
   // A name stays inside its component; a category is a kind of wall, not a name.
-  return categories.has(n.wall) ? { category: n.wall } : undefined;
+  // The two the language has words for (`ROOM_FACE_CLASSES`) are kinds even where the plan draws none.
+  return categories.has(n.wall) || (ROOM_FACE_CLASSES as readonly string[]).includes(n.wall)
+    ? { category: n.wall }
+    : { name: n.wall };
 }
 
-/** A wall as near as any that reaches the point, with its first straight segment that near. */
+/** A wall as near as the nearest, which reaches the point, with its first straight segment that near. */
 interface Near {
   wall: RWall;
   seg?: WallSegment;
 }
 
 /**
- * The standing walls of `category` that reach `at` and are as near as the nearest of them, in the
- * order they stand in `walls`. The set does not depend on that order; a caller that finds two
- * walls in it decides nothing by it.
+ * The plan's own order of questions (`hostInfoForWalls`): which standing wall of `category` is
+ * nearest `at`, and then whether it reaches. A nearer wall that does not reach is not passed over
+ * for one behind it. Every wall as near as the nearest is gathered before any is chosen, so the
+ * answer does not depend on the order they stand in `walls`; of those, the ones that reach are
+ * returned, in that order.
  */
 function nearest(walls: readonly RWall[], at: Point, category: string | undefined): Near[] {
   const asked = (w: RWall): boolean => w.status !== "demolish" && (category === undefined || w.category === category);
   let best = Infinity;
   for (const w of walls) {
     if (!asked(w)) continue;
-    const reach = onWallReach(w.thickness);
     for (const s of segmentsOfWall(w)) {
       const d = distPointToWallSegment(at, s);
-      if (d <= reach && d < best) best = d;
+      if (d < best) best = d;
     }
   }
   const near: Near[] = [];
   if (best === Infinity) return near;
   for (const w of walls) {
-    if (!asked(w)) continue;
-    const reach = onWallReach(w.thickness);
+    if (!asked(w) || best > onWallReach(w.thickness)) continue;
     let found: Near | undefined;
     for (const s of segmentsOfWall(w)) {
-      const d = distPointToWallSegment(at, s);
-      if (d > reach || d > best + TIE_MM) continue;
+      if (distPointToWallSegment(at, s) > best + TIE_MM) continue;
       found ??= { wall: w };
       if (!s.arc) found.seg ??= s;
     }
@@ -133,6 +143,39 @@ function tieDiagnostic(el: Hosted, a: RWall, b: RWall): Diagnostic {
     message: `${NOUN[el.kind]} "${el.id}" stands equally near ${wallPhraseOf(a)} and ${wallPhraseOf(b)}, outside its component, so it is hosted by neither`,
     ...(el.span ? { span: el.span } : {}),
     hints: [choose],
+  };
+}
+
+/** The instance paths that draw a wall, themselves or in an instance inside them: a refused wall counts. */
+function pathsWithWalls(entries: readonly Entry[], walls: readonly RWall[]): ReadonlySet<string> {
+  chargeSteps(entries.length + walls.length);
+  const paths = new Set<string>();
+  const add = (path: string | undefined): void => {
+    for (let p = path ?? ""; p !== "" && !paths.has(p); p = p.slice(0, Math.max(0, p.lastIndexOf(".")))) {
+      chargeSteps(p.length);
+      paths.add(p);
+    }
+  };
+  for (const e of entries) if (e.frame && (e.node.kind === "wall" || e.node.kind === "walls")) add(e.frame.prefix);
+  for (const w of walls) add(w._instance);
+  return paths;
+}
+
+const OFF_WALL_CODE = {
+  door: "W_DOOR_OFF_WALL",
+  window: "W_WINDOW_OFF_WALL",
+  opening: "W_OPENING_OFF_WALL",
+} as const;
+
+function unnamedDiagnostic(el: Hosted, name: string): Diagnostic {
+  return {
+    severity: "warning",
+    code: OFF_WALL_CODE[el.kind],
+    message: `${NOUN[el.kind]} "${el.id}" names \`wall ${name}\`, but its component draws no wall`,
+    ...(el.span ? { span: el.span } : {}),
+    hints: [
+      `A component cannot name a wall outside itself. Delete \`wall ${name}\`, and the nearest wall of the plan within reach hosts the ${el.kind}; or write the ${el.kind} in the plan that draws the wall.`,
+    ],
   };
 }
 
@@ -178,7 +221,7 @@ export function standOn(ctx: ResolveCtx, el: Hosted, node: OpeningStatement, hos
  * Host every such opening of `entries` (their carried `resolved` elements) on `walls`.
  * `localOf` is the element as its component resolved it, in its own frame. `host` puts a hosted
  * opening on its wall ({@link standOn}, after taking back what {@link OLD_HOST_CODES} names);
- * `report` takes a tie, stamped for the statement's instance and file by the caller.
+ * `report` takes a tie or a name that is no wall's, stamped for the statement's instance and file by the caller.
  */
 export function hostAfterPlacement(
   entries: readonly Entry[],
@@ -190,6 +233,7 @@ export function hostAfterPlacement(
 ): void {
   let segments: number | undefined;
   let categories: Set<string> | undefined;
+  let walled: ReadonlySet<string> | undefined;
   for (const e of entries) {
     if (!e.frame || skip(e)) continue;
     const el = e.resolved;
@@ -208,8 +252,20 @@ export function hostAfterPlacement(
     }
     const how = byPosition(e, categories!);
     if (!how) continue;
-    // Plan JSON writes the statement as it stands, not the far wall its component gave it; and a
-    // reader of the plan knows this opening may stand in a wall outside its component.
+    // Plan JSON writes the statement's own `wall` word back, never the category of the far wall its
+    // component gave it (and a word no wall answers to, which leaves no host to read one from).
+    const word = (e.node as OpeningStatement).wall;
+    if (word !== undefined) (local as Hosted)._wallWord = word;
+    if (how.name !== undefined) {
+      // A component that draws a wall has been warned by its own search.
+      walled ??= pathsWithWalls(entries, walls);
+      if (walled.has(e.frame.prefix)) continue;
+      chargeSteps(2 * how.name.length + el.id.length);
+      report(unnamedDiagnostic(el, how.name), e);
+      continue;
+    }
+    // A reader of the plan knows this opening may stand in a wall outside its component, and of
+    // which category; its own body's row in Plan JSON writes no far host's.
     (local as Hosted)._hostLeft = how;
     el._hostLeft = how;
     // Two scans of every segment: the nearest distance, then every wall that near.

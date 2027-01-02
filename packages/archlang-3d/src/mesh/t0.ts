@@ -641,6 +641,22 @@ export function t0LocalParts(family: string, W: number, D: number): Part[] | nul
 /** Where each corner of a triangle comes from once it is turned over. */
 const TURN_OVER = [0, 2, 1] as const;
 
+/** What `f`'s family builds it of, in its own frame: `null` when its asset is not T0 or `cs` is no quarter turn. */
+function partsOf(f: Furniture, cs: [number, number] | null): Part[] | null {
+  if (!cs || !f.asset.startsWith("t0:")) return null;
+  const [w, d] = cs[1] !== 0 ? [f.size.d, f.size.w] : [f.size.w, f.size.d];
+  return t0LocalParts(f.asset.slice(3), w / 1000, d / 1000);
+}
+
+/**
+ * How many shells `t0Shells` gives `f`, `null` ones included, with none of them built; `null` where it gives none and
+ * the grey box stands. An island is its worktop, its cabinets and its stools.
+ */
+export function t0PartCount(f: Furniture): number | null {
+  if (f.seating) return 2 + f.seating.stools.length * t0LocalParts("stool", STOOL_MM, STOOL_MM)!.length;
+  return partsOf(f, quarter(-f.yawDeg))?.length ?? null;
+}
+
 /** A quarter turn's (cos, sin), exact; `null` for any other angle. */
 export function quarter(rotateDeg: number): [number, number] | null {
   const r = ((rotateDeg % 360) + 360) % 360;
@@ -666,13 +682,8 @@ export function t0Shells(f: Furniture, floor: number): { shells: Array<Shell | n
     const stool = t0LocalParts("stool", STOOL_MM, STOOL_MM)!.map((p) => partShell(p));
     return { shells: islandShells(f.seating, floor, T0_HEIGHT_MM.island!, stool), holesDropped: 0 };
   }
-  const family = f.asset.startsWith("t0:") ? f.asset.slice(3) : undefined;
   const cs = quarter(-f.yawDeg);
-  const turned = cs !== null && cs[1] !== 0;
-  const parts =
-    family && cs
-      ? t0LocalParts(family, (turned ? f.size.d : f.size.w) / 1000, (turned ? f.size.w : f.size.d) / 1000)
-      : null;
+  const parts = partsOf(f, cs);
   return parts && cs ? placed(parts, f, cs, floor) : null;
 }
 

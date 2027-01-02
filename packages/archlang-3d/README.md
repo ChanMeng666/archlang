@@ -150,6 +150,9 @@ there, and stand out from its faces between the jambs.
 At a thick wall beside a narrow curved room, the preview uses the plan's curved
 floor edge to decide which side gets the sill.
 
+The number of parts one model's furniture is built of is bounded. Past the bound every piece stands as a plain box, and
+`assumptions` says how many and why (`furniture-parts-over-limit`).
+
 A `stove` is built with an oven under its burners. For a cooking surface set in a worktop, with the oven
 somewhere else, write `hob` or `cooktop`: the same burners over a base cabinet with doors.
 

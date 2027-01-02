@@ -6298,7 +6298,7 @@ window on shell at 6000 width 2000   # fixed: clear of the partition
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A door, window or cased opening written at a point in a `place`d component, on no wall the component draws, is hosted after placement by the nearest standing wall of the plan that reaches it. Here two different walls are equally near (two walls drawn on one line, or a point on the joint of two walls). The answer does not depend on the order the walls are written in: neither wall is cut and the opening keeps what it had. Two segments of one wall are not a tie, and a wall being demolished is never counted.
+**Cause.** A door, window or cased opening written at a point in a `place`d component, on no wall the component draws, is hosted after placement by the nearest standing wall of the plan, where that wall reaches it. Here two different walls are equally near (two walls drawn on one line, or a point on the joint of two walls). The answer does not depend on the order the walls are written in: neither wall is cut and the opening keeps what it had. Two segments of one wall are not a tie, and a wall being demolished is never counted.
 
 **Fix.** Follow the hint, whose statement compiles. Where the two walls differ in category, add `wall exterior` or `wall partition` to the statement in the component. Otherwise write the opening in the plan that draws the walls, with `wall <id>`, or `between <A> and <B> at center` for a partition derived from rooms. Moving the opening off the joint, or drawing the two walls on different lines, also clears it. A component cannot name a wall outside itself.
 

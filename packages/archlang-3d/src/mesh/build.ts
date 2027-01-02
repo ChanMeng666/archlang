@@ -155,6 +155,7 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
+import { withinParts } from "./parts-budget.js";
 import { type OpenAir, openAir, outerRings, voidsToSky } from "./open-air.js";
 import {
   besidePlanes,
@@ -5004,7 +5005,8 @@ export function movedTops(scene: Scene3D): ReadonlyMap<Wall, number> {
   );
 }
 
-function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
+function build(asWritten: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
+  const { scene: given, ledger: boxedRows } = withinParts(asWritten);
   const {
     scene,
     moves,
@@ -5130,6 +5132,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       provenance: "default",
       rule: "ground-plane-viewer-only",
     },
+    ...boxedRows,
     ...settled.ledger,
     ...besideRows,
     ...overFloor,

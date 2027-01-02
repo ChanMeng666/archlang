@@ -244,6 +244,48 @@ suite("read as the plan shows it", () => {
     expect(keeps(src)[0]!.residual_mm).toBe(40);
   });
 
+  // RM9.1058: the door has no wall in its component, so the host is the plan's. The oracle is the
+  // same door on the same wall drawn by the component itself.
+  it.each(FRAMES.map((f) => f.replace(/( mirror .)( rotate 90)/, "$2$1")))(
+    "a door the plan's wall takes after placement is measured on that wall: `place …%s`",
+    (frame) => {
+      const slanted = (y: number) => `wall id=w exterior thickness 200 { (0,${y}) (3000,${y + 1000}) }`;
+      // A component with no wall at all, then one whose own wall is not of the category the door asks for.
+      const bare = (wall: string, door: string) => `    room id=r at (0,600) size 3000x3000 label "Den"
+    ${wall}
+    door id=d at ${door} width 800
+    keep offset d from r.top 1
+    keep offset d from r.left 1
+`;
+      const beside = (wall: string, door: string) => `    room id=r at (0,600) size 3000x3000 label "Den"
+    wall id=f partition thickness 100 { (0,5000) (3000,6000) }
+    ${wall}
+    door id=d at ${door} width 800 wall exterior
+    keep offset d from f 1
+    keep offset d from r.left 1
+`;
+      const place = (name: string, as: string) => `  place ${name}() as ${as} at (-7000,12000)${frame}\n`;
+      // On the wall's line as written; off it, so the plan moves the door; and on a line of thirds.
+      for (const body of [bare, beside])
+        for (const door of ["(1500,500)", "(1500,600)", "(1700,567)"]) {
+          const own = placed(place("bay", "u"), body(slanted(0), door));
+          const late = placed(
+            place("bay", "u") + place("sh", "s"),
+            body("", door),
+            `  component sh() {\n    ${slanted(0)}\n  }\n`,
+          );
+          const host = (src: string) =>
+            (resolvePlan(src).ir!.elements.find((e) => e.kind === "door") as RDoor).host?.wallId;
+          expect([host(own), host(late)]).toEqual(["u.w", "s.w"]);
+          expect(keeps(late)).toEqual(keeps(own));
+          const told = (src: string) => broken(src).map((d) => [d.message, d.hints]);
+          expect(told(own)).toHaveLength(2);
+          expect(told(own)[0]![0]).toContain("exterior door into");
+          expect(told(late)).toEqual(told(own));
+        }
+    },
+  );
+
   it("a door or a partition between a room of the component and one of the plan names both", () => {
     const src = placed(
       "  place bay() as u at (0,0) rotate 90",
