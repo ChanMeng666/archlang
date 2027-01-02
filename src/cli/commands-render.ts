@@ -112,7 +112,8 @@ function emitRenderWarnings(io: CliIo, diagnostics: Diagnostic[], input?: string
       d.code !== "W_CJK_FONT_MISSING" &&
       d.code !== "W_DXF_XDATA_TRUNCATED" &&
       d.code !== "W_PDF_SCALE_REDUCED" &&
-      d.code !== "W_PDF_COLOR_UNSUPPORTED"
+      d.code !== "W_PDF_COLOR_UNSUPPORTED" &&
+      d.code !== "W_PDF_PATTERN_DENSE"
     )
       continue;
     if (input !== undefined) io.stderr.write(`${input}: `);

@@ -777,7 +777,7 @@ export function lowerWallSet(
       layer: "wallFill",
       // A `hatch` of the solid material, which the DXF re-files per new wall material
       // (`classifyWallSet`'s `materials`); painted in the wall pen itself, never through a
-      // `<pattern>`, so every backend (the PDF too, which has no patterns) draws the one solid ink.
+      // `<pattern>`, so every backend draws the one solid ink.
       prim: {
         t: "hatch",
         region: loopsToPolygons(freshFill.loops),

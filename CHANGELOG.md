@@ -208,6 +208,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `W_JSON_IGNORED_FIELD` reports a number changed beside a `defaults`, an `on` or a `circle` that sets it,
     and says which of the two to edit.
   See [Plan JSON's `dropped` report](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md).
+- The PDF draws the material of a wall. Brick, concrete, insulation and tile walls have the pattern the SVG gives them, with
+  the same spacing, angle and outline, in the ink of `style wall` where the plan sets it. They were all one plain colour, plain
+  white under `theme mono`, although the legend showed a pattern for each. Plain `poche` walls on the same page have their
+  lines too. On a page with no hatched wall whose material, `scale` or `angle` is not the default, the walls stay one colour
+  and the file is unchanged. A page's wall patterns have a limit. A material past it is drawn plain, on the walls and in the
+  legend, and the new `W_PDF_PATTERN_DENSE` names it. See [walls](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#wall).
 
 ### Added
 
@@ -4381,6 +4387,8 @@ Nothing is breaking. **Five new warnings** (`W_LENGTH_IN_METRES`, `W_GRID_SNAPPE
   drawn. A plan that relied on the refusal or the warning sees neither now. A relational door or window in a plan
   with such a boundary spends more evaluation steps, for the scans past its host's ends.
 
+
+
 - Plan JSON's report of what it leaves out (`dropped`, issue #366) now reaches the two paths that
   lost it: `batch -f json` adds `dropped` to each file's `--json` row and prints the same stderr notes
   as `compile`, and the MCP `compile` tool with `format:"json"` returns `dropped` (per storey with
@@ -6665,6 +6673,7 @@ shipped examples).
   single attention accent for CTAs — `--src-surface` on `--redline` is 5.26:1, and the hover
   darkens to `--redline-ink` so contrast rises rather than falls.
 
+
 ### Fixed — the nightly secret scan was red on five false positives, excluded by fingerprint
 
 - **The nightly `secrets` job had been RED since 2026-09-18** with every other nightly job
@@ -7531,6 +7540,7 @@ draws a measurement and nothing measured reaches this drawing. New public export
 P3-2 stays open, and now records what building the first consumer of the height datum discovered:
 nothing was missing for a 2.5D slice, but there is still no slab thickness.
 
+
 ### Added — the vertical datum layer (heights, sills and heads)
 
 A floor plan is a horizontal cut, so ArchLang has never had a third dimension: a wall had a
@@ -7961,6 +7971,7 @@ one pixel of anything.
   intrinsic to the wall being measured, so it needs no new constant and self-scales. On a curve the
   nib is an **arc length**, not a chord. No machine fix is offered, and narrowing the leaf is refused
   by name as constraint-laundering.
+
 
 - **A piece drawn through a CURVED wall linted clean** (backlog 3.15). `wallIntrusionDepth` measures
   in a wall segment's own frame, which has no meaning on an arc — the across-wall direction turns

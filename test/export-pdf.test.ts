@@ -1405,7 +1405,7 @@ describe("PDF export", () => {
             n.layer === pass &&
             n.prim.t === "hatch" &&
             n.paint.fill?.startsWith("url(#") === true &&
-            (n.layer === "floor" || n.layer === "annotations"),
+            (n.layer === "floor" || n.layer === "annotations" || n.layer === "wallFill"),
         ),
       );
 
