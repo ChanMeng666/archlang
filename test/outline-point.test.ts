@@ -6,7 +6,16 @@ import { outlinePoint } from "../src/geometry/outline-point.js";
 import { effectiveVertices, pointInPolygon, polygonCentroid, polygonLabelPoint } from "../src/geometry/polygon.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 
-const TURNS = ["", "rotate 90", "rotate 180", "rotate 270", "mirror x", "mirror y", "rotate 90 mirror x", "rotate 90 mirror y"];
+const TURNS = [
+  "",
+  "rotate 90",
+  "rotate 180",
+  "rotate 270",
+  "mirror x",
+  "mirror y",
+  "rotate 90 mirror x",
+  "rotate 90 mirror y",
+];
 const pts = (r: number[][]): Point[] => r.map(([x, y]) => ({ x: x!, y: y! }));
 const write = (r: readonly Point[]): string => r.map((p) => `(${p.x},${p.y})`).join(" ");
 
@@ -32,9 +41,25 @@ function expectOnePoint(ring: readonly Point[]): Point {
 }
 
 const L = (w: number, h: number, t: number, u = t): Point[] =>
-  pts([[0, 0], [w, 0], [w, t], [u, t], [u, h], [0, h]]);
+  pts([
+    [0, 0],
+    [w, 0],
+    [w, t],
+    [u, t],
+    [u, h],
+    [0, h],
+  ]);
 const U = (w: number, h: number, base: number, left: number, right = left): Point[] =>
-  pts([[0, 0], [left, 0], [left, h - base], [w - right, h - base], [w - right, 0], [w, 0], [w, h], [0, h]]);
+  pts([
+    [0, 0],
+    [left, 0],
+    [left, h - base],
+    [w - right, h - base],
+    [w - right, 0],
+    [w, 0],
+    [w, h],
+    [0, h],
+  ]);
 
 it("carries the point through the eight turns, whatever corner the outline starts from", () => {
   let tied = 0;
@@ -65,11 +90,27 @@ it("takes the mirror line of an outline that neither arm of which the shape can 
   expect(expectOnePoint(L(2000, 2000, 300))).toEqual({ x: 150, y: 150 });
   expect(expectOnePoint(U(2400, 1500, 200, 400))).toEqual({ x: 1200, y: 1400 });
   // A chevron, whose mirror line runs through two corners.
-  expect(expectOnePoint(pts([[0, 0], [1000, 1600], [2000, 0], [1000, 2000]]))).toEqual({ x: 1000, y: 1800 });
+  expect(
+    expectOnePoint(
+      pts([
+        [0, 0],
+        [1000, 1600],
+        [2000, 0],
+        [1000, 2000],
+      ]),
+    ),
+  ).toEqual({ x: 1000, y: 1800 });
 });
 
 it("keeps the centroid where the outline holds it", () => {
-  const ring = pts([[0, 0], [3000, 0], [3000, 1500], [1200, 1500], [1200, 1800], [0, 1800]]);
+  const ring = pts([
+    [0, 0],
+    [3000, 0],
+    [3000, 1500],
+    [1200, 1500],
+    [1200, 1800],
+    [0, 1800],
+  ]);
   const c = polygonCentroid(ring);
   const at = expectOnePoint(ring);
   expect(Math.hypot(at.x - c.x, at.y - c.y)).toBeLessThan(1e-5);
@@ -93,7 +134,14 @@ const lacking = (src: string): string[] => {
 };
 
 it("counts an L-shaped counter across a room line in one room in all eight positions", () => {
-  const hunt = pts([[3800, 1000], [5800, 1000], [5800, 1250], [4050, 1250], [4050, 2200], [3800, 2200]]);
+  const hunt = pts([
+    [3800, 1000],
+    [5800, 1000],
+    [5800, 1250],
+    [4050, 1250],
+    [4050, 2200],
+    [3800, 2200],
+  ]);
   const shapes = [
     hunt,
     // One more point on a straight side, and the other direction.
@@ -102,7 +150,16 @@ it("counts an L-shaped counter across a room line in one room in all eight posit
     ...[2900, 3000, 3100].map((x) => U(2000, 1200, 250, 250).map((p) => ({ x: p.x + x, y: p.y + 1500 }))),
     L(1500, 1500, 250).map((p) => ({ x: p.x + 3900, y: p.y + 1500 })),
     // Its centroid on the floor and exactly on the room line.
-    pts([[3000, 1000], [5000, 1000], [5000, 2000], [4500, 2000], [4500, 1900], [3500, 1900], [3500, 2000], [3000, 2000]]),
+    pts([
+      [3000, 1000],
+      [5000, 1000],
+      [5000, 2000],
+      [4500, 2000],
+      [4500, 1900],
+      [3500, 1900],
+      [3500, 2000],
+      [3000, 2000],
+    ]),
   ];
   for (const s of shapes) {
     const upright = lacking(plan(write(s), ""));
@@ -115,7 +172,8 @@ it("draws the label at the same point, and never loses one that fits elsewhere o
     const m = new RegExp(`<text x="([-\\d.]+)" y="([-\\d.]+)"[^>]*>${label}</text>`).exec(compile(src).svg);
     return m && { x: Number(m[1]), y: Number(m[2]) };
   };
-  const ring = (r: readonly Point[], label: string) => `plan "P" {\n furniture island polygon ${write(r)} label "${label}"\n}`;
+  const ring = (r: readonly Point[], label: string) =>
+    `plan "P" {\n furniture island polygon ${write(r)} label "${label}"\n}`;
   const even = effectiveVertices(L(3000, 3000, 900));
   expect(textAt(ring(even, "Bar"), "Bar")).toEqual({ x: 450, y: 450 });
   // The base of this U is too thin for the text, so it stands in an arm as before.
