@@ -8,6 +8,7 @@
  * use what remains for host and obstacle scans, ordering, room and placement checks.
  */
 
+import { footprintOutline } from "../../drawn-runs.js";
 import type { Point } from "../../ast.js";
 import { an } from "../../article.js";
 import { isDerivedWall, wallRef } from "../../wall-ref.js";
@@ -267,11 +268,12 @@ function furnitureCollides(
   br = rectOf(b),
 ): boolean | undefined {
   if (!rectsOverlap(ar, br) || !collidesInPlan(a.category, b.category)) return false;
-  if (!a.poly && !b.poly) return true;
+  const [ap, bp] = [footprintOutline(a), footprintOutline(b)];
+  if (!ap && !bp) return true;
   const x = Math.max(ar.x, br.x);
   const y = Math.max(ar.y, br.y);
   const box = { x, y, w: Math.min(ar.x + ar.w, br.x + br.w) - x, h: Math.min(ar.y + ar.h, br.y + br.h) - y };
-  const hit = a.poly ? footprintContact(a.poly, b.poly, box, pairs) : footprintContact(b.poly!, undefined, box, pairs);
+  const hit = ap ? footprintContact(ap, bp, box, pairs) : footprintContact(bp!, undefined, box, pairs);
   return hit === undefined ? undefined : hit !== null;
 }
 
@@ -357,7 +359,7 @@ export const furnitureOverlap: LintRule = {
         // A column cut by a wall has parts of its own, next to each other: one warning for them all.
         if (c === last || !intoColumn(rects[i]!, parts[k]!)) continue;
         last = c;
-        const into = drawnBy(rects[i]!, f.poly, parts, k, pairs);
+        const into = drawnBy(rects[i]!, footprintOutline(f), parts, k, pairs);
         if (into === undefined) break onColumns;
         if (!into) continue;
         if (!pairs.take(PAIR_WARNING_STEPS)) break onColumns;
@@ -535,7 +537,7 @@ export const furnClearance: LintRule = {
       let beside: { piece: RFurniture; gap: number } | undefined;
       const blockers = frontBlockers(metered, f, clear, others, curved);
       for (const g of blockers) {
-        const poly = g.kind === "furniture" ? g.poly : undefined;
+        const poly = g.kind === "furniture" ? footprintOutline(g) : undefined;
         if (poly && !pairs.take(pairReads(8 * poly.length))) break;
         const rect = poly ? clippedFootprintBounds(poly, zone, 2 * VERTEX_EPS) : rectOf(g);
         if (!rect) continue;
@@ -915,8 +917,9 @@ export const fixtureWrongRoom: LintRule = {
       const rect = roomRects.get(f.room);
       if (!rect) continue;
       // Four point tests and four edge crossings per ring edge, then the name lookup on a miss.
-      const inside = f.poly
-        ? outlineInRoomBox(f.poly, rect, (reads) => pairs.take(pairReads(reads)))
+      const poly = footprintOutline(f);
+      const inside = poly
+        ? outlineInRoomBox(poly, rect, (reads) => pairs.take(pairReads(reads)))
         : pairs.take(pairReads(8 * (rect.poly?.length ?? 4)))
           ? rectInRoomBox(rectOf(f), rect)
           : undefined;
@@ -960,13 +963,14 @@ export const furnitureWallCollision: LintRule = {
       elementSite(f);
       chargeSteps(1);
       const fr = rectOf(f);
+      const poly = footprintOutline(f);
       // The FIRST segment it intrudes past the slack, in segment order — the same wall the
       // `.some()` this replaced stopped at, now kept so the message can name it.
       let hit: WallSegment | undefined;
       let depth = 0;
       for (const s of wallSegs) {
-        const d = f.poly
-          ? polygonWallIntrusionDepth(f.poly, fr, s, wallOpenings, chargeSteps)
+        const d = poly
+          ? polygonWallIntrusionDepth(poly, fr, s, wallOpenings, chargeSteps)
           : wallIntrusionDepth(fr, s, wallOpenings, chargeSteps);
         if (d > WALL_COLLISION_SLACK_MM) {
           hit = s;
@@ -1241,7 +1245,9 @@ function collisionHint(
   const hint =
     valid !== undefined
       ? `${run}. \`offset ${mm(valid)}\` clears it.`
-      : `${run}, and no position along "${host.wallId}"${where} clears every wall: move it to another wall or shorten it.`;
+      : footprintOutline(f) // The places are tried with the whole box, so a refusal says nothing of a drawn L.
+        ? `${run}. ${generic}`
+        : `${run}, and no position along "${host.wallId}"${where} clears every wall: move it to another wall or shorten it.`;
   search.last = { host, piece: f, hint };
   return hint;
 }

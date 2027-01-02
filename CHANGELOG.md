@@ -109,6 +109,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plugin that wraps a door, a window or an opening and resolves it in a context of its own, built from the members
   `ResolveCtx` declares, now gets the edit that moves an opening from past the end of its wall back onto it, as
   `compile()` gives it. Such a context hands the `answer` of `diagWithOpenings` on as it was given.
+- **Behaviour change.** A `sofa_l` or `corner_sofa` is now checked as the L it draws, not as its whole rectangle
+  ([#2836](https://github.com/ChanMeng666/archlang/issues/2836)). A coffee table, the end of a partition or a column in its empty
+  corner no longer raises `W_FURNITURE_OVERLAP` or `W_FURNITURE_WALL_COLLISION`, and the corner is floor for the walking checks, for doorway
+  approaches and for the clear space in front of other pieces. `repair` and `furnish` read the same L, turned
+  and mirrored as it is drawn, so `repair` leaves such a table where it is. Existing plans can lose warnings, and the
+  figures in `describe().circulation` can change. The piece's `size`, its label and the drawing do not. A
+  door's swing is still checked against the whole rectangle.
 - **Behaviour change.** Two L-shaped islands sharing a worktop can now raise
   `W_FURNITURE_OVERLAP` even when their returns only touch. `repair` names both fixed outlines.
   Rooms sharing floor can likewise gain `W_ROOM_OVERLAP`, and an outdoor area sharing

@@ -27,6 +27,7 @@
  * C.3); the two are one model whenever the storey keeps every way in.
  */
 
+import { footprintOutline } from "../../drawn-runs.js";
 import { distToPolygonEdge, pointInPolygon } from "../../geometry/polygon.js";
 import { outlinesUnread, partIn, takeOutline } from "../outline-steps.js";
 import {
@@ -736,8 +737,9 @@ function pinchPieces(
       .map((f) => {
         const box = distPointToRect(p, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
         // No nearer than its box, so one past the width asked for keeps the box's distance.
-        if (!("poly" in f && f.poly) || box > min || !takeOutline(ctx)(f.poly.length)) return { f, d: box };
-        return { f, d: pointInPolygon(p.x, p.y, f.poly) ? 0 : distToPolygonEdge(p, f.poly) };
+        const poly = box > min ? undefined : footprintOutline(f);
+        if (!poly || !takeOutline(ctx)(poly.length)) return { f, d: box };
+        return { f, d: pointInPolygon(p.x, p.y, poly) ? 0 : distToPolygonEdge(p, poly) };
       })
       .sort((a, b) => a.d - b.d);
     const first = near[0]!;

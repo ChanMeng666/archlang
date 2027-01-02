@@ -6,6 +6,7 @@
  * piece's front, are in `src/furniture-facing.ts`, re-exported from here.
  */
 
+import { footprintOutline } from "./drawn-runs.js";
 import type { ClearZone, Point } from "./ast.js";
 import { backEdgeOfDeg } from "./algebra/d4.js";
 import { doorLeaves, segmentsOfWall, type DoorSwing, type WallSegment } from "./geometry.js";
@@ -451,11 +452,12 @@ export function readStrip(
     const y1 = y + f.size.h;
     if (x > rx1 || y > ry1 || x1 < r.x || y1 < r.y || least(x, y, x1, y1) >= next) continue;
     if (touches(x, y, x1, y1)) continue;
-    const steps = f.poly ? 8 * f.poly.length : POLYGON_STEPS;
+    const poly = footprintOutline(f);
+    const steps = poly ? 8 * poly.length : POLYGON_STEPS;
     if (pairs && !pairs.take(steps)) return null;
     if (world.tally) world.tally.steps += steps;
-    const hit = f.poly ? clippedFootprintBounds(f.poly, r, 1e-9) : null;
-    const at = f.poly
+    const hit = poly ? clippedFootprintBounds(poly, r, 1e-9) : null;
+    const at = poly
       ? hit && least(hit.x, hit.y, hit.x + hit.w, hit.y + hit.h)
       : polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h }));
     if (at !== null && letIn?.allows(f)) {

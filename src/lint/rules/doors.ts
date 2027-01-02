@@ -2076,7 +2076,7 @@ function exitBlocker(
   for (const { piece } of parts) {
     if (piece === sibling) continue;
     if (landing && rectsOverlap(landing, rectOf(piece))) {
-      if (!piece.poly || partIn(ctx, piece, landing)) {
+      if (partIn(ctx, piece, landing)) {
         sibling = piece;
         continue;
       }

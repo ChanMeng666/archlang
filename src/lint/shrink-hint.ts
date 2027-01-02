@@ -3,6 +3,7 @@
  * `W_FURN_CLEARANCE` offered it by the shortfall alone, so a cabinet 300 mm deep was to be 300 mm shallower.
  */
 
+import { opensAlong } from "../drawn-runs.js";
 import { backEdgeOfDeg, oppositeSide, type Side } from "../algebra/d4.js";
 import { actOnSide } from "../algebra/d4-letters.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
@@ -68,6 +69,8 @@ function placedSmaller(ctx: LintContext, f: RFurniture, axis: "x" | "y", cut: nu
   const { at, size } = f;
   const low = axis === "x" ? toward.x + toward.w / 2 < at.x + size.w / 2 : toward.y + toward.h / 2 < at.y + size.h / 2;
   const edge: Side = axis === "x" ? (low ? "left" : "right") : low ? "top" : "bottom";
+  // A smaller L-sofa is a shallower one, so the front of a run comes in by less than its box does.
+  if (opensAlong(f, edge)) return null;
   const back = backEdgeOfDeg(f.rotate);
   if (backsOntoWall(f.category) && edge === back) return null;
   const how = f._authored;

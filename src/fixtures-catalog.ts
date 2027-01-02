@@ -494,9 +494,8 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   //     with the model and it is as often at an angle as square to anything.
   //
   // `sofa_l` DOES carry one, at the common three-seat-plus-chaise size, and it is
-  // measured as the whole L's bounding rectangle — see `glyphs-living.ts`'s
-  // `drawSofaL` for why the empty quadrant is still inside the footprint every lint
-  // rule measures.
+  // the whole L's bounding rectangle. The checks read the drawn L inside it, not its empty
+  // quadrant: `drawn-runs.ts`.
   rug: { requiresWall: false, symmetric: true, underlay: true },
   carpet: { requiresWall: false, symmetric: true, underlay: true },
   // NOT `directional`, for the same reason `sofa` is not: seating is arranged rather than

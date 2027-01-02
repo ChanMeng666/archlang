@@ -1,5 +1,6 @@
 /** The work the lint rules spend on furniture outlines, one allowance a storey, and the reads it pays for. */
 
+import { footprintOutline } from "../drawn-runs.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { clippedFootprintBounds } from "../furniture-relation.js";
 import { type BBox, rectsOverlap } from "../geometry/rect.js";
@@ -32,8 +33,9 @@ export const takeOutline =
 export function partIn(ctx: LintContext, f: RFurniture, r: BBox): BBox | null {
   const box = rectOf(f);
   if (!rectsOverlap(r, box)) return null;
-  if (!f.poly) return box;
-  const part = takeOutline(ctx)(clipSteps(f.poly)) ? clippedFootprintBounds(f.poly, r) : null;
+  const poly = footprintOutline(f);
+  if (!poly) return box;
+  const part = takeOutline(ctx)(clipSteps(poly)) ? clippedFootprintBounds(poly, r) : null;
   return part && rectsOverlap(r, part) ? part : null;
 }
 
@@ -46,10 +48,7 @@ export const partsAlong = (
 ): { piece: RFurniture; rect: BBox }[] =>
   pieces.flatMap((piece) => {
     const box = rectOf(piece);
-    const rects = !piece.poly
-      ? [box]
-      : rectsOverlap(r, box)
-        ? (outlineSpans(piece.poly, r, axis, takeOutline(ctx)) ?? [])
-        : [];
+    const poly = footprintOutline(piece);
+    const rects = !poly ? [box] : rectsOverlap(r, box) ? (outlineSpans(poly, r, axis, takeOutline(ctx)) ?? []) : [];
     return rects.map((rect) => ({ piece, rect }));
   });

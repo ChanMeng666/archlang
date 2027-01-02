@@ -49,6 +49,7 @@
  * It imports nothing from `intent-concepts.ts` or `eval/`.
  */
 
+import { bodiesOf } from "./drawn-runs.js";
 import { resolvePlan } from "./resolve-full.js";
 import { gapOfResolved } from "./written-faces.js";
 import type { FurnitureAnchor, LevelNode, PlanNode, Point, Statement, UseKind, VerticalDir } from "./ast.js";
@@ -1667,10 +1668,13 @@ const footOf = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h:
  * `W_FIXTURE_WRONG_ROOM` (`rectInRoomBox`, which shrinks the same way — a piece smaller
  * than twice the band shrinks to its centre).
  */
-function beyondBand(f: RFurniture): BBox {
-  const m = Math.min(ROOM_CONTAINMENT_SLACK_MM, f.size.w / 2, f.size.h / 2);
-  return { x: f.at.x + m, y: f.at.y + m, w: f.size.w - 2 * m, h: f.size.h - 2 * m };
+function beyondBand({ x, y, w, h }: BBox): BBox {
+  const m = Math.min(ROOM_CONTAINMENT_SLACK_MM, w / 2, h / 2);
+  return { x: x + m, y: y + m, w: w - 2 * m, h: h - 2 * m };
 }
+
+/** {@link footOf} by what the piece's symbol covers of it: the two runs of an L-sofa, not the floor between them. */
+const feetOf = (f: RFurniture): BBox[] => bodiesOf(f).map((b) => b.rect);
 
 /** The pieces a room lacks for one use: for each, the words that would do. */
 interface Lacks {
@@ -1718,10 +1722,10 @@ function roomsByFill(
     const declaredHere = (f: RFurniture): boolean => f.room === e.id;
     const held = furniture.filter((f) =>
       f.room === undefined || !rooms.has(f.room)
-        ? standsIn(footOf(f), floor)
+        ? feetOf(f).some((r) => standsIn(r, floor))
         : declaredHere(f)
-          ? standsIn(footOf(f), floor)
-          : standsIn(beyondBand(f), floor, 0),
+          ? feetOf(f).some((r) => standsIn(r, floor))
+          : feetOf(f).some((r) => standsIn(beyondBand(r), floor, 0)),
     );
     if (held.length === 0) {
       const strayed = furniture.filter(declaredHere);

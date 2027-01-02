@@ -75,6 +75,7 @@
  * carrying `file`.
  */
 
+import { drawnRuns, type SymbolPiece, footprintOutline } from "./drawn-runs.js";
 import { resolvePlan } from "./resolve-full.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { isServiceCounter } from "./lint/clearance-measure.js";
@@ -284,6 +285,8 @@ function computeWallPush(
   fr: BBox,
   walls: RWall[],
   grid: number,
+  /** What the piece covers of `fr`: a wall that only stands in the rest is none it is in. */
+  runs: readonly BBox[] = [fr],
 ): { dx: number; dy: number; wallId: string } | { angled: string; curved: boolean } | "ambiguous" | null {
   let best: { depth: number; dx: number; dy: number; wallId: string } | null = null;
   let ambiguous = false;
@@ -294,6 +297,7 @@ function computeWallPush(
     for (const s of segmentsOfWall(w)) {
       const hit = wallIntrusion(fr, s);
       if (!hit || hit.depth <= SLACK_MM) continue;
+      if (runs[0] !== fr && !runs.some((r) => (wallIntrusion(r, s)?.depth ?? 0) > SLACK_MM)) continue;
       const h2 = s.thickness / 2;
       // An ANGLED wall: clearing it is a move along the wall normal — off-axis and, on
       // any real grid, off-grid. A CURVED one is the same refusal with a different
@@ -811,6 +815,8 @@ function computeOverlapPush(
   others: RepairFootprint[],
   grid: number,
   own: OwnFrame | undefined,
+  /** What the piece covers of `fr`. */
+  runs: readonly BBox[] = [fr],
 ): { dx: number; dy: number; hitId: string } | { ambiguous: true; hitId: string } | null {
   // A placed piece's boxes come without the error of their placing; what is worked out from them here
   // is rid of its own, so equal centres and equal overlaps are equal in a turned component too.
@@ -820,7 +826,9 @@ function computeOverlapPush(
     const over = rectOverlapAmounts(fr, other.rect);
     const [ox, oy] = [exact(over.ox), exact(over.oy)];
     if (ox <= 1 || oy <= 1) continue;
-    if (other.reaches && !other.reaches(fr)) continue;
+    const { reaches } = other;
+    if (runs[0] !== fr && !runs.some((r) => rectsOverlap(r, other.rect))) continue;
+    if (reaches && !runs.some((r) => reaches(r))) continue;
     const area = ox * oy;
     if (!worst || area > worst.area) worst = { id: other.id, o: other.rect, ox, oy, area };
   }
@@ -885,6 +893,9 @@ interface FixCtx {
   grid: number;
   /** The storey's stair floor ({@link onStairZones}); absent on a storey with no stair. */
   stairs?: readonly StairZone[];
+  /** What the piece covers, for one that leaves part of its box open ({@link drawnRuns}). A fault is read on
+   *  these; the move that clears it takes the whole box. */
+  runs?: readonly BBox[];
   /** Is a footprint clear of every other piece and inside the piece's room? Breaks a snap tie. */
   isFreeAt?: (r: BBox) => boolean;
 }
@@ -899,7 +910,8 @@ interface FixCtx {
  * have corrected — one priority list behind both the change log and the report.
  */
 function nextFix(fr: BBox, ctx: FixCtx): NextFix {
-  const wall = computeWallPush(fr, ctx.walls, ctx.grid);
+  const runs = ctx.runs ?? [fr];
+  const wall = computeWallPush(fr, ctx.walls, ctx.grid, runs);
   if (wall === "ambiguous")
     return { ambiguous: "is centred on a wall — move it onto one side, then re-run", problem: "straddles a wall" };
   if (wall && "angled" in wall)
@@ -936,7 +948,7 @@ function nextFix(fr: BBox, ctx: FixCtx): NextFix {
       };
   }
 
-  const over = computeOverlapPush(fr, ctx.earlier, ctx.grid, ctx.own);
+  const over = computeOverlapPush(fr, ctx.earlier, ctx.grid, ctx.own, runs);
   if (over && "ambiguous" in over)
     return {
       ambiguous: `sits exactly on "${over.hitId}" — separate them manually`,
@@ -950,7 +962,8 @@ function nextFix(fr: BBox, ctx: FixCtx): NextFix {
       problem: `overlaps "${over.hitId}"`,
     };
 
-  const door = computeDoorwayPush(fr, ctx.landings, ctx.walls, ctx.grid);
+  const landings = ctx.runs ? ctx.landings.filter((l) => runs.some((r) => rectsOverlap(r, l))) : ctx.landings;
+  const door = computeDoorwayPush(fr, landings, ctx.walls, ctx.grid);
   if (door === "ambiguous")
     return {
       ambiguous: "sits centred in a doorway — move it aside manually",
@@ -988,7 +1001,8 @@ function nextFix(fr: BBox, ctx: FixCtx): NextFix {
   let stairStuck: Ambiguous | null = null;
   if (ctx.stairs && ctx.stairs.length > 0) {
     const zones = ctx.stairs.filter((z) => zoneReads(z, ctx.category)).map((z) => z.rect);
-    const off = computeZonesPush(fr, zones, ctx.walls, ctx.grid);
+    const stands = !ctx.runs || zones.some((z) => runs.some((r) => rectsOverlap(r, z)));
+    const off = stands ? computeZonesPush(fr, zones, ctx.walls, ctx.grid) : null;
     if (off === "ambiguous")
       stairStuck = {
         ambiguous: "stands on a stair with two equally short ways off it — move it aside manually",
@@ -1498,6 +1512,8 @@ interface Occupant {
   rect: BBox;
   poly?: readonly Point[];
   rotate: number;
+  /** Drawn reflected: which hand an L-sofa is. */
+  mirrored?: true;
   room?: BBox;
   piece?: Piece;
   /** Why this occupant is not movable (unset for a movable piece). */
@@ -1506,6 +1522,23 @@ interface Occupant {
 
 const rectOfPiece = (p: Piece): BBox => ({ x: p.cur.x, y: p.cur.y, w: p.w, h: p.h });
 const rectOfOccupant = (o: Occupant): BBox => (o.piece ? rectOfPiece(o.piece) : o.rect);
+
+/** The piece as its symbol is read ({@link drawnRuns}), with its box at `r`. */
+const drawnAt = (o: Pick<Occupant, "category" | "rotate" | "mirrored">, r: BBox): SymbolPiece => ({
+  category: o.category,
+  at: { x: r.x, y: r.y },
+  size: { w: r.w, h: r.h },
+  rotate: o.rotate,
+  ...(o.mirrored ? { _mirror: true as const } : {}),
+});
+
+/** Does `o` reach into a rectangle of `view`? `undefined` where its box is what it covers. */
+function reachesOf(o: Occupant, view: OriginView, pay: PayOutline): ((r: BBox) => boolean) | undefined {
+  const { poly } = o;
+  if (poly) return (r) => outlineIn(poly, r, pay, view) !== null;
+  const runs = drawnRuns(drawnAt(o, view.rect(rectOfOccupant(o))));
+  return runs && ((r) => runs.some((run) => rectsOverlap(run, r)));
+}
 
 /**
  * Circulation guard (ADR 0006/0008): the id of the first room/route whose entrance
@@ -1610,6 +1643,8 @@ function hardConflictsOf(
     return was;
   };
   const rect = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
+  /** What a piece covers: its box, or the two runs of a drawn L. */
+  const bodies = (f: RFurniture): readonly BBox[] => drawnRuns(f) ?? [rect(f)];
   /** A piece, or one stool of an island, whose stools share its id. */
   const name = (f: RFurniture): string => (f._seat ? `${f.id}#${f._seat.i}` : f.id);
   /** Keep the conflict `k` of `pieces`; `top` is its key with each stool's island in the stool's place. */
@@ -1621,6 +1656,7 @@ function hardConflictsOf(
     const view = viewOf(f);
     const target = view.rect(b);
     if (!rectsOverlap(view.rect(rect(f)), target)) return false;
+    if (!bodies(f).some((r) => rectsOverlap(view.rect(r), target))) return false;
     return !f.poly || outlineIn(f.poly, target, pay, view) !== null;
   };
   const inSwing = (f: RFurniture, leaves: readonly DoorSwing[]): boolean => {
@@ -1645,14 +1681,14 @@ function hardConflictsOf(
       if (a.poly || b.poly) {
         if (!rectsOverlap(rect(a), rect(b))) continue;
         const meet = (): boolean => {
-          const [p, q] = [a.poly ?? rectRing(rect(a)), b.poly ?? rectRing(rect(b))];
+          const [p, q] = [a, b].map((f) => footprintOutline(f) ?? rectRing(rect(f))) as [Point[], Point[]];
           // The reckoning reads both rings itself, so each is paid for first.
           pay(p.length + q.length);
           pay(polygonsOverlapCost(p, q, VERTEX_EPS));
           return polygonsOverlap(p, q, VERTEX_EPS);
         };
         if (!(a.poly && b.poly ? once(`overlap|${name(a)}|${name(b)}`, meet) : meet())) continue;
-      } else if (!overlapSeen(a, rect(b))) continue;
+      } else if (!overlapSeen(a, rect(b)) || !bodies(b).some((r) => overlapSeen(a, r))) continue;
       const [p, q] = a.id < b.id ? [a, b] : [b, a];
       add(`overlap|${name(p)}|${name(q)}`, `overlap|${p.id}|${q.id}`, [p, q], {
         refs: [p.id, q.id],
@@ -1671,7 +1707,7 @@ function hardConflictsOf(
   for (const f of columns.length > 0 ? furniture : []) {
     if (isUnderlay(f.category)) continue;
     const hit = take(pairReads(columns.length))
-      ? columns.filter((c) => intoColumn(rect(f), c) && (!f.poly || overlapSeen(f, c.rect)))
+      ? columns.filter((c) => bodies(f).some((r) => intoColumn(r, c)) && (!f.poly || overlapSeen(f, c.rect)))
       : null;
     short = hit === null || !take(PAIR_WARNING_STEPS * hit.length);
     if (short) break;
@@ -1713,10 +1749,13 @@ function hardConflictsOf(
       }
       continue;
     }
+    const drawn = f.poly ? undefined : footprintOutline(f);
     if (
       f.poly
         ? once(`wall|${name(f)}`, outlined(f.poly))
-        : segs.some((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM)
+        : drawn
+          ? outlined(drawn)()
+          : segs.some((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM)
     )
       out.set(`wall|${f.id}`, { refs: [f.id], would: intoWall });
   }
@@ -1780,7 +1819,8 @@ function opensClear(
     if (isServiceCounter(f.category)) return [];
     const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
     if (stored(rect)) return [];
-    const parts = f.poly && rectsOverlap(rect, landing) ? outlineSpans(f.poly, landing, along, take)! : [rect];
+    const outline = rectsOverlap(rect, landing) ? footprintOutline(f) : undefined;
+    const parts = outline ? outlineSpans(outline, landing, along, take)! : [rect];
     return parts.map(view.rect);
   });
   return openingBlock(view.hosted(o), DEFAULT_RULESET.doorwayLandingMm, rects)?.blocked === false;
@@ -3133,6 +3173,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
       ...(rf.span && !rf._file ? { span: rf.span } : {}),
       rect: { x: rf.at.x, y: rf.at.y, w: rf.size.w, h: rf.size.h },
       ...(rf.poly ? { poly: rf.poly } : {}),
+      ...(rf._mirror ? { mirrored: true as const } : {}),
       rotate: rf.rotate ?? 0,
       ...(room ? { room } : {}),
     };
@@ -3164,11 +3205,10 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
   const earlierThan = (ord: number, category: string, view: OriginView): RepairFootprint[] =>
     solids()
       .filter((o) => o.ord < ord && collidesInPlan(category, o.category))
-      .map((o) => ({
-        id: o.ref,
-        rect: view.rect(rectOfOccupant(o)),
-        ...(o.poly ? { reaches: (r: BBox) => outlineIn(o.poly!, r, pay, view) !== null } : {}),
-      }));
+      .map((o) => {
+        const reaches = reachesOf(o, view, pay);
+        return { id: o.ref, rect: view.rect(rectOfOccupant(o)), ...(reaches ? { reaches } : {}) };
+      });
   /** What {@link nextFix} reads round a piece of `category` standing at `at` on the plan, in the view
    *  of the instance that draws it. */
   const around = (
@@ -3179,7 +3219,11 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     room: BBox | undefined,
   ): Omit<FixCtx, "category" | "rotate" | "pay" | "isFreeAt"> => {
     const view = viewFor(own);
+    // A piece turns only once its moves are done, so the turn it is read with is the input's.
+    const o = occupantOf(standing[ord]!, ord);
+    const runs = o.poly ? undefined : drawnRuns(drawnAt(o, view.rect(at)));
     return {
+      ...(runs ? { runs } : {}),
       ...(room ? { room: view.rect(room) } : {}),
       ...(own ? { own } : {}),
       earlier: earlierThan(ord, category, view),
@@ -3505,6 +3549,8 @@ function repairStorey(
         category: p.f.category,
         at: { x: at.x, y: at.y },
         size: { w: p.w, h: p.h },
+        rotate: p.rotate,
+        ...(rf._mirror ? { _mirror: rf._mirror } : {}),
       };
     });
     const dyn = withStools(moving);
@@ -3576,7 +3622,7 @@ function repairStorey(
             (o) =>
               !collidesInPlan(category, o.category) ||
               !rectsOverlap(r, view.rect(rectOfOccupant(o))) ||
-              (o.poly !== undefined && !outlineIn(o.poly, r, pay, view)),
+              reachesOf(o, view, pay)?.(r) === false,
           ) &&
           (home === undefined || rectInRoomBox(r, home)),
       );
@@ -3584,7 +3630,9 @@ function repairStorey(
   /** Does `p` at its live position stand on the stair floor it reads? */
   const onStair = (p: Piece): boolean => {
     const view = viewFor(p.own);
-    return stairs.some((z) => zoneReads(z, p.f.category) && rectsOverlap(view.rect(rectOfPiece(p)), view.rect(z.rect)));
+    const at = view.rect(rectOfPiece(p));
+    const runs = drawnRuns(drawnAt(occupantOf(irFurniture[p.ord]!, p.ord), at)) ?? [at];
+    return stairs.some((z) => zoneReads(z, p.f.category) && runs.some((r) => rectsOverlap(r, view.rect(z.rect))));
   };
 
   const MAX_PASSES = Math.min(64, pieces.length * 6 + 8);
@@ -3884,9 +3932,10 @@ function repairStorey(
     if (isUnderlay(o.category)) continue;
     if (!take(pairReads(columnsStanding.length))) break;
     const r = rectOfOccupant(o);
+    const bodies = (o.poly ? undefined : drawnRuns(drawnAt(o, r))) ?? [r];
     const [first, ...more] = new Set(
       columnsStanding
-        .filter((p) => intoColumn(r, p) && (!o.poly || outlineIn(o.poly, p.rect, pay)))
+        .filter((p) => bodies.some((b) => intoColumn(b, p)) && (!o.poly || outlineIn(o.poly, p.rect, pay)))
         .map((p) => p.column),
     );
     if (first !== undefined)

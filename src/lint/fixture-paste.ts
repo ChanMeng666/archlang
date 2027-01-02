@@ -29,6 +29,7 @@
  * Their step meters cover index construction, cells, candidates and source-order sorting.
  */
 
+import { footprintOutline } from "../drawn-runs.js";
 import {
   ANCHOR_BACK_EDGES,
   backCandidateEdges,
@@ -234,7 +235,7 @@ const FIXED_PIECES = new Set([
 ]);
 
 /** A fixture whose front is measured: its footprint, quarter-turn and category. */
-type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category" | "poly">;
+type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category" | "poly" | "_mirror">;
 
 /** Only an offset trial supplies a meter. Its front checks can share cached wall facts
  *  with other placements on the storey, so pay for those scans on a miss. `W_FURN_CLEARANCE` hands in
@@ -564,9 +565,10 @@ function inFront<T extends FrontOf>(
   const { category } = g;
   const zone = frontClearanceRect(f, clear);
   let rect = rectOf(g);
-  if (g.poly && rectsOverlap(zone, rect)) {
-    if (!takeFront(ctx, readSteps(8 * g.poly.length))) return false;
-    const hit = clippedFootprintBounds(g.poly, zone, 2 * VERTEX_EPS);
+  const poly = rectsOverlap(zone, rect) ? footprintOutline(g) : undefined;
+  if (poly) {
+    if (!takeFront(ctx, readSteps(8 * poly.length))) return false;
+    const hit = clippedFootprintBounds(poly, zone, 2 * VERTEX_EPS);
     if (!hit) return false;
     rect = hit;
   }
@@ -866,9 +868,10 @@ export function placementClear(
   if (
     others.some((f) => {
       if (!rectsOverlap(fr, rectOf(f))) return false;
-      if (!f.poly) return true;
-      if (!takeFront(ctx, readSteps(f.poly.length))) return true;
-      return polygonArea(clipToRect(f.poly, fr)) > VERTEX_EPS;
+      const poly = footprintOutline(f);
+      if (!poly) return true;
+      if (!takeFront(ctx, readSteps(poly.length))) return true;
+      return polygonArea(clipToRect(poly, fr)) > VERTEX_EPS;
     })
   )
     return false;
@@ -896,7 +899,8 @@ export function placementClear(
   }
   // Check the proposed piece's front, then every existing front it could block.
   const clearance = frontNeedMm(ctx.rules, category);
-  const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category };
+  const mirror = self?._mirror && { _mirror: self._mirror };
+  const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category, ...mirror };
   if (clearance > 0) {
     pay?.(others.length);
     if (frontBlockers(ctx, piece, clearance, others).length > 0) return false;
