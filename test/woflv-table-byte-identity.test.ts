@@ -47,7 +47,8 @@ const BASELINE: [string, string, string][] = [
     "86d9d34271096b6a98e44743c09c4eef9a869eb21b4dba9dee36396d6e4a59d6",
     // RM9.535: no box round a doorway (was cf7fb697) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 68c231a1) — PDF
-    "35e3b3b947e455337ccc0c63538ab4b158ed95136eff50d8e17fab24dacca101",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 35e3b3b9) — PDF
+    "08ce74485e6b98efa47e8ba0142986dadf6944609f91275a9fe2312f19199008",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was f39d16a7)
   [
@@ -62,7 +63,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8de962ad). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 407c70af) — PDF
     // RM9.630: parallel jambs on curved doorways (was 50374c89).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 794921fb) — PDF
-    "566ffbaf00c0aa299c1c73e4bf4296c022c8d126c348997fad8900f6bdd0125f",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 566ffbaf) — PDF
+    "1c469b40b0e4d6fdd63ed79849b5a29da2f9e5b1757e7cdc3477c8a4b50e9e69",
   ],
   [
     "examples/attached.arch",
@@ -72,7 +74,8 @@ const BASELINE: [string, string, string][] = [
     "c2f16cb3e040c1260ae7d9742ddcea08db5fbf6b8ca07f86b0aef2bc8c416641",
     // RM9.535: no box round a doorway (was 6c55b829) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 67dc5a02) — PDF
-    "c2e1d914f0c6ea9faaae8479ce529d1a3fd4716c07ad3e8e59e4756369e693a4",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was c2e1d914) — PDF
+    "9185e6945693c511d42afe8dd6ff7a1377da733222d5dae69ebc03ced4575da0",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 42cc0795)
   [
@@ -85,7 +88,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was 3ace0f04) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 82e34066). RM9.535: no box round a doorway, page at most 14,400 pt (was 4c668b99) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 570674ec) — PDF
-    "b0019d5481f94efcf2ad4dc5fe83a21c0e093a7beeab16cec2123799b2e2d7b7",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was b0019d54) — PDF
+    "868a826b61b07c4c890d942611b879a7c2e8d1bcbe5198937729f53d3722032f",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 6db17038)
   [
@@ -96,7 +100,8 @@ const BASELINE: [string, string, string][] = [
     "3ba63dde2404a9d7ad632eed49c3ffc7aad03e57c94c8b72d73c43223f1b2774", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 677bee6f). RM9.510: a free wall end stops on its last point (was 68631ad3). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 711a467c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was d14627e5) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 74de1752) — PDF
-    "42ce76ff6f46f905d3fc80f642918b0102ae4f4fad325859d7f45ce6886f9522", // RM9.621: the wall-thickness figures leave the floor for one line of words (was bde7296a). RM9.510: a free wall end stops on its last point (was 41d644f0) — PDF. RM9.542: its first pupil pan stands 25 mm along its wall (was d0171c4a) — PDF
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 42ce76ff) — PDF
+    "3eaf691169f9f3d1f4c35653eb5f9ae8e87aa637aafb992a70809c4020dc5adb", // RM9.621: the wall-thickness figures leave the floor for one line of words (was bde7296a). RM9.510: a free wall end stops on its last point (was 41d644f0) — PDF. RM9.542: its first pupil pan stands 25 mm along its wall (was d0171c4a) — PDF
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was de258ee2)
   [
@@ -109,7 +114,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was cfd55eb8). RM9.535: no box round a doorway, page at most 14,400 pt (was 3c5998d1) — PDF
     // RM9.667: round deducted stamps once (was 183aa118).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 6387f0ce) — PDF
-    "8edcfba99669f29b2a142cd7709cb0b95515c45f038741728c6a491a7f5c4113",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 8edcfba9) — PDF
+    "71d1378691d2f69348520cf061ea563fd90fbb64460bd175a277fd0efcc5580b",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 391bd7f8)
   [
@@ -122,7 +128,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was 4d62c3ac) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5c74bf28). RM9.535: no box round a doorway, page at most 14,400 pt (was 782d5e56) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 25abf098) — PDF
-    "40811e531594256930fbcfe2da91772f1437980fd022d092d3db654d8113752a",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 40811e53) — PDF
+    "340889dc38fd8af65ea81cb8065fdb9979eb7b6cf07dd36825f34b7207bdabf3",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 7cb88d18)
   [
@@ -139,7 +146,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway, page at most 14,400 pt (was f64d14cc) — PDF
     // RM9.347: courtyard-family bedroom window moved along the wall (was fe0ee96d).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 50df9416) — PDF
-    "5150ace185118a50595de52cb76fa10d43c7e4429820b154f14d39283f38586c",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 5150ace1) — PDF
+    "dcdf542e7d78b39d5b770f3fb39f44ac0b201c2d2a3b0bbde6ca75c338bea544",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0f4e8d4f)
   [
@@ -152,7 +160,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was ca7a1f2e) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was fd0bb52d). RM9.535: no box round a doorway, page at most 14,400 pt (was 5a476288) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was d7a89827) — PDF
-    "9eb6796783a54c86d4f689ba537aafc09163ed74c24991589731857a3a967fd9",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 9eb67967) — PDF
+    "b5f72d03a9f2a21140e595a09aeb4d339a3f4fa641d1700a7fee525929f35056",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was acff856f)
   [
@@ -167,7 +176,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: vanity redrawn (was 87317e81) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 65068111) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 0a58c1ef) — PDF
-    "91c77ce2218090c4a4f11309e0afb9de7e0414f783ad2bab4577b1495ae2ce5e",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 91c77ce2) — PDF
+    "ce7d60b79c414c3c530d7189a2276b1b81a04e1324a1f7e4bb6130416beb96a9",
   ],
   [
     "examples/gallery-l.arch",
@@ -179,7 +189,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 685f64dc). RM9.535: no box round a doorway, page at most 14,400 pt (was c4e0ffab) — PDF
     // RM9.667: round deducted stamps once (was 051167d1).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 4edea43f) — PDF
-    "405c10d4e7a8ed1c3237dcd268f8821e5a03639aeb2368822fa5654fba491c84",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 405c10d4) — PDF
+    "843ee0aab3dba6f63c6c6028714967e41e615ffed283aaba70c4859e4678fd33",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 2e40bb92)
   [
@@ -194,7 +205,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 21a17057) — PDF
     // RM9.667: round deducted stamps once (was a15d0d37).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 3955ef5e) — PDF
-    "5715bafd041bf8a4c0ef4af61bdd04b901893eac79d5c737b9664693091ed98b",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 5715bafd) — PDF
+    "c507bcf05f97b5f2e232f6c29012bca37b40ef758075c166422bf5ee5843d4b6",
   ],
   [
     "examples/garden-loft.arch",
@@ -206,7 +218,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was db621a31) — PDF
     // RM9.535: no box round a doorway (was 9cc264ef) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 53bd43ce) — PDF
-    "5e8f018fa93578786f08d8955656cfb65456cec41a9b220033b834a98f691582", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 300d7cdf). RM9.438: example source edited (was b5455276)
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 5e8f018f) — PDF
+    "9e016ce5e147c5a181b418860a0e8061c7d430e6a56062717870523dd3fbfc0c", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 300d7cdf). RM9.438: example source edited (was b5455276)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 8cb4971d)
   [
@@ -220,7 +233,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway, page at most 14,400 pt (was eb81ceac) — PDF
     // RM9.630: parallel jambs on curved doorways (was 957db9f1).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was b43ef80e) — PDF
-    "c30770a6cdd507ec8070dfc6c08069216404b5123d9a3553ae75a573fe6699b9", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e2b80d27). RM9.510: a free wall end stops on its last point (was c93804d6) — PDF. RM9.367: remove duplicate φ6000 (was f04f6e01)
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was c30770a6) — PDF
+    "c356ea3ad5a8f0667fd427994689eb535c5e00461394f41f71d6841ef04ba048", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e2b80d27). RM9.510: a free wall end stops on its last point (was c93804d6) — PDF. RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was d46dd867)
   [
@@ -235,7 +249,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: dishwasher, dryer, fridge redrawn (was 78b27ced) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was db05432c). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was de2f9466) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was f99436e7) — PDF
-    "9a1dbc577ce8f9e9f192257cf3630d4c8d20d1cf6afac408b8aa6f0ce001a097",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 9a1dbc57) — PDF
+    "fe36c033d7b5f3906c1a408a709d8124c6f7b36bea9378187ab15e7f10156e29",
   ],
   [
     "examples/imports.arch",
@@ -245,7 +260,8 @@ const BASELINE: [string, string, string][] = [
     "7cceacbb614b3e97bab710e5f1ec50e5b7ec2599e733b3613e29d89ab4fe5919",
     // RM9.535: no box round a doorway (was 429f10b7) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 15372cf4) — PDF
-    "4c38161b0b526c57c03564cedf3f542c402ce6ed73036d1cf50898c8089a1650",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 4c38161b) — PDF
+    "88f8e78f7375561b893d83c0cc473c074b353062972f9f692628a85041d41c46",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 130c8716)
   [
@@ -258,7 +274,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5fdee424). RM9.535: no box round a doorway (was f2e23293) — PDF
     // RM9.347: knob-flat bedroom window moved to the right wall (was 41f1b45f).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 5c943bdb) — PDF
-    "b668b418b982f10f14f855f8a5da0723a01e0528c871f6a8ff949ed39f8573d6",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was b668b418) — PDF
+    "3f0e69277749c2c04343237cc74e3d71ce7d7682f65061dc2c9d23810da940e9",
   ],
   [
     "examples/laneway-house.arch",
@@ -270,7 +287,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was d0b1de8f) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was af9b42e6). RM9.535: no box round a doorway (was 283753f6) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was f7be4c8b) — PDF
-    "a9b274cc26f6e506c0bafbe1c8dcb3c310a39de2ed116c4e04ac144119e9481e",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was a9b274cc) — PDF
+    "e745cc6c7fc2122390064da2d4e6c719e27ea46bd8e355becbda176af7f42583",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 1b97494c)
   [
@@ -286,7 +304,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was b420e738) — PDF
     // RM9.630: parallel jambs on curved doorways (was 17e9b954).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was ca8f38d7) — PDF
-    "912013f4ffdf3f6e4b54955f40c14e07de169de177307f509b724e1c1b2a7caf", // RM9.621: the wall-thickness figures leave the floor for one line of words (was d9b01361). RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 912013f4) — PDF
+    "d01e030f8334688b3220b218c6004896d1739c83c680db1abb98be87d1f998e6", // RM9.621: the wall-thickness figures leave the floor for one line of words (was d9b01361). RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
   ],
   [
     "examples/materials.arch",
@@ -296,7 +315,8 @@ const BASELINE: [string, string, string][] = [
     "2304afaaaeb81559d6098b7e34db6380849a50b2e818ff1504cf14c2ac3bc9ff", // RM9.621: the wall-thickness figures leave the floor for one line of words (was f5b1092e). RM9.424: the corner of two walls is mitred (was bbe38da7)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 86d35b75) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 21f49422) — PDF
-    "367f059d316fce781c74a76a2da99a838de8d683eb6e65f316b5c4aec555f363", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 84f8f9e3). RM9.424: the corner of two walls is mitred (was 52b38313)
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 367f059d) — PDF
+    "dcd36d89dc9110a330688fb451a3762fa1ec6a65b10e24c5e9999b81681f303a", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 84f8f9e3). RM9.424: the corner of two walls is mitred (was 52b38313)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 25c88a53)
   [
@@ -307,7 +327,8 @@ const BASELINE: [string, string, string][] = [
     "a099971e88f7eb362f48504aabf2249ee496e0ce524994cd05ba35621ec5218c",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was eee55566). RM9.535: no box round a doorway, page at most 14,400 pt (was c6f479fe) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was ed19303d) — PDF
-    "da98cba87951eb4cd06c9bcd61be1ea4d415c2c56db85a06d97f0f7b6424c86a",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was da98cba8) — PDF
+    "2c5916c9c57e8358cbb7725ca155918fc1e4dfc0ebca5cf766a61927f35a1f23",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 1d60cb2c)
   [
@@ -318,7 +339,8 @@ const BASELINE: [string, string, string][] = [
     "cb408b4222599121136d1fd0214af6d56a0f4f21e7d44e8655d3173b71726df9",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5c193b79). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 1fabfde5) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 19bd5a14) — PDF
-    "92aaf6c55b92e63a595bc14633209197da2b578c80ffcf535e007bafd5802315",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 92aaf6c5) — PDF
+    "11e29fea753323364708559265470c6d8c8bb56ed9d7d7951010a8407dbfdf9c",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0406c541)
   [
@@ -329,7 +351,8 @@ const BASELINE: [string, string, string][] = [
     "729eac12f6f58faa5d1b211e2b375327460fb5dbbcbb7db7a4c0c2b01c718073",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was d3a71c64). RM9.535: no box round a doorway, page at most 14,400 pt (was 81bbf59d) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 95a7db6b) — PDF
-    "caee013cdfea1b5c4c02866b826eeaa5d1a8fe147c1471da1ce05ebda5c6ac33",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was caee013c) — PDF
+    "b555abd611dcebe3a8d42f06e5d83928f46a2c4b4deeae5da2297c1b3551c4b3",
   ],
   [
     "examples/one-room.arch",
@@ -339,7 +362,8 @@ const BASELINE: [string, string, string][] = [
     "17f5c4768e83efec88ba64f2f95983afff2b114b24576b995fbf0e967826eced",
     // RM9.535: no box round a doorway (was 457ef21b) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 6a219774) — PDF
-    "9011ad3092c9a160be56c34f31f4c13e6bccfa8f5b2d2a9086bf2098268882f7",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 9011ad30) — PDF
+    "89bd46a2d821493bee6040734a8abbe70fc3b32488d3f4daca77ed0563379408",
   ],
   [
     "examples/parametric.arch",
@@ -349,7 +373,8 @@ const BASELINE: [string, string, string][] = [
     "a238a4b92db112d9d8d63489d664a0c88f0e2791b80988e68cc404e48d98d553",
     // RM9.535: no box round a doorway, page at most 14,400 pt (was f4b17844) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 049e1f7b) — PDF
-    "b624023a100f1cbc2e16165a1c75c71476d4757a316706acc24a38bb0743b1e7",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was b624023a) — PDF
+    "4fc156542270b32a62e0527d4a5e547b4dedbef53cef358568ff888228d1d6f4",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was e7585a42)
   [
@@ -364,7 +389,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 600d939d). RM9.535: no box round a doorway, page at most 14,400 pt (was 32de14c9) — PDF
     // RM9.667: round deducted stamps once (was 89e3442b).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 1ea4b4c7) — PDF
-    "7b3d585fad5843714eeeffe0cfef6b8fb3fecc435490331d0a945ce286ee8f97",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 7b3d585f) — PDF
+    "a254ebe4142e4211494488261e17dbef4113e2de9fccd94e001015051549b0af",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 96c5fe07)
   [
@@ -377,7 +403,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was 88b62702) — PDF
     // RM9.535: no box round a doorway (was 9644b507) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 8bc91ea8) — PDF
-    "d748ef4a33afa035c422feddf066f868837e63bf47f30fb3a8c39ba123116ab9",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was d748ef4a) — PDF
+    "6342b3d8e597393e9e159e2247072d24059909b5b0d4f231bb231037a9d3a9df",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 744f06ea)
   [
@@ -390,7 +417,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was aedd1418) — PDF
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was e8cf7d1f) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 3e0798cc) — PDF
-    "6d69233b3593ecd9bb7bfb76196fd33ad0d53586f8844ec0569f526306ce722c",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 6d69233b) — PDF
+    "b2042a8a93b8e1527c15e7612f1cb3228b29f42afed1863e87fdb586ae5a22ef",
   ],
   [
     "examples/sheet-notes.arch",
@@ -400,7 +428,8 @@ const BASELINE: [string, string, string][] = [
     "cff02637981c2b85586b6959c526051a4b6efcc04d2702ea33cac95468e55046",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 024cc64a). RM9.535: no box round a doorway, page at most 14,400 pt (was b783c5ae) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was e8e6b236) — PDF
-    "1e6bf9247392665192053562ae1eecadc8e809ed24c9c67ffbb92d9a8428a198",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 1e6bf924) — PDF
+    "c050294044e9088d3003092ce131b26b38990a5bd5b2e8f2feaa66f928ab4f8f",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 7286de06)
   [
@@ -413,7 +442,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was 6e0b05ab) — PDF
     // RM9.535: no box round a doorway (was 3e022c8f) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 3f26df45) — PDF
-    "a6a842a3174bdd9038797ff99738182971e9fc18dc9fc8a76ab3518f5d37ccf3",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was a6a842a3) — PDF
+    "5c405cd1b5f41b3616a320fcb6d878fd252727cf926ff79b1d391373843e48ea",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was ab129f58)
   [
@@ -428,7 +458,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 6f830389) — PDF
     // RM9.667: round deducted stamps once (was 298889d8).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was f3db511d) — PDF
-    "ff037cd92eeb6b0889704ccdf139bbc351163cb345c95d1577c5ba114a72002d",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was ff037cd9) — PDF
+    "f153293a61c60ce2086f7109043548c7207e1f00c5849837145fd2993353361d",
   ],
   [
     "examples/themed.arch",
@@ -438,7 +469,8 @@ const BASELINE: [string, string, string][] = [
     "fea59867f4f3cb69bad0312901c2e271bf55f22b633c55bfbb097ea633422bf4",
     // RM9.535: no box round a doorway (was a6e100d8) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was f4a5d85a) — PDF
-    "b4683407cd053d20f60a36d444bdc91ca8805f92d629488182c09c2e59ec9f20",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was b4683407) — PDF
+    "563c0b075b4f0e592b99a6f322091ae460e5a41f7395d94d1d0eaa2e45a23187",
   ],
   [
     "examples/tiny-house.arch",
@@ -450,7 +482,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was ed34b5cf) — PDF
     // RM9.535: no box round a doorway (was 2283bfb1) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was d864f1a8) — PDF
-    "3b90cea509011c1622f7834ca15bf462b28901810699d9adb302107f9c435588", // RM9.438: example source edited (was b963ba23)
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 3b90cea5) — PDF
+    "8af41b6e1fd994d7c45744386bbb1322a3ef5f4042b10809cca34088e3c90377", // RM9.438: example source edited (was b963ba23)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was b4a13fa5)
   [
@@ -464,7 +497,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was 2c7d98cb) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was fb67d696). RM9.535: no box round a doorway, page at most 14,400 pt (was 71383548) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 424b49b5) — PDF
-    "2a2bc84be9d3e7db33f012682ddb8d5080b7ca3655ac34448db90bbb5a831ffb",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 2a2bc84b) — PDF
+    "577e98828d59fe79ffc3e5d65c2166dbf9469d05f729047ea30e93f8732c3fca",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0d50b0b1)
   [
@@ -477,7 +511,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8dc72a9a). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 772616a7) — PDF
     // RM9.651: PDF schedule, 65.475 m² prints as 65.48 and adds 0.01 to both sums (was 4dc4a45d).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was c60c3be3) — PDF
-    "874f7cd0bfb46c59700cfdc8842563faa1e1229720b2acf1b7743d235424fe3d",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 874f7cd0) — PDF
+    "fa16dca9252bcff00d721a6ea398173c4dd63941d40ec4b2a030eca4fd8b9859",
   ],
   [
     "examples/turning-stair.arch",
@@ -488,7 +523,8 @@ const BASELINE: [string, string, string][] = [
     "a4fcb362e994645e066801c89fb7d0473867a992de4e4a9d81b916977ffcec92",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was d72f4e7e). RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 84cc0e25) — PDF
-    "e43182a79420e0d42032e8c4d6fb18f61fb0aa80e93dd9ed6ceeb21a6495d2ec",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was e43182a7) — PDF
+    "9f26988c57ca264250f914fdcae4eac7c396ddd1b76dbf2f8b48a1fbcaaf345e",
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 8f59ae9a)
   [
@@ -501,7 +537,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was 4f98c16b) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was ac48f795) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was d7dbe460) — PDF
-    "ed781e3b497cf12cce42102ac2365a8f8ce4c58a95f9d736b8900fde862323fa",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was ed781e3b) — PDF
+    "9973e163c050a8459683191515d46ae94ab6383c160b03a8051f446dd325ebe7",
   ],
   [
     "examples/two-storey.arch",
@@ -513,7 +550,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: fridge redrawn (was b3ec0d78) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 54e86b1f) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was f512f14d) — PDF
-    "76e9d0f55bfbc21c5a39f0291eb3140297942bf7af8751818318623f0dedc0b5", // RM9.621: the wall-thickness figures leave the floor for one line of words (was fecf0692). RM9.438: example source edited (was 0eec74a0)
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 76e9d0f5) — PDF
+    "eb453c55eb7f5e14bcd36204bac7a78d276e2f4716c44322f1a0a77750924e87", // RM9.621: the wall-thickness figures leave the floor for one line of words (was fecf0692). RM9.438: example source edited (was 0eec74a0)
   ],
   [
     "test/fixtures/roof-planes/entry-canopy.arch",
@@ -523,7 +561,8 @@ const BASELINE: [string, string, string][] = [
     "36ed60550dab1022308e566b99a2fa1be6f174a08442d0c7bae95adf3e80d018",
     // RM9.535: no box round a doorway (was 9d1431fb) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was f76b8930) — PDF
-    "a0e4fef9676da1d51d8114c154fb1da4921e49f128d5bd1aa385be48cf932c3d",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was a0e4fef9) — PDF
+    "f890aad2fb5fea3c555ba4fd2621c63356979a9953bfe70a57e3ecca89801bc8",
   ],
   [
     "test/fixtures/roof-planes/gable-room.arch",
@@ -533,7 +572,8 @@ const BASELINE: [string, string, string][] = [
     "5e52e6d9743f68bb59b4a69af6234cf267a2a4382d3c6aa0e174d9874cd6d600",
     // RM9.535: no box round a doorway (was 3688902c) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 4a64364b) — PDF
-    "39b2b031d9b66edf4ae8411c9ace1634112d50a17ebc65bca3b9745bd964b466",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 39b2b031) — PDF
+    "fb2491b3da590ff88c8e63aaaf6feb38311ae7b511f073cfc19991ddd907b4e1",
   ],
   [
     "test/fixtures/roof-planes/measured-living-room.arch", // RM9.210
@@ -543,7 +583,8 @@ const BASELINE: [string, string, string][] = [
     "47ec09e6f9cfd466d2aa8a54772f893bba38a94883a44719896f072e74e2af03",
     // RM9.535: no box round a doorway (was 37aa7f22) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 8f34563d) — PDF
-    "37f9c5d625e77f7cacd6dab92fa00718c4093ee419cfadbf8d296b0fc0b58545",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 37f9c5d6) — PDF
+    "22575fde54344ea5c1b73abfef166f296c796a0840487f57c2576c551fd1879e",
   ],
   [
     "inline:gable-ceiling",
@@ -553,7 +594,8 @@ const BASELINE: [string, string, string][] = [
     "05811955c37a9a2e0a014534417c2d0805c5ef10ab061062043d8b48d7ccbaf8",
     // RM9.535: no box round a doorway (was 6b538665) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was b0fe5199) — PDF
-    "2c3e6689c9749cce593c9c582e00a9a00b543809e47edb546eb3d2a89b38f9e4",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 2c3e6689) — PDF
+    "f0618e13f7f74694e1d6089056e50bba4af728dbc429b24338ad3c3ee4572f5f",
   ],
   [
     "inline:gable-ceiling-flat",
@@ -563,7 +605,8 @@ const BASELINE: [string, string, string][] = [
     "05811955c37a9a2e0a014534417c2d0805c5ef10ab061062043d8b48d7ccbaf8",
     // RM9.535: no box round a doorway (was 6b538665) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was b0fe5199) — PDF
-    "2c3e6689c9749cce593c9c582e00a9a00b543809e47edb546eb3d2a89b38f9e4",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 2c3e6689) — PDF
+    "f0618e13f7f74694e1d6089056e50bba4af728dbc429b24338ad3c3ee4572f5f",
   ],
   [
     "inline:mono-ceiling-flat",
@@ -573,7 +616,8 @@ const BASELINE: [string, string, string][] = [
     "e8820a05adb3cd6f801c41e9dd5fea840e57ecdd92725563f5fe21624b1b583d",
     // RM9.535: no box round a doorway (was f0beabe7) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was fd94f142) — PDF
-    "6b4c3202352e2727288898b3529fe2708e92a3bab57e6ad19af1ab23e6e37771",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 6b4c3202) — PDF
+    "3ebbe0520ab5610771b3d1cf4c75899b397cad3619091712b42cfdaf670b4b8a",
   ],
   [
     "inline:constructed-section-degrees",
@@ -581,7 +625,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 51985d16) — DXF
     "afac1623c55655636e8af8791c7a592caf5e7a6bf56eee7cd52a07fcc09f2db1",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 81b66262) — PDF
-    "8bdfa4a74f0b6621f374443150bf6a8f7daf6dad2fd497c6896b21c156bc99d7",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 8bdfa4a7) — PDF
+    "0531f041556046466d2ca08bbdb273fe888a90c20b54ad2345a48a1bf14b88bc",
   ],
   [
     "inline:polygon-rise",
@@ -591,7 +636,8 @@ const BASELINE: [string, string, string][] = [
     "eb3838036cf0693bf167f01a89aa41510de4451488d1b84c5739fa64c52c6cdf",
     // RM9.535: no box round a doorway (was 40d2f71e) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 241c92f9) — PDF
-    "909dc15e3273fbeeb1c3cde88ee98de29ca1de604ea06c973d750416265b015e",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 909dc15e) — PDF
+    "98f30f141c215a47ecbc47aa8d012a8b75c63535ba6d51664fcf7842d02bbbdb",
   ],
   [
     "inline:refused-kneewall",
@@ -609,7 +655,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 165fe98b) — DXF
     "ab507769068ba0e6ed603dca15d56cd54a2af9fc35563cf54f5dc00af197ad14",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 00144f72) — PDF
-    "f5f1fbd2ab73c48ef1856854436d51ae31d23fb795e1ba47924da3c8ccce9da5",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was f5f1fbd2) — PDF
+    "8b4c0fe805ce6a1aa117f52acfc0fce7a154493b17266d7531078e214561e638",
   ],
   [
     "inline:slope-reassigned-after-roof",
@@ -619,7 +666,8 @@ const BASELINE: [string, string, string][] = [
     "57b03341c365548f1e73714ff3b9272f917050871ba11992df38431b753a295e",
     // RM9.535: no box round a doorway (was bec2003b) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was ce26eb0c) — PDF
-    "0c7dfb1884f4846f9a039b6bad562bd8fe06363f26edcaa494c4d28cb9e9e7fa",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 0c7dfb18) — PDF
+    "0cbcb89c9c1f73c8e0ce54772794d68adf85167f33927604e2510eeff03ecda0",
   ],
   [
     "inline:slope-called-after-roof",
@@ -629,7 +677,8 @@ const BASELINE: [string, string, string][] = [
     "6f4aaa6df208a2ffe9a60cb8a74b782f31f24d0eb03d16c99f75efaeae48c3f8",
     // RM9.535: no box round a doorway (was 39ef726a) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 4128cbdd) — PDF
-    "5f541f46d44c062a2b64d6e58c4e5612db2212f129be0d505154c2d9d197f866",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 5f541f46) — PDF
+    "007ccf64cff00e7825f0fb17cacaf0630dcb8a395bcbdf99e49a49918eb3160b",
   ],
   [
     "inline:slope-after-flat",
@@ -649,7 +698,8 @@ const BASELINE: [string, string, string][] = [
     "faea10bd72f91780ca05a4db96b256bda0a3e4331c244eba117e3f996ef80762",
     // RM9.535: no box round a doorway (was 32dfa0c1) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 3bd554fc) — PDF
-    "29af01c019bb3484c87fa38d0ce761d4ee36c5d663d4d1c3c90e04dc60979104",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 29af01c0) — PDF
+    "4712a99252b0909490cf63d2d14d55d6bc6d4f8d5a0efacb6fc16b96db616057",
   ],
   [
     "inline:collar-edge-snap",
@@ -657,7 +707,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was fce0e2da) — DXF
     "6fbb13753f5ee446d6619e2c14cc266cf50d6160ac366c562b488be2658883a4",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was c106d0ca) — PDF
-    "65e4b5342624796c490d9287d98be258f0917cf49efe7a9444a14c86a3d91327",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 65e4b534) — PDF
+    "f2f76b3f7c59b030ed253a305d494e22c86e882cb07aceec64c8853ea7662d35",
   ],
   [
     "inline:attic-before",
@@ -665,7 +716,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 51985d16) — DXF
     "afac1623c55655636e8af8791c7a592caf5e7a6bf56eee7cd52a07fcc09f2db1",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 81b66262) — PDF
-    "8bdfa4a74f0b6621f374443150bf6a8f7daf6dad2fd497c6896b21c156bc99d7",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 8bdfa4a7) — PDF
+    "0531f041556046466d2ca08bbdb273fe888a90c20b54ad2345a48a1bf14b88bc",
   ],
   [
     "inline:attic-flat-2000",
@@ -673,7 +725,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 51985d16) — DXF
     "afac1623c55655636e8af8791c7a592caf5e7a6bf56eee7cd52a07fcc09f2db1",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 81b66262) — PDF
-    "8bdfa4a74f0b6621f374443150bf6a8f7daf6dad2fd497c6896b21c156bc99d7",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 8bdfa4a7) — PDF
+    "0531f041556046466d2ca08bbdb273fe888a90c20b54ad2345a48a1bf14b88bc",
   ],
   [
     "inline:attic-partition-void",
@@ -681,7 +734,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 96ecbf60) — DXF
     "af72b36de53eabaa472b139d8972b86baf23b4145ad260f63e3f926ec9769143", // RM9.510: a free wall end stops on its last point (was b6b4b62e).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 7dec04d8) — PDF
-    "153168c562ceb6b33ff4023f7004e7ced72982aac3b105b645969ca2311f8025", // RM9.510: a free wall end stops on its last point (was be0d8beb) — PDF
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 153168c5) — PDF
+    "cb13245b588766d7c6da61b31de661b518f6f15d1c023ee084c96f242f46b263", // RM9.510: a free wall end stops on its last point (was be0d8beb) — PDF
   ],
   [
     "inline:attic-partly-covered",
@@ -689,7 +743,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 86549bf6) — DXF
     "29662e7fa106bc5a42d935a9f5d66533750f958a2e9f52e2622a1023f33b4602",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 518eea28) — PDF
-    "3cff6af46094c070b81d67dd18e43d0c8bdbfd2dd92c53d6c8a01dd13191027a",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 3cff6af4) — PDF
+    "3732e8a6a61b12de10b5fd1f8a4823b4bfbd2445fd71cb35585fa62f17eb1c7e",
   ],
   [
     "inline:woflv-no-use",
@@ -699,7 +754,8 @@ const BASELINE: [string, string, string][] = [
     "2e55d9f3a4c7e71e1e76fff3c9a4e07afe593e7d7e685d6b431a9f11005adfe0",
     // RM9.535: no box round a doorway (was e13c6be0) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 2c82cd62) — PDF
-    "dd15dbae9085d5d20264de6e39b32c15c5505d062fc85f93133906c69d9f553d",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was dd15dbae) — PDF
+    "fff70aefa563feea75b56345ce19dbd6bd92e206b43a9e29202962782bbd491a",
   ],
   [
     "inline:woflv-storage",
@@ -709,7 +765,8 @@ const BASELINE: [string, string, string][] = [
     "5e52e6d9743f68bb59b4a69af6234cf267a2a4382d3c6aa0e174d9874cd6d600",
     // RM9.535: no box round a doorway (was 3688902c) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 4a64364b) — PDF
-    "39b2b031d9b66edf4ae8411c9ace1634112d50a17ebc65bca3b9745bd964b466",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 39b2b031) — PDF
+    "fb2491b3da590ff88c8e63aaaf6feb38311ae7b511f073cfc19991ddd907b4e1",
   ],
   [
     "inline:woflv-terrace",
@@ -719,7 +776,8 @@ const BASELINE: [string, string, string][] = [
     "4150d52a7fd4e05ecb6897dfaa9ab13ed572a9e4340d73edc5578137e482c240",
     // RM9.535: no box round a doorway (was 44163b82) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was bb5f945d) — PDF
-    "0bac4defcc05d018a86e1bfcf7abd9305c10cd58664588cf826d8bd848cddc25",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 0bac4def) — PDF
+    "81748e994c28add303fb50157ac1bd972e56de5b53bcc282d85ce6565863a346",
   ],
   [
     "inline:woflv-stair",
@@ -729,7 +787,8 @@ const BASELINE: [string, string, string][] = [
     "377c13bdb4cef2f49a8765e69a78e1b2a81bfe419903274dd8f7adc28b7f9429",
     // RM9.535: no box round a doorway (was 4260b041) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was ca18df38) — PDF
-    "153aca6f5250ec136fa055fdbf40bf947086f3c8add260c5143b8139ef855117",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 153aca6f) — PDF
+    "ce5e98aaa45483ce3014851f6160fa1c091fbb9949954f89219bd1084af7f824",
   ],
   [
     "inline:woflv-column",
@@ -739,7 +798,8 @@ const BASELINE: [string, string, string][] = [
     "e31722f569ca6574420eb57e13c6468976b4cf302157a9e4b591f1ac0e0220fe",
     // RM9.535: no box round a doorway (was 5b5fec4e) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 7c8f3581) — PDF
-    "898fac7f1c5752d1adace73ad8104b0cd93efbcdb9747fcc225b44d6bb3c7e8c",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 898fac7f) — PDF
+    "7e4e4ed5692ea636ef36a573d2594a0d19bdff06ef45cda0953b7387c985bf4d",
   ],
   [
     "inline:woflv-fireplace",
@@ -749,7 +809,8 @@ const BASELINE: [string, string, string][] = [
     "615956098abbdb351f4c2073d4df256ba31eaa2c9ff4608be04c048b1ff0cf98",
     // RM9.535: no box round a doorway (was c398a38b) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 493a6809) — PDF
-    "dc351997e1b9201a8c951d3107889fec3e5caaca098df3318191d99f824a994b",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was dc351997) — PDF
+    "2cb6a9c894d14312fa69eb0045f5abcf062a4eca5a7d555040244e06f9ac54b1",
   ],
   [
     "inline:woflv-raised",
@@ -759,7 +820,8 @@ const BASELINE: [string, string, string][] = [
     "5e52e6d9743f68bb59b4a69af6234cf267a2a4382d3c6aa0e174d9874cd6d600",
     // RM9.535: no box round a doorway (was 3688902c) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 4a64364b) — PDF
-    "39b2b031d9b66edf4ae8411c9ace1634112d50a17ebc65bca3b9745bd964b466",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 39b2b031) — PDF
+    "fb2491b3da590ff88c8e63aaaf6feb38311ae7b511f073cfc19991ddd907b4e1",
   ],
   [
     "inline:woflv-attic-before",
@@ -767,7 +829,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 191cb9a8) — DXF
     "f5636d607011a19f511567c3c26c42f17604b135cc435c33da7eb402e607f663",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 3ee4a6eb) — PDF
-    "bf2d93fe222e27b59ecd44366c95737839cdfaf33b35b878ff9d4700d0341a96",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was bf2d93fe) — PDF
+    "5048584348c56abf65c704eb910becb12fbd9d56c0debbb44f3560fa9b981617",
   ],
   [
     "inline:woflv-attic-after",
@@ -775,7 +838,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 191cb9a8) — DXF
     "f5636d607011a19f511567c3c26c42f17604b135cc435c33da7eb402e607f663",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 3ee4a6eb) — PDF
-    "bf2d93fe222e27b59ecd44366c95737839cdfaf33b35b878ff9d4700d0341a96",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was bf2d93fe) — PDF
+    "5048584348c56abf65c704eb910becb12fbd9d56c0debbb44f3560fa9b981617",
   ],
   [
     "inline:woflv-partition",
@@ -783,7 +847,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was e2f05a36) — DXF
     "f4ff412de12a9629a53f42d8fa1a18ee16baab76e3b341c6abaf946f678ee605",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was a518f03b) — PDF
-    "16a4642d03a93acee107562f4c72b471fb15487b036519719c3321b89670b95f",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 16a4642d) — PDF
+    "41f29aaef35206626f552818bf90cb153ad6a6e3d505ad67c405ff17eeb63456",
   ],
   [
     "inline:woflv-partly-covered",
@@ -791,7 +856,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was edfb3743) — DXF
     "ab7c2164852904241174a03030fe4f3acb205e4068251fc54f39a64c39ad0584",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 09eb2100) — PDF
-    "946bf599def2756b67c344a7cee78fc1695168adf6a0945a73565b6e87aa328f",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 946bf599) — PDF
+    "dd99322d0d992697cf8461f8c2512768600c1c149e705f251398058bf4f69a9a",
   ],
   [
     "inline:woflv-round-room",
@@ -799,7 +865,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 7d04d759) — DXF
     "a631db4747aa4b1d85f63f07d2f12b039f3806610cab7ed119ed458149d5f4e0",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was ac5627b0) — PDF
-    "a4cf448a189e2bbb722bd3b7b2600b38cebc906445e36f9bf1d3a8de9d2ba60c",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was a4cf448a) — PDF
+    "ccb19eb4d363ea1b321acd881f73d9aae16ef6162096e9ef5210380df7fdae3f",
   ],
   [
     "inline:woflv-overlap",
@@ -809,7 +876,8 @@ const BASELINE: [string, string, string][] = [
     "3c53b6e7741d58185d66dc2647acf7bad1f56f0bbeab2636290391d1740c5ffd",
     // RM9.535: no box round a doorway (was 75a1b108) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 2a22ea32) — PDF
-    "df7084728dd729bf46e12c3703b55f34b63fe865f8812874d7b054fa2c179caa",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was df708472) — PDF
+    "bc8c720399f71c388b97e92bea121cd534e44a1ef81c1b5de52b6d27bf3eb951",
   ],
   [
     "inline:woflv-lift",
@@ -819,7 +887,8 @@ const BASELINE: [string, string, string][] = [
     "0a4644cf7be8fb012bc5974c257de4b1c1ce80182cda1ad9a9bf695574bd7b20",
     // RM9.535: no box round a doorway (was 4a73cfdf) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 64473395) — PDF
-    "251cdc4929bbd8d52717ded1a4f318bbaec8c93a14e9efb174086f32c194040c",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 251cdc49) — PDF
+    "901ea532d4c7053760011a23c61652776c16817cbf9b92c359ae023ef39606dd",
   ],
   [
     "inline:woflv-escalator",
@@ -829,7 +898,8 @@ const BASELINE: [string, string, string][] = [
     "72aad1a8987a5473ddad7bef8c670864c7baf33c74de465ba972115dd06d8a9f",
     // RM9.535: no box round a doorway (was 7a4503d6) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 501305ec) — PDF
-    "6e4644b1b3cb410b614535aeb73aeadf64b9b4c9cd7d5dafc636daf6f9aeb054",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 6e4644b1) — PDF
+    "f1130cb627303f24490463111ba9156f06500062c11d6c6f2779d5227b53b255",
   ],
   [
     "inline:woflv-sliver",
@@ -839,7 +909,8 @@ const BASELINE: [string, string, string][] = [
     "1302346a85b8c1288207fa2c75e8db60834ef9d87242257727f7b8711796213d",
     // RM9.535: no box round a doorway (was cca731ea) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 64779c88) — PDF
-    "0232e5d61ea378ae13f41258683b1897bc8d02671ce344c914cad97705f1f058",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 0232e5d6) — PDF
+    "a7a194862b67e8f47dcda6cbea3ac68ab18815304e54b3598ae7c3eec67a9473",
   ],
   [
     "inline:woflv-l-stair",
@@ -849,7 +920,8 @@ const BASELINE: [string, string, string][] = [
     "00577a978bcf8dec8c0fa9602837d62403005b62340e8481a4f2efb298e8f910",
     // RM9.667: round deducted stamps once (was 4e448a20).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 35bf7aca) — PDF
-    "3858e94da43c1c06b2ab4486143aafe2b633e0ef804be0d013586a900adbdf46",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 3858e94d) — PDF
+    "fa2884982469f8635f3774e10c0a8de017322355bdfe47225135d986951db48d",
   ],
   [
     "inline:woflv-column-in-wall",
@@ -857,7 +929,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was c2af4e96) — DXF
     "e6c6548c68933b8f42653f1b8770b2b5bdbf089810c10ee5583b9df841ec0564",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 789139dd) — PDF
-    "9071cfc0618506d8a6f5ea8d2a00e4826d41afef09a4a9d1748ca167620dc69f",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 9071cfc0) — PDF
+    "a670eec705611f9a803cdea76087d3917647f62b0b7fd3700797d3e5e970851f",
   ],
   [
     "inline:woflv-column-in-partition",
@@ -865,7 +938,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was f253612e) — DXF
     "6b388f1cf2c96f0c367932b882f34ebf19d29809ddb7b021e13754d568ec66b5",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 0e817a52) — PDF
-    "a1dacd5afffcf84a1832e7eb4a698162d2a1f00dcebd977a5fbcd60123014c2e",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was a1dacd5a) — PDF
+    "aaada8e394fd5f723f57c942f0645d2500f4b3550cbbda5b3715f320215e86b0",
   ],
   [
     "inline:woflv-stair-in-partition",
@@ -873,7 +947,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 1b56ca0b) — DXF
     "b3151643a54e8f818364337cf9fafac2f3774ef38ee4c1fb1145e8e7ebc4e99a",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 774ed464) — PDF
-    "63979d1d1a648554cc153991a8fb5b8cafd26042484cfee5062b9a3c6551a74c",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was 63979d1d) — PDF
+    "7b6225d85a2bd9f8d4a44c466d9b814f75b6a6e94035e1de59c8067c608e30ad",
   ],
   [
     "inline:woflv-column-on-floor",
@@ -881,7 +956,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 5d83d693) — DXF
     "681564a07370c7d3a0b02483a83b9f910b79740a24f7ea5e5c3c167be5957d63",
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 5c65d5b2) — PDF
-    "d840844ab0f4e173d38d4a0aa88190919eb4d3f0157e55b81e5f12d8fa833527",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was d840844a) — PDF
+    "6cc156c68e3ef503f36a2a6cc7ae281bdb52fbab8ebd1e13a53734b5e4ca32d9",
   ],
   [
     "inline:woflv-pile-400",
@@ -891,7 +967,8 @@ const BASELINE: [string, string, string][] = [
     "9a6fab442af7bcee4939c1a355defe56c09d2c3516c8f75d7e007560b8e5defb",
     // RM9.651: PDF stamps at 9.15 and 9.45 m² (was 3684fef3).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 4a8c0616) — PDF
-    "e45f042ec1623bcc5ac9304873dd997bc64cc39c856359a7bf0e301137613720",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was e45f042e) — PDF
+    "f28b5b51ea4313b35327f3e250951ce91344e06b0c2469918b0f797d58a4c806",
   ],
   [
     "inline:woflv-pile-720",
@@ -901,7 +978,8 @@ const BASELINE: [string, string, string][] = [
     "2059894d9fda9c51c09283418a57e35cf8f9f1534e5ed5362bcf99cde258913a",
     // RM9.651: PDF stamps at 9.15 and 9.45 m², plus 10.65 and 10.95 m² (was aaf096d4).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 4984fada) — PDF
-    "d4aac07e9e99fe26cccc3c0c7233f73627408f7aeb991e0d24571fac0061cebc",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was d4aac07e) — PDF
+    "9e73be8a3ac757ce0b918aa6f376d31fd774b8f43f2804008f14aa017208c686",
   ],
   [
     "inline:woflv-turning-stair-roof",
@@ -912,7 +990,8 @@ const BASELINE: [string, string, string][] = [
     "a4fcb362e994645e066801c89fb7d0473867a992de4e4a9d81b916977ffcec92",
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was d72f4e7e). RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 84cc0e25) — PDF
-    "e43182a79420e0d42032e8c4d6fb18f61fb0aa80e93dd9ed6ceeb21a6495d2ec",
+    // RM9.914: colours and pens come before the path; the same operators and pixels (was e43182a7) — PDF
+    "9f26988c57ca264250f914fdcae4eac7c396ddd1b76dbf2f8b48a1fbcaaf345e",
   ],
 ];
 
@@ -931,7 +1010,8 @@ const worldOf = (name: string) => {
 // RM9.651: PDF content for the transit-hall totals and both piles' stamps (was ea42023a).
 // RM9.667: round deducted stamps once (was b1128a1c).
 // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 1a0de90e).
-const PDF_CONTENT = "37dd48b9b62ac175d885bfff766e32aa95d3dd6ec8c13e5f732126f985bd1882"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+// RM9.914: colours and pens come before the path; the same operators and pixels (was 37dd48b9).
+const PDF_CONTENT = "c5514443b968663e660db858d5d40f3fe4383f9a32f41d0b961799f9cdb54228"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {
