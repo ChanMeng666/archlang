@@ -94,7 +94,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   grid. A coarse grid no longer joins a separate run across a gap wider than the host's half thickness.
 - **Behaviour change.** Where there is no parallel straight facade, automatic overall and wall
   chains reach the outer curved face, including through a window. A door or open passage at
-  the tip leaves that span off the drawing.
+  the tip leaves just the affected span off the drawing. In a plan without rooms, a bay
+  projecting from a straight facade now measures to that facade (4481.97 becomes 4200 mm).
 
 ## [1.90.0] - 2027-01-01
 

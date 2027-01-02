@@ -2,6 +2,7 @@
 import { expect, it } from "vitest";
 import { compile, makeVirtualWorld } from "../src/index.js";
 import type { Scene } from "../src/scene.js";
+import { drawnAutoDims } from "../src/scene-drawn.js";
 
 function drawing(body: string, mode = "overall") {
   const out = compile(`plan "Outline" {\n dims auto ${mode}\n${body}\n}`);
@@ -223,3 +224,162 @@ it("keeps the other axis and radii when bounded work leaves one span unresolved"
   );
   expect(figures(shells(""))).toEqual(["402200", ...Array(90).fill("R3000")]);
 });
+
+const apse = "(0,0) (6000,0) arc (6000,4000) radius 2000 cw (0,4000)";
+const apseWall = `wall id=shell exterior thickness 200 { ${apse} close }`;
+const divider = "wall partition thickness 100 { (6000,0) (6000,4000) }";
+
+it("measures a roomless curved shell past a partition, including an unmarked outer ring", () => {
+  overall(drawing(`${half}\nwall partition thickness 100 { (500,1500) (4500,1500) }`), "5200", "2700");
+  for (const category of ["exterior", "partition"]) {
+    const wall = apseWall.replace("exterior", category);
+    overall(drawing(wall), "8200", "4200");
+    overall(drawing(`${wall}\n${divider}`), "8200", "4200");
+    const inner = "wall partition thickness 100 { (1000,1000) (6000,1000) (6000,3000) (1000,3000) close }";
+    overall(drawing(`${wall}\n${inner}`), "8200", "4200");
+  }
+});
+
+const chains = (scene: Scene) => drawnAutoDims(scene)!.dims.filter((d) => d.witness);
+
+it("includes declared axes out to the arc and offsets their chain from the curved face", () => {
+  const east = drawing(
+    `axes { x at 0, 6000, 7500 }
+    wall exterior thickness 200 { (0,0) (6000,0) arc (6000,3000) radius 1500 cw (0,3000) close }`,
+    "rooms",
+  );
+  expect(figures(east)).toEqual(["6000", "1500", "R1500"]);
+  const drum = drawing(
+    `axes { y at -2500,0,2500 }
+    wall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 arc (0,0) radius 2500 }`,
+    "rooms",
+  );
+  expect(figures(drum)).toEqual(["2500", "2500", "R2500"]);
+  const south = drawing(
+    `axes { x at 0, 4000 }
+    wall exterior thickness 200 { (0,0) (0,6000) arc (4000,6000) radius 2000 ccw (4000,0) close }`,
+    "rooms",
+  );
+  expect(chains(south).map(({ from, to }) => [from.y, to.y])).toEqual([[8100, 8100]]);
+});
+
+it("an unrelated open arc leaves both extremes of the sloping shell intact", () => {
+  const ring = "(0,0) (4800,3600) (2400,6800) (-2400,3200)";
+  const body = `wall exterior thickness 200 { ${ring} close }
+    room polygon ${ring} label ""
+    wall exterior thickness 150 { (3500,6200) arc (4300,6200) radius 400 cw }`;
+  overall(drawing(body), "7480", "7080");
+  const beyond = body.replaceAll("6200", "6700").replace("400 cw", "400 ccw");
+  // Only the southern limit is now uncertain.
+  expect(figures(drawing(beyond))).toEqual(["7480", "R400"]);
+});
+
+it("omits just the last wall and opening span at a missing apex", () => {
+  const body = `${apseWall}
+    room polygon ${apse} label ""
+    wall partition thickness 100 { (3000,0) (3000,4000) }
+    door on shell at 9142 width 900`;
+  const numbers = (s: Scene) => figures(s).filter((n) => /^\d/.test(n));
+  expect(numbers(drawing(body, "walls"))).toEqual(["200", "2850", "100", "200", "3800", "200", "200", "2850", "100"]);
+  expect(numbers(drawing(`${body}\nwindow on shell at 3000 width 1200`, "all"))).toEqual([
+    "6000",
+    "4000",
+    "4200",
+    "2500",
+    "1200",
+    "6000",
+  ]);
+});
+
+// Read the painted wall paths, including compass points swept between arc ends.
+// Neither the extent used by the compiler nor its wall model supplies these bounds.
+function paintedBounds(scene: Scene) {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const { layer, prim } of scene.nodes) {
+    if (layer !== "wallFace" || prim.t !== "path") continue;
+    for (const loop of prim.loops) {
+      let p = loop.start;
+      for (const edge of loop.edges) {
+        xs.push(p.x, edge.to.x);
+        ys.push(p.y, edge.to.y);
+        if (edge.t === "arc") {
+          const { x, y } = edge.center;
+          const start = Math.atan2(p.y - y, p.x - x);
+          const turn = 2 * Math.PI;
+          const travel = (a: number) => ((a - start) * (edge.sweep ? 1 : -1) + turn) % turn;
+          const end = travel(Math.atan2(edge.to.y - y, edge.to.x - x));
+          for (const theta of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+            if (travel(theta) <= end) {
+              xs.push(x + edge.r * Math.cos(theta));
+              ys.push(y + edge.r * Math.sin(theta));
+            }
+          }
+        }
+        p = edge.to;
+      }
+    }
+  }
+  return { x: [Math.min(...xs), Math.max(...xs)], y: [Math.min(...ys), Math.max(...ys)] } as const;
+}
+
+it.each(["overall", "rooms", "all", "walls"])(
+  "%s retains the known spans on the painted shell in every frame",
+  (mode) => {
+    const frames = [0, 90, 180, 270].flatMap((r) => ["", "mirror x"].map((m) => `rotate ${r} ${m}`));
+    const axes = [-8000, -6000, -4000, 0, 4000, 6000, 8000];
+    for (const room of ["", `room polygon ${apse} label ""`])
+      for (const interior of ["", divider])
+        for (const end of ["close", "(0,400)"]) {
+          const out = compile(`plan "Apse" {
+          dims auto ${mode}
+          axes { x at ${axes} y at ${axes} }
+          component wing() {
+            ${apseWall.replace("close", end)}
+            ${interior}
+            ${room}
+          }
+          ${frames.map((f, i) => `level ${i + 1} { place wing() as w at (0,0) ${f} }`).join("\n")}
+        }`);
+          expect(out.errors).toEqual([]);
+          expect(out.pages).toHaveLength(8);
+          for (const [i, { scene }] of out.pages!.entries()) {
+            const bounds = paintedBounds(scene);
+            const spans = [bounds.x[1] - bounds.x[0], bounds.y[1] - bounds.y[0]];
+            expect(spans).toEqual(i % 4 < 2 ? [8200, 4200] : [4200, 8200]);
+            const actual = chains(scene).map(({ from, to }) => {
+              const axis = from.x === to.x ? "y" : "x";
+              const cross = axis === "x" ? "y" : "x";
+              expect(to[cross]).toBe(from[cross]);
+              return [axis, from[cross], Math.min(from[axis], to[axis]), Math.max(from[axis], to[axis])];
+            });
+            const expected: (string | number)[][] = [];
+            for (const axis of ["x", "y"] as const) {
+              const [lo, hi] = bounds[axis];
+              const [a, b] = bounds[axis === "x" ? "y" : "x"];
+              const side = axis === "x" ? b : a;
+              const add = (at: number, ...ticks: number[]) => {
+                for (let j = 1; j < ticks.length; j++) expected.push([axis, at, ticks[j - 1]!, ticks[j]!]);
+              };
+              if (mode === "overall" || mode === "all") add(side, lo, hi);
+              if (mode === "rooms" || mode === "all") add(side, ...axes.filter((v) => v > lo && v < hi));
+              if (mode !== "walls" || hi - lo !== 8200) continue;
+              // The flat end is at the local origin. The open return
+              // reaches only the side originally at y=4000.
+              const flat = lo === -100 ? lo : hi;
+              const inside = flat === lo ? lo + 200 : hi - 200;
+              const firstHalfTurn = i < 4;
+              const far = (axis === "x") === firstHalfTurn ? b : a;
+              if (end === "close") {
+                add(a, lo, inside, hi);
+                add(b, lo, inside, hi);
+              } else add(far, lo, inside, hi);
+              const short = axis === "x" ? "y" : "x";
+              const ticks = end === "close" ? [a, a + 200, b - 200, b] : [a, far === a ? a + 200 : b - 200, b];
+              for (let j = 1; j < ticks.length; j++) expected.push([short, flat, ticks[j - 1]!, ticks[j]!]);
+            }
+            expect(actual.sort()).toEqual(expected.sort());
+          }
+        }
+  },
+);

@@ -2537,8 +2537,9 @@ exterior wall, including an arc between two chamfers. A semicircle of
 radius 2500 mm with a straight return and 200 mm walls measures 5200 by
 2700 mm. A window draws the outer face through the opening. If a door
 or an `opening` removes the point that would end the span, that span
-is omitted. A bay projecting past a straight facade keeps the straight
-facade as the reference.
+is omitted. The other spans in a wall or opening chain remain. Declared
+axes can reach the curve even without rooms. A bay projecting past a
+straight facade keeps the straight facade as the reference.
 
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
