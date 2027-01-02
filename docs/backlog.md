@@ -37,8 +37,6 @@ is to be started until its question is answered; the entry named holds the evide
 
 | Item | The question |
 |---|---|
-| M.9 | Should grid snap and `fmt2` round half away from zero, so a mirror image snaps alike? It moves output. |
-| M.14 | Should a roof's acute corner be bevelled or miter-limited, and at what limit? |
 | SR.45 | Export `evaluateIn` from the public surface, so a third-party element reading `ctx.evaluate` can apply the wrapper rule? It changes the public surface (ADR 0018). |
 
 ---
@@ -359,6 +357,8 @@ has agreed; a declined install still has a path. Skill tests green. **Size:** S.
 
 ### FS.1 · A thicker wall ending on a thinner one pokes past its far face — `todo`
 
+Now card RM9.1088, with the newer count of the drawings it moves in `docs/plans/product-roadmap/design/lb-build-walls.md`.
+
 A wall end is square-capped half its own thickness past its end (`wallBand`,
 `src/geometry/band.ts`), so a 200 mm stem ending on a 100 mm wall stands 50 mm proud of that wall's
 far face, in the plan's poché and in the 3D preview alike: a 200 × 50 mm bump into the room beyond.
@@ -424,7 +424,9 @@ merged into themes. Each entry says what was checked. Imperial units are not rep
 evidence is a dated line under P2-10 (Wave 4), and the concentric-seating question is a line under
 P3-7. Things that are already in the language (stairs, levels, imperial input) are UF.12.
 
-### UF.1 · Storeys of a multi-level plan do not line up when switching levels — `todo`
+### UF.1 · Storeys of a multi-level plan do not line up when switching levels (done; to archive) — `note`
+
+**Closed:** RM9.214, #2426. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 Use RM9.214 for the paired view and coordinate checks.
 
@@ -454,7 +456,9 @@ preview too, or the playground first.
 Sources: https://news.ycombinator.com/item?id=50746829, https://news.ycombinator.com/item?id=50751634,
 https://news.ycombinator.com/item?id=50747091
 
-### UF.3 · 3D preview: doors and windows reported as flat voids — `todo`
+### UF.3 · 3D preview: doors and windows reported as flat voids (done; to archive) — `note`
+
+**Closed:** RM9.225, #2426. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 Run RM9.225 before changing any mesh or material.
 
@@ -478,7 +482,9 @@ idea:** keep at least part of the page in view (clamp the pan to the page plus a
 view that shows the sheet and steps between storeys. **Open:** what to do for a plan with no `paper`.
 Sources: https://news.ycombinator.com/item?id=50749674
 
-### UF.5 · Write an as-built room by its tape-measured clear size — `todo`
+### UF.5 · Write an as-built room by its tape-measured clear size (done; to archive) — `note`
+
+**Closed:** RM9.87, #2429. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 RM9.216 covers measured input without syntax. The language form stays with RM9.87.
 
@@ -631,7 +637,9 @@ and bitmap textures. A downstream viewer can supply its own furniture.
 
 - CP.1 · Say when the canvas still shows the previous plan — done by #1367 → archived (lab)
 
-### CP.2 · Teach one plan through saved edits and checker output — `todo`
+### CP.2 · Teach one plan through saved edits and checker output (done; to archive) — `note`
+
+**Closed:** RM9.211. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 RM9.211 uses a missing bedroom door and its restoration.
 
@@ -1188,7 +1196,9 @@ Checklist:
 - 6.8 · `museum-wings.arch`'s `full` layer was C1, and a double door read as obstructed — closed → archived (lab)
 - 6.9 · `W_SWING_OBSTRUCTED`'s narrowing hint was wrong at a shortfall of 0 — closed → archived (lab)
 
-### 6.10 · A door's `at` snaps to the grid silently (observation, no decision) — `todo`
+### 6.10 · A door's `at` snaps to the grid silently (observation, no decision) (done; to archive) — `note`
+
+**Closed:** RM1.4c. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 On `grid 100` the resolver rounds a door's `at` (`Math.round`: `src/ir.ts`,
 `src/elements/door.ts`, `src/attach.ts`), so 900 mm leaves written at 20550 and 21450 resolve to
@@ -1282,7 +1292,9 @@ programme's gate runs; not reproduced on purpose here.
 - M.7 · `diffPlans` follow-ups — closed → archived (lab)
 - M.8 · The source formatter is lossy past three decimals, and silent when it refuses — done by #946 → archived (lab)
 
-### M.9 · Grid snap rounds half up, so a mirror image snaps differently — `todo`
+### M.9 · Grid snap rounds half up, so a mirror image snaps differently (done; to archive) — `note`
+
+**Closed:** RM1.5b, #2431. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 `Math.round` rounds .5 toward +∞, so snapping is not odd-symmetric. Re-run on `grid 50`: a room
 at x = 25 resolves to 50, at x = −25 to −0 (not −50; the JSON prints `0`). A mirrored drawing
@@ -1299,20 +1311,23 @@ Euclidean line, so a direct diagonal walk reads about √2. Re-run: an empty 8 m
 entered by a door at x = 700 reports walk 7000, detour 1.41. Harmless at the default
 `maxDetourRatio` of 3, misleading for a tight one. Related: C.3.
 
-### M.13 · A polygon room's occupancy seed breaks ties in page order — `todo`
+### M.13 · A polygon room's occupancy seed breaks ties in page order (done; to archive) — `note`
+
+**Closed:** `90918b88`. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 `src/analyze/occupancy.ts` seeds a polygon room's doorway at the nearest free cell with ties
 broken row-major (its own comment says so), the page-order tie the nav grid gave up in E.6–E.10.
 Code read only; no flipped fact has been reproduced, and the occupancy grid is not in the
 equivariance oracle's comparison.
 
-### M.14 · A roof's acute corner is mitred without bound (policy, no decision) — `todo`
+### M.14 · A roof's acute corner is mitred without bound (decided by RM-D135) — `todo`
+
+**Decided (RM-D135), ready to build:** cut the corner where the eave would run past four times the eave width, the same value as SVG's default `miterlimit`.
 
 `roof overhang` meets two offset faces at their line intersection, so at an acute corner the
 eave runs far past the wall. Re-run: a 10° corner with `roof overhang 600` on a 200 mm wall puts
 the eave apex at (−8002, −700), about 8033 mm from the wall corner, while the wall joinery
-bevels the same corner; lint is silent. Defensible as drafting (the eave is where the faces
-meet); a bevel or a miter limit is a policy choice. The roof keeps its own `meet` rather than
+bevels the same corner; lint is silent. The roof keeps its own `meet` rather than
 `meetLines` (`src/geometry/intersect.ts`): unifying them moved about 11 % of decimal
 rectilinear rings by 0.01 in SVG, so it needs its own measured change. `connectorEdges`
 (`src/analyze.ts`) and `PARALLEL_SIN` (`src/geometry/intersect.ts`) are exported but no longer
@@ -1373,7 +1388,9 @@ Recorded with reasons in ADR 0022; none was built this round.
 - Interval-graph layering for `W_DIM_OVERLAP`, regular-path queries on the access graph, bare
   component extraction (MDL), a dataset entropy report: possible, no failure evidence yet.
 
-### M.20 · Intent concept `dining-room` is not a table key, so a room labelled "Dining" misses it — `todo`
+### M.20 · Intent concept `dining-room` is not a table key, so a room labelled "Dining" misses it (done; to archive) — `note`
+
+**Closed:** #2862. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 RM-D136 pairs M.20 with M.20a. Prepare the Portuguese false-positive cases first. Keep the single version change within that scope. Never compare scores across that boundary.
 
@@ -1386,7 +1403,9 @@ fix is a table change (a `dining-room` key or alias), which bumps `SYNONYMS_VERS
 version is pinned by a test and the eval scores through the same table, so RM-D136 covers only the
 paired change.
 
-### M.20a · Spanish and Portuguese label words in the concept table (NR.16's second half) — `todo`
+### M.20a · Spanish and Portuguese label words in the concept table (NR.16's second half) (done; to archive) — `note`
+
+**Closed:** #2862. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 RM-D136 pairs M.20 with M.20a. Prepare the Portuguese false-positive cases first. Keep the single version change within that scope. Never compare scores across that boundary.
 
@@ -1479,7 +1498,9 @@ owner's call.
   reads `paint.width`, so the PDF drew the tables' hairlines at 9. The rule now carries the width
   its weight resolves to (`weightWidth`); no SVG moved.
 
-### D.8 · The before/after specimen tool lives outside the repo (a want) — `todo`
+### D.8 · The before/after specimen tool lives outside the repo (a want) (done; to archive) — `note`
+
+**Closed:** RM8.5. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 Judging a redraw needs every family drawn old against new at one footprint, at 1:50 and 1:100
 and in each theme. The tool used for this redraw was never committed; `scripts/` has no
@@ -1655,7 +1676,9 @@ different reason, and a selection UI may legitimately want to click a dimension.
 is probably the measured value in the name, which makes this the same unit-to-prose question as A.1;
 settle that one first.
 
-### A.3 · `describe().caption` names elements by raw id, and it is SPOKEN — `todo`
+### A.3 · `describe().caption` names elements by raw id, and it is SPOKEN (done; to archive) — `note`
+
+**Closed:** RM7.1, #2429. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Landed on card RM7.1; archive this entry when its PR merges.** Only the spoken sentence changed: the `<desc>` says `the door to Hall` (`two doors to Hall` for a pair; `a door to each of two rooms called Studio` for two rooms of one name) and `Room 1` (a room with no `label`, or an empty one), a door onto an `outdoor balcony` is not said as a way in, and `describe().caption` keeps its ids and every golden of its own. Pinned by `test/spoken-caption.test.ts`.
 
@@ -1693,7 +1716,9 @@ reads exactly like one of ours.
 
 ---
 
-### A.6 · The MCP shim cannot ask for an operable drawing — `todo`
+### A.6 · The MCP shim cannot ask for an operable drawing (done; to archive) — `note`
+
+**Closed:** RM7.1, #2429. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Landed on card RM7.1; archive this entry when its PR merges.** As two new optional arguments, `annotate` and `acc_id_prefix`, and not as a retyped `accessible`, so the schema change is additive. `acc_id_prefix` holds at most 64 characters, and an argument that would do nothing is refused (`annotate` on `json`/`png`, a prefix without `accessible:true`). It reaches npm and the registry with the next release's version bump.
 
@@ -1709,7 +1734,9 @@ never reaches npm or the registry. Documented as a limitation in `packages/mcp/R
 
 ---
 
-### A.7 · `--accessible` cannot produce an operable drawing, because `annotate` has no flag — `todo`
+### A.7 · `--accessible` cannot produce an operable drawing, because `annotate` has no flag (done; to archive) — `note`
+
+**Closed:** RM7.1, #2429. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Landed on card RM7.1; archive this entry when its PR merges.** `--annotate` on `compile`, `batch`, `md` and `watch`; a no-op for `-f txt`, refused with `-f json`, `pdf`, `png` and `dxf`. Not on `preview`, which this entry named: `preview` draws a PNG, or text with `--ascii`, and the flag stamps SVG attributes, so there it could only be accepted and do nothing. Pinned by `test/cli-annotate.test.ts`.
 
@@ -1787,14 +1814,16 @@ metres floor (a door or window `width`, a polygon whose every coordinate is unde
 record the choice here. Each chosen clause
 then raises `W_LENGTH_IN_METRES` with a clause-times-1000 hint, pinned in
 `test/silent-accepts.test.ts`, and that file's byte-identity law over `examples/` stays green.
-**Decided and built:** a door, window or opening `width` under 10 mm (a wall thickness's limit: one
+**Decided and built (RM9.1093, #2862):** a door, window or opening `width` under 10 mm (a wall thickness's limit: one
 number, and every width in metres is below it), and a `polygon` room with every coordinate under
 100 mm (a rectangle's limit). A length with its unit is quiet. A `size` with one small side stays
 quiet by design. **Size:** S.
 
 - U.3 · A misspelt furniture category passes `validate --strict` — done by #848 → archived (lab)
 
-### U.4 · A furniture `label` on a drawn symbol vanishes without a word — `todo`
+### U.4 · A furniture `label` on a drawn symbol vanishes without a word (done; to archive) — `note`
+
+**Closed:** RM-D6: a label on a drawn symbol is data, with no diagnostic. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Decided 2026-11-06 (RM-D6, owner-approved): no diagnostic.** A `label` is data, not a drawing: confirm that `describe().furniture[].label` carries it (add it if missing) and write one sentence in `docs/furniture.md` that a drawn symbol does not draw its `label` and that the label goes into `describe` and the schedule. Carded as part of RM1.4 (`docs/plans/product-roadmap/cards.md`); `schedule fixtures` is RM4.2. The text below is the original question.
 
@@ -1884,7 +1913,9 @@ change and needs its own decision.
 **Gate:** `compile --json` on the audit plan is measured before and after with `wc -c`, the
 size is quoted, and every existing envelope test is updated deliberately. **Size:** S to M.
 
-### U.9 · No room shows its clear, face-to-face size — `todo`
+### U.9 · No room shows its clear, face-to-face size (done; to archive) — `note`
+
+**Closed:** #2489. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Observed (audit, "What ArchLang lacks").** Dimension chains are axis, opening and overall; no
 room is annotated with its internal size. Bedroom 1 is drawn 12.6 m² and is 3450 × 3350 clear.
@@ -1923,7 +1954,9 @@ taste call; the audit only noted it. Any change moves the sheet SVG for every pl
 **Gate:** decision first; then re-pinned SVG rows with the reason, no `describe()` or
 `lint()` movement. **Size:** S.
 
-### U.12 · `finish` adds no worktop run to a kitchen — `todo`
+### U.12 · `finish` adds no worktop run to a kitchen (done; to archive) — `note`
+
+**Closed:** RM9.6. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Observed (audit, "What ArchLang lacks").** `finish` furnishes rooms but adds no kitchen
 worktop run, so a kitchen sheet shows appliances with nothing between them.
@@ -1937,7 +1970,9 @@ lint-clean; byte-identity laws gain a row per example whose `finish` output move
 
 - U.13 · The DXF is geometry only, beyond units and layers — done → archived (lab)
 
-### U.14 · No `arch diff` verb, though `diffPlans` is exported — `todo`
+### U.14 · No `arch diff` verb, though `diffPlans` is exported (done; to archive) — `note`
+
+**Closed:** RM2.2, #2434. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Observed (engineering gap audit, row 26).** `diffPlans` is public (`src/index.ts:232`), and
 neither the CLI nor the MCP server exposes it, so a user cannot see what an edit changed.
@@ -1948,7 +1983,9 @@ neither the CLI nor the MCP server exposes it, so a user cannot see what an edit
 **Gate:** `arch diff a.arch b.arch --json` prints the delta; a CLI test and the manifest
 drift gate (`gen:all`, `check:drift`) stay green. **Size:** S.
 
-### U.15 · No `arch doctor` — `todo`
+### U.15 · No `arch doctor` (done; to archive) — `note`
+
+**Closed:** RM5.2, #2417. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Observed (engineering gap audit, row 25).** Nothing reports the optional dependencies
 (resvg, pdfkit), the CJK font, the installed version against npm latest, or the MCP shim
@@ -1963,7 +2000,9 @@ automatic one. It also compares the version a skill or plugin declares with the 
 **Gate:** `arch doctor --json` reports each item on a clean install and on one without the
 optional dependencies. **Size:** S.
 
-### U.16 · `arch new` has one starter and cannot list templates — `todo`
+### U.16 · `arch new` has one starter and cannot list templates (done; to archive) — `note`
+
+**Closed:** RM5.2, #2417. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Observed (engineering gap audit, row 10).** `arch new` writes the single `STARTER` string
 (`src/cli/commands-meta.ts:34`); there is no `--list` and no `--from <example>`.
@@ -2129,7 +2168,9 @@ HX.2 is ordered after HX.1, and HX.3 stays parked. The owner has not ruled on AD
 No code or copy changes with this record. Numbers are from core 1.69.0, measured 2026-11-30 on Windows
 with Node, `dist/` built 2026-11-29.
 
-### HX.1 · A user who has only the hosted server cannot get a DXF — `todo`
+### HX.1 · A user who has only the hosted server cannot get a DXF (done; to archive) — `note`
+
+**Closed:** RM9.39, #2424. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Observed.** `compile`'s `format` is `z.enum(["svg", "txt", "json", "png"])`
 (`packages/mcp/src/tools.ts`); `dxf` and `pdf` are in neither MCP server. `packages/mcp/capabilities.md`
@@ -2316,7 +2357,9 @@ question of A.2.
 **Gate to promote.** A request, from a user or an agent session, that the text reference would not
 answer. Until then, nothing. ADR 0036 decision 3.
 
-### HX.4 · Public descriptions read as if the MCP tools produce DXF and PDF — `todo`
+### HX.4 · Public descriptions read as if the MCP tools produce DXF and PDF (done; to archive) — `note`
+
+**Closed:** RM9.38. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Observed (2026-11-30; the sweep in `docs/plans/hosted-export.md` § 4.1 is the full list).**
 
@@ -2434,7 +2477,9 @@ rejects an unchecked detector. **Trigger:** the first example page whose plan wr
 - 3D.1 · The asset check decodes the committed plan PNG — done by #826 → archived (lab)
 - 3D.2 · No size budget for plan and poster PNGs — done by #828 → archived (lab)
 
-### 3D.4 · Pitched roofs in the 3D preview (design first) — `todo`
+### 3D.4 · Pitched roofs in the 3D preview (design first) (done; to archive) — `note`
+
+**Closed:** RM9.199, RM9.420. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 Built for a storey with nothing above the roof (RM9.77): the planes a plan declares, and without them
 the 150 mm flat slab (`roof-flat-150`). The viewer hides either until it is asked for, and every
@@ -2541,7 +2586,7 @@ byte-identical.
 
 ### RR.21 · `style wall` ink follow-ups after WS.5 — `todo`
 
-From #896's and #901's reviews. (1) The PDF export (`src/export/pdf.ts`) collapses every `url(#…)`
+From #896's and #901's reviews. (1, now card RM9.1101) The PDF export (`src/export/pdf.ts`) collapses every `url(#…)`
 fill to the scene theme's `pocheBase` and ignores `HatchSpec.ink`, so `style wall { fill | hatch }`
 shows in the SVG and PNG only (the reference says so). (2) `test/style-keys-draw.test.ts`'s
 "nothing else" half cannot fail for untagged ink (walls, dims). (3) The mixed precedence case,
@@ -2638,7 +2683,9 @@ before regenerating; RM-D47). **Gate:** (1) and (2) each with a test; (3) a stat
 precision of untouched operands (see `test/source-rewrite-precision.test.ts`). The playground
 reports a Format refusal before checking for unchanged output (`playground/e2e/actions.spec.ts`).
 
-### NR.8 · A plan saved with a byte-order mark does not parse (#946) — `todo`
+### NR.8 · A plan saved with a byte-order mark does not parse (#946) (done; to archive) — `note`
+
+**Closed:** RM9.168, #1656. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 `validate` on a BOM-prefixed plan gives `E_PARSE: Unexpected character "\uFEFF"` (seen in the MCP hash-parity
 test). Editors on Windows write one; an agent reading such a file gets a parse error on line 1. One way: the
@@ -2685,7 +2732,9 @@ count (`rooms: 2` while `roomsInclude` needs 3) is not reported as infeasible. *
 POISON-site guard regex in `test/error-value-law.test.ts` misses `= POISON` and `=> POISON` forms (no such
 site today). **Gate:** (1) those errors reported beside the root, with a test; (2) the regex widened.
 
-### NR.16 · Room words only in English (downstream ask, 2026-11-18): classifier half done by #973; concept-table half is M.20a — `todo`
+### NR.16 · Room words only in English (downstream ask, 2026-11-18) (done; to archive) — `note`
+
+**Closed:** #973 and #2862. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 A downstream application reports that brief-check concept matching and the label classifier know only
 English room words: Spanish and Portuguese labels ("Dormitorio", "Baño", "Cocina", "Quarto", "Banheiro",
@@ -2896,6 +2945,8 @@ not) with its pins re-measured under the drawing-change proof; (2) when the numb
 
 ### SR.21 · `rankFixes` picks the fewer-byte alternative, not the nearer move (#1008 red team) — `todo`
 
+Now card RM9.1095 in `docs/plans/product-roadmap/cards.md`; the cases below are its evidence.
+
 `rankFixes` (`src/fix-apply.ts`) orders the alternatives on one diagnostic by applicability, then
 edit magnitude (bytes removed plus bytes inserted), then edit start, then array index. AF9's
 alternatives are all `maybe-incorrect` over one span, so the shorter replacement text wins whatever
@@ -3069,7 +3120,9 @@ A corridor holding its own lift or stair is silent on single-storey plans; no la
 sort sets the emission order; an exempt landing does not mark its door; Stair Hall, Sunroom Entry, Mudroom and Hotel
 Corridor still report; an exterior stair onto a balcony still flags a dead-end hall.
 
-### SR.35 · The sync-main CHANGELOG union drops the blank line before a new `###` — `todo`
+### SR.35 · The sync-main CHANGELOG union drops the blank line before a new `###` (done; to archive) — `note`
+
+**Closed:** `test/sync-main.test.ts` covers it. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 Source: the 2026-11-29 session's merges. **Done when:** `npm run sync:main` keeps the blank line, with a test.
 
@@ -3109,7 +3162,8 @@ fault is the second kitchen; the taste budget margin is down to 1,002× (see 3.2
 
 ### SR.41 · RM9.37 residue (#1078) — `todo`
 
-Witness lines and the stretched page on skewed facades; the rotation step at 0°; curved sides read to the centreline
+~~Witness lines on a house drawn slightly off square~~ (RM9.1094, #2862; past 10 degrees it is
+RM9.1120). Open: the stretched page on skewed facades; the rotation step at 0°; curved sides read to the centreline
 bulge; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
 the near-axis trimmed mitre up to 1.25 mm; a single leaning wall reads h·tanθ short.
 
@@ -3117,7 +3171,9 @@ the near-axis trimmed mitre up to 1.25 mm; a single leaning wall reads h·tanθ 
 the step~~ (fixed in RM9.706). The overall dimension can still fall short at a shallow projection
 with no room extending into it or at a shallow step in a sloping wall.
 
-### SR.42 · BND.1 residue (#1081) — `todo`
+### SR.42 · BND.1 residue (#1081) (done; to archive) — `note`
+
+**Closed:** its points are fixed since. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 `arch-plan@0.1.2` still carries the old URL form; the gate-select five-trees set is at its 30-file ceiling.
 
@@ -3141,7 +3197,9 @@ Carried from SR.30 and SR.31 (archived, done by #1087 and #1088), still open: (a
 
 ## Review residue of the 2026-12-02 session (PRs #1107–#1110)
 
-### SR.46 · Playground E2E "the worker draws what the page draws, byte for byte" reads a UI class — `todo`
+### SR.46 · Playground E2E "the worker draws what the page draws, byte for byte" reads a UI class (done; to archive) — `note`
+
+**Closed:** RM9.249. Still wished for: a red case that fails on one changed drawing attribute. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 PR #1109 run 46781841282, job "Playground E2E chromium 2/3": `playground/e2e/editing.spec.ts:238`,
 "townhouse: the worker's render is the page's", failed on the attempt and the retry, then passed on a
@@ -3355,7 +3413,9 @@ driven through three storey-switcher states). **Everything this batch built came
 nine-sheet landing page reported 0 violations, and all three switcher states reported 0. The
 findings below pre-date it and are logged so they are not rediscovered from scratch.
 
-### AX.1 · VitePress sidebar section headers promise button behaviour they do not keep — `todo`
+### AX.1 · VitePress sidebar section headers promise button behaviour they do not keep (done; to archive) — `note`
+
+**Closed:** RM9.231. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 5 × **SC 2.1.1 Keyboard (Level A)**. `#VPSidebarNav … div.item` carries `role="button"` and
 `tabindex="0"` but activates on neither Enter nor Space, so a keyboard user can focus a collapsible
@@ -3430,7 +3490,9 @@ A fifth was found while reviewing the flagship for release and is filed on its o
 defect in an existing rule rather than a scope decision: **4.8**, a `dims auto` chain running across
 an `outdoor` surface attached to the facade it measures.
 
-### 4.7 · The MCP registry publish races npm (RE-OPENED 2026-09-04) — `todo`
+### 4.7 · The MCP registry publish races npm (done; to archive) — `note`
+
+**Closed:** `release.yml` waits for npm; the length of that wait is TR66. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 **Closed in v1.31.0 with a bounded retry; RE-OPENED by v1.34.0, which the retry did not save.** Three
 consecutive clean runs had made this look settled — and the AGENTS.md rows were right to keep saying
