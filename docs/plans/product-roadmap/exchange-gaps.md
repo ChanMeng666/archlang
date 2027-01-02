@@ -65,7 +65,7 @@ no new warning. These are rough searches to test the facts, not engines: nothing
 | S6 | Nothing marks a piece as fixed or movable, on the floor or above it. A `wall_cabinet` and a `rug` read like any other row, so the script has a word list | floor that can take pipe; walking space | New card: on the floor, underlay or overhead, as `lint` already tells them apart. Fixed or movable is the caller's choice, not a fact |
 | S7 | No height for a piece. The script keeps every tall piece away from every window | furniture under a window | Not done: `height` is a wall, storey and opening word, and a piece's height would be new syntax |
 | S8 | Window `sill` and `head` are absent unless the plan writes a height somewhere. `resolvePlan()` gives 900 and 2100 for the same window | as above | [RM9.995](cards.md#rm9-995), whose rule is that a default is not printed as written |
-| S9 | A wall's `load_bearing` is not in `describe()`. Plan JSON names the walls only in its report of what it left out (`dropped`: `wall load_bearing`, with ids) | choosing where a pipe may cross a wall | New card: the annotation on the `walls` rows |
+| S9 | A wall's `load_bearing` is not in `describe()`. Plan JSON names the walls only in its report of what it left out (`dropped`: `wall load_bearing`, with ids) | choosing where a pipe may cross a wall | Closed: D25 keeps it out of `describe()`; Plan JSON carries it (RM9.1036) |
 | S10 | A pipe's hole through a wall has no statement, so the script uses doorways only. The reporter's second solver places such holes | services | Not done: services stay outside the core (RM-D300). A program can keep its own list |
 | S11 | Drain stacks, water points and manifolds have no element. The script uses a furniture piece with an unknown word, and `# @…` comments for its own settings. Comments are in neither output, so it reads the source | bath, heating | Not done: the answer on #1682 stands |
 | S12 | `net_floor_rings` are cut by walls only. Columns and floor holes have to be taken off by the reader | floor that can take pipe | None needed: the analysis page defines the ring so |
@@ -392,7 +392,7 @@ names the same way let esbuild build for the browser with no flags. The change t
 2. S3, S4: catalogue sizes as data, and `offset` described in the schema.
 3. esbuild with no flags.
 4. J9: say when an edit to an `instance` row is ignored.
-5. S9, J11: `load_bearing` in `describe --facts walls`, and both wall annotations in Plan JSON.
+5. J11: both wall annotations in Plan JSON (S9 is closed by D25).
 6. S6: on the floor, underlay or overhead.
 
 ## Seen on the way

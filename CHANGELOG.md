@@ -7,8 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-<<<<<<< HEAD
-<<<<<<< HEAD
 ### Fixed
 
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
@@ -132,6 +130,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counts as before: the part of it that is on the line. Where the two rooms are drawn to a partition's faces,
   `W_BOUNDARY_NO_WALL` counts a wall that ends on the partition's centreline too.
   [Analysis](https://archlang.uk/analysis).
+- **Behaviour change.** A round bay whose arc springs straight from a straight facade no longer moves or removes the
+  overall figure of `dims auto overall`, `all` and `walls` when the bay is a room of its own. A house 6200 mm wide with
+  such a room lost its overall width, or was given 6600 or 6700 mm, depending on which walls were marked `exterior`.
+  It reads 6200 mm, to the straight facade, as it did without the room. A bay that stands out on straight sides, with
+  a flat or a bowed front, is still measured to its outer edge when it has its own room.
 
 ### Added
 
@@ -183,15 +186,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   See [the sizes as data](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#the-sizes-as-data).
 - `archlang describe --facts clearances` gives `sits` on a piece of furniture the catalogue marks as `underlay`, `hung`
   or `overhead`. See [Clearances](https://github.com/ChanMeng666/archlang/blob/main/docs/analysis.md#clearances--what-each-clearance-rule-measured).
-
-### Changed
-
-- The [language reference](https://archlang.uk/reference) and the other pages with editable examples show each
-  example's drawing as soon as the page opens, without scripts too, and when printed. An example becomes an editor
-  as you come near it, and the page no longer moves when it does.
-=======
-### Added
-
 - `room … floor_offset <mm>` raises or lowers the finished floor of one room from its storey's floor, as in a
   split-level kitchen or a sunken sitting area. Every form of `room` takes it, those of a `strip` and
   `from walls at` included. `describe()` lists the floors in `heights.rooms[]`, and the `sill` and `head` of a door,
@@ -201,28 +195,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   How high a door between two floors steps is not checked, and a stair still climbs the storey's height.
   [The room clause](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#room),
   asked for and begun by luhtfiimanal in [#2693](https://github.com/ChanMeng666/archlang/issues/2693).
-
-### Changed
-
-- Plan JSON leaves `head` out of an `opening` that writes none. It gave the height of the wall, which came back as a
-  height the author had written. The plan compiles the same: such an opening ends at the top of its wall.
->>>>>>> origin/claude/rm9.975-step1
-=======
-### Added
-
 - `W_OVERALL_NOT_DIMENSIONED`, a new lint warning, says when `dims auto overall` or `dims auto all` leaves an overall
   dimension out because it cannot read where a curved outline ends. It was left out in silence. A `dim` of your own
   across the building ends the warning. A building whose walls are all arcs, which shows its radii instead, is not
   reported. An existing plan can gain it and fail `lint --strict`.
 
-### Fixed
+### Changed
 
-- **Behaviour change.** A round bay whose arc springs straight from a straight facade no longer moves or removes the
-  overall figure of `dims auto overall`, `all` and `walls` when the bay is a room of its own. A house 6200 mm wide with
-  such a room lost its overall width, or was given 6600 or 6700 mm, depending on which walls were marked `exterior`.
-  It reads 6200 mm, to the straight facade, as it did without the room. A bay that stands out on straight sides, with
-  a flat or a bowed front, is still measured to its outer edge when it has its own room.
->>>>>>> origin/claude/rm9.1052
+- The [language reference](https://archlang.uk/reference) and the other pages with editable examples show each
+  example's drawing as soon as the page opens, without scripts too, and when printed. An example becomes an editor
+  as you come near it, and the page no longer moves when it does.
+- Plan JSON leaves `head` out of an `opening` that writes none. It gave the height of the wall, which came back as a
+  height the author had written. The plan compiles the same: such an opening ends at the top of its wall.
 
 ## [1.92.0] - 2027-01-02
 

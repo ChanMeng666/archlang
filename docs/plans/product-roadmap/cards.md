@@ -11061,7 +11061,7 @@ PNG 是红墙，PDF 成了黑墙，也没有提示；所有文字约低 0.2 个�
 
 <a id="rm9-1036"></a>
 
-### RM9.1036 · 每件家具说明是落地、垫在下面还是挂在上方 — `doing`（与 RM9.1037 一起做） · P3 · S · 依赖 RM9.978
+### RM9.1036 · 每件家具说明是落地、垫在下面还是挂在上方 — `done` · P3 · S · 依赖 RM9.978
 
 见[清单](exchange-gaps.md)的 S6。
 
@@ -11069,7 +11069,7 @@ PNG 是红墙，PDF 成了黑墙，也没有提示；所有文字约低 0.2 个�
 
 <a id="rm9-1037"></a>
 
-### RM9.1037 · `describe()` 的墙带上 `load_bearing` — `doing`（与 RM9.1036 一起做） · P3 · S · 依赖 RM9.978
+### RM9.1037 · `describe()` 的墙带上 `load_bearing` — `dropped`（铁律 D25 不许；Plan JSON 那半随 RM9.1036 已做） · P3 · S · 依赖 RM9.978
 
 见[清单](exchange-gaps.md)的 S9。
 
@@ -11177,7 +11177,7 @@ PNG 是红墙，PDF 成了黑墙，也没有提示；所有文字约低 0.2 个�
 
 <a id="rm9-1052"></a>
 
-### RM9.1052 · 凸窗画成单独的房间，平直外墙就少了总尺寸 — `doing` · P2 · S · 依赖 RM9.910
+### RM9.1052 · 凸窗画成单独的房间，平直外墙就少了总尺寸 — `done` · P2 · S · 依赖 RM9.910
 
 见 [hunt-64.md](hunt-64.md) 第 1 条。
 
@@ -11468,7 +11468,7 @@ RM9.135 的余项。
 
 <a id="rm9-975"></a>
 
-### RM9.975 · 评审 luhtfiimanal 分支上的 `floor_offset` 三步实现，按步上游（#2693，接 RM9.796） — `doing`（第一步在 `claude/rm9.975-step1`，未合） · P1 · M（约 2–3 日） · 依赖 RM9.796（设计稿已定）
+### RM9.975 · 评审 luhtfiimanal 分支上的 `floor_offset` 三步实现，按步上游（#2693，接 RM9.796） — `doing`（第一步已合；余第二、三步） · P1 · M（约 2–3 日） · 依赖 RM9.796（设计稿已定）
 
 **背景。** [#2693](https://github.com/ChanMeng666/archlang/issues/2693) 要求同一层里各房间地面可以高低不同。[RM9.796](#rm9-796) 的设计稿已定，实施分三步，由报告人先做。他的 fork 上已有三条叠加分支：[`feat/floor-offset-1-room`](https://github.com/luhtfiimanal/archlang/tree/feat/floor-offset-1-room)、[`feat/floor-offset-2-steps`](https://github.com/luhtfiimanal/archlang/tree/feat/floor-offset-2-steps)、[`feat/floor-offset-3-3d`](https://github.com/luhtfiimanal/archlang/tree/feat/floor-offset-3-3d)（合计 19 个提交，最后提交 2026-12-30），尚未提交 PR。面向错层住宅、坡地住宅与下沉客厅。
 

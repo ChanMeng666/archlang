@@ -107,7 +107,7 @@ These hold for ArchLang's own elements. [Plugins](#what-can-make-a-pass-misleadi
 
 A script counts these from the repository.
 
-- 86 rules raise 97 warning codes in the 16 families above.
+- 87 rules raise 98 warning codes in the 16 families above.
 - 102 pairs of small plans each hold one mistake and its repair. `lint` must report the mistake in 95 of them, and must not report that mistake on the repaired plan, under the default rules. It does not report the other 7. These plans were written to test the rules. They are not a sample of real plans, so the share says nothing about yours.
 - 38 example plans are compared with recorded results whenever the code changes.
 - Small plans show ten of the eleven limits above, and a test runs each of them.
