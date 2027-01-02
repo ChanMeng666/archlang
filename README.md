@@ -173,7 +173,7 @@ Independent projects by other people. ArchLang's maintainers have not reviewed t
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/floor-plan-editor.webp"><img src="./docs-site/public/community/floor-plan-editor.webp" width="100%" alt="A furnished studio being edited in @webwriter/floor-plan, an independent community tool by webwriter-app (not reviewed by ArchLang's maintainers). One room is selected, with a handle on each of its walls. It is not a compliance check." /></a><br><sub>@webwriter/floor-plan by webwriter-app · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/archlang-viewer.webp"><img src="./docs-site/public/community/archlang-viewer.webp" width="100%" alt="A made-up cottage in 3D with its garden, fence and solar panels, in archlang-viewer, an independent community tool by beijbom (not reviewed by ArchLang's maintainers)." /></a><br><sub>archlang-viewer by beijbom · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
+<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/archlang-studio.webp"><img src="./docs-site/public/community/archlang-studio.webp" width="100%" alt="A made-up cottage in 3D with its garden, fence and solar panels, in archlang-studio, an independent community tool by beijbom (not reviewed by ArchLang's maintainers)." /></a><br><sub>archlang-studio by beijbom · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-section.svg"><img src="./docs-site/public/community/two-storey-section.svg" width="100%" alt="The ground floor of ArchLang's two-storey example beside a section through its stair from archlang-section, an independent community tool by gerontec (not reviewed by ArchLang's maintainers). The section is not a compliance check." /></a><br><sub>archlang-section by gerontec · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
 <tr>
@@ -187,7 +187,7 @@ Independent projects by other people. ArchLang's maintainers have not reviewed t
 
 - [archlang-mep](https://www.npmjs.com/package/archlang-mep): Preliminary electrical and plumbing sheets, by bytesCaleb (independent package)
 - [@webwriter/floor-plan](https://www.npmjs.com/package/@webwriter/floor-plan): A WebWriter widget to draw and furnish a measured floor plan, by webwriter-app (independent tool)
-- [archlang-viewer](https://github.com/beijbom/archlang-viewer): A browser viewer and furniture editor for ArchLang plans, by beijbom (independent tool)
+- [archlang-studio](https://github.com/beijbom/archlang-studio): A browser viewer and furniture editor for ArchLang plans, by beijbom (independent tool)
 - [archlang-section](https://github.com/gerontec/archlang-section): Rudimentary building sections, by gerontec (independent tool)
 - [archlang-roof](https://www.npmjs.com/package/archlang-roof): A timber roof frame, not a structural design, by gerontec (independent package)
 - [hausverwaltung](https://github.com/gerontec/hausverwaltung): Property and facility management for residential buildings, by gerontec (independent tool)
