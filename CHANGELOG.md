@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `from walls at (x,y)` may start on a new line after `room id=…`, as every other placement may, and a line can break
+  between its words too. It stopped with `E_PARSE` unless all of it stood on the room's own line. Editor completion now
+  offers it on that new line. (#2613)
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island

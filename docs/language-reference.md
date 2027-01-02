@@ -1928,9 +1928,9 @@ A rectangle — or [any simple polygon](#polygonal-rooms-v123), or a
 (m²). Rooms describe space; walls are drawn separately.
 
 **Find a room inside existing walls.** Draw the walls once. Put one point
-on the floor of each room you want to name. Keep `from walls at` together
-on the room line. Move the point anywhere on the same floor and the outline
-stays put.
+on the floor of each room you want to name. Move the point anywhere on the
+same floor and the outline stays put. Like the other placements, `from walls at`
+may start on a new line, and so may each of its words.
 
 ```arch
 plan "Two rooms" {
