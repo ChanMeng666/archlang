@@ -297,7 +297,7 @@ it("the command line, `repair` and the editor all leave it to the author", async
   });
 });
 
-describe("beside a statement that does not parse (RM9.992)", () => {
+describe("in a plan that was not read whole (RM9.992)", () => {
   /** The opening was written for `w`, whose statement `first` is; `v` across the room is the only other wall. */
   const room = (kind: Kind, first: string): string =>
     plan([
@@ -324,6 +324,22 @@ describe("beside a statement that does not parse (RM9.992)", () => {
       expect(fix.title).toMatch(/^attach the \w+ to wall "v" at 50%, if that is the wall you meant$/);
     }
   });
+
+  it.each(KINDS)(
+    "nor is a %s moved when its wall is refused for another reason, or its import is missing",
+    async (kind) => {
+      const refused = room(kind, "wall").replace("thickness 200 {", "thickness 200 face side {");
+      const missing = plan(['import "gone.arch": shell', "shell()", ...room(kind, "wall").split("\n").slice(2, 5)]);
+      for (const [src, code] of [
+        [refused, "E_WALL_FACE"],
+        [missing, "E_IMPORT_NOT_FOUND"],
+      ] as const) {
+        expect(compile(src, { noCache: true }).diagnostics.map((d) => d.code)).toContain(code);
+        expect(offWall(src).fixes![0]!.applicability).toBe("maybe-incorrect");
+        expect(await fixFile(src)).toBe(src);
+      }
+    },
+  );
 
   it.each(KINDS)("a plan that parses still gets a %s attached to the one wall it names", async (kind) => {
     const src = plan(room(kind, "wal").split("\n").slice(2, 5));

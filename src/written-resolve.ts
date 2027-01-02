@@ -16,7 +16,7 @@ import { onWrittenFaces } from "./written-reading.js";
 export interface ResolvedBy {
   registry: Registry;
   world: World;
-  /** `unread`: a statement of the source, or of a file it imports, does not parse and is not in `ast`. */
+  /** `unread`: reading the source or its imports raised an error, so a statement may be missing from `ast`. */
   resolve: (ast: PlanNode, registry: Registry, world: World, unread?: boolean) => PlanResolution;
   parse: typeof parse;
   link: typeof link;
@@ -37,16 +37,9 @@ export function resolveWritten(
   by: ResolvedBy,
 ): { linked: ReturnType<typeof link> | null; resolved: PlanResolution | null } {
   const linked = plan ? link(plan, by.world, by.registry, by.parse) : null;
-  const unread = [...diagnostics, ...(linked?.diagnostics ?? [])].some(
-    ({ code }) => code === "E_PARSE" || code === "E_IMPORT_PARSE",
-  );
+  const unread = [...diagnostics, ...(linked?.diagnostics ?? [])].some(isError);
   let resolved = linked && by.resolve(linked.plan, by.registry, by.world, unread);
-  if (
-    linked &&
-    resolved &&
-    ![...diagnostics, ...linked.diagnostics].some(isError) &&
-    asksReading(linked.plan, resolved)
-  )
+  if (linked && resolved && !unread && asksReading(linked.plan, resolved))
     resolved = onWrittenFaces(source, linked.plan, resolved, by);
   return { linked, resolved };
 }

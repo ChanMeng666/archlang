@@ -851,10 +851,9 @@ export function compareScaled(
             placed(el.labelAt.y, to.labelAt.y, 1, "its label", written);
           }
         } else if (el.kind === "dim" && to.kind === "dim") {
-          // `dim faces` measures to the faces of the walls, half a thickness from their lines, which stays;
+          // `dim faces` and `dim clear` measure to the faces of the walls, half a thickness from their lines, which stays;
           // a `dim` of a curve or of an instance is placed by what it measures. Any other is held to the tolerance.
-          const loose =
-            el._curve !== undefined || el._instance !== undefined || !el.span || el._measure?.kind === "faces";
+          const loose = el._curve !== undefined || el._instance !== undefined || !el.span || el._measure !== undefined;
           const slack = tolerance + (loose ? Math.abs(1 - k) * halfWall() : 0);
           const ends: Array<[Pt | undefined, Pt | undefined, string]> = [
             [el.from, to.from, "its start"],
