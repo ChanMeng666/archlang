@@ -19,7 +19,7 @@ import { groundWalkable, outdoorRing } from "../elements/outdoor.js";
 import { normal, rectCorners, sub, unit, type WallSegment } from "../geometry.js";
 import { type Arc, arcContainsRay } from "../geometry/arc.js";
 import { circleCircle, lineCircleParams } from "../geometry/intersect.js";
-import { pointInPolygon, polygonEdges, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
+import { pointInPolygon, pointOnPolygonEdge, polygonEdges, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import type { ROutdoor, RRoom, RStair, RStairPiece, RVoid } from "../ir.js";
@@ -647,15 +647,27 @@ function softGround(
   };
 }
 
-/** Is a lawn what is on top at `p`: the ground drawn last there, with no indoor floor over it? */
+/**
+ * Is a lawn what is on top at `p`: the ground drawn last there, with no indoor floor over it? Where `p` is only on a
+ * lawn's edge and other ground holds it too, no lawn is, whichever of the two is written first.
+ */
 function lawnAt(near: readonly ROutdoor[], indoors: readonly IndoorFloor[], p: Point, meter: GroundMeter): boolean {
   let lawn = false;
+  let other = false;
   for (const o of near) {
-    if (!spend(meter, ringEdges(o))) return false;
-    if (pointInPolygon(p.x, p.y, outdoorRing(o))) lawn = o.surface === "lawn";
+    // A lawn's ring is read once more, for its edge.
+    if (!spend(meter, (o.surface === "lawn" ? 2 : 1) * ringEdges(o))) return false;
+    const ring = outdoorRing(o);
+    if (!pointInPolygon(p.x, p.y, ring)) continue;
+    if (o.surface !== "lawn") other = true;
+    else {
+      lawn = true;
+      if (!pointOnPolygonEdge(p, ring, VERTEX_EPS)) other = false;
+    }
   }
   return (
     lawn &&
+    !other &&
     indoors.every(
       (f) =>
         spend(meter, ringEdges(f)) &&

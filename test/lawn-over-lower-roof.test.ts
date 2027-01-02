@@ -188,6 +188,21 @@ suite("a lawn beside what the landing's middle stands on", () => {
     expect(found[0]!.message).toContain("the floor ends 600 mm past the top step, where");
   });
 
+  it.each(["paving first", "lawn first"])("on the line between the two, no lawn is on top: %s", (order) => {
+    const ground = ["outdoor paving at (0,500) size 1000x500", "outdoor lawn at (0,0) size 1000x500"];
+    const lawn = (order === "paving first" ? ground : [...ground].reverse()).join("\n    ");
+    const under: Box = [-3000, 500, 4500, 500];
+    expect(landings(house({ mid: room() + roof("eaves 2000", under), lawn }))).toEqual([]);
+    const over = landings(house({ mid: roof("eaves 2400", under), lawn }));
+    expect(over).toHaveLength(1);
+    expect(over[0]!.message).toContain("the floor ends 500 mm past the top step, where");
+  });
+
+  it("on the edge between two lawns alone, a lawn is", () => {
+    const lawn = "outdoor lawn at (0,500) size 1000x500\n    outdoor lawn at (0,0) size 1000x500";
+    expect(landings(house({ mid: room() + roof("eaves 2000"), lawn }))[0]!.message).toContain(heights(1, 2400, 2000));
+  });
+
   it("nor a room drawn over the lawn", () => {
     const plan = (indoors: string) =>
       house({
