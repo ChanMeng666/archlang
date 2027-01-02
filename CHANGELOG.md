@@ -96,11 +96,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `suggest` gives the same first choice whatever order the rooms are written in. Where the way into the building was
   already too narrow, pasting the right door could move that warning from one room to another, and `suggest` took it for a
   new one and left the door out. A narrow door or passage is now known by what it is, not by the room its warning
-  names. `impact` no longer lists such a warning as new on one room and gone from the other.
+  names. `impact` no longer lists such a warning as new on one room and gone from the other. A passage that furniture
+  narrows is still compared room by room, so there the order of the rooms can still decide the first choice.
 - The first choices of one `suggest` answer no longer take the same stretch of wall. A bedroom with no door and no window
-  used to get both in the middle of one wall. The later one now goes to another place that is as good, and where that is
-  on another side of the room, the place it had stays in the list. Where no place as good is left, or a work limit stopped
-  the search before one was checked, it is offered as before and its `rationale` says so. They keep `minMullionMm` of wall between them.
+  used to get both in the middle of one wall. The later one now goes to another place that is as good, with at least
+  `minMullionMm` of wall between the two, and where that is on another side of the room, the place it had stays in the
+  list. Where no place as good is left, or a work limit stopped the search before one was checked, it is offered as
+  before: the two can then overlap or stand closer than `minMullionMm`, and its `rationale` says so.
 - `archlang.compile()` of the Python package says how to choose a storey in Python. On a plan with `level` blocks the error
   gives `level=1` beside the command line's `--level 1`. It used to give only `--level <n>` and `-o <file>`. The `archlang`
   command that the package installs gives the same message when it is run as `archlang compile - -o -` with both outputs

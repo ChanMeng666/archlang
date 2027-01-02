@@ -2307,7 +2307,8 @@ export const pathTooNarrow: LintRule = {
       if (d) out.push(d);
     }
     for (const f of [...filings.values(), ...routeFilings.values()]) {
-      if (f.places.length > 0) f.d!.span = ownedSpan(f.d!.span!, { pinch: f.places });
+      const { span } = f.d!;
+      if (span && f.places.length > 0) f.d!.span = ownedSpan(span, { pinch: f.places });
       if (f.same.length > 0)
         f.d!.message += ` The ${f.route ? "route from" : "walk to"} ${listedShort(f.same)} meets the same bottleneck.`;
     }
