@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** On a house drawn slightly off square, `dims auto` no longer runs its witness lines far past the
+  building: a 4 m square turned by 0.1 degrees came out on a page about 120 m wide. Beside a wall less than about
+  10 degrees off square, each witness line now starts on the wall faces as drawn. Witness lines that ran along such a
+  wall, or through it, to a corner on the far side now start at the near corner. No figure changes, and plans that
+  are square or clearly sloped draw as before.
+  [Language reference](https://archlang.uk/language-reference).
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
