@@ -46,8 +46,8 @@ import { pieceName } from "../../element-name.js";
  * clear ({@link openingBlock}): a dining table 250 mm off a 3 m join leaves the rest of it to walk
  * through. Its message names the opening by the rooms it joins (never an id); a derived
  * `open between` opening takes its span from the rooms' shared edge, so its hint does not offer
- * to move it. A counter (`counter`, `worktop`, `bar_counter`) is not a blocker
- * there: a counter across a cased opening is the servery hatch a café or a kitchen is served
+ * to move it. A counter (`counter`, `worktop`, `bar_counter`, `reception_desk`) is not a
+ * blocker there: a counter across a cased opening is the servery hatch a café or a kitchen is served
  * across (`examples/corner-cafe.arch`), the opening's purpose; whether a room is still reached is
  * `W_PATH_TOO_NARROW`'s question.
  *

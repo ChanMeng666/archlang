@@ -104,7 +104,7 @@ import {
 import { buildDoorAccessGraph } from "./analyze/access-graph.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { buildingGround } from "./analyze/storey-walk.js";
-import { backedEdgeList, isServingHatch, servedThroughWall, wallBackedEdges } from "./fixture-backing.js";
+import { backedEdgeList, servedFault, servingWalls, type ServingWalls, wallBackedEdges } from "./fixture-backing.js";
 import { rectInRoomBox } from "./analyze/room-kind-checks.js";
 import { isAgainstWall } from "./analyze/fixture-clearance.js";
 import { computeCirculation, type CirculationModel, walkedFromShafts } from "./analyze/circulation.js";
@@ -1055,8 +1055,10 @@ function orientationVerdict(
   /** Given when the statement states its turn with `facing`, so no `rotate` may be written: the
    *  number a `rotate` in that statement would need for a turn on the plan. */
   faced?: (rotate: number) => number,
-  /** Is the piece served through the wall at this edge ({@link servedThroughWall})? */
-  served: (edge: RectEdge) => boolean = () => false,
+  /** What {@link servedFault} reads, in the frame of `fr`. */
+  serving: () => ServingWalls = () => ({ hatches: [], tall: [] }),
+  /** The statement declares a `clear` zone, which a turn would carry to another side. */
+  zoned = false,
 ): { to: number; reason: string; problem: string } | Ambiguous | null {
   if (!orientationMatters(category)) return null;
   // A POLYGON room has no north/south/east/west sides: `W_FIXTURE_BACK_TO_ROOM` declines a piece
@@ -1067,16 +1069,19 @@ function orientationVerdict(
   const backing = wallBackedEdges(fr, walls, DEFAULT_RULESET.fixtureWallTolMm);
   if (backing[wallSideOf(category, rotate)] !== null) return null; // already facing its wall
   if (servedAtBack(category)) {
-    const side = backEdgeForRotate(rotate);
-    if (backing[side] === null || served(side)) return null;
-    const to = rotateForBackEdge(backEdgeForRotate(rotate + 180));
-    const problem = `has the side visitors come to at the wall on its ${side} side`;
-    if (!faced)
-      return { to, reason: "turned so visitors come to it from the room, with the wall behind its staff", problem };
-    return {
-      ambiguous: `${problem}, and its turn is stated by \`facing\` — replace it with \`rotate ${faced(to)}\``,
-      problem,
-    };
+    const wrong = servedFault(fr, rotate, backing, serving);
+    if (wrong === null) return null;
+    const { at, across, to, through, window } = wrong;
+    const problem = across
+      ? `is drawn across its size, with the wall on its ${at.join("/")} side`
+      : `has the side visitors come to at the wall on its ${at.join("/")} side`;
+    const by = (why: string): Ambiguous => ({ ambiguous: `${problem}, ${why}`, problem });
+    if (to === null) return by("with a wall on each long side: give it the `rotate` that puts its staff side at one");
+    if (faced) return by(`and its turn is stated by \`facing\` — replace it with \`rotate ${faced(to)}\``);
+    if (window) return by("at an outside window people may be served through — turn it by hand if they are not");
+    if (zoned) return by("and its `clear` zones would turn with it — turn it by hand and check them");
+    const reason = `turned so ${through ? "it serves people through the wall" : "its staff side is at the wall"}`;
+    return { to, reason, problem };
   }
   const walled = backedEdgeList(backing);
   if (walled.length === 0) return null; // floats against nothing — the mover pass owns that
@@ -3088,12 +3093,17 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     curveReads -= reads;
     return true;
   };
-  const hatches = ir.elements.filter(isServingHatch);
-  /** Is a piece whose footprint on the plan is `fr` served through the wall at an edge of it? */
-  const servedAt =
-    (fr: BBox) =>
-    (edge: RectEdge): boolean =>
-      servedThroughWall(fr, edge, hatches);
+  let opened: ServingWalls | undefined;
+  /** What a reception desk may be served through, in the view of a piece `own` draws. */
+  const servingFor = (own: OwnFrame | undefined) => (): ServingWalls => {
+    opened ??= servingWalls(ir.elements, walls);
+    if (!own) return opened;
+    const view = viewFor(own);
+    return servingWalls(
+      opened.hatches.map((h) => view.hosted(h)),
+      view.walls(walls),
+    );
+  };
   const problem = (o: Occupant): string | null => {
     if (o.poly) return null; // {@link noteDependentPlacements} reports it.
     const fr = rectOfOccupant(o);
@@ -3121,7 +3131,8 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
       view.walls(walls),
       polyRoomEls.map(view.room),
       rf._facing !== undefined ? (deg) => ownDeg(own, deg) : undefined,
-      servedAt(fr),
+      servingFor(own),
+      rf._clear !== undefined,
     );
     return verdict === null ? null : say(verdict);
   };
@@ -3139,7 +3150,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     around,
     payCurves,
     unmeasured,
-    servedAt,
+    servingFor,
     problem,
   };
 }
@@ -3203,7 +3214,7 @@ function repairStorey(
     around,
     payCurves,
     unmeasured,
-    servedAt,
+    servingFor,
     problem,
   } = placementChecks(ir, irFurniture, stairs, pay);
   // Rooms whose floor is a POLYGON, not the rectangle above. Every containment push
@@ -3604,7 +3615,8 @@ function repairStorey(
       view.walls(walls),
       polyRoomEls.map(view.room),
       p.f.facing !== undefined ? (deg) => ownDeg(p.own, deg) : undefined,
-      servedAt(rectOfPiece(p)),
+      servingFor(p.own),
+      p.f.clear !== undefined,
     );
     if (verdict === null) continue;
     if ("ambiguous" in verdict) {

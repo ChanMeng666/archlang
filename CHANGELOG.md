@@ -23,10 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A `reception_desk` that stands at a wall and faces its visitors no longer gets
   `W_FIXTURE_BACK_TO_ROOM` (RM9.985). Its symbol draws the side visitors come to along its back, and the check read it
   the wrong way round. It now warns when that side is at the wall, and `archlang fix` and `archlang repair`
-  turn the desk half round. There is no warning where a cased opening in that wall, or a window in an
-  inside wall, serves people through it, nor where only an end of the desk is at the wall. Existing plans can gain this
-  warning and fail `lint --strict`: an anchor or `against` with no `rotate` puts the visitor side at
-  the wall. No drawing changes, and every other piece is checked as before.
+  turn the desk. There is no warning where people are served through the wall: over one up to 1200 mm high, or through a
+  cased opening or an inside window with a sill up to 1200 mm. At an outside window it warns with no fix, and `repair`
+  reports it and does not turn it. Existing plans can gain this warning and fail `lint --strict`: an anchor or
+  `against` with no `rotate` puts the visitor side at the wall. The statement a hint offers for a missing reception
+  desk now puts its staff side at the wall. A reception desk across a cased opening no longer gets
+  `W_DOORWAY_BLOCKED`, as a counter there does not. No drawing changes.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across

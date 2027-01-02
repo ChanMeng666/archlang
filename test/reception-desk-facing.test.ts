@@ -52,22 +52,25 @@ function chairOf(f: RFurniture): { x: number; y: number } {
 }
 
 describe(`${CODE} on a reception desk (RM9.985)`, () => {
-  it("warns exactly when the drawn staff chair is on the far side of the desk from the wall", () => {
+  it("is silent only when the drawn staff chair is between the desk's middle and the wall", () => {
     let warned = 0;
-    for (const [edge, { at, size }] of Object.entries(AT))
+    for (const [edge, { at, size, staff }] of Object.entries(AT))
       for (const turn of TURNS) {
         const src = room(`furniture reception_desk at ${at} size ${size} rotate ${turn}`);
-        const c = chairOf(desks(src)[0]!);
-        const away = { top: c.y, bottom: -c.y, left: c.x, right: -c.x }[edge as "top"];
-        const [w, h] = size.split("x").map(Number) as [number, number];
-        // At a turn that lays the desk across its size, the chair is not in line with the wall's own axis.
-        const across = w > h !== (turn % 180 === 0);
-        if (across) continue;
         const hits = found(src);
-        expect(hits.length, `${edge} rotate ${turn}`).toBe(away > 0 ? 1 : 0);
-        warned += hits.length;
+        const name = `${edge} rotate ${turn}`;
+        // Turned a quarter, the long side is at the wall and the symbol lies across it: wrong either way.
+        const across = (turn + staff) % 180 !== 0;
+        const c = chairOf(desks(src)[0]!);
+        const fromWall = { top: c.y, bottom: -c.y, left: c.x, right: -c.x }[edge as "top"];
+        expect(hits.length, name).toBe(across || fromWall > 0 ? 1 : 0);
+        if (hits.length === 0) continue;
+        warned++;
+        expect(hits[0]!.message, name).toContain(across ? "is drawn across its size" : "the side visitors come to");
+        const fixed = applyFixes(src, hits[0]!.fixes!).output;
+        expect(fixed, name).toBe(room(`furniture reception_desk at ${at} size ${size} rotate ${staff}`));
       }
-    expect(warned).toBe(4);
+    expect(warned).toBe(12);
   });
 
   it("gives one result in all eight orientations, and its fix clears it in each", () => {
@@ -148,9 +151,108 @@ describe(`${CODE} on a reception desk (RM9.985)`, () => {
       expect(found(partition(o, 3710)), o).toHaveLength(1);
     }
     expect(found(partition("door on mid at OFFSET width 900"))).toHaveLength(1);
-    // A window to the outside is daylight.
-    const daylight = "window on shell.top at center width 1200".replace("shell.top", "r.top");
-    expect(found(room("furniture reception_desk in r anchor top flush size 2400x900", daylight))).toHaveLength(1);
+    expect(found(partition("window fixed on mid at OFFSET width 1200 sill 1200"))).toEqual([]);
+    expect(found(partition("window fixed on mid at OFFSET width 1200 sill 1250"))).toHaveLength(1);
+  });
+
+  it("is quiet over a wall low enough to serve over", () => {
+    const low = (height: number) =>
+      partition("").replace("partition thickness 100", `partition thickness 100 height ${height}`);
+    for (const [height, n] of [
+      [1100, 0],
+      [1200, 0],
+      [1250, 1],
+    ] as const) {
+      expect(found(low(height)), `${height}`).toHaveLength(n);
+      expect(repair(low(height)).changes.length, `${height}`).toBe(n);
+    }
+  });
+
+  it("at an outside window it warns, attaches no fix, and repair leaves the desk as it stands", () => {
+    const kiosk = (sill: number) =>
+      room(
+        "furniture reception_desk in r anchor top flush size 2400x900",
+        `window on r.top at center width 1200 sill ${sill}`,
+      );
+    const [hit] = found(kiosk(1000));
+    expect(hit!.fixes ?? []).toEqual([]);
+    expect(hit!.hints!.join(" ")).toContain("expect W_FIXTURE_BACK_TO_ROOM");
+    const kept = repair(kiosk(1000));
+    expect(kept.changes).toEqual([]);
+    expect(kept.unresolved.map((u) => u.reason).join()).toContain("outside window");
+    // Too high to serve through: an ordinary wall.
+    expect(found(kiosk(1500))[0]!.fixes).toHaveLength(1);
+  });
+
+  it("a hatch and an `against` desk read the same in all eight orientations", () => {
+    for (const how of EIGHT) {
+      const placed = (opening: string, desk: string) => `plan "P" {
+  component Office() {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+    wall id=mid partition thickness 100 { (4000,0) (4000,5000) }
+    room id=a at (0,0) size 4000x5000 label "Tickets" uses office
+    room id=b at (4000,0) size 4000x5000 label "Hall" uses office
+    ${opening}
+    furniture reception_desk ${desk}
+  }
+  place Office() as west at (20000,20000) ${how}
+}`;
+      const against = "against wall mid offset 2500 size 2400x900 in a";
+      const ticket = "window fixed on mid at 2500 width 1200 sill 1000";
+      for (const desk of ["at (3050,1300) size 900x2400 rotate 90", against]) {
+        expect(found(placed(ticket, desk)), `${how} ${desk}`).toEqual([]);
+        expect(found(placed("", desk)), `${how} ${desk}`).toHaveLength(1);
+      }
+      const [hit] = found(placed("", against));
+      const written = /`(at \(x,y\) size [^`]+)`/.exec(hit!.hints![0]!)![1]!;
+      const was = desks(placed("", against))[0]!;
+      const fixed = placed("", written.replace("(x,y)", "(3050,1300)"));
+      expect(found(fixed), `${how} ${written}`).toEqual([]);
+      expect(desks(fixed)[0]!.size, how).toEqual(was.size);
+      expect(desks(fixed)[0]!.at, how).toEqual(was.at);
+    }
+  });
+
+  it("stands across a cased opening as a counter does: no blocked doorway, and repair leaves it", () => {
+    const src = partition("opening on mid at OFFSET width 1000");
+    expect(lint(src).filter((d) => d.code === "W_DOORWAY_BLOCKED")).toEqual([]);
+    expect(lint(src.replace("reception_desk", "sofa")).some((d) => d.code === "W_DOORWAY_BLOCKED")).toBe(true);
+    expect(repair(src).changes).toEqual([]);
+  });
+
+  it("a desk with a `clear` zone gets no fix, as its zones would turn with it", () => {
+    const src = room("furniture reception_desk in r anchor top flush size 2400x900 clear front 900");
+    const [hit] = found(src);
+    expect(hit!.fixes ?? []).toEqual([]);
+    expect(hit!.hints!.join(" ")).toContain("`clear` zones turn with it");
+    expect(repair(src).changes).toEqual([]);
+    // What the fix would have raised.
+    const turned = src.replace("size 2400x900", "size 2400x900 rotate 180");
+    expect(lint(turned).some((d) => d.code === "W_FURN_CLEAR_FRONT")).toBe(true);
+  });
+
+  it("the statement offered for a missing desk puts its staff side at the wall, in a rectangle and an L", () => {
+    for (const shape of [
+      "at (0,0) size 6000x5000",
+      "polygon (0,0) (6000,0) (6000,3000) (3500,3000) (3500,5000) (0,5000)",
+    ]) {
+      const ring = shape.startsWith("polygon") ? shape.slice(8) : "(0,0) (6000,0) (6000,5000) (0,5000)";
+      const src = (more: string) => `plan "P" {
+  grid 50
+  wall exterior thickness 200 { ${ring} close }
+  room id=r ${shape} label "Lobby with Reception Desk" uses office
+  ${more}
+}`;
+      const missing = lint(src("")).filter((d) => d.code === "W_LABEL_PIECE_MISSING");
+      expect(missing, shape).toHaveLength(1);
+      const statement = /`(furniture reception_desk [^`]+)`/.exec(missing[0]!.hints!.join(" "))![1]!;
+      const pasted = src(statement);
+      expect(found(pasted), statement).toEqual([]);
+      const desk = desks(pasted)[0]!;
+      expect(desk.at.y, statement).toBe(100); // flush with the wall at the top
+      expect(chairOf(desk).y, statement).toBeLessThan(0);
+      expect(lint(pasted).some((d) => d.code === "W_LABEL_PIECE_MISSING")).toBe(false);
+    }
   });
 
   it("does not judge a desk with only an end at the wall, between two walls, or clear of them", () => {
