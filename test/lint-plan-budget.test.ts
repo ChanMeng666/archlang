@@ -241,11 +241,11 @@ describe("a ten-storey apartment building", () => {
     expect(before.filter((d) => d.code === "W_BED_HEAD_AT_WINDOW")).toHaveLength(40);
     // RM9.936 (RM-D487, was 491): six rooms a storey whose window looks into the next flat are now reported.
     expect(before).toHaveLength(551);
-    // SHA-256 of the others with their hints and fixes taken out (RM9.936, RM-D487, was 2585f5c1).
+    // SHA-256 of the others with their hints and fixes taken out (RM9.936, RM-D487, was 2585f5c1, and RM9.909: the open boundaries measure to the end faces).
     const bare = JSON.stringify(before, (key, value) => (/^(hints|fix|fixes)$/.test(key) ? undefined : value));
-    expect(sha256(bare)).toBe("f68648a4709a44211ac970bc2be7bb371caa0afb73aa7da3de3d4cce901007e9");
-    // And whole (RM9.936, RM-D487, was 3e2a5a25).
-    expect(sha256(JSON.stringify(before))).toBe("19bb16aecc1af7e53a8ea3c72407e00b77aaa8e4c872b2fde26d7faa16506039");
+    expect(sha256(bare)).toBe("26181b4b247394cffd310bd4a033d1d59fab8decadc4b0723df8e9c887138ca6");
+    // And whole (the same two, was 3e2a5a25).
+    expect(sha256(JSON.stringify(before))).toBe("db7bf5175b57d7d37a167fad51ecaacffd301c03f07b4e4b4cb662e72c1195d4");
     expect(JSON.stringify(coverage)).not.toContain("plan-budget");
   }, 30_000);
 });

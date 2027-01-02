@@ -438,7 +438,7 @@ $ archlang describe plan.arch --room kitchen,bath --json
 # only the west wing's rooms and what touches them; `zones[]` reports every declared wing, its rooms and its area
 $ archlang describe museum.arch --zone west --json
 
-# the upper storey's rooms/areas/access as the top-level facts (`levels[]` carries every storey)
+# the upper storey's rooms/areas/access as the top-level facts (`levels[]` holds that storey alone)
 $ archlang describe house.arch --level 2 --json
 
 # add the symmetry group per layer, repeated rooms, and space-syntax integration on the access graph
@@ -914,8 +914,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 244 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 244 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 67 KB; errors = the diagnostic catalog, 113 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 245 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 245 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 67 KB; errors = the diagnostic catalog, 114 KB) |
 | `--for <topic,…>` | print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -928,7 +928,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (113 KB) — read one section instead of paying for the whole 244 KB bundle
+# just the diagnostic catalog (114 KB) — read one section instead of paying for the whole 245 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected
