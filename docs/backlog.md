@@ -1787,7 +1787,10 @@ metres floor (a door or window `width`, a polygon whose every coordinate is unde
 record the choice here. Each chosen clause
 then raises `W_LENGTH_IN_METRES` with a clause-times-1000 hint, pinned in
 `test/silent-accepts.test.ts`, and that file's byte-identity law over `examples/` stays green.
-**Size:** S.
+**Decided and built:** a door, window or opening `width` under 10 mm (a wall thickness's limit: one
+number, and every width in metres is below it), and a `polygon` room with every coordinate under
+100 mm (a rectangle's limit). A length with its unit is quiet. A `size` with one small side stays
+quiet by design. **Size:** S.
 
 - U.3 · A misspelt furniture category passes `validate --strict` — done by #848 → archived (lab)
 
@@ -2746,8 +2749,8 @@ viewport; (2) edit mode's bytes measured with `npm run size:embed`, no budget ra
 
 ### SR.5 · AF2 leftovers (#978) — `todo`
 
-(1) A four-letter transposition is not caught (a swap counts as two edits, over a four-letter
-word's limit of 1). (2) Done (RM9.930): a spelling fix is tried before it is a machine fix. (3) A relational typo inside an
+(1) Done: a keyword of three or four letters with two neighbouring letters swapped is caught
+(`wlal`). A letter moved further (`droo`) is not, nor a swap in an id of the author's own. (2) Done (RM9.930): a spelling fix is tried before it is a machine fix. (3) A relational typo inside an
 imported module is fixed by hand only (`arch fix` refuses a fix whose `file` is another module).
 (4) `rigth-of` lexes as three tokens, so a misspelt hyphenated direction gets no fix. (5) Other
 unknown-id sites hint through `closest()` with no word-level fix: `wall between|around`,

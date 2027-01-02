@@ -11,7 +11,7 @@
  * `NaN`, `Infinity` or an exponent.
  */
 
-import type { Point } from "../ast.js";
+import type { ExprPoint, Point } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { ownedSpan, type DiagnosticOwner } from "../diagnostic-owner.js";
 import { atLeastArea, DIM_LENGTH, type Dim, dimName, mayBe } from "../dimension.js";
@@ -62,8 +62,8 @@ function imperialHint(
   const text = span ? m.src.slice(span.start, span.end) : "";
   // A side already in millimetres (`1800x0.9`) is no count of feet either.
   if (!/^[\d.]+(\s*x\s*[\d.]+)?$/.test(text) || values.some((v) => v >= METRE_ROOM_SIDE_MM)) return [];
-  // A room's `size` or `clear`: two sides, each in feet after `units ft`.
-  const size = what === "size" || what === "clear";
+  // A room's `size` or `clear`, and a door's `width`, is in feet after `units ft` whatever its number.
+  const size = what === "size" || what === "clear" || what === "width";
   const feet = m.unit === "ft" && (size || values[0]! < 1);
   const mm = values.map((v) => v * (feet ? 304.8 : 25.4));
   if (again(mm)) return [];
@@ -253,6 +253,76 @@ export function noteFurnitureSize(
 export const thicknessLooksMetric: LooksMetric = ([t]) => t! > 0 && t! < METRE_WALL_THICKNESS_MM;
 
 /**
+ * The written `width` of a door, window or opening, drawn as `drawn`, said out loud: metres
+ * (`width 0.9`, `W_LENGTH_IN_METRES`), else a width `grid` moved (`W_GRID_SNAPPED`; `snap` is its
+ * caller's, an `opening` has none). One number, so the limit is a wall thickness's: every width in metres is under
+ * 10, and no gap a plan draws is (an arrow slit is 50 mm). A width that says its unit is never metres.
+ */
+export function noteWidth(
+  ctx: ResolveCtx,
+  kind: "Door" | "Window" | "Opening",
+  e: Expr,
+  written: number,
+  drawn: number,
+  span: Span | undefined,
+): void {
+  if (
+    thicknessLooksMetric([written]) &&
+    ctx.dimOf?.(e) !== DIM_LENGTH &&
+    noteMetres(ctx, `${kind} "${cutName(ctx.id)}"`, "width", [written], wordSpanOf(e) ?? span, thicknessLooksMetric, {
+      metres: () => true,
+      literal: e.t === "num",
+    })
+  )
+    return;
+  if (kind !== "Opening") noteSnapLength(ctx, kind, e, written, drawn, span);
+}
+
+/** The most corners a hint writes out in millimetres: a longer ring is told what to do to each. */
+const RING_HINT_POINTS = 12;
+
+/**
+ * A `polygon` room written in metres (`polygon (0,0) (4,0) (4,3) (0,3)`, `W_LENGTH_IN_METRES`): EVERY
+ * coordinate is under {@link METRE_ROOM_SIDE_MM}, the limit of a rectangle's two sides, and none says
+ * its unit. A small shaft drawn where it stands has coordinates past the limit, so it is quiet. Returns whether it reported.
+ */
+export function noteRingMetres(
+  ctx: ResolveCtx,
+  points: readonly ExprPoint[],
+  written: readonly Point[],
+  curved: boolean,
+  span: Span | undefined,
+): boolean {
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  const small = (v: number) => Math.abs(v) < METRE_ROOM_SIDE_MM;
+  for (const [i, { x, y }] of written.entries()) {
+    const p = points[i]!;
+    if (!small(x) || !small(y) || ctx.dimOf?.(p.x) === DIM_LENGTH || ctx.dimOf?.(p.y) === DIM_LENGTH) return false;
+    [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+  }
+  const sides = [x1 - x0, y1 - y0];
+  if (!sides.every((v) => v > 0)) return false;
+  const number = (e: Expr): boolean => e.t === "num" || (e.t === "unary" && e.op === "-" && e.e.t === "num");
+  const unit = ctx.sameFile(undefined) ? ctx.unitMeant?.unit : undefined;
+  const scale = unit === "ft" ? 304.8 : unit === "in" ? 25.4 : 1000;
+  const at = (v: number) => (unit ? `${fmt3(v)}${v ? unit : ""}` : fmt3(v * 1000));
+  const meant = unit === "ft" ? "feet" : unit ? "inches" : "metres";
+  const plain = points.length <= RING_HINT_POINTS && !curved && points.every((p) => number(p.x) && number(p.y));
+  const hint = plain
+    ? `If you meant ${meant}, write \`polygon ${written.map((p) => `(${at(p.x)},${at(p.y)})`).join(" ")}\`.`
+    : `If you meant ${meant}, write ${unit ? `\`${unit}\` after each number` : "millimetres where each value is set"}.`;
+  ctx.diag({
+    severity: "warning",
+    code: "W_LENGTH_IN_METRES",
+    message: `Room "${cutName(ctx.id)}" polygon, ${sides.map(fmt3).join(" x ")} across, is read as ${sides.map((v) => `${fmt3(v)} mm`).join(" x ")}: lengths are millimetres`,
+    // No hint gives a ring that would be reported again.
+    ...(written.some((p) => !small(p.x * scale) || !small(p.y * scale)) ? { hints: [hint] } : {}),
+    ...(span ? { span } : {}),
+  });
+  return true;
+}
+
+/**
  * A written wall thickness `written` that the element draws as `drawn`, said out loud (RM1.4):
  * metres (`thickness 0.2`, `W_LENGTH_IN_METRES`), else a thickness `grid` moved (`W_GRID_SNAPPED`).
  * `clause` is the word written before the value (`thickness`; `exterior` or `partition` on
@@ -279,7 +349,7 @@ export function parseSnapLength(ctx: ParseCtx): Expr {
   return e;
 }
 
-/** A width or radius that snapped to zero keeps its written value. A refused length has its own error. */
+/** A width ({@link noteWidth}) or radius that snapped to zero keeps its written value. A refused length has its own error. */
 export function noteSnapLength(
   ctx: ResolveCtx,
   kind: "Door" | "Window" | "Room",

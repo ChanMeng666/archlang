@@ -2,7 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { placeOnEdge } from "../src/opening-relation.js";
-import { compile, type Diagnostic } from "../src/index.js";
+import { compile, type Diagnostic, lint } from "../src/index.js";
+import { passableDoorWidthMm } from "../src/lint/passable-door.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { MIN_BYPASS_HALF_MM } from "../src/opening-junctions.js";
 import { AF9_PLANS, af9Fixes, judgeFix, openingsOf, paste, plan } from "./helpers/opening-moves.js";
 
 const walls = "walls from rooms exterior 200 partition 100";
@@ -338,6 +341,45 @@ describe("no position fits the written width", () => {
     repairs(src, nib, "width 2900", ["width 700"]);
     expect(refusal(src, nib).hints?.join(" ")).not.toContain("at center width 2600");
     expect(refusal(src.replace("slide right", "slide left"), nib).fixes).toBeUndefined();
+  });
+
+  // RM9.1072: one panel of a `sliding` door opens, so half the width has to pass a person.
+  it.each(["sliding", "glazed_sliding"])("a %s door is offered only a width its open half passes through", (kind) => {
+    const narrow = (src: string) =>
+      lint(src).filter((d) => d.code === "W_PATH_TOO_NARROW" || d.code === "W_DOOR_CLEARANCE");
+    let offered = 0;
+    for (const h of [1750, 1800, 1850, 1900, 1919, 1920, 2000, 2300]) {
+      const src = plan(
+        "slide",
+        pair(h, `door ${kind} between a and b at center width ${h}\ndoor on a.left at center width 900`),
+      );
+      const d = refusal(src, nib);
+      const room = h - 400; // 100 of nib and 100 of wall at each end
+      if (room < 1520) {
+        expect(d.fixes, String(h)).toBeUndefined();
+        expect(d.hints?.join(" "), String(h)).not.toMatch(/width \d/);
+        continue;
+      }
+      offered++;
+      const fixed = repairs(src, nib, `width ${h}`, [`width ${room}`])[0]!;
+      expect(narrow(fixed), String(h)).toEqual([]);
+      // The edge of the rule: the lint refuses the door just under it (1519 mm reads 699.5, which it rounds).
+      if (room === 1520) expect(narrow(fixed.replace("width 1520", "width 1518"))).not.toEqual([]);
+    }
+    expect(offered).toBe(3);
+    expect(2 * MIN_BYPASS_HALF_MM).toBe(1520);
+    expect(passableDoorWidthMm(DEFAULT_RULESET)).toBe(MIN_BYPASS_HALF_MM);
+  });
+
+  it("the widest fit from a jamb distance follows the same rule", () => {
+    const from = (h: number, kind: string) =>
+      refusal(
+        plan("jamb", pair(h, `door ${kind} between a and b at 200 from start to jamb width ${h - 250}`)),
+        nib,
+      ).hints?.join(" ") ?? "";
+    expect(from(1900, "sliding")).not.toMatch(/width \d/);
+    expect(from(1900, "hinged")).toContain("`width 1500`");
+    expect(from(1920, "sliding")).toContain("`width 1520`");
   });
 
   const neighbor = "window on a.left at center width 300";
