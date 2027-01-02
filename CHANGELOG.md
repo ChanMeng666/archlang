@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `W_FURNITURE_WALL_COLLISION` now measures each part of a piece drawn with `polygon` by itself. A C-shaped
+  piece about the end of a wall, with each arm 10 mm into the wall from its own face, was said to be 100 mm into
+  it: the distance from one arm to the other. It is no longer reported, as two rectangles there are not; arms
+  40 mm in are reported at 40 mm. A piece that crosses the wall in one part reads as before.
 - Four more checks read a piece drawn with `polygon` by its shape, not its bounding box.
   `describe --facts depends` lists a `contacts` entry only for a room edge one of the outline's own edges lies on
   (an L was said to lie on an edge its empty corner faces). `archlang suggest` offers a door beside the empty

@@ -39,7 +39,6 @@ import {
   rotateForBackEdge,
 } from "../analyze.js";
 import { rectOf } from "../analyze/size-rect.js";
-import { outlineBoxes } from "../outline-reads.js";
 import { rectInRoomBox } from "../analyze/room-kind-checks.js";
 import { drawnAcross, wallBackedEdges } from "../fixture-backing.js";
 import { frontClearanceRect } from "../analyze/fixture-clearance.js";
@@ -55,7 +54,7 @@ import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { arcOffset, arcPointAt, arcSteps } from "../geometry/arc.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { intoColumn } from "../analyze/column-inside.js";
-import { pointInPolygon, polygonArea, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
+import { outlineBoxes, pointInPolygon, polygonArea, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { doorLandingRect } from "../geometry/door-rects.js";

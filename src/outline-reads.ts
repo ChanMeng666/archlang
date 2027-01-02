@@ -116,48 +116,6 @@ export function outlineSpans(
   return out;
 }
 
-/** An upper bound on the steps {@link outlineBoxes} spends on an outline of `n` corners, and on the boxes it gives. */
-export const boxSteps = (n: number): number => n + Math.ceil((n * n) / RING_READS_PER_STEP);
-
-/**
- * The rectangles an outline is made of, for a read that takes furniture as a list of boxes: the
- * empty corner of an L and the middle of a U are in none of them. Cut at every corner's `x`, each
- * solid stretch between two cuts is one box, and boxes of one height that meet are joined, so an
- * outline with square corners comes back as the rectangles it could have been written as. Under a
- * sloping edge the box is the one around that stretch: never less than the piece, and the whole
- * bounding box only for a shape with no cut inside it. `null` on refused work ({@link boxSteps}).
- */
-export function outlineBoxes(poly: readonly Point[], take: (steps: number) => boolean): BBox[] | null {
-  if (!take(boxSteps(poly.length))) return null;
-  const edges = polygonEdges(poly);
-  const at = [...new Set(poly.map((p) => p.x))].sort((a, b) => a - b);
-  const on = ([a, b]: readonly [Point, Point], x: number): number => a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
-  const out: BBox[] = [];
-  /** The boxes that end at the cut being read, by their top and bottom. */
-  let open = new Map<string, BBox>();
-  for (let k = 1; k < at.length; k++) {
-    const [from, to] = [at[k - 1]!, at[k]!];
-    const mid = (from + to) / 2;
-    // No edge starts or ends between two cuts, so the edges over the middle bound every stretch.
-    const over = edges.filter(([a, b]) => a.x <= from !== b.x <= from).sort((a, b) => on(a, mid) - on(b, mid));
-    const next = new Map<string, BBox>();
-    for (let i = 0; i + 1 < over.length; i += 2) {
-      const [top, bottom] = [over[i]!, over[i + 1]!];
-      const y = Math.min(on(top, from), on(top, to));
-      const h = Math.max(on(bottom, from), on(bottom, to)) - y;
-      if (h <= VERTEX_EPS) continue;
-      const key = `${y}:${h}`;
-      const level = on(top, from) === on(top, to) && on(bottom, from) === on(bottom, to);
-      const before = level ? open.get(key) : undefined;
-      if (before) before.w = to - before.x;
-      else out.push({ x: from, y, w: to - from, h });
-      if (level) next.set(key, before ?? out[out.length - 1]!);
-    }
-    open = next;
-  }
-  return out;
-}
-
 const MIDS = new WeakMap<object, Point>();
 
 /** A point on the piece that says which room it is in: a rectangle's centre, or the point of an

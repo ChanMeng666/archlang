@@ -61,7 +61,13 @@ import {
   wallFaceProbes,
   type WallSegment,
 } from "./geometry.js";
-import { collinearOverlapLength, effectiveVertices, polygonEdges, VERTEX_EPS } from "./geometry/polygon.js";
+import {
+  collinearOverlapLength,
+  effectiveVertices,
+  outlineBoxes,
+  polygonEdges,
+  VERTEX_EPS,
+} from "./geometry/polygon.js";
 import { edgeRoomName, wallsNamed } from "./attach.js";
 import { printedAttachment } from "./attach-pos-fix.js";
 import { compileUncached } from "./compile-uncached.js";
@@ -75,7 +81,6 @@ import { BUILTIN_REGISTRY } from "./registry.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
 import { chargeSteps, StepLimitSignal, withoutStepMeter, withStepMeter } from "./expr.js";
-import { outlineBoxes } from "./outline-reads.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { alongHost } from "./host-spot.js";
 import { chargeFloorProbes, roomsAtOpening, roomsOfWindow } from "./analyze/connector-facts.js";

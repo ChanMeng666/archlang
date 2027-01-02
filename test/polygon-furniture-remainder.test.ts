@@ -4,7 +4,7 @@
  */
 import { expect, it, suite } from "vitest";
 import { frontRayEntry, frontRayHit } from "../src/furniture-facing.js";
-import { pointInPolygon, polygonArea, rectRing } from "../src/geometry/polygon.js";
+import { outlineBoxes, pointInPolygon, polygonArea, rectRing } from "../src/geometry/polygon.js";
 import {
   applyFixes,
   compile,
@@ -15,7 +15,6 @@ import {
   suggestTopology,
   toDxf,
 } from "../src/index.js";
-import { outlineBoxes } from "../src/outline-reads.js";
 
 const frames = [0, 1, 2, 3, 4, 5, 6, 7];
 
@@ -537,5 +536,80 @@ suite("checks that read an outline by its box (RM9.990)", () => {
     // A point on an edge, and a ring with no such point, keep their boxes.
     const dotted = plan('room id=r polygon (0,0) (2000,0) (4000,0) (4000,3000) (0,3000) label "R"');
     expect(room(dotted).bbox).toEqual(room(plain).bbox);
+  });
+});
+
+suite("an outline about the end of a wall (RM9.888, item 1)", () => {
+  const room = (furniture: string, wall = "(0,2000) (2000,2000)"): string =>
+    plan(`room id=r at (0,0) size 5000x4000 uses living
+  wall id=w interior thickness 100 { ${wall} }
+  ${furniture}`);
+  /** A C about the wall's end: two arms with their inner faces at `top` and `bottom`, joined past `x`. */
+  const outline = (x: number, top: number, bottom: number): string =>
+    `(1200,1400) (2600,1400) (2600,2600) (1200,2600) (1200,${bottom}) (${x},${bottom}) (${x},${top}) (1200,${top})`;
+  const tiles = (x: number, top: number, bottom: number): string =>
+    `furniture sofa at (1200,1400) size 1400x${top - 1400}
+  furniture sofa at (1200,${bottom}) size 1400x${2600 - bottom}
+  furniture sofa at (${x},${top}) size ${2600 - x}x${bottom - top}`;
+  const depths = (src: string): number[] =>
+    lint(src)
+      .filter((d) => d.code === "W_FURNITURE_WALL_COLLISION")
+      .map((d) => Number(/— ([\d.]+) mm into/.exec(d.message)![1]));
+
+  it.each([
+    [2000, 1700, 2300],
+    [2000, 1940, 2060],
+    [2000, 1951, 2049],
+    [2000, 1960, 2040],
+    [2000, 1990, 2010],
+    [2050, 1960, 2040],
+    [2050, 1990, 2010],
+    [2300, 1975, 2040],
+  ])(
+    "joined past the wall's end at x %d, arms to y %d and %d: each arm is as deep as its rectangle",
+    (x, top, bottom) => {
+      const want = Math.max(0, ...depths(room(tiles(x, top, bottom))));
+      for (const points of [outline(x, top, bottom), outline(x, top, bottom).split(" ").reverse().join(" ")]) {
+        const got = depths(room(`furniture sofa polygon ${points}`));
+        expect(Math.max(0, ...got)).toBe(want);
+        expect(got.length).toBe(want > 0 ? 1 : 0);
+      }
+    },
+  );
+
+  it("the depth said is one arm's, never the distance between the two", () => {
+    // Each arm is 10 mm into the wall from its own face: not reported, as two 10 mm rectangles are not.
+    expect(depths(room(`furniture sofa polygon ${outline(2000, 1960, 2040)}`))).toEqual([]);
+    // 40 mm each: reported at 40, where the box of the two read the whole 100 mm of the wall.
+    expect(depths(room(`furniture sofa polygon ${outline(2000, 1990, 2010)}`))).toEqual([40]);
+    // A cross-piece in the wall joins the arms into one part that does pass through it.
+    expect(depths(room(`furniture sofa polygon ${outline(1950, 1960, 2040)}`))).toEqual([100]);
+  });
+
+  it("the same about a wall that runs down the page, and in a turned component", () => {
+    const turned = (x: number, top: number, bottom: number): string =>
+      outline(x, top, bottom)
+        .split(" ")
+        .map((p) => {
+          const [px, py] = p.slice(1, -1).split(",");
+          return `(${py},${px})`;
+        })
+        .join(" ");
+    expect(depths(room(`furniture sofa polygon ${turned(2000, 1990, 2010)}`, "(2000,0) (2000,2000)"))).toEqual([40]);
+    expect(depths(room(`furniture sofa polygon ${turned(2000, 1960, 2040)}`, "(2000,0) (2000,2000)"))).toEqual([]);
+    for (const frame of frames) {
+      const body = `wall id=w interior thickness 100 { (0,2000) (2000,2000) }\n  furniture sofa polygon ${outline(2000, 1990, 2010)}`;
+      expect([frame, depths(plan(body, frame))]).toEqual([frame, [40]]);
+    }
+  });
+
+  it("an outline of one part reads as before: through a wall, along its face, and slanted across it", () => {
+    expect(depths(room("furniture sofa polygon (500,1800) (1500,1800) (1500,2400) (500,2400)"))).toEqual([100]);
+    expect(depths(room("furniture sofa polygon (500,2050) (1500,2050) (1500,2600) (500,2600)"))).toEqual([]);
+    expect(depths(room("furniture sofa polygon (500,2020) (1500,2020) (1500,2600) (500,2600)"))).toEqual(
+      depths(room("furniture sofa at (500,2020) size 1000x580")),
+    );
+    // A thin slanted strip crosses the whole wall, though no upright cut of it is 100 mm tall.
+    expect(depths(room("furniture sofa polygon (600,1800) (700,1800) (1500,2200) (1400,2200)"))).toEqual([100]);
   });
 });
