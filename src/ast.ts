@@ -567,6 +567,13 @@ export interface DoorNode extends NodeBase {
   lift?: DoorLift;
   liftHigh?: Expr;
   liftSpan?: Span;
+  /** `leaf <mm>`: one leaf's own width, in a doorway `width` wide. Never on the grid. */
+  leaf?: Expr;
+  /** `clear opening <mm>`: what the door leaves to walk through, as its maker or designer states it. */
+  clearOpening?: Expr;
+  /** UTF-16 spans of the two clauses above (`E_DOOR_LEAF`). */
+  leafSpan?: Span;
+  clearOpeningSpan?: Span;
   /**
    * `head <expr>` — the top of the doorway above this storey's floor, in mm.
    * Absent unless authored, in which case it defaults to

@@ -102,6 +102,9 @@ export interface OpeningRow {
   rooms: string;
   /** Nominal width in mm ({@link openingWidth}). */
   width: string;
+  /** A door's `leaf` and `clear opening` in mm, each only where written ({@link doorSizes}). */
+  leaf?: string;
+  clear?: string;
   /** A door's kind (`hinged` when none was written); a window's, or `window` when none was. */
   type: string;
   /** A hinged door's hand (`left`/`right`, see {@link doorHand}); `-` otherwise. */
@@ -195,6 +198,20 @@ export function openingType(e: RDoor | RWindow): string {
 /** A row's WIDTH figure: {@link fmtMm}, or `<0.01` for a width that would round to 0, as a tag prints it. */
 export const openingWidth = (mm: number): string => (fmtMm(mm) === "0" ? WIDTH_CM_FLOOR : fmtMm(mm));
 
+/** The LEAF and CLEAR figures of a row, each present only where the door writes it. */
+export const doorSizes = (e: RDoor | RWindow): Pick<OpeningRow, "leaf" | "clear"> =>
+  e.kind !== "door"
+    ? {}
+    : {
+        ...(e.leaf !== undefined ? { leaf: openingWidth(e.leaf) } : {}),
+        ...(e.clearOpening !== undefined ? { clear: openingWidth(e.clearOpening) } : {}),
+      };
+
+/** How many of the table's two columns for those figures it has: a column no door fills is not drawn. */
+export const sizeColumns = (elements: readonly { kind: string; leaf?: number; clearOpening?: number }[]): number =>
+  Number(elements.some((e) => e.kind === "door" && e.leaf !== undefined)) +
+  Number(elements.some((e) => e.kind === "door" && e.clearOpening !== undefined));
+
 /**
  * The schedule rows with only what the table's WIDTH can read without a probe: each row's width and
  * TYPE word, either of which may widen its column (`planTableWidth`, `src/sheet-tables.ts`). The ROOM(S) cells are
@@ -209,6 +226,7 @@ export function openingTypeRows(elements: readonly ResolvedElement[]): OpeningRo
     id: e.id,
     rooms: "",
     width: openingWidth(e.width),
+    ...doorSizes(e),
     type: openingType(e),
     hand: "-",
   }));
@@ -367,9 +385,9 @@ function openingObstacle(o: RDoor | RWindow | ROpening, boxes: readonly RoomBox[
   if (o.kind === "door") {
     const kind = o.doorKind ?? "hinged";
     projectsPlus = o.swing === "in";
-    if (kind === "hinged" || kind === "bifold") reach = h + o.width;
+    if (kind === "hinged" || kind === "bifold") reach = h + (o.leaf ?? o.width);
     else if (kind === "garage") reach = h + (o.lift ? o.lift.depth : o.width);
-    else if (kind === "double") reach = h + o.width / 2;
+    else if (kind === "double") reach = h + (o.leaf ?? o.width / 2);
     else if (kind === "barn") {
       reach = h + seg.thickness;
       // A `slide both` pair parks a leaf of `width/2` past each jamb. A panel is longer than its leaf, and ends

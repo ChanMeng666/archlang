@@ -555,6 +555,8 @@ function frameJson(
           if (allowed.slide && e.slide !== undefined) base.slide = e.slide;
           if (allowed.open && e.open !== undefined) base.open = e.open;
         }
+        if (e.leaf !== undefined) base.leaf = e.leaf;
+        if (e.clearOpening !== undefined) base.clear_opening = e.clearOpening;
         // The reflecting `place` frame this door crossed (`_mirror`); `swing` above is
         // already the reflected one, so the flag adds only what it cannot say.
         if (e._mirror) base.mirror = true;

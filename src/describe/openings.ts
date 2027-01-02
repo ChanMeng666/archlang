@@ -47,6 +47,8 @@ export function doorSummaries(
       between: reportedSpaces(between),
       ...(straddles ? { straddles } : {}),
       width: d.width,
+      ...(d.leaf !== undefined ? { leaf: d.leaf } : {}),
+      ...(d.clearOpening !== undefined ? { clear_opening: d.clearOpening } : {}),
       ...(d._relation ? { relation: relationText(d._relation) } : {}),
       ...(d.doorKind !== undefined ? { kind: d.doorKind } : {}),
       ...(d.slide === "both" ? { slide: "both" as const } : {}),

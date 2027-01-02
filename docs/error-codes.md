@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**216 errors** · **154 warnings**
+**217 errors** · **154 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -54,6 +54,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_DOOR_KIND_CLAUSE`](#e_door_kind_clause) | error | That clause is not available on this kind of door. |
 | [`E_DOOR_KIND_CURVED`](#e_door_kind_curved) | error | A sliding-family or garage door cannot sit on a curved wall. |
 | [`E_DOOR_LANDING`](#e_door_landing) | error | A door's `on <stair>.landing` names no landing it can stand on. |
+| [`E_DOOR_LEAF`](#e_door_leaf) | error | A door's `leaf` or `clear opening` does not fit. |
 | [`E_DOOR_LIFT`](#e_door_lift) | error | Garage doors with `lift standard` or `lift high` need a `head`, and `lift high` a length below it. `lift vertical` needs neither. |
 | [`E_DOOR_OPEN_RANGE`](#e_door_open_range) | error | `open` must be between 0 and 1. |
 | [`E_DOOR_WIDTH`](#e_door_width) | error | Door must have a positive width. |
@@ -779,7 +780,7 @@ let x = sqrt(4)   # fixed: within the domain
 
 *error* — That clause is not available on this kind of door.
 
-**Cause.** A `door` statement carries a clause its kind has no meaning for: `hinge` on any of the sliding family (`sliding`/`glazed_sliding`/`barn`/`bifold`/`pocket` — nothing is hinged to a jamb) or on a `double` door (a leaf hangs on each jamb, so there is no side to choose), `swing` on a `sliding`, `glazed_sliding` or `pocket` door (the panel stays in the plane of the wall, or inside it), or `slide`/`open` on a `hinged` or `double` door (nothing travels along the wall). `lift` (where the open panel goes) belongs to `garage` only, and a `garage` door takes nothing else. `slide both` (two leaves that part from the middle) belongs to `barn`, `pocket` and `glazed_sliding` only: `sliding` and `bifold` do not take it, so there it is this error at the word `both`, with no machine fix (the kind is the author's choice). ArchLang refuses rather than draws the statement as if the clause were absent — silently ignoring a written clause is the silent-error design this project rules out (the v1.23 precedent: rectangle-only clauses REFUSE a polygon room rather than approximate it).
+**Cause.** A `door` statement carries a clause its kind has no meaning for: `hinge` on any of the sliding family (`sliding`/`glazed_sliding`/`barn`/`bifold`/`pocket` — nothing is hinged to a jamb) or on a `double` door (a leaf hangs on each jamb, so there is no side to choose), `swing` on a `sliding`, `glazed_sliding` or `pocket` door (the panel stays in the plane of the wall, or inside it), or `slide`/`open` on a `hinged` or `double` door (nothing travels along the wall). `lift` (where the open panel goes) belongs to `garage` only, and a `garage` door takes nothing else. `leaf` and `clear opening` (the sizes of a swinging leaf) belong to `hinged` and `double` only. `slide both` (two leaves that part from the middle) belongs to `barn`, `pocket` and `glazed_sliding` only: `sliding` and `bifold` do not take it, so there it is this error at the word `both`, with no machine fix (the kind is the author's choice). ArchLang refuses rather than draws the statement as if the clause were absent — silently ignoring a written clause is the silent-error design this project rules out (the v1.23 precedent: rectangle-only clauses REFUSE a polygon room rather than approximate it).
 
 **Fix.** Delete the clause (the machine-applicable fix does exactly that), or change the door's kind to one the clause belongs to. `swing` on a `barn` or `bifold` door is legal and means which FACE of the wall the panel hangs on or folds toward — it is not a leaf arc.
 
@@ -834,6 +835,26 @@ door on n at 1800 width 900 on st1.landing   # error: half of the doorway is pas
 stair id=st1 dir up width 1000 { flight at (0,1100) size 1000x1300 landing at (0,100) size 2000x1000 flight at (1000,1100) size 1000x1300 }
 wall id=n exterior thickness 200 { (0,0) (4000,0) }
 door on n at 1000 width 900 on st1.landing   # fixed: the whole doorway is against it
+```
+
+## E_DOOR_LEAF
+
+*error* — A door's `leaf` or `clear opening` does not fit.
+
+**Cause.** `width` is the hole in the wall. `leaf <mm>` is the door that hangs in it, centred, and `clear opening <mm>` is what it leaves to walk through. So the leaf can be no wider than the hole, and the clear opening no wider than the leaf (or than the hole, with no `leaf` written). On a `double` door `leaf` is one leaf, and two together can be no wider than the hole; `clear opening` is the width with both open, no wider than the two leaves. Each must be more than 0.
+
+**Fix.** Write the sizes so that `width` ≥ `leaf` ≥ `clear opening` (on a `double` door, `width` ≥ twice the `leaf` ≥ `clear opening`), or leave out the one you do not know: without `leaf` the door fills the hole, and without `clear opening` the clear width is estimated.
+
+```arch static
+wall id=w1 exterior thickness 200 { (0,0) (4000,0) }
+door on w1 at 50% width 900 leaf 926   # error: wider than the hole
+```
+
+**Fixed.**
+
+```arch static
+wall id=w1 exterior thickness 200 { (0,0) (4000,0) }
+door on w1 at 50% width 1000 leaf 926 clear opening 865   # fixed: each fits in the one before
 ```
 
 ## E_DOOR_LIFT

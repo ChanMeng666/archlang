@@ -255,7 +255,7 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
   room: { default: "-", clear: "S", faces: "-", exterior: "-", partition: "-" },
   // Here and not in CLAUSES: `lift` is a clause of a door alone. In a door it may also name a wall or a room
   // (`on lift at …`): the walk takes it for the clause only before `standard`, `high` or `vertical`.
-  door: { default: "-", at: "P", lift: "F" },
+  door: { default: "-", at: "P", lift: "F", leaf: "F", clear: "F" },
   // `reveal` and `frame` measure across the wall, whose thickness stays.
   window: { default: "-", at: "P", reveal: "F", frame: "F" },
   opening: { default: "-", at: "P" },
@@ -1221,9 +1221,16 @@ class Reader {
         const lifts = owner.kind === "door" && t.value === "lift";
         // `reveal` and `frame` are names after `on` and `wall`, as `lift` is there.
         const framed = owner.kind === "window" && (REVEAL_CLAUSE_WORDS as readonly string[]).includes(t.value);
-        const named = lifts
-          ? !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "")
-          : framed && (prev?.value === "on" || prev?.value === "wall");
+        // `leaf 826`, `clear opening 765`: likewise, and a wall or a room may have either name.
+        const clears = owner.kind === "door" && t.value === "clear";
+        const named =
+          (lifts && !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "")) ||
+          (framed && (prev?.value === "on" || prev?.value === "wall")) ||
+          (clears && this.peek(1)?.value !== "opening") ||
+          (owner.kind === "door" &&
+            t.value === "leaf" &&
+            prev?.type === "ident" &&
+            ["on", "wall", "between", "and", "into"].includes(prev.value));
         const clause = named ? undefined : (table[t.value] ?? CLAUSES[t.value]);
         const afterOperator = prev !== undefined && OPENERS.has(prev.type);
         // `clear corners` takes no number, and its word is no name.
@@ -1242,7 +1249,7 @@ class Reader {
             throw new Refuse("unsupported", `line ${t.line}: \`${t.value}\` cannot be scaled by this command`, t.line);
           this.i++;
           // `standard`, `high` or `vertical`: the word of the clause, whatever is named so; and the face after `reveal`.
-          if (lifts || (framed && t.value === "reveal")) this.i++;
+          if (lifts || clears || (framed && t.value === "reveal")) this.i++;
           continue;
         }
       }

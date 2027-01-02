@@ -626,7 +626,7 @@ function doorRec(d: RDoor): Rec<Point> {
   const drawnOpen =
     kind === "sliding" || kind === "glazed_sliding" || kind === "barn" || kind === "bifold" || kind === "pocket";
   const both = d.slide === "both";
-  const label = `door ${kind} w=${fmt4(d.width)}${drawnOpen ? ` open=${fmt4(d.open ?? 0.5)}` : ""}${both ? " slide=both" : ""}${d.lift ? ` lift=${fmt4(d.lift.depth)}` : ""}`;
+  const label = `door ${kind} w=${fmt4(d.width)}${drawnOpen ? ` open=${fmt4(d.open ?? 0.5)}` : ""}${both ? " slide=both" : ""}${d.lift ? ` lift=${fmt4(d.lift.depth)}` : ""}${d.leaf === undefined ? "" : ` leaf=${fmt4(d.leaf)}`}`;
   const swing = doorSwing(d);
   if (swing) return { form: "seq", label, pts: [swing.hinge, swing.farJamb, swing.leafEnd] };
   if (!d.host) return { form: "set", label, pts: [d.at] };

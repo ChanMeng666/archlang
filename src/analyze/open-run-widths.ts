@@ -32,6 +32,7 @@
 import type { Point } from "../ast.js";
 import { EXTERIOR_NODE } from "../analyze.js";
 import { accessDigraph } from "./access-graph.js";
+import { clearOf } from "./clear-width.js";
 import type { AccessConnector, AccessEdge, AccessGraph } from "../analyze.js";
 import { bestPaths } from "../algebra/paths.js";
 import { MAX_MIN } from "../algebra/semiring.js";
@@ -91,7 +92,7 @@ export function openRunCaps(
   const search = (from: string | undefined) => ({
     ...bestPaths(g, {
       s: MAX_MIN,
-      weight: (e: AccessEdge) => e.estimatedClearWidth,
+      weight: (e: AccessEdge) => clearOf(e),
       sources: from === undefined ? sources : [[from, Infinity]],
       rank: () => 0,
     }),
@@ -101,8 +102,7 @@ export function openRunCaps(
   /** The edge the way takes from `up` to the next room, the widest between the two. */
   const step = (up: string, at: string): AccessEdge | undefined => {
     let widest: AccessEdge | undefined;
-    for (const { to, w } of g.out(up))
-      if (to === at && (!widest || w.estimatedClearWidth > widest.estimatedClearWidth)) widest = w;
+    for (const { to, w } of g.out(up)) if (to === at && (!widest || clearOf(w) > clearOf(widest))) widest = w;
     return widest;
   };
   /** The nearest run back along the way to `roomId` at exactly its width; each room's step is read once. */
@@ -119,7 +119,7 @@ export function openRunCaps(
       if (up === undefined) break;
       const widest = step(up, at);
       const index = widest && runs.get(widest);
-      if (widest && index !== undefined && widest.estimatedClearWidth === value.get(at)) {
+      if (widest && index !== undefined && clearOf(widest) === value.get(at)) {
         run = { edge: widest, index };
         break;
       }
@@ -165,7 +165,7 @@ export function openRunCaps(
         if (up === undefined) return out;
         const taken = step(up, at);
         const edge = taken && asRead(taken);
-        if (edge && Math.round(edge.estimatedClearWidth) < min) {
+        if (edge && Math.round(clearOf(edge)) < min) {
           const index = runs.get(taken);
           out.push(index === undefined ? { edge } : { edge, index });
         }

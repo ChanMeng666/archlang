@@ -631,6 +631,9 @@ function rules(): [string, string][] {
         ...DOOR_CLAUSES.map((c) => `${lit(c)} rws ${c}-val`),
         `"open" ws expr`,
         `"lift" rws lift-val`,
+        // `leaf (…)`, as `floor_offset (…)` below, is the call of a component of that name.
+        `"leaf" ws offset-first ( ws offset-op ws unary-expr )*`,
+        `"clear" rws "opening" ws expr`,
         `"head" ws expr`,
         "on-landing",
         "door-kind",

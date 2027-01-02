@@ -1,0 +1,34 @@
+/**
+ * What a door's own `leaf` and `clear opening` have to come down to when a hint asks for a narrower doorway or leaf.
+ * Written as it stands, a size that no longer fits would turn the hint into an `E_DOOR_LEAF`.
+ */
+
+import { leavesAcross } from "./opening-junctions.js";
+
+/** The sizes a door writes of its own; each absent where it does not. */
+export interface DoorSizes {
+  doorKind?: string;
+  leaf?: number;
+  clearOpening?: number;
+}
+
+/** One leaf's share of a written `clear opening`, which on a `double` door is the width with both open. */
+export const leafClearOpening = (d: DoorSizes): number | undefined =>
+  d.clearOpening === undefined ? undefined : d.clearOpening / leavesAcross(d.doorKind);
+
+/**
+ * `, with \`leaf\` 800 or less and \`clear opening\` 800 or less`: the sizes of `d` that do not fit in a doorway
+ * `to.width` wide, or round a leaf of `to.leaf`. Empty where every size still fits.
+ */
+export function sizesToMatch(d: DoorSizes, to: { width: number } | { leaf: number }): string {
+  const leaves = leavesAcross(d.doorKind);
+  const narrower = "leaf" in to;
+  const leaf = narrower ? to.leaf : Math.min(d.leaf ?? Infinity, to.width / leaves);
+  const parts: string[] = [];
+  const over = (word: string, now: number | undefined, most: number): void => {
+    if (now !== undefined && now > most) parts.push(`\`${word}\` ${Math.floor(most)} or less`);
+  };
+  if (!narrower) over("leaf", d.leaf, leaf);
+  over("clear opening", d.clearOpening, leaves * leaf);
+  return parts.length > 0 ? `, with ${parts.join(" and ")}` : "";
+}

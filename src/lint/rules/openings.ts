@@ -66,6 +66,7 @@
  *    (no joint: the run ends) silences it too (RM9.126 (6): left as it is).
  */
 
+import { sizesToMatch } from "../../door-sizes.js";
 import { an } from "../../article.js";
 import { isDerivedWall, openingClauseOf, wallRef } from "../../wall-ref.js";
 import {
@@ -189,6 +190,9 @@ export function openingsOnRuns(ctx: LintContext): OnRun[] {
   return out;
 }
 
+/** The sizes a door writes of its own that have to come down with its `width`. */
+const doorSizes = (el: OnRun["el"], width: number): string => (el.kind === "door" ? sizesToMatch(el, { width }) : "");
+
 /** Widest writable width at the existing centre. E_OPENING_NIB permits a cased jamb
  * flush to a face. Start inside all faces, then visit the farthest first: narrowing
  * to keep one nib can put a nearer face's formerly flush jamb inside its nib. */
@@ -268,7 +272,7 @@ export const openingLongerThanWall: LintRule = {
         message: `The ${KIND_WORD[o.el.kind]} is ${measured} mm wide, longer than its ${limit} mm host wall ${hostKind}. ${remedy}`,
         hints: [
           fit.width > 0
-            ? `Use width ${fmt3(fit.width)} here, or choose a longer clear wall ${hostKind}.${fit.note}`
+            ? `Use width ${fmt3(fit.width)} here${doorSizes(o.el, fit.width)}, or choose a longer clear wall ${hostKind}.${fit.note}`
             : fit.note || "Move the opening to a clear stretch of wall.",
         ],
       };
@@ -1467,7 +1471,9 @@ export const openingPastWallEnd = {
         hints: [
           ...moves,
           ...(fit.width > 0
-            ? [`Or use width ${fmt3(fit.width)}, the widest that fits at this centre.${fit.note}`]
+            ? [
+                `Or use width ${fmt3(fit.width)}${doorSizes(o.el, fit.width)}, the widest that fits at this centre.${fit.note}`,
+              ]
             : []),
           ...(max > 0 && fit.width === 0 && fit.note ? [fit.note] : []),
           ...(extend

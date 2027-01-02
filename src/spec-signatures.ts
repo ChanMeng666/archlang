@@ -11,7 +11,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "door": {
     "forms": [
       {
-        "usage": "door [id=…] [hinged|sliding|barn|bifold|pocket|garage|double|glazed_sliding] (at (x,y) | on <wall|room.edge> at <pos> | between <A> and <B> at <pos>) width <mm> [wall <id|category>] [hinge left|right|near start|near end] [swing in|out|inward|outward|into <roomId>] [slide left|right|both] [open <0..1>] [lift standard|high <mm>|vertical] [head <mm>] [on <stair>.landing [<n>]]",
+        "usage": "door [id=…] [hinged|sliding|barn|bifold|pocket|garage|double|glazed_sliding] (at (x,y) | on <wall|room.edge> at <pos> | between <A> and <B> at <pos>) width <mm> [wall <id|category>] [hinge left|right|near start|near end] [swing in|out|inward|outward|into <roomId>] [slide left|right|both] [open <0..1>] [lift standard|high <mm>|vertical] [leaf <mm>] [clear opening <mm>] [head <mm>] [on <stair>.landing [<n>]]",
         "params": [
           {
             "name": "id",
@@ -111,6 +111,24 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
             ]
           },
           {
+            "name": "leaf",
+            "syntax": "<mm>",
+            "required": false,
+            "kinds": [
+              "hinged",
+              "double"
+            ]
+          },
+          {
+            "name": "clear",
+            "syntax": "opening <mm>",
+            "required": false,
+            "kinds": [
+              "hinged",
+              "double"
+            ]
+          },
+          {
             "name": "head",
             "syntax": "<mm>",
             "required": false
@@ -137,6 +155,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_DOOR_KIND_CLAUSE",
       "E_DOOR_KIND_CURVED",
       "E_DOOR_LANDING",
+      "E_DOOR_LEAF",
       "E_DOOR_LIFT",
       "E_DOOR_OPEN_RANGE",
       "E_DOOR_WIDTH",

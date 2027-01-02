@@ -96,6 +96,9 @@ export interface AccessConnector {
   /** A door's kind when it is not hinged ({@link RDoor.doorKind}); a `double`,
    *  `sliding` or `glazed_sliding` door passes through one leaf (`activeLeafWidth`). */
   doorKind?: string;
+  /** The sizes a door writes of its own ({@link RDoor.leaf}, {@link RDoor.clearOpening}). */
+  leaf?: number;
+  clearOpening?: number;
   /** The stair landing a door stands on, and the foot of that stair: the door opens into the room the
    *  stair climbs from, not the one drawn beside it ({@link landingConnection}). */
   on?: { stair: string; landing: number };

@@ -27,6 +27,7 @@ import {
 } from "./geometry/arc.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import { GridIndex } from "./geometry/grid-index.js";
+import { translated } from "./algebra/coordinates.js";
 import { distPointToSegment } from "./geometry/polygon.js";
 import { rectRing } from "./geometry/polygon.js";
 import { wallEndsOf } from "./ir/side-tables.js";
@@ -99,10 +100,13 @@ export interface DoorSwing {
   farJamb: Point;
   /** Tip of the leaf at the fully-open (90°) position. */
   leafEnd: Point;
-  /** Quarter-disc radius (= door width). */
+  /** Quarter-disc radius (the leaf's width: the door's own, unless it writes `leaf`). */
   radius: number;
   /** SVG sweep flag for the minor arc from `leafEnd` to `farJamb` about `hinge`. */
   sweep: 0 | 1;
+  /** The jamb `farJamb` closes towards, present only where a written `leaf` stops short of it. Two
+   *  leaves are one pair by their shared jamb, not by where their edges stop (`isDoubleDoorPair`). */
+  latchJamb?: Point;
 }
 
 /** Minimal door shape the swing geometry needs (a resolved door). */
@@ -120,7 +124,28 @@ export interface DoorLike {
   doorKind?: DoorKind;
   /** Jamb direction on a curved host. */
   jambs?: "parallel" | "radial";
+  /**
+   * One leaf's own width, where the door writes `leaf` (`hinged` and `double` only). The leaves hang
+   * centred in the doorway `width` wide, so each side gives up the same. Absent: they fill it.
+   */
+  leaf?: number;
 }
+
+/**
+ * The jambs as the leaves meet them: `a` and `b` themselves, or, for a door that writes `leaf`, the two
+ * points the leaves span between, centred on the line from `a` to `b` and never past either.
+ */
+function hungBetween(d: DoorLike, a: Point, b: Point): [Point, Point] {
+  if (d.leaf === undefined) return [a, b];
+  const hole = Math.hypot(b.x - a.x, b.y - a.y);
+  const k = Math.max(0, (1 - (d.doorKind === "double" ? 2 * d.leaf : d.leaf) / hole) / 2);
+  const v = sub(b, a);
+  return [translated(a, v, k), translated(b, v, -k)];
+}
+
+/** `s` with the jamb its leaf closes towards, where that leaf stops short of it. */
+const latching = (d: DoorLike, s: DoorSwing, jamb: Point): DoorSwing =>
+  d.leaf === undefined ? s : { ...s, latchJamb: jamb };
 
 /**
  * Hinge, far jamb, open-leaf tip and minor-arc orientation of a door's swing.
@@ -155,8 +180,18 @@ export function doorSwing(d: DoorLike): DoorSwing | null {
   if (!seg) return null;
   if (d.doorKind !== undefined && d.doorKind !== "hinged") return null;
   const cut = arcCutJambs(seg, d.at, d.width, d.jambs);
-  if (cut) return swingBetween(cut[0], cut[1], d.hinge, d.swing);
-  return swingAlong(segmentDirAt(seg, d.at), d.at, d.width, d.hinge, d.swing);
+  if (cut) {
+    const [a, b] = hungBetween(d, cut[0], cut[1]);
+    return latching(d, swingBetween(a, b, d.hinge, d.swing), cut[d.hinge === "left" ? 1 : 0]);
+  }
+  return tangentLeaf(seg, d);
+}
+
+/** A hinged door's leaf swung along the one direction at the doorway's centre. */
+function tangentLeaf(seg: NonNullable<DoorLike["host"]>, d: DoorLike): DoorSwing {
+  const dir = segmentDirAt(seg, d.at);
+  const jamb = add(d.at, mul(dir, ((d.hinge === "left" ? 1 : -1) * d.width) / 2));
+  return latching(d, swingAlong(dir, d.at, d.leaf ?? d.width, d.hinge, d.swing), jamb);
 }
 
 /**
@@ -251,7 +286,7 @@ export function doorLeaves(d: DoorLike): DoorSwing[] {
     if (!seg) return [];
     const cut = arcCutJambs(seg, d.at, d.width, d.jambs);
     if (!cut) return tangentDoubleLeaves(seg, d);
-    const [a, b] = cut;
+    const [a, b] = hungBetween(d, cut[0], cut[1]);
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     return [swingBetween(a, mid, "left", d.swing), swingBetween(mid, b, "right", d.swing)];
   }
@@ -263,10 +298,11 @@ export function doorLeaves(d: DoorLike): DoorSwing[] {
  *  curve), so the pair closes on one straight line through the centre, as a hinged leaf does. */
 function tangentDoubleLeaves(seg: NonNullable<DoorLike["host"]>, d: DoorLike): DoorSwing[] {
   const dir = segmentDirAt(seg, d.at);
-  const q = d.width / 4;
+  const leaf = d.leaf ?? d.width / 2;
+  const q = leaf / 2;
   return [
-    swingAlong(dir, add(d.at, mul(dir, -q)), d.width / 2, "left", d.swing),
-    swingAlong(dir, add(d.at, mul(dir, q)), d.width / 2, "right", d.swing),
+    swingAlong(dir, add(d.at, mul(dir, -q)), leaf, "left", d.swing),
+    swingAlong(dir, add(d.at, mul(dir, q)), leaf, "right", d.swing),
   ];
 }
 
@@ -283,7 +319,7 @@ export function tangentDoorLeaves(d: DoorLike): DoorSwing[] {
   if (!seg) return [];
   if (d.doorKind === "double") return tangentDoubleLeaves(seg, d);
   if (d.doorKind !== undefined && d.doorKind !== "hinged") return [];
-  return [swingAlong(segmentDirAt(seg, d.at), d.at, d.width, d.hinge, d.swing)];
+  return [tangentLeaf(seg, d)];
 }
 
 /** Bounding box of a sized element, mm. */

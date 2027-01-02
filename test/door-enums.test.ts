@@ -169,7 +169,7 @@ suite("door enums — the generators fail loudly, not silently", () => {
     expect(g).toContain(`slide-val ::= "left" | "right"`);
     expect(g).toContain(`door-kind ::= "hinged" | "sliding" | "barn" | "bifold" | "pocket" | "garage"`);
     expect(g).toContain(
-      `door-clause ::= "hinge" rws hinge-val | "swing" rws swing-val | "slide" rws slide-val | "open" ws expr | "lift" rws lift-val | "head" ws expr`,
+      `door-clause ::= "hinge" rws hinge-val | "swing" rws swing-val | "slide" rws slide-val | "open" ws expr | "lift" rws lift-val | "leaf" ws offset-first ( ws offset-op ws unary-expr )* | "clear" rws "opening" ws expr | "head" ws expr`,
     );
     expect(g).toContain(`lift-val ::= "standard" | "high" rws expr | "vertical"`);
     // The kind word LEADS the statement (it is not a clause), which is what makes the
@@ -275,7 +275,7 @@ suite("door enums — the generators fail loudly, not silently", () => {
       Object.fromEntries(
         s.split("; ").flatMap((group) => {
           const [kinds = "", clauses = ""] = group.split(": ");
-          const list = clauses === "none" ? [] : clauses.split(" ");
+          const list = clauses === "none" ? [] : (clauses.match(/clear opening|\S+/g) ?? []);
           return kinds.split("/").map((k) => [k, list]);
         }),
       );
@@ -325,13 +325,23 @@ suite("door enums — the weld to the highlighting bucket", () => {
     for (const clause of Object.keys(DOOR_ENUMS)) expect(KEYWORDS.attribute, clause).toContain(clause);
     expect(KEYWORDS.attribute).toContain("open");
     expect(KEYWORDS.attribute).toContain("lift");
+    expect(KEYWORDS.attribute).toContain("leaf");
+    expect(KEYWORDS.attribute).toContain("clear");
   });
 
   it("every kind in the table has a clause-legality row", () => {
     // `DOOR_KIND_CLAUSES` is the semantic twin of `DOOR_ENUMS`: a kind added to one and
     // not the other would resolve with `undefined` legality and quietly accept anything.
     for (const k of DOOR_KINDS)
-      expect(Object.keys(DOOR_KIND_CLAUSES[k]).sort()).toEqual(["hinge", "lift", "open", "slide", "swing"]);
+      expect(Object.keys(DOOR_KIND_CLAUSES[k]).sort()).toEqual([
+        "clear opening",
+        "hinge",
+        "leaf",
+        "lift",
+        "open",
+        "slide",
+        "swing",
+      ]);
     expect(Object.keys(DOOR_KIND_CLAUSES).sort()).toEqual([...DOOR_KINDS].sort());
   });
 });

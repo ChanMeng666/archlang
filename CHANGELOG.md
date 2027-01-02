@@ -347,6 +347,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `larder` takes up to 24 of them. Their heights must add up to the cabinet's, or `E_FURN_SECTIONS` gives both totals.
   The plan draws the same one cabinet, and the checks and the fixture schedule count it once. `describe()` reports
   `height_mm` and `sections`, and Plan JSON and `arch fmt` keep the block. A plan without it is unchanged (#2782).
+- A `hinged` or `double` door can state its own sizes beside the hole in the wall: `leaf <mm>`, the door that hangs
+  in it, and `clear opening <mm>`, what it leaves to walk through (`door on w at 1500 width 900 leaf 826 clear
+  opening 765`). The leaf is drawn, and swings, at its own size, centred in the hole. `W_DOOR_CLEARANCE` and the
+  swing rules read the leaf, and the walking checks read the clear opening in place of their estimate. On a
+  `double` door `leaf` is one leaf and `clear opening` is the width with both open, of which the
+  checks read half, one leaf. Sizes that do not fit are the new error `E_DOOR_LEAF`.
+  `describe()`, Plan JSON, `format` and `schedule openings` carry both. A plan that writes neither draws, describes
+  and lints as before. ([#2839](https://github.com/ChanMeng666/archlang/issues/2839))
 - `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
   documentation is, and `--version` (or `-V`) prints its version. It used to print nothing and wait for a client. Started any
   other way, the server is unchanged.

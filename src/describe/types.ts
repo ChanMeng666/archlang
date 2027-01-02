@@ -129,6 +129,12 @@ export interface DoorSummary {
    *  (`AccessEdge.straddles`). */
   straddles?: string[];
   width: number;
+  /** One leaf's own width in mm, present only on a door that writes `leaf`; `width` is then the hole alone. */
+  leaf?: number;
+  /** What the door leaves to walk through in mm, as written (`clear opening`), with both leaves open on a `double` door
+   *  (`access` has one leaf's).
+   *  Absent otherwise: `access` then has the estimate alone. */
+  clear_opening?: number;
   /**
    * How a relational opening was placed, as written (ADR 0028 §5): `between a and b at 800
    * from end`, `on r.top`. Never the internal name of a derived host. Present only on a

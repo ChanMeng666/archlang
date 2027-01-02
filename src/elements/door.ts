@@ -1,6 +1,6 @@
 /**
  * `door [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [swing <dir>]
- *  [slide <dir>] [open <0..1>] [lift standard|high <mm>|vertical] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged
+ *  [slide <dir>] [open <0..1>] [lift standard|high <mm>|vertical] [leaf <mm>] [clear opening <mm>] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged
  *  kind) opening + panels/track/cavity. The clauses after the placement come in any order
  *  (`src/clause-order.ts`). A re-printed statement (a fix, the hinge-flipped text) is built once
  *  per parse node and key per {@link ResolveCtx} (per wall set for the off-wall fix). A fix is
@@ -21,7 +21,7 @@ import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { CadPart, SceneNode } from "../scene.js";
 import type { RDoor, RRoom } from "../ir.js";
-import { chargeSteps, type Value } from "../expr.js";
+import { chargeSteps, type Expr, type Value } from "../expr.js";
 import type { DoorSwing, WallSegment } from "../geometry.js";
 import { cadTurnOf, doorLeafPen, weightWidth } from "../scene.js";
 import {
@@ -551,6 +551,62 @@ function resolveLift(n: DoorNode, head: number | undefined, id: string, ctx: Res
   return { kind, rises, depth: head - rises };
 }
 
+/**
+ * `leaf` and `clear opening` as numbers, each present only where it is written, taken by the kind and
+ * possible: a leaf no wider than the doorway (a `double` door's two together), and a clear opening no wider
+ * than the leaf (the two, on a `double` door: it is the width with both open). A refused one is `E_DOOR_LEAF` and left out. Neither goes to the grid: they are a maker's
+ * sizes, and `width` is what the wall is drawn to.
+ */
+function resolveLeaf(
+  n: DoorNode,
+  allowed: (typeof DOOR_KIND_CLAUSES)[DoorKind],
+  width: number,
+  written: number,
+  id: string,
+  ctx: ResolveCtx,
+): Pick<RDoor, "leaf" | "clearOpening"> {
+  // A doorway with no width has its own error, and no leaf could fit it.
+  if (!(width > 0)) return {};
+  const pair = n.doorKind === "double";
+  const mm = (v: number): string => `${fmtMessage(v)} mm`;
+  const read = (
+    clause: "leaf" | "clear opening",
+    value: Expr | undefined,
+    span: Span | undefined,
+    most: number,
+    past: string,
+  ): number | undefined => {
+    if (value === undefined || !allowed[clause]) return undefined;
+    const v = evaluateIn(ctx, value);
+    if (v > 0 && v <= most + VERTEX_EPS) return Math.min(v, most);
+    ctx.diag({
+      severity: "error",
+      message: `Door "${id}" has \`${clause} ${fmtMessage(v)}\`, ${v > most ? past : "which must be more than 0"}`,
+      code: "E_DOOR_LEAF",
+      span: span ?? n.span,
+      hints: [
+        clause === "leaf"
+          ? `\`width\` is the hole in the wall and \`leaf\` ${pair ? "one of the two leaves" : "the door"} in it: write ${mm(most)} or less, or leave \`leaf\` out to fill the hole.`
+          : `Write what is left to walk through${pair ? " with both leaves open" : " with the door open"}, ${mm(most)} or less, or leave it out to have it estimated.`,
+      ],
+    });
+    return undefined;
+  };
+  const each = pair ? width / 2 : width;
+  // A width the grid moved is a number nobody wrote: say where it comes from.
+  const snapped = width === written ? "" : `, which \`grid ${fmtMessage(ctx.grid)}\` makes of ${mm(written)}`;
+  const itsWidth = `its \`width\` of ${mm(width)}${snapped}`;
+  const leaf = read("leaf", n.leaf, n.leafSpan, each, `${pair ? "and two of them are " : ""}wider than ${itsWidth}`);
+  const clearOpening = read(
+    "clear opening",
+    n.clearOpening,
+    n.clearOpeningSpan,
+    leaf === undefined ? width : pair ? 2 * leaf : leaf,
+    `wider than ${leaf === undefined ? itsWidth : pair ? `its two leaves of ${mm(leaf)} together` : `its \`leaf\` of ${mm(leaf)}`}`,
+  );
+  return { ...(leaf !== undefined ? { leaf } : {}), ...(clearOpening !== undefined ? { clearOpening } : {}) };
+}
+
 /** Clamp `v` into `[0,1]`. */
 const clamp01 = (v: number): number => Math.min(Math.max(v, 0), 1);
 
@@ -643,6 +699,8 @@ export const door: ElementDef = {
     const slide: Pick<DoorNode, "slide" | "slideSpan"> = {};
     const open: Pick<DoorNode, "open"> = {};
     const lift: Pick<DoorNode, "lift" | "liftHigh" | "liftSpan"> = {};
+    const leaf: Pick<DoorNode, "leaf" | "leafSpan"> = {};
+    const clear: Pick<DoorNode, "clearOpening" | "clearOpeningSpan"> = {};
     const landing: Pick<DoorNode, "landing"> = {};
     const heights: OpeningHeightClauses = {};
     // `slide left|right` — which way the panel travels. Its UTF-16 span (or the zero-width point
@@ -784,8 +842,32 @@ export const door: ElementDef = {
           lift.liftSpan = { start, end: ctx.peek(-1).end };
         },
       },
+      {
+        word: "leaf",
+        rank: 7,
+        // On the line only, never before `=` or `(`, so a binding or a component named `leaf` stays one.
+        at: () => !ctx.isStatementStart("leaf") && isClause(ctx, "leaf"),
+        read(keep) {
+          const { start } = ctx.next();
+          const v = ctx.parseExpr();
+          if (keep) Object.assign(leaf, { leaf: v, leafSpan: { start, end: ctx.peek(-1).end } });
+        },
+      },
+      {
+        word: "clear",
+        rank: 7,
+        at: () => !ctx.isStatementStart("clear") && isClause(ctx, "clear"),
+        read(keep) {
+          const { start } = ctx.next();
+          if (!ctx.isKeyword("opening"))
+            ctx.fail("Expected `opening` after `clear` (`clear opening <mm>`, what the door leaves to walk through)");
+          ctx.next();
+          const v = ctx.parseExpr();
+          if (keep) Object.assign(clear, { clearOpening: v, clearOpeningSpan: { start, end: ctx.peek(-1).end } });
+        },
+      },
       // The vertical datum: `head` only, last in the old order.
-      ...openingHeightClauses(ctx, heights, { sill: false }, 7),
+      ...openingHeightClauses(ctx, heights, { sill: false }, 8),
     ]);
     if (width === undefined) missingClause(ctx, { what: "door", id, start: kw.start }, "width", "width <mm>");
     const node: DoorNode = {
@@ -803,7 +885,7 @@ export const door: ElementDef = {
     if (slide.slideSpan) Object.assign(node, slide);
     // A `double` door slides nothing, so it records no insertion point for one.
     else if (doorKind !== undefined && doorKind !== "double") node.slideSpan = { start: slideAt, end: slideAt };
-    Object.assign(node, open, lift, heightsInOrder(heights));
+    Object.assign(node, open, lift, leaf, clear, heightsInOrder(heights));
     return noteOpeningLines(node, ctx.peek(-1).line);
   },
 
@@ -831,7 +913,11 @@ export const door: ElementDef = {
     // wall (with the off-wall check kept for the point form only).
     let at: Point;
     let host: WallSegment | null;
-    const lead = resolveOpeningLead(n, "door", width, ctx, `Door "${id}"`, wv);
+    const sizes = resolveLeaf(n, DOOR_KIND_CLAUSES[n.doorKind ?? "hinged"], width, wv, id, ctx);
+    const lead = resolveOpeningLead(n, "door", width, ctx, `Door "${id}"`, wv, {
+      ...(n.doorKind !== undefined ? { doorKind: n.doorKind } : {}),
+      ...sizes,
+    });
     if (lead) {
       at = lead.at;
       host = lead.host;
@@ -855,6 +941,8 @@ export const door: ElementDef = {
       ["slide", n.slide !== undefined],
       ["open", n.open !== undefined],
       ["lift", n.lift !== undefined],
+      ["leaf", n.leaf !== undefined],
+      ["clear opening", n.clearOpening !== undefined],
     ];
     for (const [clause, present] of written) {
       if (!present || allowed[clause]) continue;
@@ -977,7 +1065,9 @@ export const door: ElementDef = {
     );
     const lift = allowed.lift ? resolveLift(n, heads._head, id, ctx) : undefined;
     const door: RDoor = {
-      ...(doorKind === undefined || doorKind === "double" ? doorwayJambs(host, width, ctx, n) : {}),
+      ...(doorKind === undefined || doorKind === "double"
+        ? doorwayJambs(host, width, ctx, n, { ...(doorKind ? { doorKind } : {}), ...sizes })
+        : {}),
       kind: "door",
       id,
       at,
@@ -1015,6 +1105,7 @@ export const door: ElementDef = {
               ...(n.slideSpan ? { _slideSpan: n.slideSpan } : {}),
             }
           : {}),
+      ...sizes,
       // A refused placement has said why; the door then stands nowhere.
       ...(n.landing && lead?.host !== null ? { _landing: landingNote(n.landing, host, ctx) } : {}),
     };
@@ -1039,6 +1130,8 @@ export const door: ElementDef = {
   measures(resolved): number[] {
     const d = resolved as RDoor;
     const values = [d.at.x, d.at.y, d.width];
+    if (d.leaf !== undefined) values.push(d.leaf);
+    if (d.clearOpening !== undefined) values.push(d.clearOpening);
     if (d.lift) values.push(d.lift.rises ?? 0, d.lift.depth);
     if (!d.host || !values.every((v) => Math.abs(v) <= MODEL_RANGE_MM)) return values;
     const at = standingPoint(d);
@@ -1074,7 +1167,7 @@ export const door: ElementDef = {
   cadPart(resolved): CadPart | undefined {
     const dr = resolved as RDoor;
     if (!dr.host) return undefined;
-    const name = `DOOR-${dr.doorKind ?? "hinged"}-${dr.width}`;
+    const name = `DOOR-${dr.doorKind ?? "hinged"}-${dr.width}${dr.leaf === undefined ? "" : `-${dr.leaf}`}`;
     return { t: "block", name, at: dr.at, turn: cadTurnOf(segmentDirAt(dr.host, dr.at)) };
   },
   /**

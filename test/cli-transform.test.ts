@@ -291,6 +291,23 @@ describe("arch transform --scale: which numbers scale", () => {
   });
 });
 
+describe("arch transform --scale: a door's `leaf` and `clear opening`", () => {
+  const W = "  wall id=w exterior thickness 200 { (0,0) (9000,0) }\n";
+  const W2 = "  wall id=w exterior thickness 200 { (0,0) (18000,0) }\n";
+  it("keeps both sizes, as it keeps `width`, wherever they stand on the line", () => {
+    for (const tail of ["width 900 leaf 826 clear opening 765", "clear opening 765 leaf 826 width 900"])
+      expect(scaled(`${W}  door on w at 2500 ${tail}`, "2"), tail).toBe(`${W2}  door on w at 5000 ${tail}`);
+    const body = (at: number): string => `  component c() { door at (${at},0) leaf 826 clear opening 765 width 900 }`;
+    expect(scaled(body(2500), "2")).toBe(body(5000));
+  });
+
+  it("a wall named `leaf` or `clear` is a name, and the position after it scales", () => {
+    const on = (w: string, at: number, far: number): string =>
+      `  wall id=${w} exterior thickness 200 { (0,0) (${far},0) }\n  door on ${w} at ${at} width 900 leaf 826`;
+    for (const w of ["leaf", "clear"]) expect(scaled(on(w, 2500, 9000), "2"), w).toBe(on(w, 5000, 18000));
+  });
+});
+
 describe("arch transform --scale: a sectional door's `lift` (RM9.340)", () => {
   const W = "  height 5000\n  wall id=w exterior thickness 200 { (0,0) (9000,0) }\n";
   const W2 = "  height 5000\n  wall id=w exterior thickness 200 { (0,0) (18000,0) }\n";

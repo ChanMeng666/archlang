@@ -150,7 +150,7 @@ export function emitOpening(
       delete node.swingBuilding;
     }
   }
-  for (const clause of drop) Reflect.deleteProperty(node, clause);
+  for (const clause of drop) Reflect.deleteProperty(node, clause === "clear opening" ? "clearOpening" : clause);
   return openingText(node);
 }
 
