@@ -622,10 +622,10 @@ function inTheWay(ctx: LintContext, s: OpenStretch, thick: number): string | und
     .map((c) => ({ c, from: along(c.at) - c.width / 2, to: along(c.at) + c.width / 2 }));
   if (links.length === 0) return undefined;
   for (const { c } of links) {
-    const what = "kind" in c && c.kind === "opening" ? "cased opening" : "door";
+    const what = "kind" in c && c.kind === "opening" ? "a cased opening" : "a door";
     if ("_hostNamed" in c && c._hostNamed)
-      return `a ${what} on its line is written for another wall${c.host ? ` (\`${c.host.wallId}\`)` : ""}, and would still stand on none: give it this wall, or leave the \`wall\` out`;
-    if (Math.abs(across(c.at)) > onWallReach(thick)) return `a ${what} beside its line would still stand on no wall`;
+      return `${what} on its line is written for another wall${c.host ? ` (\`${c.host.wallId}\`)` : ""}, and would still stand on none: give it this wall, or leave the \`wall\` out`;
+    if (Math.abs(across(c.at)) > onWallReach(thick)) return `${what} beside its line would still stand on no wall`;
   }
   const { minJunctionNibMm, junctionNibThicknessRatio, minCornerNibRatio } = ctx.rules;
   const need = Math.max(minJunctionNibMm, thick * junctionNibThicknessRatio);

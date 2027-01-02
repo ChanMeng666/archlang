@@ -72,8 +72,9 @@ describe("W_BOUNDARY_NO_WALL: a partition is quoted through a door that stands o
     expect(quotedIn(found(two, "W_BOUNDARY_NO_WALL"))).toContain("{ (4000,0) (4000,4000) }");
     clean(two, "W_BOUNDARY_NO_WALL");
   });
-  it("quotes none through a door that would not stand clean in it, and says why", () => {
-    for (const t of TURNS) {
+  it.each(TURNS.map((t, i) => [i, t] as const))(
+    "quotes none through a door that would not stand clean, turn %i",
+    (_, t) => {
       const door = (y: number, more = "") => plan(t, `door at ${at(t, 4000, y)} width 900${more}`);
       const cross = `wall partition thickness 100 { ${at(t, 3000, 3000)} ${at(t, 5000, 3000)} }`;
       for (const [source, why] of [
@@ -91,8 +92,8 @@ describe("W_BOUNDARY_NO_WALL: a partition is quoted through a door that stands o
         expect(pasted(source, "W_BOUNDARY_NO_WALL").rows).toEqual([]);
       }
       clean(door(650), "W_BOUNDARY_NO_WALL");
-    }
-  });
+    },
+  );
   it("stops short of a wall that meets the line where no second stretch is open", () => {
     const meets = (y: number) =>
       plan(TURNS[0]!, `door at (4000,${y}) width 900\n  wall partition thickness 100 { (3000,3300) (5000,3300) }`);
