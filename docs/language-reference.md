@@ -180,7 +180,7 @@ building push the row out, the drawing is what does not fit
 
 A room's or ground's name, or a `dim … text`, that would run past the page's edge is moved or wrapped
 instead, at the size it has. A name goes to clear space on its own floor, then to clear paper beside
-it; a name pinned with `at` only wraps. A dimension's text slides along its own line, which stays
+it; a name pinned with `at` only wraps, and one pinned off the page stays there. A dimension's text slides along its own line, which stays
 beside it. A line ends at a space or beside a Chinese or other full-width character. Text with no
 clear place stays where it is and the page's margins make room for it. If the page then outgrows the
 `paper`, `W_DRAWING_OVERFLOW` quotes the text.

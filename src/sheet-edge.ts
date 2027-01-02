@@ -6,7 +6,7 @@
  * in the fewest lines that find a place wholly on the page and clear of every text, line, symbol and wall:
  *
  *  - a **name**, its area figure with it, on its own ground first, then on open paper beside it, where it
- *    is nearer its own ground than any other. A pinned name keeps its point and only wraps. A name led off
+ *    is nearer its own ground than any other. A pinned name keeps its point and only wraps, and one pinned off the page stays. A name led off
  *    its floor (card AL3b) stays where its leader ends;
  *  - a **written dimension** slides along its own line, whose middle stays beside the text, and its further
  *    lines stack away from that line.
@@ -272,16 +272,24 @@ export function keepOnPage<T extends Laid>(
     return false;
   };
 
+  // A name its author pinned off the page is no long text: `W_ROOM_LABEL_OUTSIDE` has told them, and it stays.
+  const { x, y, w, h } = first.page;
+  const off = new Set<number>();
+  for (const { el, from, to } of drawn) {
+    const p = el.kind === "room" ? el.labelAt : undefined;
+    if (p && (p.x < x || p.y < y || p.x > x + w || p.y > y + h)) for (let i = from; i < to; i++) off.add(i);
+  }
+
   let laid = first;
   const moved = new Set<number>();
   for (let round = 0; ; round++) {
     const cut = new Set<number>();
     nodes.forEach(({ prim, marginInk }, i) => {
-      if (marginInk) return;
+      if (marginInk || off.has(i)) return;
       const edge = round < ROUNDS ? laid.page : laid.content;
       // The bottom chrome comes up once a text above it has moved away: one moved earlier stays clear of it.
-      const h = moved.has(i) ? Math.min(edge.h, laid.below - edge.y) : edge.h;
-      if (textLeaves(prim, { ...edge, h })) cut.add(i);
+      const deep = moved.has(i) ? Math.min(edge.h, laid.below - edge.y) : edge.h;
+      if (textLeaves(prim, { ...edge, h: deep })) cut.add(i);
     });
     if (cut.size === 0 || round > ROUNDS) break;
     if (round < ROUNDS) {
@@ -308,7 +316,6 @@ export function keepOnPage<T extends Laid>(
     }
     laid = lay();
   }
-  const { w, h } = first.page;
   if (stuck.length === 0 || !(laid.page.w > w || laid.page.h > h)) return { laid };
   const named = stuck.slice(0, NAMED).map((t) => `"${echoName(t, 60)}"`);
   const more = stuck.length > NAMED ? ` and ${stuck.length - NAMED} more` : "";

@@ -172,6 +172,15 @@ describe("a text the page's edge would cut", () => {
     expect(cut(draw(src).scene)).toEqual([]);
   });
 
+  it("leaves a name pinned off the page where its author put it", () => {
+    const src = a4(`room id=hall at (0,0) size 4000x3000 label "Hall" at (2000,20000)`);
+    const { scene, warned } = draw(src);
+    expect(text(scene, "Hall").at.x).toBe(2000);
+    expect(scene.sheet!.grown).toBe(false);
+    expect(warned).toEqual([]);
+    expect(compile(src).diagnostics.map((d) => d.code)).toContain("W_ROOM_LABEL_OUTSIDE");
+  });
+
   it("is whole on every storey, and on a page with no paper", () => {
     const floors = draw(
       `plan "L" {\n  paper A4\n  scale 1:100\n${[1, 2].map((n) => `  level ${n} {\n    room at (0,0) size 6000x3000 label "Hall"\n    dim (0,3000)->(0,0) offset 800 text "${LONG}"\n  }`).join("\n")}\n}`,
@@ -276,10 +285,13 @@ describe("a plan whose text all fits", () => {
   });
   // Rows measured before this card. `test/iso-byte-identity.test.ts` holds every example's drawing, describe() and
   // lint() to its own; these five print the most text.
-  it.each(["studio", "knob-flat", "furnished-flat", "bungalow", "aquarium"])("%s is byte for byte as it was", (name) => {
-    const src = readFileSync(`examples/${name}.arch`, "utf8");
-    expect(allStoreysDigestWith({ compile, describe: summary, lint }, src, { world })).toBe(drawnDigest(name));
-  });
+  it.each(["studio", "knob-flat", "furnished-flat", "bungalow", "aquarium"])(
+    "%s is byte for byte as it was",
+    (name) => {
+      const src = readFileSync(`examples/${name}.arch`, "utf8");
+      expect(allStoreysDigestWith({ compile, describe: summary, lint }, src, { world })).toBe(drawnDigest(name));
+    },
+  );
   it("the check above can fail", () => {
     const drawn = (src: string) => compileDrawing(src, { noCache: true }, undefined, undefined, KEEP_MEASURES, closed);
     expect(() => drawn(upright(LONG))).toThrow("the page cut a text");
