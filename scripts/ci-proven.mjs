@@ -309,7 +309,7 @@ export function restGet(api, token, timeoutMs = 15_000) {
       },
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) throw new Error(`GET ${path}: HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`GET ${path}: HTTP ${res.status}`), { status: res.status });
     return res.json();
   };
 }
