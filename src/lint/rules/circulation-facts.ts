@@ -63,6 +63,7 @@ import type { RDoor, RFurniture, ROpening, RStair } from "../../ir.js";
 import { isBypass, MEET_TOL_MM } from "../../opening-junctions.js";
 import type { RVertical } from "../../vertical.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { ownedSpan, ownerOfSpan, type PinchPlace } from "../../diagnostic-owner.js";
 import { openingName, withStorey } from "../element-phrases.js";
 import type { LintContext, LintRule } from "../context.js";
 import { openingClauseOf } from "../../wall-ref.js";
@@ -1660,7 +1661,7 @@ function openRunPinch(
   min: number,
   from?: string,
   flight?: { name: string; hint: string },
-): { width: number; clause: string; hints: string[]; keys: string[] } | null {
+): { width: number; clause: string; hints: string[]; keys: string[]; places: PinchPlace[] } | null {
   if (ctx.openRuns.length === 0) return null;
   const caps = runCapsOf(ctx, view);
   const cap = caps?.of(roomId, from);
@@ -1697,8 +1698,12 @@ function openRunPinch(
       "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
     ],
     keys: narrow.map((x) => (x.index === undefined ? x.edge.doorId : `run ${x.index}`)),
+    places: narrow.map((x) => ({ id: x.edge.doorId, how: x.index === undefined ? NARROW_PLACE : `run ${x.index}` })),
   };
 }
+
+/** {@link PinchPlace.how} of a door or cased opening too narrow to walk through. */
+const NARROW_PLACE = "narrow";
 
 /** The message clause naming the connectors a walk squeezes through, or nothing. */
 function namedClause(doors: readonly AccessEdge[] | null, width: number, ctx: LintContext, view: View): string {
@@ -2177,6 +2182,38 @@ export const pathTooNarrow: LintRule = {
     }
     // RM1.6b: every pinch here is measured against the one minimum.
     for (const d of out) cite(ctx.rules, "minPathClearWidthMm", d);
+    /** The places the warning on this room names, by what makes two rooms share one warning above. */
+    const placesAt = (id: string): PinchPlace[] => {
+      const column = columnPinches.get(id);
+      const places = column === undefined ? [] : [{ id: column, how: NARROW_PLACE }];
+      if (blockedOf(id) !== undefined) {
+        const shut = runsOf(id);
+        if (shut.length === 0) return places;
+        const doors = wayOf(id, own.has(id) ? "full" : "walk")?.doors ?? [];
+        return [...places, ...(doors.length > 0 ? doors : shut).map((at) => ({ id: at, how: "shut" }))];
+      }
+      const crowd = crowded.get(id);
+      const doors = named.get(id) ?? (crowd ? [crowd] : []);
+      if (doors.length > 0) return [...places, ...doors.map((e) => ({ id: e.doorId, how: NARROW_PLACE }))];
+      const w = factOf(id)?.bottleneckClearWidthMm;
+      if (w === undefined || w < min) {
+        const gap = openRunPinch(ctx, viewOf(id), id, w, min);
+        return gap ? [...places, ...gap.places] : places;
+      }
+      // Only its routes to other rooms are narrow.
+      for (const rt of circ.routes) {
+        if (rt.fromRoomId !== id || rt.bottleneckClearWidthMm >= min) continue;
+        const door = routeDoor?.(id, rt.toRoomId, rt.bottleneckClearWidthMm);
+        if (door !== undefined) places.push({ id: door, how: NARROW_PLACE });
+        pushAll(places, openRunPinch(ctx, walk, rt.toRoomId, rt.bottleneckClearWidthMm, min, id)?.places ?? []);
+      }
+      return places;
+    };
+    for (const d of out) {
+      const id = ownerOfSpan(d.span)?.id;
+      const pinch = id === undefined ? [] : placesAt(id);
+      if (pinch.length > 0) d.span = ownedSpan(d.span!, { pinch });
+    }
     return out;
   },
 };

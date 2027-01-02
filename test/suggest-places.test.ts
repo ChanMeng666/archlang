@@ -478,3 +478,33 @@ it("keeps every choice of a plan with no furniture and no door as it was", () =>
   const furnished = source.replace("size 1000x2000", "size 1000x2000\n    furniture plant at (450,950) size 100x100");
   expect(texts(furnished)).not.toContain("door on w at 8.333% width 900");
 });
+
+/** The plan of RM9.1038: everything is on the grid, and the wardrobe stands where the longest run has its middle. */
+it("offers the two clear places before the one behind a wardrobe on a coarse grid", () => {
+  const source = `plan "W" {
+  grid 250
+  room id=b at (0,0) size 3500x2500 uses bedroom label "Bed"
+  walls from rooms exterior 250 partition 250
+  door id=d on b.left at center width 1000 swing out
+  furniture wardrobe id=w in b anchor top-left flush size 1250x500
+}
+`;
+  const choices = offered(source, "W_BEDROOM_NO_WINDOW");
+  expect(choices).toHaveLength(3);
+  for (const c of choices) expect(c.text).toMatch(/ width 1250$/);
+  expect(choices.map((c) => c.gained)).toEqual([[], [], ["W_FURNITURE_OVER_WINDOW"]]);
+});
+
+it("writes a door under a stricter ruleset as wide as a coarse grid draws it", () => {
+  const source = `plan "G" {
+  grid 400
+  room id=a at (0,0) size 4000x4000 uses living label "A"
+  room id=b at (4000,0) size 4000x4000 uses office label "B"
+  walls from rooms exterior 400 partition 400
+  door id=d on a.left at center width 1200 swing out
+}
+`;
+  const choices = offered(source, "W_ROOM_UNREACHABLE", { ruleset: { minPathClearWidthMm: 800 } });
+  expect(choices[0]!.text).toMatch(/^door on partition at 50% width 1200/);
+  expect(choices[0]!.gained).toEqual([]);
+});
