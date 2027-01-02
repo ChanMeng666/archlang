@@ -13,6 +13,9 @@ const cornerHint =
 const onWall =
   "Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.";
 
+const offered =
+  "Where the warning carries a fix, `archlang fix` applies it only when it is machine-applicable: the statement is on one line and shows which wall it means, and nothing stands in the way. Any other fix needs `--unsafe`.";
+
 export const OPENINGS_ENTRIES = defineEntries({
   E_ARC_DOORWAY_WIDTH: e(
     "The doorway is too wide for the curved wall.",
@@ -192,21 +195,21 @@ export const OPENINGS_ENTRIES = defineEntries({
   W_DOOR_OFF_WALL: w(
     "Door does not lie on any wall.",
     `A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint} An offered edit stays clear of every wall that meets the run. Where a column stands within a door's width of the doorway, the edit says so and waits for review.`,
-    `Move the door onto a wall. ${onWall}`,
+    `Move the door onto a wall. ${onWall} ${offered}`,
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\ndoor at (2000,500) width 900 wall w",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\ndoor on w at center width 900",
   ),
   W_WINDOW_OFF_WALL: w(
     "Window does not lie on any wall.",
     `A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
-    `Move the window onto a wall. ${onWall}`,
+    `Move the window onto a wall. ${onWall} ${offered}`,
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,500) width 1200 wall w",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow on w at center width 1200",
   ),
   W_OPENING_OFF_WALL: w(
     "Opening does not lie on any wall.",
     `A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
-    `Move the opening onto a wall. ${onWall}`,
+    `Move the opening onto a wall. ${onWall} ${offered}`,
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nopening at (2000,500) width 1000 wall w",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nopening on w at center width 1000",
   ),

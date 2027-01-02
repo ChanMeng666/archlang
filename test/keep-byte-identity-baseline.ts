@@ -10,7 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.985 on eb953abf5, original 359 inputs. One moves, by lint() alone; its SVG, describe() and steps stay.
+ * Taken: RM9.909 on 6958f8bae with batch-0102g ed273b822. Five of the 359 rows change from the train.
+ * W_BOUNDARY_NO_WALL measures to the end faces in lint and validate. The family-apartment row
+ * also retains RM9.952's related opening. SVG, describe and resolution steps stay unchanged.
+ * Before that: RM9.985 on eb953abf5, original 359 inputs. One moves, by lint() alone; its SVG, describe() and steps stay.
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/6-clinic.arch. The reception desk placed against waiting.left has its visitor side at the wall, and W_FIXTURE_BACK_TO_ROOM now says so.
  * Previous digest 9fdfcd270f68ec3aad6525a111d48307d1328a46e26101e1ed63876a72fedd08.
  * Before that: RM9.777, original 359 inputs. Three move, by the width furniture leaves of a door from outside. Their steps stay.
@@ -505,8 +508,9 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "bb236a1ec7a2cb8b3316262a7381fd7996c2b1d019c990da48a43693cb6727f0",
-    5404,
+    // RM9.936 (RM-D487, was bb236a1e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    "5de0008a94c190c2f63dbd840c32fb1d7ae3733f6796492fd74e7488bbb679c4",
+    5554, // RM9.936 (RM-D487, was 5404)
   ],
   [
     "examples/imports.arch",
@@ -1564,7 +1568,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bath-open-side.arch",
-    "76ffb71a1c6ec46b0b6de83c7c33e37611b80c4f4782d25f10d007e4d0f4fc5f",
+    "3ea1b2945a7d0221111abad9c8dc59bc1f63014181c994356d3e76d0b0f1b54e",
     191,
   ],
   [
@@ -1594,7 +1598,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.arch",
-    "ecd33239efc32e308bbf87db962fced2002f5ba66900f7aca88c5db63cacf383",
+    "89db022cbb25a7c30409d43c8ff736323ccf045560fb345aa1b9d6446377a632",
     183,
   ],
   [
@@ -1644,7 +1648,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.arch",
-    "c9d1ef7b2370ad300212ffa18aad88dfd3f6a3759fa619fc08242828ad87b7ce",
+    "8eb8d91c3b8cdf91409f8cc906fa964cbc912bda09dd7b7e2ec0be2951877d77",
     143,
   ],
   [
@@ -2237,7 +2241,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   // RM9.952 (was c7bd3331): `W_OPENING_OVERLAP` also points at the other opening.
   [
     "test/plans/plan-soundness/repro/family-apartment.arch",
-    "b68863820d397112874ae7542f1bb503af403dca7ded1682413484889c27ce83",
+    "bf730b0ffe89e14a5f603a885ba9786f1ed5e3f5c69f991350f5740c834a8a73",
     769,
   ],
   [
@@ -2247,7 +2251,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/widen-after.arch",
-    "eab6e33652490b207a13f5b8fc1196f114123eee76627a902bf0634c6808e70a",
+    "24bae6516eae82022b593c27cd12d4e66dfaf0949e5db8388e95e9a7c3de8327",
     143,
   ],
   [

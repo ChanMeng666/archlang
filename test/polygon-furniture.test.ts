@@ -480,7 +480,8 @@ describe("polygonal furniture", () => {
   it.each([
     [0, "f826f5784402128691c7011e7c25b2f979c727a6258d5d7b978c12a94c465155"],
     [6, "67df19712f2911f535dae11c3e73d719741be00a304e8906a012eae70096fa65"],
-    [12, "5ec4372035cbaa3cd95a2ad01f511507b6d0cf22e4f60bdbd899eb30719ade11"],
+    // RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    [12, "0758890c7d01eb20a05d45a69c2eb1097cfc38935d783dc173afca98f07cf44c"],
     [18, "c4d4112c15fa49ff6f2f594d1cc7f05e0644eb2782791cdf5e1ca52a7e83e3c1"],
     [24, "bc90edc6c10ecda0cbd484fcc3a657672d0a46b1a6d466e9b1f6a78fce42030d"],
     [30, "c4d2c3cf0db55ba5024d0c2c5364cfc4a2b89834d81e0c751a6f94d9d38464c1"],

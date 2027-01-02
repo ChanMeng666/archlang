@@ -693,7 +693,7 @@ suite("repair", () => {
       {
         id: "isl",
         reason:
-          "moving it to (2000,100) would leave a stool of it in a wall, which the plan does not have now — left in place; adjust manually",
+          'at its final position it penetrates wall "w" — moving it to (2000,100) would leave a stool of it in wall "w", which the plan does not have now — left in place; adjust manually',
       },
     ]);
     // With the room for both, it is moved and nothing is left.
@@ -708,7 +708,10 @@ suite("repair", () => {
     const out = repair(src);
     expect(out.changes).toEqual([]);
     expect(out.unresolved.map((u) => [u.id, u.reason])).toEqual([
-      ["isl", 'moving it to (2000,1900) would leave a stool of it in "s" — left in place; adjust manually'],
+      [
+        "isl",
+        'at its final position it overlaps "s" — moving it to (2000,1900) would leave a stool of it in "s" — left in place; adjust manually',
+      ],
       ["isl", "W_FURNITURE_OVERLAP — its stools stand there — move the island, or change its `seating`, by hand"],
     ]);
     expect(repair(src.replace(` ${SEATS}`, "")).changes).toHaveLength(1);

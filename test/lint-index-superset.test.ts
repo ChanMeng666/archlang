@@ -77,10 +77,10 @@ const alone = (straight: RunCandidates["straight"], links: RunCandidates["links"
   counters: [],
 });
 
-/** Does the run, with nothing else on it, read anything covered (a stretch that is not bare, or none)? */
+/** Does the run, with nothing else on it, read anything covered (a trimmed or divided stretch, or none)? */
 const covers = (ctx: LintContext, run: SharedRun, near: RunCandidates): boolean => {
   const out = openStretches(ctx, run, near);
-  return out.length === 0 || out.some((s) => !s.bare);
+  return out.length === 0 || out.some((s) => !s.bare || s.lo > 0 || s.hi < run.len);
 };
 
 describe("the leaf and boundary filters are supersets of the rules' own predicates", () => {

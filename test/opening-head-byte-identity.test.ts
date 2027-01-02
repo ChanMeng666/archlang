@@ -71,7 +71,8 @@ const BASELINE: [string, string][] = [
   ["0e90bcf8642bd7739438c5f5c809aed2c4e04bfd8ef59cef1b575fe6c0889662", "examples/hexagon-pavilion.arch"], // RM9.789: skip oblique approaches (was bcb8f694). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 6b8272b9). RM9.510: a free wall end stops on its last point (was 61e4530f). RM9.367: remove duplicate φ6000 (was 43607b69)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 93cf6747). RM9.299: dishwasher, dryer, fridge redrawn (was e1f15f29)
-  ["b7d4af664503ec97f626f062f08816c6a9a5122c2b1f04fa29aaf830a94c23f9", "examples/hillside-villa.arch"],
+  // RM9.936 (RM-D487, was b7d4af66): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  ["060f3eaaceff10ce16f2dddb2dccecc0bcaf9075a2d47732750f9f1d93ba1a5a", "examples/hillside-villa.arch"],
 
   ["0fec015f7527bfe4366243eb66712399c6253f90f258689dfe24e85fbaf04ceb", "examples/imports.arch"],
 

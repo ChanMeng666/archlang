@@ -1,7 +1,7 @@
 # @chanmeng666/archlang-mcp
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server for
-[ArchLang](https://github.com/chanmeng666/archlang) — author, inspect, and repair
+[ArchLang by Chan Meng](https://archlang.uk) — author, inspect, and repair
 architectural floor plans written as code, from any MCP-speaking host.
 
 It is a **thin stdio shim over the `@chanmeng666/archlang` library** (no subprocess,

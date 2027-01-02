@@ -39,7 +39,7 @@ import { siteOrientation } from "../../site-orientation.js";
 import { siteBlock } from "../../site-block.js";
 import { northQuarterTurns } from "../../describe.js";
 import type { LintContext, LintRule } from "../context.js";
-import { windowRoomsOf } from "../window-rooms.js";
+import { windowRoomsOf, windowsLighting } from "../window-rooms.js";
 import { capFirst } from "../../naming.js";
 
 /**
@@ -69,13 +69,12 @@ export const roomNotEquatorFacing: LintRule = {
     const orientation = siteOrientation(siteBlock(ctx.ir));
     if (orientation === undefined) {
       // Declared only when the rule had something to judge: a habitable room with a window.
-      const served = () => windowRoomsOf(ctx).served;
       const judgeable = ctx.rooms.some((r) => {
         const rect = ctx.roomRects.get(r.id);
         return (
           isHabitable(r) &&
           rect &&
-          (ctx.windows.some((w) => served().get(w)?.includes(r.id)) || windowRoomsOf(ctx).other.glazedDoors.has(r.id))
+          (windowsLighting(ctx, r.id).length > 0 || windowRoomsOf(ctx).other.glazedDoors.has(r.id))
         );
       });
       // A declared `site` with neither a `street` nor a `hemisphere` is not "no site" (RM-D144).
@@ -97,12 +96,12 @@ export const roomNotEquatorFacing: LintRule = {
       if (!isHabitable(r)) continue;
       const rect = ctx.roomRects.get(r.id);
       if (!rect) continue;
-      const { served, other, stop } = windowRoomsOf(ctx);
+      const { other, stop } = windowRoomsOf(ctx);
       if (stop) {
         ctx.skip(stop === "budget" ? "enclosure-budget" : stop, r);
         continue;
       }
-      const wins = ctx.windows.filter((w) => served.get(w)!.includes(r.id));
+      const wins = windowsLighting(ctx, r.id);
       const doors = other.glazedDoors.get(r.id) ?? [];
       if (wins.length + doors.length === 0) continue;
       const facings = [...wins, ...doors].map((w) =>

@@ -41,7 +41,7 @@ import { innerFaceOfRoomEdge } from "../../fixture-orientation.js";
 import { RING_READS_PER_STEP } from "../../geometry/polygon.js";
 import { pairAllowance } from "../storey-allowance.js";
 import { payReads } from "../storey-steps.js";
-import { roomHasWindow } from "../window-rooms.js";
+import { lackedWindow, roomHasWindow } from "../window-rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "../../analyze/net-area-memo.js";
 import { netAreaOmission } from "../../analyze/net-area-omission.js";
 import { itemWords, pasteSet, roomDefiningItems, withClearances } from "../defining.js";
@@ -151,9 +151,10 @@ export function lacksZoneFixture(ctx: LintContext, r: RRoom): boolean {
  * door on each side — and 5400 for a double, which is what the residential codes and the
  * trade both land on. It is deliberately NOT the rounder 3000: this field obeys the same
  * calibration rule the fixture catalog's clearances do ("tight enough that a normal layout
- * never trips it"), and a 5500 mm double garage is a normal, buildable layout that 3000 would
- * warn about — `examples/hillside-villa.arch`'s is exactly one. A garage that trips this is
- * genuinely too narrow to park in, not merely snug.
+ * never trips it"), and a double garage 5500 mm clear is a normal, buildable layout that 3000
+ * would warn about. The width is the clear one, between the walls' inner faces (RM9.936):
+ * `examples/hillside-villa.arch`'s garage is 5500 mm to the wall centrelines and 5200 mm clear, so
+ * it is 200 mm short for its two cars, and says so with an `expect`.
  */
 const CAR_BAY_WIDTH_MM = 2700;
 
@@ -681,7 +682,7 @@ export const perRoomRules: LintRule = {
           severity: "warning",
           code: "W_BEDROOM_NO_WINDOW",
           ...at(r),
-          message: `${capFirst(nameOf(r, "bedroom"))} has no window.`,
+          message: `${capFirst(nameOf(r, "bedroom"))} has ${lackedWindow(ctx, r.id, "no window")}.`,
           hints: ["Add a `window` on an exterior wall of this room."],
         });
       }
@@ -743,7 +744,8 @@ export const perRoomRules: LintRule = {
 
       // A garage too narrow to park in. Appended to the per-room sequence, never inserted.
       //
-      // The measure is the ROOM's short side, and the rule DECLINES a polygon room rather
+      // The measure is the ROOM's short side between its walls' inner faces (RM9.936), as its depth is
+      // below. The rule DECLINES a polygon or round room rather
       // than approximating one: a bounding box's short side is not a concave floor's clear
       // width, and a derived measurement taken from a shape's box instead of the shape is
       // the defect class this repository has already shipped six of. A garage is a rectangle
@@ -755,17 +757,17 @@ export const perRoomRules: LintRule = {
         // could not park in does not become sound by having no car drawn in it.
         const bays = Math.max(1, cars);
         const need = bays * CAR_BAY_WIDTH_MM;
-        const have = drawnMm(Math.min(rect.w, rect.h));
-        if (have < need) {
+        const have = roomClearShortSideMm(ctx, r);
+        if (have !== null && have < need) {
           const d = deficitMm(need, have);
           const drawn = cars === 0 ? "no car drawn, so one bay is assumed" : `${cars} car${cars === 1 ? "" : "s"}`;
           out.push({
             severity: "warning",
             code: "W_GARAGE_TOO_NARROW",
             ...at(r),
-            message: `${capFirst(nameOf(r, "garage"))} is ${d.available} mm across its short side, under the ${d.required} mm ${bays} bay${bays === 1 ? "" : "s"} need (${drawn}) — ${d.short} mm short.`,
+            message: `${capFirst(nameOf(r, "garage"))} is ${d.available} mm across its short side, between its wall faces, under the ${d.required} mm ${bays} bay${bays === 1 ? "" : "s"} need (${drawn}) — ${d.short} mm short.`,
             hints: [
-              `A parking bay wants ${CAR_BAY_WIDTH_MM} mm of clear width — body plus a door opening each side.`,
+              `A parking bay wants ${CAR_BAY_WIDTH_MM} mm of clear width — body plus a door opening each side (the drawn size runs to the wall centrelines, so add half of each wall's thickness).`,
               cars > 1
                 ? "Widen the room, or park fewer cars in it."
                 : "Widen the room, or drop the `uses garage` tag if it is not one.",

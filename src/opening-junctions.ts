@@ -29,8 +29,10 @@ export const JUNCTION_EPS = 1e-6;
  */
 export const JUNCTION_NIB_DEFAULTS = Object.freeze({ minJunctionNibMm: 100, junctionNibThicknessRatio: 0.5 });
 
-export const requiredOpeningNib = (thickness: number): number =>
-  Math.max(JUNCTION_NIB_DEFAULTS.minJunctionNibMm, thickness * JUNCTION_NIB_DEFAULTS.junctionNibThicknessRatio);
+export const requiredOpeningNib = (
+  thickness: number,
+  rules: { minJunctionNibMm: number; junctionNibThicknessRatio: number } = JUNCTION_NIB_DEFAULTS,
+): number => Math.max(rules.minJunctionNibMm, thickness * rules.junctionNibThicknessRatio);
 
 /** Nominal passage width below which a suggested door would trigger W_DOOR_CLEARANCE. */
 export const MIN_DOOR_WIDTH_MM = 700;
