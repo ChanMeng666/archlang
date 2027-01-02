@@ -328,6 +328,11 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "door",
+    note: "glazed_sliding `slide both`: the inner 2 of 4 panels slide",
+    src: plan(`${BOX}\n  door glazed_sliding on w1 at 50% width 2700 slide both open 0.5`),
+  },
+  {
+    keyword: "door",
     note: "a `double` pair takes `swing` (in, out or into a room), never `hinge`",
     src: plan(`${BOX}\n${ROOM}\n  door double on w1 at 70% width 1800 swing into r1`),
   },
@@ -1232,7 +1237,7 @@ const NEGATIVE: Negative[] = [
   {
     code: "E_DOOR_KIND_CLAUSE",
     channel: "compile",
-    note: "`slide both` is barn/pocket only: bypass panels never leave the reveal",
+    note: "`slide both` is barn/pocket/glazed_sliding only",
     src: plan(`${BOX}\n  door sliding on w1 at 50% width 1600 slide both`),
   },
   {

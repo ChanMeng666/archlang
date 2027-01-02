@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `door glazed_sliding … slide both` draws a patio door of four glass panels that opens from the middle (issue #2842):
+  the outer two are fixed and the middle two slide outwards over them, each with its arrow, on the track towards the
+  inside of the building. It is still one door of the full `width`; `describe --json` and Plan JSON say
+  `slide: "both"`, and `W_DOOR_CLEARANCE` reads half the width as before. It was `E_DOOR_KIND_CLAUSE`; on `sliding`
+  and `bifold` it still is. With `--doors plan` the 3D package does not pose the four panels yet.
+
 ## [1.91.0] - 2027-01-02
 
 ### Added
