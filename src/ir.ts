@@ -2821,6 +2821,8 @@ function resolveBody(
         activeEntry = undefined;
       });
   }
+  // The walls hold their openings only from 3c on, and a junction of three asks whether one reaches it.
+  const cutBy = elements.filter((e) => e.kind === "door" || e.kind === "window" || e.kind === "opening");
   for (const demolished of [false, true]) {
     const set = walls.filter((w) => (w.status === "demolish") === demolished);
     if (set.length > 0) elementSite(set[0]!);
@@ -2829,7 +2831,7 @@ function resolveBody(
       (w) => w.category === "exterior" && !w._derived?.open && (demolished || w.status !== "demolish"),
     );
     const beside = demolished ? walls.filter((w) => w.status !== "demolish") : [];
-    const faces = wallEndFaces(set, { below, beside });
+    const faces = wallEndFaces(set, { below, beside, openings: cutBy });
     for (const [i, w] of set.entries()) wallEndsOfPoints.set(w.points, faces?.[i] ?? null);
     survey?.check(set);
   }

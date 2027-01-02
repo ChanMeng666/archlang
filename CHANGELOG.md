@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Where three straight wall ends meet on one point, two in line and the third square to them, the thicker of
+  the two in line now stops on that point instead of half its thickness past it, and the third stands no
+  further out than the thinner one's face (#2822, ADR 0027). Only square caps nobody wrote go. A room beside
+  such a junction can gain a little net area: in the issue's example 11.64 m² becomes 11.65 m². The drawing,
+  DXF, areas, quantities and 3D have the same shape. Among the examples the drawings of `hillside-villa` and
+  `materials`, and of `studio-office` and the materials sheet in the showcase, change. Other angles, four ends
+  or more, and a junction where a cap touches another wall or an opening reaches the point stay as they were.
 - What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.
   The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
   embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that
