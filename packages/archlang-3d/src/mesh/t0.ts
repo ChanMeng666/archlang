@@ -642,7 +642,7 @@ export function t0LocalParts(family: string, W: number, D: number): Part[] | nul
 const TURN_OVER = [0, 2, 1] as const;
 
 /** A quarter turn's (cos, sin), exact; `null` for any other angle. */
-function quarter(rotateDeg: number): [number, number] | null {
+export function quarter(rotateDeg: number): [number, number] | null {
   const r = ((rotateDeg % 360) + 360) % 360;
   return r === 0 ? [1, 0] : r === 90 ? [0, 1] : r === 180 ? [-1, 0] : r === 270 ? [0, -1] : null;
 }

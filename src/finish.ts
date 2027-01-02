@@ -51,7 +51,7 @@ import type { AnalyzeOptions } from "./analyze.js";
 import { titleRows } from "./chrome-layout.js";
 import { clusterEnd } from "./text-metrics.js";
 import { titleRowFits, titleValueFits } from "./title-fit.js";
-import { sourceLineAt, type Span } from "./diagnostics.js";
+import { lineStartsOf, offsetToLineCol, sourceLineAt, type Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
 import { withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
@@ -1177,8 +1177,8 @@ class Edits {
    * that line down with its original blanks.
    */
   private readonly header: { at: number; eol: string; beside?: string };
-  /** The closing brace: its offset, and where the blanks before it on its line begin. */
-  private readonly closing: { at: number; blanks: number; alone: boolean } | null;
+  /** The closing brace and the original-source position shared by the title log and renderer. */
+  private readonly closing: { at: number; titleAt: number; alone: boolean; empty: boolean; eol: string } | null;
 
   constructor(
     private readonly source: string,
@@ -1228,11 +1228,16 @@ class Edits {
     } else this.header = { at: brace, eol: opening.before, beside: /^[ \t]*/.exec(rest)![0] };
     if (!close) this.closing = null;
     else {
-      const before = source.slice(sourceLineAt(source, close.start).start, close.start);
+      const line = sourceLineAt(source, close.start);
+      const before = source.slice(line.start, close.start);
+      const empty = BLANK.test(source.slice(brace, close.start));
       this.closing = {
         at: close.start,
-        blanks: close.start - (before.length - before.trimEnd().length),
+        // Empty inline bodies share the settings edit. Otherwise leave all blanks with the brace.
+        titleAt: empty ? this.header.at : line.start + before.trimEnd().length,
         alone: BLANK.test(before),
+        empty,
+        eol: line.before,
       };
     }
   }
@@ -1244,7 +1249,7 @@ class Edits {
     const ops = [...this.spliced];
     const settings = this.settings.map((t) => `${eol}${indent}${t}`).join("");
     const title = this.title;
-    if (closing && this.emptyBody()) {
+    if (closing?.empty) {
       // `{}` / `{ }`: one edit lays the body out — settings, title, then the brace.
       if (settings !== "" || title !== null) {
         const pad = padBefore(outer, this.source.slice(at, closing.at));
@@ -1254,12 +1259,9 @@ class Edits {
       if (settings !== "")
         ops.push([at, at, beside === undefined ? settings : `${settings}${eol}${padBefore(indent, beside)}`]);
       if (title !== null && closing) {
-        const { start, before } = sourceLineAt(this.source, closing.at);
-        if (closing.alone) ops.push([start, start, `${indent}${title}${before}`]);
-        else {
-          const pad = padBefore(outer, this.source.slice(closing.blanks, closing.at));
-          ops.push([closing.blanks, closing.blanks, `${before}${indent}${title}${before}${pad}`]);
-        }
+        const { titleAt, eol, alone } = closing;
+        const pad = alone ? "" : padBefore(outer, this.source.slice(titleAt, closing.at));
+        ops.push([titleAt, titleAt, `${alone ? "" : eol}${indent}${title}${eol}${pad}`]);
       }
     }
     this.ops = ops;
@@ -1269,11 +1271,6 @@ class Edits {
     for (const [start, end, bytes] of ops) if (start === end) data.replaceRange(start, end, bytes);
     for (const [start, end, bytes] of ops) if (start !== end) data.replaceRange(start, end, bytes);
     return data.render();
-  }
-
-  /** Does nothing but blanks stand between the two braces, on one line? */
-  private emptyBody(): boolean {
-    return this.closing !== null && BLANK.test(this.source.slice(this.plan.bodyStart!, this.closing.at));
   }
 
   replace(statement: "paper" | "scale", span: Span, replacement: string, reason: string): void {
@@ -1313,8 +1310,16 @@ class Edits {
     const s = this.plan.scaleSpan;
     const line = s && sourceLineAt(this.source, s.start);
     if (s && line && BLANK.test(this.source.slice(line.start, s.start))) {
-      const at = line.start;
-      this.spliced.push([at, at, `${this.source.slice(at, s.start)}${text}${line.before}`]);
+      // Keep consecutive full-line comments with scale. A blank or trailing comment ends the block.
+      const starts = lineStartsOf(this.source);
+      let at = line.start;
+      for (let i = offsetToLineCol(this.source, at).line - 2; i >= 0; i--) {
+        const previous = starts[i]!;
+        if (!/^[ \t]*#/.test(this.source.slice(previous, at))) break;
+        at = previous;
+      }
+      const indent = this.source.slice(line.start, s.start);
+      this.spliced.push([at, at, `${indent}${text}${sourceLineAt(this.source, at).before}`]);
       this.added("paper", at, text, reason);
       return;
     }
@@ -1348,7 +1353,7 @@ class Edits {
   addTitle(text: string, reason: string): void {
     if (!this.closing) return;
     this.title = text;
-    this.added("title", this.closing.at, text, reason);
+    this.added("title", this.closing.titleAt, text, reason);
   }
 
   private added(statement: FinishStatement, at: number, text: string, reason: string): void {

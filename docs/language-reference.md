@@ -920,6 +920,26 @@ exactly as the same component written inline beside a `let W = 5000` would.
 - The whole-file component itself is unchanged: its body runs the module's `let`s
   as its own statements, as before.
 
+**And its own components.** A component imported by name calls the components of the
+file it was written in, whether that file writes them or imports them, without your
+importing them too:
+
+```
+# m.arch
+plan "m" {
+  units mm
+  component leg() { column at (0,0) size 100x100 }
+  component table() { furniture dining_table at (0,0) size 1600x900 leg() }
+}
+```
+
+`import "m.arch": table` is enough to call `table()`. A component named `leg` in your
+plan does not replace the one in `m.arch`, and your plan cannot call `m.arch`'s `leg`
+without importing it. This is the other way round from a `let`, where yours comes first.
+A call looks in the file its component is written in, then in the file of the
+component that called that one, and so on up to your plan; a file imported whole
+(`import … as`) looks only in itself. So a library can leave one component for you to write.
+
 **A diagnostic raised inside an imported body names its file.** Its `span` is
 measured in *that* module, so `Diagnostic.file` says which one, and
 `archlang fix` **refuses** to apply a fix whose edits belong to another file — it
@@ -1695,7 +1715,12 @@ An opening may be placed by the rooms instead of by a wall
 - **The nib is enforced, never slid.** A jamb nearer than `max(100 mm, host thickness / 2)` to
   the face of a wall meeting the host, a meeting wall standing inside the span, or a span past
   the end of the run or of its wall is refused with `E_OPENING_NIB`, whose hint names the
-  nearest legal position. These are the default values and the measure of
+  nearest legal position. That position also keeps off three things the refusal itself does not
+  read and `lint` reports: a wall that reaches the host by its square end only, a curved wall that
+  passes it part-way along, and, where there is another place, a column before a door or a cased
+  opening. Where there is none, the nearest place is named all the same, and the hint says that a
+  column stands in front of it. A column on either side of the wall counts, as far out as the leaf is
+  wide, whichever way the door swings. Written by you, such a position compiles. These are the default values and the measure of
   [`W_OPENING_AT_JUNCTION`](error-codes.md), including its exemption for a cased opening flush
   with a meeting wall's face; `compile()` reads no lint profile. An `open between` boundary
   voided over its whole clear span is no meeting wall, unless the host stops at it with nothing
@@ -6450,6 +6475,8 @@ opt-in** source-to-source corrector: `archlang repair plan.arch -o fixed.arch` e
 `.arch` with furniture pushed out of walls, off doorway approaches and door swings,
 overlaps separated, and stray fixtures relocated into their room and snapped to a
 wall — plus a change log (see [ADR 0006](adr/0006-solver-as-explicit-transform.md)).
+On plans with more than one storey, the log names the level beside the piece id for moves,
+turns and unresolved problems, so two pieces called `f` on different floors are distinguishable.
 It is deterministic and never guesses topology: it will **not** add a door or window
 (that is a design choice), and a **circulation guard** declines any furniture move
 that would newly pinch a walk below the lint threshold (reporting it in `unresolved`
@@ -6550,7 +6577,15 @@ sheet furniture is left out, so the stamps keep their figures and `*` and the ba
 An authored `dim`, `axes`, `north` or title block is never rewritten. The fit is the compiler's
 own rule (the one behind `describe().sheet.fits`), measured on the largest storey of a
 multi-storey plan. Comments and formatting survive, because the statements are inserted into
-the source rather than the plan being re-printed.
+the source rather than the plan being re-printed. When `scale` starts a line, `finish` inserts
+the missing `paper` above the consecutive comment lines immediately before `scale`. A blank line
+or a comment after code ends that block.
+
+In `--json`, each added sheet statement has a zero-width `changes[].span` at its insertion
+point in the original source, measured in UTF-16 code units. The `text` gives the statement
+without surrounding indentation or line breaks. A title goes before the closing brace's
+leading spaces or tabs. In an empty one-line body it shares the settings' insertion point
+right after the opening brace.
 
 An authored sheet is kept. If the drawing would not fit it with every statement added,
 `finish` leaves out the tables first, then `dims auto`, then the title, and names each one in

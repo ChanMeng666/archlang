@@ -112,6 +112,7 @@ import type { LintSkipReason } from "../coverage.js";
 import { type Hosted, openingName } from "../element-phrases.js";
 import { inLineRunOf } from "../in-line-run.js";
 import { deficitMm, mm } from "../measure.js";
+import { citeValues } from "../values-ref.js";
 import { atDblDig, plainDigits } from "../../num-format.js";
 import { raiseWords } from "./stair-under-roof.js";
 import { maxOf, minOf, pushAll } from "../../many.js";
@@ -1177,7 +1178,7 @@ function report(
   if (dormers) charge(8 * dormers.length + 8 * dormers.reduce((k, x) => k + x.surfaces.length, 0));
   const dormer = dormers?.find((x) => inDormer(x, q));
   const other = remedy(peak, c, lining, head, ref, ends, dormer, joined);
-  return {
+  const found: Diagnostic = {
     severity: "warning",
     ...(lining ? { code: "W_OPENING_ABOVE_LINING" } : { code: "W_OPENING_ABOVE_ROOF" }),
     ...ctx.at(el),
@@ -1189,6 +1190,7 @@ function report(
       `${clears > sill ? `Or ${other}` : cap(other)}.${drawn || dormer ? "" : " If a dormer or a wing covers it, draw that part as its own `roof`."}`,
     ],
   };
+  return citeValues(found, { subject: el, measured: m.required, limit: m.available, residual: m.short });
 }
 
 /** A roof carried onto the storey as {@link readHead} takes it. */
@@ -1391,7 +1393,7 @@ function reportBelow(
   const beside =
     covers.length > 1 || dormered(roof) ? ", or its dormer or the wing's roof that stands over the opening" : "";
   const other = `${move}${raiseWords(roof)}${beside}, or, where a dormer or a higher part of the house covers it, draw that as this \`level\`'s own \`roof\` with a \`pitch\`: a storey's own roof is read first`;
-  return {
+  const found: Diagnostic = {
     severity: "warning",
     ...(lining ? { code: "W_OPENING_ABOVE_LINING" } : { code: "W_OPENING_ABOVE_ROOF" }),
     ...ctx.at(el),
@@ -1408,6 +1410,9 @@ function reportBelow(
           ]),
     ],
   };
+  // A surface under this floor has no height here to state.
+  const over = c.z > VERTEX_EPS ? { limit: m.available, residual: m.short } : {};
+  return citeValues(found, { subject: el, measured: m.required, ...over });
 }
 
 export const openingHeadSlope: LintRule = {
