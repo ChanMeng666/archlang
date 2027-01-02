@@ -127,6 +127,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `W_ACCESSIBLE_WC_NO_SEAT`: a room labelled accessible holds a squat WC and no seated one. Where a seated one fits, the
   hint quotes a statement checked against the room.
 
+### Changed
+
+- The [language reference](https://archlang.uk/reference) and the other pages with editable examples show each
+  example's drawing as soon as the page opens, without scripts too, and when printed. An example becomes an editor
+  as you come near it, and the page no longer moves when it does.
+
 ## [1.92.0] - 2027-01-02
 
 ### Added
