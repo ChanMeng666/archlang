@@ -1608,6 +1608,53 @@ Without `--json` the human summary gains one line, counting every storey it desc
 element(s) on 2 storeys: …` when there are several). For `examples/two-bed.arch`:
 `provenance: 34 element(s): 10 at written numbers, 0 computed, 23 relative, 1 derived; 8 derived wall(s); 3 room(s) a relation would place exactly (--json for the rows)`.
 
+## Sources — where each element is written
+
+`describe(src, { sources: true })` — `archlang describe plan.arch --sources --json` — adds
+`sources`: for every element, the text that wrote it. A program that works out a better place for a
+piece can then replace that text. It is asked for by its own option, not by `--facts`. Without it the key is absent and no other
+byte changes. On a plan with storeys each `levels[]` entry has its own, and ids repeat across
+storeys, so read the one beside the storey.
+
+```sh
+archlang describe examples/two-bed.arch --sources --select furniture --json
+```
+
+Two rows of `sources.elements` from that command, then the first from `examples/imports.arch`:
+
+```json
+{ "id": "bed_1", "kind": "furniture", "span": { "start": 1913, "end": 2000 }, "written_as": "statement", "placement": { "start": 1932, "end": 1973 } }
+{ "id": "r_living|r_hall:open", "kind": "opening", "span": { "start": 1115, "end": 1147 }, "written_as": "open-between" }
+{ "id": "bed_1", "kind": "furniture", "span": { "start": 886, "end": 924 }, "file": "lib/furniture.arch", "written_as": "statement", "repeats": true, "placement": { "start": 900, "end": 909 } }
+```
+
+| Field | Meaning |
+|---|---|
+| `span` | `start` and `end` in UTF-16 code units, as in a diagnostic: in JavaScript `source.slice(start, end)` is the text |
+| `file` | the imported file the offsets are measured in, named as a diagnostic names it. **Absent: the source you gave.** Never use a span without reading `file` first |
+| `written_as` | what the span covers: the element's own `statement`, its line of a `strip`, the `open between` clause that makes an opening, or `unknown` (a plugin's element whose statement is not found), which has no span |
+| `repeats` | `true` when the statement stands in a loop or a component. The same text can make other elements, so a change to it changes them all. To move one copy, change the `place` or the call, or write that element out on its own |
+| `placement` | the clause that places a door, window, opening or piece of furniture: `at (500,500)`, `on w1 at 900`, `in bath anchor top flush`, `against bath.top offset 600`. It is in the same file as `span`. A piece placed `against wall` and every other kind have none |
+
+Elements that no statement of their own draws:
+
+- **In a loop**, each copy has the span of the one statement in the loop's body.
+- **In a component**, an element has the span of the statement in the component's body. For an
+  element made by `place`, `sources.instances[]` gives the span of the `place` under the instance's
+  name. A component called by name (`bed(3000, 300)`) has no such row: the call is not listed.
+- **A wall `walls from rooms` derives** is in `sources.derived_walls[]` by its name in
+  `derived_walls[]`, with the span of the whole statement. Move the rooms to move it.
+
+`--select` always keeps `sources`, and `--room` and `--zone` do not narrow it. `--level` gives that
+storey's.
+
+To write several changes back, apply them from the last span to the first, each to its own file.
+
+The rows are charged to a step budget of their own, shared by the storeys: the plan's statements first,
+then one step per row and per character of its `file`. A row that does not fit keeps its `id` and `kind` (a wall or an instance its
+`name`) and says `omitted: "budget"`, as `sources.omitted` then does. When the statements
+themselves do not fit, both lists are empty.
+
 ## Clearances — what each clearance rule measured
 
 `describe(src, { facts: ["clearances"] })` — `archlang describe plan.arch --facts clearances --json`
