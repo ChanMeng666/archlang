@@ -440,7 +440,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 71d768f5)
   ["b9cc2970f4a7093943f03c13b6d4fa200cf2c0d159b1663faaad5ddc82183193", "generic", "examples/remodel.arch"], // RM9.41 (was f49ddf8f): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was 34a0e504)
-  ["fc7f1e8b6ad081d99a15906851bc7b35d161f24f6262f4b6d2dcc098c7eb3fa9", "generic", "examples/sheet-notes.arch"],
+  ["ad46e60d1fb5fc9b8b9b9f172527dcbf9061c29273d23b7e3ce26dbbbdd20e82", "generic", "examples/sheet-notes.arch"], // RM9.949 (was fc7f1e8b)
   // RM9.21 (was 72e115c8)
   ["1c93cd6e33e796bb8e00ed7fcc4007df53e1280666d95c5357cce3e85e8db08d", "generic", "examples/studio.arch"], // RM9.41 (was 1bb2e70e): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was c38f8ffd)
@@ -641,13 +641,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 25002080)
   [
-    "e40c8a1431e7b6ce88ab206ea00655f113537f9d1aa17c53c495dbd886837e31",
+    "453b7488159d3295bb82bd2e18d5c84380720e9d02b46d4d7d6945dbcb6b8adf", // RM9.949 (was e40c8a14)
     "generic",
     "test/defect-corpus/circulation-privacy/fire-door-inward.arch",
   ],
   // RM9.21 (was 25002080)
   [
-    "e40c8a1431e7b6ce88ab206ea00655f113537f9d1aa17c53c495dbd886837e31",
+    "453b7488159d3295bb82bd2e18d5c84380720e9d02b46d4d7d6945dbcb6b8adf", // RM9.949 (was e40c8a14)
     "generic",
     "test/defect-corpus/circulation-privacy/fire-door-inward.clean.arch",
   ],
@@ -2037,7 +2037,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 7d70296a)
   [
-    "e66101c9ba628e9eccaf5b57fa9b54b1ba3d3e0474b054b614fd75162d4138ed",
+    "32f3e2010c3c24903b71a7dd4ab1bfd8ac09855217236a2cab67b309239a21f6", // RM9.949 (was e66101c9)
     "cn-residential-advisory",
     "examples/sheet-notes.arch",
   ],
@@ -2277,13 +2277,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 91a654ad)
   [
-    "7ae69cadad64aadbba4bc46b99ed5c285a9344f97a5ae70eb8ab414f74c360f6",
+    "2a839ad78c1e4680747eca32fc86430b86a8dd9e4f75da3d0dc5fc3ccf198bb4", // RM9.949 (was 7ae69cad)
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.arch",
   ],
   // RM9.21 (was 91a654ad)
   [
-    "7ae69cadad64aadbba4bc46b99ed5c285a9344f97a5ae70eb8ab414f74c360f6",
+    "2a839ad78c1e4680747eca32fc86430b86a8dd9e4f75da3d0dc5fc3ccf198bb4", // RM9.949 (was 7ae69cad)
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.clean.arch",
   ],
@@ -3673,7 +3673,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 4db392d6)
   [
-    "e511fc356628292a5adcb8451a1cddfb8d93d005ad4cdaf8d8d214035d3b2883",
+    "668b37168bc17de9ad39679b008605d875a567a630ec0dd3724b048b07cb0070", // RM9.949 (was e511fc35)
     "us-residential-advisory",
     "examples/sheet-notes.arch",
   ],
@@ -3913,13 +3913,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was b459354b)
   [
-    "94d2a7250e01095a2538bc90b7d65ac7396d4fffdfedc42625d9ada7a5a77e53",
+    "acfb75b57431cbc18069ccebebfb5922a1c40c79ec38ae4ccbfc0a4bd5926060", // RM9.949 (was 94d2a725)
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.arch",
   ],
   // RM9.21 (was b459354b)
   [
-    "94d2a7250e01095a2538bc90b7d65ac7396d4fffdfedc42625d9ada7a5a77e53",
+    "acfb75b57431cbc18069ccebebfb5922a1c40c79ec38ae4ccbfc0a4bd5926060", // RM9.949 (was 94d2a725)
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.clean.arch",
   ],

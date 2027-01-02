@@ -245,7 +245,8 @@ describe("a ten-storey apartment building", () => {
     const bare = JSON.stringify(before, (key, value) => (/^(hints|fix|fixes)$/.test(key) ? undefined : value));
     expect(sha256(bare)).toBe("26181b4b247394cffd310bd4a033d1d59fab8decadc4b0723df8e9c887138ca6");
     // And whole (the same two, was 3e2a5a25).
-    expect(sha256(JSON.stringify(before))).toBe("db7bf5175b57d7d37a167fad51ecaacffd301c03f07b4e4b4cb662e72c1195d4");
+    // RM9.905 (was db7bf517): W_HABITABLE_NO_WINDOW hint and JSON fix only.
+    expect(sha256(JSON.stringify(before))).toBe("4e2058785c57a5094d1df44f905ca6b2719b97e57a63131b209f044e4fce468d");
     expect(JSON.stringify(coverage)).not.toContain("plan-budget");
   }, 30_000);
 });

@@ -156,7 +156,7 @@ DS12（Scene3D 补缺）→ RM6.1b（3D 读 slab）→ DS13（Band Envelope `arc
 **BW15 · 地形与挡土墙（#1106）设计稿** — 2 日 · opus · 依赖 BW11 · `done`：[设计稿](../product-roadmap/design/terrain-and-retaining.md)（RM-D204）；所有者的问题由 RM-D205…RM-D208 回答，实施卡 BW15.1–BW15.5 见设计稿 §9
 `site ground (x,y,z) …` 点高程，Delaunay 用整数/有理数精确实现，或只收作者给的三角网（量级：#1106 的样例约 270 个 3DFACE）。`describe()` 报每面墙两端的地面高、埋深、哪面墙挡土，挖填方暂不报（要体积就要实体模型）。`wall … retaining <side>` 只能是作者写的显式标记，**连同土在哪一侧**（例如 `retaining left|right`，按墙的画向），可以画那一侧的土壤填充，因为那是作者写下的平面事实；侧向不写就不画填充（已由 RM-D205 收紧：侧向必填，只写 `retaining` 报错）。**不从地形推导任何画出的东西**：哪面墙埋了多深，只进 `describe()`，与"高度一笔不画"（`docs/agents/iron-laws.md`）一致。步数预算与 `MODEL_RANGE_MM` 要先算清楚。
 
-**BW16 · `archlang import --from dxf`（测量图子集）设计稿** — 2 日 · opus · 依赖 BW15
+**BW16 · `archlang import --from dxf`（测量图子集）设计稿** — 2 日 · opus · 依赖 BW15 · [设计稿](../product-roadmap/design/surveyor-dxf-import.md)（RM9.980，草案）
 
 只收场地图需要的部分：闭合的宗地多段线 → `site boundary`；建筑外轮廓 → `wall … status existing`；`3DFACE` 与点高程块 → 地形；图层名做参数。其余报 `W_IMPORT_DROPPED`（与 OpenPlan3D 导入同一套）。地理参照写成一行原点（E/N）加旋转，配合 `north <deg>`（BW1）。手写 ASCII DXF 读取器，零依赖。#1106 附的匿名 gist 可作夹具（作者已同意，见 §5 Q3 之后的答复）。
 

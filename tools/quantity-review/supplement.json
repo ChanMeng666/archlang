@@ -1,0 +1,144 @@
+{
+  "project": "Yard house",
+  "draft": "B",
+  "drafts": ["A", "B"],
+  "expected": [
+    {
+      "id": "1",
+      "scope": "ground floor",
+      "part": "wall 102",
+      "side": "room side",
+      "method": "net of openings",
+      "unit": "m2",
+      "stage": "drawn"
+    },
+    {
+      "id": "2",
+      "scope": "ground floor",
+      "part": "wall 103",
+      "side": "room side",
+      "method": "net of openings",
+      "unit": "m2",
+      "stage": "drawn"
+    },
+    {
+      "id": "3",
+      "scope": "ground floor",
+      "part": "wall 101",
+      "side": "room side",
+      "method": "net of openings",
+      "unit": "m2",
+      "stage": "planned"
+    },
+    {
+      "id": "4",
+      "scope": "ground floor",
+      "part": "wall 101",
+      "side": "room side",
+      "method": "net of openings",
+      "unit": "m2",
+      "stage": "drawn"
+    },
+    {
+      "id": "5",
+      "scope": "ground floor",
+      "part": "wall 101",
+      "side": "room side",
+      "method": "net of openings",
+      "unit": "m2",
+      "stage": "as built"
+    }
+  ],
+  "rows": [
+    {
+      "id": "hand-102",
+      "kind": "manual",
+      "of": {
+        "project": "Yard house",
+        "scope": "ground floor",
+        "part": "wall 102",
+        "side": "room side",
+        "method": "net of openings",
+        "unit": "m2",
+        "stage": "drawn"
+      },
+      "covers": "whole",
+      "drafts": ["A"],
+      "value": "3.60",
+      "source": "sheet A-1, scaled",
+      "by": "Estimator"
+    },
+    {
+      "id": "drawn-102",
+      "kind": "measured",
+      "of": {
+        "project": "Yard house",
+        "scope": "ground floor",
+        "part": "wall 102",
+        "side": "room side",
+        "method": "net of openings",
+        "unit": "m2",
+        "stage": "drawn"
+      },
+      "covers": "whole",
+      "drafts": ["B"],
+      "value": "3.60",
+      "source": "draft B, wall w102"
+    },
+    {
+      "id": "drawn-103",
+      "kind": "measured",
+      "of": {
+        "project": "Yard house",
+        "scope": "ground floor",
+        "part": "wall 103",
+        "side": "room side",
+        "method": "net of openings",
+        "unit": "m2",
+        "stage": "drawn"
+      },
+      "covers": "whole",
+      "drafts": ["A", "B"],
+      "value": "3.60",
+      "source": "draft B, wall w103"
+    },
+    {
+      "id": "budget-101",
+      "kind": "estimate",
+      "of": {
+        "project": "Yard house",
+        "scope": "ground floor",
+        "part": "wall 101",
+        "side": "room side",
+        "method": "net of openings",
+        "unit": "m2",
+        "stage": "planned"
+      },
+      "covers": "whole",
+      "drafts": ["A", "B"],
+      "value": "3.60",
+      "source": "budget line 7",
+      "by": "Estimator"
+    },
+    {
+      "id": "drawn-101",
+      "kind": "measured",
+      "of": {
+        "project": "Yard house",
+        "scope": "ground floor",
+        "part": "wall 101",
+        "side": "room side",
+        "method": "net of openings",
+        "unit": "m2",
+        "stage": "drawn"
+      },
+      "covers": "whole",
+      "drafts": ["A", "B"],
+      "value": "3.60",
+      "source": "draft B, wall w101"
+    }
+  ],
+  "confirmations": [
+    { "id": "c1", "counts": ["drawn-102"], "insteadOf": ["hand-102"], "value": "3.60", "by": "Estimator" }
+  ]
+}
