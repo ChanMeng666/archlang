@@ -75,7 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lands on as drawn: a positive one lands right of the direction written, a negative one left. It said "left normal",
   which reads as the opposite side on a page where y points down. The help of `W_DIM_INSIDE` and the
   [language reference](https://archlang.uk/language-reference) now say the same.
-  The spec is also about 500 characters shorter, with no rule removed.
+  The spec is also shorter.
 - **Behaviour change.** `W_ACCESSIBLE_WC_SIDE_WALL` reads a negated label whole: "WC (not wheelchair accessible)",
   "No wheelchair access" and "WC without wheelchair access" are no longer taken for an accessible room. It now also reads
   「无障碍」 (and 「無障礙」), but not 「非无障碍」 or 「无无障碍」, so a plan labelled in Chinese can gain this
@@ -141,6 +141,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counts as before: the part of it that is on the line. Where the two rooms are drawn to a partition's faces,
   `W_BOUNDARY_NO_WALL` counts a wall that ends on the partition's centreline too.
   [Analysis](https://archlang.uk/analysis).
+- **Behaviour change.** A round bay whose arc springs straight from a straight facade no longer moves or removes the
+  overall figure of `dims auto overall`, `all` and `walls` when the bay is a room of its own. A house 6200 mm wide with
+  such a room lost its overall width, or was given 6600 or 6700 mm, depending on which walls were marked `exterior`.
+  It reads 6200 mm, to the straight facade, as it did without the room. A bay that stands out on straight sides, with
+  a flat or a bowed front, is still measured to its outer edge when it has its own room.
 
 ### Added
 
@@ -174,9 +179,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#the-draft-changed-which-checks-still-hold) also goes
   through the checks somebody made on an earlier draft. For each line it says what can still be referred to, what to
   look at again and what the files do not settle, with the reason. When it cannot tell how far a change goes, every line goes back.
-- `archlang manifest --fixtures` and `fixtureSizes()` give the furniture catalogue's figures as data: each word's
-  default size, the clear floor `lint` asks in front of it, and the limits on a written size.
-  See [the sizes as data](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#the-sizes-as-data).
 - `archlang describe --sources` and `describe(src, { sources: true })` say where each element is written: a span,
   the imported file it is in, and for an opening or a piece of furniture the clause that places it. An element, a derived
   wall or a `place` written in a loop or a component says that its statement can make others. Without the option the
@@ -185,12 +187,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   families that did not fully run, and why, so a pass is not read as more than was checked. With a `profile` the list is that ruleset's.
   The library's `lintForValidation()` returns the same list as `skippedChecks`, and exports its row type, `SkippedCheck`.
   [What lint did not check](https://archlang.uk/analysis#coverage-what-lint-did-not-check).
+- `archlang manifest --fixtures` and `fixtureSizes()` give the furniture catalogue's figures as data: each word's
+  default size, the clear floor `lint` asks in front of it, and the limits on a written size. `sits` says whether the
+  catalogue marks it as lying under other pieces (a rug), hung on the wall (a `tv`) or overhead (a wall cabinet). Every other
+  word reads `floor`: the overlap check takes it as standing there, though some, such as `urinal`, hang on a wall.
+  See [the sizes as data](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#the-sizes-as-data).
+- `archlang describe --facts clearances` gives `sits` on a piece of furniture the catalogue marks as `underlay`, `hung`
+  or `overhead`. See [Clearances](https://github.com/ChanMeng666/archlang/blob/main/docs/analysis.md#clearances--what-each-clearance-rule-measured).
+- `room … floor_offset <mm>` raises or lowers the finished floor of one room from its storey's floor, as in a
+  split-level kitchen or a sunken sitting area. Every form of `room` takes it, those of a `strip` and
+  `from walls at` included. `describe()` lists the floors in `heights.rooms[]`, and the `sill` and `head` of a door,
+  window or opening are counted from the higher floor beside it. A head that this puts above its wall is
+  `E_OPENING_ABOVE_WALL`. Headroom and the WoFlV areas leave such a room out and say why. The drawing does not
+  change, a plan that writes no `floor_offset` compiles as before, and the 3D package does not raise a floor yet.
+  How high a door between two floors steps is not checked, and a stair still climbs the storey's height.
+  [The room clause](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#room),
+  asked for and begun by luhtfiimanal in [#2693](https://github.com/ChanMeng666/archlang/issues/2693).
+- `W_OVERALL_NOT_DIMENSIONED`, a new lint warning, says when `dims auto overall` or `dims auto all` leaves an overall
+  dimension out because it cannot read where a curved outline ends. It was left out in silence. A `dim` of your own
+  across the building ends the warning. A building whose walls are all arcs, which shows its radii instead, is not
+  reported. An existing plan can gain it and fail `lint --strict`.
 
 ### Changed
 
 - The [language reference](https://archlang.uk/reference) and the other pages with editable examples show each
   example's drawing as soon as the page opens, without scripts too, and when printed. An example becomes an editor
   as you come near it, and the page no longer moves when it does.
+- Plan JSON leaves `head` out of an `opening` that writes none. It gave the height of the wall, which came back as a
+  height the author had written. The plan compiles the same: such an opening ends at the top of its wall.
 
 ## [1.92.0] - 2027-01-02
 

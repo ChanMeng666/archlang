@@ -1113,6 +1113,9 @@ function stripRooms(
       ...(child.label !== undefined ? { label: child.label } : {}),
       ...(child.uses ? { uses: child.uses } : {}),
       ...(child.floor ? { floor: child.floor } : {}),
+      ...(child.floorOffset !== undefined
+        ? { floorOffset: child.floorOffset, floorOffsetSpan: child.floorOffsetSpan }
+        : {}),
       line: child.line,
       span: child.span,
     });

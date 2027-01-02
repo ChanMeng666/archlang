@@ -266,6 +266,11 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               "`floor <pattern>`: the hatch the room's floor is drawn with. A drawing fact: no area, use or rule reads it. Omitted when not written.",
           },
+          floor_offset: {
+            type: "number",
+            description:
+              "`floor_offset <mm>`: signed height of this room's floor relative to its storey, in millimetres. Positive is up. Omitted when not written (the storey floor).",
+          },
           floor_boards: {
             type: "object",
             additionalProperties: false,
@@ -575,14 +580,14 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             minimum: 0,
             maximum: MAX_HEIGHT,
             description:
-              "Bottom of the glazing above this storey's floor, in millimetres (default 900 — GB 50352-2019's minimum for a residential external window). WINDOW ONLY: a door and a cased opening start at the floor. 0 is legal and means a floor-length window. Draws nothing.",
+              "Bottom of the glazing above this storey's floor (beside a room with `floor_offset`, above the higher floor next to it), in millimetres (default 900 — GB 50352-2019's minimum for a residential external window). WINDOW ONLY: a door and a cased opening start at the floor. 0 is legal and means a floor-length window. Draws nothing.",
           },
           head: {
             type: "number",
             exclusiveMinimum: 0,
             maximum: MAX_HEIGHT,
             description:
-              "Top of the opening above this storey's floor, in millimetres — 2100 for a door or a window, the host wall's own height for a cased opening. Must be above `sill` and no higher than the host wall. Draws nothing.",
+              "Top of the opening above this storey's floor (beside a room with `floor_offset`, above the higher floor next to it), in millimetres — 2100 for a door or a window. Left out of a cased opening that writes none, which ends at the top of its wall. Must be above `sill` and no higher than the host wall. Draws nothing.",
           },
         },
       },
