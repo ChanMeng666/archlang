@@ -12,6 +12,8 @@
  * - `sliding`, `glazed_sliding`: two panels on two tracks inside the doorway, one fixed and one
  *   moving behind it, so half the doorway is the most that is clear.
  *
+ * A `glazed_sliding` door with `slide both` has four panels, which are not posed yet: it stays closed.
+ *
  * Along the wall every length is the plan's. Across it the plan's panels are a share of the wall's
  * thickness, drawn to be read; the leaf here is the package's own 40 mm, and the two bypass panels
  * share the 40 mm slot the lining leaves for a leaf. `bifold` and `garage` do not slide past
@@ -38,8 +40,8 @@ export interface SlidLeaf {
 
 /**
  * The leaves of a sliding door at its `open`, the one toward the wall's start first for a pair and the
- * fixed one first for a bypass; `null` when the door has no such pose (another kind, or a Scene3D
- * without `open`). `thickness` is the host wall's, µm.
+ * fixed one first for a bypass; `null` when the door has no such pose (another kind, the four panels of a
+ * `glazed_sliding` pair, or a Scene3D without `open`). `thickness` is the host wall's, µm.
  */
 export function slidLeaves(o: Opening, thickness: number): SlidLeaf[] | null {
   const { open } = o;
@@ -57,6 +59,7 @@ export function slidLeaves(o: Opening, thickness: number): SlidLeaf[] | null {
   const way = o.slide === "right" ? 1 : -1;
   const full = OPENING_DETAIL.slot * MM;
 
+  if (o.doorKind === "glazed_sliding" && o.slide === "both") return null;
   if (o.doorKind === "sliding" || o.doorKind === "glazed_sliding") {
     const len = 0.55 * w;
     // The fixed panel's track is `slide` times the wall's normal, which a reflection reverses.

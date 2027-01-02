@@ -70,11 +70,12 @@ const BASELINE: [string, string][] = [
   // RM9.630: parallel jambs on curved doorways (was 14542a62).
   ["66848aedbd916b9fd0a8c83645d1f8ca3ab8fe2a1d20b953cc45331cb6b9b9c9", "examples/hexagon-pavilion.arch"], // RM9.949 (was 0e90bcf8); RM9.789: skip oblique approaches (was bcb8f694). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 6b8272b9). RM9.510: a free wall end stops on its last point (was 61e4530f). RM9.367: remove duplicate φ6000 (was 43607b69)
 
-  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 93cf6747). RM9.299: dishwasher, dryer, fridge redrawn (was e1f15f29)
+  // RM9.1013: a `sofa_l` is checked by the L it draws (was f2827452). RM9.621: the wall-thickness figures leave the floor for one line of words (was 93cf6747). RM9.299: dishwasher, dryer, fridge redrawn (was e1f15f29)
   // RM9.936 (RM-D487, was b7d4af66): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 060f3eaa): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 060f3eaa): overall size rounded to 0.01 mm.
-  ["f2827452a128a548ddf54e8bed4a950b325b7688448c85d061f9cbaf7b379702", "examples/hillside-villa.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 2677cdc6).
+  ["f8b65b65e6070c10eb1acd046c920387b1a62bb176493f50a156559888f2860a", "examples/hillside-villa.arch"],
 
   ["0fec015f7527bfe4366243eb66712399c6253f90f258689dfe24e85fbaf04ceb", "examples/imports.arch"],
 
@@ -88,7 +89,8 @@ const BASELINE: [string, string][] = [
   // RM9.630: parallel jambs on curved doorways (was c7ab2e9b).
   ["0f7a22ef7a1e5ac7bb1b470c0b99e93b32e1cd1badef85bd7dd64113c8313672", "examples/library.arch"], // RM9.789: measure axial approaches on the drum (was b44a5d04). RM9.621: the wall-thickness figures leave the floor for one line of words (was 9e2778e8). RM9.367: remove duplicate R8000 and φ16000 (was f6dcd777)
 
-  ["602e97f816a943095f0b614cae2e4bae4a38b33dfa6514d801e2d0cfec48f3d0", "examples/materials.arch"], // RM9.949 (was 44009945); RM9.621: the wall-thickness figures leave the floor for one line of words (was ecacdaa2). RM9.424: the corner of two walls is mitred (was 1554bde8); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 91e0001f)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 602e97f8).
+  ["4b8b927cf99c9e948a9fb1b257bf0a6924aa8dee1b9db5a30236eee5b2d7f167", "examples/materials.arch"], // RM9.949 (was 44009945); RM9.621: the wall-thickness figures leave the floor for one line of words (was ecacdaa2). RM9.424: the corner of two walls is mitred (was 1554bde8); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 91e0001f)
 
   ["476982cf97a31e7331a6e1172d5669fa09a9068d32eb02cd11a8dab9b5e4b20b", "examples/museum-wing.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fdaadb05)
 

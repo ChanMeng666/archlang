@@ -40,9 +40,8 @@
  * with the outlines of the pieces standing on it. No fill makes the first true independently
  * of source order; the detail pen throughout makes the third.
  *
- * **The L-sofa leaves a quarter of its footprint empty.** Every furniture rule measures an
- * axis-aligned box, so its empty quadrant is checked as though it were solid;
- * {@link drawSofaL} says why that is the honest choice today and what the real fix would be.
+ * **The L-sofa leaves a quarter of its footprint empty.** The checks read the L it draws and take the
+ * empty quadrant as floor (`../drawn-runs.ts`); see {@link drawSofaL}.
  *
  * **The piano is the only symbol whose footprint was withheld on purpose.** Giving it one
  * would make `against wall` legal, and that form would face the keyboard into the wall.
@@ -481,17 +480,14 @@ export function sofaLRunDepth(w: number, h: number): number {
  * the reflex corner where the two seat fronts meet left SHARP — a seam in the real piece, not a
  * radius. The bottom-right quadrant is open floor, which is what makes it read as an L.
  *
- * **The footprint stays the bounding RECTANGLE, deliberately.** Every furniture rule —
- * `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_FURNITURE_WALL_COLLISION`, both walkability
- * grids — measures `RFurniture.size`, an axis-aligned box, and there is no per-category shape
- * hook for any of them. So an L-sofa is checked as though its empty quadrant were solid: a
- * coffee table tucked into the L raises `W_FURNITURE_OVERLAP` even though nothing touches.
- * Teaching one rule about the L and not the other four would be worse than this — the drawing
- * and the lint would disagree in a way nothing tests — so the honest fix is a shape seam
- * shared by all five, which is not this change. One rule reads the drawn L, not the box:
- * `W_SEAT_FACING_WALL` asks where the two seat FRONTS are, the inner edges `D` in from the back
- * edge and the return's back, and takes `D` from {@link sofaLRunDepth}, the function this
- * symbol is drawn with, so the drawing and that rule cannot disagree.
+ * **`size` stays the bounding RECTANGLE; what is checked is the L.** The piece is placed, labelled and
+ * described by its box. `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_FURNITURE_WALL_COLLISION`, both
+ * walkability grids, `repair` and `furnish` all read the drawn L through one seam, `../drawn-runs.ts`,
+ * as they read a furniture `polygon`: teaching one of them and not the others would make them disagree.
+ * It takes `D` from {@link sofaLRunDepth}, the function this symbol is drawn with, as
+ * `W_SEAT_FACING_WALL` does for the two seat FRONTS (the inner edges `D` in from the back edge and the
+ * return's back), so the drawing and the checks cannot disagree. A door's swing
+ * (`W_SWING_OBSTRUCTED`) still reads the box, in lint and in `repair` alike.
  *
  * **It is handed**: the return is on the LEFT. A mirrored `place` draws the mirror image
  * (`glyph-chirality.ts` derives that from the drawing), so a right-hand L is a mirrored one.

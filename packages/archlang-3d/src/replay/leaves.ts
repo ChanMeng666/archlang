@@ -33,9 +33,11 @@ export function leafMotion(o: Opening, index: number, sash?: Sash) {
     const angle = sash?.windowKind === "fixed" ? 0 : tilt ? Math.PI / 12 : ((right ? 1 : -1) * Math.PI) / 3;
     return (t: number) => ({ pivot: right ? b : a, axis: axisOfRotation, angle: t * angle, slide: new Vector3() });
   }
+  // The four panels of a `glazed_sliding` pair are one node of glass and one of frame, and are not opened yet.
+  const shut = o.doorKind === "glazed_sliding" && o.slide === "both";
   // Each leaf of a `slide both` pair is half the doorway and leaves past its own jamb, the first past
   // the first (card RM9.431); any other door is one leaf and runs its whole width.
-  const way = o.slide === "both" ? (index === 0 ? -0.5 : 0.5) : o.slide === "left" ? -1 : 1;
+  const way = shut ? 0 : o.slide === "both" ? (index === 0 ? -0.5 : 0.5) : o.slide === "left" ? -1 : 1;
   const run = b.clone().sub(a).multiplyScalar(way);
   const lift = o.doorKind === "garage";
   return (t: number) => ({

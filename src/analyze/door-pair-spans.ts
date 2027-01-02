@@ -53,6 +53,15 @@ export function doubleSpan(
   return e.nominalWidth - (e.nominalWidth / 2 - e.estimatedClearWidth);
 }
 
+/** Is it a `glazed_sliding` door with `slide both`: four panels, of which the middle two open? */
+export const opensInMiddle = (c: object | undefined): boolean => {
+  const d = c as { doorKind?: string; slide?: string } | undefined;
+  return d?.doorKind === "glazed_sliding" && d.slide === "both";
+};
+
+/** A connector on the part of its doorway that opens: the middle half of a four-panel door, or all of it. */
+export const openPart = <C extends { width: number }>(c: C): C => (opensInMiddle(c) ? { ...c, width: c.width / 2 } : c);
+
 /** The narrower leaf of an unequal pair ({@link narrowerLeaf}). */
 export interface NarrowerLeaf {
   /** Its own clear width, by the allowance its edge gives up. */

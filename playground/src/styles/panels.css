@@ -1502,6 +1502,15 @@
 .repair-head strong {
   font-size: 12.5px;
 }
+/* a remark beside the heading, or the notice above it: smaller than the heading */
+.repair-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+p.repair-note {
+  margin-bottom: 8px;
+}
 /* solid redline primary */
 .repair-apply {
   font: inherit;

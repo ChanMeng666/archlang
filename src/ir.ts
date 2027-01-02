@@ -87,6 +87,7 @@ import { idToken } from "./identity.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
 import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
+import { hostAfterPlacement, OLD_HOST_CODES, standOn } from "./ir/late-host.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
 import type { ResolvedSheet, SheetFitInput } from "./sheet.js";
@@ -131,9 +132,12 @@ import type { KeepNode } from "./ast.js";
 import { keepFormText } from "./statement-print-placed.js";
 import type {
   RColumn,
+  RDoor,
   RInstance,
+  ROpening,
   RRoofWindow,
   RWall,
+  RWindow,
   RRoom,
   ROutdoor,
   ResolvedElement,
@@ -208,6 +212,8 @@ import {
 } from "./ir/checks.js";
 import { checkFloorOffsetOverlaps } from "./floor-offset.js";
 import { settleOpeningFloors } from "./opening-floor.js";
+import { openingOnLine, standingPoint } from "./geometry/band.js";
+import type { CornerOpening } from "./geometry/corners.js";
 import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
 import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
@@ -247,6 +253,7 @@ export type {
   RoomPlacement,
   OpeningPlacement,
   OpeningRelation,
+  OpeningOn,
   FurniturePlacement,
   FurnitureAuthored,
   RRoom,
@@ -258,6 +265,7 @@ export type {
   RClearAllow,
   RFurniture,
   RSeating,
+  RSections,
   RDim,
   RColumn,
   RStairPiece,
@@ -907,8 +915,15 @@ export function resolveLevelsImpl(
   if (!stopped) {
     const on = lotLinePages(levels.map((l) => l.ir));
     levels.forEach((l, i) => {
-      if (on[i]) lotLineOffIr.delete(l.ir);
-      else lotLineOffIr.add(l.ir);
+      if (!on[i]) {
+        lotLineOffIr.add(l.ir);
+        return;
+      }
+      lotLineOffIr.delete(l.ir);
+      // The page that draws the lot line is not empty (RM9.1047), as on a single-storey plan.
+      if (!siteBlock(ast)?.boundary) return;
+      const empty = l.diagnostics.findIndex((d) => d.code === "W_EMPTY_PLAN");
+      if (empty >= 0) l.diagnostics.splice(empty, 1);
     });
   }
   for (const l of levels) checkStoreyDrawnSizes(ast, l, registry, inRootKeep);
@@ -1816,6 +1831,7 @@ function resolveBody(
       ? undefined
       : extras.pluginChecks?.forPlan({
           registry,
+          ctx,
           dropped,
           refusedIds,
           quietIds,
@@ -2644,6 +2660,48 @@ function resolveBody(
   let oldWindow: RRoofWindow | undefined, standingWindow: RRoofWindow | undefined;
   let oldRoofs = 0,
     standingRoofs = 0;
+  // An opening born in an instance that lies on none of its component's walls is asked of the
+  // plan's, now that every wall is carried and the root has resolved (RM9.996, ADR 0016 §3).
+  let locals: Map<Entry, ResolvedElement> | undefined;
+  hostAfterPlacement(
+    entries,
+    walls,
+    // One that read the error value is dropped below with its reports: it is asked nothing.
+    (e) => dropped.has(e) || e.poisoned === true,
+    (e) => {
+      if (!locals) {
+        locals = new Map();
+        for (const [grp, done] of placed) for (const [i, g] of grp.entries.entries()) locals.set(g, done.local[i]!);
+      }
+      return locals.get(e);
+    },
+    (e, el, seg) => {
+      chargeSteps(diagnostics.length);
+      for (let i = diagnostics.length - 1; i >= 0; i--) {
+        const d = diagnostics[i]!;
+        if (d.code !== undefined && OLD_HOST_CODES.has(d.code) && ownerOf.get(d) === e) diagnostics.splice(i, 1);
+      }
+      const before = { walls: ctx.walls, rooms: ctx.rooms, id: ctx.id, defaults: ctx.defaults };
+      activeEnv = e.env;
+      activeEntry = e;
+      stepSite(e.node.span, e.file, e.frame);
+      ctx.id = e.id;
+      ctx.defaults = e.defaults;
+      ctx.walls = walls;
+      ctx.rooms = rooms2;
+      try {
+        standOn(ctx, el, e.node as Parameters<typeof standOn>[2], seg);
+      } finally {
+        activeEntry = undefined;
+        Object.assign(ctx, before);
+      }
+    },
+    (d, e) => {
+      activeEntry = e;
+      pushDiag(d);
+      activeEntry = undefined;
+    },
+  );
   const bind = doorRuns(walls);
   const resolvedElements = entries
     .filter((e) => !dropped.has(e))
@@ -2874,6 +2932,33 @@ function resolveBody(
         activeEntry = undefined;
       });
   }
+  // Where an opening hosted by a demolished wall goes on standing (3d): the standing wall that hosts it at its
+  // point, or nothing when it goes with its wall or its statement names that wall.
+  const standingWalls = walls.filter((w) => w.status !== "demolish");
+  const standsOn = (el: RDoor | RWindow | ROpening, host: RWall): WallSegment | undefined => {
+    if (el.kind === "opening" && el._derived) return undefined;
+    const node = entryOf.get(el)?.node as { attach?: { wall?: string }; wall?: string } | undefined;
+    const ref = node?.attach?.wall ?? node?.wall;
+    if (ref !== undefined && (ref === host.id || host.id.endsWith(`.${ref}`))) return undefined;
+    const { host: seg, onWall } = hostInfoForWalls(standingWalls, el._written ?? el.at, ref);
+    return seg && onWall ? seg : undefined;
+  };
+  // The walls hold their openings only from 3c on, and a junction of three asks whether one reaches it: each
+  // where it will stand by then, in the walls that stay and in those that go.
+  const cutStanding: CornerOpening[] = [];
+  const cutDemolished: CornerOpening[] = [];
+  for (const e of elements) {
+    if ((e.kind !== "door" && e.kind !== "window" && e.kind !== "opening") || !e.host) continue;
+    const own = { at: standingPoint(e), width: e.width };
+    const gone = standingWalls.length < walls.length ? hostWallOf(e.host, walls) : undefined;
+    if (gone?.status !== "demolish") {
+      cutStanding.push(own);
+      continue;
+    }
+    cutDemolished.push(own);
+    const seg = standsOn(e, gone);
+    if (seg) cutStanding.push({ at: openingOnLine(e.at, seg) ?? e.at, width: e.width });
+  }
   for (const demolished of [false, true]) {
     const set = walls.filter((w) => (w.status === "demolish") === demolished);
     if (set.length > 0) elementSite(set[0]!);
@@ -2882,7 +2967,7 @@ function resolveBody(
       (w) => w.category === "exterior" && !w._derived?.open && (demolished || w.status !== "demolish"),
     );
     const beside = demolished ? walls.filter((w) => w.status !== "demolish") : [];
-    const faces = wallEndFaces(set, { below, beside });
+    const faces = wallEndFaces(set, { below, beside, openings: demolished ? cutDemolished : cutStanding });
     for (const [i, w] of set.entries()) wallEndsOfPoints.set(w.points, faces?.[i] ?? null);
     survey?.check(set);
   }
@@ -2919,36 +3004,30 @@ function resolveBody(
   //     Only a plan that marks a wall `demolish` reaches the loop.
   const rehosted = new Map<ResolvedElement, WallSegment>();
   if (walls.some((w) => w.status === "demolish")) {
-    const standingWalls = walls.filter((w) => w.status !== "demolish");
     for (const el of elements) {
       if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
       if (el.kind === "opening" && el._derived) continue;
       const host = hostWallOf(el.host, walls);
       if (host?.status !== "demolish") continue;
       const entry = entryOf.get(el);
-      const node = entry?.node as { attach?: { wall?: string }; wall?: string } | undefined;
-      const ref = node?.attach?.wall ?? node?.wall;
-      const namesIt = ref !== undefined && (ref === host.id || host.id.endsWith(`.${ref}`));
-      if (!namesIt) {
-        const { host: seg, onWall } = hostInfoForWalls(standingWalls, el._written ?? el.at, ref);
-        if (seg && onWall) {
-          if (entry && seg.arc && el.kind !== "window") {
-            doorwayJambs(
-              seg,
-              el.width,
-              {
-                ...ctx,
-                id: el.id,
-                walls: standingWalls,
-                sharedStatement: () => true,
-                diag: (d) => diagnostics.push(stampProvenance(d, entry.frame, entry.file)),
-              },
-              entry.node as import("./ast.js").DoorNode | import("./ast.js").OpeningNode,
-            );
-          }
-          rehosted.set(el, seg);
-          continue;
+      const seg = standsOn(el, host);
+      if (seg) {
+        if (entry && seg.arc && el.kind !== "window") {
+          doorwayJambs(
+            seg,
+            el.width,
+            {
+              ...ctx,
+              id: el.id,
+              walls: standingWalls,
+              sharedStatement: () => true,
+              diag: (d) => diagnostics.push(stampProvenance(d, entry.frame, entry.file)),
+            },
+            entry.node as import("./ast.js").DoorNode | import("./ast.js").OpeningNode,
+          );
         }
+        rehosted.set(el, seg);
+        continue;
       }
       const d = demolishedHostDiagnostic(el, host);
       diagnostics.push(entry ? stampProvenance(d, entry.frame, entry.file) : d);
@@ -2960,7 +3039,12 @@ function resolveBody(
   //    second error); the overlap check reads only what was kept.
   // A plan left empty because a loop or condition read the error value (AF3) is that error's.
   // So is one left empty because a plugin result was refused (RM9.311).
-  if (!errorValue.skipped && refusedIds.size === 0) checkPlanDrawable(resolvedElements, diagnostics);
+  // A written lot line is a drawing (RM9.1047), or its own error where it is refused (step 5b). Which
+  // storey's page draws it is not known yet, so `resolveLevelsImpl` settles that for a storey.
+  if (!errorValue.skipped && refusedIds.size === 0) {
+    const lot = extras.level === undefined && siteBlock(ast)?.boundary !== undefined;
+    checkPlanDrawable(resolvedElements, lot || axes !== undefined, diagnostics);
+  }
   const siteBeforeOverlaps = currentStepSite();
   const components = checkRoomOverlaps(
     elements,

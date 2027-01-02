@@ -15,6 +15,7 @@ import type {
   FenceStyle,
   FurnitureAnchor,
   SeatingSide,
+  SectionKind,
   Hemisphere,
   KeepGrade,
   OutdoorKind,
@@ -103,6 +104,10 @@ export interface FloorBoardsJson {
 
 export interface RoomJson extends InstanceMark {
   id?: string;
+  /** The fields of this row whose value the plan did not write (RM9.1024): `id` named here is the one
+   *  the plan gave a statement that wrote none. On input it is not written back where the plan would
+   *  give the statement the same id again, so the statement comes back writing none. */
+  defaults?: "id"[];
   label?: string;
   room_type: RoomType;
   uses?: UseKind[];
@@ -124,6 +129,13 @@ export interface RoomJson extends InstanceMark {
    * vertices. A reader that ignores it sees the chords. Honoured on input.
    */
   arcs?: Array<WallArcJson | null>;
+  /**
+   * `circle at (x,y) radius R` (RM9.989): the centre and radius of a circular room. Emitted, beside
+   * the 48-sided `polygon` a reader that ignores it sees, only where the plan's `grid` would move a
+   * vertex of that polygon on the way back, and so change the room's outline and area. On input it
+   * is the room, and `polygon`, `x`, `y`, `width` and `height` are then not read.
+   */
+  circle?: { x: number; y: number; radius: number };
   /** `floor <pattern>` as written (RM3.1): the hatch the room's floor is drawn with. Emitted only
    *  when the source writes one, so every other payload is unchanged; honoured on input. */
   floor?: FloorMaterial;
@@ -180,6 +192,12 @@ export interface WallJson extends InstanceMark {
    */
   height?: number;
   /**
+   * The fields above whose value the plan did not write (RM9.995): `height` named here is the
+   * storey's, which the wall inherits. On input a field named here is not written back, so a wall
+   * that wrote no `height` comes back writing none. Absent when the wall wrote its own.
+   */
+  defaults?: ("height" | "id")[];
+  /**
    * `status existing|demolish|new` (preview-and-remodel B3a): what becomes of the wall in a
    * remodel. Emitted only when the source writes it, and honoured on input; absent is `existing`.
    * A `demolish` wall is listed here (it is drawn) but encloses nothing, hosts nothing and counts
@@ -223,9 +241,11 @@ export interface OpeningJson extends InstanceMark {
   y?: number;
   /**
    * Wall-attached placement (alternative to `x`/`y`). Emitted, beside the written `x`/`y` and the
-   * host's category in `wall`, only for an opening measured `to jamb` on a wall with a written id
-   * (RM9.867): `wall` in it is that id, and `at` the measure with its gap in millimetres. On input
-   * it is the placement `planJsonToArch` writes back, and `x`/`y` are then not read.
+   * host's category in `wall`, for an opening the plan itself (or a component's body) places `on
+   * <wall> at <pos>` (RM9.995): `wall` is the name as written and `at` the position with its number
+   * evaluated. One measured `to jamb` has it on a wall with a written id (RM9.867): `wall` is that
+   * id, and `at` the measure with its gap in millimetres. On input it is the placement
+   * `planJsonToArch` writes back, and `x`/`y` are then not read.
    */
   on?: OpeningOnJson;
   /**
@@ -281,6 +301,9 @@ export interface OpeningJson extends InstanceMark {
    *  next to it. Same gating, and never on an `opening` that writes none: it ends at the top of its wall. Must sit
    *  above {@link OpeningJson.sill} and no higher than the host wall. */
   head?: number;
+  /** The fields above whose value the plan did not write (RM9.995): `head` named here is the
+   *  default that applied, and on input it is not written back. Absent when the statement wrote it. */
+  defaults?: ("head" | "id")[];
 }
 
 /**
@@ -305,6 +328,10 @@ export interface FurnitureJson extends InstanceMark {
   category: string;
   id?: string;
   room?: string;
+  /** The fields of this row whose value the plan did not write (RM9.1024): `id` named here is the one
+   *  the plan gave a statement that wrote none. On input it is not written back where the plan would
+   *  give the statement the same id again, so the statement comes back writing none. */
+  defaults?: "id"[];
   x?: number;
   y?: number;
   width?: number;
@@ -350,7 +377,15 @@ export interface FurnitureJson extends InstanceMark {
   clear_allow?: { [Z in ClearZone | "corners"]?: ClearAllowJson[] };
   /** The `seating` clause of an island: one row today. */
   seating?: SeatingJson[];
+  /** The `sections` block of a tall cabinet. Its `height` is over the floor: the piece's own is a plan size. */
+  sections?: SectionsJson;
   label?: string;
+}
+
+/** `sections height <mm> { <kind> height <mm> … }`, from the floor up. The heights add up to `height`. */
+export interface SectionsJson {
+  height: number;
+  items: { kind: SectionKind; height: number }[];
 }
 
 /** `seating <edge> stools <n> overhang <mm> [clear behind <mm>]`. The stools' places are worked out again on import. */
@@ -393,6 +428,13 @@ export interface DimJson extends InstanceMark {
    * and `from`/`to` are then not read (RM9.953).
    */
   measure?: DimMeasureJson;
+  /**
+   * `dim diameter <room>` (RM9.989): the id of the circular room this call-out measures, where that room
+   * carries its `circle` and the statement writes no `offset` and no `text` but the figure the circle gives. `from`, `to` and `text` are what it came to. On input the statement is written
+   * back where a room of this frame has that id and a `circle`, so `dims auto` letters the circle once;
+   * `from`, `to`, `offset` and `text` are then not read.
+   */
+  diameter?: string;
 }
 
 /** {@link DimJson.measure}. */
@@ -418,6 +460,10 @@ export interface ColumnJson extends InstanceMark {
  */
 export interface OutdoorJson extends InstanceMark {
   id?: string;
+  /** The fields of this row whose value the plan did not write (RM9.1024): `id` named here is the one
+   *  the plan gave a statement that wrote none. On input it is not written back where the plan would
+   *  give the statement the same id again, so the statement comes back writing none. */
+  defaults?: "id"[];
   /** The ground surface word (`lawn`, `paving`, `balcony`, …), as `describe().outdoor[].kind`. */
   kind: OutdoorKind;
   x?: number;
@@ -602,6 +648,10 @@ export interface PlanJson {
    * there is no per-level height here and no elevation.
    */
   storey_height?: number;
+  /** The fields above whose value the plan did not write (RM9.995): `storey_height` named here is
+   *  the default, and on input it is written back only where nothing else in the document writes a
+   *  height (the document then still reads as one whose plan states heights). */
+  defaults?: "storey_height"[];
   /** Output-only enrichments (ignored on input). */
   room_count?: number;
   total_area?: number;

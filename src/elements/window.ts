@@ -666,6 +666,7 @@ export const windowEl: ElementDef = {
       ...heights(host),
       span: n.span,
       ...lead?.measured,
+      ...lead?.attached,
       ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
       ...(corner ? { _corner: corner } : {}),
       ...(written && !corner ? { _cornerRefused: written } : {}),

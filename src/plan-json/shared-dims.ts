@@ -127,6 +127,8 @@ const keyword = (d: DimJson): string => `dim ${d.measure ? `${d.measure.kind} ` 
 
 /** One row as its own statement. */
 function dimLine(d: DimJson): string {
+  // The caller leaves `diameter` only on a row whose room it can name (`emit.ts`).
+  if (d.diameter !== undefined) return `  dim diameter ${d.diameter}`;
   const [x1, y1, x2, y2] = cells(d);
   let line = `  ${keyword(d)}(${x1},${y1})->(${x2},${y2})`;
   if (typeof d.offset === "number") line += ` offset ${num(d.offset)}`;
@@ -160,7 +162,7 @@ export function dimLines(
   const last = new Map<number, number>();
   const of = rows.map((d, i) => {
     const s = d.statement;
-    if (s === undefined) return undefined;
+    if (s === undefined || d.diameter !== undefined) return undefined;
     if (!shapes.has(s)) shapes.set(s, shape(d));
     if (shapes.get(s) !== shape(d)) return undefined;
     last.set(s, i);

@@ -3,11 +3,18 @@
  * profile from room uses and storey count so Checks does not leave a first-time visitor guessing.
  * Never picks a jurisdiction profile (`cn-`/`uk-`/`us-`); those need an explicit locale. Pure: no
  * DOM, no storage.
+ *
+ * Whether the plan is a home at all is the default rules' own judgement, read from its one source (RM9.1056): a second
+ * list of shop and office words here had none for a café or a staff room, and the editor then asserted a home.
  */
+import { dwellingReading } from "../../src/analyze/dwelling.js";
+
+type JudgedRoom = Parameters<typeof dwellingReading>[0] extends Iterable<infer R> ? R : never;
 
 /** The slice of `describe()` this decision reads. */
 export interface ProfileTraits {
-  rooms: ReadonlyArray<{ uses: readonly string[]; label?: string }>;
+  /** Every storey's rooms: the rules judge the building, not the storey on screen. */
+  rooms: ReadonlyArray<{ id?: string; uses: readonly string[]; label?: string }>;
   /** Present when the plan has `level` blocks. */
   storeys?: readonly unknown[];
 }
@@ -28,12 +35,9 @@ export function suggestLintProfile(traits: ProfileTraits): ProfileSuggestion | n
   for (const r of traits.rooms) for (const u of r.uses) uses.add(u);
 
   const dwelling = uses.has("bedroom") || uses.has("living") || uses.has("kitchen") || uses.has("bath");
-  // Positive non-residential evidence: office / retail / clinical uses without a home core.
-  const nonRes =
-    (uses.has("office") || uses.has("retail") || uses.has("clinic") || uses.has("classroom")) &&
-    !(uses.has("bedroom") || uses.has("living"));
-
-  if (nonRes || !dwelling) return null;
+  if (!dwelling) return null;
+  const rooms = traits.rooms.map((r) => ({ id: r.id ?? "", label: r.label, uses: r.uses as JudgedRoom["uses"] }));
+  if (dwellingReading(rooms) === "non-residential") return null;
 
   const storeys = traits.storeys?.length ?? 0;
   if (storeys >= 2) {

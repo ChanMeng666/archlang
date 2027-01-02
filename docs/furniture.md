@@ -356,6 +356,11 @@ sink, so a kitchen with an island needs no second one on the wall
 ([`W_ROOM_MISSING_DEFINING`](error-codes.md)). With `seating`, the fitting stands on the cabinets, and is neither
 drawn nor counted where they are too small for it.
 
+A `pantry`, `tall_cabinet` or `larder` can list what it holds from the floor up, such as a drawer, a
+built-in oven, a microwave and doors above: see `sections` under
+[Furniture](language-reference.md#furniture). The plan symbol does not change, and the 3D preview
+builds each front.
+
 `range_hood` is the second symbol here drawn entirely dashed, and it makes the convention
 the drawing's rather than one glyph's: **a dashed outline means a thing above the cut
 plane** — `upper_cabinet`, `roof`, `void`, the outdoor `pergola` and a garage door's
@@ -478,12 +483,15 @@ cannot express. **A symbol that has a mirror axis renders byte-identical whether
 was reflected or not**, at every footprint;
 see `src/elements/glyph-chirality.ts` and `test/glyph-chirality.test.ts`.
 
-**Its footprint is the whole bounding rectangle, empty quadrant included**, which is what
-every furniture rule measures — so a coffee table tucked inside the L raises
-[`W_FURNITURE_OVERLAP`](error-codes.md) even though nothing touches. That is a known cost of
-having one shape seam rather than five: teaching the overlap rule about the L and leaving the
-clearance rule, the wall-collision rule and the two walkability grids on the box would make
-the drawing and the lint disagree in a way nothing tests.
+**A `sofa_l` is checked as the L it draws.** Its `size` is still the whole bounding rectangle, which
+is what you place it by and what `describe()` prints. The empty quadrant is floor: a coffee table, the end
+of a partition or a column there raises nothing, and a walk may cross it. Overlap with furniture and
+columns, walls, rooms, stairs, floor openings, doorway approaches, the clear space in front of other pieces
+and both walking checks read the same two runs as the symbol, whichever way it is turned or mirrored, and
+`repair` and `furnish` read them too. A door's swing is still checked against the whole rectangle, and so is a
+position that a hint or `repair` proposes for the sofa itself, with one exception: in front of a doorway in a
+slanting or curved wall, `repair` reads the position it proposes by the two runs. `suggest` also keeps the doors and
+openings it offers clear of the whole rectangle.
 
 **A `piano` carries no footprint on purpose, so `furniture piano against wall <id>` is
 [`E_FURN_SIZE`](error-codes.md).** That form derives the rotation from the wall under the
@@ -725,6 +733,39 @@ its category — because a character grid has no room for a symbol. The CLI turn
 `annotate` metadata the text backend needs to recover a category, so this works out of the
 box; a *library* caller passing a Scene built without `compile(src, { annotate: true })`
 gets no marker at all for a drawn piece.
+
+## Plain boxes for your own symbols
+
+`compile(source, { plainFurniture: true })` draws each piece as its box: the rectangle, or the
+outline of a `polygon`, at its size, place and turn. The plan, `describe()` and `lint()` stay as
+they are, so the checks still know what every piece is. SVG, DXF and PDF all follow it.
+
+- A written `label` is drawn where it fits, as on a word the catalogue does not know.
+- What hangs above the floor (a wall cabinet, a hood, a wall-mounted air conditioner, wall art or a
+  mirror) is a dashed box with no fill, so it does not hide what is under it. A mirror's own symbol is
+  solid and filled; only its plain box is dashed.
+- A rug, and a piece whose symbol leaves most of its rectangle free, is a box with no fill, so what
+  stands on or in it shows: `pergola`, `gazebo`, `greenhouse`, `swing`, `clothesline`, `garden_gate`,
+  `bike_rack`, `bicycle`, `motorcycle`, `folding_screen`, `coat_rack`, `towel_rail`, `ev_charger`,
+  `office_chair`, `stool`, `palm` and `conifer`, and their other names. So is `stepping_stones`.
+- An L-shaped sofa (`sofa_l`, `corner_sofa`) or `reception_desk` is its whole rectangle, also with no fill: the
+  empty corner is inside the box, and what stands there stays in view.
+- Every other box is filled, and covers what is written before it also where the symbol would not (the
+  corners around a round tree).
+- A piece written as a `polygon` keeps the outline, fill and label it has without the option.
+- The stools of an island's `seating` are boxes too. With `annotate` they carry the island's own
+  `data-arch-id`, and the first box with that id is the island itself.
+- `legend all` lists no furniture, since no symbol is drawn.
+- In DXF a rectangle of a catalogued kind, without stools and with no label drawn, is still a block named
+  for its kind and size, turned with the piece. Anything else is a flat outline, with its label.
+- A room's name may stand elsewhere, since it keeps clear of what is drawn.
+
+A box does not show which way the piece faces. With `annotate`, each box carries the piece's id in
+`data-arch-id`. `describe().furniture` gives that id its `rotate`: 0 when absent, which is the back
+at the top of the page, then clockwise. The front is opposite, though visitors come to a
+`reception_desk` at its back. The first two points of a rectangle are also
+the two ends of its back. Plan JSON (`planToJson`) gives `x`, `y`, `width`, `height` and `rotate`,
+and `mirror: true` for a piece that is handed the other way. A `polygon` has no front.
 
 ## Sizes: catalogued footprints and the fixture library
 

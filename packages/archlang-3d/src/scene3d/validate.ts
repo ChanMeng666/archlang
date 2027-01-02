@@ -6,7 +6,8 @@
  * validator and the schema to the same verdicts on the corpus and on planted faults.
  */
 
-import type { Level, Pt } from "./types.js";
+import { MAX_SECTIONS } from "../cabinet-limits.js";
+import type { FurnitureSections, Level, Pt } from "./types.js";
 
 export interface ValidationIssue {
   path: string;
@@ -102,6 +103,25 @@ const storeysUp: Check = (v, p, out) => {
   if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1");
 };
 const pt = array(integer, 2, 2);
+const positiveUm: Check = (v, p, out) => {
+  if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1 (micrometres)");
+};
+/** A tall cabinet's `sections`, which make up its height exactly: `buildMesh` raises no other list. */
+const cabinetSections: Check = (v, p, out) => {
+  const before = out.length;
+  object({
+    height: positiveUm,
+    items: array(
+      object({ kind: oneOf("drawer", "oven", "microwave", "cabinet"), height: positiveUm }),
+      1,
+      MAX_SECTIONS,
+    ),
+  })(v, p, out);
+  if (out.length > before) return;
+  const { height, items } = v as FurnitureSections;
+  const total = items.reduce((sum, s) => sum + s.height, 0);
+  if (total !== height) fail(out, `${p}/height`, `must be the sum of the sections, ${total}`);
+};
 const ring = array(pt, 3);
 const polygon = object({ outer: ring }, { holes: array(ring) });
 const provenance = oneOf("authored", "derived", "default", "user-param");
@@ -205,6 +225,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         room: string,
         mirror: oneOf(true),
         seating: object({ top: array(pt, 3), cabinet: array(pt, 3), edge: array(pt, 2, 2), stools: array(pt, 1) }),
+        sections: cabinetSections,
       },
     ),
   ),

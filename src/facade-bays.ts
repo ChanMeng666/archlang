@@ -118,9 +118,16 @@ const merged = (spans: [number, number][]): [number, number][] => {
  *
  * `null` past `limit` readings, which are counted before any is done: then nothing is known.
  */
-export function bayLines(ir: ResolvedPlan, rooms: readonly RRoom[], limit: number): BayLines | null {
-  const arcs = new Map<string, Arc>();
-  for (const r of rooms) for (const e of r.edges ?? []) if (e.t === "arc") arcs.set(arcKey(e.arc), e.arc);
+export const bayLines = (ir: ResolvedPlan, rooms: readonly RRoom[], limit: number): BayLines | null =>
+  baysAmong(
+    ir,
+    rooms.flatMap((r) => (r.edges ?? []).flatMap((e) => (e.t === "arc" ? [e.arc] : []))),
+    limit,
+  );
+
+/** {@link bayLines} of any arcs: the rooms', or the centrelines of the outline's own walls. */
+export function baysAmong(ir: ResolvedPlan, curves: readonly Arc[], limit: number): BayLines | null {
+  const arcs = new Map<string, Arc>(curves.map((arc) => [arcKey(arc), arc]));
   if (!arcs.size) return NONE;
   const runs = arcRuns(arcs);
   const marked = ir.walls.some((w) => w.category === "exterior");

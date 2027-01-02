@@ -528,7 +528,9 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "examples/hillside-villa.arch",
     // RM9.936 (RM-D487, was bb236a1e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-    "5173e6b39aa3a0517056cd659ee7a1586f665326a454161834c71263b0c2a82b",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was 5173e6b3).
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was a004c015).
+    "027dbf9314aff9a689c5b36dd219ca7f1de729081c30578a9a66b46f1e2759bd",
     5554,
   ],
   [
@@ -553,7 +555,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/materials.arch",
-    "c510d6b057f285993ca52cf67e67a8ea20dfa83860717fd78a51540ca14760d3",
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was c510d6b0).
+    "bf48e98c4c4925415d9f5b2726f54bca808eba80361f1f73b21f57ea68549049",
     687,
   ],
   [
@@ -1232,7 +1235,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/sofa-l-transposed.arch",
-    "3bb1b42787ed923ccb1a7d5e21e1ca8571c7ecdb9971e892faa359bad7195784",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was 3bb1b427).
+    "6c3ac05a2e1f6aab61e5e8d4602295c9f9c465cdf64ad2c3c16ea63c9ca5f7aa",
     102,
   ],
   [
@@ -2023,7 +2027,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/5-townhouse.arch",
-    "26ba0fe33f3b70828ec60a8e2a52f474ee69fb4161bf4504371f20da60e9377f",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was 26ba0fe3).
+    "1603aa32177f3029a76826f56ee28f337f61fcdd6679a2cd79346c528a8441d9",
     6228,
   ],
   [
@@ -2059,7 +2064,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/6-clinic.arch",
-    "4a633e9d4157bb1279cd365f6d13db68aa7ed79b46de18199142d90cb653fda4",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was 4a633e9d).
+    "cba7425a8ae1cc7b148a1c786694808691d5f56475f4148b2852a2c3376ca225",
     1936,
   ],
   [
@@ -2069,7 +2075,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/2-house.arch",
-    "a41157bccd1005afc8706f09bd101975f4a26c283618395ac72c2b1c289a1b3b",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was a41157bc).
+    "1df3f872555564f5bfb75b87a0b5b817f4d69d0761eb59361b9f7c67a709ed55",
     3250,
   ],
   [
@@ -2121,7 +2128,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/6-clinic.arch",
-    "c2b14e1c145837bc206cfe8721f0009f7a6188ec79ba438ac471837709bdc3d0",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was c2b14e1c).
+    "b454e5fa2e1006772ae735b594f1009481933c48fee8a52aefb2df5c7beb3d19",
     2631,
   ],
   [
@@ -2163,7 +2171,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch",
-    "be3ec8e83af7fb402cd78068001eb6b345e3977da1e373baa2dfa4d7c20b47a5",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was be3ec8e8).
+    "e7dc352e0d0a3c881cf149be82a163c468211918359c2fe9cbe5164ce245224c",
     4837,
   ],
   [
@@ -2211,7 +2220,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/5-townhouse.arch",
     // RM9.347 bed-head warning and RM9.631 stair void guidance (was 1b7335aa and 185b76e9).
-    "31fad8084783d30e6986560ad0a2089df9b58e43e9f6df27b68f1219357e1092",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was 31fad808).
+    "9700e577ee1a90cb60327b8cccb9ee5def013dbdcff3d39f482eafcedb07381c",
     5252,
   ],
   [

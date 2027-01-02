@@ -86,11 +86,11 @@ const run = (src: string, total?: number, start?: number) => {
 
 /** The note `compile()` gives the plan's cap, met at `level` after the storeys before it took `prior`. */
 const wholeNote = (prior: number, level?: number) =>
-  `Moving the room labels${level === undefined ? "" : ` of level ${level}`} clear of what is drawn takes the plan past ${MAX_LABEL_WORK_TOTAL} reads, the most one plan may take (the storeys before it took ${prior}); the labels not yet moved stay where they are drawn, as may those of the storeys after it. Draw fewer rooms or storeys`;
+  `Moving the room labels${level === undefined ? "" : ` of level ${level}`} clear of what is drawn takes the plan past ${MAX_LABEL_WORK_TOTAL} reads, the most one plan may take (the storeys before it took ${prior}); the labels not yet moved stay where they are drawn, as may those of the storeys after it; a polygon's label not yet placed stands at its centroid, and a piece's that does not fit there is left out. Draw fewer rooms, labelled polygons or storeys, or give the polygons fewer vertices`;
 
 /** The note `compile()` gives a storey's own cap, met at `level`. */
 const storeyNote = (level: number) =>
-  `Moving the room labels of level ${level} clear of what is drawn takes more than ${MAX_LABEL_WORK} reads, the most one storey may take; the labels not yet moved stay where they are drawn. Draw fewer rooms on the storey, or split it`;
+  `Moving the room labels of level ${level} clear of what is drawn takes more than ${MAX_LABEL_WORK} reads, the most one storey may take; the labels not yet moved stay where they are drawn; a polygon's label not yet placed stands at its centroid, and a piece's that does not fit there is left out. Draw fewer rooms or labelled polygons on the storey, give the polygons fewer vertices, or split the storey`;
 
 describe("W_LABEL_LIMIT for the whole plan, at the compile() layer (card RM9.187)", () => {
   const three = plan(3);

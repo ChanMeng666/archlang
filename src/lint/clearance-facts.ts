@@ -20,14 +20,24 @@
 import { outlinesUnread, takeOutline, partsAlong } from "./outline-steps.js";
 import { DEFAULT_CLEAR_ALLOWANCE_MM } from "../analyze.js";
 import { connectorClearWidth } from "../analyze/access-graph.js";
+import { openPart } from "../analyze/door-pair-spans.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { fixtureSits, type FixtureSits } from "../fixture-sits.js";
 import { frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
 import type { DeclaredObstacle } from "../furniture-relation.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "../geometry/door-rects.js";
+import {
+  blockIn,
+  DOORWAY_WIDTH_MM,
+  doorLandingRect,
+  openingBlock,
+  pastBow,
+  spanAxis,
+  withBow,
+} from "../geometry/door-rects.js";
 import type { ResolvedLevel, ResolvedPlan, RDoor, RFurniture, ROpening } from "../ir.js";
 import {
   columnsInApproach,
+  approachUnsure,
   blockedApproach,
   cooksOn,
   footprintOf,
@@ -150,7 +160,8 @@ export interface DoorwayFact {
   /** `null` when the approach is not measured: a vehicle door (`"garage"`), a door on a stair landing,
    *  above the furniture and with no column in it (`"landing"`), or no usable wall axis (`"host"`).
    *  A straight wall must be horizontal or vertical. An arc's tangent may drift up to 30 mm
-   *  from either axis over the half-width and the approach from the centreline. */
+   *  from either axis over the half-width and the approach from the centreline. `"host"` too where a piece or a
+   *  column stands just past the approach of a wide doorway in a tight curve, whose jambs it may be nearer. */
   approach: ApproachFact | null;
   unmeasured?: "garage" | "landing" | "host";
   /** A cased opening wider than a doorway ({@link DOORWAY_WIDTH_MM}): the longest stretch of its
@@ -370,7 +381,7 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
   const one = (c: RDoor | ROpening): DoorwayFact => {
     let cw = clear.get(c.id);
     if (cw !== undefined && c.host && !c.host.arc && (c.kind === "opening" || c.doorKind !== "garage"))
-      cw = Math.min(cw, approachColumns(ctx).gap(c) ?? cw);
+      cw = Math.min(cw, approachColumns(ctx).gap(openPart(c)) ?? cw);
     const base = {
       id: c.id,
       kind: c.kind,
@@ -393,6 +404,14 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
         depth,
         [...bodies, ...(parts ?? [])].map((p) => p.rect),
       )!;
+      const past = block.blocked ? null : pastBow(c, depth);
+      if (past) {
+        const axis = spanAxis(c, depth)!;
+        const all = withBow(area, past);
+        const near = [...partsAlong(ctx, pieces, all, axis), ...(columnsInApproach(ctx, c, all) ?? [])];
+        const rects = near.map((p) => p.rect);
+        if (blockIn(c, axis, all, rects).blocked) return { ...base, approach: null, unmeasured: "host" };
+      }
       const columns = [...new Set((parts ?? []).map((p) => p.column.id))];
       return {
         ...base,
@@ -405,8 +424,9 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
         },
       };
     }
-    const hit =
-      c.kind === "door" ? blockedApproach(c, ctx) : blockedApproach(c, ctx, (f) => !isServiceCounter(f.category));
+    const counts = (f: RFurniture): boolean => c.kind === "door" || !isServiceCounter(f.category);
+    const hit = blockedApproach(c, ctx, counts);
+    if (!hit && approachUnsure(c, ctx, counts)) return { ...base, approach: null, unmeasured: "host" };
     return {
       ...base,
       approach: {

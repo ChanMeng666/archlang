@@ -144,7 +144,8 @@ export const BASELINE: [string, string][] = [
   // RM9.936 (RM-D487, was 46c4fbdd): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 4dc7f150): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 4dc7f150): overall size rounded to 0.01 mm.
-  ["hillside-villa", "f20b5dab8865afbd7421b3c4704f2ddf478774b3542614a2edf28b1a8e1465a5"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 712ddbf9). RM9.299: dishwasher, dryer, fridge redrawn (was 511246a5). net room stamps and basis note (was 25e65645); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was d593f75c); SR7.73: lounger drawn along its length (was 8a4f4f27); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 870533b6); SR7.1 (was de7fa287; chains stand off the building, not the ground); SR7.37 (was b8c911bb; label mask); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 38fbb6c9); ARC-W1, see header; CV11-examples (was 6fddbc9d): example source edited (hob landings added)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was d2173939).
+  ["hillside-villa", "4501acb9c1310838f76a86388b625fd03db3d7b17a97b737be56ce4f202d7a57"], // RM9.1013: a `sofa_l` is checked by the L it draws (was f20b5dab). RM9.621: the wall-thickness figures leave the floor for one line of words (was 712ddbf9). RM9.299: dishwasher, dryer, fridge redrawn (was 511246a5). net room stamps and basis note (was 25e65645); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was d593f75c); SR7.73: lounger drawn along its length (was 8a4f4f27); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 870533b6); SR7.1 (was de7fa287; chains stand off the building, not the ground); SR7.37 (was b8c911bb; label mask); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 38fbb6c9); ARC-W1, see header; CV11-examples (was 6fddbc9d): example source edited (hob landings added)
 
   ["imports", "ff289be2b671aa3929e09f2463755f95cb90e95fae51db8d9e3ae461f1743daa"], // net room stamps and basis note (was 0a2968b6); CV11-examples (was 1de644a1): example source edited (hob landings added)
 
@@ -156,7 +157,8 @@ export const BASELINE: [string, string][] = [
   // RM9.630: parallel jambs on curved doorways (was 3d3a5e5a).
   ["library", "65e862ff9602502a6376d5cc97e481f087fb6e89a9d21de9b4f6e273e31e968d"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4427240b). RM9.367: remove duplicate R8000 and φ16000 (was 67543080). RM9.299: fridge redrawn (was ede8e3e7). net room stamps and basis note (was da04838e); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was bae79f2f); SR.15 (was 0da11bfe); PS2.11e, see header; ARC-W1, see header; CV11-examples (was 7e12451d): example source edited (hob landings added)
 
-  ["materials", "c98396f3cd1674c9cbad65fda2f5dcdd4a41693cb26f8e34dde445fe426fa22e"], // RM9.949 (was 8454d0a5); RM9.621: the wall-thickness figures leave the floor for one line of words (was 31206562). net room stamps and basis note (was d04cdf2a); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 26e7ea45); RM9.424: the corner of two walls is mitred (was 4f7a035a); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 952aafe0)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was c98396f3).
+  ["materials", "05dcd19f0b754256dbfa9b59b9dbb847b4a5d5034f0dadedc0af2e69f9f1bcbf"], // RM9.949 (was 8454d0a5); RM9.621: the wall-thickness figures leave the floor for one line of words (was 31206562). net room stamps and basis note (was d04cdf2a); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 26e7ea45); RM9.424: the corner of two walls is mitred (was 4f7a035a); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 952aafe0)
 
   ["museum-wing", "07f8c94b5ba7cc8d7ab6d90b0d2d522027206ccb845c519bbdfe328945d73e4c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 16df2555). net room stamps and basis note (was 9cd492d6)
 
@@ -237,7 +239,8 @@ export const SEMANTIC_BASELINE: [string, string][] = [
   // RM9.936 (RM-D487, was 8fff97e1): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was ddda0b31): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was ddda0b31): overall size rounded to 0.01 mm.
-  ["hillside-villa", "d529f0d99f69a7d9746aa36bdaaf4d6674e42540f84642cd176ca8b69ec4782d"], // SR7.73: lounger drawn along its length (was ef680fdd); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 3e74b76a); CV11-examples (was 3400f557): example source edited (hob landings added)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 65a0ca89).
+  ["hillside-villa", "a1dce934eea33a10b29e872547b1b0f6c9d2f0f491b95aa24bedb197a0db0630"], // RM9.1013: a `sofa_l` is checked by the L it draws (was d529f0d9). SR7.73: lounger drawn along its length (was ef680fdd); re-measured, see header; PS2.11e, see header; RM1.3a, see header; RM9.2, see header; CV14: example source edited (stairwell void added) (was 3e74b76a); CV11-examples (was 3400f557): example source edited (hob landings added)
 
   ["imports", "2a5b800f67040f2d55f9daa5ef2ac968488421df8e2fc591f960385088656763"], // CV11-examples (was 85b77c3f): example source edited (hob landings added); RM9.41 (was c1fa3562): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
 
@@ -248,7 +251,8 @@ export const SEMANTIC_BASELINE: [string, string][] = [
 
   ["library", "61cd7e3a20175381dd95f3e323fa9aa2d6d9264a91f6bf0e9a8ebb3fdfe379b7"], // PS2.11e, see header; CV11-examples (was bb9953f9): example source edited (hob landings added)
 
-  ["materials", "8d741bdd15347d18b06757ae3c3a2115bffffabc56a9a104bae19a9d5d414b33"], // RM9.949 (was d6c3a893); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 076c820e)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 8d741bdd).
+  ["materials", "bca406e476ff3af9ad34bb425037974a416240ef8e836878dc21757bdfbef14f"], // RM9.949 (was d6c3a893); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 076c820e)
 
   ["museum-wing", "e185d55c240c1c3df463aed1665aec2b33159838277d65d2246e984bd58aed1b"],
 

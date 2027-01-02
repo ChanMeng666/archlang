@@ -154,7 +154,8 @@ export type StoreyLayer = (
  * supplies `advice` for position searches and final edit checks. The read-only embed omits it. `keeps`
  * (`KEEP_MEASURES`, `src/keep-measure.ts`) does the same for every other keep; `checks`
  * (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`) holds a plugin's results to their shape, and a caller that
- * hands none drops `opts.plugins` first (`chunkOptions`, `src/compile-drawing.ts`). `opts.onError` is not read here: a plan with an error has
+ * hands none drops `opts.plugins` first (`chunkOptions`, `src/compile-drawing.ts`). `opts.refused` is what is wrong with the
+ * `plugins` option itself (`src/plugin-input.ts`), reported first. `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
  * this result with `onError: "svg"`'s card drawn into `svg` (card 3.19: in a module of its own, so
  * a bundle which never asks for the card, the playground's compiler chunk, `src/compile-path.ts`,
@@ -162,7 +163,7 @@ export type StoreyLayer = (
  */
 export function compileUncachedWithoutErrorCard(
   source: string,
-  opts: CompileOptions,
+  opts: CompileOptions & { refused?: readonly Diagnostic[] },
   renderers: SheetRenderers,
   work?: CompileWork,
   // A pre-draw reader can reuse the same resolution for an edit check without adding a layer.
@@ -185,7 +186,9 @@ export function compileUncachedWithoutErrorCard(
   const runtime: Runtime = { registry, backend: opts.backend, themes: opts.themes };
   const world = opts.world ?? NULL_WORLD;
 
-  const parsed = parse(source, registry);
+  let parsed = parse(source, registry);
+  // The parse is memoised, so it is copied and never added to.
+  if (opts.refused?.length) parsed = { ...parsed, diagnostics: [...opts.refused, ...parsed.diagnostics] };
   const { plan, diagnostics: parseDiags } = parsed;
 
   // parse → link (resolve `import`s through the World — the one I/O phase) →
@@ -372,7 +375,7 @@ export function compileUncachedWithoutErrorCard(
     if (work) Object.assign(work, newCompileWork());
   } else if (metered.stops.length > 0) {
     // The room-label relocation stopped at a cap (card RM9.178): the plan is drawn, the labels it had
-    // not moved where they are drawn. Noted at the plan header once for each storey that met a storey's
+    // not moved where they are drawn and the polygon labels it had not placed at their centroids. Noted at the plan header once for each storey that met a storey's
     // cap, and once for the plan's, at the first storey that met it, as `E_DRAWING_LIMIT` words them.
     let planNoted = false;
     for (const { level, whole, prior } of metered.stops) {
@@ -382,8 +385,8 @@ export function compileUncachedWithoutErrorCard(
       all.push({
         severity: "warning",
         message: whole
-          ? `${what} takes the plan past ${MAX_LABEL_WORK_TOTAL} reads, the most one plan may take (the storeys before it took ${prior}); the labels not yet moved stay where they are drawn, as may those of the storeys after it. Draw fewer rooms or storeys`
-          : `${what} takes more than ${MAX_LABEL_WORK} reads, the most one storey may take; the labels not yet moved stay where they are drawn. Draw fewer rooms on the storey, or split it`,
+          ? `${what} takes the plan past ${MAX_LABEL_WORK_TOTAL} reads, the most one plan may take (the storeys before it took ${prior}); the labels not yet moved stay where they are drawn, as may those of the storeys after it; a polygon's label not yet placed stands at its centroid, and a piece's that does not fit there is left out. Draw fewer rooms, labelled polygons or storeys, or give the polygons fewer vertices`
+          : `${what} takes more than ${MAX_LABEL_WORK} reads, the most one storey may take; the labels not yet moved stay where they are drawn; a polygon's label not yet placed stands at its centroid, and a piece's that does not fit there is left out. Draw fewer rooms or labelled polygons on the storey, give the polygons fewer vertices, or split the storey`,
         code: "W_LABEL_LIMIT",
         ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),
         ...(level === undefined ? {} : { level }),

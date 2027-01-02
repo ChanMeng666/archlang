@@ -105,6 +105,49 @@ it("leads a row back to its objects, its line in the plan and the takeoff", () =
   expect(text).toContain("P-01 inside [assumed]");
 });
 
+it("names the door or window that a count lost, and the row it went to", () => {
+  const b = exampleTable("B");
+  expect(row(b, "1.doors.hinged.900")).toMatchObject({
+    before: { objects: ["inside", "entry"] },
+    no_longer: [{ id: "inside", now_in: "1.doors.hinged.1049" }],
+    newly: [],
+  });
+  expect(row(b, "1.doors.hinged.1049")).toMatchObject({ no_longer: [], newly: ["inside"] });
+  expect(row(b, "1.windows.window.1800")).toMatchObject({ no_longer: [], newly: [] });
+  expect(toText(b)).toContain("no longer here: inside, now in 1.doors.hinged.1049");
+
+  // The two doors change places: each count stays 1, and each row still holds another door.
+  const width = (source: string, one: number, two: number) =>
+    source.replace(/(id=inside .* width )\d+/, `$1${one}`).replace(/(id=entry .* width )\d+/, `$1${two}`);
+  const draft = (id: string, one: number, two: number) => ({
+    ...revisions.A,
+    id,
+    source: width(revisions.A.source, one, two),
+  });
+  const swapped = quantityTable(draft("2", 800, 900), [], { revision: draft("1", 900, 800), evidence: [] });
+  expect(row(swapped, "1.doors.hinged.900")).toMatchObject({
+    change: 0,
+    no_longer: [{ id: "inside", now_in: "1.doors.hinged.800" }],
+    newly: ["entry"],
+  });
+
+  // Gone altogether, also when it was the only one of its size.
+  const without = { ...revisions.B, id: "B1", source: revisions.B.source.replace(/^ *door id=inside.*\n/m, "") };
+  const less = quantityTable(without, [], { revision: revisions.B, evidence: [] });
+  expect(row(less, "1.doors.hinged.1049")).toMatchObject({
+    status: "gone",
+    no_longer: [{ id: "inside", now_in: null }],
+  });
+  expect(toText(less)).toContain("no longer here: inside\n");
+
+  // A number the compiler gave is no identity, so it is counted and not named.
+  const loose = (source: string) => source.replace("door id=inside ", "door ");
+  const from = (r: typeof revisions.A) => ({ ...r, source: loose(r.source) });
+  const unnamed = quantityTable(from(revisions.B), [], { revision: from(revisions.A), evidence: [] });
+  expect(row(unnamed, "1.doors.hinged.900")).toMatchObject({ change: -1, no_longer: [] });
+  expect(toText(unnamed)).toContain("has no id of its own in one of the two, so it is not named");
+});
+
 it("takes a change from the unrounded areas", () => {
   // One millimetre of partition: 7600 mm², while the rounded areas differ by 0.01 m² or not at all.
   const moved = { ...revisions.A, id: "A1", source: revisions.A.source.replace("split = 5000", "split = 5001") };
@@ -220,8 +263,14 @@ it("keeps storeys apart and says which doorway it cannot measure", () => {
   for (const level of [1, 2]) expect(row(table, `${level}.net-total.floor`).raw).toBe(44_660_000);
   expect([row(table, "1.doorway.d").raw, row(table, "2.doorway.d").raw]).toEqual([90_000, 100_000]);
   expect(row(table, "2.covered.floor").raw).toBe(44_760_000);
-  expect(row(table, "1.doorway.c1.leaf")).toMatchObject({ raw: null, reason: "resolvePlan() names no host wall" });
-  expect(row(table, "1.covered.floor")).toMatchObject({ raw: null, reason: "doorways not settled: c1.leaf" });
+  // 700 by 100; with the 900 by 100 of `d` and the rooms, 44 660 000 + 90 000 + 70 000.
+  expect(row(table, "1.doorway.c1.leaf").raw).toBe(70_000);
+  expect(row(table, "1.covered.floor").raw).toBe(44_820_000);
+  // Where the wall there is no `partition`, which the placed door asks for, it has none.
+  const away = { ...house, source: house.source.replaceAll("id=mid partition", "id=mid screen") };
+  const off = quantityTable(away, file(...laid, { ...paving, id: "P3", door: "c1.leaf" }));
+  expect(row(off, "1.doorway.c1.leaf")).toMatchObject({ raw: null, reason: "resolvePlan() names no host wall" });
+  expect(row(off, "1.covered.floor")).toMatchObject({ raw: null, reason: "doorways not settled: c1.leaf" });
   expect(row(table, "2.net.north").takeoff).toEqual({ key: "2,rooms,north,,area_net_m2", value: 22.33 });
   // Nothing ties a record to an id the plan did not write.
   const guess = quantityTable(house, file({ ...glazing, window: "window_1" }));

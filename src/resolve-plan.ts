@@ -13,7 +13,7 @@ import { NULL_WORLD, type World } from "./world.js";
 import { type Diagnostic, capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain-diagnostics.js";
 import type { AnalyzeOptions } from "./analyze.js";
-import { withPluginInput } from "./plugin-input.js";
+import { checkedOptions, withPluginInput } from "./plugin-input.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { resolvedOn, writtenRoomsOf } from "./written-reading.js";
@@ -45,13 +45,15 @@ export function resolvePlanWith(
   opts: AnalyzeOptions = {},
   advice: EditAdvice = EDIT_ADVICE,
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
-  const drawn = withPluginInput(opts.plugins, (plugins) => {
+  opts = checkedOptions(opts);
+  const drawn = withPluginInput(opts.plugins, (plugins, refused) => {
     const registry = plugins?.length ? createRegistry(plugins) : BUILTIN_REGISTRY;
     const world = opts.world ?? NULL_WORLD;
     const fix = advice.attachPosFix;
+    const parsed = parse(source, registry);
     return resolveParsed(
       source,
-      parse(source, registry),
+      refused.length ? { ...parsed, diagnostics: [...refused, ...parsed.diagnostics] } : parsed,
       registry,
       world,
       (a, r, w, unread) => resolveAllWith(site, a, r, w, (unread && fix.unread) || fix, KEEP_MEASURES, PLUGIN_CHECKS),

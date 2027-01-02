@@ -394,8 +394,10 @@ ends meet, the corner is the one a bent wall has, and the thicker wall owns what
 300 mm `w_north` no longer stands 50 mm and 35 mm proud of `w_west` and `w_east`.
 
 Unchanged by the same ruling: free ends, T joins (FS.1), thickness changes in line, curved ends and
-junctions of three or more ends. `materials`' `p_spine` (150 mm) at (12000,5800) is one of the last: it
-still pokes 25 mm into `r_wc` past `p_wc_n` and leaves a 25 × 75 mm nib past `p_wc_w` into `r_shop`.
+junctions of three or more ends. Since RM-D479 (2027-01-02, #2822) three straight ends with two in line and
+the third square to them are settled too: the thicker stops on the point (ADR 0027, "Three ends on a point";
+`test/wall-three-ends.test.ts`), so `materials`' `p_spine` (150 mm) at (12000,5800) no longer pokes 25 mm into
+`r_wc`. Other angles and four ends or more are still open.
 
 ### FS.2 · A door casing's inner edge line stipples where it meets the lining — `todo`
 
@@ -3055,7 +3057,7 @@ Each entry is residue the coordinator carded from that session's reviews; split 
 5. `W_PATH_TOO_NARROW` and `W_DOOR_CLEARANCE` should cross-reference each other in their messages.
 6. #1068: the 3D command table has no structured `required` field; the OpenAI ZIP check derives required flags from
    the text `(required` in a description.
-(`north <deg>` in `spec.llm.md` is already in RM9.33.)
+(`north <deg>` in `spec.llm.md` is done: RM9.33.)
 
 ### SR.33 · Stair-landing residue (#1067) — `todo`
 

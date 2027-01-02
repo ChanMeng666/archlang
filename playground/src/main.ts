@@ -672,7 +672,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
     ([m, c]) => {
       edit = m.mountEditMode({
         doc: currentSource(),
-        facts: analysis?.ok && analysis.source === currentSource() ? lastSummary : null,
+        facts: analysis?.ok && analysis.source === currentSource() ? analysis.whole : null,
         inspectAt(offset) {
           inspectRequest = { text: currentSource(), offset };
           selectStorey("all");
@@ -2165,6 +2165,21 @@ function importWhenIdle() {
   if (document.readyState === "complete") go();
   else window.addEventListener("load", go, { once: true });
 }
+
+// Dev only: a page on this machine that frames the playground may send it the plan (live-source.ts).
+if (import.meta.env.DEV)
+  void import("./live-source.js").then(({ listenForLiveSource }) =>
+    listenForLiveSource(window, {
+      ready: () => up().then(() => isUp),
+      current: currentSource,
+      open: (source) => loadSource(source, true),
+      edit: (source) => {
+        if (edit) edit.setDoc(source);
+        else onDocChanged(source);
+        void render(source);
+      },
+    }),
+  );
 
 // Opening the gallery, Share or ⋯ is a use: the samples, the actions and the theme need the app.
 for (const id of ["gallery", "share", "more"])

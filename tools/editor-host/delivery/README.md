@@ -13,7 +13,9 @@ tables are for checking. Do not order from them: they hold no site measurement, 
 
 [The revision sheet](REVISIONS.md) says what changed from one revision to the next, what stayed and what nobody checked.
 
-The scripts live in this repository only. They read files, print, and write nothing. Run them from the
+[The four sheets](SHEETS.md) puts the plan, a detail, the quantities and the revision sheet into one PDF.
+
+The scripts live in this repository only. They read files and print. Only `sheets.mjs` writes a file, the PDF you name. Run them from the
 repository root after `npm run build`.
 
 ## Check your own plan
@@ -115,8 +117,9 @@ can tell. That takes the original documents.
 - Each leaf of a pair is a door of its own here, with the other one under `opening.pair_with`.
 - An `opening` with no leaf is not a door and is not listed. Its floor has a row in the
   [quantities](#the-quantities-row-by-row).
-- `resolvePlan()` gives no host wall for a door made by a component. Its wall, edges and swing are
-  unknown, and a record cannot be matched to it.
+- A door made by a component stands in a wall of that component, or in the nearest wall of the plan,
+  where that wall reaches it.
+  Where `resolvePlan()` gives it neither, its wall, edges and swing are unknown, and a record cannot be matched to it.
 - One plan file of up to 65,536 characters with up to 200 doors, eight evidence files of the same size and 400 records.
 - The records are synthetic. Nothing here is a site measurement, a shop drawing or a statement that someone
   can get through.
@@ -220,6 +223,8 @@ The table of B is compared with A, and that of C with B. Widening the inner door
 - `raw` is the unrounded figure in mm² and `shown` the rounded one. `change` is taken from the two `raw`
   figures, never from the rounded ones. A row that only one revision has gets its own reason.
 - `takeoff` gives the matching line of `archlang takeoff --format csv` and its value.
+- When a count of doors or windows holds others than before, `no_longer` names those that went and the row each
+  stands in now, and `newly` those that came: `no longer here: inside, now in 1.doors.hinged.1049`.
 - A row number is the storey, the section and the object: a room, doorway or window by its id, `floor` for a total,
   and the kind and width for a count of doors or windows. An id written in the plan keeps its number from one
   revision to the next.

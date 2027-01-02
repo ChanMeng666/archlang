@@ -727,6 +727,7 @@ class Parser {
       ...(lead === "outdoor" ? [] : OUTDOOR_STEPS_WORDS),
       "turn",
       "fill",
+      "sections",
     ];
     return [
       ...(this.#afterUses(t, true) ? USE_KINDS : []),

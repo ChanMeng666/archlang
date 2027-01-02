@@ -120,7 +120,8 @@ import {
   placeRouteLabels,
   relocateLabels,
   underLabels,
-  wallBands,
+  labelWalls,
+  type LabelWalls,
   wrapLabels,
 } from "./label-placement.js";
 import { GridIndex } from "./geometry/grid-index.js";
@@ -1050,6 +1051,7 @@ function restationThickness(
   figures: readonly DrawnFigure[],
   budget: number,
   leaders: readonly DrawnLeader[] = [],
+  walls: LabelWalls = labelWalls(drawnView(ir)),
 ): { dims: (RDim | null)[]; changed: boolean; unplaced: UnplacedThickness[] } {
   const out: (RDim | null)[] = figures.map((f) => f.dm);
   const unplaced: UnplacedThickness[] = [];
@@ -1118,7 +1120,7 @@ function restationThickness(
         // Ruling B of #1019; card ARC1c), so no thickness figure moves with card ARC1b.
         for (const leaf of tangentDoorLeaves(el as RDoor)) ink(sectorOf(leaf));
       }
-      for (const b of wallBands(drawnView(ir), 0)) ink(rectRing(b));
+      for (const b of walls()) ink(rectRing(b));
       let vertices = 0;
       for (const ink of all) vertices += ink.ring.length;
       if (!spend(all.length + vertices)) break;
@@ -1399,6 +1401,7 @@ export function drawScene(
     },
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
     ...(ir._zoneFills ? { groundFillOf: (zone: string) => ir._zoneFills!.tints.get(zone) } : {}),
+    plainFurniture: opts.plainFurniture,
   };
   const ctxFor = (kind: string): RenderCtx => {
     const st = styledByKind.get(kind);
@@ -1558,7 +1561,8 @@ export function drawScene(
   const legendData =
     furnished && ir.legend
       ? sceneLegend(
-          ir,
+          // No furniture symbol is drawn with `plainFurniture`, so the legend lists none.
+          opts.plainFurniture ? { ...ir, legendAll: false } : ir,
           hatches,
           drawnRooms,
           wording,
@@ -1725,12 +1729,24 @@ export function drawScene(
   // Then a room's label the two could not clear shrinks (`fitLabels`), which changes the
   // lettering of that label alone, so it is measured after every other label has landed. It
   // reads the storey after the demolition, as `W_ANNOTATION_OVERLAP` does.
-  wrapLabels(nodes, labelGroups, ir, sizes);
-  relocateLabels(nodes, labelGroups, ir, sizes, work, chains);
+  // The passes share one list of the walls' bands; the fit reads its own where a wall is marked for
+  // demolition, which the drawing keeps and the fit's plan does not.
+  const walls = labelWalls(ir);
+  wrapLabels(nodes, labelGroups, ir, sizes, walls);
+  relocateLabels(nodes, labelGroups, ir, sizes, work, chains, walls);
   // A label the fit could not clear may leave its floor, with a leader (card AL3b), on a count of
   // its own; what it led is kept beside the Scene for the rule.
   const leaders: DrawnLeader[] = [];
-  const fitSpent = fitLabels(nodes, labelGroups, drawnElements, plan, sizes, leaders, work);
+  const fitSpent = fitLabels(
+    nodes,
+    labelGroups,
+    drawnElements,
+    plan,
+    sizes,
+    leaders,
+    work,
+    plan.walls === ir.walls ? walls : undefined,
+  );
 
   // A wall-thickness figure `dims auto` wrote over a room's name or area figure, as the labels
   // finally stand, moves to a place clear of everything drawn so far, or is not drawn (card AL5,
@@ -1753,6 +1769,7 @@ export function drawScene(
       figures,
       fitWork(plan) - fitSpent,
       leaders,
+      walls,
     );
     if (placed.changed) {
       redrawFigures(placed.dims);
@@ -1939,7 +1956,7 @@ export function drawScene(
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
   if (keptJoins) keepFor(scene, keptJoins);
   if (rooms.length) AREA_ROOMS.set(scene, rooms);
-  attachSceneParts(scene, drawnElements, autoDims, registry);
+  attachSceneParts(scene, drawnElements, autoDims, registry, opts.plainFurniture);
   DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });
   DRAWN_LEADERS.set(scene, leaders);
   if (sheet?.grown && past) TEXT_PAST_SHEET.set(scene, past);
@@ -1995,6 +2012,7 @@ function attachSceneParts(
   drawn: readonly ElementNodes[],
   autoDims: readonly ElementNodes[],
   registry: Registry,
+  plain: boolean | undefined,
 ): void {
   let parts: ScenePart[] | undefined;
   Object.defineProperty(scene, "parts", {
@@ -2002,7 +2020,10 @@ function attachSceneParts(
     configurable: true,
     get(): ScenePart[] {
       parts ??= [...drawn, ...autoDims].flatMap(({ el, from, to }, index) => {
-        const part = to > from ? registry.byKind.get(el.kind)?.cadPart?.(el) : undefined;
+        // A plain piece that draws its label stays flat, as an uncatalogued word does: a block turned
+        // with the piece would turn the text.
+        const lettered = plain && el.kind === "furniture" && scene.nodes[to - 1]?.prim.t === "text";
+        const part = to > from && !lettered ? registry.byKind.get(el.kind)?.cadPart?.(el) : undefined;
         // Thickness figures carry their formatted text through layout and lint. Only
         // CAD should measure whole millimetres again when the witnesses move. An
         // authored numeric override belongs to drawn, never to autoDims.

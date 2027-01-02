@@ -67,11 +67,12 @@ export const FAMILIES = digestTable("FAMILIES", [
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 7c0d35ee).
   ["b4b5ec366402b8983f085e46ed190549efb9f6e6a7c818b7fc6b4810501680cb", "examples/hexagon-pavilion.arch"],
 
-  // RM9.621: the wall-thickness figures leave the floor for one line of words (was dd250c54). RM9.299: dishwasher, dryer, fridge redrawn (was e06f4a10). net room stamps and basis note (was e8ebc133); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 3b2840c1); SR7.73: lounger drawn along its length (was af9a8542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 61f4a6be); SR7.1 (was 41e2159a; chains stand off the building, not the ground); SR7.37 (was 4494e993; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
+  // RM9.1013: a `sofa_l` is checked by the L it draws (was 2982a1d1). RM9.621: the wall-thickness figures leave the floor for one line of words (was dd250c54). RM9.299: dishwasher, dryer, fridge redrawn (was e06f4a10). net room stamps and basis note (was e8ebc133); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 3b2840c1); SR7.73: lounger drawn along its length (was af9a8542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 61f4a6be); SR7.1 (was 41e2159a; chains stand off the building, not the ground); SR7.37 (was 4494e993; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
   // RM9.936 (RM-D487, was a62b8b0e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 1c8addc6): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 1c8addc6): overall size rounded to 0.01 mm.
-  ["2982a1d1bc2838805554559c3e153438c1a1bd202cee222b7bea634a656f2948", "examples/hillside-villa.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 962b53c6).
+  ["4be82ae1430b8638b159ef1329921804536a5b55bd3c2a76a34efb5a8f34d642", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 23e22d18); CV11-examples (was b3ed32c9): example source edited (hob landings added)
   ["df8fa2a6703d5e6ae27282ba1c4d350049b14f44848d97f70eb1adde03e5a68a", "examples/imports.arch"],
@@ -90,7 +91,8 @@ export const FAMILIES = digestTable("FAMILIES", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was e6264431). net room stamps and basis note (was 5c36c400); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was f7dd7ef9); RM9.424: the corner of two walls is mitred (was 6b09e3f2); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was fb9e573b)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was a2c03d96).
-  ["284122fdfe1faf0e013a0a31e768bec898ad21df2dea2a209da10787ab68f6a5", "examples/materials.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 284122fd).
+  ["94c6cd663c6787228bf6bfd6eac47d5bad8c76e7ea20bee27d408875f419be88", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 3a9a9537). net room stamps and basis note (was b82630a3)
   ["7b8521c5ab6249554f65cdd5b777fe01a5ecc2daa97f0b9aec29a79531638d93", "examples/museum-wing.arch"],

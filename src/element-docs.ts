@@ -190,6 +190,12 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         optional: true,
         doc: "Stools along one side of an `island`, then `stools <n> overhang <mm> [clear behind <mm>]`.",
       },
+      {
+        name: "sections",
+        type: "height",
+        optional: true,
+        doc: "What a `tall_cabinet`, `pantry` or `larder` holds, from the floor up: `sections height <mm> { oven height <mm> … }`, of `drawer`, `oven`, `microwave` and `cabinet`. The plan does not change.",
+      },
     ],
   },
   dim: {

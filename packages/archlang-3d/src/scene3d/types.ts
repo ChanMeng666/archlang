@@ -203,6 +203,24 @@ export interface Furniture {
   mirror?: true;
   /** An island's `seating`, as the core's `describe()` gives it. `size` stays the box of the worktop alone. */
   seating?: FurnitureSeating;
+  /** A tall cabinet's `sections`, as the core resolves them: what it holds, from the floor up. The heights add up to
+   *  `height`, which is the cabinet's own in place of its family's default. */
+  sections?: FurnitureSections;
+}
+
+/** What a tall cabinet can hold, one above another (card RM9.958). */
+export type SectionKind = "drawer" | "oven" | "microwave" | "cabinet";
+
+/** One section of a tall cabinet and its own height. */
+export interface CabinetSection {
+  kind: SectionKind;
+  height: Um;
+}
+
+/** A tall cabinet's height over the local finished floor and its sections from the floor up. */
+export interface FurnitureSections {
+  height: Um;
+  items: CabinetSection[];
 }
 
 /** Stools along one side of an island (card RM9.957), all in plan coordinates. */

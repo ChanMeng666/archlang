@@ -339,6 +339,8 @@ export interface RenderCtx {
    * path (RM9.80b), or undefined for the theme's own tint. Absent on a drawing with none.
    */
   groundFillOf?(zone: string): string | undefined;
+  /** `CompileOptions.plainFurniture`: a piece of furniture draws its box, not its symbol. */
+  plainFurniture?: boolean;
 }
 
 /**

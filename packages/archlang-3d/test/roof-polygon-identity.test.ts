@@ -64,7 +64,8 @@ import { PIN_TOOL } from "./pins.js";
 const BEFORE: Readonly<Record<string, string>> = {
   "examples/garden-house.arch": "7a26d68cd9995872de2751cf415b0db1989c0648d8eb90a7282fa945a05eec2d",
   // RM9.936 (RM-D487, was fb6e8284): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-  "examples/hillside-villa.arch": "f62137478803a4178b9f90690596c31cb6915984fa8ff371dc85cec4fc384370", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was f6213747).
+  "examples/hillside-villa.arch": "0e8cda9850b37e2c2591c3241515533949f9c091840dcff7330fcce1c504850c", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
   "examples/showcase/ferry-terminal.arch": "3ca751269db1a6de8376362dcf7b4d03c2e90e6881798ce24e3f73ef7685a082",
   // RM9.557: lawn_1, lawn_2, lawn_3 and planting_6 stop at the outer face of the walls (was faaa0b0c).
   // RM9.630: parallel jambs on curved doorways (was bb8ae4ce).
@@ -124,12 +125,14 @@ const BEFORE: Readonly<Record<string, string>> = {
     "ad9bccf803852a163543adafbcd403e54c1b215911fc8618ed30d29e4b3c86be",
   "test/main-entrance-fixtures/q7-basement.arch": "0b701c075103a978a78bed7045e9bee08791bfbac90958e7c08c66f31c850742",
   "test/recovery-corpus/two-storey.arch": "02d1ede204231880a3eaa5d795947a54bcf1d5c641923e6f83c1571a3c53daa2",
-  "test/stair-facts-fixtures/haus_winders.arch": "49d609d645cf262f32ccafd2a939d366184e1e476ab5369c222ddb7e82119e8d",
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 49d609d6).
+  "test/stair-facts-fixtures/haus_winders.arch": "ba68f678eb5ebd4eb89c152d852b1eb3b766679df91823c72ba657d157b081e5",
   "test/taste-corpus/r20-bath-off-the-stack.arch": "0f6acd6c9c6043d608e340c6809d7e8dfbdd88a395e5dd9146cb42e306bbd227",
   "test/taste-corpus/r20-bath-off-the-stack.good.arch":
     "c76cc3c11d453ce2f45cd61a5759a4d8c7246ae3370dbaff17a09da1e6e6ac39",
   // RM8.8d: a window 0.416 mm off its slanted wall's line now cuts it right through (was 65782720; with the cut back at the opening's own point it returns).
-  "test/title-block/h15-215-west-gwinnett.arch": "d7d043c011a8cc083d7e840c75d4d78b41c60c7019c3a0c4adfc48ea0586a10c",
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was d7d043c0).
+  "test/title-block/h15-215-west-gwinnett.arch": "b75f227407c4112ee9dce2b2bcf12794447f4cbd2cbf08fc4eef1430e4b30843",
   // RM9.557: the lawn `under` is left out over the house; pv and tri, lifted over it, lie 0.5 mm lower (was 098e83a7).
   "packages/archlang-3d/test/fixtures/outdoor/site-edges.arch":
     "1dab5fe664620844d3e47299e6c47d38043a001d2607a3c8f16521fae614f073",

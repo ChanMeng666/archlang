@@ -23,10 +23,14 @@ export { an } from "./article.js";
 // And what the checks read of `src/elements/seating.ts`, in that same built file.
 export { STOOL_MM } from "./stool-limits.js";
 export { FAMILY_OF } from "./elements/fixtures-glyphs.js";
+// And what Plan JSON reads beside `src/elements/cabinet-sections.ts`, in that file too.
+export { MAX_SECTIONS } from "./cabinet-limits.js";
 // And what `src/written-reading.ts` and the file it is loaded with read.
 export { noteAnalysisSteps } from "./analysis-steps.js";
 export { wallReach } from "./analyze/rooms.js";
 export { answerWritten, startingAt } from "./written-faces.js";
+// And what `src/facade-arcs.ts` reads of the bays every plan with an arc-edged room is measured by.
+export { arcKey } from "./facade-bays.js";
 
 /** Float noise on a coordinate or a height, mm. */
 export const NOISE = 1e-6;

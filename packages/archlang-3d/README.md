@@ -139,7 +139,8 @@ A room's `floor_offset` is not drawn yet: the room, its doors and its windows st
 
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double
-door at its swing, a sliding, barn or pocket door at its `open`. Bifold and garage doors stay closed.
+door at its swing, a sliding, barn or pocket door at its `open`. Bifold and garage doors stay closed, and so does a
+`glazed_sliding` door with `slide both`, whose four panels are not opened yet.
 The panel of a garage door that writes `lift` is built closed in sections about 500 mm high, a drafting default
 (`door-lift-sections`). Where the preview opens it, it goes up the wall's inner face and turns level into the room as
 the clause says, also through a roof or a wall in its way.
