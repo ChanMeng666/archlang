@@ -1597,11 +1597,13 @@ describe("PDF export", () => {
         `plan "C" {\n  paper A3 landscape\n  scale 1:100\n  legend\n  theme { pocheHatch: "${ink}" }\n` +
         `  wall exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\n` +
         `  outdoor paving at (0,6000) size 4000x3000\n}`;
-      const odd = planOf(src("rgb(10,20,30)"));
-      expect(odd.theme.pocheHatch).toBe("rgb(10,20,30)");
+      const odd = planOf(src("oklch(0.2 0.02 250)"));
+      expect(odd.theme.pocheHatch).toBe("oklch(0.2 0.02 250)");
       expect(patternPaints(pageOps(await toPdf(odd)))).toEqual([]);
-      // The same plan with a hex ink paints the surface and both swatches.
-      expect(patternPaints(pageOps(await toPdf(planOf(src("#0a141e")))))).toHaveLength(3);
+      // RM9.940: `rgb()` paints its pattern as its hex twin does (was `[]`); the unreadable ink is now `oklch()`.
+      // The same plan with an ink it can, hex or `rgb()`, paints the surface and both swatches.
+      for (const ink of ["#0a141e", "rgb(10,20,30)"])
+        expect(patternPaints(pageOps(await toPdf(planOf(src(ink)))))).toEqual(["P1", "P2", "P3"]);
     });
 
     it("every material's cell is its SVG <pattern>: the tile, the turn, one PDF mark per SVG mark", async () => {
