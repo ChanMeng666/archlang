@@ -193,11 +193,11 @@ export class SolidSink {
   }
 
   /** The same cells as the wall mesh, even over a cut where the lintel has zero height. */
-  wallParts(poly: Polygon, opening?: string): WallPart[] | undefined {
+  wallParts(poly: Polygon, openings: readonly string[] = []): WallPart[] | undefined {
     if (!this.byRoom) return undefined;
     const parts: WallPart[] = [];
     this.parts.set(poly, parts);
-    if (opening !== undefined) this.lintels.set(opening, [...(this.lintels.get(opening) ?? []), parts]);
+    for (const id of openings) this.lintels.set(id, [...(this.lintels.get(id) ?? []), parts]);
     return parts;
   }
 

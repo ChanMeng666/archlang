@@ -9,6 +9,13 @@
   and a stool is 650 mm high; `assumptions` lists the three. An outlined island with `seating` no longer stands as a
   plain block. Needs a core that reads `seating`; update the two packages together.
 
+### Fixed
+
+- Two openings that overlap along their wall no longer wall each other up (card RM9.968): a light over a door, a window
+  over a window, or a window that laps the doorway beside it. Each opening's wall under its sill and over its head filled
+  the other's hole, a doorway included. The wall is now only what all of them leave. A plan where no openings overlap
+  builds the same output as before.
+
 ## [0.23.0] - 2027-01-01
 
 ### Added
