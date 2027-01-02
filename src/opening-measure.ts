@@ -19,7 +19,7 @@ import { MODEL_RANGE_MM, plainDigits, snapToGrid } from "./num-format.js";
 import { collectJambNames, onRun, placedCut } from "./opening-anchor.js";
 import { noteIdUse } from "./id-spans.js";
 import { near as suggestions } from "./near-name.js";
-import { doorWideEnough, isBypass, JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
+import { doorWideEnough, JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
 import {
   hostedDatumDistance,
   jambProbes,
@@ -313,8 +313,7 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
               if (distance > 0) cap = Math.min(cap, distance - (flush ? 0 : fit.need));
             }
             cap = roundTo(cap);
-            const bypass = kind === "door" && isBypass(ctx.leaf?.doorKind);
-            const fits = cap > 0 && cap < width && (!bypass || doorWideEnough({ ...ctx.leaf, width: cap }));
+            const fits = cap > 0 && cap < width && (kind !== "door" || doorWideEnough({ ...ctx.leaf, width: cap }));
             const text = fits && check(tick(near + (direction * cap) / 2), cap);
             if (text) hints.push(`At \`${text}\` the widest fit is \`width ${plainDigits(cap)}\`.${note()}`);
           };

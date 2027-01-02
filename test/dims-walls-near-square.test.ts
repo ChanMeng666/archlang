@@ -23,10 +23,12 @@ const body = (off: number, x: number, end: number, f: Turn = (p) => p): string =
 const plan = (inner: string, units = ""): string => `plan "P" {\n  ${units}\n  dims auto walls\n  ${inner}\n}`;
 
 /** The chain figures, page by page. */
+const texts = (scene: Scene): string[] =>
+  scene.nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "text" ? [n.prim.value] : []));
 const figures = (src: string): string[] => {
   const { scene, errors } = compile(src, { noCache: true });
   expect(errors, src).toEqual([]);
-  return (scene as Scene).nodes.flatMap((n) => (n.layer === "dims" && n.prim.t === "text" ? [n.prim.value] : []));
+  return texts(scene as Scene);
 };
 const chains = (src: string): number => figures(src).filter((t) => t === "100").length;
 
@@ -51,13 +53,8 @@ it("holds at each turn, mirrored, either way out of square, in a component and o
   const comp = `component c() { ${body(7, 5003, 1500)} }\n  place c() as k at (300,500) rotate 90 mirror x`;
   expect(chains(plan(comp))).toBe(1);
   const storeys = plan(`level 1 { ${body(7, 5003, 1500)} }\n  level 2 { ${body(0, 5003, 1500)} }`);
-  for (const level of [1, 2]) {
-    const { scene } = compile(storeys, { noCache: true, level });
-    const texts = (scene as Scene).nodes.flatMap((n) =>
-      n.layer === "dims" && n.prim.t === "text" ? [n.prim.value] : [],
-    );
-    expect(texts.filter((t) => t === "100")).toHaveLength(1);
-  }
+  const { pages } = compile(storeys, { noCache: true });
+  expect(pages!.map((p) => texts(p.scene as Scene).filter((s) => s === "100").length)).toEqual([1, 1]);
   const feet =
     plan(`wall exterior thickness 8in { (0ft,0ft) (30ft,0ft) (30ft,13ft) (16ft1in,13ft) (16ft,26ft) (0ft,26ft) close }
   wall partition thickness 4in { (16ft0.5in,0ft) (16ft0.5in,5ft) }`);

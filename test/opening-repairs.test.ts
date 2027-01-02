@@ -5,7 +5,7 @@ import { placeOnEdge } from "../src/opening-relation.js";
 import { compile, type Diagnostic, lint } from "../src/index.js";
 import { passableDoorWidthMm } from "../src/lint/passable-door.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
-import { MIN_BYPASS_HALF_MM } from "../src/opening-junctions.js";
+import { MIN_SUGGESTED_LEAF_MM } from "../src/opening-junctions.js";
 import { AF9_PLANS, af9Fixes, judgeFix, openingsOf, paste, plan } from "./helpers/opening-moves.js";
 
 const walls = "walls from rooms exterior 200 partition 100";
@@ -367,8 +367,8 @@ describe("no position fits the written width", () => {
       if (room === 1520) expect(narrow(fixed.replace("width 1520", "width 1518"))).not.toEqual([]);
     }
     expect(offered).toBe(3);
-    expect(2 * MIN_BYPASS_HALF_MM).toBe(1520);
-    expect(passableDoorWidthMm(DEFAULT_RULESET)).toBe(MIN_BYPASS_HALF_MM);
+    expect(2 * MIN_SUGGESTED_LEAF_MM).toBe(1520);
+    expect(passableDoorWidthMm(DEFAULT_RULESET)).toBe(MIN_SUGGESTED_LEAF_MM);
   });
 
   it("the widest fit from a jamb distance follows the same rule", () => {
