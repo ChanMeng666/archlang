@@ -101,7 +101,8 @@ const BASELINE: [string, string][] = [
   // RM9.936 (RM-D487, was 91b369b5): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 97211582): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 97211582): overall size rounded to 0.01 mm.
-  ["examples/hillside-villa.arch", "f519be66b1092a79443824002dfa0c2b40efb1731759ecec2b6ac0026ae8401e"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was f519be66).
+  ["examples/hillside-villa.arch", "5423685d96576232ba911f40e101fce1df7a39bb6ae7f287a2ce21f3a4edb57e"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 926 to 1157, for the index's columns (was 0d6e470b)
   ["examples/imports.arch", "0d2a0c75325dbcf30a42a0cacb581e5cdb46d2f8021687dec643a13bc86d5ebf"],
@@ -120,7 +121,8 @@ const BASELINE: [string, string][] = [
   ["examples/library.arch", "74c02ebbe5bd1415bd7045034b8545bd789ee4b26e0404615e6e10112ff95ba1"], // RM9.789: measure axial approaches on the drum (was 14cddecc). RM9.621: the wall-thickness figures leave the floor for one line of words (was 1bb4d6c7). RM9.367: remove duplicate R8000 and φ16000 (was 2023cea3)
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 2551 to 3249, for the index's columns (was c7adfe92)
-  ["examples/materials.arch", "3f7102512132e04dbd6d330f2d55d3398f61e9653e73bc5305ef8d02888d9923"], // RM9.949 (was 59df625f); RM9.621: the wall-thickness figures leave the floor for one line of words (was 425e7dae). RM9.424: the corner of two walls is mitred (was 22684d75); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was e75f66bf)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 3f710251).
+  ["examples/materials.arch", "02e186a9f7493ea69efc74272bd89fcaaa1a3b112d1d7374dc42ab46e425fff1"], // RM9.949 (was 59df625f); RM9.621: the wall-thickness figures leave the floor for one line of words (was 425e7dae). RM9.424: the corner of two walls is mitred (was 22684d75); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was e75f66bf)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 627bfd16). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 570 to 883, for the index's columns (was d1f08413)
   ["examples/museum-wing.arch", "9814ce2882c0391fdef4fb3afd89658d47095eff7c27dcc285383801fa7ece8e"],

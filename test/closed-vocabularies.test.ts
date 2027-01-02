@@ -114,6 +114,11 @@ const NOT_VOCABULARY = new Map<string, string>([
       "free `name` field, and the free-form case below keeps both words out of KEYWORDS: colouring them would " +
       "call them reserved in every `wall exterior …`.",
   ],
+  [
+    "ast.SECTION_KINDS",
+    "what a tall cabinet's `sections` holds, in words that are furniture kinds or parts everywhere else (`furniture " +
+      "oven`, `id=cabinet`). No kind of furniture is a keyword, and colouring these would call four of them reserved.",
+  ],
 ]);
 
 const VOCABULARY_SETS = SETS.filter(([name]) => !NOT_VOCABULARY.has(name));

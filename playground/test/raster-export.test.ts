@@ -44,7 +44,11 @@ it("changes just the scale stamp before drawing a reduced PDF as a picture", asy
 
 it("says a colour is grey only of the vector file, not of the picture that shows it", async () => {
   const plan = (label: string) =>
-    compile(`plan "P" { theme { room: "oklch(0.9 0.1 30)" } room at (0,0) size 3000x3000 label "${label}" }`);
+    compile(`plan "P" {
+      theme { room: "oklch(0.9 0.1 30)" }
+      room at (0,0) size 3000x3000 label "${label}"
+      wall exterior thickness 200 material brick scale 0.005 { (0,0) (3000,0) }
+    }`);
   const dot =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const canvas = vi
@@ -53,7 +57,10 @@ it("says a colour is grey only of the vector file, not of the picture that shows
   vi.stubGlobal("fetch", fontResponse);
   try {
     const vector = plan("Hall");
-    expect((await planPdf(vector.scene!, vector.svg)).note).toContain("oklch(0.9 0.1 30)");
+    // Both warnings, one after the other, and no glyph counted as missing for the second.
+    expect((await planPdf(vector.scene!, vector.svg)).note).toMatch(
+      /oklch\(0\.9 0\.1 30\).* brick scale 0\.005 are drawn plain/,
+    );
     expect(canvas).not.toHaveBeenCalled();
     const picture = plan("厨房");
     expect((await planPdf(picture.scene!, picture.svg)).note).toBe(PDF_PICTURE_NOTE);

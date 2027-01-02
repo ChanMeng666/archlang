@@ -422,6 +422,131 @@ it("leaves a slope that no room face meets off the building", () => {
   overall(drawing(gap), "6100", "4100");
 });
 
+const frames = [0, 90, 180, 270].flatMap((angle) => ["", "mirror x"].map((mirror) => [angle, mirror] as const));
+const placed = (body: string, angle: number, mirror: string) =>
+  drawing(`component wing() { ${body} } place wing() as w at (15000.25,8000.5) rotate ${angle} ${mirror}`);
+
+it("measures to the straight facade when the one room behind a bay is no wider than it (RM9.1028)", () => {
+  // The apex stands 381.97 mm outside the facade, so its tip would give 4581.97.
+  const curve = "(2000,0) arc (4000,0) radius 1500 cw";
+  const split = `wall exterior thickness 200 { (0,4000) (0,0) (2000,0) }
+    wall exterior thickness 200 { ${curve} }
+    wall exterior thickness 200 { (4000,0) (6000,0) (6000,4000) (0,4000) }`;
+  const gap = bay.replace("(0,0) (2000,0)", "(0,400) (0,0) (2000,0)").replace("(0,4000) close", "(0,4000) (0,1000)");
+  expect(gap).not.toBe(bay);
+  const rooms = [
+    'room at (2200,1000) size 1600x1500 label ""', // it touches no wall
+    'room at (2000,0) size 2000x4000 label ""',
+    `room polygon ${curve} (4000,4000) (2000,4000) label ""`, // the bay is part of its floor
+    `room polygon ${curve} (4000,4000) (2000,4000) label ""
+     room at (0,0) size 2000x4000 label "" room at (4000,0) size 2000x4000 label ""`,
+  ];
+  // With no wall marked exterior, only what the arc joins says which walls are the facade.
+  for (const walls of [bay, split, gap, split.replaceAll("exterior", "partition")])
+    for (const room of rooms)
+      for (const [angle, mirror] of frames)
+        overall(
+          placed(`${walls}\n${room}`, angle, mirror),
+          angle % 180 ? "4200" : "6200",
+          angle % 180 ? "6200" : "4200",
+        );
+  // One straight leg is enough. Thicker legs give their own face.
+  const corner =
+    "wall exterior thickness 200 { (0,0) arc (4000,0) radius 2500 cw (6000,0) (6000,4000) (0,4000) close }";
+  overall(drawing(`${corner}\nroom at (1000,1000) size 1500x1500 label ""`), "6200", "4200");
+  const thick = split.replaceAll("200 { (0,4000)", "400 { (0,4000)").replaceAll("200 { (4000,0)", "400 { (4000,0)");
+  expect(thick.match(/thickness 400/g)).toHaveLength(2);
+  overall(drawing(`${thick}\n${rooms[0]}`), "6400", "4400");
+  // Without a straight leg beside it the curve is the end of the building.
+  const apseEnd = "wall exterior thickness 200 { (0,4000) (0,0) arc (4000,0) radius 2500 cw (4000,4000) close }";
+  overall(drawing(`${apseEnd}\nroom at (1000,1000) size 1500x1500 label ""`), "4200", "5200");
+});
+
+it("reads a bay of several arcs, and one with a partition on its chord, as one plain bay (RM9.1028)", () => {
+  const shell = (curve: string) => `wall exterior thickness 200 { (0,0) ${curve} (6000,0) (6000,4000) (0,4000) close }`;
+  const each = (points: string[]) =>
+    points.slice(1).map((p, i) => `wall exterior thickness 200 { ${points[i]!.replace(/arc | radius.*/g, "")} ${p} }`);
+  const legs = `wall exterior thickness 200 { (0,4000) (0,0) (2000,0) }
+    wall exterior thickness 200 { (4000,0) (6000,0) (6000,4000) (0,4000) }`;
+  const halves = ["(2000,0)", "arc (3000,-381.966) radius 1500 cw", "arc (4000,0) radius 1500 cw"];
+  const hollow = [
+    "(2000,0)", // its two ends curve the other way
+    "arc (2300,-260) radius 400 ccw",
+    "arc (3700,-260) radius 1500 cw",
+    "arc (4000,0) radius 400 ccw",
+  ];
+  const plain = shell("(2000,0) arc (4000,0) radius 1500 cw");
+  const rooms = ['room at (2000,0) size 2000x4000 label ""', 'room at (2200,1000) size 1600x1500 label ""'];
+  const walls = [halves, hollow].flatMap((c) => [shell(c.join(" ")), [legs, ...each(c)].join("\n")]);
+  walls.push(
+    ...[50, 100, 200, 300].map((t) => `${plain} wall partition thickness ${t} { (2000,0) (4000,0) }`),
+    `${shell(halves.join(" "))} wall partition thickness 100 { (4000,0) (2000,0) }`,
+  );
+  for (const wall of walls)
+    for (const room of rooms)
+      for (const [angle, mirror] of frames)
+        overall(
+          placed(`${wall}\n${room}`, angle, mirror),
+          angle % 180 ? "4200" : "6200",
+          angle % 180 ? "6200" : "4200",
+        );
+  // Three bays in a row: the one in the middle has no straight wall of its own.
+  const row = shell("(1000,0) arc (2300,0) radius 1000 cw arc (3600,0) radius 1000 cw arc (4900,0) radius 1000 cw");
+  overall(drawing(`${row}\nroom at (2400,1000) size 1000x1000 label ""`), "6200", "4200");
+  // No straight wall runs on beside this one: the two arcs are the end of the building, 900 and a half wall out.
+  const end = `wall exterior thickness 200 { (0,0) arc (2000,-900) radius 2400 cw arc (4000,0) radius 2400 cw (4000,4000) (0,4000) close }
+    wall partition thickness 100 { (0,0) (4000,0) } room at (0,0) size 4000x4000 label ""`;
+  const scene = drawing(end);
+  const { lo, hi } = { lo: paintedBounds(scene).y[0], hi: paintedBounds(scene).y[1] };
+  expect(+figures(scene)[1]!).toBeCloseTo(hi - lo, 1);
+});
+
+it("keeps an extension of partitions in the outline beside a bay on the same side (RM9.1028)", () => {
+  const shell =
+    "wall exterior thickness 200 { (0,0) (400,0) arc (2000,0) radius 1000 cw (6000,0) (6000,4000) (0,4000) close }";
+  // Under the middle of the facade, and off it: 100 and 50 mm past the two centrelines, 6000 apart.
+  for (const [a, b] of [
+    [2500, 5500],
+    [4500, 5900],
+  ] as const) {
+    const wing = `wall partition thickness 100 { (${a},0) (${a},-2000) (${b},-2000) (${b},0) }
+      room at (0,0) size 6000x4000 label "" room at (${a},-2000) size ${b - a}x2000 label ""`;
+    for (const chord of ["", "wall partition thickness 300 { (400,0) (2000,0) }"])
+      for (const [angle, mirror] of frames) {
+        const scene = placed(`${shell} ${wing} ${chord}`, angle, mirror);
+        overall(scene, angle % 180 ? "6150" : "6200", angle % 180 ? "6200" : "6150");
+        const [lo, hi] = paintedBounds(scene)[angle % 180 ? "x" : "y"];
+        expect(hi - lo).toBeCloseTo(6150, 6);
+      }
+  }
+});
+
+it("measures an end that curves into the building to the corners drawn there (RM9.1028)", () => {
+  // Half-chord 2000, radius 2500: the radius at each end leans 0.6 along x and 0.8 along y. The arc wall's
+  // square cap stands 100 * 0.6 + 100 * 0.8 past x=6000, farther than the legs' own 100.
+  const arc = ["(6000,0) arc (6000,4000) radius 2500 ccw", "(6000,4000) arc (6000,0) radius 2500 cw"];
+  const room = 'room polygon (0,0) (6000,0) arc (6000,4000) radius 2500 ccw (0,4000) label ""';
+  const wall = (points: string, t = 200) => `wall exterior thickness ${t} { ${points} }`;
+  const legs = "(6000,4000) (0,4000) (0,0) (6000,0)";
+  for (const a of arc)
+    for (const r of [room, ""])
+      for (const body of [`${wall(legs)} ${wall(a)} ${r}`, `${wall(a)} ${wall(legs)} ${r}`])
+        for (const [angle, mirror] of frames) {
+          const scene = placed(body, angle, mirror);
+          overall(scene, angle % 180 ? "4200" : "6240", angle % 180 ? "6240" : "4200");
+          const painted = paintedBounds(scene);
+          const [along, across] = (angle % 180 ? ["y", "x"] : ["x", "y"]) as ["x" | "y", "x" | "y"];
+          expect(painted[along][1] - painted[along][0]).toBeCloseTo(6240, 6);
+          // The caps stand 100 * 0.8 + 100 * 0.6 off the corners across too, 40 past each straight facade, and
+          // the span across is the facades' own (RM-D93), as it is past an arc that curves outwards.
+          expect(painted[across][1] - painted[across][0]).toBeCloseTo(4280, 6);
+        }
+  // Past thick legs a thin curve adds nothing: 300 of each, for the west wall and the legs' own cap.
+  overall(drawing(`${wall(legs, 600)} ${wall(arc[0]!)} ${room}`), "6600", "4600");
+  // As one statement the corners are mitred, and the span is unchanged.
+  overall(drawing(wall("(0,0) (6000,0) arc (6000,4000) radius 2500 ccw (0,4000) close")), "6438.1", "4200");
+});
+
 const apse = "(0,0) (6000,0) arc (6000,4000) radius 2000 cw (0,4000)";
 const apseWall = `wall id=shell exterior thickness 200 { ${apse} close }`;
 const divider = "wall partition thickness 100 { (6000,0) (6000,4000) }";

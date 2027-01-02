@@ -27,6 +27,8 @@ export type TasteSubscore = (typeof TASTE_SUBSCORES)[number];
  * `mixed-bedroom` (a room that is a bedroom and a day room at once is as large as the largest bedroom).
  * For the criteria that read which rooms are joined (R3, R11, R14, R15, R39), `open-runs-unread`: the storey has
  * too many demolished walls to read which rooms they leave joined (`access.open_runs_omitted`).
+ * For the two on daylight (R7, R12), `window-onto-open-porch`: glass looks onto a room with an open side, and how
+ * far daylight reaches there is not worked out.
  */
 export type TasteSkipReason =
   | "no-entrance"
@@ -44,7 +46,8 @@ export type TasteSkipReason =
   | "kept-equal"
   | "home-unclear"
   | "mixed-bedroom"
-  | "open-runs-unread";
+  | "open-runs-unread"
+  | "window-onto-open-porch";
 
 /** How a criterion's source was checked: read in the source [V], second-hand [S], remembered [M]. */
 export type TasteVerified = "V" | "S" | "M";

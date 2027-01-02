@@ -407,9 +407,10 @@ describe("the texts say what the compiler does", () => {
       expect(errors(`${shell()}furniture bed ${rest}\n}`)).toEqual([]);
     const signature = hover('plan "P" {\nfurniture ', 12)!.contents.split("\n")[1];
     expect(signature).toBe(
-      "furniture category <name> [at (x, y)] [size WxH] [label <string>] [seating <top|right|bottom|left|edge from (x,y) to (x,y)>]",
+      "furniture category <name> [at (x, y)] [size WxH] [label <string>] [seating <top|right|bottom|left|edge from (x,y) to (x,y)>] [sections <height>]",
     );
     // The line under it says what the clause goes on with.
     expect(line("furniture", "seating")).toContain("`stools <n> overhang <mm> [clear behind <mm>]`");
+    expect(line("furniture", "sections")).toContain("`sections height <mm> { oven height <mm> … }`");
   });
 });

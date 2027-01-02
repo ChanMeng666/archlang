@@ -73,7 +73,8 @@ export const STAIR = digestTable("STAIR", [
   // RM9.936 (RM-D487, was 8fa6dc6e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was f99799a3): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was f99799a3): overall size rounded to 0.01 mm.
-  ["ef320bbcae1dfa006d946931f77b76073209c95aadb7a58f1f1fe864ac418ab0", "examples/hillside-villa.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was ef320bbc).
+  ["6e67a928e393a110f8c1b2a931cadc00246847dafd3388666352581dbf20e752", "examples/hillside-villa.arch"],
 
   // RM9.552: door hints offer only what fits (was d6ba2984); RM9.496: swing gap wording (was 1b98f00a). net room stamps and basis note (was 8fa9d598); CV11-examples (was 943cb8db): example source edited (hob landings added)
   ["05aa1792db585e01cbde151ead44eb38cf055893c8d15a4dbdf0bf64f0a5e524", "examples/imports.arch"],
@@ -93,7 +94,8 @@ export const STAIR = digestTable("STAIR", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8d09050e). RM9.552: door hints offer only what fits (was 78d643b1); RM9.496: swing gap wording and width at equality (was 09f3a9c4). net room stamps and basis note (was d3c100ef); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was cff60bd4); RM9.424: the corner of two walls is mitred (was 6c7b24d4); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 4a2ec202)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was e31059b9).
-  ["02b56d4e9c242b934d83b01837cc7392c9d77bc4f2add68b434b1c8253d4f9ad", "examples/materials.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 02b56d4e).
+  ["cab26606754c54469b2c60f060bd68bd685ccadec85f4a076e35f951934d43d0", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9d2bb4b6). net room stamps and basis note (was 289fb16b)
   ["b2dfa7bf89fb87cfe0b33db7c607ac396886e2a6059dc78774d0f4f84d02e4b8", "examples/museum-wing.arch"],

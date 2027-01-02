@@ -1,8 +1,7 @@
 /**
  * What an edited document says that its way back does not draw (RM9.953).
  *
- * Some rows state a position twice. The clause is the placement: an opening's `relation`, or its `on` measured
- * to a jamb; a fixture's `centered`, `anchor`, `against_wall`, `against_edge` or `facing`; a dimension's
+ * Some rows state a position twice. The clause is the placement: an opening's `relation` or its `on`; a fixture's `centered`, `anchor`, `against_wall`, `against_edge` or `facing`; a dimension's
  * `measure`. The numbers beside it are where it came to, for a reader, and the clause is what is written back
  * (a derived number written as `at (x,y)` would be snapped again). An edit to those numbers alone therefore
  * moves nothing. A row marked `instance` is output only, and is not compared.
@@ -20,7 +19,16 @@ import type { Diagnostic } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";
 import { planToJson } from "./to-json.js";
 import { printed } from "./from-json.js";
-import type { DimJson, FurnitureJson, OpeningJson, PlanBodyJson, PlanJson, PointJson, RoomJson } from "./types.js";
+import type {
+  DimJson,
+  FurnitureJson,
+  OpeningJson,
+  PlanBodyJson,
+  PlanJson,
+  PointJson,
+  RoomJson,
+  WallJson,
+} from "./types.js";
 import { ROW_ORDER, type RowKey } from "./place-order.js";
 
 type Row = { id?: string; instance?: string };
@@ -35,7 +43,7 @@ const isTurn = (v: unknown): boolean => v === 0 || v === 90 || v === 180 || v ==
 /** The clause that places an opening whose `x` and `y` are only reported. */
 function openingClause(o: OpeningJson): string | undefined {
   if (o.relation) return "relation";
-  return o.on && / to jamb$/.test(o.on.at) ? "on" : undefined;
+  return o.on ? "on" : undefined;
 }
 
 /** The clause that places a fixture, in the order the emitter reads them. */
@@ -64,13 +72,19 @@ const selected = (f: FurnitureJson): boolean =>
 
 const curved = (r: RoomJson): boolean => !!r.polygon && (r.arcs ?? []).some((a) => a !== null);
 
-/** Whether the row holds a value that its placement only reports. */
+/** A height the row reports and `defaults` names as not written: the way back leaves it the default. */
+const defaultHead = (o: OpeningJson): boolean => isNum(o.head) && !!o.defaults?.includes("head");
+const defaultHeight = (w: WallJson): boolean => isNum(w.height) && !!w.defaults?.includes("height");
+const placed = (o: OpeningJson): boolean => openingClause(o) !== undefined && isNum(o.x) && isNum(o.y);
+
+/** Whether the row holds a value that its placement, or its `defaults`, only reports. */
 const reports: Partial<Record<RowKey, (row: never) => boolean>> = {
-  openings: (o: OpeningJson) => openingClause(o) !== undefined && isNum(o.x) && isNum(o.y),
+  openings: (o: OpeningJson) => placed(o) || defaultHead(o),
+  walls: defaultHeight,
   furniture: (f: FurnitureJson) =>
     ((pieceClause(f) ?? f.facing) !== undefined && isNum(f.x) && isNum(f.y)) || selected(f),
-  dims: (d: DimJson) => d.measure !== undefined,
-  rooms: curved,
+  dims: (d: DimJson) => d.measure !== undefined || d.diameter !== undefined,
+  rooms: (r: RoomJson) => curved(r) || r.circle !== undefined,
 };
 
 const at = (x: number, y: number): string => `(${fmt3(x)},${fmt3(y)})`;
@@ -95,6 +109,23 @@ class Found {
   readonly segment: Differs[] = [];
   readonly box: Differs[] = [];
   readonly measure: Differs[] = [];
+  readonly unwritten: Differs[] = [];
+  readonly round: Differs[] = [];
+  readonly across: Differs[] = [];
+
+  /**
+   * A height `defaults` names, against what the way back came to (absent where it reports none): the
+   * default, since the field was not written. A `storey_height` that was written all the same, because
+   * the document writes no other height, comes back as the number said and is not reported.
+   */
+  height(path: string, row: { id?: string }, field: string, said: number, back: number | undefined): void {
+    if (back === undefined || near(said, back)) return;
+    this.unwritten.push({
+      path: `${path}/${field}`,
+      says: `${named(`${path}/${field}`, row)} says ${fmt3(said)}, and the default is ${fmt3(back)}`,
+      keeps: fmt3(back),
+    });
+  }
 
   /** The own rows of one frame against the same frame of the way back, row by row. */
   frame(said: PlanBodyJson, drawn: PlanBodyJson, base: string): void {
@@ -109,8 +140,10 @@ class Found {
     };
     const moved = (row: { x?: number; y?: number }, back: { x?: number; y?: number }): boolean =>
       !near(row.x!, back.x!) || !near(row.y!, back.y!);
+    pairs("walls", (w: WallJson, back: WallJson, path) => this.height(path, w, "height", w.height!, back.height));
     pairs("openings", (o: OpeningJson, back: OpeningJson, path) => {
-      if (moved(o, back))
+      if (defaultHead(o)) this.height(path, o, "head", o.head!, back.head);
+      if (placed(o) && moved(o, back))
         this.position.push({
           path,
           says: `${named(path, o)} says ${at(o.x!, o.y!)}, and \`${openingClause(o)}\` puts it at ${at(back.x!, back.y!)}`,
@@ -149,7 +182,24 @@ class Found {
       }
     });
     pairs("rooms", (r: RoomJson, back: RoomJson, path) => {
-      if ((["x", "y", "width", "height"] as const).some((k) => isNum(r[k]) && !near(r[k], back[k])))
+      const boxed = (["x", "y", "width", "height"] as const).some((k) => isNum(r[k]) && !near(r[k], back[k]));
+      if (r.circle) {
+        // The 48 vertices beside a `circle` are its own, in order: a ring of another length, or with a
+        // vertex elsewhere, says another room.
+        const ring = r.polygon;
+        const drawn = back.polygon ?? [];
+        const bent =
+          ring !== undefined &&
+          (ring.length !== drawn.length || ring.some((p, i) => !near(p.x, drawn[i]!.x) || !near(p.y, drawn[i]!.y)));
+        if (boxed || bent)
+          this.round.push({
+            path,
+            says: `${named(path, r)} is the circle at ${at(r.circle.x, r.circle.y)} of radius ${fmt3(r.circle.radius)}, which comes to ${box(back)}`,
+            keeps: box(back),
+          });
+        return;
+      }
+      if (boxed)
         this.box.push({
           path,
           says: `${named(path, r)} comes to ${box(back)}`,
@@ -159,6 +209,23 @@ class Found {
     pairs("dims", (d: DimJson, back: DimJson, path) => {
       const ends = (p: { from: PointJson; to: PointJson }): string =>
         `${at(p.from.x, p.from.y)}->${at(p.to.x, p.to.y)}`;
+      if (d.diameter !== undefined && back.diameter === d.diameter) {
+        // `dim diameter <room>` writes none of them back: each is compared with what the room gives.
+        const offset = isNum(d.offset) && !near(d.offset, back.offset ?? 0);
+        if (
+          moved(d.from, back.from) ||
+          moved(d.to, back.to) ||
+          offset ||
+          (d.text !== undefined && d.text !== back.text)
+        )
+          this.across.push({
+            path,
+            says: `${path} says ${ends(d)}${isNum(d.offset) ? ` offset ${fmt3(d.offset)}` : ""}${d.text === undefined ? "" : ` "${d.text}"`}, and the diameter of \`${d.diameter}\` comes to ${ends(back)} offset ${fmt3(back.offset ?? 0)} "${back.text ?? ""}"`,
+            keeps: `${ends(back)}, offset ${fmt3(back.offset ?? 0)}`,
+          });
+        return;
+      }
+      if (d.measure === undefined) return;
       if (moved(d.from, back.from) || moved(d.to, back.to))
         this.measure.push({
           path,
@@ -182,11 +249,13 @@ export function unreadEdits(model: PlanJson, source: string): Diagnostic[] {
       ((f[key] ?? []) as Row[]).some((r) => r.instance === undefined && reports[key]?.(r as never)),
     ),
   );
-  if (!own) return [];
+  const storey = isNum(model.storey_height) && !!model.defaults?.includes("storey_height");
+  if (!own && !storey) return [];
   const { json } = planToJson(source);
   if (!json) return [];
   const found = new Found();
   found.frame(model, json, "");
+  if (storey) found.height("", {}, "storey_height", model.storey_height!, json.storey_height);
   // A body is read where its first instance resolved it: the way back may number the bodies otherwise.
   const backOf = new Map((json.instances ?? []).map((p) => [p.name, p]));
   const backBody = new Map((json.components ?? []).map((c) => [c.name, bodiesOf(c)]));
@@ -205,7 +274,14 @@ export function unreadEdits(model: PlanJson, source: string): Diagnostic[] {
   const out: Diagnostic[] = [];
   // One warning for each cause, however many rows it has. It names both ways out: for an edit to the numbers
   // themselves, and for numbers left behind by an edit to something else (a width, a wall, a room).
-  const say = (rows: readonly Differs[], field: string, why: string, edited: string, left?: string): void => {
+  const say = (
+    rows: readonly Differs[],
+    field: string,
+    why: string,
+    edited: string,
+    left?: string,
+    other = "a width, a wall or a room",
+  ): void => {
     if (rows.length === 0) return;
     const [first] = rows as [Differs];
     const more = rows.length > LISTED ? `; and ${rows.length - LISTED} more` : "";
@@ -217,7 +293,7 @@ export function unreadEdits(model: PlanJson, source: string): Diagnostic[] {
     out.push({
       severity: "warning",
       code: "W_JSON_IGNORED_FIELD",
-      message: `plan JSON ${first.path}/${field}: ${why}: ${list.join("; ")}${more}. If you changed ${edited}. If you changed something else, such as a width, a wall or a room: ${set}.`,
+      message: `plan JSON ${first.path}${field ? `/${field}` : ""}: ${why}: ${list.join("; ")}${more}. If you changed ${edited}. If you changed something else, such as ${other}: ${set}.`,
     });
   };
   const clauses = (rows: readonly Differs[], text: (clause: string) => string): string =>
@@ -247,6 +323,28 @@ export function unreadEdits(model: PlanJson, source: string): Diagnostic[] {
     "x",
     "`x`, `y`, `width` and `height` ignored because `polygon` sets another extent",
     "them to move or resize the room: edit `polygon` and `arcs`, or remove the four numbers",
+  );
+  say(
+    found.unwritten,
+    "",
+    "a height ignored because `defaults` beside it names its field, which leaves the default",
+    "the number to set a height: remove the field's name from `defaults` beside it",
+    "the number",
+    "`storey_height` or the wall's `height`",
+  );
+  say(
+    found.round,
+    "polygon",
+    "`polygon`, `x`, `y`, `width` and `height` ignored because `circle` sets the room",
+    "them to move or reshape the room: edit `circle`, or remove `circle` to read the `polygon`",
+    "the four numbers, and `polygon` to the ring the circle gives,",
+  );
+  say(
+    found.across,
+    "from",
+    "`from`, `to`, `offset` and `text` ignored because `diameter` names the circular room they measure",
+    "them: move or resize the room's `circle`, or remove `diameter` to draw the points, the offset and the text as they are",
+    "`from`, `to`, `offset` and `text`",
   );
   say(
     found.measure,

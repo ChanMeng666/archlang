@@ -34,7 +34,7 @@ export interface VectorPdf {
   bytes: Uint8Array;
   undrawn: number;
   note?: string;
-  /** What the warning says of colours the vector file could not take. A picture of the drawing has them. */
+  /** What the warnings say of colours and wall patterns the vector file could not take. A picture of the drawing has them. */
   greyed?: string;
 }
 
@@ -49,7 +49,8 @@ export async function vectorPdf(scene: Scene): Promise<VectorPdf> {
       // Let the download action display the refusal. Rasterising cannot fix the page size.
       if (d.severity === "error") throw new Error(`${d.code}: ${d.message}`);
       if (d.code === "W_PDF_SCALE_REDUCED") note = d.message;
-      else if (d.code === "W_PDF_COLOR_UNSUPPORTED") greyed = d.message;
+      else if (d.code === "W_PDF_COLOR_UNSUPPORTED" || d.code === "W_PDF_PATTERN_DENSE")
+        greyed = greyed ? `${greyed} ${d.message}` : d.message;
       else undrawn++;
     },
   });

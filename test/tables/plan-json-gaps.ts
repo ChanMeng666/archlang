@@ -35,15 +35,15 @@ export const CANNOT_ROUND_TRIP: Record<string, { because: string; proof: RegExp 
     because: "style layer — `style <kind> { … }`; and `schedule`/`legend`",
     proof: /^\s*style\b/m,
   },
-  // --- curved geometry: a wall `arc` travels; there is no `circle` ----------------
+  // --- curved plans: a wall `arc` travels, and under their `grid` the `room circle` does (RM9.989) ---
   "aquarium.arch": {
-    because: "curved geometry — `room circle`; and the sheet layer",
-    proof: /\bcircle\b/,
+    because: "a room's `label … at`; and the sheet layer — `axes` + `schedule`",
+    proof: /^\s*axes\b/m,
   },
-  "hexagon-pavilion.arch": { because: "curved geometry — `room circle`", proof: /\bcircle\b/ },
+  "hexagon-pavilion.arch": { because: "a room's `label … at`; and `theme`", proof: /label "[^"\n]*" at \(/ },
   "library.arch": {
-    because: "curved geometry — `room circle`; and the sheet layer, `zone`, `stair`/`elevator`",
-    proof: /\bcircle\b/,
+    because: "`stair`/`elevator`, `zone`, a room's `label … at`; and the sheet layer",
+    proof: /^\s*stair\b/m,
   },
   // --- drawing-only and ground elements: no JSON element kind ----------------------
   "tiny-house.arch": { because: "`roof` is deliberately absent from the projection", proof: /^\s*roof\b/m },
@@ -147,7 +147,8 @@ export const LOSS_SHOWS: Readonly<Record<string, readonly string[]>> = {
   "opening host": ["svg", "lint"],
   // The 48-gon, and what is measured on it: its area, its edges, the walks across it.
   circle: ["svg", "caption", "rooms", "totals", "circulation", "lint"],
-  "label at": ["svg"],
+  // Where the name is printed, and so what it is printed over (`W_ANNOTATION_OVERLAP` reads the drawing).
+  "label at": ["svg", "lint"],
   // The same elements in another order within a drawing pass, and so in each list that keeps it.
   "place order": ["svg", "rooms", "furniture", "lint"],
   // One statement becomes one per body: a rule that pairs elements by their statement reads more.
@@ -160,7 +161,8 @@ export const LOSS_SHOWS: Readonly<Record<string, readonly string[]>> = {
   escalator: ["svg", "verticals", "circulation"],
   void: ["svg", "voids", "totals"],
   roof: ["svg"],
-  axes: ["svg", "axes"],
+  // The bubbles take room on the sheet that the dimension figures then have (`W_ANNOTATION_OVERLAP`).
+  axes: ["svg", "axes", "lint"],
   "site boundary": ["svg", "site"],
   "schedule rooms": ["svg", "schedule"],
   "schedule openings": ["svg"],
@@ -188,20 +190,11 @@ export const GAP_REPORTS: Readonly<Record<string, readonly string[]>> = {
   "themed.arch": ["theme"],
   "gallery-l.arch": ["label at", "theme"],
   "materials.arch": ["schedule rooms", "legend", "style"],
-  "aquarium.arch": ["circle", "label at", "axes", "schedule rooms"],
-  "hexagon-pavilion.arch": ["circle", "label at", "theme"],
-  "library.arch": [
-    "opening host",
-    "dim radius",
-    "circle",
-    "label at",
-    "stair",
-    "elevator",
-    "zone",
-    "axes",
-    "schedule rooms",
-    "legend",
-  ],
+  // RM9.989: no `circle` on these three, whose circular rooms are written as circles under their `grid`.
+  "aquarium.arch": ["label at", "axes", "schedule rooms"],
+  "hexagon-pavilion.arch": ["label at", "theme"],
+  // RM9.995: no `opening host`, the three drum openings are written `on w_drum` and stay on it.
+  "library.arch": ["dim radius", "label at", "stair", "elevator", "zone", "axes", "schedule rooms", "legend"],
   "tiny-house.arch": ["label at", "roof"],
   "bungalow.arch": ["roof", "schedule rooms"],
   "courtyard-house.arch": ["label at", "roof", "zone", "schedule rooms", "legend"],

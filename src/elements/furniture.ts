@@ -51,8 +51,9 @@ import { noteDimension, noteFurnitureSize, noteSnap } from "../ir/silent-accepts
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
-import { mapSceneNode } from "./glyph-lib.js";
+import { dashedPattern, mapSceneNode } from "./glyph-lib.js";
 import { besideRoom } from "./furniture-beside.js";
+import { readSections, resolveSections, startsSections } from "./cabinet-sections.js";
 import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating, symbolCabinet } from "./seating.js";
 import { chargeSteps, indelDistance } from "../expr.js";
 import { OUTSIDE_UNREAD, type Standing } from "../host-spot.js";
@@ -165,27 +166,36 @@ function hungOutline(f: RFurniture, theme: RenderCtx["theme"], sizes: RenderCtx[
 
 /**
  * The kinds hung on a wall above the cut plane, over what stands on the floor beneath them. A roof
- * on posts (`pergola`, `gazebo`) and a wall unit (`wall_ac`) also draw a dashed first line, and keep
- * the solid filled outline: theirs is not all the symbol draws, and nothing stands under it to hide.
+ * on posts (`pergola`, `gazebo`) and a wall unit (`wall_ac`) also draw a dashed first line, but a written
+ * `polygon` of one keeps the solid filled outline, since a dashed line is not all its symbol draws. So it
+ * covers what stands under it and is written before it. Their plain boxes have no fill (`FixtureSpec.open`, `overhead`).
  */
 const HUNG_KINDS: ReadonlySet<string> = new Set(["range_hood", "wall_cabinet", "upper_cabinet", "wall_art"]);
 const isHung = (head: SceneNode | undefined): boolean => head?.lineType === "dashed" && head.paint.fill === "none";
 
-/** The piece's box or outline with its label at `centre`, asked for only when there is a label to draw. */
-function renderFootprint(
-  f: RFurniture,
-  points: Point[],
-  centre: () => Point,
-  { theme, sizes }: RenderCtx,
-): SceneNode[] {
+/**
+ * An outline in the pens of a piece that draws no symbol, and its label. A plain box
+ * (`CompileOptions.plainFurniture`) has no fill where that would hide what stands there: a rug, a piece
+ * above the cut plane (also dashed), and an `open` one (a pergola, a bike rack). A rectangle's `points`
+ * start with the two ends of the back. The label stands at `centre`, asked for only when there is one to draw.
+ */
+function renderFootprint(f: RFurniture, points: Point[], centre: () => Point, ctx: RenderCtx): SceneNode[] {
+  const { theme, sizes } = ctx;
   const hung = f.poly ? hungOutline(f, theme, sizes) : null;
+  const { overhead, underlay, open } = (ctx.plainFurniture && !f.poly && drawingSpec(f.category)) || {};
   const nodes: SceneNode[] = [
     hung
       ? { ...hung, prim: { t: "polygon", pts: points } }
       : {
           layer: "furniture",
           prim: { t: "polygon", pts: points },
-          paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
+          paint: {
+            fill: overhead || underlay || open ? "none" : theme.furnitureFill,
+            stroke: theme.furnitureStroke,
+            width: sizes.thin,
+            ...(overhead ? { dash: dashedPattern(sizes) } : {}),
+          },
+          ...(overhead ? { lineType: "dashed" as const } : {}),
         },
   ];
   const labelAt = (at: () => Point) =>
@@ -333,6 +343,7 @@ export const furniture: ElementDef = {
     let clear: FurnitureClear | undefined;
     let trailingRoom: string | undefined;
     let seating: FurnitureNode["seating"];
+    let sections: FurnitureNode["sections"];
     const clauses: Parameters<typeof readClauses>[2] = [
       {
         word: "size",
@@ -471,6 +482,17 @@ export const furniture: ElementDef = {
           if (room === undefined) pendRefSpan("room", r);
         },
       },
+      {
+        // `sections height <mm> { <kind> height <mm> … }`, on its own line or the piece's. The word is compared here
+        // and not looked for (`isKeyword`), so no other statement's error lists it.
+        word: "sections",
+        rank: 6,
+        at: () => ctx.peek().type === "ident" && ctx.peek().value === "sections" && !startsStatement(ctx, "sections"),
+        read(keep) {
+          const s = readSections(ctx);
+          if (keep) sections = s;
+        },
+      },
     ];
     // An outline has its own size and no front, so every other clause is refused at its word.
     readClauses(
@@ -510,6 +532,7 @@ export const furniture: ElementDef = {
     }
     if (clear) node.clear = clear;
     if (seating) node.seating = seating;
+    if (sections) node.sections = sections;
     if (node.room === undefined && trailingRoom !== undefined) node.room = trailingRoom;
     recordWordSpan(node, { start: kindTok.start, end: kindTok.end });
     return node;
@@ -772,6 +795,7 @@ export const furniture: ElementDef = {
       ...(againstWall !== undefined ? { _againstWall: againstWall } : {}),
       span: n.span,
     };
+    if (n.sections) resolveSections(n, piece, ctx);
     return seated(n, piece, ctx);
   },
 
@@ -815,7 +839,14 @@ export const furniture: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
-    const whole = (own: SceneNode[]): SceneNode[] => (f._seating ? drawSeating(f, own, theme, sizes) : own);
+    const plain = ctx.plainFurniture;
+    // A plain stool takes the pens of the island's own box, which comes first.
+    const whole = (own: SceneNode[]): SceneNode[] =>
+      !f._seating
+        ? own
+        : plain
+          ? own.concat(seatingOf(f)!.stools.map((pts) => ({ ...own[0]!, prim: { t: "polygon", pts } })))
+          : drawSeating(f, own, theme, sizes);
     if (f.poly) return whole(renderFootprint(f, f.poly, () => drawnOutlinePoint(f.poly!), ctx));
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
@@ -832,7 +863,9 @@ export const furniture: ElementDef = {
     // and the room furniture alike, since the glyph layer landed. An uncatalogued word
     // (`furniture hammock …`) falls back to the labelled rectangle below, which is now the
     // ONLY path that renders a furniture `label` at all.
-    let nodes = fixtureGlyph(f.category, rect, theme, sizes, f._seating && symbolCabinet(f._seating, rect));
+    let nodes = plain
+      ? null
+      : fixtureGlyph(f.category, rect, theme, sizes, f._seating && symbolCabinet(f._seating, rect));
     // A REFLECTED piece (its own `mirror`, or `place … mirror`) draws the symbol's mirror image,
     // about the footprint's own vertical centre line and BEFORE the quarter-turn — the two together
     // are the exact factorisation of the frame (`elements/glyph-chirality.ts`). A symbol
@@ -1413,7 +1446,13 @@ function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
   while (isClause(ctx, "allow")) {
     const kw = ctx.next();
     const t = ctx.peek();
-    if (t.type !== "ident" || t.line !== kw.line || ALLOW_NO_KIND.has(t.value) || startsSeating(ctx))
+    if (
+      t.type !== "ident" ||
+      t.line !== kw.line ||
+      ALLOW_NO_KIND.has(t.value) ||
+      startsSeating(ctx) ||
+      (t.value === "sections" && startsSections(ctx))
+    )
       ctx.fail("Expected a kind of furniture after `allow`, e.g. `allow bedside_table`");
     ctx.next();
     const a: FurnitureAllow = { kind: t.value, span: { start: kw.start, end: t.end } };

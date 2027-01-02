@@ -82,6 +82,10 @@
       "x": 1136.4760900080619,
       "y": 4000,
       "width": 900,
+      "on": {
+        "wall": "ext",
+        "at": "15500"
+      },
       "wall": "exterior",
       "hinge": "left",
       "swing": "in"
@@ -92,6 +96,10 @@
       "x": 2000,
       "y": 0,
       "width": 1500,
+      "on": {
+        "wall": "ext",
+        "at": "2000"
+      },
       "wall": "exterior"
     }
   ],

@@ -408,8 +408,9 @@ suite("floor boards — Plan JSON", () => {
 
   it("carries the field, reports nothing dropped, and compiles back to the same SVG", () => {
     const out = planToJson(flat);
-    // Only the ids the windows and the door did not write: nothing of the boards.
-    expect(out.dropped?.map((d) => d.clause)).toEqual(["auto id"]);
+    // Nothing of the boards; the ids the windows and the door did not write are named in their rows
+    // (`defaults`, RM9.1024) and no longer reported.
+    expect(out.dropped).toBeUndefined();
     expect(out.json?.rooms.map((r) => r.floor_boards)).toEqual([
       { width: 240, length: 7000, joint: 1, along: 90, origin: { x: 1845, y: 0 } },
       { width: 240, length: 7000, joint: 1, along: 90, origin: { x: 1845, y: 0 } },
