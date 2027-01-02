@@ -227,6 +227,36 @@ suite("a height the document changed is not a default", () => {
   });
 });
 
+suite("a landing door's default height that its wall does not cut", () => {
+  // Second review: its height was compared with itself plus the landing's rise, so it came back `head 2100`.
+  it("is named a default, and comes back writing none", () => {
+    const src = `plan "F" {
+  units mm
+  height 2800
+  wall id=n exterior thickness 300 { (3850,150) (11150,150) }
+  wall id=e exterior thickness 300 { (11000,0) (11000,8000) }
+  wall id=s exterior thickness 300 { (11150,8000) (3850,8000) }
+  wall id=w exterior thickness 300 { (4000,8000) (4000,0) }
+  room id=kg at (4150,300) size 6700x7550
+  stair id=st6 dir up width 1000 {
+    flight at (8300,2000) size 1000x1300
+    landing at (8300,300) size 2260x1700
+    flight at (9560,2000) size 1000x1560
+  }
+  door id=front at (9430,150) width 1010 wall n on st6.landing
+}`;
+    expect(compile(src).errors).toEqual([]);
+    const door = planToJson(src).json!.openings.find((o) => o.id === "front")!;
+    expect(door.head).toBe(2100);
+    expect(door.defaults).toEqual(["head"]);
+    const { source, diagnostics } = planFromJson(JSON.parse(JSON.stringify(planToJson(src).json)));
+    expect(diagnostics).toEqual([]);
+    expect(source).toContain("door id=front ");
+    expect(source).not.toContain("head 2100");
+    expect(compile(source!).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  });
+});
+
 suite("`on <wall> at <pos>` is written back", () => {
   it("keeps each form of the position, and the drawing", () => {
     const { json, dropped } = exported(CARD);

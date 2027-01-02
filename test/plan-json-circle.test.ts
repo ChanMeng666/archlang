@@ -228,6 +228,24 @@ suite("reading a `circle`", () => {
     expect(diagnostics[0]!.message).toContain("/dims/0/diameter");
   });
 
+  // Second review: `dim diameter <room>` is all the link writes back, so a call-out with more stays points.
+  it.each([
+    ["offset 500", { offset: 500, text: "φ4000" }],
+    ['text "Hall"', { offset: 0, text: "Hall" }],
+    ['offset 500 text "Hall"', { offset: 500, text: "Hall" }],
+  ])("a `dim diameter` with `%s` keeps it, as its points", (tail, want) => {
+    const src = plan(`${DRUM}\n  dim diameter drum ${tail}`, "  grid 100\n  dims auto overall\n");
+    const { json: doc, dropped } = exported(src);
+    expect(dropped).toEqual([]);
+    expect(doc.dims![0]).toMatchObject(want);
+    expect(doc.dims![0]!.diameter).toBeUndefined();
+    const { source, said } = read(doc);
+    expect(said).toEqual([]);
+    expect(source).not.toContain("dim diameter");
+    const again = planToJson(source!).json!.dims![0]!;
+    expect([again.offset, again.text]).toEqual([want.offset, want.text]);
+  });
+
   it("reads a `circle` alone, as a hand would write it", () => {
     const { source, said } = read({
       version: 1,

@@ -565,16 +565,18 @@ function frameJson(
         if (e.kind === "window" && e._sillAuthored) base.sill = e.sill;
         // The document stands a door on a landing on the floor, so it keeps its own height, up to the
         // host wall's: a `head` may pass its wall only from a landing.
+        // The opening's own height: a landing door's is measured from its landing, not from the floor.
+        const own = e.kind === "door" && e.sill !== undefined ? atMicron(e.head - e.sill) : e.head;
         base.head =
           e.kind === "door" && e.sill !== undefined
-            ? Math.min(atMicron(e.head - e.sill), hostWallHeight(e.host, ir.walls, ir.storeyHeight))
+            ? Math.min(own, hostWallHeight(e.host, ir.walls, ir.storeyHeight))
             : e.head;
         // A `lift vertical` that writes no `head` stays so: written back, the default would come home as the author's.
         if (e.kind === "door" && e.lift && e._head === undefined) delete base.head;
         // Any other default is reported, and named as not written (RM9.995). Not one this document
         // changed: a landing door's height cut to its wall is no longer the default, and left unwritten
         // it would come back as the default, above the wall.
-        else if (e._head === undefined && base.head === e.head) base.defaults = ["head"];
+        else if (e._head === undefined && base.head === own) base.defaults = ["head"];
       }
       // Always beside its `head`, which `lift` needs. A door on a landing whose own height was cut to the wall's
       // just above would come home with another depth, so it goes without: `on` is in `dropped` there already.
@@ -663,7 +665,10 @@ function frameJson(
   const round = new Map(roomEls.filter((r) => circleTravels(r, ir.grid)).map((r) => [r.id, r]));
   const diameterOf = (d: RDim): string | undefined => {
     const room = d._curve && d._curve.segment === undefined ? round.get(d._curve.target) : undefined;
-    return room && room._instance === d._instance ? room.id : undefined;
+    // `dim diameter <room>` is all that is written back. One with an `offset` or a `text` of its own
+    // keeps them as its two points and its text, as before the link.
+    const plain = d.offset === 0 && !(d as RDim & { _curveTextOverride?: true })._curveTextOverride;
+    return room && plain && room._instance === d._instance ? room.id : undefined;
   };
   const dims: DimJson[] = dimEls.map((d) => ({
     from: { x: d.from.x, y: d.from.y },

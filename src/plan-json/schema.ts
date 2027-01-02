@@ -792,7 +792,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           diameter: {
             type: "string",
             description:
-              "`dim diameter <room>`: the id of the circular room this call-out measures, written where that room carries its `circle`. `from`, `to` and `text` are what it came to. On input the statement is written back where a room beside it has that id and a `circle`, and `from`, `to`, `offset` and `text` are then not read; remove `diameter` to draw them as they are. To rename the room, change its `id` and this together.",
+              "`dim diameter <room>`: the id of the circular room this call-out measures, written where that room carries its `circle` and the statement has no `offset` and no `text` of its own. `from`, `to` and `text` are what it came to. On input the statement is written back where a room beside it has that id and a `circle`, and `from`, `to`, `offset` and `text` are then not read; remove `diameter` to draw them as they are. To rename the room, change its `id` and this together.",
           },
           statement: {
             type: "integer",
