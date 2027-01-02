@@ -20,6 +20,7 @@ const REQUIRED_VALUES = [
   "doorSwing",
   "doorLeaves",
   "windowFloorSide",
+  "openingFrame",
   "hatchKey",
   "hatchOf",
   "makeVirtualWorld",

@@ -179,6 +179,7 @@ export const READERS: Readonly<Record<string, Reader>> = {
     })),
   doorSwing: (s) => ofKind(s, "door").map((d) => core.doorSwing(d)),
   doorLeaves: (s) => ofKind(s, "door").map((d) => core.doorLeaves(d)),
+  openingFrame: (s) => [...ofKind(s, "door"), ...ofKind(s, "window")].map((e) => core.openingFrame(e)),
   hatchOf: (s) => ofKind(s, "wall").map((w) => core.hatchKey(core.hatchOf(w))),
   hatchKey: (s) => ofKind(s, "wall").map((w) => core.hatchKey(core.hatchOf(w))),
   planCenterOfRooms: (s) =>

@@ -609,7 +609,7 @@ Totals: 853 exports (277 values, 576 types), 505 flagged (65 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `openingFrame` | value | `packages/archlang-3d` |
+| `openingFrame` | value | `packages/archlang-3d`, `test` |
 
 ## `src/elements/symbol-seating.ts`
 

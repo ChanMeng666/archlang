@@ -66,6 +66,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   and trim clearance. The core's `windowFloorSide`, asked of the rooms as drawn, decides every window's side.
   Where the floor polygons give a different answer, `Opening.floorSide` carries the correction
   through Scene3D to both trim and rail clearance. Older cores and scenes use the polygon.
+  `Opening.frame`, from the core's `openingFrame`, is where a written `reveal` or `frame` stands the frame:
+  `frameJambs` and `frameSides` in `mesh/openings.ts` are the one reading of it.
   `mesh/slab.ts` checks a polygon opening against accepted
   cells with `BoxTree.intersects`. In `mesh/build.ts`, a window shortened by a slab uses the
   same rail sizing as a written short window. Curved frames and glass stay within
