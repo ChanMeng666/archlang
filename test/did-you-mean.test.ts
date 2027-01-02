@@ -211,9 +211,9 @@ suite("spelling(): TypeScript's getSpellingSuggestion rules", () => {
     expect(spelling("dor", ["for"])).toBeNull();
   });
 
-  it("breaks a tie by the set's own order, and says it is not unique", () => {
-    expect(spelling("abcd", ["abc", "bcd"])).toEqual({ word: "abc", unique: false });
-    expect(spelling("abcd", ["bcd", "abc"])).toEqual({ word: "bcd", unique: false });
+  it("breaks a tie by the set's own order, names the other word, and says it is not unique", () => {
+    expect(spelling("abcd", ["abc", "bcd"])).toEqual({ word: "abc", unique: false, tie: "bcd" });
+    expect(spelling("abcd", ["bcd", "abc"])).toEqual({ word: "bcd", unique: false, tie: "abc" });
     // A nearer word wins over an earlier one; the earlier one still makes it not unique.
     expect(spelling("tablet", ["tables", "table"])).toEqual({ word: "table", unique: false });
   });
@@ -277,20 +277,23 @@ suite("the producers: a word-level span and a fix that rewrites that word alone"
     expect(spelt(plan(ROOMS[0]!, 'room id=b right-of hal size 3000x3000 label "B"'))).toEqual([
       { code: "E_LAYOUT_REF", span: "hal", hint: "did you mean `hall`?", fix: [MI, "hal", "hall"] },
     ]);
-    // Two rooms as near: the first declared. The room itself is no candidate.
+    // Two rooms as near: both are named and neither is offered. The room itself is no candidate.
     const two = plan(
       "room id=hall1 at (0,0) size 3000x3000",
       "room id=hall2 at (0,3000) size 3000x3000",
       "room id=halls right-of hall size 3000x3000",
     );
-    expect(spelt(two)).toEqual([
-      { code: "E_LAYOUT_REF", span: "hall", hint: "did you mean `hall1`?", fix: [MI, "hall", "hall1"] },
-    ]);
-    // A room whose declaration is missing (`bedroom2`), or one whose fix would close a cycle
-    // (`dinning`): the hint names the near room; the fix waits for the author.
-    expect(
-      tiers(plan("room id=bedroom1 at (0,0) size 4000x3000", "room id=bath right-of bedroom2 size 3000x3000")),
-    ).toEqual([MI]);
+    expect(spelt(two)).toEqual([]);
+    const [tied] = compile(two).diagnostics.filter((d) => d.code === "E_LAYOUT_REF");
+    expect(tied!.hints!.join(" ")).toContain('"hall1" and "hall2" are as near to it as each other');
+    expect(tied!.fixes ?? []).toEqual([]);
+    // A name that differs by its number (`bedroom2`) may be another room that was deleted: the near one is
+    // named, with why it is not offered.
+    const gone = plan("room id=bedroom1 at (0,0) size 4000x3000", "room id=bath right-of bedroom2 size 3000x3000");
+    expect(tiers(gone)).toEqual([]);
+    const [ref] = compile(gone).diagnostics.filter((d) => d.code === "E_LAYOUT_REF");
+    expect(ref!.hints!.join(" ")).toContain('"bedroom1" is like it in spelling but may be another element');
+    // A name whose fix would close a cycle (`dinning`): the hint names the near room; the fix waits for the author.
     expect(
       tiers(plan("room id=kitchen right-of dinning size 4000x3000", "room id=dining right-of kitchen size 3000x3000")),
     ).toEqual([MI]);

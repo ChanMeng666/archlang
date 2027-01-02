@@ -43,6 +43,8 @@ export const SENTINELS = [
   ["src/elements/roof-body.ts", "needs at least 3 points — `roof polygon", "opening", "bootAndEmbed"],
   ["src/elements/seating.ts", "needs an island placed", "opening", "bootAndEmbed"],
   ["src/roof-circuit.ts", "a standing open exterior wall", "opening", "bootAndEmbed"],
+  // RM9.945: what compares the readings of a plan in feet and inches.
+  ["src/analyze/written-contacts.ts", "half-rounded", "opening", "bootAndEmbed"],
   ["src/scene-annotations.ts", "data-arch-primary", "keep", "embed"],
   ["src/keep-measure.ts", "This keep names a positioning axis, and the plan declares none", "keep", "drawing"],
   // RM9.926: the tables beside it, and the edit checks, which the embed never loads (RM9.822). The first is a

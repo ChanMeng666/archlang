@@ -10,7 +10,7 @@ import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry
 import type { CadPart, SceneNode } from "../scene.js";
 import { cadTurnOf } from "../scene.js";
 import type { ROpening } from "../ir.js";
-import { segmentDirAt } from "../geometry.js";
+import { distPointToWallSegment, onWallReach, segmentDirAt } from "../geometry.js";
 import {
   leadOf,
   parseAttachTarget,
@@ -150,6 +150,13 @@ export const opening: ElementDef = {
       at,
       width,
       host,
+      ...(!lead &&
+      n.wall !== undefined &&
+      n.wall !== "partition" &&
+      host &&
+      distPointToWallSegment(at, host) > onWallReach(host.thickness)
+        ? { _hostNamed: true as const }
+        : {}),
       ...doorwayJambs(host, width, ctx, n),
       ...heights(host),
       span: n.span,

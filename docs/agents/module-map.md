@@ -608,6 +608,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `segment-select.ts` | Segment selectors (plan card PS3.5): `segment north\|south\|east\|west` and `segment containing <room>.<edge>`, written wherever `segment <n>` is. A selector is an ALIAS: it resolves to the one segment index the number would name, and from… | charges the step meter |
 | `setting-slots.ts` | The settings a plan may write once, by slot. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `share.ts` | `@chanmeng666/archlang/share`: the browser-safe half of the playground's `#z=` share link, `#z=<base64url(deflate-raw(utf8))>`, for every consumer with no `zlib` (the playground page and its short-link Worker, the hosted MCP Worker, the… | none |
+| `sheet-edge.ts` | Card RM9.950: a long room or ground name, or a long `dim … text`, never runs off the page. | none |
 | `sheet-renderers.ts` | The drawing functions an unannotated indoor plan without tables never calls. | none |
 | `sheet-spec.ts` | The sheet a `paper` and `scale` give, for a library caller. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `sheet-table-nodes.ts` | Draw a sheet's laid-out tables. The resolver still measures them in sheet-tables.ts. Keeping the primitives here lets a drawing with no tables leave their renderer unloaded. | none |
@@ -667,6 +668,9 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `while-deprecation.ts` | W7 — soft-deprecation of `while` and reassignment (`NAME = expr`): the advisory warnings only. The machine-applicable fix lives one layer up, in `src/while-fix.ts` + `src/index.ts` — see that module's header for why (a fix here could only… | none |
 | `while-fix.ts` | W7's machine-applicable fix: `let I = A; while I < B { …; I = I + 1 }` rewritten to `for I in A..B { … }`. | none |
 | `world.ts` | The `World` seam — the compiler's single window onto its environment. | none |
+| `written-faces.ts` | What the resolver reads of a wall and a room that meet by the lengths as written and are drawn apart (RM9.945): `flush`, a fixture's derived turn and the side a door swings to are decided while a plan resolves, before anything can compare… | none |
+| `written-reading.ts` | A plan written in feet and inches, resolved again where its rounded lengths mislead (RM9.839, RM9.945): `src/analyze/written-contacts.ts` compares the readings, and this runs them. `compile()` and every analysis come through here, so what… | none |
+| `written-resolve.ts` | A parsed plan linked and resolved, and where its rounded feet and inches mislead what it asked of a wall, resolved again by the lengths as written (`src/written-reading.ts`, RM9.945): what `flush`, a derived turn, a swing and the ROOM(S)… | none |
 | `zone-fill.ts` | What a storey's `zone … fill "#rrggbb"` paints (RM9.80b): the colour each zone path gives the `outdoor` surfaces written in it, and the legend rows of the zones that colour at least one. | charges the step meter |
 
 ## `src/algebra/`
@@ -774,7 +778,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `wall-faces.ts` | **Walled faces** — the closed regions of floor a storey's wall bodies enclose, and how much of each one the rooms cover (plan-soundness PS2.4: `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`). | none |
 | `walled-courts.ts` | The open air a storey's own walls close in (card RM9.613): a door onto it is no way into the building. | charges the step meter |
 | `woflv.ts` | `describe --facts woflv` (card RM9.75, owner ruling RM-D189): per room, the floor under each clear-height band of `describe --facts headroom` and the area the German Wohnflächenverordnung counts of it (WoFlV §4 Nr. 1–2: floor with a clear… | charges the step meter |
-| `written-contacts.ts` | Where a room meets the face of a wall, by the lengths as written (RM9.839). | charges the step meter |
+| `written-contacts.ts` | Where a room meets the face of a wall, by the lengths as written (RM9.839, RM9.945). | charges the step meter |
 
 ## `src/backends/`
 
@@ -937,6 +941,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `ground-pattern.ts` | Which drawing patterns are a ground surface's, for the PDF. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `hatch-facts.ts` | What the DXF export reads of a material's hatch. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `pdf.ts` | PDF export backend — a **true vector** serializer of the {@link Scene}. | none |
+| `text-lines.ts` | The lines of a text as a file that places each line by itself draws them (`dxf.ts`, `pdf.ts`). | none |
 
 ## `src/geometry/`
 

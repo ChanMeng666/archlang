@@ -25,7 +25,7 @@
 import type { Point } from "./ast.js";
 import { type Diagnostic, MAX_DIAGNOSTICS, type RelatedSpan, type Span } from "./diagnostics.js";
 import { wordSpanOf } from "./id-spans.js";
-import { chargeSteps, currentSteps, spelling } from "./expr.js";
+import { asNear, chargeSteps, currentSteps, notOffered, numbered, onlyLike, spelling } from "./expr.js";
 import { fixesFrom, idSpellingFix } from "./fix-producers.js";
 import { rectLabelOutsideDiag } from "./elements/room.js";
 import { alignOffset, relativeAt } from "./rel-place.js";
@@ -182,19 +182,25 @@ export function placeRelational(
         // Spanned on the reference id, with a did-you-mean among the other rooms (AF2).
         const refSpan = wordSpanOf(r._rel);
         let near: ReturnType<typeof spelling> = null;
+        let none: string | undefined;
         if (searches++ < MAX_DIAGNOSTICS) {
           if (!ids) {
             chargeSteps(rooms.length);
             ids = rooms.map((x) => x.id);
           }
           near = spelling(r._rel.ref, ids, r.id, { steps: Math.max(0, SEARCH_STEPS - currentSteps()) });
+          // Two as near as each other, or only another of its series: the hint names them and offers none.
+          const like = near ? undefined : ids.find((x) => x !== r.id && numbered(r._rel.ref, x));
+          if (near?.tie !== undefined) none = notOffered(r._rel.ref, asNear(near.word, near.tie));
+          else if (like !== undefined) none = notOffered(r._rel.ref, onlyLike(like));
+          if (none !== undefined) near = null;
         }
         pending.set(r.id, {
           severity: "error",
           message: `Room "${r.id}" is placed relative to unknown room "${r._rel.ref}"`,
           code: "E_LAYOUT_REF",
           span: refSpan ?? r._rel.span,
-          ...(near ? { hints: [`did you mean \`${near.word}\`?`] } : {}),
+          ...(near ? { hints: [`did you mean \`${near.word}\`?`] } : none !== undefined ? { hints: [none] } : {}),
           ...fixesFrom(idSpellingFix(refSpan, near)),
         });
         unresolved.delete(r.id); // can't place it; stop revisiting

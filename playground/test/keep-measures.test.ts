@@ -66,7 +66,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
       for (const call of found)
         expect(call, f).toMatch(
           f === "embed.ts"
-            ? /keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(\),?\s*\)$/
+            ? /keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(cut\),?\s*\)$/
             : /KEEP_MEASURES,\s*SHEET_RENDERERS,\s*(?:EDIT_ADVICE|adviceFor\(req\)),?\s*\)$/,
         );
     }

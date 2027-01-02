@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { findingKey, observe, runLaws } from "../../../test/helpers/hostile-laws.js";
 import { at, HOSTILE, ORIGIN } from "../../../test/tables/hostile-inputs.js";
+import { FIXED_NUMBERS } from "../../../test/tables/hostile-move-rules.js";
 import { connect, payload } from "./helpers.js";
 import { mcpFruitful, readTool } from "./hostile-readers.js";
 
@@ -43,7 +44,7 @@ describe("a crash inside an MCP tool", () => {
     const client = await connect();
     const run = await runLaws(
       { "mcp compile": (s) => readTool(client, "compile", { source: s }) },
-      { noAcross: true, fruitful: mcpFruitful },
+      { noAcross: true, fixed: (n) => String(n) in FIXED_NUMBERS, fruitful: mcpFruitful },
     );
     expect(run.findings.map(findingKey)).toEqual(["mcp compile | cjk-names | throws"]);
     expect(run.answered.get("mcp compile")!.length).toBeGreaterThan(10);

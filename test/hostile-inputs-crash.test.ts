@@ -5,6 +5,7 @@ import { runArch } from "./helpers/cli.js";
 import { findingKey, observe, runLaws } from "./helpers/hostile-laws.js";
 import { cliReaders } from "./tables/hostile-cli.js";
 import { at, HOSTILE, ORIGIN } from "./tables/hostile-inputs.js";
+import { FIXED_NUMBERS } from "./tables/hostile-move-rules.js";
 
 /**
  * `runArch` reports an exception the CLI did not catch as the process would show it: the stack on
@@ -51,7 +52,8 @@ describe("a crash inside the CLI", () => {
   });
 
   it("is the finding `throws` on the row it happens on, and on no other", { timeout: 120_000 }, async () => {
-    const run = await runLaws({ [reader.name]: reader.read }, { noAcross: true });
+    const fixed = (n: number) => String(n) in FIXED_NUMBERS;
+    const run = await runLaws({ [reader.name]: reader.read }, { noAcross: true, fixed });
     expect(run.findings.map(findingKey)).toEqual(["cli compile --format=svg | cjk-names | throws"]);
     // The other rows were drawn: the crash is not what every row answers.
     expect(run.answered.get(reader.name)!.length).toBeGreaterThan(10);
