@@ -164,13 +164,16 @@ it("keeps the uncut face through glazing, quarter turns and a reflection", () =>
   expect(figures(drawing(half))).toContain("R2500");
 });
 
+it("does not mistake the opposite return for a parallel facade on a shallow arc", () => {
+  // Half-chord 2500, centre 49937.46089 from the chord, outer radius 50100.
+  overall(drawing(half.replace("2500", "50000")), "5010", "262.54");
+});
+
 it("keeps the same semicircle when the return is a separate wall", () => {
-  overall(
-    drawing(`wall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 }
-    wall exterior thickness 200 { (5000,0) (0,0) }`),
-    "5200",
-    "2700",
-  );
+  const split = `wall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 }
+    wall exterior thickness 200 { (5000,0) (0,0) }`;
+  overall(drawing(split), "5200", "2700");
+  overall(drawing(glazed(split, 3927)), "5200", "2700");
 });
 
 it("does not give a door or an unglazed opening a witness in empty space", () => {
@@ -187,6 +190,11 @@ it("reads the arc across separate runs and declines an unresolved return", () =>
     .replace("(5500,0)", "(5500,0) } wall exterior thickness 200 { (5500,0)")
     .replace("close", "(0,0)");
   overall(drawing(split + "\n" + round), "6678.13", "3200");
+  const two = glazed(chamfer, 7380).replace(
+    "(0,3000) close",
+    "(0,3000) } wall exterior thickness 200 { (0,0) (0,3000)",
+  );
+  overall(drawing(two + "\n" + round), "6678.13", "3200");
   const partial = chamfer.replace("close", "(0,400)");
   overall(drawing(glazed(partial, 7380) + "\n" + round), "6678.13", "3200");
   const open = drawing(chamfer.replace("close", "") + "\n" + round);

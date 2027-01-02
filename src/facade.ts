@@ -456,8 +456,8 @@ const crossKey = (s: Side) => (SIDE_AXIS[s] === "h" ? "y" : "x");
 
 /**
  * The reference wall for openings on one facade: the nearest wall segment PARALLEL to that
- * facade at the matching edge of the measured extent, found with the same
- * nearest-segment idiom `openingRect` in `scene-build.ts` uses. Returns its centerline coordinate
+ * facade at the matching edge of the measured extent. For a parallel run the
+ * distance uses its along-span gap and cross-axis offset. Returns its centerline coordinate
  * and half thickness, or null when that side has no wall (then the caller falls back
  * to the extent itself — never a crash).
  *
@@ -469,34 +469,32 @@ const crossKey = (s: Side) => (SIDE_AXIS[s] === "h" ? "y" : "x");
  * the same answer, whichever is kept. The chain limits also take in short runs away
  * from the midpoint (see {@link sideGeoms}).
  */
-export function probeSide(walls: RWall[], ext: Bounds, side: Side): { line: number; half: number } | null {
-  const axis = SIDE_AXIS[side];
-  const [lo, hi] = sideSpan(ext, axis);
+export function probeSide(
+  walls: RWall[],
+  ext: Bounds,
+  side: Side,
+  profile = facadeProfile(walls, SIDE_AXIS[side]),
+): { line: number; half: number } | null {
+  const [lo, hi] = sideSpan(ext, SIDE_AXIS[side]);
   const cross = sideLines(ext)[side];
   const mid = (lo + hi) / 2;
-  const p = axis === "h" ? pointAt(mid, cross) : pointAt(cross, mid);
-  const k = crossKey(side);
-  // Signed so that "outermost" is always "largest", whichever way the side faces.
-  const face = (s: WallSegment): number => SIDE_OUT[side] * s.a[k] + s.thickness / 2;
-  const outranks = (s: WallSegment, b: WallSegment): boolean =>
-    face(s) > face(b) || (face(s) === face(b) && s.thickness > b.thickness);
-  let best: WallSegment | null = null;
+  const face = (s: ProfileSeg) => SIDE_OUT[side] * s.c0 + s.half;
+  let best: ProfileSeg | undefined;
   let bestDist = Infinity;
-  for (const w of walls) {
-    for (const s of segmentsOfWall(w)) {
-      // A curved facade has no single face coordinate to offset a chain from, so it
-      // never hosts one (`synthCurveDims` gives it an R call-out instead).
-      if (s.arc) continue;
-      if (s.a[k] !== s.b[k] || (s.a.x === s.b.x && s.a.y === s.b.y)) continue;
-      const d = distPointToWallSegment(p, s);
-      if (d < bestDist || (d === bestDist && best !== null && outranks(s, best))) {
-        bestDist = d;
-        best = s;
-      }
+  for (const s of profile.segs) {
+    if (s.m !== 0) continue;
+    const d = Math.hypot(spanGap(s, mid), s.c0 - cross);
+    if (
+      !best ||
+      d < bestDist ||
+      (d === bestDist && (face(s) > face(best) || (face(s) === face(best) && s.half > best.half)))
+    ) {
+      bestDist = d;
+      best = s;
     }
   }
-  if (!best || bestDist > Math.max(best.thickness, 1)) return null;
-  return { line: best.a[k], half: best.thickness / 2 };
+  if (!best || bestDist > Math.max(best.half * 2, 1)) return null;
+  return { line: best.c0, half: best.half };
 }
 
 /**
@@ -564,7 +562,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
   const hasRooms = rooms.length > 0;
   const missed = SIDES.filter((s) => {
     const profile = profiles[SIDE_AXIS[s]];
-    probes[s] = probeSide(ir.walls, ext, s);
+    probes[s] = probeSide(ir.walls, ext, s, profile);
     o[s] = outlineOuter(profile, s, ext, probes[s], ir.grid, hasRooms);
     // The cap of a perpendicular run can project past the written end.
     const across = profile === h ? v : h;
@@ -573,10 +571,13 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
       for (const seg of across.segs)
         if (!seg.m) for (const [a, , b] of seg.faces) o[s] = sign * Math.max(sign * o[s], sign * a!, sign * b!);
     }
-    // A probe can land in the bay itself, between two straight runs.
-    // A chamfer is not a parallel facade (RM-D93).
-    return (
-      !probes[s] && !profile.segs.some((seg) => !seg.m && Math.abs(seg.c0 + sign * seg.half - o[s]) <= CONTACT_EPS)
+    // A probe can miss both straight legs of a bay. A shallow arc can
+    // also put its opposite return within probe distance. Only a straight
+    // run on this side can take precedence over the curve (RM-D93).
+    const [lo, hi] = sideSpan(ext, profile === h ? "v" : "h");
+    return !profile.segs.some(
+      (seg) =>
+        !seg.m && sign * (seg.c0 - (lo + hi) / 2) > 0 && Math.abs(seg.c0 + sign * seg.half - o[s]) <= CONTACT_EPS,
     );
   });
   if (
