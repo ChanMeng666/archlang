@@ -2166,6 +2166,21 @@ function importWhenIdle() {
   else window.addEventListener("load", go, { once: true });
 }
 
+// Dev only: a page on this machine that frames the playground may send it the plan (live-source.ts).
+if (import.meta.env.DEV)
+  void import("./live-source.js").then(({ listenForLiveSource }) =>
+    listenForLiveSource(window, {
+      ready: () => up().then(() => isUp),
+      current: currentSource,
+      open: (source) => loadSource(source, true),
+      edit: (source) => {
+        if (edit) edit.setDoc(source);
+        else onDocChanged(source);
+        void render(source);
+      },
+    }),
+  );
+
 // Opening the gallery, Share or ⋯ is a use: the samples, the actions and the theme need the app.
 for (const id of ["gallery", "share", "more"])
   document.getElementById(id)?.addEventListener("toggle", (e) => {

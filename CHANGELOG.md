@@ -196,6 +196,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dimension out because it cannot read where a curved outline ends. It was left out in silence. A `dim` of your own
   across the building ends the warning. A building whose walls are all arcs, which shows its radii instead, is not
   reported. An existing plan can gain it and fail `lint --strict`.
+- A playground run locally takes the plan from a page on the same machine that frames it, sent in an
+  `archlang-source` message, and keeps its zoom, storey and view. A live preview can follow a file on disk this way.
+  [Live source from a framing page](https://github.com/ChanMeng666/archlang/blob/main/playground/README.md#features).
 
 ### Changed
 
