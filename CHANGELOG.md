@@ -153,6 +153,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ruleset). `clear behind` asks for free floor behind the stools, which `W_FURN_CLEAR_FRONT` judges, and
   `W_SEAT_DRAWN_TWICE` names a stool written on top of one of these. One island takes one seated side for now; a second
   is `E_FURN_SEATING`. An island without the clause is unchanged. The outline must have no corner that turns inward.
+- **Behaviour change.** Automatic overall dimensions now include shallow wall ends and the
+  outside corners of sloping steps. A snapped inner face can meet a short run on a fractional
+  grid. A coarse grid no longer joins a separate run across a gap wider than the host's half thickness.
+- **Behaviour change.** Where there is no parallel straight facade, automatic overall and wall
+  chains reach the outer curved face, including through a window. A door or open passage at
+  the tip leaves just the affected span off the drawing. In a plan without rooms, a bay
+  projecting from a straight facade now measures to that facade (4481.97 becomes 4200 mm).
 
 ## [1.90.0] - 2027-01-01
 

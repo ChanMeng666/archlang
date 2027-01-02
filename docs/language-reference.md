@@ -2531,9 +2531,15 @@ With a straight partition in a circular building, the overall spans reach
 the outside faces even with a courtyard ring inside or a drum drawn as two
 matching semicircles. Radius 3000 mm and wall thickness 200 mm give 6200 mm
 in both directions. If adjoining arcs leave a gap and the end cannot be
-determined, that overall span is omitted. A closed exterior wall can also
-curve out beyond a room edge that has no straight wall there. The overall
-span reaches that outer arc even when another room is rectangular.
+determined, that overall span is omitted. Where there is no parallel straight facade,
+the overall span and `dims auto walls` reach the outside of the curved
+exterior wall, including an arc between two chamfers. A semicircle of
+radius 2500 mm with a straight return and 200 mm walls measures 5200 by
+2700 mm. A window draws the outer face through the opening. If a door
+or an `opening` removes the point that would end the span, that span
+is omitted. The other spans in a wall or opening chain remain. Declared
+axes can reach the curve even without rooms. A bay projecting past a
+straight facade keeps the straight facade as the reference.
 
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
