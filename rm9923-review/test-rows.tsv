@@ -1,0 +1,1042 @@
+finding	file	new	test row
+F2	test/analysis-meter-byte-identity.test.ts	53573dc1d54e	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [examples/classroom-block.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	757c2610fd27	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [examples/gallery-l.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	bd3d74811238	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [examples/museum.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	35a0d0970391	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [examples/showcase/courtyard-home.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	35edd6be9868	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [examples/showcase/kit-of-parts.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	35edd6be9868	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [examples/showcase/kit-of-parts.inline.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	65ecef6c8f77	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [examples/showcase/row-houses.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	e29533006a65	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [examples/terrace-row.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	e4184e52d0df	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [examples/themed.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	b2c47a3d3137	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [examples/transit-hall.arch][1]
+F6	test/analysis-meter-byte-identity.test.ts	821cf6657507	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [test/fixtures/chain30.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	d4194075949d	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [test/fixtures/roof-planes/measured-living-room.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	9b71d4537aeb	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [test/fixtures/sheet-text/sheet-text.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	9f9f4715d086	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [test/recovery-corpus/terrace-row.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	9ca8acdc9849	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [eval/goldens/three-bed-2bath.arch][1]
+F2	test/analysis-meter-byte-identity.test.ts	dea42f755ad4	analysis-meter byte-identity law (room adjacency metered) > every corpus plan, and overlapping circles under the budget, is unchanged [eval/fidelity-plans/capped-wet-room.laundered.arch][1]
+F2	test/arc-openings.test.ts	f1e067a45d91	a straight host draws exactly as before > inline:every-window-kind-straight
+F2	test/arc-openings.test.ts	1212d7a94884	a straight host draws exactly as before > inline:oblique-wall
+F2	test/arc-openings.test.ts	20ed7302d3cd	a straight host draws exactly as before > inline:straight-runs-of-a-curved-wall
+F2	test/block-stair-byte-identity.test.ts	20a707aacbaf	block stairs: the byte-identity law > examples/classroom-block.arch
+F2	test/block-stair-byte-identity.test.ts	a9d768a0f546	block stairs: the byte-identity law > examples/courtyard-family.arch
+F2	test/block-stair-byte-identity.test.ts	2f8e5fcf2685	block stairs: the byte-identity law > examples/gallery-l.arch
+F2	test/block-stair-byte-identity.test.ts	a6a805360ffc	block stairs: the byte-identity law > examples/garden-house.arch
+F6	test/block-stair-byte-identity.test.ts	a8add66e100c	block stairs: the byte-identity law > examples/garden-loft.arch
+F1	test/block-stair-byte-identity.test.ts	607c73f55390	block stairs: the byte-identity law > examples/hexagon-pavilion.arch
+F2	test/block-stair-byte-identity.test.ts	28893ea476ea	block stairs: the byte-identity law > examples/hillside-villa.arch
+F6	test/block-stair-byte-identity.test.ts	2d55a135d545	block stairs: the byte-identity law > examples/knob-flat.arch
+F1	test/block-stair-byte-identity.test.ts	272a242dec24	block stairs: the byte-identity law > examples/library.arch
+F2	test/block-stair-byte-identity.test.ts	488dd83bd077	block stairs: the byte-identity law > examples/museum.arch
+F6	test/block-stair-byte-identity.test.ts	7ce87626c3b5	block stairs: the byte-identity law > examples/relational.arch
+F6	test/block-stair-byte-identity.test.ts	19a4cac0efb1	block stairs: the byte-identity law > examples/remodel.arch
+F2	test/block-stair-byte-identity.test.ts	3ea4061988e6	block stairs: the byte-identity law > examples/terrace-row.arch
+F2+F6	test/block-stair-byte-identity.test.ts	86f313b66405	block stairs: the byte-identity law > examples/themed.arch
+F2	test/block-stair-byte-identity.test.ts	4798ad425ac9	block stairs: the byte-identity law > examples/transit-hall.arch
+F6	test/block-stair-byte-identity.test.ts	1b237096b794	block stairs: the byte-identity law > examples/two-bed.arch
+F6	test/block-stair-byte-identity.test.ts	022e3418978a	block stairs: the byte-identity law > test/fixtures/chain30.arch
+F6	test/block-stair-byte-identity.test.ts	b488914943e6	block stairs: the byte-identity law > test/fixtures/lock-before.arch
+F6	test/block-stair-byte-identity.test.ts	21d8eb76460f	block stairs: the byte-identity law > test/fixtures/lock-partition-moved.arch
+F6	test/block-stair-byte-identity.test.ts	e202b09d9b59	block stairs: the byte-identity law > test/fixtures/lock-window-moved.arch
+F6	test/block-stair-byte-identity.test.ts	c8c8d7543b9c	block stairs: the byte-identity law > test/fixtures/schedule-sheet.arch
+F6	test/block-stair-byte-identity.test.ts	9d27ffea2144	block stairs: the byte-identity law > test/walls-from-rooms/relational.arch
+F6	test/block-stair-byte-identity.test.ts	cb7686850ed3	block stairs: the byte-identity law > test/walls-from-rooms/two-bed.arch
+F6	test/block-stair-byte-identity.test.ts	dc2535de4745	block stairs: the byte-identity law > test/walls-from-rooms/widen-after-authored.arch
+F6	test/block-stair-byte-identity.test.ts	91be528c6c6d	block stairs: the byte-identity law > test/walls-from-rooms/widen.arch
+F6	test/block-stair-byte-identity.test.ts	cb7686850ed3	block stairs: the byte-identity law > plans:two-bed-twin
+F6	test/block-stair-byte-identity.test.ts	91be528c6c6d	block stairs: the byte-identity law > plans:widen-4000
+F6	test/block-stair-byte-identity.test.ts	11c71b9da7b2	block stairs: the byte-identity law > plans:widen-4500
+F6	test/block-stair-byte-identity.test.ts	2316d63de07b	block stairs: the byte-identity law > inline:door-positions
+F6	test/block-stair-byte-identity.test.ts	dec4e3f99a51	block stairs: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/block-stair-byte-identity.test.ts	4860ad938b39	block stairs: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/block-stair-byte-identity.test.ts	3cf5497792b3	block stairs: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/block-stair-byte-identity.test.ts	ad53a4690536	block stairs: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F2	test/block-stair-end-winders-byte-identity.test.ts	53573dc1d54e	a stair that ends on winders — the byte-identity law > examples/classroom-block.arch: the payload measured before the form existed
+F2	test/block-stair-end-winders-byte-identity.test.ts	757c2610fd27	a stair that ends on winders — the byte-identity law > examples/gallery-l.arch: the payload measured before the form existed
+F2	test/block-stair-end-winders-byte-identity.test.ts	bd3d74811238	a stair that ends on winders — the byte-identity law > examples/museum.arch: the payload measured before the form existed
+F2	test/block-stair-end-winders-byte-identity.test.ts	e29533006a65	a stair that ends on winders — the byte-identity law > examples/terrace-row.arch: the payload measured before the form existed
+F2	test/block-stair-end-winders-byte-identity.test.ts	e4184e52d0df	a stair that ends on winders — the byte-identity law > examples/themed.arch: the payload measured before the form existed
+F2	test/block-stair-end-winders-byte-identity.test.ts	b2c47a3d3137	a stair that ends on winders — the byte-identity law > examples/transit-hall.arch: the payload measured before the form existed
+F2	test/block-stair-end-winders-byte-identity.test.ts	35a0d0970391	a stair that ends on winders — the byte-identity law > examples/showcase/courtyard-home.arch: the payload measured before the form existed
+F2	test/block-stair-end-winders-byte-identity.test.ts	35edd6be9868	a stair that ends on winders — the byte-identity law > examples/showcase/kit-of-parts.inline.arch: the payload measured before the form existed
+F2	test/block-stair-end-winders-byte-identity.test.ts	65ecef6c8f77	a stair that ends on winders — the byte-identity law > examples/showcase/row-houses.arch: the payload measured before the form existed
+F2	test/block-stair-end-winders-byte-identity.test.ts	78bce7652f4b	a stair that ends on winders — the byte-identity law > test/stair-facts-fixtures/haus_winders.arch: the payload measured before the form existed
+F2	test/clause-order-byte-identity.test.ts	53573dc1d54e	clause order: the byte-identity law > examples/classroom-block.arch parses, draws, describes and lints as before
+F2	test/clause-order-byte-identity.test.ts	757c2610fd27	clause order: the byte-identity law > examples/gallery-l.arch parses, draws, describes and lints as before
+F2	test/clause-order-byte-identity.test.ts	bd3d74811238	clause order: the byte-identity law > examples/museum.arch parses, draws, describes and lints as before
+F2	test/clause-order-byte-identity.test.ts	35a0d0970391	clause order: the byte-identity law > examples/showcase/courtyard-home.arch parses, draws, describes and lints as before
+F2	test/clause-order-byte-identity.test.ts	35edd6be9868	clause order: the byte-identity law > examples/showcase/kit-of-parts.arch parses, draws, describes and lints as before
+F2	test/clause-order-byte-identity.test.ts	35edd6be9868	clause order: the byte-identity law > examples/showcase/kit-of-parts.inline.arch parses, draws, describes and lints as before
+F2	test/clause-order-byte-identity.test.ts	65ecef6c8f77	clause order: the byte-identity law > examples/showcase/row-houses.arch parses, draws, describes and lints as before
+F2	test/clause-order-byte-identity.test.ts	e29533006a65	clause order: the byte-identity law > examples/terrace-row.arch parses, draws, describes and lints as before
+F2	test/clause-order-byte-identity.test.ts	e4184e52d0df	clause order: the byte-identity law > examples/themed.arch parses, draws, describes and lints as before
+F2	test/clause-order-byte-identity.test.ts	b2c47a3d3137	clause order: the byte-identity law > examples/transit-hall.arch parses, draws, describes and lints as before
+F2	test/corner-window-byte-identity.test.ts	20a707aacbaf	the corner window: the byte-identity law > examples/classroom-block.arch
+F2	test/corner-window-byte-identity.test.ts	a9d768a0f546	the corner window: the byte-identity law > examples/courtyard-family.arch
+F2	test/corner-window-byte-identity.test.ts	2f8e5fcf2685	the corner window: the byte-identity law > examples/gallery-l.arch
+F2	test/corner-window-byte-identity.test.ts	a6a805360ffc	the corner window: the byte-identity law > examples/garden-house.arch
+F6	test/corner-window-byte-identity.test.ts	a8add66e100c	the corner window: the byte-identity law > examples/garden-loft.arch
+F1	test/corner-window-byte-identity.test.ts	607c73f55390	the corner window: the byte-identity law > examples/hexagon-pavilion.arch
+F2	test/corner-window-byte-identity.test.ts	28893ea476ea	the corner window: the byte-identity law > examples/hillside-villa.arch
+F6	test/corner-window-byte-identity.test.ts	2d55a135d545	the corner window: the byte-identity law > examples/knob-flat.arch
+F1	test/corner-window-byte-identity.test.ts	272a242dec24	the corner window: the byte-identity law > examples/library.arch
+F2	test/corner-window-byte-identity.test.ts	488dd83bd077	the corner window: the byte-identity law > examples/museum.arch
+F6	test/corner-window-byte-identity.test.ts	7ce87626c3b5	the corner window: the byte-identity law > examples/relational.arch
+F6	test/corner-window-byte-identity.test.ts	19a4cac0efb1	the corner window: the byte-identity law > examples/remodel.arch
+F2	test/corner-window-byte-identity.test.ts	3ea4061988e6	the corner window: the byte-identity law > examples/terrace-row.arch
+F2+F6	test/corner-window-byte-identity.test.ts	86f313b66405	the corner window: the byte-identity law > examples/themed.arch
+F2	test/corner-window-byte-identity.test.ts	4798ad425ac9	the corner window: the byte-identity law > examples/transit-hall.arch
+F6	test/corner-window-byte-identity.test.ts	1b237096b794	the corner window: the byte-identity law > examples/two-bed.arch
+F6	test/corner-window-byte-identity.test.ts	022e3418978a	the corner window: the byte-identity law > test/fixtures/chain30.arch
+F6	test/corner-window-byte-identity.test.ts	b488914943e6	the corner window: the byte-identity law > test/fixtures/lock-before.arch
+F6	test/corner-window-byte-identity.test.ts	21d8eb76460f	the corner window: the byte-identity law > test/fixtures/lock-partition-moved.arch
+F6	test/corner-window-byte-identity.test.ts	e202b09d9b59	the corner window: the byte-identity law > test/fixtures/lock-window-moved.arch
+F6	test/corner-window-byte-identity.test.ts	c8c8d7543b9c	the corner window: the byte-identity law > test/fixtures/schedule-sheet.arch
+F6	test/corner-window-byte-identity.test.ts	9d27ffea2144	the corner window: the byte-identity law > test/walls-from-rooms/relational.arch
+F6	test/corner-window-byte-identity.test.ts	cb7686850ed3	the corner window: the byte-identity law > test/walls-from-rooms/two-bed.arch
+F6	test/corner-window-byte-identity.test.ts	dc2535de4745	the corner window: the byte-identity law > test/walls-from-rooms/widen-after-authored.arch
+F6	test/corner-window-byte-identity.test.ts	91be528c6c6d	the corner window: the byte-identity law > test/walls-from-rooms/widen.arch
+F6	test/corner-window-byte-identity.test.ts	cb7686850ed3	the corner window: the byte-identity law > plans:two-bed-twin
+F6	test/corner-window-byte-identity.test.ts	91be528c6c6d	the corner window: the byte-identity law > plans:widen-4000
+F6	test/corner-window-byte-identity.test.ts	11c71b9da7b2	the corner window: the byte-identity law > plans:widen-4500
+F6	test/corner-window-byte-identity.test.ts	2316d63de07b	the corner window: the byte-identity law > inline:door-positions
+F6	test/corner-window-byte-identity.test.ts	dec4e3f99a51	the corner window: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/corner-window-byte-identity.test.ts	4860ad938b39	the corner window: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/corner-window-byte-identity.test.ts	3cf5497792b3	the corner window: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/corner-window-byte-identity.test.ts	ad53a4690536	the corner window: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F6	test/corner-window-byte-identity.test.ts	10236dad559f	the corner window: the byte-identity law > inline:open-whole-and-narrow
+F2	test/datum-ground-byte-identity.test.ts	53573dc1d54e	`datum` and `ground` — the byte-identity law > examples/classroom-block.arch: the payload is the one measured before the forms existed
+F2	test/datum-ground-byte-identity.test.ts	757c2610fd27	`datum` and `ground` — the byte-identity law > examples/gallery-l.arch: the payload is the one measured before the forms existed
+F2	test/datum-ground-byte-identity.test.ts	bd3d74811238	`datum` and `ground` — the byte-identity law > examples/museum.arch: the payload is the one measured before the forms existed
+F2	test/datum-ground-byte-identity.test.ts	e29533006a65	`datum` and `ground` — the byte-identity law > examples/terrace-row.arch: the payload is the one measured before the forms existed
+F2	test/datum-ground-byte-identity.test.ts	e4184e52d0df	`datum` and `ground` — the byte-identity law > examples/themed.arch: the payload is the one measured before the forms existed
+F2	test/datum-ground-byte-identity.test.ts	b2c47a3d3137	`datum` and `ground` — the byte-identity law > examples/transit-hall.arch: the payload is the one measured before the forms existed
+F6	test/datum-ground-byte-identity.test.ts	821cf6657507	`datum` and `ground` — the byte-identity law > test/fixtures/chain30.arch: the payload is the one measured before the forms existed
+F2	test/datum-ground-byte-identity.test.ts	78bce7652f4b	`datum` and `ground` — the byte-identity law > test/stair-facts-fixtures/haus_winders.arch: the payload is the one measured before the forms existed
+F2	test/dims-rooms-clear-byte-identity.test.ts	53573dc1d54e	preserves every page and report of examples/classroom-block.arch without rooms clear
+F2	test/dims-rooms-clear-byte-identity.test.ts	757c2610fd27	preserves every page and report of examples/gallery-l.arch without rooms clear
+F2	test/dims-rooms-clear-byte-identity.test.ts	bd3d74811238	preserves every page and report of examples/museum.arch without rooms clear
+F2	test/dims-rooms-clear-byte-identity.test.ts	35a0d0970391	preserves every page and report of examples/showcase/courtyard-home.arch without rooms clear
+F2	test/dims-rooms-clear-byte-identity.test.ts	35edd6be9868	preserves every page and report of examples/showcase/kit-of-parts.arch without rooms clear
+F2	test/dims-rooms-clear-byte-identity.test.ts	35edd6be9868	preserves every page and report of examples/showcase/kit-of-parts.inline.arch without rooms clear
+F2	test/dims-rooms-clear-byte-identity.test.ts	65ecef6c8f77	preserves every page and report of examples/showcase/row-houses.arch without rooms clear
+F2	test/dims-rooms-clear-byte-identity.test.ts	e29533006a65	preserves every page and report of examples/terrace-row.arch without rooms clear
+F2	test/dims-rooms-clear-byte-identity.test.ts	e4184e52d0df	preserves every page and report of examples/themed.arch without rooms clear
+F2	test/dims-rooms-clear-byte-identity.test.ts	b2c47a3d3137	preserves every page and report of examples/transit-hall.arch without rooms clear
+F2	test/door-landing-byte-identity.test.ts	65ecef6c8f77	`door … on <stair>.landing`: the byte-identity law > examples/showcase/row-houses.arch
+F2	test/door-lift-byte-identity.test.ts	101bc575b5af	`door garage … lift`: the byte-identity law > component lift called after a garage door
+F2	test/door-lift-byte-identity.test.ts	e9e6caea78f2	`door garage … lift`: the byte-identity law > component lift called on the door's own line
+F2	test/door-lift-byte-identity.test.ts	a9e7809e8e26	`door garage … lift`: the byte-identity law > component lift called after a hinged door
+F2	test/door-lift-byte-identity.test.ts	1bc2b77b9c3b	`door garage … lift`: the byte-identity law > component lift placed
+F2	test/door-lift-byte-identity.test.ts	96cbe9254f43	`door garage … lift`: the byte-identity law > binding lift set after a garage door
+F2	test/door-lift-byte-identity.test.ts	e43f1ddaaa26	`door garage … lift`: the byte-identity law > binding lift read by a door's clauses
+F2	test/door-lift-byte-identity.test.ts	181cb2f9f8f4	`door garage … lift`: the byte-identity law > component lift called after a garage door in a one-line loop
+F2	test/door-lift-byte-identity.test.ts	852928d820ec	`door garage … lift`: the byte-identity law > component lift called after a hinged door in a one-line if
+F2	test/door-lift-byte-identity.test.ts	dc3b2da8654e	`door garage … lift`: the byte-identity law > ids lift, standard, high and vertical
+F6	test/double-door-byte-identity.test.ts	821cf6657507	`double` door kind — the byte-identity law > test/fixtures/chain30.arch: the payload is the one measured before the kind existed
+F2	test/double-door-byte-identity.test.ts	50f3fc6297b1	`double` door kind — the plans its lint rules moved still draw and describe as on main > examples/terrace-row.arch: SVG, describe() and diagnostics of main's source
+F2	test/double-door-byte-identity.test.ts	771ffc38d5aa	`double` door kind — the plans its lint rules moved still draw and describe as on main > examples/themed.arch: SVG, describe() and diagnostics of main's source
+F2	test/double-door-byte-identity.test.ts	628398481b33	`double` door kind — the plans its lint rules moved still draw and describe as on main > examples/transit-hall.arch: SVG, describe() and diagnostics of main's source
+F2	test/dxf-pin-projection.test.ts	caf44aa6ad20	RM9.45: one DXF area-basis note per stamped sheet > restoring outline stamps and the previous sheet note recovers all seven preceding pins [0]
+F2	test/dxf-pin-projection.test.ts	8e026acd2510	RM9.45: one DXF area-basis note per stamped sheet > restoring outline stamps and the previous sheet note recovers all seven preceding pins [1]
+F2	test/dxf-pin-projection.test.ts	7dc3dedc51fe	RM9.45: one DXF area-basis note per stamped sheet > restoring outline stamps and the previous sheet note recovers all seven preceding pins [3]
+F2	test/dxf-pin-projection.test.ts	f61455668992	RM9.45: one DXF area-basis note per stamped sheet > restoring only the English TEXT value recovers all seven round-one pins [0]
+F2	test/dxf-pin-projection.test.ts	0f1146685a44	RM9.45: one DXF area-basis note per stamped sheet > restoring only the English TEXT value recovers all seven round-one pins [1]
+F2	test/dxf-pin-projection.test.ts	4cd89c113edb	RM9.45: one DXF area-basis note per stamped sheet > restoring only the English TEXT value recovers all seven round-one pins [3]
+F2	test/dxf-pin-projection.test.ts	90aac2c0eade	RM9.45: one DXF area-basis note per stamped sheet > stripping it recovers every pre-RM9.45 arc-openings law digest [0]
+F2	test/dxf-pin-projection.test.ts	12c5cf8fc63f	RM9.45: one DXF area-basis note per stamped sheet > stripping it recovers every pre-RM9.45 arc-openings law digest [1]
+F2	test/dxf-pin-projection.test.ts	0931b4b3829d	RM9.45: one DXF area-basis note per stamped sheet > stripping it recovers every pre-RM9.45 arc-openings law digest [3]
+F2	test/dxf-pin-projection.test.ts	074ddb89251a	RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone > RM9.526 and RM9.536: with both undone each arc-openings row holds the digest it had before them [0]
+F2	test/dxf-pin-projection.test.ts	25109678551d	RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone > RM9.526 and RM9.536: with both undone each arc-openings row holds the digest it had before them [1]
+F2	test/dxf-pin-projection.test.ts	e6e131fc9b45	RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone > RM9.526 and RM9.536: with both undone each arc-openings row holds the digest it had before them [3]
+F2	test/dxf-pin-projection.test.ts	6c3906a47973	RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone > the arc-openings straight-host law: every row's digest is the pinned one with the layer undone (inline:every-window-kind-straight)
+F2	test/dxf-pin-projection.test.ts	6adec3bb41b1	RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone > the arc-openings straight-host law: every row's digest is the pinned one with the layer undone (inline:oblique-wall)
+F2	test/dxf-pin-projection.test.ts	659873495d17	RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone > the arc-openings straight-host law: every row's digest is the pinned one with the layer undone (inline:straight-runs-of-a-curved-wall)
+F2	test/expect-byte-identity.test.ts	53573dc1d54e	expect preserves every page, facts, lint and compile diagnostics of classroom-block.arch
+F2	test/expect-byte-identity.test.ts	757c2610fd27	expect preserves every page, facts, lint and compile diagnostics of gallery-l.arch
+F2	test/expect-byte-identity.test.ts	bd3d74811238	expect preserves every page, facts, lint and compile diagnostics of museum.arch
+F2	test/expect-byte-identity.test.ts	e29533006a65	expect preserves every page, facts, lint and compile diagnostics of terrace-row.arch
+F2	test/expect-byte-identity.test.ts	e4184e52d0df	expect preserves every page, facts, lint and compile diagnostics of themed.arch
+F2	test/expect-byte-identity.test.ts	b2c47a3d3137	expect preserves every page, facts, lint and compile diagnostics of transit-hall.arch
+F2	test/finish.test.ts	826b1151bc58	finish law 4 — no core path moved: every example renders, describes and lints as before > classroom-block: SHA-256 of every storey's SVG + describe() + lint() is the pinned one
+F2	test/finish.test.ts	44c7b11d0d54	finish law 4 — no core path moved: every example renders, describes and lints as before > gallery-l: SHA-256 of every storey's SVG + describe() + lint() is the pinned one
+F2	test/finish.test.ts	5ebc132f88df	finish law 4 — no core path moved: every example renders, describes and lints as before > museum: SHA-256 of every storey's SVG + describe() + lint() is the pinned one
+F2	test/finish.test.ts	6674e015bf4e	finish law 4 — no core path moved: every example renders, describes and lints as before > terrace-row: SHA-256 of every storey's SVG + describe() + lint() is the pinned one
+F2	test/finish.test.ts	d4feb9de2853	finish law 4 — no core path moved: every example renders, describes and lints as before > themed: SHA-256 of every storey's SVG + describe() + lint() is the pinned one
+F2	test/finish.test.ts	59b29c8fcb8b	finish law 4 — no core path moved: every example renders, describes and lints as before > transit-hall: SHA-256 of every storey's SVG + describe() + lint() is the pinned one
+F2	test/finish.test.ts	7e827021c672	finish law 4 — no core path moved: every example renders, describes and lints as before > classroom-block: describe() + lint() are the pinned ones
+F2	test/finish.test.ts	738a90041301	finish law 4 — no core path moved: every example renders, describes and lints as before > gallery-l: describe() + lint() are the pinned ones
+F2	test/finish.test.ts	51922d92f457	finish law 4 — no core path moved: every example renders, describes and lints as before > museum: describe() + lint() are the pinned ones
+F2	test/finish.test.ts	d607886731ec	finish law 4 — no core path moved: every example renders, describes and lints as before > terrace-row: describe() + lint() are the pinned ones
+F2	test/finish.test.ts	6aaeec9ef71f	finish law 4 — no core path moved: every example renders, describes and lints as before > themed: describe() + lint() are the pinned ones
+F2	test/finish.test.ts	52d5506cadc1	finish law 4 — no core path moved: every example renders, describes and lints as before > transit-hall: describe() + lint() are the pinned ones
+F2	test/floor-boards-byte-identity.test.ts	53573dc1d54e	`floor boards` — the byte-identity law > examples/classroom-block.arch: the payload measured before the form existed
+F2	test/floor-boards-byte-identity.test.ts	757c2610fd27	`floor boards` — the byte-identity law > examples/gallery-l.arch: the payload measured before the form existed
+F2	test/floor-boards-byte-identity.test.ts	bd3d74811238	`floor boards` — the byte-identity law > examples/museum.arch: the payload measured before the form existed
+F2	test/floor-boards-byte-identity.test.ts	e29533006a65	`floor boards` — the byte-identity law > examples/terrace-row.arch: the payload measured before the form existed
+F2	test/floor-boards-byte-identity.test.ts	e4184e52d0df	`floor boards` — the byte-identity law > examples/themed.arch: the payload measured before the form existed
+F2	test/floor-boards-byte-identity.test.ts	b2c47a3d3137	`floor boards` — the byte-identity law > examples/transit-hall.arch: the payload measured before the form existed
+F2	test/floor-boards-byte-identity.test.ts	f8e9cd7b5565	`floor boards` — the byte-identity law > inline:two-rooms: the payload measured before the form existed
+F2	test/floor-boards-byte-identity.test.ts	f8be4840901e	`floor boards` — the byte-identity law > inline:older-floor-words: the payload measured before the form existed
+F2	test/floor-boards-byte-identity.test.ts	b3aff275fbe4	`floor boards` — the byte-identity law > inline:bare-boards-word: the payload measured before the form existed
+F2	test/floor-materials-byte-identity.test.ts	20a707aacbaf	floor words and ground kinds: the byte-identity law > no floor word: examples/classroom-block.arch
+F2	test/floor-materials-byte-identity.test.ts	a9d768a0f546	floor words and ground kinds: the byte-identity law > no floor word: examples/courtyard-family.arch
+F2	test/floor-materials-byte-identity.test.ts	2f8e5fcf2685	floor words and ground kinds: the byte-identity law > no floor word: examples/gallery-l.arch
+F2	test/floor-materials-byte-identity.test.ts	a6a805360ffc	floor words and ground kinds: the byte-identity law > no floor word: examples/garden-house.arch
+F6	test/floor-materials-byte-identity.test.ts	a8add66e100c	floor words and ground kinds: the byte-identity law > no floor word: examples/garden-loft.arch
+F1	test/floor-materials-byte-identity.test.ts	607c73f55390	floor words and ground kinds: the byte-identity law > no floor word: examples/hexagon-pavilion.arch
+F2	test/floor-materials-byte-identity.test.ts	28893ea476ea	floor words and ground kinds: the byte-identity law > no floor word: examples/hillside-villa.arch
+F6	test/floor-materials-byte-identity.test.ts	2d55a135d545	floor words and ground kinds: the byte-identity law > no floor word: examples/knob-flat.arch
+F1	test/floor-materials-byte-identity.test.ts	272a242dec24	floor words and ground kinds: the byte-identity law > no floor word: examples/library.arch
+F2	test/floor-materials-byte-identity.test.ts	488dd83bd077	floor words and ground kinds: the byte-identity law > no floor word: examples/museum.arch
+F6	test/floor-materials-byte-identity.test.ts	7ce87626c3b5	floor words and ground kinds: the byte-identity law > no floor word: examples/relational.arch
+F6	test/floor-materials-byte-identity.test.ts	19a4cac0efb1	floor words and ground kinds: the byte-identity law > no floor word: examples/remodel.arch
+F2	test/floor-materials-byte-identity.test.ts	3ea4061988e6	floor words and ground kinds: the byte-identity law > no floor word: examples/terrace-row.arch
+F2+F6	test/floor-materials-byte-identity.test.ts	86f313b66405	floor words and ground kinds: the byte-identity law > no floor word: examples/themed.arch
+F2	test/floor-materials-byte-identity.test.ts	4798ad425ac9	floor words and ground kinds: the byte-identity law > no floor word: examples/transit-hall.arch
+F6	test/floor-materials-byte-identity.test.ts	1b237096b794	floor words and ground kinds: the byte-identity law > no floor word: examples/two-bed.arch
+F6	test/floor-materials-byte-identity.test.ts	022e3418978a	floor words and ground kinds: the byte-identity law > no floor word: test/fixtures/chain30.arch
+F6	test/floor-materials-byte-identity.test.ts	b488914943e6	floor words and ground kinds: the byte-identity law > no floor word: test/fixtures/lock-before.arch
+F6	test/floor-materials-byte-identity.test.ts	21d8eb76460f	floor words and ground kinds: the byte-identity law > no floor word: test/fixtures/lock-partition-moved.arch
+F6	test/floor-materials-byte-identity.test.ts	e202b09d9b59	floor words and ground kinds: the byte-identity law > no floor word: test/fixtures/lock-window-moved.arch
+F6	test/floor-materials-byte-identity.test.ts	c8c8d7543b9c	floor words and ground kinds: the byte-identity law > no floor word: test/fixtures/schedule-sheet.arch
+F6	test/floor-materials-byte-identity.test.ts	9d27ffea2144	floor words and ground kinds: the byte-identity law > no floor word: test/walls-from-rooms/relational.arch
+F6	test/floor-materials-byte-identity.test.ts	cb7686850ed3	floor words and ground kinds: the byte-identity law > no floor word: test/walls-from-rooms/two-bed.arch
+F6	test/floor-materials-byte-identity.test.ts	dc2535de4745	floor words and ground kinds: the byte-identity law > no floor word: test/walls-from-rooms/widen-after-authored.arch
+F6	test/floor-materials-byte-identity.test.ts	91be528c6c6d	floor words and ground kinds: the byte-identity law > no floor word: test/walls-from-rooms/widen.arch
+F6	test/floor-materials-byte-identity.test.ts	cb7686850ed3	floor words and ground kinds: the byte-identity law > no floor word: plans:two-bed-twin
+F6	test/floor-materials-byte-identity.test.ts	91be528c6c6d	floor words and ground kinds: the byte-identity law > no floor word: plans:widen-4000
+F6	test/floor-materials-byte-identity.test.ts	11c71b9da7b2	floor words and ground kinds: the byte-identity law > no floor word: plans:widen-4500
+F6	test/floor-materials-byte-identity.test.ts	2316d63de07b	floor words and ground kinds: the byte-identity law > no floor word: inline:door-positions
+F6	test/floor-materials-byte-identity.test.ts	dec4e3f99a51	floor words and ground kinds: the byte-identity law > no floor word: test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/floor-materials-byte-identity.test.ts	4860ad938b39	floor words and ground kinds: the byte-identity law > no floor word: test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/floor-materials-byte-identity.test.ts	3cf5497792b3	floor words and ground kinds: the byte-identity law > no floor word: test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/floor-materials-byte-identity.test.ts	ad53a4690536	floor words and ground kinds: the byte-identity law > no floor word: test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F6	test/floor-materials-byte-identity.test.ts	a03b30e315ce	floor words and ground kinds: the byte-identity law > no floor word: examples/turning-stair.arch
+F2	test/floor-materials-byte-identity.test.ts	20a707aacbaf	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/classroom-block.arch
+F2	test/floor-materials-byte-identity.test.ts	a9d768a0f546	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/courtyard-family.arch
+F2	test/floor-materials-byte-identity.test.ts	2f8e5fcf2685	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/gallery-l.arch
+F2	test/floor-materials-byte-identity.test.ts	a6a805360ffc	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/garden-house.arch
+F6	test/floor-materials-byte-identity.test.ts	a8add66e100c	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/garden-loft.arch
+F1	test/floor-materials-byte-identity.test.ts	607c73f55390	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/hexagon-pavilion.arch
+F2	test/floor-materials-byte-identity.test.ts	28893ea476ea	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/hillside-villa.arch
+F6	test/floor-materials-byte-identity.test.ts	2d55a135d545	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/knob-flat.arch
+F1	test/floor-materials-byte-identity.test.ts	272a242dec24	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/library.arch
+F2	test/floor-materials-byte-identity.test.ts	488dd83bd077	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/museum.arch
+F6	test/floor-materials-byte-identity.test.ts	7ce87626c3b5	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/relational.arch
+F6	test/floor-materials-byte-identity.test.ts	19a4cac0efb1	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/remodel.arch
+F2	test/floor-materials-byte-identity.test.ts	3ea4061988e6	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/terrace-row.arch
+F2+F6	test/floor-materials-byte-identity.test.ts	86f313b66405	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/themed.arch
+F2	test/floor-materials-byte-identity.test.ts	4798ad425ac9	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/transit-hall.arch
+F6	test/floor-materials-byte-identity.test.ts	1b237096b794	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/two-bed.arch
+F6	test/floor-materials-byte-identity.test.ts	022e3418978a	floor words and ground kinds: the byte-identity law > no outdoor kind: test/fixtures/chain30.arch
+F6	test/floor-materials-byte-identity.test.ts	b488914943e6	floor words and ground kinds: the byte-identity law > no outdoor kind: test/fixtures/lock-before.arch
+F6	test/floor-materials-byte-identity.test.ts	21d8eb76460f	floor words and ground kinds: the byte-identity law > no outdoor kind: test/fixtures/lock-partition-moved.arch
+F6	test/floor-materials-byte-identity.test.ts	e202b09d9b59	floor words and ground kinds: the byte-identity law > no outdoor kind: test/fixtures/lock-window-moved.arch
+F6	test/floor-materials-byte-identity.test.ts	c8c8d7543b9c	floor words and ground kinds: the byte-identity law > no outdoor kind: test/fixtures/schedule-sheet.arch
+F6	test/floor-materials-byte-identity.test.ts	9d27ffea2144	floor words and ground kinds: the byte-identity law > no outdoor kind: test/walls-from-rooms/relational.arch
+F6	test/floor-materials-byte-identity.test.ts	cb7686850ed3	floor words and ground kinds: the byte-identity law > no outdoor kind: test/walls-from-rooms/two-bed.arch
+F6	test/floor-materials-byte-identity.test.ts	dc2535de4745	floor words and ground kinds: the byte-identity law > no outdoor kind: test/walls-from-rooms/widen-after-authored.arch
+F6	test/floor-materials-byte-identity.test.ts	91be528c6c6d	floor words and ground kinds: the byte-identity law > no outdoor kind: test/walls-from-rooms/widen.arch
+F6	test/floor-materials-byte-identity.test.ts	cb7686850ed3	floor words and ground kinds: the byte-identity law > no outdoor kind: plans:two-bed-twin
+F6	test/floor-materials-byte-identity.test.ts	91be528c6c6d	floor words and ground kinds: the byte-identity law > no outdoor kind: plans:widen-4000
+F6	test/floor-materials-byte-identity.test.ts	11c71b9da7b2	floor words and ground kinds: the byte-identity law > no outdoor kind: plans:widen-4500
+F6	test/floor-materials-byte-identity.test.ts	2316d63de07b	floor words and ground kinds: the byte-identity law > no outdoor kind: inline:door-positions
+F6	test/floor-materials-byte-identity.test.ts	dec4e3f99a51	floor words and ground kinds: the byte-identity law > no outdoor kind: test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/floor-materials-byte-identity.test.ts	4860ad938b39	floor words and ground kinds: the byte-identity law > no outdoor kind: test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/floor-materials-byte-identity.test.ts	3cf5497792b3	floor words and ground kinds: the byte-identity law > no outdoor kind: test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/floor-materials-byte-identity.test.ts	ad53a4690536	floor words and ground kinds: the byte-identity law > no outdoor kind: test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F6	test/floor-materials-byte-identity.test.ts	a03b30e315ce	floor words and ground kinds: the byte-identity law > no outdoor kind: examples/turning-stair.arch
+F2	test/floor-materials-byte-identity.test.ts	20a707aacbaf	floor words and ground kinds: the byte-identity law > no sheet text key: examples/classroom-block.arch
+F2	test/floor-materials-byte-identity.test.ts	a9d768a0f546	floor words and ground kinds: the byte-identity law > no sheet text key: examples/courtyard-family.arch
+F2	test/floor-materials-byte-identity.test.ts	2f8e5fcf2685	floor words and ground kinds: the byte-identity law > no sheet text key: examples/gallery-l.arch
+F2	test/floor-materials-byte-identity.test.ts	a6a805360ffc	floor words and ground kinds: the byte-identity law > no sheet text key: examples/garden-house.arch
+F6	test/floor-materials-byte-identity.test.ts	a8add66e100c	floor words and ground kinds: the byte-identity law > no sheet text key: examples/garden-loft.arch
+F1	test/floor-materials-byte-identity.test.ts	607c73f55390	floor words and ground kinds: the byte-identity law > no sheet text key: examples/hexagon-pavilion.arch
+F2	test/floor-materials-byte-identity.test.ts	28893ea476ea	floor words and ground kinds: the byte-identity law > no sheet text key: examples/hillside-villa.arch
+F6	test/floor-materials-byte-identity.test.ts	2d55a135d545	floor words and ground kinds: the byte-identity law > no sheet text key: examples/knob-flat.arch
+F1	test/floor-materials-byte-identity.test.ts	272a242dec24	floor words and ground kinds: the byte-identity law > no sheet text key: examples/library.arch
+F2	test/floor-materials-byte-identity.test.ts	488dd83bd077	floor words and ground kinds: the byte-identity law > no sheet text key: examples/museum.arch
+F6	test/floor-materials-byte-identity.test.ts	7ce87626c3b5	floor words and ground kinds: the byte-identity law > no sheet text key: examples/relational.arch
+F6	test/floor-materials-byte-identity.test.ts	19a4cac0efb1	floor words and ground kinds: the byte-identity law > no sheet text key: examples/remodel.arch
+F2	test/floor-materials-byte-identity.test.ts	3ea4061988e6	floor words and ground kinds: the byte-identity law > no sheet text key: examples/terrace-row.arch
+F2+F6	test/floor-materials-byte-identity.test.ts	86f313b66405	floor words and ground kinds: the byte-identity law > no sheet text key: examples/themed.arch
+F2	test/floor-materials-byte-identity.test.ts	4798ad425ac9	floor words and ground kinds: the byte-identity law > no sheet text key: examples/transit-hall.arch
+F6	test/floor-materials-byte-identity.test.ts	1b237096b794	floor words and ground kinds: the byte-identity law > no sheet text key: examples/two-bed.arch
+F6	test/floor-materials-byte-identity.test.ts	022e3418978a	floor words and ground kinds: the byte-identity law > no sheet text key: test/fixtures/chain30.arch
+F6	test/floor-materials-byte-identity.test.ts	b488914943e6	floor words and ground kinds: the byte-identity law > no sheet text key: test/fixtures/lock-before.arch
+F6	test/floor-materials-byte-identity.test.ts	21d8eb76460f	floor words and ground kinds: the byte-identity law > no sheet text key: test/fixtures/lock-partition-moved.arch
+F6	test/floor-materials-byte-identity.test.ts	e202b09d9b59	floor words and ground kinds: the byte-identity law > no sheet text key: test/fixtures/lock-window-moved.arch
+F6	test/floor-materials-byte-identity.test.ts	c8c8d7543b9c	floor words and ground kinds: the byte-identity law > no sheet text key: test/fixtures/schedule-sheet.arch
+F6	test/floor-materials-byte-identity.test.ts	9d27ffea2144	floor words and ground kinds: the byte-identity law > no sheet text key: test/walls-from-rooms/relational.arch
+F6	test/floor-materials-byte-identity.test.ts	cb7686850ed3	floor words and ground kinds: the byte-identity law > no sheet text key: test/walls-from-rooms/two-bed.arch
+F6	test/floor-materials-byte-identity.test.ts	dc2535de4745	floor words and ground kinds: the byte-identity law > no sheet text key: test/walls-from-rooms/widen-after-authored.arch
+F6	test/floor-materials-byte-identity.test.ts	91be528c6c6d	floor words and ground kinds: the byte-identity law > no sheet text key: test/walls-from-rooms/widen.arch
+F6	test/floor-materials-byte-identity.test.ts	cb7686850ed3	floor words and ground kinds: the byte-identity law > no sheet text key: plans:two-bed-twin
+F6	test/floor-materials-byte-identity.test.ts	91be528c6c6d	floor words and ground kinds: the byte-identity law > no sheet text key: plans:widen-4000
+F6	test/floor-materials-byte-identity.test.ts	11c71b9da7b2	floor words and ground kinds: the byte-identity law > no sheet text key: plans:widen-4500
+F6	test/floor-materials-byte-identity.test.ts	2316d63de07b	floor words and ground kinds: the byte-identity law > no sheet text key: inline:door-positions
+F6	test/floor-materials-byte-identity.test.ts	dec4e3f99a51	floor words and ground kinds: the byte-identity law > no sheet text key: test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/floor-materials-byte-identity.test.ts	4860ad938b39	floor words and ground kinds: the byte-identity law > no sheet text key: test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/floor-materials-byte-identity.test.ts	3cf5497792b3	floor words and ground kinds: the byte-identity law > no sheet text key: test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/floor-materials-byte-identity.test.ts	ad53a4690536	floor words and ground kinds: the byte-identity law > no sheet text key: test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F6	test/floor-materials-byte-identity.test.ts	a03b30e315ce	floor words and ground kinds: the byte-identity law > no sheet text key: examples/turning-stair.arch
+F2	test/footprint-any-placement.test.ts	53573dc1d54e	the law: every example compiles as it did > examples/classroom-block.arch
+F2	test/footprint-any-placement.test.ts	757c2610fd27	the law: every example compiles as it did > examples/gallery-l.arch
+F2	test/footprint-any-placement.test.ts	bd3d74811238	the law: every example compiles as it did > examples/museum.arch
+F2	test/footprint-any-placement.test.ts	35a0d0970391	the law: every example compiles as it did > examples/showcase/courtyard-home.arch
+F2	test/footprint-any-placement.test.ts	35edd6be9868	the law: every example compiles as it did > examples/showcase/kit-of-parts.arch
+F2	test/footprint-any-placement.test.ts	35edd6be9868	the law: every example compiles as it did > examples/showcase/kit-of-parts.inline.arch
+F2	test/footprint-any-placement.test.ts	65ecef6c8f77	the law: every example compiles as it did > examples/showcase/row-houses.arch
+F2	test/footprint-any-placement.test.ts	e29533006a65	the law: every example compiles as it did > examples/terrace-row.arch
+F2	test/footprint-any-placement.test.ts	e4184e52d0df	the law: every example compiles as it did > examples/themed.arch
+F2	test/footprint-any-placement.test.ts	b2c47a3d3137	the law: every example compiles as it did > examples/transit-hall.arch
+F2	test/gaps-byte-identity.test.ts	20a707aacbaf	hidden, mirror and floor: the byte-identity law > examples/classroom-block.arch
+F2	test/gaps-byte-identity.test.ts	a9d768a0f546	hidden, mirror and floor: the byte-identity law > examples/courtyard-family.arch
+F2	test/gaps-byte-identity.test.ts	2f8e5fcf2685	hidden, mirror and floor: the byte-identity law > examples/gallery-l.arch
+F2	test/gaps-byte-identity.test.ts	a6a805360ffc	hidden, mirror and floor: the byte-identity law > examples/garden-house.arch
+F6	test/gaps-byte-identity.test.ts	a8add66e100c	hidden, mirror and floor: the byte-identity law > examples/garden-loft.arch
+F1	test/gaps-byte-identity.test.ts	607c73f55390	hidden, mirror and floor: the byte-identity law > examples/hexagon-pavilion.arch
+F2	test/gaps-byte-identity.test.ts	28893ea476ea	hidden, mirror and floor: the byte-identity law > examples/hillside-villa.arch
+F6	test/gaps-byte-identity.test.ts	2d55a135d545	hidden, mirror and floor: the byte-identity law > examples/knob-flat.arch
+F1	test/gaps-byte-identity.test.ts	272a242dec24	hidden, mirror and floor: the byte-identity law > examples/library.arch
+F2	test/gaps-byte-identity.test.ts	488dd83bd077	hidden, mirror and floor: the byte-identity law > examples/museum.arch
+F6	test/gaps-byte-identity.test.ts	7ce87626c3b5	hidden, mirror and floor: the byte-identity law > examples/relational.arch
+F6	test/gaps-byte-identity.test.ts	19a4cac0efb1	hidden, mirror and floor: the byte-identity law > examples/remodel.arch
+F2	test/gaps-byte-identity.test.ts	3ea4061988e6	hidden, mirror and floor: the byte-identity law > examples/terrace-row.arch
+F2+F6	test/gaps-byte-identity.test.ts	86f313b66405	hidden, mirror and floor: the byte-identity law > examples/themed.arch
+F2	test/gaps-byte-identity.test.ts	4798ad425ac9	hidden, mirror and floor: the byte-identity law > examples/transit-hall.arch
+F6	test/gaps-byte-identity.test.ts	1b237096b794	hidden, mirror and floor: the byte-identity law > examples/two-bed.arch
+F6	test/gaps-byte-identity.test.ts	022e3418978a	hidden, mirror and floor: the byte-identity law > test/fixtures/chain30.arch
+F6	test/gaps-byte-identity.test.ts	b488914943e6	hidden, mirror and floor: the byte-identity law > test/fixtures/lock-before.arch
+F6	test/gaps-byte-identity.test.ts	21d8eb76460f	hidden, mirror and floor: the byte-identity law > test/fixtures/lock-partition-moved.arch
+F6	test/gaps-byte-identity.test.ts	e202b09d9b59	hidden, mirror and floor: the byte-identity law > test/fixtures/lock-window-moved.arch
+F6	test/gaps-byte-identity.test.ts	c8c8d7543b9c	hidden, mirror and floor: the byte-identity law > test/fixtures/schedule-sheet.arch
+F6	test/gaps-byte-identity.test.ts	9d27ffea2144	hidden, mirror and floor: the byte-identity law > test/walls-from-rooms/relational.arch
+F6	test/gaps-byte-identity.test.ts	cb7686850ed3	hidden, mirror and floor: the byte-identity law > test/walls-from-rooms/two-bed.arch
+F6	test/gaps-byte-identity.test.ts	dc2535de4745	hidden, mirror and floor: the byte-identity law > test/walls-from-rooms/widen-after-authored.arch
+F6	test/gaps-byte-identity.test.ts	91be528c6c6d	hidden, mirror and floor: the byte-identity law > test/walls-from-rooms/widen.arch
+F6	test/gaps-byte-identity.test.ts	cb7686850ed3	hidden, mirror and floor: the byte-identity law > plans:two-bed-twin
+F6	test/gaps-byte-identity.test.ts	91be528c6c6d	hidden, mirror and floor: the byte-identity law > plans:widen-4000
+F6	test/gaps-byte-identity.test.ts	11c71b9da7b2	hidden, mirror and floor: the byte-identity law > plans:widen-4500
+F6	test/gaps-byte-identity.test.ts	2316d63de07b	hidden, mirror and floor: the byte-identity law > inline:door-positions
+F6	test/gaps-byte-identity.test.ts	dec4e3f99a51	hidden, mirror and floor: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/gaps-byte-identity.test.ts	4860ad938b39	hidden, mirror and floor: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/gaps-byte-identity.test.ts	3cf5497792b3	hidden, mirror and floor: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/gaps-byte-identity.test.ts	ad53a4690536	hidden, mirror and floor: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F2	test/gaps-byte-identity.test.ts	4bae6df413a7	hidden, mirror and floor: the byte-identity law > inline:every-table
+F2	test/grid-snapped.test.ts	984e23741239	W_GRID_SNAPPED reports only what the grid moved > keeps the parse, drawing, facts, lint and diagnostics byte-identical without a grid
+F2	test/headroom-byte-identity.test.ts	20ccf361ff6b	headroom fact — the byte-identity law with the fact off > examples/classroom-block.arch: the payload measured before the fact existed
+F2	test/headroom-byte-identity.test.ts	2dd467cb7d73	headroom fact — the byte-identity law with the fact off > examples/gallery-l.arch: the payload measured before the fact existed
+F2	test/headroom-byte-identity.test.ts	ce63180015c4	headroom fact — the byte-identity law with the fact off > examples/museum.arch: the payload measured before the fact existed
+F2	test/headroom-byte-identity.test.ts	65f46a8a299f	headroom fact — the byte-identity law with the fact off > examples/terrace-row.arch: the payload measured before the fact existed
+F2	test/headroom-byte-identity.test.ts	37fd554caec7	headroom fact — the byte-identity law with the fact off > examples/themed.arch: the payload measured before the fact existed
+F2	test/headroom-byte-identity.test.ts	37f60b38f2cc	headroom fact — the byte-identity law with the fact off > examples/transit-hall.arch: the payload measured before the fact existed
+F2	test/headroom-byte-identity.test.ts	625466013bcb	headroom fact — the byte-identity law with the fact off > test/fixtures/roof-planes/measured-living-room.arch: the payload measured before the fact existed
+F2	test/headroom-ridge-byte-identity.test.ts	48fb9d1dd0d6	the ridge carried onto an attic page — the byte-identity law > inline:stairs-attic: the overlay-on surface
+F2	test/headroom-ridge-byte-identity.test.ts	3d608b72461b	the ridge carried onto an attic page — the byte-identity law > inline:stairs-attic: less the attic's ridge, what the page gave before; the attic writes no roof, and one ridge is drawn for each roof over it
+F2	test/height-byte-identity.test.ts	826b1151bc58	height byte-identity — a plan that writes NO height is unchanged everywhere > classroom-block.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/height-byte-identity.test.ts	44c7b11d0d54	height byte-identity — a plan that writes NO height is unchanged everywhere > gallery-l.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/height-byte-identity.test.ts	5ebc132f88df	height byte-identity — a plan that writes NO height is unchanged everywhere > museum.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/height-byte-identity.test.ts	6674e015bf4e	height byte-identity — a plan that writes NO height is unchanged everywhere > terrace-row.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/height-byte-identity.test.ts	d4feb9de2853	height byte-identity — a plan that writes NO height is unchanged everywhere > themed.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/height-byte-identity.test.ts	59b29c8fcb8b	height byte-identity — a plan that writes NO height is unchanged everywhere > transit-hall.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/height-byte-identity.test.ts	7e827021c672	height byte-identity — a plan that writes NO height is unchanged everywhere > classroom-block.arch's SUMMARY (describe + lint, no drawing) is unchanged
+F2	test/height-byte-identity.test.ts	738a90041301	height byte-identity — a plan that writes NO height is unchanged everywhere > gallery-l.arch's SUMMARY (describe + lint, no drawing) is unchanged
+F2	test/height-byte-identity.test.ts	51922d92f457	height byte-identity — a plan that writes NO height is unchanged everywhere > museum.arch's SUMMARY (describe + lint, no drawing) is unchanged
+F2	test/height-byte-identity.test.ts	d607886731ec	height byte-identity — a plan that writes NO height is unchanged everywhere > terrace-row.arch's SUMMARY (describe + lint, no drawing) is unchanged
+F2	test/height-byte-identity.test.ts	6aaeec9ef71f	height byte-identity — a plan that writes NO height is unchanged everywhere > themed.arch's SUMMARY (describe + lint, no drawing) is unchanged
+F2	test/height-byte-identity.test.ts	52d5506cadc1	height byte-identity — a plan that writes NO height is unchanged everywhere > transit-hall.arch's SUMMARY (describe + lint, no drawing) is unchanged
+F6	test/impact-byte-identity.test.ts	18c0b430e493	test/fixtures/chain30.arch preserves JSON and human impact bytes when no ids change
+F2	test/import-module-lets.test.ts	53573dc1d54e	byte identity — every corpus plan, every storey, with compile().diagnostics > digest unchanged: examples/classroom-block.arch
+F2	test/import-module-lets.test.ts	757c2610fd27	byte identity — every corpus plan, every storey, with compile().diagnostics > digest unchanged: examples/gallery-l.arch
+F2	test/import-module-lets.test.ts	bd3d74811238	byte identity — every corpus plan, every storey, with compile().diagnostics > digest unchanged: examples/museum.arch
+F2	test/import-module-lets.test.ts	e29533006a65	byte identity — every corpus plan, every storey, with compile().diagnostics > digest unchanged: examples/terrace-row.arch
+F2	test/import-module-lets.test.ts	e4184e52d0df	byte identity — every corpus plan, every storey, with compile().diagnostics > digest unchanged: examples/themed.arch
+F2	test/import-module-lets.test.ts	b2c47a3d3137	byte identity — every corpus plan, every storey, with compile().diagnostics > digest unchanged: examples/transit-hall.arch
+F6	test/import-module-lets.test.ts	821cf6657507	byte identity — every corpus plan, every storey, with compile().diagnostics > digest unchanged: test/fixtures/chain30.arch
+F2	test/import-module-lets.test.ts	9f9f4715d086	byte identity — every corpus plan, every storey, with compile().diagnostics > digest unchanged: test/recovery-corpus/terrace-row.arch
+F2	test/import-module-lets.test.ts	9ca8acdc9849	byte identity — every corpus plan, every storey, with compile().diagnostics > digest unchanged: eval/goldens/three-bed-2bath.arch
+F2	test/import-module-lets.test.ts	dea42f755ad4	byte identity — every corpus plan, every storey, with compile().diagnostics > digest unchanged: eval/fidelity-plans/capped-wet-room.laundered.arch
+F2	test/iso-byte-identity.test.ts	826b1151bc58	iso byte-identity — a compile with no `view` is unchanged everywhere > classroom-block.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/iso-byte-identity.test.ts	44c7b11d0d54	iso byte-identity — a compile with no `view` is unchanged everywhere > gallery-l.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/iso-byte-identity.test.ts	5ebc132f88df	iso byte-identity — a compile with no `view` is unchanged everywhere > museum.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/iso-byte-identity.test.ts	6674e015bf4e	iso byte-identity — a compile with no `view` is unchanged everywhere > terrace-row.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/iso-byte-identity.test.ts	d4feb9de2853	iso byte-identity — a compile with no `view` is unchanged everywhere > themed.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/iso-byte-identity.test.ts	59b29c8fcb8b	iso byte-identity — a compile with no `view` is unchanged everywhere > transit-hall.arch renders, describes and lints exactly as on v1.34.0 — every storey
+F2	test/iso-byte-identity.test.ts	7e827021c672	iso byte-identity — a compile with no `view` is unchanged everywhere > classroom-block.arch's describe() + lint() are unchanged (blind to the drawing)
+F2	test/iso-byte-identity.test.ts	738a90041301	iso byte-identity — a compile with no `view` is unchanged everywhere > gallery-l.arch's describe() + lint() are unchanged (blind to the drawing)
+F2	test/iso-byte-identity.test.ts	51922d92f457	iso byte-identity — a compile with no `view` is unchanged everywhere > museum.arch's describe() + lint() are unchanged (blind to the drawing)
+F2	test/iso-byte-identity.test.ts	d607886731ec	iso byte-identity — a compile with no `view` is unchanged everywhere > terrace-row.arch's describe() + lint() are unchanged (blind to the drawing)
+F2	test/iso-byte-identity.test.ts	6aaeec9ef71f	iso byte-identity — a compile with no `view` is unchanged everywhere > themed.arch's describe() + lint() are unchanged (blind to the drawing)
+F2	test/iso-byte-identity.test.ts	52d5506cadc1	iso byte-identity — a compile with no `view` is unchanged everywhere > transit-hall.arch's describe() + lint() are unchanged (blind to the drawing)
+F2	test/keep-byte-identity.test.ts	dc23494acf02	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (examples/classroom-block.arch)
+F2	test/keep-byte-identity.test.ts	ee3bb6de1fa3	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (examples/gallery-l.arch)
+F2	test/keep-byte-identity.test.ts	3cc946270d8f	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (examples/museum.arch)
+F2	test/keep-byte-identity.test.ts	2efb7a7b46d1	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (examples/terrace-row.arch)
+F2	test/keep-byte-identity.test.ts	af069b1bb684	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (examples/themed.arch)
+F2	test/keep-byte-identity.test.ts	c833317b1271	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (examples/transit-hall.arch)
+F2	test/keep-byte-identity.test.ts	4bc1b5b7856c	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (eval/goldens/three-bed-2bath.arch)
+F2	test/keep-byte-identity.test.ts	ae6c985d52fb	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/annotation-collisions/label-over-bed.clean.arch)
+F2	test/keep-byte-identity.test.ts	44433e6e9e6d	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/clearances/bed-before-door-face.arch)
+F2	test/keep-byte-identity.test.ts	185d9cce9415	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/clearances/bed-before-door-face.clean.arch)
+F5	test/keep-byte-identity.test.ts	930500ef4bff	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/clearances/bed-blocks-alcove.arch)
+F5	test/keep-byte-identity.test.ts	234735900ae0	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/clearances/bench-across-opening.arch)
+F2	test/keep-byte-identity.test.ts	daefc73403b3	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/clearances/masked-route-patio-door.arch)
+F2	test/keep-byte-identity.test.ts	68884278fcd5	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/clearances/masked-route-patio-door.clean.arch)
+F2	test/keep-byte-identity.test.ts	58fbe4022fba	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.arch)
+F2	test/keep-byte-identity.test.ts	958a3d9b84b6	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.clean.arch)
+F2	test/keep-byte-identity.test.ts	5c2abe6628bb	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.arch)
+F2	test/keep-byte-identity.test.ts	3a734f24e183	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.clean.arch)
+F2	test/keep-byte-identity.test.ts	2cbe4374aca2	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/openings-ignore-walls/wc-window-crossed-by-partition.arch)
+F2	test/keep-byte-identity.test.ts	4c5a1a4dfc5f	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/openings-ignore-walls/wc-window-crossed-by-partition.clean.arch)
+F2	test/keep-byte-identity.test.ts	cd722a923218	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/stair-safety/swing-at-stair-foot.arch)
+F2	test/keep-byte-identity.test.ts	f4adeb137e30	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch)
+F2	test/keep-byte-identity.test.ts	411923c3f06d	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch)
+F2	test/keep-byte-identity.test.ts	fb5db60cb567	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/plans/plan-soundness/audits/first-contact-plans/2-house.arch)
+F5	test/keep-byte-identity.test.ts	9a99635bd587	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch)
+F5	test/keep-byte-identity.test.ts	e8a8e5c0f1e9	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch)
+F2	test/keep-byte-identity.test.ts	5cf3db3dd671	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/plans/plan-soundness/audits/first-contact-plans/3-studio.arch)
+F2	test/keep-byte-identity.test.ts	71dcdba6ff89	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch)
+F1+F2	test/keep-byte-identity.test.ts	b8d2fb9ebcba	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/plans/plan-soundness/audits/first-contact-plans/5-townhouse.arch)
+F2	test/keep-byte-identity.test.ts	0daf7df19226	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/plans/plan-soundness/audits/first-contact-plans/6-clinic.arch)
+F5	test/keep-byte-identity.test.ts	4459edb07a84	keep · K1, the weak law: a plan with no keep is unchanged > every file: the same digest and the same evaluation steps (test/plans/plan-soundness/repro/gallery-bench-pinch.arch)
+F2	test/keep-byte-identity.test.ts	af069b1bb684	keep · K1 leaves out the net areas of `impact` and nothing beside them > examples/themed.arch: its pinned row stands, and any other change moves it
+F2	test/keep-site-byte-identity.test.ts	53573dc1d54e	keep site: a plan that writes none of the forms is unchanged > examples/classroom-block.arch
+F2	test/keep-site-byte-identity.test.ts	757c2610fd27	keep site: a plan that writes none of the forms is unchanged > examples/gallery-l.arch
+F2	test/keep-site-byte-identity.test.ts	bd3d74811238	keep site: a plan that writes none of the forms is unchanged > examples/museum.arch
+F2	test/keep-site-byte-identity.test.ts	e29533006a65	keep site: a plan that writes none of the forms is unchanged > examples/terrace-row.arch
+F2	test/keep-site-byte-identity.test.ts	e4184e52d0df	keep site: a plan that writes none of the forms is unchanged > examples/themed.arch
+F2	test/keep-site-byte-identity.test.ts	b2c47a3d3137	keep site: a plan that writes none of the forms is unchanged > examples/transit-hall.arch
+F6	test/legend-all-byte-identity.test.ts	2f9d9326d632	`legend all` byte-identity (SR7.34) > `legend all` draws, describes and lints examples/remodel.arch as its `legend` did
+F6	test/legend-all-byte-identity.test.ts	e07bba3571f7	`legend all` byte-identity (SR7.34) > `legend all` draws, describes and lints examples/showcase/ferry-terminal.arch as its `legend` did
+F6	test/legend-all-byte-identity.test.ts	65c4ec0d81a4	`legend all` byte-identity (SR7.34) > `legend all` draws, describes and lints examples/showcase/garden-courtyard.arch as its `legend` did
+F6	test/legend-all-byte-identity.test.ts	03c5ab189fbf	`legend all` byte-identity (SR7.34) > `legend all` draws, describes and lints examples/showcase/renovation.arch as its `legend` did
+F2+F6	test/legend-all-byte-identity.test.ts	878495bd280a	`legend all` byte-identity (SR7.34) > a shipped plan that writes no `legend` is byte-identical
+F1	test/lint-shared-wall-output.test.ts	723cb9f5f852	keeps the polygon plan byte-identical
+F2	test/load-bearing-byte-identity.test.ts	1ae40a8e7f8f	`wall … load_bearing`: the byte-identity law > examples/classroom-block.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	6e7597520cb8	`wall … load_bearing`: the byte-identity law > examples/gallery-l.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	fe0dd99d43cc	`wall … load_bearing`: the byte-identity law > examples/museum.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	9ffe75c6fb28	`wall … load_bearing`: the byte-identity law > examples/showcase/courtyard-home.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	54e324825cc3	`wall … load_bearing`: the byte-identity law > examples/showcase/kit-of-parts.inline.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	5ec6f1df602c	`wall … load_bearing`: the byte-identity law > examples/showcase/row-houses.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	d7a8a8ace8f2	`wall … load_bearing`: the byte-identity law > examples/terrace-row.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	1e0efafb7c6a	`wall … load_bearing`: the byte-identity law > examples/themed.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	c7729ff3492b	`wall … load_bearing`: the byte-identity law > examples/transit-hall.arch: the payload is the one measured before the word existed
+F6	test/load-bearing-byte-identity.test.ts	657619a91b90	`wall … load_bearing`: the byte-identity law > test/fixtures/chain30.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	d48db8c9d97a	`wall … load_bearing`: the byte-identity law > test/fixtures/roof-planes/measured-living-room.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	2811e9f53d77	`wall … load_bearing`: the byte-identity law > test/fixtures/sheet-text/sheet-text.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	890987a599b5	`wall … load_bearing`: the byte-identity law > test/stair-facts-fixtures/haus_winders.arch: the payload is the one measured before the word existed
+F2	test/load-bearing-byte-identity.test.ts	24b19ba7d99c	`wall … load_bearing`: the byte-identity law > inline:load-bearing-words-as-names: the payload is the one measured before the word existed
+F2	test/new-families-byte-identity.test.ts	17764b81a75f	visual-assets families — byte-identity law > examples/classroom-block.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/new-families-byte-identity.test.ts	8d2ee0c35606	visual-assets families — byte-identity law > examples/gallery-l.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/new-families-byte-identity.test.ts	34d9614ffee2	visual-assets families — byte-identity law > examples/museum.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/new-families-byte-identity.test.ts	969a8ae32c57	visual-assets families — byte-identity law > examples/terrace-row.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/new-families-byte-identity.test.ts	bcb4e87f34b3	visual-assets families — byte-identity law > examples/themed.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/new-families-byte-identity.test.ts	6f53953482a9	visual-assets families — byte-identity law > examples/transit-hall.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/next.test.ts	826b1151bc58	L1 · next is invisible > examples/classroom-block.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/next.test.ts	44c7b11d0d54	L1 · next is invisible > examples/gallery-l.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/next.test.ts	5ebc132f88df	L1 · next is invisible > examples/museum.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/next.test.ts	6674e015bf4e	L1 · next is invisible > examples/terrace-row.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/next.test.ts	d4feb9de2853	L1 · next is invisible > examples/themed.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/next.test.ts	59b29c8fcb8b	L1 · next is invisible > examples/transit-hall.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/open-crossing.test.ts	53573dc1d54e	four open boundaries at a crossing (#368) > examples/classroom-block.arch is byte-identical
+F2	test/open-crossing.test.ts	757c2610fd27	four open boundaries at a crossing (#368) > examples/gallery-l.arch is byte-identical
+F2	test/open-crossing.test.ts	bd3d74811238	four open boundaries at a crossing (#368) > examples/museum.arch is byte-identical
+F2	test/open-crossing.test.ts	e29533006a65	four open boundaries at a crossing (#368) > examples/terrace-row.arch is byte-identical
+F2	test/open-crossing.test.ts	e4184e52d0df	four open boundaries at a crossing (#368) > examples/themed.arch is byte-identical
+F2	test/open-crossing.test.ts	b2c47a3d3137	four open boundaries at a crossing (#368) > examples/transit-hall.arch is byte-identical
+F6	test/open-crossing.test.ts	821cf6657507	four open boundaries at a crossing (#368) > test/fixtures/chain30.arch is byte-identical
+F2	test/opening-head-byte-identity.test.ts	92fbe0480198	opening heads under no declared slope: the byte-identity law > examples/classroom-block.arch: the payload measured before the rule existed
+F2	test/opening-head-byte-identity.test.ts	45022dfd3bb1	opening heads under no declared slope: the byte-identity law > examples/gallery-l.arch: the payload measured before the rule existed
+F2	test/opening-head-byte-identity.test.ts	1506e7f49f14	opening heads under no declared slope: the byte-identity law > examples/museum.arch: the payload measured before the rule existed
+F2	test/opening-head-byte-identity.test.ts	aaf53e4c6c70	opening heads under no declared slope: the byte-identity law > examples/terrace-row.arch: the payload measured before the rule existed
+F2	test/opening-head-byte-identity.test.ts	971963c109cc	opening heads under no declared slope: the byte-identity law > examples/themed.arch: the payload measured before the rule existed
+F2	test/opening-head-byte-identity.test.ts	744d7fcd5431	opening heads under no declared slope: the byte-identity law > examples/transit-hall.arch: the payload measured before the rule existed
+F2	test/opening-size-tags-byte-identity.test.ts	53573dc1d54e	preserves every page, summary and diagnostic of examples/classroom-block.arch without sizes
+F2	test/opening-size-tags-byte-identity.test.ts	757c2610fd27	preserves every page, summary and diagnostic of examples/gallery-l.arch without sizes
+F2	test/opening-size-tags-byte-identity.test.ts	bd3d74811238	preserves every page, summary and diagnostic of examples/museum.arch without sizes
+F2	test/opening-size-tags-byte-identity.test.ts	35a0d0970391	preserves every page, summary and diagnostic of examples/showcase/courtyard-home.arch without sizes
+F2	test/opening-size-tags-byte-identity.test.ts	35edd6be9868	preserves every page, summary and diagnostic of examples/showcase/kit-of-parts.arch without sizes
+F2	test/opening-size-tags-byte-identity.test.ts	35edd6be9868	preserves every page, summary and diagnostic of examples/showcase/kit-of-parts.inline.arch without sizes
+F2	test/opening-size-tags-byte-identity.test.ts	65ecef6c8f77	preserves every page, summary and diagnostic of examples/showcase/row-houses.arch without sizes
+F2	test/opening-size-tags-byte-identity.test.ts	e29533006a65	preserves every page, summary and diagnostic of examples/terrace-row.arch without sizes
+F2	test/opening-size-tags-byte-identity.test.ts	e4184e52d0df	preserves every page, summary and diagnostic of examples/themed.arch without sizes
+F2	test/opening-size-tags-byte-identity.test.ts	b2c47a3d3137	preserves every page, summary and diagnostic of examples/transit-hall.arch without sizes
+F2	test/outdoor-byte-identity.test.ts	2cf8eb3d5295	outdoor/fence/boundary byte-identity — a plan that uses none of them is unchanged > gallery-l.arch renders, describes and lints exactly as on main (gallery-l.arch changed. Nothing on this branch touches it, so either a shared code path moved (the hatch list the SVG defs are built from, the legend row count, planBounds, the describe() key order, the LINT_RULES order) or an element table grew a field every plan pays for. Find out WHICH before updating this digest — the point of the number is that it does not move.)
+F2	test/outdoor-byte-identity.test.ts	738a90041301	outdoor/fence/boundary byte-identity — a plan that uses none of them is unchanged > gallery-l.arch describes and lints exactly as on main — no drawing in the payload (gallery-l.arch's SUMMARY changed. A redrawn symbol cannot do this; a new describe() key, a moved lint rule or a catalog flag that changed an existing category's semantics can. This number is not re-measured for a drawing change.)
+F2	test/outdoor-steps-byte-identity.test.ts	35a0d0970391	`outdoor … steps`: the byte-identity law > examples/showcase/courtyard-home.arch
+F2	test/outdoor-steps-byte-identity.test.ts	35edd6be9868	`outdoor … steps`: the byte-identity law > examples/showcase/kit-of-parts.arch
+F2	test/outdoor-steps-byte-identity.test.ts	35edd6be9868	`outdoor … steps`: the byte-identity law > examples/showcase/kit-of-parts.inline.arch
+F2	test/outdoor-steps-byte-identity.test.ts	65ecef6c8f77	`outdoor … steps`: the byte-identity law > examples/showcase/row-houses.arch
+F2	test/outdoor-steps-byte-identity.test.ts	9b71d4537aeb	`outdoor … steps`: the byte-identity law > test/fixtures/sheet-text/sheet-text.arch
+F2	test/polygon-furniture.test.ts	361a36bc3332	polygonal furniture > holds the SVG, describe and lint bytes of the shipped examples from index 0
+F2	test/polygon-furniture.test.ts	bdd00dcf2f77	polygonal furniture > holds the SVG, describe and lint bytes of the shipped examples from index 6
+F2	test/polygon-furniture.test.ts	98c234abd37f	polygonal furniture > holds the SVG, describe and lint bytes of the shipped examples from index 18
+F2	test/polygon-furniture.test.ts	fccef42e5d6b	polygonal furniture > holds the SVG, describe and lint bytes of the shipped examples from index 30
+F2	test/rectilinear-rooms-byte-identity.test.ts	66bfbdfbb328	rectilinear rooms: the byte-identity law > examples/classroom-block.arch
+F2	test/rectilinear-rooms-byte-identity.test.ts	dbe8681556d0	rectilinear rooms: the byte-identity law > examples/gallery-l.arch
+F2	test/rectilinear-rooms-byte-identity.test.ts	18f6d8342ea7	rectilinear rooms: the byte-identity law > examples/museum.arch
+F2	test/rectilinear-rooms-byte-identity.test.ts	270ed76bbd92	rectilinear rooms: the byte-identity law > examples/terrace-row.arch
+F2	test/rectilinear-rooms-byte-identity.test.ts	ca558637c0a4	rectilinear rooms: the byte-identity law > examples/themed.arch
+F2	test/rectilinear-rooms-byte-identity.test.ts	2a32067233f1	rectilinear rooms: the byte-identity law > examples/transit-hall.arch
+F6	test/rectilinear-rooms-byte-identity.test.ts	40ad0904e0c6	rectilinear rooms: the byte-identity law > test/fixtures/chain30.arch
+F2	test/rendered-theme.test.ts	2056b853bf94	rendered theme — byte-identity law over the earlier themes > examples/classroom-block.arch is byte-identical under the default and every earlier theme (per theme [default, blueprint, mono, dark, presentation]: )
+F2	test/rendered-theme.test.ts	f0b68074b7f5	rendered theme — byte-identity law over the earlier themes > examples/gallery-l.arch is byte-identical under the default and every earlier theme (per theme [default, blueprint, mono, dark, presentation]: )
+F2	test/rendered-theme.test.ts	001af8a56398	rendered theme — byte-identity law over the earlier themes > examples/museum.arch is byte-identical under the default and every earlier theme (per theme [default, blueprint, mono, dark, presentation]: )
+F2	test/rendered-theme.test.ts	5ae7bc0cdacf	rendered theme — byte-identity law over the earlier themes > examples/terrace-row.arch is byte-identical under the default and every earlier theme (per theme [default, blueprint, mono, dark, presentation]: )
+F2	test/rendered-theme.test.ts	e73e95bb3d04	rendered theme — byte-identity law over the earlier themes > examples/themed.arch is byte-identical under the default and every earlier theme (per theme [default, blueprint, mono, dark, presentation]: )
+F2	test/rendered-theme.test.ts	e0dad9ccf038	rendered theme — byte-identity law over the earlier themes > examples/transit-hall.arch is byte-identical under the default and every earlier theme (per theme [default, blueprint, mono, dark, presentation]: )
+F2	test/retaining-byte-identity.test.ts	53573dc1d54e	`wall … retaining` — the byte-identity law > examples/classroom-block.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	757c2610fd27	`wall … retaining` — the byte-identity law > examples/gallery-l.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	bd3d74811238	`wall … retaining` — the byte-identity law > examples/museum.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	35a0d0970391	`wall … retaining` — the byte-identity law > examples/showcase/courtyard-home.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	35edd6be9868	`wall … retaining` — the byte-identity law > examples/showcase/kit-of-parts.inline.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	65ecef6c8f77	`wall … retaining` — the byte-identity law > examples/showcase/row-houses.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	e29533006a65	`wall … retaining` — the byte-identity law > examples/terrace-row.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	e4184e52d0df	`wall … retaining` — the byte-identity law > examples/themed.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	b2c47a3d3137	`wall … retaining` — the byte-identity law > examples/transit-hall.arch: the payload is the one measured before the clause existed
+F6	test/retaining-byte-identity.test.ts	821cf6657507	`wall … retaining` — the byte-identity law > test/fixtures/chain30.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	d4194075949d	`wall … retaining` — the byte-identity law > test/fixtures/roof-planes/measured-living-room.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	9b71d4537aeb	`wall … retaining` — the byte-identity law > test/fixtures/sheet-text/sheet-text.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	78bce7652f4b	`wall … retaining` — the byte-identity law > test/stair-facts-fixtures/haus_winders.arch: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	bd9a528cb83c	`wall … retaining` — the byte-identity law > inline:retaining-words-as-names: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	c060700d9fbc	`wall … retaining` — the byte-identity law > table:arc-openings-plans#STRAIGHT_ROWS[inline:every-window-kind-straight]: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	bae262357809	`wall … retaining` — the byte-identity law > table:arc-openings-plans#STRAIGHT_ROWS[inline:oblique-wall]: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	2ddb282d22eb	`wall … retaining` — the byte-identity law > table:arc-openings-plans#STRAIGHT_ROWS[inline:straight-runs-of-a-curved-wall]: the payload is the one measured before the clause existed
+F2	test/retaining-byte-identity.test.ts	5b61129c48f3	`wall … retaining` — the byte-identity law > table:sheet-text-plans#SHEET_INLINE_ROWS[inline:every-table]: the payload is the one measured before the clause existed
+F6	test/retaining-byte-identity.test.ts	ee8de84fbed4	`wall … retaining` — the byte-identity law > table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-narrow-and-double]: the payload is the one measured before the clause existed
+F2	test/rm89-families-byte-identity.test.ts	17764b81a75f	new-families batch (RM8.9) — byte-identity law > examples/classroom-block.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/rm89-families-byte-identity.test.ts	8d2ee0c35606	new-families batch (RM8.9) — byte-identity law > examples/gallery-l.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/rm89-families-byte-identity.test.ts	34d9614ffee2	new-families batch (RM8.9) — byte-identity law > examples/museum.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/rm89-families-byte-identity.test.ts	969a8ae32c57	new-families batch (RM8.9) — byte-identity law > examples/terrace-row.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/rm89-families-byte-identity.test.ts	bcb4e87f34b3	new-families batch (RM8.9) — byte-identity law > examples/themed.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/rm89-families-byte-identity.test.ts	6f53953482a9	new-families batch (RM8.9) — byte-identity law > examples/transit-hall.arch is byte-identical under the default theme and `rendered` (per theme [default, rendered]: )
+F2	test/roof-dormer-byte-identity.test.ts	e7563d035de4	wall dormers — the byte-identity law > examples/classroom-block.arch: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	9056a60d8264	wall dormers — the byte-identity law > examples/gallery-l.arch: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	6c77a6c8db65	wall dormers — the byte-identity law > examples/museum.arch: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	fbf3f975ed05	wall dormers — the byte-identity law > examples/terrace-row.arch: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	6b53e2047ae3	wall dormers — the byte-identity law > examples/themed.arch: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	eff7c7f2cad1	wall dormers — the byte-identity law > examples/transit-hall.arch: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	60d3408bff37	wall dormers — the byte-identity law > inline:gable: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	4c29d04a370e	wall dormers — the byte-identity law > inline:gable-lined: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	77ab2958207f	wall dormers — the byte-identity law > inline:gable-collar: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	834bd73b91e5	wall dormers — the byte-identity law > inline:gable-sides: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	254bd55fd737	wall dormers — the byte-identity law > inline:gable-polygon-status: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	5eb15972dc76	wall dormers — the byte-identity law > inline:mono: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	37c5ebcf2cba	wall dormers — the byte-identity law > inline:edges: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	76610cff2583	wall dormers — the byte-identity law > inline:gable-window: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	965f5493a6c5	wall dormers — the byte-identity law > inline:attic-above: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	4ef9ce5ac2f8	wall dormers — the byte-identity law > inline:dormer-as-a-name: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	27d7e565fd70	wall dormers — the byte-identity law > inline:dormer-reassigned-after-roof: the payload measured before the form existed
+F2	test/roof-dormer-byte-identity.test.ts	3d114954057f	wall dormers — the byte-identity law > inline:dormer-called-after-roof: the payload measured before the form existed
+F2	test/roof-edges-byte-identity.test.ts	53573dc1d54e	roof edges — the byte-identity law > examples/classroom-block.arch: the payload measured before the form existed
+F2	test/roof-edges-byte-identity.test.ts	757c2610fd27	roof edges — the byte-identity law > examples/gallery-l.arch: the payload measured before the form existed
+F2	test/roof-edges-byte-identity.test.ts	bd3d74811238	roof edges — the byte-identity law > examples/museum.arch: the payload measured before the form existed
+F2	test/roof-edges-byte-identity.test.ts	e29533006a65	roof edges — the byte-identity law > examples/terrace-row.arch: the payload measured before the form existed
+F2	test/roof-edges-byte-identity.test.ts	e4184e52d0df	roof edges — the byte-identity law > examples/themed.arch: the payload measured before the form existed
+F2	test/roof-edges-byte-identity.test.ts	b2c47a3d3137	roof edges — the byte-identity law > examples/transit-hall.arch: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	e7563d035de4	a flat roof's height — the byte-identity law > examples/classroom-block.arch: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	9056a60d8264	a flat roof's height — the byte-identity law > examples/gallery-l.arch: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	6c77a6c8db65	a flat roof's height — the byte-identity law > examples/museum.arch: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	fbf3f975ed05	a flat roof's height — the byte-identity law > examples/terrace-row.arch: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	6b53e2047ae3	a flat roof's height — the byte-identity law > examples/themed.arch: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	eff7c7f2cad1	a flat roof's height — the byte-identity law > examples/transit-hall.arch: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	42108edc39da	a flat roof's height — the byte-identity law > inline:flat-polygon: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	cde25545b3e8	a flat roof's height — the byte-identity law > inline:flat-polygon-status: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	3cf5bf0ba3c3	a flat roof's height — the byte-identity law > inline:flat-overhang: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	7ec59b83af7a	a flat roof's height — the byte-identity law > inline:flat-overhang-wall: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	57ee0718f1eb	a flat roof's height — the byte-identity law > inline:mono-eaves: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	efd65448ced7	a flat roof's height — the byte-identity law > inline:gable-eaves: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	451e39fee0f3	a flat roof's height — the byte-identity law > inline:edges-eaves: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	edb3df01e6a9	a flat roof's height — the byte-identity law > inline:two-storeys: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	189424d1e639	a flat roof's height — the byte-identity law > inline:eaves-as-a-name: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	882d53add0a4	a flat roof's height — the byte-identity law > inline:eaves-reassigned-after-roof: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	06ec3842b145	a flat roof's height — the byte-identity law > inline:eaves-called-after-roof: the payload measured before the form existed
+F2	test/roof-level-byte-identity.test.ts	74ac49087a20	a flat roof's height — the byte-identity law > inline:malformed-after-overhang: the payload measured before the form existed
+F2	test/roof-lining-byte-identity.test.ts	e7563d035de4	roof lining slope — the byte-identity law > examples/classroom-block.arch: the payload measured before the clause existed
+F2	test/roof-lining-byte-identity.test.ts	9056a60d8264	roof lining slope — the byte-identity law > examples/gallery-l.arch: the payload measured before the clause existed
+F2	test/roof-lining-byte-identity.test.ts	6c77a6c8db65	roof lining slope — the byte-identity law > examples/museum.arch: the payload measured before the clause existed
+F2	test/roof-lining-byte-identity.test.ts	fbf3f975ed05	roof lining slope — the byte-identity law > examples/terrace-row.arch: the payload measured before the clause existed
+F2	test/roof-lining-byte-identity.test.ts	6b53e2047ae3	roof lining slope — the byte-identity law > examples/themed.arch: the payload measured before the clause existed
+F2	test/roof-lining-byte-identity.test.ts	eff7c7f2cad1	roof lining slope — the byte-identity law > examples/transit-hall.arch: the payload measured before the clause existed
+F2	test/roof-planes-byte-identity.test.ts	53573dc1d54e	roof planes — the byte-identity law > examples/classroom-block.arch: the payload measured before the form existed
+F2	test/roof-planes-byte-identity.test.ts	757c2610fd27	roof planes — the byte-identity law > examples/gallery-l.arch: the payload measured before the form existed
+F2	test/roof-planes-byte-identity.test.ts	bd3d74811238	roof planes — the byte-identity law > examples/museum.arch: the payload measured before the form existed
+F2	test/roof-planes-byte-identity.test.ts	e29533006a65	roof planes — the byte-identity law > examples/terrace-row.arch: the payload measured before the form existed
+F2	test/roof-planes-byte-identity.test.ts	e4184e52d0df	roof planes — the byte-identity law > examples/themed.arch: the payload measured before the form existed
+F2	test/roof-planes-byte-identity.test.ts	b2c47a3d3137	roof planes — the byte-identity law > examples/transit-hall.arch: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	e7563d035de4	roof sides — the byte-identity law > examples/classroom-block.arch: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	9056a60d8264	roof sides — the byte-identity law > examples/gallery-l.arch: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	6c77a6c8db65	roof sides — the byte-identity law > examples/museum.arch: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	fbf3f975ed05	roof sides — the byte-identity law > examples/terrace-row.arch: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	6b53e2047ae3	roof sides — the byte-identity law > examples/themed.arch: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	eff7c7f2cad1	roof sides — the byte-identity law > examples/transit-hall.arch: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	ceb6882743f6	roof sides — the byte-identity law > inline:gable-storey: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	14f2d490420b	roof sides — the byte-identity law > inline:gable-lined: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	5fb35aaf9e76	roof sides — the byte-identity law > inline:gable-collar: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	c75b9e6e5f0d	roof sides — the byte-identity law > inline:gable-own-slope: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	aaeb8616691a	roof sides — the byte-identity law > inline:gable-polygon: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	85997d5fcea5	roof sides — the byte-identity law > inline:mono: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	7c6f5de0d077	roof sides — the byte-identity law > inline:edges: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	8dfeec069fd9	roof sides — the byte-identity law > inline:side-words-as-names: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	2d7e4ca7b350	roof sides — the byte-identity law > inline:up-reassigned-after-roof: the payload measured before the form existed
+F2	test/roof-sides-byte-identity.test.ts	ed335e2c3261	roof sides — the byte-identity law > inline:verge-called-after-roof: the payload measured before the form existed
+F2	test/roof-status-byte-identity.test.ts	53573dc1d54e	roof status and overhang edges — shared byte-identity laws > examples/classroom-block.arch: the payload is the one measured before the clause existed
+F2	test/roof-status-byte-identity.test.ts	757c2610fd27	roof status and overhang edges — shared byte-identity laws > examples/gallery-l.arch: the payload is the one measured before the clause existed
+F2	test/roof-status-byte-identity.test.ts	bd3d74811238	roof status and overhang edges — shared byte-identity laws > examples/museum.arch: the payload is the one measured before the clause existed
+F2	test/roof-status-byte-identity.test.ts	e29533006a65	roof status and overhang edges — shared byte-identity laws > examples/terrace-row.arch: the payload is the one measured before the clause existed
+F2	test/roof-status-byte-identity.test.ts	e4184e52d0df	roof status and overhang edges — shared byte-identity laws > examples/themed.arch: the payload is the one measured before the clause existed
+F2	test/roof-status-byte-identity.test.ts	b2c47a3d3137	roof status and overhang edges — shared byte-identity laws > examples/transit-hall.arch: the payload is the one measured before the clause existed
+F6	test/roof-status-byte-identity.test.ts	821cf6657507	roof status and overhang edges — shared byte-identity laws > test/fixtures/chain30.arch: the payload is the one measured before the clause existed
+F2	test/roof-status-byte-identity.test.ts	d4194075949d	roof status and overhang edges — shared byte-identity laws > test/fixtures/roof-planes/measured-living-room.arch: the payload is the one measured before the clause existed
+F2	test/roof-storeys-byte-identity.test.ts	53573dc1d54e	a roof carried across storeys — the byte-identity law > examples/classroom-block.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	757c2610fd27	a roof carried across storeys — the byte-identity law > examples/gallery-l.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	bd3d74811238	a roof carried across storeys — the byte-identity law > examples/museum.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	35a0d0970391	a roof carried across storeys — the byte-identity law > examples/showcase/courtyard-home.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	35edd6be9868	a roof carried across storeys — the byte-identity law > examples/showcase/kit-of-parts.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	35edd6be9868	a roof carried across storeys — the byte-identity law > examples/showcase/kit-of-parts.inline.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	65ecef6c8f77	a roof carried across storeys — the byte-identity law > examples/showcase/row-houses.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	e29533006a65	a roof carried across storeys — the byte-identity law > examples/terrace-row.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	e4184e52d0df	a roof carried across storeys — the byte-identity law > examples/themed.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	b2c47a3d3137	a roof carried across storeys — the byte-identity law > examples/transit-hall.arch: the surfaces measured before a roof was carried
+F6	test/roof-storeys-byte-identity.test.ts	821cf6657507	a roof carried across storeys — the byte-identity law > test/fixtures/chain30.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	d4194075949d	a roof carried across storeys — the byte-identity law > test/fixtures/roof-planes/measured-living-room.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	9b71d4537aeb	a roof carried across storeys — the byte-identity law > test/fixtures/sheet-text/sheet-text.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	9f9f4715d086	a roof carried across storeys — the byte-identity law > test/recovery-corpus/terrace-row.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	9ca8acdc9849	a roof carried across storeys — the byte-identity law > eval/goldens/three-bed-2bath.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	dea42f755ad4	a roof carried across storeys — the byte-identity law > eval/fidelity-plans/capped-wet-room.laundered.arch: the surfaces measured before a roof was carried
+F2	test/roof-storeys-byte-identity.test.ts	84b44ed75cde	a roof carried across storeys — the byte-identity law > test/fixtures/roof-planes/measured-living-room.arch keeps both facts and both overlays
+F2	test/roof-storeys-byte-identity.test.ts	5a51dfb98865	a roof carried across storeys — the byte-identity law > inline:woflv-sliver keeps both facts and both overlays
+F2	test/roof-storeys-byte-identity.test.ts	48fb9d1dd0d6	a roof carried across storeys — the byte-identity law > inline:stairs-attic keeps both facts and both overlays
+F2	test/roof-void-byte-identity.test.ts	2cf8eb3d5295	roof/void byte-identity — a plan that uses neither is unchanged > gallery-l.arch renders, describes and lints exactly as on main (gallery-l.arch changed. Nothing on this branch touches it, so either a shared code path moved (the label-placement obstacle set, the nav-grid obstacle list, planBounds, the describe() key order) or an element table grew a field every plan pays for. Find out WHICH before updating this digest — the point of the number is that it does not move.)
+F2	test/roof-void-byte-identity.test.ts	738a90041301	roof/void byte-identity — a plan that uses neither is unchanged > gallery-l.arch describes and lints exactly as on main — no drawing in the payload (gallery-l.arch's SUMMARY changed. A redrawn symbol cannot do this; a new describe() key, a moved lint rule or a catalog flag that changed an existing category's semantics can. This number is not re-measured for a drawing change.)
+F2	test/roof-wall-ring.test.ts	d4194075949d	preserves the two-storey digest with wall $1
+F2	test/roof-wall-ring.test.ts	d4194075949d	preserves the two-storey digest with wall ($1)
+F2	test/roof-window-byte-identity.test.ts	53573dc1d54e	`roof_window` — the byte-identity law > examples/classroom-block.arch: the payload is the one measured before the word existed
+F2	test/roof-window-byte-identity.test.ts	757c2610fd27	`roof_window` — the byte-identity law > examples/gallery-l.arch: the payload is the one measured before the word existed
+F2	test/roof-window-byte-identity.test.ts	bd3d74811238	`roof_window` — the byte-identity law > examples/museum.arch: the payload is the one measured before the word existed
+F2	test/roof-window-byte-identity.test.ts	e29533006a65	`roof_window` — the byte-identity law > examples/terrace-row.arch: the payload is the one measured before the word existed
+F2	test/roof-window-byte-identity.test.ts	e4184e52d0df	`roof_window` — the byte-identity law > examples/themed.arch: the payload is the one measured before the word existed
+F2	test/roof-window-byte-identity.test.ts	b2c47a3d3137	`roof_window` — the byte-identity law > examples/transit-hall.arch: the payload is the one measured before the word existed
+F6	test/roof-window-byte-identity.test.ts	821cf6657507	`roof_window` — the byte-identity law > test/fixtures/chain30.arch: the payload is the one measured before the word existed
+F2	test/room-arc-edges.test.ts	53573dc1d54e	arc edges in a room ring — the byte-identity law > examples/classroom-block.arch: the payload is the one measured before the form existed
+F2	test/room-arc-edges.test.ts	757c2610fd27	arc edges in a room ring — the byte-identity law > examples/gallery-l.arch: the payload is the one measured before the form existed
+F2	test/room-arc-edges.test.ts	bd3d74811238	arc edges in a room ring — the byte-identity law > examples/museum.arch: the payload is the one measured before the form existed
+F2	test/room-arc-edges.test.ts	e29533006a65	arc edges in a room ring — the byte-identity law > examples/terrace-row.arch: the payload is the one measured before the form existed
+F2	test/room-arc-edges.test.ts	e4184e52d0df	arc edges in a room ring — the byte-identity law > examples/themed.arch: the payload is the one measured before the form existed
+F2	test/room-arc-edges.test.ts	b2c47a3d3137	arc edges in a room ring — the byte-identity law > examples/transit-hall.arch: the payload is the one measured before the form existed
+F6	test/room-arc-edges.test.ts	821cf6657507	arc edges in a room ring — the byte-identity law > test/fixtures/chain30.arch: the payload is the one measured before the form existed
+F2	test/room-arc-edges.test.ts	9b71d4537aeb	arc edges in a room ring — the byte-identity law > test/fixtures/sheet-text/sheet-text.arch: the payload is the one measured before the form existed
+F2	test/room-clear-byte-identity.test.ts	66bfbdfbb328	`clear <W>x<D>` — the byte-identity law > examples/classroom-block.arch: the payload measured before the form existed
+F2	test/room-clear-byte-identity.test.ts	dbe8681556d0	`clear <W>x<D>` — the byte-identity law > examples/gallery-l.arch: the payload measured before the form existed
+F2	test/room-clear-byte-identity.test.ts	18f6d8342ea7	`clear <W>x<D>` — the byte-identity law > examples/museum.arch: the payload measured before the form existed
+F2	test/room-clear-byte-identity.test.ts	270ed76bbd92	`clear <W>x<D>` — the byte-identity law > examples/terrace-row.arch: the payload measured before the form existed
+F2	test/room-clear-byte-identity.test.ts	ca558637c0a4	`clear <W>x<D>` — the byte-identity law > examples/themed.arch: the payload measured before the form existed
+F2	test/room-clear-byte-identity.test.ts	2a32067233f1	`clear <W>x<D>` — the byte-identity law > examples/transit-hall.arch: the payload measured before the form existed
+F5	test/room-entry-window.test.ts	80a872955250	the entrances of a polygon room > give byte for byte what a scan of the whole grid gave
+F2	test/room-from-walls-byte-identity.test.ts	3a29f594d444	examples/showcase/courtyard-home.arch keeps its pre-inference drawing, analyses and steps
+F2	test/room-from-walls-byte-identity.test.ts	3bba34835722	examples/showcase/kit-of-parts.arch keeps its pre-inference drawing, analyses and steps
+F2	test/room-from-walls-byte-identity.test.ts	7236ef7b4943	examples/showcase/kit-of-parts.inline.arch keeps its pre-inference drawing, analyses and steps
+F2	test/room-from-walls-byte-identity.test.ts	1507bfbc656e	examples/showcase/row-houses.arch keeps its pre-inference drawing, analyses and steps
+F2	test/route-byte-identity.test.ts	53573dc1d54e	preserves every page, summary and diagnostic of examples/classroom-block.arch without a route
+F2	test/route-byte-identity.test.ts	757c2610fd27	preserves every page, summary and diagnostic of examples/gallery-l.arch without a route
+F2	test/route-byte-identity.test.ts	bd3d74811238	preserves every page, summary and diagnostic of examples/museum.arch without a route
+F2	test/route-byte-identity.test.ts	35a0d0970391	preserves every page, summary and diagnostic of examples/showcase/courtyard-home.arch without a route
+F2	test/route-byte-identity.test.ts	35edd6be9868	preserves every page, summary and diagnostic of examples/showcase/kit-of-parts.arch without a route
+F2	test/route-byte-identity.test.ts	35edd6be9868	preserves every page, summary and diagnostic of examples/showcase/kit-of-parts.inline.arch without a route
+F2	test/route-byte-identity.test.ts	65ecef6c8f77	preserves every page, summary and diagnostic of examples/showcase/row-houses.arch without a route
+F2	test/route-byte-identity.test.ts	e29533006a65	preserves every page, summary and diagnostic of examples/terrace-row.arch without a route
+F2	test/route-byte-identity.test.ts	e4184e52d0df	preserves every page, summary and diagnostic of examples/themed.arch without a route
+F2	test/route-byte-identity.test.ts	b2c47a3d3137	preserves every page, summary and diagnostic of examples/transit-hall.arch without a route
+F2	test/schedule-fixtures-byte-identity.test.ts	53573dc1d54e	keeps every byte of examples/classroom-block.arch without schedule fixtures
+F2	test/schedule-fixtures-byte-identity.test.ts	757c2610fd27	keeps every byte of examples/gallery-l.arch without schedule fixtures
+F2	test/schedule-fixtures-byte-identity.test.ts	bd3d74811238	keeps every byte of examples/museum.arch without schedule fixtures
+F2	test/schedule-fixtures-byte-identity.test.ts	35a0d0970391	keeps every byte of examples/showcase/courtyard-home.arch without schedule fixtures
+F2	test/schedule-fixtures-byte-identity.test.ts	35edd6be9868	keeps every byte of examples/showcase/kit-of-parts.arch without schedule fixtures
+F2	test/schedule-fixtures-byte-identity.test.ts	35edd6be9868	keeps every byte of examples/showcase/kit-of-parts.inline.arch without schedule fixtures
+F2	test/schedule-fixtures-byte-identity.test.ts	65ecef6c8f77	keeps every byte of examples/showcase/row-houses.arch without schedule fixtures
+F2	test/schedule-fixtures-byte-identity.test.ts	e29533006a65	keeps every byte of examples/terrace-row.arch without schedule fixtures
+F2	test/schedule-fixtures-byte-identity.test.ts	e4184e52d0df	keeps every byte of examples/themed.arch without schedule fixtures
+F2	test/schedule-fixtures-byte-identity.test.ts	b2c47a3d3137	keeps every byte of examples/transit-hall.arch without schedule fixtures
+F2	test/schedule-outdoor-byte-identity.test.ts	53573dc1d54e	preserves every page, summary and diagnostic of examples/classroom-block.arch without schedule outdoor
+F2	test/schedule-outdoor-byte-identity.test.ts	757c2610fd27	preserves every page, summary and diagnostic of examples/gallery-l.arch without schedule outdoor
+F2	test/schedule-outdoor-byte-identity.test.ts	bd3d74811238	preserves every page, summary and diagnostic of examples/museum.arch without schedule outdoor
+F2	test/schedule-outdoor-byte-identity.test.ts	35a0d0970391	preserves every page, summary and diagnostic of examples/showcase/courtyard-home.arch without schedule outdoor
+F2	test/schedule-outdoor-byte-identity.test.ts	35edd6be9868	preserves every page, summary and diagnostic of examples/showcase/kit-of-parts.arch without schedule outdoor
+F2	test/schedule-outdoor-byte-identity.test.ts	35edd6be9868	preserves every page, summary and diagnostic of examples/showcase/kit-of-parts.inline.arch without schedule outdoor
+F2	test/schedule-outdoor-byte-identity.test.ts	65ecef6c8f77	preserves every page, summary and diagnostic of examples/showcase/row-houses.arch without schedule outdoor
+F2	test/schedule-outdoor-byte-identity.test.ts	e29533006a65	preserves every page, summary and diagnostic of examples/terrace-row.arch without schedule outdoor
+F2	test/schedule-outdoor-byte-identity.test.ts	e4184e52d0df	preserves every page, summary and diagnostic of examples/themed.arch without schedule outdoor
+F2	test/schedule-outdoor-byte-identity.test.ts	b2c47a3d3137	preserves every page, summary and diagnostic of examples/transit-hall.arch without schedule outdoor
+F2	test/shared-grid-byte-identity.test.ts	20a707aacbaf	the shared grid: the byte-identity law > examples/classroom-block.arch
+F2	test/shared-grid-byte-identity.test.ts	a9d768a0f546	the shared grid: the byte-identity law > examples/courtyard-family.arch
+F2	test/shared-grid-byte-identity.test.ts	2f8e5fcf2685	the shared grid: the byte-identity law > examples/gallery-l.arch
+F2	test/shared-grid-byte-identity.test.ts	a6a805360ffc	the shared grid: the byte-identity law > examples/garden-house.arch
+F6	test/shared-grid-byte-identity.test.ts	a8add66e100c	the shared grid: the byte-identity law > examples/garden-loft.arch
+F1	test/shared-grid-byte-identity.test.ts	607c73f55390	the shared grid: the byte-identity law > examples/hexagon-pavilion.arch
+F2	test/shared-grid-byte-identity.test.ts	28893ea476ea	the shared grid: the byte-identity law > examples/hillside-villa.arch
+F6	test/shared-grid-byte-identity.test.ts	2d55a135d545	the shared grid: the byte-identity law > examples/knob-flat.arch
+F1	test/shared-grid-byte-identity.test.ts	272a242dec24	the shared grid: the byte-identity law > examples/library.arch
+F2	test/shared-grid-byte-identity.test.ts	488dd83bd077	the shared grid: the byte-identity law > examples/museum.arch
+F6	test/shared-grid-byte-identity.test.ts	7ce87626c3b5	the shared grid: the byte-identity law > examples/relational.arch
+F6	test/shared-grid-byte-identity.test.ts	19a4cac0efb1	the shared grid: the byte-identity law > examples/remodel.arch
+F2	test/shared-grid-byte-identity.test.ts	3ea4061988e6	the shared grid: the byte-identity law > examples/terrace-row.arch
+F2+F6	test/shared-grid-byte-identity.test.ts	86f313b66405	the shared grid: the byte-identity law > examples/themed.arch
+F2	test/shared-grid-byte-identity.test.ts	4798ad425ac9	the shared grid: the byte-identity law > examples/transit-hall.arch
+F6	test/shared-grid-byte-identity.test.ts	1b237096b794	the shared grid: the byte-identity law > examples/two-bed.arch
+F6	test/shared-grid-byte-identity.test.ts	022e3418978a	the shared grid: the byte-identity law > test/fixtures/chain30.arch
+F6	test/shared-grid-byte-identity.test.ts	b488914943e6	the shared grid: the byte-identity law > test/fixtures/lock-before.arch
+F6	test/shared-grid-byte-identity.test.ts	21d8eb76460f	the shared grid: the byte-identity law > test/fixtures/lock-partition-moved.arch
+F6	test/shared-grid-byte-identity.test.ts	e202b09d9b59	the shared grid: the byte-identity law > test/fixtures/lock-window-moved.arch
+F6	test/shared-grid-byte-identity.test.ts	c8c8d7543b9c	the shared grid: the byte-identity law > test/fixtures/schedule-sheet.arch
+F6	test/shared-grid-byte-identity.test.ts	9d27ffea2144	the shared grid: the byte-identity law > test/walls-from-rooms/relational.arch
+F6	test/shared-grid-byte-identity.test.ts	cb7686850ed3	the shared grid: the byte-identity law > test/walls-from-rooms/two-bed.arch
+F6	test/shared-grid-byte-identity.test.ts	dc2535de4745	the shared grid: the byte-identity law > test/walls-from-rooms/widen-after-authored.arch
+F6	test/shared-grid-byte-identity.test.ts	91be528c6c6d	the shared grid: the byte-identity law > test/walls-from-rooms/widen.arch
+F6	test/shared-grid-byte-identity.test.ts	cb7686850ed3	the shared grid: the byte-identity law > plans:two-bed-twin
+F6	test/shared-grid-byte-identity.test.ts	91be528c6c6d	the shared grid: the byte-identity law > plans:widen-4000
+F6	test/shared-grid-byte-identity.test.ts	11c71b9da7b2	the shared grid: the byte-identity law > plans:widen-4500
+F6	test/shared-grid-byte-identity.test.ts	2316d63de07b	the shared grid: the byte-identity law > inline:door-positions
+F6	test/shared-grid-byte-identity.test.ts	dec4e3f99a51	the shared grid: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/shared-grid-byte-identity.test.ts	4860ad938b39	the shared grid: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/shared-grid-byte-identity.test.ts	3cf5497792b3	the shared grid: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/shared-grid-byte-identity.test.ts	ad53a4690536	the shared grid: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F2	test/sheet-text-byte-identity.test.ts	20a707aacbaf	sheet text: the byte-identity law > examples/classroom-block.arch
+F2	test/sheet-text-byte-identity.test.ts	a9d768a0f546	sheet text: the byte-identity law > examples/courtyard-family.arch
+F2	test/sheet-text-byte-identity.test.ts	2f8e5fcf2685	sheet text: the byte-identity law > examples/gallery-l.arch
+F2	test/sheet-text-byte-identity.test.ts	a6a805360ffc	sheet text: the byte-identity law > examples/garden-house.arch
+F6	test/sheet-text-byte-identity.test.ts	a8add66e100c	sheet text: the byte-identity law > examples/garden-loft.arch
+F1	test/sheet-text-byte-identity.test.ts	607c73f55390	sheet text: the byte-identity law > examples/hexagon-pavilion.arch
+F2	test/sheet-text-byte-identity.test.ts	28893ea476ea	sheet text: the byte-identity law > examples/hillside-villa.arch
+F6	test/sheet-text-byte-identity.test.ts	2d55a135d545	sheet text: the byte-identity law > examples/knob-flat.arch
+F1	test/sheet-text-byte-identity.test.ts	272a242dec24	sheet text: the byte-identity law > examples/library.arch
+F2	test/sheet-text-byte-identity.test.ts	488dd83bd077	sheet text: the byte-identity law > examples/museum.arch
+F6	test/sheet-text-byte-identity.test.ts	7ce87626c3b5	sheet text: the byte-identity law > examples/relational.arch
+F6	test/sheet-text-byte-identity.test.ts	19a4cac0efb1	sheet text: the byte-identity law > examples/remodel.arch
+F2	test/sheet-text-byte-identity.test.ts	3ea4061988e6	sheet text: the byte-identity law > examples/terrace-row.arch
+F2+F6	test/sheet-text-byte-identity.test.ts	86f313b66405	sheet text: the byte-identity law > examples/themed.arch
+F2	test/sheet-text-byte-identity.test.ts	4798ad425ac9	sheet text: the byte-identity law > examples/transit-hall.arch
+F6	test/sheet-text-byte-identity.test.ts	1b237096b794	sheet text: the byte-identity law > examples/two-bed.arch
+F6	test/sheet-text-byte-identity.test.ts	022e3418978a	sheet text: the byte-identity law > test/fixtures/chain30.arch
+F6	test/sheet-text-byte-identity.test.ts	b488914943e6	sheet text: the byte-identity law > test/fixtures/lock-before.arch
+F6	test/sheet-text-byte-identity.test.ts	21d8eb76460f	sheet text: the byte-identity law > test/fixtures/lock-partition-moved.arch
+F6	test/sheet-text-byte-identity.test.ts	e202b09d9b59	sheet text: the byte-identity law > test/fixtures/lock-window-moved.arch
+F6	test/sheet-text-byte-identity.test.ts	c8c8d7543b9c	sheet text: the byte-identity law > test/fixtures/schedule-sheet.arch
+F6	test/sheet-text-byte-identity.test.ts	9d27ffea2144	sheet text: the byte-identity law > test/walls-from-rooms/relational.arch
+F6	test/sheet-text-byte-identity.test.ts	cb7686850ed3	sheet text: the byte-identity law > test/walls-from-rooms/two-bed.arch
+F6	test/sheet-text-byte-identity.test.ts	dc2535de4745	sheet text: the byte-identity law > test/walls-from-rooms/widen-after-authored.arch
+F6	test/sheet-text-byte-identity.test.ts	91be528c6c6d	sheet text: the byte-identity law > test/walls-from-rooms/widen.arch
+F6	test/sheet-text-byte-identity.test.ts	cb7686850ed3	sheet text: the byte-identity law > plans:two-bed-twin
+F6	test/sheet-text-byte-identity.test.ts	91be528c6c6d	sheet text: the byte-identity law > plans:widen-4000
+F6	test/sheet-text-byte-identity.test.ts	11c71b9da7b2	sheet text: the byte-identity law > plans:widen-4500
+F6	test/sheet-text-byte-identity.test.ts	2316d63de07b	sheet text: the byte-identity law > inline:door-positions
+F6	test/sheet-text-byte-identity.test.ts	dec4e3f99a51	sheet text: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/sheet-text-byte-identity.test.ts	4860ad938b39	sheet text: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/sheet-text-byte-identity.test.ts	3cf5497792b3	sheet text: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/sheet-text-byte-identity.test.ts	ad53a4690536	sheet text: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F2	test/sheet-text-byte-identity.test.ts	4bae6df413a7	sheet text: the byte-identity law > inline:every-table
+F2	test/silent-accepts.test.ts	53573dc1d54e	the byte-identity law over the examples > examples/classroom-block.arch: the payload is the one measured before the warnings
+F2	test/silent-accepts.test.ts	757c2610fd27	the byte-identity law over the examples > examples/gallery-l.arch: the payload is the one measured before the warnings
+F2	test/silent-accepts.test.ts	bd3d74811238	the byte-identity law over the examples > examples/museum.arch: the payload is the one measured before the warnings
+F2	test/silent-accepts.test.ts	e29533006a65	the byte-identity law over the examples > examples/terrace-row.arch: the payload is the one measured before the warnings
+F2	test/silent-accepts.test.ts	e4184e52d0df	the byte-identity law over the examples > examples/themed.arch: the payload is the one measured before the warnings
+F2	test/silent-accepts.test.ts	b2c47a3d3137	the byte-identity law over the examples > examples/transit-hall.arch: the payload is the one measured before the warnings
+F2	test/site-datum-byte-identity.test.ts	53573dc1d54e	`site datum` — the byte-identity law > examples/classroom-block.arch: the payload is the one measured before the field existed
+F2	test/site-datum-byte-identity.test.ts	757c2610fd27	`site datum` — the byte-identity law > examples/gallery-l.arch: the payload is the one measured before the field existed
+F2	test/site-datum-byte-identity.test.ts	bd3d74811238	`site datum` — the byte-identity law > examples/museum.arch: the payload is the one measured before the field existed
+F2	test/site-datum-byte-identity.test.ts	35a0d0970391	`site datum` — the byte-identity law > examples/showcase/courtyard-home.arch: the payload is the one measured before the field existed
+F2	test/site-datum-byte-identity.test.ts	35edd6be9868	`site datum` — the byte-identity law > examples/showcase/kit-of-parts.inline.arch: the payload is the one measured before the field existed
+F2	test/site-datum-byte-identity.test.ts	65ecef6c8f77	`site datum` — the byte-identity law > examples/showcase/row-houses.arch: the payload is the one measured before the field existed
+F2	test/site-datum-byte-identity.test.ts	e29533006a65	`site datum` — the byte-identity law > examples/terrace-row.arch: the payload is the one measured before the field existed
+F2	test/site-datum-byte-identity.test.ts	e4184e52d0df	`site datum` — the byte-identity law > examples/themed.arch: the payload is the one measured before the field existed
+F2	test/site-datum-byte-identity.test.ts	b2c47a3d3137	`site datum` — the byte-identity law > examples/transit-hall.arch: the payload is the one measured before the field existed
+F6	test/site-datum-byte-identity.test.ts	821cf6657507	`site datum` — the byte-identity law > test/fixtures/chain30.arch: the payload is the one measured before the field existed
+F2	test/site-datum-byte-identity.test.ts	d4194075949d	`site datum` — the byte-identity law > test/fixtures/roof-planes/measured-living-room.arch: the payload is the one measured before the field existed
+F2	test/site-datum-byte-identity.test.ts	9b71d4537aeb	`site datum` — the byte-identity law > test/fixtures/sheet-text/sheet-text.arch: the payload is the one measured before the field existed
+F2	test/site-datum-byte-identity.test.ts	78bce7652f4b	`site datum` — the byte-identity law > test/stair-facts-fixtures/haus_winders.arch: the payload is the one measured before the field existed
+F2	test/site-street-optional-byte-identity.test.ts	53573dc1d54e	`site` without `street` — the byte-identity law > examples/classroom-block.arch: the payload is the one measured before the change
+F2	test/site-street-optional-byte-identity.test.ts	757c2610fd27	`site` without `street` — the byte-identity law > examples/gallery-l.arch: the payload is the one measured before the change
+F2	test/site-street-optional-byte-identity.test.ts	bd3d74811238	`site` without `street` — the byte-identity law > examples/museum.arch: the payload is the one measured before the change
+F2	test/site-street-optional-byte-identity.test.ts	e29533006a65	`site` without `street` — the byte-identity law > examples/terrace-row.arch: the payload is the one measured before the change
+F2	test/site-street-optional-byte-identity.test.ts	e4184e52d0df	`site` without `street` — the byte-identity law > examples/themed.arch: the payload is the one measured before the change
+F2	test/site-street-optional-byte-identity.test.ts	b2c47a3d3137	`site` without `street` — the byte-identity law > examples/transit-hall.arch: the payload is the one measured before the change
+F2	test/site-street-optional-byte-identity.test.ts	35a0d0970391	`site` without `street` — the byte-identity law > examples/showcase/courtyard-home.arch: the payload is the one measured before the change
+F2	test/site-street-optional-byte-identity.test.ts	35edd6be9868	`site` without `street` — the byte-identity law > examples/showcase/kit-of-parts.inline.arch: the payload is the one measured before the change
+F2	test/site-street-optional-byte-identity.test.ts	65ecef6c8f77	`site` without `street` — the byte-identity law > examples/showcase/row-houses.arch: the payload is the one measured before the change
+F6	test/site-street-optional-byte-identity.test.ts	821cf6657507	`site` without `street` — the byte-identity law > test/fixtures/chain30.arch: the payload is the one measured before the change
+F2	test/site-street-optional-byte-identity.test.ts	78bce7652f4b	`site` without `street` — the byte-identity law > test/stair-facts-fixtures/haus_winders.arch: the payload is the one measured before the change
+F2	test/slab-clear-byte-identity.test.ts	20a707aacbaf	slab, clear and section: the byte-identity law > no level slab: examples/classroom-block.arch
+F2	test/slab-clear-byte-identity.test.ts	a9d768a0f546	slab, clear and section: the byte-identity law > no level slab: examples/courtyard-family.arch
+F2	test/slab-clear-byte-identity.test.ts	2f8e5fcf2685	slab, clear and section: the byte-identity law > no level slab: examples/gallery-l.arch
+F2	test/slab-clear-byte-identity.test.ts	a6a805360ffc	slab, clear and section: the byte-identity law > no level slab: examples/garden-house.arch
+F6	test/slab-clear-byte-identity.test.ts	a8add66e100c	slab, clear and section: the byte-identity law > no level slab: examples/garden-loft.arch
+F1	test/slab-clear-byte-identity.test.ts	607c73f55390	slab, clear and section: the byte-identity law > no level slab: examples/hexagon-pavilion.arch
+F2	test/slab-clear-byte-identity.test.ts	28893ea476ea	slab, clear and section: the byte-identity law > no level slab: examples/hillside-villa.arch
+F6	test/slab-clear-byte-identity.test.ts	2d55a135d545	slab, clear and section: the byte-identity law > no level slab: examples/knob-flat.arch
+F1	test/slab-clear-byte-identity.test.ts	272a242dec24	slab, clear and section: the byte-identity law > no level slab: examples/library.arch
+F2	test/slab-clear-byte-identity.test.ts	488dd83bd077	slab, clear and section: the byte-identity law > no level slab: examples/museum.arch
+F6	test/slab-clear-byte-identity.test.ts	7ce87626c3b5	slab, clear and section: the byte-identity law > no level slab: examples/relational.arch
+F6	test/slab-clear-byte-identity.test.ts	19a4cac0efb1	slab, clear and section: the byte-identity law > no level slab: examples/remodel.arch
+F2	test/slab-clear-byte-identity.test.ts	3ea4061988e6	slab, clear and section: the byte-identity law > no level slab: examples/terrace-row.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	86f313b66405	slab, clear and section: the byte-identity law > no level slab: examples/themed.arch
+F2	test/slab-clear-byte-identity.test.ts	4798ad425ac9	slab, clear and section: the byte-identity law > no level slab: examples/transit-hall.arch
+F6	test/slab-clear-byte-identity.test.ts	1b237096b794	slab, clear and section: the byte-identity law > no level slab: examples/two-bed.arch
+F6	test/slab-clear-byte-identity.test.ts	022e3418978a	slab, clear and section: the byte-identity law > no level slab: test/fixtures/chain30.arch
+F6	test/slab-clear-byte-identity.test.ts	b488914943e6	slab, clear and section: the byte-identity law > no level slab: test/fixtures/lock-before.arch
+F6	test/slab-clear-byte-identity.test.ts	21d8eb76460f	slab, clear and section: the byte-identity law > no level slab: test/fixtures/lock-partition-moved.arch
+F6	test/slab-clear-byte-identity.test.ts	e202b09d9b59	slab, clear and section: the byte-identity law > no level slab: test/fixtures/lock-window-moved.arch
+F6	test/slab-clear-byte-identity.test.ts	c8c8d7543b9c	slab, clear and section: the byte-identity law > no level slab: test/fixtures/schedule-sheet.arch
+F6	test/slab-clear-byte-identity.test.ts	9d27ffea2144	slab, clear and section: the byte-identity law > no level slab: test/walls-from-rooms/relational.arch
+F6	test/slab-clear-byte-identity.test.ts	cb7686850ed3	slab, clear and section: the byte-identity law > no level slab: test/walls-from-rooms/two-bed.arch
+F6	test/slab-clear-byte-identity.test.ts	dc2535de4745	slab, clear and section: the byte-identity law > no level slab: test/walls-from-rooms/widen-after-authored.arch
+F6	test/slab-clear-byte-identity.test.ts	91be528c6c6d	slab, clear and section: the byte-identity law > no level slab: test/walls-from-rooms/widen.arch
+F6	test/slab-clear-byte-identity.test.ts	cb7686850ed3	slab, clear and section: the byte-identity law > no level slab: plans:two-bed-twin
+F6	test/slab-clear-byte-identity.test.ts	91be528c6c6d	slab, clear and section: the byte-identity law > no level slab: plans:widen-4000
+F6	test/slab-clear-byte-identity.test.ts	11c71b9da7b2	slab, clear and section: the byte-identity law > no level slab: plans:widen-4500
+F6	test/slab-clear-byte-identity.test.ts	2316d63de07b	slab, clear and section: the byte-identity law > no level slab: inline:door-positions
+F6	test/slab-clear-byte-identity.test.ts	dec4e3f99a51	slab, clear and section: the byte-identity law > no level slab: test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/slab-clear-byte-identity.test.ts	4860ad938b39	slab, clear and section: the byte-identity law > no level slab: test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	3cf5497792b3	slab, clear and section: the byte-identity law > no level slab: test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	ad53a4690536	slab, clear and section: the byte-identity law > no level slab: test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F2	test/slab-clear-byte-identity.test.ts	20a707aacbaf	slab, clear and section: the byte-identity law > no level clear: examples/classroom-block.arch
+F2	test/slab-clear-byte-identity.test.ts	a9d768a0f546	slab, clear and section: the byte-identity law > no level clear: examples/courtyard-family.arch
+F2	test/slab-clear-byte-identity.test.ts	2f8e5fcf2685	slab, clear and section: the byte-identity law > no level clear: examples/gallery-l.arch
+F2	test/slab-clear-byte-identity.test.ts	a6a805360ffc	slab, clear and section: the byte-identity law > no level clear: examples/garden-house.arch
+F6	test/slab-clear-byte-identity.test.ts	a8add66e100c	slab, clear and section: the byte-identity law > no level clear: examples/garden-loft.arch
+F1	test/slab-clear-byte-identity.test.ts	607c73f55390	slab, clear and section: the byte-identity law > no level clear: examples/hexagon-pavilion.arch
+F2	test/slab-clear-byte-identity.test.ts	28893ea476ea	slab, clear and section: the byte-identity law > no level clear: examples/hillside-villa.arch
+F6	test/slab-clear-byte-identity.test.ts	2d55a135d545	slab, clear and section: the byte-identity law > no level clear: examples/knob-flat.arch
+F1	test/slab-clear-byte-identity.test.ts	272a242dec24	slab, clear and section: the byte-identity law > no level clear: examples/library.arch
+F2	test/slab-clear-byte-identity.test.ts	488dd83bd077	slab, clear and section: the byte-identity law > no level clear: examples/museum.arch
+F6	test/slab-clear-byte-identity.test.ts	7ce87626c3b5	slab, clear and section: the byte-identity law > no level clear: examples/relational.arch
+F6	test/slab-clear-byte-identity.test.ts	19a4cac0efb1	slab, clear and section: the byte-identity law > no level clear: examples/remodel.arch
+F2	test/slab-clear-byte-identity.test.ts	3ea4061988e6	slab, clear and section: the byte-identity law > no level clear: examples/terrace-row.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	86f313b66405	slab, clear and section: the byte-identity law > no level clear: examples/themed.arch
+F2	test/slab-clear-byte-identity.test.ts	4798ad425ac9	slab, clear and section: the byte-identity law > no level clear: examples/transit-hall.arch
+F6	test/slab-clear-byte-identity.test.ts	1b237096b794	slab, clear and section: the byte-identity law > no level clear: examples/two-bed.arch
+F6	test/slab-clear-byte-identity.test.ts	022e3418978a	slab, clear and section: the byte-identity law > no level clear: test/fixtures/chain30.arch
+F6	test/slab-clear-byte-identity.test.ts	b488914943e6	slab, clear and section: the byte-identity law > no level clear: test/fixtures/lock-before.arch
+F6	test/slab-clear-byte-identity.test.ts	21d8eb76460f	slab, clear and section: the byte-identity law > no level clear: test/fixtures/lock-partition-moved.arch
+F6	test/slab-clear-byte-identity.test.ts	e202b09d9b59	slab, clear and section: the byte-identity law > no level clear: test/fixtures/lock-window-moved.arch
+F6	test/slab-clear-byte-identity.test.ts	c8c8d7543b9c	slab, clear and section: the byte-identity law > no level clear: test/fixtures/schedule-sheet.arch
+F6	test/slab-clear-byte-identity.test.ts	9d27ffea2144	slab, clear and section: the byte-identity law > no level clear: test/walls-from-rooms/relational.arch
+F6	test/slab-clear-byte-identity.test.ts	cb7686850ed3	slab, clear and section: the byte-identity law > no level clear: test/walls-from-rooms/two-bed.arch
+F6	test/slab-clear-byte-identity.test.ts	dc2535de4745	slab, clear and section: the byte-identity law > no level clear: test/walls-from-rooms/widen-after-authored.arch
+F6	test/slab-clear-byte-identity.test.ts	91be528c6c6d	slab, clear and section: the byte-identity law > no level clear: test/walls-from-rooms/widen.arch
+F6	test/slab-clear-byte-identity.test.ts	cb7686850ed3	slab, clear and section: the byte-identity law > no level clear: plans:two-bed-twin
+F6	test/slab-clear-byte-identity.test.ts	91be528c6c6d	slab, clear and section: the byte-identity law > no level clear: plans:widen-4000
+F6	test/slab-clear-byte-identity.test.ts	11c71b9da7b2	slab, clear and section: the byte-identity law > no level clear: plans:widen-4500
+F6	test/slab-clear-byte-identity.test.ts	2316d63de07b	slab, clear and section: the byte-identity law > no level clear: inline:door-positions
+F6	test/slab-clear-byte-identity.test.ts	dec4e3f99a51	slab, clear and section: the byte-identity law > no level clear: test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/slab-clear-byte-identity.test.ts	4860ad938b39	slab, clear and section: the byte-identity law > no level clear: test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	3cf5497792b3	slab, clear and section: the byte-identity law > no level clear: test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	ad53a4690536	slab, clear and section: the byte-identity law > no level clear: test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F2	test/slab-clear-byte-identity.test.ts	20a707aacbaf	slab, clear and section: the byte-identity law > no plan clear: examples/classroom-block.arch
+F2	test/slab-clear-byte-identity.test.ts	a9d768a0f546	slab, clear and section: the byte-identity law > no plan clear: examples/courtyard-family.arch
+F2	test/slab-clear-byte-identity.test.ts	2f8e5fcf2685	slab, clear and section: the byte-identity law > no plan clear: examples/gallery-l.arch
+F2	test/slab-clear-byte-identity.test.ts	a6a805360ffc	slab, clear and section: the byte-identity law > no plan clear: examples/garden-house.arch
+F6	test/slab-clear-byte-identity.test.ts	a8add66e100c	slab, clear and section: the byte-identity law > no plan clear: examples/garden-loft.arch
+F1	test/slab-clear-byte-identity.test.ts	607c73f55390	slab, clear and section: the byte-identity law > no plan clear: examples/hexagon-pavilion.arch
+F2	test/slab-clear-byte-identity.test.ts	28893ea476ea	slab, clear and section: the byte-identity law > no plan clear: examples/hillside-villa.arch
+F6	test/slab-clear-byte-identity.test.ts	2d55a135d545	slab, clear and section: the byte-identity law > no plan clear: examples/knob-flat.arch
+F1	test/slab-clear-byte-identity.test.ts	272a242dec24	slab, clear and section: the byte-identity law > no plan clear: examples/library.arch
+F2	test/slab-clear-byte-identity.test.ts	488dd83bd077	slab, clear and section: the byte-identity law > no plan clear: examples/museum.arch
+F6	test/slab-clear-byte-identity.test.ts	7ce87626c3b5	slab, clear and section: the byte-identity law > no plan clear: examples/relational.arch
+F6	test/slab-clear-byte-identity.test.ts	19a4cac0efb1	slab, clear and section: the byte-identity law > no plan clear: examples/remodel.arch
+F2	test/slab-clear-byte-identity.test.ts	3ea4061988e6	slab, clear and section: the byte-identity law > no plan clear: examples/terrace-row.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	86f313b66405	slab, clear and section: the byte-identity law > no plan clear: examples/themed.arch
+F2	test/slab-clear-byte-identity.test.ts	4798ad425ac9	slab, clear and section: the byte-identity law > no plan clear: examples/transit-hall.arch
+F6	test/slab-clear-byte-identity.test.ts	1b237096b794	slab, clear and section: the byte-identity law > no plan clear: examples/two-bed.arch
+F6	test/slab-clear-byte-identity.test.ts	022e3418978a	slab, clear and section: the byte-identity law > no plan clear: test/fixtures/chain30.arch
+F6	test/slab-clear-byte-identity.test.ts	b488914943e6	slab, clear and section: the byte-identity law > no plan clear: test/fixtures/lock-before.arch
+F6	test/slab-clear-byte-identity.test.ts	21d8eb76460f	slab, clear and section: the byte-identity law > no plan clear: test/fixtures/lock-partition-moved.arch
+F6	test/slab-clear-byte-identity.test.ts	e202b09d9b59	slab, clear and section: the byte-identity law > no plan clear: test/fixtures/lock-window-moved.arch
+F6	test/slab-clear-byte-identity.test.ts	c8c8d7543b9c	slab, clear and section: the byte-identity law > no plan clear: test/fixtures/schedule-sheet.arch
+F6	test/slab-clear-byte-identity.test.ts	9d27ffea2144	slab, clear and section: the byte-identity law > no plan clear: test/walls-from-rooms/relational.arch
+F6	test/slab-clear-byte-identity.test.ts	cb7686850ed3	slab, clear and section: the byte-identity law > no plan clear: test/walls-from-rooms/two-bed.arch
+F6	test/slab-clear-byte-identity.test.ts	dc2535de4745	slab, clear and section: the byte-identity law > no plan clear: test/walls-from-rooms/widen-after-authored.arch
+F6	test/slab-clear-byte-identity.test.ts	91be528c6c6d	slab, clear and section: the byte-identity law > no plan clear: test/walls-from-rooms/widen.arch
+F6	test/slab-clear-byte-identity.test.ts	cb7686850ed3	slab, clear and section: the byte-identity law > no plan clear: plans:two-bed-twin
+F6	test/slab-clear-byte-identity.test.ts	91be528c6c6d	slab, clear and section: the byte-identity law > no plan clear: plans:widen-4000
+F6	test/slab-clear-byte-identity.test.ts	11c71b9da7b2	slab, clear and section: the byte-identity law > no plan clear: plans:widen-4500
+F6	test/slab-clear-byte-identity.test.ts	2316d63de07b	slab, clear and section: the byte-identity law > no plan clear: inline:door-positions
+F6	test/slab-clear-byte-identity.test.ts	dec4e3f99a51	slab, clear and section: the byte-identity law > no plan clear: test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/slab-clear-byte-identity.test.ts	4860ad938b39	slab, clear and section: the byte-identity law > no plan clear: test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	3cf5497792b3	slab, clear and section: the byte-identity law > no plan clear: test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	ad53a4690536	slab, clear and section: the byte-identity law > no plan clear: test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F2	test/slab-clear-byte-identity.test.ts	20a707aacbaf	slab, clear and section: the byte-identity law > no section: examples/classroom-block.arch
+F2	test/slab-clear-byte-identity.test.ts	a9d768a0f546	slab, clear and section: the byte-identity law > no section: examples/courtyard-family.arch
+F2	test/slab-clear-byte-identity.test.ts	2f8e5fcf2685	slab, clear and section: the byte-identity law > no section: examples/gallery-l.arch
+F2	test/slab-clear-byte-identity.test.ts	a6a805360ffc	slab, clear and section: the byte-identity law > no section: examples/garden-house.arch
+F6	test/slab-clear-byte-identity.test.ts	a8add66e100c	slab, clear and section: the byte-identity law > no section: examples/garden-loft.arch
+F1	test/slab-clear-byte-identity.test.ts	607c73f55390	slab, clear and section: the byte-identity law > no section: examples/hexagon-pavilion.arch
+F2	test/slab-clear-byte-identity.test.ts	28893ea476ea	slab, clear and section: the byte-identity law > no section: examples/hillside-villa.arch
+F6	test/slab-clear-byte-identity.test.ts	2d55a135d545	slab, clear and section: the byte-identity law > no section: examples/knob-flat.arch
+F1	test/slab-clear-byte-identity.test.ts	272a242dec24	slab, clear and section: the byte-identity law > no section: examples/library.arch
+F2	test/slab-clear-byte-identity.test.ts	488dd83bd077	slab, clear and section: the byte-identity law > no section: examples/museum.arch
+F6	test/slab-clear-byte-identity.test.ts	7ce87626c3b5	slab, clear and section: the byte-identity law > no section: examples/relational.arch
+F6	test/slab-clear-byte-identity.test.ts	19a4cac0efb1	slab, clear and section: the byte-identity law > no section: examples/remodel.arch
+F2	test/slab-clear-byte-identity.test.ts	3ea4061988e6	slab, clear and section: the byte-identity law > no section: examples/terrace-row.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	86f313b66405	slab, clear and section: the byte-identity law > no section: examples/themed.arch
+F2	test/slab-clear-byte-identity.test.ts	4798ad425ac9	slab, clear and section: the byte-identity law > no section: examples/transit-hall.arch
+F6	test/slab-clear-byte-identity.test.ts	1b237096b794	slab, clear and section: the byte-identity law > no section: examples/two-bed.arch
+F6	test/slab-clear-byte-identity.test.ts	022e3418978a	slab, clear and section: the byte-identity law > no section: test/fixtures/chain30.arch
+F6	test/slab-clear-byte-identity.test.ts	b488914943e6	slab, clear and section: the byte-identity law > no section: test/fixtures/lock-before.arch
+F6	test/slab-clear-byte-identity.test.ts	21d8eb76460f	slab, clear and section: the byte-identity law > no section: test/fixtures/lock-partition-moved.arch
+F6	test/slab-clear-byte-identity.test.ts	e202b09d9b59	slab, clear and section: the byte-identity law > no section: test/fixtures/lock-window-moved.arch
+F6	test/slab-clear-byte-identity.test.ts	c8c8d7543b9c	slab, clear and section: the byte-identity law > no section: test/fixtures/schedule-sheet.arch
+F6	test/slab-clear-byte-identity.test.ts	9d27ffea2144	slab, clear and section: the byte-identity law > no section: test/walls-from-rooms/relational.arch
+F6	test/slab-clear-byte-identity.test.ts	cb7686850ed3	slab, clear and section: the byte-identity law > no section: test/walls-from-rooms/two-bed.arch
+F6	test/slab-clear-byte-identity.test.ts	dc2535de4745	slab, clear and section: the byte-identity law > no section: test/walls-from-rooms/widen-after-authored.arch
+F6	test/slab-clear-byte-identity.test.ts	91be528c6c6d	slab, clear and section: the byte-identity law > no section: test/walls-from-rooms/widen.arch
+F6	test/slab-clear-byte-identity.test.ts	cb7686850ed3	slab, clear and section: the byte-identity law > no section: plans:two-bed-twin
+F6	test/slab-clear-byte-identity.test.ts	91be528c6c6d	slab, clear and section: the byte-identity law > no section: plans:widen-4000
+F6	test/slab-clear-byte-identity.test.ts	11c71b9da7b2	slab, clear and section: the byte-identity law > no section: plans:widen-4500
+F6	test/slab-clear-byte-identity.test.ts	2316d63de07b	slab, clear and section: the byte-identity law > no section: inline:door-positions
+F6	test/slab-clear-byte-identity.test.ts	dec4e3f99a51	slab, clear and section: the byte-identity law > no section: test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/slab-clear-byte-identity.test.ts	4860ad938b39	slab, clear and section: the byte-identity law > no section: test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	3cf5497792b3	slab, clear and section: the byte-identity law > no section: test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/slab-clear-byte-identity.test.ts	ad53a4690536	slab, clear and section: the byte-identity law > no section: test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F2	test/slide-both-byte-identity.test.ts	53573dc1d54e	`slide both` — the byte-identity law > examples/classroom-block.arch: the payload is the one measured before the word existed
+F2	test/slide-both-byte-identity.test.ts	757c2610fd27	`slide both` — the byte-identity law > examples/gallery-l.arch: the payload is the one measured before the word existed
+F2	test/slide-both-byte-identity.test.ts	bd3d74811238	`slide both` — the byte-identity law > examples/museum.arch: the payload is the one measured before the word existed
+F2	test/slide-both-byte-identity.test.ts	e29533006a65	`slide both` — the byte-identity law > examples/terrace-row.arch: the payload is the one measured before the word existed
+F2	test/slide-both-byte-identity.test.ts	e4184e52d0df	`slide both` — the byte-identity law > examples/themed.arch: the payload is the one measured before the word existed
+F2	test/slide-both-byte-identity.test.ts	b2c47a3d3137	`slide both` — the byte-identity law > examples/transit-hall.arch: the payload is the one measured before the word existed
+F6	test/slide-both-byte-identity.test.ts	821cf6657507	`slide both` — the byte-identity law > test/fixtures/chain30.arch: the payload is the one measured before the word existed
+F2	test/stair-rail-byte-identity.test.ts	65ecef6c8f77	`stair … rail` — the byte-identity law > examples/showcase/row-houses.arch
+F2	test/stair-rail-byte-identity.test.ts	9b71d4537aeb	`stair … rail` — the byte-identity law > test/fixtures/sheet-text/sheet-text.arch
+F2	test/stair-under-roof-byte-identity.test.ts	65faa92fd850	a stair under the roof of a storey below — the byte-identity law > examples/classroom-block.arch: the surfaces measured before a stair was read under a roof
+F2	test/stair-under-roof-byte-identity.test.ts	1cca82611b90	a stair under the roof of a storey below — the byte-identity law > examples/gallery-l.arch: the surfaces measured before a stair was read under a roof
+F2	test/stair-under-roof-byte-identity.test.ts	c1a6a2628b60	a stair under the roof of a storey below — the byte-identity law > examples/museum.arch: the surfaces measured before a stair was read under a roof
+F2	test/stair-under-roof-byte-identity.test.ts	07b4d7d95cc3	a stair under the roof of a storey below — the byte-identity law > examples/terrace-row.arch: the surfaces measured before a stair was read under a roof
+F2	test/stair-under-roof-byte-identity.test.ts	ccb8f0cbbff1	a stair under the roof of a storey below — the byte-identity law > examples/themed.arch: the surfaces measured before a stair was read under a roof
+F2	test/stair-under-roof-byte-identity.test.ts	68200f166409	a stair under the roof of a storey below — the byte-identity law > examples/transit-hall.arch: the surfaces measured before a stair was read under a roof
+F5	test/taste-digests.test.ts	5f81dc6eece2	taste digests > generic · test/defect-corpus/clearances/bed-blocks-alcove.arch
+F5	test/taste-digests.test.ts	d8e7ba60c5e6	taste digests > generic · test/defect-corpus/clearances/bench-across-opening.arch
+F5	test/taste-digests.test.ts	203461255adf	taste digests > cn-residential-advisory · test/defect-corpus/clearances/bed-blocks-alcove.arch
+F5	test/taste-digests.test.ts	39aecc41c6e9	taste digests > cn-residential-advisory · test/defect-corpus/clearances/bench-across-opening.arch
+F5	test/taste-digests.test.ts	7884b0c488b6	taste digests > us-residential-advisory · test/defect-corpus/clearances/bed-blocks-alcove.arch
+F5	test/taste-digests.test.ts	74638f9e2fe5	taste digests > us-residential-advisory · test/defect-corpus/clearances/bench-across-opening.arch
+F2	test/taste-invisible.test.ts	826b1151bc58	L1/L2 · taste is invisible and draws nothing > examples/classroom-block.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/taste-invisible.test.ts	44c7b11d0d54	L1/L2 · taste is invisible and draws nothing > examples/gallery-l.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/taste-invisible.test.ts	5ebc132f88df	L1/L2 · taste is invisible and draws nothing > examples/museum.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/taste-invisible.test.ts	6674e015bf4e	L1/L2 · taste is invisible and draws nothing > examples/terrace-row.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/taste-invisible.test.ts	d4feb9de2853	L1/L2 · taste is invisible and draws nothing > examples/themed.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/taste-invisible.test.ts	59b29c8fcb8b	L1/L2 · taste is invisible and draws nothing > examples/transit-hall.arch: every storey's SVG, describe() and lint() equal the pinned baseline
+F2	test/taste-invisible.test.ts	7e827021c672	L1/L2 · taste is invisible and draws nothing > examples/classroom-block.arch: describe() and lint() equal the pinned semantic baseline
+F2	test/taste-invisible.test.ts	738a90041301	L1/L2 · taste is invisible and draws nothing > examples/gallery-l.arch: describe() and lint() equal the pinned semantic baseline
+F2	test/taste-invisible.test.ts	51922d92f457	L1/L2 · taste is invisible and draws nothing > examples/museum.arch: describe() and lint() equal the pinned semantic baseline
+F2	test/taste-invisible.test.ts	d607886731ec	L1/L2 · taste is invisible and draws nothing > examples/terrace-row.arch: describe() and lint() equal the pinned semantic baseline
+F2	test/taste-invisible.test.ts	6aaeec9ef71f	L1/L2 · taste is invisible and draws nothing > examples/themed.arch: describe() and lint() equal the pinned semantic baseline
+F2	test/taste-invisible.test.ts	52d5506cadc1	L1/L2 · taste is invisible and draws nothing > examples/transit-hall.arch: describe() and lint() equal the pinned semantic baseline
+F2	test/terrain-byte-identity.test.ts	53573dc1d54e	`site { … terrain { … } }` — the byte-identity law > examples/classroom-block.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	757c2610fd27	`site { … terrain { … } }` — the byte-identity law > examples/gallery-l.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	bd3d74811238	`site { … terrain { … } }` — the byte-identity law > examples/museum.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	35a0d0970391	`site { … terrain { … } }` — the byte-identity law > examples/showcase/courtyard-home.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	35edd6be9868	`site { … terrain { … } }` — the byte-identity law > examples/showcase/kit-of-parts.inline.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	65ecef6c8f77	`site { … terrain { … } }` — the byte-identity law > examples/showcase/row-houses.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	e29533006a65	`site { … terrain { … } }` — the byte-identity law > examples/terrace-row.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	e4184e52d0df	`site { … terrain { … } }` — the byte-identity law > examples/themed.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	b2c47a3d3137	`site { … terrain { … } }` — the byte-identity law > examples/transit-hall.arch: the payload is the one measured before the field existed
+F6	test/terrain-byte-identity.test.ts	821cf6657507	`site { … terrain { … } }` — the byte-identity law > test/fixtures/chain30.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	d4194075949d	`site { … terrain { … } }` — the byte-identity law > test/fixtures/roof-planes/measured-living-room.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	9b71d4537aeb	`site { … terrain { … } }` — the byte-identity law > test/fixtures/sheet-text/sheet-text.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	78bce7652f4b	`site { … terrain { … } }` — the byte-identity law > test/stair-facts-fixtures/haus_winders.arch: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	bd9a528cb83c	`site { … terrain { … } }` — the byte-identity law > inline:retaining-words-as-names: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	c060700d9fbc	`site { … terrain { … } }` — the byte-identity law > table:arc-openings-plans#STRAIGHT_ROWS[inline:every-window-kind-straight]: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	bae262357809	`site { … terrain { … } }` — the byte-identity law > table:arc-openings-plans#STRAIGHT_ROWS[inline:oblique-wall]: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	2ddb282d22eb	`site { … terrain { … } }` — the byte-identity law > table:arc-openings-plans#STRAIGHT_ROWS[inline:straight-runs-of-a-curved-wall]: the payload is the one measured before the field existed
+F2	test/terrain-byte-identity.test.ts	5b61129c48f3	`site { … terrain { … } }` — the byte-identity law > table:sheet-text-plans#SHEET_INLINE_ROWS[inline:every-table]: the payload is the one measured before the field existed
+F6	test/terrain-byte-identity.test.ts	ee8de84fbed4	`site { … terrain { … } }` — the byte-identity law > table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-narrow-and-double]: the payload is the one measured before the field existed
+F2	test/void-rail-byte-identity.test.ts	20a707aacbaf	void polygon and rail: the byte-identity law > examples/classroom-block.arch
+F2	test/void-rail-byte-identity.test.ts	a9d768a0f546	void polygon and rail: the byte-identity law > examples/courtyard-family.arch
+F2	test/void-rail-byte-identity.test.ts	2f8e5fcf2685	void polygon and rail: the byte-identity law > examples/gallery-l.arch
+F2	test/void-rail-byte-identity.test.ts	a6a805360ffc	void polygon and rail: the byte-identity law > examples/garden-house.arch
+F6	test/void-rail-byte-identity.test.ts	a8add66e100c	void polygon and rail: the byte-identity law > examples/garden-loft.arch
+F1	test/void-rail-byte-identity.test.ts	607c73f55390	void polygon and rail: the byte-identity law > examples/hexagon-pavilion.arch
+F2	test/void-rail-byte-identity.test.ts	28893ea476ea	void polygon and rail: the byte-identity law > examples/hillside-villa.arch
+F6	test/void-rail-byte-identity.test.ts	2d55a135d545	void polygon and rail: the byte-identity law > examples/knob-flat.arch
+F1	test/void-rail-byte-identity.test.ts	272a242dec24	void polygon and rail: the byte-identity law > examples/library.arch
+F2	test/void-rail-byte-identity.test.ts	488dd83bd077	void polygon and rail: the byte-identity law > examples/museum.arch
+F6	test/void-rail-byte-identity.test.ts	7ce87626c3b5	void polygon and rail: the byte-identity law > examples/relational.arch
+F6	test/void-rail-byte-identity.test.ts	19a4cac0efb1	void polygon and rail: the byte-identity law > examples/remodel.arch
+F2	test/void-rail-byte-identity.test.ts	3ea4061988e6	void polygon and rail: the byte-identity law > examples/terrace-row.arch
+F2+F6	test/void-rail-byte-identity.test.ts	86f313b66405	void polygon and rail: the byte-identity law > examples/themed.arch
+F2	test/void-rail-byte-identity.test.ts	4798ad425ac9	void polygon and rail: the byte-identity law > examples/transit-hall.arch
+F6	test/void-rail-byte-identity.test.ts	1b237096b794	void polygon and rail: the byte-identity law > examples/two-bed.arch
+F6	test/void-rail-byte-identity.test.ts	022e3418978a	void polygon and rail: the byte-identity law > test/fixtures/chain30.arch
+F6	test/void-rail-byte-identity.test.ts	b488914943e6	void polygon and rail: the byte-identity law > test/fixtures/lock-before.arch
+F6	test/void-rail-byte-identity.test.ts	21d8eb76460f	void polygon and rail: the byte-identity law > test/fixtures/lock-partition-moved.arch
+F6	test/void-rail-byte-identity.test.ts	e202b09d9b59	void polygon and rail: the byte-identity law > test/fixtures/lock-window-moved.arch
+F6	test/void-rail-byte-identity.test.ts	c8c8d7543b9c	void polygon and rail: the byte-identity law > test/fixtures/schedule-sheet.arch
+F6	test/void-rail-byte-identity.test.ts	9d27ffea2144	void polygon and rail: the byte-identity law > test/walls-from-rooms/relational.arch
+F6	test/void-rail-byte-identity.test.ts	cb7686850ed3	void polygon and rail: the byte-identity law > test/walls-from-rooms/two-bed.arch
+F6	test/void-rail-byte-identity.test.ts	dc2535de4745	void polygon and rail: the byte-identity law > test/walls-from-rooms/widen-after-authored.arch
+F6	test/void-rail-byte-identity.test.ts	91be528c6c6d	void polygon and rail: the byte-identity law > test/walls-from-rooms/widen.arch
+F6	test/void-rail-byte-identity.test.ts	cb7686850ed3	void polygon and rail: the byte-identity law > plans:two-bed-twin
+F6	test/void-rail-byte-identity.test.ts	91be528c6c6d	void polygon and rail: the byte-identity law > plans:widen-4000
+F6	test/void-rail-byte-identity.test.ts	11c71b9da7b2	void polygon and rail: the byte-identity law > plans:widen-4500
+F6	test/void-rail-byte-identity.test.ts	2316d63de07b	void polygon and rail: the byte-identity law > inline:door-positions
+F6	test/void-rail-byte-identity.test.ts	dec4e3f99a51	void polygon and rail: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/void-rail-byte-identity.test.ts	4860ad938b39	void polygon and rail: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/void-rail-byte-identity.test.ts	3cf5497792b3	void polygon and rail: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/void-rail-byte-identity.test.ts	ad53a4690536	void polygon and rail: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F2	test/void-rail-byte-identity.test.ts	4bae6df413a7	void polygon and rail: the byte-identity law > inline:every-table
+F2	test/wall-status-byte-identity.test.ts	53573dc1d54e	wall `status` — the byte-identity law > examples/classroom-block.arch: the payload is the one measured before the clause existed
+F2	test/wall-status-byte-identity.test.ts	757c2610fd27	wall `status` — the byte-identity law > examples/gallery-l.arch: the payload is the one measured before the clause existed
+F2	test/wall-status-byte-identity.test.ts	bd3d74811238	wall `status` — the byte-identity law > examples/museum.arch: the payload is the one measured before the clause existed
+F2	test/wall-status-byte-identity.test.ts	e29533006a65	wall `status` — the byte-identity law > examples/terrace-row.arch: the payload is the one measured before the clause existed
+F2	test/wall-status-byte-identity.test.ts	e4184e52d0df	wall `status` — the byte-identity law > examples/themed.arch: the payload is the one measured before the clause existed
+F2	test/wall-status-byte-identity.test.ts	b2c47a3d3137	wall `status` — the byte-identity law > examples/transit-hall.arch: the payload is the one measured before the clause existed
+F6	test/wall-status-byte-identity.test.ts	821cf6657507	wall `status` — the byte-identity law > test/fixtures/chain30.arch: the payload is the one measured before the clause existed
+F2	test/while-byte-identity.test.ts	53573dc1d54e	W7 byte-identity — compile().diagnostics over the whole corpus > digest unchanged: examples/classroom-block.arch
+F2	test/while-byte-identity.test.ts	757c2610fd27	W7 byte-identity — compile().diagnostics over the whole corpus > digest unchanged: examples/gallery-l.arch
+F2	test/while-byte-identity.test.ts	bd3d74811238	W7 byte-identity — compile().diagnostics over the whole corpus > digest unchanged: examples/museum.arch
+F2	test/while-byte-identity.test.ts	e29533006a65	W7 byte-identity — compile().diagnostics over the whole corpus > digest unchanged: examples/terrace-row.arch
+F2	test/while-byte-identity.test.ts	e4184e52d0df	W7 byte-identity — compile().diagnostics over the whole corpus > digest unchanged: examples/themed.arch
+F2	test/while-byte-identity.test.ts	b2c47a3d3137	W7 byte-identity — compile().diagnostics over the whole corpus > digest unchanged: examples/transit-hall.arch
+F6	test/while-byte-identity.test.ts	821cf6657507	W7 byte-identity — compile().diagnostics over the whole corpus > digest unchanged: test/fixtures/chain30.arch
+F2	test/window-kinds-byte-identity.test.ts	20a707aacbaf	window kinds: the byte-identity law > examples/classroom-block.arch
+F2	test/window-kinds-byte-identity.test.ts	a9d768a0f546	window kinds: the byte-identity law > examples/courtyard-family.arch
+F2	test/window-kinds-byte-identity.test.ts	2f8e5fcf2685	window kinds: the byte-identity law > examples/gallery-l.arch
+F2	test/window-kinds-byte-identity.test.ts	a6a805360ffc	window kinds: the byte-identity law > examples/garden-house.arch
+F6	test/window-kinds-byte-identity.test.ts	a8add66e100c	window kinds: the byte-identity law > examples/garden-loft.arch
+F1	test/window-kinds-byte-identity.test.ts	607c73f55390	window kinds: the byte-identity law > examples/hexagon-pavilion.arch
+F2	test/window-kinds-byte-identity.test.ts	28893ea476ea	window kinds: the byte-identity law > examples/hillside-villa.arch
+F6	test/window-kinds-byte-identity.test.ts	2d55a135d545	window kinds: the byte-identity law > examples/knob-flat.arch
+F1	test/window-kinds-byte-identity.test.ts	272a242dec24	window kinds: the byte-identity law > examples/library.arch
+F2	test/window-kinds-byte-identity.test.ts	488dd83bd077	window kinds: the byte-identity law > examples/museum.arch
+F6	test/window-kinds-byte-identity.test.ts	7ce87626c3b5	window kinds: the byte-identity law > examples/relational.arch
+F6	test/window-kinds-byte-identity.test.ts	19a4cac0efb1	window kinds: the byte-identity law > examples/remodel.arch
+F2	test/window-kinds-byte-identity.test.ts	3ea4061988e6	window kinds: the byte-identity law > examples/terrace-row.arch
+F2+F6	test/window-kinds-byte-identity.test.ts	86f313b66405	window kinds: the byte-identity law > examples/themed.arch
+F2	test/window-kinds-byte-identity.test.ts	4798ad425ac9	window kinds: the byte-identity law > examples/transit-hall.arch
+F6	test/window-kinds-byte-identity.test.ts	1b237096b794	window kinds: the byte-identity law > examples/two-bed.arch
+F6	test/window-kinds-byte-identity.test.ts	022e3418978a	window kinds: the byte-identity law > test/fixtures/chain30.arch
+F6	test/window-kinds-byte-identity.test.ts	b488914943e6	window kinds: the byte-identity law > test/fixtures/lock-before.arch
+F6	test/window-kinds-byte-identity.test.ts	21d8eb76460f	window kinds: the byte-identity law > test/fixtures/lock-partition-moved.arch
+F6	test/window-kinds-byte-identity.test.ts	e202b09d9b59	window kinds: the byte-identity law > test/fixtures/lock-window-moved.arch
+F6	test/window-kinds-byte-identity.test.ts	c8c8d7543b9c	window kinds: the byte-identity law > test/fixtures/schedule-sheet.arch
+F6	test/window-kinds-byte-identity.test.ts	9d27ffea2144	window kinds: the byte-identity law > test/walls-from-rooms/relational.arch
+F6	test/window-kinds-byte-identity.test.ts	cb7686850ed3	window kinds: the byte-identity law > test/walls-from-rooms/two-bed.arch
+F6	test/window-kinds-byte-identity.test.ts	dc2535de4745	window kinds: the byte-identity law > test/walls-from-rooms/widen-after-authored.arch
+F6	test/window-kinds-byte-identity.test.ts	91be528c6c6d	window kinds: the byte-identity law > test/walls-from-rooms/widen.arch
+F6	test/window-kinds-byte-identity.test.ts	cb7686850ed3	window kinds: the byte-identity law > plans:two-bed-twin
+F6	test/window-kinds-byte-identity.test.ts	91be528c6c6d	window kinds: the byte-identity law > plans:widen-4000
+F6	test/window-kinds-byte-identity.test.ts	11c71b9da7b2	window kinds: the byte-identity law > plans:widen-4500
+F6	test/window-kinds-byte-identity.test.ts	2316d63de07b	window kinds: the byte-identity law > inline:door-positions
+F6	test/window-kinds-byte-identity.test.ts	dec4e3f99a51	window kinds: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.arch
+F6	test/window-kinds-byte-identity.test.ts	4860ad938b39	window kinds: the byte-identity law > test/defect-corpus/stair-safety/foot-against-partition.clean.arch
+F2+F6	test/window-kinds-byte-identity.test.ts	3cf5497792b3	window kinds: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.arch
+F2+F6	test/window-kinds-byte-identity.test.ts	ad53a4690536	window kinds: the byte-identity law > test/defect-corpus/stair-safety/swing-at-stair-foot.clean.arch
+F6	test/window-kinds-byte-identity.test.ts	d63754078389	window kinds: the byte-identity law > inline:door-narrow-and-double
+F2	test/woflv-byte-identity.test.ts	65d5d44ce68f	woflv fact — the byte-identity law > examples/classroom-block.arch: off, the payload measured before the fact existed
+F2	test/woflv-byte-identity.test.ts	7828ff9fbf52	woflv fact — the byte-identity law > examples/gallery-l.arch: off, the payload measured before the fact existed
+F2	test/woflv-byte-identity.test.ts	5fa12fd6da47	woflv fact — the byte-identity law > examples/museum.arch: off, the payload measured before the fact existed
+F2	test/woflv-byte-identity.test.ts	7b91138e2e64	woflv fact — the byte-identity law > examples/terrace-row.arch: off, the payload measured before the fact existed
+F2	test/woflv-byte-identity.test.ts	aa03931b78b5	woflv fact — the byte-identity law > examples/themed.arch: off, the payload measured before the fact existed
+F2	test/woflv-byte-identity.test.ts	b8019b9cbf70	woflv fact — the byte-identity law > examples/transit-hall.arch: off, the payload measured before the fact existed
+F2	test/woflv-byte-identity.test.ts	a17cc97db3ea	woflv fact — the byte-identity law > test/fixtures/roof-planes/measured-living-room.arch: off, the payload measured before the fact existed
+F2	test/woflv-byte-identity.test.ts	bb6a265c2a4a	woflv fact — the byte-identity law > inline:woflv-sliver: off, the payload measured before the fact existed
