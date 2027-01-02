@@ -44,6 +44,8 @@ export * from "./elements/roof-body.js";
 export * from "./elements/roof-window-body.js";
 // So does what only a plan written in feet and inches runs (RM9.945).
 export * from "./written-reading.js";
+// And what only `dims auto` runs, where an arc joined to a straight wall has to tell a side of the building.
+export { readArcs } from "./facade-arcs.js";
 export { faceOrder } from "./elements/roof-edges.js";
 export { axisRectangle, planeOf, zAt } from "./geometry/roof-plane.js";
 // And what only an island's `seating` clause runs.

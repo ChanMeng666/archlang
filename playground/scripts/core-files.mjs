@@ -80,7 +80,7 @@ export function describeFiles(read, exists, compiler) {
 export const OPENING_ENTRY = "opening-measure.js";
 
 /** The modules that chunk loads: measured jambs with the nearest-name hints, and what only a plan with a roof, an
- *  island with stools, or lengths in feet and inches runs. */
+ *  island with stools, lengths in feet and inches, or dimensions on a side only an arc can tell runs. */
 export const OPENING_MODULES = [
   ["src/opening-measure.ts", "src/opening-anchor.ts", "src/near-name.ts", "src/geometry/opening-jambs.ts"],
   [
@@ -93,6 +93,7 @@ export const OPENING_MODULES = [
     "src/elements/seating.ts",
   ],
   ["src/written-reading.ts", "src/analyze/written-contacts.ts"],
+  ["src/facade-arcs.ts"],
 ];
 
 /**
