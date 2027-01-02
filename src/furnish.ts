@@ -50,6 +50,7 @@
  */
 
 import { resolvePlan } from "./resolve-full.js";
+import { gapOfResolved } from "./written-faces.js";
 import type { FurnitureAnchor, LevelNode, PlanNode, Point, Statement, UseKind, VerticalDir } from "./ast.js";
 import { type AnalyzeOptions, EXTERIOR_NODE, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2 } from "./analyze.js";
 import { computeCirculation, walkedFromShafts, type NavCache } from "./analyze/circulation.js";
@@ -1873,7 +1874,10 @@ class Site {
     // A polygon reads what the compiler reads: the walls that stand, along each run of its own.
     const scanned = ring ? walls.filter((w) => w.status !== "demolish") : walls;
     const scannedSegs = ring ? scanned.flatMap((w) => segmentsOfWall(w)) : segs;
-    this.faceOf = (run, edge) => innerFaceOfRoomEdge(runRect(run), edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
+    // An edge drawn off a wall's face that it meets by its written lengths is backed by that wall, as `flush` reads it.
+    const gap = gapOfResolved(room);
+    this.faceOf = (run, edge) =>
+      innerFaceOfRoomEdge(runRect(run), edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs, gap);
     const sides: Readonly<Record<RectEdge, EdgeLine[]>> | null = ring
       ? {
           top: extremeRuns(ring, "top"),
@@ -1893,8 +1897,8 @@ class Site {
     const backing = (edge: RectEdge): { seg: WallSegment; face: number } | null => {
       const scan = scanOf(edge);
       if (scan === null) return null;
-      const seg = backingWallForRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
-      const face = innerFaceOfRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
+      const seg = backingWallForRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs, gap);
+      const face = innerFaceOfRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs, gap);
       return seg && face !== null ? { seg, face } : null;
     };
     const back = { top: backing("top"), right: backing("right"), bottom: backing("bottom"), left: backing("left") };

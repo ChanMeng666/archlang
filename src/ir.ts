@@ -38,7 +38,8 @@ import { statementIds } from "./analyze/statement-reads.js";
 import { ELEMENT_EXPRS, readRow } from "./cursor.js";
 import { numberAxes } from "./axes.js";
 import type { Frame } from "./frame.js";
-import { tryTransformElement } from "./frame.js";
+import { nsId, tryTransformElement } from "./frame.js";
+import { markOnFaces, noteAsked, segKey, setWrittenGap, stepsBeforeIn, writtenAnswers } from "./written-faces.js";
 import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnostics.js";
 import type { Env, Expr, Value } from "./expr.js";
 import type { Dim } from "./dimension.js";
@@ -505,6 +506,7 @@ function memoised<V extends { diagnostics: Diagnostic[] }>(
  *
  * `checks` is `PLUGIN_CHECKS` (`src/plugin-shape-check.ts`), handed in for the same reason. It is no part of
  * the memo's key: every entry that takes plugins passes it, and the built-ins never meet it.
+ * A reading of the written lengths counts on from the steps its `world` carries (`startingAt`, `src/written-faces.ts`).
  */
 export function resolveAllWith(
   site: SiteKeepReader | undefined,
@@ -515,27 +517,44 @@ export function resolveAllWith(
   keeps?: KeepMeasures,
   checks?: PluginChecks,
 ): PlanResolution {
+  const stepsBefore = stepsBeforeIn(world);
   const blocks = levelBlocks(ast);
   if (blocks.length === 0) {
-    const { ir, diagnostics } = resolveCached(ast, registry, world, siteExtras(site, attachPosFix, keeps, checks));
+    const extras = siteExtras(site, attachPosFix, keeps, checks);
+    const from = stepsBefore ? { ...extras, stepsBefore } : extras;
+    const { ir, diagnostics } = resolveCached(ast, registry, world, from);
     return { ir, diagnostics, levels: [] };
   }
   const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}${servicesKey(keeps, attachPosFix)}`;
   return memoised(levelsCache, key, site, keeps, () =>
     twoReadings((before) =>
-      resolveLevelsImpl(
-        site,
-        ast,
-        blocks,
-        registry,
-        world,
-        before === undefined ? resolveCached : resolveImpl,
-        before === undefined ? levelPlanFor : makeLevelPlan,
-        before,
-        attachPosFix,
-        keeps,
-        checks,
-      ),
+      before !== undefined
+        ? resolveLevelsImpl(
+            site,
+            ast,
+            blocks,
+            registry,
+            world,
+            resolveImpl,
+            makeLevelPlan,
+            before,
+            attachPosFix,
+            keeps,
+            checks,
+          )
+        : resolveLevelsImpl(
+            site,
+            ast,
+            blocks,
+            registry,
+            world,
+            resolveCached,
+            levelPlanFor,
+            stepsBefore,
+            attachPosFix,
+            keeps,
+            checks,
+          ),
     ),
   );
 }
@@ -1252,7 +1271,9 @@ function resolveCached(
   return memoised(resolveCache, key, siteReader, keepMeasures, () => {
     // A storey is read again with its building (`resolveAllWith`), never alone.
     if (extras.level) return resolveImpl(ast, registry, world, extras);
-    return twoReadings((stepsBefore) => resolveImpl(ast, registry, world, { ...extras, stepsBefore }));
+    return twoReadings((stepsBefore = extras.stepsBefore) =>
+      resolveImpl(ast, registry, world, { ...extras, stepsBefore }),
+    );
   });
 }
 
@@ -1882,6 +1903,9 @@ function resolveBody(
     ((f: Frame, local: ResolvedElement, e: Entry) =>
       dropped.has(e) ? ("none" as const) : tryTransformElement(f, local, registry.byKind.get(local.kind)));
 
+  /** Where the written lengths of an imperial plan meet and its drawn ones do not, once known. */
+  const onFaces = ast.imperial ? writtenAnswers(world, extras.level?.level) : undefined;
+  let askedWritten = false;
   const resolveGroup = (
     grp: ResolveGroup,
     grpWalls: RWall[],
@@ -1914,6 +1938,12 @@ function resolveBody(
     ctx.roofWallIndex = () => (roofWalls ??= indexRoofWalls(grpWalls));
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
     ctx.rooms = grpRooms;
+    if (ast.imperial)
+      setWrittenGap(grpRooms, (room, seg) => {
+        askedWritten = true;
+        const id = (x: string): string => (grp.frame ? nsId(grp.frame, x) : x);
+        return onFaces?.get(id(room.id))?.gaps.get(segKey(id(seg.wallId), seg.index));
+      });
     delete ctx.datums;
     if (refusals.length > 0) refusals = [];
     openingFixes = [];
@@ -2781,6 +2811,12 @@ function resolveBody(
     for (const w of keptWalls) walls.push(w);
   }
   const elements = outside.size > 0 ? resolvedElements.filter((e) => !outside.has(e)) : resolvedElements;
+  if (onFaces) {
+    for (const e of elements) {
+      const met = e.kind === "room" && onFaces.get(e.id);
+      if (met) markOnFaces(e as RRoom, met);
+    }
+  }
 
   // 3b'. Where two straight wall ends meet, the face each stops on (`geometry/corners.ts`), and the end
   //     point a free end stops on (`geometry/free-ends.ts`, which reads the exterior walls below too):
@@ -3065,6 +3101,7 @@ function resolveBody(
     ...afterDemolition(elements, walls, rehosted),
     ...(instances.length > 0 ? { instances } : {}),
   };
+  if (askedWritten) noteAsked(ir);
   // A door on a stair landing: is the foot of its stair hard against a wall nobody walks through?
   // The room that door joins is read at that edge (`footRoom`), and the readers that ask have no
   // walls. Asked of the plan AFTER the demolition: a demolished wall stands across nothing, and a
