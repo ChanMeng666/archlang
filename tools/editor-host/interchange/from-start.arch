@@ -1,0 +1,10 @@
+plan "Studio P1" {
+  units mm
+  paper A3 landscape
+  scale 1:50
+  wall id=north exterior thickness 200 height 2700 { (0,0) (6000,0) }
+  wall id=east exterior thickness 200 { (6000,0) (6000,4000) }
+  wall id=south exterior thickness 200 { (6000,4000) (0,4000) }
+  wall id=west exterior thickness 200 { (0,4000) (0,0) }
+  window id=W1 on north at 3000 from start width 1200
+}

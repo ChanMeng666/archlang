@@ -13,7 +13,7 @@
  * A piece written straight into the plan is read as it always was: its view hands back what it is given.
  */
 
-import type { RDoor, ResolvedPlan, ROpening, RRoom, RWall } from "./ir.js";
+import type { RDoor, ResolvedPlan, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import type { Point } from "./ast.js";
 import type { DoorSwing } from "./geometry.js";
 import type { Arc } from "./geometry/arc.js";
@@ -36,7 +36,7 @@ export interface OriginView {
   rect(b: BBox): BBox;
   walls(ws: RWall[]): RWall[];
   room(r: RRoom): RRoom;
-  hosted<T extends RDoor | ROpening>(o: T): T;
+  hosted<T extends RDoor | ROpening | RWindow>(o: T): T;
   swing(s: DoorSwing): DoorSwing;
   /** The plan point where a corner that stood at `from` stands once moved by (`dx`, `dy`): `was` itself
    *  on an axis that brings it back there. */

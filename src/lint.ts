@@ -16,6 +16,7 @@
  * `lint/ruleset.ts` (re-exported here, so the public surface is unchanged).
  */
 
+import { repeatedOfStools } from "./seating-stools.js";
 import type { NavStats } from "./analyze/nav-grid.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { carryHint } from "./lint/carried.js";
@@ -649,6 +650,7 @@ function lintOne(
       ])
     : undefined;
   const carried = carryHint(ctx);
+  const repeated = repeatedOfStools(ctx.furniture);
   for (const rule of checks) {
     current = rule;
     const unwanted = pass?.skip?.size ? rule.codes.filter((c) => pass.skip!.has(c)) : [];
@@ -681,6 +683,7 @@ function lintOne(
     try {
       for (const d of rule.check(ctx)) {
         if (held.includes(d.code ?? "") || unwanted.includes(d.code ?? "")) continue;
+        if (repeated?.(d)) continue;
         const hint = carried(d);
         out.push(withFixProvenance(hint ? carry(d, { ...d, hints: [...d.hints!, hint] }) : d));
       }

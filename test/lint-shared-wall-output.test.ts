@@ -9,7 +9,8 @@ it.each([
   // RM9.909 (was c4dcc4d6). W_BOUNDARY_NO_WALL measures to end-wall faces.
   ["rotated", "3fb91523a41229c03e065c5260a54a24338b630c5c62fbec154f9489f6a37c3e"],
   ["arc", "8b161b9280b629fb19ab3ddb2f5a8daefdf9293e3f803b8d1ade583d62f515f2"],
-  ["polygon", "62ba5d8021b36c632d5c10a5e35b51911529252b58b1fa2a77331112d62427ff"],
+  // RM9.952 (was 62ba5d80): `W_OPENING_OVERLAP` also points at the other opening.
+  ["polygon", "ce95091dda86d167d607784123420fb86612a023199e52757e2d88f9f9c4e400"],
 ] as const)("keeps the %s plan byte-identical", (key, digest) => {
   const src = wallCases[key];
   expect(api.describe(src).ok).toBe(true);

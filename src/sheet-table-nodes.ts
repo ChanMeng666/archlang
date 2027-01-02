@@ -53,6 +53,7 @@ import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { CORE_RATIO } from "./elements/wall-core-band.js";
 import { rectRing } from "./geometry/polygon.js";
 import { pushAll } from "./many.js";
+import { keepOnPage } from "./sheet-edge.js";
 import { cellOf, drawnLegend, legendEntries } from "./sheet-tables.js";
 import type {
   LegendTableBox,
@@ -877,4 +878,11 @@ export function sceneLegend(
 /** Scene construction, also for readers that never serialize SVG. Each adds `place`, `settleAnnotations`
  *  (`src/annotation-settle.ts`), itself: named here, the build would keep it in one file with the tables, and the
  *  playground's first drawing needs it without them (`playground/vite.config.js`, card RM9.713). */
-export const SCENE_RENDERERS = { sceneLegend, openingRows, openingTagNodes, sheetTableNodes, annotateScene };
+export const SCENE_RENDERERS = {
+  sceneLegend,
+  openingRows,
+  openingTagNodes,
+  sheetTableNodes,
+  annotateScene,
+  keepOnPage,
+};

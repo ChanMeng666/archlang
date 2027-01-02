@@ -102,6 +102,7 @@ const EXPECTED_ORDER = [
   "stair-dir-mismatch",
   "door-onto-void",
   "bed-head-at-window",
+  "seat-spacing",
   "expect-unfulfilled",
 ];
 

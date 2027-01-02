@@ -768,11 +768,13 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/window-kinds/window-kinds.arch", "d6f7f8d6dc4fdcee6d945fd5f170fd6dbbb1ee17e72187805f565770eda60cfe"], // RM9.516: a default sill is marked `sill_default` (was 1fe86358)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 5965da4d).
-  ["test/fixtures/zones-levels.arch", "b198dd63cf8f6ee09ffdef1d5024a8bc0afd839de62dd94e286a13df5c83bede"],
+  // RM9.952 (was b198dd63): `W_BOUNDARY_NO_WALL` first hint only.
+  ["test/fixtures/zones-levels.arch", "2d5dd4457994fec5b1cee575db22789111156ba8fb80c249a47c1520ae3f5ab2"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 22711bde, main's value at 92e5dd90c).
-  // RM9.909 (was af3597da). W_BOUNDARY_NO_WALL measures to faces and picks the longer side of two doors.
-  ["test/fixtures/zones-wings.arch", "abd73d4972c6ff896b8561d7735f94a0bf9e402cc47c7558f654bb8c1e59c1e1"],
+  // RM9.952 (was af3597da): `W_BOUNDARY_NO_WALL` first hint only.
+  // RM9.909 (was 2c5b83d9). W_BOUNDARY_NO_WALL measures to the wall faces.
+  ["test/fixtures/zones-wings.arch", "6a17bf35c5dbe617629b4b0259029ddb890675f4571abc5b702135378798e09a"],
 
   // RM9.667: round deducted stamps once (was 3c6ec179).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6c17a5af).

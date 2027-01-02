@@ -58,3 +58,5 @@ dataset/out/
 
 # Python bytecode (the DXF read-back scripts under e2e/)
 __pycache__/
+# ... and what a local build of short-names/pypi leaves beside its source
+*.egg-info/

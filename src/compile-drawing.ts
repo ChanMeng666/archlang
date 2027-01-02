@@ -18,8 +18,8 @@ import type { CompileOptions, CompileResult } from "./types.js";
 const cache = new Map<string, CompileResult>();
 const CACHE_MAX = 64;
 
-// Only an unannotated indoor drawing with no table and no `dims auto` can omit the renderers. A missing
-// dependency must not turn a partial drawing into a result or a memo hit.
+// Only an unannotated indoor drawing with no table and no `dims auto`, and no text past its page's edge, can omit
+// the renderers. A missing dependency must not turn a partial drawing into a result or a memo hit.
 function unavailable(): never {
   throw new Error("compileDrawing requires the sheet renderers for this plan");
 }
@@ -32,6 +32,7 @@ const indoor: SheetRenderers = {
   openingTagNodes: unavailable,
   place: unavailable,
   openingRows: unavailable,
+  keepOnPage: unavailable,
   sceneLegend: unavailable,
 };
 
@@ -42,10 +43,17 @@ const indoor: SheetRenderers = {
  * measure finds (a keep naming no element, `E_KEEP_TARGET`; one that cannot be measured, `E_KEEP_MEASURE`) is
  * not raised. So a page compiles a source that writes a keep with `compileWithoutErrorCard`, once it has it.
  * A result with no measures has a memo key of its own. Pass the sheet renderers for
- * any annotated or accessible drawing, and any plan that may draw a table or an outdoor layer or that writes
- * `dims auto`, whose numbers `place` clears off one another.
+ * any annotated or accessible drawing, and any plan that may draw a table or an outdoor layer, that writes
+ * `dims auto`, whose numbers `place` clears off one another, or that holds a name or a `dim … text` too long for its
+ * page, which `keepOnPage` moves or wraps. No word of the source shows that last one: it is found as the plan is drawn.
  * The embed displays only messages, and omits `advice`. Every caller showing
  * edits supplies EDIT_ADVICE, or WALL_ADVICE (`src/wall-advice.ts`). These choices are part of the memo key.
+ *
+ * With less to work out, the embed also counts fewer evaluation steps than `compile()`: looking for an edit is charged
+ * to the same budget, at most `ADVICE_STEPS` (`src/expr.ts`) in each pass over the plan. A building on `paper` has two,
+ * the sheet's probes and the drawn pass, and a plan read again as decimals (`twoReadings`, `src/ir.ts`) has its passes
+ * again. So near the limit the embed can draw a plan that `compile()` refuses with `E_STEP_LIMIT`. Left as it is: to
+ * count alike, the embed would have to load and run a search whose answer it never shows (card RM9.822).
  *
  * @internal
  */

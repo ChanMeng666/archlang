@@ -19,6 +19,7 @@ import { maxOf, minOf } from "../many.js";
 import { arrivalAccess, entranceInputs } from "../analyze/arrival-ways.js";
 import { computeCirculationOverlay } from "../analyze/circulation-overlay.js";
 import { walkSolids } from "../analyze/column-parts.js";
+import { withStools } from "../seating-stools.js";
 import { walkedFromShafts } from "../analyze/shaft-walk.js";
 import { buildingArrivals, type StoreyArrivals } from "../analyze/building-arrivals.js";
 import { withRise } from "../lint/climb-rise.js";
@@ -94,7 +95,7 @@ export function circulationOverlayNodes(
     ir.walls,
     doors,
     openings,
-    walkSolids(furniture, columns, { rooms, walls: ir.walls, doors, openings }).solids,
+    walkSolids(withStools(furniture), columns, { rooms, walls: ir.walls, doors, openings }).solids,
     access,
     DEFAULT_TOL,
     undefined,

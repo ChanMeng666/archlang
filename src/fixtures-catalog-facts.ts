@@ -5,6 +5,8 @@
 import { CATALOG, CATALOG_CATEGORIES } from "./fixtures-catalog.js";
 import type { FixtureZone, CutPlaneLayer } from "./fixtures-catalog.js";
 import { isUnderlay } from "./fixtures-catalog.js";
+import type { RectEdge } from "./fixture-orientation.js";
+import { backEdgeForRotate } from "./fixture-orientation.js";
 
 /** The categories that satisfy `zone` for W_ROOM_NO_FIXTURE — derived from the
  *  catalog so the lint rule and this data can never drift apart. */
@@ -22,6 +24,17 @@ export function requiresWall(category: string): boolean {
 export function backsOntoWall(category: string): boolean {
   const spec = CATALOG[category];
   return spec?.requiresWall === true || spec?.wallMounted === true;
+}
+
+/** Are people served at the side this category's symbol draws as its back (`FixtureSpec.servedAtBack`)? */
+export function servedAtBack(category: string): boolean {
+  return CATALOG[category]?.servedAtBack === true;
+}
+
+/** The footprint edge that belongs at a wall, at quarter-turn `rotate`: the drawn back, or the drawn
+ *  front of a piece people are served at the back of ({@link servedAtBack}). */
+export function wallSideOf(category: string, rotate: number | undefined): RectEdge {
+  return backEdgeForRotate((rotate ?? 0) + (servedAtBack(category) ? 180 : 0));
 }
 
 /** The frontal activity clearance (mm) for a fixture category, or 0 if none. */

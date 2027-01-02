@@ -108,7 +108,7 @@ export const WALLS_ENTRIES = defineEntries({
   ),
   E_ROOF_WALL: e(
     "The walls named by `roof overhang` do not form one usable ring.",
-    "The roof needs walls on its own storey that stay after demolition. One wall must be closed. Two or more must be distinct open `exterior` walls that form a simple loop in list order. Either direction works for each path. A straight run cannot change thickness. For a step without a lining, draw a `roof polygon`.",
+    "The roof needs walls on its own storey that stay after demolition, unless the roof is itself marked `status demolish`. One wall must be closed. Two or more must be distinct open `exterior` walls that form a simple loop in list order. Either direction works for each path. A straight run cannot change thickness. For a step without a lining, draw a `roof polygon`.",
     "Use `close` on one wall with at least three points. For two or more open exterior walls, list each once in `wall (wn,we,ws,ww)`. Match ends exactly after grid snapping, last to first too. Keep straight runs at one thickness.",
     "wall id=w1 exterior thickness 200 { (0,0) (8000,0) }\nroof overhang 600 wall w1   # error: not a closed ring",
     "wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nroof overhang 600 wall w1   # fixed: a closed ring",
