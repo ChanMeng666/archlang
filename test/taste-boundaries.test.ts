@@ -42,7 +42,7 @@ it("uses drawing precision for the parking bay, clear depth and vehicle opening"
   const codes = (delta: number) => {
     const source = `plan "Garage" {
       grid 0
-      room id=g at (0,4200.4) size ${2700 + delta}x${5200 + delta} uses garage
+      room id=g at (0,4200.4) size ${2900 + delta}x${5200 + delta} uses garage
       walls from rooms exterior 200 partition 100
       door garage at (1350,4200.4) width ${2400 + delta}
     }`;
@@ -116,15 +116,17 @@ it("R12 excludes indoor windows in either room order", () => {
     const row = criterion(source, "R12");
     expect(row.score).toBe(0.5);
     expect(row.evidence).toEqual([{ ids: ["outer"], fact: "habitable windows face W" }]);
-    expect(taste(source).score).toBe(0.8125);
+    // The bedroom's only window looks into a, so R7 finds it dark (RM9.936).
+    expect(criterion(source, "R7").measured).toEqual({ num: 1, den: 2 });
+    expect(taste(source).score).toBe(0.5);
 
     // With the outside window removed, the shared pane gives no aspect.
     const shared = source.replace("window id=outer on x at 70% width 1200", "");
     // The hall has the only exterior window, and the bedroom looks into the hall.
     const hall = outlook("hall", reverse);
     for (const [src, total] of [
-      [shared, 0.75],
-      [hall, 0.8333],
+      [shared, 0.5],
+      [hall, 0.5],
     ] as const) {
       const inside = criterion(src, "R12");
       expect(inside.measured).toEqual({ num: 0, den: 1 });

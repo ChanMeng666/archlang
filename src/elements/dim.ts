@@ -319,6 +319,7 @@ export const dim: ElementDef = {
           ...(n.span ? { span: n.span } : {}),
         });
       }
+      r._measure = { kind: n.ref, from, to, open: !pf || !pt };
       if (pf) r.from = pf.at;
       if (pt) r.to = pt.at;
     }

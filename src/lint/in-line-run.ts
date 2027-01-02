@@ -48,7 +48,15 @@ import { isCorner } from "../corner-nib.js";
 import { wallEndsOf } from "../ir/side-tables.js";
 import { arcExtremes } from "../geometry/arc.js";
 import { boxesMeet, type GridBox } from "../geometry/grid-index.js";
-import { bodyReads, TANGENT_SLACK_MM, type WallBody, wallBodies, wallBodySpans } from "../wall-bodies.js";
+import {
+  bodyReads,
+  junctionWallKey,
+  segKey,
+  TANGENT_SLACK_MM,
+  type WallBody,
+  wallBodies,
+  wallBodySpans,
+} from "../wall-bodies.js";
 import { maxOf, minOf } from "../many.js";
 import { pairReads } from "./pair-steps.js";
 import { pairAllowance, type StoreyAllowance } from "./storey-allowance.js";
@@ -59,7 +67,6 @@ const EPS = 1e-6;
 const dot = (a: Point, b: Point): number => a.x * b.x + a.y * b.y;
 const cross = (a: Point, b: Point): number => a.x * b.y - a.y * b.x;
 const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
-const segKey = (s: WallSegment): string => `${s.wallId}#${s.index}`;
 const log2Ceil = (n: number): number => Math.ceil(Math.log2(n + 1));
 
 /** A meeting wall's footprint on a run, with the run end it meets when that end is a corner. */
@@ -477,8 +484,3 @@ export function runJunctionsWithin(
   }
   return out.reverse();
 }
-
-/** The key a junction goes by, for {@link runJunctionsWithin}'s `skip`: its wall's segment, and on one of a
- *  curve's two feet the end it stands at. The feet can stand on two segments of the run. One `wallBodySpans` adds goes by its place. */
-export const junctionWallKey = ({ wall, meets, foot }: JunctionSpan): string =>
-  foot !== undefined ? `${segKey(wall)}~${foot}` : meets ? `${segKey(wall)}@${meets.x},${meets.y}` : segKey(wall);

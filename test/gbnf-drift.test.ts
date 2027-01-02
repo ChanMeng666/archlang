@@ -900,6 +900,16 @@ describe("gbnf grammar", () => {
     expect(missing).toEqual([]);
   });
 
+  it("takes an expected warning before an element, and not before `walls from rooms`", () => {
+    const prefix = 'expect W_ROOM_TOO_SMALL reason "Meter cupboard"';
+    const at = (body: string) => accepts(rules, `plan "P" {\n  ${body}\n}\n`);
+    const room = "room at (0,0) size 900x900";
+    expect(at(`${prefix}\n  ${room}`)).toBe(true);
+    expect(at(`${prefix} ${prefix.replace("SMALL", "NARROW")} ${room}`)).toBe(true);
+    expect(at(`${prefix}\n  walls from rooms exterior 200 partition 100`)).toBe(false);
+    expect(at(`expect W_ROOM_TOO_SMALL ${room}`)).toBe(false);
+  });
+
   describe("accepts every example (never rejects valid .arch)", () => {
     for (const { name, src } of allExamples()) {
       it(name, { timeout: 60_000 }, () => {

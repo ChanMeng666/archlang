@@ -113,9 +113,9 @@ export const FURNITURE_ENTRIES = defineEntries({
     "furniture id=c chair at (0,0) size 450x450\nfurniture table at (0,900) size 800x800   # fixed: facing dropped from the piece with no front",
   ),
   E_FACING_TRANSPOSED: e(
-    "Facing the target would put the piece's back on its short side.",
-    "A catalogued piece with a non-square footprint has a back on a long side (a wardrobe is 1800 along x 600 deep). When the turn that faces the target would put the back on a short side, the `size` was written the wrong way round, and the symbol would be drawn stretched (ADR 0029 §3).",
-    "Swap the `size` (the message gives it), so that the footprint's long side runs across the direction the piece faces.",
+    "Facing the target would put the piece's back on the wrong side of its footprint.",
+    "A catalogued piece with a non-square footprint has its back on one pair of sides: the long ones for a wardrobe (1800 along x 600 deep), the short ones for a WC (400 along x 700 deep). When the turn that faces the target would put the back on the other pair, the footprint (`size`, or the catalogue's) lies the wrong way, and the symbol would be drawn stretched (ADR 0029 §3).",
+    "Swap the `size` (the message gives it), so that the side its back belongs on runs across the direction the piece faces.",
     "furniture id=b bed at (0,0) size 1500x2000\nfurniture tv_unit at (2500,800) size 1500x450 facing b   # error: write size 450x1500",
     "furniture id=b bed at (0,0) size 1500x2000\nfurniture tv_unit at (2500,800) size 450x1500 facing b   # fixed: the long side across the facing",
   ),

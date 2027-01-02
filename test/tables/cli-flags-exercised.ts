@@ -234,6 +234,7 @@ export const EXERCISED: Record<string, string> = {
   "diff --import-root": "test/arch-diff.test.ts",
   "diff --json": "test/arch-diff.test.ts",
   "diff --quiet": "test/arch-diff.test.ts",
+  "suggest --profile": "test/suggest-rules.test.ts",
   "suggest --import-root":
     "TODO: parsed for every compiling command (import-rooted.test.ts drives compile and lint only); no test passes it here",
   "suggest --json": "test/cli-fix-suggest.test.ts",

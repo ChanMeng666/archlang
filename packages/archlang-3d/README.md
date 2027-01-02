@@ -145,6 +145,8 @@ On a nonrectangular floor, a separate opening can fit inside the bend of an L-sh
 Where a slab cuts a window short, the frame rails shrink to leave glass visible as long as
 the sill is below the slab. The linings, sills and boards of paired corner windows
 meet on a diagonal. On a curved wall, the frame and glass are at most as deep as the wall.
+The sill and the board stay inside a curved wall's opening. Where the wall is 60 mm thick or less they have no room
+there, and stand out from its faces between the jambs.
 At a thick wall beside a narrow curved room, the preview uses the plan's curved
 floor edge to decide which side gets the sill.
 
@@ -155,6 +157,15 @@ If overlapping rooms raise a floor finish, furniture placed with `in` follows it
 room. Without a room name, it follows the highest finish under its centre.
 On a sloping site, a television or mirror stays on its garden wall. Its recorded
 mounting height runs from the local finish under its centre to its underside.
+
+Furniture stands at a default height and is never cut to fit. `assumptions` says where that shows:
+`furniture-through-roof` names a piece that a pitched roof comes down into, with the roof's lowest underside there, and
+`furniture-hung-above-its-wall` a hung piece whose top is over the wall behind it. Heights are in millimetres from the
+floor the piece stands on. `furniture-fit-not-compared` names a storey with too much to compare.
+
+Openings that overlap along their wall, such as a light over a door, share one hole. Where the overlap costs too much
+to work out, or cannot be cut, each opening has an `opening-overlap-not-cut` row that says which, and its own wall under
+the sill and over the head may close a part of the other.
 
 This is a preview of the plan, not a design or construction document.
 
@@ -321,8 +332,10 @@ storey that was not searched in full has a `roof-polygon-gap-allowance` row. Whe
 of the same storey, polygon or `roof overhang`, laps a room that the other shapes, the walls they share follow the
 higher, in either order. This also applies when both shape one room and a polygon stops at the boundary
 of a second room that the other shapes. Where two roofs each cover a separate room and meet exactly
-at the room line, their heights are not compared. Two roofs over exactly the same rooms keep declaration order. The core's clear
-heights read a `roof overhang` alone.
+at the room line, their heights are not compared. Two roofs that both cover the whole of the same rooms keep declaration
+order. The core's clear heights read a `roof overhang` alone. The same holds on the storey that writes the roofs, and of two roofs
+that each cover a part of one room, such as a house and its wing drawn as one. Where a plan has too much to compare,
+walls keep declaration order, and a `roof-heights-not-compared` row names the storey.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
 slope and walls with a written height clear, except in a room covered less than half, which is roofed up to the plane. Any other part with no written roof and no storey over it
 is drawn open, and the sheet names its storey. The sheet omits whatever stands between a raised floor

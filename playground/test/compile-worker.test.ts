@@ -320,7 +320,9 @@ suite("runCompileJob", () => {
         expect(got.pages?.map((p) => [p.level, p.name, p.svg])).toEqual(c.pages?.map((p) => [p.level, p.name, p.svg]));
         expect(got.whole).toEqual(describe(source, { noCache: true } as never));
         expect(got.lint).toEqual(
-          r.lintProfile === null ? null : lint(source, { profile: r.lintProfile, noCache: true } as never),
+          r.lintProfile === null
+            ? null
+            : lint(source, { profile: r.lintProfile, includeExpectationReason: true, noCache: true } as never),
         );
         if (r.paths) {
           const o = compile(source, { ...compileOptionsFor(r), overlays: ["circulation"] });

@@ -79,7 +79,7 @@ export interface ModuleBindings {
    *  that does something, its `set`s alone when they write literals, else the whole `body`. */
   sets: Statement[];
   /** The components a body written in the module calls, by the name it calls them. */
-  comps: CompMap;
+  comps: Map<string, ComponentDef>;
 }
 
 /**
@@ -94,6 +94,49 @@ export interface ModuleBindings {
  */
 export function moduleBindings(def: ComponentDef): ModuleBindings | undefined {
   return bindingsByDef.get(def);
+}
+
+/** Where a body's calls are looked up: its own file's components, then those of the body that called it. */
+export interface Calls {
+  comps: ReadonlyMap<string, ComponentDef>;
+  up?: Calls;
+  /** {@link calledIn} already made for a component called from here, by the components of its file. */
+  made?: Map<ReadonlyMap<string, ComponentDef>, Calls>;
+  /** What {@link calledIn} answered here, by name: a lookup walks every file on the way to the plan. */
+  found?: Map<string, { def: ComponentDef; calls: Calls } | undefined>;
+}
+
+/** The nearest of `at` and those above it whose components have `name`. */
+export function nearest<T extends { comps: Calls["comps"]; up?: T }>(name: string, at: T | undefined): T | undefined {
+  while (at && !at.comps.has(name)) at = at.up;
+  return at;
+}
+
+const wholeFiles = new WeakMap<ReadonlyMap<string, ComponentDef>, Calls>();
+
+/**
+ * The component a call of `name` runs and where the calls of ITS body are looked up, as `expandScope`
+ * (`src/ir/expand.ts`) finds them. A component of an imported file looks in that file first, then where it
+ * was called from; one of the compiled source looks where it was found; a whole file looks nowhere else.
+ */
+export function calledIn(name: string, from: Calls): { def: ComponentDef; calls: Calls } | undefined {
+  from.found ??= new Map();
+  if (!from.found.has(name)) from.found.set(name, lookUp(name, from));
+  return from.found.get(name);
+}
+
+function lookUp(name: string, from: Calls): { def: ComponentDef; calls: Calls } | undefined {
+  const at = nearest(name, from);
+  if (!at) return undefined;
+  const def = at.comps.get(name)!;
+  const own = def.scope ?? bindingsByDef.get(def)?.comps;
+  if (!own || own === at.comps) return { def, calls: at };
+  // One object for one answer, so that a reader can tell a body it has read from there.
+  at.made ??= new Map();
+  const made = def.scope ? wholeFiles : at.made;
+  const calls = made.get(own) ?? { comps: own, up: def.scope ? undefined : at };
+  made.set(own, calls);
+  return { def, calls };
 }
 
 /**

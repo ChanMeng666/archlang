@@ -84,7 +84,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["test/keep-corpus/grid50-cx.arch", "a8fda55fb44e63e4588529ce08923f505f8a0448233b53c016d0ff49bf83c7fd"],
   // RM9.15: W_KEEP_VIOLATED suffix (was 6b3a4174).
   ["test/keep-corpus/instance.arch", "b8cd708818093aa427ef449f07ae82d6b97d8be1885208631c1fcca1025b8fb8"],
-  ["test/keep-corpus/loops.arch", "f58ef7e7272693575529d3598cf57bd424557a315ed10cc23e043e61f31bca6b"],
+  // RM9.909 (was f58ef7e7). W_BOUNDARY_NO_WALL measures to the end faces.
+  ["test/keep-corpus/loops.arch", "d188244bd30cd68e233dc9700a90d9fe409d87be0a1311f967a849da088c6e0f"],
   // RM1.5b: a printed negative half rounds away from zero (was 312d45db)
   ["test/keep-corpus/min-clear-arcbbox.arch", "fd9354e0dffd72b93bee3c0b8b3c091b32220e7084598cbbb47bfd35905a7bbc"], // RM9.510: a free wall end stops on its last point (was 2ca87291).
   // RM9.667: round deducted stamps once (was 9d012383).
@@ -113,7 +114,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["test/keep-corpus/on-axis.arch", "52751e4f1d71aaaf0331c73b614c5bbe409e5441c5b473d1bcbe5c548fb8efba"],
   // RM9.528: a stair brings people to a room; RM9.9 pinned the row before it (was 8dead2d8)
   // RM9.718 (was dbf74359). W_HABITABLE_NO_WINDOW hint only.
-  ["test/keep-corpus/paper.arch", "8e4256e40c6baf5764750bd683afb1ca9ca47c1e5f1bb945c5faa6d02a03089b"],
+  // RM9.909 (was 8e4256e4). W_BOUNDARY_NO_WALL measures to the end faces.
+  ["test/keep-corpus/paper.arch", "1a1b288ed93e5b7f0752ffa3c6969bb599aaed544d219a72f3720e6f65d52116"],
   ["test/keep-corpus/refused-limit.arch", "aa9205b540a3532d3f86b03a0a86e0ef96cc87e6f91c66ec88594d938c7bd900"],
   ["test/keep-corpus/refused-placement.arch", "d20aded34f23672cb7db1f141016cff687e6fa8e3b64a852c87fd6fe6d38eb3a"],
   ["test/keep-corpus/refused.arch", "5092101cc42915e4a5f5eca98dfafdad47c72dc9ee8836d1afa58838a40397ad"],
@@ -121,7 +123,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.15: W_KEEP_VIOLATED suffix (was 4d32a4a3).
   // RM9.347: bed-head warning added (was 4d32a4a3).
   // RM9.718 (was 1d2ca414). W_HABITABLE_NO_WINDOW hint only.
-  ["test/keep-corpus/widen-after.arch", "1b7ed80eb8a686f44d5a2282a141f8b2c92daf7dbfe2d69ee217f20ec06fdb99"],
+  // RM9.909 (was 1b7ed80e). W_BOUNDARY_NO_WALL measures to the end faces.
+  ["test/keep-corpus/widen-after.arch", "4decc2e057baeb4309ce2b5e772bb581d268c20f28c086d2f0cd41b186d0d95a"],
   // RM9.347: bed-head warning added (was 29730b42).
   // RM9.718 (was 18486306). W_HABITABLE_NO_WINDOW hint only.
   ["test/keep-corpus/widen-before.arch", "4951b338281501bed84edb9222d909ff2dc100941c5d781536ef3b47b4b33acd"],

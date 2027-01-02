@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 837 exports (274 values, 563 types), 496 flagged (65 values).
+Totals: 842 exports (275 values, 567 types), 497 flagged (65 values).
 
 ## `src/algebra/d4.ts`
 
@@ -421,7 +421,6 @@ Totals: 837 exports (274 values, 563 types), 496 flagged (65 values).
 | `elevationOf` | value | `test` |
 | `isDrawableHeight` | value | `test` |
 | `isPlacedHeight` | value | `test` |
-| `plansAuthorHeights` | value | `test` |
 
 ## `src/describe-full.ts`
 
@@ -505,8 +504,11 @@ Totals: 837 exports (274 values, 563 types), 496 flagged (65 values).
 | --- | --- | --- |
 | `DiagnosticJson` | type | `dataset`, `playground`, `src/cli` |
 | `DiagnosticJsonOptions` | type | none |
+| `DiagnosticObjectJson` | type | none |
 | `DiagnosticOverprintJson` | type | `test` |
+| `DiagnosticReadingJson` | type | `test` |
 | `DiagnosticRuleJson` | type | none |
+| `DiagnosticValuesJson` | type | `test` |
 | `FixSuggestionJson` | type | none |
 | `LabelPart` | type | none |
 | `OverprintItemJson` | type | none |
@@ -613,6 +615,7 @@ Totals: 837 exports (274 values, 563 types), 496 flagged (65 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `CatalogEntry` | type | none |
+| `CatalogValueField` | type | none |
 | `ERROR_CATALOG` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
 | `ERROR_CODES` | value | `src/cli`, `test` |
 | `explain` | value | `src/cli`, `test` |
@@ -782,6 +785,12 @@ Totals: 837 exports (274 values, 563 types), 496 flagged (65 values).
 | `HatchSpec` | type | none |
 | `hatchKey` | value | `packages/archlang-3d`, `playground`, `test` |
 | `hatchOf` | value | `packages/archlang-3d`, `playground`, `test` |
+
+## `src/heights-authored.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `plansAuthorHeights` | value | `test` |
 
 ## `src/id-deltas.ts`
 
@@ -1047,6 +1056,12 @@ Totals: 837 exports (274 values, 563 types), 496 flagged (65 values).
 | `StairStepFlight` | type | none |
 | `StairStepLanding` | type | none |
 | `StairUnderRoofFact` | type | `test` |
+
+## `src/lint/values-ref.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `diagnosticValues` | value | `packages/mcp`, `test`, `tools` |
 
 ## `src/lock.ts`
 
@@ -1427,7 +1442,7 @@ Totals: 837 exports (274 values, 563 types), 496 flagged (65 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `SuggestOptions` | type | none |
+| `SuggestOptions` | type | `test` |
 | `Suggestion` | type | `playground` |
 | `SuggestionCandidate` | type | none |
 | `suggestTopology` | value | `packages/mcp`, `playground`, `test` |

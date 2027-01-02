@@ -239,12 +239,13 @@ describe("a ten-storey apartment building", () => {
     const before = diagnostics.filter((d) => d.code !== "W_STAIR_DIR_MISMATCH");
     // RM9.347 adds four beds per storey. No previous report was displaced.
     expect(before.filter((d) => d.code === "W_BED_HEAD_AT_WINDOW")).toHaveLength(40);
-    expect(before).toHaveLength(491);
-    // SHA-256 of the others with their hints and fixes taken out (RM9.347, was 9a44c221).
+    // RM9.936 (RM-D487, was 491): six rooms a storey whose window looks into the next flat are now reported.
+    expect(before).toHaveLength(551);
+    // SHA-256 of the others with their hints and fixes taken out (RM9.936, RM-D487, was 2585f5c1, and RM9.909: the open boundaries measure to the end faces).
     const bare = JSON.stringify(before, (key, value) => (/^(hints|fix|fixes)$/.test(key) ? undefined : value));
-    expect(sha256(bare)).toBe("2585f5c11bf4959d53572184797e77ab3cb61ae2189e188c74a3b5f6c5aaf85f");
-    // And whole (RM9.347, was 83661b69).
-    expect(sha256(JSON.stringify(before))).toBe("3e2a5a250da576cdc697e28f089178f4a6f16a91a05aa332015412fecf4a6f94"); // RM9.551 (was 9fac44e7)
+    expect(sha256(bare)).toBe("26181b4b247394cffd310bd4a033d1d59fab8decadc4b0723df8e9c887138ca6");
+    // And whole (the same two, was 3e2a5a25).
+    expect(sha256(JSON.stringify(before))).toBe("db7bf5175b57d7d37a167fad51ecaacffd301c03f07b4e4b4cb662e72c1195d4");
     expect(JSON.stringify(coverage)).not.toContain("plan-budget");
   }, 30_000);
 });
@@ -296,6 +297,7 @@ describe("every rule that draws on the total says so when it is spent", () => {
       "furn-clear-declared",
       "furn-clearance",
       "furniture-wall-collision",
+      "habitable-no-window", // RM9.936 (RM-D487): it reads which room a window looks into
       "opening-head-slope",
       "outdoor-overlaps-room",
       "path-too-narrow",

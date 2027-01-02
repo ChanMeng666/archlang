@@ -238,7 +238,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   "inline:stair-refusals",
   "inline:stair-parse-refusals",
   // RM1.5b: a printed negative half rounds away from zero (was 6820aadc). net room stamps and basis note (was 4ccf78bc); AF7 (RM-D69): only added related notes (was 7fa38724, AF7_MAIN) · RM9.67: overlapping rooms counted once in totals (was c4b331d1)
-  ["inline:slab-clear-words-as-names", "d29d218167439ca9340489af634071a119583af6ffb6d0946c415b7369113ed6"],
+  // RM9.909 (was d29d2181). W_BOUNDARY_NO_WALL measures to end-wall faces.
+  ["inline:slab-clear-words-as-names", "2b4396b3f0f929c6b697f2967dfc53054a9b1f6756fa5df6133ef5ef7cffbc7d"],
   // RM1.5b: a printed negative half rounds away from zero (was 96d5b8a7). net room stamps and basis note (was 6852f6ab); RM9.2, see ./byte-identity-baseline.ts; AF7 (RM-D69): only added related notes (was 9dd46925, AF7_MAIN) · RM9.67: overlapping rooms counted once in totals (was 315f3973)
   ["inline:section-words-as-names", "b81173cecd6a5a756f5d6412d5120c793ec3649080744db58d9753cf721ef5bf"],
   // RM1.5b: a printed negative half rounds away from zero (was 89bd8b1e). net room stamps and basis note (was a99e77bd)
@@ -256,8 +257,10 @@ const AF7_MAIN: [string, string, string?][] = [
   // net room stamps and basis note (was 7fa38724) · RM9.67: overlapping rooms counted once in totals (was ca1983c2)
   [
     "inline:slab-clear-words-as-names",
-    "445df566bc1b99dee52685bf8c5cfed9d5b50107f403e7a0271d88757f7d031e", // RM1.5b: a printed negative half rounds away from zero (was 92f46fca)
-    "9ad96a67e192a29cc431923c54be7e0fa642091820b35684de6377e3fbe03550", // RM1.5b: a printed negative half rounds away from zero (was ca1983c2)
+    // RM9.909 (was 445df566). W_BOUNDARY_NO_WALL measures to end-wall faces.
+    "d6733adc5efdb5423ca87ea8abb9aab0069a7fa4d8932697bd18301791acac33", // RM1.5b: a printed negative half rounds away from zero (was 92f46fca)
+    // RM9.909 (was 9ad96a67). W_BOUNDARY_NO_WALL measures to end-wall faces.
+    "9fe020cc78a8b2b882c3075bf0ff2e4931cfe343b92e34075e99fcad36045129", // RM1.5b: a printed negative half rounds away from zero (was ca1983c2)
   ],
   // net room stamps and basis note (was 9dd46925) · RM9.67: overlapping rooms counted once in totals (was 834008d6)
   [

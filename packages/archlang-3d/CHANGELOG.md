@@ -10,6 +10,37 @@
   not write, such as the size of each door, window and handle. Needs a core that reads `sections`; update the two
   packages together (#2782).
 
+### Fixed
+
+- While an inspection state is applied, the viewer keeps its own roof when the inspection mesh has none. It was hidden
+  with nothing drawn in its place, even with the roof shown. A mesh with a roof is inspected as before.
+- A roof plan writes the level of a mono-pitch roof's high side when that side is written `wall` too
+  (`edges eave verge wall verge`), not only `verge`. Where the edge is hidden inside a taller wall neither has a
+  level. A high side with a point in the middle of it, as where `wall` changes to `verge`, has one level, not one for
+  each part. Scene3D and the 3D preview do not change (card RM9.1007).
+- A window in a curved wall 60 mm thick or less has its outside sill and inside board in the 3D preview. The floor plan
+  drew the sill; the preview left both out while `assumptions` listed them as built. They stand out from the wall's
+  faces as on a straight wall, and end at the jambs. Thicker curved walls do not change (card RM9.1011).
+
+## [0.24.0] - 2027-01-02
+
+### Added
+
+- `check <model.glb> --json` lists what it did not look at, and why, under `verify.notRun`, and the command prints it.
+  `./node` exports `checkGlbFile`, which returns the checks with that list, and `glbOmissions`, with the types `GlbReport` and `NotRun`
+  (card RM9.983).
+- `build --json` says under `assumptions` that a wall's `material` (`brick`, `concrete`, …) is not in the GLB, one
+  `wall-material-not-in-glb` row for each word. The file itself is unchanged (card RM9.983).
+- An island with stools along one side (`seating`) is built from its own outlines: the worktop, the cabinets recessed
+  under it, and a stool at each place the plan draws one. The island is 900 mm high with the worktop's underside at 870 mm
+  and a stool is 650 mm high; `assumptions` lists the three. An outlined island with `seating` no longer stands as a
+  plain block. Needs a core that reads `seating`; update the two packages together.
+- `assumptions` now says where a piece of furniture at its default height stands up through a pitched roof
+  (`furniture-through-roof`, with the lowest underside of the roof it goes through), and where a hung piece goes over the top of the
+  wall right behind it though other walls are taller (`furniture-hung-above-its-wall`) (card RM9.982). Heights count from the floor
+  the piece stands on. Where there is too
+  much to compare, a `furniture-fit-not-compared` row names the storey. The pieces themselves are built as before.
+
 ### Changed
 
 - Sections, elevations and the roof plan follow the plan's `sheet text { decimal "," }`: levels, pitches, storey heights
@@ -18,6 +49,16 @@
 
 ### Fixed
 
+- The 3D preview now decides which side of a window is inside as the plan does for its sill, on a wall of any
+  thickness, and so whether the window has a sill, board and reveal. In a curved room beside a wall under 400 mm
+  thick, or where a room's edge was a few micrometres from the place the plan looks, 3D could show boards the
+  plan does not, or leave out the ones it does. `floorSide` is now written for any window where the two
+  readings differ. Needs ArchLang core 1.89.0 or later, as before; an older one still uses the floor polygons.
+- On a thick wall written in feet and inches, 3D could show a sill and board where the plan draws none. Both now read
+  the floor by the lengths as drawn.
+- A window over half a circle now follows its curve: the frame, glass, sill, board and reveal were built
+  straight across between its two jambs. Just under or over half a circle, its curve could stand centimetres or more off
+  the wall.
 - A roof plan writes the level of a mono-pitch roof's high side when the roof is written with `edges` too
   (`edges eave verge verge verge`). Only `rise` had it. A roof set at an angle has it too, where
   corners in whole millimetres leave that side a little off level. Scene3D and the 3D preview do not change.
@@ -25,7 +66,7 @@
   left out "for lack of space".
 - The top of a parapet that runs up the sheet is written on the roof plan, past the wall where the figure has no
   place beside it and none outside it either. At 1:50 a wall 200 mm thick or more had none.
-- `check <model.glb>` passed a broken or emptied model. It now reads the shells back from the file (`V-GEO-02`, after
+- **Behaviour change.** `check <model.glb>` now fails broken or emptied models that it used to pass, and exits 2. It reads the shells back from the file (`V-GEO-02`, after
   the two checks it had) and fails one that is open, inside out or flat, and a node with no closed shell. It also
   fails a file without exactly one scene, the default one; a storey that is moved, turned or scaled; a node with no
   mesh, no material or another storey in its facts, turned, scaled or moved from the rest of the building (furniture
@@ -35,17 +76,18 @@
 - A title that looks like a path (`Option A:/ sea view`, `Haus (/home/ office)`) no longer stops `build` and
   `check`. A path the file did not get from the plan's title still does, a network share's (`\\server\share`)
   too (card RM9.983).
-
-### Added
-
-- `check <model.glb> --json` lists what it did not look at, and why, under `verify.notRun`, and the command prints it.
-  `./node` exports `checkGlbFile`, which returns the checks with that list (card RM9.983).
-- `build --json` says under `assumptions` that a wall's `material` (`brick`, `concrete`, …) is not in the GLB, one
-  `wall-material-not-in-glb` row for each word. The file itself is unchanged (card RM9.983).
-- An island with stools along one side (`seating`) is built from its own outlines: the worktop, the cabinets recessed
-  under it, and a stool at each place the plan draws one. The island is 900 mm high with the worktop's underside at 870 mm
-  and a stool is 650 mm high; `assumptions` lists the three. An outlined island with `seating` no longer stands as a
-  plain block. Needs a core that reads `seating`; update the two packages together.
+- Two openings that overlap along their wall no longer wall each other up (card RM9.968): a light over a door, a window
+  over a window, or a window that laps the doorway beside it. Each opening's wall under its sill and over its head filled
+  the other's hole, a doorway included. The wall is now only what all of them leave. A plan where no openings overlap
+  builds the same output as before. Where there is too much to compare, or the part two openings share cannot be cut
+  out, they are built as before, and an `opening-overlap-not-cut` row for each says which.
+- A wall under two pitched roofs of its own storey goes up to the higher one, whichever is written first (card RM9.969):
+  two `roof overhang`s over the wall a house shares with its wing, or a `roof polygon` over the wing. It followed the one
+  written first, and with the lower roof first the wall stopped short and left a hole under the higher. Two
+  `roof overhang`s that both reach the storey above are compared there too, and so are two roofs that each cover a part
+  of one room, such as a house and its wing drawn as one. Two roofs that both cover the whole of the same rooms keep the
+  order they are written in. So does a `roof polygon` that covers no whole room, beside a roof that covers the whole of
+  the room it lies over. Where there is too much to compare, `assumptions` has a `roof-heights-not-compared` row.
 
 ## [0.23.0] - 2027-01-01
 

@@ -17,7 +17,7 @@ import { BUILTIN_REGISTRY } from "./registry.js";
 import type { RoofDiff } from "./diff-roofs.js";
 import { matchingVertex, sameCoordinate } from "./diff-shape.js";
 import { BUILTIN_NAMES } from "./builtins.js";
-import { moduleBindings } from "./import.js";
+import { type Calls, calledIn, moduleBindings } from "./import.js";
 import { pushAll } from "./many.js";
 import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, type Value, withStepMeter } from "./expr.js";
 import { isPluginElement } from "./ir/side-tables.js";
@@ -36,6 +36,7 @@ const CORE_STAMPS: ReadonlySet<string> = new Set([
   "_placement",
   "_written",
   "_idAuthored",
+  "_idWritten",
   "_unplaced",
   "_errorValue",
   "_plugin",
@@ -242,11 +243,10 @@ function callContexts(plan: PlanNode, intern: (key: string) => number) {
   const seen = new Set<ComponentDef>();
   walkComponents(plan.components, (c) => {
     chargeSteps(1);
-    if (seen.has(c)) return false;
+    if (seen.has(c)) return;
     seen.add(c);
     chargeSteps(c.name.length + (c.file?.length ?? 0));
     enqueue(c.body, intern(JSON.stringify([c.file, c.name])));
-    return true;
   });
   while (pending.length) {
     const { body, parent } = pending.pop()!;
@@ -812,10 +812,9 @@ function furnitureLoops(plan: PlanNode | undefined, keys: Map<string, number>) {
     walk(plan.body, undefined);
     walkComponents(plan.components, (c) => {
       chargeSteps(1);
-      if (seen.has(c)) return false;
+      if (seen.has(c)) return;
       seen.add(c);
       walk(c.body, c.file);
-      return true;
     });
   }
   return sites;
@@ -1256,14 +1255,14 @@ function selection() {
       else bind(name, v);
     });
   };
-  const record = (s: Statement, scope: PlanNode["components"]) => {
+  const record = (s: Statement, scope: Calls) => {
     if (s.kind === "let" || s.kind === "assign") bind(s.name, s.value);
     if (s.kind === "for") {
       tableInput(s.iter);
       bind(s.varName, s.iter);
     }
     if (s.kind === "if" || s.kind === "while") roots.push(s.cond);
-    if (s.kind === "instance" || s.kind === "place") args(scope.get(s.name)?.params, s.args);
+    if (s.kind === "instance" || s.kind === "place") args(calledIn(s.name, scope)?.def.params, s.args);
     let literal = true;
     const text = JSON.stringify(s, (_, v) => {
       if (v?.t === "ref" || v?.t === "call" || v?.t === "index" || v?.t === "if") literal = false;
@@ -1350,7 +1349,7 @@ export function reservePluginStatements(plan: PlanNode | undefined): void {
   reserve(plan.body);
   walkComponents(plan.components, (c) => {
     chargeSteps(1);
-    if (seen.has(c)) return false;
+    if (seen.has(c)) return;
     seen.add(c);
     const body = moduleBindings(c)?.body;
     if (body && !modules.has(body)) {
@@ -1358,7 +1357,6 @@ export function reservePluginStatements(plan: PlanNode | undefined): void {
       reserve(body);
     }
     reserve(c.body);
-    return true;
   });
 }
 
@@ -1371,7 +1369,7 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
   const parameters: string[] = [];
   const places = new Map<string, string[]>();
   const inputs = selection();
-  const walk = (body: readonly Statement[], scope: PlanNode["components"], file?: string) => {
+  const walk = (body: readonly Statement[], scope: Calls, file?: string) => {
     chargeSteps(4 * body.length);
     for (const s of body) {
       chargeSteps(1 + (s.span ? s.span.end - s.span.start : 0));
@@ -1407,18 +1405,19 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
   // What each callable name stands for in each scope (the plan's, or a whole imported
   // file's): an import alias can be pointed at another component without a change in
   // any body, while the same name keeps both meanings elsewhere.
-  const targets = new Map<string, string>();
-  // Every scope a body was read in: a component with no scope of its own calls
-  // whatever its caller's scope gives those names.
-  const seen = new Map<ComponentDef, Set<PlanNode["components"]>>();
+  // A name a file does not have itself can stand for one component from each caller.
+  const targets = new Map<string, Set<string>>();
+  // Every scope a body was read in: a name its own file does not have is whatever
+  // its caller's scope gives it.
+  const seen = new Map<ComponentDef, Set<Calls>>();
   const modules = new Set<Statement[]>();
-  const reread = (body: readonly Statement[], scope: PlanNode["components"], first: PlanNode["components"]) => {
+  const reread = (body: readonly Statement[], scope: Calls, first: Calls) => {
     chargeSteps(4 * body.length);
     for (const s of body) {
       chargeSteps(1);
       if (s.kind === "instance" || s.kind === "place") {
-        const params = scope.get(s.name)?.params;
-        const known = first.get(s.name)?.params;
+        const params = calledIn(s.name, scope)?.def.params;
+        const known = calledIn(s.name, first)?.def.params;
         chargeSteps((params?.length ?? 0) + (known?.length ?? 0));
         const different = (p: string, i: number) => {
           const other = known![i]!;
@@ -1434,29 +1433,28 @@ function declarations(plan: PlanNode | undefined, statementIds: Map<string, numb
     }
   };
   if (plan) {
-    walk(plan.body, plan.components);
-    walkComponents(plan.components, (c, name, scope, owner) => {
+    walk(plan.body, { comps: plan.components });
+    walkComponents(plan.components, (c, name, from, owner) => {
       chargeSteps(1 + name.length + c.name.length + c.params.length + owner.length + (c.file?.length ?? 0));
       for (const p of c.params) chargeSteps(p.length);
       rows.push({ text: keyOf([name, c.file, c.params]) });
-      targets.set(JSON.stringify([owner, name]), JSON.stringify([c.file, c.name, !!c.scope]));
-      const from = c.scope ?? scope;
+      const at = JSON.stringify([owner, name]);
+      targets.set(at, (targets.get(at) ?? new Set()).add(JSON.stringify([c.file, c.name, !!c.scope])));
       const read = seen.get(c);
       if (read) {
         if (!read.has(from)) {
           read.add(from);
           reread(c.body, from, read.values().next().value!);
         }
-        return false;
+        return;
       }
       seen.set(c, new Set([from]));
       const bindings = moduleBindings(c)?.body;
       if (bindings && !modules.has(bindings)) {
         modules.add(bindings);
-        walk(bindings, scope, c.file);
+        walk(bindings, from, c.file);
       }
-      walk(c.body, c.scope ?? scope, c.file);
-      return true;
+      walk(c.body, from, c.file);
     });
   }
   // Share declaration text across instances and floors. Intern it across
@@ -1490,7 +1488,10 @@ function editEvidence(a: Sites, b: Sites) {
   const differs = (x: string[], y: string[]) => x.length !== y.length || x.some((v, i) => v !== y[i]);
   const moved = new Set<string>();
   for (const [name, before] of a.places) if (differs(before, b.places.get(name) ?? [])) moved.add(name);
-  const retargeted = [...a.targets].some(([name, before]) => (b.targets.get(name) ?? before) !== before);
+  const retargeted = [...a.targets].some(([name, before]) => {
+    const after = b.targets.get(name) ?? before;
+    return after.size !== before.size || [...before].some((t) => !after.has(t));
+  });
   const control = retargeted || differs(a.controls, b.controls) || a.unknown || b.unknown;
   const edit = {
     parameters: differs(a.parameters, b.parameters),

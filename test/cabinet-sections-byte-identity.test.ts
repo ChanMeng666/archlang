@@ -2,7 +2,7 @@
  * `furniture tall_cabinet … sections height <mm> { … }`: the byte-identity law. A plan that writes no `sections` block
  * renders, describes, lints, diagnoses and exports to Plan JSON exactly as before the block existed.
  *
- * Measured against the `src/` before the block (a4cca4f0b, a worktree of `main`) with these two digests and these rows:
+ * Measured against the `src/` before the block (83c2a56d, by a worktree) with these two digests and these rows:
  * plans under `examples/` that hold a tall cabinet, then programs whose own names are the block's words, one of them
  * broken. A digest here moving is a finding to explain before it is a diff to re-measure.
  */
@@ -42,8 +42,8 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
   ],
 ]);
 const PLAN_JSON: [digest: string, row: string][] = [
-  ["08652743fffb65f6aaad963fff9bd4f10732db6b529348ee6759ebc013963d44", "examples/showcase/cafe-bakery.arch"],
-  ["d7e1b0eded68747d46a36cf763bc6452cd9d1459f09d7dd7dce3b2e79dd5cea7", "examples/showcase/garden-cottage.arch"],
+  ["e3922ab7556542f23a8b5654f796d240be8f757fd878a582bda98dd2421490a0", "examples/showcase/cafe-bakery.arch"],
+  ["d7e0b8bc710973271fbc275fb1301e0a46e109796b304bab974586398380985a", "examples/showcase/garden-cottage.arch"],
   ["0244f3e699bb400401324ef30ab648eff6732e5aab66aa5e9074b3d0c42d2ee9", "examples/showcase/renovation.arch"],
   ["2fcca709ec8cc239f1b4514e562f98636981196219489ef5ee62a814d5577131", "examples/showcase/riverside-house.arch"],
   [

@@ -824,6 +824,7 @@ function bindingsOf(
   numbersOnly?: boolean,
 ): BindingChanges | undefined {
   const defs = definitionsOf(before.side.plan!, after.side.plan!);
+  if (!defs) return undefined;
   const a = traceSide(before.source, before.side, defs[0]!, before.opts);
   const b = a && traceSide(after.source, after.side, defs[1]!, after.opts);
   if (!a || !b) return undefined;

@@ -2643,7 +2643,7 @@ Held (2):
   wall p stayed at x 4000 while a.right / b.left moved to x 4500 (500 mm)
   wall shell stayed at x 8000 while b.right moved to x 8500 (500 mm)
 Broke (3):
-  W_BOUNDARY_NO_WALL on b: "Living" and "Bed" have no wall between them: …
+  W_BOUNDARY_NO_WALL on b: "Living" and "Bed" have no wall between them: they meet along 4800 mm …
   W_ROOM_DISCONNECTED on b: Room "Bed" has no door or opening — it can't be entered.
   W_ROOM_OUTSIDE_SHELL on b: Room "Bed" has 2 m² of its floor outside the building's walls, …
 Healed (0): none
@@ -2946,10 +2946,12 @@ door and the only way in reads as the balcony. It reports; it does not read the 
 
 The enclosure rules compare the rooms with the walls. `W_BOUNDARY_NO_WALL` fires when two
 rooms share an edge and more than a doorway's width of it (900 mm) has no wall, door, cased
-opening or fixed counter on it, measured to where the room edges end (the centreline of a wall
-the rooms are drawn to, not its face); two rooms that are each kitchen, dining or living are an
-open-plan pair and are exempt. An outlined counter closes only the stretches where it crosses
-the shared edge. The pairs are compared in source order under a count of the
+opening or fixed counter on it. The clear width ends at the wall face, including where
+a partition turns along the shared edge or meets a curved end wall. With only end walls,
+the rooms still have no wall between them. The suggested partition reaches the wall
+centreline so rounding cannot leave a sliver open. Two rooms that are each kitchen,
+dining or living are an open-plan pair and are exempt. An outlined counter closes only
+the stretches where it crosses the shared edge. The pairs are compared in source order under a count of the
 storey's own (the evaluator's 5,000,000 steps); past it, which hundreds of rooms that overlap
 one another reach, or a storey whose walls, openings and furniture cost that much to index, the
 warnings already found stand and the pairs left are not judged: the coverage report records
@@ -3319,8 +3321,9 @@ archlang validate plan.arch --severity error --json                      # only 
 
 > **A display filter never changes gating.** `--code` and `--severity` (like `describe`'s
 > `--select` / `--room`) filter what is *shown*; `ok` and the exit code are always computed
-> from the **unfiltered** diagnostic set, and a narrowed result marks itself with
-> `filtered: true` and a `total_diagnostics` count. Reading less can never make a broken
+> from the **unfiltered** diagnostic set. A result narrowed by `--code` or `--severity` carries
+> `filtered: true` and a `total_diagnostics` count, one narrowed by `--room`, `--zone` or `--level` carries
+> `filtered: true`, and `--select` prints the keys you named with `ok`, `plan`, `units` and `diagnostics`, with no mark. Reading less can never make a broken
 > plan look sound.
 
 ### The summary line
@@ -3429,6 +3432,29 @@ could not be judged. A skip alone does not fail strict validation.
 Delete a stale prefix after changing the design, including after `finish`.
 Plan JSON v1 omits these prefixes and reports them in
 [`dropped[]`](language-reference.md) with `annotation: "expect"`.
+
+### The figures of a warning
+
+`lint --json` and `validate --json` give the clearance and opening warnings a `values` key, so a
+reader need not take numbers out of the sentence:
+
+```json
+{
+  "subject": { "kind": "furniture", "id": "pan", "authored": true },
+  "measured_mm": 300,
+  "limit_mm": 400,
+  "residual_mm": 100,
+  "other": { "kind": "furniture", "id": "basin_2", "authored": false }
+}
+```
+
+Each number is the one the sentence prints, rounded as there. So a measured figure can equal its
+limit (99.6 mm is printed as 100). Take the warning itself as the verdict and do not compare the two.
+A figure the sentence does not state has no field. `part: "swing"` means the floor a door's leaf
+opens over and not the door. An `open-boundary` has no `id`. `authored: false` marks an id the compiler assigned. It names the element in this run
+and can change when a statement is inserted, so do not edit by it. [Error codes](error-codes.md)
+lists the fields of each code. In the library, pass
+`{ values: diagnosticValues }` as the third argument of `diagnosticToJson`, where `lint()` ran.
 
 ### Coverage: what lint did not check
 
@@ -3754,6 +3780,9 @@ usage (exit `3`: an unknown profile, or `--taste` together with `--brief`) fails
 
 A courtyard or light well can be a gap between rooms or a room drawn on the plan.
 A window or a `door glazed_sliding` facing it admits daylight even on a `partition`.
+A window or a glazed door between two rooms indoors admits none, to either room, whichever
+check asks: `lint`, a design brief, `suggest` or taste. `describe` still lists the window
+with its room. Where part of its clear width faces ground no room is drawn on, such as an undrawn court, it still does.
 A plain `door sliding` has a solid panel. The daylight check does not turn a door into
 an entrance.
 
@@ -3804,13 +3833,13 @@ ramp anchor.
 |---|---|---|---|---|
 | R3 intimacy gradient | zoning | the share of (living/dining/kitchen, bedroom) pairs where the public room is no deeper from the entrance | 0 → 1 | Alexander, *A Pattern Language*, 127 [V] |
 | R6 furniture–use match | furnishing | the share of plumbing fixtures, kitchen fittings and beds standing in a room of their use (a counter or worktop is not judged; homes only) | 0 → 1 | the fixture catalogue's zones and a bedroom's defining piece |
-| R7 daylight ratio | light | glazing (width × (head − sill); a roof window's width × length) over net floor area, per habitable room, a glazed door to the outside and a roof window over the room included; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
+| R7 daylight ratio | light | glazing (width × (head − sill); a roof window's width × length) over net floor area, per habitable room, a glazed door to the outside and a roof window over the room included, a window into another room indoors left out; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
 | R9 proportion | geometry | per habitable, bath or WC room, long ÷ short side of the minimum-area rectangle enclosing its floor (from the shape, never the bounding box; a circle reads 1) | habitable 3 → 2, bath or WC 3.5 → 2.5 | Palladio, *I Quattro Libri* I.xxi (preferred room shapes, the longest 2:1), as read in Mitrović, "Andrea Palladio's Villa Cornaro in Piombino Dese", *Nexus Network Journal* 6(2), 2004 [S]; ResPlan aspect p95 [prior] |
 | R11 kitchen–dining link | zoning | the share of kitchens with a living or dining use, or a door or opening to such a room (homes only) | 0 → 1 | Alexander 139 [V]; ResPlan 99 % [prior] |
 | R12 dwelling aspect | light | the number of compass sides that habitable rooms face through windows or glazed doors to the outside. A court counts as outside as described above. A window between two indoor rooms gives no aspect. If the rooms on either side are unclear, the window still counts. A shared pane counts once, taking the first facing in N, E, S, W order among the habitable rooms it serves. Roof windows add no side. Homes score 0 for none, 0.5 for one (0 if it is the pole side of a `site`) and 1 for two or more | — | London Plan D6, LPG C4.1 [S] |
 | R14 common area at the heart | circulation | the best rank, by total depth on the access graph, of a living or dining room | rank n → ⌈n/3⌉ | Alexander 129; Hanson 1998 |
 | R15 night-zone contiguity | zoning | the share of bedroom pairs (joined without going outside) that open onto a common hall or corridor | 0 → 1 | 动静分区; Alexander 136 [V] |
-| R16 corner doors | circulation | per door into a room under 15 m² (not a hall), whether the nearer jamb is within max(wall thickness, 600 mm) of the room's corner; rectilinear rooms only | 0 → 1 | Alexander 196 [V]; ResPlan jamb-to-corner p50 [prior] |
+| R16 corner doors | circulation | per door between two rooms, into one under 15 m² (not a hall), whether the nearer jamb is within max(wall thickness, 600 mm) of the room's corner; rectilinear rooms only | 0 → 1 | Alexander 196 [V]; ResPlan jamb-to-corner p50 [prior] |
 | R17 axis economy | geometry | distinct x and y lines of room and wall edges (lines within 100 mm are one) per room that is not circulation; four rooms or more | 2.5 → 1.5 | Brandão 2008 [S] |
 | R18 shape regularity | geometry | per bedroom, bath or kitchen, floor area ÷ the area of its minimum enclosing rectangle (a circle is skipped, including a full turn of arcs with the same centre and radius) | 0.75 → 0.9 | Alexander 191 [V]; ResPlan rectangularity p10 [prior] |
 | R20 wet stacking | zoning | on two or more storeys with a bath or WC, the share of those rooms whose floor overlaps, in plan, by more than 1 mm across, one on the nearest storey above or below that has one (touching never counts, utility rooms are excluded and one storey is not judged) | 0 → 1 | Scottish Government, *Conversion of traditional buildings: guidance*, 3.12.4 [V] |

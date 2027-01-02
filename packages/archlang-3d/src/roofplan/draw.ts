@@ -283,9 +283,11 @@ function lineOf(budget: PlacementBudget, m: LevelMark, rp: RoofPlan, scene: Scen
     const level = budget.find(scene.levels, (l) => l.level === m.roof?.level);
     return level?.roofs[m.roof?.roof as number]?.planes?.[m.plane as number]?.datum?.line;
   }
+  // A high side written `wall` keeps a wall's line.
+  const own = (k: RoofPlan["lines"][number]["kind"]): boolean => k === m.kind || (m.kind === "high" && k === "wall");
   const l = budget.find(
     rp.lines,
-    (x) => x.kind === m.kind && sameRoof(x.roof, m.roof) && x.plane === m.plane && lies(m.at, x.a, x.b),
+    (x) => own(x.kind) && sameRoof(x.roof, m.roof) && x.plane === m.plane && lies(m.at, x.a, x.b),
   );
   if (l) return [l.a, l.b];
   // A line another surface draws (a roof against a wall's own top, the top drawing it): the stretch drawn there.

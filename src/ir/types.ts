@@ -888,6 +888,9 @@ export interface RDim extends RBase {
    * Internal: never rendered, never part of describe()/Plan JSON.
    */
   _swapText?: string;
+  /** `dim faces|clear` as written, in its own frame, and whether an end found no wall (`W_DIM_NO_WALL`).
+   *  Read by Plan JSON alone, and never on a row a `place` carried out of that frame. */
+  _measure?: { kind: "faces" | "clear"; from: Point; to: Point; open: boolean };
   /**
    * UTF-16 span of the authored `offset` clause, or the zero-width point where one can be
    * inserted — copied from {@link import("./ast.js").DimNode.offsetSpan} so the
@@ -913,6 +916,8 @@ export interface RColumn extends RBase {
   kind: "column";
   at: Point;
   size: { w: number; h: number };
+  /** The author wrote this column's `id=` (set only then). Read by lint's `values`. Internal. */
+  _idWritten?: true;
 }
 
 /** One rectangle of a block stair. */

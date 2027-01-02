@@ -183,9 +183,10 @@ describe("generated doors blocks", () => {
     expect(text).not.toContain("## When to prefer the CLI");
   });
 
-  it("the package descriptions are the canonical line", () => {
+  it("the package descriptions are the canonical line and the byline", () => {
+    const { text, url } = JSON.parse(read("site-shared/identity.json")).byline as { text: string; url: string };
     for (const file of ["package.json", "packages/mcp/package.json", "gemini-extension.json"])
-      expect(JSON.parse(read(file)).description, file).toBe(doors.canonicalLine);
+      expect(JSON.parse(read(file)).description, file).toBe(`${doors.canonicalLine} ${text} (${url}).`);
   });
 
   it("is what a search result and a shared link say about the home page and the playground", () => {

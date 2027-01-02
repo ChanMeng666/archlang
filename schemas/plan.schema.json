@@ -1308,6 +1308,68 @@
           "mirror": {
             "type": "boolean",
             "description": "True on a dimension inside a reflecting `place` frame: it records the frame's reflection (the side a zero-offset call-out's number reads on). Absent otherwise. Output-only: `planFromJson` refuses `true` with E_JSON_MIRROR."
+          },
+          "statement": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Rows with one number were drawn by one `dim` statement in a loop. Written only where the dimension warnings depend on it. On input they are written back as one `dim` in a `for`, so they are not reported as drawn over each other."
+          },
+          "measure": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "from",
+              "to"
+            ],
+            "description": "`dim faces|clear` with its two points as written, where one of them has no wall to measure to (W_DIM_NO_WALL). On input it sets the dimension and the row's own `from` and `to` are not read: move the dimension here, or remove `measure` and edit `from` and `to`.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "faces",
+                  "clear"
+                ],
+                "description": "Measure to the outer faces or to the clear faces."
+              },
+              "from": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "description": "X coordinate in millimetres (origin top-left, +x right)."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Y coordinate in millimetres (+y DOWN, screen convention)."
+                  }
+                },
+                "description": "Start point as written."
+              },
+              "to": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "description": "X coordinate in millimetres (origin top-left, +x right)."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Y coordinate in millimetres (+y DOWN, screen convention)."
+                  }
+                },
+                "description": "End point as written."
+              }
+            }
           }
         }
       }

@@ -1345,6 +1345,17 @@ function validateDim(d: unknown, path: string, val: Validator): void {
   if (d.offset !== undefined && !isNum(d.offset)) val.err(`${path}/offset`, "expected a number");
   if (d.text !== undefined && !isStr(d.text)) val.err(`${path}/text`, "expected a string");
   refuseMirror(d.mirror, path, "a dimension reflected by a `place` frame", "per-dimension", val);
+  if (d.statement !== undefined && !(Number.isSafeInteger(d.statement) && (d.statement as number) >= 1))
+    val.err(`${path}/statement`, "expected a whole number of 1 or more");
+  const m = d.measure;
+  if (m === undefined) return;
+  if (!isObj(m)) {
+    val.err(`${path}/measure`, "expected an object { kind, from, to }");
+    return;
+  }
+  if (m.kind !== "faces" && m.kind !== "clear") val.err(`${path}/measure/kind`, 'expected "faces" or "clear"');
+  reqPoint(m.from, `${path}/measure/from`, val);
+  reqPoint(m.to, `${path}/measure/to`, val);
 }
 
 function validateColumn(c: unknown, path: string, val: Validator): void {

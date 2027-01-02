@@ -387,6 +387,25 @@ export interface DimJson extends InstanceMark {
    *  IR's `_mirror`, which sets the side a zero-offset call-out's number reads on).
    *  Absent otherwise; `planJsonToArch` refuses it (`E_JSON_MIRROR`). */
   mirror?: boolean;
+  /**
+   * Rows with one number were drawn by one `dim` statement (a `for` loop's chain). Emitted only where the
+   * dimension warnings would differ had each row a statement of its own; on input such rows are written back as
+   * one `dim` in a loop, so they are not reported against each other (RM9.953).
+   */
+  statement?: number;
+  /**
+   * `dim faces|clear` with the two points as written, where one of them has no wall to measure to
+   * (`W_DIM_NO_WALL`): `from` and `to` are the points it came to. On input it is the run that is written back,
+   * and `from`/`to` are then not read (RM9.953).
+   */
+  measure?: DimMeasureJson;
+}
+
+/** {@link DimJson.measure}. */
+export interface DimMeasureJson {
+  kind: "faces" | "clear";
+  from: PointJson;
+  to: PointJson;
 }
 
 export interface ColumnJson extends InstanceMark {

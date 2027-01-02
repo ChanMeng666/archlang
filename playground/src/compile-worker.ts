@@ -324,6 +324,8 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
   gutter?: Diagnostic[];
   /** The plan is drawn on `paper` (its Scene has a sheet): a re-fit frames its drawing (card SR4c). */
   onPaper?: true;
+  /** The editor can check one proposed edit against this successful drawing after postMessage. */
+  fittedSheet?: true;
   /**
    * With `whole: null`: this was drawn without the reader of `keep site …`. The facts that follow are then
    * read without it too, though it may be in by then: the drawing's list says such a keep was not checked,
@@ -564,6 +566,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   const drawn = drawnPages(pages);
   if (drawn) result.pages = drawn;
   if (scene?.sheet) result.onPaper = true;
+  if (ok && scene?.sheet?.drawingFits) result.fittedSheet = true;
   if (ok && scene && ast) sourceRanges(result, req.lintProfile !== null, req.source, ast, scene, pages);
   if (!whole && !site) result.siteKeepsUnread = true;
   if (ok && !site && ast) {
