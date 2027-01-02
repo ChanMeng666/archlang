@@ -676,13 +676,14 @@ describe("off-wall edit boundaries (RM9.637b)", () => {
     "inline:window-refusals": "6b797ab684910f8c3aae550abeefbd9b31094cd07d12d877d1a8b5204b012ded",
     // RM9.675 (was ca43ced4). Hint only for the Verge/Edges split between the jambs.
     // RM9.718 (was 7140870e). W_HABITABLE_NO_WINDOW hint only.
-    // RM9.905 (was eb58c353). W_HABITABLE_NO_WINDOW hint only.
-    "inline:edge-words-as-names": "ec7cbab7d32ea53fbd6dde155cb9fa679e5981ed74e7b2a710bfd36d37fb4c4c",
+    // RM9.952 (was eb58c353): `W_BOUNDARY_NO_WALL` first hint only.
+    "inline:edge-words-as-names": "7227863f7e9d22f7fd8f9a4892a71ea06db15a8738e1827a79a362b570d04c62",
     // RM9.675 (was b34f089a). Hint only for the Flat/Rise split between the jambs.
     // RM9.718 (was 82c32585). W_HABITABLE_NO_WINDOW hint only.
-    // RM9.905 (was f04bf7f6). W_HABITABLE_NO_WINDOW hint only.
-    "inline:clause-words-as-names": "c7489a615f321721e5bfd0415d05d9102a5a81079a95ab6fc376a0086ce21284",
-    "test/fixtures/zones-wings.arch": "05e5754b1ef4d845d012e7127061099b84d362ef123ce8fbdada14a137ddd27b",
+    // RM9.952 (was f04bf7f6): `W_BOUNDARY_NO_WALL` first hint only.
+    "inline:clause-words-as-names": "bdcd8a0b8ef60cffdb0ead238a95916e922fbbf006414f0a1812a6d29d5da5a6",
+    // RM9.952 (was 05e5754b): `W_BOUNDARY_NO_WALL` first hint only.
+    "test/fixtures/zones-wings.arch": "f4f1155d9ed13cb3fc7a5d5bfc1b402c83ff02c648d03d028060e16883197d90",
     // RM9.675 (was 1d122d51). Hint only for the door at the w3 turn.
     "test/resolve-order/rooms-and-walls-diagnose.arch":
       "c348814ff02474f34154da99746d57d28fdaa105e5ebbc108eec51eba723addb",

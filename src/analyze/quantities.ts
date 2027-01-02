@@ -47,6 +47,7 @@ import {
   boxesMeet,
   type Curve,
   curvesOfLoop,
+  cutCount,
   gridLine,
   MAX_NET_CURVES,
   MAX_NET_PROBE_WORK,
@@ -184,8 +185,9 @@ function outlineWork(curves: readonly Curve[], policy: ReturnType<typeof outline
   let arcs = policy.arcs;
   if (splits) {
     for (let i = 0; i < curves.length; i++) {
-      pieces += splits[i]!.length;
-      if (curves[i]!.t === "arc") arcs += splits[i]!.length;
+      const cuts = cutCount(splits, i);
+      pieces += cuts;
+      if (curves[i]!.t === "arc") arcs += cuts;
     }
   }
   // Two comparisons per candidate allow a repeated wall to match

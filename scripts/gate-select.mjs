@@ -991,10 +991,11 @@ export function toolChecks(files, gone = new Set()) {
   const tracked = new Set(files);
   const checks = new Map();
   for (const path of new Set([...files, ...gone])) {
-    const m = /^tools\/([^/]+)\/((?:[\w-]+_)?check(?:_[\w-]+)?)\.(?:mjs|py)$/.exec(path);
+    const m = /^tools\/([^/]+)\/((?:[\w-]+[_-])?check(?:[_-][\w-]+)?)\.(?:mjs|py)$/.exec(path);
     if (!m) continue;
-    const command = `test/${m[2].replaceAll("_", "-")}.test.ts`;
-    const file = m[2] !== "check" && tracked.has(command) ? command : `test/tools-${m[1]}.test.ts`;
+    const name = m[2].replaceAll("_", "-");
+    const own = [`test/${name}.test.ts`, `test/tools-${m[1]}-${name}.test.ts`].find((f) => tracked.has(f));
+    const file = name !== "check" && own ? own : `test/tools-${m[1]}.test.ts`;
     if (!tracked.has(file) || gone.has(file)) continue;
     if (!checks.has(file)) checks.set(file, { file, dir: `tools/${m[1]}/`, programs: [] });
     checks.get(file).programs.push(path);

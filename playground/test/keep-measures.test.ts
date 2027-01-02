@@ -16,6 +16,8 @@ import { withPlan } from "../src/lib-world.js";
 import * as page from "../src/site-keeps-page.js";
 import { type CompileRequest, createCompileClient, OPENING_FAILED, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
+// The worker reads the tools where this publishes them.
+import "../src/tools-core.js";
 import {
   keepMeasuresFor,
   keepMeasuresNow,
@@ -64,7 +66,7 @@ suite("the measures of a plan's keeps, in the playground", () => {
       for (const call of found)
         expect(call, f).toMatch(
           f === "embed.ts"
-            ? /keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(\),?\s*\)$/
+            ? /keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(cut\),?\s*\)$/
             : /KEEP_MEASURES,\s*SHEET_RENDERERS,\s*(?:EDIT_ADVICE|adviceFor\(req\)),?\s*\)$/,
         );
     }

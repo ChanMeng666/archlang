@@ -91,8 +91,8 @@ const BASELINE: [string, string][] = WHOLE.digestFirst([
   // RM9.637b (was 0fd7a421). The tied 15% edit spanned the Flat/Rise split at x=3000 and made Rise unreachable.
   // RM9.675 (was 9de8c11a). Hint only for the Flat/Rise split between the jambs.
   // RM9.718 (was aec4551d). W_HABITABLE_NO_WINDOW hint only.
-  // RM9.905 (was 6041586a). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:clause-words-as-names", "38506b217c3b9c1e47ecf6ceb06b59614f85cb9848262b89619f13edbd53e5d6"],
+  // RM9.952 (was 6041586a): `W_BOUNDARY_NO_WALL` first hint only.
+  ["inline:clause-words-as-names", "e2509db4549863e98ee0df369cee8aff3693c9b4065b77ffa9c5524d71280e86"],
   ["inline:malformed-roof", "1aec61976e74a7e19c408abd387fcb6888e5e133fe00bf722f3da55e570ba1e4"],
   ["inline:rise-reassigned-after-roof", "bebd5bdf6e8499138910db77329b799e85a0a9797f6b8b5953b4ec8740c936ff"],
   ["inline:ridge-called-after-roof", "3edb630aa0045e450cd9f747ac6ff2f1e73af6f8be93d846361942c51def8e99"],

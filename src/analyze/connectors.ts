@@ -213,6 +213,8 @@ export function faceProbe(c: HostedPoint, tol: number | "beyond") {
  * A swing needs one direction: keep a decisive near reading, otherwise
  * use the far pair. A schedule returns room order plus one, zero for no
  * floor. Direction does not establish contact across a gap.
+ * `met` reads the same floor for a room drawn off the face its written lengths
+ * meet (`src/written-faces.ts`): it stands beside the wall as one drawn there does.
  */
 export function openingSides<T>(
   host: WallSegment,
@@ -221,14 +223,20 @@ export function openingSides<T>(
   swing = false,
   tol = DEFAULT_TOL,
   beyond?: number,
+  met?: (p: (gap: number) => Point) => T,
 ) {
   const { dist, exact, far } = faceProbe({ host, at }, tol);
   const n = normal(segmentDirAt(host, at));
   const read = (d: number) => floor(translated(at, n, d), exact);
+  const on = (side: 1 | -1) => met?.((gap) => translated(at, n, side * (host.thickness / 2 + 1 + gap)));
   const d = beyond ?? far;
   if (exact) {
-    const plus = read(dist);
-    const minus = read(-dist);
+    const near = (side: 1 | -1): T => {
+      const drawn = read(side * dist);
+      return drawn || (on(side) ?? drawn);
+    };
+    const plus = near(1);
+    const minus = near(-1);
     if (!swing) return { n, plus: plus || read(d), minus: minus || read(-d) };
     if (!!plus !== !!minus) return { n, plus, minus };
   }

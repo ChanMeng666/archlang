@@ -772,10 +772,12 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/window-kinds/window-kinds.arch", "d6f7f8d6dc4fdcee6d945fd5f170fd6dbbb1ee17e72187805f565770eda60cfe"], // RM9.516: a default sill is marked `sill_default` (was 1fe86358)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 5965da4d).
-  ["test/fixtures/zones-levels.arch", "b198dd63cf8f6ee09ffdef1d5024a8bc0afd839de62dd94e286a13df5c83bede"],
+  // RM9.952 (was b198dd63): `W_BOUNDARY_NO_WALL` first hint only.
+  ["test/fixtures/zones-levels.arch", "2d5dd4457994fec5b1cee575db22789111156ba8fb80c249a47c1520ae3f5ab2"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 22711bde, main's value at 92e5dd90c).
-  ["test/fixtures/zones-wings.arch", "af3597da521b1462615325d43d780f8986aa5cbdfed187247659552e94dc5b18"],
+  // RM9.952 (was af3597da): `W_BOUNDARY_NO_WALL` first hint only.
+  ["test/fixtures/zones-wings.arch", "2c5b83d9c9c37c9a800cda813d0fc3ddad76a5d5d0a61444a7c890f88cea884d"],
 
   // RM9.667: round deducted stamps once (was 3c6ec179).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6c17a5af).
