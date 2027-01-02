@@ -371,8 +371,8 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `PngOptions` | type | none |
-| `isOptionalDepError` | value | `packages/mcp`, `src/cli` |
-| `renderPng` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test` |
+| `isOptionalDepError` | value | `packages/mcp`, `src/cli`, `tools` |
+| `renderPng` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test`, `tools` |
 | `renderPngFromSvg` | value | `scripts`, `src/cli`, `test` |
 
 ## `src/catalog-fix.ts`
@@ -620,7 +620,7 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | --- | --- | --- |
 | `PdfHost` | type | none |
 | `PdfOptions` | type | none |
-| `toPdf` | value | `src/cli`, `test` |
+| `toPdf` | value | `src/cli`, `test`, `tools` |
 
 ## `src/expr.ts`
 
@@ -1134,7 +1134,7 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `planFromJson` | value | `packages/mcp`, `src/cli`, `test` |
+| `planFromJson` | value | `packages/mcp`, `src/cli`, `test`, `tools` |
 | `planJsonToArch` | value | `test`, `tools` |
 
 ## `src/plan-json/input-graph.ts`
