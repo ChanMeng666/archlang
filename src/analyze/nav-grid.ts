@@ -1445,8 +1445,14 @@ function bodyInBox(a: Point, b: Point, half: number, [back, on, faces = []]: Cap
     : minOf([toBox(a), toBox(b), ...corners.map((c) => distPointToSeg(c.x, c.y, a.x, a.y, b.x, b.y))]);
   if (gap >= half - ON_FACE_MM) return false;
   const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len === 0) return (back === half && on === half) || Math.min(back, on) > ON_FACE_MM;
+  // A slanted wall cut square passes near a cell its corner only touches, so its own extent counts too.
+  const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len];
+  const reaches = (p: number, q: number, u: number, v: number, lo: number, hi: number): boolean =>
+    minOf([p - back * u, q + on * u]) - half * Math.abs(v) < hi - ON_FACE_MM &&
+    maxOf([p - back * u, q + on * u]) + half * Math.abs(v) > lo + ON_FACE_MM;
+  if (!reaches(a.x, b.x, ux, uy, s.x0, s.x1) || !reaches(a.y, b.y, uy, ux, s.y0, s.y1)) return false;
   if (back === half && on === half && faces.length === 0) return true;
-  if (len === 0) return Math.min(back, on) > ON_FACE_MM;
   const along = corners.map((c) => ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / len);
   return (
     maxOf(along) > ON_FACE_MM - back &&
