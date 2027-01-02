@@ -70,6 +70,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   puts a drawing and the sources you cleared into a plain folder, and checks such a folder against an order sent
   another way. It says apart whether the sources came back, whether they draw the same files and whether the next
   edit goes as agreed. Sources with a comment or a storey you did not clear stay behind, and the drawings still go.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/REVISIONS.md)
+  also makes the revision sheet of two drafts. It lists what changed in the drawing, with the values before and after, who
+  asked for it and the sheets it touches, what was to stay and whether it did, the quantities that moved, the warnings,
+  and which checks passed, failed, never ran or are unknown. Changes that cancel out in a total are still listed one by
+  one, and a line that changes more than was asked is named with the words. Lines that change nothing drawn, such as a
+  `keep`, are given by number only. It also checks such a sheet when one is sent back.
 
 ## [1.92.0] - 2027-01-02
 
