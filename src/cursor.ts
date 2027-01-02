@@ -135,6 +135,13 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
       for (const a of s.clear?.[`${zone}Allow`] ?? []) if (a.within !== undefined) out.push(a.within);
     }
     for (const a of s.clear?.cornersAllow ?? []) if (a.within !== undefined) out.push(a.within);
+    const row = s.seating;
+    if (row) {
+      pushPoint(out, row.from);
+      pushPoint(out, row.to);
+      out.push(row.stools, row.overhang);
+      if (row.behind) out.push(row.behind);
+    }
   },
   dim: (s, out) => {
     // `from`/`to` are placeholders with no source position on the curve form — see the

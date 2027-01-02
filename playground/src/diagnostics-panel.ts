@@ -20,7 +20,7 @@
 import { escapeHtml } from "./escape.js";
 import { proseHtml, prosePlain } from "./prose.js";
 import { diagnosticFix, offsetToLineCol, rankFixes, type Diagnostic, type FixSuggestion, type World } from "archlang";
-import { onFittedSheet } from "./keep-measures-core.js";
+import { onFittedSheet } from "./tools-core.js";
 import { type Drawn, drawnNoteHtml, recoveryHtml } from "./recovery.js";
 // The catalogue from its own built file, not from `archlang`: so it loads with this panel (edit
 // mode), not with every first compile (card RM0.7; vite.config.js says why).

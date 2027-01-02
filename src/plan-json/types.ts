@@ -14,6 +14,7 @@ import type {
   CompassWord,
   FenceStyle,
   FurnitureAnchor,
+  SeatingSide,
   Hemisphere,
   KeepGrade,
   OutdoorKind,
@@ -344,7 +345,21 @@ export interface FurnitureJson extends InstanceMark {
   clear_corners?: boolean;
   /** The `allow <kind> [within <mm>]` clauses of those zones, as declared. */
   clear_allow?: { [Z in ClearZone | "corners"]?: ClearAllowJson[] };
+  /** The `seating` clause of an island: one row today. */
+  seating?: SeatingJson[];
   label?: string;
+}
+
+/** `seating <edge> stools <n> overhang <mm> [clear behind <mm>]`. The stools' places are worked out again on import. */
+export interface SeatingJson {
+  /** A rectangle's own side, read before `mirror` and `rotate`. */
+  side?: SeatingSide;
+  /** The two ends of one straight edge of a `polygon`, in either order. */
+  from?: PointJson;
+  to?: PointJson;
+  stools: number;
+  overhang: number;
+  clear_behind?: number;
 }
 
 /** A kind of piece that may stand in a declared clear zone. */

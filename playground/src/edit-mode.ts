@@ -318,7 +318,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   lintProfileSelect.addEventListener("change", () => {
     writeStr(KEYS.lintProfile, lintProfileSelect.value);
     syncLintCaption();
-    ctx.rerender();
+    ctx.rerender(); // `updatePanels` then refreshes the openings on show.
   });
 
   // A lint rule can carry its own machine-applicable fix (W_ALIAS_MATCH → add the `uses`
@@ -331,9 +331,13 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   // ---- Suggest (advisory topology) ----
   // Never edits the plan: it lists candidate `door`/`window` statements and lets you
   // insert one (ADR 0005 — facts and options, not an invisible architect).
+  /** The profile the openings on show were last asked for under. */
+  let suggestedUnder = "";
   function suggestionsFor(src: string) {
+    suggestedUnder = lintProfileSelect.value;
     let incomplete = false;
-    const suggestions = suggestTopology(src, worldFor(src), () => {
+    // The profile Lint is set to, so the openings offered are judged by the rules on screen.
+    const suggestions = suggestTopology(src, { ...worldFor(src), profile: lintProfileSelect.value }, () => {
       incomplete = true;
     });
     return { suggestions, incomplete };
@@ -622,6 +626,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       const suggestable = lintDiags.some((d) => d.code === "W_ROOM_UNREACHABLE" || d.code === "W_BEDROOM_NO_WINDOW");
       if (suggestBtn) suggestBtn.hidden = !suggestable;
       if (!suggestable && suggestPanel) suggestPanel.hidden = true;
+      // Openings on show were ranked by the profile just left, whoever changed it: the reader, or the pre-select above.
+      if (suggestPanel && !suggestPanel.hidden && suggestedUnder !== lintProfileSelect.value)
+        void actions.refresh(currentSource());
 
       // …but the ROWS follow the storey on screen, so the panel is about the drawing beside
       // it. A diagnostic carries the level that raised it; one with no level is a whole-plan

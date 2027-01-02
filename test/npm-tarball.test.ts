@@ -114,7 +114,7 @@ describe("npm tarball (npm pack --dry-run)", () => {
     expect(paths.filter((p) => p.startsWith("dist/error-catalog"))).toEqual([]);
   });
 
-  it("keeps dist/compile-path.js, dist/describe-path.js, dist/inspect-path.js, dist/first-use-path.js, dist/actions-path.js, dist/lint-path.js, dist/resolve-full.js, dist/pdf-path.js, dist/site-keeps-path.js, dist/keep-measures-path.js, dist/opening-measure.js, dist/scene-annotations.js, dist/roof-dormer-tools.js and their maps out of the tarball, and nothing the package loads", () => {
+  it("keeps dist/compile-path.js, dist/describe-path.js, dist/inspect-path.js, dist/first-use-path.js, dist/actions-path.js, dist/lint-path.js, dist/resolve-full.js, dist/pdf-path.js, dist/site-keeps-path.js, dist/keep-measures-path.js, dist/edit-advice-path.js, dist/opening-measure.js, dist/scene-annotations.js, dist/roof-dormer-tools.js and their maps out of the tarball, and nothing the package loads", () => {
     // Build entries for the repository's playground alone (cards RM0.7f, RM9.285, EB.2, 3.18 and 3.19b and backlog U.18, tsup.config.ts):
     // each holds only imports and exports, no `exports` entry names it and nothing imports it.
     // Their chunks are imported by dist/index.js too, so they must ship. Checked from the sources,
@@ -152,6 +152,8 @@ describe("npm tarball (npm pack --dry-run)", () => {
         "!dist/site-keeps-path.js.map",
         "!dist/keep-measures-path.js",
         "!dist/keep-measures-path.js.map",
+        "!dist/edit-advice-path.js",
+        "!dist/edit-advice-path.js.map",
         "!dist/opening-measure.js",
         "!dist/opening-measure.js.map",
         "!dist/scene-annotations.js",
@@ -179,6 +181,7 @@ describe("npm tarball (npm pack --dry-run)", () => {
       "pdf-path",
       "site-keeps-path",
       "keep-measures-path",
+      "edit-advice-path",
       "opening-measure",
       "roof-dormer-tools",
     ];

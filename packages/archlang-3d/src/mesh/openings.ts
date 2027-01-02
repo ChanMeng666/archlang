@@ -44,6 +44,7 @@ import { overlapArea } from "../scene3d/overlap.js";
 import { type CutSector, cutSector, insideCut, sectorBand, where } from "./extrude.js";
 import { BoxTree } from "./box-tree.js";
 import { LEAF_MM } from "./door-leaf.js";
+import { standsOn } from "./island.js";
 import type { Shell } from "./types.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 import { roundUm } from "../units.js";
@@ -342,16 +343,7 @@ function fixedObstacles(
   for (const f of level.furniture) {
     const [z0, z1] = furnitureZ(f);
     if (z1 - z0 < FLAT_MM * MM) continue;
-    site.add("furniture", `furniture ${f.id}`, {
-      poly: boxPoly(
-        f.centre[0] - f.size.w / 2,
-        f.centre[1] - f.size.d / 2,
-        f.centre[0] + f.size.w / 2,
-        f.centre[1] + f.size.d / 2,
-      ),
-      z0,
-      z1,
-    });
+    for (const poly of standsOn(f)) site.add("furniture", `furniture ${f.id}`, { poly, z0, z1 });
   }
   const thick = new Map(level.walls.map((w) => [w.id, w.thickness] as const));
   const reach = OPENING_DETAIL.casingProud(Number.POSITIVE_INFINITY) * MM;

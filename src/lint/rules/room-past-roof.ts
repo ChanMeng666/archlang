@@ -51,6 +51,7 @@ import type { BBox } from "../../geometry/rect.js";
 import { roomRing } from "../../geometry/room-ring.js";
 import { ringArea2 } from "../../geometry/slab-area.js";
 import { wordSpanOf } from "../../id-spans.js";
+import { type Calls, calledIn } from "../../import.js";
 import type { RRoom } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { fmt2, fmt3, snapToGrid } from "../../num-format.js";
@@ -126,18 +127,19 @@ function statementOf(body: readonly Statement[], span: Span): RoomNode | undefin
  * or as a part of a dotted one (`<room>.<edge>`), in a placement, a datum or a `keep`, or `walls from rooms`,
  * which follows every room. A quoted text names nothing, nor does a room's `uses`. A bare call draws in the
  * storey's own ids, so the component it calls is read too, and those that one calls bare, each name looked up
- * as the call itself looks it up (a whole file's own components first). One nothing calls bare is not read.
+ * as the call itself looks it up (an imported file's own components first). One nothing calls bare is not read.
  */
 function isRead({ building: { statements, components }, runtime }: LintContext, own: RoomNode, id: string): boolean {
-  type Scope = typeof components;
+  type Scope = Calls;
   const todo: [unknown, Scope][] = [];
   const add = (x: unknown, scope: Scope): void => {
     chargeSteps(1);
     todo.push([x, scope]);
   };
-  // A component is read once for each map its calls may be looked up in.
+  // A component is read once for each place its calls may be looked up in.
   const read = new Map<unknown, Set<Scope>>();
-  for (const s of statements!) add(s, components);
+  const root: Scope = { comps: components! };
+  for (const s of statements!) add(s, root);
   while (todo.length > 0) {
     const [v, scope] = todo.pop()!;
     if (typeof v === "string") {
@@ -154,12 +156,11 @@ function isRead({ building: { statements, components }, runtime }: LintContext, 
       if (v === own) continue;
       if (kind === "walls") return true;
       if (kind === "instance") {
-        const called = scope?.get((v as InstanceNode).name);
-        const from = called?.scope ?? scope;
-        const seen = read.get(called) ?? new Set<Scope>();
-        if (called && !seen.has(from)) {
-          read.set(called, seen.add(from));
-          for (const s of called.body) add(s, from);
+        const to = calledIn((v as InstanceNode).name, scope);
+        const seen = read.get(to?.def) ?? new Set<Scope>();
+        if (to && !seen.has(to.calls)) {
+          read.set(to.def, seen.add(to.calls));
+          for (const s of to.def.body) add(s, to.calls);
         }
       }
       const text = (v as Partial<Expr>).t === "str";

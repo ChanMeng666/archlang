@@ -9,6 +9,10 @@ follows is [editing a door in a document](../../docs/plans/product-roadmap/desig
 
 For edits across processes, see [handing over a draft](#handing-a-draft-to-a-second-process)
 and [keeping a confirmed door width when the partition moves](#keeping-a-confirmed-door-width).
+For two plans that draw the same and part at the next edit, see [interchange](interchange/README.md).
+
+To check a changed plan in a project of your own, with four files to copy and no code to write, see
+[was only the agreed change made?](example/projects/README.md)
 
 For what goes with the drawing once a draft is chosen, see [delivery](delivery/README.md).
 
@@ -550,6 +554,9 @@ the wall wanted at 9000:
 granted, even when it draws. A fix the compiler suggests for an opening that does not fit is applied and
 judged the same way, under `suggested`. 8400 is the last position that fits for this door width,
 grid, wall thickness and way of measuring. A 966 mm door on a 1 mm grid fits up to 8367.
+
+The checks are in `wall-check.mjs`, which needs only the package, `changes.mjs` and `digest.mjs`. The
+number may also be a length with a unit, such as `4.5m` or `14ft6in`.
 
 This covers one storey and one straight wall made by `walls from rooms`. It does not list changes
 to rooms or furniture. An opening on a curved wall has its ends `not checked`. `LIMITS` holds the

@@ -21,8 +21,8 @@ import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps, elementSite, MAX_EVAL_STEPS } from "../../expr.js";
 import { isTallUnit } from "../../fixtures-catalog-facts.js";
-import type { DeclaredObstacle, DeclaredWorld, Obstacle } from "../../furniture-relation.js";
-import { measureStrip, measureStripToColumns } from "../../furniture-strips.js";
+import type { DeclaredObstacle, DeclaredWorld } from "../../furniture-relation.js";
+import { measureStripToColumns } from "../../furniture-strips.js";
 import type { GridBox } from "../../geometry/grid-index.js";
 import type { BBox } from "../../geometry/rect.js";
 import type { RColumn, RFurniture } from "../../ir.js";
@@ -41,13 +41,15 @@ import {
   isShort,
   isWc,
   lowUnitCover,
+  labelSaysAccessible,
   measureWcSides,
+  nearerSideWall,
   pieceHobCover,
   roomOf,
+  SIDE_WALL_REACH_MM,
   type WcSide,
   type WcSides,
   wcHalf,
-  wcStrips,
   wcWorld,
   type WindowBand,
   windowBands,
@@ -71,6 +73,7 @@ import { floorColumns } from "../standing-columns.js";
 import { pairReads } from "../pair-steps.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { cite } from "../rule-ref.js";
+import { citeValues, obstacleCited } from "../values-ref.js";
 import { echoLabel, pieceName } from "../../element-name.js";
 
 /**
@@ -175,20 +178,20 @@ export const wcSideClearance: LintRule = {
       chargeSteps(roomReads);
       const o = obstaclePhrase(by, ctx);
       const d = deficitMm(need, m.half + near.m.measured);
-      out.push(
-        cite(ctx.rules, "wcSideClearanceMm", {
-          severity: "warning",
-          code: "W_WC_SIDE_CLEARANCE",
-          ...ctx.at(f),
-          message: `${subject(f, wcName(f), ctx)} has its centreline ${d.available} mm from ${o.prose} beside it; a WC needs ${d.required} mm to each side (${d.short} mm short).`,
-          hints: offer(`Move "${f.id}" to a wider run with clearance on both sides.`, () => {
-            // The slide would be promised without that column, which stands on one side of it.
-            if (drawn.size > 0) return `Move "${f.id}" to a wider run with clearance on both sides.`;
-            if (by.kind === "wall") chargeSteps(ctx.ir.walls.length);
-            return wcHint(f, m, near, need, world, ctx, o.hint, by.kind === "furniture");
-          }),
+      const found = cite(ctx.rules, "wcSideClearanceMm", {
+        severity: "warning",
+        code: "W_WC_SIDE_CLEARANCE",
+        ...ctx.at(f),
+        message: `${subject(f, wcName(f), ctx)} has its centreline ${d.available} mm from ${o.prose} beside it; a WC needs ${d.required} mm to each side (${d.short} mm short).`,
+        hints: offer(`Move "${f.id}" to a wider run with clearance on both sides.`, () => {
+          // The slide would be promised without that column, which stands on one side of it.
+          if (drawn.size > 0) return `Move "${f.id}" to a wider run with clearance on both sides.`;
+          if (by.kind === "wall") chargeSteps(ctx.ir.walls.length);
+          return wcHint(f, m, near, need, world, ctx, o.hint, by.kind === "furniture");
         }),
-      );
+      });
+      const other = obstacleCited(ctx.ir.walls, by);
+      out.push(citeValues(found, { subject: f, measured: d.available, limit: d.required, residual: d.short, other }));
     }
     return out;
   }),
@@ -201,27 +204,6 @@ function drawnInto(rect: BBox, ctx: LintContext): ReadonlySet<RColumn> {
   chargeSteps(pairReads(parts.length));
   return new Set(stop ? [] : parts.filter((p) => intoColumn(rect, p)).map((p) => p.column));
 }
-
-/** The words that say a room is accessible: "Accessible WC", "Wheelchair WC", "Disabled toilet". */
-const ACCESSIBLE_RE = /\b(?:accessible|wheelchair|disabled)\b/gi;
-
-/** A word that negates the one after it: "Non-accessible", "non accessible", "Not accessible". */
-const NEGATED_RE = /\b(?:non|not)[\s-]*$/i;
-
-/**
- * Does a room's label say it is accessible? One of {@link ACCESSIBLE_RE}'s words, as a whole word
- * (so "Inaccessible" is not one) and not negated ({@link NEGATED_RE}: "Non-accessible store"). The
- * language has no `uses` word for it, so the label is what says it.
- */
-export function labelSaysAccessible(label: string | undefined): boolean {
-  if (label === undefined) return false;
-  for (const m of label.matchAll(ACCESSIBLE_RE)) if (!NEGATED_RE.test(label.slice(0, m.index))) return true;
-  return false;
-}
-
-/** How far each side is looked along for a wall: past the figure, so the message can say how
- *  far the nearer wall is. */
-const SIDE_WALL_REACH_MM = 10_000;
 
 /**
  * A WC in an accessible room whose centreline is farther than
@@ -255,56 +237,44 @@ export const accessibleWcSideWall: LintRule = {
     const world = wcWorld([], ctx);
     const out: Diagnostic[] = [];
     for (const f of wcs) {
-      const half = wcHalf(rectOf(f), f.rotate);
-      if (half > max + VERTEX_EPS) {
-        // A pan more than twice the figure wide: no side wall can stand within the figure.
-        ctx.skip("wide-wc-pan");
+      const side = nearerSideWall(ctx, world, f, max);
+      if (typeof side === "string") {
+        ctx.skip(side);
         continue;
       }
-      // A pan of exactly twice the figure is judged: a wall flush with its side is at the figure.
-      const strips = wcStrips(rectOf(f), f.rotate, Math.max(0, max - half));
-      if (curvedNear(ctx.wallSegs, strips)) {
-        ctx.skip("curved-wc-wall");
-        continue;
-      }
-      // Each side is looked along out to SIDE_WALL_REACH_MM, so a wall exactly at the figure is
-      // found (a strip capped at the figure records nothing at its own depth) and the hint can
-      // say how far the nearer wall is.
-      let far: { measured: number; by: Obstacle } | null = null;
-      for (const strip of strips) {
-        const r = measureStrip({ ...strip, depth: SIDE_WALL_REACH_MM }, world, f);
-        if (r.by !== null && (far === null || r.measured < far.measured)) far = { measured: r.measured, by: r.by };
-      }
+      const { half, far } = side;
       if (far !== null && half + far.measured <= max + VERTEX_EPS) continue;
       const name = subject(f, wcName(f), ctx);
-      const figure = `the ruleset's \`wcAccessibleSideWallMaxMm\` is ${mm(max)} mm, centreline to a side wall's face`;
+      const limit = mm(max);
+      const figure = `the ruleset's \`wcAccessibleSideWallMaxMm\` is ${limit} mm, centreline to a side wall's face`;
       if (far === null) {
-        out.push(
-          cite(ctx.rules, "wcAccessibleSideWallMaxMm", {
-            severity: "warning",
-            code: "W_ACCESSIBLE_WC_SIDE_WALL",
-            ...ctx.at(f),
-            message: `${name} has no side wall within ${mm(SIDE_WALL_REACH_MM)} mm of its centreline; an accessible WC needs one within ${mm(max)} mm, for a grab rail and a side transfer.`,
-            hints: [
-              `"${f.id}" has no wall beside it (${figure}): move it into a corner, its centreline ${mm(max)} mm or less from the side wall.`,
-            ],
-          }),
-        );
+        const none = cite(ctx.rules, "wcAccessibleSideWallMaxMm", {
+          severity: "warning",
+          code: "W_ACCESSIBLE_WC_SIDE_WALL",
+          ...ctx.at(f),
+          message: `${name} has no side wall within ${mm(SIDE_WALL_REACH_MM)} mm of its centreline; an accessible WC needs one within ${limit} mm, for a grab rail and a side transfer.`,
+          hints: [
+            `"${f.id}" has no wall beside it (${figure}): move it into a corner, its centreline ${limit} mm or less from the side wall.`,
+          ],
+        });
+        out.push(citeValues(none, { subject: f, limit }));
         continue;
       }
       // Rounded up, so the message never prints a wall at the figure as too far.
       const at = Math.ceil(half + far.measured - VERTEX_EPS);
       const wall = obstaclePhrase(far.by, ctx).hint;
+      const [measured, residual] = [mm(at), mm(at - max)];
+      const found = cite(ctx.rules, "wcAccessibleSideWallMaxMm", {
+        severity: "warning",
+        code: "W_ACCESSIBLE_WC_SIDE_WALL",
+        ...ctx.at(f),
+        message: `${name} has its centreline ${measured} mm from the nearer side wall; an accessible WC needs one within ${limit} mm, for a grab rail and a side transfer (${residual} mm too far).`,
+        hints: [
+          `"${f.id}"'s centreline is ${measured} mm from ${wall} (${figure}): slide it at least ${residual} mm along its back wall toward ${wall}, its centreline no nearer that wall than \`wcSideClearanceMm\`.`,
+        ],
+      });
       out.push(
-        cite(ctx.rules, "wcAccessibleSideWallMaxMm", {
-          severity: "warning",
-          code: "W_ACCESSIBLE_WC_SIDE_WALL",
-          ...ctx.at(f),
-          message: `${name} has its centreline ${mm(at)} mm from the nearer side wall; an accessible WC needs one within ${mm(max)} mm, for a grab rail and a side transfer (${mm(at - max)} mm too far).`,
-          hints: [
-            `"${f.id}"'s centreline is ${mm(at)} mm from ${wall} (${figure}): slide it at least ${mm(at - max)} mm along its back wall toward ${wall}, its centreline no nearer that wall than \`wcSideClearanceMm\`.`,
-          ],
-        }),
+        citeValues(found, { subject: f, measured, limit, residual, other: obstacleCited(ctx.ir.walls, far.by) }),
       );
     }
     return out;
@@ -390,6 +360,8 @@ export const furnitureOverWindow: LintRule = {
         const cover = (tall ? windowCover : lowUnitCover)(band, footprintOf(f), tol, take);
         if (cover === null) continue;
         const name = pieceName(f);
+        const covered = mm(cover.covered);
+        const values = { subject: f, measured: covered, other: w };
         /** The hint with the general advice, and with the slide in its place when one fits. */
         const hints = (general: string, hint: (move: string) => string): string[] => {
           if (!slideOwed) return [hint(general)];
@@ -397,30 +369,32 @@ export const furnitureOverWindow: LintRule = {
           return offer(hint(general), () => hint(slide(f, band, cover) ?? general));
         };
         if (!tall) {
-          out.push({
+          const low: Diagnostic = {
             severity: "warning",
             code: "W_FURNITURE_OVER_WINDOW",
             ...ctx.at(f),
-            message: `${subject(f, name, ctx)} stands against ${mm(cover.covered)} mm of ${an(mm(w.width))} mm floor-length window, so the glass is not clear to the floor there.`,
+            message: `${subject(f, name, ctx)} stands against ${covered} mm of ${an(mm(w.width))} mm floor-length window, so the glass is not clear to the floor there.`,
             hints: hints(
               "stand it away from the glass",
               (move) =>
-                `${capFirst(pieceRef(f, ctx))} stands against ${mm(cover.covered)} mm of ${w._idAuthored === true ? `window "${w.id}"` : `the ${mm(w.width)} mm window`} on ${wallRef(ctx.ir.walls, w.host!)}: ${move}, or raise the window's \`sill\` above it, or move the window.`,
+                `${capFirst(pieceRef(f, ctx))} stands against ${covered} mm of ${w._idAuthored === true ? `window "${w.id}"` : `the ${mm(w.width)} mm window`} on ${wallRef(ctx.ir.walls, w.host!)}: ${move}, or raise the window's \`sill\` above it, or move the window.`,
             ),
-          });
+          };
+          out.push(citeValues(low, values));
           continue;
         }
-        out.push({
+        const found: Diagnostic = {
           severity: "warning",
           code: "W_FURNITURE_OVER_WINDOW",
           ...ctx.at(f),
-          message: `${subject(f, name, ctx)} stands in front of ${mm(cover.covered)} mm of ${an(mm(w.width))} mm window: a tall unit against the glass blocks its light and view.`,
+          message: `${subject(f, name, ctx)} stands in front of ${covered} mm of ${an(mm(w.width))} mm window: a tall unit against the glass blocks its light and view.`,
           hints: hints(
             "stand it on a stretch of wall with no window",
             (move) =>
-              `"${f.id}" covers ${mm(cover.covered)} mm of window "${w.id}" on ${wallRef(ctx.ir.walls, w.host!)}: ${move}, or move the window${isFloorLength(w) ? "" : `, or stand a unit no higher than the sill (${mm(w.sill)} mm) there instead`}.`,
+              `"${f.id}" covers ${covered} mm of window "${w.id}" on ${wallRef(ctx.ir.walls, w.host!)}: ${move}, or move the window${isFloorLength(w) ? "" : `, or stand a unit no higher than the sill (${mm(w.sill)} mm) there instead`}.`,
           ),
-        });
+        };
+        out.push(citeValues(found, values));
       }
     }
     return out;
@@ -596,17 +570,19 @@ export const hobUnderWindow: LintRule = {
           return offer(hint(general), () => hint(slide(f, band, cover) ?? general));
         };
         const name = hobName(f);
-        out.push({
+        const covered = mm(cover.covered);
+        const found: Diagnostic = {
           severity: "warning",
           code: "W_HOB_UNDER_WINDOW",
           ...ctx.at(f),
-          message: `${subject(f, name, ctx)} stands under ${mm(cover.covered)} mm of ${an(mm(w.width))} mm window: a cooking surface under a window puts its curtain or blind over the flames, and the reach to open it across the burners.`,
+          message: `${subject(f, name, ctx)} stands under ${covered} mm of ${an(mm(w.width))} mm window: a cooking surface under a window puts its curtain or blind over the flames, and the reach to open it across the burners.`,
           hints: hints(
             "stand it on a stretch of wall with no window",
             (move) =>
-              `${capFirst(pieceRef(f, ctx))} stands under ${mm(cover.covered)} mm of ${w._idAuthored === true ? `window "${w.id}"` : `the ${mm(w.width)} mm window`} on ${wallRef(ctx.ir.walls, w.host!)}: ${move} and stand the sink or a worktop under the window, or move the window.`,
+              `${capFirst(pieceRef(f, ctx))} stands under ${covered} mm of ${w._idAuthored === true ? `window "${w.id}"` : `the ${mm(w.width)} mm window`} on ${wallRef(ctx.ir.walls, w.host!)}: ${move} and stand the sink or a worktop under the window, or move the window.`,
           ),
-        });
+        };
+        out.push(citeValues(found, { subject: f, measured: covered, other: w }));
       }
     }
     return out;
@@ -657,16 +633,17 @@ export const hobFridgeGap: LintRule = {
           : ` (${deficitMm(long, near.gap).short} mm leaves the ${deficitMm(long, 0).required} mm of worktop \`W_HOB_NO_LANDING\` asks for on one side)`;
       const d = deficitMm(need, near.gap);
       const byName = pieceName(by);
+      const found = cite(ctx.rules, "hobLandingMm", {
+        severity: "warning",
+        code: "W_HOB_FRIDGE_GAP",
+        ...ctx.at(f),
+        message: `${subject(f, hobName(f), ctx)} stands ${d.available} mm from the ${byName} beside it; a cooking surface needs ${d.required} mm of worktop on each side before a tall unit (${d.short} mm short).`,
+        hints: [
+          `${capFirst(pieceRef(f, ctx))} is ${d.available} mm from ${pieceRef(by, ctx)} (the ruleset's \`hobLandingMm\` is ${d.required} mm): move one of them ${d.short} mm further along the run${once} and put a worktop in the gap, or stand the ${byName} at the far end of the run.`,
+        ],
+      });
       out.push(
-        cite(ctx.rules, "hobLandingMm", {
-          severity: "warning",
-          code: "W_HOB_FRIDGE_GAP",
-          ...ctx.at(f),
-          message: `${subject(f, hobName(f), ctx)} stands ${d.available} mm from the ${byName} beside it; a cooking surface needs ${d.required} mm of worktop on each side before a tall unit (${d.short} mm short).`,
-          hints: [
-            `${capFirst(pieceRef(f, ctx))} is ${d.available} mm from ${pieceRef(by, ctx)} (the ruleset's \`hobLandingMm\` is ${d.required} mm): move one of them ${d.short} mm further along the run${once} and put a worktop in the gap, or stand the ${byName} at the far end of the run.`,
-          ],
-        }),
+        citeValues(found, { subject: f, measured: d.available, limit: d.required, residual: d.short, other: by }),
       );
     }
     return out;
@@ -865,6 +842,7 @@ export const hobNoLanding: LintRule = {
         }
         return null;
       });
+      const [loMm, hiMm] = [has(lo), has(hi)];
       const lesserMm = lesser === null ? "" : deficitMm(lesser, 0).required;
       const greaterMm = greater === null ? "" : deficitMm(greater, 0).required;
       const needs =
@@ -877,21 +855,26 @@ export const hobNoLanding: LintRule = {
         ...(lesser === null ? [] : [`\`hobLandingMm\` is ${lesserMm} mm`]),
         ...(greater === null ? [] : [`\`hobLandingLongMm\` ${greaterMm} mm`]),
       ].join(" and ");
-      out.push(
-        cite(ctx.rules, lesser !== null && lo.landing < lesser ? "hobLandingMm" : "hobLandingLongMm", {
-          severity: "warning",
-          code: "W_HOB_NO_LANDING",
-          ...ctx.at(f),
-          message: `${subject(f, pieceName(f), ctx)} has ${has(lo)} mm of worktop on one side and ${has(hi)} mm on the other; a cooking surface needs ${needs} to land a pan on.`,
-          hints: [
-            `${capFirst(pieceRef(f, ctx))} lands on ${has(lo)} mm and ${has(hi)} mm of worktop (the ruleset's ${figures}, NKBA guideline 17): ${
-              paste === null
-                ? `stand ${adds.join(" and ")}, each run abutting the hob with no gap (move the hob along its run first where a piece beside it stands in the way)`
-                : `add ${paste.map((q) => `\`${q}\``).join(" and ")}, ${paste.length === 1 ? "which abuts" : "each abutting"} its run with no gap`
-            }. A sink, a fridge or bare floor is not a landing.`,
-          ],
-        }),
-      );
+      const byLesser = lesser !== null && lo.landing < lesser;
+      const found = cite(ctx.rules, byLesser ? "hobLandingMm" : "hobLandingLongMm", {
+        severity: "warning",
+        code: "W_HOB_NO_LANDING",
+        ...ctx.at(f),
+        message: `${subject(f, pieceName(f), ctx)} has ${loMm} mm of worktop on one side and ${hiMm} mm on the other; a cooking surface needs ${needs} to land a pan on.`,
+        hints: [
+          `${capFirst(pieceRef(f, ctx))} lands on ${loMm} mm and ${hiMm} mm of worktop (the ruleset's ${figures}, NKBA guideline 17): ${
+            paste === null
+              ? `stand ${adds.join(" and ")}, each run abutting the hob with no gap (move the hob along its run first where a piece beside it stands in the way)`
+              : `add ${paste.map((q) => `\`${q}\``).join(" and ")}, ${paste.length === 1 ? "which abuts" : "each abutting"} its run with no gap`
+          }. A sink, a fridge or bare floor is not a landing.`,
+        ],
+      });
+      // The shorter run is held to the lesser figure and the longer to the greater, or both to the lesser alone.
+      const readings = [
+        { measured: loMm, limit: lesser === null ? undefined : lesserMm },
+        { measured: hiMm, limit: greater === null ? lesserMm : greaterMm },
+      ];
+      out.push(citeValues(found, { subject: f, ...readings[byLesser ? 0 : 1], readings }));
     }
     return out;
   },

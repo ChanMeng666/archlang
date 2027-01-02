@@ -7,8 +7,7 @@
  * Metered callers pay the step meter for a wall cut on a cache miss and for the strips
  * they actually measure against the resulting pieces.
  *
- * Shapes, never bounding boxes: a piece's footprint is a quarter-turned rectangle, so its
- * rectangle is its shape; a wall is its straight body; a window is its span on its host.
+ * A piece's footprint is its rectangle or its own outline. A window is its span on its host.
  */
 
 import type { ColumnPart } from "../analyze/column-parts.js";
@@ -27,6 +26,7 @@ import {
   stripRect,
   type DeclaredWorld,
   clipToRect,
+  type Obstacle,
   type Strip,
 } from "../furniture-relation.js";
 import { measureStrip, measureStripToColumns } from "../furniture-strips.js";
@@ -187,11 +187,11 @@ export function frontNeedMm(rules: LintRuleset, category: string): number {
 /** Is this category a WC (the `wc` family: `wc`, `toilet`)? */
 export const isWc = (category: string): boolean => canonicalFixture(category) === "wc";
 
-/** A counter, worktop or bar counter: standing across a cased opening, it is a servery hatch, which
+/** A counter, worktop, bar counter or reception desk: standing across a cased opening, it is a servery hatch, which
  *  `W_DOORWAY_BLOCKED` does not read as blocking the opening (PS2.11e). */
 export const isServiceCounter = (category: string): boolean => {
   const family = canonicalFixture(category);
-  return family === "counter" || family === "bar_counter";
+  return family === "counter" || family === "bar_counter" || family === "reception_desk";
 };
 
 /** Is this category a cooking surface (the `stove` family: `stove`, `hob`, `cooktop`)? */
@@ -463,6 +463,55 @@ export function measureWcSides(
   };
 }
 
+/** The words that say a room is accessible: "Accessible WC", "Wheelchair WC", "Disabled toilet". */
+const ACCESSIBLE_RE = /\b(?:accessible|wheelchair|disabled)\b/gi;
+
+/** A word that negates the one after it: "Non-accessible", "non accessible", "Not accessible". */
+const NEGATED_RE = /\b(?:non|not)[\s-]*$/i;
+
+/**
+ * Does a room's label say it is accessible? One of {@link ACCESSIBLE_RE}'s words, as a whole word
+ * (so "Inaccessible" is not one) and not negated ({@link NEGATED_RE}: "Non-accessible store"). The
+ * language has no `uses` word for it, so the label is what says it.
+ */
+export function labelSaysAccessible(label: string | undefined): boolean {
+  if (label === undefined) return false;
+  for (const m of label.matchAll(ACCESSIBLE_RE)) if (!NEGATED_RE.test(label.slice(0, m.index))) return true;
+  return false;
+}
+
+/** How far each side is looked along for a wall: past the figure, so the message can say how
+ *  far the nearer wall is. */
+export const SIDE_WALL_REACH_MM = 10_000;
+
+/**
+ * How far past its side the nearer side wall of pan `f` stands (`W_ACCESSIBLE_WC_SIDE_WALL`; `far` is null with
+ * none in reach), against a `world` of walls only, or why it is not measured: the pan is more than twice the
+ * figure `max` wide, or a wall beside it is curved.
+ */
+export function nearerSideWall(
+  ctx: Pick<LintContext, "wallSegs">,
+  world: DeclaredWorld,
+  f: RFurniture,
+  max: number,
+): "wide-wc-pan" | "curved-wc-wall" | { half: number; far: { measured: number; by: Obstacle } | null } {
+  const half = wcHalf(rectOf(f), f.rotate);
+  // A pan more than twice the figure wide: no side wall can stand within the figure.
+  if (half > max + VERTEX_EPS) return "wide-wc-pan";
+  // A pan of exactly twice the figure is judged: a wall flush with its side is at the figure.
+  const strips = wcStrips(rectOf(f), f.rotate, Math.max(0, max - half));
+  if (curvedNear(ctx.wallSegs, strips)) return "curved-wc-wall";
+  // Each side is looked along out to SIDE_WALL_REACH_MM, so a wall exactly at the figure is
+  // found (a strip capped at the figure records nothing at its own depth) and the hint can
+  // say how far the nearer wall is.
+  let far: { measured: number; by: Obstacle } | null = null;
+  for (const strip of strips) {
+    const r = measureStrip({ ...strip, depth: SIDE_WALL_REACH_MM }, world, f);
+    if (r.by !== null && (far === null || r.measured < far.measured)) far = { measured: r.measured, by: r.by };
+  }
+  return { half, far };
+}
+
 /** A side that is short: something stands in it nearer than the figure. */
 export const isShort = (s: WcSide, depth: number): boolean => s.m.by !== null && s.m.measured < depth;
 
@@ -506,6 +555,8 @@ export interface WindowCover {
   lo: number;
   hi: number;
   across: number;
+  /** For an outline, distance to the host centreline within the window span. */
+  nearest?: number;
 }
 
 /** A footprint as the window checks read it: a rectangle, or an outline's own ring. */
@@ -517,33 +568,52 @@ export const footprintOf = (f: HobSource): Footprint => f.poly ?? rectOf(f);
 /**
  * Does footprint `r` stand in front of the window: overlap, with positive area, the window's span
  * along its host within `tol` of the host's centreline on either side? Exact on an axis-aligned
- * host (a unit direction of 0 or ±1). An outline covers the stretches it reaches over, once `take` has paid.
+ * host (a unit direction of 0 or ±1). For an outlined unit, "against" counts only the
+ * stretches within the wall allowance. A hob fact also needs the distance when it stands clear.
  */
 export function windowCover(
   band: WindowBand,
   r: Footprint,
   tol: number,
   take: (steps: number) => boolean = () => true,
+  measure: "front" | "against" | "hob" = "front",
 ): WindowCover | null {
   const { w, c, d, n } = band;
+  if (!("w" in r) && !take(2 * r.length)) return null;
   const local = ringOf(r).map((p) => ({
     x: (p.x - c.x) * d.x + (p.y - c.y) * d.y,
     y: (p.x - c.x) * n.x + (p.y - c.y) * n.y,
   }));
   const front = { x: -w.width / 2, y: -tol, w: w.width, h: 2 * tol };
-  const spans = "w" in r ? [] : outlineSpans(local, front, "x", take);
+  const ls = local.map((p) => p.x);
+  const extent = { lo: minOf(ls), hi: maxOf(ls) };
+  const contact =
+    measure === "front"
+      ? undefined
+      : {
+          reach: measure === "against" ? w.host!.thickness / 2 + WALL_COLLISION_SLACK_MM : Infinity,
+          nearest: Infinity,
+        };
+  const spans = "w" in r ? [] : outlineSpans(local, front, "x", take, contact ?? "full");
   if (spans === null) return null;
+  if (contact && !("w" in r)) {
+    if (spans.length === 0) return null;
+    let covered = 0;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const s of spans) {
+      covered += s.w;
+      lo = Math.min(lo, s.y);
+      hi = Math.max(hi, s.y + s.h);
+    }
+    return { ...extent, covered, across: hi - lo, nearest: contact.nearest };
+  }
   const clipped = clipToRect(local, front);
   if (clipped.length < 3 || Math.abs(area2(clipped)) <= 1e-9) return null;
   const xs = clipped.map((p) => p.x);
   const ys = clipped.map((p) => p.y);
-  const ls = local.map((p) => p.x);
-  return {
-    covered: spans.reduce((sum, s) => sum + s.w, 0) || maxOf(xs) - minOf(xs),
-    lo: minOf(ls),
-    hi: maxOf(ls),
-    across: maxOf(ys) - minOf(ys),
-  };
+  const covered = spans.reduce((sum, s) => sum + s.w, 0) || maxOf(xs) - minOf(xs);
+  return { ...extent, covered, across: maxOf(ys) - minOf(ys) };
 }
 
 /**
@@ -567,9 +637,12 @@ export function hobWindowCover(
   take?: (steps: number) => boolean,
   body: Footprint = r,
 ): WindowCover | null {
-  const cover = windowCover(band, r, tol, take);
-  if (cover === null) return null;
-  return hobNearHost(band, body) <= band.w.host!.thickness / 2 + WALL_COLLISION_SLACK_MM ? cover : null;
+  // An outlined cooking surface or low unit is its own body. A rectangular
+  // island's inset plate still uses the island itself for wall contact.
+  if ("w" in body && hobNearHost(band, body) > band.w.host!.thickness / 2 + WALL_COLLISION_SLACK_MM) return null;
+  const cover = "w" in body ? windowCover(band, r, tol, take) : windowCover(band, body, tol, take, "against");
+  // A point-like contact must not produce a warning for zero whole millimetres.
+  return cover && cover.covered >= 0.5 ? cover : null;
 }
 
 /**
@@ -652,7 +725,7 @@ export const lowUnitCover = hobWindowCover;
 
 /** How far footprint `r`'s side nearest the window's host stands from the host's centreline
  *  (0 when the footprint straddles it): the distance {@link hobWindowCover} judges. */
-export function hobNearHost(band: WindowBand, r: Footprint): number {
+export function hobNearHost(band: WindowBand, r: BBox): number {
   const { c, n } = band;
   const ys = ringOf(r).map((p) => (p.x - c.x) * n.x + (p.y - c.y) * n.y);
   return ys.every((y) => y >= 0) || ys.every((y) => y <= 0) ? minOf(ys.map(Math.abs)) : 0;

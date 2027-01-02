@@ -63,8 +63,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `scene3d/build.ts` splits paired window cuts along the corner mitre before building
   sills and lintels. `mesh/openings.ts` follows the same mitre for reveal linings
-  and trim clearance. The core's `windowFloorSide` checks curved floors at thick walls.
-  When a floor chord gives a different answer, `Opening.floorSide` carries the correction
+  and trim clearance. The core's `windowFloorSide`, asked of the rooms as drawn, decides every window's side.
+  Where the floor polygons give a different answer, `Opening.floorSide` carries the correction
   through Scene3D to both trim and rail clearance. Older cores and scenes use the polygon.
   `mesh/slab.ts` checks a polygon opening against accepted
   cells with `BoxTree.intersects`. In `mesh/build.ts`, a window shortened by a slab uses the
@@ -265,6 +265,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   a workstation, a reception desk, a bar counter, a vanity, a piano) is built on the top and the seats the core's
   `symbolSeating` gives, so no chair band or seat count is written here; a core without it leaves a grey box,
   ledgered (`furniture-seats-not-read`).
+  An island with a `seating` clause (`island.ts`) is raised from the outlines and the stool middles `describe()` gives
+  (`Furniture.seating`, read by `seatedIslands` in `adaptPlan`), at any angle; the trim and the walk read the worktop
+  and the square under each stool (`standsOn`), not one box round them.
   A tall cabinet can be built as a list of sections from the floor up (`sectionedCabinetShells`, `t0.ts`; fronts
   and limits in `sectionedCabinet`, `t0-utility.ts`): one case, heights that must add up to the cabinet's. Internal:
   no `.arch` text asks for it yet and `buildMesh` never calls it (card RM9.958).
@@ -394,7 +397,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `level:L<n>` node per storey, under it one node per Mesh3D node named `<kind>:<id>[:<part>]`
   (`nameOf` writes the id's `:`, `/`, `%` and spaces percent-encoded; `extras.archlang.id` has it as it is), its facts in `extras.archlang`; deterministic bytes.
 - `src/check/verify.ts`: V-SCH-01, V-GEO-02, V-GLTF-01 (Khronos glTF-Validator, 0 errors and 0
-  warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6).
+  warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6, and stand as written).
+  For a GLB alone, `checkGlbFile` reads the solids back (`src/check/glb-file.ts`: its own bounded reader, `GLB_LIMITS`)
+  and lists what it did not run. `src/glb/notes.ts`: the ledger rows for what a GLB drops of its Scene3D.
 - A host page's calls (card RM9.14) are the README's "In a page": `mountReplay`'s `onContextLost` /
   `onContextRestored` and `handle.contextLost` (the mount holds the frame while the context is away and
   draws again on its return; `e2e/host-hooks.e2e.ts`), `view.showStoreys`, `view.restore` / `view.state`

@@ -119,17 +119,18 @@ import { toMatrix } from "../../algebra/d4.js";
 import { jambText } from "../../opening-measure.js";
 import { relationalClause } from "../relational-clause.js";
 import { cite } from "../rule-ref.js";
+import { citeValues, OPEN_BOUNDARY, type Reading, wallOf } from "../values-ref.js";
 import { FREE_PAIR_STEPS, pairAllowance, storeyAllowance, type StoreyAllowance } from "../storey-allowance.js";
 import { pairReads } from "../pair-steps.js";
 import {
   type InLineView,
   inLineRunOf,
-  junctionWallKey,
   runJunctions,
   runJunctionsWithin,
   sameInLineRun,
   spansOn,
 } from "../in-line-run.js";
+import { junctionWallKey } from "../../wall-bodies.js";
 import { maxOf, minOf } from "../../many.js";
 
 /** Float dust on whole-millimetre geometry. */
@@ -257,17 +258,19 @@ export const openingLongerThanWall: LintRule = {
         max > 0
           ? `At this centre the widest opening that fits is ${fmt3(max)} mm.`
           : "No positive width fits at this centre.";
-      out.push({
+      const [measured, limit] = [fmt3(o.el.width), fmt3(length)];
+      const found: Diagnostic = {
         severity: "warning",
         code: "W_OPENING_LONGER_THAN_WALL",
         ...ctx.at(o.el),
-        message: `The ${KIND_WORD[o.el.kind]} is ${fmt3(o.el.width)} mm wide, longer than its ${fmt3(length)} mm host wall ${hostKind}. ${remedy}`,
+        message: `The ${KIND_WORD[o.el.kind]} is ${measured} mm wide, longer than its ${limit} mm host wall ${hostKind}. ${remedy}`,
         hints: [
           fit.width > 0
             ? `Use width ${fmt3(fit.width)} here, or choose a longer clear wall ${hostKind}.${fit.note}`
             : fit.note || "Move the opening to a clear stretch of wall.",
         ],
-      });
+      };
+      out.push(citeValues(found, { subject: o.el, measured, limit, other: wallOf(ctx.ir.walls, el.host) }));
     }
     return out;
   },
@@ -403,9 +406,6 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** `half of` / `all of` / `0.75 ×` — the thickness limb's ratio, as prose. */
 const ratioWords = (r: number): string => (r === 0.5 ? "half" : r === 1 ? "all of" : `${r} ×`);
-
-/** One sentence per distinct fact, in order (two walls on one line read the same). */
-const distinct = (xs: readonly string[]): string[] => xs.filter((x, i) => xs.indexOf(x) === i);
 
 // ─── the move search ───────────────────────────────────────────────────────────────────
 
@@ -1141,17 +1141,31 @@ export const openingAtJunction: LintRule = {
       const allFree = reported.every((j) => j.boundary?.freeEnd);
       const freeEndOf = (j: Junction): string => (allFree ? "" : atFreeEnd(j));
       const facts: string[] = [];
+      const needs = inside.length > 0 ? undefined : mm(need);
+      const readings: Reading[] = [];
+      const said = new Set<string>();
+      /** Adds a fact with its figures. Two walls that meet this one on a line read alike, and are said once. */
+      const say = (fact: string, reading: Reading): boolean => {
+        if (said.has(fact)) return false;
+        said.add(fact);
+        facts.push(fact);
+        readings.push(reading);
+        return true;
+      };
+      const met = (j: Junction) => (j.boundary ? OPEN_BOUNDARY : wallOf(ctx.ir.walls, j.wall));
+      let [worst, most] = [0, -Infinity];
       for (const j of inside) {
         const { scale, shift } = junctionMeasure(o, j);
         const halfWall = ((j.hi - j.lo) / 2) * (1 / scale - 1);
         const doorShift = shift - halfWall;
         const lo = Math.max(j.lo - halfWall, o.lo - doorShift);
         const hi = Math.min(j.hi + halfWall, o.hi + doorShift);
-        facts.push(
-          j.boundary
-            ? `${openBoundaryPhrase(j.wall)}${freeEndOf(j) && `${freeEndOf(j)},`} lies inside its span (${span}; it is measured over ${runSpan(o.seg, j.lo, j.hi)}, ${mm((hi - lo) * scale)} mm of the opening)`
-            : `${wallPhrase(j.wall)} stands inside its span (${span}; that wall occupies ${runSpan(o.seg, j.lo, j.hi)}, ${mm((hi - lo) * scale)} mm of the opening)`,
-        );
+        const length = (hi - lo) * scale;
+        const overlap = mm(length);
+        const fact = j.boundary
+          ? `${openBoundaryPhrase(j.wall)}${freeEndOf(j) && `${freeEndOf(j)},`} lies inside its span (${span}; it is measured over ${runSpan(o.seg, j.lo, j.hi)}, ${overlap} mm of the opening)`
+          : `${wallPhrase(j.wall)} stands inside its span (${span}; that wall occupies ${runSpan(o.seg, j.lo, j.hi)}, ${overlap} mm of the opening)`;
+        if (say(fact, { overlap, other: met(j) }) && length > most) [worst, most] = [readings.length - 1, length];
       }
       for (const [side, at] of [
         [left, o.lo],
@@ -1160,9 +1174,13 @@ export const openingAtJunction: LintRule = {
         if (!side) continue;
         const { j } = side;
         const face = side === left ? j.hi : j.lo;
-        const met = j.boundary ? `edge of ${openBoundaryPhrase(j.wall)}` : `face of ${wallPhrase(j.wall)}`;
-        facts.push(
-          `its jamb at ${runCoord(o.seg, at)} is ${mm(side.nib)} mm from the ${met} (at ${runCoord(o.seg, face)})${freeEndOf(j)}`,
+        const measured = mm(side.nib);
+        // Nothing stands inside: the shorter nib decides.
+        if (needs !== undefined && side === right && left && right.nib < left.nib) worst = readings.length;
+        const from = j.boundary ? `edge of ${openBoundaryPhrase(j.wall)}` : `face of ${wallPhrase(j.wall)}`;
+        say(
+          `its jamb at ${runCoord(o.seg, at)} is ${measured} mm from the ${from} (at ${runCoord(o.seg, face)})${freeEndOf(j)}`,
+          { measured, limit: needs, other: met(j) },
         );
       }
       const reason =
@@ -1170,7 +1188,7 @@ export const openingAtJunction: LintRule = {
           ? inside.every((j) => j.boundary)
             ? "The wall stops at that boundary, so the opening's frame has no wall to close on there."
             : "A wall standing inside an opening is a pier in it, and the opening's frame has no jamb to close on."
-          : `A jamb needs at least ${mm(need)} mm of wall beside it (the larger of ${mm(ctx.rules.minJunctionNibMm)} mm and ${ratioWords(ctx.rules.junctionNibThicknessRatio)} this wall's ${mm(o.seg.thickness)} mm thickness) to carry its frame or lining.`;
+          : `A jamb needs at least ${needs} mm of wall beside it (the larger of ${mm(ctx.rules.minJunctionNibMm)} mm and ${ratioWords(ctx.rules.junctionNibThicknessRatio)} this wall's ${mm(o.seg.thickness)} mm thickness) to carry its frame or lining.`;
       const accept = allFree
         ? "Accept it if the end of the wall is detailed to carry the frame."
         : inside.length > 0
@@ -1184,7 +1202,7 @@ export const openingAtJunction: LintRule = {
         severity: "warning",
         code: "W_OPENING_AT_JUNCTION",
         ...ctx.at(o.el),
-        message: `${cap(name)} ${allFree ? "stands at a free end of its wall" : "meets a wall junction"} — ${distinct(facts).join("; ")}. ${reason}`,
+        message: `${cap(name)} ${allFree ? "stands at a free end of its wall" : "meets a wall junction"} — ${facts.join("; ")}. ${reason}`,
         hints: [
           ...(corner
             ? ["A window run to a corner stays at it: make it narrower, or move the wall that meets it."]
@@ -1193,6 +1211,11 @@ export const openingAtJunction: LintRule = {
           idHint(ctx, o.el),
         ],
       };
+      citeValues(diag, {
+        subject: o.el,
+        ...readings[worst],
+        ...(readings.length > 1 ? { readings } : {}),
+      });
       // RM1.6b: a jamb short of the nib is the ruleset's limb that set `need`; a wall standing
       // inside the span is a fact of the geometry, which no number drives. `nibKey` is the limb
       // `nibOf` took `need` from, read with it, so citing adds no ruleset read.
@@ -1432,12 +1455,13 @@ export const openingPastWallEnd = {
           ? `${END_WORDS[endKind]} ${beyond ? "the opening lies entirely" : "the centre of the opening lies"} beyond the end.`
           : "No wall meets it there, so the opening's frame has nothing to close on past the end, and the drawing cuts no wall there.";
       const identify = !outside || work.take(ctx.ir.walls.length + el.id.length + el.host.wallId.length);
-      out.push({
+      const residual = over < 0.5 ? undefined : mm(over);
+      const found: Diagnostic = {
         severity: "warning",
         code: "W_OPENING_PAST_WALL_END",
         ...ctx.at(o.el),
         // A curve's span past its end has no point on the curve to quote: name the end alone.
-        message: `${name} runs ${over < 0.5 ? "less than 1" : mm(over)} mm past the ${wallEnd} of its wall at ${runCoord(run, at)}${run.arc ? "" : ` (its span is ${runSpan(run, o.lo, o.hi)})`}. ${why}`,
+        message: `${name} runs ${residual ?? "less than 1"} mm past the ${wallEnd} of its wall at ${runCoord(run, at)}${run.arc ? "" : ` (its span is ${runSpan(run, o.lo, o.hi)})`}. ${why}`,
         hints: [
           ...moves,
           ...(fit.width > 0
@@ -1451,7 +1475,8 @@ export const openingPastWallEnd = {
             : []),
           ...(identify ? [idHint(ctx, o.el)] : []),
         ],
-      });
+      };
+      out.push(citeValues(found, { subject: o.el, residual, other: wallOf(ctx.ir.walls, el.host) }));
     }
     scans.report();
     return out;
@@ -1701,10 +1726,12 @@ export const openingOverlap = {
         const kL = KIND_WORD[later.el.kind];
         const kE = KIND_WORD[earlier.el.kind];
         const spans = `this ${kL} spans ${runSpan(later.seg, later.lo, later.hi)} and the ${kE} ${runSpan(later.seg, e.lo, e.hi)}`;
+        const shared = mm(overlap);
+        const [pier, limit] = [mm(-overlap), mm(min)];
         const fact =
           overlap > EPS
-            ? `${spans}, so ${mm(overlap)} mm of wall is claimed by both`
-            : `${spans}, leaving ${an(mm(-overlap))} mm pier between them, under the ${mm(min)} mm of a mullion`;
+            ? `${spans}, so ${shared} mm of wall is claimed by both`
+            : `${spans}, leaving ${an(pier)} mm pier between them, under the ${limit} mm of a mullion`;
         const reason =
           overlap > EPS
             ? "Two openings cannot share a length of wall: one cuts through the other's frame."
@@ -1729,7 +1756,14 @@ export const openingOverlap = {
           ...ctx.at(later.el, undefined, earlier.el.id),
           message: `${cap(nameL)} ${overlap > EPS ? "overlaps" : "almost meets"} ${nameE} on ${wallPhrase(later.seg)} — ${fact}. ${reason}`,
           hints,
+          // The other opening, which the hints that begin "Or move" are for (RM9.952). Two a loop writes
+          // stand at one statement.
+          ...(earlier.el.span && (earlier.el.span.start !== later.el.span?.start || earlier.el._file !== later.el._file)
+            ? { relatedSpans: [{ ...ctx.at(earlier.el), span: earlier.el.span, message: `the other ${kE}` }] }
+            : {}),
         };
+        const reading = overlap > EPS ? { overlap: shared } : { measured: pier, limit };
+        citeValues(diag, { subject: later.el, ...reading, other: earlier.el });
         // A pier under a mullion is the ruleset's `minMullionMm`; an overlap is geometry alone.
         out.push(overlap > EPS ? diag : cite(ctx.rules, "minMullionMm", diag));
       }
@@ -1840,11 +1874,19 @@ export const connectorAmbiguous: LintRule = {
               ? "one side"
               : "the other side";
       const sides: string[] = [];
+      const readings: Reading[] = [];
       for (const i of [0, 1] as const) {
         const f = faces[i];
         const nm = sideName(i);
+        // An outer side holds no room, so it has no reading.
+        const side = isOuter(i === 0 ? 1 : 0) ? "inner" : i === 0 ? "one" : "other";
         if (f.cover.length > 1) {
-          sides.push(`${nm} spans ${f.cover.map((x) => `${label(x.id)} (${mm(x.mm)} mm)`).join(" and ")}`);
+          const spans = f.cover.map((x) => {
+            const measured = mm(x.mm);
+            readings.push({ measured, side, other: { kind: "room", id: x.id, among: ctx.rooms } });
+            return `${label(x.id)} (${measured} mm)`;
+          });
+          sides.push(`${nm} spans ${spans.join(" and ")}`);
         } else if (f.holders.length > 1) {
           sides.push(`${nm} is centred on the boundary between ${list(f.holders)}`);
         } else if (f.cover.length === 1) {
@@ -1915,13 +1957,14 @@ export const connectorAmbiguous: LintRule = {
       // thickness × `junctionNibThicknessRatio`) only says how much of a room's span counts as
       // being in it, a floor that keeps slivers out, like the tolerances, which carry no `rule`;
       // what the warning reports is that two rooms share one side, not a short measure.
-      out.push({
+      const found: Diagnostic = {
         severity: "warning",
         code: "W_CONNECTOR_AMBIGUOUS",
         ...ctx.at(c),
         message: `${cap(`the ${word} on ${wallPhrase(c.host)}`)} does not join two rooms cleanly — ${sides.join(", and ")}, ${reading}. A doorway joins exactly two spaces, and each side of it should lie in one of them.`,
         hints,
-      });
+      };
+      out.push(citeValues(found, { subject: c, ...(readings.length > 0 ? { readings } : {}) }));
     });
     return out;
   },

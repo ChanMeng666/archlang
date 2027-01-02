@@ -178,6 +178,12 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         doc: "Width × height in mm; a catalogued category has a default footprint.",
       },
       { name: "label", type: "string", optional: true, doc: "Label (supports {interpolation})." },
+      {
+        name: "seating",
+        type: "top|right|bottom|left|edge from (x,y) to (x,y)",
+        optional: true,
+        doc: "Stools along one side of an `island`, then `stools <n> overhang <mm> [clear behind <mm>]`.",
+      },
     ],
   },
   dim: {

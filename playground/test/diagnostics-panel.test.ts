@@ -18,7 +18,6 @@ import {
 } from "../src/diagnostics-panel.js";
 import { renderIntent } from "../src/intent-panel.js";
 import { loadLint, runCompileJob } from "../src/compile-worker.js";
-import "../src/keep-measures-core.js";
 import { renderLint } from "../src/lint-panel.js";
 import { proseHtml, prosePlain } from "../src/prose.js";
 

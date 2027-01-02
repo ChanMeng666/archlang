@@ -102,6 +102,7 @@ export const READERS: Readonly<Record<string, Reader>> = {
   diagnosticToJson: (s) => everything(s).map((d) => core.diagnosticToJson(s, d)),
   diagnosticOverprint: (s) => everything(s).map((d) => core.diagnosticOverprint(d) ?? null),
   diagnosticRule: (s) => everything(s).map((d) => core.diagnosticRule(d) ?? null),
+  diagnosticValues: (s) => everything(s).map((d) => core.diagnosticValues(d) ?? null),
   diagnosticStage: (s) => everything(s).map((d) => core.diagnosticStage(d)),
   strictDiagnostics: (s) => core.strictDiagnostics(everything(s), true),
   renderErrorSvg: (s) => core.renderErrorSvg(s, everything(s)),
