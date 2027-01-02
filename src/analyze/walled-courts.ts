@@ -63,8 +63,9 @@ export interface WalledCourts {
   wetGate?: boolean;
   /** The keys of the shut courts such a gate stands at: no other gate opens them (RM9.777). */
   wetKeys?: ReadonlySet<string>;
-  /** Only probes that could still be in an unread court qualify the entrance list. */
-  uncertainAt?(p: Point): boolean;
+  /** Only probes that could still be in an unread court qualify the entrance list. Where that reads every wall,
+   *  `pay` is asked for the reads before any is made. */
+  uncertainAt?(p: Point, pay?: (n: number) => void): boolean;
   /**
    * The key of the shut court `p` stands in. As `egress` names a courtyard: the `outdoor` surface the first
    * connector into it opens onto, when no other court is named so, else `@<that connector>`. A court no
@@ -122,6 +123,21 @@ function mayBeEnclosed(ir: ResolvedPlan, { x, y }: Point, allowance: number): bo
     }
   }
   return false;
+}
+
+/** {@link mayBeEnclosed} of one storey: its walls and their edges, as far as the allowance reads, are paid for first. */
+function enclosedRead(ir: ResolvedPlan, allowance: number): NonNullable<WalledCourts["uncertainAt"]> {
+  let reads: number | undefined;
+  return (p, pay) => {
+    reads ??= Math.ceil(
+      Math.min(
+        allowance / ir.elements.length,
+        ir.walls.reduce((n, w) => n + 1 + w.points.length, 0),
+      ),
+    );
+    pay?.(reads);
+    return mayBeEnclosed(ir, p, allowance);
+  };
 }
 
 /** The most work (curves looked at, and pairs of curves, times what one look at each side of a piece reads) spent on one
@@ -533,6 +549,71 @@ function buildingOf(ir: ResolvedPlan): Building {
 const gateSteps = (outdoors: readonly ROutdoor[]): number =>
   Math.ceil((2 * outdoors.reduce((n, o) => n + (o.poly?.length ?? 4), 0)) / RING_READS_PER_STEP);
 
+/** A storey's regions, and one more for the outside, as its gates and the stairs out of doors join them. */
+function gatesOf(
+  ir: ResolvedPlan,
+  outdoors: readonly ROutdoor[],
+  onFloor: (p: Point, exact?: boolean) => boolean,
+  wf: WallFaces,
+  join: (a: number, b: number) => void,
+) {
+  const OUTSIDE = wf.faces.length;
+  /** The region of `p`; undefined on a wall's body. */
+  const regionAt = (p: Point): number | undefined => {
+    const k = wf.faceAt(p);
+    return k >= 0 ? k : wf.solid(p) ? undefined : OUTSIDE;
+  };
+  const into: Array<{ id: string; p: Point; region: number }> = [];
+  const wetGates: Array<number | undefined> = [];
+  const wet = outdoors.some((o) => !groundWalkable(o.surface));
+  const steps = gateSteps(outdoors);
+  for (const c of connectorsOf(ir)) {
+    if (!c.host) continue;
+    const sides = doorwaySides(c, onFloor);
+    const { plus, minus } = sides;
+    if (sides.onPlus || sides.onMinus) {
+      const p = outsideOf(c, sides)?.p;
+      const region = p && regionAt(p);
+      if (p && region !== undefined) into.push({ id: c.id, p, region });
+      continue;
+    }
+    // A gate onto water leads nowhere, as in `egress` ({@link unwalkableAt}).
+    if (wet) {
+      chargeSteps(steps);
+      if (unwalkableAt(plus, outdoors) || unwalkableAt(minus, outdoors)) {
+        wetGates.push(regionAt(plus), regionAt(minus));
+        continue;
+      }
+    }
+    const [a, b] = [regionAt(plus), regionAt(minus)];
+    if (a !== undefined && b !== undefined) join(a, b);
+  }
+  const boxes = roomsOf(ir).map(roomBox);
+  /** The rooms a stair, lift or escalator stands in. */
+  const climbs = new Set<number>();
+  for (const v of verticalsOf(ir)) {
+    const f = boardedFlight(v);
+    const c = { x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 };
+    boxes.forEach((b, q) => {
+      if (pointInRoomBox(c, b)) climbs.add(q);
+    });
+    const region = onFloor(c) ? undefined : regionAt(c);
+    if (region !== undefined) join(region, OUTSIDE);
+  }
+  return { regionAt, into, wetGates, climbs };
+}
+
+/** With a street or path drawn only a gate onto water shuts a court (RM9.777), so a region is in doubt only where such a
+ *  gate stands at it, or at one that others join to it, and nothing read so far joins it to the outside. */
+function wetRegions(
+  { find }: ReturnType<typeof groups>,
+  wetGates: ReadonlyArray<number | undefined>,
+  outside: number,
+): (k: number) => boolean {
+  const at = new Set(wetGates.flatMap((k) => (k === undefined ? [] : [find(k)])));
+  return (k) => at.has(find(k)) && find(k) !== find(outside);
+}
+
 /** Is there a door or opening between no rooms with water before it? */
 function hasWetGate(ir: ResolvedPlan, outdoors: readonly ROutdoor[]): boolean {
   if (outdoors.every((o) => groundWalkable(o.surface))) return false;
@@ -641,17 +722,30 @@ export function walledCourts(
   const building = buildingOf(ir);
   const storey = building.storeys.indexOf(ir);
   const read = readTo(building, storey);
+  const street = outdoors.some((o) => groundRoute(o.surface));
   if (!read) {
+    // With a street drawn only a gate onto water shuts a court ({@link readStorey}), so without one none is in doubt.
+    if (street && !hasWetGate(ir, outdoors)) return NONE;
     const faces = facesOf(ir);
-    return faces && "refused" in faces ? { ...NONE, uncertainAt: (p) => mayBeEnclosed(ir, p, groundWork) } : NONE;
+    return faces && "refused" in faces ? { ...NONE, uncertainAt: enclosedRead(ir, groundWork) } : NONE;
   }
   if (!read.floors || read.over === null) {
     const wf = regionsOf(ir)!; // readStorey only returns a record for known faces.
+    const OUTSIDE = wf.faces.length;
+    let inDoubt: ReturnType<typeof wetRegions> | undefined;
+    if (street) {
+      const joined = groups(OUTSIDE + 1);
+      const { wetGates } = gatesOf(ir, outdoors, onFloor, wf, joined.join);
+      read.floors?.roomsIn.forEach((q, k) => {
+        if (q.size > 0) joined.join(k, OUTSIDE);
+      });
+      inDoubt = wetRegions(joined, wetGates, OUTSIDE);
+    }
     return {
       ...NONE,
       uncertainAt: (p) => {
         const k = wf.faceAt(p);
-        return k >= 0 && (!read.floors || read.floors.roomsIn[k]!.size === 0);
+        return k >= 0 && (!read.floors || read.floors.roomsIn[k]!.size === 0) && (!inDoubt || inDoubt(k));
       },
     };
   }
@@ -663,58 +757,15 @@ export function walledCourts(
   const { find, join } = groups(OUTSIDE + 1);
   /** The regions a gate or a stair out of doors joins, and nothing else: which are outside for certain. */
   const outer = groups(OUTSIDE + 1);
-  /** The region of `p`; undefined on a wall's body. */
-  const regionAt = (p: Point): number | undefined => {
-    const k = wf.faceAt(p);
-    return k >= 0 ? k : wf.solid(p) ? undefined : OUTSIDE;
-  };
   roomsIn.forEach((q, k) => {
     if (q.size > 0) join(k, OUTSIDE);
   });
-  const into: Array<{ id: string; p: Point; region: number }> = [];
-  const wetGates: Array<number | undefined> = [];
-  const wet = outdoors.some((o) => !groundWalkable(o.surface));
-  const steps = gateSteps(outdoors);
-  for (const c of connectorsOf(ir)) {
-    if (!c.host) continue;
-    const sides = doorwaySides(c, onFloor);
-    const { plus, minus } = sides;
-    if (sides.onPlus || sides.onMinus) {
-      const p = outsideOf(c, sides)?.p;
-      const region = p && regionAt(p);
-      if (p && region !== undefined) into.push({ id: c.id, p, region });
-      continue;
-    }
-    // A gate onto water leads nowhere, as in `egress` ({@link unwalkableAt}).
-    if (wet) {
-      chargeSteps(steps);
-      if (unwalkableAt(plus, outdoors) || unwalkableAt(minus, outdoors)) {
-        wetGates.push(regionAt(plus), regionAt(minus));
-        continue;
-      }
-    }
-    const [a, b] = [regionAt(plus), regionAt(minus)];
-    if (a !== undefined && b !== undefined) {
-      join(a, b);
-      outer.join(a, b);
-    }
-  }
+  const { regionAt, into, wetGates, climbs } = gatesOf(ir, outdoors, onFloor, wf, (a, b) => {
+    join(a, b);
+    outer.join(a, b);
+  });
   const rooms = roomsOf(ir);
   const boxes = rooms.map(roomBox);
-  /** The rooms a stair, lift or escalator stands in. */
-  const climbs = new Set<number>();
-  for (const v of verticalsOf(ir)) {
-    const f = boardedFlight(v);
-    const c = { x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 };
-    boxes.forEach((b, q) => {
-      if (pointInRoomBox(c, b)) climbs.add(q);
-    });
-    const region = onFloor(c) ? undefined : regionAt(c);
-    if (region !== undefined) {
-      join(region, OUTSIDE);
-      outer.join(region, OUTSIDE);
-    }
-  }
   for (const k of over) join(k, OUTSIDE);
 
   // What the doors, and the floor itself, join: regions first, then the rooms. The outside joins nothing here.
@@ -802,8 +853,9 @@ export function walledCourts(
     });
     for (const k of doubtful) if (byGate(k) || missed.has(linked.find(k))) join(k, OUTSIDE);
   }
+  const unread = street ? doubtful.filter(wetRegions(outer, wetGates, OUTSIDE)) : doubtful;
   const uncertainAt =
-    doubtful.length > 0 && (!read.reach || climbUnread) ? (p: Point) => doubtful.includes(wf.faceAt(p)) : undefined;
+    unread.length > 0 && (!read.reach || climbUnread) ? (p: Point) => unread.includes(wf.faceAt(p)) : undefined;
   if (!wf.faces.some((_, k) => shut(k))) return uncertainAt ? { ...NONE, uncertainAt } : NONE;
 
   /** Per shut court a connector opens into, in connector order: the surface there, and that connector. */
