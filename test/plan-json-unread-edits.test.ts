@@ -409,3 +409,124 @@ group("an edit to a reported position is named (RM9.953)", () => {
     expect(row.said).toEqual([]);
   });
 });
+
+group("what a review of the card found (RM9.953)", () => {
+  const ROOM = "room id=r at (0,0) size 4000x5000\n  room id=s at (4000,0) size 5000x5000";
+  const bare = (body: string): PlanJson => planToJson(plan(body)).json!;
+
+  /** The document with the values each warning names for "something else" given to its one piece. */
+  const followed = (json: PlanJson): { said: string[]; source: string; json: PlanJson } => {
+    const first = planJsonToArch(json);
+    const next = JSON.parse(JSON.stringify(json)) as PlanJson;
+    const piece = next.furniture[0]! as unknown as Record<string, unknown>;
+    for (const m of ignored(first.diagnostics)) {
+      const todo = m.slice(m.indexOf("If you changed something else"));
+      const point = todo.match(/`x` and `y` to \((\S+?),(\S+?)\)\.$/);
+      if (point) Object.assign(piece, { x: Number(point[1]), y: Number(point[2]) });
+      for (const [, key, value] of todo.matchAll(/`(rotate|width|height|segment)`(?: to)? (\d+)/g))
+        piece[key!] = Number(value);
+    }
+    return { said: ignored(first.diagnostics), source: first.source!, json: next };
+  };
+  const settles = (json: PlanJson, name: string): string[] => {
+    const { said, source, json: next } = followed(json);
+    const back = planJsonToArch(next);
+    expect(back.diagnostics, name).toEqual([]);
+    expect(back.source, name).toBe(source);
+    expect(compile(back.source!).svg, name).toBe(compile(source).svg);
+    return said;
+  };
+
+  it("the advice for a piece moved to another edge, or turned, keeps what its clause draws", () => {
+    const bed = { category: "bed", x: 0, y: 1800, width: 2000, height: 1400, rotate: 270, room: "r" };
+    const doc = { ...bare(ROOM), furniture: [{ ...bed, against_edge: "r.top" }] } as PlanJson;
+    const said = settles(doc, "the review's own");
+    expect(said).toHaveLength(2);
+    expect(said[1]).toContain("gives `rotate` 0, `width` 1400, `height` 2000");
+    const edges = ["r.top", "r.right", "r.bottom", "r.left"];
+    for (const from of edges) {
+      const json = bare(`${ROOM}\n  furniture id=b bed against ${from} size 1400x2000`);
+      for (const to of edges) {
+        const moved = structuredClone(json);
+        moved.furniture[0]!.against_edge = to;
+        settles(moved, `${from} to ${to}`);
+      }
+      for (const rotate of [0, 90, 180, 270]) {
+        const turned = structuredClone(json);
+        turned.furniture[0]!.rotate = rotate;
+        const same = (json.furniture[0]!.rotate ?? 0) === rotate;
+        expect(settles(turned, `${from} turned ${rotate}`).length > 0).toBe(!same);
+      }
+    }
+  });
+
+  it("the same at a wall, whose segment or side is edited", () => {
+    const wall = "wall id=w partition thickness 100 { (0,0) (4000,0) (4000,4000) }";
+    const json = bare(`${wall}\n  furniture id=b bed against wall w segment 0 side right size 1400x2000`);
+    for (const segment of [0, 1])
+      for (const side of ["left", "right"] as const) {
+        const moved = structuredClone(json);
+        Object.assign(moved.furniture[0]!, { segment, side });
+        settles(moved, `${segment} ${side}`);
+      }
+  });
+
+  it("names a `segment` that `segment_select` overrides", () => {
+    const wall = "wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }";
+    const json = bare(
+      `${wall}\n  room id=r at (0,0) size 4000x4000\n  furniture id=b bed against wall w segment south side right size 1400x2000`,
+    );
+    expect(planJsonToArch(json).diagnostics).toEqual([]);
+    const was = json.furniture[0]!.segment!;
+    json.furniture[0]!.segment = was - 1;
+    const said = settles(json, "segment");
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain(`/furniture/0 ("b") says ${was - 1}, and \`segment_select\` chooses ${was}`);
+    // The other way out.
+    delete json.furniture[0]!.segment_select;
+    expect(planToJson(planJsonToArch(json).source!).json!.furniture[0]!.segment).toBe(was - 1);
+  });
+
+  it("a `place` between the dimensions of a loop stays there", () => {
+    const body = (at: string): string =>
+      `component c() { dim (0,0)->(1000,0) offset 500 }\n  ${shell(as)}\n  let X = [0, 300, 600, 9000]
+  for i in 0..3 { ${at} }`;
+    const one = "dim (X[i + 1],0)->(X[i],0) offset 900\n if i == 1 { place c() as u at (0,6000) }";
+    const { json } = trip(plan(body(one)));
+    expect(json.dims!.map((d) => d.instance)).toEqual([undefined, undefined, "u", undefined]);
+    trip(plan(body("dim (X[i + 1],0)->(X[i],0) offset 900\n if i == 0 { place c() as u at (3000,6000) mirror x }")));
+    trip(
+      plan(
+        body(
+          "if i == 2 { place c() as u at (0,6000)\n place c() as v at (3000,6000) }\n dim (X[i + 1],0)->(X[i],0) offset 900",
+        ),
+      ),
+    );
+  });
+
+  it("asks of the rows in the order they are written back", () => {
+    const two =
+      "for i in 0..2 { dim (3000 * i + 3000,0)->(3000 * i,0) offset 900\n dim (5000,0)->(1000,0) offset 900 + 3000 * i }";
+    const got = trip(plan(`${shell(as)}\n  ${two}`));
+    expect(got.lint.W_DIM_OVERLAP).toBe(1);
+    expect(got.json.dims!.map((d) => d.statement)).toEqual([1, 2, 1, 2]);
+    // A row drawn once among them has a number too, by its place in the source and not in the rows.
+    const once =
+      "for i in 0..3 { if i == 1 { dim (9000,0)->(0,0) offset 900 }\n dim (X[i + 1],0)->(X[i],0) offset 900 }";
+    const held = trip(plan(`${shell(as)}\n  let X = [0, 300, 600, 9000]\n  ${once}`));
+    expect(held.json.dims!.map((d) => d.statement)).toEqual([2, 1, 2, 2]);
+  });
+
+  it("holds the conditions of all its loops to one limit, so that what it writes compiles", () => {
+    // Ten runs of 223 statements that draw twice: each within the limit, all of them past the step budget.
+    const dims = Array.from({ length: 4460 }, (_, i) => ({
+      from: { x: i, y: 0 },
+      to: { x: i + 300, y: 0 },
+      offset: 900,
+      statement: 1 + 223 * Math.floor(i / 446) + (i % 223),
+    }));
+    const { source } = planJsonToArch({ ...bare(ROOM), rooms: [], dims });
+    expect(source!.match(/if d\[0\]/g)).toHaveLength(223);
+    expect(compile(source!).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  });
+});

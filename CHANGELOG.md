@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A door placed by `relation`, or a piece placed by `centered`, `anchor`, `against_wall` or
   `against_edge`, also lists the `x` and `y` it came to. Changing those had no effect and nothing said so.
   `W_JSON_IGNORED_FIELD` now names such rows in one warning, with the point each stands at and the field to edit. It also covers
-  the `rotate` of a piece that a wall, an edge or `facing` turns, and the box of a room with a curved
+  the `rotate` of a piece that a wall, an edge or `facing` turns, the `segment` beside a `segment_select`, and the box of a room with a curved
   edge. The warning can also appear when a room was moved or a door widened and those numbers were left as
   they were, so it also gives the values to set. What is drawn is unchanged, and an unedited document gets no such warning.
   [Language reference](https://archlang.uk/language-reference).

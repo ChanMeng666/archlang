@@ -86,7 +86,7 @@ import { verticalsJson, voidsJson } from "./footprints.js";
 import { siteBlock } from "../site-block.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { synthCurveDims } from "../elements/dim.js";
-import { dimStatement, statementsMatter } from "./shared-dims.js";
+import { dimStatement, statementNumbers } from "./shared-dims.js";
 import { placeOrder } from "./place-order.js";
 
 /** The pair clauses of a `walls from rooms` statement, as Plan JSON (absent when none). */
@@ -580,24 +580,16 @@ function frameJson(
 
   // One number a statement that draws several rows, and the run as written of each `dim faces|clear` whose
   // statement left an end without a wall (RM9.953).
-  const statements = new Map<string, number>();
-  const open = new Set<string>();
-  const drawn = new Map<string, number>();
-  for (const d of dimEls) {
-    if (d._instance !== undefined) continue;
-    const key = dimStatement(d);
-    drawn.set(key, (drawn.get(key) ?? 0) + 1);
-    if (d._measure?.open) open.add(key);
-  }
-  const numbered = [...drawn.values()].some((n) => n > 1) && statementsMatter(storey);
+  const ownDims = dimEls.filter((d) => d._instance === undefined);
+  const open = new Set(ownDims.filter((d) => d._measure?.open).map(dimStatement));
+  const statements = statementNumbers(ownDims, storey);
   const shared = (d: RDim): Pick<DimJson, "statement" | "measure"> => {
     if (d._instance !== undefined) return {};
     const key = dimStatement(d);
-    const many = numbered && drawn.get(key)! > 1;
-    if (many && !statements.has(key)) statements.set(key, statements.size + 1);
+    const statement = statements.get(key);
     const m = d._measure;
     return {
-      ...(many ? { statement: statements.get(key)! } : {}),
+      ...(statement !== undefined ? { statement } : {}),
       ...(m && open.has(key) ? { measure: { kind: m.kind, from: { ...m.from }, to: { ...m.to } } } : {}),
     };
   };

@@ -54,15 +54,21 @@ const EDIT: Readonly<Record<string, string>> = {
   centered: "`centered` (it has no offset)",
   anchor: "`anchor` or `inset`",
   against_wall: "`segment`, `side` or `offset` beside `against_wall`",
+  segment_select: "`segment_select`, `side` or `offset` beside `against_wall`",
   against_edge: "`offset` beside `against_edge`",
 };
+
+/** A wall segment chosen by `segment_select`, whose index in `segment` is then only reported. */
+const selected = (f: FurnitureJson): boolean =>
+  pieceClause(f) === "against_wall" && f.segment_select !== undefined && isNum(f.segment);
 
 const curved = (r: RoomJson): boolean => !!r.polygon && (r.arcs ?? []).some((a) => a !== null);
 
 /** Whether the row holds a value that its placement only reports. */
 const reports: Partial<Record<RowKey, (row: never) => boolean>> = {
   openings: (o: OpeningJson) => openingClause(o) !== undefined && isNum(o.x) && isNum(o.y),
-  furniture: (f: FurnitureJson) => (pieceClause(f) ?? f.facing) !== undefined && isNum(f.x) && isNum(f.y),
+  furniture: (f: FurnitureJson) =>
+    ((pieceClause(f) ?? f.facing) !== undefined && isNum(f.x) && isNum(f.y)) || selected(f),
   dims: (d: DimJson) => d.measure !== undefined,
   rooms: curved,
 };
@@ -86,6 +92,7 @@ interface Differs {
 class Found {
   readonly position: Differs[] = [];
   readonly turn: Differs[] = [];
+  readonly segment: Differs[] = [];
   readonly box: Differs[] = [];
   readonly measure: Differs[] = [];
 
@@ -113,12 +120,18 @@ class Found {
     });
     pairs("furniture", (f: FurnitureJson, back: FurnitureJson, path) => {
       const clause = pieceClause(f);
-      if (clause && moved(f, back))
+      if (selected(f) && f.segment !== back.segment)
+        this.segment.push({
+          path,
+          says: `${named(path, f)} says ${fmt3(f.segment!)}, and \`segment_select\` chooses ${back.segment}`,
+          keeps: String(back.segment),
+        });
+      if (clause && isNum(f.x) && isNum(f.y) && moved(f, back))
         this.position.push({
           path,
           says: `${named(path, f)} says ${at(f.x!, f.y!)}, and \`${clause}\` puts it at ${at(back.x!, back.y!)}`,
           keeps: at(back.x!, back.y!),
-          clause,
+          clause: selected(f) ? "segment_select" : clause,
         });
       const by = f.facing !== undefined ? "facing" : clause?.startsWith("against") ? clause : undefined;
       // A turn the validator has already called ignored is not named twice (`from-json.ts` has the same conditions).
@@ -129,7 +142,7 @@ class Found {
         const keeps = `\`rotate\` ${back.rotate ?? 0}${sized ? "" : `, \`width\` ${fmt3(back.width!)}, \`height\` ${fmt3(back.height!)}`}`;
         this.turn.push({
           path,
-          says: `${named(path, f)} says ${f.rotate}, and \`${by}\` gives ${keeps}`,
+          says: `${named(path, f)} says ${f.rotate}, and \`${by}\` gives ${keeps}${sized ? "" : " (there `rotate` also tells which of the two runs along it)"}`,
           keeps,
           clause: by,
         });
@@ -221,6 +234,13 @@ export function unreadEdits(model: PlanJson, source: string): Diagnostic[] {
     "rotate",
     "`rotate` ignored as a turn because a wall, an edge or `facing` sets another",
     `\`rotate\` to turn the piece: remove ${clauses(found.turn, (c) => `\`${c}\``)} and place it by \`x\` and \`y\``,
+  );
+  say(
+    found.segment,
+    "segment",
+    "`segment` ignored because `segment_select` chooses another",
+    "`segment` to move the piece: edit `segment_select`, or remove it to use `segment`",
+    "`segment`",
   );
   say(
     found.box,
