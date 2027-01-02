@@ -79,8 +79,8 @@ it("a plan that starts to warn, or stops, fails with the code and what to do nex
   }
 
   // One that stops coming is caught too: the desk turned back, the bed head moved off the window.
-  expect(one("L2", " rotate 180", "")).toEqual([
-    expect.stringMatching(/^L2: W_FIXTURE_BACK_TO_ROOM on facing_visitors is not reported under the default rules/),
+  expect(one("L2", "in annex anchor top flush size 2400x900", "in annex anchor top flush size 2400x900 rotate 180")).toEqual([
+    expect.stringMatching(/^L2: W_FIXTURE_BACK_TO_ROOM on at_wall is not reported under the default rules/),
   ]);
   expect(one("L3", "at (6500,5900)", "at (8300,5900)")).toEqual([
     expect.stringMatching(/^L3: W_BED_HEAD_AT_WINDOW on head_on is not reported/),

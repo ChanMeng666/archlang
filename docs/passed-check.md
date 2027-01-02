@@ -34,7 +34,7 @@ does: `coverage.families` lists each family as `ran`, `partial` or `skipped`, wi
 | Family | What it looks for | Codes |
 |---|---|---|
 | `rooms` | Each room by itself: its size, a door, a window in a bedroom, walls and fixtures where they are needed, and whether a car fits in a garage. | 8 |
-| `furniture` | Where each piece stands and faces: the room it was given to, other pieces, walls, windows, stairs and holes in the floor. Also the clear floor it needs, and a few sizes. | 22 |
+| `furniture` | Where each piece stands and faces: the room it was given to, other pieces, walls, windows, stairs and holes in the floor. Also the clear floor it needs, a few sizes, and the room between the seats at an island. | 23 |
 | `reachability` | Whether there is a way in and every room can be reached from it. Also a bathroom reached only through a bedroom, and a door to the outside that opens over the storey below. | 4 |
 | `doors` | Each doorway: its width, the path of the leaf, what stands in front of it, the wall beside it, and a hole in the floor behind it. | 9 |
 | `circulation` | The walk from the entrance to each room: whether furniture leaves a way through, how narrow it gets and how far round it goes. | 3 |
@@ -61,7 +61,7 @@ Behind the numbers is [a folder of small plans](../test/claims), one for each li
 A test runs them. When a new check reports one of these plans, the test fails until the line or the plan is changed.
 
 - **L1** `lint` does not check how much of a corridor's width an open door leaf takes up.
-- **L2** `lint` does not check that the serving side of a reception desk or a bar counter faces the right way. It knows only that the back of the piece belongs at a wall, so a desk turned to face its visitors can bring `W_FIXTURE_BACK_TO_ROOM`.
+- **L2** `lint` tells which way a reception desk or a bar counter faces only from the wall beside it. One that stands free can have the side its visitors come to turned away from the door, with no warning.
 - **L3** `lint` reports a tall unit in front of a window, or a low piece against a window that reaches the floor (both `W_FURNITURE_OVER_WINDOW`), a hob under a window (`W_HOB_UNDER_WINDOW`) and the head of a bed against a low one (`W_BED_HEAD_AT_WINDOW`). Unless the window reaches the floor, it does not report other low furniture there, such as a sofa or the long side of a bed: that is a choice of layout, not a mistake.
 - **L4** By default `lint` measures whether a person can walk through, not whether a wheelchair can. For that, run `archlang lint --profile accessibility-advisory`, which uses stricter numbers for door widths, room areas, the width of a route, the space beside a toilet, the clear floor inside an exit and a door at the side of a stair. A plan that passes this profile too may still not work for someone who uses a wheelchair.
 - **L5** `dims auto walls` and `dims auto all` write the wall thicknesses, and a figure can stand on a room's floor when there is no clear place outside. That is how the drawing is made, and `lint` does not report it.
@@ -107,7 +107,7 @@ These hold for ArchLang's own elements. [Plugins](#what-can-make-a-pass-misleadi
 
 A script counts these from the repository.
 
-- 84 rules raise 95 warning codes in the 16 families above.
+- 85 rules raise 96 warning codes in the 16 families above.
 - 102 pairs of small plans each hold one mistake and its repair. `lint` must report the mistake in 95 of them, and must not report that mistake on the repaired plan, under the default rules. It does not report the other 7. These plans were written to test the rules. They are not a sample of real plans, so the share says nothing about yours.
 - 38 example plans are compared with recorded results whenever the code changes.
 - Small plans show ten of the eleven limits above, and a test runs each of them.

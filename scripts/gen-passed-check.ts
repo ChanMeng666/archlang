@@ -51,7 +51,7 @@ export const FAMILY_READS: Readonly<Record<LintFamily, FamilyText>> = {
   },
   furniture: {
     reads:
-      "Where each piece stands and faces: the room it was given to, other pieces, walls, windows, stairs and holes in the floor. Also the clear floor it needs, and a few sizes.",
+      "Where each piece stands and faces: the room it was given to, other pieces, walls, windows, stairs and holes in the floor. Also the clear floor it needs, a few sizes, and the room between the seats at an island.",
     codes: [
       "W_FURNITURE_OVERLAP",
       "W_FURN_CLEARANCE",
@@ -75,6 +75,7 @@ export const FAMILY_READS: Readonly<Record<LintFamily, FamilyText>> = {
       "W_SEAT_DRAWN_TWICE",
       "W_HOB_NO_LANDING",
       "W_BED_HEAD_AT_WINDOW",
+      "W_SEAT_SPACING",
     ],
   },
   reachability: {
