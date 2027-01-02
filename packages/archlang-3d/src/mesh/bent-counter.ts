@@ -9,6 +9,7 @@
  *
  * Bounded: a run is at most four strips and two parts a door, `MAX_DOORS` at most, and the core draws five segments at most.
  */
+import { minOf } from "../many.js";
 import type { BackLine, Pt, Um } from "../scene3d/types.js";
 import { roundUm } from "../units.js";
 import { clamp, MAX_DOORS, P, type Part, span } from "./t0-kit.js";
@@ -89,7 +90,7 @@ function layersOf(D: number, height: number) {
     { slot: "stone" as const, from: joint, to: D, low: UNDERSIDE, high: height, bevelled: true },
   ].filter((l) => l.to - l.from >= MIN);
   // A piece too shallow for a plinth stands on the floor with what is left of it.
-  const lowest = Math.min(...layers.map((l) => l.low));
+  const lowest = minOf(layers.map((l) => l.low));
   return layers.map((l) => (l.low === lowest ? { ...l, low: 0 } : l));
 }
 
