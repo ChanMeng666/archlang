@@ -2028,15 +2028,15 @@ function exitStripOf(ctx: LintContext, d: RDoor, roomId: string, push: number, p
   return { door: d, room: roomId, strip, depth, line, half, horiz };
 }
 
-/** What {@link exitApproachBlocked} reports of a strip: the first piece of `rects` it names, and the stretch left.
- *  `null` for clear, `undefined` when unread columns leave the answer unknown. Furniture alone
+/** What {@link exitApproachBlocked} reports of a strip: the first eligible piece, its nearest gap and the stretch left.
+ *  `null` for clear, `undefined` when unread parts leave the answer unknown. Furniture alone
  *  can prove the strip too narrow even then, with its stretch an upper bound. */
 function exitBlocker(
   ctx: LintContext,
-  { door: d, strip, depth, horiz }: ExitApproachStrip,
+  { door: d, strip, depth, horiz, line, half }: ExitApproachStrip,
   pieces: readonly RFurniture[],
 ):
-  | { piece: RFurniture; rect: BBox; stretch: number; need: number; column: boolean; unread: boolean }
+  | { piece: RFurniture; gap: number; stretch: number; need: number; column: boolean; unread: boolean }
   | null
   | undefined {
   const parts = partsAlong(ctx, pieces, strip, horiz ? "x" : "y").filter((p) => rectsOverlap(strip, p.rect));
@@ -2056,8 +2056,28 @@ function exitBlocker(
   if (stretch >= need) return unread ? undefined : null;
   // The sibling's landing, on the inside: a piece in it is `W_DOORWAY_BLOCKED`'s.
   const own = doorLandingRect(d, ctx.rules.doorwayLandingMm);
-  const by = parts.find((p) => !own || !(p.piece.poly ? partIn(ctx, p.piece, own) : rectsOverlap(own, p.rect)));
-  return by === undefined ? null : { ...by, stretch, need, column: stretch < block.stretch, unread };
+  // partsAlong keeps each piece's paid spans together in source order. Check the
+  // sibling once per piece, then measure every span of the first eligible piece.
+  let by: RFurniture | undefined;
+  let sibling: RFurniture | undefined;
+  let distance = depth;
+  for (const { piece, rect } of parts) {
+    if (by && piece !== by) break;
+    if (piece === sibling) continue;
+    if (!by && own && rectsOverlap(own, rectOf(piece))) {
+      if (!piece.poly || partIn(ctx, piece, own)) {
+        sibling = piece;
+        continue;
+      }
+      if (outlinesUnread(ctx)) return undefined;
+    }
+    by = piece;
+    const near = horiz
+      ? approachGapMm(line, half, rect.y, rect.y + rect.h, depth)
+      : approachGapMm(line, half, rect.x, rect.x + rect.w, depth);
+    distance = Math.min(distance, near);
+  }
+  return by ? { piece: by, gap: distance, stretch, need, column: stretch < block.stretch, unread } : null;
 }
 
 /** Would `alt`, a changed `d`, be reported by {@link exitApproachBlocked} where `d` is not? Only a ruleset whose pull
@@ -2128,13 +2148,10 @@ export const exitApproachBlocked: LintRule = {
     const pieces = solidFurniture(ctx.furniture);
     const out: Diagnostic[] = [];
     for (const strip of exitApproachStrips(ctx, push, pull)) {
-      const { door: d, depth, line, half, horiz } = strip;
+      const { door: d, depth } = strip;
       const block = exitBlocker(ctx, strip, pieces);
       if (!block) continue;
-      const { need, piece: blocker, rect: br } = block;
-      const gap = horiz
-        ? approachGapMm(line, half, br.y, br.y + br.h, depth)
-        : approachGapMm(line, half, br.x, br.x + br.w, depth);
+      const { need, piece: blocker, gap } = block;
       const gn = pieceName(blocker);
       const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
       const name = openingName(ctx, d);

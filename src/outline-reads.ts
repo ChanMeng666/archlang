@@ -17,15 +17,17 @@ export const clipSteps = (poly: readonly Point[]): number => 8 * poly.length;
  * The stretches along `axis` that `poly` covers of `r`, each as the box of the part there: the two
  * arms of a U leave the floor between them clear. Keep a step in either edge of a run:
  * the depth on one side cannot make the other side overlap a landing. A point added on
- * a straight edge leaves the run whole. With a band, keep only sections that reach
- * its centreline allowance and record the nearest solid part. `null` on refused work.
+ * a straight edge leaves the run whole. By default read past the same 1 mm allowance
+ * as rectsOverlap. On a shared room edge the two inset faces coincide, so only
+ * solid crossings count. Use "full" for a projection, or a window's reach to
+ * record the nearest solid part. `null` on refused work.
  */
 export function outlineSpans(
   poly: readonly Point[],
   r: BBox,
   axis: "x" | "y",
   take: (steps: number) => boolean,
-  band?: { reach: number; nearest: number },
+  band?: "full" | { reach: number; nearest: number },
 ): BBox[] | null {
   if (!take(clipSteps(poly))) return null;
   const other = axis === "x" ? "y" : "x";
@@ -33,10 +35,13 @@ export function outlineSpans(
   if (!take(Math.ceil((ring.length * ring.length) / RING_READS_PER_STEP))) return null;
   const edges = polygonEdges(ring);
   const cuts = new Set(ring.map((p) => p[axis]));
-  if (band && Number.isFinite(band.reach)) {
+  const contact = typeof band === "object" ? band : undefined;
+  const lower = band ? -(contact?.reach ?? Infinity) : r[other] + 1;
+  const upper = band ? -lower : r[other] + (other === "x" ? r.w : r.h) - 1;
+  if (Number.isFinite(lower)) {
     // An oblique edge can enter or leave the allowance between two corners.
     if (!take(2 * edges.length)) return null;
-    for (const face of [-band.reach, band.reach]) {
+    for (const face of [lower, upper]) {
       for (const [a, b] of edges) {
         if (a[other] < face !== b[other] < face) {
           const t = (face - a[other]) / (b[other] - a[other]);
@@ -76,11 +81,13 @@ export function outlineSpans(
       const low = on(a, mid);
       const high = on(b, mid);
       if (high - low <= VERTEX_EPS) continue;
-      if (band) {
-        // Test each solid interval separately: two returns can leave air between them.
-        if (Math.max(low, -high) > band.reach + VERTEX_EPS) continue;
+      // Test each solid interval separately. Two returns can leave air between them.
+      // A landing needs overlap beyond the allowance. Contact at a window is inclusive.
+      if (!band && (low >= upper - VERTEX_EPS || high <= lower + VERTEX_EPS)) continue;
+      if (contact) {
+        if (low > upper + VERTEX_EPS || high < lower - VERTEX_EPS) continue;
         const near = Math.max(0, Math.min(on(a, from), on(a, to)), -Math.max(on(b, from), on(b, to)));
-        band.nearest = Math.min(band.nearest, near);
+        contact.nearest = Math.min(contact.nearest, near);
       }
       first ??= a;
       final = b;
