@@ -150,7 +150,8 @@ export const FAMILY_READS: Readonly<Record<LintFamily, FamilyText>> = {
   },
   daylight: { reads: "Whether a living room, dining room or kitchen has a window.", codes: ["W_HABITABLE_NO_WINDOW"] },
   contents: {
-    reads: "Whether a furnished room holds the pieces that its use or its name calls for, such as seats at a table.",
+    reads:
+      "Whether a room holds the pieces its name calls for, and a furnished room those its use calls for, such as seats at a table.",
     codes: ["W_ROOM_MISSING_DEFINING", "W_LABEL_PIECE_MISSING", "W_TABLE_NO_SEAT"],
   },
   enclosure: {

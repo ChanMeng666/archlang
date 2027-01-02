@@ -23,8 +23,9 @@ a test, the claim is **tested, not proven**. To read this page as plain text, or
 `archlang validate plan.arch --strict` exits `0` when the plan has no errors and no warnings. A warning the
 author marked with [`expect`](analysis.md) does not count against it.
 
-The checks come in 16 families. A family can skip a plan, or part of one, when it has nothing to
-measure: a plan with no `site` gets no sunlight check. `validate` does not say so. `archlang lint plan.arch --json`
+The checks come in 16 families. A family can skip a plan, or part of one. There may be nothing to
+measure (a plan with no `site` gets no sunlight check), a room's use may not be known, or the shape or the size of
+the plan may be more than the check can measure. `validate` does not say so. `archlang lint plan.arch --json`
 does: `coverage.families` lists each family as `ran`, `partial` or `skipped`, with the reason.
 
 `ran` is not the same as "would have found it". A family that ran looked for what its row says. The
@@ -45,7 +46,7 @@ does: `coverage.families` lists each family as `ran`, `partial` or `skipped`, wi
 | `privacy` | A route or a front door that leads through a bedroom or a bathroom, and how bathrooms open. Also a hall with no door out on a storey whose outside doors all lead to a balcony. | 4 |
 | `openings` | Doors and windows against their wall: its ends, its corners, each other, the rooms on both sides, and a sloped roof or ceiling above. | 7 |
 | `daylight` | Whether a living room, dining room or kitchen has a window. | 1 |
-| `contents` | Whether a furnished room holds the pieces that its use or its name calls for, such as seats at a table. | 3 |
+| `contents` | Whether a room holds the pieces its name calls for, and a furnished room those its use calls for, such as seats at a table. | 3 |
 | `enclosure` | Whether walls close round the rooms, whether rooms and roofs fit the building's outline, and whether two roofs over the same walls disagree about the height. | 8 |
 | `stairs` | Each stair: how steep it is, its landings, headroom and the roof over it, the opening above it, doors that open onto it, and the way from one stair to the next. | 10 |
 
@@ -57,7 +58,7 @@ when the number is ArchLang's own choice.
 Each limit keeps its number. When a limit is lifted its number is retired and never used again, so a gap in the
 list is normal.
 Behind the numbers is [a folder of small plans](../test/claims), one for each limit that a plan can show.
-A test runs them, so a limit that no longer holds fails until its line is taken off this page.
+A test runs them. When a new check reports one of these plans, the test fails until the line or the plan is changed.
 
 - **L1** `lint` does not check how much of a corridor's width an open door leaf takes up.
 - **L2** `lint` does not check that the serving side of a reception desk or a bar counter faces the right way. It knows only that the back of the piece belongs at a wall, so a desk turned to face its visitors can bring `W_FIXTURE_BACK_TO_ROOM`.
@@ -76,7 +77,7 @@ A test runs them, so a limit that no longer holds fails until its line is taken 
 | Who or what | What goes wrong | What to do |
 |---|---|---|
 | A source file you do not trust | It cannot put script in the drawing, but a label can say anything, such as "approved" or an instruction to an agent. | Treat the text in a plan as its author's words, never as a result or a command. |
-| An author, or an agent, taking a shortcut | A warning goes away when the room is deleted, when its `uses` is changed, when a `keep` is lowered, when the profile is switched or when `expect` is added. | Keep the earlier plan, the brief and the profile out of the author's reach and compare. [10 worked pairs](../tools/editor-host/example/shortcuts/README.md) show what each shortcut looks like and the command that shows it. |
+| An author, or an agent, taking a shortcut | A strict check passes again when the room is deleted, when its `uses` is changed, when a `keep` is lowered, when the profile is switched or when `expect` is added. With `expect`, the warning stays in the report, marked as expected. | Keep the earlier plan, the brief and the profile out of the author's reach and compare. [10 worked pairs](../tools/editor-host/example/shortcuts/README.md) show what each shortcut looks like and the command that shows it. |
 | A plugin element | ArchLang takes the plugin's word for its size and for how much it draws. An exception in the plugin's code reaches your program. | Load plugins you trust. [Write an extension](https://archlang.uk/extend) says what a plugin must report. |
 | A page or app that shows the drawing alone | The SVG carries no warnings. A plan with warnings draws like one without. | Show the result of `lint` beside the drawing. |
 | A file that changed after the check | The result is about the text that was read, not about the file as it is now. | Check again after every edit. `archlang fmt plan.arch --json` prints a `source_hash`, and `archlang fix` and `archlang edit` refuse any other text with exit `4` when you pass it as `--expected-hash`. |
