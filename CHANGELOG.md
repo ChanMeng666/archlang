@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or stair across a door holds: "The walk to "Bath", "Bed" and "Study" meets the same bottleneck." Past four it
   names three and counts the rest. It used to name only the room written first, so moving a `room` line changed
   the warning. The warning is now on the room fewest doors in from the entrance, whatever the order, and the same
-  on a turned or mirrored page. Where a room further in was written first and its warning named two doors, the
+  on a turned or mirrored page for rooms with a label or an id. Where a room further in was written first and its warning named two doors, the
   nearer room behind only the first door now has its own warning as well. An `expect` on a room the warning has
   left is then unused. A plan without this warning does not gain it.
 - **Behaviour change.** A `sofa_l` or `corner_sofa` is now checked as the L it draws, not as its whole rectangle

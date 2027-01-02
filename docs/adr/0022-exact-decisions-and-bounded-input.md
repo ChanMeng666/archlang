@@ -432,8 +432,11 @@ decisions above.
    before the work like the storey's. A storey or plan past any cap but the label relocation's is reported with the existing
    `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, for a
    whole-compile cap, what the storeys before it counted), and nothing is drawn. Past the label
-   relocation's cap `compile()` is not refused: it stops moving labels, the labels it had not moved
-   stay at their default spot, and one `W_LABEL_LIMIT` warning is returned at the plan header for each
+   relocation's cap `compile()` is not refused: it stops moving labels. A label it had placed but not
+   moved stays where it is drawn. A polygon's label it had not yet placed stands at the polygon's centroid, which can
+   lie off a bent outline: a surface's label and the area figure of a room with no name stay there, a named
+   room's label is put back on its floor where there is a place for it, and a piece of furniture's label that
+   does not fit is left out (RM-D498). One `W_LABEL_LIMIT` warning is returned at the plan header for each
    storey that met a storey's cap and once for the plan's cap, at the first storey that met it (owner ruling, 2026-12-16). `lint()` holds its own drawing to the label cap as to the
    others. Which cap a storey
    meets first can depend on the storeys before it; the storey named never does. `describe()` is not
