@@ -531,7 +531,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "examples/hillside-villa.arch",
     // RM9.936 (RM-D487, was bb236a1e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM9.1013: a `sofa_l` is checked by the L it draws (was 5173e6b3).
-    "a484c165ca1afe23d9c949b9190595cbd26d83f591c3f989b0ba994baf5fc9db",
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was a004c015).
+    "027dbf9314aff9a689c5b36dd219ca7f1de729081c30578a9a66b46f1e2759bd",
     5554,
   ],
   [
@@ -556,7 +557,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/materials.arch",
-    "7c358bd2e3b4670e5a6bffcb6e7061331e231c09bea5467490b3823c8d4c05a0",
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was c510d6b0).
+    "bf48e98c4c4925415d9f5b2726f54bca808eba80361f1f73b21f57ea68549049",
     687,
   ],
   [

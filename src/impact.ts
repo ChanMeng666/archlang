@@ -171,6 +171,7 @@ import {
 } from "./impact-bindings.js";
 import { modulesOf } from "./import.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
+import { checkedOptions } from "./plugin-input.js";
 import { resolveAllUnmemoised, resolvePlan } from "./resolve-full.js";
 import { exprReads, type TracedStorey, traceScopes } from "./scope-trace.js";
 import { NULL_WORLD } from "./world.js";
@@ -234,8 +235,19 @@ import {
   roofWindowDetail,
 } from "./diff-roofs.js";
 import { chargeSteps, closest, MAX_EVAL_STEPS, withStepMeter } from "./expr.js";
-import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoofWindow, RRoom, RStair, RWall } from "./ir.js";
+import type {
+  RDoor,
+  ResolvedElement,
+  ResolvedPlan,
+  RFurniture,
+  ROpening,
+  RRoofWindow,
+  RRoom,
+  RStair,
+  RWall,
+} from "./ir.js";
 import {
+  asDrawn,
   elementKey,
   furnitureCalls,
   type FurnitureCalls,
@@ -264,6 +276,7 @@ import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverag
 import { roomAsRewritten } from "./room-rewriting.js";
 import { hasClosingSegment } from "./geometry.js";
 import { asideDetail, geometryChange, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
+import { opensInMiddle } from "./analyze/door-pair-spans.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmt6, fmtMessage, fmtHalfLattice, plainDigits, roundArea } from "./num-format.js";
 import {
@@ -953,7 +966,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     if (plugin || isPluginElement(e)) reservePluginValue(e);
     if (plugin) side.pluginKinds.add(e.kind);
     else if (e.kind === "stair") side.stairs.set(e.id, e);
-    const { host: _host, ...rest } = e as unknown as Record<string, unknown>;
+    const { host: _host, ...rest } = (plugin ? e : asDrawn(e)) as unknown as Record<string, unknown>;
     const opening = !plugin && (e.kind === "door" || e.kind === "window" || e.kind === "opening");
     // A ring written from another vertex, the other way round or with a point on an edge is the same
     // room (PS0.22): its fingerprint reads the ring as every rewriting gives it.
@@ -1036,7 +1049,11 @@ function lockSideOf(
   const add = (e: ResolvedElement | RWall): void => {
     if (elements.has(e.id)) return;
     const span = lockSpanOf(e.span, e._file);
-    const door = e.kind === "door" ? (e as { hinge?: string; swing?: string }) : undefined;
+    // A door with no `swing` clause never says `swing`: its row says which face it is on (`faceDetail`).
+    const door =
+      e.kind === "door" && (e as RDoor).doorKind !== "garage" && !opensInMiddle(e)
+        ? (e as { hinge?: string; swing?: string })
+        : undefined;
     elements.set(e.id, {
       kind: e.kind,
       written: idWritten(e, index),
@@ -1177,6 +1194,7 @@ export function impactOf(
   /** Do not read the bindings: they ran out part way through the report (below). */
   unread = false,
 ): ImpactReport {
+  opts = checkedOptions(opts);
   const beforeOpts: ImpactOptions = { ...opts, world: opts.beforeWorld ?? opts.world };
   const A = readSide(before, beforeOpts, compiled?.before);
   const B = readSide(after, opts, compiled?.after);
@@ -1827,8 +1845,9 @@ const ASIDE_KINDS: ReadonlySet<string> = new Set([
 /** What changed, when it is only what {@link writtenAside} adds; an id that was renumbered is no change. */
 function asideOnly(a: ResolvedElement | undefined, b: ResolvedElement | undefined): string | undefined {
   if (!a || !b) return undefined;
-  // The host segment is no part of an opening's own row, as in its fingerprint.
-  const rest = (e: ResolvedElement) => keyOf({ ...e, id: undefined, host: undefined });
+  // The host segment is no part of an opening's own row, as in its fingerprint; `sections` is compared as it prints.
+  // Nor is the face a door with no `swing` clause is drawn on, which has words of its own.
+  const rest = (e: ResolvedElement) => keyOf({ ...asDrawn(e), id: undefined, host: undefined, sections: undefined });
   return sameFingerprint(rest(a), rest(b)) ? asideDetail(a, b) || undefined : undefined;
 }
 

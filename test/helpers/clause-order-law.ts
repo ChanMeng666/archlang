@@ -59,7 +59,7 @@ export interface PermuteApi {
 
 /** The statements whose clauses after the placement are permuted, and each one's clause words. */
 export const PERMUTED: Record<string, ReadonlySet<string>> = {
-  furniture: new Set(["size", "label", "rotate", "facing", "mirror", "clear", "seating", "in"]),
+  furniture: new Set(["size", "label", "rotate", "facing", "mirror", "clear", "seating", "sections", "in"]),
   room: new Set(["size", "label", "uses", "floor", "floor_offset"]),
   door: new Set(["width", "wall", "hinge", "swing", "slide", "open", "lift", "head"]),
   window: new Set(["width", "wall", "hinge", "sill", "head"]),
@@ -127,8 +127,9 @@ export function clausesOf(
   let depth = 0;
   for (let j = i; j < ts.length; j++) {
     const t = ts[j]!;
-    if (t.type === "lparen") depth++;
-    else if (t.type === "rparen") depth--;
+    // The `height`s inside a `sections` block are the block's own.
+    if (t.type === "lparen" || t.type === "lcurly") depth++;
+    else if (t.type === "rparen" || t.type === "rcurly") depth--;
     else if (
       depth === 0 &&
       t.type === "ident" &&

@@ -269,9 +269,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   An island with a `seating` clause (`island.ts`) is raised from the outlines and the stool middles `describe()` gives
   (`Furniture.seating`, read by `seatedIslands` in `adaptPlan`), at any angle; the trim and the walk read the worktop
   and the square under each stool (`standsOn`), not one box round them.
-  A tall cabinet can be built as a list of sections from the floor up (`sectionedCabinetShells`, `t0.ts`; fronts
-  and limits in `sectionedCabinet`, `t0-utility.ts`): one case, heights that must add up to the cabinet's. Internal:
-  no `.arch` text asks for it yet and `buildMesh` never calls it (card RM9.958).
+  A tall cabinet with a `sections` block (`Furniture.sections`, the core's `RFurniture.sections` in µm) is built as
+  that list from the floor up (`sectionedCabinetShells`, `t0.ts`; fronts and limits in `sectionedCabinet`,
+  `t0-utility.ts`): one case of the written height, in place of the family's default. Its assumed details have ledger
+  rows of their own, by the piece's id (card RM9.958).
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default
   height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`; `mesh/furniture-fit.ts` finds a piece through a pitched roof, `furniture-through-roof`, or over the wall it hangs on, `furniture-hung-above-its-wall`); a handed one

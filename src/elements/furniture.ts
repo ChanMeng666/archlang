@@ -11,7 +11,7 @@
 import { drawnLabelPoint, drawnOutlinePoint } from "../label-anchor.js";
 import { demolishedWallPhrase } from "../wall-phrase.js";
 import { an } from "../article.js";
-import { determinant, innerProduct, pointAt, translated } from "../algebra/coordinates.js";
+import { pointAt, translated } from "../algebra/coordinates.js";
 import type {
   ClearZone,
   FurnitureAgainstEdge,
@@ -29,22 +29,9 @@ import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "
 import type { CadPart, CadTurn, RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import { inkExtent, textExtent } from "../text-layout.js";
 import type { FurnitureAuthored, RClearAllow, ResolvedElement, RFurniture, RRoom, RWall } from "../ir.js";
-import {
-  rectCorners,
-  segmentLength,
-  segmentPointAlong,
-  segmentsOfWall,
-  unit,
-  normal,
-  add,
-  mul,
-  sub,
-  length,
-  type WallSegment,
-} from "../geometry.js";
+import { rectCorners, segmentsOfWall, unit, normal, add, mul, sub, length, type WallSegment } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
 import {
-  clipHalfPlane,
   effectiveVertices,
   pointInPolygon,
   polygonBounds,
@@ -64,11 +51,12 @@ import { noteDimension, noteFurnitureSize, noteSnap } from "../ir/silent-accepts
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
-import { mapSceneNode } from "./glyph-lib.js";
+import { dashedPattern, mapSceneNode } from "./glyph-lib.js";
+import { besideRoom } from "./furniture-beside.js";
+import { readSections, resolveSections, startsSections } from "./cabinet-sections.js";
 import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating, symbolCabinet } from "./seating.js";
-import { chargeSteps, indelDistance, tryChargeAdvice } from "../expr.js";
-import { alongHost, OUTSIDE_UNREAD, type Standing, type Stretch } from "../host-spot.js";
-import { JUNCTION_EPS, openBoundaryIds, sameSeg } from "../opening-junctions.js";
+import { chargeSteps, indelDistance } from "../expr.js";
+import { OUTSIDE_UNREAD, type Standing } from "../host-spot.js";
 import { COMPASS_DATUM_ALIASES, edgeOfRoom, splitDatum } from "../room-datums.js";
 import { rectilinear, rectInRing, runRect } from "../room-tiling.js";
 import { parseSegmentSelect, segmentSelectText, selectSegment } from "../segment-select.js";
@@ -100,7 +88,6 @@ import {
   parseIdWithSpan,
   readClauses,
 } from "../clause-order.js";
-import { maxOf, minOf } from "../many.js";
 
 /** Canonical pens for counting a glyph's primitives: a count never depends on the pens, so
  *  any will do. A literal, so the element layer stays out of the sheet layer's load graph. */
@@ -179,27 +166,36 @@ function hungOutline(f: RFurniture, theme: RenderCtx["theme"], sizes: RenderCtx[
 
 /**
  * The kinds hung on a wall above the cut plane, over what stands on the floor beneath them. A roof
- * on posts (`pergola`, `gazebo`) and a wall unit (`wall_ac`) also draw a dashed first line, and keep
- * the solid filled outline: theirs is not all the symbol draws, and nothing stands under it to hide.
+ * on posts (`pergola`, `gazebo`) and a wall unit (`wall_ac`) also draw a dashed first line, but a written
+ * `polygon` of one keeps the solid filled outline, since a dashed line is not all its symbol draws. So it
+ * covers what stands under it and is written before it. Their plain boxes have no fill (`FixtureSpec.open`, `overhead`).
  */
 const HUNG_KINDS: ReadonlySet<string> = new Set(["range_hood", "wall_cabinet", "upper_cabinet", "wall_art"]);
 const isHung = (head: SceneNode | undefined): boolean => head?.lineType === "dashed" && head.paint.fill === "none";
 
-/** The piece's box or outline with its label at `centre`, asked for only when there is a label to draw. */
-function renderFootprint(
-  f: RFurniture,
-  points: Point[],
-  centre: () => Point,
-  { theme, sizes }: RenderCtx,
-): SceneNode[] {
+/**
+ * An outline in the pens of a piece that draws no symbol, and its label. A plain box
+ * (`CompileOptions.plainFurniture`) has no fill where that would hide what stands there: a rug, a piece
+ * above the cut plane (also dashed), and an `open` one (a pergola, a bike rack). A rectangle's `points`
+ * start with the two ends of the back. The label stands at `centre`, asked for only when there is one to draw.
+ */
+function renderFootprint(f: RFurniture, points: Point[], centre: () => Point, ctx: RenderCtx): SceneNode[] {
+  const { theme, sizes } = ctx;
   const hung = f.poly ? hungOutline(f, theme, sizes) : null;
+  const { overhead, underlay, open } = (ctx.plainFurniture && !f.poly && drawingSpec(f.category)) || {};
   const nodes: SceneNode[] = [
     hung
       ? { ...hung, prim: { t: "polygon", pts: points } }
       : {
           layer: "furniture",
           prim: { t: "polygon", pts: points },
-          paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
+          paint: {
+            fill: overhead || underlay || open ? "none" : theme.furnitureFill,
+            stroke: theme.furnitureStroke,
+            width: sizes.thin,
+            ...(overhead ? { dash: dashedPattern(sizes) } : {}),
+          },
+          ...(overhead ? { lineType: "dashed" as const } : {}),
         },
   ];
   const labelAt = (at: () => Point) =>
@@ -347,6 +343,7 @@ export const furniture: ElementDef = {
     let clear: FurnitureClear | undefined;
     let trailingRoom: string | undefined;
     let seating: FurnitureNode["seating"];
+    let sections: FurnitureNode["sections"];
     const clauses: Parameters<typeof readClauses>[2] = [
       {
         word: "size",
@@ -485,6 +482,17 @@ export const furniture: ElementDef = {
           if (room === undefined) pendRefSpan("room", r);
         },
       },
+      {
+        // `sections height <mm> { <kind> height <mm> … }`, on its own line or the piece's. The word is compared here
+        // and not looked for (`isKeyword`), so no other statement's error lists it.
+        word: "sections",
+        rank: 6,
+        at: () => ctx.peek().type === "ident" && ctx.peek().value === "sections" && !startsStatement(ctx, "sections"),
+        read(keep) {
+          const s = readSections(ctx);
+          if (keep) sections = s;
+        },
+      },
     ];
     // An outline has its own size and no front, so every other clause is refused at its word.
     readClauses(
@@ -524,6 +532,7 @@ export const furniture: ElementDef = {
     }
     if (clear) node.clear = clear;
     if (seating) node.seating = seating;
+    if (sections) node.sections = sections;
     if (node.room === undefined && trailingRoom !== undefined) node.room = trailingRoom;
     recordWordSpan(node, { start: kindTok.start, end: kindTok.end });
     return node;
@@ -786,6 +795,7 @@ export const furniture: ElementDef = {
       ...(againstWall !== undefined ? { _againstWall: againstWall } : {}),
       span: n.span,
     };
+    if (n.sections) resolveSections(n, piece, ctx);
     return seated(n, piece, ctx);
   },
 
@@ -829,7 +839,14 @@ export const furniture: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
-    const whole = (own: SceneNode[]): SceneNode[] => (f._seating ? drawSeating(f, own, theme, sizes) : own);
+    const plain = ctx.plainFurniture;
+    // A plain stool takes the pens of the island's own box, which comes first.
+    const whole = (own: SceneNode[]): SceneNode[] =>
+      !f._seating
+        ? own
+        : plain
+          ? own.concat(seatingOf(f)!.stools.map((pts) => ({ ...own[0]!, prim: { t: "polygon", pts } })))
+          : drawSeating(f, own, theme, sizes);
     if (f.poly) return whole(renderFootprint(f, f.poly, () => drawnOutlinePoint(f.poly!), ctx));
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
@@ -846,7 +863,9 @@ export const furniture: ElementDef = {
     // and the room furniture alike, since the glyph layer landed. An uncatalogued word
     // (`furniture hammock …`) falls back to the labelled rectangle below, which is now the
     // ONLY path that renders a furniture `label` at all.
-    let nodes = fixtureGlyph(f.category, rect, theme, sizes, f._seating && symbolCabinet(f._seating, rect));
+    let nodes = plain
+      ? null
+      : fixtureGlyph(f.category, rect, theme, sizes, f._seating && symbolCabinet(f._seating, rect));
     // A REFLECTED piece (its own `mirror`, or `place … mirror`) draws the symbol's mirror image,
     // about the footprint's own vertical centre line and BEFORE the quarter-turn — the two together
     // are the exact factorisation of the frame (`elements/glyph-chirality.ts`). A symbol
@@ -922,135 +941,6 @@ export const furniture: ElementDef = {
     return out;
   },
 };
-
-/** Where {@link besideRoom} would stand a piece: `side` only where both faces are in the room. */
-interface Beside {
-  offset: number;
-  side?: "left" | "right";
-}
-
-/** Straight pieces a curved wall is read as by {@link wallIn}, each widened by how far the curve leaves it. */
-const ARC_PIECES = 32;
-
-/**
- * The stretch of the line `o + t·d` along which the body of `s` stands between `n0` and `n1` off it
- * (`n` its normal), or nothing: the straight body cut to that strip, a curve piece by piece.
- */
-function wallIn(s: WallSegment, o: Point, d: Point, n: Point, n0: number, n1: number): Stretch[] {
-  const out: Stretch[] = [];
-  const pieces = s.arc ? ARC_PIECES : 1;
-  const run = segmentLength(s);
-  const half = s.thickness / 2 + (s.arc ? s.arc.r * (1 - Math.cos(s.arc.sweep / (2 * pieces))) : 0);
-  for (let i = 0; i < pieces; i++) {
-    const a = s.arc ? segmentPointAlong(s, (run * i) / pieces) : s.a;
-    const b = s.arc ? segmentPointAlong(s, (run * (i + 1)) / pieces) : s.b;
-    if (a.x === b.x && a.y === b.y) continue;
-    const m = mul(normal(unit(sub(b, a))), half);
-    const off = (p: Point): number => (p.x - o.x) * n.x + (p.y - o.y) * n.y;
-    const body = clipHalfPlane(
-      clipHalfPlane([add(a, m), add(b, m), sub(b, m), sub(a, m)], (p) => off(p) - n0),
-      (p) => n1 - off(p),
-    );
-    if (body.length === 0) continue;
-    const ts = body.map((p) => (p.x - o.x) * d.x + (p.y - o.y) * d.y);
-    out.push({ lo: minOf(ts), hi: maxOf(ts) });
-  }
-  return out;
-}
-
-/**
- * The middle of the longest stretch of `seg` that `room` lies beside and that takes a piece `along` by
- * `depth`, or `undefined` when there is none (RM9.564). Each face is judged by itself, as the resolver
- * judges a side: `room` holds the piece's centre and its front, and no wall stands in the strip the
- * piece takes along that face, wherever it meets the segment or does not. The `openings` in the segment
- * are left out on both faces. A stretch with the room on one side only comes first; where both faces are
- * in it, the side has to be written too. Other pieces and columns are not looked at. Only for the
- * refusal's hint: each scan is charged to the advice allowance, and `"unread"` says it had no room.
- */
-function besideRoom(
-  seg: WallSegment,
-  room: RRoom,
-  along: number,
-  depth: number,
-  ctx: ResolveCtx,
-  openings: readonly Standing[],
-): Beside | undefined | "unread" {
-  const { x, y } = room.at;
-  const { w, h } = room.size;
-  const ring = room.poly ?? [{ x, y }, pointAt(x + w, y), pointAt(x + w, y + h), pointAt(x, y + h)];
-  if (!tryChargeAdvice(ctx.walls.length)) return "unread";
-  let pieces = 1;
-  for (const wall of ctx.walls) pieces += wall.points.length * (wall.arcs ? ARC_PIECES : 1);
-  if (!tryChargeAdvice(8 * pieces + openings.length)) return "unread";
-  const len = length(sub(seg.b, seg.a));
-  const d = unit(sub(seg.b, seg.a));
-  const voided = openBoundaryIds(ctx.walls);
-  const bodies = ctx.walls
-    .filter((wall) => !voided.has(wall.id))
-    .flatMap((wall) => segmentsOfWall(wall))
-    .filter((s) => !sameSeg(s, seg));
-  const cutOut: Stretch[] = [];
-  for (const o of openings) {
-    const at = alongHost(seg, o.at, seg.thickness / 2);
-    const u = o.host && unit(sub(o.host.b, o.host.a));
-    // Of an opening in another wall on this line too, which is cut through both; never of one across it.
-    if (at !== undefined && u && Math.abs(innerProduct(d, u)) > 0.5)
-      cutOut.push({ lo: at - o.width / 2, hi: at + o.width / 2 });
-  }
-  const face = seg.thickness / 2;
-  const line = (side: 1 | -1, out: number): Point => translated(seg.a, normal(d), side * out);
-  let best: (Stretch & { side: 1 | -1; both: boolean }) | undefined;
-  for (const side of [1, -1] as const) {
-    const n = mul(normal(d), side);
-    const taken = [
-      ...cutOut,
-      ...bodies.flatMap((s) => wallIn(s, seg.a, d, n, face + JUNCTION_EPS, face + depth - JUNCTION_EPS)),
-    ];
-    // The piece's centre, 1 mm short of its front (or it would stand in the wall opposite), and where its
-    // centre would be behind the other face.
-    const rows = [
-      line(side, face + depth / 2),
-      line(side, face + depth - 1),
-      line(side === 1 ? -1 : 1, face + depth / 2),
-    ];
-    // Where the outline, a wall or an opening cuts a row: between two neighbours nothing changes.
-    const cuts = [0, len, ...taken.flatMap((j) => [j.lo, j.hi])];
-    for (const row of rows)
-      for (let i = 0; i < ring.length; i++) {
-        const p = sub(ring[i]!, row);
-        const q = sub(ring[(i + 1) % ring.length]!, row);
-        const [pf, qf] = [determinant(d, p), determinant(d, q)];
-        const [pt, qt] = [innerProduct(d, p), innerProduct(d, q)];
-        if (pf !== qf && Math.min(pf, qf) <= 0 && Math.max(pf, qf) >= 0) cuts.push(pt + ((qt - pt) * pf) / (pf - qf));
-      }
-    const stops = [...new Set(cuts.filter((t) => t >= 0 && t <= len))].sort((p, q) => p - q);
-    if (!tryChargeAdvice(stops.length * (3 * ring.length + taken.length + 1))) return "unread";
-    let cur: NonNullable<typeof best> | undefined;
-    for (let i = 1; i < stops.length; i++) {
-      const [lo, hi] = [stops[i - 1]!, stops[i]!];
-      const mid = (lo + hi) / 2;
-      const [centre, front, behind] = rows.map((row) => {
-        const p = translated(row, d, mid);
-        return pointInPolygon(p.x, p.y, ring);
-      });
-      if (!centre || !front || taken.some((j) => j.lo < mid && mid < j.hi)) {
-        cur = undefined;
-        continue;
-      }
-      // A cut where nothing changed (a corner of the outline on the row) does not end the stretch.
-      if (cur && cur.both === behind) cur.hi = hi;
-      else cur = { lo, hi, side, both: behind === true };
-      if (cur.hi - cur.lo < along) continue;
-      const wins = !best || (cur.both === best.both ? cur.hi - cur.lo > best.hi - best.lo : best.both);
-      if (wins) best = { ...cur };
-    }
-  }
-  if (!best) return undefined;
-  const mid = (best.lo + best.hi) / 2;
-  const whole = Math.round(mid);
-  const offset = whole - along / 2 >= best.lo && whole + along / 2 <= best.hi ? whole : mid;
-  return best.both ? { offset, side: best.side === 1 ? "left" : "right" } : { offset };
-}
 
 /**
  * Resolve a wall-anchored `against wall …` placement to a concrete plan footprint:
@@ -1556,7 +1446,13 @@ function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
   while (isClause(ctx, "allow")) {
     const kw = ctx.next();
     const t = ctx.peek();
-    if (t.type !== "ident" || t.line !== kw.line || ALLOW_NO_KIND.has(t.value) || startsSeating(ctx))
+    if (
+      t.type !== "ident" ||
+      t.line !== kw.line ||
+      ALLOW_NO_KIND.has(t.value) ||
+      startsSeating(ctx) ||
+      (t.value === "sections" && startsSections(ctx))
+    )
       ctx.fail("Expected a kind of furniture after `allow`, e.g. `allow bedside_table`");
     ctx.next();
     const a: FurnitureAllow = { kind: t.value, span: { start: kw.start, end: t.end } };

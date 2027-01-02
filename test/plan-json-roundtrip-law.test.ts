@@ -416,18 +416,21 @@ describe("what does not come back is reported, never silent", () => {
     },
   );
 
-  it("an element with no `id=` reports `auto id`, and the hint that named it by size names it by id", () => {
+  // RM9.1024: was reported as `auto id`, and its hint came back naming `window_1`.
+  it("an element with no `id=` comes back with none, and the hint names it by size both ways", () => {
     const src = plan(
       "  height 2800\n",
       `  room id=r1 at (0,0) size 8000x5000 label "Living"\n  window at (3500,5000) width 1500 sill 900\n  outdoor id=bal balcony at (2000,5000) size 3000x1500\n`,
     );
     const out = planToJson(src);
-    expect(out.dropped).toEqual([{ clause: "auto id", count: 1, ids: ["window_1"] }]);
+    expect(out.dropped).toBeUndefined();
+    expect(out.json!.openings.map((o) => [o.id, o.defaults])).toEqual([["window_1", ["head", "id"]]]);
     const hint = (s: string): string | undefined => lint(s).find((d) => d.code === "W_BALCONY_NO_DOOR")?.hints?.[0];
     const conv = sourceFromJson(JSON.stringify(out.json));
     if ("error" in conv) throw new Error("refused");
     expect(hint(src)).toContain("the 1500 mm window");
-    expect(hint(conv.source)).toContain("window `window_1`");
+    expect(hint(conv.source)).toBe(hint(src));
+    expect(hint(conv.source)).not.toContain("window_1");
   });
 
   // RM3.1c item 2. The circle room is lost and reported; its call-out is not: the same two ends and
@@ -445,6 +448,34 @@ describe("what does not come back is reported, never silent", () => {
       const conv = sourceFromJson(JSON.stringify(out.json));
       if ("error" in conv) throw new Error("refused");
       expect([figures(compile(src).svg), figures(compile(conv.source).svg)], head).toEqual([1, 1]);
+    }
+  });
+
+  // RM9.989. Under a `grid` that would move its polygon the room comes back a circle, which `dims auto`
+  // letters itself. The call-out names its room, so it is the same statement again and drawn once.
+  it("a `dim diameter` of a room that comes back a circle is the same call-out, drawn once", () => {
+    const room = `  room id=c circle at (3000,3000) radius 2500 label "Hall"\n`;
+    const figures = (svg: string): number => svg.split(">φ5000<").length - 1;
+    for (const head of ["", "  dims auto overall\n", "  dims auto all\n"]) {
+      const src = `plan "law" {\n  units mm\n  grid 50\n${head}${room}  dim diameter c\n}\n`;
+      const out = planToJson(src);
+      expect(out.dropped, head).toBeUndefined();
+      expect(out.json!.rooms[0]!.circle).toEqual({ x: 3000, y: 3000, radius: 2500 });
+      expect(out.json!.dims).toEqual([
+        { from: { x: 500, y: 3000 }, to: { x: 5500, y: 3000 }, offset: 0, text: "φ5000", diameter: "c" },
+      ]);
+      const conv = sourceFromJson(JSON.stringify(out.json));
+      if ("error" in conv) throw new Error("refused");
+      expect(conv.source).toContain("\n  dim diameter c\n");
+      expect([figures(compile(src).svg), figures(compile(conv.source).svg)], head).toEqual([1, 1]);
+      expect(compile(conv.source).svg, head).toBe(compile(src).svg);
+      expect(lintText(lint(conv.source)), head).toBe(lintText(lint(src)));
+      // Without the link the circle would be lettered twice under `dims auto`: the defect this pins.
+      const bare = JSON.parse(JSON.stringify(out.json));
+      delete bare.dims[0].diameter;
+      const twice = sourceFromJson(JSON.stringify(bare));
+      if ("error" in twice) throw new Error("refused");
+      expect(figures(compile(twice.source).svg), head).toBe(head === "" ? 1 : 2);
     }
   });
 
@@ -478,9 +509,9 @@ describe("what does not come back is reported, never silent", () => {
     }
   });
 
-  // RM3.1c item 4: why `on <wall> at <pos>` is no `dropped` row. The hint changes, but the clause it
-  // quotes is the one the way back wrote, so it still names what a reader of that text would edit.
-  it("an opening `on <wall> at <pos>` comes back `at (x, y)`, and its hint quotes the clause written there", () => {
+  // RM3.1c item 4 left `on <wall> at <pos>` to come back `at (x, y)`, with no `dropped` row. RM9.995
+  // writes the clause back, so the hint quotes what the source wrote.
+  it("an opening `on <wall> at <pos>` comes back `on <wall> at <pos>`, and its hint quotes that clause", () => {
     const src = `plan "law" {
   units mm
   ${WALL}
@@ -500,9 +531,8 @@ describe("what does not come back is reported, never silent", () => {
         .flatMap((d) => d.hints ?? [])
         .join("\n");
     expect(hint(src)).toContain("on w1 at ");
-    expect(hint(conv.source)).not.toContain("on w1 at ");
-    expect(hint(conv.source)).toContain("at (");
-    expect(conv.source).toMatch(/door id=d at \(4200, ?0\)/);
+    expect(hint(conv.source)).toBe(hint(src));
+    expect(conv.source).toContain("door id=d on w1 at 4200 width 900");
   });
 
   // The part of item 4 that is a loss of the plan and not of a hint, first seen on `library.arch`.
@@ -557,7 +587,9 @@ describe("what does not come back is reported, never silent", () => {
         bare(
           `  room id=l at (4000,0) size 3000x3000\n  wall id=w exterior thickness 300 { (4000,0) (4000,3000) }\n${unit("")}  door id=d ${door} width 900\n`,
         );
-      expect(run(beside("on w at 50%"))).toEqual(lost("d"));
+      // Before RM9.995 this door went as its point, which the instance's wall took over (`opening
+      // host`). Written `on w`, it stays on the plan's own wall.
+      expect(run(beside("on w at 50%"))).toEqual(kept);
       expect(run(beside("at (4000,1500)"))).toEqual(kept);
     });
 

@@ -36,7 +36,7 @@
  * micrometres once placed.
  */
 import type { MaterialSlot } from "../materials.js";
-import type { Assumption, Furniture, Pt, Um } from "../scene3d/types.js";
+import type { Assumption, CabinetSection, Furniture, Pt, Um } from "../scene3d/types.js";
 import { C16, S16 } from "./c16.js";
 import { islandShells, STOOL_MM } from "./island.js";
 import { degenerateHoles, prism, rect } from "./extrude.js";
@@ -59,7 +59,7 @@ import {
 import { T0_LIVING } from "./t0-living.js";
 import { T0_OFFICE } from "./t0-office.js";
 import { T0_OUTDOOR } from "./t0-outdoor.js";
-import { type CabinetSection, sectionedCabinet, T0_UTILITY } from "./t0-utility.js";
+import { sectionedCabinet, T0_UTILITY } from "./t0-utility.js";
 import type { Shell } from "./types.js";
 import { minOf } from "../many.js";
 
@@ -648,22 +648,37 @@ function partsOf(f: Furniture, cs: [number, number] | null): Part[] | null {
   return t0LocalParts(f.asset.slice(3), w / 1000, d / 1000);
 }
 
+/** `f`'s sections as local parts, its front along the side the turn `cs` puts it on. */
+function sectionsOf(
+  f: Pick<Furniture, "size">,
+  cs: [number, number] | null,
+  height: Um,
+  sections: readonly CabinetSection[],
+): ReturnType<typeof sectionedCabinet> {
+  const [w, d] = cs !== null && cs[1] !== 0 ? [f.size.d, f.size.w] : [f.size.w, f.size.d];
+  return sectionedCabinet(w / 1000, d / 1000, height, sections);
+}
+
 /**
  * How many shells `t0Shells` gives `f`, `null` ones included, with none of them built; `null` where it gives none and
  * the grey box stands. An island is its worktop, its cabinets and its stools.
  */
 export function t0PartCount(f: Furniture): number | null {
+  if (f.sections) {
+    const cs = quarter(-f.yawDeg);
+    return cs && sectionsOf(f, cs, f.sections.height, f.sections.items).parts.length;
+  }
   if (f.seating) return 2 + f.seating.stools.length * t0LocalParts("stool", STOOL_MM, STOOL_MM)!.length;
   return partsOf(f, quarter(-f.yawDeg))?.length ?? null;
 }
 
 /**
  * How high `f` reaches over the floor finish as its generator builds it, its underside and its top (µm); `null` where no
- * generator does. None of its shells is built. A piece that writes its own height (a tall cabinet's sections, card
- * RM9.958) is to answer here with that height, and in `t0PartCount` with its parts: its box and the trim beside it
- * both go by this.
+ * generator does. None of its shells is built. A tall cabinet's `sections` (card RM9.958) reach the height written. A
+ * piece's box and the trim beside it both go by this.
  */
 export function t0Reach(f: Furniture): [low: Um, high: Um] | null {
+  if (f.sections) return quarter(-f.yawDeg) && [0, f.sections.height];
   const family = f.seating ? "island" : f.asset.startsWith("t0:") ? f.asset.slice(3) : "";
   const top = T0_HEIGHT_MM[family];
   const cs = quarter(-f.yawDeg);
@@ -703,7 +718,11 @@ export function quarter(rotateDeg: number): [number, number] | null {
  * symbol about its own vertical centre line, then apply the quarter turn): local x → −x on every
  * vertex, each triangle turned back over so the shell stays outward-wound. Exact in integers.
  */
-export function t0Shells(f: Furniture, floor: number): { shells: Array<Shell | null>; holesDropped: number } | null {
+export function t0Shells(
+  f: Furniture,
+  floor: number,
+): { shells: Array<Shell | null>; holesDropped: number; assumptions?: Assumption[] } | null {
+  if (f.sections) return sectionedCabinetShells(f, floor, f.sections.height, f.sections.items);
   if (f.seating) {
     const stool = t0LocalParts("stool", STOOL_MM, STOOL_MM)!.map((p) => partShell(p));
     return { shells: islandShells(f.seating, floor, T0_HEIGHT_MM.island!, stool), holesDropped: 0 };
@@ -748,8 +767,8 @@ function placed(
  * A tall cabinet `f` built as `sections`, listed from the floor up, in one case `height` µm high (card
  * RM9.958; `sectionedCabinet`). The whole piece turns as `t0Shells` turns it, so every front and handle faces
  * the cabinet's front. `assumptions` are its ledger rows. `null` at a turn that is not a quarter turn; a list
- * that does not make up `height` throws a `RangeError`. No `.arch` text reaches this yet: the written form is
- * a later card's, and `buildMesh` never calls it.
+ * that does not make up `height` throws a `RangeError`, which no `.arch` text reaches: the core refuses such a
+ * list with a diagnostic. The cabinet is its own mirror image, so a reflecting `place` needs nothing here.
  */
 export function sectionedCabinetShells(
   f: Pick<Furniture, "id" | "centre" | "size" | "yawDeg" | "mirror">,
@@ -758,8 +777,7 @@ export function sectionedCabinetShells(
   sections: readonly CabinetSection[],
 ): { shells: Array<Shell | null>; holesDropped: number; assumptions: Assumption[] } | null {
   const cs = quarter(-f.yawDeg);
-  const [w, d] = cs !== null && cs[1] !== 0 ? [f.size.d, f.size.w] : [f.size.w, f.size.d];
-  const { parts, defaults } = sectionedCabinet(w / 1000, d / 1000, height, sections);
+  const { parts, defaults } = sectionsOf(f, cs, height, sections);
   if (!cs) return null;
   return {
     ...placed(parts, f, cs, floor),
@@ -777,6 +795,8 @@ export interface FittedPiece {
   shells: Array<Shell | null>;
   holesDropped: number;
   boxed?: true;
+  /** What its generator assumed, for the ledger: a tall cabinet's `sections` have rows of their own. */
+  assumptions?: Assumption[];
 }
 
 /**

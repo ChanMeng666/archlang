@@ -34,7 +34,7 @@ import type { WallSegment } from "../geometry.js";
 import { type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
 import { type BBox, rectsOverlap } from "../geometry/rect.js";
-import { doorLandingRect, spanAxis } from "../geometry/door-rects.js";
+import { doorLandingRect, pastBow, spanAxis } from "../geometry/door-rects.js";
 import { pointInRoomBox } from "../analyze.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { outlineSpans, pieceMid } from "../outline-reads.js";
@@ -124,6 +124,25 @@ function approachHit(
   // Refused any of these, the outline is not read, as where the whole approach is refused.
   if (outlinesUnread(ctx)) return null;
   return minOf((found.length > 0 ? found : [hit]).map(gapOf));
+}
+
+/**
+ * Is the approach of `d`, which {@link blockedApproach} finds nothing in, left unmeasured? On a tight curve the face
+ * at the jambs is nearer than at the middle, where the landing is taken from: what stands just past the landing
+ * there is not known to be clear of it ({@link pastBow}).
+ */
+export function approachUnsure(
+  d: RDoor | ROpening,
+  ctx: LintContext,
+  counts: (f: RFurniture) => boolean = () => true,
+): boolean {
+  const depth = ctx.rules.doorwayLandingMm;
+  const past = pastBow(d, depth);
+  if (!past) return false;
+  if ((columnsInApproach(ctx, d, past) ?? []).length > 0) return true;
+  if (d.kind === "door" && d.on !== undefined) return false;
+  const gapOf = gapInto(d, depth);
+  return ctx.furniture.some((f) => counts(f) && approachHit(ctx, d, f, past, gapOf) !== null);
 }
 
 /** The parts of columns in `landing`, the approach of `d`, but for one in the room behind a reach-in closet

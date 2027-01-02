@@ -201,6 +201,8 @@ export const TASTE_SKIP_WHY: Readonly<Record<TasteSkipReason, string>> = {
   "mixed-bedroom":
     "a room that is a bedroom and a living, dining or kitchen room at once is as large as the largest bedroom, so the main bedroom is not known",
   "open-runs-unread": "too many walls come out to read which rooms they leave joined",
+  "window-onto-open-porch":
+    "a window or glazed door looks onto a room with an open side, and how far daylight reaches there is not worked out",
 };
 
 /** The message of a criterion that cannot judge. */
@@ -468,9 +470,14 @@ const R7: TasteCriterionDef = {
         }
         // v = G / A with G in mm²·10⁶ and A in m²/100 = mm²·10⁴: v = g / (aC · 10¹⁰).
         const v: Ratio = { num: g, den: aC * 10n ** 10n };
+        const meets = v.num * target.den >= target.num * v.den;
+        // Glass onto a porch lets in light that is not measured, so a figure under the target would be too low.
+        if (!meets && s.light.ontoPorch.has(r.id)) {
+          skips.push({ criterion: "R7", reason: "window-onto-open-porch", room: r.id, ...levelOf(s) });
+          continue;
+        }
         const p = ramp(v, { num: 0n, den: 1n }, target);
         items.push(p);
-        const meets = v.num * target.den >= target.num * v.den;
         if (meets) meeting++;
         if (worst === null || v.num * worst.v.den < worst.v.num * v.den) worst = { names, id: r.id, v };
         evidence.add(
@@ -481,7 +488,8 @@ const R7: TasteCriterionDef = {
         );
       }
     }
-    if (items.length === 0) return skipped("R7", "too-few-items", skips, profile);
+    if (items.length === 0)
+      return skipped("R7", skips.find((x) => x.reason !== "too-small")?.reason ?? "too-few-items", skips, profile);
     const p = meanPermyriad(items.map((x) => ({ p: x, w: 1 })))!;
     const n = items.length;
     const message =
@@ -1293,6 +1301,7 @@ const R12: TasteCriterionDef = {
     let first: TasteStorey | undefined;
     let indoorWindow: TasteStorey | undefined;
     let roofLit: TasteStorey | undefined;
+    let ontoPorch = false;
     // Read off the IR, not `describe().site`: a `hemisphere` written without a `street` (RM-D144)
     // orients the plan for this criterion too, though `describe()` names no direction for it.
     let site: { equator_side: CompassLetter } | undefined;
@@ -1301,7 +1310,9 @@ const R12: TasteCriterionDef = {
       const habitable = new Set<string>();
       for (const r of s.summary.rooms) {
         work.n++;
-        if (isHabitable(r.uses)) habitable.add(r.id);
+        if (!isHabitable(r.uses)) continue;
+        habitable.add(r.id);
+        ontoPorch ||= s.light.ontoPorch.has(r.id);
       }
       if (!habitable.size) continue;
       first ??= s;
@@ -1361,6 +1372,8 @@ const R12: TasteCriterionDef = {
     if (!first) return skipped("R12", "too-few-items");
     // Score the whole dwelling in compass order, with evidence local to each storey.
     const sorted = FACINGS.filter((f) => all.has(f));
+    // A side seen across a porch could be one more, unless two are known already.
+    if (sorted.length < 2 && ontoPorch) return skipped("R12", "window-onto-open-porch");
     // A site with neither a `street` nor a `hemisphere` (RM-D144) has no equator side, as a plan
     // with no site.
     const pole = site ? oppositeLetter(site.equator_side) : null;

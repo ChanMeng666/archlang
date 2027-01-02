@@ -84,9 +84,10 @@ export const STAIR = digestTable("STAIR", [
   // RM9.936 (RM-D487, was 8fa6dc6e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was f99799a3): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was f99799a3): overall size rounded to 0.01 mm.
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was ef320bbc).
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 85976218). RM9.594: `W_DOORWAY_BLOCKED` names the second piece in the approach, `sun_lounger`, under the accessibility profile (was 025065cf); RM9.551: lint hints name a change that was tried (was 1df930f9); RM9.552: door hints offer only what fits (was 2237773d); RM9.520: window_10 moves 28.3 mm onto its arc (was 7b093921); RM9.496: swing gap wording (was 282174c2); RM9.299: dishwasher, dryer, fridge redrawn (was d9ba5869). net room stamps and basis note (was 9a79dc59); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 0bade3f4); SR7.73: lounger drawn along its length (was 02886ed9); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f7b5023); SR7.1 (was 17c592eb; chains stand off the building, not the ground); SR7.37 (was b82eb6d4; label mask); H10: +32 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; RM1.3b, see test/byte-identity-baseline.ts; RM1.3b overlay, see test/byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header of test/block-stair-byte-identity.test.ts (was 6a0a3529); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c9f89e9a); CV11-examples (was 2ddd96e7): example source edited (hob landings added); see the header of test/corner-window-byte-identity.test.ts (was 6a0a3529); see the header of test/gaps-byte-identity.test.ts (was 6a0a3529); see the header of test/shared-grid-byte-identity.test.ts (was 6a0a3529); see the header of test/sheet-text-byte-identity.test.ts (was 6a0a3529); see the header of test/void-rail-byte-identity.test.ts (was 6a0a3529); see the header of test/window-kinds-byte-identity.test.ts (was 6a0a3529); see the header of test/floor-materials-byte-identity.test.ts (was 6a0a3529); see the header of test/slab-clear-byte-identity.test.ts (was 6a0a3529)
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 8fa6dc6e).
-  ["a642bf59f5b1546bb50cc5c26abc45491df9fb73510fff48986c0dc9cd7bb891", "examples/hillside-villa.arch"],
+  ["6e67a928e393a110f8c1b2a931cadc00246847dafd3388666352581dbf20e752", "examples/hillside-villa.arch"],
 
   // RM9.552: door hints offer only what fits (was d6ba2984); RM9.496: swing gap wording (was 1b98f00a). net room stamps and basis note (was 8fa9d598); CV11-examples (was 943cb8db): example source edited (hob landings added)
   ["05aa1792db585e01cbde151ead44eb38cf055893c8d15a4dbdf0bf64f0a5e524", "examples/imports.arch"],
@@ -108,8 +109,9 @@ export const STAIR = digestTable("STAIR", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8d09050e). RM9.552: door hints offer only what fits (was 78d643b1); RM9.496: swing gap wording and width at equality (was 09f3a9c4). net room stamps and basis note (was d3c100ef); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was cff60bd4); RM9.424: the corner of two walls is mitred (was 6c7b24d4); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 4a2ec202)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was e31059b9).
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 02b56d4e).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was e31059b9).
-  ["43100716c220241474756d6cd2a1f449f78fa9c8317169415ae416a49c09f55f", "examples/materials.arch"],
+  ["cab26606754c54469b2c60f060bd68bd685ccadec85f4a076e35f951934d43d0", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9d2bb4b6). net room stamps and basis note (was 289fb16b)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was b2dfa7bf).

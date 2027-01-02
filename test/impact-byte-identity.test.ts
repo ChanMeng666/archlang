@@ -36,7 +36,8 @@ const BASELINE: [string, string][] = [
   ["examples/hexagon-pavilion.arch", "74bf3266b4afd64e80d68a2ec867432daf618837593050f3725a653cf69746e4"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 8c10fc22). RM9.510: a free wall end stops on its last point (was 74bf3266).
 
   // RM9.936 (RM-D487, was 954cc447): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-  ["examples/hillside-villa.arch", "2ce11b56b841e12d378d9bcadc18e066e4aa37f56c8185d002813e7415757bdf"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 2ce11b56).
+  ["examples/hillside-villa.arch", "55f4f2223597d2f71b519de04911a22f2b4f96d47398ec52cccd46a8fb29b488"],
 
   ["examples/imports.arch", "b27dcf11554b8365b27e9637cce4a34bcb44179c411516a023c989e3108198ce"],
 
@@ -52,7 +53,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/library.arch", "2ba63330c0e37c40939f9588ad58d4daa37e66eaa36742ab06fbe54ed14cc310"],
 
-  ["examples/materials.arch", "b824eb41cf01c409e383a82cb30a65072175708286b6286f30e8106acad9c42d"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was b824eb41).
+  ["examples/materials.arch", "4d2c2cacb555c001aab0dc090f28509f9a1a2465c225b2719420bbc810b2abe5"],
 
   ["examples/museum-wing.arch", "f352fedb1fe7e0be52bea020b24496d03bfc3cc5c0953f8e59e72e959e84528e"],
 
@@ -85,7 +87,8 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/drafting-sheets.dark.arch", "d31ef472173b01ab47f8f5d1062360aa5e1a929e28c70056be52d6ce47a186ed"],
 
   // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was f94fc121).
-  ["examples/showcase/drafting-sheets.materials.arch", "6d8cf3caedaf4a191dd0c9dcfb4e240a48592947f367d722070a9b1dfd3422b4"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 6d8cf3ca).
+  ["examples/showcase/drafting-sheets.materials.arch", "3d4c02ad2563e461b07b62bbc85432c991415b6539016f2810a46610f3d58a28"],
 
   ["examples/showcase/drafting-sheets.mono.arch", "d31ef472173b01ab47f8f5d1062360aa5e1a929e28c70056be52d6ce47a186ed"],
 
@@ -127,7 +130,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/showcase/row-houses.arch", "548b38fc76c1ea84f885e2590349d1bf026e7d104d57cb6725b06a3dbdfc3874"],
 
-  ["examples/showcase/studio-office.arch", "b7dfb0378a3f907375bee275446f474c77386033e4474032f3b5b5d2658bb6ee"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was b7dfb037).
+  ["examples/showcase/studio-office.arch", "34f0749dddd24ead5708e7452b8c8283367ad15ebe1b2542d73217f10771823a"],
 
   ["examples/studio.arch", "56629d47091469e8f2bd1d63de3b512e9f02a2ea02a7024b554bec388b574cb1"],
 

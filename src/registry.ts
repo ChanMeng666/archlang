@@ -18,7 +18,7 @@ import type { CadPart, RenderPass, RenderSizes, Paint, ScenePrim, SceneNode, Sce
 import type { Frame } from "./frame.js";
 import type { Arc } from "./geometry/arc.js";
 import type { Side } from "./algebra/d4.js";
-import type { DatumAccess } from "./opening-relation.js";
+import type { DatumAccess } from "./opening-run.js";
 import type { Standing } from "./host-spot.js";
 import type { SheetText } from "./sheet-text.js";
 import type { WallsToCome } from "./room-clear.js";
@@ -339,6 +339,8 @@ export interface RenderCtx {
    * path (RM9.80b), or undefined for the theme's own tint. Absent on a drawing with none.
    */
   groundFillOf?(zone: string): string | undefined;
+  /** `CompileOptions.plainFurniture`: a piece of furniture draws its box, not its symbol. */
+  plainFurniture?: boolean;
 }
 
 /**

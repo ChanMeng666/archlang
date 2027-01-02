@@ -6,6 +6,8 @@ import { deflateSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { connect } from "../packages/mcp/test/helpers.js";
 import { sha256 } from "./helpers/digest.js";
+import { entriesRun } from "./helpers/entry-loaded.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { pdfObjects, pdfOperators } from "./helpers/pdf-content.js";
 import { withTmpDir } from "./helpers/tmp.js";
 // @ts-expect-error plain repository example outside the TypeScript program
@@ -836,7 +838,10 @@ ${ids.map((id, i) => `  window id=${id} at (${1500 + Math.floor(i / 2) * 5000},$
       await expect(made).rejects.toThrow(RangeError);
     });
 
+    // About the process itself: its exit code, its message and no file. The shards have no dist/, so the package
+    // import is redirected to the source; the entries show that the source is what ran.
     it("that is broken or stands elsewhere ends the command with 2 and no file", async () => {
+      await settleWorkerRpc();
       await withTmpDir((dir) => {
         const { png: _, ...words } = inset("C");
         writeFileSync(join(dir, "bad.png"), packed(6, Buffer.from(rgba.slice(0, 5))));
@@ -845,24 +850,32 @@ ${ids.map((id, i) => `  window id=${id} at (${1500 + Math.floor(i / 2) * 5000},$
           ["../bad.png", "a file name without a folder"],
         ]) {
           writeFileSync(join(dir, "inset.json"), JSON.stringify({ ...words, image }));
-          const run = spawnSync(
-            process.execPath,
-            [
-              "tools/editor-host/delivery/sheets.mjs",
-              "C",
-              "--inset",
-              join(dir, "inset.json"),
-              "--pdf",
-              join(dir, "out.pdf"),
-            ],
-            { encoding: "utf8" },
+          const { result: run, entries } = entriesRun((env) =>
+            spawnSync(
+              process.execPath,
+              [
+                "--import",
+                "tsx",
+                "--import",
+                new URL("./helpers/editor-host-source.mjs", import.meta.url).href,
+                "tools/editor-host/delivery/sheets.mjs",
+                "C",
+                "--inset",
+                join(dir, "inset.json"),
+                "--pdf",
+                join(dir, "out.pdf"),
+              ],
+              { encoding: "utf8", timeout: 50_000, env },
+            ),
           );
+          expect(run.error).toBeUndefined();
           expect(run.status, run.stderr).toBe(2);
           expect(run.stderr).toContain(message);
+          expect(entries).toEqual(["src/index.ts"]);
           expect(existsSync(join(dir, "out.pdf"))).toBe(false);
         }
       });
-    });
+    }, 120_000);
 
     it("whose words need more than the lines under it is refused", async () => {
       const long = {

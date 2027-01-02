@@ -32,7 +32,7 @@ import { intoColumn } from "../../analyze/column-inside.js";
 import { chargeSteps, elementSite } from "../../expr.js";
 import { costedOverlapIndex, type GridBox } from "../../geometry/grid-index.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
-import { doorLandingRect } from "../../geometry/door-rects.js";
+import { approachStretch, EVERYWHERE } from "../../geometry/door-rects.js";
 import {
   polygonWallIntrusionDepth,
   runsWallIntrusionDepth,
@@ -40,7 +40,7 @@ import {
 } from "../../geometry/wall-intrusion.js";
 import { doorLeaves } from "../../geometry.js";
 import type { WallSegment } from "../../geometry.js";
-import type { RColumn, RFurniture } from "../../ir.js";
+import type { RColumn, RDoor, RFurniture, ROpening } from "../../ir.js";
 import { hasColumnBox } from "../../plugin-shape.js";
 import { cross3, pointInPolygon, segmentsProperlyCross, VERTEX_EPS } from "../../geometry/polygon.js";
 import { clipToBox } from "../../geometry/slab-area.js";
@@ -1033,6 +1033,8 @@ const MAX_FRONT = maxOf(CATALOG_CATEGORIES.map(frontClearanceMm));
  *  `./clearances.ts` too. Build the index once, only for a storey with a search. */
 export function offsetSearch(ctx: LintContext) {
   let index: ReturnType<typeof nearbyFurniture> | undefined;
+  /** Was a position refused only for an approach that is not measured? */
+  const unsure = { met: false };
   const nearby: ReturnType<typeof nearbyFurniture> = (box) => {
     index ??= nearbyFurniture(ctx.furniture);
     return index(box);
@@ -1081,10 +1083,15 @@ export function offsetSearch(ctx: LintContext) {
     // A headboard is measured at the wall face. A thick wall can put that
     // face outside the centreline-based glass index even at a flush bed.
     const windows = f.category === "bed" || f.category === "double_bed" ? ctx.windows : windowsBy(moved);
-    const near = { ...ctx, furniture, windows, payPlacement: chargeSteps };
+    const near = { ...ctx, furniture, windows, payPlacement: chargeSteps, unsure };
     return placementClear(near, moved, f.category, f.rotate ?? 0, f);
   };
-  return { nearby, clear, last: undefined as { host: WallSegment; piece: RFurniture; hint: string } | undefined };
+  return {
+    nearby,
+    clear,
+    unsure,
+    last: undefined as { host: WallSegment; piece: RFurniture; hint: string } | undefined,
+  };
 }
 
 /** A derived wall has no id an `against wall` clause can name (ADR 0028 §3). */
@@ -1207,10 +1214,20 @@ function collisionHint(
       : ctx.furniture;
   chargeSteps(pieces.length);
   const obstacles: BBox[] = pieces.filter((o) => o !== f && !liesUnder(f.category, o.category)).map((o) => rectOf(o));
-  for (const o of ctx.openings) {
-    const landing = doorLandingRect(o, ctx.rules.doorwayLandingMm);
-    if (landing) obstacles.push(landing);
-  }
+  // The floor each doorway keeps clear, as far as it reaches along the piece's strip: at a slant or on a curve
+  // that is less than the box round it. Beside a wall at a slant the whole box is kept clear.
+  const strip = {
+    ...EVERYWHERE,
+    ...(d.y === 0 ? { y: fr.y, h: fr.h } : {}),
+    ...(d.x === 0 ? { x: fr.x, w: fr.w } : {}),
+  };
+  const keepOff = (o: RDoor | ROpening): void => {
+    const depth = ctx.rules.doorwayLandingMm;
+    const x = d.x === 0 ? [strip.x, strip.x + strip.w] : approachStretch(o, strip, "x", depth);
+    const y = d.y === 0 ? [strip.y, strip.y + strip.h] : approachStretch(o, strip, "y", depth);
+    if (x && y) obstacles.push({ x: x[0]!, y: y[0]!, w: x[1]! - x[0]!, h: y[1]! - y[0]! });
+  };
+  for (const o of ctx.openings) keepOff(o);
   // The holes in the floor and the stairs. A door on a stair landing stands above the piece: these do not (RM9.491).
   const noFloor = noFloorFor(ctx, f.category, (rects) => {
     chargeSteps(rects);
@@ -1223,8 +1240,7 @@ function collisionHint(
       chargeSteps(ctx.verticals.length);
       if (aboveAt(door, fr, ctx.verticals)) continue;
     }
-    const landing = doorLandingRect(door, ctx.rules.doorwayLandingMm);
-    if (landing) obstacles.push(landing);
+    keepOff(door);
     for (const sw of doorLeaves(door)) {
       const r = sw.radius + ctx.rules.swingClearanceMm;
       obstacles.push({ x: sw.hinge.x - r, y: sw.hinge.y - r, w: 2 * r, h: 2 * r });
@@ -1254,14 +1270,17 @@ function collisionHint(
   const offsets = [...new Set(raw)];
   chargeFixtureReads(offsets.length * Math.ceil(Math.log2(offsets.length)));
   offsets.sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre) || a - b);
+  search.unsure.met = false;
   const valid = offsets.find(clear);
   const where = f.room !== undefined ? ` inside "${f.room}"` : "";
   const hint =
     valid !== undefined
       ? `${run}. \`offset ${mm(valid)}\` clears it.`
-      : footprintOutline(f) // The places are tried with the whole box, so a refusal says nothing of a drawn L.
-        ? `${run}. ${generic}`
-        : `${run}, and no position along "${host.wallId}"${where} clears every wall: move it to another wall or shorten it.`;
+      : search.unsure.met
+        ? `${run}. The positions along "${host.wallId}"${where} found clear of all else stand near a doorway in a curved wall, where the clear floor it needs is not measured: choose one by hand, move the piece to another wall or shorten it.`
+        : footprintOutline(f) // The places are tried with the whole box, so a refusal says nothing of a drawn L.
+          ? `${run}. ${generic}`
+          : `${run}, and no position along "${host.wallId}"${where} clears every wall: move it to another wall or shorten it.`;
   search.last = { host, piece: f, hint };
   return hint;
 }

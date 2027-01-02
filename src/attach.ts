@@ -16,12 +16,13 @@
  * fix for a position off the run its reads of the group's walls and openings (`attachPosFix`).
  */
 
+import { noteDoorway, wallClauseAt, wallShapeAt } from "./wall-clauses.js";
 import { noteIdUse, pendRefSpan, refSpanOf } from "./id-spans.js";
 import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr, ParseExprOpts } from "./expr.js";
 import { standingWalls } from "./expr.js";
-import { evaluateIn } from "./evaluator.js";
+import { evaluateIn, pluginContext } from "./evaluator.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
 import type { TailClause } from "./clause-order.js";
 import { failExpected } from "./clause-order.js";
@@ -29,35 +30,14 @@ import type { WallLike, WallSegment } from "./geometry.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall } from "./geometry.js";
 import type { Move, PositionAdvice } from "./attach-pos-fix.js";
 import type { UnplacedOpening } from "./datum.js";
-import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
+import type { OpeningOn, OpeningRelation, RWall, WindowCorner } from "./ir.js";
 import { ownStatement } from "./fix-producers.js";
 import { enumList } from "./grammar/tokens.js";
 import { axisRead, EDGE_WORDS } from "./room-datums.js";
-import { fmtMessage, fmt3 as numStr } from "./num-format.js";
-import {
-  refuseAxisArithmetic,
-  cornerOnWall,
-  hostedDatumDistance,
-  placeBetween,
-  placeOnEdge,
-  snapOpeningAt,
-  type RelationCtx,
-} from "./opening-relation.js";
-
-/** A refused arc draws as a straight chord. A radius fix must accommodate even
- * doors whose position failed, and doors the parent attaches to a placed wall.
- * Parallel jambs fit monotonically by width. Infinity marks a straight-only
- * dependency (a track, a roof overhang or a position read off a datum). */
-export const refusedArcs = new WeakMap<Point[], { r: number; widest: number }>();
-
-export function noteDoorway(points: Point[], width: number, kind?: string): void {
-  const arc = refusedArcs.get(points);
-  if (arc) arc.widest = Math.max(arc.widest, straightTrack(kind) ? Infinity : width);
-}
-
-export function straightTrack(kind?: string): boolean {
-  return !!kind && kind !== "double" && kind !== "hinged";
-}
+import { fmtMessage, fmt3 as numStr, plainDigits } from "./num-format.js";
+import { hostedDatumDistance, type RelationCtx } from "./opening-run.js";
+import { cornerOnWall } from "./opening-refusals.js";
+import { refuseAxisArithmetic, placeBetween, placeOnEdge, snapOpeningAt } from "./opening-relation.js";
 
 /**
  * Read the next ident and check it against a closed value set from
@@ -331,62 +311,6 @@ export const placedBy = (attach?: OpeningAttach, between?: OpeningBetween): stri
   between ? `between ${between.a.id} and ${between.b.id}` : `on ${attach?.wall}`;
 
 /**
- * A `wall` statement's shape follows the word `wall` at the cursor (see {@link wallClause}). A
- * category written with `id=<name>` twice or more after it is that shape too, where its `thickness`
- * has neither `=` nor `(` after it: the clause could only have gone on into an assignment to `id`,
- * then a statement `thickness` cannot begin, so the wall's own `E_DUP_CLAUSE` is the one to report.
- */
-function wallShapeAt(ctx: ParseCtx): boolean {
-  const idAt = (o: number): boolean =>
-    ctx.isKeyword("id", o) && ctx.peek(o + 1).type === "equals" && ctx.peek(o + 2).type === "ident";
-  if (idAt(1)) return true;
-  if (ctx.peek(1).type !== "ident") return false;
-  let t = 2;
-  let ids = 0;
-  while (idAt(t)) {
-    t += 3;
-    ids++;
-  }
-  if (!ctx.isKeyword("thickness", t)) return false;
-  const after = ctx.peek(t + 1).type;
-  return after !== "equals" && (ids < 2 || after !== "lparen");
-}
-
-/**
- * The `wall` at the cursor begins its line, and what follows `wall <name>` on that line is
- * something the clause's reading cannot go on with: a number, a size, a `{`, or a word that is no
- * word of the language or of the registry ({@link ParseCtx.isLanguageWord}: so no clause word,
- * kind word or statement start, a plugin's contextual element keyword included) and that no `=`
- * or `(` follows. Read as the clause, such a line was always a parse error past the clause
- * (`Unknown statement`), with the clause's name taken as the opening's or the roof's wall; it is a
- * `wall` statement with a slip in it (`thicknes`, `wall id stub`), so it is left to parse as one
- * and its own diagnostic falls on its own span. A `ParseCtx` without `isLanguageWord` knows every
- * word, so there only a number, a size or a `{` does this.
- */
-function wrappedWallStatementAt(ctx: ParseCtx): boolean {
-  const kw = ctx.peek();
-  if (ctx.peek(-1).line === kw.line || ctx.peek(1).type !== "ident") return false;
-  const next = ctx.peek(2);
-  if (next.line !== kw.line) return false;
-  if (next.type === "number" || next.type === "dimension" || next.type === "lcurly") return true;
-  if (next.type !== "ident") return false;
-  if (ctx.isLanguageWord?.(next.value) ?? true) return false;
-  const after = ctx.peek(3).type;
-  return after !== "equals" && after !== "lparen";
-}
-
-/**
- * An optional `wall <name>` clause may start at the cursor (an opening's, a `roof`'s): the word,
- * where no `wall` statement's shape follows it, on the statement's line or wrapped onto the next.
- * Wrapped, it is the clause only where the clause's reading can go on past `wall <name>` on that
- * line ({@link wrappedWallStatementAt}). The word is looked for first, as it always was, so a
- * parse error's `expected` keeps it.
- */
-export function wallClauseAt(ctx: ParseCtx): boolean {
-  return ctx.isKeyword("wall") && !wallShapeAt(ctx) && !wrappedWallStatementAt(ctx);
-}
-
-/**
  * `pct` % of `len`, exact wherever the true product is a double. `(pct / 100) * len` rounds
  * twice — 0.55 is not a double, so 55 % of 6000 came out 3300.0000000000005, an ulp off a
  * room corner that a translated copy of the same plan then landed on exactly. Here the
@@ -460,7 +384,7 @@ export function resolveAttachment(
    *  without it an out-of-range position carries no fix. */
   opening?: { parallel: boolean; width: number; report: NonNullable<ResolveCtx["diagWithOpenings"]> },
   unplaced: UnplacedOpening = {},
-): { at: Point; host: WallSegment } | null {
+): { at: Point; host: WallSegment; attached?: { _on: OpeningOn } } | null {
   const { wall: ref, span, pos: p } = attach;
   const matches = wallsNamed(walls, ref);
   if (matches.length !== 1) {
@@ -556,11 +480,31 @@ export function resolveAttachment(
     const segLen = segmentLength(seg);
     if (dist <= acc + segLen || k === segs.length - 1) {
       const along = dist - acc;
-      return { at: snapOpeningAt(p, segmentPointAlong(seg, along), snapPt), host: seg };
+      const at = onText(p, raw);
+      return {
+        at: snapOpeningAt(p, segmentPointAlong(seg, along), snapPt),
+        host: seg,
+        ...(at !== undefined ? { attached: { _on: { wall: ref, at } } } : {}),
+      };
     }
     acc += segLen;
   }
   return null; // unreachable: a non-empty wall always has a final segment
+}
+
+/**
+ * `on <wall> at <pos>` as Plan JSON writes it back (RM9.995): the position with its number as
+ * evaluated, so it reads the same in a document that carries no `let` or loop. `undefined` for a
+ * position the document cannot say (an axis, which it does not carry) or does not read back (a
+ * negative number, which the written form has no sign for).
+ */
+function onText(p: AttachPos, raw: number): string | undefined {
+  if (p.kind === "center") return "center";
+  if (p.kind === "axis" || p.kind === "corner" || p.kind === "default" || !(raw >= 0)) return undefined;
+  const n = plainDigits(raw);
+  if (p.kind === "percent") return `${n}%`;
+  if (p.kind !== "from") return n;
+  return p.jamb ? undefined : `${n} from ${"word" in p.from ? p.from.word : p.from.datum}`;
 }
 
 /**
@@ -607,6 +551,7 @@ export function resolveOpeningLead(
       at: Point;
       host: WallSegment | null;
       relation?: OpeningRelation;
+      attached?: { _on: OpeningOn };
       corner?: WindowCorner;
       measured?: { width: number; _jamb: import("./opening-measure.js").JambReading };
       unplaced?: UnplacedOpening;
@@ -615,7 +560,7 @@ export function resolveOpeningLead(
   if (!n.between && !n.attach) return undefined;
   // Delegate reads to the resolve context, including members inherited by plugin
   // wrappers. Keep this group's walls for advice deferred past the next group.
-  const rel: RelationCtx = Object.create(ctx, {
+  const rel: RelationCtx & PositionAdvice = Object.create(ctx, {
     walls: { value: ctx.walls },
     evaluate: { value: (e: Expr) => evaluateIn(ctx, e) },
     widthSpan: { value: refSpanOf(n, "width") },
@@ -624,7 +569,9 @@ export function resolveOpeningLead(
   const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
   const pos = (n.between ?? n.attach!).pos;
   if (pos.kind === "from" && pos.jamb) {
-    if (!ctx.measureOpening) {
+    // A context a plugin built lacks what measures, and may be frozen (RM9.1004).
+    pluginContext.ready?.(ctx, rel);
+    if (!rel.measureOpening) {
       ctx.diag({
         severity: "error",
         code: "E_OPENING_DATUM",
@@ -633,7 +580,7 @@ export function resolveOpeningLead(
       });
       return none;
     }
-    rel.tape = ctx.measureOpening(pos, kind, rawWidth, rel, what);
+    rel.tape = rel.measureOpening(pos, kind, rawWidth, rel, what);
     rel.diag = rel.tape.diag;
   }
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;

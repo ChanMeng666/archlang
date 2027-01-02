@@ -12,22 +12,34 @@ export const mentionsRoof = (source: string) =>
   /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)roof(?:_window)?\b(?!\.)/.test(source) ||
   /\\[\r\n][^\r\n]*(?:\b|\d)roof(?:_window)?\b(?!\.)/.test(source);
 
-// As for jamb. An island's `seating` clause; `furniture seating` is a kind of piece.
-const mentionsSeating = (source: string) => {
-  const rest = source.replace(/furniture[ \t]+seating\b/g, "");
+// As for jamb. An island's `seating` clause and a tall cabinet's `sections`; after `furniture` each is a kind of piece.
+const mentionsHeld = (source: string) => {
+  const rest = source.replace(/furniture[ \t]+(?:seating|sections)\b/g, "");
   return (
-    /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)seating\b/.test(rest) || /\\[\r\n][^\r\n]*\bseating\b/.test(rest)
+    /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)(?:seating|sections)\b/.test(rest) ||
+    /\\[\r\n][^\r\n]*\b(?:seating|sections)\b/.test(rest)
   );
 };
 
 /** What the parser itself needs the reader for, so Format and completion do too. */
-export const mentionsDeferred = (source: string) => mentionsRoof(source) || mentionsSeating(source);
+export const mentionsDeferred = (source: string) => mentionsRoof(source) || mentionsHeld(source);
 
 // A length in feet and inches (`16in`, `8ft8in`), which the lexer takes only with its digits touching the unit.
 export const mentionsInches = (source: string) =>
   /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?\d(?:ft|in)/.test(source) || /\\[\r\n][^\r\n]*\d(?:ft|in)/.test(source);
 
-const mentionsOpening = (source: string) => mentionsJamb(source) || mentionsDeferred(source) || mentionsInches(source);
+// A window run to a corner (`at corner living.left`), which src/opening-refusals.ts places.
+const mentionsCorner = (source: string) => /(?:\b|\d)at\s+corner\s+\w+\./.test(source);
+
+// A wall that holds soil (src/elements/soil-band-cuts.ts).
+const mentionsRetaining = (source: string) => /(?:\b|\d)retaining\s+(?:left|right)\b/.test(source);
+
+const mentionsOpening = (source: string) =>
+  mentionsJamb(source) ||
+  mentionsDeferred(source) ||
+  mentionsInches(source) ||
+  mentionsCorner(source) ||
+  mentionsRetaining(source);
 
 export const needsOpenings = (source: string, files?: Readonly<Record<string, string>>) =>
   mentionsOpening(source) || (!!files && Object.values(files).some(mentionsOpening));

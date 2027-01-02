@@ -14,7 +14,7 @@ import { listedRing, suggestedRing, transformRing } from "../roof-circuit.js";
 import { halfWidths, openExterior, type RoofSupport, shortWallId } from "../roof-ring.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import { wallPhraseOf } from "../wall-phrase.js";
-import { noteDoorway, wallClauseAt } from "../attach.js";
+import { noteDoorway, parseWallStatus, wallClauseAt } from "../wall-clauses.js";
 import { isClause } from "../clause-order.js";
 import type { ExprPoint, Point, RoofEdges, RoofNode, RoofSide, RoofSlope } from "../ast.js";
 import type { Span } from "../diagnostics.js";
@@ -46,7 +46,6 @@ import {
   type EdgeFace,
   type WallRuns,
 } from "./roof-edges.js";
-import { parseWallStatus } from "./wall.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
 /**

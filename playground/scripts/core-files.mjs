@@ -80,7 +80,8 @@ export function describeFiles(read, exists, compiler) {
 export const OPENING_ENTRY = "opening-measure.js";
 
 /** The modules that chunk loads: measured jambs with the nearest-name hints, and what only a plan with a roof, an
- *  island with stools, or lengths in feet and inches runs. */
+ *  island with stools, a tall cabinet with sections, lengths in feet and inches, an opening that is refused where it
+ *  stands, or dimensions on a side only an arc can tell runs. */
 export const OPENING_MODULES = [
   ["src/opening-measure.ts", "src/opening-anchor.ts", "src/near-name.ts", "src/geometry/opening-jambs.ts"],
   [
@@ -91,8 +92,15 @@ export const OPENING_MODULES = [
     "src/roof-circuit.ts",
     "src/geometry/roof-plane.ts",
     "src/elements/seating.ts",
+    // Why an opening placed by relation is refused, and what to write instead (EMBED-SLIM7).
+    "src/opening-refusals.ts",
+    // Where a piece refused by `against wall` would stand, and a retaining wall's soil.
+    "src/elements/furniture-beside.ts",
+    "src/elements/soil-band-cuts.ts",
+    "src/elements/cabinet-sections.ts",
   ],
   ["src/written-reading.ts", "src/analyze/written-contacts.ts"],
+  ["src/facade-arcs.ts"],
 ];
 
 /**

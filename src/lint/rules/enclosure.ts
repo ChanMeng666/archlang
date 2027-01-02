@@ -721,11 +721,19 @@ function inTheWay(ctx: LintContext, s: OpenStretch, thick: number, ext: Extensio
   if (links.length === 0) return undefined;
   for (const { c } of links) {
     const what = "kind" in c && c.kind === "opening" ? "a cased opening" : "a door";
-    // An opening stands only in the walls of its own group and of the instances placed in it.
+    // An opening stands only in the walls of its own group and of the instances placed in it,
+    // unless it is written at a point and names no wall: then a wall of the plan hosts it, of any
+    // category or of the one it asks for (ADR 0016 §3).
     const group = "_instance" in c ? c._instance : undefined;
     const home = ext?.wall._instance;
-    if (group !== undefined && home !== group && !home?.startsWith(`${group}.`))
-      return `${what} on its line is in the component placed as \`${group}\`, whose openings stand only in walls drawn there: draw the partition in that component`;
+    // Of any category, or of the one the quoted wall would have.
+    const asks = "_hostLeft" in c ? c._hostLeft : undefined;
+    const left =
+      asks !== undefined && (asks.category === undefined || asks.category === (ext?.wall.category ?? "partition"));
+    if (asks !== undefined && !left)
+      return `${what} on its line asks for another kind of wall (\`wall ${asks.category}\`), and would still stand on none: leave the \`wall\` out`;
+    if (group !== undefined && home !== group && !home?.startsWith(`${group}.`) && !left)
+      return `${what} on its line is in the component placed as \`${group}\`, and names its wall or its place on one, so it stands only in walls drawn there: draw the partition in that component`;
     if ("_hostNamed" in c && c._hostNamed && (!ext || c.host?.wallId !== ext.wall.id))
       return `${what} on its line is written for another wall${c.host ? ` (\`${c.host.wallId}\`)` : ""}, and would still stand on none: give it this wall, or leave the \`wall\` out`;
     if (Math.abs(across(c.at) - (ext?.beside ?? 0)) > onWallReach(thick))

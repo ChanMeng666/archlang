@@ -393,7 +393,8 @@ What is not supported:
   plugin's word compiles only in your own program.
 - A plugin lasts one call. `registerElement` checks a definition and returns it (it throws on a
   malformed one); it installs nothing, and the next `compile()` without `plugins` does not know
-  the word.
+  the word. In the development build a wrong entry in `plugins` is the error `E_PLUGIN_SHAPE` once the plan
+  needs it, which names the entry and what it lacks.
 - An exception thrown inside a plugin's own code is not turned into a diagnostic: it escapes the
   `compile()`, `describe()` or `lint()` call.
 - Paths inside the package (`@chanmeng666/archlang/dist/…`) are not public and can move in any

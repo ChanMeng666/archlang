@@ -21,8 +21,6 @@ import { noteIdUse } from "./id-spans.js";
 import { near as suggestions } from "./near-name.js";
 import { JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
 import {
-  COLUMN_HINT,
-  COLUMNS_UNREAD_HINT,
   hostedDatumDistance,
   jambProbes,
   judgeLanding,
@@ -31,9 +29,9 @@ import {
   type RelationCtx,
   type Run,
   standsAlone,
-  standsBeside,
   wallPoints,
-} from "./opening-relation.js";
+} from "./opening-run.js";
+import { COLUMN_HINT, COLUMNS_UNREAD_HINT, standsBeside } from "./opening-refusals.js";
 
 // One lazy reader for the playground: what an error suggests loads with the measurement.
 export { near } from "./near-name.js";
@@ -44,10 +42,30 @@ export * from "./elements/roof-body.js";
 export * from "./elements/roof-window-body.js";
 // So does what only a plan written in feet and inches runs (RM9.945).
 export * from "./written-reading.js";
+// And what only `dims auto` runs, where an arc joined to a straight wall has to tell a side of the building.
+export { readArcs } from "./facade-arcs.js";
 export { faceOrder } from "./elements/roof-edges.js";
 export { axisRectangle, planeOf, zAt } from "./geometry/roof-plane.js";
-// And what only an island's `seating` clause runs.
+// And why an opening placed by relation is refused (EMBED-SLIM7): what `opening-relation.ts` and `attach.ts` call.
+export {
+  cornerOnWall,
+  pairReadRefusal,
+  edgeChoices,
+  refusePick,
+  placeCorner,
+  refuseApart,
+  refuseAxisLabels,
+  refuseOnRun,
+  refuseOverlap,
+  refusePosition,
+  refuseUnseen,
+} from "./opening-refusals.js";
+// So do the place a refused `against wall` piece is offered, and a retaining wall's soil (EMBED-SLIM7).
+export { besideRoom } from "./elements/furniture-beside.js";
+export { bandsOf } from "./elements/soil-band-cuts.js";
+// And what only an island's `seating` clause or a tall cabinet's `sections` runs.
 export * from "./elements/seating.js";
+export * from "./elements/cabinet-sections.js";
 
 type Offset = Extract<AttachPos, { kind: "from" }>;
 type Kind = "door" | "window" | "opening";

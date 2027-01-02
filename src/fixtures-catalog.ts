@@ -164,6 +164,14 @@ export interface FixtureSpec {
    */
   overhead?: boolean;
   /**
+   * Its symbol leaves part of its rectangle uncovered, so that what was drawn there before it still shows:
+   * the floor under a roof on posts, a bicycle in its rack, the empty corner of an L. Set where the symbol
+   * fills less than half of the rectangle at its own size and at two others, and on `sofa_l`, `reception_desk` and `stepping_stones`
+   * (`test/plain-furniture.test.ts` measures every word). Read only by the drawing of a plain box
+   * (`CompileOptions.plainFurniture`), which leaves such a box unfilled.
+   */
+  open?: boolean;
+  /**
    * The piece is a **tall unit**: full-height storage or an appliance that stands from the floor
    * to about a door head (2100 mm, `DOOR_HEAD` in `src/datum.ts`), well above a window's 900 mm
    * default sill. Read by exactly one rule, `W_FURNITURE_OVER_WINDOW` (plan-soundness PS2.11b): a
@@ -428,13 +436,13 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   table: { requiresWall: false, symmetric: true, serves: "dining_table" },
   dining_table: { requiresWall: false, symmetric: true },
   chair: { requiresWall: false },
-  stool: { requiresWall: false, symmetric: true },
-  barstool: { requiresWall: false, symmetric: true },
+  stool: { requiresWall: false, open: true, symmetric: true },
+  barstool: { requiresWall: false, open: true, symmetric: true },
   bench: { requiresWall: false, low: true },
 
   // Office.
   desk: { requiresWall: false },
-  office_chair: { requiresWall: false },
+  office_chair: { requiresWall: false, open: true },
   // NOT wall-requiring: a library's stacks are free-standing runs mid-floor
   // (`examples/library.arch` has twelve of them), which is what stacks are.
   bookshelf: { requiresWall: false, directional: true, tall: true, footprint: { along: 900, depth: 300 } },
@@ -502,8 +510,20 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   // installed, and an L-sofa floated as a room divider is a normal plan. Its footprint is
   // the bounding rectangle of the L, chairs-included in the same spirit as `dining_table`.
   // fixedAspect: an L is a run with a chaise return, always wider than deep (a square corner sofa is under 5:4).
-  sofa_l: { requiresWall: false, fixedAspect: true, footprint: { along: 2600, depth: 1600 }, serves: "sofa" },
-  corner_sofa: { requiresWall: false, fixedAspect: true, footprint: { along: 2600, depth: 1600 }, serves: "sofa" },
+  sofa_l: {
+    requiresWall: false,
+    open: true,
+    fixedAspect: true,
+    footprint: { along: 2600, depth: 1600 },
+    serves: "sofa",
+  },
+  corner_sofa: {
+    requiresWall: false,
+    open: true,
+    fixedAspect: true,
+    footprint: { along: 2600, depth: 1600 },
+    serves: "sofa",
+  },
   piano: { requiresWall: false },
   grand_piano: { requiresWall: false },
   sun_lounger: { requiresWall: false },
@@ -554,8 +574,8 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   // under it is painted out and the crown reads as one mass.
   tree: { requiresWall: false, symmetric: true, place: true },
   deciduous_tree: { requiresWall: false, symmetric: true, place: true },
-  conifer: { requiresWall: false, symmetric: true, place: true },
-  pine: { requiresWall: false, symmetric: true, place: true },
+  conifer: { requiresWall: false, open: true, symmetric: true, place: true },
+  pine: { requiresWall: false, open: true, symmetric: true, place: true },
   shrub: { requiresWall: false, symmetric: true, place: true },
   bush: { requiresWall: false, symmetric: true, place: true },
   // A run rather than a specimen, so it is the one plant with a footprint: 2 m of hedge
@@ -578,15 +598,15 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
 
   // Parked things. No footprint: a bicycle's is the rack it is in, a motorcycle's varies by
   // a factor of two, and neither is ever written `against wall`.
-  bicycle: { requiresWall: false },
-  bike: { requiresWall: false },
-  motorcycle: { requiresWall: false },
+  bicycle: { requiresWall: false, open: true },
+  bike: { requiresWall: false, open: true },
+  motorcycle: { requiresWall: false, open: true },
 
   // Terrace & lawn.
   hot_tub: { requiresWall: false, symmetric: true },
   spa: { requiresWall: false, symmetric: true },
-  swing: { requiresWall: false },
-  swing_set: { requiresWall: false },
+  swing: { requiresWall: false, open: true },
+  swing_set: { requiresWall: false, open: true },
   trampoline: { requiresWall: false, symmetric: true },
 
   // The small standing objects. The five that go against a house wall or a fence carry
@@ -597,15 +617,21 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   wheelie_bin: { requiresWall: false, directional: true, footprint: { along: 600, depth: 700 } },
   mailbox: { requiresWall: false, directional: true, footprint: { along: 400, depth: 300 } },
   letterbox: { requiresWall: false, directional: true, footprint: { along: 400, depth: 300 } },
-  ev_charger: { requiresWall: false, directional: true, wallMounted: true, footprint: { along: 400, depth: 300 } },
-  pergola: { requiresWall: false, symmetric: true, place: true },
+  ev_charger: {
+    requiresWall: false,
+    open: true,
+    directional: true,
+    wallMounted: true,
+    footprint: { along: 400, depth: 300 },
+  },
+  pergola: { requiresWall: false, open: true, symmetric: true, place: true },
   sandpit: { requiresWall: false, symmetric: true },
   sandbox: { requiresWall: false, symmetric: true },
   fire_pit: { requiresWall: false, symmetric: true },
   shed: { requiresWall: false, directional: true, footprint: { along: 2400, depth: 1800 }, place: true },
   garden_shed: { requiresWall: false, directional: true, footprint: { along: 2400, depth: 1800 }, place: true },
-  clothesline: { requiresWall: false },
-  washing_line: { requiresWall: false },
+  clothesline: { requiresWall: false, open: true },
+  washing_line: { requiresWall: false, open: true },
 
   // -------------------------------------------------------------------------
   // ── kitchen & bath ──
@@ -790,7 +816,7 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
     clearOfFloor: true,
     footprint: { along: 1200, depth: 80 },
   },
-  coat_rack: { requiresWall: false, symmetric: true, footprint: { along: 400, depth: 400 } },
+  coat_rack: { requiresWall: false, open: true, symmetric: true, footprint: { along: 400, depth: 400 } },
   shoe_cabinet: { requiresWall: false, directional: true, footprint: { along: 800, depth: 300 } },
 
   // Office & commercial.
@@ -799,6 +825,7 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   meeting_table: { requiresWall: false, symmetric: true, footprint: { along: 2400, depth: 1200 } },
   reception_desk: {
     requiresWall: false,
+    open: true,
     directional: true,
     servedAtBack: true,
     footprint: { along: 2400, depth: 900 },
@@ -874,6 +901,7 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   // fixedAspect: a ladder rail is one plane of bars along its wall, always far wider than deep.
   towel_rail: {
     requiresWall: false,
+    open: true,
     fixedAspect: true,
     directional: true,
     wallMounted: true,
@@ -881,6 +909,7 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   },
   towel_radiator: {
     requiresWall: false,
+    open: true,
     fixedAspect: true,
     directional: true,
     wallMounted: true,
@@ -888,8 +917,8 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   },
 
   // Outdoor: planting, then the play and street furniture.
-  palm: { requiresWall: false, symmetric: true, place: true },
-  palm_tree: { requiresWall: false, symmetric: true, place: true },
+  palm: { requiresWall: false, open: true, symmetric: true, place: true },
+  palm_tree: { requiresWall: false, open: true, symmetric: true, place: true },
   flower_bed: { requiresWall: false, footprint: { along: 2000, depth: 800 }, place: true },
   planting_bed: { requiresWall: false, footprint: { along: 2000, depth: 800 }, place: true },
   boulder: { requiresWall: false, place: true },
@@ -904,8 +933,8 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
     footprint: { along: 800, depth: 3000 },
   },
   bollard: { requiresWall: false, symmetric: true, footprint: { along: 200, depth: 200 } },
-  bike_rack: { requiresWall: false, footprint: { along: 2000, depth: 800 } },
-  cycle_stand: { requiresWall: false, footprint: { along: 2000, depth: 800 } },
+  bike_rack: { requiresWall: false, open: true, footprint: { along: 2000, depth: 800 } },
+  cycle_stand: { requiresWall: false, open: true, footprint: { along: 2000, depth: 800 } },
   raised_bed: { requiresWall: false, footprint: { along: 2400, depth: 1200 }, place: true },
   vegetable_bed: { requiresWall: false, footprint: { along: 2400, depth: 1200 }, place: true },
 
@@ -1002,9 +1031,9 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   curio_cabinet: { requiresWall: false, directional: true, tall: true, footprint: { along: 1000, depth: 400 } },
 
   // The living room.
-  folding_screen: { requiresWall: false },
-  room_divider: { requiresWall: false },
-  privacy_screen: { requiresWall: false },
+  folding_screen: { requiresWall: false, open: true },
+  room_divider: { requiresWall: false, open: true },
+  privacy_screen: { requiresWall: false, open: true },
   daybed: { requiresWall: false, footprint: { along: 2000, depth: 900 } },
   day_bed: { requiresWall: false, footprint: { along: 2000, depth: 900 } },
   // fixedAspect: a picture is a thin band along its wall, always far wider than deep.
@@ -1041,13 +1070,13 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   pool: { requiresWall: false, symmetric: true, place: true },
   swimming_pool: { requiresWall: false, symmetric: true, place: true },
   plunge_pool: { requiresWall: false, symmetric: true, place: true },
-  garden_gate: { requiresWall: false, passage: true },
-  yard_gate: { requiresWall: false, passage: true },
-  gazebo: { requiresWall: false, symmetric: true, place: true },
-  pavilion: { requiresWall: false, symmetric: true, place: true },
-  garden_pavilion: { requiresWall: false, symmetric: true, place: true },
-  greenhouse: { requiresWall: false, place: true },
-  glasshouse: { requiresWall: false, place: true },
+  garden_gate: { requiresWall: false, open: true, passage: true },
+  yard_gate: { requiresWall: false, open: true, passage: true },
+  gazebo: { requiresWall: false, open: true, symmetric: true, place: true },
+  pavilion: { requiresWall: false, open: true, symmetric: true, place: true },
+  garden_pavilion: { requiresWall: false, open: true, symmetric: true, place: true },
+  greenhouse: { requiresWall: false, open: true, place: true },
+  glasshouse: { requiresWall: false, open: true, place: true },
 
   // Planting (RM-D29).
   climber: {
@@ -1067,7 +1096,7 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   bamboo: { requiresWall: false, footprint: { along: 2000, depth: 600 }, place: true },
   potted_tree: { requiresWall: false, symmetric: true },
   indoor_tree: { requiresWall: false, symmetric: true },
-  stepping_stones: { requiresWall: false, place: true },
+  stepping_stones: { requiresWall: false, open: true, place: true },
   // A squat pan does a WC's job (`serves`), but is a family of its own: the WC rules' figures were read
   // for a seated pan (`isWc`). Its footprint is a convention, not read from a standard, and its front
   // clearance is the one `wc` and `urinal` carry.

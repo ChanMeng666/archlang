@@ -51,7 +51,7 @@ import {
 import { chargeSteps } from "../expr.js";
 import { DOOR_ENUMS, WINDOW_KIND_HINGED, WINDOW_KINDS } from "../grammar/tokens.js";
 import { sameSeg } from "../opening-junctions.js";
-import { cornerBlock } from "../opening-relation.js";
+import { cornerBlock } from "../opening-run.js";
 import { COMPASS_DATUM_ALIASES, splitDatum } from "../room-datums.js";
 import { cadTurnOf, weightWidth } from "../scene.js";
 import { arcPrims, arrowHead, spanSectorLoop } from "./glyph-lib.js";
@@ -666,6 +666,7 @@ export const windowEl: ElementDef = {
       ...heights(host),
       span: n.span,
       ...lead?.measured,
+      ...lead?.attached,
       ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
       ...(corner ? { _corner: corner } : {}),
       ...(written && !corner ? { _cornerRefused: written } : {}),

@@ -86,9 +86,10 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.936 (RM-D487, was 3779f8e0): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 6c495a0c): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 6c495a0c): overall size rounded to 0.01 mm.
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 59752d6b).
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96602d89). RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 3779f8e0).
-  ["026ae71f6f3f04e222de2d32eb38572160b7f639ef4021b61877d75d94df517d", "examples/hillside-villa.arch"],
+  ["7e9c174da20760cfd68ec9b8320ecbc537aca8d7109fa6ee83830f387b981c5c", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -112,8 +113,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f9fc0baa). net room stamps and basis note (was 1c510145); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was b3d62967); RM9.424: the corner of two walls is mitred (was 576019fb); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 84ed2b03)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 2b21b10c).
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was e7453bc4).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 2b21b10c).
-  ["e3c5a515f28f8a13f4f3d91b10ed82fbc5b7b0f00e079aad0a37b50e8aaf63ca", "examples/materials.arch"],
+  ["70366d97bc1ec031ae239c1012242a2228b085c69151b018b6527ceaec339c93", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4533ff6c). net room stamps and basis note (was add9b13a)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 6c161da4).
@@ -193,6 +195,11 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 02be4d1f). RM9.516: a default sill is marked `sill_default` (was e40b0696); RM9.438: example source edited (was 626ffd42); RM9.299: fridge redrawn (was b021c696). net room stamps and basis note (was 9eb43412); RM1.3a, see test/byte-identity-baseline.ts; RM1.2a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV11-examples (was 92a71843): example source edited (hob landings added); RM1.2a, see the header of test/while-byte-identity-baseline.ts
   ["0f2e2736b21a12a7e0a5f02f4cafd89876115cfd12beecf28e9bdbed26b009a9", "examples/two-storey.arch"],
 
+  // RM9.1047: the library files without an element report W_EMPTY_PLAN, and its sentence, which the rows hash, changed.
+  // With the old sentence put back, compile, describe and lint of all 68 examples are byte-identical. They were:
+  //   lib/doors.arch  f57eaea084d2e6e62b85b8450ef96675e9f1466bea9aff24e2869f2d6f0c9804
+  //   lib/fixtures.arch  57d6c78e2eea8451a9b32a5828f3babb24b0251cc5c3b72675b431be22b3f310
+  //   lib/furniture.arch  adf16d60e17d76d76f092f95fb24dab4b7ba5ebaa977ed32bcc3a8eaddc7e05b
   ["383cfa0d9c604533df972d5e990f57b0f82c72f5d5587b4c4339f8d17dd7a1cc", "examples/lib/doors.arch"],
 
   ["8be6fb382ec2513fe3988923752722c4708cd5e5bc06367fb6a466b0020cd049", "examples/lib/fixtures.arch"],
@@ -238,9 +245,10 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and door tag D09 stands where it does with no figure (was b421ac93). RM9.516: a default sill is marked `sill_default` (was 54e75c6e); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 6fa2e562); SR2: new showcase file, measured on this tree; Net stamp precision (was 6fa2e562). net room stamps and basis note (was bcb4553f); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was 57b5800e); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 2bb6eb0c); SR7.73: lounger drawn along its length (was a5f4d0e3); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 196e86df); SR7.37 (was a6150940; tag fill and label mask); CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was d87474ee); RM9.45 round 4: half-up net rounding (was d0715b5b)
   // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was e29b0dff).
   // RM9.755. Start beside the car at the garage entrance. (was c7594c0b503027526a4ae601498e2227523e1631178d3eeea6ac2e37930dcf39)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 1bd59003).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 1bd59003).
   [
-    "6cabf59c564cb210e8a4692903e361a457c6c560d1adfe332eaa197aab4d87fa",
+    "65322ee8e838a1f1a6f5aead046fdaa5e7f5f87767c8eddff467f46e63851667",
     "examples/showcase/drafting-sheets.materials.arch",
   ],
 
@@ -327,6 +335,11 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was d1f56446).
   ["85cd127c8e0a9eae1f33bcebf6a7bdbb3987d86b5d24b8bc5bce1d369e5c9c64", "examples/showcase/kit-of-parts.inline.arch"],
 
+  // RM9.1047: the library files without an element report W_EMPTY_PLAN, and its sentence, which the rows hash, changed.
+  // With the old sentence put back, compile, describe and lint of all 68 examples are byte-identical. They were:
+  //   showcase/lib/bathrooms.arch  3a82849517b2be87feaacf26f839adb6cc2a4ce37dc5ce0f48b50fc5be1b2dab
+  //   showcase/lib/furniture-sets.arch  55be5f354a09b0b6515210be793da674401a7937cf007072e502e61516a5e0f6
+  //   showcase/lib/kitchens.arch  5e2a982bff2bf07b886814c479afddd7eca4ad23d2b138b0381a55bf12ca9165
   // SR2: new showcase file, measured on this tree
   ["29178618ccc09463bed7539cd69dfeaa780c1296d96ab43f03ea1b76cf9fd5ba", "examples/showcase/lib/bathrooms.arch"],
 
@@ -360,8 +373,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 39cb26be). RM9.516: a default sill is marked `sill_default` (was d1c4d7eb); RM9.469: rack, two pods, one WC moved off columns (was 2254dad0); RM9.299: dishwasher, fridge redrawn (was fc7069f8). net room stamps and basis note (was 40aac189); SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was f1c37768); SR7.1e (was ed9d92cb): the sheet fit now reserves the margin its axis bubbles take past the `dims auto` chains, so `describe().sheet.drawing_fits` is false and `W_DRAWING_OVERFLOW` reports 110 mm down, as much as its A3 page grows (it grew with no warning before); SVG and lint() unchanged; SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree; SR7.1h (was 9aefcf06): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first), still 110 mm down
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was abba1288).
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was d45475a2).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was abba1288).
-  ["af04185b0ccf25c44be9fa36f2ca41244076cb6383432351ca947a9942fd43af", "examples/showcase/studio-office.arch"],
+  ["6a3ef70676f5e3a36ea93cbdbe321c350bda2b66213f7b2c06e6cc0fc6172cac", "examples/showcase/studio-office.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was a5707603). net room stamps and basis note (was 32dad3e2)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 653e8396).
@@ -528,8 +542,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ab47e6b0). net room stamps and basis note (was cd44f311); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was dd084498); RM9.424: the corner of two walls is mitred (was a87f36ff); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 7faad0c0)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was f85609ba).
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 2e432719).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was f85609ba).
-  ["b0bed4dfb6166f289a7819400df727477641498b51f10f7615fa566b428201e2", "test/recovery-corpus/materials.arch"],
+  ["c28d7a700660353bf769a8098a62b748031b50d088c4abc9bf3a1e2f75c6cff1", "test/recovery-corpus/materials.arch"],
 
   // net room stamps and basis note (was 90631722)
   ["d79c84a2c4f12e11aa44d7a8be88a11329d9d5f17bb1175b8eb05b98f874baaf", "test/recovery-corpus/parametric.arch"],
@@ -553,8 +568,9 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 28ef220e). RM9.516: a default sill is marked `sill_default` (was 472f0eff). single rounding of room stamps (was c3d281ef); net room stamps and basis note (was dfa69983); CV11 (was a0f32331): W_HOB_NO_LANDING registered; CV11 (was eaf13d29): the Kueche hint now says the landed set's check spent the clearance allowance (landing-unverified), not no run here. RM9.45 round 4: half-up net rounding (was e7e473cb); RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
   // RM9.667: round deducted stamps once (was 6b1b6ba2).
   // RM9.949 (was 7356d79e): a sliding door is read by its one moving panel, or the example door changed.
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7a1bc04f).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 7356d79e).
-  ["ee1a9f76c29a361edbbe31f6398b2fb862e183e9374f3a648f08a921b8816187", "test/stair-facts-fixtures/haus_winders.arch"],
+  ["51cf0889018531d3f1e9bf8b1c9874c29741427ce7c4639fa6d60579cc47cfc2", "test/stair-facts-fixtures/haus_winders.arch"],
 
   ["ffd6838397e46cf3c96b41cb00a4fc55f9d3839b9f962646bb3e41b219b5e799", "inline:datum-and-theme-from-once"],
 
@@ -1904,9 +1920,11 @@ export const WHOLE = digestTable("WHOLE", [
   // RM1.5b: a printed negative half rounds away from zero (was 8447853a). net room stamps and basis note (was 2b099428); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 05373d68). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was bdc4f3da). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.994: the 150 mm partition no longer shows 25 mm past the far face of the 100 mm walls it meets; describe()
+  // and lint() are the same (was 4bf59c4a).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was bdc4f3da).
   [
-    "5844f9987a2e7214a6740608571ec84c067784a453f781eb8d96a2adab04eedc",
+    "66e05a45df7c5a69cd11012612cd082bec39f93e40fc66a13997d95651d43563",
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[1][1]",
   ],
 

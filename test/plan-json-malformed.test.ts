@@ -702,10 +702,10 @@ describe("Plan JSON fields read before emission", () => {
     const door = { kind: "door", width: 900, on: { wall: "w", at: "1000" } };
     const attached = { ...wall({ id: "w" }), openings: [door] };
     read({ ...attached, openings: [{ ...door, wall: "w" }] });
+    // The point beside an `on` is compared with where the clause puts it, in one note (RM9.995).
     ignored({ ...attached, openings: [{ ...door, x: 20, y: 30, wall: "other" }] }, attached, [
       "/openings/0/wall",
       "/openings/0/x",
-      "/openings/0/y",
     ]);
     const room = { id: "r", x: 0, y: 0, width: 4000, height: 3000, uses: ["bedroom"] };
     const plan = { ...empty, rooms: [room], walls_from_rooms: { exterior: 200, partition: 100 } };

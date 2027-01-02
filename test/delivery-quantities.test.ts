@@ -263,8 +263,14 @@ it("keeps storeys apart and says which doorway it cannot measure", () => {
   for (const level of [1, 2]) expect(row(table, `${level}.net-total.floor`).raw).toBe(44_660_000);
   expect([row(table, "1.doorway.d").raw, row(table, "2.doorway.d").raw]).toEqual([90_000, 100_000]);
   expect(row(table, "2.covered.floor").raw).toBe(44_760_000);
-  expect(row(table, "1.doorway.c1.leaf")).toMatchObject({ raw: null, reason: "resolvePlan() names no host wall" });
-  expect(row(table, "1.covered.floor")).toMatchObject({ raw: null, reason: "doorways not settled: c1.leaf" });
+  // 700 by 100; with the 900 by 100 of `d` and the rooms, 44 660 000 + 90 000 + 70 000.
+  expect(row(table, "1.doorway.c1.leaf").raw).toBe(70_000);
+  expect(row(table, "1.covered.floor").raw).toBe(44_820_000);
+  // Where the wall there is no `partition`, which the placed door asks for, it has none.
+  const away = { ...house, source: house.source.replaceAll("id=mid partition", "id=mid screen") };
+  const off = quantityTable(away, file(...laid, { ...paving, id: "P3", door: "c1.leaf" }));
+  expect(row(off, "1.doorway.c1.leaf")).toMatchObject({ raw: null, reason: "resolvePlan() names no host wall" });
+  expect(row(off, "1.covered.floor")).toMatchObject({ raw: null, reason: "doorways not settled: c1.leaf" });
   expect(row(table, "2.net.north").takeoff).toEqual({ key: "2,rooms,north,,area_net_m2", value: 22.33 });
   // Nothing ties a record to an id the plan did not write.
   const guess = quantityTable(house, file({ ...glazing, window: "window_1" }));

@@ -28,7 +28,7 @@ import { chargeSteps } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import { loopAreaFrom } from "./geometry/band.js";
 import type { RWall } from "./ir.js";
-import type { DatumAccess } from "./opening-relation.js";
+import type { DatumAccess } from "./opening-run.js";
 import type { ParseCtx } from "./registry.js";
 import { COMPASS_DATUM_ALIASES, edgeOfRoom, splitDatum } from "./room-datums.js";
 import type { SideWord } from "./room-tiling.js";

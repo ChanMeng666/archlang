@@ -967,8 +967,9 @@ suite("a stair with both its ends in one room is read as it was", () => {
     // RM9.936 (RM-D487, was fbdde8f5): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM9.949 (was 61d123b3): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.820 (was 61d123b3): overall size rounded to 0.01 mm.
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 4a746c16).
     // RM-D488: `detourRatio` counts from the door's inner wall face (was fbdde8f5).
-    ["hillside-villa.arch", "c703b59d1de6354209871410b606acfe799549b963185961b723375a194dce88"], // RM9.1013: a `sofa_l` is checked by the L it draws (was 6ee9328f). RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
+    ["hillside-villa.arch", "0b18a2cf06281d106f19e969fd87264d60f7720b298c7c215ac83571700a5b22"], // RM9.1013: a `sofa_l` is checked by the L it draws (was 6ee9328f). RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8e4277dc)
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 0cfb237d).
     ["townhouse.arch", "a3ba324f0b8a82f7285c361d380677da3bf1aee4727bb57b6fa8c06ee33574ca"], // RM9.949 (was 0cfb237d)

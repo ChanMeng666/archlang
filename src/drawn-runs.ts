@@ -24,9 +24,12 @@ interface DrawnL {
   upright: boolean;
 }
 
+/** Can a piece of `category` leave part of its box open? */
+export const drawsRuns = (category: string): boolean => FAMILY_OF.get(category) === "sofa_l";
+
 /** The L is drawn back on top with the return on the left, or on the right when mirrored, then turned clockwise. */
 function drawnL(f: SymbolPiece): DrawnL | undefined {
-  if (f.poly || !(f.size.w > 0 && f.size.h > 0) || FAMILY_OF.get(f.category) !== "sofa_l") return undefined;
+  if (f.poly || !(f.size.w > 0 && f.size.h > 0) || !drawsRuns(f.category)) return undefined;
   const turn = (((f.rotate ?? 0) % 360) + 360) % 360;
   const upright = turn % 180 === 0;
   const d = upright ? sofaLRunDepth(f.size.w, f.size.h) : sofaLRunDepth(f.size.h, f.size.w);

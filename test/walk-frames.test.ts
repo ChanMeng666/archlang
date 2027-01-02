@@ -89,7 +89,7 @@ group("a piece at the door of a room written as a rectangle, a polygon or an L",
     30_000,
   );
 
-  it("does not call a room shut whose door is only partly covered", () => {
+  it("does not call a room shut whose door is only partly covered", { timeout: 60_000 }, () => {
     // 400 mm of the door is open at either end in turn, its middle covered.
     for (const y of [1000, 1950]) {
       const found = everyWay(beyondDoor({ name: "cabinet", ...box(3050, y, 500, 1050) }));

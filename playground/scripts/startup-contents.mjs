@@ -38,10 +38,13 @@ export const SENTINELS = [
   ["src/describe.ts", "this build has no reader of", "describe", "drawing"],
   ["src/analyze/gross-area.ts", "exterior-ring-subdivided", "describe", "drawing"],
   ["src/opening-measure.ts", "The gap cannot be negative.", "opening", "bootAndEmbed"],
+  // EMBED-SLIM7: why an opening placed by relation is refused.
+  ["src/opening-refusals.ts", "cannot tell which edge to stand on: ", "opening", "bootAndEmbed"],
   ["src/near-name.ts", String.raw`^stair_\d+_*$`, "opening", "bootAndEmbed"],
   ["src/elements/roof-dormers.ts", "and no wall for its front to stand on", "opening", "bootAndEmbed"],
   ["src/elements/roof-body.ts", "needs at least 3 points — `roof polygon", "opening", "bootAndEmbed"],
   ["src/elements/seating.ts", "needs an island placed", "opening", "bootAndEmbed"],
+  ["src/elements/cabinet-sections.ts", "A cabinet needs at least one section", "opening", "bootAndEmbed"],
   ["src/roof-circuit.ts", "a standing open exterior wall", "opening", "bootAndEmbed"],
   // RM9.945: what compares the readings of a plan in feet and inches.
   ["src/analyze/written-contacts.ts", "half-rounded", "opening", "bootAndEmbed"],

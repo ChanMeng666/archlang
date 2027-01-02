@@ -8,7 +8,11 @@
  * Move hints use the step meter for bounded work when checking the proposed footprint.
  */
 
-import { partIn } from "../outline-steps.js";
+import { outlinesUnread, partIn } from "../outline-steps.js";
+import { orientationMatters } from "../../fixtures-catalog.js";
+import { requiresWall } from "../../fixtures-catalog-facts.js";
+import { keepsLandings } from "./clearances.js";
+import { keepsExits } from "./doors.js";
 import { clipSteps, pieceMid } from "../../outline-reads.js";
 import { an } from "../../article.js";
 import { applyVec } from "../../algebra/d4-letters.js";
@@ -69,10 +73,11 @@ import { citeValues, obstacleCited } from "../values-ref.js";
 import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-allowance.js";
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
-import type { LintWork } from "../work.js";
+import { type LintWork, newLintWork } from "../work.js";
 import { drawStorey } from "../plan-steps.js";
-import { filePairSkips, offsetSearch, SEPARATE_SEATS } from "./furniture.js";
+import { filePairSkips, fixtureBackToRoom, fixtureFloating, offsetSearch, SEPARATE_SEATS } from "./furniture.js";
 import { onRun } from "./openings.js";
+import { solidFurniture } from "../../fixture-layers.js";
 import { maxOf, minOf, pushAll } from "../../many.js";
 import { echoLabel, echoName, pieceName } from "../../element-name.js";
 
@@ -137,11 +142,12 @@ function moveBackHint(
   f: RFurniture,
   piece: RFurniture,
   by: number,
+  world: DeclaredWorld,
   clear: ReturnType<typeof offsetSearch>["clear"],
 ): string | undefined {
   const { u } = frontOf(rectOf(f), f.rotate ?? 0);
   const distance = gridMove(by, ctx.ir.grid);
-  if (movedTo(ctx, piece, { x: -u.x, y: -u.y } as Axis, distance, clear))
+  if (canMove(ctx, piece, { x: -u.x, y: -u.y } as Axis, distance, world, clear))
     return `Move "${piece.id}" back ${pasted(distance)} mm toward the back of "${f.id}".`;
 }
 
@@ -154,12 +160,14 @@ const METERED: StoreyAllowance = {
   },
 };
 
-/** Has every zone and corner `g` declares its depth in `world`? */
+/** Has every zone and corner `g` declares its depth in `world`, and the floor behind its stools? */
 const zonesFree = (g: RFurniture, world: DeclaredWorld): boolean =>
   CLEAR_ZONES.every((zone) => {
     const depth = g._clear?.[zone];
     return depth === undefined || measureClear(g, zone, depth, world, METERED, METERED)!.measured >= depth;
-  }) && clearCorners(g).every((c) => measureCorner(c, g, world, METERED)!.short === 0);
+  }) &&
+  clearCorners(g).every((c) => measureCorner(c, g, world, METERED)!.short === 0) &&
+  (g._seating?.behind === undefined || measureBehind(g, world, METERED)!.measured > g._seating.behind - VERTEX_EPS);
 
 /** Does a `keep` measure `piece`? Its target is a name in the instance whose body wrote it. */
 function isKept(ctx: LintContext, piece: RFurniture): boolean {
@@ -171,9 +179,118 @@ function isKept(ctx: LintContext, piece: RFurniture): boolean {
   });
 }
 
+/** Does an edit of the statement of `group`, a piece or an island with its stools, move that and nothing else? Not
+ *  where a `facing` would have to turn or a `keep` measures it, nor where the statement draws another piece too. */
+export function movesAlone(ctx: LintContext, group: readonly RFurniture[]): boolean {
+  const piece = group[0]!._seat?.of ?? group[0]!;
+  chargeSteps(3 * ctx.furniture.length);
+  const statement = doorStatement(piece);
+  return !(
+    piece._facing !== undefined ||
+    ctx.building.sharedDoors?.has(statement ?? "") ||
+    ctx.furniture.some(
+      (g) =>
+        g._facing === piece.id || (!group.includes(g) && statement !== undefined && doorStatement(g) === statement),
+    ) ||
+    isKept(ctx, piece)
+  );
+}
+
+/** `piece` moved by `by`, for a check of where it would stand. */
+export function shifted(piece: RFurniture, by: Point): RFurniture {
+  const to = ({ x, y }: Point): Point => ({ x: x + by.x, y: y + by.y });
+  if (piece.poly) chargeSteps(piece.poly.length);
+  return { ...piece, at: to(piece.at), ...(piece.poly ? { poly: piece.poly.map(to) } : {}) };
+}
+
+/** Does `group`, moved to `there`, stand in no zone someone keeps clear, and have its own free? */
+function keepsZones(
+  ctx: LintContext,
+  group: readonly RFurniture[],
+  there: readonly RFurniture[],
+  world: DeclaredWorld,
+): boolean {
+  chargeSteps(ctx.furniture.length);
+  const declares = (g: RFurniture): boolean => g._clear !== undefined || g._seating?.behind !== undefined;
+  const alone = { furniture: solidFurniture(there), segments: [], swings: [], columns: [] };
+  return (
+    ctx.furniture.every((g) => !declares(g) || group.includes(g) || zonesFree(g, alone)) &&
+    (!there.some(declares) ||
+      there.every((g) => zonesFree(g, { ...world, furniture: world.furniture.filter((o) => !group.includes(o)) })))
+  );
+}
+
+/** With `group` moved to `there`, do the seat rules find nothing they do not find now? */
+function keepsSeats(ctx: LintContext, group: readonly RFurniture[], there: readonly RFurniture[]): boolean {
+  const reads = (f: RFurniture, ...sets: ReadonlySet<string>[]): boolean =>
+    sets.some((set) => set.has(canonicalFixture(f.category) ?? ""));
+  if (!group.some((f) => reads(f, SEATS, TABLES, SEPARATE_SEATS, SEAT_HOSTS, LOUNGE_SEATS))) return true;
+  const { furniture, rooms, wallSegs } = ctx;
+  chargeSteps(furniture.length);
+  const seats = furniture.filter((f) => reads(f, SEATS, SEPARATE_SEATS, LOUNGE_SEATS)).length;
+  if (seats === 0) return true;
+  const corners = furniture.reduce((n, f) => n + (f.poly?.length ?? 4), 0);
+  const edges = rooms.reduce((n, r) => n + (r.poly?.length ?? 4), 0);
+  // Both readings: each seat beside each piece and wall, and the room of each.
+  chargeSteps(2 * (seats * (corners + wallSegs.length) + pairReads(corners * edges)) + ctx.ir.elements.length);
+  const found = (pieces: RFurniture[]): string[] => {
+    const at = { ...ctx, furniture: pieces, skip: () => {}, work: newLintWork() };
+    at.building = { ...ctx.building, planSteps: undefined };
+    return [seatFacingAway, seatFacingWall, seatDrawnTwice].flatMap((rule) =>
+      rule.check(at).map((d) => `${d.code} ${d.file ?? ""} ${d.span?.start} ${d.message}`),
+    );
+  };
+  const after = found(furniture.map((f) => there[group.indexOf(f)] ?? f));
+  if (after.length === 0) return true;
+  const now = new Set(found(furniture));
+  return after.every((d) => now.has(d));
+}
+
+/** With `group` moved to `there`, does each piece that had its back to a wall still have it? */
+function keepsBacks(ctx: LintContext, group: readonly RFurniture[], there: readonly RFurniture[]): boolean {
+  const corners = ctx.rooms.reduce((n, r) => n + (r.poly?.length ?? 0), 0);
+  return group.every((f, i) => {
+    if (f.poly || !(requiresWall(f.category) || orientationMatters(f.category))) return true;
+    chargeSteps(4 * pairReads(4 * ctx.wallSegs.length + corners) + ctx.wallSegs.length);
+    const found = (piece: RFurniture): string[] => {
+      const at = { ...ctx, furniture: [piece], skip: () => {}, work: newLintWork() };
+      at.building = { ...ctx.building, planSteps: undefined };
+      return [fixtureFloating, fixtureBackToRoom].flatMap((rule) => rule.check(at).map((d) => d.code!));
+    };
+    const after = found(there[i]!);
+    if (after.length === 0) return true;
+    const now = found(f);
+    return after.every((code) => now.includes(code));
+  });
+}
+
+/** The landings of a storey's hobs, indexed once for all the moves tried there. */
+const LANDINGS = new WeakMap<LintContext, ReturnType<typeof keepsLandings>>();
+
+/** With `group` moved to `there`, which {@link placementClear} finds free, do the rules it does not read find nothing
+ *  new either: the zones, the seats, a fixture's wall, the floor inside an exit and the worktop beside a hob? */
+export function bringsNone(
+  ctx: LintContext,
+  group: readonly RFurniture[],
+  there: readonly RFurniture[],
+  world: DeclaredWorld,
+): boolean {
+  const lands = LANDINGS.get(ctx) ?? keepsLandings(ctx);
+  LANDINGS.set(ctx, lands);
+  return (
+    keepsZones(ctx, group, there, world) &&
+    keepsSeats(ctx, group, there) &&
+    keepsBacks(ctx, group, there) &&
+    keepsExits(ctx, group, there) &&
+    group.every((f, i) => lands(f, there[i]!)) &&
+    // An outline that went unread beside a hob is not known to leave it its worktop.
+    !outlinesUnread(ctx)
+  );
+}
+
 /** Can `piece` be moved so, by an edit of its own statement that changes nothing else? Not into a wall, a piece,
- *  out of the room that holds it or into a zone someone keeps clear, its own included; not where a `facing`
- *  would have to turn or a `keep` measures it; and not where its statement draws another piece too. */
+ *  out of the room that holds it or into a zone someone keeps clear, its own included; not where a seat would
+ *  turn its back; and only where {@link movesAlone}. */
 function canMove(
   ctx: LintContext,
   piece: RFurniture,
@@ -182,18 +299,8 @@ function canMove(
   world: DeclaredWorld,
   clear: ReturnType<typeof offsetSearch>["clear"],
 ): boolean {
-  const { furniture } = ctx;
-  chargeSteps(3 * furniture.length + ctx.rooms.length);
-  const statement = doorStatement(piece);
-  if (
-    piece._facing !== undefined ||
-    ctx.building.sharedDoors?.has(statement ?? "") ||
-    furniture.some(
-      (g) => g._facing === piece.id || (g !== piece && statement !== undefined && doorStatement(g) === statement),
-    ) ||
-    isKept(ctx, piece)
-  )
-    return false;
+  chargeSteps(ctx.rooms.length);
+  if (!movesAlone(ctx, [piece])) return false;
   const moved = movedTo(ctx, piece, u, distance, clear);
   if (!moved) return false;
   // The whole footprint, not its centre: on an open side there is no wall to stop it.
@@ -207,16 +314,8 @@ function canMove(
     held ||= inside;
   }
   if (!held) return false;
-  const there = { ...piece, at: { x: moved.x, y: moved.y } };
-  if (piece.poly) {
-    chargeSteps(piece.poly.length);
-    there.poly = piece.poly.map(({ x, y }) => ({ x: x + u.x * distance, y: y + u.y * distance }));
-  }
-  const alone = { furniture: [there], segments: [], swings: [], columns: [] };
-  return (
-    furniture.every((g) => g === piece || !g._clear || zonesFree(g, alone)) &&
-    (!piece._clear || zonesFree(there, { ...world, furniture: world.furniture.filter((g) => g !== piece) }))
-  );
+  const there = [shifted(piece, { x: u.x * distance, y: u.y * distance })];
+  return bringsNone(ctx, [piece], there, world);
 }
 
 /** A move along `u` on the page, as a hint says it. */
@@ -284,11 +383,13 @@ export const furnClearDeclared: LintRule = {
           if (!stopped) {
             const move = drawStorey(ctx.building.planSteps, spent, () => {
               search ??= offsetSearch(ctx);
-              return moveBackHint(ctx, f, piece, past.move(chargeSteps), search.clear);
+              return moveBackHint(ctx, f, piece, past.move(chargeSteps), world, search.clear);
             });
             spent += move.spent;
-            if (move.stop) stopped = true;
-            else if (move.value) hints.push(move.value);
+            if (move.stop) {
+              stopped = true;
+              ctx.skip("hint-budget");
+            } else if (move.value) hints.push(move.value);
           }
           const entry = `allow ${past.kind}`;
           const reach = pasted(past.reach);
@@ -344,8 +445,11 @@ export const furnClearDeclared: LintRule = {
             return canMove(ctx, piece, u, gridMove(short, ir.grid), world, search.clear);
           });
           spent += fit.spent;
-          if (fit.stop) stopped = true;
-          else if (fit.value) return `Move "${piece.id}" ${distance} mm ${words}${back ? `, away from ${o.hint}` : ""}`;
+          if (fit.stop) {
+            stopped = true;
+            ctx.skip("hint-budget");
+          } else if (fit.value)
+            return `Move "${piece.id}" ${distance} mm ${words}${back ? `, away from ${o.hint}` : ""}`;
         };
         const hint =
           (by.kind === "furniture" ? move(by.piece, false) : undefined) ??

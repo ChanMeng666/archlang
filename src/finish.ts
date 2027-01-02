@@ -45,6 +45,7 @@
  * `ir/sheet.ts` `sheetExtents`.
  */
 
+import { checkedOptions } from "./plugin-input.js";
 import { resolvePlan } from "./resolve-full.js";
 import type { PlanNode, TitleNode } from "./ast.js";
 import type { AnalyzeOptions } from "./analyze.js";
@@ -222,10 +223,10 @@ export function finish(source: string, opts: FinishOptions = {}): FinishResult {
       ]),
     );
   }
-  const env: AnalyzeOptions = {
+  const env: AnalyzeOptions = checkedOptions({
     ...(opts.world ? { world: opts.world } : {}),
-    ...(opts.plugins ? { plugins: opts.plugins } : {}),
-  };
+    ...(opts.plugins !== undefined ? { plugins: opts.plugins } : {}),
+  });
   const memo: CodesMemo = new Map();
   const stages = opts.only !== undefined ? [opts.only] : FINISH_STAGE_ORDER;
   const last = stages[stages.length - 1]!;

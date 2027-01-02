@@ -85,9 +85,10 @@ const BASELINE: [string, string][] = [
   // RM9.936 (RM-D487, was 5853b8e1): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 4ed0b95c): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 4ed0b95c): overall size rounded to 0.01 mm.
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 97260fac).
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87c812dd). RM9.299: dishwasher, dryer, fridge redrawn (was 11d02fc0)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5853b8e1).
-  ["bdc5cbd6740f092806a819b391d0eab79f41cb9e96c00d7a38165585c23a4eaa", "examples/hillside-villa.arch"],
+  ["3417f92704a7eb6e1292f538a975540218c0fead551f50e0b681aff3d97c2f23", "examples/hillside-villa.arch"],
 
   ["b5f12eb41bdf007abfdcf33bf3348d67d0eb381d8760e5a4adb1553745716572", "examples/imports.arch"],
 
@@ -104,8 +105,9 @@ const BASELINE: [string, string][] = [
   // RM-D488: `detourRatio` counts from the door's inner wall face (was f6bdb0ac).
   ["c0fe465f55215927b8d47549a170e366c0b823909c97efff0957c7390676da48", "examples/library.arch"], // RM9.789: `clearances` measures a curved door at the door, or says it cannot (was 98bb83e7). RM9.621: the wall-thickness figures leave the floor for one line of words (was 515142ca). RM9.367: remove duplicate R8000 and φ16000 (was 220417b4)
 
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 397a6fae).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 7ca85f3c).
-  ["a6f59fcfb41950721f741ed34d8d619c03e6c4682c7ee97ac185b681ee31fd34", "examples/materials.arch"], // RM9.949 (was 7ca85f3c); RM9.621: the wall-thickness figures leave the floor for one line of words (was 1edaa9d2). RM9.424: the corner of two walls is mitred (was c2398a6f); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 90ec665d)
+  ["73020f66f107adedeeccfd7bb3ee349b2ba4540160f2adb4ad28263c3ae1696c", "examples/materials.arch"], // RM9.949 (was 7ca85f3c); RM9.621: the wall-thickness figures leave the floor for one line of words (was 1edaa9d2). RM9.424: the corner of two walls is mitred (was c2398a6f); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 90ec665d)
 
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 6eed412c).
   ["09f08901c79267bcf2a4e1bc2788a468902bd6d94adb56a5173b150a3478b2a1", "examples/museum-wing.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0a22b195)

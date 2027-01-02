@@ -65,6 +65,9 @@ export type LintSkipReason =
   | "single-storey"
   /** A window on a curved wall edge of the room is attributed to no room (PS0.12). */
   | "arc-window-unattributed"
+  /** The room's only glass looks onto a room with a side left open, such as a roofed porch. Light comes in
+   *  there, and how far it reaches is not worked out (RM9.1016). */
+  | "window-onto-open-porch"
   /** The rule measures a rectangle and declines a polygon room rather than its bounding box. */
   | "non-rectangular-room"
   /** The storey has no way in (no exterior door, no shaft arrival), so no walk is measured. */
@@ -89,6 +92,7 @@ export type LintSkipReason =
   | "block-stair"
   /** The check needs a usable wall axis at the door or a known inside face. */
   | "unsupported-host-geometry"
+  | "curved-approach"
   /** A room that is a kitchen and also the living room holds no kitchen fixture, so
    *  the rule cannot tell which end of it is the kitchen. */
   | "no-kitchen-fixtures"
@@ -281,6 +285,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "no-orientation": "the site names no street or hemisphere",
   "single-storey": "the plan has one storey",
   "arc-window-unattributed": "a window on a curved wall is attributed to no room",
+  "window-onto-open-porch":
+    "a window or glazed door looks onto a room with an open side, and how far daylight reaches there is not worked out",
   "non-rectangular-room": "the rule measures rectangles only",
   "no-entrance": "the storey has no way in",
   "arrival-no-floor": "no stair, lift or escalator that reaches the storey has clear floor where a person steps off it",
@@ -290,6 +296,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "no-operable-window-data": "windows carry no operable-sash data",
   "balcony-only-entrance": "the only way in is a balcony or terrace door",
   "unsupported-host-geometry": "the wall at the door has no usable axis or the inside face is unclear",
+  "curved-approach":
+    "something stands near a wide doorway in a tightly curved wall, where the clear floor in front of it is not measured",
   "no-kitchen-fixtures": "the room holds no kitchen fixtures to locate the kitchen",
   "enclosure-budget": "too much wall geometry to measure",
   "open-exterior-run": "an exterior wall with a free end leaves the building shell ambiguous",

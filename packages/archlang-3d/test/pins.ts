@@ -134,14 +134,16 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "garden-loft.arch": "f6b17aa0c5a8ba04df80051749060ef73f1620e1024c9e9326136df566d087e9", // RM9.438: example source edited (was 35df1af3)
   // RM9.630: parallel jambs on curved doorways (was fee83cab).
   "hexagon-pavilion.arch": "084cf55807dd9e3670ae6c1b6420522d6807e4e3140a0911a53002334b55c164", // RM9.949 (was c00a41ea); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e9cb58d9). RM9.510: a free wall end stops on its last point (was 20ae57d7).
-  "hillside-villa.arch": "a26c693c921727c557c040af773b7bd773719f834d2acebf179a773b096574e4",
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was a26c693c).
+  "hillside-villa.arch": "2452165d923647f465a0ffd9691ab11d3a8c6b6c6fbc7e1b05acc0b246eddf3a",
   "imports.arch": "302dd35e4b6f071c1472946eff0272bf2dbe1dba541bb7774f92d0a1b075c7e8",
   // RM9.347: knob-flat bedroom window moved to the right wall (was f8855f0e).
   "knob-flat.arch": "052038a4d92c6a12106add6c1e41960a9b51d7469a459d84a133eb93dcd82d54",
   "laneway-house.arch": "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d",
   // RM9.630: parallel jambs on curved doorways (was db67f3e6).
   "library.arch": "9e097367e90bf49d0c4dae4f0b79df51a118883d3d59123a7b9a782733a158db",
-  "materials.arch": "94ff41ba4130e889f97a3a162020925fdb9306082306cbb13119d60988a16ff1", // RM9.424: the corner of two walls is mitred (was 32608081)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 94ff41ba).
+  "materials.arch": "a766494b3052b344fd585d6ee1d3010f2257c6dcf719676ae651688e0f601ad7", // RM9.424: the corner of two walls is mitred (was 32608081)
   "museum-wing.arch": "a9143e0a7950b7e2fc4fee74c0d7e29ddf2f99ada0f55d4e64802c44d0c9f83c",
   "museum-wings.arch": "895de6b8c64c1783ed8a03ee4a144663bdb9de6c790f0b011b307ad575177c58",
   "museum.arch": "28614f5fd5bd9c86a035eb7f0758fb548cb18e1cc828cf46c9f4ffd0b21e4ee3",
@@ -220,14 +222,16 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "garden-loft.arch": "84dbab25285d05d779fec2dd8d17f25906a8398a2c6d3367faf30a19d9f79bba",
   // RM9.630: parallel jambs on curved doorways (was 13663035).
   "hexagon-pavilion.arch": "1bb9d8c3e60887859ce5c26cd4ffb1c86eadcd8d6973f52d6e40777171713619", // RM9.949 (was 380eb6d8); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 3a16b4e4). RM9.510: a free wall end stops on its last point (was dd7885d4).
-  "hillside-villa.arch": "c53be16ea939c068a23934c994519de5daa364c89a5570efc5528860a657abd4",
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was c53be16e).
+  "hillside-villa.arch": "894511ee91f9d76edd9f98254baf7152193613e6ed8aa8451f29975e63838704",
   "imports.arch": "4f2190f700290bda98d5227f95ee358eb96fb6d3b26ac4126daaabf8ba13dbca",
   // RM9.347: knob-flat bedroom window moved to the right wall (was 8e83d3de).
   "knob-flat.arch": "572ba6e5fb8071da0b95975dd236bc14816470e971863a68d6e5cdc98b5fc2c2", // RM8.6c: a ledger row alone (was b7392222)
   "laneway-house.arch": "e78858b1b5866495f7a0a54ef132c44e3a416768abb0a150f05851c13001e89d",
   // RM9.630: parallel jambs on curved doorways (was 4691e8d5).
   "library.arch": "153d25bc858c9237cda669313e019b34bd069b3185183e46545edd836b4ec43c",
-  "materials.arch": "f6726d3cf0479e35d4b7c78cec08b1188f8699944126d9dc0f9c14a731a94128", // RM9.424: the corner of two walls is mitred (was 7921cee7)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was f6726d3c).
+  "materials.arch": "3582523d534d7560db554962fb5b6343379ec4be6e45621751d8435d5ea36524", // RM9.424: the corner of two walls is mitred (was 7921cee7)
   "museum-wing.arch": "8f34648eacd50c21e9e2152bfb1ca55a3532bdcea15324285c1324f9a603c4ac",
   "museum-wings.arch": "9ccc2f318828ac41ad7cc0db763da44390ae5b893bcb30532ecd9a92c24d4165",
   "museum.arch": "d21a2d5bbfbc67ecf0c48c3061603986f21c61f02d25dc7c1c4d51ba82503fd3",

@@ -23,6 +23,7 @@ import type {
   RelDir,
   RouteKind,
   SeatingSide,
+  SectionKind,
   SiteNode,
   SiteNodeWithoutStreet,
   SheetTextNode,
@@ -329,6 +330,13 @@ export interface OpeningRelation {
    *  component's parameter. Read by Plan JSON alone (RM9.563). */
   _atValue?: string;
 }
+/** `on <wall> at <pos>` as written on an opening its wall hosts by name (RM9.995): the wall's name
+ *  as the statement writes it (an id or a category that names one wall) and the position with its
+ *  number evaluated. Read by Plan JSON alone, which writes it back. */
+export interface OpeningOn {
+  wall: string;
+  at: string;
+}
 export type FurniturePlacement = "anchored" | "against-wall" | "absolute" | "relational";
 
 /**
@@ -481,6 +489,12 @@ export interface RDoor extends RBase {
   host: WallSegment | null;
   /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
   _hostNamed?: true;
+  /** Written at a point in a `place`d component, on none of the walls it could see: its host is
+   *  left to the plan's walls at its placed point (ADR 0016 §3), of `category` when it wrote
+   *  `wall <category>`. On the component's own element and on the carried one. Internal. */
+  _hostLeft?: { category?: string };
+  /** The `wall <word>` such a statement wrote, on the component's own element, for Plan JSON. Internal. */
+  _wallWord?: string;
   /** The author wrote this door's `id=` (set only then). Read by lint's door–door hint, which
    *  quotes an id only when the author wrote one. Internal. */
   _idAuthored?: true;
@@ -535,6 +549,8 @@ export interface RDoor extends RBase {
    *  r.top at center`), in the frame it is written in: `describe()`, hints and Plan JSON quote
    *  it, never the internal name of its derived host. Internal. */
   _relation?: OpeningRelation;
+  /** The `on <wall> at <pos>` placement as written, in the frame it is written in. Internal. */
+  _on?: OpeningOn;
   /** The `at <pos>` clause a `W_DOORWAY_BLOCKED` move rewrites (card AF9), present only when the
    *  position is a literal offset (`from` names the end of a hosted wall it is measured from).
    *  Internal: lint reads it; nothing draws or reports it. */
@@ -610,6 +626,12 @@ export interface WindowCorner {
   with?: string;
 }
 export interface RWindow extends RBase {
+  /** Written at a point in a `place`d component, on none of the walls it could see: its host is
+   *  left to the plan's walls at its placed point (ADR 0016 §3), of `category` when it wrote
+   *  `wall <category>`. On the component's own element and on the carried one. Internal. */
+  _hostLeft?: { category?: string };
+  /** The `wall <word>` such a statement wrote, on the component's own element, for Plan JSON. Internal. */
+  _wallWord?: string;
   _jamb?: import("../opening-measure.js").JambReading;
   _jambAnchor?: true;
   jambs?: "radial";
@@ -637,6 +659,8 @@ export interface RWindow extends RBase {
   _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;
+  /** See {@link RDoor._on}. */
+  _on?: OpeningOn;
   /** Present only on a window placed `at corner`. Internal: the drawing, `lint()` and `describe()`
    *  read it, and it never reaches the Scene. */
   _corner?: WindowCorner;
@@ -677,6 +701,12 @@ export interface ROpening extends RBase {
   host: WallSegment | null;
   /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
   _hostNamed?: true;
+  /** Written at a point in a `place`d component, on none of the walls it could see: its host is
+   *  left to the plan's walls at its placed point (ADR 0016 §3), of `category` when it wrote
+   *  `wall <category>`. On the component's own element and on the carried one. Internal. */
+  _hostLeft?: { category?: string };
+  /** The `wall <word>` such a statement wrote, on the component's own element, for Plan JSON. Internal. */
+  _wallWord?: string;
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
   /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
@@ -685,6 +715,8 @@ export interface ROpening extends RBase {
   _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;
+  /** See {@link RDoor._on}. */
+  _on?: OpeningOn;
   /** See {@link RDoor._lead}. */
   _lead?: RDoor["_lead"];
   /**
@@ -787,6 +819,9 @@ export interface RFurniture extends RBase {
    *  worked out from the piece as it stands ({@link import("../elements/seating.js").seatingOf}), so a moved, turned
    *  or mirrored piece keeps its stools on the same side. */
   _seating?: RSeating;
+  /** What a tall cabinet holds (`sections`), checked: the heights add up to the cabinet's. Present only when written.
+   *  Data for `describe()`, Plan JSON and 3D. Nothing in the drawing or the checks reads it. */
+  sections?: RSections;
   /** Set on a stool that {@link RFurniture._seating} places, never on a written piece: the island it belongs to and
    *  its place along the side (`src/seating-stools.ts`). Such a stool is in no plan's `elements`. */
   _seat?: { of: RFurniture; i: number };
@@ -795,6 +830,12 @@ export interface RFurniture extends RBase {
   /** `against wall <id|category>`: the id of the one wall it resolved to, namespaced by a
    *  `place` frame as the piece's own id is. Read only by `describe --facts depends`. Internal. */
   _againstWall?: string;
+}
+/** The `sections` of a tall cabinet, evaluated, in mm over the local finished floor. */
+export interface RSections {
+  height: number;
+  /** From the floor up; each begins where the one before it ends. */
+  items: readonly { kind: SectionKind; base: number; height: number }[];
 }
 /** One seated side of an island, evaluated. */
 export interface RSeating {

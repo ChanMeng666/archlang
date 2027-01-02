@@ -515,6 +515,46 @@ suite("RM9.984: what the lint says of it", () => {
     for (const box of [`sofa ${at}`, `sofa_l ${at} mirror`]) expect(narrow(src(box)), box).toHaveLength(1);
   });
 
+  it("reads a doorway a placed component cuts in the plan's own wall as one the plan writes there", () => {
+    // The hall is 660 clear. From jamb to jamb is the doorway's to measure, also where its wall is found after placing.
+    const plan = (door: string, before = ""): string => `plan "P" {
+      units mm
+      ${before}
+      wall id=ext exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+      wall id=p partition thickness 100 { (0,810) (8000,810) }
+      room id=hall at (0,0) size 8000x810 uses hall
+      room id=r at (0,810) size 8000x4190 label "R" uses office
+      door on ext at 1000 width 1000
+      ${door}
+    }`;
+    const written = plan("door id=d at (6000,810) width 900 wall p");
+    const placed = plan("place leaf() as k at (6000,810)", "component leaf() { door id=d at (0,0) width 900 }");
+    const facts = (src: string) =>
+      describe(src).circulation!.rooms.map((r) => [r.roomId, r.walkDistanceMm, r.bottleneckClearWidthMm]);
+    expect(facts(placed)).toEqual(facts(written));
+    expect(narrow(written)).toEqual([expect.stringContaining("660 mm clear between")]);
+    expect(narrow(placed)).toEqual(narrow(written));
+  });
+
+  it("reads the end of a wall where three ends meet as it is drawn", () => {
+    // Two partitions 100 thick run in line along the hall, y 950, and a third 300 thick stands on their joint from
+    // behind. It stops on their face at 900, 800 clear, and not 150 past their line, which would leave 700.
+    const src = `plan "P" {
+      units mm
+      wall id=ext exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+      wall id=p1 partition thickness 100 { (0,950) (4000,950) }
+      wall id=p2 partition thickness 100 { (4000,950) (8000,950) }
+      wall id=t partition thickness 300 { (4000,5000) (4000,950) }
+      room id=hall at (0,0) size 8000x950 uses hall
+      room id=a at (0,950) size 4000x4050 uses office
+      room id=b at (4000,950) size 4000x4050 uses office
+      door on ext at 1000 width 1000
+      door at (2000,950) width 1000 wall p1
+      door at (6000,950) width 1000 wall p2
+    }`;
+    expect(clear(src, "b")).toBe(800);
+  });
+
   it("finds the way along a passage so narrow that its slanted walls take a part of every cell", {
     timeout: 60_000,
   }, () => {

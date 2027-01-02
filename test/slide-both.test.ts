@@ -1,10 +1,11 @@
 /**
  * `slide both` (card RM9.144, issue #1605, design
  * `docs/plans/product-roadmap/design/two-leaf-sliding-door.md`): a `barn` or `pocket` door parted
- * into two leaves of `width/2`, one parking past each jamb.
+ * into two leaves of `width/2`, one parking past each jamb. A `glazed_sliding` door with it (issue
+ * #2842) has four panels, the middle two sliding over the outer two: suite 7.
  *
  * The design's acceptance tests in its order: (1) both pairs draw the nodes it lists at `open 0`,
- * `0.5` and `1`, asserted by coordinate; (2) the word on `sliding`, `glazed_sliding` or `bifold` is
+ * `0.5` and `1`, asserted by coordinate; (2) the word on `sliding` or `bifold` is
  * `E_DOOR_KIND_CLAUSE` with its span on `both`; (3) `W_POCKET_RUN` once per short side, naming it;
  * (4) `describe()` has `slide: "both"` and one doorway of the whole width, which the clearance rule
  * reads; (5) a mirrored `place` draws the same marks, in either order (and `mirror y` moves only a barn pair's face);
@@ -131,17 +132,17 @@ suite("1. the drawing, by coordinate", () => {
 });
 
 suite("2. E_DOOR_KIND_CLAUSE at `both`", () => {
-  it.each(["sliding", "glazed_sliding", "bifold"])("`%s … slide both` is refused, its span on the word", (kind) => {
+  it.each(["sliding", "bifold"])("`%s … slide both` is refused, its span on the word", (kind) => {
     const src = plan(`door id=d ${kind} at (4000,0) width 2000 wall w slide both`);
     const d = compile(src, { noCache: true }).diagnostics.find((x) => x.code === "E_DOOR_KIND_CLAUSE")!;
     expect(d).toBeDefined();
     expect(d.severity).toBe("error");
     expect(src.slice(d.span!.start, d.span!.end)).toBe("both");
-    expect(d.hints!.join(" ")).toMatch(/`barn`.*`pocket`/);
+    expect(d.hints!.join(" ")).toMatch(/`barn`.*`pocket`.*`glazed_sliding`/);
     expect(d.fixes ?? []).toEqual([]);
   });
 
-  it.each(["barn", "pocket"])("`%s … slide both` is accepted", (kind) => {
+  it.each(["barn", "pocket", "glazed_sliding"])("`%s … slide both` is accepted", (kind) => {
     const src = plan(`door id=d ${kind} at (4000,0) width 2000 wall w slide both`);
     expect(compile(src, { noCache: true }).errors).toEqual([]);
   });
@@ -306,5 +307,172 @@ suite("6. the formatter and Plan JSON round-trip it", () => {
     expect(back.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     expect(back.source).toMatch(/slide both/);
     expect(describePlan(back.source!).doors[0]).toMatchObject({ slide: "both", kind: "barn", width: 2000 });
+  });
+});
+
+suite("7. a `glazed_sliding` pair: four panels, the middle two sliding (issue #2842)", () => {
+  /** An exterior box, floor on one face of each wall, and the door on the wall along y = 0 or as `on` says. */
+  const box = (clause: string, wall = "(0,0) (8000,0) (8000,4000) (0,4000) close", at = "(4000,0)") =>
+    [
+      'plan "T" {',
+      "  units mm",
+      `  wall id=w exterior thickness 200 { ${wall} }`,
+      "  room id=a at (0,0) size 8000x4000",
+      `  door id=d glazed_sliding at ${at} width 2000 wall w ${clause}`,
+      "}",
+    ].join("\n");
+  /** The stroked glass panels: fixed and moving of the left half, then of the right. */
+  const panels = (nodes: SceneNode[]) =>
+    nodes.slice(1).filter((n) => n.prim.t === "polygon" && n.prim.pts.length === 4);
+
+  it.each([0, 0.5, 1])("at `open %s`: the outer two stay, the middle two travel", (open) => {
+    const nodes = doorNodes(box(`slide both open ${open}`));
+    // cover, then per half two panels, the arrow's shaft and its head
+    expect(nodes.length).toBe(9);
+    const [f1, m1, f2, m2] = panels(nodes).map(along);
+    for (const p of [f1!, m1!, f2!, m2!]) close(p.half, 275); // 0.55 of half the width
+    close(f1!.c, 3000 + 275);
+    close(f2!.c, 5000 - 275);
+    close(m1!.c, 4000 - 275 - 450 * open);
+    close(m2!.c, 4000 + 275 + 450 * open);
+    // The fixed pair on one track, the moving pair on the other, towards the room.
+    close(f1!.y, f2!.y);
+    close(m1!.y, m2!.y);
+    close(f1!.y, -m1!.y);
+    expect(m1!.y).toBeGreaterThan(0);
+  });
+
+  it("each arrow points away from the centre", () => {
+    const shafts = doorNodes(box("slide both")).flatMap((n) => (n.prim.t === "line" ? [n.prim.b.x - n.prim.a.x] : []));
+    expect(shafts.length).toBe(2);
+    expect(shafts[0]!).toBeLessThan(0);
+    expect(shafts[1]!).toBeGreaterThan(0);
+  });
+
+  it("closed, no panel crosses the centre line, so paint order hides nothing", () => {
+    const [, m1, , m2] = panels(doorNodes(box("slide both open 0"))).map(along);
+    close(m1!.c + m1!.half, 4000);
+    close(m2!.c - m2!.half, 4000);
+  });
+
+  it("the moving pair is on the floor side, whichever way the wall is drawn", () => {
+    const y = (src: string) => along(panels(doorNodes(src))[1]!).y;
+    const backwards = "(0,0) (0,4000) (8000,4000) (8000,0) close";
+    expect(y(box("slide both"))).toBeGreaterThan(0);
+    expect(y(box("slide both", backwards))).toBeGreaterThan(0);
+    // On the far wall the floor is on the other side.
+    expect(y(box("slide both", undefined, "(4000,4000)"))).toBeLessThan(4000);
+    expect(y(box("slide both", backwards, "(4000,4000)"))).toBeLessThan(4000);
+  });
+
+  it("floor on both faces or on neither: the default face, and no error", () => {
+    const d = "door id=d glazed_sliding at (4000,0) width 2000 wall w slide both";
+    const neither = `plan "T" {\n  units mm\n  wall id=w exterior thickness 200 { (0,0) (8000,0) }\n  ${d}\n}`;
+    const face = (src: string) => Math.sign(along(panels(doorNodes(src))[1]!).y);
+    expect(face(neither)).toBe(face(plan(d)));
+  });
+
+  it("draws no more nodes than its `drawCost`", () => {
+    const cost = door.drawCost!({ slide: "both", doorKind: "glazed_sliding" } as unknown as Parameters<
+      NonNullable<typeof door.drawCost>
+    >[0]);
+    expect(doorNodes(box("slide both")).length).toBe(cost);
+  });
+
+  it("a one-way door draws as before, its panels' tracks by `slide`", () => {
+    expect(doorNodes(box("slide right")).length).toBe(5);
+    expect(doorNodes(box("slide left")).length).toBe(5);
+  });
+
+  it("the range check reaches the panels at both jambs", () => {
+    const codes = (x: number) =>
+      compile(
+        `plan "T" {\n  units mm\n  wall id=w exterior thickness 200 { (${x - 3000},0) (${x + 3000},0) }\n  door glazed_sliding at (${x},0) width 2000 wall w slide both\n}`,
+        { noCache: true },
+      ).errors;
+    expect(codes(0)).toEqual([]);
+    const reach = door.measures!({
+      kind: "door",
+      at: { x: 4000, y: 0 },
+      width: 2000,
+      swing: "in",
+      doorKind: "glazed_sliding",
+      slide: "both",
+      open: 1,
+      host: { a: { x: 0, y: 0 }, b: { x: 8000, y: 0 }, thickness: 200 },
+    } as unknown as Parameters<NonNullable<typeof door.measures>>[0]).slice(3);
+    const xs = reach.filter((_, i) => i % 2 === 0);
+    close(Math.min(...xs), 3000);
+    close(Math.max(...xs), 5000);
+  });
+
+  it("describe() has one doorway and `slide: both`; the clearance rule reads half the width, as one way", () => {
+    expect(describePlan(box("slide both")).doors).toMatchObject([
+      { id: "d", width: 2000, kind: "glazed_sliding", slide: "both" },
+    ]);
+    expect("slide" in describePlan(box("slide left")).doors[0]!).toBe(false);
+    const clearance = (s: string) =>
+      lint(box(`slide ${s}`).replace("width 2000", "width 1200"))
+        .filter((d) => d.code === "W_DOOR_CLEARANCE")
+        .map((d) => [d.code, /leaves (\d+) mm/.exec(d.message)?.[1]]);
+    expect(clearance("both")).toEqual([["W_DOOR_CLEARANCE", "600"]]);
+    expect(clearance("both")).toEqual(clearance("left"));
+  });
+
+  const placed = (clause: string, open = 0.3): string =>
+    [
+      'plan "T" {',
+      "  units mm",
+      "  component c() {",
+      "    wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }",
+      "    room id=a at (0,0) size 8000x4000",
+      `    door glazed_sliding at (4000,0) width 2000 wall w slide both open ${open}`,
+      "  }",
+      `  place c() as k ${clause}`,
+      "}",
+    ].join("\n");
+  /** Every mark of the door, its points through `f`, in no order. */
+  const marks = (src: string, f = (x: number, y: number): [number, number] => [x, y]): string[] => {
+    const out = compile(src, { noCache: true });
+    expect(out.errors).toEqual([]);
+    const r = (v: number) => (Math.abs(v) < 1e-6 ? 0 : Math.round(v * 1000) / 1000);
+    return out
+      .scene!.nodes.filter((n) => n.layer === "doors")
+      .map(({ prim }) => {
+        const pts = prim.t === "polygon" ? prim.pts : prim.t === "line" ? [prim.a, prim.b] : [];
+        return `${prim.t}:${pts
+          .map((p) => f(p.x, p.y).map(r).join(","))
+          .sort()
+          .join(" ")}`;
+      })
+      .sort();
+  };
+
+  it("has no hand: `mirror x` about its centre line draws the same marks", () => {
+    expect(marks(placed("at (8000,0) mirror x"))).toEqual(marks(placed("at (0,0)")));
+  });
+
+  it("mirrored across its wall or turned, the moving pair stays on the floor side", () => {
+    const plain = placed("at (0,0)");
+    expect(marks(placed("at (0,0) mirror y"))).toEqual(marks(plain, (x, y) => [x, -y]));
+    expect(marks(placed("at (0,0) rotate 180"))).toEqual(marks(plain, (x, y) => [-x, -y]));
+    expect(marks(placed("at (0,0) rotate 90"))).toEqual(marks(plain, (x, y) => [-y, x]));
+  });
+
+  it("the symmetry fact keeps the centre line, which one way breaks", () => {
+    const full = (s: string) =>
+      (describePlan(box(s), { facts: ["symmetry"] }) as { symmetry?: { layers: { full: unknown } } }).symmetry?.layers
+        .full;
+    expect(full("slide both")).toMatchObject({ axis: "x" });
+    expect(full("slide left")).not.toMatchObject({ axis: "x" });
+  });
+
+  it("the formatter and Plan JSON keep it, and it draws the same after", () => {
+    const src = box("slide both open 0.25");
+    expect(format(src)).toMatch(/door id=d glazed_sliding .*slide both/);
+    const json = planToJson(src);
+    const back = planFromJson(json.json!);
+    expect(back.source).toMatch(/slide both/);
+    expect(doorNodes(back.source!).map((n) => n.prim)).toEqual(doorNodes(src).map((n) => n.prim));
   });
 });

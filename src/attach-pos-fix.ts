@@ -1,6 +1,7 @@
 /** Only a caller offering edits needs to search the run and verify a printed position. */
 import type { OpeningAttach, Point } from "./ast.js";
-import { percentOf, refusedArcs, straightTrack } from "./attach.js";
+import { percentOf } from "./attach.js";
+import { refusedArcs, straightTrack } from "./wall-clauses.js";
 import type { FixSuggestion } from "./diagnostics.js";
 import { tryChargeAdvice } from "./expr.js";
 import { segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
@@ -20,7 +21,7 @@ import {
 import type { RColumn, RDoor, ResolvedElement, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import { fmt3 as numStr } from "./num-format.js";
 import type { JunctionSpan } from "./opening-junctions.js";
-import { meetingWalls, wallPoints, type RelationCtx } from "./opening-relation.js";
+import { meetingWalls, wallPoints, type RelationCtx } from "./opening-run.js";
 
 /** An internal resolver service. A read-only preview has no edit clients. None of it is declared on `ResolveCtx`,
  *  so a plugin's own context lacks it: the search past a wall's end comes to its caller as {@link Move} instead. The

@@ -16,7 +16,7 @@ export const CIRCULATION_ENTRIES = defineEntries({
   ),
   W_DOOR_CLEARANCE: w(
     "Door is narrower than the minimum clear width.",
-    "A door's width is below the configured minimum passable width (default 700 mm). A `double` door is judged by one leaf, half its width: a person passes through one active leaf (ADA 2010 Standards 404.2.3), so `double width 1000` is judged as a 500 mm door. A `sliding` or `glazed_sliding` door is judged the same way: one panel of two moves, so half the doorway stays shut. A `pocket` or `barn` door parks clear of the doorway and keeps its whole width.",
+    "A door's width is below the configured minimum passable width (default 700 mm). A `double` door is judged by one leaf, half its width: a person passes through one active leaf (ADA 2010 Standards 404.2.3), so `double width 1000` is judged as a 500 mm door. A `sliding` or `glazed_sliding` door is judged the same way: one panel of two moves, or the middle two of four on a `glazed_sliding` door with `slide both`, so half the doorway stays shut. A `pocket` or `barn` door parks clear of the doorway and keeps its whole width.",
     "Widen the door to at least the minimum clear width.",
     "door at (0,0) width 500 wall exterior   # lint: under 700 mm",
     "door at (0,0) width 800 wall exterior   # fixed: 800 mm",

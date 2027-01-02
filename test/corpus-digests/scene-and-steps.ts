@@ -76,9 +76,10 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.936 (RM-D487, was a7b354a2): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was cb21811c): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was cb21811c): overall size rounded to 0.01 mm.
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 32eddc19).
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 76523b52). RM9.520: window_10 moves 28.3 mm onto its arc (was 62c24c44); RM9.299: dishwasher, dryer, fridge redrawn (was 976c30d8). net room stamps and basis note (was 806c5aa4); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was d6162020); SR7.73: lounger drawn along its length (was 1970f822); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 03c7cfac); SR7.1 (was a15ad11d; chains stand off the building, not the ground); SR7.37 (was e9cdb539; label mask); H10: +32 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header of test/rectilinear-rooms-byte-identity.test.ts (was c0385530); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 5522225a); CV11-examples (was 7dce772e): example source edited (hob landings added)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a7b354a2).
-  ["0b7748e47d58d7fc58dbf249c9db07b94be336f4e68e6348f46a7d0f150c499f", "examples/hillside-villa.arch"],
+  ["3c80bc87d6cdf716e7e66cae131ac883a5c0a3ed1e8f382f8e1a85c04377f0b2", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 761a8a8a); CV11-examples (was 7d331b65): example source edited (hob landings added)
   ["ed45afe8bd1db7f96b216b3cb7fd17808b5b8b6b9d8b10ba4f09c7a813a67eb0", "examples/imports.arch"],
@@ -99,8 +100,9 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4df31cf2). net room stamps and basis note (was a23d06b2); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was f44cf859); RM9.424: the corner of two walls is mitred (was 3855f00c); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 9182e7b4)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 6ed454ed).
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 371489cb).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 6ed454ed).
-  ["a732f73573b05b699f1727b50665f7aafcc45fc83937e1feade1334a2016d841", "examples/materials.arch"],
+  ["d4d4ee6bd87480fb0819db178188240d47e46ece4cd1466434da0aa55f6b6c5b", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7566d97e). net room stamps and basis note (was e949de01)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was ef04dde0).
