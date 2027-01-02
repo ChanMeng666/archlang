@@ -450,7 +450,7 @@ const REQUIRED: { [K in Statement["kind"]]?: readonly string[] } = {
   door: ["at|attach|between"],
   window: ["at|attach"],
   opening: ["at|attach|between"],
-  furniture: ["category", "at|against|againstEdge|place|polygon"],
+  furniture: ["category", "at|against|againstEdge|place|polygon|back"],
   dim: ["from", "to"],
   column: ["at", "size"],
   stair: ["at|pieces", "size|pieces"],
@@ -494,6 +494,9 @@ const requiredOf = (s: Statement): readonly string[] | undefined =>
 const WITHIN: readonly string[] = [
   "points.*",
   "polygon.*",
+  "back.points",
+  "back.points.*",
+  "back.depth",
   "circle.c",
   "seed.point",
   "rel.dir",

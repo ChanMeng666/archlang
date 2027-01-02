@@ -3,6 +3,7 @@
  * The step meter pays for pairing, declaration and storey indexes and shared candidate lists
  * before allocation.
  */
+import { frontsOfBack } from "./elements/back-line.js";
 import { seatingOf } from "./elements/seating.js";
 import type { Binding, ScopeAt, ScopeTrace } from "./scope-trace.js";
 import type { BindingSide } from "./impact-bindings.js";
@@ -125,6 +126,16 @@ export function seatingText({ _seating: s }: RFurniture): string {
   return `${side}stools ${s.stools} overhang ${fmt3(s.overhang)} mm${behind}`;
 }
 
+/** The fronts of a piece drawn from its back line, in words: the ways they face, whichever end the line is written
+ *  from, and the depth. Its outline says where they are. */
+export function backText({ _back: back }: RFurniture): string {
+  if (!back) return "none";
+  const ways = frontsOfBack(back).map(({ facing: u }) =>
+    u.x > 0 ? "right" : u.x < 0 ? "left" : u.y > 0 ? "down" : "up",
+  );
+  return `facing ${ways.sort().join(", ")} depth ${fmt3(back.depth)} mm`;
+}
+
 /** Which edge is seated, whatever corner the outline starts from and wherever the piece stands: no two edges of an
  *  outline that turns one way face the same way. */
 export function seatedEdge(f: RFurniture): string {
@@ -167,6 +178,7 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
           ? { allow: CLEAR_ZONES.map((zone) => allowKey(e._clear?.[`${zone}Allow`])) }
           : {}),
         ...(e._clear?.corners ? { corners: allowKey(e._clear.cornersAllow) } : {}),
+        ...(e._back ? { back: backText(e) } : {}),
         ...(e._seating ? { seating: [seatedEdge(e), seatingText(e)] } : {}),
         // In place of the piece's own numbers, so that a sum and the number it comes to are one height.
         ...(e.sections ? { sections: sectionsText(e) } : {}),

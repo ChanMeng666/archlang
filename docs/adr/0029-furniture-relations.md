@@ -224,6 +224,13 @@ strip twice. The code is `W_FURN_CLEAR_SIDES`; on a piece whose left is not the 
 `left of` and `right of` stay refused (Alternatives): they need the target's frame, and this needs only the piece's
 own, as `front` does.
 
+*Amended 2027-01-02:* a piece drawn from its back line (`back (x,y)… depth <mm>`) has one front for each
+segment of the line. `clear front` is measured from each, and the piece's measured depth is the least of them. The
+opposite arm of the same piece counts as an obstacle. An inner corner belongs to the strips of both its segments and is
+reported once; the gap outside an outer bend belongs to none. The catalogue's depth is asked of every front too, and the
+piece has one warning, for the worst. `clear sides`, `left`, `right` and `corners` on such a piece are `E_FURN_CLEAR` for
+now. The design, `docs/plans/product-roadmap/design/worktop-back-line.md`, says which end each word will name.
+
 *Amended 2027-01-01:* `clear corners` asks for the rectangle where the written `front` meets each written side, as
 deep as that side one way and as the front the other. The strips stop at the footprint's own edges, so a chair
 just beyond the foot and to the side stood in neither of them. It takes no depth, since a second copy of a number

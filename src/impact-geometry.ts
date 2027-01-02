@@ -10,6 +10,7 @@ import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
 import type { RClearAllow, RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import {
   allowKey,
+  backText,
   faceDetail,
   facesFloor,
   keyOf,
@@ -133,17 +134,24 @@ function seatingDetail(a: RFurniture, b: RFurniture): string {
   return seatedEdge(a) !== seatedEdge(b) ? "seated at another edge" : "";
 }
 
+/** A piece's back line, where it changed in more than the outline. */
+function backDetail(a: RFurniture, b: RFurniture): string {
+  const [was, is] = [backText(a), backText(b)];
+  return was === is ? "" : `back line ${was} → ${is}`;
+}
+
 /** A tall cabinet's `sections`, where they changed. */
 function sectionsDetail(a: RFurniture, b: RFurniture): string {
   const [was, is] = [sectionsText(a), sectionsText(b)];
   return was === is ? "" : `sections ${was} → ${is}`;
 }
 
-/** A piece's written `clear`, `seating`, `sections` and `facing`, where they changed. */
+/** A piece's written `clear`, `seating`, `back`, `sections` and `facing`, where they changed. */
 export const pieceDetail = (a: RFurniture, b: RFurniture): string =>
   [
     clearDetail(a, b),
     seatingDetail(a, b),
+    backDetail(a, b),
     sectionsDetail(a, b),
     a._facing === b._facing ? "" : `facing ${a._facing ?? "none"} → ${b._facing ?? "none"}`,
   ]

@@ -619,11 +619,12 @@ function frameJson(
       y: f.at.y,
       ...(defaulted ? {} : { width: f.size.w, height: f.size.h }),
       ...(f.poly ? { polygon: f.poly.map((p) => ({ ...p })) } : {}),
+      ...(f._back ? { back: f._back.points.map((p) => ({ ...p })), depth: f._back.depth, side: f._back.side } : {}),
       ...(!defaulted && (f.rotate || turned) ? { rotate: f.rotate ?? 0 } : {}),
       // The reflecting `place` frame this piece crossed (`_mirror`, set by the furniture
       // element's `transform` on every piece in the instance, symmetric or not); the
       // quarter-turn above cannot say so.
-      ...(f._mirror ? { mirror: true } : {}),
+      ...(f._mirror && !f._back ? { mirror: true } : {}),
       ...(f.room !== undefined ? { room: f.room } : {}),
       ...(a?.mode === "centered" ? { centered: true } : {}),
       ...(a?.mode === "anchor"

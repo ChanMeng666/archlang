@@ -469,10 +469,24 @@ export interface FurnitureSummary {
   /** With `seating`: the outline of the cabinets under the worktop, short of it by the overhang on the seated side.
    *  The piece's own outline is the worktop's. */
   cabinet?: Point[];
+  /** The line the piece is drawn from (`back`), with no point in the middle of a straight run. Present only when written. */
+  back?: { points: Point[]; depth: number; side: "left" | "right" };
+  /** With `back`: each edge opposite the line, in the order of the line. */
+  fronts?: FrontFact[];
   /** With `sections`: the height of the cabinet, in mm over the local finished floor. */
   height_mm?: number;
   /** What a tall cabinet holds (`sections`), from the floor up. Present only when written. */
   sections?: SectionFact[];
+}
+
+/** One front of a piece drawn from its back line, in plan coordinates. */
+export interface FrontFact {
+  from: Point;
+  to: Point;
+  /** The way it faces, as a unit vector. */
+  facing: Point;
+  /** With `clear front`: the depth free ahead of this front, at most the depth declared. */
+  measured?: number;
 }
 
 /** One section of a tall cabinet. */

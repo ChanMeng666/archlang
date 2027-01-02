@@ -12,6 +12,7 @@ import { backEdgeOfDeg } from "./algebra/d4.js";
 import { doorLeaves, segmentsOfWall, type DoorSwing, type WallSegment } from "./geometry.js";
 import type { RClearAllow, RColumn, RDoor, RFurniture, RWall } from "./ir.js";
 import { type ClearEntry, clearByFamily } from "./ir/side-tables.js";
+import { standingArms, standingFronts } from "./elements/back-line.js";
 import { FAMILY_OF } from "./elements/fixtures-glyphs.js";
 import { solidFurniture } from "./fixture-layers.js";
 import type { BBox } from "./geometry/rect.js";
@@ -86,6 +87,30 @@ export function clearStrips(rect: BBox, turn: number | undefined, zone: "front" 
   return back === "top" || back === "bottom"
     ? [stripOn(rect, "left", depth), stripOn(rect, "right", depth)]
     : [stripOn(rect, "top", depth), stripOn(rect, "bottom", depth)];
+}
+
+/** The strips of a `clear front`: one ahead of each front, in the order of {@link frontsOfBack}, and one on a rectangle. */
+export function frontStrips(f: Pick<RFurniture, "at" | "size" | "rotate" | "poly" | "_back">, depth: number): Strip[] {
+  if (!f._back || !f.poly) return clearStrips({ ...f.at, ...f.size }, f.rotate, "front", depth);
+  return standingFronts(f).map(({ from, to, facing: u }) => {
+    const [a, b, face] = u.x !== 0 ? [from.y, to.y, from.x] : [from.x, to.x, from.y];
+    return { face, u, lo: Math.min(a, b), hi: Math.max(a, b), depth };
+  });
+}
+
+/** How far ahead of front `i` the nearest other segment of the same piece stands, when one is nearer than `than`. The
+ *  segments beside it only touch its strip. At most `MAX_SEGMENTS` rectangles, charged by the caller. */
+function ownArm(s: Strip, arms: readonly BBox[], i: number, than: number): number | undefined {
+  const r = stripRect(s);
+  let best = than;
+  arms.forEach((arm, j) => {
+    const w = Math.min(arm.x + arm.w, r.x + r.w) - Math.max(arm.x, r.x);
+    const h = Math.min(arm.y + arm.h, r.y + r.h) - Math.max(arm.y, r.y);
+    if (j === i || w <= VERTEX_EPS || h <= VERTEX_EPS) return;
+    const near = standoff(s, { x: s.u.x > 0 ? arm.x : arm.x + arm.w, y: s.u.y > 0 ? arm.y : arm.y + arm.h });
+    best = Math.min(best, Math.max(0, near));
+  });
+  return best < than ? best : undefined;
 }
 
 /** Slack, in mm, for a reach that is `within` its distance but for rounding. */
@@ -333,6 +358,11 @@ export interface DeclaredWorld extends ClearWorld {
 
 /** A thing that can stand in a declared zone. */
 export type DeclaredObstacle = Obstacle | { kind: "column"; column: RColumn };
+/** Another segment of the same piece, drawn from its back line. */
+export interface OwnArm {
+  kind: "own";
+  piece: RFurniture;
+}
 
 /** The obstacle world of one storey's IR. A column a plugin draws with no `size` is left out: there
  *  is no rectangle to measure, and lint files `unsized-column`. */
@@ -525,7 +555,8 @@ export function nearestColumn(
  *  When requested, `passed` records candidates for describe to compare with the final depth.
  *  The columns are read only when `allowance` has the steps for
  *  them; when it is short `columnsOmitted` says which count was, and the depth is the one to everything else.
- *  `edge` is the page edge the depth was measured from. */
+ *  `edge` is the page edge the depth was measured from. A piece drawn from its back line is measured ahead of each of
+ *  its fronts: `fronts` has the depth of each, and `front` is the one the depth is of. */
 export function measureClear(
   f: RFurniture,
   zone: ClearZone,
@@ -536,20 +567,26 @@ export function measureClear(
   passed?: Map<number, number>,
 ): {
   measured: number;
-  by: DeclaredObstacle | null;
+  by: DeclaredObstacle | OwnArm | null;
   edge: RectEdge;
   pastWithin?: ClearEntry & { within: number; reach: number; move: (charge: (steps: number) => void) => number };
   columnsOmitted?: StepStop;
+  fronts?: number[];
+  front?: number;
 } | null {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
-  let out: { measured: number; by: DeclaredObstacle | null } | undefined;
+  let out: { measured: number; by: DeclaredObstacle | OwnArm | null } | undefined;
   let from: Strip | undefined;
   const strips =
     zone === "left" || zone === "right"
       ? [stripOn(rect, ownSideEdge(f, zone), depth)]
-      : clearStrips(rect, f.rotate, zone, depth);
+      : zone === "front"
+        ? frontStrips(f, depth)
+        : clearStrips(rect, f.rotate, zone, depth);
+  const arms = zone === "front" && f._back && f.poly ? standingArms(f) : [];
+  const fronts: number[] = [];
   // Buy both sides together. Each full clip or swing test is paid separately, before it runs.
-  const obstacles = world.furniture.length + world.segments.length + world.swings.length;
+  const obstacles = world.furniture.length + world.segments.length + world.swings.length + arms.length;
   if (pairs && (pairs.stop || !pairs.take(Math.ceil((strips.length * obstacles) / RING_READS_PER_STEP)))) return null;
   const reads = strips.length * world.columns.length;
   const readable = reads === 0 || allowance.take(Math.ceil(reads / RING_READS_PER_STEP));
@@ -559,9 +596,14 @@ export function measureClear(
     const letIn = allow && { allow, passed };
     const strip = readStrip(s, world, f, pairs, letIn);
     if (!strip) return null;
-    let m: { measured: number; by: DeclaredObstacle | null } = { measured: strip.measured, by: strip.by };
+    let m: { measured: number; by: DeclaredObstacle | OwnArm | null } = { measured: strip.measured, by: strip.by };
     const nearer = readable ? nearestColumn(s, world.columns, m.measured) : null;
     if (nearer) m = { measured: nearer.measured, by: { kind: "column", column: nearer.column } };
+    if (arms.length) {
+      const own = ownArm(s, arms, fronts.length, m.measured);
+      if (own !== undefined) m = { measured: own, by: { kind: "own", piece: f } };
+    }
+    fronts.push(m.measured);
     // Both sides can catch the same outline. One edit has to admit both arms.
     if (
       m.by?.kind === "furniture" &&
@@ -578,7 +620,12 @@ export function measureClear(
     const tie = m.measured === out?.measured && out.by?.kind === "column" && m.by !== null && m.by.kind !== "column";
     if (out === undefined || m.measured < out.measured || tie) [out, from] = [m, s];
   }
-  const result = { ...out!, edge: edgeOf(from!.u), ...(!readable ? { columnsOmitted: allowance.stop! } : {}) };
+  const result = {
+    ...out!,
+    edge: edgeOf(from!.u),
+    ...(!readable ? { columnsOmitted: allowance.stop! } : {}),
+    ...(f._back && zone === "front" ? { fronts, front: strips.indexOf(from!) } : {}),
+  };
   const { by } = result;
   if (by?.kind === "furniture" && by.reach !== undefined) {
     const { piece, reach } = by;

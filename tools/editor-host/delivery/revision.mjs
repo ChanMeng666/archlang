@@ -296,12 +296,21 @@ function heading(a, b) {
 const RENAMED = { at: "position", points: "line" };
 const IN_MM = new Set(["position", "size", "width", "thickness", "height", "sill", "head", "line", "headWritten"]);
 
+/** A back line, walked with the piece on its left: written from its other end with the other `side`, it is the same. */
+const backOf = ({ points, depth, side }) => ({ line: side === "right" ? [...points].reverse() : points, depth });
+
 /**
  * What the compiler keeps under `_` although the source says it and the drawing or a check reads it. Its own list
  * is `writtenAside` in src/id-deltas.ts, and the names are the same. The rest under `_` is its bookkeeping.
  */
 const ASIDE = Object.freeze({
-  furniture: (e) => ({ mirror: e._mirror, clear: e._clear, seating: e._seating, facing: e._facing }),
+  furniture: (e) => ({
+    mirror: e._mirror,
+    clear: e._clear,
+    seating: e._seating,
+    back: e._back && backOf(e._back),
+    facing: e._facing,
+  }),
   stair: (e) => ({ mirror: e._mirror, tail: e._tail }),
   elevator: (e) => ({ tail: e._tail }),
   escalator: (e) => ({ tail: e._tail }),
@@ -317,6 +326,10 @@ const ASIDE = Object.freeze({
 function fieldsOf(element, facts, tied) {
   const { kind: _, id: __, span: ___, host, openings: ____, hinge, swing, ...rest } = element;
   const fields = clean({ ...rest, ...ASIDE[element.kind]?.(element) });
+  // The outline of a back line starts where the line does, so it is walked the same way round as `back` is.
+  const ends = element._back?.points.length;
+  if (element._back?.side === "right" && fields.poly?.length === 2 * ends)
+    fields.poly = [...fields.poly.slice(0, ends).reverse(), ...fields.poly.slice(ends).reverse()];
   for (const [from, to] of Object.entries(RENAMED))
     if (fields[from] !== undefined) {
       fields[to] = fields[from];

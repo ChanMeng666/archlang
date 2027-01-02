@@ -8,7 +8,7 @@
  * relational `gap`, an opening's or a piece's position along its wall (`at <mm>`, `offset <mm>`), `axes`
  * positions and the `site` boundary. A number stays when it is a manufactured or regulated size, a height,
  * a count, an angle, a ratio or a sheet setting: wall `thickness`, an opening's `width`/`head`/`sill`,
- * a furniture, column, stair, elevator or escalator `size` (a furniture `polygon` is points, which scale), risers and goings, every `height`, `grid`,
+ * a furniture, column, stair, elevator or escalator `size` (a furniture `polygon` or `back` is points, which scale; its `depth` stays), risers and goings, every `height`, `grid`,
  * `scale` and `paper`, and an opening placed by `%`. The numbers of a `keep` statement are never
  * rewritten: scaling may break the keep, and then the command refuses. A quoted text is never rewritten:
  * the ones that hold a digit are listed in the answer.
@@ -261,6 +261,9 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
   furniture: {
     default: "-",
     size: "F",
+    back: "S",
+    depth: "F",
+    side: "-",
     allow: "-",
     within: "F",
     seating: "-",

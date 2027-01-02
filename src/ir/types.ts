@@ -826,12 +826,25 @@ export interface RFurniture extends RBase {
   /** Set on a stool that {@link RFurniture._seating} places, never on a written piece: the island it belongs to and
    *  its place along the side (`src/seating-stools.ts`). Such a stool is in no plan's `elements`. */
   _seat?: { of: RFurniture; i: number };
+  /** The back line it was drawn from. Present only when written. Its outline and its fronts follow from it
+   *  ({@link import("../elements/back-line.js").frontsOfBack}): a line with a bend is a {@link RFurniture.poly}, and one
+   *  straight segment is a rectangle with a turn. */
+  _back?: RBackLine;
   /** The author wrote this piece's `id=` (set only then). Read by lint's seat hint. Internal. */
   _idAuthored?: true;
   /** `against wall <id|category>`: the id of the one wall it resolved to, namespaced by a
    *  `place` frame as the piece's own id is. Read only by `describe --facts depends`. Internal. */
   _againstWall?: string;
 }
+/** A back line, evaluated, with no point in the middle of a straight run. */
+export interface RBackLine {
+  points: Point[];
+  depth: number;
+  side: "left" | "right";
+  /** Where the form is written. */
+  span: Span;
+}
+
 /** The `sections` of a tall cabinet, evaluated, in mm over the local finished floor. */
 export interface RSections {
   height: number;

@@ -581,6 +581,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `pair-openings.ts` | Doors, windows and cased openings with no written id, paired by the place they stand (RM9.509), for `impact` and `diffPlans` alike (RM9.575). What only an order pairs is marked `by_number`. The step meter pays for comparing the openings… | charges the step meter |
 | `parser.ts` | Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. | none |
 | `pdf-path.ts` | A build entry, not a package export (backlog U.18), the playground's sixth (after `src/compile-path.ts`, `src/describe-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts` and `src/lint-path.ts`): the vector PDF exporter, which the… | none |
+| `piece-faces.ts` | A piece of furniture as the rectangles whose fronts, or whose backs, are its own. What a back line with a bend needs is in `src/elements/back-line.ts`, which the playground loads only for a plan that writes one: nothing of it is called… | none |
 | `pipeline.ts` | The one `compile()` pipeline: parse → link → resolve → render. | none |
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
 | `plan-keeps.ts` | The keeps of a source as measured, for {@link NextInput.keeps}: what `archlang validate` hands `nextDiagnostic`, for a caller that holds only the source (the MCP `validate` tool, PS4.10). | none |
@@ -880,6 +881,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `back-line.ts` | `furniture <kind> back (x,y) (x,y)… depth <mm> [side left\|right]`: a piece drawn from the line its back runs on (design: `docs/plans/product-roadmap/design/worktop-back-line.md`). | charges the step meter |
 | `cabinet-sections.ts` | `sections height <mm> { <kind> height <mm> … }` on a `tall_cabinet`: what the one cabinet holds, from the floor up (design: `docs/plans/product-roadmap/design/stacked-appliances.md`). | charges the step meter |
 | `chair-seat.ts` | The box a drawn chair occupies, for the check that a seat is drawn twice. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `column.ts` | `column [id=] at (x,y) size WxH` — a solid structural column. | none |
@@ -898,7 +900,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `fixtures-glyphs.ts` | The fixture vocabulary and the dispatch to each category's drawn plan symbol. | none |
 | `furniture-beside.ts` | Where along a wall a piece refused by `against wall` would stand beside its room: what the hint of that one refusal (`E_FURN_AGAINST`, `src/elements/furniture.ts`) works out. In a file of its own because the playground loads it with the… | none |
 | `furniture-frame.ts` | Where a piece's drawn seats, hob and symbol lie on the plan, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
-| `furniture.ts` | `furniture [id=] <category> [id=] at (x,y) size WxH [label "…"]` — outlined fill + label; the clauses after the placement come in any order (`src/clause-order.ts`). | charges the step meter |
+| `furniture.ts` | `furniture [id=] <category> [id=] at (x,y) size WxH [label "…"]` — outlined fill + label; the clauses after the placement come in any order (`src/clause-order.ts`). `furniture <kind> back (x,y) (x,y)… depth <mm>` reads the line its back… | charges the step meter |
 | `glyph-chirality.ts` | The handedness of a drawn fixture symbol, and what a mirrored `place` does to it. | none |
 | `glyph-lib.ts` | The drawing vocabulary every fixture glyph is built from. | none |
 | `glyph-poly.ts` | The faceted shape helpers of the fixture glyphs: closed polygons that approximate an ellipse and eased corners. The symbols draw true arcs now (`glyph-lib.ts`), and no glyph calls these; `test/glyph-lib.test.ts` holds the first. Apart… | none |

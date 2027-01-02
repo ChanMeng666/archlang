@@ -21,8 +21,14 @@ const mentionsHeld = (source: string) => {
   );
 };
 
+// As for jamb. A piece drawn from its back line: the word and its first point, or a comment between the two.
+const mentionsBack = (source: string) =>
+  /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)back\s*[(#]/.test(source) ||
+  /\\[\r\n][^\r\n]*(?:\b|\d)back\s*[(#]/.test(source);
+
 /** What the parser itself needs the reader for, so Format and completion do too. */
-export const mentionsDeferred = (source: string) => mentionsRoof(source) || mentionsHeld(source);
+export const mentionsDeferred = (source: string) =>
+  mentionsRoof(source) || mentionsHeld(source) || mentionsBack(source);
 
 // A length in feet and inches (`16in`, `8ft8in`), which the lexer takes only with its digits touching the unit.
 export const mentionsInches = (source: string) =>

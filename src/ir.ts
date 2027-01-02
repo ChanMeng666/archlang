@@ -264,6 +264,7 @@ export type {
   ROpening,
   RClearAllow,
   RFurniture,
+  RBackLine,
   RSeating,
   RSections,
   RDim,

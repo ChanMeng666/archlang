@@ -48,6 +48,7 @@ import { diag } from "../diag.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";
+import { facesOf } from "../piece-faces.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-catalog.js";
 import { cutPlaneLayer, frontClearanceMm, requiresWall, servedAtBack, wallSideOf } from "../fixtures-catalog-facts.js";
@@ -969,8 +970,12 @@ export function placementClear(
   }
   pay?.(others.length);
   for (const f of others) {
-    const c = f.poly ? 0 : frontNeedMm(ctx.rules, f.category);
-    if (c > 0 && blocksFrontAt(ctx, f, c, piece, self)) return false;
+    if (f.poly && !f._back) continue;
+    const c = frontNeedMm(ctx.rules, f.category);
+    if (c <= 0) continue;
+    const faces = facesOf(f);
+    if (faces.length > 1) pay?.(faces.length - 1);
+    if (faces.some((g) => blocksFrontAt(ctx, g, c, piece, self))) return false;
   }
   if (!pay && placementsSpent(ctx)) return false; // refused just now, and filed there
   // The headboard of a proposed bed must clear the low windows too, including on

@@ -64,6 +64,9 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/author-check.test.ts` — The extension author check reports each claim as verified only when it saw it, and says why a row was skipped. Imports `src/index.ts`.
 - `test/auto-dim-outline.test.ts` — Read automatic spans back from the sheet, independently of the facade and wall-band code. Imports `src/index.ts`, `src/scene-drawn.ts`, `src/scene.ts`.
 - `test/axes.test.ts` — axes — GB/T 50001 numbering (derived, never authored); axes — parsing; axes — render pass; axes — the `dims auto` middle chain becomes the axis chain; axes — de… Imports `src/axes.ts`, `src/backends/ascii.ts`, `src/format.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/resolve-full.ts`, `src/scene.ts`, `test/helpers/cli.ts`.
+- `test/back-line-byte-identity.test.ts` — `furniture <kind> back …`: the byte-identity law. Imports `src/cli/io.ts`, `src/index.ts`, `test/corpus-digests/back-line.ts`, `test/corpus-digests/whole.ts`, `test/helpers/corpus.ts`, `test/helpers/plain-plan-digest.ts`, `test/tables/back-line-names.ts`.
+- `test/back-line-fronts.test.ts` — The fronts of a piece drawn from its back line (RM9.1115, #2836): the strips `clear front` measures, and the rules that ask for a front or a back. Imports `src/furniture-relation.ts`, `src/index.ts`, `src/ir.ts`, `src/resolve-full.ts`.
+- `test/back-line.test.ts` — `furniture <kind> back (x,y)… depth <mm> [side left|right]` (RM9.1115, #2836): the outline, what is refused, and what reads and writes it. Imports `src/cli/transform-check.ts`, `src/cli/transform.ts`, `src/describe.ts`, `src/index.ts`.
 - `test/backlog-index.test.ts` — The backlog holds open work only, and `docs/backlog-index.md` lists exactly its entries (card EH3.2).
 - `test/band.test.ts` — `src/geometry/band.ts` — a wall's two faces, its mitred corners and its caps, as exact edge loops. Imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/intersect.ts`, `src/geometry/union.ts`, `src/scene.ts`.
 - `test/bbox-derived-position.test.ts` — door `swing into <room>` asks the room's floor, not its bounding box; `furniture … against wall <w> in <room>` probes the floor, not the bounding box; dimReach'… Imports `src/chrome-layout.ts`, `src/index.ts`, `src/scene.ts`.
@@ -1314,6 +1317,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/outdoor-schedule-work.ts` — imports `src/parser.ts`, `src/resolve-full.ts`, `src/sheet-tables.ts`.
 - `test/helpers/partition-areas.ts` — imports `src/index.ts`.
 - `test/helpers/path-prim.ts` — imports `src/ast.ts`, `src/scene.ts`.
+- `test/helpers/plain-plan-digest.ts` — imports `src/format.ts`, `src/index.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
 - `test/helpers/plan-json-flat.ts` — imports `src/index.ts`.
 - `test/helpers/prim-inside.ts` — imports `src/index.ts`.
 - `test/helpers/recovery-metric.ts` — imports `src/ast.ts`, `src/lexer.ts`, `src/parser.ts`.

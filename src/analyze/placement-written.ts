@@ -345,6 +345,10 @@ function partsOf(s: Statement): Parts | undefined {
           along: s.place.mode === "anchor" ? s.place.anchor : "centered",
         };
       }
+      if (s.back) {
+        ptList(exprs, s.back.points);
+        exprs.push(s.back.depth);
+      }
       pts(exprs, s.at);
       ptList(exprs, s.polygon ?? []);
       return { exprs };

@@ -273,6 +273,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **L-shaped and U-shaped worktops, drawn from their back line**
+  ([#2836](https://github.com/ChanMeng666/archlang/issues/2836), LB-Mike's idea):
+  `furniture worktop back (100,2700) (100,100) (3700,100) depth 600 clear front 1000`. Write where the back runs and how
+  deep the piece is, and ArchLang works out the front. `side right` puts it on the other side of the line. It works for
+  `worktop`, `counter` and words that are not a catalogued kind, with up to five segments at right angles. Every segment has its own
+  front: `clear front` is measured from each, the opposite arm of a U counts, and the piece has one warning, for the shortest depth.
+  `describe()` lists the `back` and the `fronts`, and Plan JSON carries `back`, `depth` and `side`. Sofas, other
+  kinds and other angles are refused for now, and the message says what works ([guide](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#drawn-from-the-back-line)).
 - A tall cabinet can list what it holds from the floor up, such as a wall oven with a microwave over it:
   `furniture tall_cabinet … sections height 2400 { drawer height 300 oven height 600 microwave height 450 cabinet
   height 1050 }`. A section is a `drawer`, an `oven`, a `microwave` or a `cabinet`, and a `tall_cabinet`, `pantry` or

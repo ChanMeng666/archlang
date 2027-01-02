@@ -65,6 +65,22 @@ export { besideRoom } from "./elements/furniture-beside.js";
 export { bandsOf } from "./elements/soil-band-cuts.js";
 // And what only an island's `seating` clause or a tall cabinet's `sections` runs.
 export * from "./elements/seating.js";
+export {
+  backClauses,
+  backLineCost,
+  bentBacks,
+  bentFaces,
+  drawBackLine,
+  drawnAlong,
+  frontPhrase,
+  frontsOfBack,
+  placeBackLine,
+  readBackLine,
+  resolveBackLine,
+  standingArms,
+  standingFronts,
+  turnedLine,
+} from "./elements/back-line.js";
 export * from "./elements/cabinet-sections.js";
 
 type Offset = Extract<AttachPos, { kind: "from" }>;
