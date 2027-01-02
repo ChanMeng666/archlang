@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Doors beside deeper rooms draw as before. See [`E_SWING_SIDE`](https://archlang.uk/error-codes#e_swing_side).
 - A three- or four-letter keyword with two neighbouring letters swapped, such as `wlal` or `romo`, now gets a
   "did you mean" hint and a fix. Longer words already did.
+- A statement that cannot be read no longer brings a second report. Where it was all a plan would have drawn,
+  `W_EMPTY_PLAN` came beside its `E_PARSE` and said nothing new. A plan with nothing written in it still gets the
+  warning. See [`W_EMPTY_PLAN`](https://archlang.uk/error-codes#w_empty_plan).
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island
