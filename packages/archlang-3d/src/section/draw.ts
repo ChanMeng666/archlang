@@ -305,10 +305,22 @@ export function zeroOf(scene: Scene3D, storeys: readonly Storey[]): Um {
   return (scene.meta.groundZ ?? 0) - um(site?.ground ?? 0);
 }
 
+/** A printed number as the sheet draws it. */
+export type DrawnNumber = (printed: string) => string;
+
+/**
+ * How this plan's sheets draw a printed number: with a comma where its `sheet text` writes `decimal ","`, as the
+ * floor plan does, else as it is (card RM9.967). For drawn text only: a ledger row and a refusal keep the point.
+ */
+export function drawnNumber(storeys: readonly Storey[]): DrawnNumber {
+  const comma = storeys[0]?.ir.sheetText?.entries.some((e) => e.key === "decimal" && e.value === ",");
+  return comma ? (printed) => printed.replaceAll(".", ",") : (printed) => printed;
+}
+
 /** A height from ±0 in metres, three places: `+2.800`, `±0.000`, `-2.510`. */
-export function levelFigure(v: Um): string {
+export function levelFigure(v: Um, num: DrawnNumber = (printed) => printed): string {
   const mm = Math.round(Math.abs(v) / MM);
-  const m = `${Math.floor(mm / 1000)}.${String(mm % 1000).padStart(3, "0")}`;
+  const m = num(`${Math.floor(mm / 1000)}.${String(mm % 1000).padStart(3, "0")}`);
   return mm === 0 ? `±${m}` : `${v < 0 ? "-" : "+"}${m}`;
 }
 
@@ -610,6 +622,7 @@ function notesOf(
   looks: number,
   terrain: boolean,
   heads: ReadonlySet<string>,
+  num: DrawnNumber,
 ): Words[] | number {
   const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
   const out: Words[] = [];
@@ -662,8 +675,9 @@ function notesOf(
   const roofs = of(SLOPED_ROOF_RULE).length - untold.length;
   const cut = cutUnderRoofs(c, storeys, rows);
   if (roofs > 0) {
-    const at = drawnUpTo(c, rows).map((z) => levelFigure(z - zero));
-    const [zhAt, enAt] = [at.join("、"), at.join(", ")];
+    const at = drawnUpTo(c, rows).map((z) => levelFigure(z - zero, num));
+    // Commas between figures that hold commas would run together.
+    const [zhAt, enAt] = [at.join("、"), at.join(num(".") === "," ? "; " : ", ")];
     out.push(
       at.length === 0
         ? { zh: `未画坡屋面（${roofs} 处）。`, en: `Not drawn: pitched roofs (${roofs}).` }
@@ -831,7 +845,7 @@ function notesOf(
   if (hasDemolishedRoofWindow(rows)) out.push({ ...DEMOLISHED_ROOF_WINDOWS });
   // Whether or not the plan writes a `ground` too (card RM9.557): no sheet draws the triangles.
   if (terrain) {
-    const at = levelFigure(ground - zero);
+    const at = levelFigure(ground - zero, num);
     out.push({
       zh: `未画地形；室外地面按 ${at} 画平。`,
       en: `Not drawn: the terrain. The ground is drawn level at ${at}.`,
@@ -839,8 +853,8 @@ function notesOf(
   }
   if (of(GROUND_Z_DEFAULT_RULE).length > 0)
     out.push({
-      zh: "平面图没有写室外地面标高，按 ±0.000 画。",
-      en: "The plan gives no ground level; it is taken as ±0.000.",
+      zh: `平面图没有写室外地面标高，按 ${levelFigure(0, num)} 画。`,
+      en: `The plan gives no ground level; it is taken as ${levelFigure(0, num)}.`,
     });
   const flights = flightsInEarth(storeys, ground);
   if (flights > 0)
@@ -1068,6 +1082,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   }
   const roofsDrawn = shownOf !== built;
   const zero = zeroOf(scene, storeys);
+  const num = drawnNumber(storeys);
   const site = storeys[0]?.ir.site ?? storeys[0]?.ir.siteWithoutStreet;
   const terrain = (site?.terrain?.tris.length ?? 0) > 0;
   const ground = scene.meta.groundZ ?? 0;
@@ -1088,13 +1103,13 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   let notes: Words[] | number =
     looks + seams > MAX_VIEW_LOOKS
       ? looks + seams
-      : notesOf(shownOf, zero, ground, scene.levels, rows, looks + seams, terrain, heads);
+      : notesOf(shownOf, zero, ground, scene.levels, rows, looks + seams, terrain, heads, num);
   // Drawn again without the seams, the view has spent nothing on them.
   const resorted = typeof notes === "number" && seams > 0;
   if (resorted) {
     drawing = sectionView(shownOf, view, undefined, raw, ground);
     rows = [...groundRows, ...drawing.assumptions];
-    notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks, terrain, heads);
+    notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks, terrain, heads, num);
     rows.push({
       kind: "view",
       field: "curved_wall_seams",
@@ -1268,8 +1283,8 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   for (const { level, gap } of hanging(scene.levels, slabFoot, ground, built.mesh)) {
     assume(`below_slab_mm(L${level.level})`, { omitted: gap / MM }, "section-omits-below-slab");
     notes.push({
-      zh: `未画楼板与室外地面之间的部分（${gap / MM} mm）。`,
-      en: `Not drawn: what stands between the floor slab and the ground (${gap / MM} mm).`,
+      zh: `未画楼板与室外地面之间的部分（${num(String(gap / MM))} mm）。`,
+      en: `Not drawn: what stands between the floor slab and the ground (${num(String(gap / MM))} mm).`,
     });
   }
   const demolished = hasDemolishedRoof(rows);
@@ -1355,8 +1370,8 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     z0,
     z1,
     ground: { z: ground, open: bare },
-    levels: heights.map(({ z, name }) => ({ z, text: `${levelFigure(z - zero)} ${name}` })),
-    storeys: storeyHeights,
+    levels: heights.map(({ z, name }) => ({ z, text: `${levelFigure(z - zero, num)} ${name}` })),
+    storeys: storeyHeights.map((s) => ({ ...s, text: num(String((s.z1 - s.z0) / MM)) })),
     axes,
     axesThrough: section,
     title,

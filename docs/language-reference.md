@@ -5206,7 +5206,8 @@ widths, a scale or angle in a legend row (`Mauerwerk x1,5`), the scale bar (`0,5
 
 **What it never reaches.** `describe()` does not read the block and its numbers keep their point, as
 do Plan JSON and every coordinate. `lint()` messages stay English. A DXF's numeric fields keep their
-point; its `TEXT` entities are drawn text, so they carry the comma as the SVG does. The accessible
+point; its `TEXT` entities are drawn text, so they carry the comma as the SVG does. The sections, elevations
+and roof plan that `archlang3d` draws from the same file take the decimal mark, but none of the words. The accessible
 `<title>` and `<desc>`, the CLI's messages and the review sheet stay English, as do the markers and
 footnotes of the `woflv` overlay's table, and the deprecated `--view`
 draws no sheet. Plan JSON has no field for the block: an export reports it in `dropped`, the words

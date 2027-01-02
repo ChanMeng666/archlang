@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Sections, elevations and the roof plan follow the plan's `sheet text { decimal "," }`: levels, pitches, storey heights
+  and the notes that quote them read `+4,237` and `30,5°`, as the floor plan's numbers do. A plan that does not write it
+  is drawn exactly as before.
+
 ### Fixed
 
 - A roof plan writes the level of a mono-pitch roof's high side when the roof is written with `edges` too

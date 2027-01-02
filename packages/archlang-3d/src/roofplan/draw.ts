@@ -28,7 +28,15 @@ import { type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing
 import type { Storey } from "../scene3d/build.js";
 import { sheetSide } from "../scene3d/roof.js";
 import type { Assumption, Level, Pt, Scene3D, Um } from "../scene3d/types.js";
-import { type DrawOptions, type DrawResult, levelFigure, MAX_VIEW_LOOKS, zeroOf } from "../section/draw.js";
+import {
+  type DrawnNumber,
+  type DrawOptions,
+  type DrawResult,
+  drawnNumber,
+  levelFigure,
+  MAX_VIEW_LOOKS,
+  zeroOf,
+} from "../section/draw.js";
 import { roundUm } from "../units.js";
 import { boxesMeet, boxOf, heightAt, heightOf, sideOf } from "./geometry.js";
 import {
@@ -362,6 +370,8 @@ function drawSheet(
   );
   const cover = coverOf(scene, budget, walls);
   const zero = zeroOf(scene, storeys);
+  const num = drawnNumber(storeys);
+  const level0 = levelFigure(0, num);
   const storeyName = (n: number): string => scene.levels.find((l) => l.level === n)?.name ?? `Level ${n}`;
   const named = (ref: RoofRef): Words =>
     slots.filter((s) => s.ref.id === ref.id).length > 1
@@ -385,15 +395,18 @@ function drawSheet(
   if (datum && (datum.name !== undefined || scene.levels.length > 1)) {
     const name = storeyName(datum.level);
     notes.push({
-      zh: `标高以 ±0.000 为准，即“${name}”层楼面，单位米。`,
-      en: `Levels in metres from ±0.000, the floor of the storey "${name}".`,
+      zh: `标高以 ${level0} 为准，即“${name}”层楼面，单位米。`,
+      en: `Levels in metres from ${level0}, the floor of the storey "${name}".`,
     });
     assume("roof-plan-datum", "datum", { storey: name, level: datum.level });
   } else if (datum) {
-    notes.push({ zh: "标高以 ±0.000 为准，即室内地面，单位米。", en: "Levels in metres from ±0.000, the floor." });
+    notes.push({
+      zh: `标高以 ${level0} 为准，即室内地面，单位米。`,
+      en: `Levels in metres from ${level0}, the floor.`,
+    });
     assume("roof-plan-datum", "datum", { storey: null, level: datum.level });
   } else {
-    notes.push({ zh: "标高以 ±0.000 为准，单位米。", en: "Levels in metres from ±0.000." });
+    notes.push({ zh: `标高以 ${level0} 为准，单位米。`, en: `Levels in metres from ${level0}.` });
     assume("roof-plan-datum", "datum", { storey: null, zero_mm: zero / MM });
   }
   // Two roofs that overlap: where they meet is not declared (§ 4.7, § 5).
@@ -444,7 +457,7 @@ function drawSheet(
     const on = scene.levels.find((l) => l.level === r.level);
     const top = on?.roofs[r.roof]?.top;
     // A flat roof with a written height (card RM9.464) states its level in the note; it is an outline all the same.
-    const at = on && top !== undefined ? levelFigure(on.elevation + top - zero) : undefined;
+    const at = on && top !== undefined ? levelFigure(on.elevation + top - zero, num) : undefined;
     notes.push(
       at === undefined
         ? {
@@ -486,7 +499,7 @@ function drawSheet(
     const datums = (s.roof.planes ?? []).flatMap((p) => (p.dormer ? [] : (p.datum ?? [])));
     const own = datums.find((d) => d.source === "storey");
     if (!own) continue;
-    const h = own.z;
+    const h = num(String(own.z / MM));
     const a = named(s.ref);
     const other = datums.find((d) => d.source !== "storey");
     if (own.line && other?.line) {
@@ -494,14 +507,14 @@ function drawSheet(
       const side = sheetSide(own.line, other.line);
       const zh = { top: "上方", right: "右侧", bottom: "下方", left: "左侧" }[side];
       notes.push({
-        zh: `屋面 ${a.zh} 朝图纸${zh}的一面没有写檐口高度，该面按层高 ${h / MM} mm 取。`,
-        en: `Roof ${a.en} writes no eaves height for its side toward the ${side} of the sheet; the storey's ${h / MM} mm is taken there.`,
+        zh: `屋面 ${a.zh} 朝图纸${zh}的一面没有写檐口高度，该面按层高 ${h} mm 取。`,
+        en: `Roof ${a.en} writes no eaves height for its side toward the ${side} of the sheet; the storey's ${h} mm is taken there.`,
       });
       continue;
     }
     notes.push({
-      zh: `屋面 ${a.zh} 没有写檐口高度，按层高 ${h / MM} mm 取。`,
-      en: `Roof ${a.en} writes no eaves height; the storey's ${h / MM} mm is taken.`,
+      zh: `屋面 ${a.zh} 没有写檐口高度，按层高 ${h} mm 取。`,
+      en: `Roof ${a.en} writes no eaves height; the storey's ${h} mm is taken.`,
     });
   }
 
@@ -517,7 +530,7 @@ function drawSheet(
     return layOutPlan(extent, block, northWritten, sheet.denom, width, (sheet.w - size.w) / 2, (sheet.h - size.h) / 2);
   };
 
-  const place = (laid: PlanLaid) => placeLabels(laid, rp, scene, zero, cover, budget, assume);
+  const place = (laid: PlanLaid) => placeLabels(laid, rp, scene, zero, cover, budget, assume, num);
 
   // At most two placements. If a note is needed, allow for it in paper and scale selection,
   // discard the first pass's ledger and place again. The short note fits a single row even
@@ -577,6 +590,7 @@ function placeLabels(
   { covered, blank }: ReturnType<typeof coverOf>,
   budget: PlacementBudget,
   assume: (rule: string, field: string, value: unknown, id?: string) => void,
+  num: DrawnNumber,
 ): [Layer, Layer, Layer] {
   const onPlane = (ref?: RoofRef, index?: number) => {
     if (!ref || index === undefined) return undefined;
@@ -637,7 +651,7 @@ function placeLabels(
   for (const f of rp.faces) {
     const id = f.roof.id;
     const where = `plane(L${f.roof.level},${f.roof.roof},${f.plane})`;
-    const text = `${f.pitch}°`;
+    const text = num(`${f.pitch}°`);
     if (!f.arrow) {
       assume("roof-plan-arrow-omitted", where, { why: f.noArrow, pitch: f.pitch }, id);
       pitchAt.push(undefined);
@@ -745,7 +759,9 @@ function placeLabels(
   for (const m of rp.marks) {
     const figure = levelFigure(m.z - zero);
     // A wall standing through the roofs is named by its id, never called a chimney (§ 4.6).
-    const text = m.kind === "wall-top" && m.wall ? `${m.wall.id} ${figure}` : figure;
+    const named = (level: string): string => (m.kind === "wall-top" && m.wall ? `${m.wall.id} ${level}` : level);
+    const text = named(figure);
+    const drawnText = named(levelFigure(m.z - zero, num));
     const [ax, ay] = P(m.at);
     const line = lineOf(budget, m, rp, scene);
     let v: [number, number] = [1, 0];
@@ -770,7 +786,7 @@ function placeLabels(
     const across = m.kind === "wall-top" ? thicknessOf(m) : 0;
     const further = across > 0 ? OFFSETS.map((off) => laid.x(across) - laid.x(0) + off) : [];
     const beside = (plane?: number): Mark | undefined =>
-      placer.beside(ax, ay, v, slide, text, TEXT.dim, onPlane(m.roof, plane), ok, further);
+      placer.beside(ax, ay, v, slide, drawnText, TEXT.dim, onPlane(m.roof, plane), ok, further);
     let placed = beside(m.plane);
     // A ridge is as much its other plane's: with no place on the first, the level stands on the far side of the line.
     const other = placed || m.kind !== "ridge" ? undefined : acrossRidge(m);

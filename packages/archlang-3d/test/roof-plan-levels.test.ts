@@ -98,3 +98,67 @@ describe("the top of a parapet that runs up the sheet", () => {
     expect(omitted(plan(side, thickness))).toEqual([]);
   });
 });
+
+describe("the decimal mark of `sheet text` on the other sheets", () => {
+  // A cellar 2450.5 deep, ±0.000 on the storey above it, the ground 250 under that.
+  const plan = (mark: string) => `plan "Nr. 1.5" {
+  units mm
+  ${mark}
+  datum level 1
+  site { ground -250 }
+  section A (3000,-900)->(3000,4900) look east
+  level 0 "K 1.0" height 2450.5 {
+    wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000
+  }
+  level 1 "EG" height 2743.2 {
+    wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000
+    roof overhang 300 ridge x pitch 30.5
+  }
+}`;
+  const COMMA = 'sheet text { decimal "," }';
+  const has = (src: string, ask: Ask, want: readonly string[]) => {
+    const drawn = texts(src, ask).map((t) => t.text);
+    for (const text of want) expect(drawn, text).toContain(text);
+    return drawn;
+  };
+  // Eaves at the storey's 2743.2, the ridge 2100 mm up the slope: 2743.2 + 2100 × tan 30.5° = 3980.2.
+  const HEIGHTS = [
+    "-2,451 K 1.0",
+    "±0,000 EG",
+    "-0,250 室外地面 Ground",
+    "+3,980 顶 Top",
+    "2450,5",
+    "2743,2",
+    "Nr. 1.5",
+  ];
+  it("the section: levels and storey heights with a comma, the plan's own names as written", () => {
+    has(plan(COMMA), { kind: "section", at: "A" }, HEIGHTS);
+  });
+  it("the elevation, whose cellar is in the earth", () => {
+    has(plan(COMMA), { kind: "elevation", side: "top" }, [...HEIGHTS.slice(1, 4), "2743,2", "Nr. 1.5"]);
+  });
+  it("the roof plan: levels, pitches and the notes that quote them", () => {
+    const drawn = has(plan(COMMA), { kind: "roof-plan" }, ["+3,980", "+2,743", "30,5°", "Nr. 1.5"]);
+    const notes = drawn.join(" ");
+    expect(notes).toContain("Levels in metres from ±0,000");
+    expect(notes).toContain("2743,2 mm is taken");
+    expect(notes).not.toMatch(/[±+-]\d+\.\d|30\.5/);
+  });
+  it('without the setting, and with `decimal "."`, every sheet is the same', () => {
+    for (const ask of [
+      { kind: "section", at: "A" },
+      { kind: "elevation", side: "top" },
+      { kind: "roof-plan" },
+    ] as const) {
+      const of = (mark: string) => {
+        const v = drawView(plan(mark), ask);
+        if (!v.ok) throw new Error(v.refusal.message);
+        return v.svg;
+      };
+      expect(of('sheet text { decimal "." }')).toBe(of(""));
+      expect(of("")).not.toMatch(/[±+-]\d+,\d{3}/);
+    }
+  });
+});
