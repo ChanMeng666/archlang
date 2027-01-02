@@ -5,14 +5,14 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**211 errors** · **150 warnings**
+**211 errors** · **151 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
 - **correctness** (5): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
 - **suspicious** (76): very likely a mistake, though a deliberate plan can look like this.
-- **style** (7): a drafting convention that sound plans also break.
+- **style** (8): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
 
 For an intentional warning, check its entry below. Where allowed, put one
@@ -328,6 +328,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`W_OPENING_OVERLAP`](#w_opening_overlap) | warning | Two openings on one wall run overlap, or leave a pier thinner than a mullion. |
 | [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the end of its wall. |
 | [`W_OUTDOOR_OVERLAPS_ROOM`](#w_outdoor_overlaps_room) | warning | A ground surface is laid over a room's floor. |
+| [`W_OVERALL_NOT_DIMENSIONED`](#w_overall_not_dimensioned) | warning | An overall dimension that `dims auto` would draw is missing. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
 | [`W_PDF_COLOR_UNSUPPORTED`](#w_pdf_color_unsupported) | warning | The PDF cannot draw a colour the plan names. |
 | [`W_PDF_SCALE_REDUCED`](#w_pdf_scale_reduced) | warning | The PDF page would exceed 14,400 points at the declared scale. |
@@ -6463,6 +6464,34 @@ outdoor paving at (1000,1000) size 3000x2000   # warning: on the living-room flo
 ```arch static
 room id=liv at (0,0) size 5000x4000 label "Living"
 outdoor paving at (0,4000) size 5000x2000   # fixed: beside the floor
+```
+
+## W_OVERALL_NOT_DIMENSIONED
+
+*warning* — An overall dimension that `dims auto` would draw is missing.
+
+**Category.** style
+
+**Expect.** Write `expect W_OVERALL_NOT_DIMENSIONED reason "Explain why"` before the flagged standalone wall.
+
+**Cause.** `dims auto overall` and `dims auto all` draw one overall span along x and one along y. Here the building ends at a curved wall and the drawing could not read the outer edge: the arcs of the outline leave a gap, a door or a cased opening removes the point that would end the span, or nothing tells which wall is the building's. It leaves the span out rather than print a wrong figure. The figure in the other direction is not affected. A building whose walls are all arcs is not reported: its radii and diameters are drawn. A hand-written `dim` along the same axis that spans the building ends the warning.
+
+**Fix.** State the missing span with a hand-written `dim` from outer face to outer face. Where no wall is marked, marking the walls of the building `exterior` can let the drawing read the edge.
+
+```arch static
+dims auto overall
+room at (0,0) size 6000x4000
+wall partition thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+wall partition thickness 200 { (6000,1000) arc (6000,3000) radius 1250 cw }   # lint: no wall says which is the building's
+```
+
+**Fixed.**
+
+```arch static
+dims auto overall
+room at (0,0) size 6000x4000
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+wall exterior thickness 200 { (6000,1000) arc (6000,3000) radius 1250 cw }   # fixed: 6200 is drawn
 ```
 
 ## W_PATH_TOO_NARROW

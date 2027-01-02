@@ -69,6 +69,7 @@ const CATEGORY: Readonly<Record<string, LintCategory>> = {
   W_BALCONY_NO_DOOR: "suspicious",
   W_DOOR_NEAR_CORNER: "suspicious",
   W_OPENING_NOT_DIMENSIONED: "style",
+  W_OVERALL_NOT_DIMENSIONED: "style",
   W_ROOM_VIA_PRIVATE: "suspicious",
   W_WET_ROOM_DOOR: "suspicious",
   W_ENTRANCE_INTO_PRIVATE: "suspicious",

@@ -7,25 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `W_OVERALL_NOT_DIMENSIONED`, a new lint warning, says when `dims auto overall` or `dims auto all` leaves an overall
+  dimension out because it cannot read where a curved outline ends. It was left out in silence. A `dim` of your own
+  across the building ends the warning. A building whose walls are all arcs, which shows its radii instead, is not
+  reported. An existing plan can gain it and fail `lint --strict`.
+
 ### Fixed
 
-- **Behaviour change.** Automatic overall dimensions of a house with a curved bay now stop at the straight facade
-  beside the bay when the only room behind it is no wider than the bay, or when the bay is part of a room that is
-  no wider. They ran to the tip: 4581.97 mm instead of 4200 in the case we checked.
-- **Behaviour change.** Where an outline ends in an arc that curves into the building, and the arc is a wall
-  statement of its own, the automatic overall dimension now ends at the corners the sheet draws: 6240 mm instead
-  of 6200 or 6160 in the case we checked. One statement with the same points has mitred corners and still reads 6438.1.
-- **Behaviour change.** A room whose only window or `door glazed_sliding` looks onto another room with a side left
-  open, such as a roofed porch, is no longer reported as having no window. Light comes in there, and ArchLang does
-  not work out how far, so `lint` lists the room in its coverage report as `window-onto-open-porch`. `suggest` offers
-  no window for it, a brief's `windows` reports `E_INTENT_UNMEASURED`, and taste leaves it out of R7 and R12.
-  A side is open when more than 300 mm of one edge has no wall at least as high as a door's head and no other
-  indoor room stands there. A porch drawn with walls all round still counts as indoors.
-- `dims auto overall`, `all` and `walls` now print the same figures for a round bay on a straight facade whether or
-  not the bay is a room of its own. A house 6200 mm wide with such a room lost its overall width, or was given
-  6600 or 6700 mm, depending on which walls were marked `exterior`. It reads 6200 mm, to the straight facade, as it
-  did without the room. A rectangular bay with its own room is still measured to the bay's outer face. In a plan
-  that marks no wall `exterior`, the width can still be missing.
+- **Behaviour change.** A round bay whose arc springs straight from a straight facade no longer moves or removes the
+  overall figure of `dims auto overall`, `all` and `walls` when the bay is a room of its own. A house 6200 mm wide with
+  such a room lost its overall width, or was given 6600 or 6700 mm, depending on which walls were marked `exterior`.
+  It reads 6200 mm, to the straight facade, as it did without the room. A bay that stands out on straight sides, with
+  a flat or a bowed front, is still measured to its outer edge when it has its own room.
+
+## [1.92.0] - 2027-01-02
+
+### Added
+
+- In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
+  as published, with a test that holds them to those files and runs each one offline.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)
+  also draws a detail of one door to scale. The widths at the stop and at the handle each run between the two
+  faces they are taken from, apart from the plan's estimate. A width the records do not settle is left
+  off, with the reason. A sheet that comes back is measured, and a dimension on the wrong face is named.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#it-was-measured-by-hand-and-now-it-is-drawn) also counts a
+  quantity once when a figure by hand is later drawn. A person confirms which figure stands in for which, every row is kept, and
+  a total with an open item is not given.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
+  measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
+  over, and keeps a withdrawn phase in sight and out of the order.
+
+### Changed
+
+- The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
+  Next.js, a plugin for Rollup and two flags for esbuild.
+  [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
+- The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
+  page `npx -y archlang-3d`.
+- The README, both sites' footers, the MCP registry title and the descriptions of six npm packages, the VS Code
+  extension, the Gemini CLI extension and the Cursor marketplace files now say "ArchLang by Chan Meng" and give
+  <https://archlang.uk>. The README and the [related work page](https://archlang.uk/related-work) say that other
+  projects named ArchLang are not related.
+- In the repository only: two docs-site browser tests wait for the new page itself, not only its address, before
+  they check where it stopped and which sidebar group is open. A digest row whose plan name starts with `access`
+  keeps its comment on the line above, and a test says so, because the nightly secret scan read such a row with a
+  comment after it as a key.
+
+### Fixed
+
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
@@ -144,37 +175,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `W_HABITABLE_NO_WINDOW` hint says that a `glazed_sliding` door onto a light well or a courtyard counts. It no
   longer says to accept the warning for a room lit by a light well, and it says when a wall close in front of the door
   makes it not count.
-
-### Added
-
-- In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
-  as published, with a test that holds them to those files and runs each one offline.
-- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)
-  also draws a detail of one door to scale. The widths at the stop and at the handle each run between the two
-  faces they are taken from, apart from the plan's estimate. A width the records do not settle is left
-  off, with the reason. A sheet that comes back is measured, and a dimension on the wrong face is named.
-- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#it-was-measured-by-hand-and-now-it-is-drawn) also counts a
-  quantity once when a figure by hand is later drawn. A person confirms which figure stands in for which, every row is kept, and
-  a total with an open item is not given.
-- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
-  measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
-  over, and keeps a withdrawn phase in sight and out of the order.
-
-### Changed
-
-- The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
-  Next.js, a plugin for Rollup and two flags for esbuild.
-  [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
-- The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
-  page `npx -y archlang-3d`.
-- The README, both sites' footers, the MCP registry title and the descriptions of six npm packages, the VS Code
-  extension, the Gemini CLI extension and the Cursor marketplace files now say "ArchLang by Chan Meng" and give
-  <https://archlang.uk>. The README and the [related work page](https://archlang.uk/related-work) say that other
-  projects named ArchLang are not related.
-- In the repository only: two docs-site browser tests wait for the new page itself, not only its address, before
-  they check where it stopped and which sidebar group is open. A digest row whose plan name starts with `access`
-  keeps its comment on the line above, and a test says so, because the nightly secret scan read such a row with a
-  comment after it as a key.
 
 ## [1.91.0] - 2027-01-02
 

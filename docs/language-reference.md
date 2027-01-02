@@ -2572,7 +2572,8 @@ With a straight partition in a circular building, the overall spans reach
 the outside faces even with a courtyard ring inside or a drum drawn as two
 matching semicircles. Radius 3000 mm and wall thickness 200 mm give 6200 mm
 in both directions. If adjoining arcs leave a gap and the end cannot be
-determined, that overall span is omitted. Where there is no parallel straight facade,
+determined, that overall span is omitted and lint reports
+`W_OVERALL_NOT_DIMENSIONED`. Where there is no parallel straight facade,
 the overall span and `dims auto walls` reach the outside of the curved
 exterior wall, including an arc between two chamfers. A semicircle of
 radius 2500 mm with a straight return and 200 mm walls measures 5200 by
@@ -2580,9 +2581,10 @@ radius 2500 mm with a straight return and 200 mm walls measures 5200 by
 or an `opening` removes the point that would end the span, that span
 is omitted. The other spans in a wall or opening chain remain. Declared
 axes can reach the curve even without rooms. A bay projecting past a
-straight facade keeps the straight facade as the reference, and so does a round
-bay with a room of its own. A rectangular bay with its own room ends the span at
-its outer face. A wall on the
+straight facade keeps the straight facade as the reference. So does a round bay
+with a room of its own, when its arc springs straight from the facade and the
+facade runs on beside it. A bay with straight sides, flat or bowed in front, ends
+the span at its outer edge when it has a room of its own. A wall on the
 chord of the arc it closes is no such facade, and the arc ends the span. Walls that meet
 end to end are read as one run, whether or not the outline has a gap elsewhere.
 

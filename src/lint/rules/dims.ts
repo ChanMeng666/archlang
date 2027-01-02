@@ -49,6 +49,7 @@ import { dimLineMid, dimReadsInside, dimSwapped } from "../../geometry/dim-side.
 import { det } from "../../algebra/d4-ops.js";
 import type { Point } from "../../ast.js";
 import type { RDim, RDoor, ROpening, RWindow } from "../../ir.js";
+import { missingOveralls } from "../missing-overall.js";
 import { unchainedOpenings } from "../unchained-openings.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { dimBumpFix, dimSwapFix, dimTextFix } from "../../lint-fix-producers.js";
@@ -335,6 +336,30 @@ export const openingNotDimensioned: LintRule = {
       });
     }
     return out;
+  },
+};
+
+/**
+ * `W_OVERALL_NOT_DIMENSIONED` — `dims auto overall` and `dims auto all` promise an overall span in each
+ * direction. Where the end of the building stands on a curved wall the drawing cannot read, it leaves the
+ * span out rather than print a wrong one, and this says so. It asks the facade model the drawing asks.
+ */
+export const overallNotDimensioned: LintRule = {
+  name: "overall-not-dimensioned",
+  family: "annotation",
+  layer: "drafting",
+  category: "style",
+  stage: "drafting",
+  codes: ["W_OVERALL_NOT_DIMENSIONED"],
+  check(ctx: LintContext): Diagnostic[] {
+    if (ctx.ir.autoDims !== "overall" && ctx.ir.autoDims !== "all") return [];
+    return missingOveralls(ctx.ir).map(({ axis, wall }) => ({
+      severity: "warning",
+      code: "W_OVERALL_NOT_DIMENSIONED",
+      ...ctx.at(wall),
+      message: `The overall dimension along ${axis} is not drawn: the building ends at a curved wall there, and its outer edge could not be read.`,
+      hints: [`State it by hand: one \`dim\` along ${axis}, from outer face to outer face of the building.`],
+    }));
   },
 };
 
