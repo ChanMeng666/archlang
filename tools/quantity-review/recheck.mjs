@@ -5,6 +5,7 @@
 // here approves a figure.
 import { basename } from "node:path";
 import { isDeepStrictEqual as same } from "node:util";
+import { resolvePlan } from "@chanmeng666/archlang";
 import { keyTwice, readText } from "../editor-host/delivery/evidence.mjs";
 import { revisionTable } from "../editor-host/delivery/revision.mjs";
 import { openRounds } from "../editor-host/dependency.mjs";
@@ -13,7 +14,7 @@ import { isMain } from "../solver-host/native.mjs";
 import { check } from "../solver-host/review.mjs";
 import { review as reviewEvidence } from "./evidence.mjs";
 import { measureFace } from "./face.mjs";
-import { amount, clip, fields, isText, list, maxText, millionths, texts, total } from "./figures.mjs";
+import { amount, clip, decimal, fields, isText, list, maxText, millionths, texts, total } from "./figures.mjs";
 import { supplement } from "./supplement.mjs";
 import { compareWalls } from "./wall-changes.mjs";
 
@@ -202,8 +203,9 @@ function materialStates(before, after, events, stop) {
   }
   if (held !== last) stop("the material events do not lead to the later host file");
   return states.slice(0, -1).flatMap((text, i) => {
+    const name = `version ${i + 1} in between`;
     try {
-      return [readHost(text, `version ${i + 1} in between`)];
+      return [{ name, host: readHost(text, name) }];
     } catch (error) {
       stop(error.message);
       return [];
@@ -261,12 +263,26 @@ const equal = (a, b) => (a === null || b === null || b === undefined ? a === b :
 // What face.mjs reads for itself, or what cannot change how much of a wall face there is. Anything else may
 // stand against the face. A roof is not here, because a request may say that the top is level in spite of it.
 const noBearing = ["room", "let", "plan", "zone", "place", "dim", "section", "route"];
-const readByFace = new Set(["wall", "door", "window", "opening", ...noBearing]);
+const openings = ["door", "window", "opening"];
+const readByFace = new Set(["wall", ...openings, ...noBearing]);
 const levelOf = (request) => request.level ?? 1;
+
+/**
+ * What limits the clear height of each storey: its own `height`, `slab` and `clear` and the slab over it. The
+ * compiler keeps them under `_ceiling`, and neither the revision sheet nor face.mjs reads them.
+ */
+function ceilings(plan) {
+  const { levels } = resolvePlan(plan);
+  const own = levels.map(({ ir }) => {
+    const { slab, height, clearHeight } = ir?._ceiling ?? {};
+    return { slab, height, clearHeight };
+  });
+  return new Map(levels.map(({ level }, i) => [level, { ...own[i], over: own[i + 1]?.slab }]));
+}
 
 /** Both drafts side by side: the rows of R401, how the walls pair and a measurement of every face. */
 function readPlans(before, after, names, stop) {
-  const index = { rows: new Map(), other: new Map(), walls: new Map() };
+  const index = { rows: new Map(), other: new Map(), openings: new Map(), walls: new Map() };
   const add = (map, key, value) => (map.has(key) ? map.get(key).push(value) : map.set(key, [value]));
   const walls = compareWalls(before, after);
   for (const g of walls.gaps.slice(0, maxReasons))
@@ -289,13 +305,17 @@ function readPlans(before, after, names, stop) {
   // A wall can reach a roof of any storey.
   for (const row of [...(table?.changes ?? []), ...(table?.unpaired ?? [])])
     if (!readByFace.has(row.kind)) add(index.other, row.kind === "roof" ? "roof" : row.level, row.no);
+  // These have no id, so nothing says which wall the one that changed is in.
+  for (const row of table?.unpaired ?? []) if (openings.includes(row.kind)) add(index.openings, row.level, row.no);
+  const [low, high] = table ? [before, after].map(ceilings) : [new Map(), new Map()];
+  const clear = new Set([...low.keys()].filter((level) => !same(low.get(level), high.get(level))));
   const measured = new Map();
   const measure = (plan, request) => {
     const key = JSON.stringify([plan === before, request]);
     if (!measured.has(key)) measured.set(key, measureFace(plan, request));
     return measured.get(key);
   };
-  return { ...index, table, measure, identical: before === after };
+  return { ...index, clear, table, measure, identical: before === after };
 }
 
 /** All that stands behind one figure. What does not bear on it is left out, such as the height for a length. */
@@ -377,9 +397,7 @@ function geometry(out, id, was, now, plans, texts) {
   const notHeight = (field) => field !== "height";
   const cited = [
     ...rowsOf("wall", request.wall, bears),
-    ...[...new Set(results.flatMap((r) => r.ids ?? []))].flatMap((o) =>
-      ["door", "window", "opening"].flatMap((kind) => rowsOf(kind, o)),
-    ),
+    ...[...new Set(results.flatMap((r) => r.ids ?? []))].flatMap((o) => openings.flatMap((kind) => rowsOf(kind, o))),
   ];
   const [x, y] = results;
   const differ = x.on && y.on ? Object.keys(y.on).filter((k) => !same(x.on[k], y.on[k])) : [];
@@ -394,6 +412,11 @@ function geometry(out, id, was, now, plans, texts) {
     if (!met || fieldsOf(met).some(notHeight))
       out.again(`${wall}, where an end stops, is not the wall it was`, rowsOf("wall", wall, notHeight));
   }
+  const loose = plans.openings.get(level) ?? [];
+  if (figure === "net" && loose.length)
+    out.again("an opening without an id changed on this storey, and it may be in this wall", loose);
+  if (figure !== "length" && plans.clear.has(level))
+    out.again("the clear height or a slab of this storey changed, and the measurement does not read them");
   // A column or a cupboard against the face is not taken off, and the script cannot see whether it stands there.
   const other = [...(plans.other.get(level) ?? []), ...(plans.other.get("roof") ?? [])];
   if (figure !== "length" && other.length)
@@ -402,7 +425,10 @@ function geometry(out, id, was, now, plans, texts) {
   function figureFits(mm, name, host, when) {
     const line = host.lines.get(id);
     const counted = line?.counted.map((r) => host.rowsById.get(r)) ?? [];
-    if (!counted.length || line.value === null || counted.some((r) => r.kind !== "measured")) return;
+    if (!counted.length || line.value === null) return;
+    // What a person wrote may leave out something else than the plan does, so neither figure proves the other.
+    const hand = counted.find((r) => r.kind !== "measured");
+    if (hand) return out.unsure(`${hand.id} is ${hand.kind}, and it is not compared with the plan`);
     const fits = agrees(mm, name, line);
     if (fits === undefined) out.unsure(`a ${name} in ${line.unit} is not compared with the plan`);
     else if (!fits) out.again(`${line.value} ${line.unit} is not what the plan gives ${when}`);
@@ -568,6 +594,11 @@ export function recheck({ before, after, log, names = { before: "before.arch", a
       stop(`the scope ${id} is gone, and nobody said it was withdrawn`);
   const plans = readPlans(before.plan, after.plan, names, stop);
   const between = materialStates(before, after, given.materials, stop);
+  for (const { name, host } of between) {
+    for (const reason of host.open) stop(reason);
+    if (host.facts?.noList) stop(`${name} has no list of the sheets to expect`);
+    if (host.project !== now.project) stop(`${name} is for another project`);
+  }
   const digests = { before: seen(before), after: seen(after) };
   const checks = readChecks(given.checks, digests.before, (id) => was.lines.get(id)?.value, stop);
   const checksOf = new Map();
@@ -576,16 +607,24 @@ export function recheck({ before, after, log, names = { before: "before.arch", a
     checksOf.set(c.line, [...(checksOf.get(c.line) ?? []), c]);
   }
 
-  const steps = [...between.map((host) => ({ host, mid: true })), { host: now, mid: false }];
+  const steps = [...between.map(({ host }) => ({ host, mid: true })), { host: now, mid: false }];
   for (const step of steps) step.asCheck = asConfirmations(was, step.host);
   const things = new Map([...now.itemsById.values()].map((i) => [thing(i), i.id]));
   const lines = [...new Set([...was.itemsById.keys(), ...now.itemsById.keys()])].map((id) => {
     const [x, y] = [was.itemsById.get(id), now.itemsById.get(id)];
-    const gone = now.out.has((y ?? x).scope);
+    // Moved into a withdrawn scope, a line is not withdrawn. Its own scope may still want it.
+    const gone = [x, y].every((item) => !item || now.out.has(item.scope));
     const state = gone ? "withdrawn" : !x ? "new" : !y ? "removed" : "kept";
     const parts = Object.fromEntries(ALL.map((name) => [name, part()]));
     if (x && y && !gone) {
       geometry(parts.geometry, id, was, now, plans, { before: before.plan, after: after.plan });
+      for (const { host } of between) {
+        const [a, b] = [was.faces.get(id), host.faces.get(id)];
+        if (!same(a, b))
+          parts.geometry.again(
+            `in between, ${!b ? "no face was named for it" : !a ? "a face was named for it" : "the request measured something else"}`,
+          );
+      }
       for (const { host, mid, asCheck } of steps)
         for (const [name, judge] of Object.entries(hostParts)) {
           const found = mid ? part() : parts[name];
@@ -618,7 +657,6 @@ export function recheck({ before, after, log, names = { before: "before.arch", a
   const byId = new Map(lines.map((l) => [l.id, l]));
 
   const toCheck = lines.filter((l) => l.state !== "withdrawn" && l.verdict !== REFER).map((l) => l.id);
-  const waiting = new Set(toCheck);
   return {
     project: now.project,
     drafts: { before: was.quantities.draft, after: now.quantities.draft },
@@ -631,11 +669,7 @@ export function recheck({ before, after, log, names = { before: "before.arch", a
     lines,
     toCheck,
     // Only what is still commissioned. A withdrawn line stays above and in `history`.
-    handOver: now.totals.map(({ total: sum, ...t }) => {
-      const mine = lines.filter((l) => now.lines.has(l.id) && ["stage", "method", "unit"].every((k) => l[k] === t[k]));
-      const open = mine.filter((l) => waiting.has(l.id)).map((l) => l.id);
-      return { ...t, total: open.length ? null : sum, ...clip("toCheck", open) };
-    }),
+    handOver: handOver(now.totals, toCheck, was, now),
     history: [
       ...[...now.use.values()].map((r) => (now.out.has(r.of.scope) ? { ...r, use: "withdrawn" } : r)),
       ...[...was.use.values()].filter((r) => !now.use.has(r.id)).map((r) => ({ ...r, use: "earlier host file only" })),
@@ -655,6 +689,29 @@ export function recheck({ before, after, log, names = { before: "before.arch", a
       })),
     revisionOthers: revised.filter((r) => !cited.has(r.no)).length,
   };
+}
+
+/**
+ * The totals, each open while a line waits that is in it or was in it. A line that left its stage, method or unit, or
+ * the list, holds back the total it left. Where it was the only one, that total stays and says so.
+ */
+function handOver(totals, waiting, was, now) {
+  const keyOf = ({ stage, method, unit }) => JSON.stringify([stage, method, unit]);
+  const groups = new Map(totals.map((t) => [keyOf(t), { ...t, waits: new Set() }]));
+  for (const id of waiting)
+    for (const item of [now.lines.get(id), was.itemsById.get(id)]) {
+      if (!item) continue;
+      const { stage, method, unit } = item;
+      const key = keyOf(item);
+      if (!groups.has(key))
+        groups.set(key, { stage, method, unit, total: null, countedSoFar: decimal(0n), waits: new Set() });
+      groups.get(key).waits.add(id);
+    }
+  return [...groups.values()].map(({ waits, total: sum, ...t }) => ({
+    ...t,
+    total: waits.size ? null : sum,
+    ...clip("toCheck", [...waits]),
+  }));
 }
 const thing = ({ id: _, ...rest }) => JSON.stringify(Object.entries(rest).sort());
 

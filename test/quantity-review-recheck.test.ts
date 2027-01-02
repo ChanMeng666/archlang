@@ -195,6 +195,87 @@ it("hands on only what is still commissioned and keeps the withdrawn row", () =>
   whole(run({ now: across }), /both counts across a withdrawn scope/);
 });
 
+const handed = (report: Json) =>
+  report.handOver.map((t: Json) => [t.stage, t.method, t.unit, t.total, t.countedSoFar, t.toCheck]);
+const NET = ["drawn", "net face", "m2", "18.00", "18.00", []];
+const LENGTH = ["drawn", "length", "m", "6.000", "6.000", []];
+const GROSS = ["drawn", "gross face", "m2", "27.00", "27.00", []];
+
+it("does not take a line for withdrawn because it was moved into a withdrawn scope", () => {
+  const shedOut: Edit = (h) => (h.commission = { scopes: [h.commission.scopes[0]], withdrawn: ["shed"] });
+  const into: Edit = (h) => {
+    h.quantities.expected[2].scope = "shed";
+    row(h, "r3").of.scope = "shed";
+  };
+  const report = run({
+    now: (h) => {
+      shedOut(h);
+      into(h);
+    },
+  });
+  only(report, ["east gross"], "record", /another thing now/);
+  expect(lineOf(report, "east gross").state).toBe("kept");
+  expect(lineOf(report, "shed net").state).toBe("withdrawn");
+  const net = ["drawn", "net face", "m2", "14.40", "14.40", []];
+  expect(handed(report)).toEqual([net, LENGTH, ["drawn", "gross face", "m2", null, "16.20", ["east gross"]]]);
+  // Its own scope was withdrawn as well, so nothing of it is wanted.
+  const all = run({
+    now: (h) => {
+      h.commission = { scopes: [], withdrawn: ["house", "shed"] };
+      into(h);
+    },
+  });
+  expect([lineOf(all, "east gross").state, all.toCheck, all.handOver]).toEqual(["withdrawn", [], []]);
+  // Out of a withdrawn scope into one in force, it is wanted and nobody checked it there.
+  const rescued = run({
+    now: (h) => {
+      shedOut(h);
+      h.quantities.expected[4].scope = "house";
+      row(h, "r5").of.scope = "house";
+    },
+  });
+  only(rescued, ["shed net"], "record", /another thing now/);
+  expect(handed(rescued)).toEqual([["drawn", "net face", "m2", null, "18.00", ["shed net"]], LENGTH, GROSS]);
+});
+
+it("holds back the total that a line has left", () => {
+  const drop =
+    (at: number): Edit =>
+    (h) => {
+      h.items = 4;
+      h.quantities.expected.splice(at, 1);
+      h.quantities.rows.splice(at, 1);
+    };
+  const east = run({ now: drop(2) });
+  only(east, ["east gross"], "record", /not on the list now/);
+  expect(handed(east)).toEqual([NET, LENGTH, ["drawn", "gross face", "m2", null, "16.20", ["east gross"]]]);
+  // The only line of its kind. Without a word its total would be missing and nobody would see it.
+  const length = run({ now: drop(1) });
+  only(length, ["north length"], "record", /not on the list now/);
+  expect(handed(length)).toEqual([NET, GROSS, ["drawn", "length", "m", null, "0", ["north length"]]]);
+  // Another method, unit or stage takes the line out of one total and into another. Both wait.
+  const other = (key: string, value: string) =>
+    run({
+      now: (h) => {
+        h.quantities.expected[2][key] = value;
+        row(h, "r3").of[key] = value;
+      },
+    });
+  const less = ["drawn", "gross face", "m2", null, "16.20", ["east gross"]];
+  const method = other("method", "net face");
+  expect(method.toCheck).toEqual(["east gross"]);
+  expect(handed(method)).toEqual([["drawn", "net face", "m2", null, "28.80", ["east gross"]], LENGTH, less]);
+  // A figure read off a drawing counts as drawn and nothing else, so there is none for the other stage.
+  const planned = ["planned", "gross face", "m2", null, "0", ["east gross"]];
+  expect(handed(other("stage", "planned"))).toEqual([NET, LENGTH, planned, less]);
+  expect(handed(other("unit", "ft2"))).toEqual([
+    NET,
+    LENGTH,
+    ["drawn", "gross face", "ft2", null, "10.80", ["east gross"]],
+    less,
+  ]);
+});
+
 it("refers to every check when only the draft's name is new", () => {
   const report = run();
   expect(Object.values(verdicts(report))).toEqual(Array(5).fill(REFER));
@@ -416,6 +497,46 @@ function partitions(h: Json, ids = ["p", "q"]) {
 const exchange = (h: Json) => ([h.faces.p.request, h.faces.q.request] = [at(h, "q", "p"), at(h, "p", "q")]);
 const at = (h: Json, from: string, wall: string) => ({ ...h.faces[from].request, wall });
 
+/** Two storeys of the same walls, with their own `slab` and `clear`. */
+const walls = plan.slice(plan.indexOf("  wall id=north"), plan.lastIndexOf("}"));
+const storeys = (one: string, two: string) =>
+  `plan "One wall face" {\n  units mm\n  level 1 "G" height 3000 ${one} {\n${walls}  }\n  level 2 "U" height 3000 ${two} {\n${walls}  }\n}\n`;
+const onLevel =
+  (n: number): Edit =>
+  (h) => {
+    noShed(h);
+    for (const face of Object.values(h.faces) as Json[]) face.request.level = n;
+  };
+const storeysBefore = storeys("slab 200", "slab 200 clear 2600");
+const lower = onLevel(1);
+const upper = onLevel(2);
+const go = (was: Edit, one: string, two: string) => still({ wasPlan: storeysBefore, plan: storeys(one, two), was });
+const clearOrSlab = /clear height or a slab/;
+
+it("sends the areas of a storey back when its clear height changed", () => {
+  expect(back(go(lower, "slab 200", "slab 200 clear 2600"))).toEqual([]);
+  only(go(upper, "slab 200", "slab 200 clear 2500"), AREAS, "geometry", clearOrSlab);
+  expect(back(go(lower, "slab 200", "slab 200 clear 2500"))).toEqual([]);
+});
+
+it("sends the areas of a storey back when the slab over it changed", () => {
+  only(go(lower, "slab 200", "slab 250 clear 2600"), AREAS, "geometry", clearOrSlab);
+  only(go(lower, "slab 200 clear 2700", "slab 200 clear 2600"), AREAS, "geometry", clearOrSlab);
+  expect(back(go(upper, "slab 250", "slab 200 clear 2600"))).toEqual([]);
+});
+
+it("cannot tell whether a hand figure is what its face in the plan gives", () => {
+  const byHandNow: Edit = (h) => Object.assign(row(h, "r2"), { kind: "manual", by: "estimator" });
+  for (const value of ["6.000", "7.000"]) {
+    const was: Edit = (h) => {
+      byHandNow(h);
+      row(h, "r2").value = value;
+    };
+    const checks = (c: Json[]) => c.map((x) => (x.line === "north length" ? { ...x, value } : x));
+    only(run({ was, checks }), ["north length"], "geometry", /r2 is manual.* not compared/, UNSURE);
+  }
+});
+
 it("sees an opening change that the revision sheet or the area alone would not show", () => {
   // A wall without an id has no row either, and its length does not say how thick it is.
   const bare = (mm: number) => add(plan, `wall partition thickness ${mm} height 2000 { (1000,1000) (2000,1000) }`);
@@ -432,6 +553,14 @@ it("sees an opening change that the revision sheet or the area alone would not s
   // The hole is the same and the window in it is not.
   const sliding = swap(plan, "sill 900 head 2400", "sill 900 head 2400 sliding");
   only(still({ plan: sliding }), ["north net"], "geometry", /lists a change to the wall or to an opening/);
+  const bareSliding = swap(nameless, "sill 900 head 2400", "sill 900 head 2400 sliding");
+  const report = still({ wasPlan: nameless, plan: bareSliding });
+  only(report, ["north net"], "geometry", /an opening without an id changed on this storey/);
+  expect(lineOf(report, "north net").parts.geometry.reasons[0].rows).toEqual(["unpaired.1.window"]);
+  // Another one on the storey could be this one under another wall, and no length or gross area has openings.
+  const door = swap(plan, "door id=D1", "door");
+  const wider = swap(door, "width 900", "width 1000");
+  only(still({ wasPlan: door, plan: wider }), ["north net"], "geometry", /an opening without an id/);
 });
 
 it("sends every line back when the plan cannot be read or is another project's", () => {
@@ -578,6 +707,7 @@ it("notices a list that was cut short, lost a line or gave its name away", () =>
   const lost = run({ now: noShed });
   only(lost, ["shed net"], "record", /not on the list now, and its scope is in force/);
   expect(lineOf(lost, "shed net").state).toBe("removed");
+  expect(handed(lost)).toEqual([["drawn", "net face", "m2", null, "14.40", ["shed net"]], LENGTH, GROSS]);
   const again: Edit = (h) => {
     h.quantities.expected[4].id = "shed";
     h.faces = { ...h.faces };
@@ -741,6 +871,42 @@ it("accepts the versions of the host file only as one unbroken chain", () => {
     ["north length"],
     "method",
     /in between/,
+  );
+});
+
+it("looks at the faces and the open questions of the versions in between", () => {
+  const through = (edit: Edit) => {
+    const middle = JSON.parse(first);
+    edit(middle);
+    // Spaced out, so that it is another text even without an edit.
+    const between = JSON.stringify(middle, null, 1);
+    return run({ materials: (a, b) => [step(a, between), step(between, b, "m2")] });
+  };
+  expect(back(through(() => {}))).toEqual([]);
+  const other: Edit = (h) => (h.faces["north length"].request.bases[0].ends[0].source = "Order 9");
+  only(through(other), ["north length"], "geometry", /in between, the request measured something else/);
+  only(
+    through((h) => delete h.faces["north length"]),
+    ["north length"],
+    "geometry",
+    /in between, no face was named/,
+  );
+  whole(
+    through((h) => Object.assign(h, { items: 6 })),
+    /version 1 in between: it says the list has 6 items/,
+  );
+  whole(
+    through((h) => (h.commission = null)),
+    /version 1 in between: nobody said which scopes/,
+  );
+  whole(
+    through((h) => delete h.evidence.expected),
+    /version 1 in between has no list of the sheets/,
+  );
+  const elsewhere = first.replaceAll('"One wall face"', '"Another"');
+  whole(
+    through((h) => Object.assign(h, JSON.parse(elsewhere))),
+    /version 1 in between is for another project/,
   );
 });
 

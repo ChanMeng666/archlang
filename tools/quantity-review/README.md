@@ -491,6 +491,7 @@ Two drafts, a host file for each, and a log. A host file holds
   items its list has. If the two differ, the file was cut short.
 - `faces`, for an item the `request` of [one wall face](#how-much-of-this-wall-face) with one basis, and whether its
   figure is the `length`, `gross` or `net`. An item without one can be referred to only while the plan is the same text.
+  A figure by hand is not compared with its face, so such a line is `cannot tell`.
 - `relies`, for each item the facts it rests on, as an `object` and a `property`. Write `[]` if there are none.
 - `evidence`, a record as for [the reissued detail](#a-detail-was-reissued-who-relied-on-it), or null.
 - `methods`, each with its `revision` and `rule`.
@@ -508,7 +509,7 @@ null if you do not know whether there were others.
 
 | Part | Goes back when |
 | --- | --- |
-| `geometry` | The figure, its openings, the wall, a wall an end stops at or the request is different, or the written figure is not the plan's. For an area also when a roof, or a column or anything else that `face.mjs` does not read, changed on that storey |
+| `geometry` | The figure, its openings, the wall, a wall an end stops at or the request is different, or the written figure is not the plan's. For an area also when a roof, or a column or anything else that `face.mjs` does not read, changed on that storey, or its `clear` height or a `slab` did. For a net area also when any opening without an id did |
 | `construction` | A fact is different, is stated in other words, lost its confirmation, or went and came back. So is anything else the sheets now state of the same object |
 | `method` | The rule has another revision or other words |
 | `scope` | The scope covers something else, or was not in force before |
@@ -525,16 +526,19 @@ often the check is sent again, and a check that looked at another draft or named
 - A draft lies between the two, the later one is not the last, or two plans share one draft name.
 - A version of the host file is missing, out of order or unknown.
 - Nobody said which scopes are in force or which sheets to expect, or a scope is gone without being withdrawn.
-- The list was cut short, or a row is about something that is not on it.
+- The list was cut short, or a row is about something that is not on it. A version in between is held to this too.
 - A withdrawal names a check that is not in the log.
 
 A missing sheet alone sends back only the lines that rest on a detail.
 
 Both drafts are measured whole each time. `handOver` gives the totals of what is still commissioned, and a total waits
-while one of its lines does. `revision` holds the rows of the [revision sheet](../editor-host/delivery/REVISIONS.md)
+while one of its lines does. A line that left the list, or went to another stage, method or unit, holds back the total it
+left, and that total stays in sight if it was the only line. A line moved into a withdrawn scope goes back: it is
+withdrawn only if the scope it came from was withdrawn too. `revision` holds the rows of the [revision sheet](../editor-host/delivery/REVISIONS.md)
 that a line names, and `revisionOthers` counts the rest. Look through that sheet too: a change where no line measures
-sends nothing back.
+sends nothing back. A changed `clear` or `slab` has no row there.
 
 It does not know whether you listed every detail a line rests on. A host file is limited to 262,144 characters,
-100 faces and 20 versions in between, and the log to 1000 checks. The [tests](../../test/quantity-review-recheck.test.ts)
+100 faces and 20 versions in between. The log is limited to 1000 checks and to 262,144 characters, and the `text` of every
+version in between counts toward them. The [tests](../../test/quantity-review-recheck.test.ts)
 work out the same lines by hand.
