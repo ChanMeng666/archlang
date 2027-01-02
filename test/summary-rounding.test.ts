@@ -15,6 +15,7 @@ import {
   swapsAxes,
   wrapperSource,
 } from "./helpers/d4-oracle.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 
 // Routes do not contribute to dimensions or totals. Leave the walking grid
 // to the circulation suite so every example fits in this check.
@@ -103,25 +104,31 @@ const placed = (name: string, g: GroupElement, t: number): SceneSummary => {
   return takeoffSummary(moved, { world: EXAMPLES_WORLD });
 };
 
-it.each(SHIPPED_EXAMPLES)("keeps the whole-plan readings of %s when it is moved, turned or mirrored", (name) => {
-  const still = elementNamed("e");
-  const a = placed(name, still, 0);
-  expect(a.ok).toBe(true);
-  const moves: [GroupElement, number][] = [
-    [still, 0.1],
-    [still, 123.4],
-    ...D4_ELEMENTS.filter((g) => g !== still).map((g): [GroupElement, number] => [g, 0.1]),
-  ];
-  expect(moves).toHaveLength(9);
-  for (const [g, t] of moves) {
-    const b = placed(name, g, t);
-    const where = `${g.name} at ${t}`;
-    expect(b.ok, where).toBe(true);
-    // The building did move: its first room's centre is carried by the frame.
-    const centre = ({ x, y, w, h }: SceneSummary["rooms"][number]["bbox"]) => ({ x: x + w / 2, y: y + h / 2 });
-    const to = tp(frame(g, t), centre(a.rooms[0]!.bbox));
-    expect(centre(b.rooms[0]!.bbox).x, where).toBeCloseTo(to.x, 6);
-    expect(centre(b.rooms[0]!.bbox).y, where).toBeCloseTo(to.y, 6);
-    expect(readings(b, swapsAxes(frame(g, t))), where).toEqual(readings(a, false));
-  }
-});
+// Ten describes of one example: up to 0.5 s on Linux, more on a loaded Windows runner.
+it.each(SHIPPED_EXAMPLES)(
+  "keeps the whole-plan readings of %s when it is moved, turned or mirrored",
+  async (name) => {
+    const still = elementNamed("e");
+    const a = placed(name, still, 0);
+    expect(a.ok).toBe(true);
+    const moves: [GroupElement, number][] = [
+      [still, 0.1],
+      [still, 123.4],
+      ...D4_ELEMENTS.filter((g) => g !== still).map((g): [GroupElement, number] => [g, 0.1]),
+    ];
+    expect(moves).toHaveLength(9);
+    for (const [g, t] of moves) {
+      await yieldToEventLoop();
+      const b = placed(name, g, t);
+      const where = `${g.name} at ${t}`;
+      expect(b.ok, where).toBe(true);
+      // The building did move: its first room's centre is carried by the frame.
+      const centre = ({ x, y, w, h }: SceneSummary["rooms"][number]["bbox"]) => ({ x: x + w / 2, y: y + h / 2 });
+      const to = tp(frame(g, t), centre(a.rooms[0]!.bbox));
+      expect(centre(b.rooms[0]!.bbox).x, where).toBeCloseTo(to.x, 6);
+      expect(centre(b.rooms[0]!.bbox).y, where).toBeCloseTo(to.y, 6);
+      expect(readings(b, swapsAxes(frame(g, t))), where).toEqual(readings(a, false));
+    }
+  },
+  30_000,
+);
