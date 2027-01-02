@@ -1157,15 +1157,22 @@ const meet = (spans: readonly Span[], up: Span | undefined, out: Span[]): boolea
  */
 const LEVEL_PART = 0.02;
 /**
- * Whether the edge `a`→`b` is the high side of its plane: level to a printed step, with the plane falling away from it
- * inward (`side`, the side of the edge the plane lies on). The low edge of a notch has the plane above it. An `edges`
- * roof has no word for a high side, so the plan writes `verge` there (card RM9.967). Scene3D and the mesh keep the
- * written word, and with it the verge board; only this drawing calls the edge what `rise` does.
+ * How far (µm, on plan) whole-millimetre corners can set a level edge's two ends apart up the slope: each of the two
+ * distances from the eaves is out by up to 1.42 mm, 2.83 in all. Times the slope, it is the most their heights differ.
+ */
+const CORNER_RUN_UM = 3000;
+/**
+ * Whether the edge `a`→`b` is the high side of its plane: level as far as its corners' rounding or a printed step
+ * allows, with the plane falling away from it inward (`side`, the side of the edge the plane lies on). The low edge of a
+ * notch has the plane above it. No word of an `edges` roof says "high side"; this reads the edges written `verge` (card
+ * RM9.967), and one written `wall` stays a wall. Scene3D and the mesh keep the written word, and with it the verge
+ * board; only this drawing calls the edge what `rise` does.
  */
 function highSide(a: Pt, b: Pt, za: Um, zb: Um, { gx, gy }: Height, side: 1 | -1): boolean {
   const off = Math.abs(za - zb);
-  const fall = Math.sqrt(gx * gx + gy * gy) * lengthOf(a, b);
-  return off <= LEVEL_STEP_UM && off < LEVEL_PART * fall && side * (gy * (b[0] - a[0]) - gx * (b[1] - a[1])) < 0;
+  const slope = Math.sqrt(gx * gx + gy * gy);
+  if (off > Math.max(LEVEL_STEP_UM, slope * CORNER_RUN_UM) || off >= LEVEL_PART * slope * lengthOf(a, b)) return false;
+  return side * (gy * (b[0] - a[0]) - gx * (b[1] - a[1])) < 0;
 }
 
 /** The parameter along `a`→`b` of a point on it. */

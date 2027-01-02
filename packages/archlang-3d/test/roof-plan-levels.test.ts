@@ -49,24 +49,37 @@ describe("the high side of a mono-pitch roof written with `edges`", () => {
   });
 
   /** A roof and the walls under it on the same ring, its eaves written 3000. */
-  const on = (ring: string, edges: string) => `plan "Turned" {
+  const on = (ring: string, edges: string, pitch = 10) => `plan "Turned" {
   units mm
   wall id=s exterior thickness 200 { ${ring} close }
   room id=r polygon ${ring}
-  roof polygon ${ring} edges ${edges} pitch 10 eaves 3000
+  roof polygon ${ring} edges ${edges} pitch ${pitch} eaves 3000
 }`;
-  // A 6200 × 4200 rectangle turned, its corners in whole millimetres. Square on, the high side is
-  // 3000 + 4200 × tan 10° = 3740.6; turned, its two ends are 3740.4 to 3740.8, never the same height.
+  // A 6200 × 4200 rectangle turned, its corners in whole millimetres, which leaves the far side's two ends up to 1.4 mm
+  // apart up the slope. Each level is 3000 + d × tan(pitch), d the farther end's distance from the eaves' line:
+  // 4200.108 at 20°, 110°, 200° and 290°, 4199.932 at 33°, 4200.322 at 7°, 4200.977 at 71° and 4201.024 at 48°.
   it.each([
-    [7, "(0,0) (6154,756) (5642,4924) (-512,4169)"],
-    [20, "(0,0) (5826,2121) (4390,6067) (-1436,3947)"],
-    [33, "(0,0) (5200,3377) (2912,6899) (-2287,3522)"],
-    [71, "(0,0) (2019,5862) (-1953,7230) (-3971,1367)"],
-    [110, "(0,0) (-2121,5826) (-6067,4390) (-3947,-1436)"],
-    [200, "(0,0) (-5826,-2121) (-4390,-6067) (1436,-3947)"],
-    [290, "(0,0) (2121,-5826) (6067,-4390) (3947,1436)"],
-  ])("turned %i°: written, from its higher end", (_, ring) => {
-    expect(levels(on(ring, "eave verge verge verge"))).toEqual(["+3.000", "+3.741"]);
+    [7, "(0,0) (6154,756) (5642,4924) (-512,4169)", "+3.741", "+6.524", "+10.275"],
+    [20, "(0,0) (5826,2121) (4390,6067) (-1436,3947)", "+3.741", "+6.524", "+10.275"],
+    [33, "(0,0) (5200,3377) (2912,6899) (-2287,3522)", "+3.741", "+6.524", "+10.274"],
+    [48, "(0,0) (4149,4607) (1027,7418) (-3121,2810)", "+3.741", "+6.525", "+10.276"],
+    [71, "(0,0) (2019,5862) (-1953,7230) (-3971,1367)", "+3.741", "+6.525", "+10.276"],
+    [110, "(0,0) (-2121,5826) (-6067,4390) (-3947,-1436)", "+3.741", "+6.524", "+10.275"],
+    [200, "(0,0) (-5826,-2121) (-4390,-6067) (1436,-3947)", "+3.741", "+6.524", "+10.275"],
+    [290, "(0,0) (2121,-5826) (6067,-4390) (3947,1436)", "+3.741", "+6.524", "+10.275"],
+  ])("turned %i°: written at 10°, 40° and 60°, from its higher end", (_, ring, ...high) => {
+    const drawn = [10, 40, 60].map((pitch) => levels(on(ring, "eave verge verge verge", pitch)));
+    expect(drawn).toEqual(high.map((h) => ["+3.000", h].sort()));
+  });
+  it("turned 20°, at 50°: its ends 1.1 mm apart in height", () => {
+    // 3000 + 4199.168 × tan 50° = 8004.4 and 3000 + 4200.108 × tan 50° = 8005.5 (8005.493).
+    const ring = "(0,0) (5826,2121) (4390,6067) (-1436,3947)";
+    expect(levels(on(ring, "eave verge verge verge", 50))).toEqual(["+3.000", "+8.005"]);
+  });
+  it.each([10, 40, 60])("a long side 50 mm off square is no high side at %i°", (pitch) => {
+    // Under 1 % of its length, so only the limit on the corners' rounding, 3 mm on plan, tells it from a level one.
+    const ring = "(0,0) (6000,0) (6000,3950) (0,4000)";
+    expect(levels(on(ring, "eave verge verge verge", pitch))).toEqual(["+3.000"]);
   });
   // 4000 mm up the slope: 3000 + 4000 × tan 10° = 3705.3. The notch's edge half way up is a low one.
   it.each([
