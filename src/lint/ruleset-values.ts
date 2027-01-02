@@ -14,6 +14,8 @@ import type { UseKind } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { diag } from "../diag.js";
 import { closest } from "../expr.js";
+import { frontClearanceMm } from "../fixtures-catalog-facts.js";
+import { CATALOG_CATEGORIES } from "../fixtures-catalog.js";
 import { fmt3, MODEL_RANGE_MM } from "../num-format.js";
 import { clusterCut } from "../text-metrics.js";
 import { DEFAULT_RULESET, LINT_PROFILE_NAMES, type LintRuleset, type TableKey } from "./ruleset.js";
@@ -50,13 +52,18 @@ const NULLABLE: { readonly [K in NullableKey]: true } = {
   wallGapMm: true,
 };
 
+/** The one table keyed by furniture category. Its names are checked too: a category with no clearance
+ *  in the catalogue has no check to set, so an entry for one would pass unread. */
+const FRONTS = "frontClearanceByCategoryMm";
+
 /**
  * The numeric ruleset fields that must also be above zero: a size a rule measures a shape against,
  * where zero or less is no size at all (`minStandableMm`: a circle of no diameter fits anywhere).
+ * Every entry of a table named here must be.
  */
-const POSITIVE: ReadonlySet<string> = new Set(["minStandableMm"]);
+const POSITIVE: ReadonlySet<string> = new Set(["minStandableMm", FRONTS]);
 
-/** Whether each per-use table's entries accept `null` (an exempt use), checked by `tsc` against
+/** Whether each table's entries accept `null` (an exempt use), checked by `tsc` against
  *  the table's entry type, as {@link NULLABLE} is. */
 const NULLABLE_ENTRIES: {
   readonly [K in TableKey]: LintRuleset[K] extends Readonly<Partial<Record<UseKind, infer V>>>
@@ -68,6 +75,7 @@ const NULLABLE_ENTRIES: {
   minRoomAreaByUseM2: true,
   minRoomShortSideByUseMm: false,
   minPathClearWidthByUseMm: false,
+  frontClearanceByCategoryMm: false,
 };
 
 /**
@@ -92,8 +100,27 @@ function whatItIs(v: unknown): string {
   return t === "object" ? "an object" : `a ${t}`;
 }
 
+/** Is `v` a table as the ruleset takes one: a plain object or an imported module, whose entries a spread
+ *  copies? A number, a string, an array, a `Map` or `null` is not: a spread would drop it, or read its
+ *  positions as names, and the caller's figures would go unread. */
+const isTable = (v: unknown): boolean => /^\[object (Object|Module)\]$/.test(Object.prototype.toString.call(v));
+
 /** Code-unit order (never `localeCompare`, whose collation is host data). */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The error of a name in {@link FRONTS} that is no category the catalogue lists a clearance for. */
+function notAFront(name: string): Diagnostic {
+  const near = nearestTo(
+    name,
+    CATALOG_CATEGORIES.filter((c) => frontClearanceMm(c) > 0),
+  );
+  return diag(
+    "E_RULESET_VALUE",
+    `The lint ruleset's \`${FRONTS}\` takes only a category the catalogue lists a front clearance for; ${namedAs(name)} is not one, so no rule ran`,
+    { start: 0, end: 0 },
+    near === null ? {} : { hints: [`Did you mean "${near}"?`] },
+  );
+}
 
 /**
  * The `E_RULESET_VALUE` errors of a resolved ruleset ({@link resolveRuleset}). A field whose
@@ -104,41 +131,21 @@ const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0
  * one error. A per-use table (a field whose default is an object) is read entry by entry under a
  * dotted key (`minRoomAreaByUseM2.bedroom`), each entry a number in range, or `null` in a table
  * that exempts uses ({@link NULLABLE_ENTRIES}); an `undefined` entry is read as no entry, as the
- * rules read it (`src/lint/rules/per-room.ts`), and passes. The non-numeric fields and keys the
+ * rules read it (`src/lint/rules/per-room.ts`), and passes. `given` is the caller's own layer, before
+ * the merge: a table there that is no plain object ({@link isTable}) is one error, since the merge has dropped it. The table by category ({@link FRONTS}) is
+ * read the same way, and an entry whose name has no clearance to set is an error too. The non-numeric fields and keys the
  * defaults do not have are not read. Gated by the DEFAULT's type, never the value's, so a field
  * added later is held without being listed here. The errors are in code-unit order of their
  * dotted keys, so the caller's key order never moves them, each at source offset 0 (`{ start: 0, end: 0 }`):
  * the fault is the caller's option, not the source. Empty when every value is valid. Pure.
  */
-export function validateRuleset(rules: LintRuleset): Diagnostic[] {
-  const bad: [key: string, v: unknown, nullable: boolean, positive: boolean][] = [];
+export function validateRuleset(rules: LintRuleset, given: Partial<LintRuleset> = {}): Diagnostic[] {
+  const bad: [key: string, error: Diagnostic][] = [];
   const ok = (v: unknown, nullable: boolean): boolean =>
     (v === null && nullable) || (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= MODEL_RANGE_MM);
-  const defaults = DEFAULT_RULESET as unknown as Readonly<Record<string, unknown>>;
-  const given = rules as unknown as Readonly<Record<string, unknown>>;
-  for (const key of Object.keys(given)) {
-    const d = defaults[key];
-    const v = given[key];
-    if (typeof d === "number" || d === null) {
-      const nullable = Object.hasOwn(NULLABLE, key);
-      const positive = POSITIVE.has(key);
-      if (!ok(v, nullable) || (positive && typeof v === "number" && !(v > 0))) bad.push([key, v, nullable, positive]);
-    } else if (typeof d === "object") {
-      const nullable = (NULLABLE_ENTRIES as Readonly<Record<string, boolean>>)[key] === true;
-      if (typeof v !== "object" || v === null) {
-        bad.push([key, v, nullable, false]);
-        continue;
-      }
-      const table = v as Readonly<Record<string, unknown>>;
-      for (const use of Object.keys(table)) {
-        const e = table[use];
-        if (e !== undefined && !ok(e, nullable)) bad.push([`${key}.${use}`, e, nullable, false]);
-      }
-    }
-  }
-  return bad
-    .sort((a, b) => byCodeUnit(a[0], b[0]))
-    .map(([key, v, nullable, positive]) =>
+  const refuse = (key: string, v: unknown, nullable: boolean, positive: boolean): void => {
+    bad.push([
+      key,
       diag(
         "E_RULESET_VALUE",
         `The lint ruleset's \`${key}\` must be a finite number ${positive ? "above 0 and " : ""}within ±${fmt3(MODEL_RANGE_MM)} ` +
@@ -146,7 +153,37 @@ export function validateRuleset(rules: LintRuleset): Diagnostic[] {
           "so no rule ran",
         { start: 0, end: 0 },
       ),
-    );
+    ]);
+  };
+  const defaults = DEFAULT_RULESET as unknown as Readonly<Record<string, unknown>>;
+  const resolved = rules as unknown as Readonly<Record<string, unknown>>;
+  for (const key of Object.keys(resolved)) {
+    const d = defaults[key];
+    const v = resolved[key];
+    const positive = POSITIVE.has(key);
+    if (typeof d === "number" || d === null) {
+      const nullable = Object.hasOwn(NULLABLE, key);
+      if (!ok(v, nullable) || (positive && typeof v === "number" && !(v > 0))) refuse(key, v, nullable, positive);
+    } else if (typeof d === "object") {
+      const nullable = (NULLABLE_ENTRIES as Readonly<Record<string, boolean>>)[key] === true;
+      const own = given[key as TableKey];
+      if (!isTable(own === undefined ? v : own)) {
+        const by = key === FRONTS ? "category" : "use";
+        const message = `The lint ruleset's \`${key}\` must be a plain object with a number for each ${by} it sets; it is not one, so no rule ran`;
+        bad.push([key, diag("E_RULESET_VALUE", message, { start: 0, end: 0 })]);
+        continue;
+      }
+      const table = v as Readonly<Record<string, unknown>>;
+      for (const use of Object.keys(table)) {
+        const e = table[use];
+        if (e === undefined) continue;
+        const at = `${key}.${use}`;
+        if (key === FRONTS && !(frontClearanceMm(use) > 0)) bad.push([at, notAFront(use)]);
+        else if (!ok(e, nullable) || (positive && !((e as number) > 0))) refuse(at, e, nullable, positive);
+      }
+    }
+  }
+  return bad.sort((a, b) => byCodeUnit(a[0], b[0])).map(([, error]) => error);
 }
 
 /** The longest profile name a message echoes whole and a did-you-mean is searched for: the name is

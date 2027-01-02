@@ -493,7 +493,16 @@ export interface LintRule {
 }
 
 /** Where {@link LintContext.skip} sends a note; the default drops it. */
-export type SkipSink = (reason: LintSkipReason, room?: RRoom, cap?: EnclosureBudgetCap, host?: WallSegment) => void;
+export type SkipSink = (
+  reason: LintSkipReason,
+  room?: RRoom,
+  cap?: EnclosureBudgetCap,
+  host?: WallSegment,
+  /** `SkipNote.inRun` (`./coverage.ts`). */
+  inRun?: boolean,
+  /** `SkipNote.codes`: the warnings it left unfinished, where that is not all the rule raises. */
+  codes?: readonly string[],
+) => void;
 const DROP_SKIP: SkipSink = () => {};
 
 export function buildLintContext(

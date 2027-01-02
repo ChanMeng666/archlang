@@ -339,8 +339,14 @@ export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[])
   const go = (body: readonly Statement[], file: string | undefined): void => {
     for (const s of body) {
       if (s.span && !byKey.has(key(s.span, file))) byKey.set(key(s.span, file), s);
-      if (s.kind === "walls") for (const p of s.pairs ?? []) clauses.set(key(p.span, file), { stmt: s, pair: p });
-      if (s.kind === "strip") for (const [r, at] of stripRoomsOf(s)) if (r.span) stripRooms.set(key(r.span, file), at);
+      try {
+        if (s.kind === "walls") for (const p of s.pairs ?? []) clauses.set(key(p.span, file), { stmt: s, pair: p });
+        if (s.kind === "strip")
+          for (const [r, at] of stripRoomsOf(s)) if (r.span) stripRooms.set(key(r.span, file), at);
+      } catch (e) {
+        // A plugin's statement without its clauses has none to index: `reads` answers for it.
+        if (!pluginStatements.has(s)) throw e;
+      }
       for (const b of statementBodies(s)) go(b, file);
     }
   };

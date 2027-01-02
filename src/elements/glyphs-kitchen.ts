@@ -777,12 +777,14 @@ export function drawMicrowave(r: Rect, g: GlyphCtx): SceneNode[] {
  * Mirror-symmetric about the centre line. Prim count: `2 + stools`, at most 10.
  */
 export function drawBarCounter(r: Rect, g: GlyphCtx): SceneNode[] {
-  const top: Rect = rectangle(r.x, r.y, r.w, r.h * 0.62);
-  g.poly(rectPoly(top), g.body);
+  g.poly(rectPoly(barTop(r)), g.body);
   across(g, r, r.y + r.h * 0.42);
   for (const st of barStools(r)) g.dot(st.c, st.r, g.basin, "thin");
   return g.nodes;
 }
+
+/** The top {@link drawBarCounter} draws at footprint `r`: all of it but the front band the stools stand on. */
+export const barTop = (r: Rect): Rect => rectangle(r.x, r.y, r.w, r.h * 0.62);
 
 /**
  * The stools {@link drawBarCounter} draws at footprint `r`, in draw order, each its seat disc's

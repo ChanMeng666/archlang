@@ -61,7 +61,7 @@ Locked (3): 1 changed, 0 refused
 
 The exit code is `2`. A lock reports an element that moved, resized, was re-hosted, changed its
 placement rule, swing or kind, vanished or appeared. Switching a door from a wall reference
-to a room edge can change that rule even at the same position. A new room label alone passes.
+to a room edge, or a room from `at (4000,0)` to `right-of r_hall`, changes that rule even at the same position. A new room label alone passes.
 Each report carries the element's position before
 and after; with `--against`, in both files.
 
@@ -175,8 +175,8 @@ width and depth in that order, modelled minus measured.
   Run `archlang describe missing.arch --json` and
   `archlang impact missing.arch --against measured-pair.arch`. The first exits 2 with
   `ok: false` and three `E_UNKNOWN_REF` errors for `divider_t`. The second exits 0 but says
-  `Not compared: a side does not resolve`. Its `Healed` list contains the original access
-  warnings because the new plan could not be checked. The openings are still unconfirmed.
+  `Not compared: a side does not resolve`. It lists only the errors
+  and says that no warning was compared, because the new plan could not be checked. The openings are still unconfirmed.
   Obtain the missing thickness before computing the widths. Never substitute zero.
 
 ## Make the assistant do it this way

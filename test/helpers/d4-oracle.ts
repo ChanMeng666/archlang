@@ -999,25 +999,15 @@ export function overlayOf(ir: ResolvedPlan): CirculationOverlay | null {
 }
 
 /**
- * Does a window's page facing sit on a declared TIE (`windowFacingPage`, `src/site.ts`)?
- * Either it sits on a corner of a rectangular room — equidistant from two perpendicular
- * edges, resolved N/S-first — or its host wall's tangent at the window is at 45°, where
- * the outward probe's `|oy| >= |ox|` is an equality.
+ * Does a window's page facing sit on a declared TIE (`normalFacing`, `src/site.ts`)? Its
+ * host wall's tangent at the window is at 45°, where `|y| >= |x|` of the outward normal is an
+ * equality. A window on a room's corner is no tie: it faces as its own wall does.
  */
 export function windowOnTie(obs: Observation, windowId: string): boolean {
   const ir = obs.ir;
   if (!ir) return false;
   const w = ir.elements.find((e): e is RWindow => e.kind === "window" && e.id === windowId);
   if (!w) return false;
-  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
-  const corner = rooms.some(
-    (r) =>
-      !r.poly &&
-      !r.circle &&
-      [r.at.x, r.at.x + r.size.w].includes(w.at.x) &&
-      [r.at.y, r.at.y + r.size.h].includes(w.at.y),
-  );
-  if (corner) return true;
   const h = w.host;
   if (!h) return false;
   const arc = h.arc;
@@ -1812,11 +1802,20 @@ function t0Normalise(summary: SceneSummary, lint: Observation["lint"], side: T0S
  * T0: is P₀ a faithful proxy for the example P itself? Compared top-level key by key (and
  * rule by rule for lint), after {@link t0View}. A P₀ that fails to resolve where P
  * resolves is reported once, as `ok`, rather than as every fact it then lacks.
+ *
+ * A whole-file import drops the file's `axes`, and `dims auto` stations its chains on them, so P₀ is the
+ * drawing of the example WITHOUT its `axes`: another drawing, whose crowded chain numbers lint then reports.
+ * P is therefore read without them too. The block is blanked, not cut, so every span stays where it was.
  */
 export function t0Violations(rel: string): Violation[] {
   const src = EXAMPLE_FILES[rel];
   if (src === undefined) throw new Error(`no example ${rel}`);
-  const p = observe(src);
+  const axes = astOf(rel).axes?.span;
+  const p = observe(
+    axes
+      ? src.slice(0, axes.start) + src.slice(axes.start, axes.end).replace(/[^\n]/g, " ") + src.slice(axes.end)
+      : src,
+  );
   const p0 = observe(wrapperSource(rel, null));
   if (p.summary.ok !== p0.summary.ok) {
     const codes = (o: Observation) =>

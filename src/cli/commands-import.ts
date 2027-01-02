@@ -13,6 +13,7 @@ import {
   type CliIo,
   EXIT,
   decodeInput,
+  displayName,
   emitJson,
   ioError,
   readInputBytes,
@@ -26,6 +27,21 @@ const FORMATS = ["openplan3d"] as const;
 /** The human line for one diagnostic of a JSON input (no span, so no source frame). */
 function line(d: Diagnostic): string {
   return `${d.severity}${d.code ? `[${d.code}]` : ""}: ${d.message}`;
+}
+
+/** One line naming the walls that got another id; the ones called as a wall category first. */
+function renamedWalls(ids: NonNullable<OpenPlan3dImportResult["report"]>["ids"], io: CliIo): void {
+  const walls = ids.filter((i) => i.kind === "walls");
+  if (walls.length === 0) return;
+  const category = (from: string): number => (from === "exterior" || from === "partition" ? 0 : 1);
+  const shown = [...walls]
+    .sort((a, b) => category(a.from) - category(b.from))
+    .slice(0, 5)
+    .map((i) => `"${displayName(i.from)}" is ${i.to}${i.level === undefined ? "" : ` on level ${i.level}`}`);
+  const more = walls.length - shown.length;
+  io.stderr.write(
+    `note: ${walls.length} wall${walls.length === 1 ? "" : "s"} renamed: ${shown.join(", ")}${more > 0 ? `, and ${more} more (--json lists them under ids)` : ""}\n`,
+  );
 }
 
 export function cmdImport(args: Args, io: CliIo): number {
@@ -108,6 +124,7 @@ export function cmdImport(args: Args, io: CliIo): number {
   if (!args.quiet) {
     for (const d of result.diagnostics) io.stderr.write(`${line(d)}\n`);
     const r = result.report;
+    if (r) renamedWalls(r.ids, io);
     if (r && written !== undefined) {
       const mapped = Object.values(r.counts).reduce((s, c) => s + c.mapped, 0);
       const dropped = Object.values(r.counts).reduce((s, c) => s + c.dropped, 0);

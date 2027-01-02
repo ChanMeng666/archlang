@@ -12,7 +12,8 @@
  * taking it off opens no gap, no ring and no slit.
  *
  * Two ends paired at a measured change of thickness already meet flush. Only a transverse
- * axis at the joint can keep the cap. A flush step is connected, so it is never a free end.
+ * axis at the joint can keep the cap. When a mitre cuts the thicker end back, the thinner
+ * cap closes the shared face. A flush step is connected, so it is never a free end.
  *
  * **The storey below.** An end can meet a wall one storey down (RM-D430): a gable written to the eaves wall
  * under it, or one that stops at the knee line on the gable wall that goes on below. So an end whose cap
@@ -48,7 +49,7 @@
 import { distanceBetween, midpointOf, pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
-import { extendBounds, segBox, segmentRectangle, type WallSegment } from "../geometry.js";
+import { extendBounds, isOpenBoundary, segBox, segmentRectangle, type WallSegment } from "../geometry.js";
 import { MITER_LIMIT } from "../scene.js";
 import { type Arc, arcContainsRay, arcOffset, arcTangentAt } from "./arc.js";
 import {
@@ -63,10 +64,11 @@ import {
   type WallEnds,
   wallBand,
 } from "./band.js";
-import { cornerSegments, type CornerWall, wallCorners } from "./corners.js";
+import { collectEnd, cornerSegments, type CornerWall, wallCorners } from "./corners.js";
 import { costedBoxTree } from "./box-tree.js";
 import { boxesMeet, type GridBox } from "./grid-index.js";
 import { wallEndsOf } from "../ir/side-tables.js";
+import type { RWall } from "../ir/types.js";
 import { arcParamSigned, cross2, dot2, lineCircleParams, perp, sub2, subArc, unit2, type Vec2 } from "./intersect.js";
 import { convexMeet, polygonBounds, RING_READS_PER_STEP } from "./polygon.js";
 
@@ -97,10 +99,8 @@ interface End {
   seg: number;
   s: WallSegment;
   step?: boolean;
+  joint?: number;
 }
-
-const at = (p: Point, d: Vec2, along: number, n: Vec2, across: number): Point =>
-  pointAt(p.x + d.x * along + n.x * across, p.y + d.y * along + n.y * across);
 
 /** The unit direction leaving a segment at one of its ends. */
 function leaving(s: WallSegment, which: Which): Vec2 {
@@ -124,12 +124,9 @@ function capOf(s: WallSegment, which: Which, back = 0, on = back, wide = on): Po
   const right = s.arc !== undefined && s.arc.sweep > 0 === (which === "end");
   const plus = (right ? inner : half) + wide;
   const minus = (s.arc && !right ? inner : half) + wide;
-  return [
-    at(p, out, -back, n, -minus),
-    at(p, out, half + on, n, -minus),
-    at(p, out, half + on, n, plus),
-    at(p, out, -back, n, plus),
-  ];
+  const base = translated(p, out, -back);
+  const tip = translated(p, out, half + on);
+  return [translated(base, n, -minus), translated(tip, n, -minus), translated(tip, n, plus), translated(base, n, plus)];
 }
 
 const insideConvex = (p: Point, ring: readonly Point[]): boolean => convexMeet([p, p], ring);
@@ -201,12 +198,13 @@ interface First {
 function firstOfEach(walls: readonly EndWall[]): First[] {
   const seen = new Map<string, First>();
   const r = (v: number): number => Math.round(v / SAME_MM);
+  const keyOf = (p: Point) => `${r(p.x)},${r(p.y)}`;
   return walls.map((w, wall) => {
     const n = w.points.length;
-    const points = w.points.map((p) => `${r(p.x)},${r(p.y)}`);
+    const points = w.points.map(keyOf);
     const curve = (k: number, way: 1 | -1): string => {
       const a = w.arcs?.[k];
-      return a ? `${r(a.center.x)},${r(a.center.y)},${r(a.sweep * way)}` : "-";
+      return a ? `${keyOf(a.center)},${r(a.sweep * way)}` : "-";
     };
     const ahead = points.map((p, k) => `${p} ${curve(k, 1)}`).join(" ");
     // Backwards, the segment that leaves a point is the one that arrived at it; the last one stays the last.
@@ -222,16 +220,11 @@ function firstOfEach(walls: readonly EndWall[]): First[] {
 
 /** A wall's ends as the same wall written from its other end names them. */
 function reversedEnds({ start, end, kept }: WallEnds): WallEnds {
-  const turned = (f: WallEndFace): WallEndFace => ({
-    ...f,
-    plus: f.minus,
-    minus: f.plus,
-    ...(f.via ? { via: [...f.via].reverse() } : {}),
-  });
+  const turned = (f?: WallEndFace) => f && { ...f, plus: f.minus, minus: f.plus, via: f.via?.slice().reverse() };
   return {
-    ...(end ? { start: turned(end) } : {}),
-    ...(start ? { end: turned(start) } : {}),
-    ...(kept ? { kept: { ...(kept.end ? { start: true } : {}), ...(kept.start ? { end: true } : {}) } } : {}),
+    start: turned(end),
+    end: turned(start),
+    kept: kept && { start: kept.end, end: kept.start },
   };
 }
 
@@ -257,15 +250,16 @@ function sameCap(p: End, q: End): boolean {
 
 /** Does the end `e` carry on in line from a free end of the wall `w`: from the same point, the opposite way? */
 function carriesOn(e: End, w: EndWall, segs: readonly WallSegment[]): boolean {
-  const [head, last] = [segs[0], segs.at(-1)];
-  if (!head || !last) return false;
+  if (!segs.length) return false;
   const ends = wallEndsOf(w);
-  const [u, sides] = [leaving(e.s, e.which), [["start", head, head.a] as const, ["end", last, last.b] as const]];
-  return sides.some(([which, s, p]) => {
+  const u = leaving(e.s, e.which);
+  const meets = (s: WallSegment, which: Which) => {
+    const p = which === "start" ? s.a : s.b;
     if (!ends?.[which]?.free || distanceBetween(p, e.at) > SNAP_MM) return false;
     const v = leaving(s, which);
     return dot2(u, v) < 0 && Math.abs(cross2(u, v)) < SAME_WAY;
-  });
+  };
+  return meets(segs[0]!, "start") || meets(segs[segs.length - 1]!, "end");
 }
 
 /** |sin| under which two ends leave a point the same way, as two ends run in line (`./corners.ts`). */
@@ -301,15 +295,11 @@ function capReader(
     }
     return band;
   });
-  let near: (box: GridBox, hit: (i: number) => boolean) => boolean;
-  let payTouch = (_curved: boolean): void => {};
-  if (Math.max(all.length, asking) <= SCAN_SEGMENTS) {
-    near = (box, hit) => boxes.some((b, i) => boxesMeet(b, box) && hit(i));
-  } else {
-    const pay = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
-    near = costedBoxTree(boxes, pay);
-    payTouch = (curved) => pay(curved ? CURVE_TOUCH_READS : TOUCH_READS);
-  }
+  const indexed = Math.max(all.length, asking) > SCAN_SEGMENTS;
+  const pay = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
+  const near: (box: GridBox, hit: (i: number) => boolean) => boolean = indexed
+    ? costedBoxTree(boxes, pay)
+    : (box, hit) => boxes.some((b, i) => boxesMeet(b, box) && hit(i));
 
   // Each wall's faces as drawn with its caps on, worked out when an end first comes near it.
   const drawn = new Map<number, BandFaces>();
@@ -359,13 +349,14 @@ function capReader(
   };
 
   const touches = ({ e, ends }: Cap, cap: readonly Point[], i: number): boolean => {
-    payTouch(all[i]!.s.arc !== undefined);
-    if (!own) return !skips?.(e, all[i]!.wall) && onDrawn(cap, i);
     const { wall, seg, s } = all[i]!;
+    if (indexed) pay(s.arc ? CURVE_TOUCH_READS : TOUCH_READS);
+    if (!own) return !skips?.(e, wall) && onDrawn(cap, i);
     const half = s.thickness / 2;
     // At a measured step only the transverse axis on the joint can keep the cap.
     // A nearby return can overlap the cap even when its axis is past the station.
     if (e.step) {
+      if (isOpenBoundary(walls[wall]!)) return false;
       if (s.arc) return arcMeets(s.arc, cap);
       const across = e.s.a.x === e.s.b.x ? "x" : "y";
       return s.a[across] !== s.b[across] && convexMeet(cap, [s.a, s.b]);
@@ -429,7 +420,7 @@ export interface OtherWalls {
 export type EndWall = CornerWall & {
   status?: string;
   _capped?: WallEnds["kept"];
-  _step?: WallEnds["kept"];
+  _step?: RWall["_step"];
 };
 
 /**
@@ -449,41 +440,53 @@ export function wallEndFaces(
   // Ends on one point stand in each other's caps: a corner, or a junction that keeps them. Unless they are one cap.
   const intern = new PointInterner();
   const on = new Map<Point, End[]>();
+  const mitres = new Map<number, number>();
   const take = (e: End): void => {
     // Two stepped axes can be closer than the joinery snap. Keep their caps distinct.
-    e.step = walls[e.wall]!._step?.[e.which];
-    const p = e.step ? e.at : intern.get(e.at);
-    const there = on.get(p);
-    if (there) there.push(e);
-    else on.set(p, [e]);
+    const step = walls[e.wall]!._step;
+    e.step = step?.[e.which];
+    e.joint = step?.joints?.[e.which];
+    // A thick mitre needs the thinner cap to fill the back of the joint.
+    // A mitre at the thin end alone must still stop on the written face.
+    const face = corners?.[e.wall]?.[e.which];
+    if (e.joint && e.joint > 0 && face) {
+      const d = leaving(e.s, e.which);
+      const a = dot2(sub2(e.at, face.plus), d);
+      const b = dot2(sub2(e.at, face.minus), d);
+      if (a !== b || face.via) mitres.set(e.joint, Math.max(a, b));
+    }
+    collectEnd(on, e.step ? e.at : intern.get(e.at), e);
   };
   walls.forEach((w, wall) => {
     const own = segs[wall]!;
-    const head = own[0];
-    const last = own[own.length - 1];
-    if (!head || !last || w._derived?.open) return;
+    if (!own.length || w._derived?.open) return;
+    const head = own[0]!;
+    const last = own[own.length - 1]!;
     // A run that closes on itself has no end.
     if (own.length > 1 && distanceBetween(head.a, last.b) <= SNAP_MM) return;
     take({ wall, which: "start", at: head.a, seg: 0, s: head });
     take({ wall, which: "end", at: last.b, seg: own.length - 1, s: last });
   });
-  const caps: Cap[] = [];
-  for (const ends of on.values()) {
-    const e = ends[0]!;
-    if (ends.every((o) => o === e || sameCap(e, o))) caps.push({ e, ends: new Map(ends.map((o) => [o.wall, o])) });
-  }
-  // Built, and charged, only where an end asks: closed walls and copies have none.
-  const meets = caps.length > 0 ? capReader(walls, segs, (i) => corners?.[i], intern, true) : () => false;
+  // Closed walls and copies never ask for a cap reader.
+  let meets: ReturnType<typeof capReader> | undefined;
   const asking = segs.reduce((n, of) => n + of.length, 0);
   const meetsBelow = readerOf(below, asking);
   const meetsBeside = readerOf(beside, asking, true);
   let out = corners && [...corners];
-  for (const c of caps) {
+  for (const group of on.values()) {
+    const firstEnd = group[0]!;
+    if (group.some((e) => e !== firstEnd && !sameCap(firstEnd, e))) continue;
+    meets ??= capReader(walls, segs, (i) => corners?.[i], intern, true);
+    const c: Cap = { e: firstEnd, ends: new Map(group.map((e) => [e.wall, e])) };
     // At a step test the full end face, with only coordinate tolerance along the run.
     // Grow an ordinary cap by the joinery snap so touching a face counts.
-    const { s, which, step } = c.e;
+    const { s, which, step, joint } = firstEnd;
+    if (joint && mitres.has(joint)) continue;
     const cap = step ? capOf(s, which, SAME_MM, SAME_MM - s.thickness / 2, SNAP_MM) : capOf(s, which, SNAP_MM);
-    if (meets(c, cap)) continue;
+    // Even a cap touching a transverse axis must reach the recessed tip of the thick mitre.
+    const fill = joint && mitres.get(-joint);
+    if (fill !== undefined && fill <= s.thickness / 2) continue;
+    if (!fill && meets(c, cap)) continue;
     // Shrunk by it, or by what a thin wall can spare: the storey below has to pass under the cap.
     const less = Math.min(SNAP_MM, s.thickness / 8);
     const ends = [...c.ends.values()];
@@ -497,14 +500,15 @@ export function wallEndFaces(
     for (const e of ends) {
       const side = (k: 1 | -1): Point => {
         const f = offsetFace(e.s, k, e.s.thickness / 2);
-        return e.which === "start" ? faceStart(f) : faceEnd(f);
+        const tip = e.which === "start" ? faceStart(f) : faceEnd(f);
+        return fill ? translated(tip, leaving(e.s, e.which), fill) : tip;
       };
-      out[e.wall] = {
-        ...out[e.wall],
-        ...(kept
-          ? { kept: { ...out[e.wall]?.kept, [e.which]: true } }
-          : { [e.which]: { plus: side(1), minus: side(-1), free: !step } }),
-      };
+      const faces = { ...out[e.wall] };
+      if (kept) {
+        faces.kept ??= {};
+        faces.kept[e.which] = true;
+      } else faces[e.which] = { plus: side(1), minus: side(-1), free: fill ? undefined : !step };
+      out[e.wall] = faces;
     }
   }
   if (!out) return null;

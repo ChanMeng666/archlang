@@ -1,0 +1,88 @@
+/**
+ * What only a plan with a `roof` runs is not in the compiler chunk but in the opening reader's (`src/elements/roof-body.ts`,
+ * `src/elements/roof-window-body.ts`, `playground/src/opening-reader.ts`). Here the page's forwarders stand in the place
+ * of those two modules, and of what other files take from `roof-edges.ts` and `geometry/roof-plane.ts`, as in the build, over every plan of the repository: one with no `roof` draws, is
+ * described and is linted without the reader, and every other compile either gives what `compile()` gives or ends with
+ * `OPENING_FAILED`, for a source whose words had already asked for the reader.
+ */
+import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { expect, it, vi } from "vitest";
+
+vi.mock("../../src/elements/roof-body.js", () => import("../src/opening-reader.js"));
+vi.mock("../../src/elements/roof-window-body.js", () => import("../src/opening-reader.js"));
+// The rest of these two is called only beside the code that loads with them.
+vi.mock("../../src/elements/roof-edges.js", async (original) => {
+  const { faceOrder } = await import("../src/opening-reader.js");
+  return { ...(await original<typeof import("../../src/elements/roof-edges.js")>()), faceOrder };
+});
+vi.mock("../../src/geometry/roof-plane.js", async () => {
+  const { axisRectangle, planeOf, zAt } = await import("../src/opening-reader.js");
+  return { axisRectangle, planeOf, zAt };
+});
+
+import * as core from "../../src/index.js";
+import { extractArchBlocks } from "../../src/markdown.js";
+import { corpusFiles, walkFiles } from "../../test/helpers/corpus.js";
+import { worldFor } from "../../test/helpers/world.js";
+import { needsOpenings } from "../src/opening-preflight.js";
+import { installOpenings, OPENING_FAILED } from "../src/opening-reader.js";
+
+const plans: { name: string; source: string; opts: core.CompileOptions }[] = corpusFiles().map((name) => ({
+  name,
+  source: readFileSync(name, "utf8"),
+  opts: { world: worldFor(dirname(name)) },
+}));
+for (const path of ["README.md", "spec.llm.md", ...walkFiles("docs", (f) => f.endsWith(".md"))])
+  for (const { index, source } of extractArchBlocks(readFileSync(path, "utf8")))
+    plans.push({ name: `${path}#${index}`, source, opts: {} });
+
+/** A source and what its imports may bring in, as the page's preflight reads them. */
+const asks = (source: string) => needsOpenings(source) || /\bimport\b/.test(source);
+function readAll({ source, opts }: (typeof plans)[number], from: typeof core = core): string {
+  const { svg, diagnostics } = from.compile(source, opts);
+  return JSON.stringify([svg, diagnostics, from.describe(source, opts), from.lint(source, opts)]);
+}
+const cold: typeof plans = [];
+
+it("draws, describes and lints every plan with no roof without the reader, and asks for it by the word", () => {
+  for (const plan of plans) {
+    try {
+      readAll(plan);
+    } catch (error) {
+      expect(error, plan.name).toBe(OPENING_FAILED);
+      expect(asks(plan.source), plan.name).toBe(true);
+      cold.push(plan);
+    }
+  }
+  expect(cold.length).toBeGreaterThan(30);
+  expect(plans.length - cold.length).toBeGreaterThan(200);
+}, 120_000);
+
+it("gives what compile() gives once the reader is in", async () => {
+  const body = await vi.importActual<typeof import("../../src/elements/roof-body.js")>(
+    "../../src/elements/roof-body.js",
+  );
+  const windows = await vi.importActual<typeof import("../../src/elements/roof-window-body.js")>(
+    "../../src/elements/roof-window-body.js",
+  );
+  const { faceOrder } = await vi.importActual<typeof import("../../src/elements/roof-edges.js")>(
+    "../../src/elements/roof-edges.js",
+  );
+  const planes = await vi.importActual<typeof import("../../src/geometry/roof-plane.js")>(
+    "../../src/geometry/roof-plane.js",
+  );
+  // The same library with nothing in the modules' place.
+  vi.doUnmock("../../src/elements/roof-body.js");
+  vi.doUnmock("../../src/elements/roof-window-body.js");
+  vi.doUnmock("../../src/elements/roof-edges.js");
+  vi.doUnmock("../../src/geometry/roof-plane.js");
+  vi.resetModules();
+  const whole = await import("../../src/index.js");
+  installOpenings("test", { ...body, ...windows, ...planes, faceOrder } as never);
+  expect(cold.length).toBeGreaterThan(30);
+  for (const plan of cold) {
+    core.clearCache();
+    expect(readAll(plan) === readAll(plan, whole), plan.name).toBe(true);
+  }
+}, 120_000);

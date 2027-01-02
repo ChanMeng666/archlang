@@ -710,7 +710,9 @@ function rules(): [string, string][] {
      * already named the room, it is a repeat the parser reports (`E_DUP_CLAUSE`), as any
      * other repeat. An `id=` may follow the category word.
      */
-    ["furniture-stmt", `"furniture" rws id-opt ident rws id-after ( furn-placed | furn-roomed )`],
+    ["furniture-stmt", `"furniture" rws id-opt ident rws id-after ( furn-placed | furn-roomed | furn-poly )`],
+    ["furn-poly", `outdoor-poly ${anyOrder("furn-poly-clause")}`],
+    ["furn-poly-clause", `"label" ws string | "in" rws ref`],
     ["furn-placed", `( furn-at | furn-against | furn-against-edge ) ${anyOrder("furniture-clause")}`],
     ["furn-roomed", `"in" rws ref rws in-place ${anyOrder("furniture-clause")}`],
     ["furn-at", `"at" ws point`],

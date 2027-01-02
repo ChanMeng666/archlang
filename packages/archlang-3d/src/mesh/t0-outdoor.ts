@@ -28,12 +28,14 @@ import {
   P,
   type Part,
   pair,
+  type PlanBox,
+  seated,
+  seats,
   SIDE_CHAIR,
   sideways,
   snap64,
   span,
   type T0Family,
-  tableSeats,
 } from "./t0-kit.js";
 import { maxOf, minOf } from "../many.js";
 
@@ -405,15 +407,12 @@ export const T0_OUTDOOR: Readonly<Record<string, T0Family>> = {
     names: ["outdoor_table", "patio_table"],
     heightMm: 820,
     materials: ["wood", "cushion"],
-    gen(W, D) {
-      const [hw, hd] = [W / 2, D / 2];
+    // `drawOutdoorTable`: a round top when the sides are nearly equal, else a long one; the chairs
+    // tucked in round it; the parasol hole through the top.
+    ...seated("outdoor_table", (W, D, plan) => {
       const s = Math.min(W, D);
-      const band = snap64(s * 0.22);
-      const [tx, tz] = [hw - band, hd - band];
-      // `drawOutdoorTable`: round (a round top, one chair a side) when the sides differ by a fifth
-      // or less, else a long top with a chair per 2.2 bands a side, `[1, 4]`, and one each end;
-      // the parasol hole through the top.
-      const round = Math.abs(W - D) <= 0.2 * Math.max(W, D);
+      const [tx, tz] = [plan.top.w / 2, plan.top.h / 2];
+      const round = plan.round === true;
       const hole = { x0: -s * 0.025, x1: s * 0.025, z0: -s * 0.025, z1: s * 0.025, round: true };
       const top = P(
         "wood",
@@ -431,6 +430,8 @@ export const T0_OUTDOOR: Readonly<Record<string, T0Family>> = {
             },
       );
       const t = clamp(s * 0.03, 15, 45);
+      // A panel leg stops short of the chairs tucked in beside it.
+      const clear = (plan.seats[0]?.under ?? 0) + 10;
       const base = round
         ? [
             P("wood", -t, t, -t, t, 50, 710, { round: true }),
@@ -448,16 +449,19 @@ export const T0_OUTDOOR: Readonly<Record<string, T0Family>> = {
             ),
           ]
         : W >= D
-          ? pair(P("wood", -tx * 0.8, -tx * 0.8 + t, -tz + 20, tz - 20, 0, 710))
+          ? pair(P("wood", -tx * 0.8, -tx * 0.8 + t, -tz + clear, tz - clear, 0, 710))
           : [-1, 1].map((k) =>
-              P("wood", -tx + 20, tx - 20, k < 0 ? -tz * 0.8 : tz * 0.8 - t, k < 0 ? -tz * 0.8 + t : tz * 0.8, 0, 710),
+              P(
+                "wood",
+                -tx + clear,
+                tx - clear,
+                k < 0 ? -tz * 0.8 : tz * 0.8 - t,
+                k < 0 ? -tz * 0.8 + t : tz * 0.8,
+                0,
+                710,
+              ),
             );
-      // The count is the core's own expression on the unrounded band (`drawOutdoorTable`: the top
-      // `r.w - 2 * band` long, `round(runLen / (PATIO_PITCH * band))`), so a .5 tie rounds the
-      // same way in the drawing and the model (red-team S1, PR #463); only positions are snapped.
-      const cb = s * 0.22;
-      const perSide = clamp(Math.round((W >= D ? W - 2 * cb : D - 2 * cb) / (2.2 * cb)), 1, 4);
-      const chair = (b: { x0: number; x1: number; z0: number; z1: number }, back: ChairBack): Part[] => {
+      const chair = (b: PlanBox, back: ChairBack): Part[] => {
         // The seat's cushion over the frame's seat, front 6/64 and back 6/64 in.
         const depthAlong = back === "-z" || back === "+z";
         const [u0, u1] = depthAlong ? [b.z0, b.z1] : [b.x0, b.x1];
@@ -471,8 +475,8 @@ export const T0_OUTDOOR: Readonly<Record<string, T0Family>> = {
           : P("cushion", c0, c1, b.z0 + 4, b.z1 - 4, 435, 470, { radius: 12 });
         return [sideways("wood", b, 0, 820, back, SIDE_CHAIR), pad];
       };
-      return [top, ...base, ...tableSeats(W, D, round, perSide, chair)];
-    },
+      return [top, ...base, ...seats(plan, chair)];
+    }),
   },
   outdoor_chair: {
     names: ["outdoor_chair", "patio_chair"],
@@ -1087,22 +1091,23 @@ export const T0_OUTDOOR: Readonly<Record<string, T0Family>> = {
     names: ["picnic_table"],
     heightMm: 750,
     materials: ["wood"],
-    gen(W, D) {
-      const { L, S, part, ends, sides } = longFrame(W, D);
-      // `drawPicnicTable`, read off its long axis: the top (three boards) over the middle 0.44 of
-      // the width, a bench along each long side (0.31–0.48), the two A-frames at 0.13 and 0.87 of
-      // the run crossing under it from bench to bench.
+    // `drawPicnicTable`, read off its long axis: the top (three boards), a bench along each long
+    // side, and the two A-frames at 0.13 and 0.87 of the run crossing under it to the benches' far edges.
+    ...seated("picnic_table", (W, D, plan) => {
+      const { horizontal, L, S, part, ends } = longFrame(W, D);
       const t = clamp(S * 0.03, 20, 60);
       const a = L * 0.37;
+      const [run, across] = horizontal ? [plan.top.w, plan.top.h] : [plan.top.h, plan.top.w];
+      const e = maxOf(plan.seats.map(({ at, w, h }) => (horizontal ? at.y + h / 2 : at.x + w / 2)));
       return [
-        ...span(3, S * 0.22, clamp(S * 0.008, 2, 10)).map(([b0, b1]) =>
-          part("wood", -L / 2, L / 2, b0, b1, 720, 750, { radius: 4 }),
+        ...span(3, across / 2, clamp(S * 0.008, 2, 10)).map(([b0, b1]) =>
+          part("wood", -run / 2, run / 2, b0, b1, 720, 750, { radius: 4 }),
         ),
-        ...sides(part("wood", -L * 0.45, L * 0.45, S * 0.31, S * 0.48, 420, 450, { radius: 4 })),
-        ...ends(part("wood", a - t / 2, a + t / 2, -S / 2, S / 2, 0, 720, { profile: PICNIC_FRAME }, "along")),
-        ...ends(part("wood", a - t / 2, a + t / 2, -S * 0.48, S * 0.48, 380, 420)),
+        ...seats(plan, (b) => [P("wood", b.x0, b.x1, b.z0, b.z1, 420, 450, { radius: 4 })]),
+        ...ends(part("wood", a - t / 2, a + t / 2, -e, e, 0, 720, { profile: PICNIC_FRAME }, "along")),
+        ...ends(part("wood", a - t / 2, a + t / 2, -e, e, 380, 420)),
       ];
-    },
+    }),
   },
   slide: {
     names: ["slide", "playground_slide"],

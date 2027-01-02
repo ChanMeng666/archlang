@@ -47,6 +47,8 @@
  * offers a machine fix: a wall, a room edge or a surface is a design decision.
  */
 
+import { takeOutline } from "../outline-steps.js";
+import { outlineSpans } from "../../outline-reads.js";
 import { an } from "../../article.js";
 import type { Point } from "../../ast.js";
 import { wallEndsOf } from "../../ir/side-tables.js";
@@ -276,6 +278,8 @@ export interface RunCandidates {
   /** The positions in {@link straight} and {@link links} a run is measured against, ascending. */
   hits(run: SharedRun): { segs: number[]; links: number[] };
   counters: Point[][];
+  /** The closing counters drawn by an outline, which can cross a run more than once. */
+  outlined?: (readonly Point[])[];
 }
 
 /** How far (mm) the {@link RunCandidates} boxes are padded beyond their exact bounds: far above
@@ -317,6 +321,7 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
       Math.abs(c.width) / 2 + (c.host?.thickness ?? 0) / 2 + WALL_BODY_SLACK_MM + pad,
     ),
   );
+  const closing = ctx.furniture.filter((f) => BOUNDARY_FIXTURES.has(f.category));
   const segsNear = costedOverlapIndex(segBoxes, chargeBoundaryReads, COLUMNS_TOO);
   const linksNear = costedOverlapIndex(linkBoxes, chargeBoundaryReads, COLUMNS_TOO);
   return {
@@ -326,7 +331,8 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
       const box = runBox(run, pad);
       return { segs: segsNear(box), links: linksNear(box) };
     },
-    counters: ctx.furniture.filter((f) => BOUNDARY_FIXTURES.has(f.category)).map((f) => rectRing(rectOf(f))),
+    counters: closing.filter((f) => !f.poly).map((f) => rectRing(rectOf(f))),
+    outlined: closing.flatMap((f) => (f.poly ? [f.poly] : [])),
   };
 }
 
@@ -508,6 +514,13 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
     if (!(minOf(ns) < 0 && maxOf(ns) > 0)) continue;
     const ss = corners.map(along);
     counters.push([minOf(ss), maxOf(ss)]);
+  }
+  for (const ring of near.outlined ?? []) {
+    const local = ring.map((v) => ({ x: along(v), y: across(v) }));
+    // 2 mm about the line: a stretch counts where the counter stands on both sides of it.
+    const line = { x: 0, y: -1, w: len, h: 2 };
+    for (const { x, y, w, h } of outlineSpans(local, line, "x", takeOutline(ctx)) ?? [])
+      if (y < 0 && y + h > 0) counters.push([x, x + w]);
   }
   const bareRun = covered.length === 0 && counters.length === 0;
   const out: OpenStretch[] = [];

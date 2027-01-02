@@ -180,8 +180,13 @@ export interface Opening {
 
 export interface RWall extends RBase {
   kind: "wall";
-  /** Ends paired across a thickness change on one surveyed face, in traversal order. */
-  _step?: { start?: true; end?: true };
+  /** Surveyed thickness changes in traversal order. Older Scenes carry only the flags.
+   *  The optional joint numbers pair the two ends across placement and serialisation,
+   *  positive at the thicker end and negative at its thinner continuation. */
+  _step?: { start?: true; end?: true; joints?: { start?: number; end?: number } };
+  /** The measured run as written, snapped, in its own resolution group's frame: on every `face` wall
+   *  of a group that has a {@link _step}, which centrelines alone cannot state (RM9.928). */
+  _face?: { side: "left" | "right"; points: readonly Point[] };
   category: string;
   thickness: number;
   /** Resolved hatch material (always a known material; defaults to "poche"). */
@@ -263,7 +268,7 @@ export interface RWall extends RBase {
    * statement's. So a lint fix or
    * hint never quotes it and never edits its span, `arch fix`/`suggest` never emit it, and
    * `roof overhang` counts only the outer ring. Internal (the `_` prefix keeps it out of the
-   * SVG and the exports; the Scene carries `from`, and an empty `open` on an `open between` run,
+   * SVG and the exports; the Scene carries `from` and the `open between` flags needed
    * for the joinery alone, and nothing is promised about it).
    */
   _derived?: {
@@ -682,6 +687,8 @@ export interface ROpening extends RBase {
   _head?: number;
 }
 export interface RFurniture extends RBase {
+  /** The actual footprint for a polygon placement. Its extent is stored in at/size. */
+  poly?: Point[];
   kind: "furniture";
   category: string;
   at: Point;
@@ -827,6 +834,12 @@ export interface RDim extends RBase {
    */
   calloutFrom?: boolean;
   /**
+   * Where this dimension's NUMBER is centred, when the place its own arithmetic gives it was taken by
+   * another number (card RM9.713, `src/annotation-settle.ts`). Set only on a `dims auto` chain span the
+   * drawing moved, and read by `dimNumber` there alone; purely a drawing fact, as `stagger` is.
+   */
+  textAt?: Point;
+  /**
    * The whole `dim` statement re-emitted with its two endpoints SWAPPED — the
    * machine-applicable fix text for `W_DIM_INSIDE`. Computed in `dim.resolve`
    * (where the AST expressions still exist) because lint sees only the IR.
@@ -911,6 +924,9 @@ export interface RStair extends RBase {
   /** On one flight of a block stair read as a run of its own (`flightsOf`): its
    *  {@link RStairFlight.risers}. Never on a stair as resolved. Internal. */
   _risers?: number;
+  /** How far it climbs from its storey (mm), on the copies a walk is measured over (`withRise`). Never on a stair as
+   *  resolved. Internal. */
+  _rise?: number;
   /** A block stair's flights, in climbing order. Absent on a straight stair. */
   flights?: RStairFlight[];
   /** A block stair's landings: `landings[i]` stands between `flights[i]` and `flights[i + 1]`. A stair
@@ -1363,6 +1379,8 @@ export interface ResolvedPlan {
   level?: number;
   /** The storey's name (`level 1 "Ground floor"`), when one was given. */
   levelName?: string;
+  /** The `level` statement a {@link levelName} is written in, for a report on it. */
+  _levelSpan?: Span | undefined;
   /**
    * The `zone` blocks this plan declares, in first-declaration order — the wing/department
    * grouping. Absent when the plan declares none, so an existing IR (and therefore

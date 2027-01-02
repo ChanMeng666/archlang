@@ -7,8 +7,8 @@
  * The idea of a cushion built from superellipses and progressively inset sections comes from
  * sand3d, programs/tufted_chair.py (Apache-2.0). The tables and mesh construction here are ours.
  */
+import * as core from "@chanmeng666/archlang";
 import type { MaterialSlot } from "../materials.js";
-import { pushAll } from "../many.js";
 
 /** A section's shape inside its box. A plain box needs no fields. */
 export interface SectionShape {
@@ -100,7 +100,10 @@ export interface T0Family {
    * families have none.
    */
   defaults?: ReadonlyArray<{ readonly field: string; readonly value: number; readonly rule: string }>;
-  gen: (W: number, D: number) => Part[];
+  /** Built on the seats the core draws for it (`seated`). */
+  seated?: true;
+  /** `null` only for a `seated` family beside a core that cannot say where the seats are. */
+  gen: (W: number, D: number) => Part[] | null;
 }
 
 export const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
@@ -258,48 +261,123 @@ export function sideways(
   });
 }
 
+/** What the core says a symbol that draws its own seats draws (`SymbolSeating`). Not a name of this package's. */
+type Plan = NonNullable<ReturnType<typeof core.symbolSeating>>;
+
+/** The core's layout of a seated symbol, or `undefined` beside a core older than that export. */
+const seatingOf = (core as Partial<typeof core>).symbolSeating;
+
+/** Whether the core can say where a seated family's seats are: without it the family stands as a grey box. */
+export const canSeat = typeof seatingOf === "function";
+
 /**
- * The seats round a patio or meeting table (`drawOutdoorTable`, `drawMeetingTable`): the declared
- * footprint is the whole seating zone, the top inset a chair band (0.22 of the short side), a
- * chair 0.9 of the band wide in the band, its front at the top's edge. A round top seats one a
- * side; a long one `perSide` along each long side (centred by construction, so the row is its own
- * mirror image) and one at each end. `chair` builds one chair in its box, back toward `back`.
+ * A family whose symbol draws its own seats (card RM9.934): `gen` is given the top and the seats the core
+ * draws at that size, and builds on them, so this package holds no second copy of a chair band, a tuck or
+ * a seat count. Such a piece fills what the plan draws, which may stop short of the footprint.
  */
-export function tableSeats(
-  W: number,
-  D: number,
-  round: boolean,
-  perSide: number,
-  chair: (box: { x0: number; x1: number; z0: number; z1: number }, back: ChairBack) => Part[],
-): Part[] {
+export function seated(
+  family: string,
+  gen: (W: number, D: number, plan: Plan) => Part[],
+): Pick<T0Family, "seated" | "gen"> {
+  return {
+    seated: true,
+    gen(W, D) {
+      const plan = seatingOf?.(family, { w: W, h: D });
+      return plan ? gen(W, D, plan) : null;
+    },
+  };
+}
+
+/** A box in plan, mm, in the local frame. */
+export interface PlanBox {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+
+/** The box of something the core draws. */
+export const boxOf = (b: Plan["top"]): PlanBox => ({
+  x0: b.at.x - b.w / 2,
+  x1: b.at.x + b.w / 2,
+  z0: b.at.y - b.h / 2,
+  z1: b.at.y + b.h / 2,
+});
+
+const BACK = { top: "-z", bottom: "+z", left: "-x", right: "+x" } as const;
+
+/** One seat: its box, the part under the top included, and where its back is. */
+function seatBox(s: Plan["seats"][number]): { box: PlanBox; back: ChairBack } {
+  const box = boxOf(s);
+  if (s.back === "top") box.z1 += s.under;
+  else if (s.back === "bottom") box.z0 -= s.under;
+  else if (s.back === "left") box.x1 += s.under;
+  else box.x0 -= s.under;
+  return { box, back: BACK[s.back] };
+}
+
+/** Every seat the plan draws, each built by `chair` in its box with its back toward `back`. */
+export function seats(plan: Plan, chair: (box: PlanBox, back: ChairBack) => Part[]): Part[] {
+  return plan.seats.flatMap((s) => {
+    const { box, back } = seatBox(s);
+    return chair(box, back);
+  });
+}
+
+/** A chair's seat and back in its side view (u from the back, v up): the shell over its sled. */
+const SHELL: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [1, 0],
+  [1, 7 / 64],
+  [9 / 64, 7 / 64],
+  [9 / 64, 1],
+  [0, 1],
+];
+
+/** A chair's sled base in its side view (u from the back, v up): two legs and the rail on them. */
+const SLED: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [4 / 64, 0],
+  [4 / 64, 56 / 64],
+  [60 / 64, 56 / 64],
+  [60 / 64, 0],
+  [1, 0],
+  [1, 1],
+  [0, 1],
+];
+
+/**
+ * The chairs round a dining or a meeting table, 820 mm to the top of the back. Up to eight are each a
+ * fabric shell on a sled of `sled`; more are one fabric piece each, so the part count stays bounded.
+ */
+export const tableChairs = (plan: Plan, sled: MaterialSlot): Part[] =>
+  seats(plan, (b, back) =>
+    plan.seats.length <= 8
+      ? [sideways(sled, b, 0, 430, back, SLED), sideways("fabric", b, 400, 820, back, SHELL)]
+      : [sideways("fabric", b, 0, 820, back, SIDE_CHAIR)],
+  );
+
+/** A plain table `W` × `D` (`drawTable`): the top, four tapered legs and the apron that ties them. */
+export function plainTable(W: number, D: number): Part[] {
   const [hw, hd] = [W / 2, D / 2];
-  const band = snap64(Math.min(W, D) * 0.22);
-  const cw = snap64(band * 0.9);
-  const out: Part[] = [];
-  const zSide = (x: number): void => {
-    pushAll(out, chair({ x0: x - cw / 2, x1: x + cw / 2, z0: -hd, z1: -hd + band }, "-z"));
-    pushAll(out, chair({ x0: x - cw / 2, x1: x + cw / 2, z0: hd - band, z1: hd }, "+z"));
-  };
-  const xSide = (z: number): void => {
-    pushAll(out, chair({ x0: -hw, x1: -hw + band, z0: z - cw / 2, z1: z + cw / 2 }, "-x"));
-    pushAll(out, chair({ x0: hw - band, x1: hw, z0: z - cw / 2, z1: z + cw / 2 }, "+x"));
-  };
-  if (round) {
-    zSide(0);
-    xSide(0);
-    return out;
-  }
-  const horizontal = W >= D;
-  const run = horizontal ? W - 2 * band : D - 2 * band;
-  for (let i = 0; i < perSide; i++) {
-    // `(2i + 1 − n)` negates exactly for the partner `n − 1 − i`: the row is symmetric.
-    const c = (run * (2 * i + 1 - perSide)) / (2 * perSide);
-    if (horizontal) zSide(c);
-    else xSide(c);
-  }
-  if (horizontal) xSide(0);
-  else zSide(0);
-  return out;
+  const s = Math.min(W, D);
+  const leg = clamp(s * 0.045, 30, 55);
+  const ins = clamp(s * 0.05, 20, 70);
+  const under = 715;
+  const legs = [-hd + ins, hd - ins - leg].flatMap((z) =>
+    pair(P("wood", -hw + ins, -hw + ins + leg, z, z + leg, 0, under, { radius: leg * 0.3, loft: [{ width: 0.72 }] })),
+  );
+  const a = ins + 8;
+  // The apron is a 20 mm frame under the top; a table too small to frame an opening has none.
+  const apron =
+    hw - a - 20 >= 10 && hd - a - 20 >= 10
+      ? [
+          P("wood", -hw + a, hw - a, -hd + a, hd - a, 640, under, {
+            holes: [{ x0: -hw + a + 20, x1: hw - a - 20, z0: -hd + a + 20, z1: hd - a - 20 }],
+          }),
+        ]
+      : [];
+  return [P("wood", -hw, hw, -hd, hd, under, 750, bevel(W, D, 750 - under, clamp(s * 0.02, 4, 20))), ...legs, ...apron];
 }
 
 /**

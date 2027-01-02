@@ -183,20 +183,21 @@ describe("OpenPlan3D samples", () => {
 
 describe("units", () => {
   it("converts centimetres and metres to millimetres on the 0.001 mm lattice", () => {
-    const src = sourceOf(
-      openPlan3dToArch(
-        web({
-          walls: [
-            { id: "a", start: { x: -150.5, y: 0 }, end: { x: 123.4567, y: 0 }, thickness: 12.5, height: 270 },
-            { id: "b", start: { x: 0, y: 10 }, end: { x: 100, y: 10 }, thickness: 0.00004 },
-          ],
-        }),
-      ),
+    const r = openPlan3dToArch(
+      web({
+        walls: [
+          { id: "a", start: { x: -150.5, y: 0 }, end: { x: 123.4567, y: 0 }, thickness: 12.5, height: 270 },
+          { id: "b", start: { x: 0, y: 10 }, end: { x: 100, y: 10 }, thickness: 0.00004 },
+        ],
+      }),
     );
+    const src = sourceOf(r);
     // No room encloses them, so (as in OpenPlan3D's envelope test) every wall counts as exterior.
     expect(src).toContain("wall id=a exterior thickness 125 height 2700 { (-1505, 0) (1234.567, 0) }");
-    // 0.0004 mm: below the lattice, it rounds to 0 (and is still written, to be refused by compile).
-    expect(src).toContain("wall id=b exterior thickness 0 height 2800");
+    // 0.0004 mm: below the lattice, it rounds to 0. A wall 0 thick does not compile, so it is left out and listed (RM9.929).
+    expect(src).not.toContain("id=b ");
+    expect(errorsOf(src)).toEqual([]);
+    expect(r.report!.dropped.map((d) => [d.id, d.reason])).toEqual([["b", "its thickness rounds to 0 mm"]]);
     const m = sourceOf(
       openPlan3dToArch({
         openplanPrepared: true,

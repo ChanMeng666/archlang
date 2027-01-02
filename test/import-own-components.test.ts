@@ -281,6 +281,32 @@ suite("a helper reached only through another component", () => {
     }
   });
 
+  it("an argument written another way is reported for each component its call can run", () => {
+    const b = (arg: string) => ({ ...files(), "b.arch": plan(`component b() { let q = 1000\nx(${arg}) }`) });
+    const detail = (from: string, to: string, imports: readonly string[]) => {
+      const src = plan(...imports, ...TWO);
+      const r = impact(src, src, { beforeWorld: makeVirtualWorld(b(from)), world: makeVirtualWorld(b(to)) });
+      return ["p.r", "g.r"].map((id) => r.changed.find((c) => c.id === id)?.detail);
+    };
+    for (const imports of [ba, [...ba].reverse()]) {
+      const rule = (name: string) => `placement rule changed: it reads ${name}, which is defined another way`;
+      expect(detail("1000", "q", imports)).toEqual([rule("z"), rule("w")]);
+      expect(detail("q", "q * 1", imports)).toEqual([rule("z"), rule("w")]);
+      // One written number in place of another is a move alone.
+      expect(detail("1000", "1500", imports)).toEqual(["moved 500 mm right", "moved 500 mm right"]);
+      // Both parameters keep the argument itself, not only its text.
+      const src = plan(...imports, ...TWO);
+      const ast = resolvePlan(src, { world: makeVirtualWorld(b("1000")) }).plan!;
+      const defs = definitionsOf(ast)![0]!;
+      const { groups } = bindingSide(src, ast, defs, traceScopes(() => undefined).trace, new Map())!;
+      const params = [...groups.values()].filter((g) => g.name === "z" || g.name === "w");
+      expect(params.map((g) => [g.name, g.plain]).sort()).toEqual([
+        ["w", true],
+        ["z", true],
+      ]);
+    }
+  });
+
   it("an argument is written out once however many components its call can run, within the trace's bound", () => {
     const n = 40;
     const many: Files = { "b.arch": plan("component b() { x(1000) }") };

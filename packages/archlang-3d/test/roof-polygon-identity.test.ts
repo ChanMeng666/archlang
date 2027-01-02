@@ -42,6 +42,12 @@
  * RM9.609 (coordinator's approval on #2477, 2026-12-26): library-pavilion moves (was ab6590b4). Its round walls and the
  * walls that end in them are cut at the same points; the code without the change still gives the old value.
  *
+ * RM9.934 moves garden-house (was 57cdd473), hillside-villa (was fccedc95), ferry-terminal (was 2ef08b12),
+ * riverside-house (was b4dc6fa4), row-houses (was 33933e27). A symbol that draws its own seats is built on the top
+ * and the seats the plan draws (`symbolSeating`): a `dining_table` was one top over its chairs' places, and the
+ * other seated pieces had their seats beside the drawn places. Only those pieces' nodes and the ledger rows of
+ * `dining_table` (height, material) differ from the old values' code.
+ *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
  * need not be added.
@@ -56,15 +62,15 @@ import { REPO, WORLD } from "./corpus.js";
 import { PIN_TOOL } from "./pins.js";
 
 const BEFORE: Readonly<Record<string, string>> = {
-  "examples/garden-house.arch": "57cdd473c80e04812272541c12dce596b51b2b45f9fc2b307c8c4ece0aa8ba03",
-  "examples/hillside-villa.arch": "fccedc95acbe9e64a522443cff0410ae200e76c2c09c0558274931c117432297", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
-  "examples/showcase/ferry-terminal.arch": "2ef08b1299fa12746f19b202ba8d0a1fc32bb34ad0841ef63e977662f6d4ba5e",
+  "examples/garden-house.arch": "7a26d68cd9995872de2751cf415b0db1989c0648d8eb90a7282fa945a05eec2d",
+  "examples/hillside-villa.arch": "fb6e82842cfa6c627e1d548a4728e9385885fd3ac5580929e22366e2d691b24d", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
+  "examples/showcase/ferry-terminal.arch": "3ca751269db1a6de8376362dcf7b4d03c2e90e6881798ce24e3f73ef7685a082",
   // RM9.557: lawn_1, lawn_2, lawn_3 and planting_6 stop at the outer face of the walls (was faaa0b0c).
   // RM9.630: parallel jambs on curved doorways (was bb8ae4ce).
   "examples/showcase/library-pavilion.arch": "c5048498e427f8596ec371441b508ba5fe679f0cb3acc9b67ed95f584b0311be",
-  "examples/showcase/riverside-house.arch": "b4dc6fa47a9b5f81806e4d91a2d63aa3aa8a230bb6da5a93de7585f319cb4188",
+  "examples/showcase/riverside-house.arch": "1b1630a0e8d2f37082bb879b0e0100cdc06b69a643d642a604d35a23fc4df320",
   // RM9.557: each house's lawn_2, and lawn_5 of the two end houses, stop at the outer face of the walls (was 6f0ead33).
-  "examples/showcase/row-houses.arch": "33933e27dbfaafe453e896ca8bac35fd86c1fc677ee5c0315e93eab2f2a8dba9",
+  "examples/showcase/row-houses.arch": "32b6851f79eb3ee605be21890065f586255be394e8b67ed78cede7f51c4e7874",
   "examples/townhouse.arch": "58f14737ecb4d91a3a24813cd28a13354ea87f49439c6f1041bcd0d073290f90",
   "examples/turning-stair.arch": "12414c13edf46870c23cb7f721647d34ff39f94b82cd48f7d313b2b69c8f9c62",
   "examples/two-storey.arch": "968adf6cbbfd69905b5e19f8eb25b1f2520f901a88ec03a80286c740537ae94b",

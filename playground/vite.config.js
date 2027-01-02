@@ -7,7 +7,10 @@ import {
   firstUseFiles,
   keepMeasuresFiles,
   lintFiles,
+  OPENING_ENTRY,
+  openingFiles,
   resolverFiles,
+  settleFile,
   siteKeepsFiles,
 } from "./scripts/core-files.mjs";
 
@@ -28,22 +31,13 @@ const CORE_FILES = coreFiles(
   (rel) => existsSync(CORE_DIST + rel),
 );
 const isCompiler = (id) => id === CORE_DOOR || (id.startsWith(CORE_DIST) && CORE_FILES.has(id.slice(CORE_DIST.length)));
-// Only the playground defers measured jambs and dormers. All consumers of the
+// Only the playground defers measured jambs and roofs. All consumers of the
 // built core (including describe, lint and both workers) see the same synchronous
 // forwarders. Only the private entry reaches their implementations.
-const OPENING_ENTRY = "opening-measure.js";
-function openingChunks() {
-  if (!existsSync(CORE_DIST + "index.js")) return new Set();
-  const entry = readFileSync(CORE_DIST + OPENING_ENTRY, "utf8");
-  const jamb = /^import \{\s*jambText,\s*measureOpening\s*\} from "\.\/([\w-]+\.js)";/m.exec(entry)?.[1];
-  const dormer = /^import \{\s*readDormers,\s*resolveDormers,\s*transformDormer\s*\} from "\.\/([\w-]+\.js)";/m.exec(
-    entry,
-  )?.[1];
-  if (!jamb || !dormer)
-    throw new Error("Expected separate jamb and dormer chunks. Rebuild the core and check its imports.");
-  return new Set([jamb, dormer]);
-}
-const OPENING_CHUNKS = openingChunks();
+const OPENING_CHUNKS = openingFiles(
+  (rel) => readFileSync(CORE_DIST + rel, "utf8"),
+  (rel) => existsSync(CORE_DIST + rel),
+);
 for (const file of OPENING_CHUNKS) CORE_FILES.delete(file);
 const OPENING_READER = resolve(__dirname, "src/opening-reader.ts").replaceAll("\\", "/");
 const OPENING_DOOR = resolve(__dirname, "src/opening-core.ts").replaceAll("\\", "/");
@@ -63,11 +57,19 @@ const openingImports = {
 };
 // What measures a plan's keeps but the site's (src/keep-measures-path.ts, card RM9.627) and the
 // playground's door to it (src/keep-measures-core.ts), in one `keep-measures` chunk: the compiler
-// takes it as an argument, so the embed page loads it only for a source that writes a keep.
+// takes it as an argument, so both pages load it only for a source that needs it.
 const KEEP_MEASURES_FILES = keepMeasuresFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
   CORE_FILES,
+);
+// What clears a drawing's printed numbers off one another (src/annotation-settle.ts, card RM9.713), in a chunk of its
+// own: the page's first drawing runs it, and the keep measures, which it does not need, import it.
+const SETTLE_FILE = settleFile(
+  (rel) => readFileSync(CORE_DIST + rel, "utf8"),
+  (rel) => existsSync(CORE_DIST + rel),
+  CORE_FILES,
+  KEEP_MEASURES_FILES,
 );
 const KEEP_MEASURES_DOOR = resolve(__dirname, "src/keep-measures-core.ts").replace(/\\/g, "/");
 const isKeepMeasures = (id) =>
@@ -259,9 +261,16 @@ export default defineConfig({
       // The site keeps' reader (src/site-keeps-path.ts): a lazy chunk of its own, loaded with the
       // first source that writes `keep site` (src/site-keeps-core.ts), likewise before the bare name.
       "archlang/site-keeps-path": resolve(__dirname, "../dist/site-keeps-path.js"),
+      // The lint door's build entry (src/lint-path.ts), for what checks an edit's place (card RM9.704), likewise.
+      "archlang/lint-path": resolve(__dirname, "../dist/lint-path.js"),
       // What measures the other keeps (src/keep-measures-path.ts, card RM9.627), likewise.
       "archlang/keep-measures-path": resolve(__dirname, "../dist/keep-measures-path.js"),
       "archlang/opening-measure": resolve(__dirname, "../dist/opening-measure.js"),
+      // What clears the printed numbers off one another (src/annotation-settle.ts, card RM9.713): see SETTLE_FILE.
+      "archlang/annotation-settle": resolve(__dirname, `../dist/${SETTLE_FILE}`),
+      // The annotations every drawing of the page carries (src/scene-annotations.ts, card RM9.926): a built
+      // file of its own, so the first use loads them without the tables and measures beside them.
+      "archlang/scene-annotations": resolve(__dirname, "../dist/scene-annotations.js"),
       // The describe door's build entry (src/describe-path.ts, card RM9.285), likewise.
       "archlang/describe-path": resolve(__dirname, "../dist/describe-path.js"),
       // The PDF door's build entry (src/pdf-path.ts, backlog U.18), likewise: the exporter in a
@@ -299,12 +308,13 @@ export default defineConfig({
       // (Safari before 17, Firefox before 115), which loads the same modules by its imports. Every
       // page would carry it, and embed.html's budget is the tightest.
       polyfill: false,
-      // Both pages already have the compiler and its runtime when they request the site reader.
+      // Both pages already have the compiler and its runtime, or have asked for them, when they request the
+      // site reader or the keeps' measures.
       // Keep the parallel preload of the shared geometry, without listing the compiler twice.
       resolveDependencies: (file, deps) =>
         file.startsWith("assets/opening-core-")
           ? []
-          : file.startsWith("assets/site-keeps-core-")
+          : /^assets\/(site-keeps-core|keep-measures)-/.test(file)
             ? deps.filter((dep) => !/^assets\/(compiler|rolldown-runtime)-/.test(dep))
             : deps,
     },
@@ -365,6 +375,8 @@ export default defineConfig({
                 );
               },
             },
+            // Ahead of the keep measures, whose files hold this one too.
+            { name: "settle", test: (id) => id.replaceAll("\\", "/") === CORE_DIST + SETTLE_FILE },
             {
               name: "keep-measures",
               test: (id) => isKeepMeasures(id.replaceAll("\\", "/")),

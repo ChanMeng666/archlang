@@ -5,7 +5,7 @@ import { describe as suite, expect, it } from "vitest";
 import { CATALOG_CATEGORIES, fixtureSpec } from "../src/fixtures-catalog.js";
 import { finish } from "../src/index.js";
 import { canonicalFixture } from "../src/elements/fixture-families.js";
-import { finishDigest, PARTLY } from "./helpers/finish-digest.js";
+import { finishDigest, partlyLacks } from "./helpers/finish-digest.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import {
   world,
@@ -94,11 +94,14 @@ suite("furnish law — fill only: a room that holds furniture is not touched", (
 });
 
 suite("furnish law — fill only: a partly furnished room is reported, never topped up", () => {
+  /** What only `lint` still warns of in a bath with neither. */
+  const TUB = "lint: bath: `bathtub` or `shower`";
   /** The partly-furnished notes of a result, as `[room, what it lacks]`. */
   const partly = (r: { unresolved: readonly { room?: string; reason: string }[] }): Array<[string, string]> =>
-    r.unresolved
-      .filter((u) => u.reason.includes(PARTLY))
-      .map((u) => [u.room!, /requires — (.*?) missing/.exec(u.reason)![1]!]);
+    r.unresolved.flatMap((u) => {
+      const lacks = partlyLacks(u.reason);
+      return lacks === null ? [] : [[u.room!, lacks] as [string, string]];
+    });
 
   for (const mode of ["furnish", "full"] as const)
     it(`the agent-UX audit plan reports the missing worktop and sofa and furnishes the bedrooms (${mode})`, () => {
@@ -168,20 +171,21 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       `${pieces.map((p) => `  furniture ${p}\n`).join("")}  door id=d_bed`,
     );
 
-  for (const [use, pieces] of [
+  for (const [use, pieces, lacks] of [
     ["living", ["couch in r_bed anchor center size 2000x900"]], // the `sofa` family
     ["living", ["loveseat in r_bed anchor center size 1500x850"]], // serves `sofa`
     ["bedroom", ["double_bed in r_bed anchor center size 1600x2000"]], // serves `bed`
     ["bedroom", ["bunk_bed in r_bed anchor center size 1000x2000"]],
     ["dining", ["table in r_bed anchor center size 1400x900"]], // serves `dining_table`
     ["office", ["reception_desk in r_bed anchor center size 2400x900"]], // serves `desk`
-    ["bath", ["wc against wall w_bb offset 600 in r_bed", "sink against wall w_bb offset 1600 in r_bed"]],
+    ["bath", ["wc against wall w_bb offset 600 in r_bed", "sink against wall w_bb offset 1600 in r_bed"], TUB],
     ["wc", ["urinal against wall w_bb offset 600 in r_bed", "basin against wall w_bb offset 1600 in r_bed"]],
   ] as const)
     it(`${use} accepts ${pieces.join(" + ")} from the same family or serving the same purpose`, () => {
       const src = holding(use, pieces);
       expect(errorsOf(src), pieces.join(" + ")).toEqual([]);
-      expect(partly(finish(src, { only: "furnish" })), pieces.join(" + ")).toEqual([]);
+      // Every piece `finish` requires is held. A bath with no tub is still one `lint` warns of.
+      expect(partly(finish(src, { only: "furnish" })), pieces.join(" + ")).toEqual(lacks ? [["r_bed", lacks]] : []);
     });
 
   it("a `kitchen_sink` is not a basin: the catalogue zones it for the kitchen only", () => {
@@ -190,7 +194,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       "kitchen_sink against wall w_bb offset 1600 in r_bed",
     ]);
     expect(errorsOf(src)).toEqual([]);
-    expect(partly(finish(src, { only: "furnish" }))).toEqual([["r_bed", "bath: `basin`"]]);
+    expect(partly(finish(src, { only: "furnish" }))).toEqual([["r_bed", `bath: \`basin\` + ${TUB}`]]);
   });
 
   it("the catalogue's `serves`: a canonical word, the same across a family's words of one zone set, and zoned like what it serves", () => {
@@ -239,7 +243,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
     expect(r.source).toBe(src);
     expect(codes(r.source, undefined)).toEqual(codes(src, undefined));
     // r_bath holds the wc and lacks its basin; r_bed holds nothing on its floor, and says why.
-    expect(partly(r)).toEqual([["r_bath", "bath: `basin`"]]);
+    expect(partly(r)).toEqual([["r_bath", `bath: \`basin\` + ${TUB}`]]);
     expect(r.unresolved.map((u) => u.room)).toEqual(["r_bed", "r_bath", "r_hall"]);
     expect(r.unresolved[0]!.reason).toBe(
       '"r_bed" holds no piece on its floor — `wc` is declared `in r_bed` but stands outside it (`W_FIXTURE_WRONG_ROOM`); finish fills only empty rooms',
@@ -274,7 +278,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
     ]);
     expect(errorsOf(src)).toEqual([]);
     const r = finish(src, { only: "furnish" });
-    expect(partly(r)).toEqual([]);
+    expect(partly(r)).toEqual([["r_bed", TUB]]);
     expect(r.changes.some((c) => c.room === "r_bed")).toBe(false);
   });
 
@@ -324,7 +328,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
     const src = srcOf("terrace-row").replace("uses living kitchen", "uses living dining kitchen");
     expect(src).not.toBe(srcOf("terrace-row"));
     const r = finish(src, { world, only: "furnish" });
-    const notes = r.unresolved.filter((u) => u.reason.includes(PARTLY));
+    const notes = r.unresolved.filter((u) => partlyLacks(u.reason) !== null);
     expect(notes.length).toBeGreaterThan(0);
     for (const n of notes) {
       expect(n.reason).toContain("it belongs to a placed component instance, which finish leaves to you");

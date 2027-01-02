@@ -5,6 +5,7 @@
  * `scene-build.ts` and must reach neither (`test/compile-path-intent.test.ts`); `scene-plain.ts`'s own
  * `toScene`, which the analysis calls, draws without the words.
  */
+import { settleAnnotations } from "./annotation-settle.js";
 import { SCENE_RENDERERS } from "./sheet-table-nodes.js";
 import { captionsIn } from "./describe/caption.js";
 import { SPOKEN } from "./describe/spoken.js";
@@ -15,6 +16,8 @@ import type { Scene } from "./scene.js";
 import { drawScene } from "./scene-build.js";
 import type { CompileOptions } from "./types.js";
 
+const RENDERERS = { ...SCENE_RENDERERS, place: settleAnnotations };
+
 /** The captions `compile()` writes: in words (card RM7.1). */
 const IN_WORDS = captionsIn(SPOKEN);
 
@@ -24,5 +27,5 @@ const IN_WORDS = captionsIn(SPOKEN);
  * `annotate` its `dims auto` figures, in the spoken form `compile()` gives them.
  */
 export function toScene(plan: ResolvedPlan, opts: CompileOptions = {}, runtime: Runtime = BUILTIN_RUNTIME): Scene {
-  return drawScene(plan, opts, runtime, undefined, SCENE_RENDERERS, undefined, undefined, circulationWalks, IN_WORDS);
+  return drawScene(plan, opts, runtime, undefined, RENDERERS, undefined, undefined, circulationWalks, IN_WORDS);
 }

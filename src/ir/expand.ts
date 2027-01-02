@@ -793,13 +793,14 @@ function expandScopeFrame(
           });
           break;
         }
+        let turn = 0;
         for (const item of it.v) {
           if (ectx.budget.capped) break;
           stepSite(stmt.span, ectx.file, ectx.frame);
           chargeSteps(1);
           const child = new Scope(scope);
           child.vars.set(stmt.varName, item);
-          trace?.bind(child, stmt.varName, item, stmt.iter, stmt, scope, ectx.file, ectx.alias);
+          trace?.bind(child, stmt.varName, item, stmt.iter, stmt, scope, ectx.file, ectx.alias, turn++);
           pushAll(out, expandScope(stmt.body, child, global, components, diagnostics, depth, ectx, zone));
         }
         break;

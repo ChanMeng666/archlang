@@ -62,3 +62,35 @@ it("accepts the exact remaining steps and leaves a refused charge for a cheaper 
   expect(measure(pair, plan)).toMatchObject({ rows: [], steps: 0, stop: "plan-budget" });
   expect(measure(pair)).toEqual(full);
 });
+
+it("charges following facets along a curve, for every span, run and arc, before it starts", () => {
+  const facets = (n: number, x: number) =>
+    `room polygon ${Array.from({ length: n }, (_, i) => {
+      const angle = (2 * Math.PI * i) / n;
+      return `(${(x + 3000 * Math.cos(angle)).toFixed(6)},${(3000 * Math.sin(angle)).toFixed(6)})`;
+    }).join(" ")}`;
+  // One circle drawn as `n` short arcs, which the chordal ring reads as few edges.
+  const arcs = (n: number) => {
+    const at = (i: number) => {
+      const angle = (2 * Math.PI * i) / n;
+      return `(${(3000 * Math.cos(angle)).toFixed(6)},${(3000 * Math.sin(angle)).toFixed(6)})`;
+    };
+    return `room polygon ${at(0)} ${Array.from({ length: n }, (_, i) => `arc ${at((i + 1) % n)} radius 3000 cw`).join(" ")}`;
+  };
+  const ringOf = (body: string) =>
+    roomBox(resolvePlan(`plan "P" { ${body} }`).ir!.elements.find((e) => e.kind === "room")!);
+  for (const [lines, curves] of [
+    [96, 96],
+    [192, 96],
+    [96, 192],
+  ] as const) {
+    const [a, b] = [facets(lines, 400), arcs(curves)];
+    const pairs = ringOf(a).poly!.length * ringOf(b).poly!.length;
+    // Both rooms ask: 42 vertices walked and three circles for each facet, then, for each arc, two reads a span and eight for the runs.
+    const follow = lines * (42 + 3 * 4) + lines * curves * (2 * 3 + 8);
+    const { steps } = measure(`${a}\n${b}`);
+    expect(steps).toBeGreaterThanOrEqual((2 * (pairs + follow)) / 4);
+    expect(steps).toBeLessThan((2 * (pairs + 1.1 * follow)) / 4 + 20);
+    expect(measure(`${a}\n${b}`, { left: steps - 1 })).toMatchObject({ rows: [[]], stop: "plan-budget" });
+  }
+});

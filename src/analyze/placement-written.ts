@@ -346,6 +346,7 @@ function partsOf(s: Statement): Parts | undefined {
         };
       }
       pts(exprs, s.at);
+      ptList(exprs, s.polygon ?? []);
       return { exprs };
     case "dim":
       if (s.curve) {

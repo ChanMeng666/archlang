@@ -37,8 +37,8 @@ suite("furnish law — never worse: no error, no new diagnostic code, no new fur
       const r = finish(src, { world, only: "furnish" });
       expect(errorsOf(r.source)).toEqual([]);
       expect(gainedBy(src, r.source, undefined, r.unresolved)).toEqual([]);
-      const was = sourceConflicts(src, { world }).conflicts;
-      expect([...sourceConflicts(r.source, { world }).conflicts.keys()].filter((k) => !was.has(k))).toEqual([]);
+      const was = sourceConflicts(src, { world })!.conflicts;
+      expect([...sourceConflicts(r.source, { world })!.conflicts.keys()].filter((k) => !was.has(k))).toEqual([]);
     }, 120000);
 
   it("uses the 150 mm swing clearance for the first dining-table position, including at the tip", () => {

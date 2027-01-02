@@ -6,20 +6,21 @@
 export const mentionsJamb = (source: string) =>
   /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?\bjamb\b/.test(source) || /\\[\r\n][^\r\n]*\bjamb\b/.test(source);
 
-// As for jamb, an inch mark can look like the start of a label. After pitch
-// even a number touching the keyword can end the preceding expression. Do
-// not guess where a name ends (h1eaves dormer). Calls and assignments are
-// never clauses, just as in isClause.
-export function mentionsDormer(source: string) {
-  const pitch = source.indexOf("pitch");
-  if (pitch < 0) return false;
-  return (
-    /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)dormer\b(?![ \t]*[=(])/.test(source.slice(pitch)) ||
-    /\\[\r\n][^\r\n]*(?:\b|\d)dormer\b/.test(source)
-  );
-}
+// As for jamb. A number may touch the word (`500roof`), and `roof_window` is the other statement that needs the code.
+// No statement has a full stop after either, where a note's sentence may.
+export const mentionsRoof = (source: string) =>
+  /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)roof(?:_window)?\b(?!\.)/.test(source) ||
+  /\\[\r\n][^\r\n]*(?:\b|\d)roof(?:_window)?\b(?!\.)/.test(source);
 
-const mentionsOpening = (source: string) => mentionsJamb(source) || mentionsDormer(source);
+const mentionsOpening = (source: string) => mentionsJamb(source) || mentionsRoof(source);
 
 export const needsOpenings = (source: string, files?: Readonly<Record<string, string>>) =>
   mentionsOpening(source) || (!!files && Object.values(files).some(mentionsOpening));
+
+/**
+ * Whether drawing `source` may need what keep-measures-core.ts holds: the words of a keep, a table, a ground
+ * layer, a fence or a retaining band, or an import, whose components may draw any of them unseen. A number can touch the word
+ * (`50schedule`). A word in a string or a comment only starts the load early.
+ */
+export const needsSheetRenderers = (source: string): boolean =>
+  /(?:keep|schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) || mentionsJamb(source);
