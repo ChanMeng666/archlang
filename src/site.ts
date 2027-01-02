@@ -103,7 +103,7 @@ export interface SiteFacts {
    * with only `street`/`hemisphere` describes byte-identically to before.
    */
   lot_area_m2?: number;
-  /** The lot's extent, as top-left + size. A convenience for framing a viewport; every
+  /** The lot's extent, as top-left + size (`w` and `h` to 0.01 mm). A convenience for framing a viewport; every
    *  measurement above comes from the ring itself. */
   lot_bbox?: { x: number; y: number; w: number; h: number };
 }

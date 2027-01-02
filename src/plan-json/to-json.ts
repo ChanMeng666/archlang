@@ -39,6 +39,7 @@ import type { Diagnostic } from "../diagnostics.js";
 import { DOOR_KIND_CLAUSES, TITLE_FIELDS } from "../grammar/tokens.js";
 import { edgeRoomName } from "../attach.js";
 import { roomAreaMm2, DEFAULT_TOL, type AccessGraph, type AnalyzeOptions } from "../analyze.js";
+import { dimKey } from "../analyze/dim-reports.js";
 import { buildDoorAccessGraph } from "../analyze/access-graph.js";
 import { roomUses } from "../analyze/room-uses.js";
 import { atMicron, hostWallHeight } from "../datum.js";
@@ -86,7 +87,7 @@ import { verticalsJson, voidsJson } from "./footprints.js";
 import { siteBlock } from "../site-block.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { synthCurveDims } from "../elements/dim.js";
-import { dimStatement, statementNumbers } from "./shared-dims.js";
+import { statementNumbers } from "./shared-dims.js";
 import { placeOrder } from "./place-order.js";
 
 /** The pair clauses of a `walls from rooms` statement, as Plan JSON (absent when none). */
@@ -643,11 +644,11 @@ function frameJson(
   // One number a statement that draws several rows, and the run as written of each `dim faces|clear` whose
   // statement left an end without a wall (RM9.953).
   const ownDims = dimEls.filter((d) => d._instance === undefined);
-  const open = new Set(ownDims.filter((d) => d._measure?.open).map(dimStatement));
+  const open = new Set(ownDims.filter((d) => d._measure?.open).map(dimKey));
   const statements = statementNumbers(ownDims, storey);
   const shared = (d: RDim): Pick<DimJson, "statement" | "measure"> => {
     if (d._instance !== undefined) return {};
-    const key = dimStatement(d);
+    const key = dimKey(d);
     const statement = statements.get(key);
     const m = d._measure;
     return {

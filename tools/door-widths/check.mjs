@@ -17,7 +17,7 @@ const NO_LEAF = "no leaf to open, and the finished width between linings is not 
 // Panels drawn per kind (docs/language-reference.md, door kinds). `slide both` makes two of a barn or pocket door.
 const PANELS = { hinged: 1, barn: 1, pocket: 1, garage: 1, double: 2, sliding: 2, bifold: 2, glazed_sliding: 2 };
 // Documented for `edges[].estimatedClearWidth`: these are measured on one of their two equal leaves.
-const ONE_LEAF = ["double", "glazed_sliding"];
+const ONE_LEAF = ["double", "sliding", "glazed_sliding"];
 
 // Only these leaves turn. A panel that slides, folds or lifts has no opening angle to read.
 const SWINGS = ["hinged", "double"];
@@ -136,6 +136,13 @@ function estimate(edge, leafMm, missing) {
   return out;
 }
 
+// With the number of panels unknown, no width can be given for the one a person passes.
+function unmeasured(missing) {
+  const out = { estimate_mm: null, estimated_over_mm: null, deduction_mm: null, deductions: null };
+  for (const key of Object.keys(out)) missing[key] = `not measured, ${missing.leaves}`;
+  return out;
+}
+
 function status(edge) {
   if (edge.ambiguous) return "ambiguous";
   if (edge.onto) return `onto ${edge.onto}`;
@@ -193,8 +200,10 @@ function readStorey(s, level, sections, single, warnings) {
     let leafMm = count === 1 ? edge.nominalWidth : null;
     if (pair) leafMm = Math.max(...leaves.map((d) => d.width));
     else if (ONE_LEAF.includes(kind)) leafMm = edge.nominalWidth / 2;
-    if (leafMm === null) missing.leaf_mm = "the estimate reads the whole doorway, not one panel";
-    const read = estimate(edge, leafMm, missing);
+    if (leafMm === null) {
+      missing.leaf_mm = count === null ? missing.leaves : "the estimate reads the whole doorway, not one panel";
+    }
+    const read = count === null ? unmeasured(missing) : estimate(edge, leafMm, missing);
     const own = ids.filter((id) => sections.has(id));
     if (own.length > 1) fail(`Leaves ${own.join(" and ")} are one doorway. Supply one section`);
     const section = sections.get(own[0]);
@@ -218,7 +227,7 @@ function readStorey(s, level, sections, single, warnings) {
   // A route's figure is the least estimate along it. Name a doorway only when it alone can have set the figure.
   const byWidth = new Map();
   for (const row of rows) {
-    if (row.status === "ambiguous" || row.status.startsWith("onto ")) continue;
+    if (row.estimate_mm === null || row.status === "ambiguous" || row.status.startsWith("onto ")) continue;
     if (!byWidth.has(row.estimate_mm)) byWidth.set(row.estimate_mm, []);
     byWidth.get(row.estimate_mm).push(row.id);
   }
@@ -311,7 +320,8 @@ export function toText({ has_levels, storeys }) {
       const taken = row.deduction_mm === null ? `deduction unknown, ${row.missing.deduction_mm}` : null;
       const off = taken ?? (row.deductions ? `less ${row.deduction_mm} mm once` : "nothing taken off");
       lines.push(`    drawn width     ${mm(row.nominal_mm)}`);
-      lines.push(`    plan estimate   ${mm(row.estimate_mm)} (${row.estimated_over_mm} mm, ${off})`);
+      const estimated = `${mm(row.estimate_mm)} (${row.estimated_over_mm} mm, ${off})`;
+      lines.push(`    plan estimate   ${row.estimate_mm === null ? row.missing.estimate_mm : estimated}`);
       const { section, missing } = row;
       const reading = (key, far) =>
         section[key] === null
