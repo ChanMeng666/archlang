@@ -7,6 +7,7 @@
  * nothing to the step meter (the attach-position probe only parses).
  */
 
+import { MAX_STOOLS } from "../stool-limits.js";
 import { an } from "../article.js";
 import {
   CLEAR_ZONES,
@@ -15,6 +16,7 @@ import {
   COMPASS_DIRECTIONS,
   FENCE_STYLES,
   FURNITURE_ANCHORS,
+  SEATING_SIDES,
   HEMISPHERES,
   NORTH_DIRS,
   OUTDOOR_KINDS,
@@ -1124,6 +1126,37 @@ function validateOpening(
     val.err(`${path}/head`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
 }
 
+/** `seating`: printed as the clause, so its one row names a side of a rectangle or both ends of a polygon's edge. */
+function validateSeating(f: Record<string, unknown>, path: string, val: Validator): void {
+  const rows = f.seating;
+  if (rows === undefined) return;
+  const list = `${path}/seating`;
+  if (!Array.isArray(rows)) val.err(list, "expected an array");
+  else if (rows.length > 1) val.err(list, "an island takes one seated side for now");
+  if (!Array.isArray(rows) || rows.length !== 1) return;
+  const [row, at] = [rows[0], `${list}/0`];
+  if (!isObj(row)) {
+    val.err(at, "expected an object");
+    return;
+  }
+  if (f.polygon !== undefined) {
+    if (row.side !== undefined) val.err(`${at}/side`, "a polygon has no named sides: give `from` and `to`");
+    for (const end of ["from", "to"]) reqPoint(row[end], `${at}/${end}`, val);
+  } else {
+    if (!(isStr(row.side) && (SEATING_SIDES as readonly string[]).includes(row.side)))
+      val.err(`${at}/side`, `expected ${enumList(SEATING_SIDES)}`);
+    for (const end of ["from", "to"])
+      if (row[end] !== undefined) val.err(`${at}/${end}`, "only a `polygon` is seated along an edge: give `side`");
+  }
+  const { stools, overhang, clear_behind: behind } = row;
+  if (!(isNum(stools) && Number.isInteger(stools) && stools >= 1 && stools <= MAX_STOOLS))
+    val.err(`${at}/stools`, `expected a whole number from 1 to ${MAX_STOOLS}`);
+  if (!isNum(overhang)) val.err(`${at}/overhang`, "expected a number");
+  else nonNegative(overhang, `${at}/overhang`, val);
+  if (behind !== undefined && !(isNum(behind) && behind > 0))
+    val.err(`${at}/clear_behind`, "expected a positive number");
+}
+
 function validateFurniture(f: unknown, path: string, val: Validator, inComponent: boolean): void {
   if (!isObj(f)) {
     val.err(path, "expected an object");
@@ -1164,6 +1197,7 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
       "clear_allow",
     ])
       if (f[key] !== undefined) val.err(`${path}/${key}`, "cannot be combined with a furniture polygon");
+    validateSeating(f, path, val);
     return;
   }
   reqWord(f.against_wall, `${path}/against_wall`, "a wall id or category", val);
@@ -1204,6 +1238,7 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
   )
     val.err(`${path}/clear_corners`, "needs `clear_front` and `clear_sides`, `clear_left` or `clear_right`");
   clearAllow(f, path, val);
+  validateSeating(f, path, val);
   if (f.rotate !== undefined) {
     const at = `${path}/rotate`;
     if (!isNum(f.rotate)) val.err(at, "expected a number");

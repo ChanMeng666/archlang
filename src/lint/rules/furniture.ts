@@ -68,6 +68,20 @@ import { pairReads } from "../pair-steps.js";
 import { maxOf, minOf } from "../../many.js";
 import { pieceName, writtenLabel } from "../../element-name.js";
 import { clippedFootprintBounds } from "../../furniture-relation.js";
+import { canonicalFixture } from "../../elements/fixture-families.js";
+import { sameIsland } from "../../seating-stools.js";
+
+/** The separate seats `W_SEAT_DRAWN_TWICE` judges, by family (aliases included: `barstool` is a
+ *  `stool`). Arranged seating (a sofa, a pouffe, a bench) is not a second drawing of a drawn seat. */
+export const SEPARATE_SEATS: ReadonlySet<string> = new Set(["chair", "office_chair", "outdoor_chair", "stool"]);
+
+/** Is one of the two a stool an island places, and the other a seat written by itself? */
+const seatOnSeat = (a: RFurniture, b: RFurniture): boolean =>
+  !a._seat !== !b._seat && SEPARATE_SEATS.has(canonicalFixture((a._seat ? b : a).category) ?? "");
+
+/** The islands of a pair that holds a stool, for a hint. */
+const quotedIsland = (a: RFurniture, b: RFurniture): string =>
+  [...new Set([a, b].flatMap((f) => (f._seat ? [`"${f.id}"`] : [])))].join(" and ");
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
 export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance): void {
@@ -125,7 +139,9 @@ export const furnitureOverlap: LintRule = {
         if (!rectsOverlap(rects[i]!, rects[j]!)) continue; // before any catalogue lookup: most pairs stand apart
         const a = furniture[i]!;
         const b = furniture[j]!;
-        if (!collidesInPlan(a.category, b.category)) continue;
+        if (!collidesInPlan(a.category, b.category) || sameIsland(a, b)) continue;
+        // A seat on a stool an island already places is `W_SEAT_DRAWN_TWICE`'s, and named once.
+        if (seatOnSeat(a, b) && ctx.rules.seatTableReachMm !== null) continue;
         if (a.poly || b.poly) {
           const ar = a.poly ?? rectRing(rects[i]!);
           const br = b.poly ?? rectRing(rects[j]!);
@@ -144,11 +160,13 @@ export const furnitureOverlap: LintRule = {
           ...at(b, undefined, a.id),
           message: `Furniture "${nameJ}" overlaps "${nameI}".`,
           hints:
-            without === null
-              ? ["Move or resize one piece so they don't intersect; leave a walkway between them."]
-              : [
-                  `${an(`\`${under.category}\``, "A")} already draws ${an(`\`${hung.category}\``)} on it, so the plan shows two: delete the \`${hung.category}\`, or draw the unit under a wall-hung \`${hung.category}\` as ${an(`\`${without}\``)}, which draws none.`,
-                ],
+            a._seat || b._seat
+              ? [`Move the two apart: the stools of ${quotedIsland(a, b)} move with the island.`]
+              : without === null
+                ? ["Move or resize one piece so they don't intersect; leave a walkway between them."]
+                : [
+                    `${an(`\`${under.category}\``, "A")} already draws ${an(`\`${hung.category}\``)} on it, so the plan shows two: delete the \`${hung.category}\`, or draw the unit under a wall-hung \`${hung.category}\` as ${an(`\`${without}\``)}, which draws none.`,
+                  ],
         });
       }
     }
@@ -179,7 +197,9 @@ export const furnitureOverlap: LintRule = {
           code: "W_FURNITURE_OVERLAP",
           ...at(f),
           message: `Furniture "${pieceName(f)}" overlaps a column by ${mm(into.w)}x${mm(into.h)} mm.`,
-          hints: [`${move(f, c)}, or make it smaller: whether a column can move is not in the plan.`],
+          hints: [
+            `${move(f, c)}, or ${f._seat ? "seat fewer" : "make it smaller"}: whether a column can move is not in the plan.`,
+          ],
         });
       }
     }
@@ -230,6 +250,8 @@ function columnMoves(ctx: LintContext): (f: RFurniture, c: RColumn) => string {
   // `roomOf` looks for the piece's middle in each room's ring.
   const ringReads = ctx.rooms.reduce((n, room) => n + (room.poly?.length ?? 4), 0);
   const find = (f: RFurniture, c: RColumn): string | undefined => {
+    // An island and its stools move together, and only the one piece would be tried here.
+    if (f._seat || f._seating) return undefined;
     const r = rectOf(f);
     const col = rectOf(c);
     chargeSteps(ringReads);
@@ -260,6 +282,7 @@ function columnMoves(ctx: LintContext): (f: RFurniture, c: RColumn) => string {
       spent = true;
       ctx.skip("hint-budget");
     }
+    if (f._seat) return `Move island "${f.id}", whose stool it is, clear of column "${c.id}"`;
     return (run && !run.stop && run.value) || `Move it clear of column "${c.id}"`;
   };
 }
@@ -662,11 +685,13 @@ export const furnitureWallCollision: LintRule = {
           code: "W_FURNITURE_WALL_COLLISION",
           ...at(f),
           message: `Furniture "${name}" penetrates ${where ? `the ${hit.category}` : an(hit.category)} wall${where} — ${mm(depth)} mm into its ${mm(hit.thickness)} mm thickness.`,
-          hints: offer(
-            "Move or resize it so it clears the wall.",
-            (generic) => (f.poly ? generic : collisionHint(f, fr, wall, ctx, search, generic)),
-            () => moveHint(ctx, wall),
-          ),
+          hints: f._seat
+            ? [`Move island "${f.id}", whose stool it is, further from the wall, or seat another side of it.`]
+            : offer(
+                "Move or resize it so it clears the wall.",
+                (generic) => (f.poly ? generic : collisionHint(f, fr, wall, ctx, search, generic)),
+                () => moveHint(ctx, wall),
+              ),
         });
       }
     }

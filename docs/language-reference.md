@@ -3033,6 +3033,8 @@ furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
 … [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [clear corners [<allow>]…] [in <room>]
 furniture <kind> [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>"] [in <room>]
+furniture island … seating top|right|bottom|left stools <n> overhang <mm> [clear behind <mm>]
+furniture island polygon … seating edge from (x,y) to (x,y) stools <n> overhang <mm> [clear behind <mm>]
 <allow> = allow <kind> [within <mm>]
 ```
 
@@ -3172,7 +3174,33 @@ checks the rest in closed form; it never searches for a layout.
   `mirror` included). The resolver refuses `allow any`, `allow door`, `allow wall` and `allow column`
   ([`E_FURN_CLEAR`](error-codes.md)).
 
-Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`). Undeclared,
+**Stools at an island.** `seating` puts stools along one side of a `furniture island`.
+
+```arch static
+furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 300 clear behind 900
+```
+
+- The `size`, or the outline, is the finished worktop. The cabinets under it stop `overhang` short of the seated
+  side, and a dashed line on the plan marks where. The other sides don't move.
+- The side is the island's own `top`, `right`, `bottom` or `left` at `rotate 0`. It turns with `rotate` and `facing`,
+  and `mirror` swaps left and right. An island drawn with `polygon` has no such sides: write the two corners of one
+  edge, in either order, `seating edge from (0,0) to (2400,0)`. Its outline must have no corner that turns inward.
+- `stools` takes a whole number from 1 to 100. The stools stand outside the worktop against that side, evenly spaced,
+  each on 400 by 400 mm of floor. Less than 400 mm of side for each is an error.
+- The clause needs an island placed `at (x,y) size WxH` or drawn with `polygon`. Don't count the stools in `size`.
+- Lint reads the worktop and each stool, by its own outline, wherever a piece of furniture is read: overlaps, walls,
+  doors, stairs, voids and the width of a walk. `repair` moves the stools with their island.
+- Less than 600 mm of side for each stool is [`W_SEAT_SPACING`](error-codes.md#w_seat_spacing), which says how many fit.
+- `clear behind <mm>` asks for free floor behind the stools. It is measured from each stool's outer face straight out
+  from that side, at any angle, to the nearest wall, piece of furniture, column or door swing.
+  [`W_FURN_CLEAR_FRONT`](error-codes.md#w_furn_clear_front) says when less is left. Without it nothing is measured there.
+- A `stool` or chair you write on top of one of these stools is
+  [`W_SEAT_DRAWN_TWICE`](error-codes.md#w_seat_drawn_twice).
+- One island takes one seated side for now. A second clause is [`E_FURN_SEATING`](error-codes.md#e_furn_seating).
+- `describe()` keeps one furniture entry, with the worktop's numbers and, in `seating`, the seated edge and where each
+  stool stands. `cabinet` is the outline of the cabinets. A `clear behind` adds `seating[].clear`.
+
+Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`, `seating`). Undeclared,
 lint still reports a chair at a table or desk in the same room drawn with its back to it
 ([`W_SEAT_FACING_AWAY`](error-codes.md)).
 

@@ -65,6 +65,7 @@ import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
+import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating } from "./seating.js";
 import { chargeSteps, indelDistance, tryChargeAdvice } from "../expr.js";
 import { alongHost, OUTSIDE_UNREAD, type Standing, type Stretch } from "../host-spot.js";
 import { JUNCTION_EPS, openBoundaryIds, sameSeg } from "../opening-junctions.js";
@@ -91,6 +92,7 @@ import {
   ALLOW_KEPT,
   ALLOW_NO_KIND,
   failNear,
+  startsStatement,
   idAfterKind,
   isClause,
   parseIdWithSpan,
@@ -152,6 +154,15 @@ function resolveFootprint(
   };
 }
 
+/** `f` with the `seating` clause of `n` checked. A `facing` piece has yet to turn, so its sizes wait for `settle`. */
+function seated(n: FurnitureNode, f: RFurniture, ctx: ResolveCtx): RFurniture {
+  if (n.seating) {
+    resolveSeating(n, f, ctx);
+    if (f._facing === undefined) settleSeating(f, (d) => ctx.diag(d));
+  }
+  return f;
+}
+
 function renderFootprint(f: RFurniture, points: Point[], centre: Point, { theme, sizes }: RenderCtx): SceneNode[] {
   const nodes: SceneNode[] = [
     {
@@ -191,7 +202,8 @@ export const furniture: ElementDef = {
     // room-relative `in <room> centered|anchor …`.
     let at: FurnitureNode["at"];
     let polygon: FurnitureNode["polygon"];
-    const straightOnly = () => ctx.fail("A furniture polygon takes straight edges, and only label and in <room>");
+    const straightOnly = () =>
+      ctx.fail("A furniture polygon takes straight edges, and only label, seating and in <room>");
     let against: FurnitureNode["against"];
     let place: FurnitureNode["place"];
     let room: string | undefined;
@@ -299,6 +311,7 @@ export const furniture: ElementDef = {
     const turn: Pick<FurnitureNode, "mirror" | "rotate" | "rotateSpan" | "facing"> = {};
     let clear: FurnitureClear | undefined;
     let trailingRoom: string | undefined;
+    let seating: FurnitureNode["seating"];
     const clauses: Parameters<typeof readClauses>[2] = [
       {
         word: "size",
@@ -411,6 +424,19 @@ export const furniture: ElementDef = {
         },
       },
       {
+        // `seating <edge> stools <n> overhang <mm> [clear behind <mm>]`, on its own line or the piece's. A second one
+        // is recorded for resolve (`dupSpan`).
+        word: "seating",
+        rank: 4,
+        repeats: true,
+        at: () => ctx.isKeyword("seating") && !startsStatement(ctx, "seating"),
+        read() {
+          const s = readSeating(ctx);
+          if (seating) seating.dupSpan ??= s.span;
+          else seating = s;
+        },
+      },
+      {
         // Optional trailing `in <roomId>` — declare the owning room (for the absolute
         // `at`/`against` forms; the room-relative form already set it above).
         word: "in",
@@ -430,7 +456,7 @@ export const furniture: ElementDef = {
       ctx,
       "furniture",
       polygon
-        ? clauses.map((c) => (c.word === "label" || c.word === "in" ? c : { ...c, read: straightOnly }))
+        ? clauses.map((c) => (["label", "in", "seating"].includes(c.word) ? c : { ...c, read: straightOnly }))
         : clauses,
     );
     // A word that begins no statement here, so nothing that parsed is refused.
@@ -462,6 +488,7 @@ export const furniture: ElementDef = {
       node.rotateSpan = { start: rotateAt, end: rotateAt };
     }
     if (clear) node.clear = clear;
+    if (seating) node.seating = seating;
     if (node.room === undefined && trailingRoom !== undefined) node.room = trailingRoom;
     recordWordSpan(node, { start: kindTok.start, end: kindTok.end });
     return node;
@@ -480,7 +507,7 @@ export const furniture: ElementDef = {
     if (backed !== undefined)
       noteIdUse("room", backed.slice(0, Math.max(0, backed.lastIndexOf("."))), n, "againstEdge");
     const id = ctx.id;
-    if (n.polygon) return resolveFootprint(n, n.polygon, ctx);
+    if (n.polygon) return seated(n, resolveFootprint(n, n.polygon, ctx), ctx);
     // Authored dims: plan w×h for `at`/`in`, wall-relative along×depth for `against`. When
     // `size` is omitted, a fixture with a catalogued footprint takes it under every placement
     // (closed-form, never a guess); a kind with none is the E_FURN_SIZE error. `against` reads
@@ -698,7 +725,7 @@ export const furniture: ElementDef = {
       at = ctx.snapPt(ctx.evalPt(n.at!));
     }
     if (n.label === undefined) noteUnknownCategory(ctx, id, n);
-    return {
+    const piece: RFurniture = {
       kind: "furniture",
       id,
       category: n.category,
@@ -720,6 +747,7 @@ export const furniture: ElementDef = {
       ...(againstWall !== undefined ? { _againstWall: againstWall } : {}),
       span: n.span,
     };
+    return seated(n, piece, ctx);
   },
 
   /** `facing <id>` (ADR 0029 §3), once every statement of the group has resolved. */
@@ -727,11 +755,13 @@ export const furniture: ElementDef = {
     const f = resolved as RFurniture;
     if (f._facing === undefined) return;
     settleFacing(f, own, diag);
+    if (f._seating) settleSeating(f, diag);
   },
 
   bounds(resolved): Point[] {
     const f = resolved as RFurniture;
-    return f.poly ?? rectCorners(f.at.x, f.at.y, f.size.w, f.size.h);
+    const own = f.poly ?? rectCorners(f.at.x, f.at.y, f.size.w, f.size.h);
+    return f._seating ? [...own, ...seatingOf(f)!.stools.flat()] : own;
   },
 
   /**
@@ -745,19 +775,22 @@ export const furniture: ElementDef = {
    */
   drawCost(resolved): number {
     const f = resolved as RFurniture;
-    if (f.poly) return f.poly.length + 2;
+    // A stool is two circles, and the cabinets' face one line in place of the symbol's own.
+    const seats = f._seating ? 1 + 2 * f._seating.stools : 0;
+    if (f.poly) return f.poly.length + 2 + seats;
     const deg = f.rotate ?? 0;
     const swap = deg === 90 || deg === 270;
     const pw = swap ? f.size.h : f.size.w;
     const ph = swap ? f.size.w : f.size.h;
     const rect = { x: f.at.x, y: f.at.y, w: pw, h: ph };
-    return fixtureGlyph(f.category, rect, DEFAULT_THEME, COUNT_SIZES)?.length ?? 2;
+    return (fixtureGlyph(f.category, rect, DEFAULT_THEME, COUNT_SIZES)?.length ?? 2) + seats;
   },
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
-    if (f.poly) return renderFootprint(f, f.poly, polygonLabelPoint(f.poly), ctx);
+    const whole = (own: SceneNode[]): SceneNode[] => (f._seating ? drawSeating(f, own, theme, sizes) : own);
+    if (f.poly) return whole(renderFootprint(f, f.poly, polygonLabelPoint(f.poly), ctx));
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
     const cy = f.at.y + f.size.h / 2;
@@ -784,16 +817,16 @@ export const furniture: ElementDef = {
     // piece and on its reflection alike (`test/glyph-chirality.test.ts` pins both).
     if (nodes && f._mirror) nodes = mirrorGlyph(nodes, cx);
     nodes ??= renderFootprint(f, rectCorners(rect.x, rect.y, rect.w, rect.h), pointAt(cx, cy), ctx);
-    return deg === 0 ? nodes : nodes.map((n) => rotateNode(n, pointAt(cx, cy), deg));
+    return whole(deg === 0 ? nodes : nodes.map((n) => rotateNode(n, pointAt(cx, cy), deg)));
   },
   /**
    * A catalogued symbol is a block at the middle of its footprint, which a quarter-turn keeps, in
    * the frame it was drawn in. `rotate` turns clockwise on the sheet. An uncatalogued word draws
-   * its own label in a box, so it stays flat.
+   * its own label in a box, so it stays flat. So does an island with its stools, which are no part of its box.
    */
   cadPart(resolved): CadPart | undefined {
     const f = resolved as RFurniture;
-    if (f.poly || drawingSpec(f.category) === null) return undefined;
+    if (f.poly || f._seating || drawingSpec(f.category) === null) return undefined;
     const deg = f.rotate ?? 0;
     const swap = deg === 90 || deg === 270;
     const name = `FURN-${f.category}-${swap ? f.size.h : f.size.w}x${swap ? f.size.w : f.size.h}`;
