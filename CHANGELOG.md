@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fixtures into private directories to avoid rebuilding the same history for each case.
 - In the repository only: a test reads the lockfile and fails when a package under the core's optional
   dependencies leaves out the oldest Node the core supports. npm skips such a dependency without an error.
+- In the repository only: a test reads the lockfile and fails when a package under the core's optional
+  dependencies leaves out the oldest Node the core supports, or the npm that Node came with. npm skips such a dependency without an error.
 
 ### Fixed
 
@@ -80,6 +82,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** Furniture, fixtures and stairs drawn with a colour that has alpha digits, such as
   `style furniture { stroke: "#33669980" }`, or beside walls that do, now get their darker outline as opaque ones do,
   with the furniture colour's own alpha. The outline used to be as light as the detail lines.
+- **Behaviour change.** Furniture, fixtures, stairs, elevators and escalators drawn with a colour that has alpha
+  digits, such as `style furniture { stroke: "#33669980" }`, or beside walls that do, now get the same outline colour
+  as with the digits left off, and keep the alpha of their own colour. The outline used to be in the colour of the
+  detail lines. It still is where the walls are wholly transparent.
 
 ### Added
 
