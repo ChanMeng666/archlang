@@ -179,7 +179,6 @@ interface InteractOpts {
   onRoomClick: (room: PreviewRoom | null) => void;
 }
 
-/** Floating controls over the drawing that are not the drawing: no tooltip, no click-through. */
 /** The CAD layer a drawn shape is in. A layer may have several groups: the id tells them apart, the label names it. */
 function layerOf(shape: Element | null): string | undefined {
   for (let at = shape; at; at = at.parentElement) {
@@ -188,6 +187,7 @@ function layerOf(shape: Element | null): string | undefined {
   }
 }
 
+/** Floating controls over the drawing that are not the drawing: no tooltip, no click-through. */
 const OVERLAY = ".pz-toolbar, .room-card, .room-index, .knobs, .checks, .knobs-tip";
 
 export function mountInteract({ viewport, stage, getRooms, pick, onRoomClick }: InteractOpts): void {
