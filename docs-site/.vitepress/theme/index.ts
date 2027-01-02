@@ -27,8 +27,9 @@ import IsIsntTable from "./IsIsntTable.vue";
 import TopicsRow from "./TopicsRow.vue";
 
 // A live example hydrates (and so compiles in the reader's browser) only once it is within 600 px
-// of the viewport (U11). The server's drawing or a fence's highlighted source stays on screen
-// until then. /examples registers the widget locally so its own previews also cover SPA navigation.
+// of the viewport (U11). The server's drawing and a fence's highlighted source stay on screen
+// until then. On in-site navigation every widget mounts at once, and a fence's own preview waits for the
+// reader instead (RM9.1048). /examples registers the widget locally so its own previews also cover SPA navigation.
 const ArchLive = defineAsyncComponent({
   loader: () => Promise.resolve(ArchLiveWidget),
   hydrate: hydrateOnVisible({ rootMargin: "600px" }),

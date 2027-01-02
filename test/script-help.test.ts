@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { GENERATORS } from "../scripts/generators.js";
 import { REPO_ROOT } from "./helpers/corpus.js";
 import { withTmpDir } from "./helpers/tmp.js";
 
@@ -96,11 +97,9 @@ describe("npm run gen:all", () => {
   });
 });
 
-it("gen:each holds every generator's own script, and no generator takes the name", () => {
+it("gen:each runs every generator of GENERATORS once, in its order", () => {
   const { scripts } = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as {
     scripts: Record<string, string>;
   };
-  const steps = (scripts["gen:each"] ?? "").split(" && ");
-  expect(steps.length).toBeGreaterThan(25);
-  for (const s of steps) expect(scripts[/^npm run (gen:\S+)$/.exec(s)?.[1] ?? ""], s).toBeTruthy();
+  expect(scripts["gen:each"]?.split(" && ")).toEqual(GENERATORS.map((g) => `npm run ${g.script}`));
 });

@@ -8,6 +8,7 @@ import type { BBox } from "../geometry/rect.js";
 import { familyHobPlate, familySeats } from "./fixture-families.js";
 import { maxOf, minOf } from "../many.js";
 import { rotatePoint } from "./furniture.js";
+import { symbolCabinet } from "./seating.js";
 
 /**
  * The seats piece `f`'s symbol draws as part of itself (`familySeats`: a dining table's chairs, a
@@ -37,10 +38,11 @@ export function drawnSeatLanes(f: RFurniture, reach: number): BBox[] {
  * rules measure the plate where it is drawn; `null` when the symbol draws none.
  */
 export function drawnHobPlate(
-  f: Pick<RFurniture, "category" | "at" | "size" | "rotate" | "_mirror" | "poly">,
+  f: Pick<RFurniture, "category" | "at" | "size" | "rotate" | "_mirror" | "poly" | "_seating">,
 ): BBox | null {
   if (f.poly) return null;
-  const plate = familyHobPlate(f.category, symbolRect(f));
+  const r = symbolRect(f);
+  const plate = familyHobPlate(f.category, r, f._seating && symbolCabinet(f._seating, r));
   return plate === null ? null : frameBoxToPlan(f, plate);
 }
 

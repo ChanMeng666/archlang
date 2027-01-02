@@ -10,9 +10,10 @@ import { aliasMatch } from "./alias-match.js";
 import { bedHeadAtWindow } from "./bed-head-at-window.js";
 import { annotationOverlap, scaleWithoutPaper, thicknessUnplaced, titleOverflow } from "./annotations.js";
 import { roomNoClearPath } from "./circulation.js";
-import { dimInside, dimOverlap, dimTextMismatch, openingNotDimensioned } from "./dims.js";
+import { dimInside, dimOverlap, dimTextMismatch, openingNotDimensioned, overallNotDimensioned } from "./dims.js";
 import { circuitousPath, pathTooNarrow } from "./circulation-facts.js";
 import {
+  accessibleWcNoSeat,
   accessibleWcSideWall,
   furnitureOverWindow,
   hobFridgeGap,
@@ -288,6 +289,10 @@ export const LINT_RULES: readonly LintRule[] = [
   bedHeadAtWindow,
   // Stools along an island's side with too little of it each (RM9.957). Silent on a plan with no `seating`.
   seatSpacing,
+  // An accessible room whose only WC is a squat pan (RM9.1031). Silent on a plan with no `squat_wc`.
+  accessibleWcNoSeat,
+  // An overall span left off the sheet (RM9.1052).
+  overallNotDimensioned,
   expectUnfulfilled,
 ];
 

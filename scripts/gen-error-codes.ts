@@ -243,6 +243,7 @@ const owners: readonly [readonly ElementKind[], readonly string[]][] = [
       "W_HOB_UNDER_WINDOW",
       "W_HOB_FRIDGE_GAP",
       "W_ACCESSIBLE_WC_SIDE_WALL",
+      "W_ACCESSIBLE_WC_NO_SEAT",
       "W_BED_UNDERSIZED",
       "W_BED_HEAD_AT_WINDOW",
       "W_FURNITURE_ON_STAIR",
@@ -254,7 +255,16 @@ const owners: readonly [readonly ElementKind[], readonly string[]][] = [
       "W_HOB_NO_LANDING",
     ],
   ],
-  [["wall"], ["W_WALL_END_SHORT", "W_EXTERIOR_RING_OPEN", "W_DIM_THICKNESS_UNPLACED", "W_WALL_OUTSIDE_SHELL"]],
+  [
+    ["wall"],
+    [
+      "W_WALL_END_SHORT",
+      "W_EXTERIOR_RING_OPEN",
+      "W_DIM_THICKNESS_UNPLACED",
+      "W_WALL_OUTSIDE_SHELL",
+      "W_OVERALL_NOT_DIMENSIONED",
+    ],
+  ],
   [["outdoor"], ["W_OUTDOOR_OVERLAPS_ROOM", "W_BALCONY_NO_DOOR"]],
   [["dim"], ["W_DIM_INSIDE", "W_DIM_OVERLAP"]],
   [

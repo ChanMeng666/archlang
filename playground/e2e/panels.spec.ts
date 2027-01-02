@@ -557,25 +557,42 @@ test.describe("output tabs", () => {
   room id=b at (5000,0) size 4000x4000 label "${label}"
   door on a.top at center width 900
 }`;
-  const KITCHEN = kitchenBeside("Store");
+  /** No home's plan to the default rules, which leave its kitchen alone; `residential-basic` reports its window. */
+  const CANTEEN = kitchenBeside("Staff room");
 
   // The default rules read a staff room as no home's, and so does what the editor picks (RM9.1056).
   test("a kitchen beside a staff room is offered no home's rule set", async ({ page }) => {
-    await gotoEdit(page, await shareHash(kitchenBeside("Staff room")));
+    await gotoEdit(page, await shareHash(CANTEEN));
     await page.locator("#tab-checks").click();
     await expect(page.locator("#lintOutput")).toContainText("W_ROOM_DISCONNECTED");
     await expect(page.locator("#lintProfile")).toHaveValue("");
     await expect(page.locator("#lintOutput")).not.toContainText("W_HABITABLE_NO_WINDOW");
   });
 
+  test("a café written over a home is not left under the home's rule set the editor picked", async ({ page }) => {
+    await gotoEdit(page, await shareHash(kitchenBeside("Store")));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#lintProfile")).toHaveValue("residential-basic");
+    await expect(page.locator("#lintOutput")).toContainText("W_HABITABLE_NO_WINDOW");
+    await setEditorSource(page, kitchenBeside("Cafe"));
+    await expect(page.locator("#lintProfile")).toHaveValue("");
+    // The list that came with the change is the home rules'; the one asked for next is not.
+    await expect(page.locator("#lintOutput")).not.toContainText("W_HABITABLE_NO_WINDOW");
+    await expect(page.locator("#lintOutput")).toContainText("W_ROOM_DISCONNECTED");
+  });
+
   for (const width of [1280, 390]) {
-    test(`Suggest answers a room with no door at all, and Lint reads the profile picked for the visitor, at ${width} px (RM9.1017)`, async ({
+    test(`Suggest answers a room with no door at all, and Lint reads the profile the visitor picks, at ${width} px (RM9.1017)`, async ({
       page,
     }) => {
+      await gotoEdit(page, await shareHash(CANTEEN));
+      // After the editor is on the page: a narrow page opens on the plan, with the editor hidden.
       await page.setViewportSize({ width, height: 844 });
-      await gotoEdit(page, await shareHash(KITCHEN));
       await page.locator(width < 500 ? '.mview[data-mview="checks"]' : "#tab-checks").click();
-      await expect(page.locator("#lintProfile")).toHaveValue("residential-basic");
+      await expect(page.locator("#lintProfile")).toHaveValue("");
+      await expect(page.locator("#lintOutput")).toContainText("W_ROOM_DISCONNECTED");
+      await expect(page.locator("#lintOutput")).not.toContainText("W_HABITABLE_NO_WINDOW");
+      await page.locator("#lintProfile").selectOption("residential-basic");
       await expect(page.locator("#lintOutput")).toContainText("W_HABITABLE_NO_WINDOW");
       await expect(page.locator("#lintOutput")).toContainText("W_ROOM_DISCONNECTED");
       await page.locator("#suggest").click();
@@ -586,11 +603,18 @@ test.describe("output tabs", () => {
     });
   }
 
-  test("opening the editor on a drawn plan asks for one Lint list, of the profile it picks (RM9.1017)", async ({
+  test("opening the editor on a drawn plan asks for one Lint list, of the profile the visitor picked (RM9.1017)", async ({
     page,
   }) => {
     const compiles = await countCompiles(page);
-    await page.goto(`/${await shareHash(KITCHEN)}`);
+    await gotoEdit(page, await shareHash(CANTEEN));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#lintOutput")).not.toContainText("W_HABITABLE_NO_WINDOW");
+    await page.locator("#lintProfile").selectOption("residential-basic");
+    await expect(page.locator("#lintOutput")).toContainText("W_HABITABLE_NO_WINDOW");
+    // A new visit: the same address with another hash would not load the page again.
+    await page.goto("about:blank");
+    await page.goto(`/${await shareHash(CANTEEN)}`);
     await waitForPlan(page);
     await compiles.reset();
     await enterEdit(page);

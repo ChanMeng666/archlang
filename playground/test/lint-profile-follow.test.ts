@@ -6,7 +6,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe as facts, describeLevel, lint, suggestTopology } from "archlang";
-import { expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 for (const name of ["ResizeObserver", "IntersectionObserver"])
   vi.stubGlobal(
@@ -114,13 +114,39 @@ it("asks for the list again, once, when the editor picks the profile itself", as
 
 it("asks again for a list made under the profile just left, unless it is of a text the document has left too", async () => {
   // A request sent before the change lands after it.
-  select.value = "residential-basic";
+  select.value = "accessibility-advisory";
   land(HOME, "");
   await vi.waitFor(() => expect(rerender).toHaveBeenCalledTimes(2));
   edit.replaceDoc(OFFICE); // whose own render is on its way
   land(HOME, "");
   await Promise.resolve();
   expect(rerender).toHaveBeenCalledTimes(2);
+});
+
+it("asks once for a text and a profile, though every render of them fails and shows the old list again", async () => {
+  // As main.ts does where a render fails before `describe()` is in: `compileFailed` and the panels, with no facts.
+  const fail = (source: string) =>
+    edit.updatePanels(source, true, null, null, { diagnostics: lint(source), profile: "" });
+  rerender.mockReset();
+  rerender.mockImplementation(() => {
+    if (rerender.mock.calls.length < 20) fail(edit.getDoc()); // a stop for the test's own sake
+  });
+  const settle = () => new Promise((done) => setTimeout(done, 0));
+  select.value = "residential-basic";
+  edit.replaceDoc(OFFICE);
+  fail(OFFICE);
+  await settle();
+  expect(rerender).toHaveBeenCalledTimes(1);
+  // Another text, and another profile for it, are each asked for once.
+  edit.replaceDoc(HOME);
+  fail(HOME);
+  await settle();
+  expect(rerender).toHaveBeenCalledTimes(2);
+  select.value = "accessibility-advisory";
+  fail(HOME);
+  await settle();
+  expect(rerender).toHaveBeenCalledTimes(3);
+  rerender.mockReset();
 });
 
 it("offers Suggest for every fault suggestTopology answers, and for no other", () => {
@@ -172,4 +198,54 @@ it.each([
     expect(select.value, `level ${level}`).toBe(profile);
     expect(document.getElementById("lintCaption")!.textContent).toContain(caption);
   }
+});
+
+describe("the profile the editor picked, as the plan changes (RM9.1056)", () => {
+  const house = plan("kitchen").replace("Staff room", "Store");
+  const cafe = plan("kitchen").replace("Staff room", "Cafe");
+  /** A plan written or loaded over the last one: its panels, by its own facts, under the profile selected when asked. */
+  const show = (source: string, ok = true) => {
+    edit.replaceDoc(source);
+    const whole = facts(source);
+    edit.updatePanels(source, ok, whole, null, { diagnostics: lint(source), profile: select.value }, whole);
+    return select.value;
+  };
+  beforeEach(() => {
+    localStorage.clear();
+    rerender.mockReset();
+    mount(house, facts(house));
+    expect(select.value).toBe("residential-basic");
+  });
+
+  it("is taken back for a café or a library after a home, whose list is asked for again, and picked again for a home", async () => {
+    expect(show(cafe)).toBe("");
+    await vi.waitFor(() => expect(rerender).toHaveBeenCalledTimes(1));
+    expect(document.getElementById("lintCaption")!.textContent).not.toContain("Suggested");
+    expect(show(house)).toBe("residential-basic");
+    expect(show(readFileSync("examples/library.arch", "utf8"))).toBe("");
+  });
+
+  it("stays through a text that does not compile", () => {
+    const broken = house.slice(0, -1);
+    expect(facts(broken).ok).toBe(false);
+    expect(show(broken, false)).toBe("residential-basic");
+    expect(show(cafe)).toBe("");
+    expect(show(`${cafe.slice(0, -1)} room`, false)).toBe("");
+  });
+
+  it.each(["residential-basic", "accessibility-advisory", ""])(
+    "leaves a choice of %j alone, whatever the plan",
+    (own) => {
+      select.value = own;
+      select.dispatchEvent(new Event("change"));
+      for (const source of [cafe, house, cafe]) expect(show(source)).toBe(own);
+    },
+  );
+
+  it.each(["residential-basic", ""])("leaves a choice of %j saved on an earlier visit alone", (own) => {
+    select.value = own;
+    select.dispatchEvent(new Event("change"));
+    mount(house, facts(house));
+    for (const source of [house, cafe]) expect(show(source)).toBe(own);
+  });
 });

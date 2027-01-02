@@ -72,14 +72,71 @@ export function frontRayHit(rect: BBox, turn: number, target: BBox): number | nu
 
 /** What `facing` derives: one turn, or the reason there is none. */
 export type FacingResult =
-  { kind: "turn"; turn: Turn; distance: number } | { kind: "miss" } | { kind: "tie"; turns: Turn[] };
+  { kind: "turn"; turn: Turn; distance: number } | { kind: "miss" } | { kind: "tie"; turns: Turn[]; distance: number };
 
-/** The quarter-turn whose front ray enters `target` nearest; a miss or a tie is refused. */
-export function facingTurn(rect: BBox, target: BBox): FacingResult {
+/**
+ * {@link frontRayHit} on an outline (`furniture <kind> polygon …`): how far the front ray runs
+ * before it enters the OPEN interior of `ring`, or `null`. The bounding box is never read, so a
+ * ray into the empty corner of an L goes on to the arm behind it. A ray along an edge is on the
+ * boundary and enters nothing there. One pass and three sorts, no search: the caller charges
+ * {@link outlineRaySteps} first.
+ */
+export function frontRayEntry(rect: BBox, turn: number, ring: readonly Point[]): number | null {
+  const { o, u } = frontOf(rect, turn);
+  const along = (p: Point): number => u.x * (p.x - o.x) + u.y * (p.y - o.y);
+  const side = (p: Point): number => u.x * (p.y - o.y) - u.y * (p.x - o.x);
+  const cuts = [0];
+  const crossings: number[] = [];
+  const flats: Array<[number, number]> = [];
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!;
+    const q = ring[(i + 1) % ring.length]!;
+    const a = side(p);
+    const b = side(q);
+    if (a === 0 && b === 0) {
+      const lo = Math.min(along(p), along(q));
+      const hi = Math.max(along(p), along(q));
+      flats.push([lo, hi]);
+      if (lo > 0) cuts.push(lo);
+      if (hi > 0) cuts.push(hi);
+    } else if (a > 0 !== b > 0) {
+      // Half-open, so a corner on the ray counts once where the outline passes through it and
+      // twice (no change) where it only touches.
+      const d = along(p) + (along(q) - along(p)) * (a / (a - b));
+      crossings.push(d);
+      if (d > 0) cuts.push(d);
+    }
+  }
+  cuts.sort((x, y) => x - y);
+  crossings.sort((x, y) => x - y);
+  flats.sort((x, y) => x[0] - y[0]);
+  let ci = 0;
+  let fi = 0;
+  let flatTo = -Infinity;
+  for (let k = 0; k + 1 < cuts.length; k++) {
+    const from = cuts[k]!;
+    const mid = (from + cuts[k + 1]!) / 2;
+    if (mid <= from) continue;
+    while (ci < crossings.length && crossings[ci]! <= mid) ci++;
+    while (fi < flats.length && flats[fi]![0] <= mid) flatTo = Math.max(flatTo, flats[fi++]![1]);
+    // On an edge the ray is on the boundary; past an odd count of crossings it is inside.
+    if (flatTo <= mid && (crossings.length - ci) % 2 === 1) return from;
+  }
+  return null;
+}
+
+/** An upper bound on the steps {@link facingTurn} reads of an outline of `n` corners: four rays,
+ *  each one pass and its sorts. */
+export const outlineRaySteps = (n: number): number => TURNS.length * n * (2 + Math.ceil(Math.log2(n + 1)));
+
+/** The quarter-turn whose front ray enters `target` nearest; a miss or a tie is refused. A target
+ *  given as a ring is read by its outline ({@link frontRayEntry}). */
+export function facingTurn(rect: BBox, target: BBox | readonly Point[]): FacingResult {
   let best: number | null = null;
   let at: Turn[] = [];
+  const ring = "x" in target ? null : target;
   for (const t of TURNS) {
-    const d = frontRayHit(rect, t, target);
+    const d = ring ? frontRayEntry(rect, t, ring) : frontRayHit(rect, t, target as BBox);
     if (d === null) continue;
     if (best === null || d < best) {
       best = d;
@@ -87,7 +144,7 @@ export function facingTurn(rect: BBox, target: BBox): FacingResult {
     } else if (d === best) at.push(t);
   }
   if (best === null) return { kind: "miss" };
-  if (at.length > 1) return { kind: "tie", turns: at };
+  if (at.length > 1) return { kind: "tie", turns: at, distance: best };
   return { kind: "turn", turn: at[0]!, distance: best };
 }
 

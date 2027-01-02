@@ -155,8 +155,10 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   }
   /** Soft suggestion from the plan's traits (Priority 3 UX); never a jurisdiction profile. */
   let suggestedProfile: ReturnType<typeof suggestLintProfile> = null;
-  /** True once we have applied an automatic pre-select for this editor mount (no saved preference). */
-  let appliedSuggestion = false;
+  /** The text and profile `updatePanels` last asked a list for itself. */
+  let askedFor: { source: string; profile: string } | undefined;
+  /** What the editor itself last put in the selector: the default until a suggestion (RM9.1056). */
+  let autoProfile = "";
   function syncLintCaption() {
     const base = LINT_PROFILE_CAPTIONS[lintProfileSelect.value] ?? "";
     const tip =
@@ -224,12 +226,16 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
   // Restore the persisted lint profile (advisory — never block on storage).
   const savedProfile = readStr(KEYS.lintProfile);
-  const hadSavedProfile = !!savedProfile && [...lintProfileSelect.options].some((o) => o.value === savedProfile);
+  // `""` is a choice too: the default, picked by hand.
+  const hadSavedProfile = savedProfile !== null && [...lintProfileSelect.options].some((o) => o.value === savedProfile);
   if (hadSavedProfile) {
     lintProfileSelect.value = savedProfile!;
     syncLintCaption();
   }
-  /** The profile the whole plan's facts recommend (RM9.1056): marked, and selected once where the visitor has saved none. */
+  /** True once the visitor has chosen, in this editor or an earlier visit: the selector is theirs from then on. */
+  let profileChosen = hadSavedProfile;
+  /** The profile the whole plan's facts recommend (RM9.1056): marked, and selected while the visitor has chosen none.
+   *  It is taken back where a later plan is recommended none, so a café opened after a home is not judged as one. */
   function recommendProfile(facts: SceneSummary | null): void {
     if (facts)
       suggestedProfile = suggestLintProfile({
@@ -237,14 +243,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
         storeys: facts.levels,
       });
     paintSuggestionMarks();
-    if (!hadSavedProfile && !appliedSuggestion && suggestedProfile) {
-      const opt = [...lintProfileSelect.options].find((o) => o.value === suggestedProfile!.profile);
-      if (opt) {
-        lintProfileSelect.value = suggestedProfile.profile;
-        appliedSuggestion = true;
-        // Do not write storage until the visitor chooses: a soft default stays soft.
-      }
-    }
+    // Do not write storage until the visitor chooses: a soft default stays soft.
+    if (facts && !profileChosen && lintProfileSelect.value === autoProfile)
+      lintProfileSelect.value = autoProfile = suggestedProfile?.profile ?? "";
     syncLintCaption();
   }
   // Before the editor's first render asks for its Lint list, which is then of the profile selected here.
@@ -345,6 +346,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
   // Lint-profile switch (B3) — update the caption and re-run the soundness check.
   lintProfileSelect.addEventListener("change", () => {
+    profileChosen = true;
     writeStr(KEYS.lintProfile, lintProfileSelect.value);
     syncLintCaption();
     ctx.rerender(); // `updatePanels` then refreshes the openings on show.
@@ -610,10 +612,11 @@ export function mountEditMode(ctx: EditCtx): EditMode {
         renderDescribe(describeEl, facts, ok, whole);
       } else renderNoFacts(describeEl, ok);
 
-      // Soft profile recommendation from the plan's rooms (Priority 3 UX). Pre-select once when
-      // there was no saved preference; always mark the option and refresh the caption. Manual
-      // override stays a single select change.
-      recommendProfile(whole ?? summary);
+      // Soft profile recommendation from the plan's rooms (Priority 3 UX). Pre-select while the
+      // visitor has chosen none; always mark the option and refresh the caption. Manual override
+      // stays a single select change. A text that does not compile has no rooms to read: what the
+      // last one was recommended stands, or every slip while typing would change the rules.
+      recommendProfile(ok ? (whole ?? summary) : null);
 
       // Lint — architectural soundness warnings (habitability rules), under the chosen
       // advisory profile. Run over the WHOLE plan, always: `ok`, the status text and the
@@ -632,9 +635,18 @@ export function mountEditMode(ctx: EditCtx): EditMode {
           }));
       // The selector names another profile than the list's: the pre-select above, or a change made while it was on
       // its way (RM9.1017). Once this render is done, ask for the same text again. A text the document has left is not
-      // asked for: its successor's render is on its way, and lands here too.
-      if (linted && linted.profile !== lintProfileSelect.value && source === currentSource())
+      // asked for: its successor's render is on its way, and lands here too. One ask per text and profile: a render
+      // that fails shows the old list again, and asking at each showing would never end.
+      const profile = lintProfileSelect.value;
+      if (
+        linted &&
+        linted.profile !== profile &&
+        source === currentSource() &&
+        (askedFor?.source !== source || askedFor.profile !== profile)
+      ) {
+        askedFor = { source, profile };
         queueMicrotask(ctx.rerender);
+      }
       // `repair` only corrects furniture-placement faults — offer it exactly when one
       // is present (ADR 0006: an explicit, reviewable transform, never auto-applied).
       const repairable = lintDiags.some((d) => /FURNITURE|FIXTURE|DOORWAY|SWING/.test(d.code ?? ""));

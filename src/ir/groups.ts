@@ -28,6 +28,7 @@ import { hasColumnBox } from "../plugin-shape.js";
 import { carryPrefix, isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
 import { chargeSteps, elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
+import { cutHeights } from "../opening-floor.js";
 import { demolishedWallPhrase } from "../wall-phrase.js";
 import { idSpanOf, type IdDecl } from "../id-spans.js";
 
@@ -555,8 +556,7 @@ export function afterDemolition(
       width: o.width,
       kind: o.kind,
       ownerId: o.id,
-      sill: o.kind === "opening" ? 0 : (o.sill ?? 0),
-      head: o.head,
+      ...cutHeights(stands, target),
       ...(stands.jambs ? { jambs: stands.jambs } : {}),
       ...hostedSegment(stands, target),
     });
@@ -681,8 +681,7 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
         width: el.width,
         kind: el.kind,
         ownerId: el.id,
-        sill: el.kind === "opening" ? 0 : (el.sill ?? 0),
-        head: el.head,
+        ...cutHeights(el, wall),
         ...(wall ? hostedSegment(el, wall) : {}),
         ...(el.jambs ? { jambs: el.jambs } : {}),
       });
