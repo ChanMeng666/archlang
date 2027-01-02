@@ -552,6 +552,7 @@ describe("Plan JSON fields read before emission", () => {
   };
 
   const wall = (flags: object) => ({ ...empty, walls: [{ points, ...flags }] });
+  const unplaced = { x: undefined, y: undefined };
   const inRoom = (flags: object) => ({
     ...empty,
     rooms: [{ id: "r", x: 0, y: 0, width: 4000, height: 3000 }],
@@ -582,7 +583,10 @@ describe("Plan JSON fields read before emission", () => {
   it("closes a wall or centres a bed only for a true flag", () => {
     for (const flag of [undefined, false, true]) {
       const w = read(wall(flag === undefined ? {} : { closed: flag }));
-      const f = read(inRoom(flag === undefined ? {} : { centered: flag }));
+      const placed = inRoom(flag === undefined ? {} : { centered: flag });
+      // Centred, the bed leaves its (200,200), and that is said.
+      if (flag) ignored(placed, inRoom({ centered: true, ...unplaced }), ["/furniture/0/x"]);
+      const f = flag ? planFromJson(placed).source! : read(placed);
       expect(w).toContain(flag ? "(4000,3000) close }" : "(4000,3000) }");
       expect(f).toContain(flag ? "bed in r centered" : "bed at (200,200) in r");
       expect(compile(w).errors).toEqual([]);
@@ -636,8 +640,12 @@ describe("Plan JSON fields read before emission", () => {
     const anchor = { anchor: "top-left", flush: true, inset: 0 };
     const unused = ["/furniture/0/anchor", "/furniture/0/flush", "/furniture/0/inset"];
     ignored(piece(anchor), piece({}), unused);
-    ignored(inRoom({ centered: true, ...anchor }), inRoom({ centered: true }), unused);
-    expect(read(inRoom(anchor))).toContain("in r anchor top-left flush inset 0");
+    ignored(inRoom({ centered: true, ...anchor }), inRoom({ centered: true, ...unplaced }), [
+      ...unused,
+      "/furniture/0/x",
+    ]);
+    ignored(inRoom(anchor), inRoom({ ...anchor, ...unplaced }), ["/furniture/0/x"]);
+    expect(planFromJson(inRoom(anchor)).source).toContain("in r anchor top-left flush inset 0");
     ignored(piece({ centered: true, segment: 1, side: "left", offset: 0 }), piece({}), [
       "/furniture/0/centered",
       "/furniture/0/segment",
@@ -645,11 +653,15 @@ describe("Plan JSON fields read before emission", () => {
       "/furniture/0/offset",
     ]);
     const edge = { against_edge: "r.right", offset: 1500 };
-    ignored(inRoom({ ...edge, against_wall: "w", segment_select: "north" }), inRoom(edge), [
+    ignored(inRoom({ ...edge, against_wall: "w", segment_select: "north" }), inRoom({ ...edge, ...unplaced }), [
       "/furniture/0/against_wall",
       "/furniture/0/segment_select",
+      "/furniture/0/x",
     ]);
-    ignored(inRoom({ ...edge, room: "other" }), inRoom(edge), ["/furniture/0/room"]);
+    ignored(inRoom({ ...edge, room: "other" }), inRoom({ ...edge, ...unplaced }), [
+      "/furniture/0/room",
+      "/furniture/0/x",
+    ]);
     read(piece({ centered: false, flush: false }));
     ignored(inRoom({ centered: true, y: undefined }), inRoom({ centered: true, x: undefined, y: undefined }), [
       "/furniture/0/x",
@@ -681,7 +693,9 @@ describe("Plan JSON fields read before emission", () => {
     const curved = planToJson(bay).json!;
     const arc = curved.rooms.find((r) => r.arcs?.some(Boolean))!;
     expect(arc).toBeDefined();
-    read({ ...curved, rooms: curved.rooms.map((r) => (r === arc ? { ...r, width: r.width + 1000 } : r)) });
+    const at = curved.rooms.indexOf(arc);
+    const wider = { ...curved, rooms: curved.rooms.map((r) => (r === arc ? { ...r, width: r.width + 1000 } : r)) };
+    ignored(wider, curved, [`/rooms/${at}/x`]);
   });
 
   it("reports conflicting opening attachments and room classifications", () => {
@@ -801,18 +815,28 @@ describe("Plan JSON fields read before emission", () => {
   const facing = (fields: object) => ({ ...empty, furniture: [{ ...bed, facing: "tv", ...fields }, tv] });
   const size = { width: 1500, height: 2000 };
 
+  // `turn` is what the placement comes to: the bed's head is at the wall, and the wall's right side faces out of
+  // the room (270), the edge's into it (90). At a wall or an edge the bed also leaves its (200,200).
   it.each([
-    ["against_wall", wallBed],
-    ["against_edge", edgeBed],
-    ["facing", facing],
-  ] as const)("distinguishes resolved turns from unused rotate values in %s", (_placement, doc) => {
+    ["against_wall", wallBed, 270, true],
+    ["against_edge", edgeBed, 90, true],
+    ["facing", facing, 0, false],
+  ] as const)("distinguishes resolved turns from unused rotate values in %s", (_placement, doc, turn, leaves) => {
+    const at = leaves ? ["/furniture/0/x"] : [];
+    const clean = (fields: object) => doc(leaves ? { ...fields, ...unplaced } : fields);
     for (const rotate of [0, 90, 180, 270]) {
-      expect(compile(read(doc({ ...size, rotate }))).errors).toEqual([]);
-      ignored(doc({ rotate }), doc({}), ["/furniture/0/rotate"]);
+      const other = [...at, ...(rotate === turn ? [] : ["/furniture/0/rotate"])];
+      // A quarter-turn at a wall un-swaps the footprint, so the size is the other way round.
+      const written = leaves && rotate % 180 === 90 ? { width: size.height, height: size.width } : size;
+      if (other.length) ignored(doc({ ...size, rotate }), clean(written), other);
+      expect(
+        compile(other.length ? planFromJson(doc({ ...size, rotate })).source! : read(doc({ ...size, rotate }))).errors,
+      ).toEqual([]);
+      ignored(doc({ rotate }), clean({}), ["/furniture/0/rotate", ...at]);
     }
     for (const rotate of [45, 360, 450, -90]) {
       for (const fields of [{}, size]) {
-        ignored(doc({ ...fields, rotate }), doc(fields), ["/furniture/0/rotate"], false);
+        ignored(doc({ ...fields, rotate }), clean(fields), ["/furniture/0/rotate", ...at], false);
       }
     }
     refused(doc({ rotate: "90" }), "/furniture/0/rotate");

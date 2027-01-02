@@ -15,10 +15,11 @@ const exported = (src: string): { json: PlanJson; dropped: string[] } => {
   const { json, dropped } = planToJson(src);
   return { json: json!, dropped: (dropped ?? []).map((d) => d.clause) };
 };
-/** The source a document comes back as, which must compile with nothing said on the way. */
-const back = (json: PlanJson): string => {
+/** The source a document comes back as, which must compile. On the way `said` warnings name an `x`, `y` that
+ *  an edited width left behind: none for a document as exported. */
+const back = (json: PlanJson, said = 0): string => {
   const { source, diagnostics } = planFromJson(JSON.parse(JSON.stringify(json)));
-  expect(diagnostics).toEqual([]);
+  expect(diagnostics.map((d) => d.code)).toEqual(Array(said).fill("W_JSON_IGNORED_FIELD"));
   expect(compile(source!).errors, source).toEqual([]);
   return source!;
 };
@@ -57,7 +58,7 @@ suite("the card's plan", () => {
     expect(compile(again).svg).toBe(compile(src(900)).svg);
     expect(planToJson(again).json).toEqual(json);
     for (const width of [700, 1100, 2000]) {
-      expect(stands(back(widened(json, "d", width)), "d")).toEqual([900 + width / 2, 0, width]);
+      expect(stands(back(widened(json, "d", width), 1), "d")).toEqual([900 + width / 2, 0, width]);
       expect(stands(again.replace("width 900", `width ${width}`), "d")).toEqual([900 + width / 2, 0, width]);
     }
   });
@@ -101,7 +102,7 @@ suite("every direction, end, kind and unit", () => {
           const origin = mark.endsWith("start") ? a[along]! : b[along]!;
           const inward = mark.endsWith("start") ? sign : -sign;
           const jamb = origin + inward * (800 + (mark.startsWith("face") ? 150 : 0));
-          const wide = stands(back(widened(json, "d", 1300)), "d");
+          const wide = stands(back(widened(json, "d", 1300), 1), "d");
           expect(wide[along]! - (inward * 1300) / 2).toBe(jamb);
           expect(wide[1 - along]).toBe(a[1 - along]);
           n++;
@@ -121,8 +122,8 @@ suite("a measure from another opening", () => {
       expect(row(json, "sky").on).toBeUndefined();
       expect(row(json, "w").on).toEqual({ wall: "p", at: `200 from sky.${mark} to jamb` });
       expect(stands(back(json), "w")[0]).toBe(mark === "end" ? 3200 : 800);
-      expect(stands(back(widened(json, "w", 400)), "w")[0]).toBe(mark === "end" ? 3000 : 1000);
-      expect(stands(back(widened(json, "sky", 1000)), "w")[0]).toBe(mark === "end" ? 3100 : 900);
+      expect(stands(back(widened(json, "w", 400), 1), "w")[0]).toBe(mark === "end" ? 3000 : 1000);
+      expect(stands(back(widened(json, "sky", 1000), 1), "w")[0]).toBe(mark === "end" ? 3100 : 900);
     }
   });
 
@@ -153,7 +154,7 @@ suite("a measure from another opening", () => {
     expect(json.openings.map((o) => o.on?.at)).toEqual(["500 from start to jamb", "900 from sky.end to jamb"]);
     expect(dropped).toEqual([]);
     // Widened, both still cut the wall they were measured on.
-    const { walls } = resolveAll(parse(back(widened(json, "sky", 900))).plan!).ir;
+    const { walls } = resolveAll(parse(back(widened(json, "sky", 900), 1)).plan!).ir;
     expect(walls.map((w) => w.openings.map((o) => o.ownerId))).toEqual([[], ["sky", "w"]]);
   });
 });
@@ -249,7 +250,7 @@ suite("placed components and storeys", () => {
     expect(json.openings.every((o) => o.on === undefined && o.instance === "i")).toBe(true);
     expect(compile(back(json)).svg).toBe(compile(src(900)).svg);
     rows[0]!.width = 1200;
-    expect(compile(back(json)).svg).toBe(compile(src(1200)).svg);
+    expect(compile(back(json, 1)).svg).toBe(compile(src(1200)).svg);
   });
 
   it("keeps a room relation measured from an opening on a wall the component derives", () => {
@@ -262,7 +263,7 @@ suite("placed components and storeys", () => {
     expect(rows[1]!.relation).toEqual(relation);
     rows[1]!.width = 1000;
     // The flattened row is made again from the body: 1400 + 400 is the near jamb, 500 the half width.
-    expect(planToJson(back(json)).json!.components![0]!.body.openings[1]!.x).toBe(2300);
+    expect(planToJson(back(json, 1)).json!.components![0]!.body.openings[1]!.x).toBe(2300);
   });
 
   it("names a wall of an instance from the root", () => {
@@ -273,7 +274,7 @@ suite("placed components and storeys", () => {
     expect(row(json, "d").on).toEqual({ wall: "i.p", at: "900 from start to jamb" });
     const again = back(json);
     expect(compile(again).svg).toBe(compile(src).svg);
-    const wide = back(widened(json, "d", 1100));
+    const wide = back(widened(json, "d", 1100), 1);
     expect(compile(wide).svg).toBe(compile(src.replace("width 900", "width 1100")).svg);
   });
 

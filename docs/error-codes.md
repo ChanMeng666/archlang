@@ -5947,7 +5947,7 @@ section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its ow
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The field has the right type, but the drawing does not use it. A single furniture dimension cannot set a size. A window or cased opening does not use door fields. A placement or facing target can determine a fixture's turn. A zero scale on paper leaves the sheet to fit automatically. Each warning names the first JSON path for that reason and counts further occurrences.
+**Cause.** The field has the right type, but the drawing does not use it. A single furniture dimension cannot set a size. A window or cased opening does not use door fields. A placement or facing target can determine a fixture's turn. The `x` and `y` beside a placement clause report where the clause put the element, and an edit to them alone moves nothing. A zero scale on paper leaves the sheet to fit automatically. Each warning names the first JSON path for that reason and counts further occurrences.
 
 **Fix.** Remove the field at the reported path or follow the message to make it apply. For example, supply both furniture dimensions to override the catalogue size.
 
