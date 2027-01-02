@@ -711,6 +711,7 @@ export function lowerWallSet(
   work?: CompileWork,
   kept?: KeptJoin[],
   covers?: ReadonlyMap<string, SceneNode>,
+  drawn?: { outline?: EdgeLoop[] },
 ): SceneNode[] {
   // A `status new` wall's fill is its own group, drawn solid in the wall pen after the hatched
   // walls' fills (card SR7.32): a group of the joinery, so where a new wall meets an existing one
@@ -739,6 +740,7 @@ export function lowerWallSet(
       if (cover && !(loop as CutLoop).straight) cover.prim = emitLoops([loop]);
     }
   const result = joined.result;
+  if (drawn) drawn.outline = result.outline;
   const nodes: SceneNode[] = [];
   for (const h of hatches) {
     const k = hatchKey(h);

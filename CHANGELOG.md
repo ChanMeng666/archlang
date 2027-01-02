@@ -47,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic overall dimensions now include a shallow wall end on a plan without rooms and the
   outside corner of a sloping step. A snapped inner face can still meet a short run on a fractional
   grid. A coarse grid no longer joins a separate run across a gap wider than the host's half thickness.
+- Automatic overall dimensions and `dims auto walls` now reach the outside of a curved exterior
+  wall around a room, including a semicircle with a straight return and an arc between chamfers.
+  When a window cuts through the tip of a bay, the overall span reaches the remaining wall face.
 
 ## [1.90.0] - 2027-01-01
 

@@ -46,6 +46,7 @@ import type { settleAnnotations } from "./annotation-settle.js";
 import type { SCENE_RENDERERS } from "./sheet-table-nodes.js";
 import { boardsFieldsUsed, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
+import type { EdgeLoop } from "./geometry/band.js";
 import { arcExtremes } from "./geometry/arc.js";
 import { type KeptJoin, keepFor } from "./geometry/joinery-keep.js";
 import { coreBandNodes } from "./elements/wall-core-band.js";
@@ -201,14 +202,15 @@ export function synthDims(
   sizes: RenderSizes,
   registry: Registry = BUILTIN_RUNTIME.registry,
   keepShared = false,
+  outline?: EdgeLoop[],
 ): LaidDims {
   const dims: RDim[] = [];
   let chained: ReadonlySet<Side>;
   // The thicknesses a walls chain already states: `walls` letters no figure for them.
   let stated: ReadonlySet<number> = NO_THICKNESSES;
-  if (ir.autoDims === "walls") ({ sides: chained, stated } = synthWallChains(ir, sizes, dims));
+  if (ir.autoDims === "walls") ({ sides: chained, stated } = synthWallChains(ir, sizes, dims, outline));
   else {
-    chained = synthGbChains(ir, sizes, dims);
+    chained = synthGbChains(ir, sizes, dims, outline);
     synthCurveDims(ir, dims, keepShared);
   }
   const thickness: ThicknessFigure[] = [];
@@ -319,8 +321,9 @@ const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? pointAt(v, s
 /** Where the extension (witness) line for a tick at `v` STARTS: on the facade itself,
  *  not on the chain's straight baseline (which is where {@link sidePt} measures). */
 const witnessPt = (s: SideGeom, v: number): Point => {
-  if (v === s.lo && s.low) return s.low;
-  if (v === s.hi && s.high) return s.high;
+  const along = s.axis === "h" ? "x" : "y";
+  if (v === s.low?.[along]) return s.low;
+  if (v === s.high?.[along]) return s.high;
   const cross = facadeAt(s.profile, s.out, v) ?? s.outer;
   return s.axis === "h" ? pointAt(v, cross) : pointAt(cross, v);
 };
@@ -476,7 +479,7 @@ function arcBoundsSpan(g: SideGeom, across: SideGeom, rooms: readonly RRoom[]): 
  *
  * Returns the facades a chain was drawn on.
  */
-function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<Side> {
+function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[], outline?: EdgeLoop[]): Set<Side> {
   const sides = new Set<Side>();
   const ext = measureExtent(ir);
   if (!ext) return sides;
@@ -484,7 +487,7 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
   const wantOpenings = mode === "all";
   const wantAxis = mode === "rooms" || mode === "rooms clear" || mode === "all";
 
-  const geoms = sideGeoms(ir, ext);
+  const geoms = sideGeoms(ir, ext, outline);
   // A straight run can appear in just one profile. Mixed outlines keep their chains.
   const h = geoms.bottom.profile;
   const v = geoms.left.profile;
@@ -526,7 +529,8 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
       !g.profile.uncertain &&
       !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))
     ) {
-      emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
+      const ends = g.axis === "h" ? [geoms.left.outer, geoms.right.outer] : [geoms.top.outer, geoms.bottom.outer];
+      emitChain(g, ends, slotAt(2), sizes.dimFont, dims);
     }
     if (dims.length > before) sides.add(side);
   }
@@ -566,12 +570,13 @@ function synthWallChains(
   ir: ResolvedPlan,
   sizes: RenderSizes,
   dims: RDim[],
+  outline?: EdgeLoop[],
 ): { sides: Set<Side>; stated: Set<number> } {
   const sides = new Set<Side>();
   const stated = new Set<number>();
   const ext = measureExtent(ir);
   if (!ext) return { sides, stated };
-  const geoms = sideGeoms(ir, ext);
+  const geoms = sideGeoms(ir, ext, outline);
   const walls = dimensionedWalls(ir);
   for (const side of SIDES) {
     const g = geoms[side];
@@ -1522,7 +1527,8 @@ export function drawScene(
   for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work, keptJoins)) {
     nodes.push({ ...pushed, layer: "wallFill" });
   }
-  pushAll(nodes, lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work, keptJoins, curvedCovers));
+  const drawn: { outline?: EdgeLoop[] } = {};
+  pushAll(nodes, lowerWallSet(standing, wallHatches, ctxFor("wall"), undefined, work, keptJoins, curvedCovers, drawn));
   // A `retaining` wall's soil band (BW15.5), every marked wall in source order but a demolished one,
   // which holds no soil (RM-D210). Its pattern is in the scene's list, so the SVG defines it, but not
   // in the legend's: the band has no legend row (RM-D205).
@@ -1634,7 +1640,7 @@ export function drawScene(
   };
   if (ir.autoDims && dimDef) {
     const dimCtx = ctxFor("dim");
-    const laid = synthDims(plan, sizes, runtime.registry, true);
+    const laid = synthDims(plan, sizes, runtime.registry, true, drawn.outline);
     thicknessLaid = laid.thickness;
     chains = chainLines(laid.dims, sizes, work);
     for (const dm of laid.dims) {
