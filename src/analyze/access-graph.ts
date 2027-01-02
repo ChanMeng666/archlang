@@ -26,6 +26,7 @@ import {
 import { outsideRooms, outwardProbe } from "./outward-probe.js";
 import { roomsByConnector } from "./room-index.js";
 import { pairLeaves } from "./door-pairs.js";
+import { leavesAcross } from "../opening-junctions.js";
 
 /** One connector (door or cased opening) as a graph edge between two spaces. */
 export interface AccessEdge {
@@ -161,10 +162,9 @@ export function connectorClearWidth(
   return kind === "opening" ? width : Math.max(0, width / leaves - clearAllowanceMm);
 }
 
-/** How many leaves a connector's width is shared by: 2 for a `double` or `glazed_sliding` door,
- *  else 1 ({@link activeLeafWidth}). */
+/** How many leaves a connector's width is shared by: a door's {@link leavesAcross}, else 1. */
 export const leavesOf = (c: { kind: string; doorKind?: string }): number =>
-  c.kind === "door" && (c.doorKind === "double" || c.doorKind === "glazed_sliding") ? 2 : 1;
+  c.kind === "door" ? leavesAcross(c.doorKind) : 1;
 
 /**
  * One {@link AccessEdge} per connector, in connector order: the two leaves of a pair are still two

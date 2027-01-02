@@ -93,8 +93,8 @@ export interface AccessConnector {
   width: number;
   host: (Pick<WallSegment, "a" | "b" | "arc" | "thickness"> & { category: string; wallId: string }) | null;
   kind: "door" | "opening";
-  /** A door's kind when it is not hinged ({@link RDoor.doorKind}); a `double` or
-   *  `glazed_sliding` door passes through one leaf (`activeLeafWidth`). */
+  /** A door's kind when it is not hinged ({@link RDoor.doorKind}); a `double`,
+   *  `sliding` or `glazed_sliding` door passes through one leaf (`activeLeafWidth`). */
   doorKind?: string;
   /** The stair landing a door stands on, and the foot of that stair: the door opens into the room the
    *  stair climbs from, not the one drawn beside it ({@link landingConnection}). */
