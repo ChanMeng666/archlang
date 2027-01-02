@@ -320,7 +320,7 @@ present without one:
 | Key | Meaning |
 |-----|---------|
 | `lot_area_m2` | the **exact shoelace** area of the ring, in m² to 2 dp — never its bounding box |
-| `lot_bbox` | the ring's extent as `{x, y, w, h}`, for framing a viewport |
+| `lot_bbox` | the ring's extent as `{x, y, w, h}`, for framing a viewport; `w` and `h` to 0.01 mm |
 
 A splayed or L-shaped lot is measured by its ring; the `lot_bbox` is reported beside it so
 a consumer can tell the two apart, and no number is derived from it.

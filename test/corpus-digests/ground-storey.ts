@@ -18,7 +18,8 @@ export const GROUND_STOREY = digestTable("GROUND_STOREY", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7c7eaab2). Net stamp precision (was d8a1bac0). single rounding of room stamps (was 7c7eaab2); net room stamps and basis note (was b523d020); PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see the header of test/outdoor-byte-identity.test.ts; PS2.11e, see the header of test/roof-void-byte-identity.test.ts
   // RM9.667: round deducted stamps once (was ebfe663b).
-  ["979aa9db1482bb41ebf5c149e6f99ca9ab27a429ee52bf80a52c4b7fd67a2e23", "examples/gallery-l.arch"],
+  // RM9.820: overall size rounded to 0.01 mm (was 979aa9db).
+  ["71179656aa16c7ff6a4e38993e45763015cd01752f3e46d7344afa825dbbb1c3", "examples/gallery-l.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 157360bb). RM1.5b: the north arrow's last decimal rounds a half away from zero (was eb509b2d); RM9.299: fridge redrawn (was 843da0f2). net room stamps and basis note (was bf4ed552); PS2.11e, see the header of test/outdoor-byte-identity.test.ts; CV13 (was 230ec0c6): example source edited (chairs added); CV11-examples (was 5fba9a6c): example source edited (hob landings added); Both laneway-house rows re-measured 2026-10-20 (PS2.17): its kitchen gained a worktop; the new compiler on the previous source, the worktop finding removed, reproduces 1e163ea9… and f3afd6b5….; PS2.11e, see the header of test/roof-void-byte-identity.test.ts
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 09e86e75).

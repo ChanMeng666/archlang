@@ -50,7 +50,8 @@ export const FAMILIES = digestTable("FAMILIES", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ac12265e). Net stamp precision (was 2b463f5b). single rounding of room stamps (was ac12265e); net room stamps and basis note (was 258681d9)
   // RM9.667: round deducted stamps once (was f6ec7d77).
-  ["43500879a86e5625d591741c314dea336b299fae2ee1da9be3be8028fcfef9e5", "examples/gallery-l.arch"],
+  // RM9.820: overall size rounded to 0.01 mm (was 43500879).
+  ["0cd97e58213b884317760e8dd1db170b6c63e4a1f7ad507aa9ae5a28e6efb2e0", "examples/gallery-l.arch"],
 
   // RM9.299: dryer, fridge redrawn (was fe955cd9); RM9.299: the bicycle redrawn (was 5c54719f); RM9.133: balcony rail written out on its three free sides, none along the door (was 461d89c8); single rounding of room stamps (was 461d89c8); net room stamps and basis note (was 337e2800); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was 4ea6712e); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was addd7232); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 09f8bc99); SR7.73: lounger drawn along its length (was c3371f59); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 51d80d92); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 8b84dfbc); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 6d0ed42b); SR7.1 (was 8f9ac031; chains stand off the building, not the ground); SR7.37 (was 016d1381; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was f751c9de); CV11-examples (was 5d5e7b26): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was 2e7966b7)
   // RM9.667: round deducted stamps once (was d8d699bc).
@@ -67,8 +68,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["b4b5ec366402b8983f085e46ed190549efb9f6e6a7c818b7fc6b4810501680cb", "examples/hexagon-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was dd250c54). RM9.299: dishwasher, dryer, fridge redrawn (was e06f4a10). net room stamps and basis note (was e8ebc133); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 3b2840c1); SR7.73: lounger drawn along its length (was af9a8542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 61f4a6be); SR7.1 (was 41e2159a; chains stand off the building, not the ground); SR7.37 (was 4494e993; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
-  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was a62b8b0e).
-  ["13c4111f3d5288e4321e1dd61c79100e5d44e350ae9bdb9e04de95aa0b4d9562", "examples/hillside-villa.arch"],
+  // RM9.820: overall size rounded to 0.01 mm (was a62b8b0e).
+  ["9e0315595f94e3551d2fa42d3c7a2b65a7428657f992ed2843498bd06b67385c", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 23e22d18); CV11-examples (was b3ed32c9): example source edited (hob landings added)
   ["df8fa2a6703d5e6ae27282ba1c4d350049b14f44848d97f70eb1adde03e5a68a", "examples/imports.arch"],

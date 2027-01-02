@@ -13,6 +13,7 @@ import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { wallCorners } from "../src/geometry/corners.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { parse } from "../src/parser.js";
+import { outerFaceBounds } from "../src/geometry.js";
 import { MITER_LIMIT } from "../src/scene.js";
 
 type Pt = readonly [number, number];
@@ -33,6 +34,14 @@ const hand = (w: W) => ({
 });
 const outlineOf = (walls: readonly W[]): EdgeLoop[] => joinWallSet(walls.map(hand), [])!.result.outline;
 const areaOf = (loops: readonly EdgeLoop[]): number => loops.reduce((a, l) => a + loopArea(l), 0);
+/** The building's outer size before `describe()` rounds it to 0.01 mm (RM9.820). */
+const outerSize = (...[walls, rooms]: Parameters<typeof outerFaceBounds>): { w: number; h: number } => {
+  const b = outerFaceBounds(walls, rooms, "drawn");
+  return { w: b.maxX - b.minX, h: b.maxY - b.minY };
+};
+const unrounded = (src: string) => outerSize(resolvePlan(src).ir!.walls, []);
+/** A hand-worked length as `describe()` prints it. */
+const printed = (mm: number): number => Number(mm.toFixed(2));
 /** The outline's vertices within `r` of a point, rounded to 0.01 mm and sorted. */
 const near = (loops: readonly EdgeLoop[], [x, y]: Pt, r = 400): string[] =>
   loops
@@ -434,10 +443,16 @@ describe("every other end keeps its square cap", () => {
 });
 
 describe("bbox_outer at straight wall ends (RM9.460)", () => {
-  const size = (src: string) => {
+  const told = (src: string) => {
     const d = describePlan(src);
     expect(d.ok, JSON.stringify(d.diagnostics)).toBe(true);
     return d.bbox_outer;
+  };
+  /** The unrounded size, once `describe()` is seen to print it: an exact figure stays exact. */
+  const size = (src: string) => {
+    const raw = unrounded(src);
+    expect(told(src)).toEqual({ w: printed(raw.w), h: printed(raw.h) });
+    return raw;
   };
   const corner = `wall id=w0 exterior thickness 300 { (0,0) (4000,0) }
   wall id=w1 exterior thickness 100 { (4000,0) (4000,3000) }`;
@@ -451,9 +466,12 @@ describe("bbox_outer at straight wall ends (RM9.460)", () => {
       [16000, 8000],
       [0, 8000],
     ];
-    const d = describePlan(plan(ring(shell, [300, 230, 300, 200])));
-    expect(d.bbox).toEqual({ w: 16000, h: 8000 });
-    expect(d.bbox_outer).toEqual({ w: 16000 + 100 + 115, h: 8000 + 150 + 150 });
+    const gabled = plan(ring(shell, [300, 230, 300, 200]));
+    const points = resolvePlan(gabled).ir!.walls.flatMap((w) => w.points);
+    const span = (v: number[]) => Math.max(...v) - Math.min(...v);
+    expect([span(points.map((p) => p.x)), span(points.map((p) => p.y))]).toEqual([16000, 8000]);
+    expect(describePlan(gabled).bbox).toEqual({ w: 16000, h: 8000 });
+    expect(size(gabled)).toEqual({ w: 16000 + 100 + 115, h: 8000 + 150 + 150 });
   });
 
   it("treats a two-point wall with close as a single run with two ends", () => {
@@ -497,14 +515,17 @@ describe("bbox_outer at straight wall ends (RM9.460)", () => {
   });
 
   it("includes the tip of a 45° mitre and excludes the square end of the diagonal", () => {
-    const box = size(plan(ring(ACUTE, [200])));
+    const mitred = plan(ring(ACUTE, [200]));
     // At y = -100 the diagonal's outer face x + y = 6000 + 100√2 sets the right edge.
+    const box = size(mitred);
     expect(box.w).toBeCloseTo(6200 + 100 * Math.SQRT2, 8);
     expect(box.h).toBe(4200);
+    expect(told(mitred)).toEqual({ w: 6341.42, h: 4200 });
     // A bend of a single wall keeps the two square-capped segment measurements.
-    const bent = size(plan([{ t: 200, pts: ACUTE, closed: true }]));
-    expect(bent.w).toBeCloseTo(6100 + 100 * Math.SQRT2, 8);
-    expect(bent.h).toBeCloseTo(4000 + 200 * Math.SQRT2, 8);
+    const bent = plan([{ t: 200, pts: ACUTE, closed: true }]);
+    expect(size(bent).w).toBeCloseTo(6100 + 100 * Math.SQRT2, 8);
+    expect(size(bent).h).toBeCloseTo(4000 + 200 * Math.SQRT2, 8);
+    expect(told(bent)).toEqual({ w: 6241.42, h: 4282.84 });
   });
 
   it("measures the bevel past the mitre limit, in either wall order", () => {
@@ -512,6 +533,7 @@ describe("bbox_outer at straight wall ends (RM9.460)", () => {
     // The sloping face has unit normal (1,4)/√17. Its tip is flush with the end.
     const box = size(plan(walls));
     expect(box.w).toBeCloseTo(6100 + 100 / Math.sqrt(17), 8);
+    expect(told(plan(walls)).w).toBe(6124.25);
     expect(size(plan([...walls].reverse()))).toEqual(box);
   });
 
@@ -562,8 +584,9 @@ describe("bbox_outer at straight wall ends (RM9.460)", () => {
       ],
       [300, 100, 300, 100],
     );
-    const d = describePlan(source(`paper A4 landscape\n  scale 1:50\n${wallsSrc(walls)}`));
-    expect(d.bbox_outer.w).toBe(13300);
+    const src = source(`paper A4 landscape\n  scale 1:50\n${wallsSrc(walls)}`);
+    const d = describePlan(src);
+    expect(size(src).w).toBe(13300);
     expect(d.sheet?.fits).toBe(false); // 13500 with square caps
     expect(d.diagnostics.map((diag) => diag.code)).toContain("W_SCALE_OVERFLOW");
   });
@@ -616,8 +639,11 @@ describe("every reader has the same corner", () => {
     expect(box(compile(at("", " status demolish")).scene!.walls!)).toBe(4000);
     // `c` leans a little past x 0, square across its own first point.
     const lean = 50 / Math.sqrt(5);
-    expect(describePlan(at("", "")).bbox_outer.w).toBeCloseTo(4050 + lean, 6);
-    expect(describePlan(at("", " status demolish")).bbox_outer.w).toBeCloseTo(4000 + lean, 6);
+    const gable = at("", " status demolish");
+    expect(unrounded(at("", "")).w).toBeCloseTo(4050 + lean, 6);
+    expect(unrounded(gable).w).toBeCloseTo(4000 + lean, 6);
+    expect(describePlan(at("", "")).bbox_outer.w).toBe(4072.36);
+    expect(describePlan(gable).bbox_outer.w).toBe(4022.36);
     // Drawn alone in the demolition outline, the pair still meets face to face.
     const gone = compile(at(" status demolish", " status demolish")).svg!;
     expect(gone).toContain("4050");
@@ -667,10 +693,19 @@ describe("a component's corners, and a building's", () => {
     ]);
     const summary = describePlan(src);
     // The room extends to x = 6000. Only the lower storey's west cap shrinks by 100.
-    expect(summary.levels!.map((l) => l.bbox_outer)).toEqual([
+    const sizes = [
       { w: 6050, h: 3200 },
       { w: 6050, h: 3100 },
-    ]);
+    ];
+    expect(
+      levels.map((l, i) =>
+        outerSize(
+          l.ir.walls,
+          summary.levels![i]!.rooms!.map((r) => r.bbox),
+        ),
+      ),
+    ).toEqual(sizes);
+    expect(summary.levels!.map((l) => l.bbox_outer)).toEqual(sizes);
     expect(summary.bbox_outer).toEqual(summary.levels![0]!.bbox_outer);
     const nets = summary.levels!.map((l) => l.rooms![0]!.net_area_m2);
     expect(nets).toEqual([5.85, 5.85]);

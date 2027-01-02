@@ -62,7 +62,7 @@ const BASELINE: [string, string][] = [
   ["4d3336dec526b2c2f86bf9ad06c9396e69313e155977db2eb0c7c87bd540904b", "examples/furnished-flat.arch"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 26a14ebe). RM9.299: vanity redrawn (was 83a0147d); RM9.299: the bidet redrawn (was 1a11ebbd)
 
   // RM9.667: round deducted stamps once (was c1eabf92).
-  ["bef9a07f684c808b20d58b88f91da28b290fe50fd9b9b4492dab93e056368ad7", "examples/gallery-l.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7acc826a)
+  ["b9083990de1defcf04257083769e6117027faf30c8e56da1fcbd6b82e5665da4", "examples/gallery-l.arch"], // RM9.820: overall size rounded to 0.01 mm (was bef9a07f). RM9.621: the wall-thickness figures leave the floor for one line of words (was 7acc826a)
 
   // RM9.667: round deducted stamps once (was c11b3475).
   ["18b2ecfc2c2ef419a51d4699de2cddd4609b06958550cf07a57ea285b3b74c5d", "examples/garden-house.arch"], // RM9.949 (was 2433ac89); RM9.735: pool fence over lawn (was 43b01614). RM9.299: dryer, fridge redrawn (was 55ed73fe). RM9.299: the bicycle redrawn (was 8b57eed1)
@@ -74,7 +74,8 @@ const BASELINE: [string, string][] = [
   ["09efee5203d1b39f0bf5999f26e03f37938bdea15f8f3af9a5a61b6c9b7e54a6", "examples/hexagon-pavilion.arch"], // RM9.949 (was 7c20bcb2); RM9.789: `clearances` measures a curved door at the door, or says it cannot (was 9a61f22b). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9f21d313). RM9.510: a free wall end stops on its last point (was fa96dd17). RM9.367: remove duplicate φ6000 (was 9eddcbdd)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f9122914). RM9.299: dishwasher, dryer, fridge redrawn (was aa47d59c)
-  ["0660769f4d4400edac1d9265cf2188454ef646d3682ac7a89fec8cef245b4fe9", "examples/hillside-villa.arch"], // RM9.949 (was 7350d953)
+  // RM9.820: overall size rounded to 0.01 mm (was 7350d953).
+  ["6d0592187e69923e8c2f85792d464f901037a5a575b3af162e32f042b5614461", "examples/hillside-villa.arch"],
 
   ["a904a0c59a28698c81228b3da7a617202f0130b14b47840781ccea9f1e59c42d", "examples/imports.arch"],
 

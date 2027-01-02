@@ -961,8 +961,8 @@ suite("a stair with both its ends in one room is read as it was", () => {
     sha256([compile(src, { noCache: true }).svg, JSON.stringify(describe(src)), JSON.stringify(lint(src))].join(" "));
   const PINNED: ReadonlyArray<[string, string]> = [
     // RM9.667: round deducted stamps once (was e01686a5).
-    ["garden-house.arch", "c4ca9b9f13756304d3ffc40d512b3f8fff2077039e8c5c0a6e58043dcb85cfb9"], // RM9.949 (was 15134134); RM9.735: pool fence over lawn (was 542e5e5b).
-    ["hillside-villa.arch", "9a81dea4a038428cb8ce11f11f8bf93bc27d4aec8124f63688607f474878eb5c"], // RM9.949 (was fbdde8f5); RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
+    ["garden-house.arch", "15134134f994f0098f7d95f32ff7304076f7f0abafc6c83403dd001535ad33b4"], // RM9.735: pool fence over lawn (was 542e5e5b).
+    ["hillside-villa.arch", "6fdeb9b72f6d91425851d7b1661189623be37ce2a15df78f262b6cc5f5d68730"], // RM9.820: overall size rounded to 0.01 mm (was fbdde8f5). RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8e4277dc)
     ["townhouse.arch", "d83784cac5f5b1d625dae89a1e4300db79004cd69bbac924a3241e4e3253af32"], // RM9.949 (was 0cfb237d)
     ["turning-stair.arch", "8a7dbb755ef79afdd7f531ed979373aa78b1bd8a5429b6245d3f95e57d21bcf7"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9c4345e2). RM9.516: a default sill is marked `sill_default` (was 4e85972b)

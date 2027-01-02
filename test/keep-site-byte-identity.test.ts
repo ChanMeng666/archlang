@@ -99,7 +99,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.15: W_KEEP_VIOLATED suffix (was 7db39723).
   // RM9.667: round deducted stamps once (was 00396f71).
   ["test/keep-corpus/min-clear-nib100.arch", "21b73a452e25c1e69de249cc9ee7c96d73ca8c163468d83c1bcdfc555ed8cf0d"],
-  ["test/keep-corpus/min-clear-t45.arch", "500c2f254d9b90f78c5a4cd70f7193d07777c160b1352e9fbc890b1159313704"], // RM9.510: a free wall end stops on its last point (was 74e56c50).
+  ["test/keep-corpus/min-clear-t45.arch", "adaf3eeaa5eea9ebd87c87eea221a817c6281e4d15635c3b1cb6a0e6ca68f911"], // RM9.820: overall size rounded to 0.01 mm (was 500c2f25). RM9.510: a free wall end stops on its last point (was 74e56c50).
   // RM9.15: W_KEEP_VIOLATED suffix (was 79b48950).
   ["test/keep-corpus/min-clear-thick2face.arch", "f83fe4b50a1ae1af441316375efa214a6fbcdc6cc0d93424ca4d85fdce243abb"],
   // RM9.15: W_KEEP_VIOLATED suffix (was e37aa0d0).

@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The overall width and height in `describe()` are now rounded to 0.01 mm, as dimensions are. `bbox`,
+  `bbox_outer` and the `w` and `h` of `lot_bbox` could print a long tail such as `12361.260851889278`,
+  and the tail could change when the same plan was moved. Coordinates keep their full precision. A
+  length in `takeoff` that ends in exactly half a millimetre no longer changes by 1 mm when the plan
+  is moved.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across

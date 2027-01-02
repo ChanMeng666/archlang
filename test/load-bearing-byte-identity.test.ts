@@ -425,7 +425,7 @@ const BASELINE: [string, string][] = [
 
   // RM9.667: round deducted stamps once (was bcdf9cd8).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was c4a63870).
-  ["examples/gallery-l.arch", "47252d63e89297f6fb3771cc4f818b38fbac68bb7fd11322edef64feffd1f8e1"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was aa844599)
+  ["examples/gallery-l.arch", "f7f387ffc9f59936e3ad9df591e77f446ec1c7151bd56a77e0bbbcae1fa766f4"], // RM9.820: overall size rounded to 0.01 mm (was 47252d63). RM9.621: the wall-thickness figures leave the floor for one line of words (was aa844599)
 
   // RM9.667: round deducted stamps once (was 5948c564).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was eaaec182).
@@ -439,7 +439,7 @@ const BASELINE: [string, string][] = [
   ["examples/hexagon-pavilion.arch", "d1c5fca808cd70c307fcc14208da88dd66a6bae6bb1d86f7cda5bd1562008a83"], // RM9.949 (was 061a1c19); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b00f94c8).
-  ["examples/hillside-villa.arch", "2bea823c51b8b5244bc11a88cd318290cfdb62df14c8dee482cc77705932b8b2"], // RM9.949 (was 5be35231); RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
+  ["examples/hillside-villa.arch", "51e84d9a7f7339b614effe42cb470a4cf56356b8983c3ccb35b78eb3b6ca44b7"], // RM9.820: overall size rounded to 0.01 mm (was 5be35231). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
@@ -499,7 +499,7 @@ const BASELINE: [string, string][] = [
 
   // RM9.630: parallel jambs on curved doorways (was 871f5362).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 7a6fe088).
-  ["examples/showcase/courtyard-home.arch", "993c070bf00adbef4eb7c4746d50328b835623d708d5d730ded0188f720fab1b"], // RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
+  ["examples/showcase/courtyard-home.arch", "9fa1e90ccb0f9e701c11e5d465608873531b02c7f4805a289992dd1c91565b54"], // RM9.820: overall size rounded to 0.01 mm (was 993c070b). RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
 
   // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 8e2c61fb).
   // RM9.755. Start beside the car at the garage entrance. (was 22a812517056530efb6d644f42076c9527d9af82cfbc6e8d511debc01393c2fa)
