@@ -100,7 +100,7 @@ export type Overhead = Roof & {
   higherWith?: ReadonlySet<string>;
 };
 
-const valleysOf = (r: Roof): string[] =>
+export const valleysOf = (r: Roof): string[] =>
   (r.planes ?? []).flatMap((p) =>
     p.ring.flatMap((a, k) =>
       p.edges[k] === "valley" ? [[a, p.ring[(k + 1) % p.ring.length]].map(String).sort().join(" ")] : [],
@@ -135,6 +135,8 @@ export function roofsOver(lv: Level, levels: readonly Level[], pay?: (n: number)
       }
       pay((c.higherWith?.length ?? 0) + (c.outlinedAreas?.length ?? 0) + (c.outlinedRooms?.length ?? 0));
     }
+    // What shares a wall on the roof's own storey says nothing of this one.
+    const { sharesWith: _, ...roof } = r;
     const lower = (ps: readonly RoofPlane[]) => ps.map((p) => ({ ...p, z: p.z.map((z) => z - c.drop) }));
     const planes = lower(c.planes ?? r.planes);
     const seams = new Set(c.planes ? valleysOf(r) : []);
@@ -150,7 +152,7 @@ export function roofsOver(lv: Level, levels: readonly Level[], pay?: (n: number)
       ...(c.polygon ? { polygon: c.polygon } : {}),
       ...(c.higherWith ? { higherWith: new Set(c.higherWith.map((i) => (roofs[i] as Roof).id)) } : {}),
     };
-    if (!c.outlinedRooms && !c.outlinedAreas) return [{ ...r, planes, ...from, ...built }];
+    if (!c.outlinedRooms && !c.outlinedAreas) return [{ ...roof, planes, ...from, ...built }];
     const ids = new Set(c.outlinedRooms);
     const undrawn = c.polygon ? (lv.undrawn ?? []) : [];
     const areas = new Set(c.outlinedAreas);
@@ -162,7 +164,7 @@ export function roofsOver(lv: Level, levels: readonly Level[], pay?: (n: number)
     const corner = lv.walls.reduce((n, w) => (w.heightAuthored ? n : Math.max(n, w.thickness)), 0);
     return [
       {
-        ...r,
+        ...roof,
         planes,
         ...from,
         ...built,
@@ -1296,7 +1298,7 @@ export interface FollowedSolid {
   shells: Array<Shell | null>;
   low: number;
   high: number;
-  /** The ids of the storey's other roofs its top goes up through: written after the one it follows, and lower there. */
+  /** The ids of the storey's other roofs its top goes up through: lower there than the one it follows. */
   through?: Set<string>;
   /** Its one `null` shell is a cap past `MAX_CAP_SPLIT_WORK`, not a degenerate polygon (card RM9.570). */
   tooLarge?: true;
@@ -1518,13 +1520,13 @@ export function areaUnder(poly: Polygon, rings: ReadonlyArray<readonly Pt[]>): n
  * The underside of a storey's declared planes, or `undefined` when it declares none. A region under
  * one roof alone is cut where that roof bends. Under several it is also cut where each of them ends, so
  * every piece lies under one plane of one roof; where two lie one over the other the first in the
- * plan's order is the one a wall follows (two that the core joins at valleys do not:
+ * plan's order is the one a wall follows, or the higher of two that share a wall (`sharesWith`, `higherWith`; two that the core joins at valleys do not:
  * each plane ends there, RM9.314).
  */
 export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
   let competingRoofs = false;
   const covers: Cover[] = roofs.flatMap((r, roof) => {
-    if (r.higherWith) competingRoofs = true;
+    if (r.higherWith || r.sharesWith) competingRoofs = true;
     const faces = (r.planes ?? []).map((p, k): Face => {
       const top = heightOf(p.ring, p.z);
       return { roof, ...(p.dormer ? { part: k } : {}), ring: p.ring, under: (q) => top(q) - ROOF_BUILDUP_MM * MM };
@@ -1662,7 +1664,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     };
     for (const [i, r] of roofs.entries()) ids.set(`${r.level}/${r.id}`, i);
     roofs.forEach((r, i) => {
-      for (const id of r.higherWith ?? []) {
+      for (const id of [...(r.higherWith ?? []), ...(r.sharesWith ?? [])]) {
         const j = ids.get(`${r.level}/${id}`);
         if (j === undefined) continue;
         link(i, j);
@@ -1700,11 +1702,16 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
   };
   // Ordinary overlapping roofs keep declaration order. Only neighbours sharing a wall
   // compete for it. Each cell lies inside a single face of each participating roof.
-  const rivals = (c: Cover) => roofs[(c.faces[0] as Face).roof]?.higherWith;
+  const rivals = (c: Cover) => {
+    const r = roofs[(c.faces[0] as Face).roof];
+    return r?.higherWith ?? r?.sharesWith;
+  };
   const competing = (a: Face, b: Face): boolean => {
     const x = roofs[a.roof] as Overhead;
     const y = roofs[b.roof] as Overhead;
-    return x.level === y.level && (x.higherWith?.has(y.id) === true || y.higherWith?.has(x.id) === true);
+    if (x.level !== y.level) return false;
+    if (x.higherWith?.has(y.id) || y.higherWith?.has(x.id)) return true;
+    return x.sharesWith?.includes(y.id) === true || y.sharesWith?.includes(x.id) === true;
   };
   const ranked = (among: readonly Cover[], at: Pt): readonly Cover[] => {
     if (!competingRoofs || among.length < 2) return among;

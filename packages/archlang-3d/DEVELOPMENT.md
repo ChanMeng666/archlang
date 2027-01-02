@@ -77,7 +77,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
   (body + sill + lintel per opening, meeting vertex to vertex; cut along the edge of the slab above,
   `cutUnder`, so the part under it stops at its underside; `plan-index.ts` spares it the points and edges
-  that cannot matter, and `slab-cuts.ts` limits a build's work on it; `box-tree.ts` finds what stands near a box where thousands of
+  that cannot matter, and `slab-cuts.ts` limits a build's work on it; `shared-cuts.ts` parts the openings that overlap along their wall, so each part is filled once (card RM9.968); `box-tree.ts` finds what stands near a box where thousands of
   things stand in one row, and `edge-points.ts` the vertex on a cap triangle's edge, within `MAX_CAP_SPLIT_WORK`, card RM9.570), demolished walls as translucent
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
   `door:<id>:glass`/`:frame`; under `--doors plan` a sliding, barn or pocket door's leaves stand at
@@ -105,7 +105,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,
   `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`, and
   a `roof polygon` that covers a whole room there alone or with others on its source storey joins the same list
-  (`scene3d/polygon-carry.ts` describes the rule; `scene3d/polygon-gaps.ts` ledgers the narrow gap that kept several
+  (`scene3d/polygon-carry.ts` describes the rule, and `shareWalls` there says which roofs trade height over a wall they share, on their own storey too; `scene3d/polygon-gaps.ts` ledgers the narrow gap that kept several
   from it, with an allowance of its own, and moves nothing). The core leaves it out, as it may be a canopy. The preview
   marks it `polygon` so that the assumed flat roof beside it is
   settled area by area, not by the share of the outline (`mesh/roof-beside.ts`; floor with no `room` is found once, in
@@ -273,7 +273,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   no `.arch` text asks for it yet and `buildMesh` never calls it (card RM9.958).
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default
-  height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`); a handed one
+  height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`; `mesh/furniture-fit.ts` finds a piece through a pitched roof, `furniture-through-roof`, or over the wall it hangs on, `furniture-hung-above-its-wall`); a handed one
   (`T0_HANDED`: L-sofa, chaise, grand piano, reception desk; a bicycle or a motorcycle laid along
   its width, `handedAt`) is built reflected when the core's Plan JSON says the plan reflects it
   (`Furniture.mirror`, read by `adaptPlan` through `planToJson`).
