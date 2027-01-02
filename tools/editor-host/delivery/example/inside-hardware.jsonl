@@ -1,0 +1,2 @@
+{"id":"H-01","part":"hinge","level":1,"door":"inside","fits":{"nominal_mm":1049,"swing_into":"bedroom","host":"bedroom|living"},"revisions":["B","C"],"basis":"assumed","method":"Synthetic hardware line, the opening edge the leaf hangs on","edge":"north"}
+{"id":"K-01","part":"handle","level":1,"door":"inside","fits":{"nominal_mm":1049,"swing_into":"bedroom","host":"bedroom|living"},"revisions":["B","C"],"basis":"assumed","method":"Synthetic hardware line, square to the leaf face into the passage","reference":"bedroom finished floor","projection_mm":45,"height_mm":1000}

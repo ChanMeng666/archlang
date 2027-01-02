@@ -163,8 +163,8 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
     const [outer, hole] = wallBand(w, new PointInterner(), f);
     // Open walls can supply a curved end or the straight return of a
     // neighbouring arc. Keep both directions, as in the drawn band.
-    const shell = !marked || w.category === "exterior";
-    if (curves && outer && shell) {
+    const shell = w.category === "exterior";
+    if (curves && outer && (!marked || shell)) {
       if (hole) {
         if (w.arcs) profile.rings.push(outer);
       } else {
@@ -594,9 +594,6 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     );
   });
   if (mixed && missed.length) {
-    const omit = (s: Side) => {
-      contact[s] = null;
-    };
     // Only rooms on an unresolved boundary can supply it. Reserve the
     // ring/room comparisons and winding reads before doing the work.
     let cost = 0;
@@ -609,16 +606,6 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
       return [{ b, sides, edges }];
     });
     let left = 1_000_000 / (ir._storeyCount ?? 1);
-    const sidesFor = (edges: EdgeLoop) => {
-      if (!hasRooms) return missed;
-      const box = loopBBox(edges);
-      const inside = boundary.filter(
-        (r) =>
-          boxesMeet(r.b, box) &&
-          r.edges.some((e) => loopWinding(edges, edgeStart(e)) || loopWinding(edges, edgeMid(e))),
-      );
-      return missed.filter((s) => inside.some((r) => r.sides.includes(s)));
-    };
     // Follow each directed face once, joining at authored endpoints.
     // A straight return and a curved run can have different cap corners.
     // Bridges close the winding test only. Only actual arcs supply witnesses.
@@ -652,11 +639,20 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     for (const edges of h.rings) {
       left -= boundary.length + edges.length * cost;
       if (left < 0) {
-        missed.forEach(omit);
+        for (const s of missed) contact[s] = null;
         break;
       }
-      const sides = sidesFor(edges);
-      if (!sides.length) continue;
+      const sides = new Set(hasRooms ? [] : missed);
+      if (hasRooms) {
+        const box = loopBBox(edges);
+        for (const r of boundary)
+          if (
+            boxesMeet(r.b, box) &&
+            r.edges.some((e) => loopWinding(edges, edgeStart(e)) || loopWinding(edges, edgeMid(e)))
+          )
+            for (const s of r.sides) sides.add(s);
+        if (!sides.size) continue;
+      }
       for (const e of edges)
         if (e.t === "arc")
           for (const p of arcExtremes(e.arc))
@@ -671,7 +667,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     // An open run matters only on sides where it could extend the outline.
     if (open.length) {
       const reach = sideLines(unionBBox(open));
-      for (const s of missed) if (SIDE_OUT[s] * (reach[s] - o[s]) > CONTACT_EPS) omit(s);
+      for (const s of missed) if (SIDE_OUT[s] * (reach[s] - o[s]) > CONTACT_EPS) contact[s] = null;
     }
     // A window redraws the outside face. A door or a cased opening
     // removes it, so omit a span whose actual witness is in that cut.
@@ -686,7 +682,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
           Math.abs(r - arc.r) <= el.host.thickness / 2 + CONTACT_EPS &&
           arcContainsRay(spanArc(arcOpeningSpan(arc, el.at, el.width, jambHalf(arc, el.width, el.jambs, r)), r), p)
         )
-          omit(s);
+          contact[s] = null;
       }
     }
   }
@@ -819,9 +815,8 @@ function meetsAcrossWidth(g: SideGeom, v: number, half: number, end: number, lin
   return meets;
 }
 
-/** Keep all intermediate ticks even if one end has no face to witness. */
-export function chainEnds(g: SideGeom): number[] {
-  const ticks = [];
+/** Append the available outer ticks, keeping any intermediate ticks on this chain. */
+export function chainEnds(g: SideGeom, ticks: number[] = []): number[] {
   if (g.low !== null) ticks.push(g.lo);
   if (g.high !== null) ticks.push(g.hi);
   return ticks;

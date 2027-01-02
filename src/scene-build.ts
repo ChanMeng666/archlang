@@ -505,7 +505,7 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
 
     if (wantOpenings && mine.length > 0) {
       const edges = mine.flatMap((op) => [op.along - op.width / 2, op.along + op.width / 2]);
-      emitChain(g, cleanTicks([...chainEnds(g), ...edges], g.lo, g.hi), slotAt(0), sizes.dimFont, dims);
+      emitChain(g, cleanTicks(chainEnds(g, edges), g.lo, g.hi), slotAt(0), sizes.dimFont, dims);
     }
     if (wantAxis) {
       // Declared axes on this direction win: the middle chain becomes the true GB/T
