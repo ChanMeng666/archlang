@@ -310,18 +310,32 @@ it("keeps the host ambiguity and its checked alternatives with bounded output", 
     }
 });
 
-it("writes the resolved point when the anchor loses its host on re-import", () => {
+/** A second wall first or last, and a window measured from the jamb of `sky`, which stands on the wall `name`. */
+const anchored = (name: string, otherFirst: boolean, copy: boolean) => {
   const other = "wall id=x exterior thickness 200 { (0,0) (1800,0) }";
-  const body = (walls: string) => `room id=a at (0,0) size 5000x3000 ${walls}
-    window id=sky on w at 900 width 800
+  const own = wall.replace("id=w ", `id=${name} `);
+  const body = `room id=a at (0,0) size 5000x3000 ${otherFirst ? `${other} ${own}` : `${own} ${other}`}
+    window id=sky on ${name} at 900 width 800
     window id=t on a.top at 900 from sky.end to jamb width 800`;
+  return plan(copy ? `component flat() { ${body} } place flat() as p at (0,0)` : body);
+};
+const bothPoints = [
+  [900, 0, 800],
+  [2600, 0, 800],
+];
+
+it("writes the resolved point when the anchor loses its host on re-import", () => {
+  // Plan JSON repeats a wall's name up to 80 characters. Past that `sky` is written by its point, where the
+  // wall that comes first would take it.
+  const long = "w".repeat(81);
   for (const loses of [true, false]) {
-    const content = body(loses ? other + " " + wall : wall + " " + other);
     for (const copy of [false, true]) {
-      const src = plan(copy ? `component flat() { ${content} } place flat() as p at (0,0)` : content);
+      const src = anchored(long, loses, copy);
       expect(compile(src).errors).toEqual([]);
       const { json, dropped } = planToJson(src);
-      const row = (copy ? json!.components![0]!.body : json!).openings[1]!;
+      const rows = (copy ? json!.components![0]!.body : json!).openings;
+      const row = rows[1]!;
+      expect(rows[0]!.on).toBeUndefined();
       expect(row).toMatchObject({ x: 2600, y: 0, width: 800 });
       if (loses) {
         expect(dropped).toContainEqual({ clause: "opening host", count: 1, ids: [copy ? "p.sky" : "sky"] });
@@ -330,10 +344,21 @@ it("writes the resolved point when the anchor loses its host on re-import", () =
       } else expect(row.relation?.at).toBe("900 from sky.end to jamb");
       const back = planFromJson(json!);
       expect(back.diagnostics).toEqual([]);
-      expect(points(back.source!)).toEqual([
-        [900, 0, 800],
-        [2600, 0, 800],
-      ]);
+      expect(points(back.source!)).toEqual(bothPoints);
     }
   }
+});
+
+it("keeps the relation where the anchor is written on its wall by name, whichever wall comes first (RM9.995)", () => {
+  for (const otherFirst of [true, false])
+    for (const copy of [false, true]) {
+      const { json, dropped } = planToJson(anchored("w", otherFirst, copy));
+      const rows = (copy ? json!.components![0]!.body : json!).openings;
+      expect((dropped ?? []).filter((d) => d.clause === "opening host")).toEqual([]);
+      expect(rows[0]!.on).toEqual({ wall: "w", at: "900" });
+      expect(rows[1]!.relation?.at).toBe("900 from sky.end to jamb");
+      const back = planFromJson(json!);
+      expect(back.diagnostics).toEqual([]);
+      expect(points(back.source!)).toEqual(bothPoints);
+    }
 });
