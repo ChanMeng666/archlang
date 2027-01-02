@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `squat_wc` (also `squat_toilet`) is a catalogued fixture with a symbol of its own, 450 × 600 mm where no `size` is
+  written, and a 3D model. It counts as the WC of its room, and its front is kept clear as a `wc`'s is. The side clearance
+  of a seated WC is not asked of it; lint coverage says so (`squat-pan`). `finish` still writes `wc`. A plan that does not
+  name it is unchanged. The symbol is adapted from
+  [a branch by huqiaohaoufo](https://github.com/huqiaohaoufo/archlang/tree/feat/squat-wc-fixture).
+- `W_ACCESSIBLE_WC_NO_SEAT`: a room labelled accessible holds a squat WC and no seated one.
+
 ## [1.91.0] - 2027-01-02
 
 ### Added

@@ -211,10 +211,10 @@ const EDGE_ANCHORS: Readonly<Record<RectEdge, readonly FurnitureAnchor[]>> = {
   right: ["right", "top-right", "bottom-right"],
 };
 
-/** Only these three families check wall-backed pieces as well as free-standing pieces. */
+/** Only these four families check wall-backed pieces as well as free-standing pieces. */
 export function checksAppliances(category: string): boolean {
   const family = canonicalFixture(category);
-  return family === "kitchen_sink" || family === "basin" || family === "wc";
+  return family === "kitchen_sink" || family === "basin" || family === "wc" || family === "squat_wc";
 }
 
 const WALL_APPLIANCES = new Set(["washer", "dryer", "dishwasher", "fridge", "stove"]);
@@ -223,6 +223,7 @@ const WALL_APPLIANCES = new Set(["washer", "dryer", "dishwasher", "fridge", "sto
  *  ({@link LintRuleset.frontBodyDepthMm}). A water heater or boiler may hang on the wall, so neither is here. */
 const FIXED_PIECES = new Set([
   "wc",
+  "squat_wc",
   "basin",
   "bidet",
   "urinal",

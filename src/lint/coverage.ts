@@ -147,6 +147,9 @@ export type LintSkipReason =
    *  wall can stand within the figure of its centreline and `W_ACCESSIBLE_WC_SIDE_WALL` does not
    *  judge it (PS2.74): a footprint that size is not a pan the rule reads. */
   | "wide-wc-pan"
+  /** A `squat_wc`, whose sides `W_WC_SIDE_CLEARANCE` does not measure: its figure was read for a
+   *  seated WC (RM9.1031). */
+  | "squat-pan"
   /** `W_OUTDOOR_OVERLAPS_ROOM` compares ground surfaces with rooms after the resolution, with no
    *  meter, so it adds each surface's cost up first (`polygonsOverlapCost`,
    *  `src/geometry/polygon.ts`): past the step budget, the surfaces that no longer fit, in source
@@ -303,6 +306,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "stair-budget": "too many stairs, doors and walls on the storey to measure",
   "no-vehicle-door": "the garage has no vehicle door to measure its depth from",
   "wide-wc-pan": "a WC in an accessible room is too wide for a side wall to stand within the figure",
+  "squat-pan": "a squat WC's sides are not measured, since the figure was read for a seated WC",
   "outdoor-budget":
     "some ground surfaces and rooms have too many vertices to compare, so those surfaces are not judged",
   "net-area-cap": "the room's net area could not be measured, so its drawn area was read",

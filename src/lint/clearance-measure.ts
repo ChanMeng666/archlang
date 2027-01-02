@@ -184,7 +184,8 @@ export function frontNeedMm(rules: LintRuleset, category: string): number {
   return entry === undefined ? frontClearanceMm(category) : rules.frontClearanceByCategoryMm[entry]!;
 }
 
-/** Is this category a WC (the `wc` family: `wc`, `toilet`)? */
+/** Is this category a seated WC (the `wc` family: `wc`, `toilet`)? Not a `squat_wc`: the figures the WC
+ *  rules hold a pan to were read for a seated one. */
 export const isWc = (category: string): boolean => canonicalFixture(category) === "wc";
 
 /** A counter, worktop, bar counter or reception desk: standing across a cased opening, it is a servery hatch, which

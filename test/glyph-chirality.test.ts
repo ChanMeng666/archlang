@@ -545,6 +545,7 @@ const HANDED_ON_MAIN: Readonly<Record<string, string>> = {
   bamboo: "... ... ... ... ... ... ...",
   potted_tree: "... ... ... ... ... ... ...",
   stepping_stones: "... ... ... ... ... ... ...",
+  squat_wc: "... ... ... ... ... ... ...",
 };
 
 /**

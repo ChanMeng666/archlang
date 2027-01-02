@@ -556,6 +556,8 @@ const FAMILY_NODES: Readonly<Record<string, string>> = {
   server_rack: "98ea372247c7ec42",
   hospital_bed: "07dee5c1d85a3909",
   workstation: "49bc48fe478f48b9",
+  // RM9.1031, a family of its own: measured with the card.
+  squat_wc: "16ec0f7ea76b39e4",
   mystery: "31568e1ef9bf32ed",
 };
 

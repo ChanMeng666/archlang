@@ -11,6 +11,7 @@
  */
 
 import { an } from "../../article.js";
+import { canonicalFixture } from "../../elements/fixture-families.js";
 import { backEdgeOfDeg } from "../../algebra/d4.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { takeOutline } from "../outline-steps.js";
@@ -25,7 +26,7 @@ import type { DeclaredObstacle, DeclaredWorld } from "../../furniture-relation.j
 import { measureStripToColumns } from "../../furniture-strips.js";
 import type { GridBox } from "../../geometry/grid-index.js";
 import type { BBox } from "../../geometry/rect.js";
-import type { RColumn, RFurniture } from "../../ir.js";
+import type { RColumn, RFurniture, RRoom } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { snapToGrid } from "../../num-format.js";
 import { wallRef } from "../../wall-ref.js";
@@ -90,6 +91,9 @@ function subject(f: RFurniture, name: string, ctx: LintContext): string {
 /** A WC named as a person would: its label, else "WC" (or "toilet", the word the plan used). */
 const wcName = (f: RFurniture): string => echoLabel(f) ?? (f.category === "toilet" ? "toilet" : "WC");
 
+/** Is this piece a squat WC (`squat_wc`, `squat_toilet`)? */
+const isSquatPan = (f: RFurniture): boolean => canonicalFixture(f.category) === "squat_wc";
+
 /** What stands beside a WC, in prose (no id) and in a hint (with one). */
 function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string; hint: string } {
   switch (o.kind) {
@@ -131,6 +135,7 @@ export const wcSideClearance: LintRule = {
     const need = ctx.rules.wcSideClearanceMm;
     if (need === null) return [];
     chargeSteps(ctx.furniture.length);
+    if (ctx.furniture.some(isSquatPan)) ctx.skip("squat-pan");
     const wcs = ctx.furniture.filter((f) => !f.poly && isWc(f.category) && wcHalf(rectOf(f), f.rotate) < need);
     if (wcs.length === 0) return [];
     elementSite(wcs[0]!);
@@ -278,6 +283,44 @@ export const accessibleWcSideWall: LintRule = {
       );
     }
     return out;
+  },
+};
+
+/**
+ * A room labelled accessible ({@link labelSaysAccessible}) whose only WC is a squat pan: a person who
+ * uses a wheelchair moves across onto a seat, and a squat pan has none. Reads which pieces the room
+ * holds, never a distance. One warning per room, on its first squat pan; hint only, no fix (a seated WC
+ * needs a place of its own).
+ */
+export const accessibleWcNoSeat: LintRule = {
+  name: "accessible-wc-no-seat",
+  family: "furniture",
+  layer: "validity",
+  category: "suspicious",
+  stage: "fixtures",
+  codes: ["W_ACCESSIBLE_WC_NO_SEAT"],
+  check(ctx: LintContext): Diagnostic[] {
+    const pans = new Map<RRoom, RFurniture>();
+    for (const f of ctx.furniture) {
+      if (!isSquatPan(f)) continue;
+      chargeSteps(ctx.rooms.length);
+      const room = roomOf(f, ctx);
+      if (room && labelSaysAccessible(room.label) && !pans.has(room)) pans.set(room, f);
+    }
+    if (pans.size === 0) return [];
+    for (const f of ctx.furniture) {
+      if (!isWc(f.category)) continue;
+      chargeSteps(ctx.rooms.length);
+      const room = roomOf(f, ctx);
+      if (room) pans.delete(room);
+    }
+    return [...pans].map(([room, f]) => ({
+      severity: "warning",
+      code: "W_ACCESSIBLE_WC_NO_SEAT",
+      ...ctx.at(f),
+      message: `${echoLabel(room)} is labelled accessible but holds only a squat WC, which has no seat to transfer onto.`,
+      hints: [`Add a seated \`wc\` to "${room.id}", or write \`wc\` in place of \`${f.category}\` for "${f.id}".`],
+    }));
   },
 };
 

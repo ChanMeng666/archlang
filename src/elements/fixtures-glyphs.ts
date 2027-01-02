@@ -34,6 +34,7 @@ import {
   drawBidet,
   drawMirror,
   drawShower,
+  drawSquatWc,
   drawTowelRail,
   drawUrinal,
   drawWc,
@@ -325,6 +326,8 @@ const DRAW_BY_FAMILY = {
   bamboo: [drawBamboo, M("foliage")],
   potted_tree: [drawPottedTree, M("foliage", "ceramic"), "indoor_tree"],
   stepping_stones: [drawSteppingStones, M("stone")],
+  // ── regional fixtures (RM9.1031) ──
+  squat_wc: [drawSquatWc, M("ceramic"), "squat_toilet"],
 } as const satisfies Record<string, readonly [DrawFn, FamilyMaterials, ...string[]]>;
 
 export type CanonicalFamily = keyof typeof DRAW_BY_FAMILY;

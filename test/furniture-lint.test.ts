@@ -636,6 +636,8 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
       "lavatory",
       "shower",
       "sink",
+      "squat_toilet",
+      "squat_wc",
       "toilet",
       "tub",
       "urinal",

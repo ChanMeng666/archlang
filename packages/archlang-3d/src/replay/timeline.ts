@@ -85,6 +85,7 @@ export const FIXTURE_FAMILIES: ReadonlySet<string> = new Set([
   "shower",
   "bidet",
   "urinal",
+  "squat_wc",
   "kitchen_sink",
   "stove",
   "hob",
