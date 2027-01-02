@@ -75,6 +75,10 @@ const LIMITS = {
           <a href="/reference#levels-—-a-multi-storey-building-v1-21">several floors</a> and enter lengths in
           <a href="/reference#imperial-input">feet and inches</a>.
         </p>
+        <p class="isisnt__links">
+          For IFC, the community package <a href="https://www.npmjs.com/package/archlang-ifc">archlang-ifc</a> writes a
+          plan as an IFC file (independent, not reviewed by ArchLang's maintainers).
+        </p>
       </details>
     </div>
   </section>

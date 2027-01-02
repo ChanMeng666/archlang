@@ -358,6 +358,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The list of [packages built on ArchLang](https://archlang.uk/extend) now includes the community package
+  [`archlang-ifc`](https://www.npmjs.com/package/archlang-ifc) by gerontec (#1575). It writes a plan as an IFC4 file
+  and reads IFC back as a draft. It is independent and not reviewed; the core and the 3D package still write no IFC.
 - A window can say where its frame stands in the thickness of its wall
   ([#2859](https://github.com/ChanMeng666/archlang/issues/2859)). `reveal outside 100` is the distance from that face of
   the wall to the near side of the frame (`outside`, `inside`, or the room on that side), and `frame 70` the frame's depth:

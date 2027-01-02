@@ -130,7 +130,9 @@ a PDF can be downloaded. DXF and vector PDF also come from the CLI and the libra
 
 ### Does it export DWG or IFC?
 
-No. The formats are SVG, DXF, PDF, PNG and an ASCII preview.
+No. The formats are SVG, DXF, PDF, PNG and an ASCII preview. For IFC, the community package
+[archlang-ifc](https://www.npmjs.com/package/archlang-ifc) writes a plan as an IFC4 file (independent, not
+reviewed by ArchLang's maintainers).
 
 ## Next
 

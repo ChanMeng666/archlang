@@ -42,7 +42,7 @@ One text file per property that exports to PDF, SVG, PNG and DXF (for CAD progra
   <img src="https://archlang.uk/job-pictures/property.svg" width="100%" alt="One text file, two-bed.arch, listing the rooms, walls, doors and windows of a flat. Next, the same flat's drawing as four files: PDF, DXF, SVG and PNG." />
 </picture>
 
-- **By other people:** [hausverwaltung](https://github.com/gerontec/hausverwaltung) by gerontec (independent tool). Property management software that attaches a flat's exported files. Its own picture, among the projects by other people, uses made-up data.
+- **By other people:** [hausverwaltung](https://github.com/gerontec/hausverwaltung) by gerontec (independent tool), [archlang-ifc](https://www.npmjs.com/package/archlang-ifc) by gerontec (independent package). Property management software that attaches exported files (its picture uses made-up data); IFC export of a plan.
 - **Start here:** [The JavaScript library](https://archlang.uk/javascript) · [From text to a DXF floor plan](https://archlang.uk/text-to-dxf-floor-plan)
 - **Limit:** Not permit drawings, and no BIM or IFC (the building models architects exchange).
 
@@ -178,9 +178,10 @@ Independent projects by other people. ArchLang's maintainers have not reviewed t
 </tr>
 <tr>
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-roof.svg"><img src="./docs-site/public/community/two-storey-roof.svg" width="100%" alt="The first floor of ArchLang's two-storey example beside a timber roof frame and cut list from archlang-roof, an independent community package by gerontec (not reviewed by ArchLang's maintainers). The frame is not a structural design or a compliance check." /></a><br><sub>archlang-roof by gerontec · MIT licence · independent package, not reviewed by ArchLang's maintainers</sub></td>
-<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/hausverwaltung-documents.webp"><img src="./docs-site/public/community/hausverwaltung-documents.webp" width="100%" alt="The page of a made-up flat in hausverwaltung, an independent community tool by gerontec (not reviewed by ArchLang's maintainers), listing the flat's plan as PNG, DXF, PDF and SVG files, beside the plan ArchLang drew. It is not a compliance check." /></a><br><sub>hausverwaltung by gerontec · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
+<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-ifc.webp"><img src="./docs-site/public/community/two-storey-ifc.webp" width="100%" alt="ArchLang's two-storey example as an IFC file from archlang-ifc, an independent community package by gerontec (not reviewed by ArchLang's maintainers): the whole house with its roof, then the ground floor and the first floor seen from above, with doors, windows and furniture. It is not a compliance check." /></a><br><sub>archlang-ifc by gerontec · MIT licence · independent package, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
 <tr>
+<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/hausverwaltung-documents.webp"><img src="./docs-site/public/community/hausverwaltung-documents.webp" width="100%" alt="The page of a made-up flat in hausverwaltung, an independent community tool by gerontec (not reviewed by ArchLang's maintainers), listing the flat's plan as PNG, DXF, PDF and SVG files, beside the plan ArchLang drew. It is not a compliance check." /></a><br><sub>hausverwaltung by gerontec · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/tree-sitter-archlang-floorplan.webp"><img src="./docs-site/public/community/tree-sitter-archlang-floorplan.webp" width="100%" alt="Emacs highlights the City Apartment plan and flags a split room keyword in tree-sitter-archlang-floorplan, an independent community tool by cweiske (not reviewed by ArchLang's maintainers)." /></a><br><sub>tree-sitter-archlang-floorplan by cweiske · CC0-1.0 licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
 </table>
@@ -190,6 +191,7 @@ Independent projects by other people. ArchLang's maintainers have not reviewed t
 - [archlang-studio](https://github.com/beijbom/archlang-studio): A browser viewer and furniture editor for ArchLang plans, by beijbom (independent tool)
 - [archlang-section](https://github.com/gerontec/archlang-section): Rudimentary building sections, by gerontec (independent tool)
 - [archlang-roof](https://www.npmjs.com/package/archlang-roof): A timber roof frame, not a structural design, by gerontec (independent package)
+- [archlang-ifc](https://www.npmjs.com/package/archlang-ifc): Writes an ArchLang plan as an IFC4 file, by gerontec (independent package)
 - [hausverwaltung](https://github.com/gerontec/hausverwaltung): Property and facility management for residential buildings, by gerontec (independent tool)
 - [tree-sitter-archlang-floorplan](https://github.com/cweiske/tree-sitter-archlang-floorplan): A Tree-sitter parser for `.arch` files, by cweiske (independent tool)
 

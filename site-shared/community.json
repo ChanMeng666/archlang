@@ -227,6 +227,31 @@
       }
     },
     {
+      "name": "archlang-ifc",
+      "group": "more-drawings-from-your-plan",
+      "makes": "Your plan as an IFC file for building software",
+      "tier": "package",
+      "author": "gerontec",
+      "what": "Writes an ArchLang plan as an IFC4 file (the building model architects exchange) and reads IFC back as a draft to check. It also reads a planner's pipes back and checks where they cross walls and floors. It needs Python with IfcOpenShell. Not a compliance check.",
+      "use": "Run `npm install -g archlang-ifc` and, for its Python part, `pip install ifcopenshell shapely numpy`, then `archlang-ifc export plan.arch -o plan.ifc`",
+      "page": "https://www.npmjs.com/package/archlang-ifc",
+      "source": "https://github.com/gerontec/archlang-section/tree/main/ifc",
+      "licence": "MIT",
+      "on": "npm",
+      "picture": {
+        "src": "/community/two-storey-ifc.webp",
+        "width": 1080,
+        "height": 648,
+        "alt": "ArchLang's two-storey example as an IFC file from archlang-ifc, an independent community package by gerontec (not reviewed by ArchLang's maintainers): the whole house with its roof, then the ground floor and the first floor seen from above, with doors, windows and furniture. It is not a compliance check.",
+        "made": {
+          "with": "archlang-ifc 0.3.1 at commit c4138f6b08107e356560dd5de254a7efaa6c8f03 of gerontec/archlang-section (ifc/), the file rendered by the author with `ifc/docs/render_ifc.py` in Blender 5.1.1 with Bonsai 0.9.0",
+          "input": "examples/two-storey.arch",
+          "command": "archlang-ifc export two-storey.arch -o two-storey.ifc",
+          "changes": "The colours are the author's; the file has none. Room volumes are hidden, and in the left view the first-floor slab. Title, view names and credit lines added; saved as WebP."
+        }
+      }
+    },
+    {
       "name": "hausverwaltung",
       "group": "products-that-use-floor-plans",
       "makes": "Property records with each flat's floor plan attached",
