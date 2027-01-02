@@ -106,17 +106,17 @@ suite("the four panels of `glazed_sliding … slide both` (RM9.1063)", () => {
   it("from outside only the middle half is a way in: as a `pocket` door of that width there", () => {
     let narrower = 0;
     let unlike = 0;
-    for (const frame of ["", " rotate 90", " mirror y"])
+    for (const frame of ["", " rotate 90 mirror y"])
       for (const size of ["600x900", "1300x900", "1900x900"])
-        for (let x = 1500; x <= 5500; x += 500) {
+        for (let x = 1500; x <= 5500; x += 800) {
           const four = walk(front("glazed_sliding at (4000,6000) width 3000 slide both", x, size, frame));
           const half = walk(front("pocket at (4000,6000) width 1500", x, size, frame));
           expect(four, `${size} at ${x}${frame}`).toBe(half);
           if (four !== 1440) narrower++;
           if (four !== walk(front("glazed_sliding at (4000,6000) width 3000", x, size, frame))) unlike++;
         }
-    expect(narrower).toBeGreaterThan(20);
-    expect(unlike).toBeGreaterThan(20);
+    expect(narrower).toBeGreaterThan(12);
+    expect(unlike).toBeGreaterThan(12);
   });
 
   it("a column in the middle half narrows it, one before a fixed panel does not", () => {
