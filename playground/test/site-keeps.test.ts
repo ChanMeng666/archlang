@@ -23,7 +23,7 @@ import { SITE_KEEPS_KEY, siteKeepsNow, soon } from "../src/site-keeps.js";
 import { BUNDLED_LIBS } from "../src/bundled-libs.js";
 import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 // A job here runs with the other keeps' measures in. Without them: tools-on-demand.test.ts.
-import "../src/keep-measures-core.js";
+import "../src/tools-core.js";
 
 /** lint-core.ts's own URL, spelled here as compile-worker.test.ts spells it. */
 const LINT_URL = new URL("../src/lint-core.ts", import.meta.url).href;
@@ -475,7 +475,7 @@ suite("the reader loads only for a source that writes `keep site`", () => {
           // `compile` also takes captions, measures, sheet renderers and, on the main page, edit advice (keep-measures.test.ts).
           expect(call, `${f}: ${call}`).toMatch(
             name === "compile"
-              ? /,\s*(?:siteKeepsNow\(\)|site),\s*(?:describeDoor\.value\?\.captions|undefined),\s*(?:KEEP_MEASURES,\s*SHEET_RENDERERS,\s*(?:EDIT_ADVICE|adviceFor\(req\))|keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(\)),?\s*\)$/
+              ? /,\s*(?:siteKeepsNow\(\)|site),\s*(?:describeDoor\.value\?\.captions|undefined),\s*(?:KEEP_MEASURES,\s*SHEET_RENDERERS,\s*(?:EDIT_ADVICE|adviceFor\(req\))|keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(cut\)),?\s*\)$/
               : /,\s*(?:siteKeepsNow\(\)|site)(?:,\s*adviceFor\(req\))?,?\s*\)$/,
           );
         }

@@ -1,0 +1,36 @@
+{
+  "project": "Studio",
+  "revision": "P1",
+  "frame": { "level": 1, "origin": "northwest axis corner", "x": "east", "y": "south" },
+  "views": [
+    {
+      "id": "plan",
+      "page": "A3",
+      "kind": "plan",
+      "level": 1,
+      "scale": 50,
+      "mirrored": false,
+      "check": { "written": "1000mm", "paper": "20mm" }
+    }
+  ],
+  "legend": { "view": "plan", "symbols": {} },
+  "shell": { "width": "6000mm", "depth": "4000mm", "thickness": "200mm" },
+  "walls": [
+    { "id": "north", "from": "nw", "to": "ne" },
+    { "id": "east", "from": "ne", "to": "se" },
+    { "id": "south", "from": "se", "to": "sw" },
+    { "id": "west", "from": "sw", "to": "nw" }
+  ],
+  "openings": [
+    {
+      "id": "W1",
+      "level": 1,
+      "kind": "window",
+      "wall": "north",
+      "view": "plan",
+      "centre": ["3000mm", "0mm"],
+      "width": "1200mm"
+    }
+  ],
+  "basis": []
+}

@@ -301,14 +301,16 @@ function splitAlpha(c: string): [rgb: string, alpha: string] {
  * A colour with alpha digits (`#rgba`, `#rrggbbaa`) mixes by its red, green and blue, and the ink
  * keeps the alpha digits of `furnitureStroke`: see-through furniture stays as see-through as it was
  * written, and see-through walls leave opaque furniture opaque.
- * If EITHER colour is not hex digits the ink is `furnitureStroke` itself, unchanged: there
+ * If EITHER colour is not hex digits, or the walls' is wholly transparent (`#ffffff00`, which shows no
+ * more colour than `transparent` does), the ink is `furnitureStroke` itself, unchanged: there
  * is nothing to mix, and a guess would put a colour on the page the author never named.
  */
 export function symbolInk(furnitureStroke: string, wallStroke: string): string {
   const [fRgb, alpha] = splitAlpha(furnitureStroke);
   const f = parseHexColor(fRgb);
-  const w = parseHexColor(splitAlpha(wallStroke)[0]);
-  if (!f || !w) return furnitureStroke;
+  const [wRgb, wallAlpha] = splitAlpha(wallStroke);
+  const w = parseHexColor(wRgb);
+  if (!f || !w || wallAlpha === "00") return furnitureStroke;
   const [p, q] = SYMBOL_INK_MIX;
   const hex = (i: 0 | 1 | 2): string =>
     Math.round((f[i] * (q - p) + w[i] * p) / q)

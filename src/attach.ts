@@ -27,7 +27,7 @@ import type { TailClause } from "./clause-order.js";
 import { failExpected } from "./clause-order.js";
 import type { WallLike, WallSegment } from "./geometry.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall } from "./geometry.js";
-import type { PositionAdvice } from "./attach-pos-fix.js";
+import type { Move, PositionAdvice } from "./attach-pos-fix.js";
 import type { UnplacedOpening } from "./datum.js";
 import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
 import { ownStatement } from "./fix-producers.js";
@@ -494,24 +494,15 @@ export function resolveAttachment(
     };
     // Where it fits depends on this wall: never one position for a statement that draws several.
     if (!unit || !opening || !rel || !ownStatement(rel)) diag(d);
-    else {
-      const f = {
-        attach,
-        wall,
-        segs,
-        total,
-        past,
-        unit,
-        door: onLanding,
-        parallel: opening.parallel,
-        width: opening.width,
-        rel,
-      };
-      // What a placed component is written into, a wall of the plan round it, is not known inside it.
-      opening.report(d, (others, inInstance) =>
-        inInstance || !unplaced.fits ? undefined : rel.attachPosFix?.(f, others),
+    // What a placed component is written into, a wall of the plan round it, is not known inside it.
+    // A context that wraps the report may hand on the two declared arguments alone: what it kept of the
+    // compiler's own context then answers. `false` is an answer: no edit.
+    else
+      opening.report(d, (others, inInstance, search: Move[0] = rel.attachPosFix, entries: Move[1] = rel.entries) =>
+        inInstance || !unplaced.fits || !search
+          ? undefined
+          : search({ attach, wall, segs, total, past, unit, door: onLanding, ...opening, rel }, others, entries),
       );
-    }
     return null;
   };
   // RUN LENGTH, not chord length: an arc edge contributes its arc length `r·theta`, so

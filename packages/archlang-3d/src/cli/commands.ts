@@ -10,13 +10,24 @@
  */
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as core from "@chanmeng666/archlang";
 import { writeArtifact } from "../artifact.js";
 import { adaptPlan } from "../adapter/adapt.js";
-import { type CheckResult, checkGlb, checkScene, checkShells } from "../check/verify.js";
+import {
+  type CheckResult,
+  checkGlb,
+  checkGlbFile,
+  checkScene,
+  checkShells,
+  type GlbReport,
+  glbOversize,
+  type NotRun,
+} from "../check/verify.js";
+import { GLB_LIMITS } from "../check/glb-file.js";
+import { glbOmissions } from "../glb/notes.js";
 import { writeGlb } from "../glb/write.js";
 import { TERRAIN_PART } from "../materials.js";
 import { buildMesh, DOOR_POSES, type DoorPose } from "../mesh/build.js";
@@ -313,7 +324,8 @@ async function cmdBuild(p: Parsed): Promise<number> {
     doors,
     outputs: [{ path: out, format, bytes: bytes.byteLength, sha256: sha256(bytes) }],
     scene: sceneFacts(levels, mesh),
-    assumptions: b.mesh.assumptions,
+    // What the GLB drops of the storeys it holds; a Scene3D keeps each wall's `material`.
+    assumptions: format === "glb" ? [...b.mesh.assumptions, ...glbOmissions(levels)] : b.mesh.assumptions,
     diagnostics,
     verify: { ...summary(checks), warnings: diagnostics.length },
   };
@@ -328,27 +340,26 @@ async function cmdCheck(p: Parsed): Promise<number> {
   const json = p.flags.has("--json");
   const doorsFlag = p.flags.get("--doors");
   const doors = doorPose(doorsFlag);
-  let raw: Buffer;
+  let raw: Buffer | undefined;
+  let oversize: GlbReport | undefined;
   try {
-    raw = readInput(input);
+    oversize = oversizeGlb(input);
+    if (!oversize) raw = input === "-" ? readBounded(0) : readPath(input);
+    if (!raw) oversize ??= glbOversize(Number.POSITIVE_INFINITY);
   } catch (e) {
     say(`archlang3d: cannot read ${input}: ${(e as Error).message}`);
     return 1;
   }
   let checks: CheckResult[];
+  let notRun: NotRun[] = [];
   let diagnostics: Array<{ code: string; severity: string; message: string }> = [];
-  // A GLB by its magic, whatever its name.
-  const isGlb = raw.byteLength >= 4 && raw.readUInt32LE(0) === 0x46546c67;
+  const isGlb = !raw || isGlbHead(raw);
   // A GLB's pose was chosen when it was built; checking it applies none.
   if (isGlb && doorsFlag !== undefined)
     throw new Usage("check: --doors applies to a plan; a GLB's doors were posed when it was built");
-  if (isGlb) {
-    try {
-      checks = await checkGlb(new Uint8Array(raw));
-    } catch (e) {
-      // A GLB the reader cannot open fails the validator's check, not the tool.
-      checks = [{ id: "V-GLTF-01", ok: false, failures: [(e as Error).message] }];
-    }
+  if (!raw || isGlb) {
+    // A GLB the reader cannot open fails the validator's check, not the tool.
+    ({ checks, notRun } = oversize ?? (await checkGlbFile(new Uint8Array(raw ?? []))));
   } else {
     const b = buildFrom(input, raw.toString("utf8"), curveTol(p), doors);
     if (!b.ok) {
@@ -360,12 +371,71 @@ async function cmdCheck(p: Parsed): Promise<number> {
     diagnostics = b.warnings.map((w) => ({ code: w.code, severity: "warning", message: w.message }));
   }
   const ok = checks.every((c) => c.ok);
-  if (json) emit({ ok, input: { path: input }, ...(isGlb ? {} : { doors }), diagnostics, verify: summary(checks) });
+  if (json)
+    emit({
+      ok,
+      input: { path: input },
+      ...(isGlb ? {} : { doors }),
+      diagnostics,
+      verify: { ...summary(checks), notRun },
+    });
   for (const c of checks) {
     say(`archlang3d: ${c.ok ? "pass" : "FAIL"} ${c.id}${c.ok ? "" : ` E3D_VERIFY_FAILED: ${c.failures.join("; ")}`}`);
   }
+  for (const n of notRun) say(`archlang3d: not run ${n.id}: ${n.what} (${n.reason})`);
   return ok ? 0 : 2;
 }
+
+/** The report on a GLB file past the size the checks read, by its length and its first bytes alone. */
+function oversizeGlb(input: string): GlbReport | undefined {
+  const report = input === "-" ? undefined : glbOversize(statSync(input).size);
+  if (!report) return undefined;
+  const head = Buffer.alloc(4);
+  const fd = openSync(input, "r");
+  try {
+    readSync(fd, head, 0, 4, 0);
+  } finally {
+    closeSync(fd);
+  }
+  return isGlbHead(head) ? report : undefined;
+}
+
+/** A file whole; a pipe or a device (`/dev/stdin`, a FIFO), whose size nobody knows, as `readBounded`. */
+function readPath(path: string): Buffer | undefined {
+  if (statSync(path).isFile()) return readInput(path);
+  const fd = openSync(path, "r");
+  try {
+    return readBounded(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** All of `fd`, or nothing once what has come is a GLB of more than `most` bytes: the rest is not waited for. */
+export function readBounded(fd: number, most: number = GLB_LIMITS.bytes): Buffer | undefined {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  let isGlb: boolean | undefined;
+  for (;;) {
+    const chunk = Buffer.allocUnsafe(1 << 16);
+    let n = 0;
+    try {
+      n = readSync(fd, chunk, 0, chunk.length, null);
+    } catch (e) {
+      // How Windows ends a pipe.
+      if ((e as NodeJS.ErrnoException).code !== "EOF") throw e;
+    }
+    if (n === 0) return Buffer.concat(chunks);
+    // A writer of a few bytes at a time does not hold a whole chunk for each.
+    chunks.push(n < chunk.length / 2 ? Buffer.from(chunk.subarray(0, n)) : chunk.subarray(0, n));
+    bytes += n;
+    if (isGlb === undefined && bytes >= 4) isGlb = isGlbHead(Buffer.concat(chunks));
+    if (isGlb && bytes > most) return undefined;
+  }
+}
+
+/** A GLB by its magic, whatever its name. */
+const isGlbHead = (b: Buffer): boolean => b.byteLength >= 4 && b.readUInt32LE(0) === 0x46546c67;
 
 /** `section`, `elevation` and `roof-plan`: one SVG sheet; what it leaves out is also said on stderr. */
 function drawn(cmd: "section" | "elevation" | "roof-plan", p: Parsed, ask: ViewAsk): number {

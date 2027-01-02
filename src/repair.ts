@@ -101,10 +101,12 @@ import {
   roomBox,
   type BBox,
 } from "./analyze.js";
+import type { SegmentGap } from "./fixture-orientation.js";
+import { gapOfResolved } from "./written-faces.js";
 import { buildDoorAccessGraph } from "./analyze/access-graph.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { buildingGround } from "./analyze/storey-walk.js";
-import { backedEdgeList, wallBackedEdges } from "./fixture-backing.js";
+import { backedEdgeList, servedFault, servingWalls, type ServingWalls, wallBackedEdges } from "./fixture-backing.js";
 import { rectInRoomBox } from "./analyze/room-kind-checks.js";
 import { isAgainstWall } from "./analyze/fixture-clearance.js";
 import { computeCirculation, type CirculationModel, walkedFromShafts } from "./analyze/circulation.js";
@@ -135,13 +137,14 @@ import { polygonsOverlapCost } from "./geometry/polygon-extra.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
+import { sameIsland, stoolsOf, withStools } from "./seating-stools.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
 import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js";
 import { PAIR_WARNING_STEPS } from "./lint/pair-steps.js";
 import { pairReads } from "./lint/pair-steps.js";
 import { lintStoreys } from "./lint/storeys.js";
 import { defaultFootprint, orientationMatters, isUnderlay } from "./fixtures-catalog.js";
-import { backsOntoWall, collidesInPlan, requiresWall } from "./fixtures-catalog-facts.js";
+import { backsOntoWall, collidesInPlan, requiresWall, servedAtBack } from "./fixtures-catalog-facts.js";
 import { inDoubles } from "./decimal-reading.js";
 import { type Frame, makeFrame, transformDeg, transformRect, tryTransformElement } from "./frame.js";
 import { inverse } from "./frame-inverse.js";
@@ -1051,10 +1054,14 @@ function orientationVerdict(
   rotate: number,
   walls: RWall[],
   /** The storey's polygon rooms: a piece standing in one is not judged, as lint does not. */
-  polyRooms: readonly RRoom[] = [],
+  polyRooms: readonly RRoom[],
   /** Given when the statement states its turn with `facing`, so no `rotate` may be written: the
    *  number a `rotate` in that statement would need for a turn on the plan. */
-  faced?: (rotate: number) => number,
+  faced: ((rotate: number) => number) | undefined,
+  /** What {@link servedFault} reads, in the frame of `fr`. */
+  serving: () => ServingWalls,
+  /** The statement declares a `clear` zone, which a turn would carry to another side. */
+  zoned: boolean,
 ): { to: number; reason: string; problem: string } | Ambiguous | null {
   if (!orientationMatters(category)) return null;
   // A POLYGON room has no north/south/east/west sides: `W_FIXTURE_BACK_TO_ROOM` declines a piece
@@ -1063,6 +1070,27 @@ function orientationVerdict(
   const cy = fr.y + fr.h / 2;
   if (polyRooms.some((r) => r.poly !== undefined && pointInPolygon(cx, cy, r.poly))) return null;
   const backing = wallBackedEdges(fr, walls, DEFAULT_RULESET.fixtureWallTolMm);
+  if (servedAtBack(category)) {
+    const wrong = servedFault(fr, rotate, backing, serving);
+    if (wrong === null) return null;
+    const { at, across, end, to, through, window } = wrong;
+    const problem = across
+      ? `is drawn across its size, with ${end ? "only an end of it at " : ""}the wall on its ${at.join("/")} side`
+      : `has the side visitors come to at the wall on its ${at.join("/")} side`;
+    const by = (why: string): Ambiguous => ({ ambiguous: `${problem}, ${why}`, problem });
+    if (to === null)
+      return by(
+        `${end ? "which does not say how it stands" : "with a wall on each long side"}: give it the \`rotate\` that puts its staff side where the staff stand`,
+      );
+    if (faced) return by(`and its turn is stated by \`facing\` — replace it with \`rotate ${faced(to)}\``);
+    if (window)
+      return by(
+        `at an outside window people may be served through — turn it by hand${across ? ", to the window or to the room" : " if they are not"}`,
+      );
+    if (zoned) return by("and its `clear` zones would turn with it — turn it by hand and check them");
+    const reason = `turned so ${through ? "it serves people through the wall" : "its staff side is at the wall"}`;
+    return { to, reason, problem };
+  }
   if (backing[backEdgeForRotate(rotate)] !== null) return null; // already facing its wall
   const walled = backedEdgeList(backing);
   if (walled.length === 0) return null; // floats against nothing — the mover pass owns that
@@ -1340,6 +1368,7 @@ function placeModel(
   h: number,
   inset: number,
   walls: RWall[],
+  gap: SegmentGap | undefined,
 ): PlaceModel {
   const flush = place.flush === true;
   const cx = room.x + room.w / 2;
@@ -1356,7 +1385,9 @@ function placeModel(
   }
   const a = place.anchor;
   const face = (e: RectEdge): number | null =>
-    flush && ANCHOR_BACK_EDGES[a].includes(e) ? innerFaceOfRoomEdge(room, e, walls, FIXTURE_WALL_TOL_MM) : null;
+    flush && ANCHOR_BACK_EDGES[a].includes(e)
+      ? innerFaceOfRoomEdge(room, e, walls, FIXTURE_WALL_TOL_MM, undefined, gap)
+      : null;
   let x: InsetAxis;
   if (a === "top-left" || a === "left" || a === "bottom-left") x = { base: face("left") ?? room.x, coef: 1 };
   else if (a === "top-right" || a === "right" || a === "bottom-right")
@@ -1521,6 +1552,8 @@ export interface HardConflict {
   refs: string[];
   /** The clause after "would", told from the side of the piece `ref`. */
   would: (ref: string) => string;
+  /** For one a stool is in: the islands whose stools are, and the key of the same thing between the worktops themselves. */
+  seats?: { of: string[]; top: string };
 }
 
 /** A vehicle door, whose approach `W_DOORWAY_BLOCKED` does not read (PS2.65). */
@@ -1529,6 +1562,7 @@ const isGarageDoor = (d: RDoor | ROpening): boolean => d.kind === "door" && d.do
 /** Made out here: a conflict is kept between trials, and a callback made beside a view or the openings
  *  read through one would keep them with it (as `inSwing` in {@link hardConflictsOf} is apart too). */
 const intoWall = (): string => "push it into a wall";
+const stoolIntoWall = (): string => "leave a stool of it in a wall";
 
 /**
  * Every **hard conflict** in one storey's arrangement, keyed by the identities involved —
@@ -1545,6 +1579,10 @@ const intoWall = (): string => "push it into a wall";
  *     `W_FURNITURE_ON_STAIR` reads it ({@link onStairZones}, {@link zoneReads}); only when the
  *     caller passes the storey's stair floor (repair does, `finish`/`furnish` do not: their own
  *     lint comparison already refuses a new `W_FURNITURE_ON_STAIR`).
+ *
+ * Each stool an island places has a key of its own in each of these, its island's id with `#` and its number, and a
+ * piece of a seated island says which wall it is in: an island's worktop out of one wall with its stools into the
+ * next is no better for it.
  *
  * `test/helpers/repair-conflicts.ts` re-derives the same census from the lint side, independently.
  */
@@ -1572,6 +1610,13 @@ function hardConflictsOf(
     return was;
   };
   const rect = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
+  /** A piece, or one stool of an island, whose stools share its id. */
+  const name = (f: RFurniture): string => (f._seat ? `${f.id}#${f._seat.i}` : f.id);
+  /** Keep the conflict `k` of `pieces`; `top` is its key with each stool's island in the stool's place. */
+  const add = (k: string, top: string, pieces: readonly RFurniture[], c: HardConflict): void => {
+    const of = pieces.flatMap((f) => (f._seat ? [f.id] : []));
+    out.set(k, of.length > 0 ? { ...c, seats: { of, top: `${level}|${top}` } } : c);
+  };
   const overlapSeen = (f: RFurniture, b: BBox): boolean => {
     const view = viewOf(f);
     const target = view.rect(b);
@@ -1596,7 +1641,7 @@ function hardConflictsOf(
     for (let j = i + 1; j < furniture.length; j++) {
       const a = furniture[i]!;
       const b = furniture[j]!;
-      if (!collidesInPlan(a.category, b.category)) continue;
+      if (!collidesInPlan(a.category, b.category) || sameIsland(a, b)) continue;
       if (a.poly || b.poly) {
         if (!rectsOverlap(rect(a), rect(b))) continue;
         const meet = (): boolean => {
@@ -1606,10 +1651,17 @@ function hardConflictsOf(
           pay(polygonsOverlapCost(p, q, VERTEX_EPS));
           return polygonsOverlap(p, q, VERTEX_EPS);
         };
-        if (!(a.poly && b.poly ? once(`overlap|${a.id}|${b.id}`, meet) : meet())) continue;
+        if (!(a.poly && b.poly ? once(`overlap|${name(a)}|${name(b)}`, meet) : meet())) continue;
       } else if (!overlapSeen(a, rect(b))) continue;
-      const [p, q] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
-      out.set(`overlap|${p}|${q}`, { refs: [p, q], would: (me) => `overlap "${me === p ? q : p}"` });
+      const [p, q] = a.id < b.id ? [a, b] : [b, a];
+      add(`overlap|${name(p)}|${name(q)}`, `overlap|${p.id}|${q.id}`, [p, q], {
+        refs: [p.id, q.id],
+        would: (me) => {
+          const [own, other] = me === p.id ? [p, q] : [q, p];
+          const what = `${other._seat ? "a stool of " : ""}"${other.id}"`;
+          return own._seat ? `leave a stool of it in ${what}` : `overlap ${what}`;
+        },
+      });
     }
   // Each comparison and each pair kept is counted: a storey with more pairs than its allowance holds has
   // none of them here, as lint stops at the same count.
@@ -1626,7 +1678,10 @@ function hardConflictsOf(
     for (const c of hit!) drawn.push([f, c.column]);
   }
   for (const [f, c] of short ? [] : drawn)
-    out.set(`column|${c.id}|${f.id}`, { refs: [f.id], would: () => `push it into column "${c.id}"` });
+    add(`column|${c.id}|${name(f)}`, `column|${c.id}|${f.id}`, [f], {
+      refs: [f.id],
+      would: () => `${f._seat ? "leave a stool of it in" : "push it into"} column "${c.id}"`,
+    });
   let read: { walls: RWall[]; segs: WallSegment[]; openings: RWall["openings"] } | undefined;
   for (const f of furniture) {
     const view = viewOf(f);
@@ -1640,8 +1695,28 @@ function hardConflictsOf(
       const poly = ring.map(view.point);
       return segs.some((s) => polygonWallIntrusionDepth(poly, fr, s, openings, pay) > SLACK_MM);
     };
+    if (f._seat || f._seating) {
+      // An outline stays put, so that it is in no wall is asked once.
+      if (f.poly && !once(`wall|${name(f)}`, outlined(f.poly))) continue;
+      const ring = f.poly?.map(view.point);
+      pay((ring?.length ?? 0) + segs.length);
+      for (const s of segs) {
+        const into = ring
+          ? polygonWallIntrusionDepth(ring, fr, s, openings, pay)
+          : wallIntrusionDepth(fr, s, openings, pay);
+        if (into <= SLACK_MM) continue;
+        const wall = `wall|${s.wallId}#${s.index}`;
+        add(`${wall}|${name(f)}`, `${wall}|${f.id}`, [f], {
+          refs: [f.id],
+          would: f._seat ? stoolIntoWall : intoWall,
+        });
+      }
+      continue;
+    }
     if (
-      f.poly ? once(`wall|${f.id}`, outlined(f.poly)) : segs.some((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM)
+      f.poly
+        ? once(`wall|${name(f)}`, outlined(f.poly))
+        : segs.some((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM)
     )
       out.set(`wall|${f.id}`, { refs: [f.id], would: intoWall });
   }
@@ -1657,22 +1732,31 @@ function hardConflictsOf(
         landing &&
         !open &&
         !(d.kind === "opening" && isServiceCounter(f.category)) &&
-        (f.poly ? once(`doorway|${d.id}|${f.id}`, () => overlapSeen(f, landing)) : overlapSeen(f, landing)) &&
+        (f.poly ? once(`doorway|${d.id}|${name(f)}`, () => overlapSeen(f, landing)) : overlapSeen(f, landing)) &&
         !stored(d, rect(f))
       )
-        out.set(`doorway|${d.id}|${f.id}`, {
+        add(`doorway|${d.id}|${name(f)}`, `doorway|${d.id}|${f.id}`, [f], {
           refs: [f.id],
-          would: () => `block the clear approach through ${d.kind} "${d.id}"`,
+          would: () =>
+            f._seat
+              ? `leave a stool of it in the clear approach through ${d.kind} "${d.id}"`
+              : `block the clear approach through ${d.kind} "${d.id}"`,
         });
-      if (f.poly ? once(`swing|${d.id}|${f.id}`, () => inSwing(f, leaves)) : inSwing(f, leaves))
-        out.set(`swing|${d.id}|${f.id}`, { refs: [f.id], would: () => `put it in door "${d.id}"'s swing` });
+      if (f.poly ? once(`swing|${d.id}|${name(f)}`, () => inSwing(f, leaves)) : inSwing(f, leaves))
+        add(`swing|${d.id}|${name(f)}`, `swing|${d.id}|${f.id}`, [f], {
+          refs: [f.id],
+          would: () => `${f._seat ? "leave a stool of it" : "put it"} in door "${d.id}"'s swing`,
+        });
     }
   }
   for (const f of furniture)
     for (const z of stairs)
       if (zoneReads(z, f.category) && overlapSeen(f, z.rect)) {
         const s = z.sf.v.id;
-        out.set(`stair|${s}|${f.id}`, { refs: [f.id], would: () => `put it on stair "${s}"` });
+        add(`stair|${s}|${name(f)}`, `stair|${s}|${f.id}`, [f], {
+          refs: [f.id],
+          would: () => `${f._seat ? "leave a stool of it" : "put it"} on stair "${s}"`,
+        });
       }
   return out;
 }
@@ -1752,6 +1836,7 @@ function conflictsOf(source: string, opts: AnalyzeOptions, withStairs: boolean, 
     const level = `${st.level ?? ""}`;
     const furniture = st.ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
     for (const f of furniture) at.set(`${level}|${f.id}`, f.at);
+    const standing = withStools(furniture);
     const doors = st.ir.elements.filter((e): e is RDoor => e.kind === "door");
     const cased = st.ir.elements.filter((e): e is ROpening => e.kind === "opening");
     const all = st.ir.elements.filter((e): e is RColumn => e.kind === "column");
@@ -1764,7 +1849,7 @@ function conflictsOf(source: string, opts: AnalyzeOptions, withStairs: boolean, 
     const stairs = floors.get(st.level) ?? [];
     const views = viewsOf(st.ir);
     for (const [k, c] of hardConflictsOf(
-      furniture,
+      standing,
       st.ir.walls,
       doors,
       cased,
@@ -1804,11 +1889,16 @@ function conflictsOf(source: string, opts: AnalyzeOptions, withStairs: boolean, 
  * `before`) and is party to a conflict `after` has and `before` did not, with the note
  * that says where repair would have put it and what that would hit. A conflict nobody
  * moved into cannot be new — walls, doors and the pieces repair may not rewrite stand still.
+ *
+ * So is each island moved for its worktop's sake out of a thing its stools are still in: the plan would be as wrong as
+ * before, and the change log would call it repaired.
  */
 function culpritsOf(before: SourceConflicts, after: SourceConflicts): Map<string, string> {
   const out = new Map<string, string>();
   for (const [k, c] of [...after.conflicts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    if (before.conflicts.has(k)) continue;
+    const top = c.seats?.top;
+    const left = top !== undefined && before.conflicts.has(top) && !after.conflicts.has(top);
+    if (before.conflicts.has(k) && !left) continue;
     for (const ref of c.refs) {
       const key = `${c.level}|${ref}`;
       const from = before.at.get(key);
@@ -1816,7 +1906,7 @@ function culpritsOf(before: SourceConflicts, after: SourceConflicts): Map<string
       if (!from || !to || (from.x === to.x && from.y === to.y) || out.has(key)) continue;
       out.set(
         key,
-        `moving it to (${to.x},${to.y}) would ${c.would(ref)}, which the plan does not have now — left in place; adjust manually`,
+        `moving it to (${to.x},${to.y}) would ${c.would(ref)}${left ? "" : ", which the plan does not have now"} — left in place; adjust manually`,
       );
     }
   }
@@ -2178,6 +2268,10 @@ const PLACEMENT_WARNINGS = new Set([
 /** Why a piece drawn by its outline stays where it is. */
 const FIXED_OUTLINE = "repair does not move a piece drawn by its outline — rewrite the points of its `polygon`";
 
+const SEATED = "its worktop or its stools stand there — move the island, or change its `seating`, by hand";
+/** Why an island stays where its stools are left in something, whatever else its notes say. */
+const SEATS = "its stools stand there — move the island, or change its `seating`, by hand";
+
 /** The lint code behind each kind of {@link HardConflict} a piece can be in. */
 export const CONFLICT_CODE: Readonly<Record<string, string>> = {
   overlap: "W_FURNITURE_OVERLAP",
@@ -2245,8 +2339,9 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals, 
     }
     return (warnings.get(key(level, f.span)) ?? []).filter((d) => !d.instance || d.instance === f._instance);
   };
-  /** The kinds of conflict each piece is left in, read only for a plan with an outline. */
-  let left: Map<string, Set<string>> | undefined;
+  /** The kinds of conflict each piece is left in, and its stools alone, read only for a plan with an outline or an
+   *  island's stools. */
+  let left: Map<string, { all: Set<string>; seats: Set<string> }> | undefined;
   let floors: ReturnType<typeof stairFloorsOf> | undefined;
   for (const st of levels.length ? levels : [{ level: undefined, ir }]) {
     const pieces = st.ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
@@ -2256,30 +2351,37 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals, 
     const take = ownAllowance();
     for (const [ord, f] of pieces.entries()) {
       const span = original(f);
-      if (f.poly) {
+      // What an island's stools are left in is no pass's to put right: the passes move the worktop by its own faults.
+      if (f.poly || (f._seating && span)) {
+        // Another note says nothing of the stools.
+        const seats = !f.poly && noted.has(key(st.level, span));
         // No pass moves an outline, and most of these findings stand at the door or the other piece.
         if (!left) {
           left = new Map();
           for (const [k, c] of conflictsOf(result.source, { world }, true, pay).conflicts)
             for (const id of c.refs) {
               const ref = `${c.level}|${id}`;
-              left.set(ref, (left.get(ref) ?? new Set()).add(k.split("|")[1]!));
+              const was = left.get(ref) ?? { all: new Set(), seats: new Set() };
+              const kind = k.split("|")[1]!;
+              was.all.add(kind);
+              if (c.seats?.of.includes(id)) was.seats.add(kind);
+              left.set(ref, was);
             }
         }
         const codes = new Set<string>();
-        for (const kind of left.get(`${st.level ?? ""}|${f.id}`) ?? [])
+        for (const kind of left.get(`${st.level ?? ""}|${f.id}`)?.[seats ? "seats" : "all"] ?? [])
           if (kind in CONFLICT_CODE && (kind !== "column" || !onColumn.has(key(st.level, span))))
             codes.add(CONFLICT_CODE[kind]!);
-        for (const d of f._file ? [] : warningsAt(st.level, f))
+        for (const d of f._file || seats ? [] : warningsAt(st.level, f))
           if (d.code === "W_FIXTURE_WRONG_ROOM") codes.add(d.code);
         if (codes.size > 0)
           result.unresolved.push({
             id: f.id,
             ...(span ? { span } : {}),
-            reason: `${[...codes].join(", ")} — ${FIXED_OUTLINE}`,
+            reason: `${[...codes].join(", ")} — ${f.poly ? FIXED_OUTLINE : seats ? SEATS : SEATED}`,
             ...(st.level !== undefined ? { level: st.level } : {}),
           });
-        continue;
+        if (f.poly) continue;
       }
       if (!span) continue;
       const at = key(st.level, span);
@@ -2998,7 +3100,8 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     .filter((e): e is ROpening => e.kind === "opening")
     .filter(
       (o) =>
-        o.width <= DOORWAY_WIDTH_MM || !opensClear(o, standing, (r) => storedBehind(lintCtx, o, r), viewOf(o), pay),
+        o.width <= DOORWAY_WIDTH_MM ||
+        !opensClear(o, withStools(standing), (r) => storedBehind(lintCtx, o, r), viewOf(o), pay),
     )
     .flatMap(landingOf);
   // What a reach-in closet holds, where it stands at `r`, is kept out of the approach on the other side of the wall
@@ -3012,6 +3115,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
   const swingHits = swingQuery(swings, takeSwing);
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const polyRoomEls = roomEls.filter((r) => r.poly !== undefined);
+  const roomOf = new Map(roomEls.map((r) => [r.id, r]));
   const roomRects = new Map<string, BBox>(
     roomEls.map((r) => [r.id, { x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }]),
   );
@@ -3033,12 +3137,32 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
       ...(room ? { room } : {}),
     };
   };
+  /** Each island's stools where the input has them, by the place of the island among the pieces. */
+  const seats = new Map<number, Occupant[]>();
+  standing.forEach((rf, ord) => {
+    if (rf._seating)
+      seats.set(
+        ord,
+        stoolsOf(rf).map((s) => occupantOf(s, ord)),
+      );
+  });
+  /** The stools of `o`, if it has any, with its corner at `at`: they move with it. */
+  const seatsAt = (o: Pick<Occupant, "ord">, at: Point): Occupant[] => {
+    const own = seats.get(o.ord);
+    if (!own) return [];
+    pay(own.length);
+    const was = standing[o.ord]!.at;
+    return own.map((s) => ({ ...s, rect: { ...s.rect, x: s.rect.x + at.x - was.x, y: s.rect.y + at.y - was.y } }));
+  };
+  /** Every occupant, each island's stools beside it where it stands now. */
+  const solids = (): Occupant[] =>
+    seats.size === 0 ? occupants : occupants.flatMap((o) => [o, ...seatsAt(o, rectOfOccupant(o))]);
   /** Everything placed before `ord` that a piece of `category` can collide with
    *  ({@link collidesInPlan}, the predicate `W_FURNITURE_OVERLAP` reads), at its live position —
    *  what the piece yields to. A sofa does not yield to the rug under it, nor a wall-hung TV to
    *  the sideboard under it: lint reads neither pair as an overlap, so the mover must not either. */
   const earlierThan = (ord: number, category: string, view: OriginView): RepairFootprint[] =>
-    occupants
+    solids()
       .filter((o) => o.ord < ord && collidesInPlan(category, o.category))
       .map((o) => ({
         id: o.ref,
@@ -3074,6 +3198,17 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     curveReads -= reads;
     return true;
   };
+  let opened: ServingWalls | undefined;
+  /** What a reception desk may be served through, in the view of a piece `own` draws. */
+  const servingFor = (own: OwnFrame | undefined) => (): ServingWalls => {
+    opened ??= servingWalls(ir.elements, walls);
+    if (!own) return opened;
+    const view = viewFor(own);
+    return servingWalls(
+      opened.hatches.map((h) => view.hosted(h)),
+      view.walls(walls),
+    );
+  };
   const problem = (o: Occupant): string | null => {
     if (o.poly) return null; // {@link noteDependentPlacements} reports it.
     const fr = rectOfOccupant(o);
@@ -3101,6 +3236,8 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
       view.walls(walls),
       polyRoomEls.map(view.room),
       rf._facing !== undefined ? (deg) => ownDeg(own, deg) : undefined,
+      servingFor(own),
+      rf._clear !== undefined,
     );
     return verdict === null ? null : say(verdict);
   };
@@ -3108,6 +3245,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     walls,
     doors,
     lintCtx,
+    roomOf,
     roomRects,
     frames,
     viewFor,
@@ -3115,9 +3253,12 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     polyRoomEls,
     occupants,
     occupantOf,
+    solids,
+    seatsAt,
     around,
     payCurves,
     unmeasured,
+    servingFor,
     problem,
   };
 }
@@ -3171,6 +3312,7 @@ function repairStorey(
     walls,
     doors,
     lintCtx,
+    roomOf,
     roomRects,
     frames,
     viewFor,
@@ -3178,9 +3320,12 @@ function repairStorey(
     polyRoomEls,
     occupants,
     occupantOf,
+    solids,
+    seatsAt,
     around,
     payCurves,
     unmeasured,
+    servingFor,
     problem,
   } = placementChecks(ir, irFurniture, stairs, pay);
   // Rooms whose floor is a POLYGON, not the rectangle above. Every containment push
@@ -3299,6 +3444,7 @@ function repairStorey(
               size.h,
               (f.place.mode === "anchor" ? litNum(f.place.inset) : 0) ?? 0,
               f.place.flush ? (own ? wallsSeenBy(own) : walls) : [],
+              gapOfResolved(roomOf.get(rf.room ?? "")),
             ),
           }
         : {}),
@@ -3333,7 +3479,7 @@ function repairStorey(
   );
   // Furniture NOT under repair's control (against-wall / scripted / expression-placed)
   // stays put; the movable pieces contribute their live position instead.
-  const staticFurniture = occupants.filter((o) => !o.piece).map((o) => irFurniture[o.ord]!);
+  const staticFurniture = withStools(occupants.filter((o) => !o.piece).map((o) => irFurniture[o.ord]!));
   const guardActive = access.hasEntrance || arrivals.length > 0;
   // The columns the walk goes around, as `describe()` and lint read them. No move changes them.
   const columnPieces = guardActive
@@ -3349,9 +3495,11 @@ function repairStorey(
   const closets = reachInRooms(lintCtx);
   type Readings = Pick<CirculationModel, "rooms" | "routes">;
   const circWith = (overrideIdx: number, pos: { x: number; y: number }): Readings | null => {
-    const dyn: RFurniture[] = pieces.map((p, i) => {
+    const moving = pieces.map((p, i): RFurniture => {
       const at = i === overrideIdx ? pos : p.cur;
+      const rf = irFurniture[p.ord]!;
       return {
+        ...(rf._seating ? rf : {}),
         kind: "furniture",
         id: p.id,
         category: p.f.category,
@@ -3359,6 +3507,7 @@ function repairStorey(
         size: { w: p.w, h: p.h },
       };
     });
+    const dyn = withStools(moving);
     const measure = (furniture: RFurniture[], deadEnds?: ReadonlySet<string>): CirculationModel | null =>
       computeCirculation(
         roomEls,
@@ -3407,7 +3556,7 @@ function repairStorey(
     const c = { x: o.x + o.w / 2, y: o.y + o.h / 2 };
     return rooms.find((r) => pointInRoomBox(c, roomBox(view.room(r))));
   };
-  /** Would `p` at footprint `r` (in its own view) stand clear of every other piece it can collide with
+  /** Would `p` at footprint `r` (in its own view), and its stools with it, stand clear of every other piece it can collide with
    *  ({@link collidesInPlan}), and inside its room? */
   const freeFor =
     (p: Piece) =>
@@ -3415,15 +3564,21 @@ function repairStorey(
       const at = homeOf(p);
       const view = viewFor(p.own);
       const home = at && roomBox(view.room(at));
-      return (
-        occupants.every(
-          (o) =>
-            o.ord === p.ord ||
-            !collidesInPlan(p.f.category, o.category) ||
-            !rectsOverlap(r, view.rect(rectOfOccupant(o))) ||
-            (o.poly !== undefined && !outlineIn(o.poly, r, pay, view)),
-        ) &&
-        (home === undefined || rectInRoomBox(r, home))
+      const others = solids().filter((o) => o.ord !== p.ord);
+      const was = view.rect(rectOfPiece(p));
+      const own = seatsAt(p, p.cur).map((o) => {
+        const b = view.rect(o.rect);
+        return { category: o.category, r: { ...b, x: b.x + r.x - was.x, y: b.y + r.y - was.y } };
+      });
+      return [{ category: p.f.category, r }, ...own].every(
+        ({ category, r }) =>
+          others.every(
+            (o) =>
+              !collidesInPlan(category, o.category) ||
+              !rectsOverlap(r, view.rect(rectOfOccupant(o))) ||
+              (o.poly !== undefined && !outlineIn(o.poly, r, pay, view)),
+          ) &&
+          (home === undefined || rectInRoomBox(r, home)),
       );
     };
   /** Does `p` at its live position stand on the stair floor it reads? */
@@ -3581,6 +3736,8 @@ function repairStorey(
       view.walls(walls),
       polyRoomEls.map(view.room),
       p.f.facing !== undefined ? (deg) => ownDeg(p.own, deg) : undefined,
+      servingFor(p.own),
+      p.f.clear !== undefined,
     );
     if (verdict === null) continue;
     if ("ambiguous" in verdict) {
