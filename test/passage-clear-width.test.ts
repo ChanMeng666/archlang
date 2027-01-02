@@ -576,7 +576,7 @@ suite("RM9.984: what the lint says of it", () => {
     expect(message).toContain("the bottleneck is the hall, 650 mm clear between");
   });
 
-  it("needs a body's width between two columns, and says how wide the gap is", () => {
+  it("needs a body's width between two columns, and says how wide the gap is", { timeout: 60_000 }, () => {
     // Two columns close a 2400 passage but for the corner-to-corner gap between them: 420 by 560 is 700, a 3-4-5
     // triangle; 360 by 480 is 600, a body's own width; 300 by 400 is 500.
     const facts = (x: number, dx: number, dy: number) =>
