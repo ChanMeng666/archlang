@@ -843,8 +843,9 @@ export const WHOLE = digestTable("WHOLE", [
     "table:furniture-relations-plans#FURNITURE_RELATION_PLANS[2][1]",
   ],
 
+  // RM9.937 (RM-D487, was 77a135b3): `E_FACING_TRANSPOSED` says "on the wrong side of its footprint".
   [
-    "77a135b355d61ee48ed2f265c7dbb99da75edcb9ab381ead6c615e4cf8facd39",
+    "dd169769b5519a1bccd4e1792ff9bf137a679317531e0f58ce69f4bc6fbcd8b1",
     "table:furniture-relations-plans#FURNITURE_RELATION_PLANS[3][1]",
   ],
 

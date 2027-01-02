@@ -210,6 +210,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A window onto a courtyard, terrace or balcony counts as before, and so does one that faces undrawn
   ground for part of its clear width. `describe().windows[].room`
   does not change. An existing plan can gain a warning and fail `lint --strict`.
+- The message and the help of `E_FACING_TRANSPOSED` say that the piece's back would be on the wrong side
+  of its footprint. They said "its short side", which is where a WC's back belongs.
+- The language reference, the analysis page, `describe --help` and the help of several codes now match
+  the program: automatic wall ids, the order of a placement's words, how a room's name wraps, which
+  roof words `W_ROOF_WORD_PLACED` covers, when `finish` adds `schedule rooms`, what `--level` and
+  `--select` return, and the 1 mm a piece may enter a doorway's clear floor.
 
 ### Added
 

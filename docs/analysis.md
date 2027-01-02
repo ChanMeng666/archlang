@@ -3318,8 +3318,9 @@ archlang validate plan.arch --severity error --json                      # only 
 
 > **A display filter never changes gating.** `--code` and `--severity` (like `describe`'s
 > `--select` / `--room`) filter what is *shown*; `ok` and the exit code are always computed
-> from the **unfiltered** diagnostic set, and a narrowed result marks itself with
-> `filtered: true` and a `total_diagnostics` count. Reading less can never make a broken
+> from the **unfiltered** diagnostic set. A result narrowed by `--code` or `--severity` carries
+> `filtered: true` and a `total_diagnostics` count, one narrowed by `--room`, `--zone` or `--level` carries
+> `filtered: true`, and `--select` prints the keys you named with `ok`, `plan`, `units` and `diagnostics`, with no mark. Reading less can never make a broken
 > plan look sound.
 
 ### The summary line
@@ -3835,7 +3836,7 @@ ramp anchor.
 | R12 dwelling aspect | light | the number of compass sides that habitable rooms face through windows or glazed doors to the outside. A court counts as outside as described above. A window between two indoor rooms gives no aspect. If the rooms on either side are unclear, the window still counts. A shared pane counts once, taking the first facing in N, E, S, W order among the habitable rooms it serves. Roof windows add no side. Homes score 0 for none, 0.5 for one (0 if it is the pole side of a `site`) and 1 for two or more | — | London Plan D6, LPG C4.1 [S] |
 | R14 common area at the heart | circulation | the best rank, by total depth on the access graph, of a living or dining room | rank n → ⌈n/3⌉ | Alexander 129; Hanson 1998 |
 | R15 night-zone contiguity | zoning | the share of bedroom pairs (joined without going outside) that open onto a common hall or corridor | 0 → 1 | 动静分区; Alexander 136 [V] |
-| R16 corner doors | circulation | per door into a room under 15 m² (not a hall), whether the nearer jamb is within max(wall thickness, 600 mm) of the room's corner; rectilinear rooms only | 0 → 1 | Alexander 196 [V]; ResPlan jamb-to-corner p50 [prior] |
+| R16 corner doors | circulation | per door between two rooms, into one under 15 m² (not a hall), whether the nearer jamb is within max(wall thickness, 600 mm) of the room's corner; rectilinear rooms only | 0 → 1 | Alexander 196 [V]; ResPlan jamb-to-corner p50 [prior] |
 | R17 axis economy | geometry | distinct x and y lines of room and wall edges (lines within 100 mm are one) per room that is not circulation; four rooms or more | 2.5 → 1.5 | Brandão 2008 [S] |
 | R18 shape regularity | geometry | per bedroom, bath or kitchen, floor area ÷ the area of its minimum enclosing rectangle (a circle is skipped, including a full turn of arcs with the same centre and radius) | 0.75 → 0.9 | Alexander 191 [V]; ResPlan rectangularity p10 [prior] |
 | R20 wet stacking | zoning | on two or more storeys with a bath or WC, the share of those rooms whose floor overlaps, in plan, by more than 1 mm across, one on the nearest storey above or below that has one (touching never counts, utility rooms are excluded and one storey is not judged) | 0 → 1 | Scottish Government, *Conversion of traditional buildings: guidance*, 3.12.4 [V] |
