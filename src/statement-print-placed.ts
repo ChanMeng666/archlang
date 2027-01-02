@@ -66,6 +66,12 @@ function heightsStr(s: { sill?: Expr; head?: Expr }): string {
   return `${s.sill !== undefined ? ` sill ${exprStr(s.sill)}` : ""}${s.head !== undefined ? ` head ${exprStr(s.head)}` : ""}`;
 }
 
+/** ` reveal <face> <mm> frame <mm>`, those written. */
+function revealStr(s: WindowNode): string {
+  const reveal = s.reveal ? ` reveal ${s.reveal.from} ${exprStr(s.reveal.mm)}` : "";
+  return `${reveal}${s.frame !== undefined ? ` frame ${exprStr(s.frame)}` : ""}`;
+}
+
 /** A `door`, `window` or `opening` statement, canonically, on one line. */
 export function openingText(s: DoorNode | WindowNode | OpeningNode): string {
   const id = s.id ? `id=${s.id} ` : "";
@@ -91,7 +97,7 @@ export function openingText(s: DoorNode | WindowNode | OpeningNode): string {
       return `door ${id}${doorKind}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${on}${hinge}${swing}${slide}${open}${lift}${heightsStr(s)}`;
     }
     case "window":
-      return `window ${id}${s.windowKind ? `${s.windowKind} ` : ""}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${s.hinge ? ` hinge ${s.hinge}` : ""}${heightsStr(s)}`;
+      return `window ${id}${s.windowKind ? `${s.windowKind} ` : ""}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${s.hinge ? ` hinge ${s.hinge}` : ""}${heightsStr(s)}${revealStr(s)}`;
     case "opening":
       return `opening ${id}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${heightsStr(s)}`;
   }

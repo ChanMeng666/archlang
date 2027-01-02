@@ -281,6 +281,11 @@ export interface OpeningJson extends InstanceMark {
    *  next to it. Same gating, and never on an `opening` that writes none: it ends at the top of its wall. Must sit
    *  above {@link OpeningJson.sill} and no higher than the host wall. */
   head?: number;
+  /** `window` only: where its frame stands in the thickness of its wall, as written. `mm` is the distance from the face
+   *  `from` names (`outside`, `inside` or a room's id) to the near side of the frame. */
+  reveal?: { from: string; mm: number };
+  /** `window` only: the frame's depth across the wall, in mm, as written. */
+  frame?: number;
 }
 
 /**

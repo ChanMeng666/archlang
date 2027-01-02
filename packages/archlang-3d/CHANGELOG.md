@@ -9,6 +9,8 @@
 - `assumptions` has a `room-floor-offset-omitted` row for each room that writes a `floor_offset` other than 0: the
   preview does not raise or lower a floor yet, so the room, its doors and its windows stand on the storey floor
   (card RM9.975).
+- `assumptions` has a `window-reveal-omitted` row for each window that writes `reveal` or `frame`: the preview does not
+  build them yet, so the frame stands in the middle of its wall (card RM9.1112).
 
 ### Fixed
 

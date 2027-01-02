@@ -127,7 +127,7 @@ import {
   type StackedStorey,
   violationOf,
 } from "./keep.js";
-import type { KeepNode } from "./ast.js";
+import type { KeepNode, WindowNode } from "./ast.js";
 import { keepFormText } from "./statement-print-placed.js";
 import type {
   RColumn,
@@ -209,6 +209,7 @@ import {
 import { checkFloorOffsetOverlaps } from "./floor-offset.js";
 import { settleOpeningFloors } from "./opening-floor.js";
 import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
+import { type Reveal, settleReveals } from "./elements/reveal.js";
 import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
   deepestFirst,
@@ -2901,6 +2902,20 @@ function resolveBody(
     const e = entryOf.get(from);
     if (e) entryOf.set(to, e);
   });
+  // Where in its wall each frame stands that a `reveal` or a `frame` places, once every floor beside it stands.
+  const frames = settleReveals(elements, {
+    spans: (el) => entryOf.get(el)?.node as WindowNode | undefined,
+    copied: (from, to) => {
+      const e = entryOf.get(from);
+      if (e) entryOf.set(to, e);
+    },
+    report: (el, d) => {
+      const e = entryOf.get(el);
+      diagnostics.push(e ? stampProvenance(d, e.frame, e.file) : d);
+    },
+    later: (host) => hostWallOf(host, walls)?.status === "demolish",
+    roomsGone: refusedIds.size > 0 || outside.size > 0,
+  });
   // Before the walls copy their openings' heights: the floor each one measures its own from.
   settleOpeningFloors(
     elements,
@@ -2925,6 +2940,7 @@ function resolveBody(
   //     (`on <id>`, `wall <id>`), it is refused. The drawing keeps the hosting it always had.
   //     Only a plan that marks a wall `demolish` reaches the loop.
   const rehosted = new Map<ResolvedElement, WallSegment>();
+  const refitted = new Map<ResolvedElement, Reveal | undefined>();
   if (walls.some((w) => w.status === "demolish")) {
     const standingWalls = walls.filter((w) => w.status !== "demolish");
     for (const el of elements) {
@@ -2954,6 +2970,7 @@ function resolveBody(
             );
           }
           rehosted.set(el, seg);
+          if (el.kind === "window" && frames) refitted.set(el, frames.refit(el, seg));
           continue;
         }
       }
@@ -3162,7 +3179,7 @@ function resolveBody(
     // A `status demolish` wall (B3a) is drawn but stands in no analysis: `elements`/`walls` are
     // the plan after the demolition and `drawn` the plan as drawn. No such wall, no `drawn` key
     // and the very arrays, so the IR is the one it always was.
-    ...afterDemolition(elements, walls, rehosted),
+    ...afterDemolition(elements, walls, rehosted, refitted),
     ...(instances.length > 0 ? { instances } : {}),
   };
   if (askedWritten) noteAsked(ir);

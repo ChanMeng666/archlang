@@ -107,6 +107,7 @@ import {
 import {
   ATTRIBUTE_KEYWORDS,
   OUTDOOR_STEPS_WORDS,
+  REVEAL_CLAUSE_WORDS,
   ROOF_CLAUSE_WORDS,
   KEEP_GRADES,
   KEEP_WORDS,
@@ -715,6 +716,7 @@ class Parser {
     const elsewhere: readonly string[] = [
       ...(lead === "roof" ? [] : ROOF_CLAUSE_WORDS),
       ...(lead === "outdoor" ? [] : OUTDOOR_STEPS_WORDS),
+      ...(lead === "window" ? [] : REVEAL_CLAUSE_WORDS),
       "turn",
       "fill",
     ];

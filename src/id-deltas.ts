@@ -4,6 +4,7 @@
  * before allocation.
  */
 import { seatingOf } from "./elements/seating.js";
+import { revealText } from "./elements/reveal.js";
 import type { Binding, ScopeAt, ScopeTrace } from "./scope-trace.js";
 import type { BindingSide } from "./impact-bindings.js";
 import { isPluginStatement } from "./parser.js";
@@ -167,7 +168,12 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
     case "opening":
       return { headWritten: printed(e._head) };
     case "window":
-      return { corner: e._corner?.at, sillWritten: e._sillAuthored, headWritten: printed(e._head) };
+      return {
+        corner: e._corner?.at,
+        sillWritten: e._sillAuthored,
+        headWritten: printed(e._head),
+        reveal: e._reveal && revealText(e._reveal),
+      };
     case "roof":
       return { follows: followsWalls(e) };
     case "route":

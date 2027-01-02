@@ -2213,7 +2213,8 @@ function buildChanges(
         ? `moved ${offsetPhrase({ dx: pb.x - pa.x, dy: pb.y - pa.y })}`
         : "";
     const o = openingById.get(`${kind}\u0000${id}`);
-    if (o && (o.change === "resized" || o.change === "rehosted" || o.change === "changed")) {
+    // One whose frame alone moved in its wall is told below, as any other clause that changed.
+    if (o && (o.change === "resized" || o.change === "rehosted" || o.placementChanged)) {
       // One that slid along the host it is written on is `moved`, by whatever rule it did.
       const slid = o.change === "changed" && o.placementChanged && move && sameHostWritten(o);
       set(

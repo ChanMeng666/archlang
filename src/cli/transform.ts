@@ -256,7 +256,8 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
   // Here and not in CLAUSES: `lift` is a clause of a door alone. In a door it may also name a wall or a room
   // (`on lift at …`): the walk takes it for the clause only before `standard`, `high` or `vertical`.
   door: { default: "-", at: "P", lift: "F" },
-  window: { default: "-", at: "P" },
+  // `reveal` and `frame` measure across the wall, whose thickness stays.
+  window: { default: "-", at: "P", reveal: "F", frame: "F" },
   opening: { default: "-", at: "P" },
   furniture: { default: "-", size: "F", allow: "-", within: "F", seating: "-", stools: "F", behind: "F" },
   dim: { default: "S", offset: "F", radius: "-", diameter: "-" },
@@ -1227,8 +1228,8 @@ class Reader {
           if (cls === "X")
             throw new Refuse("unsupported", `line ${t.line}: \`${t.value}\` cannot be scaled by this command`, t.line);
           this.i++;
-          // `standard`, `high` or `vertical`: the word of the clause, whatever is named so.
-          if (lifts) this.i++;
+          // `standard`, `high` or `vertical`: the word of the clause, whatever is named so; and the face after `reveal`.
+          if (lifts || (owner.kind === "window" && t.value === "reveal")) this.i++;
           continue;
         }
       }

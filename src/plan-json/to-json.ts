@@ -496,6 +496,8 @@ function frameJson(
       if (e.kind === "window") {
         if (e.windowKind !== undefined) base.window_kind = e.windowKind;
         if (e.hinge !== undefined) base.hinge = e.hinge;
+        if (e._reveal?.from !== undefined) base.reveal = { from: e._reveal.from, mm: e._reveal.mm! };
+        if (e._reveal?.drawn) base.frame = e._reveal.frame;
       }
       // The vertical datum, under the one gate. `sill` is a window's alone — a
       // door's and a cased opening's sill is the floor, and emitting `sill: 0` for them

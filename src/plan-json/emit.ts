@@ -353,6 +353,8 @@ function emitOpening(o: OpeningJson): string {
   // above refuses it anywhere else, so this needs no second check.
   if (o.kind === "window" && o.sill !== undefined) line += ` sill ${num(o.sill)}`;
   if (o.head !== undefined) line += ` head ${num(o.head)}`;
+  if (o.reveal) line += ` reveal ${o.reveal.from} ${num(o.reveal.mm)}`;
+  if (o.frame !== undefined) line += ` frame ${num(o.frame)}`;
   return line;
 }
 

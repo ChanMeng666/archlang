@@ -589,6 +589,30 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               "Top of the opening above this storey's floor (beside a room with `floor_offset`, above the higher floor next to it), in millimetres — 2100 for a door or a window. Left out of a cased opening that writes none, which ends at the top of its wall. Must be above `sill` and no higher than the host wall. Draws nothing.",
           },
+          reveal: {
+            type: "object",
+            additionalProperties: false,
+            required: ["from", "mm"],
+            description:
+              "WINDOW ONLY: where the frame stands in the thickness of its wall, as written (`reveal outside 100`). Absent, it stands in the middle.",
+            properties: {
+              from: {
+                type: "string",
+                description: "The face of the wall the distance is measured from: `outside`, `inside` or the id of a room beside it.",
+              },
+              mm: {
+                type: "number",
+                minimum: 0,
+                description: "Distance in millimetres from that face to the near side of the frame.",
+              },
+            },
+          },
+          frame: {
+            type: "number",
+            exclusiveMinimum: 0,
+            description:
+              "WINDOW ONLY: the frame's depth across the wall, in millimetres, as written. With `reveal`, the two together are at most the wall's thickness.",
+          },
         },
       },
     },

@@ -266,6 +266,14 @@ export interface WindowSummary {
   sill_default?: true;
   /** Top of the glazing above this storey's floor, in mm. Same gating as `sill`. */
   head?: number;
+  /**
+   * Where the window's frame stands in the thickness of its wall, mm. Present only when the statement writes `reveal`
+   * or `frame`. `mm` is the distance from the face `from` names (`outside`, `inside` or a room's id) to the near side of the
+   * frame, `frame_mm` the frame's depth and `far_mm` what is left behind it: the three add up to the wall's thickness.
+   * No `from`: only `frame` is written, and the frame stands in the middle. `frame_default`: no `frame` is written,
+   * and the depth is the 60 mm a frame is then taken as.
+   */
+  reveal?: { from?: string; mm: number; frame_mm: number; far_mm: number; frame_default?: true };
 }
 
 export interface OpeningSummary {

@@ -11,6 +11,7 @@
  */
 
 import { an } from "../article.js";
+import type { Reveal } from "../elements/reveal.js";
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
 import { noteDoorway } from "../wall-clauses.js";
 import type { Frame } from "../frame.js";
@@ -526,6 +527,7 @@ export function afterDemolition(
   elements: ResolvedElement[],
   walls: RWall[],
   rehosted: ReadonlyMap<ResolvedElement, WallSegment>,
+  refitted: ReadonlyMap<ResolvedElement, Reveal | undefined>,
 ): Pick<ResolvedPlan, "elements" | "walls" | "drawn"> {
   if (!walls.some((w) => w.status === "demolish")) return { elements, walls };
   const demolished = (e: ResolvedElement): boolean => e.kind === "wall" && (e as RWall).status === "demolish";
@@ -551,6 +553,12 @@ export function afterDemolition(
       | RDoor
       | RWindow
       | ROpening);
+    // Its frame stands in the new wall by that wall's thickness.
+    if (stands.kind === "window" && refitted.has(el)) {
+      const frame = refitted.get(el);
+      if (frame) stands._reveal = frame;
+      else delete stands._reveal;
+    }
     copy.openings.push({
       at: place.at,
       width: o.width,
