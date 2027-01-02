@@ -1,0 +1,11 @@
+plan "Workshop" {
+  units mm
+  grid 10
+  let divider = 4000
+  room id=work at (100,100) size (divider - 100) x 6800
+  room id=hall at (divider,100) size (9900 - divider) x 6800
+  walls from rooms exterior 200 partition 100
+  door id=link between work and hall at center width 800 swing into work
+  door id=north on hall.top at 2900 from end width 1000 swing into hall
+  window id=west on work.left at center width 1600
+}

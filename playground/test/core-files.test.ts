@@ -6,6 +6,8 @@ import {
   coreFiles,
   DESCRIBE_ENTRY,
   describeFiles,
+  EDIT_ADVICE_ENTRY,
+  editAdviceFiles,
   ENTRY,
   FIRST_USE_ENTRY,
   firstUseFiles,
@@ -69,7 +71,12 @@ describe("the embed page's own modules (RM9.598)", () => {
 
   it("neither page reaches the keeps' measures statically, nor the gallery the compiler (RM9.926)", () => {
     for (const entry of ["embed.ts", "main.ts", "actions.ts", "compile-worker.ts", "examples.ts"])
-      expect(reachSrc(entry).has("keep-measures-core.ts"), `${entry} statically reaches the measures`).toBe(false);
+      for (const door of ["keep-measures-core.ts", "tools-core.ts"])
+        expect(reachSrc(entry).has(door), `${entry} statically reaches ${door}`).toBe(false);
+    // The embed shows a plan and offers no edit: what checks one is not in the chunk it loads (RM9.822).
+    expect(reachSrc("tools-core.ts")).toContain("keep-measures-core.ts");
+    const embeds = readFileSync(join(REPO, "playground/src/keep-measures-core.ts"), "utf8");
+    expect(embeds).not.toMatch(/from "[^"]*(?:edit-advice|tools-core)/);
     // The gallery shows before the compiler is in, and tools-page.ts rides with it.
     const gallery = reachSrc("examples.ts");
     expect(gallery).toContain("tools-page.ts");
@@ -165,6 +172,28 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     expect([...over({})]).toEqual([]);
   });
 
+  it("editAdviceFiles is edit-advice-path.js and what neither the compiler nor the measures hold", () => {
+    // Card RM9.822: the embed loads the measures and offers no edit.
+    const files: Record<string, string> = {
+      "index.js": 'import { compile } from "./chunk-A.js";\nexport { compile };\n',
+      [EDIT_ADVICE_ENTRY]: 'import { advice } from "./chunk-P.js";\nexport { advice };\n',
+      "chunk-A.js": "var compile = 1;\nexport { compile };\n",
+      "chunk-K.js": "var k = 2;\nexport { k };\n",
+      "chunk-P.js":
+        'import { compile } from "./chunk-A.js";\nimport { k } from "./chunk-K.js";\nvar advice = 3;\nexport { advice };\n',
+    };
+    const over = (f: Record<string, string>) =>
+      editAdviceFiles(
+        (rel) => f[rel]!,
+        (rel) => rel in f,
+        new Set(["index.js", "chunk-A.js", "chunk-K.js"]),
+      );
+    expect([...over(files)]).toEqual([EDIT_ADVICE_ENTRY, "chunk-P.js"]);
+    const { [EDIT_ADVICE_ENTRY]: _entry, ...without } = files;
+    expect(() => over(without)).toThrow(/edit-advice-path\.js is missing/);
+    expect([...over({})]).toEqual([]);
+  });
+
   it("settleFile is the built file with settleAnnotations alone, and refuses one that brings more", () => {
     // Card RM9.713: the page's first drawing loads it, so nothing of the keep measures may come along.
     const built = (modules: string[], from = "chunk-A.js"): Record<string, string> => ({
@@ -190,14 +219,15 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     expect(config.indexOf('name: "settle"')).toBeLessThan(config.indexOf('name: "keep-measures"'));
   });
 
-  it("openingFiles is the two built files whose modules the page forwards, each alone in its file", () => {
+  it("openingFiles is the three built files whose modules the page forwards, each alone in its file", () => {
     const built = (roofs: readonly string[]): Record<string, string> => ({
       "index.js": 'import { compile } from "./chunk-A.js";\nexport { compile };\n',
       [OPENING_ENTRY]:
-        'import {\n  parseRoof\n} from "./chunk-R.js";\nimport {\n  near\n} from "./chunk-J.js";\nimport "./chunk-A.js";\n',
+        'import {\n  parseRoof\n} from "./chunk-R.js";\nimport {\n  near\n} from "./chunk-J.js";\nimport {\n  onWrittenFaces\n} from "./chunk-W.js";\nimport "./chunk-A.js";\n',
       "chunk-A.js": "// src/datum.ts\nvar a = 1;\n",
       "chunk-R.js": roofs.map((m) => `// ${m}\n`).join(""),
       "chunk-J.js": OPENING_MODULES[0]!.map((m) => `// ${m}\n`).join(""),
+      "chunk-W.js": OPENING_MODULES[2]!.map((m) => `// ${m}\n`).join(""),
     });
     const over = (files: Record<string, string>) => [
       ...openingFiles(
@@ -206,7 +236,7 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
       ),
     ];
     const roofs = OPENING_MODULES[1]!;
-    expect(over(built(roofs)).sort()).toEqual(["chunk-J.js", "chunk-R.js"]);
+    expect(over(built(roofs)).sort()).toEqual(["chunk-J.js", "chunk-R.js", "chunk-W.js"]);
     // One more module there would be swapped out too; one missing would be back in the compiler.
     expect(() => over(built([...roofs, "src/attach.ts"]))).toThrow(/not together in a built file of their own/);
     expect(() => over(built(roofs.slice(1)))).toThrow(/not together in a built file of their own/);

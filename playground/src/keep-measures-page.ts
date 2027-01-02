@@ -6,7 +6,7 @@
 import { OPENING_FAILED } from "./opening-reader.js";
 import { needsSheetRenderers as needsTools } from "./opening-preflight.js";
 import { lex, unreadKeeps } from "./compiler.js";
-import { siteKeepsNow } from "./site-keeps.js";
+import { siteKeepsNow, soon } from "./site-keeps.js";
 
 type Tools = typeof import("./keep-measures-core.js");
 /** What this page draws with. It shows no suggestion, so what finds one may be absent. */
@@ -44,17 +44,48 @@ const pending = {
   openingTagNodes: unavailable,
   place: unavailable,
   openingRows: unavailable,
+  keepOnPage: unavailable,
   sceneLegend: unavailable,
 };
-export const sheetRenderersNow = (): Tools["SHEET_RENDERERS"] => loaded?.SHEET_RENDERERS ?? pending;
+// A page as it is first laid out is whole but for a text its edge cuts (src/sheet-edge.ts, RM9.950).
+const asLaid: Tools["SHEET_RENDERERS"] = {
+  ...pending,
+  keepOnPage: ({ first }) => ({ laid: first, texts: [] }),
+};
+/** What draws with the chunk, or stops for want of it; with `cut`, a long text may instead stay cut by the page's edge. */
+export const sheetRenderersNow = (cut = false): Tools["SHEET_RENDERERS"] =>
+  loaded?.SHEET_RENDERERS ?? (cut ? asLaid : pending);
+
+/** The strip's words over a drawing with such a text. */
+export const TEXT_CUT = "A long text may be cut off: the code that places it has not loaded.";
+
+/**
+ * Draw once `load` has come, or, when that takes longer than `soon` waits or fails, at once with the text cut,
+ * and again when it comes after all. `draw` is told whether the text is still cut and whether it draws again.
+ */
+export function drawWhenLoaded(
+  load: Promise<unknown>,
+  draw: (cut: boolean, again: boolean) => void,
+  ms?: number,
+): void {
+  let early = false;
+  void soon(load, ms).then((ready) => {
+    early = !ready;
+    draw(early, false);
+  });
+  load.then(
+    () => early && draw(false, true),
+    () => {},
+  );
+}
 
 /**
  * Load the shared chunk for keeps, measured openings, tables and outdoor layers.
- * Return undefined for other sources or after loading. A failed load is forgotten, so the next call asks again: the caller compiles without
+ * Return undefined for other sources, unless `force`d, or after loading. A failed load is forgotten, so the next call asks again: the caller compiles without
  * them meanwhile, and the core reports each `hard` keep as not checked, never as holding.
  */
-export function keepMeasuresFor(source: string): Promise<KeepMeasures> | undefined {
-  if (loaded || !needsSheetRenderers(source)) return undefined;
+export function keepMeasuresFor(source: string, force = false): Promise<KeepMeasures> | undefined {
+  if (loaded || !(force || needsSheetRenderers(source))) return undefined;
   loading ??= import("./keep-measures-core.js").then(
     (m) => {
       loaded = m;

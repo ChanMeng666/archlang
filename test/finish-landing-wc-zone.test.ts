@@ -96,11 +96,25 @@ ${family === "L" ? "" : extra}}
   }
 }
 
-/** `finish`'s furnish stage with and without the upgrade, measured as `finish` measures a plan. */
-function both(src: string) {
+/**
+ * `finish`'s furnish stage on `src`, and the measure it read. The two laws below sweep the same seeded
+ * plans, so each plan is furnished once and its codes measured once, however many blocks read it.
+ */
+const stages = new Map<string, { codes: (s: string) => FurnishCodes; now: ReturnType<typeof furnishStage> }>();
+function stage(src: string) {
+  const held = stages.get(src);
+  if (held) return held;
   const memo = new Map();
   const codes = (s: string) => codesOf(s, {}, memo);
-  return { before: furnishStage(src, {}, codes, { upgrade: false }), after: furnishStage(src, {}, codes) };
+  const made = { codes, now: furnishStage(src, {}, codes) };
+  stages.set(src, made);
+  return made;
+}
+
+/** `finish`'s furnish stage with and without the upgrade, measured as `finish` measures a plan. */
+function both(src: string) {
+  const { codes, now } = stage(src);
+  return { before: furnishStage(src, {}, codes, { upgrade: false }), after: now };
 }
 
 /** The words each room was given. */
@@ -115,10 +129,20 @@ function byRoom(r: ReturnType<typeof furnishStage>): Map<string, Map<string, num
   return out;
 }
 
+/** `lint()` of a source, once: the laws below read one finished plan's findings several times. */
+const linted = new Map<string, ReturnType<typeof lint>>();
+function lintOnce(src: string): ReturnType<typeof lint> {
+  const held = linted.get(src);
+  if (held) return held;
+  const found = lint(src);
+  linted.set(src, found);
+  return found;
+}
+
 /** Every lint code of a source, drafting ones included, as a multiset. */
 function lintCodes(src: string): Map<string, number> {
   const m = new Map<string, number>();
-  for (const d of lint(src)) m.set(d.code!, (m.get(d.code!) ?? 0) + 1);
+  for (const d of lintOnce(src)) m.set(d.code!, (m.get(d.code!) ?? 0) + 1);
   return m;
 }
 
@@ -437,11 +461,10 @@ describe("W_HOB_NO_LANDING: finish never leaves a kitchen empty for it, and name
     ...(c.storeys ? { storeys: new Map([...c.storeys].map(([k, m]) => [k, drop(m)])) } : {}),
   });
   const run = (src: string) => {
-    const memo = new Map();
-    const codes = (s: string) => codesOf(s, {}, memo);
-    return { was: furnishStage(src, {}, (s) => blind(codes(s))), now: furnishStage(src, {}, codes) };
+    const { codes, now } = stage(src);
+    return { was: furnishStage(src, {}, (s) => blind(codes(s))), now };
   };
-  const hobs = (src: string): number => lint(src).filter((d) => d.code === CODE).length;
+  const hobs = (src: string): number => lintOnce(src).filter((d) => d.code === CODE).length;
 
   it.each([
     ["one-room", 4242, 70, "one"],

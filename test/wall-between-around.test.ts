@@ -33,7 +33,12 @@ const irOf = (src: string): ResolvedPlan => {
   return r.ir;
 };
 const errors = (src: string) => compile(src).diagnostics.filter((d) => d.severity === "error");
-const strip = (src: string) => lint(src).map(({ span: _s, fixes: _f, ...d }) => d);
+/** What the two sources say alike: where each statement stands in its own text is left out. */
+const strip = (src: string) =>
+  lint(src).map(({ span: _s, fixes: _f, relatedSpans, ...d }) => ({
+    ...d,
+    ...(relatedSpans ? { related: relatedSpans.map((r) => r.message) } : {}),
+  }));
 const wallOf = (src: string, id: string): RWall => irOf(src).walls.find((w) => w.id === id)!;
 /** describe() less the pairwise facts: what must equal the typed twin. */
 const plain = (src: string): unknown => {

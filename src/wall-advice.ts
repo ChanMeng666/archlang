@@ -301,7 +301,7 @@ function wallIsMeant(
 }
 
 const checked: PositionFix = /* @__PURE__ */ Object.assign(
-  (...[f, others]: Parameters<PositionFix>) => attachPosFix(f, others, CHECKS),
+  (...[f, others, entries]: Parameters<PositionFix>) => attachPosFix(f, others, entries, CHECKS),
   {
     key: "",
     stands: ((o, at, half, run, all, walls, own, meant) => {

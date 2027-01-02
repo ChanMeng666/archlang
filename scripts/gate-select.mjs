@@ -159,16 +159,16 @@ export function scanningGuards(
 // one of TREE_MAX_FILES slots. The table includes import and collect time (test/durations-reporter.ts).
 // BUDGET_PICKS below records the guards the seconds budget protects across table refreshes.
 export const TREE_ROOTS = ["src", "scripts", "eval", "test", "packages", ".claude", "playground", "editors"];
-/** Roots added after the caps were set (RM9.573). A scan only they wake comes last in tree rank. */
+/** Roots added after the caps were set (RM9.573). Rank them last within each group. */
 const LATE_ROOTS = ["playground", "editors"];
 /** Roots a scanner may list by a folder below them (`playground/test`): it wakes for a change in that folder. */
-const BY_SUBFOLDER = ["src", ...LATE_ROOTS];
+const BY_SUBFOLDER = ["src", "packages", ...LATE_ROOTS];
 export const TREE_MAX_FILES = 36;
 export const TREE_FREE_SECS = 1;
 export const TREE_MAX_SECS = 55;
 /** The recorded seconds assumed for a scanner the duration record does not list yet (a source scan is cheap). */
 export const UNKNOWN_SCAN_SECS = 0.5;
-const LISTS_A_TREE = /\b(?:readdirSync|readdir|opendirSync|globSync)\s*\(|ls-files/;
+const LISTS_A_TREE = /\b(?:readdirSync|readdir|opendirSync|globSync|walkFiles)\s*\(|ls-files/;
 const READS_FILES = /\breadFileSync\s*\(/;
 
 /** Whether `f` is a change a scanner of the `root` tree can see (code; any file under `.claude/`). */
@@ -176,32 +176,51 @@ export const touchesTree = (root, f) => f.startsWith(`${root}/`) && (CODE.test(f
 
 // A directory call, a recursive walk, or a path bound for one. A joined path has to end
 // at a directory. "src" in join(ROOT, "playground", "src") is not the repository's src/.
-const DIR_ARG = /\b(?:readdirSync|readdir|opendirSync|globSync|walk|codesInSource)\(\s*["']([^"'\s]+)["']/g;
+const DIR_ARG =
+  /(?<!["'`])\b(?:readdirSync|readdir|opendirSync|globSync|walk|codesInSource)\s*\(\s*(?:["']([^"'\s]+)["']|([\w$]+)\s*(?=[,)]))/g;
+const DIR_CONST = /\bconst\s+([\w$]+)\s*=\s*["']([^"'\s]+)["'][ \t]*(?=;|$)/gm;
+// With no filter, test/helpers/corpus.ts walks plans, even under test/ or eval/.
+const FILTERED_WALK = /\bwalkFiles\s*\(\s*["']([^"'\s]+)["']\s*,/g;
+const PACKAGE_LIST = /\.\.\.readdirSync\(\s*(?:join|resolve)\(\s*\w+\s*,\s*["']packages["']\s*\)/;
 const DIR_PATH =
   /\b(?:join|resolve|resolvePath)\(\s*(?:(?:[\w.]+|fileURLToPath\(new URL\([^()]*\)\))\s*,\s*)?(?:["']\.\.?["']\s*,\s*)*["']([^"'\s]+)["'](?:\s*,\s*["']([\w-]+)["'])?\s*\)/g;
 
-/** A directory being listed. A walk below a `BY_SUBFOLDER` root only sees changes in that subtree. */
-export function listedTrees(text, changed = []) {
+// Keep inferred listings separate so they can use spare slots without displacing direct scans.
+function treeListings(text, changed) {
   const roots = new Set();
-  if (!LISTS_A_TREE.test(text)) return roots;
+  const inferred = new Set();
+  if (!LISTS_A_TREE.test(text)) return { roots, inferred };
   const code = text
     .split("\n")
     .filter((line) => !COMMENT_LINE.test(line))
     .join("\n");
-  const addDir = (dir) => {
+  const addDir = (dir, into = roots) => {
     const path = dir.replace(/^(?:\.\.?\/)+/, "").replace(/\/$/, "");
-    if (TREE_ROOTS.includes(path)) roots.add(path);
-    else if (!path.includes(".") && changed.some((f) => touchesTree(path, f))) {
+    if (TREE_ROOTS.includes(path)) into.add(path);
+    else if (!path.includes(".")) {
       const root = path.split("/")[0];
-      if (BY_SUBFOLDER.includes(root)) roots.add(root);
+      if (BY_SUBFOLDER.includes(root) && changed.some((f) => touchesTree(path, f))) into.add(root);
     }
   };
+  for (const m of code.matchAll(FILTERED_WALK)) addDir(m[1], inferred);
   if (LISTS_A_DIR.test(code)) {
-    for (const m of code.matchAll(DIR_ARG)) addDir(m[1]);
+    // An unrelated label or a file read can also name a source directory.
+    // Only follow constants used as the whole first argument of a listing.
+    const names = new Set();
+    for (const m of code.matchAll(DIR_ARG)) {
+      if (m[1]) addDir(m[1]);
+      else names.add(m[2]);
+    }
+    if (names.size) {
+      for (const m of code.matchAll(DIR_CONST)) if (names.has(m[1])) addDir(m[2], inferred);
+    }
     for (const m of code.matchAll(DIR_PATH)) addDir(m[2] ? `${m[1]}/${m[2]}` : m[1]);
     // Walkers that enumerate root and workspace tests from a directory array.
-    for (const list of code.matchAll(/\b\w*ROOTS\s*=\s*\[([^[\]]*)\]/g))
-      for (const m of list[1].matchAll(QUOTED)) addDir(m[1]);
+    for (const list of code.matchAll(/\b(\w+)\s*=\s*\[([^[\]]*)\]/g)) {
+      const named = list[1].endsWith("ROOTS");
+      if (!named && !PACKAGE_LIST.test(list[2])) continue;
+      for (const m of list[2].matchAll(QUOTED)) addDir(m[1], named ? roots : inferred);
+    }
   }
   if (/["']ls-files["']/.test(code)) {
     // Literal directory arguments, glob pathspecs and anchored filters like /^(?:src|eval)\//.
@@ -216,7 +235,13 @@ export function listedTrees(text, changed = []) {
     if (code.includes("*.test.ts")) roots.add("test");
     if (/["']\*\.ts["']|\bCODE_EXTS\.has\(/.test(code)) for (const root of TREE_ROOTS) roots.add(root);
   }
-  return roots;
+  return { roots, inferred };
+}
+
+/** A walk below a `BY_SUBFOLDER` root only sees changes in that subtree. */
+export function listedTrees(text, changed = []) {
+  const { roots, inferred } = treeListings(text, changed);
+  return new Set([...roots, ...inferred]);
 }
 
 /** A test that imports the core (`../src/...`): it runs the compiler over what it reads. */
@@ -228,11 +253,17 @@ const IMPORTS_CORE = /from\s+["'](?:\.\.\/)+src\//;
  * finds as text, and does not run the compiler over a corpus: a test that lists `examples/` or `docs/` AND
  * imports the core is a corpus test, which `scanningGuards` and `corpusPins` select.
  */
+function sourceScan(text, file, changed) {
+  if (!file.startsWith("test/") || !READS_FILES.test(text)) return;
+  const scan = treeListings(text, changed);
+  if (scan.roots.size === 0 && scan.inferred.size === 0) return;
+  if (IMPORTS_CORE.test(text) && listedDirs(text).size > 0) return;
+  return scan;
+}
+
 export function scannedTrees(text, file = "test/x.test.ts", changed = []) {
-  const roots = listedTrees(text, changed);
-  if (!file.startsWith("test/") || roots.size === 0 || !READS_FILES.test(text)) return new Set();
-  if (listedDirs(text).size > 0 && IMPORTS_CORE.test(text)) return new Set();
-  return roots;
+  const scan = sourceScan(text, file, changed);
+  return scan ? new Set([...scan.roots, ...scan.inferred]) : new Set();
 }
 
 /** The head of `ordered` that fits `maxFiles` files and `maxSecs` seconds (a file that would overspend ends the list). */
@@ -253,16 +284,28 @@ function treeCandidates(ROOT, changed, files, inputs) {
   if (woken.length === 0) return [];
   const found = [];
   const tests = files.filter((f) => f.startsWith("test/") && !ALWAYS_GUARDS.includes(f));
-  const scan = (text, file) => scannedTrees(text, file, changed);
+  const scan = (text, file) => sourceScan(text, file, changed);
   for (const { t, reached, direct } of scansViaHelpers(ROOT, tests, scan, undefined, inputs)) {
-    const scanned = new Set(reached.flatMap((f) => [...direct.get(f)]));
-    const roots = [...scanned].filter((r) => woken.includes(r));
+    const scanned = new Set();
+    const inferred = new Set();
+    for (const f of reached) {
+      const hit = direct.get(f);
+      if (!hit) continue;
+      for (const r of hit.roots) scanned.add(r);
+      for (const r of hit.inferred) inferred.add(r);
+    }
+    const primary = [...scanned].filter((r) => woken.includes(r));
+    const roots = [...primary];
+    for (const r of inferred) if (woken.includes(r) && !scanned.has(r)) roots.push(r);
     if (roots.length > 0) {
+      // An additional match must not change the rank of a scan already selected directly.
+      const breadth = primary.length ? scanned : inferred;
       found.push({
         file: t,
         roots,
-        breadth: [...scanned].filter((r) => !LATE_ROOTS.includes(r)).length,
-        late: roots.every((r) => LATE_ROOTS.includes(r)),
+        breadth: [...breadth].filter((r) => !LATE_ROOTS.includes(r)).length,
+        late: (primary.length ? primary : roots).every((r) => LATE_ROOTS.includes(r)),
+        inferred: primary.length === 0,
         why: `scans ${roots.map((r) => `${r}/`).join(" and ")}`,
       });
     }
@@ -273,7 +316,12 @@ function treeCandidates(ROOT, changed, files, inputs) {
 function pickScanners(candidates, maxFiles, maxSecs, durations) {
   const found = candidates.map((g) => ({ ...g, secs: durations[g.file] ?? UNKNOWN_SCAN_SECS }));
   found.sort(
-    (a, b) => Number(a.late) - Number(b.late) || a.breadth - b.breadth || a.secs - b.secs || (a.file < b.file ? -1 : 1),
+    (a, b) =>
+      Number(a.inferred) - Number(b.inferred) ||
+      Number(a.late) - Number(b.late) ||
+      a.breadth - b.breadth ||
+      a.secs - b.secs ||
+      (a.file < b.file ? -1 : 1),
   );
   // A calibrated scanner keeps its file priority on both sides of the free threshold.
   // A stable sort preserves the tree rank for ties and for all uncalibrated scanners.
@@ -295,8 +343,9 @@ function pickScanners(candidates, maxFiles, maxSecs, durations) {
 }
 
 /**
- * The scanners woken by changed code, in rank order (late roots last, then fewest trees, seconds,
- * name). Missing prices use UNKNOWN_SCAN_SECS. Allocate slots to calibrated scans first by
+ * The scanners woken by changed code. A scan reached only by inference comes after direct
+ * matches. Within each group rank by late roots last, then fewest trees, seconds, name.
+ * Missing prices use UNKNOWN_SCAN_SECS. Allocate slots to calibrated scans first by
  * charged cost, then to the rest in rank order. The paid prefix must fit maxSecs. Free scans
  * still compete for a slot, including slots released when a paid scan goes over budget.
  */
@@ -595,6 +644,11 @@ export const WAKE_RULES = [
       "test/cli-manifest.test.ts",
       "test/llm-spec-drift.test.ts",
     ],
+  },
+  {
+    why: "the one-page spec",
+    touches: (f) => f === "spec.llm.md" || f === "scripts/gen-llm-spec.ts",
+    tests: ["test/llm-spec-drift.test.ts"],
   },
   {
     why: "the catalogue's texts",
@@ -937,10 +991,11 @@ export function toolChecks(files, gone = new Set()) {
   const tracked = new Set(files);
   const checks = new Map();
   for (const path of new Set([...files, ...gone])) {
-    const m = /^tools\/([^/]+)\/((?:[\w-]+_)?check(?:_[\w-]+)?)\.(?:mjs|py)$/.exec(path);
+    const m = /^tools\/([^/]+)\/((?:[\w-]+[_-])?check(?:[_-][\w-]+)?)\.(?:mjs|py)$/.exec(path);
     if (!m) continue;
-    const command = `test/${m[2].replaceAll("_", "-")}.test.ts`;
-    const file = m[2] !== "check" && tracked.has(command) ? command : `test/tools-${m[1]}.test.ts`;
+    const name = m[2].replaceAll("_", "-");
+    const own = [`test/${name}.test.ts`, `test/tools-${m[1]}-${name}.test.ts`].find((f) => tracked.has(f));
+    const file = name !== "check" && own ? own : `test/tools-${m[1]}.test.ts`;
     if (!tracked.has(file) || gone.has(file)) continue;
     if (!checks.has(file)) checks.set(file, { file, dir: `tools/${m[1]}/`, programs: [] });
     checks.get(file).programs.push(path);
@@ -1745,7 +1800,11 @@ export function planTests({
   const named = namedTests(changed, candidates, durations);
   addExtras("namedTests", named);
   addExtras("wakeRules", wokenTests(changed, candidates));
-  addExtras("treeGuards", treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, durations, inputs));
+  const scans = treeGuards(ROOT, touched, files, TREE_MAX_FILES, TREE_MAX_SECS, durations, inputs);
+  addExtras(
+    "treeGuards",
+    scans.filter((g) => !g.inferred),
+  );
   // With no remaining import hits, corpusPins' intersection is empty. Avoid a second
   // scan of the same test folders after discovering the published samples.
   if (nearest.length && changed.some((f) => f.startsWith("src/") && CODE.test(f))) {
@@ -1796,6 +1855,12 @@ export function planTests({
     ? integrationChecks(touched, related, files, goneSet, selected, durations, handSecs - handSpent)
     : { take: [], cut: [] };
   addExtras("wakeRules", regressions.take);
+  // A scan can also be a hand-written reader. Taking it out of that queue early can
+  // admit a costlier test and displace another reader further down the queue.
+  addExtras(
+    "treeGuards",
+    scans.filter((g) => g.inferred),
+  );
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||
     ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);

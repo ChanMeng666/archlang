@@ -52,8 +52,9 @@ export function shrinkWords(
   by: number,
   toward: BBox,
 ): { words: string; more: boolean } | null {
-  // An outline has points and no `size` to write.
-  if (f.poly) return null;
+  // An outline has points and no `size` to write, and a stool an island places has one size, and the stools move with an
+  // edge of their island.
+  if (f.poly || f._seat || f._seating) return null;
   const { grid } = ctx.ir;
   const step = grid > 0 ? grid : 1;
   const cut = Math.ceil((by - VERTEX_EPS) / step) * step;

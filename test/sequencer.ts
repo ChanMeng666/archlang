@@ -5,10 +5,11 @@
  * take. With the three slowest files (`finish`, `net-area`, `finish-furnish`) hashed into one
  * shard, that shard held 19 % of the suite's time against 14-17 % for the others and set CI's
  * wall clock (9.3 min vs 5.5 min). Here the files are assigned longest-processing-time first to
- * the currently lightest shard, using `test/.ci.durations.json` (seconds per file).
+ * the currently lightest shard, using the platform's CI table (seconds per file).
  *
- * A file's recorded seconds are its whole cost in its worker, importing and collecting it included
- * (`test/durations-reporter.ts`). The table used to come from vitest's JSON report, whose per-file
+ * `test/durations-reporter.ts` includes importing and collecting the file in its worker cost.
+ * The Windows and Node 18 tables were rebuilt from CI job logs, imports included (test/.durations.README.md).
+ * The default table used to come from vitest's JSON report, whose per-file
  * span is test time only: one shard then collected for 300 s against 57-83 s for the others while
  * the table called them equal. Every file also costs FILE_OVERHEAD_S on top, for what no per-file
  * field records (starting its worker process; on CI at most about 0.2 s a file, a shard's wall times
@@ -33,18 +34,21 @@
  * its cache).
  */
 import { readFileSync } from "node:fs";
-import { relative } from "node:path";
-import { BaseSequencer } from "vitest/node";
+import { basename, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { BaseSequencer, type Vitest } from "vitest/node";
 
 export type Durations = Record<string, number>;
 
 /** Seconds every file costs beyond its recorded time (starting its worker process). */
 export const FILE_OVERHEAD_S = 2;
 
+const usable = (s: unknown): s is number => typeof s === "number" && Number.isFinite(s) && s >= 0;
+
 /** The recorded seconds of `p`, or undefined when the table has no usable entry for it. */
 function recorded(durations: Durations, p: string): number | undefined {
   const s = Object.hasOwn(durations, p) ? durations[p] : undefined;
-  return typeof s === "number" && Number.isFinite(s) && s >= 0 ? s : undefined;
+  return usable(s) ? s : undefined;
 }
 
 /** The balancing cost of a file the table holds. */
@@ -55,7 +59,7 @@ export function fileCost(seconds: number): number {
 /** The median of the table's usable entries (0 for an empty table): what a file it lacks counts as. */
 export function medianOf(durations: Durations): number {
   const v = Object.values(durations)
-    .filter((s) => typeof s === "number" && Number.isFinite(s) && s >= 0)
+    .filter(usable)
     .sort((a, b) => a - b);
   if (v.length === 0) return 0;
   const m = v.length >> 1;
@@ -100,15 +104,37 @@ export function startOrder(paths: string[], durations: Durations): string[] {
   return [...new Set(paths)].sort((a, b) => secs(b) - secs(a) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
-export function readDurations(file: string | URL): Durations {
+function readTable(file: string | URL): Durations | undefined {
+  let text: string;
   try {
-    return JSON.parse(readFileSync(file, "utf8")) as Durations;
-  } catch {
-    return {};
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
   }
+  try {
+    const table = JSON.parse(text);
+    if (table && typeof table === "object" && !Array.isArray(table) && Object.values(table).some(usable)) return table;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  return undefined;
 }
 
-// Both sharded operations use the same CI data. The quick gate has its own budget estimates.
+export function readDurations(
+  file: string | URL,
+  fallback?: string | URL,
+  shard?: { index: number; count: number },
+): Durations {
+  const table = readTable(file);
+  if (!table && fallback !== undefined) return readDurations(fallback, undefined, shard);
+  if (shard) {
+    const name = table ? basename(typeof file === "string" ? file : fileURLToPath(file)) : "no timing table";
+    console.log(`Shard ${shard.index}/${shard.count} uses ${name} (${Object.keys(table ?? {}).length} rows)`);
+  }
+  return table ?? {};
+}
+
 const CI_TIMINGS = new URL("./.ci.durations.json", import.meta.url);
 
 type Specs = Awaited<ReturnType<BaseSequencer["shard"]>>;
@@ -117,12 +143,25 @@ type Specs = Awaited<ReturnType<BaseSequencer["shard"]>>;
 const relOf = (root: string) => (f: Specs[number]) => relative(root, f.moduleId).replace(/\\/g, "/");
 
 export default class DurationSequencer extends BaseSequencer {
+  private readonly durations: Durations = {};
+
+  // Shards read independently. A local I/O failure must stop this shard or its partition may
+  // disagree with the others. Reuse the selected table for both assignment and start order.
+  constructor(ctx: Vitest, platform = process.platform, node = process.versions.node) {
+    super(ctx);
+    const { shard } = ctx.config;
+    if (!shard) return;
+    const suffix = platform === "win32" ? "windows" : node.startsWith("18.") ? "node18" : undefined;
+    this.durations = suffix
+      ? readDurations(new URL(`./.ci.durations.${suffix}.json`, import.meta.url), CI_TIMINGS, shard)
+      : readDurations(CI_TIMINGS, undefined, shard);
+  }
+
   override async shard(files: Specs) {
     const { root, shard } = this.ctx.config;
     if (!shard) return files;
     const rel = relOf(root);
-    const durations = readDurations(CI_TIMINGS);
-    const mine = new Set(assignShards(files.map(rel), durations, shard.count)[shard.index - 1]);
+    const mine = new Set(assignShards(files.map(rel), this.durations, shard.count)[shard.index - 1]);
     return files.filter((f) => mine.has(rel(f)));
   }
 
@@ -130,8 +169,7 @@ export default class DurationSequencer extends BaseSequencer {
     const { root, shard } = this.ctx.config;
     if (!shard) return super.sort(files);
     const rel = relOf(root);
-    const durations = readDurations(CI_TIMINGS);
-    const rank = new Map(startOrder(files.map(rel), durations).map((p, i) => [p, i] as const));
+    const rank = new Map(startOrder(files.map(rel), this.durations).map((p, i) => [p, i] as const));
     return [...files].sort((a, b) => rank.get(rel(a))! - rank.get(rel(b))!);
   }
 }

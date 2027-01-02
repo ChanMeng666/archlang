@@ -402,7 +402,10 @@ function slotsOf(s: Statement, comments: Comment[], source: string): Slot[] {
 function slotOf(s: Statement, comments: Comment[], source: string): Slot {
   // The parser retains only a marker for these rejected clauses, not all
   // their operands. Keep the complete statement, including internal comments.
-  if (s.span && ((s.kind === "fence" && s.arcSpan) || (s.kind === "furniture" && s.clear?.dupSpan)))
+  if (
+    s.span &&
+    ((s.kind === "fence" && s.arcSpan) || (s.kind === "furniture" && (s.clear?.dupSpan || s.seating?.dupSpan)))
+  )
     return verbatim(s.span.start, s.span.end, source);
   const woven =
     s.kind === "wall"
