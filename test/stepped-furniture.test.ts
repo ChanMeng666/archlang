@@ -135,6 +135,27 @@ it.each(frames)("moves the closest step clear of the exit, turn $turn mirror $mi
   expect(check(512)).toHaveLength(1);
 });
 
+it.each(frames)("moves the island clear with its stools, turn $turn mirror $mirror", ({ turn, mirror }) => {
+  // The bench is nearer than the stools and is read between them and their worktop.
+  // On its own it leaves a doorway's width clear.
+  const check = (dy: number) => {
+    const body = `room id=r at (0,0) size 4000x3000
+wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+door on w at 2000 width 2400
+furniture island id=i at (1400,${850 + dy}) size 1200x900 seating top stools 2 overhang 300
+furniture bench id=b polygon (2700,420) (2900,420) (2900,900) (3150,900) (3150,1400) (2700,1400)`;
+    const src = placed(body, turn, mirror);
+    expect(compile(src).errors).toEqual([]);
+    return lint(src).filter((d) => d.code === "W_EXIT_APPROACH_BLOCKED");
+  };
+  const warnings = check(0);
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]!.message).toContain("stands 750 mm inside");
+  expect(warnings[0]!.hints?.[0]).toContain('Move island "a.i" and its stools 564 mm further');
+  expect(check(164)).toHaveLength(1);
+  expect(check(564)).toEqual([]);
+});
+
 it("keeps source order when another piece stands closer to the exit", () => {
   const src = plan(`${exit()}\nfurniture bench id=j at (1700,420) size 200x60`);
   expect(compile(src).errors).toEqual([]);
