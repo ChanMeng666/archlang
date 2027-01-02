@@ -1290,14 +1290,15 @@ furniture island at (0,0) size 2000x1000 seating bottom stools 3 overhang 300   
 **Fix.** Change the heights until they add up to the cabinet's, or write their total as the cabinet's height. On any other kind of piece, leave the block out.
 
 ```arch static
-furniture oven at (0,0) size 600x600
-  sections height 900 { drawer height 300 oven height 600 }   # error: an oven is no tall cabinet
+furniture tall_cabinet at (0,0) size 600x600
+  sections height 2400 { drawer height 300 oven height 600 cabinet height 1400 }   # error: 2300 mm of 2400
 ```
 
 **Fixed.**
 
 ```arch static
-furniture oven at (0,0) size 600x600   # fixed: a `tall_cabinet` is the piece that takes `sections`
+furniture tall_cabinet at (0,0) size 600x600
+  sections height 2400 { drawer height 300 oven height 600 cabinet height 1500 }   # fixed: 2400 mm
 ```
 
 ## E_FURN_SIZE
