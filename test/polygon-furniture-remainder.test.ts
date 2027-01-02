@@ -4,8 +4,18 @@
  */
 import { expect, it, suite } from "vitest";
 import { frontRayEntry, frontRayHit } from "../src/furniture-facing.js";
-import { rectRing } from "../src/geometry/polygon.js";
-import { applyFixes, compile, describe, lint, planJsonToArch, planToJson, toDxf } from "../src/index.js";
+import { pointInPolygon, polygonArea, rectRing } from "../src/geometry/polygon.js";
+import {
+  applyFixes,
+  compile,
+  describe,
+  lint,
+  planJsonToArch,
+  planToJson,
+  suggestTopology,
+  toDxf,
+} from "../src/index.js";
+import { outlineBoxes } from "../src/outline-reads.js";
 
 const frames = [0, 1, 2, 3, 4, 5, 6, 7];
 
@@ -323,5 +333,209 @@ suite("Plan JSON: a word where an outline's extent is a number (HUNT-59, item 13
       expect(compile(bare.source!).diagnostics).toEqual(compile(src).diagnostics);
       expect(describe(bare.source!)).toEqual(describe(src));
     }
+  });
+});
+
+suite("an outline as the rectangles it is made of (RM9.990)", () => {
+  const ring = (text: string) =>
+    text.split(" ").map((p) => {
+      const [x, y] = p.slice(1, -1).split(",").map(Number);
+      return { x: x!, y: y! };
+    });
+  const all = (): boolean => true;
+
+  it.each([
+    ["an L", "(0,0) (2000,0) (2000,400) (400,400) (400,2000) (0,2000)", 2],
+    ["a U", "(0,0) (600,0) (600,1400) (1400,1400) (1400,0) (2000,0) (2000,2000) (0,2000)", 3],
+    ["a step", "(0,0) (500,0) (500,200) (1000,200) (1000,400) (1500,400) (1500,900) (0,900)", 3],
+    ["a rectangle with a point on an edge", "(0,0) (500,0) (1000,0) (1000,600) (0,600)", 1],
+    [
+      "a ring with a hole's worth of notch",
+      "(0,0) (3000,0) (3000,3000) (0,3000) (0,2000) (2000,2000) (2000,1000) (0,1000)",
+      3,
+    ],
+  ])("%s: the boxes tile it, in either winding", (_, text, count) => {
+    for (const poly of [ring(text), ring(text).reverse()]) {
+      const boxes = outlineBoxes(poly, all)!;
+      expect(boxes).toHaveLength(count);
+      expect(boxes.reduce((sum, b) => sum + b.w * b.h, 0)).toBe(polygonArea(poly));
+      // By another reading: a grid of points is in a box exactly where it is in the outline.
+      let inside = 0;
+      for (let x = 50; x < 3000; x += 100)
+        for (let y = 50; y < 3000; y += 100) {
+          const boxed = boxes.filter((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h).length;
+          expect(boxed).toBe(pointInPolygon(x, y, poly) ? 1 : 0);
+          inside += boxed;
+        }
+      expect(inside).toBeGreaterThan(20);
+    }
+  });
+
+  it("under a sloping edge the box covers the piece, and refused work gives none", () => {
+    const poly = ring("(0,0) (1000,0) (1000,400) (400,1000) (0,1000)");
+    const boxes = outlineBoxes(poly, all)!;
+    for (let x = 25; x < 1000; x += 50)
+      for (let y = 25; y < 1000; y += 50)
+        if (pointInPolygon(x, y, poly))
+          expect(boxes.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)).toBe(true);
+    expect(outlineBoxes(poly, () => false)).toBeNull();
+  });
+});
+
+suite("checks that read an outline by its box (RM9.990)", () => {
+  const contactsOf = (src: string): Record<string, string[]> => {
+    const rows: Record<string, string[]> = {};
+    const walk = (v: unknown): void => {
+      if (v === null || typeof v !== "object") return;
+      const row = v as { id?: string; contacts?: { room: string; edge: string }[] };
+      if (typeof row.id === "string" && Array.isArray(row.contacts))
+        rows[row.id] = row.contacts.map((c) => `${c.room}.${c.edge}`);
+      for (const item of Object.values(v)) walk(item);
+    };
+    walk(describe(src, { facts: ["depends"] }));
+    return rows;
+  };
+
+  it("contacts: an L lies on the room edges its own edges are on, not those its box crosses", () => {
+    const rooms = "room id=a at (0,0) size 4000x3000\n  room id=b at (1000,3000) size 3000x3000";
+    const L = "(0,3000) (600,3000) (600,3600) (1800,3600) (1800,4200) (0,4200)";
+    for (const points of [L, L.split(" ").reverse().join(" ")]) {
+      const got = contactsOf(plan(`${rooms}\n  furniture island id=i polygon ${points}`));
+      // The box's top runs on to x = 1800 along b's top edge; the outline stops at x = 600, short of b.
+      expect(got.i).toEqual(["a.bottom"]);
+    }
+    // Where the lower arm does reach b's left edge, it is said.
+    const touching = L.replaceAll("1800", "1000")
+      .replaceAll("(600,3600) ", "(600,3100) ")
+      .replace("(1000,3600)", "(1000,3100)");
+    expect(contactsOf(plan(`${rooms}\n  furniture island id=i polygon ${touching}`)).i).toEqual(["a.bottom", "b.left"]);
+  });
+
+  it.each(frames)("contacts: the same rooms in every frame (frame %i)", (frame) => {
+    const body = `room id=a at (0,0) size 4000x3000\n  room id=b at (1000,3000) size 3000x3000\n  furniture island id=i polygon (0,3000) (600,3000) (600,3600) (1800,3600) (1800,4200) (0,4200)`;
+    const got = contactsOf(plan(body, frame))["u.i"]!;
+    expect(got.map((c) => c.split(".")[1])).toHaveLength(1);
+    expect(got[0]!.startsWith("u.a.")).toBe(true);
+  });
+
+  it("contacts: four corners are the rectangle's own edges, its back among them", () => {
+    const rooms = "room id=a at (0,0) size 4000x3000";
+    const rect = contactsOf(plan(`${rooms}\n  furniture island id=i at (0,3000) size 600x600`)).i;
+    const poly = contactsOf(
+      plan(`${rooms}\n  furniture island id=i polygon (0,3000) (600,3000) (600,3600) (0,3600)`),
+    ).i;
+    expect(rect).toEqual(["a.bottom"]);
+    expect(poly).toEqual(rect);
+  });
+
+  const house = (furniture: string): string =>
+    plan(`room id=a at (0,0) size 4000x3000 uses kitchen
+  room id=b at (4000,0) size 3000x3000 uses dining
+  walls from rooms exterior 200 partition 100
+  door on a.top at 1000 from start width 900
+  ${furniture}`);
+  const doors = (src: string): string[] =>
+    suggestTopology(src).flatMap((s) => s.candidates.map((c) => `${s.code}: ${c.insertText}`));
+
+  it("suggest: a door is offered beside the empty corner of an L, as beside its two rectangles", () => {
+    const tiles = house(
+      "furniture island id=i at (4200,200) size 600x2600\n  furniture island id=j at (4800,200) size 2000x600",
+    );
+    const L = "(4200,200) (6800,200) (6800,800) (4800,800) (4800,2800) (4200,2800)";
+    expect(doors(tiles).length).toBeGreaterThan(0);
+    for (const points of [L, L.split(" ").reverse().join(" ")])
+      expect(doors(house(`furniture island id=i polygon ${points}`))).toEqual(doors(tiles));
+    // A piece that does fill the corner still takes the places away.
+    expect(doors(house("furniture island id=i polygon (4200,200) (6800,200) (6800,2800) (4200,2800)"))).not.toEqual(
+      doors(tiles),
+    );
+    // Every offered statement compiles where it is put.
+    for (const text of doors(tiles)) {
+      const src = house(`furniture island id=i polygon ${L}`).replace(/\n}$/, `\n  ${text.split(": ")[1]}\n}`);
+      expect(codes(src)).toEqual([]);
+    }
+  });
+
+  const stairs = (furniture: string): string => `plan "W" {
+  units mm
+  level 0 height 3300 {
+    room id=h at (0,0) size 8000x8000 uses hall
+    walls from rooms exterior 200 partition 100
+    stair id=st at (1000,1100) size 900x2900 dir up
+    ${furniture}
+  }
+}`;
+  const steep = (src: string): string => lint(src).find((d) => d.code === "W_STAIR_TOO_STEEP")!.hints![0]!;
+
+  it("a stair's longer redrawing is quoted past an L that stands clear of it, as past its rectangles", () => {
+    const tiles = stairs(
+      "furniture island id=i at (3500,1000) size 600x6000\n    furniture island id=j at (400,6400) size 3100x600",
+    );
+    const L = "(3500,1000) (4100,1000) (4100,7000) (400,7000) (400,6400) (3500,6400)";
+    const outlined = stairs(`furniture island id=i polygon ${L}`);
+    expect(steep(tiles)).toContain("Redraw `st` from `size 900x2900` to `size 900x3780`");
+    expect(steep(outlined)).toBe(steep(tiles));
+    expect(steep(stairs(`furniture island id=i polygon ${L.split(" ").reverse().join(" ")}`))).toBe(steep(tiles));
+    // Redrawn as quoted, the stair is no longer too steep and nothing stands on it.
+    const redrawn = lint(outlined.replace("size 900x2900", "size 900x3780")).map((d) => d.code);
+    expect(redrawn).not.toContain("W_STAIR_TOO_STEEP");
+    expect(redrawn).not.toContain("W_FURNITURE_ON_STAIR");
+    // An arm across the floor the flight would take still refuses it, outline and rectangles alike.
+    const across = "(3500,1000) (4100,1000) (4100,4800) (400,4800) (400,4200) (3500,4200)";
+    const blocked = steep(stairs(`furniture island id=i polygon ${across}`));
+    expect(blocked).toContain("Make room for `st` first");
+    expect(blocked).toBe(
+      steep(
+        stairs(
+          "furniture island id=i at (3500,1000) size 600x3800\n    furniture island id=j at (400,4200) size 3100x600",
+        ),
+      ),
+    );
+  });
+
+  const kitchen = (furniture: string): string =>
+    plan(`room id=k at (0,0) size 4000x4000 uses kitchen
+  walls from rooms exterior 200 partition 100
+  furniture sink against k.top offset 2000 size 800x600
+  ${furniture}`);
+  const front = (src: string): string[] =>
+    lint(src)
+      .filter((d) => d.code === "W_FURN_CLEARANCE")
+      .map((d) => d.message.replace(/"[^"]*counter[^"]*"/g, "a counter"));
+
+  it.each([1500, 1599, 1600, 1600.5, 1601])(
+    "a U worktop about a sink's front reads as its three rectangles (arm to x %d)",
+    (a) => {
+      const b = 4000 - a;
+      for (const base of [1700, 1200, 900]) {
+        const U = `(1000,100) (${a},100) (${a},${base}) (${b},${base}) (${b},100) (3000,100) (3000,2300) (1000,2300)`;
+        const tiles = kitchen(
+          `furniture counter at (1000,100) size ${a - 1000}x2200\n  furniture counter at (${b},100) size ${a - 1000}x2200\n  furniture counter at (${a},${base}) size ${b - a}x${2300 - base}`,
+        );
+        const want = [...new Set(front(tiles))];
+        for (const points of [U, U.split(" ").reverse().join(" ")])
+          expect([a, base, front(kitchen(`furniture counter polygon ${points}`))]).toEqual([a, base, want]);
+      }
+    },
+  );
+
+  it("a U whose arms only graze the front is no longer reported, and one across it still is", () => {
+    const grazing =
+      "(1000,100) (1600.5,100) (1600.5,1700) (2399.5,1700) (2399.5,100) (3000,100) (3000,2300) (1000,2300)";
+    expect(front(kitchen(`furniture counter polygon ${grazing}`))).toEqual([]);
+    expect(front(kitchen("furniture counter polygon (1000,900) (3000,900) (3000,2300) (1000,2300)"))).toHaveLength(1);
+  });
+
+  it("a polygon room's box is its floor's: a point written out along an edge and back adds nothing", () => {
+    const spiked = plan('room id=r polygon (0,0) (6000,0) (4000,0) (4000,3000) (0,3000) label "R"');
+    const plain = plan('room id=r polygon (0,0) (4000,0) (4000,3000) (0,3000) label "R"');
+    const room = (src: string) => describe(src)!.rooms[0]!;
+    expect(room(spiked).bbox).toEqual({ x: 0, y: 0, w: 4000, h: 3000 });
+    expect(room(spiked).bbox).toEqual(room(plain).bbox);
+    expect(room(spiked).area_m2).toBe(room(plain).area_m2);
+    expect(lint(spiked).map((d) => d.code)).toEqual(lint(plain).map((d) => d.code));
+    // A point on an edge, and a ring with no such point, keep their boxes.
+    const dotted = plan('room id=r polygon (0,0) (2000,0) (4000,0) (4000,3000) (0,3000) label "R"');
+    expect(room(dotted).bbox).toEqual(room(plain).bbox);
   });
 });

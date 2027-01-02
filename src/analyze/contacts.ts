@@ -8,7 +8,8 @@
  *   edge line and overlaps it by a positive length (a segment that only meets the edge at a
  *   corner, or a curved segment, is no contact);
  * - a furniture piece whose back edge (the footprint side its quarter-turn puts the back on,
- *   `backEdgeOfDeg`, `src/algebra/d4.ts`) is collinear with and overlaps a room edge.
+ *   `backEdgeOfDeg`, `src/algebra/d4.ts`) is collinear with and overlaps a room edge; a piece
+ *   drawn by its outline has no back, and any of its own axis-parallel edges is read instead.
  *
  * Collinear means equal on the 0.001 mm lattice (ADR 0022) in half-lattice units, sign-symmetric
  * (`keepHalfOf`, the scale the keep residuals use), so 0.001 mm off is no contact. Each value is
@@ -101,6 +102,19 @@ export function contactLines(e: RWall | RFurniture): EdgeLine[] {
       const same = (p: number, q: number): boolean => keepHalfOf(p) === keepHalfOf(q);
       if (same(s.a.y, s.b.y) && !same(s.a.x, s.b.x)) out.push({ axis: "y", at: s.a.y, from: s.a.x, to: s.b.x });
       else if (same(s.a.x, s.b.x) && !same(s.a.y, s.b.y)) out.push({ axis: "x", at: s.a.x, from: s.a.y, to: s.b.y });
+    }
+    return out;
+  }
+  if (e.poly) {
+    // An outline has no back (and no turn for a frame to carry), so each of its straight,
+    // axis-parallel edges can lie on a room edge. Never a side of its box: the box's side runs
+    // across the empty corner of an L.
+    const same = (p: number, q: number): boolean => keepHalfOf(p) === keepHalfOf(q);
+    for (let i = 0; i < e.poly.length; i++) {
+      const p = e.poly[i]!;
+      const q = e.poly[(i + 1) % e.poly.length]!;
+      if (same(p.y, q.y) && !same(p.x, q.x)) out.push({ axis: "y", at: p.y, from: p.x, to: q.x });
+      else if (same(p.x, q.x) && !same(p.y, q.y)) out.push({ axis: "x", at: p.x, from: p.y, to: q.y });
     }
     return out;
   }

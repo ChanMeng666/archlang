@@ -39,6 +39,7 @@ import {
   rotateForBackEdge,
 } from "../analyze.js";
 import { rectOf } from "../analyze/size-rect.js";
+import { outlineBoxes } from "../outline-reads.js";
 import { rectInRoomBox } from "../analyze/room-kind-checks.js";
 import { drawnAcross, wallBackedEdges } from "../fixture-backing.js";
 import { frontClearanceRect } from "../analyze/fixture-clearance.js";
@@ -63,14 +64,7 @@ import type { RColumn, RDoor, RFurniture, ROpening, RRoom } from "../ir.js";
 import { fmt2, snapToGrid } from "../num-format.js";
 import { backEdgeOfDeg, oppositeSide } from "../algebra/d4.js";
 import { hasColumnBox } from "../plugin-shape.js";
-import {
-  clearStrips,
-  clipToRect,
-  clippedFootprintBounds,
-  polygonStandoff,
-  type Strip,
-  wallBody,
-} from "../furniture-relation.js";
+import { clearStrips, clipToRect, polygonStandoff, type Strip, wallBody } from "../furniture-relation.js";
 import {
   aboveAt,
   bedHead,
@@ -561,15 +555,35 @@ function inFront<T extends FrontOf>(
   g: T,
   onCurve?: () => void,
 ): boolean | Near<T> {
-  const { category } = g;
   const zone = frontClearanceRect(f, clear);
-  let rect = rectOf(g);
-  if (g.poly && rectsOverlap(zone, rect)) {
-    if (!takeFront(ctx, readSteps(8 * g.poly.length))) return false;
-    const hit = clippedFootprintBounds(g.poly, zone, 2 * VERTEX_EPS);
-    if (!hit) return false;
-    rect = hit;
+  const whole = rectOf(g);
+  if (!g.poly || !rectsOverlap(zone, whole)) return partInFront(ctx, f, clear, g, zone, whole, onCurve);
+  // An outline by the rectangles it is made of inside the strip, each read as a piece of its own:
+  // two arms that pass beside the front do not fill the floor between them (card RM9.990).
+  if (!takeFront(ctx, readSteps(8 * g.poly.length))) return false;
+  const parts = outlineBoxes(clipToRect(g.poly, zone), (steps) => takeFront(ctx, steps));
+  if (!parts) return false;
+  let near: Near<T> | undefined;
+  for (const part of parts) {
+    const how = partInFront(ctx, f, clear, g, zone, part, onCurve);
+    if (how === true) return true;
+    // Several parts that each leave too little are one stretch of the piece, end to end.
+    if (how !== false) near = near ? { piece: g, lo: Math.min(near.lo, how.lo), hi: Math.max(near.hi, how.hi) } : how;
   }
+  return near ?? false;
+}
+
+/** {@link inFront} for the rectangle `rect` of `g`: a piece's own, or one part of its outline in the strip. */
+function partInFront<T extends FrontOf>(
+  ctx: LintContext,
+  f: FrontOf,
+  clear: number,
+  g: T,
+  zone: BBox,
+  rect: BBox,
+  onCurve?: () => void,
+): boolean | Near<T> {
+  const { category } = g;
   const { ox, oy } = rectOverlapAmounts(zone, rect);
   if (ox <= 0 || oy <= 0) return false; // before any catalogue lookup: most pairs stand apart
   const free = !requiresWall(category);

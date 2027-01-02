@@ -75,6 +75,7 @@ import { BUILTIN_REGISTRY } from "./registry.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
 import { chargeSteps, StepLimitSignal, withoutStepMeter, withStepMeter } from "./expr.js";
+import { outlineBoxes } from "./outline-reads.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { alongHost } from "./host-spot.js";
 import { chargeFloorProbes, roomsAtOpening, roomsOfWindow } from "./analyze/connector-facts.js";
@@ -1035,7 +1036,12 @@ function suggestStorey(
   // Furniture footprints (mm rects) — used only to keep a suggested door's approach
   // strip clear (door builders); windows ignore them.
   const pieces = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
-  const furniture = pieces.map(rectOf);
+  // An outline by the rectangles it is made of: the strip beside the empty corner of an L is clear.
+  const charged = (steps: number): boolean => {
+    chargeSteps(steps);
+    return true;
+  };
+  const furniture = pieces.flatMap((f) => (f.poly ? (outlineBoxes(f.poly, charged) ?? []) : [rectOf(f)]));
   const walls = ir.walls;
   if (view.arrivalsIncomplete) out.incomplete = true;
   if (rooms.length === 0 || walls.length === 0) return;

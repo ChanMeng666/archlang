@@ -1338,7 +1338,9 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
     }
   }
   // The extent of the EXACT boundary: a bulge reaches past its chord's vertices.
-  const bbox = curved ? edgeLoopBounds(curved.edges) : polygonBounds(poly);
+  // A straight ring's is that of the floor: a point written out along an edge and back encloses
+  // nothing, and the cleaned ring is the one every area and containment reads (card RM9.990).
+  const bbox = curved ? edgeLoopBounds(curved.edges) : polygonBounds(effective.length >= 3 ? effective : poly);
   const labelAt = n.labelAt ? ctx.snapPt(ctx.evalPt(n.labelAt)) : undefined;
   if (
     labelAt &&

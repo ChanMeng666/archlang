@@ -147,8 +147,8 @@ strip is narrower than 1 mm across its slope.
 `facing <id>` reads the shape of a target drawn this way: a chair in the empty corner of an L turns to the nearer arm.
 A piece drawn this way has no front, back or sides. The checks that need one leave it out: the space in front of
 a fixture, a fixture's back to the room, the sides of a WC, the worktop beside a hob, and the way a seat faces.
-`in <room>` allows it the same 100 mm past the room's edge as a rectangle. A U-shaped worktop in front of a sink, basin or
-WC can still be reported by `W_FURN_CLEARANCE` when the middle is clear.
+`in <room>` allows it the same 100 mm past the room's edge as a rectangle. In front of a sink, basin or WC,
+`W_FURN_CLEARANCE` reads a U-shaped worktop part by part: arms that pass beside the front leave the middle clear.
 
 `archlang transform --scale` scales the points with the plan; a `size` stays as written.
 

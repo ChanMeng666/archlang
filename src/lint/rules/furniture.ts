@@ -40,7 +40,7 @@ import { hasColumnBox } from "../../plugin-shape.js";
 import { cross3, pointInPolygon, segmentsProperlyCross, VERTEX_EPS } from "../../geometry/polygon.js";
 import { clipToBox } from "../../geometry/slab-area.js";
 import { edgesOf, type SlabEdge, slabBreaks, step, yAt } from "../../geometry/slab-intervals.js";
-import { clipSteps } from "../../outline-reads.js";
+import { clipSteps, outlineBoxes } from "../../outline-reads.js";
 import { fmt2 } from "../../num-format.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { fixtureRotateFix } from "../../lint-fix-producers.js";
@@ -80,7 +80,7 @@ import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
 import { maxOf, minOf } from "../../many.js";
 import { pieceName, writtenLabel } from "../../element-name.js";
-import { clippedFootprintBounds } from "../../furniture-relation.js";
+import { clippedFootprintBounds, clipToRect } from "../../furniture-relation.js";
 import { canonicalFixture } from "../../elements/fixture-families.js";
 import { islandOf, sameIsland } from "../../seating-stools.js";
 
@@ -552,7 +552,18 @@ export const furnClearance: LintRule = {
           if (collision === undefined) break;
           if (collision) continue;
         }
-        const distance = frontGapMm(rectOf(f), zone, rect, clear);
+        let distance = frontGapMm(rectOf(f), zone, rect, clear);
+        if (poly) {
+          // The depth an outline leaves is that of its parts across the front, as `frontBlockers`
+          // read them: an arm that only grazes the strip's side is not what stands in it (RM9.990).
+          const parts = outlineBoxes(clipToRect(poly, zone), (steps) => pairs.take(steps));
+          const across = parts?.filter((part) => rectsOverlap(zone, part)) ?? [];
+          if (across.length > 0)
+            distance = across.reduce(
+              (least, part) => Math.min(least, frontGapMm(rectOf(f), zone, part, clear)),
+              Infinity,
+            );
+        }
         const name = g.kind === "column" ? "column" : pieceName(g);
         if (g.kind !== "column" && (!beside || distance < beside.gap)) beside = { piece: g, gap: distance };
         // At equal depths a piece is named before a column (columns come last), and pieces by the
