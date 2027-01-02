@@ -133,6 +133,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without `seating` is unchanged. See [stools at an island](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#furniture).
 - `W_SEAT_SPACING`, and `W_FURN_CLEAR_FRONT` for the floor behind stools, name their island by its id, so two islands
   in one plan can be told apart.
+- `archlang.compile()` of the Python package says how to choose a storey in Python. On a plan with `level` blocks the error
+  gives `level=1` beside the command line's `--level 1`. It used to give only `--level <n>` and `-o <file>`. The `archlang`
+  command that the package installs gives the same message when it is run as `archlang compile - -o -` with both outputs
+  redirected, as in a CI step. All other messages of the command line are unchanged. The words come with the compiler, so the
+  package itself needs no update. npm 9 and 10 keep the compiler they downloaded first: delete the `_npx` folder inside
+  the folder that `npm config get cache` prints to get the new one.
 
 ### Added
 
@@ -148,6 +154,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
   measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
   over, and keeps a withdrawn phase in sight and out of the order.
+- `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
+  documentation is, and `--version` (or `-V`) prints its version. It used to print nothing and wait for a client. Started any
+  other way, the server is unchanged.
 
 ### Changed
 
