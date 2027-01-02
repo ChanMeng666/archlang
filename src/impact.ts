@@ -3214,12 +3214,14 @@ function diagnosticDelta(
   const zero = floors ?? { ...all, n: 0 };
   const isFloor = (x: Finding): boolean => x.floor !== undefined;
   // A narrow door or passage is one finding for every room behind it. The edit can change which of them has it.
-  const narrowed = pairFindings(
+  const byPlace = (x: Finding): string | undefined => (x.pinch === undefined ? undefined : `${x.head}\u0000${x.pinch}`);
+  const own = pairFindings(
     zero.a.filter((x) => !isFloor(x)),
     zero.b.filter((x) => !isFloor(x)),
-    (x) => (x.pinch === undefined ? undefined : `${x.head}\u0000${x.pinch}`),
+    (x) => (x.pinch === undefined ? undefined : `${byPlace(x)}\u0000${x.piece}`),
     false,
   );
+  const narrowed = pairFindings(own.a, own.b, byPlace, false);
   const one = pairFindings(
     narrowed.a,
     narrowed.b,
@@ -3235,7 +3237,7 @@ function diagnosticDelta(
     (x) => (x.could ? `${x.head}\u0000${x.stmt}\u0000${x.labels}` : undefined),
     true,
   );
-  let unchanged = zero.n + one.n + two.n + three.n + four.n + narrowed.n;
+  let unchanged = zero.n + one.n + two.n + three.n + four.n + own.n + narrowed.n;
   const broke = four.b;
   const says = (x: Finding): string => `${x.head}\u0000${x.out.message}`;
   const speaks = !!sentTo || !!upper?.same.size;

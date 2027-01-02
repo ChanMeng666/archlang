@@ -1,6 +1,7 @@
 /** The answer of `suggest` does not follow the order the rooms are written in, and its first choices fit together (RM9.1073, RM9.822). */
 import { describe as suite, expect, it } from "vitest";
 import { compile, impact, lint, suggestTopology } from "../src/index.js";
+import { ownedSpan } from "../src/diagnostic-owner.js";
 import { addedWarnings } from "../src/pinch-compare.js";
 
 type XY = [number, number];
@@ -167,6 +168,8 @@ suite("the order the rooms are written in", () => {
       // A door that is narrow itself is one.
       const worse = impact(source, paste(source, "door id=n on partition at 50% width 600")).diagnostics!;
       expect(worse.broke.filter((d) => d.code === "W_PATH_TOO_NARROW")).toHaveLength(1);
+      // The front door is as narrow as before, so nothing about a walk is healed.
+      expect(worse.healed.map((d) => d.code)).toEqual(["W_ROOM_DISCONNECTED"]);
     }
   });
 });
@@ -220,6 +223,8 @@ suite("the first choices of one answer", () => {
     const gained = (list: readonly (string | undefined)[]) => list.filter((c) => count(list, c) > count(before, c));
     for (const c of firsts) expect(gained(codes(paste(source, c.insertText))), c.insertText).toEqual([]);
     const after = codes(paste(source, ...firsts.map((c) => c.insertText)));
+    expect(after).not.toContain("W_OPENING_OVERLAP");
+    // Nothing else either: the leaves of the doors pasted together do not meet, nor stand in each other's way.
     expect(gained(after)).toEqual([]);
     for (const h of hints) expect(count(after, h.code)).toBe(0);
   });
@@ -244,10 +249,35 @@ suite("the first choices of one answer", () => {
     const [d, w] = [door!.candidates[0]!, window!.candidates[0]!];
     expect(d.rationale).not.toContain("overlap");
     expect(w.rationale).toContain(
-      "No place is left for it beside the door suggested first as the entrance: pasted together, the two overlap.",
+      "No place as good is left for it beside the door suggested first as the entrance: pasted together, the two overlap.",
     );
     expect(codes(paste(source, w.insertText))).not.toContain("W_BEDROOM_NO_WINDOW");
     expect(codes(paste(source, d.insertText, w.insertText))).toContain("W_OPENING_OVERLAP");
+  });
+
+  it("keeps the ruleset's mullion between them where that is wider, and calls a thin pier a pier", () => {
+    // Two rooms on one wall, each with room in it for one opening.
+    const source = `plan "P" {
+  wall id=w exterior thickness 200 { (0,0) (4000,0) }
+  wall partition thickness 100 { (2000,0) (2000,3000) }
+  room id=a at (0,0) size 2000x3000 uses living
+  room id=b at (2000,0) size 2000x3000 uses bedroom
+}
+`;
+    const ask = (minMullionMm: number) => {
+      const ruleset = { minMullionMm };
+      const firsts = suggestTopology(source, { ruleset }).map((h) => h.candidates[0]!);
+      const both = paste(source, ...firsts.map((c) => c.insertText));
+      return {
+        overlaps: lint(both, { ruleset }).filter((d) => d.code === "W_OPENING_OVERLAP").length,
+        notes: firsts.flatMap((c) => c.rationale.match(/pasted together, ([^.]*)\./)?.[1] ?? []),
+      };
+    };
+    expect(ask(100)).toEqual({ overlaps: 0, notes: [] });
+    expect(ask(1000)).toEqual({ overlaps: 0, notes: [] });
+    const wide = ask(1500);
+    expect(wide.overlaps).toBeGreaterThan(0);
+    expect(wide.notes).toContain("the two stand less than 1500 mm apart");
   });
 
   it("takes the same place in the wall whichever way the plan is turned", () => {
@@ -270,5 +300,30 @@ suite("the first choices of one answer", () => {
     const source = `plan "P" {\n  level 1 {\n  ${room}\n  }\n  level 2 {\n  ${room}\n  door on a.bottom at center width 900\n  }\n}\n`;
     expect(compile(source).errors).toEqual([]);
     for (const h of suggestTopology(source)) for (const c of h.candidates) expect(c.rationale).not.toContain("overlap");
+  });
+});
+
+suite("warnings of two reports", () => {
+  const warn = (on: string, ...pinch: string[]) => ({
+    severity: "warning" as const,
+    code: "W_PATH_TOO_NARROW",
+    message: on,
+    span: ownedSpan({ start: 0, end: 1 }, { id: on, pinch: pinch.map((id) => ({ id, how: "narrow" })) }),
+  });
+  const added = (before: ReturnType<typeof warn>[], after: ReturnType<typeof warn>[]) =>
+    addedWarnings(before, after, (d) => d.message).map((d) => d.message);
+
+  it("match one for one, by the places they name", () => {
+    expect(added([warn("a", "f")], [warn("b", "f")])).toEqual([]);
+    // One old warning answers for one new one, its own room's first.
+    expect(added([warn("a", "f")], [warn("b", "f"), warn("a", "f")])).toEqual(["b"]);
+    expect(added([warn("a", "f", "n")], [warn("a", "f"), warn("b", "n")])).toEqual(["b"]);
+    expect(added([warn("a", "f"), warn("b", "n")], [warn("c", "f", "n")])).toEqual([]);
+    expect(added([warn("a", "f")], [warn("b", "f", "n")])).toEqual(["b"]);
+    // Another place on the same room is new. A warning that names none goes by its room.
+    expect(added([warn("a", "f")], [warn("a", "g")])).toEqual(["a"]);
+    expect(added([warn("a")], [warn("a", "f")])).toEqual([]);
+    expect(added([warn("a", "f")], [warn("a")])).toEqual([]);
+    expect(added([warn("a")], [warn("b")])).toEqual(["b"]);
   });
 });

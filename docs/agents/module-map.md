@@ -577,7 +577,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `pair-openings.ts` | Doors, windows and cased openings with no written id, paired by the place they stand (RM9.509), for `impact` and `diffPlans` alike (RM9.575). What only an order pairs is marked `by_number`. The step meter pays for comparing the openings… | charges the step meter |
 | `parser.ts` | Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. | none |
 | `pdf-path.ts` | A build entry, not a package export (backlog U.18), the playground's sixth (after `src/compile-path.ts`, `src/describe-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts` and `src/lint-path.ts`): the vector PDF exporter, which the… | none |
-| `pinch-compare.ts` | Is a warning of one report already in another, where the plan was edited in between (RM9.1073)? One `W_PATH_TOO_NARROW` stands for every room a narrow place holds, and the room it is put on follows the writing order or the way in, so such… | none |
+| `pinch-compare.ts` | Is a warning of one report already in another, where the plan was edited in between (RM9.1073)? One `W_PATH_TOO_NARROW` stands for every room a narrow door or passage holds, and the room it is put on follows the way in, so such a warning… | none |
 | `pipeline.ts` | The one `compile()` pipeline: parse → link → resolve → render. | none |
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
 | `plan-keeps.ts` | The keeps of a source as measured, for {@link NextInput.keeps}: what `archlang validate` hands `nextDiagnostic`, for a caller that holds only the source (the MCP `validate` tool, PS4.10). | none |
