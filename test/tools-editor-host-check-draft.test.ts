@@ -1,9 +1,9 @@
 /** The same edit checks, copied out of the repository, serve a second project by changing data only (AF113). */
 import { execFile, execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sha256 } from "./helpers/digest.js";
 import { packedList } from "./helpers/npm-pack.js";
 import { mkTmp } from "./helpers/tmp.js";
 
@@ -15,7 +15,6 @@ const COPIED = README.split("\ncp tools/")[1]!
   .split(/[\s\\]+/)
   .map((path) => (path.startsWith("tools/") ? path : `tools/${path}`));
 const example = (path: string) => readFileSync(`tools/editor-host/example/projects/${path}`, "utf8");
-const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 const HOUSE = example("house/current.arch");
 const SHOP = example("workshop/current.arch");
@@ -131,10 +130,11 @@ describe.skipIf(!existsSync("dist/index.js"))("the copied check, beside the pack
       const copy = `${dir}-without`;
       cpSync(join(dir, "node_modules"), join(copy, "node_modules"), { recursive: true });
       writeFileSync(join(copy, "plan.arch"), dir === second ? SHOP : HOUSE);
-      const cli = join(copy, "node_modules/@chanmeng666/archlang/dist/cli.js");
-      const facts = JSON.parse(
-        execFileSync(process.execPath, [cli, "describe", "plan.arch", "--json"], { cwd: copy, encoding: "utf8" }),
-      );
+      const read = `import { readFileSync } from "node:fs";
+import { describe } from "@chanmeng666/archlang";
+console.log(JSON.stringify(describe(readFileSync("plan.arch", "utf8"))));`;
+      writeFileSync(join(copy, "read.mjs"), read);
+      const facts = JSON.parse(execFileSync(process.execPath, ["read.mjs"], { cwd: copy, encoding: "utf8" }));
       expect(facts.rooms.map((r: Any) => r.id)).toEqual(dir === second ? ["work", "hall"] : ["bedroom", "living"]);
     }
   }, 60_000);
