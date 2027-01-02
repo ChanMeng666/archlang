@@ -597,6 +597,11 @@ export const WAKE_RULES = [
     ],
   },
   {
+    why: "the one-page spec",
+    touches: (f) => f === "spec.llm.md" || f === "scripts/gen-llm-spec.ts",
+    tests: ["test/llm-spec-drift.test.ts"],
+  },
+  {
     why: "the catalogue's texts",
     touches: isErrorCatalogue,
     tests: ["test/visual.test.ts", "test/keep-byte-identity.test.ts"],
