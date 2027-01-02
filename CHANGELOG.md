@@ -168,6 +168,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chains reach the outer curved face, including through a window. A door or open passage at
   the tip leaves just the affected span off the drawing. In a plan without rooms, a bay
   projecting from a straight facade now measures to that facade (4481.97 becomes 4200 mm).
+- **Behaviour change.** A counter that only touches part of a shared room edge can now
+  leave enough of it open for `W_BOUNDARY_NO_WALL`. Only the stretches that cross the edge count.
+  Wide openings can lose `W_DOORWAY_BLOCKED` where a return just grazes the approach.
+  `W_EXIT_APPROACH_BLOCKED` measures the nearest part of the named piece within the exit strip,
+  so the suggested move can change. At a wide exterior door the warning can disappear
+  when a full doorway's width remains clear. For an outlined low unit or hob, only contact
+  within the window span counts. `W_FURNITURE_OVER_WINDOW` and `W_HOB_UNDER_WINDOW` can report
+  a shorter length or disappear.
 
 ## [1.90.0] - 2027-01-01
 
