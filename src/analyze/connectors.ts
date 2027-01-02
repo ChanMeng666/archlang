@@ -441,11 +441,12 @@ export function roomOfFace(f: FaceReading, endContacts?: readonly string[]): str
 }
 
 /**
- * The faces of a straight wall with the rooms shallower than the probe's own distance put back: where a face
- * holds and covers nothing, the first floor the normal meets before the probe among `touching`, leaving out the rooms of the
- * other face. Otherwise a closet no deeper than its exterior wall is thick would read as the outside.
+ * The faces of a straight wall with the rooms shallower than the probe's own distance put back: where no floor
+ * holds a face's centre, the first floor the normal meets before the probe among `touching`, leaving out the
+ * rooms of the other face. Otherwise a closet no deeper than its exterior wall is thick would read as the
+ * outside, whatever deeper room stands beside it.
  */
-function withShallowRooms(
+export function withShallowRooms(
   c: HostedPoint,
   faces: [FaceReading, FaceReading],
   touching: readonly string[],
@@ -457,7 +458,7 @@ function withShallowRooms(
   const { n } = wallFaceProbes(c.host, c.at, 1);
   const read = (i: 0 | 1): FaceReading => {
     const [face, other] = [faces[i], faces[1 - i]!];
-    if (face.holders.length > 0 || face.cover.length > 0) return face;
+    if (face.holders.length > 0) return face;
     const near = touching
       .filter((id) => !other.holders.includes(id) && other.cover.every((x) => x.id !== id))
       .map((id) => {
@@ -467,7 +468,7 @@ function withShallowRooms(
       });
     const first = near.reduce((d, x) => Math.min(d, x.d), Infinity);
     if (first === Infinity) return face;
-    return { holders: near.filter((x) => x.d <= first + VERTEX_EPS).map((x) => x.id), cover: [] };
+    return { holders: near.filter((x) => x.d <= first + VERTEX_EPS).map((x) => x.id), cover: face.cover };
   };
   return [read(0), read(1)];
 }
@@ -538,11 +539,11 @@ export function connectorConnection(
   // Only the thick-wall probes can override edge contacts at a gap.
   // Keep straddles for reporting on every wall.
   const thickStraddle = hits.length && straddles;
-  const split = thickStraddle && faces!.some((f) => f.cover.length > 1 && !f.holders.length);
+  const sides = faces && onHost ? withShallowRooms(c, faces, touching, roomRects, tol, pay) : faces;
+  const split = thickStraddle && sides!.some((f) => f.cover.length > 1 && !f.holders.length);
   const many = touching.length >= 3;
   // The 3+ policy requires unique centre probes, even on a boundary.
   // With fewer original contacts the clear span can break a boundary tie.
-  const sides = faces && onHost ? withShallowRooms(c, faces, touching, roomRects, tol, pay) : faces;
   const pair =
     !split &&
     sides &&
@@ -583,7 +584,7 @@ export function openingReach(c: Pick<AccessConnector, "at" | "host">, tol: numbe
 /** On a sloping wall the points of the wall and of a room drawn to its face are each rounded to a whole
  *  millimetre, half a diagonal at most, so the two can stand a diagonal further apart than they were meant to.
  *  Square to the page a whole-millimetre edge is exact. */
-const slopeSlack = ({ a, b, arc }: NonNullable<AccessConnector["host"]>): number =>
+export const slopeSlack = ({ a, b, arc }: NonNullable<AccessConnector["host"]>): number =>
   arc || Math.abs(a.x - b.x) <= VERTEX_EPS || Math.abs(a.y - b.y) <= VERTEX_EPS ? 0 : Math.SQRT2;
 
 type HostedPoint = Pick<AccessConnector, "at" | "host">;

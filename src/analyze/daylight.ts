@@ -10,14 +10,16 @@
 import type { RDoor, ResolvedPlan, RRoofWindow, RRoom } from "../ir.js";
 import { difference, innerProduct, pointAt } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
+import { DOOR_HEAD } from "../datum.js";
 import { chargeSteps } from "../expr.js";
 import { normal, segmentDirAt, segmentsOfWall, type WallSegment } from "../geometry.js";
-import { overlapIndex } from "../geometry/grid-index.js";
+import { costedOverlapIndex, overlapIndex } from "../geometry/grid-index.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
-import { frontage, fronts } from "./frontage.js";
-import { connectorConnection, EXTERIOR_NODE, isOnHost, JAMB_PROBE_INSET_MM } from "./connectors.js";
+import { type FrontSpan, frontage, fronts, frontSpans } from "./frontage.js";
+import { connectorConnection, EXTERIOR_NODE, isOnHost, JAMB_PROBE_INSET_MM, slopeSlack } from "./connectors.js";
+import { charge } from "./ring-charge.js";
 import { isOpenAirForDaylight } from "./room-kind-checks.js";
-import { pointInRoomBox, type RoomBox, roomBox, roomRing } from "./rooms.js";
+import { pointInRoomBox, type RoomBox, roomBox } from "./rooms.js";
 
 /** A storey's glazed doors to the outside by the room each lights, and the roof windows by the room each lights. */
 export interface OtherLight {
@@ -75,47 +77,53 @@ export function roofLitRooms(irs: readonly ResolvedPlan[]): RoofLit[] {
 /** The widest air (mm) between a glazed door's wall and the wall facing it that is a cavity, not a court. */
 const CAVITY_MM = 300;
 
-/** The storey's standing straight walls near a glazed door, by its bounds. */
+/** A stretch of a door's clear span, mm along its wall from its centre. */
+type Span = Pick<FrontSpan, "lo" | "hi">;
+
+/** The storey's standing straight walls near a glazed door that reach its head, by their bounds. */
 function standingWalls(ir: ResolvedPlan): (door: RDoor) => WallSegment[] {
-  const segs = ir.walls
+  const found = ir.walls
     .filter((w) => w.status !== "demolish")
     .flatMap((w) => {
       chargeSteps(w.points.length);
-      return segmentsOfWall(w).filter((s) => !s.arc);
+      return segmentsOfWall(w)
+        .filter((s) => !s.arc)
+        .map((seg) => ({ seg, top: w.height }));
     });
-  const near = overlapIndex(
-    segs.map(({ a, b, thickness: t }) => ({
+  const near = costedOverlapIndex(
+    found.map(({ seg: { a, b, thickness: t } }) => ({
       minX: Math.min(a.x, b.x) - t,
       minY: Math.min(a.y, b.y) - t,
       maxX: Math.max(a.x, b.x) + t,
       maxY: Math.max(a.y, b.y) + t,
     })),
+    charge,
   );
-  return ({ at, width, host }) => {
-    const r = width / 2 + host!.thickness / 2 + CAVITY_MM;
-    const hits = near({ minX: at.x - r, minY: at.y - r, maxX: at.x + r, maxY: at.y + r });
-    chargeSteps(hits.length);
-    return hits.map((i) => segs[i]!);
+  return ({ at, width, host, _head }) => {
+    const r = width / 2 + host!.thickness / 2 + CAVITY_MM + 2;
+    const head = Math.min(_head ?? DOOR_HEAD, ir.storeyHeight);
+    return near({ minX: at.x - r, minY: at.y - r, maxX: at.x + r, maxY: at.y + r })
+      .map((i) => found[i]!)
+      .filter((f) => f.top >= head)
+      .map((f) => f.seg);
   };
 }
 
 /**
- * The length (mm) of a glazed door's clear span, on one side (`way` is -1 or 1 along the wall's normal), that looks
+ * The stretches of a glazed door's clear span, on one side (`way` is -1 or 1 along the wall's normal), that look
  * across a cavity at a wall with an indoor room behind it. The wall runs within 60° of the door's own, at most
- * {@link CAVITY_MM} of air away, and the room starts within as much of its centreline: what lies beyond is read
- * off that wall as off the door's ({@link frontage}). A stretch with one of the rooms in `beside` next to the
- * door is left out: that room's floor is counted already, and a wall standing inside it hides nothing.
+ * {@link CAVITY_MM} of air away, and the room starts within as much of its far face: what lies beyond is read
+ * off that wall as off the door's ({@link frontSpans}).
  */
 function behindCavity(
   door: RDoor,
   way: -1 | 1,
   span: number,
   walls: readonly WallSegment[],
-  beside: Side,
   rooms: Map<string, RoomBox>,
   tol: number,
   outdoors: (id: string) => boolean,
-): number {
+): Span[] {
   const host = door.host!;
   const t = segmentDirAt(host, door.at);
   const out = normal(t);
@@ -123,7 +131,7 @@ function behindCavity(
     const d = difference(p, door.at);
     return pointAt(innerProduct(d, t), way * innerProduct(d, out));
   };
-  const facing = walls.flatMap((seg) => {
+  return walls.flatMap((seg) => {
     const [a, b] = [local(seg.a), local(seg.b)];
     const du = b.x - a.x;
     const cos = Math.abs(du) / Math.hypot(du, b.y - a.y);
@@ -132,52 +140,48 @@ function behindCavity(
     let lo = Math.max(-span / 2, Math.min(a.x, b.x));
     let hi = Math.min(span / 2, Math.max(a.x, b.x));
     // Its centreline runs beyond the door's own, and its near face within a cavity of the door's face.
-    const far = host.thickness / 2 + CAVITY_MM + seg.thickness / 2 / cos + VERTEX_EPS;
-    if (m === 0) return a.y > VERTEX_EPS && a.y <= far && hi - lo > VERTEX_EPS ? [{ seg, a, m, cos, lo, hi }] : [];
-    const [p, q] = [a.x + (VERTEX_EPS - a.y) / m, a.x + (far - a.y) / m];
-    lo = Math.max(lo, Math.min(p, q));
-    hi = Math.min(hi, Math.max(p, q));
-    return hi - lo > VERTEX_EPS ? [{ seg, a, m, cos, lo, hi }] : [];
-  });
-  if (facing.length === 0) return 0;
-  // Between two cuts the same walls face the door, and the same rooms in `beside` are next to it.
-  const corners = [...beside.keys()].flatMap((id) => {
-    const ring = roomRing(rooms.get(id)!);
-    chargeSteps(ring.length);
-    return ring.map((p) => local(p).x).filter((u) => Math.abs(u) < span / 2);
-  });
-  const cuts = [...new Set([...facing.flatMap((f) => [f.lo, f.hi]), ...corners])].sort((a, b) => a - b);
-  // `frontage` leaves the jambs of its pane out; give them back.
-  const along = (wall: NonNullable<RDoor["host"]>, at: Point, clear: number, reach: number) =>
-    frontage({ at, host: wall, width: clear + 2 * Math.min(JAMB_PROBE_INSET_MM, clear / 2) }, rooms, reach);
-  let total = 0;
-  for (let i = 1; i < cuts.length; i++) {
-    const [lo, hi] = [cuts[i - 1]!, cuts[i]!];
+    const slack = Math.max(slopeSlack(host), slopeSlack(seg));
+    const far = host.thickness / 2 + CAVITY_MM + seg.thickness / 2 / cos + slack + VERTEX_EPS;
+    if (m === 0) {
+      if (a.y <= VERTEX_EPS || a.y > far) return [];
+    } else {
+      const [p, q] = [a.x + (VERTEX_EPS - a.y) / m, a.x + (far - a.y) / m];
+      lo = Math.max(lo, Math.min(p, q));
+      hi = Math.min(hi, Math.max(p, q));
+    }
+    if (hi - lo <= VERTEX_EPS) return [];
     const u = (lo + hi) / 2;
-    if (hi - lo <= VERTEX_EPS) continue;
-    chargeSteps(facing.length);
-    if (beside.size > 0) {
-      const next = along(host, pointAt(door.at.x + t.x * u, door.at.y + t.y * u), hi - lo, tol)[way > 0 ? 1 : 0];
-      if ([...next.values()].some((mm) => mm > (hi - lo) / 2)) continue;
-    }
-    let most = 0;
-    for (const { seg, a, m, cos } of facing.filter((f) => f.lo < u && f.hi > u)) {
-      const v = way * (a.y + m * (u - a.x));
-      const at = pointAt(door.at.x + t.x * u + out.x * v, door.at.y + t.y * u + out.y * v);
-      const clear = (hi - lo) / cos;
-      const read = along(seg, at, clear, Math.max(tol, CAVITY_MM));
-      const beyond = way * innerProduct(normal(segmentDirAt(seg, at)), out) > 0 ? 1 : 0;
-      let mm = 0;
-      for (const [id, n] of read[beyond]) if (!outdoors(id)) mm += n;
-      most = Math.max(most, Math.min(mm, clear) * cos);
-    }
-    total += most;
+    const v = way * (a.y + m * (u - a.x));
+    const at = pointAt(door.at.x + t.x * u + out.x * v, door.at.y + t.y * u + out.y * v);
+    // `frontSpans` leaves the jambs of its pane out; give them back.
+    const clear = (hi - lo) / cos;
+    const pane = { at, host: seg, width: clear + 2 * Math.min(JAMB_PROBE_INSET_MM, clear / 2) };
+    // `frontSpans` reads 1 mm past its reach.
+    const reach = Math.max(tol, CAVITY_MM + seg.thickness / 2 + slack + VERTEX_EPS - 1);
+    const dir = segmentDirAt(seg, at);
+    const beyond = way * innerProduct(normal(dir), out) > 0 ? 1 : 0;
+    // Back onto the door's own line: a wall can be written either way along it.
+    const scale = innerProduct(dir, t);
+    return frontSpans(pane, rooms, reach)
+      [beyond].filter((s) => !outdoors(s.id))
+      .map((s) => {
+        const [p, q] = [u + s.lo * scale, u + s.hi * scale];
+        return { lo: Math.max(lo, Math.min(p, q)), hi: Math.min(hi, Math.max(p, q)) };
+      });
+  });
+}
+
+/** The length (mm) the spans cover together, each stretch once. */
+function covered(spans: readonly Span[]): number {
+  charge(spans.length * Math.ceil(Math.log2(spans.length + 1)));
+  let total = 0;
+  let end = -Infinity;
+  for (const { lo, hi } of [...spans].sort((a, b) => a.lo - b.lo)) {
+    total += Math.max(0, hi - Math.max(lo, end));
+    end = Math.max(end, hi);
   }
   return total;
 }
-
-/** The floors on one side of a glazed door, with the length (mm) of its clear span each one takes. */
-type Side = ReadonlyMap<string, number>;
 
 /**
  * The storey's {@link OtherLight}. A `glazed_sliding` door lights every room a window in its place would
@@ -225,17 +229,14 @@ export function otherLight(
     const sides = frontage(e, roomRects, tol);
     const span = e.width - 2 * Math.min(JAMB_PROBE_INSET_MM, e.width / 4);
     const daylit = (i: 0 | 1) => {
-      const side: Side = sides[i];
-      let indoor = 0;
-      for (const [id, mm] of side) {
-        if (outdoors(id)) return true;
-        indoor += mm;
-      }
+      if ([...sides[i].keys()].some(outdoors)) return true;
+      const beside = frontSpans(e, roomRects, tol)[i];
+      const indoor = covered(beside);
       if (indoor > 0 && span - indoor <= tol) return false;
       wallsNear ??= standingWalls(ir);
-      const walls = wallsNear(e);
-      const hidden = behindCavity(e, i === 0 ? -1 : 1, span, walls, side, roomRects, tol, outdoors);
-      return indoor + hidden === 0 || span - indoor - hidden > tol;
+      const hidden = behindCavity(e, i === 0 ? -1 : 1, span, wallsNear(e), roomRects, tol, outdoors);
+      const dark = hidden.length > 0 ? covered([...beside, ...hidden]) : indoor;
+      return dark === 0 || span - dark > tol;
     };
     // Each side is read once, and only when a room there asks.
     const lit: [boolean?, boolean?] = [];

@@ -3704,8 +3704,9 @@ row. In a name with `带` ("with") or `连` ("joined to") the room stands before
 word, so `主卧带露台` and `客厅连露台` are indoors. With `的` it stands after: `带泳池的露台` is a
 terrace, and `带露台的主卧` a bedroom. `热带庭院` is a tropical courtyard, where `热带` is one word, as
 `绿化带` is in `绿化带庭院`.
-English names read the same way around `with` and `without`: `Bedroom with balcony` is a bedroom,
-`Terrace with pool` a terrace and `Terrace with glass roof` indoors.
+An English name with `with`, `without`, `w/` or `w/o` in it is outdoors only when it is so both as a whole and up
+to that word: `Bedroom with balcony` is a bedroom, `Terrace with garden` a terrace, and `Garden with shed` and
+`Terrace with glass roof` are indoors. `with no roof` and `without roof` leave the rest of the name to be read.
 A roof in the name, as in `带顶的露台` or `天井带玻璃顶`, makes the place indoors.
 An English name from the list keeps its reading in the other rows when it is qualified: `Enclosed terrace`, `Glazed balcony` and `Indoor pool` are open air there and indoors
 for daylight.
@@ -3744,9 +3745,15 @@ When a glazed door spans two rooms on the same side of a partition, the check lo
 across the full opening. The door lights each room that a window there would serve
 if the opposite side is empty or if an outdoor room covers any part of it. Beside an indoor
 room, an empty stretch also counts when it is longer than 200 mm, so the gap a partition
-leaves between two rooms does not. A stretch is not empty when another wall stands in front of it with
-at most 300 mm of air between the two walls, and an indoor room starts within 300 mm of that wall's
-centreline. A narrow cavity between two rooms lights neither.
+leaves between two rooms does not.
+
+A narrow cavity between two rooms lights neither. A stretch is not empty when another wall stands in front of it
+with at most 300 mm of air between the two walls, and an indoor room starts within 300 mm of that wall's far
+face. Wider air is a court and admits daylight. On a sloping wall 1.4 mm is added to both, for coordinates
+rounded to whole millimetres. The facing wall hides the glass only if it is as high as the door's head (2100 mm
+by default, 1200 mm above a window's usual sill); light comes over a lower one, such as a planter. Only a
+straight wall is read as the facing wall, never a curved one.
+
 Both rooms can receive daylight for R7. The shared pane counts once for R12.
 
 If you draw the court as a room, leave out `uses` and give it an outdoor name.

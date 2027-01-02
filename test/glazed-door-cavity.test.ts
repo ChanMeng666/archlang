@@ -5,16 +5,32 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, lint } from "../src/index.js";
+import { DEFAULT_TOL } from "../src/analyze.js";
+import { otherLight } from "../src/analyze/daylight.js";
+import { roomBox } from "../src/analyze/rooms.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { compile, describe as describePlan, ERROR_CATALOG, lint } from "../src/index.js";
+import type { RRoom } from "../src/ir.js";
+import { resolvePlan } from "../src/resolve-full.js";
 
 type P = readonly [number, number];
 const FRAMES: readonly (readonly [string, (p: P) => P])[] = [
   ["as written", (p) => p],
   ["turned 90", ([x, y]) => [-y, x]],
   ["turned 180", ([x, y]) => [-x, -y]],
+  ["turned 270", ([x, y]) => [y, -x]],
   ["mirrored", ([x, y]) => [-x, y]],
+  ["mirrored, turned 90", ([x, y]) => [-y, -x]],
+  ["mirrored, turned 180", ([x, y]) => [x, -y]],
   ["transposed", ([x, y]) => [y, x]],
 ];
+/** Turned, and every coordinate rounded to a whole millimetre. */
+const turned =
+  (deg: number) =>
+  ([x, y]: P): P => {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    return [Math.round(20000 + x * c - y * s), Math.round(20000 + x * s + y * c)];
+  };
 const box = (x0: number, y0: number, x1: number, y1: number): P[] => [
   [x0, y0],
   [x1, y0],
@@ -61,6 +77,8 @@ describe("a wall close in front of a glazed door", () => {
     ["in two pieces", [hall(4300)], [wall(4300, 100, 0, 1500), wall(4300, 100, 1500, 3000)]],
     ["at an angle", [hall(4300)], [[[4200, 0], [4300, 3000], 100]]],
     ["300 mm of air away", [hall(4400)], [wall(4400)]],
+    ["thin, and the room 285 mm past its face", [hall(4460)], [wall(4150, 50)]],
+    ["as high as the door", [hall(4300)], [wall(4300, 100, 0, 3000, "height 2100")]],
     ["beyond a thick host", [hall(4500)], [wall(4500, 200)], 400],
     [
       "with the room beside the door for half of it",
@@ -91,6 +109,13 @@ describe("a wall close in front of a glazed door", () => {
     ["no wall in the gap", [hall(4300)], []],
     ["a court drawn as a gap", [hall(5000)], [wall(5050)]],
     ["301 mm of air", [hall(4401)], [wall(4401)]],
+    ["a room 301 mm past a thin wall's face", [hall(4476)], [wall(4150, 50)]],
+    ["a low wall", [hall(4300)], [wall(4300, 100, 0, 3000, "height 2099")]],
+    [
+      "a planter, and the far room's wall 400 mm away",
+      [hall(4500)],
+      [wall(4200, 100, 0, 3000, "height 600"), wall(4500)],
+    ],
     ["a terrace behind the wall", [hall(4300, 'label "Terrace"')], [wall(4300)]],
     ["nothing behind the wall", [], [wall(4300)]],
     ["a wall that comes out", [hall(4300)], [wall(4300, 100, 0, 3000, "status demolish")]],
@@ -100,6 +125,101 @@ describe("a wall close in front of a glazed door", () => {
     ["a wall inside a room beside half the glass", [[box(4000, 0, 7000, 1500), "uses hall"]], [wall(4250)]],
   ])("keeps the daylight of %s", (_name, rooms, walls) => {
     for (const [frame, at] of FRAMES) expect(dark(draw(at, DOOR, rooms, walls)), frame).toBe(0);
+  });
+});
+
+describe("a glazed door facing a sloping wall", () => {
+  /** A bedroom below the door's wall, a wall sloping away from it and a hall behind that one. */
+  const sloping = (
+    at: (p: P) => P,
+    x: number,
+    far: P,
+    hall: readonly P[],
+    centre: number,
+    width: number,
+    flip = false,
+  ) => {
+    const pts = (ps: readonly P[]) => ps.map((p) => `(${at(p).join()})`).join(" ");
+    const line = (ps: readonly P[]) => pts(flip ? [...ps].reverse() : ps);
+    return plan(
+      `room id=bed polygon ${pts(box(0, -3000, x, 0))} uses bedroom`,
+      `room id=hall polygon ${pts(hall)} uses hall`,
+      `wall id=x partition thickness 100 { ${line([
+        [0, 0],
+        [x, 0],
+      ])} }`,
+      `wall partition thickness 100 { ${line([[1000, 0], far])} }`,
+      `door glazed_sliding id=g on x at ${flip ? x - centre : centre} width ${width}`,
+    );
+  };
+  // By hand, the jambs' 50 mm left out. The pane is clear from 1270 to 2070. The hall is within 200 mm of the
+  // door's wall up to x = 1402, and the wall within 300 mm of air up to 1812, so 258 mm is open.
+  const open = (at: (p: P) => P, flip?: boolean) =>
+    sloping(
+      at,
+      5000,
+      [5000, 2000],
+      [
+        [0, 0],
+        [1000, 0],
+        [5000, 2000],
+        [0, 2000],
+      ],
+      1670,
+      900,
+      flip,
+    );
+  // Clear from 2100 to 3400. The hall is beside the door up to 3010 and the wall hides the other 390 mm.
+  const shut = (at: (p: P) => P, flip?: boolean) =>
+    sloping(
+      at,
+      6000,
+      [6000, 500],
+      [
+        [0, 0],
+        [1000, 0],
+        [6000, 500],
+        [6000, 3000],
+        [0, 3000],
+      ],
+      2750,
+      1400,
+      flip,
+    );
+  it.each([false, true])("counts each stretch of the glass once (walls written backwards: %s)", (flip) => {
+    for (const [frame, at] of [...FRAMES, ["turned 30", turned(30)] as const, ["turned 45", turned(45)] as const]) {
+      expect(dark(open(at, flip)), `open, ${frame}`).toBe(0);
+      expect(dark(shut(at, flip)), `shut, ${frame}`).toBe(1);
+    }
+  });
+});
+
+describe("the 300 mm of a cavity on a sloping plan", () => {
+  it("is the same at every angle, and 303 mm is a court at every angle", () => {
+    for (let deg = 0; deg < 360; deg += 15)
+      for (const [air, expected] of [
+        [300, 1],
+        [303, 0],
+      ] as const)
+        for (const thin of [false, true]) {
+          // The air is between the two walls, or between a thin wall and the room beyond it.
+          const [wall, room] = thin ? [4150, 4175 + air] : [4100 + air, 4100 + air];
+          const pts = (ps: readonly P[]) => ps.map((p) => `(${turned(deg)(p).join()})`).join(" ");
+          const src = plan(
+            `room id=bed polygon ${pts(box(0, 0, 4000, 3000))} uses bedroom`,
+            `room id=hall polygon ${pts(box(room, 0, 7000, 3000))} uses hall`,
+            `wall id=x partition thickness 100 { ${pts([
+              [4000, 0],
+              [4000, 3000],
+            ])} }`,
+            `wall partition thickness ${thin ? 50 : 100} { ${pts([
+              [wall, 0],
+              [wall, 3000],
+            ])} }`,
+            "door glazed_sliding on x at 1500 width 1200",
+          );
+          expect([deg, air, thin, dark(src)]).toEqual([deg, air, thin, expected]);
+        }
   });
 });
 
@@ -178,15 +298,39 @@ describe("a room shallower than its wall is thick", () => {
         expect(door!.between).toEqual(["exterior", "bed"]);
       }
   });
+  it("is named with a deeper room beside it under the same door", () => {
+    for (const [frame, at] of FRAMES)
+      for (const t of [300, 450]) {
+        const pts = (ps: readonly P[]) => ps.map((p) => `(${at(p).join()})`).join(" ");
+        const src = plan(
+          `room id=bed polygon ${pts(box(0, 0, 6000, 3000))} uses bedroom`,
+          `room id=closet polygon ${pts(box(0, -200, 1800, 0))} uses storage`,
+          `room id=store polygon ${pts(box(1800, -2000, 4800, 0))} uses storage`,
+          `wall id=x exterior thickness ${t} { ${pts([
+            [0, 0],
+            [6000, 0],
+          ])} }`,
+          "door id=d on x at 1500 width 900",
+        );
+        const note = `${frame} ${t}`;
+        expect(describePlan(src).doors[0]!.between, note).toEqual(["bed", "closet"]);
+        expect(describePlan(src).access.entrances, note).toEqual([]);
+      }
+  });
   it("two shallow rooms that meet at the door's centre are a tie, not the outside", () => {
     const src = plan(
       "room id=bed at (0,0) size 6000x3000 uses bedroom",
-      "room id=a at (0,-150) size 3000x150 uses storage",
-      "room id=b at (3000,-150) size 3000x150 uses storage",
+      'room id=a at (0,-150) size 3000x150 label "Coats" uses storage',
+      'room id=b at (3000,-150) size 3000x150 label "Shoes" uses storage',
       "wall id=x exterior thickness 300 { (0,0) (6000,0) }",
       "door id=d on x at 3000 width 900",
     );
     expect(describePlan(src).access.edges.find((e) => e.doorId === "d")).toMatchObject({ ambiguous: true });
+    const found = lint(src).filter((d) => d.code === "W_CONNECTOR_AMBIGUOUS");
+    expect(found).toHaveLength(1);
+    expect(found[0]!.message).toContain('"Coats"');
+    expect(found[0]!.message).toContain('"Shoes"');
+    expect(found[0]!.message).not.toContain("outside");
   });
 });
 
@@ -219,6 +363,15 @@ describe("a name that says what the room has", () => {
     "中庭",
     "Terrace with glass roof",
     "Courtyard with a roof and pool",
+    "Courtyard with skylight",
+    "Terrace with glass enclosure",
+    "Pool with sauna",
+    "Carport with storage",
+    "Garden with shed",
+    "Bedroom w/ balcony",
+    "Bedroom w/o balcony",
+    "Bedroom without roof",
+    "Bedroom, with balcony",
   ])("%s is indoors everywhere", (name) => {
     expect(beside(`label "${name}"`)).toBe(false);
     expect(leftOut(name)).toEqual(["r"]);
@@ -230,8 +383,10 @@ describe("a name that says what the room has", () => {
   it.each([
     "未封闭阳台",
     "Verandah",
-    "Terrace with pool",
-    "Garden with shed",
+    "Terrace with garden",
+    "Terrace, with pool",
+    "Terrace with no roof",
+    "Terrace without a glass roof",
     "Courtyard without roof",
     "Terrace with roof garden",
   ])("%s is outdoors everywhere", (name) => {
@@ -241,7 +396,48 @@ describe("a name that says what the room has", () => {
   it("reads an id the same way", () => expect(beside("", "bedroom_with_balcony")).toBe(false));
 });
 
+describe("the step count", () => {
+  it("grows with the walls and no faster, and the reading stops wherever it runs out", () => {
+    const many = (n: number) =>
+      plan(
+        "room id=bed at (0,0) size 4000x3000 uses bedroom",
+        "room id=h at (4300,0) size 3000x3000 uses hall",
+        "wall id=x partition thickness 100 { (4000,0) (4000,3000) }",
+        ...Array.from({ length: n }, (_, i) => `wall partition thickness 50 { (${4100 + (i % 100)},0) (4150,3000) }`),
+        "door glazed_sliding on x at center width 1200",
+      );
+    const read = (n: number, used = 0) => {
+      const { ir } = resolvePlan(many(n));
+      const rooms = ir!.elements.filter((e): e is RRoom => e.kind === "room");
+      const boxes = new Map(rooms.map((r) => [r.id, roomBox(r)]));
+      return withStepMeter(used, () => otherLight(ir!, rooms, boxes, DEFAULT_TOL));
+    };
+    const [one, two] = [read(100).used, read(200).used];
+    expect(two).toBeGreaterThan(one);
+    expect(two).toBeLessThan(2.5 * one);
+    expect(read(100, MAX_EVAL_STEPS - one)).toHaveProperty("value");
+    for (const left of [0, 1, Math.floor(one / 2), one - 1])
+      expect(read(100, MAX_EVAL_STEPS - left), `${left} steps left`).toHaveProperty("signal");
+  });
+});
+
 describe("the W_HABITABLE_NO_WINDOW hint", () => {
+  it("says what a narrow cavity does, and the catalogue agrees", () => {
+    const src = plan(
+      "room id=liv at (0,0) size 4000x4000 uses living",
+      "room id=h at (4300,0) size 3000x4000 uses hall",
+      "wall id=p partition thickness 100 { (4000,0) (4000,4000) }",
+      "wall partition thickness 100 { (4300,0) (4300,4000) }",
+      "door glazed_sliding on p at center width 1800",
+    );
+    const [d] = lint(src).filter((x) => x.code === "W_HABITABLE_NO_WINDOW");
+    const said = "within 300 mm of it with an indoor room behind";
+    expect(d!.hints![1]).toContain(said);
+    const { cause, fix } = ERROR_CATALOG.W_HABITABLE_NO_WINDOW!;
+    expect(cause).toContain(said);
+    expect(fix).toContain(said);
+  });
+
   it("names a light well and a courtyard, and a glazed door onto either clears the warning", () => {
     for (const name of ["Light well", "Courtyard", "天井"]) {
       const src = (kind: string) =>

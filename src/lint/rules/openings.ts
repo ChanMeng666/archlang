@@ -76,6 +76,8 @@ import {
   type FaceReading,
   JAMB_PROBE_INSET_MM,
 } from "../../analyze.js";
+import { withShallowRooms } from "../../analyze/connectors.js";
+import { roomsAtPoint } from "../../analyze/rooms.js";
 import { buildDoorAccessGraph } from "../../analyze/access-graph.js";
 import { storeyGroundOf } from "../../analyze/ground-walk.js";
 import { faceLengthInRoom } from "../../analyze/connector-checks.js";
@@ -1822,15 +1824,18 @@ export const connectorAmbiguous: LintRule = {
       const e = edges.get(c.id);
       if (!e) return;
       if (!e.ambiguous && !e.straddles) return;
-      const faces = connectorFaces(c, ctx.roomRects, undefined, ctx.rules.tolMm);
-      if (!faces || !c.host) return;
+      const probed = connectorFaces(c, ctx.roomRects, undefined, ctx.rules.tolMm);
+      if (!probed || !c.host) return;
+      const touching = roomsAtPoint(c.at, ctx.roomRects, ctx.rules.tolMm);
+      const faces = withShallowRooms(c, probed, touching, ctx.roomRects, ctx.rules.tolMm);
       const o = all.find((x) => x.el === c);
       const js = o ? jsOf(o) : [];
       if (!e.ambiguous && o && !straddlesRooms(ctx, o, faces, js)) return;
       const word = KIND_WORD[c.kind];
       const exteriorHost = c.host.category === "exterior";
       // Which face is the outside one, when one face holds no room behind an exterior wall.
-      const isOuter = (i: 0 | 1): boolean => exteriorHost && faces[i].cover.length === 0;
+      const isOuter = (i: 0 | 1): boolean =>
+        exteriorHost && faces[i].cover.length === 0 && faces[i].holders.length === 0;
       const sideName = (i: 0 | 1): string =>
         isOuter(i)
           ? "its outer side"
