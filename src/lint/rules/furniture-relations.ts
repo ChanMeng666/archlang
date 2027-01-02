@@ -263,7 +263,7 @@ export const furnClearDeclared: LintRule = {
           if (!stopped) {
             const move = drawStorey(ctx.building.planSteps, spent, () => {
               search ??= offsetSearch(ctx);
-              return moveBackHint(ctx, f, piece, past.move, search.clear);
+              return moveBackHint(ctx, f, piece, past.move(chargeSteps), search.clear);
             });
             spent += move.spent;
             if (move.stop) stopped = true;
@@ -442,7 +442,9 @@ function facesOutline(rect: BBox, turn: number, reach: number, poly: Point[]): b
     }
     // Half-open crossings also tell whether the ray starts inside.
     if (a > 0 !== b > 0) {
-      const d = (a * along(q) - b * along(p)) / (a - b);
+      // Interpolate the difference so a constant distance stays exact at the reach.
+      const start = along(p);
+      const d = start + (along(q) - start) * (a / (a - b));
       if (d > 0) inside = !inside;
       if (d === 0) onEdge = true;
       if (a > 0 && b < 0 && d >= 0 && d <= reach) return true;

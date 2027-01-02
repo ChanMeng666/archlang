@@ -69,9 +69,9 @@ there only as loose lines, the answer is `undetermined`.
 
 ## Mistakes it catches
 
-A finding names the entity by type, handle, layer and block, and gives the expected and measured
-positions and the difference in millimetres. Each of these is caught even when the sender has recomputed the
-file's SHA-256:
+When a part can be identified, the finding names it by type, handle, layer and block and gives its
+expected and measured positions and the difference in millimetres. The check catches these mistakes
+even when the sender has recomputed the file's SHA-256.
 
 - **Only the old swing arc.** The opening and the leaf moved and the arc did not.
 - **Only the old leaf.** The opening and the arc moved and the leaf did not.
@@ -81,14 +81,33 @@ file's SHA-256:
 It also reports an old leaf or arc left in the file beside the new ones, on any layer and also as a
 polyline; an old wall line left on a wall layer; a wall line across the opening; and a front door or window that moved.
 
-The result is `undetermined` when two arcs or two leaves fit the same door, when the file holds a
-curve or block these readers do not read, on any layer, or when the two readers differ.
+Two equal-width doors can use the same block. The check measures each insertion where it is drawn.
+An opening edge or wall face that still serves a neighbouring opening may stay. A wall arc is checked
+against the opening along its actual sweep.
+
+If a readable drawing lacks a part at the required position, the check returns `failed`. For example,
+if both doors moved but both swing arcs stayed behind, the receiver can see that neither door has its
+arc. If the receiver cannot tell which stray arc belongs to which door, each arc displacement is `null`.
+
+When two arcs or two leaves fit the same door at the required position, the result is `undetermined`
+unless the check proves another error. A shared opening with no wall end between the doors leaves
+the dividing edge unknown. The receiver still measures the outer edges and their wall faces.
+A measured part that stayed in place has a displacement of `[0, 0]`. Resending the old drawing when
+a move was ordered still fails the check.
+
+A possible old swing fitted from straight pieces on another layer has the same precision requirement
+as one on the door layer. A trimmed arc must overlap the old swing. An unread curve or block on any
+layer, or a disagreement between the readers, leaves the result `undetermined` unless there is a proven
+error. The exception for whole circles is below.
 
 ## What a pass does not tell you
 
 - Whether a layer is switched off or frozen.
 - Walls that hold no opening, and the wall's hatch.
 - Door tags, schedules and the dimensions' positions.
+- Whole circles outside door, window and wall families. Both readers ignore these `CIRCLE` entities.
+  In a door, window or wall family, a `CIRCLE` is unread and gives `undetermined` on an otherwise
+  correct drawing. The family includes the layers and block names of enclosing inserts.
 - Any CAD program: none was run.
 
 It reads hinged doors and windows in straight walls, at any angle, from ASCII DXF. Another kind of door or a

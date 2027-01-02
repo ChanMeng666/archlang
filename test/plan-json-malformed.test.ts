@@ -24,7 +24,7 @@ import {
 } from "./helpers/json-mutate.js";
 import { CANNOT_ROUND_TRIP } from "./tables/plan-json-gaps.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
-import { runs as scaledRuns } from "./setup/fast-check.js";
+import { fuzzOptions, runs as scaledRuns } from "./setup/fast-check.js";
 
 /**
  * Malformed Plan JSON never throws (EH1.10, T-F3 / S-FZ-5).
@@ -241,7 +241,7 @@ describe("malformed Plan JSON", () => {
     return undefined;
   }
 
-  it(`laws (a)-(c) hold under 1-3 mutations (seed ${SEED}, ${NUM_RUNS} runs)`, async () => {
+  it(`laws (a)-(c) hold under 1-3 mutations (seed ${SEED}, ${NUM_RUNS} runs)`, fuzzOptions(60_000), async () => {
     let runs = 0;
     let changed = 0;
     await fc.assert(
@@ -261,7 +261,7 @@ describe("malformed Plan JSON", () => {
     console.info(`plan-json-malformed documents changed: ${changed}/${runs}`);
     expect(changed / runs).toBeGreaterThanOrEqual(0.9);
     expect(histogram.size).toBe(MUTATION_KINDS.length);
-  }, 60_000);
+  });
 
   it("EH1.15 (was EH1.10 defect 1): a non-string furniture label returns a pathed E_JSON_SCHEMA, not a throw", () => {
     const j: any = JSON.parse(JSON.stringify(docs.find((d) => (d.json as any).furniture?.length)?.json));
@@ -363,47 +363,51 @@ describe("malformed Plan JSON", () => {
     expect(m.map((d) => d.code)).toEqual(["E_JSON_MIRROR"]);
   });
 
-  it(`law (e): a hostile string in any string field is refused or round-trips (seed ${STRING_SEED}, ${STRING_RUNS} runs)`, () => {
-    const tally = { refused: 0, literal: 0, word: 0, position: 0 };
-    fc.assert(
-      fc.property(fc.constantFrom(...STRING_FIELDS), hostileString, (field, s) => {
-        const doc = stringBase();
-        field.set(doc, s);
-        const where = `${field.name} = ${JSON.stringify(s)}`;
-        let r: ReturnType<typeof planFromJson>;
-        try {
-          r = planFromJson(doc);
-        } catch (e) {
-          throw new Error(`${where}: planFromJson threw: ${(e as Error)?.stack ?? e}`);
-        }
-        const errors = r.diagnostics.filter((d) => d.severity === "error");
-        if (errors.length > 0) {
-          // Refused: only pathed E_JSON_* errors, never a parse error on generated text.
-          for (const d of errors)
-            expect(d.code?.startsWith("E_JSON") && PATHED.test(d.message), `${where}: ${d.code} ${d.message}`).toBe(
-              true,
-            );
-          tally.refused++;
-          return;
-        }
-        const source = r.source!;
-        const parseErrors = compile(source).diagnostics.filter((d) => d.code === "E_PARSE");
-        expect(parseErrors, `${where}\n${source}`).toEqual([]);
-        // An empty `id` is documented as no id at all (an automatic one takes its place).
-        if (field.read && !(field.kind === "word" && s === ""))
-          expect(field.read(source), `${where}\n${source}`).toBe(s);
-        tally[field.kind]++;
-      }),
-      { seed: STRING_SEED, numRuns: scaledRuns(STRING_RUNS) },
-    );
-    console.info(`plan-json-malformed law (e): ${JSON.stringify(tally)}`);
-    // Every half ran: hostile strings were refused, and literals, words and positions were each
-    // written and read back.
-    expect(tally.refused).toBeGreaterThan(0);
-    expect(tally.literal).toBeGreaterThan(0);
-    expect(tally.word).toBeGreaterThan(0);
-    expect(tally.position).toBeGreaterThan(0);
-  }, 30_000);
+  it(
+    `law (e): a hostile string in any string field is refused or round-trips (seed ${STRING_SEED}, ${STRING_RUNS} runs)`,
+    fuzzOptions(30_000),
+    () => {
+      const tally = { refused: 0, literal: 0, word: 0, position: 0 };
+      fc.assert(
+        fc.property(fc.constantFrom(...STRING_FIELDS), hostileString, (field, s) => {
+          const doc = stringBase();
+          field.set(doc, s);
+          const where = `${field.name} = ${JSON.stringify(s)}`;
+          let r: ReturnType<typeof planFromJson>;
+          try {
+            r = planFromJson(doc);
+          } catch (e) {
+            throw new Error(`${where}: planFromJson threw: ${(e as Error)?.stack ?? e}`);
+          }
+          const errors = r.diagnostics.filter((d) => d.severity === "error");
+          if (errors.length > 0) {
+            // Refused: only pathed E_JSON_* errors, never a parse error on generated text.
+            for (const d of errors)
+              expect(d.code?.startsWith("E_JSON") && PATHED.test(d.message), `${where}: ${d.code} ${d.message}`).toBe(
+                true,
+              );
+            tally.refused++;
+            return;
+          }
+          const source = r.source!;
+          const parseErrors = compile(source).diagnostics.filter((d) => d.code === "E_PARSE");
+          expect(parseErrors, `${where}\n${source}`).toEqual([]);
+          // An empty `id` is documented as no id at all (an automatic one takes its place).
+          if (field.read && !(field.kind === "word" && s === ""))
+            expect(field.read(source), `${where}\n${source}`).toBe(s);
+          tally[field.kind]++;
+        }),
+        { seed: STRING_SEED, numRuns: scaledRuns(STRING_RUNS) },
+      );
+      console.info(`plan-json-malformed law (e): ${JSON.stringify(tally)}`);
+      // Every half ran: hostile strings were refused, and literals, words and positions were each
+      // written and read back.
+      expect(tally.refused).toBeGreaterThan(0);
+      expect(tally.literal).toBeGreaterThan(0);
+      expect(tally.word).toBeGreaterThan(0);
+      expect(tally.position).toBeGreaterThan(0);
+    },
+  );
 
   it("law (e) by example: a string that tries to leave its literal or its word stays put", () => {
     const inject = 'x" } room id=evil at (0,0) size 1x1 label "y\n# z \\';
