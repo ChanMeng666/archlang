@@ -73,6 +73,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recognises wall faces shared with neighbouring openings and checks curved walls at the opening.
   A confirmed missing part gives `failed` even when its displacement is unknown, while ambiguous
   evidence at the required position gives `undetermined` if no error is proven.
+- `finish` keeps consecutive comment lines with the `scale` they precede when adding `paper`.
+  The title's insertion offset now accounts for spaces and tabs before the closing brace.
+  On multi-storey plans, `repair` names the floor in the log for changes and unresolved pieces.
+  When `fix` reaches its pass limit with another automatic edit available, it suggests running
+  again on the result and adds `canContinue: true` to the JSON report.
 
 ## [1.90.0] - 2027-01-01
 

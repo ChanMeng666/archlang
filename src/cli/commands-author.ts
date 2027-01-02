@@ -383,9 +383,8 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   let lastDiags: Diagnostic[] = [];
   const declined = new Map<FixSuggestion, string>();
 
-  for (let pass = 0; pass < MAX_PASSES; pass++) {
-    const diagnostics = diagsOf(current);
-    lastDiags = diagnostics;
+  // Use the same selection, edit checks and rollback policy for a pass and for the final hint.
+  const propose = (diagnostics: Diagnostic[]) => {
     const fixes: FixSuggestion[] = [];
     const codeOf = new Map<FixSuggestion, string | undefined>();
     for (const d of diagnostics) {
@@ -397,9 +396,20 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       fixes.push(chosen);
       codeOf.set(chosen, d.code);
     }
-    if (fixes.length === 0) break;
+    if (fixes.length === 0) return;
 
     const report = applyFixes(current, fixes, { maxApplicability });
+    const changed = report.output !== current;
+    const after = changed ? compilePass(report.output).diagnostics : undefined;
+    const rejection = after && !args.force && fixPassRejection(current, report.applied, compiledBefore, after);
+    return { report, codeOf, changed, rejection };
+  };
+
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    lastDiags = diagsOf(current);
+    const proposal = propose(lastDiags);
+    if (!proposal) break;
+    const { report, codeOf, changed, rejection } = proposal;
     // Record WHY a suggestion was declined before deciding whether the pass made progress.
     // A pass where every fix is skipped is precisely the case an author most needs the
     // reason for — "this fix belongs to imported module X, edit that file" — and reporting
@@ -408,10 +418,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
       declined.set(s.suggestion, s.reason);
     }
-    if (report.output === current) break; // Even an accepted edit can replace text with itself.
-
-    const after = compilePass(report.output).diagnostics;
-    const rejection = !args.force && fixPassRejection(current, report.applied, compiledBefore, after);
+    if (!changed) break; // Even an accepted edit can replace text with itself.
     if (rejection) {
       stopReason = `pass ${pass + 1} would ${rejection}; rolled back (use --force to keep it)`;
       break;
@@ -454,6 +461,11 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     }
     finalDiags = diagsOf(current, compiled);
   }
+  // Inspect only. Never commit or count a proposed edit beyond the pass limit.
+  // A cycle back to the input leaves lastDiags describing the previous text.
+  const next =
+    passes === MAX_PASSES && !brokenImport ? propose(current === source ? diagsOf(current) : finalDiags) : undefined;
+  const canContinue = next?.changed && !next.rejection;
   const unfixedWarnings = applied.length
     ? []
     : explainUnfixed(finalDiags, { declined, unsafe: !!args.unsafe, stopReason });
@@ -498,6 +510,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     if (stopReason) out.stopReason = stopReason;
     if (cycle) out.error = cycle;
     if (unfixedWarnings.length) out.unfixedWarnings = unfixedWarnings;
+    if (canContinue) out.canContinue = true;
     emitJson(io, out);
   } else {
     if (target === "-" && !args.dryRun) writeSourceStdout(io, args, read, current);
@@ -519,6 +532,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       if (cycle) io.stderr.write(`  ${cycle}\n`);
       else if (brokenImport) io.stderr.write("  nothing written: an import does not resolve\n");
       if (unresolved.length) io.stderr.write(`  unresolved: ${unresolved.join(", ")}\n`);
+      if (canContinue) io.stderr.write("  more fixes are available — run fix again on the result\n");
     }
   }
   return ok ? EXIT.OK : EXIT.USER;
