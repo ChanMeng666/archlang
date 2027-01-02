@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The hint of `W_DOORWAY_BLOCKED` for a piece drawn with `polygon` gives the shortest distance found that leaves the
+  piece in its room and brings none of the warnings about placing furniture: clear zones, the floor behind an
+  island's stools, the floor inside an exit and the worktop beside a hob included. Where no such move is found, it
+  gives no distance. The walks through the plan are not measured again. The hint of `W_SWING_OBSTRUCTED` no longer
+  says that `archlang repair` moves such a piece, which it never does.
+- When a piece reaches past the `within` of a `clear` zone, the hint to move it back now appears only if it can stand
+  there: inside its room, outside every zone another piece declares and the floor an island asks for with
+  `clear behind`, off the floor inside an exit, and with no hob left without its worktop and no fixture without its
+  wall. It is left out too where the same statement draws another piece, a `facing` or `keep` names the piece, or a
+  chair would end up facing away from its table. Other hints of the warning stay. The hint that moves a piece out of a
+  clear corner now reads all of these too. The walks through the plan are not measured again.
+
 ## [1.92.0] - 2027-01-02
 
 ### Added
@@ -45,17 +59,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
-  doorway, across the wall or along it: the shortest that leaves the piece in its room and brings none of the
-  warnings about placing furniture, clear zones and the floor behind an island's stools included. It says which way,
-  unless the piece is past one face of the wall and moves straight off it. Where no such move is found, it gives no
-  distance. The walks through the plan are not measured again. It no longer offers `archlang repair`, which never
-  moves such a piece, and neither does the hint of `W_SWING_OBSTRUCTED`.
+  doorway, across the wall or along it: the shortest that puts the piece in no wall it is not in already, or the
+  shortest of all where each way does. It says which way, unless the piece is past one face of the wall and moves
+  straight off it. It no longer offers `archlang repair`, which never moves such a piece.
   Within the work limit, which doorways are reported does not change, and pieces with a `size` read as before.
-- When a piece reaches past the `within` of a `clear` zone, the hint to move it back now appears only if it can stand
-  there: outside every zone another piece declares, the floor an island asks for with `clear behind` included, and
-  inside its room. It is left out too where the same statement draws another piece, a `facing` or `keep` names the
-  piece, or a chair would end up facing away from its table. Other hints of the warning stay. The hint that moves a
-  piece out of a clear corner now reads `clear behind` and the chairs too.
 - **Behaviour change.** `W_GARAGE_TOO_NARROW` now measures a garage's width between the inner
   faces of its walls, as it already measured the depth. It used to compare the drawn size,
   which runs to the wall centrelines, with the 2700 mm of clear width a parked car needs.

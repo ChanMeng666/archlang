@@ -2,6 +2,9 @@
  * Door rules: obstructed swing arcs, blocked walk-through landings,
  * sub-passable widths, a pocket panel with nowhere to go, and a jamb that leaves
  * too little wall at a corner — in that (pinned) order via `rules/index.ts`.
+ *
+ * Step meter (`MAX_EVAL_STEPS`): checking a move of furniture against the exits charges each door, room, exit and piece
+ * it reads ({@link keepsExits}); the caller holds the meter.
  */
 
 import { isDerivedWall } from "../../wall-ref.js";
@@ -12,6 +15,7 @@ import { CLI_NAME } from "../../command-name.js";
 import { type AccessEdge, EXTERIOR_NODE, pointInRoomBox } from "../../analyze.js";
 import { onFace, openingSides } from "../../analyze/connectors.js";
 import { rectOf } from "../../analyze/size-rect.js";
+import { chargeSteps } from "../../expr.js";
 import { activeLeafWidth } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
 import { CLEAR_ZONES } from "../../ast.js";
@@ -2094,6 +2098,34 @@ function exitBlocker(
     else companionGap = Math.min(companionGap ?? depth, near);
   }
   return { piece: by, gap, companionGap, stretch, need, column: stretch < block.stretch, unread };
+}
+
+/** The exits a storey's moves are checked against, and the context they are read with, which files nothing. */
+const EXITS = new WeakMap<LintContext, { at: LintContext; strips: ExitApproachStrip[] }>();
+
+/** With `group` moved to `there`, does {@link exitApproachBlocked} find no exit blocked that it finds clear now? */
+export function keepsExits(ctx: LintContext, group: readonly RFurniture[], there: readonly RFurniture[]): boolean {
+  const push = ctx.rules.exitApproachMm;
+  if (push === null) return true;
+  let exits = EXITS.get(ctx);
+  if (!exits) {
+    chargeSteps(ctx.doors.length + ctx.openings.length + ctx.rooms.length);
+    const at = { ...ctx, skip: () => {} };
+    exits = { at, strips: exitApproachStrips(at, push, ctx.rules.exitApproachPullMm ?? push) };
+    EXITS.set(ctx, exits);
+  }
+  const { at, strips } = exits;
+  chargeSteps(strips.length * there.length);
+  const near = strips.filter(({ strip }) => there.some((g) => rectsOverlap(strip, rectOf(g))));
+  if (near.length === 0) return true;
+  chargeSteps(2 * (1 + near.length) * ctx.furniture.length);
+  const now = solidFurniture(ctx.furniture);
+  const moved = solidFurniture(ctx.furniture.map((f) => there[group.indexOf(f)] ?? f));
+  return near.every((strip) => {
+    const after = exitBlocker(at, strip, moved);
+    // What could not be read is not known to be clear.
+    return after === null || (after !== undefined && !!exitBlocker(at, strip, now));
+  });
 }
 
 /** Would `alt`, a changed `d`, be reported by {@link exitApproachBlocked} where `d` is not? Only a ruleset whose pull

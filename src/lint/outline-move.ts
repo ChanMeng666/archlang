@@ -4,7 +4,8 @@
  * out of it first, and one with an arm on each side brings the other arm in.
  *
  * Step meter (`MAX_EVAL_STEPS`): checking where a move would leave the piece charges each piece, wall, door, room and
- * corner it reads, to one allowance a run of its own. So a hint takes nothing from what the warnings are found with.
+ * corner it reads, to one allowance a run of its own. An outline met in an exit or beside a hob is read from the
+ * outlines' allowance, as the rules there read it ({@link takeOutline}).
  */
 
 import { pointInRoomBox } from "../analyze.js";
@@ -24,12 +25,12 @@ import { maxOf, minOf } from "../many.js";
 import { outlineSpans, pieceMid } from "../outline-reads.js";
 import { sameIsland } from "../seating-stools.js";
 import type { LintContext } from "./context.js";
-import { inApproach, placementClear } from "./fixture-paste.js";
+import { placementClear } from "./fixture-paste.js";
 import { WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { outlinesUnread, partIn, takeOutline } from "./outline-steps.js";
 import { pairReads } from "./pair-steps.js";
 import { drawStorey } from "./plan-steps.js";
-import { keepsSeats, keepsZones, movesAlone, shifted } from "./rules/furniture-relations.js";
+import { bringsNone, movesAlone, shifted } from "./rules/furniture-relations.js";
 
 type Axis = "x" | "y";
 type Stretch = readonly [number, number];
@@ -193,9 +194,8 @@ function settles(ctx: LintContext, group: readonly RFurniture[], { axis, by }: M
     chargeSteps(2 * ctx.furniture.length);
     const others = ctx.furniture.filter((f) => !group.includes(f));
     // A leaf the group meets where it stands has its warning, which the move need not end; its doorway still counts.
-    const met = ctx.doors.filter((d) => !d.on && group.some((g) => inSwing(ctx, d, g)));
-    const doors = ctx.doors.filter((d) => !met.includes(d));
-    const near = { ...ctx, doors, furniture: others, skip: () => {}, payPlacement: chargeSteps };
+    const swingsMet = new Set(ctx.doors.filter((d) => !d.on && group.some((g) => inSwing(ctx, d, g))));
+    const near = { ...ctx, furniture: others, skip: () => {}, payPlacement: chargeSteps, swingsMet };
     for (const g of there) {
       const room = g.room === undefined ? undefined : ctx.roomRects.get(g.room);
       if (room) {
@@ -207,14 +207,12 @@ function settles(ctx: LintContext, group: readonly RFurniture[], { axis, by }: M
         if (!outlineInRoomBox(ring, room, read)) return false;
       }
       for (const part of partsOf(g)) {
-        chargeSteps(met.length);
-        if (met.some((d) => inApproach(d, part, ctx.rules.doorwayLandingMm))) return false;
         if (!placementClear(near, part, g.category, g.rotate ?? 0, g)) return false;
       }
     }
     chargeSteps(ctx.wallSegs.length + ctx.doors.length + ctx.columns.length);
     const world = clearWorldOf(ctx.furniture, ctx.ir.walls, ctx.doors, ctx.columns);
-    return keepsZones(ctx, group, there, world) && keepsSeats(ctx, group, there);
+    return bringsNone(ctx, group, there, world);
   });
   purse.steps += read.spent;
   if (read.stop) {

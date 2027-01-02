@@ -401,25 +401,9 @@ export const furnitureOverWindow: LintRule = {
   }),
 };
 
-/**
- * The slide along the wall that takes a piece clear of a window's span, in words, or `null`
- * when neither way works: a sofa longer than the wall beside the window has nowhere to go, and a
- * hint must not send it through the corner. The shorter way first; each is rounded up to where the
- * plan's `grid` keeps it ({@link slideMm}), stays on the piece's room's floor, passes the placement
- * check, keeps the piece's back on a wall when it is on one, and leaves no hob short of
- * the landing it has now ({@link shortLanding}). A hob that is short already is not measured again: its
- * `W_HOB_NO_LANDING` is reported where it stands. The walk round the moved piece is not measured.
- *
- * One search serves a rule's run on a storey: the pieces, the worktops and the hobs are indexed once,
- * and whether a hob is short as the plan stands is read once a hob. A slide then re-measures only the
- * hobs near the piece, each against the worktops near it. Every read is charged before it is made
- * (`meteredFixtureCheck`); past the budget the hint stays the general one.
- */
-export function slideSearch(
-  ctx: LintContext,
-): (f: RFurniture, band: Pick<WindowBand, "w" | "d">, cover: Pick<WindowCover, "lo" | "hi">) => string | null {
-  const { clear } = offsetSearch(ctx);
-  const roomReads = ctx.rooms.reduce((n, r) => n + (r.poly?.length ?? 4), 0);
+/** Does every hob that has its landing keep it ({@link shortLanding}) with piece `f` moved to where `moved` is? The
+ *  pieces are indexed once, and a hob is read as it stands once. Every read is charged before it is made. */
+export function keepsLandings(ctx: LintContext): (f: RFurniture, moved: RFurniture) => boolean {
   const need = Math.max(ctx.rules.hobLandingMm ?? 0, ctx.rules.hobLandingLongMm ?? 0);
   // A worktop further out than the longer landing changes neither side's verdict.
   const reach = need + 1;
@@ -454,15 +438,36 @@ export function slideSearch(
     return !was;
   };
   const landings = need > 0 && judgesAsDwelling(ctx);
-  const lands = (f: RFurniture, at: Point): boolean => {
+  return (f, moved) => {
     if (!landings) return true;
-    const moved = { ...f, at };
-    if (isCookingSurface(f.category)) return !landed(f) || !short(moved);
+    if (isCookingSurface(f.category)) return f.poly !== undefined || !landed(f) || !short(moved);
     if (!isLandingCounter(f.category)) return true;
     return nearby()
       .hobs(around(f))
       .every((h) => !landed(h) || !short(h, f, moved));
   };
+}
+
+/**
+ * The slide along the wall that takes a piece clear of a window's span, in words, or `null`
+ * when neither way works: a sofa longer than the wall beside the window has nowhere to go, and a
+ * hint must not send it through the corner. The shorter way first; each is rounded up to where the
+ * plan's `grid` keeps it ({@link slideMm}), stays on the piece's room's floor, passes the placement
+ * check, keeps the piece's back on a wall when it is on one, and leaves no hob short of
+ * the landing it has now ({@link shortLanding}). A hob that is short already is not measured again: its
+ * `W_HOB_NO_LANDING` is reported where it stands. The walk round the moved piece is not measured.
+ *
+ * One search serves a rule's run on a storey: the pieces, the worktops and the hobs are indexed once,
+ * and whether a hob is short as the plan stands is read once a hob. A slide then re-measures only the
+ * hobs near the piece, each against the worktops near it. Every read is charged before it is made
+ * (`meteredFixtureCheck`); past the budget the hint stays the general one.
+ */
+export function slideSearch(
+  ctx: LintContext,
+): (f: RFurniture, band: Pick<WindowBand, "w" | "d">, cover: Pick<WindowCover, "lo" | "hi">) => string | null {
+  const { clear } = offsetSearch(ctx);
+  const roomReads = ctx.rooms.reduce((n, r) => n + (r.poly?.length ?? 4), 0);
+  const lands = keepsLandings(ctx);
   return (f, { w, d }, cover) => {
     chargeFixtureReads(2 * roomReads);
     const fr = rectOf(f);
@@ -481,7 +486,7 @@ export function slideSearch(
         (box === undefined || rectInRoomBox(moved, box)) &&
         clear(moved, f) &&
         (backed(moved) || !backed(fr)) &&
-        lands(f, { x, y })
+        lands(f, { ...f, at: { x, y } })
       );
     };
     const toStart = slideMm(f, { x: -d.x, y: -d.y }, cover.hi + w.width / 2, ctx.ir.grid);

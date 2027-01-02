@@ -239,7 +239,12 @@ type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category" | "poly">;
 /** Only an offset trial supplies a meter. Its front checks can share cached wall facts
  *  with other placements on the storey, so pay for those scans on a miss. `W_FURN_CLEARANCE` hands in
  *  its own `frontAllowance` ({@link takeFront}). */
-type PlacementContext = LintContext & { payPlacement?: (steps: number) => void; frontAllowance?: StoreyAllowance };
+type PlacementContext = LintContext & {
+  payPlacement?: (steps: number) => void;
+  frontAllowance?: StoreyAllowance;
+  /** Doors whose leaf the piece meets where it stands now: meeting it again is no new warning. */
+  swingsMet?: ReadonlySet<RDoor>;
+};
 
 /** The allowance of the suggested positions a storey's rules try with no meter of their own, kept by the
  *  storey's walls, which every copy of its context shares. */
@@ -883,7 +888,8 @@ export function placementClear(
       pay?.(ctx.verticals.length);
       if (aboveAt(d, fr, ctx.verticals)) continue;
     }
-    if (doorLeaves(d).some((s) => sectorIntersectsRect(s, fr, ctx.rules.swingClearanceMm))) return false;
+    if (!ctx.swingsMet?.has(d) && doorLeaves(d).some((s) => sectorIntersectsRect(s, fr, ctx.rules.swingClearanceMm)))
+      return false;
     if (inApproach(d, fr, ctx.rules.doorwayLandingMm)) return false;
   }
   // A cased opening's approach (PS2.11e). `W_DOORWAY_BLOCKED` reads a door-wide one as a door's

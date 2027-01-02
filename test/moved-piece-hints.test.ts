@@ -3,7 +3,11 @@
  * (cards RM9.1009 and RM9.1022). Each hint is followed by writing the piece where it says and reading the plan again.
  */
 import { describe as suite, expect, it } from "vitest";
-import { compile, type Diagnostic, lint, repair } from "../src/index.js";
+import { compile, type Diagnostic, lint, repair, resolvePlan } from "../src/index.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { furnClearDeclared } from "../src/lint/rules/furniture-relations.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { lintStoreys } from "../src/lint/storeys.js";
 
 type Pt = readonly [number, number];
 const plan = (...body: string[]): string => `plan "Moves" {\n  units mm\n  ${body.join("\n  ")}\n}\n`;
@@ -18,7 +22,8 @@ function found(src: string): Diagnostic[] {
 function gained(before: string, after: string): string[] {
   const read = (src: string): string[] =>
     found(src).map((d) => {
-      const line = src.slice(src.lastIndexOf("\n", d.span!.start) + 1).split("\n")[0]!;
+      if (!d.span) return d.code!;
+      const line = src.slice(src.lastIndexOf("\n", d.span.start) + 1).split("\n")[0]!;
       return `${d.code} ${/id=(\w+)/.exec(line)?.[1]}`;
     });
   const had = new Set(read(before));
@@ -101,6 +106,72 @@ suite("a piece past its `within` moves back only where that brings no warning (R
       );
     });
 
+  const KITCHEN = [
+    "wall id=e exterior thickness 100 { (0,0) (7000,0) (7000,5000) (0,5000) close }",
+    'room id=r at (0,0) size 7000x5000 label "Kitchen"',
+  ];
+
+  it("not onto the floor inside an exit", () => {
+    // The 914 mm inside the door end at 964: the table's top edge comes to 1000, or to 950.
+    const src = (y: number, up = 0): string =>
+      plan(
+        ...KITCHEN,
+        "door id=d at (3900,0) width 900 wall e",
+        `furniture bed id=b at (2000,${y}) size 1400x1600 clear sides 750 allow side_table within 400`,
+        `furniture side_table id=t at (3450,${y + 300 - up}) size 400x400`,
+      );
+    expect(back(src(1000))).toContain('"t" back 300 mm');
+    expect(gained(src(1000), src(1000, 300))).toEqual([]);
+    expect(gained(src(950), src(950, 300))).toEqual(["W_EXIT_APPROACH_BLOCKED d"]);
+    expect(back(src(950))).toBeUndefined();
+  });
+
+  it("not where it leaves a hob without its worktop, or a fixture without its wall", () => {
+    const src = (piece: string, up: number, ...more: string[]): string =>
+      plan(
+        ...KITCHEN,
+        `furniture bed id=b at (2000,2000) size 1400x1600 clear sides 750 allow ${piece} within 400`,
+        `furniture ${piece} id=t at (3450,${2300 - up}) size 500x600`,
+        ...more,
+      );
+    const hob = [
+      "furniture stove id=s at (3950,2500) size 600x600",
+      "furniture counter id=c at (4550,2500) size 500x600",
+    ];
+    expect(back(src("counter", 0))).toContain('"t" back');
+    const at = (up: number): string => src("counter", up, ...hob);
+    expect(gained(at(0), at(500))).toContain("W_HOB_NO_LANDING s");
+    expect(back(at(0))).toBeUndefined();
+    const wall = "wall id=n interior thickness 100 { (3450,2950) (4500,2950) }";
+    expect(gained(src("stove", 0, wall), src("stove", 500, wall))).toContain("W_FIXTURE_FLOATING t");
+    expect(back(src("stove", 0, wall))).toBeUndefined();
+  });
+
+  it("files `hint-budget` where the move out of a corner was not checked", () => {
+    const src = plan(
+      "furniture bed id=b at (2000,2000) size 1400x1600 clear front 600 clear sides 600 clear corners",
+      "furniture bench id=t at (3700,3900) size 400x400",
+    );
+    const { ir, levels } = resolvePlan(src);
+    const read = (left: number) => {
+      const [storey] = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { planSteps: { left } });
+      const skipped: string[] = [];
+      const ctx = buildLintContext(storey!.ir, DEFAULT_RULESET, [], storey!.building, (reason) => skipped.push(reason));
+      return { hint: furnClearDeclared.check(ctx)[0]?.hints?.[0], skipped };
+    };
+    const all = read(1e6);
+    expect(all.hint).toMatch(/^Move "t" \d+ mm/);
+    expect(all.skipped).toEqual([]);
+    let unchecked = 0;
+    for (let left = 1; left < 400; left++) {
+      const { hint, skipped } = read(left);
+      if (hint === undefined || hint === all.hint) continue;
+      unchecked++;
+      expect(skipped, `${left}`).toContain("hint-budget");
+    }
+    expect(unchecked).toBeGreaterThan(0);
+  });
+
   it("not where its statement draws another piece, or another piece faces it", () => {
     const body = `${BED}\n${table("rectangle")}`;
     expect(back(plan(`component c() {\n${body}\n}`, "place c() as u at (0,0)"))).toContain('"u.t" back 300 mm');
@@ -178,6 +249,38 @@ suite("an outline in a doorway moves only where that brings no warning (RM9.1022
         ),
       ),
     ).toBe('Move "table" until it is clear of the opening.');
+  });
+
+  const ROOM = [
+    "wall id=e exterior thickness 100 { (0,0) (6000,0) (6000,4000) (0,4000) close }",
+    'room id=r at (0,0) size 6000x4000 label "Kitchen"',
+    "door id=d1 at (3000,0) width 900 wall e",
+  ];
+
+  it("keeps out of the floor inside an exit", () => {
+    const at = (by: Pt): string => plan(...ROOM, `furniture table id=t polygon ${ring(shift(TABLE, ...by))}`);
+    expect(gained(at([0, 0]), at([0, 320]))).toEqual(["W_EXIT_APPROACH_BLOCKED d1"]);
+    expect(hint(at([0, 0]))).toBe('Move "table" 850 mm right along the wall, clear of the opening.');
+    expect(gained(at([0, 0]), at([850, 0]))).toEqual([]);
+  });
+
+  it("leaves a hob its worktop", () => {
+    // It ends 100 mm into the doorway: to the right it clears that, and the hob beside it has no landing there.
+    const at = (by: number, ...hob: string[]): string => {
+      const top: Pt[] = [
+        [2000, 50],
+        [2650, 50],
+        [2650, 650],
+        [2000, 650],
+      ];
+      return plan(...ROOM, `furniture counter id=t polygon ${ring(shift(top, by, 0))}`, ...hob);
+    };
+    const hob = ["furniture stove id=s at (1400,50) size 600x600", "furniture counter id=c at (900,50) size 500x600"];
+    expect(hint(at(0, hob[1]!))).toContain("left along the wall");
+    const wall = "furniture fridge id=c at (1400,50) size 600x600";
+    expect(hint(at(0, wall))).toBe('Move "counter" 1450 mm right along the wall, clear of the opening.');
+    expect(gained(at(0, ...hob), at(1450, ...hob))).toEqual(["W_HOB_NO_LANDING s"]);
+    expect(hint(at(0, ...hob))).toBe('Move "counter" until it is clear of the opening.');
   });
 
   it("does not say `repair` moves an outline out of a door's swing", () => {
