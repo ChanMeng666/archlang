@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+<<<<<<< HEAD
 ### Fixed
 
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
@@ -180,6 +181,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The [language reference](https://archlang.uk/reference) and the other pages with editable examples show each
   example's drawing as soon as the page opens, without scripts too, and when printed. An example becomes an editor
   as you come near it, and the page no longer moves when it does.
+=======
+### Added
+
+- `room … floor_offset <mm>` raises or lowers the finished floor of one room from its storey's floor, as in a
+  split-level kitchen or a sunken sitting area. Every form of `room` takes it, those of a `strip` and
+  `from walls at` included. `describe()` lists the floors in `heights.rooms[]`, and the `sill` and `head` of a door,
+  window or opening are counted from the higher floor beside it. A head that this puts above its wall is
+  `E_OPENING_ABOVE_WALL`. Headroom and the WoFlV areas leave such a room out and say why. The drawing does not
+  change, a plan that writes no `floor_offset` compiles as before, and the 3D package does not raise a floor yet.
+  How high a door between two floors steps is not checked, and a stair still climbs the storey's height.
+  [The room clause](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#room),
+  asked for and begun by luhtfiimanal in [#2693](https://github.com/ChanMeng666/archlang/issues/2693).
+
+### Changed
+
+- Plan JSON leaves `head` out of an `opening` that writes none. It gave the height of the wall, which came back as a
+  height the author had written. The plan compiles the same: such an opening ends at the top of its wall.
+>>>>>>> origin/claude/rm9.975-step1
 
 ## [1.92.0] - 2027-01-02
 

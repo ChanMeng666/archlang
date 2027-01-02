@@ -162,7 +162,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     codes: { E_HEIGHT_RANGE: null },
   },
   {
-    producer: "src/datum.ts#resolveOpeningHeights",
+    producer: "src/datum.ts#lowerHeadFix",
     stage: "compile",
     applicability: [MA],
     codes: { E_OPENING_ABOVE_WALL: null },
