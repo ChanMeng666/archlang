@@ -8,6 +8,7 @@
  * The hint for a side that cannot be inferred charges its reads first and is left out without steps.
  */
 
+import { drawnLabelPoint, drawnOutlinePoint } from "../label-anchor.js";
 import { demolishedWallPhrase } from "../wall-phrase.js";
 import { an } from "../article.js";
 import { determinant, innerProduct, pointAt, translated } from "../algebra/coordinates.js";
@@ -47,11 +48,9 @@ import {
   effectiveVertices,
   pointInPolygon,
   polygonBounds,
-  polygonLabelPoint,
   polygonSelfIntersects,
   rectInsidePolygon,
 } from "../geometry/polygon.js";
-import { outlinePoint } from "../geometry/outline-point.js";
 import {
   defaultFootprint,
   drawingSpec,
@@ -186,7 +185,13 @@ function hungOutline(f: RFurniture, theme: RenderCtx["theme"], sizes: RenderCtx[
 const HUNG_KINDS: ReadonlySet<string> = new Set(["range_hood", "wall_cabinet", "upper_cabinet", "wall_art"]);
 const isHung = (head: SceneNode | undefined): boolean => head?.lineType === "dashed" && head.paint.fill === "none";
 
-function renderFootprint(f: RFurniture, points: Point[], centre: Point, { theme, sizes }: RenderCtx): SceneNode[] {
+/** The piece's box or outline with its label at `centre`, asked for only when there is a label to draw. */
+function renderFootprint(
+  f: RFurniture,
+  points: Point[],
+  centre: () => Point,
+  { theme, sizes }: RenderCtx,
+): SceneNode[] {
   const hung = f.poly ? hungOutline(f, theme, sizes) : null;
   const nodes: SceneNode[] = [
     hung
@@ -197,9 +202,11 @@ function renderFootprint(f: RFurniture, points: Point[], centre: Point, { theme,
           paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
         },
   ];
-  const labelAt = (at: Point) => (f.label ? furnitureLabelPrim(f.label, at, f.size, sizes.furnFont, f.poly) : null);
-  // A label too long for an outline's own point still draws where the sheet's scan finds it room.
-  const label = labelAt(centre) ?? (f.poly ? labelAt(polygonLabelPoint(f.poly)) : null);
+  const labelAt = (at: () => Point) =>
+    f.label ? furnitureLabelPrim(f.label, at(), f.size, sizes.furnFont, f.poly) : null;
+  // A label too long for an outline's own point still draws where the sheet's scan finds it room. Past
+  // the label limit both are the centroid, and a label that does not fit there is left out.
+  const label = labelAt(centre) ?? (f.poly ? labelAt(() => drawnLabelPoint(f.poly!)) : null);
   if (label) nodes.push({ layer: "furniture", prim: label, paint: { fill: theme.furnitureLabel } });
   return nodes;
 }
@@ -823,7 +830,7 @@ export const furniture: ElementDef = {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
     const whole = (own: SceneNode[]): SceneNode[] => (f._seating ? drawSeating(f, own, theme, sizes) : own);
-    if (f.poly) return whole(renderFootprint(f, f.poly, outlinePoint(f.poly), ctx));
+    if (f.poly) return whole(renderFootprint(f, f.poly, () => drawnOutlinePoint(f.poly!), ctx));
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
     const cy = f.at.y + f.size.h / 2;
@@ -849,7 +856,7 @@ export const furniture: ElementDef = {
     // label is no exception: text is never mirrored, so it reads bottom to top on the plain
     // piece and on its reflection alike (`test/glyph-chirality.test.ts` pins both).
     if (nodes && f._mirror) nodes = mirrorGlyph(nodes, cx);
-    nodes ??= renderFootprint(f, rectCorners(rect.x, rect.y, rect.w, rect.h), pointAt(cx, cy), ctx);
+    nodes ??= renderFootprint(f, rectCorners(rect.x, rect.y, rect.w, rect.h), () => pointAt(cx, cy), ctx);
     return whole(deg === 0 ? nodes : nodes.map((n) => rotateNode(n, pointAt(cx, cy), deg)));
   },
   /**

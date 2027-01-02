@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
+  off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
+  is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
+  `W_LABEL_LIMIT`, which now says so: a polygon's label not yet placed stands at its centroid. There a surface's
+  label, or the area figure of a room with no name, may lie off its own outline, and a piece of furniture's
+  label that does not fit is left out.
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island

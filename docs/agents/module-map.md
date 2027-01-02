@@ -535,6 +535,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `keep-summary.ts` | What `describe()` and an intent say of a plan's keeps. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `keep-validate.ts` | How `validate` words a `keep`'s result. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `keep.ts` | `keep`: declared invariants, checked by `compile()` and never solved (ADR 0033; plan-soundness PS4.3). | charges the step meter |
+| `label-anchor.ts` | Where a label stands on a polygon while a storey is drawn (card RM9.184): {@link polygonLabelPoint} for a room or a surface and {@link outlinePoint} for a piece of furniture, the search charged to the room labels' count on the drawing's… | none |
 | `label-fit.ts` | A room's label that does not fit shrinks: a **post-pass over the lowered Scene**, after `wrapLabels` and `relocateLabels` (`src/label-placement.ts`) have done what they can at the drawing's label size (#367). | none |
 | `label-placement.ts` | Obstacle-aware relocation of room labels — a **post-pass over the lowered Scene**. | none |
 | `layout.ts` | Relational placement (T6.2) — the optional layout seam. | charges the step meter |

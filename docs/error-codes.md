@@ -316,7 +316,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`W_JSON_SWING_CONFLICT`](#w_json_swing_conflict) | warning | Plan JSON door has a `swing` that its `swing_building` contradicts; `swing_building` is drawn. |
 | [`W_JSON_UNKNOWN_KEY`](#w_json_unknown_key) | warning | Plan JSON has a key the format does not have; it was ignored. |
 | [`W_KEEP_VIOLATED`](#w_keep_violated) | warning | A hard keep does not hold. |
-| [`W_LABEL_LIMIT`](#w_label_limit) | warning | Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn. |
+| [`W_LABEL_LIMIT`](#w_label_limit) | warning | Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn, or at their polygon's centroid. |
 | [`W_LABEL_PIECE_MISSING`](#w_label_piece_missing) | warning | A room's label names a piece the room does not hold. |
 | [`W_LEAF_ACROSS_DOORWAY`](#w_leaf_across_doorway) | warning | A door's open leaf parks across another doorway's approach. |
 | [`W_LEAF_TOO_WIDE`](#w_leaf_too_wide) | warning | A swinging door leaf is wider than a door is made. |
@@ -6129,13 +6129,13 @@ plan "K" {
 
 ## W_LABEL_LIMIT
 
-*warning* — Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn.
+*warning* — Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn, or at their polygon's centroid.
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** Drawing, `compile()` moves each room's name and area off whatever is drawn under it, and counts the work before doing it: each place tried, each box and floor edge read, which grows with how many labels crowd one another and how long they are. Past 147,002,000 reads in a storey, or 742,112,000 over every storey, it stops: every label it had not yet moved stays where it is drawn without the move, possibly over another, and the plan is still drawn. The warning stands at the plan header, naming the storey: once for each storey that met a storey's cap, and once for the plan's cap, at the first storey that met it, saying what the storeys before it took. No shipped example spends 550,000 reads a storey. `describe` draws nothing; `lint` holds its own drawing to the same caps and past one skips its annotation rules there (`annotation-budget` in its coverage).
+**Cause.** Drawing, `compile()` finds where a label stands on each labelled polygon, moves each room's name and area off whatever is drawn under it, and counts the work before doing it: each place tried, each box and floor edge read, which grows with how many labels crowd one another and how long they are. Past 147,002,000 reads in a storey, or 742,112,000 over every storey, it stops: every label it had not yet moved stays where it is drawn without the move, possibly over another, and the plan is still drawn. A polygon's label it had not yet placed stands at the polygon's centroid, which can lie off a bent outline: a surface's label and the area figure of a room with no name stay there, a named room's label is put back on its floor where there is a place for it, and a piece of furniture's label that does not fit there is left out. The warning stands at the plan header, naming the storey: once for each storey that met a storey's cap, and once for the plan's cap, at the first storey that met it, saying what the storeys before it took. No shipped example spends 550,000 reads a storey. `describe` draws nothing; `lint` holds its own drawing to the same caps and past one skips its annotation rules there (`annotation-budget` in its coverage).
 
-**Fix.** Draw fewer rooms on the storey, or split it into storeys; past the plan's cap, draw fewer storeys.
+**Fix.** Draw fewer rooms or labelled polygons on the storey, give the polygons fewer vertices, or split the storey into storeys; past the plan's cap, draw fewer storeys.
 
 ```arch static
 for i in 0..4 { for j in 0..5 { room at (i * 800, j * 800) size 600x600 label "Living room with a long name" } }

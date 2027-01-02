@@ -461,9 +461,8 @@ decisions above.
    - Before the whole-compile caps, a compile was bounded only by storeys × cap (24 storeys just
      under the joinery cap took about 100 s); constructed plans of two or more such storeys, which
      compiled before, are now refused (owner ruling, 2026-12-15).
-   - The classification's cut index (openings) is not charged, and in the split phase a query that
-     shares several index cells with an entry visits it once per cell but is charged once: 600
-     identical walls stay under the split cap and take about 3.6 s.
+   - In the split phase a query that shares several index cells with an entry visits it once per cell
+     but is charged once: 600 identical walls stay under the split cap and take about 3.6 s.
    - `lint()` holds the label total per run of its own drawing, not per rule. A plan of six storeys
      each at the label cap still compiles in about 8 s, most of it label relocation up to the
      run's cap, and lints in about 13 s, most of which is not.

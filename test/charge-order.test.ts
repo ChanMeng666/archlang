@@ -1,8 +1,8 @@
 /**
  * Charged before the work, not only charged (card RM9.150): the costed overlap index (its fill, its walk
  * and its priced fallback), `W_BOUNDARY_NO_WALL`'s boundary reads and the room-label relocation's
- * `BoxSums` each pay for a piece of work before it starts, and the check fails when a charge is placed
- * after its work.
+ * `BoxSums`, groups, walls, extents and stroke index (card RM9.184) each pay for a piece of work before it
+ * starts, and the check fails when a charge is placed after its work.
  *
  * A prefix or truncation test (`test/grid-index.test.ts`, `test/analysis-meter-byte-identity.test.ts`,
  * `test/drawing-meter.test.ts`) proves the work let through was charged; charged after the work, it
@@ -17,6 +17,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { outlinePoint } from "../src/geometry/outline-point.js";
 import {
   boundaryEntries,
   boxSumsEntries,
@@ -24,11 +25,15 @@ import {
   type Entry,
   firstSitesRed,
   firstUnpaid,
+  labelPointEntries,
+  meanExtentEntries,
   OVERLAP_BOXES,
   overlapIndexEntries,
   plantSites,
   relocationGroupEntries,
+  strokeIndexEntries,
   unpricedFallbackEntries,
+  wallBandsEntries,
 } from "./helpers/charge-order.js";
 
 const red = (kinds: readonly string[]): Record<string, string> => Object.fromEntries(kinds.map((k) => [k, "red"]));
@@ -143,10 +148,75 @@ describe("the joinery split's fallback charges its keys before it reads them, an
   });
 });
 
-describe("the room-label relocation charges its groups before it reads them (RM9.184)", () => {
+describe("the room-label relocation charges its setup before it does it (RM9.184)", () => {
   it("relocateLabels' first loop over its groups, off the drawing's meter", () => {
     const entries = relocationGroupEntries();
     expect(firstUnpaid(entries)).toBeUndefined();
     expect(firstSitesRed(entries, ["groups"])).toEqual(red(["groups"]));
+  });
+
+  it("wallBands: each wall's points, and each segment's pieces, straight or curved", () => {
+    const entries = wallBandsEntries();
+    const kinds = ["wall points", "band piece", "curved band pieces"];
+    expect(entries.flatMap((e) => ("work" in e ? [e.work] : []))).toEqual([kinds[0], kinds[1], kinds[0], kinds[2]]);
+    expect(firstUnpaid(entries)).toBeUndefined();
+    expect(firstSitesRed(entries, kinds)).toEqual(red(kinds));
+  });
+
+  it("meanExtent: the boxes, before any is read", () => {
+    const entries = meanExtentEntries();
+    expect(entries).toEqual([{ pay: 40 }, { work: "extents", cost: 40 }]);
+    expect(firstSitesRed(entries, ["extents"])).toEqual(red(["extents"]));
+  });
+
+  it("the index of a surface's own lines: built on the first read, its strokes and each insert paid ahead", () => {
+    const { entries, eager } = strokeIndexEntries();
+    expect(eager).toBe(0);
+    expect(entries.flatMap((e) => ("work" in e ? [e.work] : [])).slice(0, 4)).toEqual([
+      "strokes",
+      "insert",
+      "insert",
+      "insert",
+    ]);
+    expect(firstUnpaid(entries)).toBeUndefined();
+    expect(firstSitesRed(entries, ["strokes", "insert"])).toEqual(red(["strokes", "insert"]));
+  });
+
+  it("the search for a label's point on a polygon: the ring, each run of edges and each containment test", () => {
+    const entries = labelPointEntries();
+    const work = entries.flatMap((e) => ("work" in e ? [e.work] : []));
+    expect(work[0]).toBe("ring");
+    expect(work).not.toContain("unpaid");
+    expect(work.filter((w) => w === "edges").length).toBeGreaterThan(100);
+    expect(firstUnpaid(entries)).toBeUndefined();
+    expect(firstSitesRed(entries, ["ring"])).toEqual(red(["ring"]));
+  });
+
+  it("a piece's own point: nothing is read before the first charge, and a charge moves no point", () => {
+    let reads = 0;
+    const at = [
+      [0, 0],
+      [9000, 0],
+      [9000, 900],
+      [900, 900],
+      [900, 7000],
+      [0, 7000],
+    ] as const;
+    const ring = at.map(([x, y]) => ({
+      get x() {
+        reads++;
+        return x;
+      },
+      y,
+    }));
+    const before: number[] = [];
+    const paid = outlinePoint(ring, () => before.push(reads));
+    expect(before[0]).toBe(0);
+    // The ring's own facts, its centred copy, seven turned lists, four mirror lines and the search.
+    expect(before.length).toBeGreaterThan(1 + 1 + 7 + 4);
+    // The copy is the last read of the ring itself, and is paid for before it is made.
+    expect(before[1]).toBeLessThan(reads);
+    expect(before[2]).toBe(reads);
+    expect(paid).toEqual(outlinePoint(ring));
   });
 });

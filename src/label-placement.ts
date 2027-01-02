@@ -90,11 +90,11 @@ import { distanceBetween, pointAt, rectangle } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import type { CompileWork } from "./compile-work.js";
 import { add, capReach, length, mul, segmentRectangle, segmentsOfWall, sub } from "./geometry.js";
-import { arcTessellate } from "./geometry/arc.js";
+import { arcSteps, arcTessellate } from "./geometry/arc.js";
 import type { BBox } from "./geometry/rect.js";
 import { overlap1d } from "./geometry/rect.js";
 import { CELL_WALK_READS, fillReads, GridIndex, type GridBox } from "./geometry/grid-index.js";
-import { chargeDraw, LabelStopSignal } from "./draw-meter.js";
+import { chargeDraw, chargeLabelSetup, LabelStopSignal } from "./draw-meter.js";
 import { convexMeet, pointInPolygon, polygonBounds, rectAreaOutside, rectInsidePolygon } from "./geometry/polygon.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
@@ -614,6 +614,10 @@ const FLOOR_READS = 24;
 const FLOOR_RING_READS = 8;
 /** Each number of a group's signature (its box, its anchor and its ring's vertices) printed. */
 const SIG_READS = 8;
+/** Each point of a wall read into its segments and its ends' reach (`segmentsOfWall`, `capReach`). */
+const WALL_POINT_READS = 20;
+/** Each piece of a wall's band built, boxed and grown ({@link wallBands}). */
+const WALL_PIECE_READS = 80;
 /** A comparison of {@link plotOrder}'s sort. */
 const ORDER_READS = 8;
 
@@ -669,8 +673,9 @@ function gridSafe(b: BBox): boolean {
 }
 
 /** Mean half-perimeter of the boxes (≥ 1): the grid's cell. Speed only — any cell gives the
- *  same sums. */
-export function meanExtent(boxes: readonly BBox[]): number {
+ *  same sums. `pay`, when given, is told a read a box before any is read (card RM9.184). */
+export function meanExtent(boxes: readonly BBox[], pay?: (reads: number) => void): number {
+  pay?.(boxes.length);
   let s = 0;
   let n = 0;
   for (const b of boxes) {
@@ -720,11 +725,11 @@ function numKey(v: number): string {
  * Per segment, from the IR: the lowered wall nodes are a UNIONED region whose bounding box
  * is the entire building — true, useless, and it would make every label in the plan read as
  * colliding. Shared by the wrap step and the relocation, so "fits between the walls" and
- * "collides with a wall" are measured against the very same boxes.
+ * "collides with a wall" are measured against the very same boxes. `pay` is {@link wallQuads}'.
  */
-export function wallBands(ir: ResolvedPlan, clear: number): BBox[] {
+export function wallBands(ir: ResolvedPlan, clear: number, pay?: (reads: number) => void): BBox[] {
   const bands: BBox[] = [];
-  for (const q of wallQuads(ir)) {
+  for (const q of wallQuads(ir, pay)) {
     const b = bboxOfPoints(q);
     if (b) bands.push(inflate(b, clear));
   }
@@ -732,17 +737,35 @@ export function wallBands(ir: ResolvedPlan, clear: number): BBox[] {
 }
 
 /**
+ * The walls' bands as the label passes of one drawing share them: {@link wallBands} with no clearance,
+ * built by the first pass that asks and charged to it when it says how (`pay`). Each pass grows them by
+ * its own clearance.
+ */
+export type LabelWalls = (pay?: (reads: number) => void) => readonly BBox[];
+
+/** {@link LabelWalls} of `ir`. */
+export function labelWalls(ir: ResolvedPlan): LabelWalls {
+  let bands: readonly BBox[] | undefined;
+  return (pay) => (bands ??= wallBands(ir, 0, pay));
+}
+
+/**
  * Every wall segment's band as the turned rectangle it is ({@link segmentRectangle}), in the order
  * {@link wallBands} boxes them; what a route's label is read against (`placeRouteLabels`).
+ *
+ * `pay`, when given, is told the reads each wall's points and each segment's pieces cost before they
+ * are read or built (card RM9.184).
  */
-export function wallQuads(ir: ResolvedPlan): Point[][] {
+export function wallQuads(ir: ResolvedPlan, pay?: (reads: number) => void): Point[][] {
   const quads: Point[][] = [];
   for (const w of ir.walls) {
+    pay?.(WALL_POINT_READS * w.points.length);
     const reach = capReach(w);
     const half = w.thickness / 2;
     for (const s of segmentsOfWall(w)) {
       // Square at every end but a free one, which stops on its last point.
       const [back, on] = reach(s.index);
+      pay?.(WALL_PIECE_READS * (s.arc ? arcSteps(s.arc) : 1));
       // A CURVED edge is banded along its own tessellation rather than boxed whole: one
       // box round a quarter arc would claim the entire square it turns through, most of
       // which is the room the label is trying to sit in.
@@ -851,13 +874,25 @@ export function labelLines(value: string, n: number, bases = textBases(value)): 
  * centred) and gains a `block`; the area figure moves down by half the added height, so it
  * stays one line-gap under the last line. A `label … at (x,y)` group wraps the same way
  * about its pinned anchor. The name as data never changes — only the drawn lines.
+ *
+ * The walls' bands, shared with the relocation (`walls`), are charged here when this step builds them
+ * (card RM9.184); where `compile()`'s count stops there, no name is wrapped, and the relocation moves none.
  */
 export function wrapLabels(
   nodes: SceneNode[],
   groups: readonly LabelGroup[],
   ir: ResolvedPlan,
   sizes: RenderSizes,
+  walls: LabelWalls = labelWalls(ir),
 ): void {
+  try {
+    wrap(nodes, groups, sizes, walls);
+  } catch (e) {
+    if (!(e instanceof LabelStopSignal)) throw e;
+  }
+}
+
+function wrap(nodes: SceneNode[], groups: readonly LabelGroup[], sizes: RenderSizes, walls: LabelWalls): void {
   let bands: GridIndex<BBox> | undefined;
   for (const g of groups) {
     if (!g.wrap) continue;
@@ -869,7 +904,8 @@ export function wrapLabels(
     const area = areaNode.prim;
     if (name.t !== "text" || area.t !== "text" || name.block || name.rotate !== undefined) continue;
     if (!bands) {
-      const list = wallBands(ir, sizes.roomFont * CLEARANCE);
+      const clear = sizes.roomFont * CLEARANCE;
+      const list = walls(chargeLabelSetup).map((b) => inflate(b, clear));
       bands = new GridIndex<BBox>(meanExtent(list));
       for (const b of list) bands.insert({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }, b);
     }
@@ -1043,6 +1079,8 @@ export function placeRouteLabels(
  * `MAX_LABEL_WORK`, `src/draw-meter.ts`; card RM9.152): the nodes and texts read to set up, each place
  * scored and its fit on the floor, each floor test, each sum's grid cells, entries and terms
  * ({@link BoxSums}), each chain or edge span read (`src/label-fit.ts`) and the gaps the chains leave.
+ * The walls' bands, the boxes' mean extents and the spans' index are charged before they are built,
+ * past a fixed number of free reads a storey (`chargeLabelSetup`, card RM9.184).
  * `lint()`'s own drawing stops at the cap, and its annotation rules skip the storey. `compile()`'s
  * relocation stops there (card RM9.178): the meter throws a `LabelStopSignal` before the read that
  * would cross it, caught here, so every label not yet moved stays where it is drawn, its default
@@ -1071,9 +1109,10 @@ export function relocateLabels(
   sizes: RenderSizes,
   work?: CompileWork,
   chains?: ChainLines,
+  walls: LabelWalls = labelWalls(ir),
 ): void {
   try {
-    relocate(nodes, groups, ir, sizes, work, chains);
+    relocate(nodes, groups, walls, sizes, work, chains);
   } catch (e) {
     if (!(e instanceof LabelStopSignal)) throw e;
   }
@@ -1083,7 +1122,7 @@ export function relocateLabels(
 function relocate(
   nodes: SceneNode[],
   groups: readonly LabelGroup[],
-  ir: ResolvedPlan,
+  walls: LabelWalls,
   sizes: RenderSizes,
   work?: CompileWork,
   chains?: ChainLines,
@@ -1106,7 +1145,7 @@ function relocate(
   for (const g of groups) for (let i = g.from; i < g.to; i++) own.add(i);
 
   // Walls come from the IR, per segment (`wallBands`).
-  const obstacleList: BBox[] = wallBands(ir, clear);
+  const obstacleList: BBox[] = walls(chargeLabelSetup).map((b) => inflate(b, clear));
   // Everything else that is already drawn: furniture and its labels, door leaves and
   // swings, window panes, opening covers, stair/elevator symbols, axis bubbles and —
   // the reason this pass runs where it does — the `dims auto` numbers. `floor` is what
@@ -1121,7 +1160,7 @@ function relocate(
     if (b) obstacleList.push(inflate(b, clear));
   }
 
-  const obstacles = new BoxSums(meanExtent(obstacleList), pay);
+  const obstacles = new BoxSums(meanExtent(obstacleList, chargeLabelSetup), pay);
   for (const b of obstacleList) obstacles.push(b);
   // The placed labels' grid is sized from the label texts as drawn now (speed only).
   const labelBoxes: BBox[] = [];
@@ -1133,7 +1172,7 @@ function relocate(
       if (b) labelBoxes.push(b);
     }
   }
-  const placed = new BoxSums(meanExtent(labelBoxes), pay);
+  const placed = new BoxSums(meanExtent(labelBoxes, chargeLabelSetup), pay);
   const probes = new Map<string, Probe[]>();
   /** The fractions of `rect` buried in obstacles and in placed labels, the placed sum
    *  continued from where `probe` last stood. */
