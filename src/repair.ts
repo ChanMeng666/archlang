@@ -82,7 +82,7 @@
  * carrying `file`.
  */
 
-import { drawnRuns, type SymbolPiece } from "./drawn-runs.js";
+import { drawnRuns, drawsRuns, type SymbolPiece } from "./drawn-runs.js";
 import { resolvePlan } from "./resolve-full.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { frontNeedMm, isServiceCounter } from "./lint/clearance-measure.js";
@@ -1834,8 +1834,8 @@ interface Occupant {
   rect: BBox;
   poly?: readonly Point[];
   rotate: number;
-  /** Drawn reflected: which hand an L-sofa is. */
-  mirrored?: true;
+  /** What an L-sofa covers of its box at a place ({@link runsReader}); absent for any other piece. */
+  drawn?: RunsAt;
   room?: BBox;
   piece?: Piece;
   /** Why this occupant is not movable (unset for a movable piece). */
@@ -1845,20 +1845,25 @@ interface Occupant {
 const rectOfPiece = (p: Piece): BBox => ({ x: p.cur.x, y: p.cur.y, w: p.w, h: p.h });
 const rectOfOccupant = (o: Occupant): BBox => (o.piece ? rectOfPiece(o.piece) : o.rect);
 
-/** The piece as its symbol is read ({@link drawnRuns}), with its box at `r`. */
-const drawnAt = (o: Pick<Occupant, "category" | "rotate" | "mirrored">, r: BBox): SymbolPiece => ({
-  category: o.category,
-  at: { x: r.x, y: r.y },
-  size: { w: r.w, h: r.h },
-  rotate: o.rotate,
-  ...(o.mirrored ? { _mirror: true as const } : {}),
-});
+type RunsAt = (r: BBox) => ReturnType<typeof drawnRuns>;
+
+/** Reads the two runs of a drawn L ({@link drawnRuns}) with its box at `r`, kept until it is asked for another
+ *  place. `undefined` for a piece that covers its box, so a pair without an L asks nothing of either piece. */
+function runsReader(f: SymbolPiece): RunsAt | undefined {
+  if (f.poly || !drawsRuns(f.category)) return undefined;
+  let last: { r: BBox; runs: ReturnType<RunsAt> } | undefined;
+  return (r) => {
+    if (!last || last.r.x !== r.x || last.r.y !== r.y || last.r.w !== r.w || last.r.h !== r.h)
+      last = { r: { ...r }, runs: drawnRuns({ ...f, at: { x: r.x, y: r.y }, size: { w: r.w, h: r.h } }) };
+    return last.runs;
+  };
+}
 
 /** Does `o` reach into a rectangle of `view`? `undefined` where its box is what it covers. */
 function reachesOf(o: Occupant, view: OriginView, pay: PayOutline): ((r: BBox) => boolean) | undefined {
   const { poly } = o;
   if (poly) return (r) => outlineIn(poly, r, pay, view) !== null;
-  const runs = drawnRuns(drawnAt(o, view.rect(rectOfOccupant(o))));
+  const runs = o.drawn?.(view.rect(rectOfOccupant(o)));
   return runs && ((r) => runs.some((run) => rectsOverlap(run, r)));
 }
 
@@ -3863,6 +3868,7 @@ function placementChecks(
   const occupants: Occupant[] = [];
   const occupantOf = (rf: RFurniture, ord: number): Occupant => {
     const room = rf.room ? roomRects.get(rf.room) : undefined;
+    const drawn = runsReader(rf);
     return {
       ord,
       id: rf.id,
@@ -3871,11 +3877,13 @@ function placementChecks(
       ...(rf.span && !rf._file ? { span: rf.span } : {}),
       rect: { x: rf.at.x, y: rf.at.y, w: rf.size.w, h: rf.size.h },
       ...(rf.poly ? { poly: rf.poly } : {}),
-      ...(rf._mirror ? { mirrored: true as const } : {}),
+      ...(drawn ? { drawn } : {}),
       rotate: rf.rotate ?? 0,
       ...(room ? { room } : {}),
     };
   };
+  // A piece turns only once its moves are done, so the turn it is read with is the input's.
+  const ownRuns = standing.map(runsReader);
   /** Each island's stools where the input has them, by the place of the island among the pieces. */
   const seats = new Map<number, Occupant[]>();
   standing.forEach((rf, ord) => {
@@ -3918,9 +3926,7 @@ function placementChecks(
     room: BBox | undefined,
   ): Omit<FixCtx, "category" | "rotate" | "pay" | "isFreeAt"> => {
     const view = viewFor(own);
-    // A piece turns only once its moves are done, so the turn it is read with is the input's.
-    const o = occupantOf(standing[ord]!, ord);
-    const runs = o.poly ? undefined : drawnRuns(drawnAt(o, view.rect(at)));
+    const runs = ownRuns[ord]?.(view.rect(at));
     return {
       ...(runs ? { runs } : {}),
       payOutline: pay,
@@ -4496,7 +4502,7 @@ function repairStorey(
   const onStair = (p: Piece): boolean => {
     const view = viewFor(p.own);
     const at = view.rect(rectOfPiece(p));
-    const runs = drawnRuns(drawnAt(occupantOf(irFurniture[p.ord]!, p.ord), at)) ?? [at];
+    const runs = runsReader(irFurniture[p.ord]!)?.(at) ?? [at];
     return stairs.some((z) => zoneReads(z, p.f.category) && runs.some((r) => rectsOverlap(r, view.rect(z.rect))));
   };
 
@@ -4717,11 +4723,9 @@ function repairStorey(
         const candidate = { ...at, ...next };
         // The approach in a wall at a slant is read as it lies, so a piece in it already may move about in it.
         // A drawn L stands in it by its runs, as in any other: its open corner is floor.
-        const drawn = occupantOf(irFurniture[p.ord]!, p.ord);
+        const drawn = runsReader(irFurniture[p.ord]!);
         const meets = (c: RDoor | ROpening, r: BBox, how: ReturnType<typeof approachAt>): boolean =>
-          ((drawn.poly ? undefined : drawnRuns(drawnAt(drawn, r))) ?? [r]).some(
-            (q) => approachAt(c, q, DEFAULT_RULESET.doorwayLandingMm) === how,
-          );
+          (drawn?.(r) ?? [r]).some((q) => approachAt(c, q, DEFAULT_RULESET.doorwayLandingMm) === how);
         const unsafe = (c: RDoor | ROpening): boolean => {
           if (c.kind === "opening" && isServiceCounter(p.f.category)) return false;
           const into = c.host?.arc
@@ -5040,7 +5044,7 @@ function repairStorey(
     if (isUnderlay(o.category)) continue;
     if (!take(pairReads(columnsStanding.length))) break;
     const r = rectOfOccupant(o);
-    const bodies = (o.poly ? undefined : drawnRuns(drawnAt(o, r))) ?? [r];
+    const bodies = o.drawn?.(r) ?? [r];
     const [first, ...more] = new Set(
       columnsStanding
         .filter((p) => bodies.some((b) => intoColumn(b, p)) && (!o.poly || outlineIn(o.poly, p.rect, pay)))
