@@ -235,13 +235,15 @@ const SLOT = 2 ** 30;
 
 /**
  * `groupOf` gives the group each node goes in, asked once per node in paint order, and adds one to `groups` when it
- * needs it; `sort` then puts `groups` in their final order.
+ * needs it; `sort` then puts `groups` in their final order. A page that could not load this file draws with a
+ * stand-in, which answers `undefined`: one group a layer.
  *
  * A node stays in `home`, its layer's first group (or the one `startGroundOrder` chose), unless ink of another
  * colour painted before it, under its own ink, is in a group further on; then it goes in the layer's last group if
  * that is far enough on, else in a new one at the end. Everything painted is in some group already, so the end is
  * always right. `ground` holds the groups `startGroundOrder` has planned, which will follow the group of
- * `lastOutdoor` and may be drawn in before that one opens, so a place is a number of its own, not an index. Two inks of one colour look the same either way round and move nothing.
+ * `lastOutdoor` and may be drawn in before that one opens, so a place is a number of its own, not an index. Two inks
+ * of one colour look the same either way round and move nothing.
  *
  * Two things on outdoor layers, and a room's floor and a ground surface, are ordered by `startGroundOrder` alone: it
  * leaves the pens of surfaces that only share an edge as they are, and a room drawn over a lawn where it stands. What
@@ -251,7 +253,7 @@ export function paintOrder(
   { nodes, bounds, sizes }: Scene & { sizes: RenderSizes },
   groups: LayerGroup[],
   ground?: ReturnType<ReturnType<typeof startGroundOrder>["finish"]> | null,
-): { groupOf: (node: SceneNode, first: LayerGroup) => LayerGroup; sort: () => void } {
+): { groupOf: (node: SceneNode, first: LayerGroup) => LayerGroup; sort: () => void } | undefined {
   // About sixteen nodes a cell, and at most 256 cells along the page.
   const [w, h] = [Math.max(bounds.maxX - bounds.minX, 1), Math.max(bounds.maxY - bounds.minY, 1)];
   const cell = Math.max(4 * Math.sqrt((w * h) / nodes.length), Math.max(w, h) / 256);
@@ -291,7 +293,8 @@ export function paintOrder(
     pieces += count;
     if (pieces > PAINT_ORDER_PIECES) throw spent;
     pay(16 * count);
-    return (p.ink = inkOf(p.node, effWidth(p.node, sizes)));
+    p.ink = inkOf(p.node, effWidth(p.node, sizes));
+    return p.ink;
   };
   const covers = (a: Painted, b: Painted): boolean => {
     const [as, bs] = [ink(a), ink(b)];
