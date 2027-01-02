@@ -40,7 +40,7 @@
 import { an } from "./article.js";
 import { noteIdUse } from "./id-spans.js";
 import type { AttachPos, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
-import { type Diagnostic, plainOf, rootNote, type Span } from "./diagnostics.js";
+import { type Diagnostic, type FixSuggestion, plainOf, rootNote, type Span } from "./diagnostics.js";
 import { exprChildren } from "./cursor.js";
 import {
   exteriorEdgeFix,
@@ -1017,16 +1017,12 @@ function reportThenColumns(
   d: Diagnostic,
   kind: Kind,
   ctx: RelationCtx,
-  again: () => { hints: string[]; moves: readonly PosEdit[] } | undefined,
+  again: () => { code: string; hints: string[]; fixes: FixSuggestion[] } | undefined,
 ): void {
   const advice = ctx as PositionAdvice;
   if (kind === "window" || !ctx.diagWithOpenings || !advice.attachPosFix?.obstacles || !advice.hasColumns?.())
     ctx.diag(d);
-  else
-    ctx.diagWithOpenings(d, () => {
-      const got = again();
-      return got && { hints: got.hints, fixes: openingMoveFix(got.moves) ?? [] };
-    });
+  else ctx.diagWithOpenings(d, again);
 }
 
 /**
@@ -1407,15 +1403,17 @@ function placeOnRun(
       const d = nibRefusal(fault, host, what, span, ctx, [hint], moves);
       reportThenColumns(d, kind, ctx, () => {
         const clear = clearFit(c, fit, host, run, kind, width, met, ctx, true);
-        if (!clear) return { hints: [UNREAD_HINT], moves: [] };
         if (clear === fit) return undefined;
+        const unread = { code: "E_OPENING_NIB", hints: [UNREAD_HINT], fixes: [] };
+        if (!clear) return unread;
         const at = nearestLegal(c, width, clear, flushOk, ctx.grid, run);
         const alone = at !== undefined && (bodies.length === 1 || bodiesUnder(bodies, at, width, run).length === 1);
-        if (!alone && clear.partial) return { hints: [UNREAD_HINT], moves: [] };
+        if (!alone && clear.partial) return unread;
         const found = alone ? offer(clear, at) : offer(fit, legal, COLUMN_NOTE);
         return {
+          code: "E_OPENING_NIB",
           hints: [alone ? found.hint : `${found.hint} A column stands in front of it there.`],
-          moves: found.moves,
+          fixes: openingMoveFix(found.moves) ?? [],
         };
       });
     } else if (fit.partial) ctx.diag(nibRefusal(fault, host, what, span, ctx, [UNREAD_HINT]));
@@ -2090,7 +2088,13 @@ function refuseHost(
     else
       reportThenColumns(out, kind, ctx, () => {
         const got = edgeHints(bodies, standing, landing, walls, ctx, true);
-        return got && { hints: [...got.hints, ...between], moves: got.moves };
+        return (
+          got && {
+            code: "E_OPENING_HOST_AMBIGUOUS",
+            hints: [...got.hints, ...between],
+            fixes: openingMoveFix(got.moves) ?? [],
+          }
+        );
       });
   }
 }

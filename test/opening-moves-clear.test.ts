@@ -178,7 +178,7 @@ describe("where the plan repeats itself", () => {
       expect(errors(strip(4000, body))[0]!.hints![0], body).toContain("at 1200 from start");
     const level = (body: string) => `{\n${PAIR}${body}\n}`;
     const door = "opening between a and b at 100 from start width 800";
-    const src = `plan "P" {\nlevel 1 ${level("")}\nlevel 2 ${level(`column at (4100,500) size 300x300\n${door}`)}\n}`;
+    const src = `plan "P" {\nlevel 1 ${level("")}\nlevel 2 ${level(`column at (4100,600) size 300x300\n${door}`)}\n}`;
     expect(errors(src)[0]!.hints![0]).toContain("at 1300 from start");
   });
 
