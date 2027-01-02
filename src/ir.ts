@@ -209,7 +209,8 @@ import {
 import { checkFloorOffsetOverlaps } from "./floor-offset.js";
 import { settleOpeningFloors } from "./opening-floor.js";
 import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
-import { type Reveal, settleReveals } from "./elements/reveal.js";
+import type { Reveal } from "./elements/reveal.js";
+import { settleReveals } from "./opening-reveal.js";
 import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
   deepestFirst,

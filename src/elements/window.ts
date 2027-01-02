@@ -449,7 +449,8 @@ function renderOnArc(wn: RWindow, arc: Arc, out: Point | null, n: Point, ctx: Re
       kindMarks(
         wn,
         { span: { ...span, r: rOf(o0) }, rOf: (off) => rOf(o0 + off), strokes },
-        wn.width / 2,
+        // Measured along the radius the marks stand on, as the jambs run to it.
+        (o0 ? rOf(o0) / arc.r : 1) * (wn.width / 2),
         depth,
         theme,
         sizes,
@@ -470,10 +471,13 @@ function frameLine(wn: RWindow, t: number): { off: number; depth: number; frame?
 }
 
 /** Where a window's glass lines stand, off the centreline: a {@link GLAZING_GAP} apart and at most half the frame,
- *  or one line for a `fixed` window, which has no sash and nothing that opens. */
+ *  or one line for a `fixed` window, which has no sash and nothing that opens. At a corner the gap is the same share of
+ *  each wall, by the frame's in the thicker one: the two walls' lines meet on the mitre only then. */
 function glassLines(wn: RWindow, t: number): number[] {
   const { off } = frameLine(wn, t);
-  const g = (wn._reveal?.off === undefined ? GLAZING_GAP * t : Math.min(GLAZING_GAP * t, wn._reveal.frame / 2)) / 2;
+  const r = wn._reveal;
+  const thicker = Math.max(t, wn._corner?.other.thickness ?? 0);
+  const g = (t * (r?.off === undefined ? GLAZING_GAP : Math.min(GLAZING_GAP, r.frame / (2 * thicker)))) / 2;
   return wn.windowKind === "fixed" ? [off] : [off + g, off - g];
 }
 

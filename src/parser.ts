@@ -254,6 +254,11 @@ const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
       "(`door hinged on <room>.<edge> at <pos> width <mm>`), and a door with no kind is already hinged; " +
       "the hinge side is the clause `hinge left|right`",
   ],
+  ...REVEAL_CLAUSE_WORDS.map((word): [string, string] => [
+    word,
+    `\`${word}\` is not a statement: it is a clause of \`window\` (\`window … width <mm> reveal outside 100 frame 70\`), ` +
+      "written on the window's own line. Only a window takes it for now: not a door, a cased opening or a roof window",
+  ]),
 ]);
 
 /** The plan body's own scope (AF4). */

@@ -45,7 +45,7 @@ import { indexStatements } from "./analyze/depends.js";
 import { PlacementRules, type RuleChange, ruleDetail, type RuleSide } from "./analyze/placement-rule.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { type DiffFabric, diffFabricOf } from "./describe/fabric.js";
-import { REVEAL_FACES, revealText } from "./elements/reveal.js";
+import { REVEAL_FACES, revealChange, revealText } from "./elements/reveal.js";
 import {
   diffRoofs,
   type RoofChange,
@@ -1285,8 +1285,7 @@ export function diffSides(
       }
       if (o.betweenBefore !== undefined)
         base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between)}`);
-      if (o.revealBefore !== undefined)
-        base.summary.push(`${who} frame in the wall: ${o.revealBefore} → ${o.revealAfter}`);
+      if (o.revealBefore !== undefined) base.summary.push(`${who} ${revealChange(o.revealBefore, o.revealAfter!)}`);
       // Only diffPlans publishes these arrays. Added and removed rows already have the wire spelling.
       if (!areas) {
         if (o.betweenBefore) o.betweenBefore = reportedSpaces(o.betweenBefore);

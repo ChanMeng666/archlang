@@ -263,7 +263,8 @@ import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLoc
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
 import { roomAsRewritten } from "./room-rewriting.js";
 import { hasClosingSegment } from "./geometry.js";
-import { asideDetail, geometryChange, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
+import { revealChange } from "./elements/reveal.js";
+import { asideDetail, geometryChange, mm, offsetPhrase, revealDetail, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmt6, fmtMessage, fmtHalfLattice, plainDigits, roundArea } from "./num-format.js";
 import {
@@ -1103,6 +1104,10 @@ const unlabeled = (side: Side, id: string, floorSaid = false): string => {
 
 /** `fits` false leaves out the walls and rooms it would name. */
 function openingDetail(o: OpeningChange, fits: boolean, move: string): string {
+  if (o.revealBefore !== undefined) {
+    const { revealBefore, revealAfter, ...rest } = o;
+    return `${openingDetail(rest, fits, move)}; ${revealChange(revealBefore, revealAfter!)}`;
+  }
   const parts: string[] = [];
   if (o.change === "resized") {
     parts.push(`width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}`);
@@ -2248,7 +2253,12 @@ function buildChanges(
     const sb = B.size.get(id);
     if (kind !== "room" && sa && sb && (sa.w !== sb.w || sa.h !== sb.h))
       set("resized", `resized (${mm(sa.w)} × ${mm(sa.h)} → ${mm(sb.w)} × ${mm(sb.h)})`, "resized");
-    else if (kind !== "room" && move) set("moved", move);
+    else if (kind !== "room" && move)
+      set(
+        "moved",
+        [move, ...(kind === "window" ? revealDetail(A.aside.get(id), B.aside.get(id)) : [])].join("; "),
+        move,
+      );
     else if (kind === "room") {
       // No row of the diff: its shape, its label and the rule that places it are as they were.
       const { floor } = floorChange(roomOf(A, id), roomOf(B, id));

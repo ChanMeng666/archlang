@@ -7,7 +7,7 @@ import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
 import { type WallSegment, hasClosingSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
-import { revealText } from "./elements/reveal.js";
+import { revealChange, revealText } from "./elements/reveal.js";
 import type { RClearAllow, RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import { allowKey, keyOf, sameCoordinate, sameFingerprint, seatedEdge, seatingText } from "./id-deltas.js";
 import { mmNumber } from "./keep-mm.js";
@@ -148,9 +148,9 @@ function writtenDetail(word: string, a: number | undefined, b: number | undefine
 }
 
 /** Where a window's frame stands in its wall, where its clauses changed. */
-function revealDetail(a: RWindow, b: RWindow): string[] {
-  const [was, is] = [a, b].map((w) => (w._reveal ? revealText(w._reveal) : "no `reveal` or `frame`"));
-  return was === is ? [] : [`${was} → ${is}`];
+export function revealDetail(a: ResolvedElement | undefined, b: ResolvedElement | undefined): string[] {
+  const [was, is] = [a, b].map((w) => (w?.kind === "window" && w._reveal ? revealText(w._reveal) : "none"));
+  return was === is ? [] : [revealChange(was!, is!)];
 }
 
 /** What changed of the fields `writtenAside` (`src/id-deltas.ts`) adds to an element's key. */

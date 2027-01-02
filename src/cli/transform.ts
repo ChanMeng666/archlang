@@ -49,7 +49,7 @@ import type { ComponentDef, PlanNode, Statement } from "../ast.js";
 import { exprChildren } from "../cursor.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
 import { measuredRingAreaMm2 } from "../geometry/room-ring.js";
-import { DOOR_LIFTS } from "../grammar/tokens.js";
+import { DOOR_LIFTS, REVEAL_CLAUSE_WORDS } from "../grammar/tokens.js";
 import { collectIdScopes } from "../id-spans.js";
 import { lex, type Token } from "../lexer.js";
 import { pushAll } from "../many.js";
@@ -1210,7 +1210,11 @@ class Reader {
           continue;
         }
         const lifts = owner.kind === "door" && t.value === "lift";
-        const named = lifts && !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "");
+        // `reveal` and `frame` are names after `on` and `wall`, as `lift` is there.
+        const framed = owner.kind === "window" && (REVEAL_CLAUSE_WORDS as readonly string[]).includes(t.value);
+        const named = lifts
+          ? !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "")
+          : framed && (prev?.value === "on" || prev?.value === "wall");
         const clause = named ? undefined : (table[t.value] ?? CLAUSES[t.value]);
         const afterOperator = prev !== undefined && OPENERS.has(prev.type);
         // `clear corners` takes no number, and its word is no name.
@@ -1229,7 +1233,7 @@ class Reader {
             throw new Refuse("unsupported", `line ${t.line}: \`${t.value}\` cannot be scaled by this command`, t.line);
           this.i++;
           // `standard`, `high` or `vertical`: the word of the clause, whatever is named so; and the face after `reveal`.
-          if (lifts || (owner.kind === "window" && t.value === "reveal")) this.i++;
+          if (lifts || (framed && t.value === "reveal")) this.i++;
           continue;
         }
       }

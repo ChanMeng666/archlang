@@ -55,15 +55,14 @@ const span = (pts: readonly Point[], axis: "x" | "y"): [number, number] => {
 const errors = (src: string) => compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
 const codes = (src: string) => errors(src).map((d) => d.code);
 const fact = (src: string, id = "w") => describePlan(src).windows.find((w) => w.id === id)?.reveal;
-/** Every clause a hint quotes, pasted over the clause its error covers, compiles. */
+/** Every whole clause a hint quotes, pasted over what its error covers, compiles. */
 function pasted(src: string): string[] {
   const [e, ...rest] = errors(src);
   expect(rest).toEqual([]);
   const quoted = [...e!.hints!.join(" ").matchAll(/`((?:reveal|frame) [^`]*\d)`/g)].map((m) => m[1]!);
-  expect(quoted.length).toBeGreaterThan(0);
   for (const clause of quoted) {
     const fixed = `${src.slice(0, e!.span!.start)}${clause}${src.slice(e!.span!.end)}`;
-    expect(codes(fixed), clause).toEqual([]);
+    expect(codes(fixed), `${clause} in ${src}`).toEqual([]);
   }
   return quoted;
 }
@@ -206,7 +205,18 @@ suite("two windows at a corner", () => {
     const uneven = `wall id=x exterior thickness 720 { (5000,4000) (0,4000) (0,0) (5000,0) }
   wall id=y exterior thickness 400 { (5000,0) (5000,4000) }`;
     expect(codes(corner("", "", uneven))).toEqual([]);
-    expect(codes(corner("frame 70", "frame 70", uneven))).toEqual([]);
+    // The gap is one share of each wall, so the panes meet on the mitre: half of 720 x 70/1440, and of 400 x 70/1440.
+    for (const clause of ["frame 70", "frame 300", "frame 400"]) {
+      const src = corner(clause, clause, uneven);
+      expect(codes(src), clause).toEqual([]);
+      const ends = (id: string) => glass(src, id).flatMap((l) => l.map((p) => `${round(p.x)},${round(p.y)}`));
+      expect(
+        ends("n").filter((p) => ends("e").includes(p)),
+        clause,
+      ).toHaveLength(2);
+    }
+    expect(across(corner("frame 70", "frame 70", uneven), "y", "n")).toEqual([-17.5, 17.5]);
+    expect(across(corner("frame 70", "frame 70", uneven), "x", "e")).toEqual([4990.28, 5009.72]);
     const far = "reveal outside 100 frame 70";
     const src = corner(far, far, uneven);
     expect(new Set(codes(src))).toEqual(new Set(["E_WINDOW_CORNER"]));
@@ -320,7 +330,8 @@ suite("what is refused", () => {
     }
     const free = between("window id=w on free at 2000 width 900 reveal outside 50 frame 70");
     expect(codes(free)).toEqual(["E_REVEAL_SIDE"]);
-    expect(errors(free)[0]!.hints!.join()).toContain("`frame 70`");
+    expect(errors(free)[0]!.hints!.join()).toContain("take the `reveal` clause out");
+    expect(codes(free.replace("reveal outside 50 ", ""))).toEqual([]);
   });
 
   it("a room that is not there, and one that is elsewhere", () => {
@@ -345,6 +356,27 @@ suite("what is refused", () => {
       expect(codes(top(bad)), bad).toHaveLength(1);
   });
 
+  it("whatever is wrong, each text offered clears it: every face, distance and frame, on every wall", () => {
+    const faces = ["outside", "inside", "a", "b", "nope"];
+    const wall = (host: string, clause: string) => between(`window id=w on ${host} at 2000 width 900 ${clause}`);
+    let offered = 0;
+    for (const host of ["m", "free"])
+      for (const face of faces)
+        for (const mm of ["-20", "0", "50", "290", "299.5", "300", "900"])
+          for (const frame of ["", " frame 0", " frame 70", " frame 300", " frame 900"]) {
+            const src = wall(host, `reveal ${face} ${mm}${frame}`);
+            if (codes(src).length > 0) offered += pasted(src).length;
+          }
+    expect(offered).toBeGreaterThan(100);
+    expect(pasted(top("reveal outside 720 frame 900"))).toEqual(["reveal outside 0 frame 720"]);
+    expect(pasted(top("reveal outside -5 frame 900"))).toEqual(["reveal outside 0 frame 720"]);
+    expect(pasted(top("frame 900 reveal outside 720"))).toEqual(["reveal outside 0 frame 720"]);
+    const thin = plan(`  room id=a at (0,0) size 5000x4000
+  walls from rooms exterior 50 partition 50
+  window id=w on a.top at center width 1200 reveal outside 10`);
+    expect(pasted(thin)).toEqual(["reveal outside 10 frame 40"]);
+  });
+
   it("a distance and a frame deeper than the wall; equal fits", () => {
     for (const ok of ["reveal outside 650 frame 70", "reveal inside 0 frame 720", "frame 720", "reveal outside 660"])
       expect(codes(top(ok)), ok).toEqual([]);
@@ -367,6 +399,24 @@ suite("what is refused", () => {
     expect(w.kind === "window" && w._reveal).toBeUndefined();
   });
 
+  it("on another statement, or with its value in parentheses, the hint says where it goes", () => {
+    for (const word of ["reveal outside 100", "frame 70"])
+      for (const other of [
+        "door id=d on a.top at 1000 from start width 900",
+        "opening id=o on a.top at center width 900",
+        "roof_window id=r at (2000,2000) width 780 length 1180",
+      ]) {
+        const [e] = errors(plan(`${ROOM}\n  ${other} ${word}`));
+        expect(e!.code).toBe("E_PARSE");
+        expect(e!.hints!.join()).toContain("Only a window takes it for now");
+      }
+    expect(
+      errors(top("frame (70)"))
+        .flatMap((e) => e.hints ?? [])
+        .join(),
+    ).toContain("`frame 70`");
+  });
+
   it("the value is on the clause's line, and a face is asked for", () => {
     expect(errors(top("reveal 100"))[0]!.message).toContain("`outside`, `inside` or a room's id");
     expect(codes(top("reveal outside"))).toContain("E_PARSE");
@@ -374,7 +424,90 @@ suite("what is refused", () => {
   });
 });
 
+suite("what stands beside the wall", () => {
+  it("a void is inside, as for the sill", () => {
+    const src = plan(`  room id=a at (0,0) size 5000x4000
+  void id=well at (5000,0) size 2000x4000
+  wall id=m exterior thickness 400 { (7000,0) (7000,4000) }
+  window id=w on m at 2000 width 900 reveal inside 100 frame 70`);
+    expect(codes(src)).toEqual([]);
+    // The void's side is x < 7000: its face at 6800, then 100 and half of 70.
+    expect(across(src, "x")).toEqual([6917.5, 6952.5]);
+  });
+
+  it("a wing wall running on past the room has no inside there", () => {
+    const wing = (at: number) =>
+      plan(`  room id=a at (0,0) size 5000x4000
+  wall id=m exterior thickness 400 { (0,0) (9000,0) }
+  window id=w on m at ${at} width 900 reveal outside 100 frame 70`);
+    expect(codes(wing(2500))).toEqual([]);
+    expect(codes(wing(7000))).toEqual(["E_REVEAL_SIDE"]);
+    expect(errors(wing(7000))[0]!.message).toContain("floor on neither side");
+  });
+
+  it("a window placed `to jamb`", () => {
+    const src = plan(`${ROOM}
+  window id=w on a.top at 800 from start to jamb width 1200 reveal outside 100 frame 70`);
+    expect(codes(src)).toEqual([]);
+    expect(across(src)).toEqual([-242.5, -207.5]);
+    expect(span(jambs(src)[0]!, "x")[0]).toBe(800);
+  });
+
+  it("each storey reads its own floors", () => {
+    const src = plan(`  level 1 {
+    room id=a at (0,0) size 5000x4000
+    wall id=m exterior thickness 400 { (0,0) (5000,0) }
+    window id=w on m at 2500 width 900 reveal outside 100 frame 70
+  }
+  level 2 {
+    room id=a at (0,-4000) size 5000x4000
+    wall id=m exterior thickness 400 { (0,0) (5000,0) }
+    window id=w on m at 2500 width 900 reveal outside 100 frame 70
+  }`);
+    expect(codes(src)).toEqual([]);
+    const offs = resolveAll(parse(src).plan!).levels.map((l) => {
+      const w = l.ir.elements.find((e) => e.id === "w")!;
+      return w.kind === "window" ? w._reveal?.off : undefined;
+    });
+    expect(offs.map((o) => Math.abs(o!))).toEqual([65, 65]);
+    expect(offs[0]).toBe(-offs[1]!);
+  });
+
+  it("a casement at the face of a tight curve: its chevron starts on the frame's jambs and narrows with it", () => {
+    const src = plan(`  room id=a circle at (0,0) radius 3000 uses living
+  wall id=c exterior thickness 720 { (3360,0) arc (-3360,0) radius 3360 arc (3360,0) radius 3360 }
+  window id=w casement on c at 25% width 1200 hinge left reveal a 0 frame 70`);
+    const marks = nodesOf(src).flatMap((n) => (n.prim.t === "line" && n.lineWeight === "extraThin" ? [n.prim] : []));
+    expect(marks).toHaveLength(2);
+    // Radius 3035; a mark 2 x 35 = 70 deep reaches 3/4 of it along the frame: 52.5 mm, at that radius.
+    for (const { a, b } of marks) {
+      expect(round(Math.hypot(a.x, a.y))).toBe(3035);
+      const turn = Math.abs(Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
+      expect(round(turn * 3035)).toBe(52.5);
+    }
+  });
+});
+
 suite("a wall taken out", () => {
+  /** No `wall` is named, so the window falls to the wall that goes, and is drawn in the one that takes it. */
+  const fall = (oldT: number, newT: number, clauses: string) => swap(oldT, newT, clauses).replace(" wall new", "");
+  it.each([
+    // The new wall's outer face, the distance, half the frame; half a gap of 35 each way.
+    [400, 200, "reveal outside 50 frame 70", [-32.5, 2.5]],
+    [200, 400, "reveal outside 300 frame 70", [117.5, 152.5]],
+  ])("old %i, new %i: the glass is in the new wall, where `describe()` says", (oldT, newT, clauses, at) => {
+    const src = fall(oldT, newT, clauses);
+    expect(codes(src)).toEqual([]);
+    expect(across(src)).toEqual(at);
+    expect(jambs(src)).toHaveLength(2);
+    const r = fact(src)!;
+    expect(r.mm + r.frame_mm + r.far_mm).toBe(newT);
+  });
+  it("one that does not fit the new wall is refused once", () => {
+    expect(codes(fall(400, 200, "reveal outside 300 frame 70"))).toEqual(["E_REVEAL_DEPTH"]);
+    pasted(fall(400, 200, "reveal outside 300 frame 70"));
+  });
+
   const swap = (oldT: number, newT: number, clauses: string) =>
     plan(`  room id=a at (0,0) size 5000x4000
   wall id=old exterior thickness ${oldT} status demolish { (0,0) (5000,0) }
@@ -417,7 +550,7 @@ suite("the readers", () => {
       planFromJson(door)
         .diagnostics.map((d) => d.message)
         .join(),
-    ).toContain("only a window has a `reveal`");
+    ).toContain("only a window takes `reveal`");
     const bad = structuredClone(json) as typeof json;
     Object.assign(bad.openings[0]!, { reveal: { from: "outside 1 frame", mm: -4 } });
     expect(planFromJson(bad).diagnostics.filter((d) => d.severity === "error")).toHaveLength(2);
@@ -437,7 +570,15 @@ suite("the readers", () => {
     expect(d.summary.join("\n")).toContain("reveal outside 100 frame 70 → reveal outside 150 frame 70");
     const row = impact(SRC, other).changed.find((c) => c.id === "w")!;
     expect(row).toMatchObject({ change: "changed" });
-    expect(row.detail).toBe("reveal outside 100 frame 70 → reveal outside 150 frame 70");
+    const change = "frame in the wall: reveal outside 100 frame 70 → reveal outside 150 frame 70";
+    expect(row.detail).toBe(change);
+    const detail = (src: string) => impact(SRC, src).changed.find((c) => c.id === "w")!.detail;
+    expect(detail(other.replace("width 1200", "width 1000"))).toBe(`width 1200 mm → 1000 mm; ${change}`);
+    const from = (mm: number, src: string) => src.replace("at center", `at ${mm} from start`);
+    const slid = impact(from(1500, SRC), from(1700, other)).changed.find((c) => c.id === "w")!;
+    expect(slid.change).toBe("moved");
+    expect(slid.detail).toMatch(/200 mm/);
+    expect(slid.detail).toContain(change);
     expect(diffPlans(SRC, top("reveal  outside 50 + 50 frame 70")).openings).toEqual([]);
     expect(diffPlans(SRC, top("")).openings[0]).toMatchObject({ revealAfter: "none" });
   });
@@ -448,6 +589,17 @@ suite("the readers", () => {
     const out = r.source;
     expect(out).toContain("reveal outside 100 frame 70");
     expect(out).toContain("10000x8000");
+    const named = (word: string) =>
+      plan(`  room id=a at (0,0) size 5000x4000
+  wall id=${word} exterior thickness 400 { (0,0) (5000,0) }
+  window id=v on ${word} at 2000 width 900 reveal outside 50 frame 70
+  window id=w at (4000,0) width 900 wall ${word}`);
+    for (const word of ["reveal", "frame"]) {
+      const s = scaleSource(named(word), "2");
+      if (!s.ok) throw new Error(s.error);
+      expect(s.source).toContain(`on ${word} at 4000 width 900 reveal outside 50 frame 70`);
+      expect(s.source).toContain(`at (8000,0) width 900 wall ${word}`);
+    }
   });
 });
 
@@ -465,5 +617,18 @@ suite("the step meter", () => {
     // `frame 70` costs the one step its number does, and nothing for a side.
     expect(steps(many("frame 70")) - none).toBeLessThanOrEqual(2 * 40);
     expect(steps(many("reveal outside 50")) - none).toBeGreaterThan(4 * 40);
+  });
+  it("a refused one pays for every room it looks at", () => {
+    const rooms = (n: number) =>
+      plan(
+        `${Array.from({ length: n }, (_, i) => `  room id=r${i} at (${i * 4000},0) size 4000x4000`).join("\n")}
+  walls from rooms exterior 480 partition 100
+  window id=w on r0.top at center width 1000 reveal nope 50`,
+      );
+    const extra = (n: number) => {
+      const plain = rooms(n).replace(" reveal nope 50", "");
+      return evaluationSteps(resolveAll(parse(rooms(n)).plan!)) - evaluationSteps(resolveAll(parse(plain).plan!));
+    };
+    expect(extra(80) - extra(40)).toBeGreaterThanOrEqual(2 * 40);
   });
 });
