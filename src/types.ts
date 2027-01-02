@@ -92,8 +92,9 @@ export interface CompileOptions {
    * Draw each piece of furniture as its plain box instead of its symbol: the rectangle (or the written
    * `polygon`) at its size, place and turn, with its `label` when it has one that fits, as a word the
    * catalogue does not know is drawn. For a program that draws its own symbols over the plan. What is
-   * above the cut plane is a dashed outline, and a rug, a pergola, a gazebo, a greenhouse and an L-sofa are
-   * outlines: none has a fill, so none hides what it overlaps. An island's stools are boxes too; `legend all` lists no furniture. A rectangle's first two
+   * above the cut plane is a dashed outline, and a rug and a piece whose symbol leaves
+   * much of its rectangle uncovered (a pergola, a bike rack, an L-sofa) are outlines: none has a fill, so
+   * none hides what it overlaps. An island's stools are boxes too; `legend all` lists no furniture. A rectangle's first two
    * points are the ends of its back. SVG, DXF and PDF follow, since it changes the Scene.
    * **Opt-in**: when absent or `false`, every byte is what it was before the option existed; folded
    * into the compile cache key, and a Scene drawn with it is never shared with `lint()`.

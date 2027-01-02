@@ -180,8 +180,9 @@ function hungOutline(f: RFurniture, theme: RenderCtx["theme"], sizes: RenderCtx[
 
 /**
  * The kinds hung on a wall above the cut plane, over what stands on the floor beneath them. A roof
- * on posts (`pergola`, `gazebo`) and a wall unit (`wall_ac`) also draw a dashed first line, and keep
- * the solid filled outline: theirs is not all the symbol draws, and nothing stands under it to hide.
+ * on posts (`pergola`, `gazebo`) and a wall unit (`wall_ac`) also draw a dashed first line, but a written
+ * `polygon` of one keeps the solid filled outline, since a dashed line is not all its symbol draws. So it
+ * covers what stands under it and is written before it. Their plain boxes have no fill (`FixtureSpec.open`, `overhead`).
  */
 const HUNG_KINDS: ReadonlySet<string> = new Set(["range_hood", "wall_cabinet", "upper_cabinet", "wall_art"]);
 const isHung = (head: SceneNode | undefined): boolean => head?.lineType === "dashed" && head.paint.fill === "none";
@@ -189,7 +190,7 @@ const isHung = (head: SceneNode | undefined): boolean => head?.lineType === "das
 /**
  * An outline in the pens of a piece that draws no symbol, and its label. A plain box
  * (`CompileOptions.plainFurniture`) has no fill where that would hide what stands there: a rug, a piece
- * above the cut plane (also dashed), and an `open` one (a pergola, an L-sofa). A rectangle's `points`
+ * above the cut plane (also dashed), and an `open` one (a pergola, a bike rack). A rectangle's `points`
  * start with the two ends of the back.
  */
 function renderFootprint(f: RFurniture, points: Point[], centre: Point, ctx: RenderCtx): SceneNode[] {

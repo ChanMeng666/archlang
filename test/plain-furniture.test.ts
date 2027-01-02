@@ -7,7 +7,8 @@
  *   the DXF. The corpus pins (`byte-identity-baseline.ts`) hold that default to its measured digests.
  * - **One box a piece.** A piece draws its outline first, at the corners its size, place and turn give,
  *   and nothing else but its label and its stools.
- * - **Nothing hidden.** A piece whose symbol is an outline over what stands in it is an outline here too.
+ * - **Little hidden.** A piece whose symbol leaves most of its rectangle uncovered is an outline, and so are
+ *   a few named ones. Any other box does cover the free corners its symbol has.
  * - **The front can be found.** The outline's first two points are the ends of the piece's back, at
  *   every turn, and `describe()` gives that turn.
  * - **Blind summaries.** `describe()` and `lint()` take no such option, and the Scene memo keeps no
@@ -17,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { dashedPattern } from "../src/elements/glyph-lib.js";
-import { fixtureGlyph, FIXTURE_CATEGORIES } from "../src/elements/fixtures-glyphs.js";
+import { defaultFootprint, fixtureGlyph, FIXTURE_CATEGORIES } from "../src/elements/fixtures-glyphs.js";
 import { toPdf } from "../src/export/pdf.js";
 import { clearCache, compile, describe as describePlan, lint, toDxf } from "../src/index.js";
 import { resolvePlan } from "../src/resolve-full.js";
@@ -25,6 +26,7 @@ import { sceneMemoStats } from "../src/scene-memo.js";
 import { memoScene } from "../src/scene-memo-read.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { DEFAULT_THEME } from "../src/theme.js";
+import { arcEdgeSweep } from "./helpers/glyph-extent.js";
 import { REPO_ROOT, walkFiles } from "./helpers/corpus.js";
 import { worldFor as worldIn } from "./helpers/world.js";
 
@@ -53,6 +55,70 @@ const plan = (body: string): string => `plan "p" {
   room id=r at (0,0) size 8000x6000 label "Living"
   ${body}
 }`;
+
+/** The shapes a word is measured at: its own size (a square where the catalogue has none), one wide, one deep. */
+const shapesOf = (word: string): [number, number][] => {
+  const own = defaultFootprint(word) ?? { along: 2000, depth: 2000 };
+  return [
+    [own.along, own.depth],
+    [2000, 800],
+    [1000, 2000],
+  ];
+};
+
+type Nodes = NonNullable<ReturnType<typeof compile>["scene"]>["nodes"];
+
+/** The corners of a filled region's loops, each arc cut into short chords. */
+function loopsOf(prim: Nodes[number]["prim"]): { x: number; y: number }[][] {
+  if (prim.t === "polygon") return [prim.pts];
+  if (prim.t === "region") return prim.loops;
+  if (prim.t === "circle") {
+    const { center: c, r } = prim;
+    const at = (k: number) => ({
+      x: c.x + r * Math.cos((k * Math.PI) / 18),
+      y: c.y + r * Math.sin((k * Math.PI) / 18),
+    });
+    return [Array.from({ length: 36 }, (_, k) => at(k))];
+  }
+  if (prim.t !== "path") throw new Error(`a filled ${prim.t} is not measured`);
+  return prim.loops.map(({ start, edges }) => {
+    const pts = [start];
+    for (const e of edges) {
+      const from = pts.at(-1)!;
+      if (e.t === "arc") {
+        const a0 = Math.atan2(from.y - e.center.y, from.x - e.center.x);
+        const turn = arcEdgeSweep(from, e);
+        for (let k = 1; k < 12; k++) {
+          const a = a0 + (turn * k) / 12;
+          pts.push({ x: e.center.x + e.r * Math.cos(a), y: e.center.y + e.r * Math.sin(a) });
+        }
+      }
+      pts.push(e.to);
+    }
+    return pts;
+  });
+}
+
+/** How much of `w × h` a symbol fills, by a grid of points (a point is inside by the nonzero rule). */
+function filledShare(nodes: Nodes, w: number, h: number): number {
+  const filled = nodes.filter((n) => n.paint.fill && n.paint.fill !== "none").map((n) => loopsOf(n.prim));
+  const inside = (loops: { x: number; y: number }[][], x: number, y: number): boolean => {
+    let winding = 0;
+    for (const pts of loops)
+      pts.forEach((a, i) => {
+        const b = pts[(i + 1) % pts.length]!;
+        if (a.y <= y !== b.y <= y && (x - a.x) * (b.y - a.y) < (b.x - a.x) * (y - a.y) === b.y > a.y)
+          winding += b.y > a.y ? 1 : -1;
+      });
+    return winding !== 0;
+  };
+  const N = 40;
+  let hits = 0;
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < N; j++)
+      if (filled.some((loops) => inside(loops, ((i + 0.5) * w) / N, ((j + 0.5) * h) / N))) hits++;
+  return hits / (N * N);
+}
 
 /** Every word of the catalogue, one a cell, each with the same clauses. */
 const catalogue = (clauses: string): string => `plan "p" {
@@ -121,6 +187,40 @@ suite("plainFurniture: each piece as its plain box", () => {
         ).toBe(true);
         expect(describePlan(src).furniture![0]!.rotate ?? 0).toBe(Number(turn));
       }
+  });
+
+  it("keeps the back edge first under a `place` that reflects", () => {
+    // By hand: the back of 1600x600 at (1000,2000) in the component, then x or y negated about (9000,9000).
+    const back = {
+      0: [1000, 2000, 2600, 2000],
+      90: [2600, 2000, 2600, 2600],
+      180: [2600, 2600, 1000, 2600],
+      270: [1000, 2600, 1000, 2000],
+    };
+    const ends = (pts: readonly { x: number; y: number }[]) =>
+      pts.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).sort();
+    for (const [turn, [x0, y0, x1, y1]] of Object.entries(back))
+      for (const axis of ["x", "y"] as const)
+        for (const own of ["", " mirror"]) {
+          const src = plan(
+            `component c() {\n furniture id=f wardrobe at (1000,2000) size 1600x600 rotate ${turn}${own}\n }\n  place c() as a at (9000,9000) mirror ${axis}`,
+          );
+          const name = `rotate ${turn}${own}, mirror ${axis}`;
+          const box = piecesOf(src).get("a.f")![0]!;
+          const pts = box.prim.t === "polygon" ? box.prim.pts : [];
+          const [sx, sy] = axis === "x" ? [-1, 1] : [1, -1];
+          const want = ends([
+            { x: 9000 + sx * x0!, y: 9000 + sy * y0! },
+            { x: 9000 + sx * x1!, y: 9000 + sy * y1! },
+          ]);
+          expect(ends(pts.slice(0, 2)), name).toEqual(want);
+          // `describe()` names that side by its turn, which is what the docs tell a reader to use.
+          const f = describePlan(src).furniture![0]!;
+          const [mx, my] = [(pts[0]!.x + pts[1]!.x) / 2, (pts[0]!.y + pts[1]!.y) / 2];
+          const [cx, cy] = [(pts[0]!.x + pts[2]!.x) / 2, (pts[0]!.y + pts[2]!.y) / 2];
+          const side = Math.abs(my - cy) > Math.abs(mx - cx) ? (my < cy ? 0 : 180) : mx > cx ? 90 : 270;
+          expect(f.rotate ?? 0, name).toBe(side);
+        }
   });
 
   it("keeps a written polygon, its label and its pens as they are", () => {
@@ -195,20 +295,26 @@ suite("plainFurniture: each piece as its plain box", () => {
     expect(boxes.length).toBeLessThan(symbols.length);
   });
 
-  it("has no fill where the symbol's own outline has none, for every word of the catalogue", () => {
-    // The symbol is the other side of the comparison, so a new hollow family is caught here. The mirror and
-    // the L-sofa are filled as symbols: a mirror hangs above the floor, and an L's box has an empty corner.
-    const hollowBox = new Set(["mirror", "sofa_l", "corner_sofa"]);
+  it("has no fill where the symbol leaves most of its rectangle uncovered, for every word of the catalogue", () => {
+    // Filled by less than half of itself at each shape it is measured at. The line is drawn at 0.48, since a `slide`
+    // covers one half. The words below cover more and are hollow all the same: a mirror hangs above the
+    // floor, an L has an empty corner, and the ground shows between stepping stones.
+    const named = new Set(["mirror", "sofa_l", "corner_sofa", "reception_desk", "stepping_stones"]);
     const sizes = compile(plan(""), { noCache: true }).scene!.sizes;
     const by = piecesOf(catalogue("size 900x900"));
-    let hollow = 0;
+    const hollow: string[] = [];
     for (const c of FIXTURE_CATEGORIES) {
-      const own = fixtureGlyph(c, { x: 0, y: 0, w: 900, h: 900 }, DEFAULT_THEME, sizes)![0]!;
-      const unfilled = own.paint.fill === "none" || hollowBox.has(c);
-      if (unfilled) hollow++;
-      expect(by.get(`p_${c}`)![0]!.paint.fill, c).toBe(unfilled ? "none" : DEFAULT_THEME.furnitureFill);
+      const most = Math.max(
+        ...shapesOf(c).map(([w, h]) => filledShare(fixtureGlyph(c, { x: 0, y: 0, w, h }, DEFAULT_THEME, sizes)!, w, h)),
+      );
+      if (named.has(c)) expect(most, `${c} needs no name here`).toBeGreaterThan(0.48);
+      const unfilled = most < 0.48 || named.has(c);
+      if (unfilled) hollow.push(c);
+      expect(by.get(`p_${c}`)![0]!.paint.fill, `${c}, ${most}`).toBe(unfilled ? "none" : DEFAULT_THEME.furnitureFill);
     }
-    expect(hollow).toBeGreaterThanOrEqual(20);
+    for (const c of ["swing", "clothesline", "garden_gate", "bike_rack", "bicycle", "pergola", "rug"])
+      expect(hollow).toContain(c);
+    expect(hollow).not.toContain("bed");
   });
 
   for (const [word, size] of [
@@ -217,6 +323,12 @@ suite("plainFurniture: each piece as its plain box", () => {
     ["greenhouse", "2800x2000"],
     ["sofa_l", "2600x1600"],
     ["corner_sofa", "2600x1600"],
+    ["reception_desk", "2400x1800"],
+    ["bike_rack", "2800x2000"],
+    ["swing", "3500x1600"],
+    ["clothesline", "2800x2000"],
+    ["garden_gate", "2800x2000"],
+    ["stepping_stones", "2800x2000"],
   ] as const)
     it(`a ${word} hides neither what stands in it nor the paving, whichever is written first`, () => {
       const around = `furniture id=around ${word} at (1000,1000) size ${size}`;
