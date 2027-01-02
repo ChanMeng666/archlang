@@ -9,9 +9,8 @@ import { openingName, wallNamed, wallPhrase } from "../element-phrases.js";
 import { relationText } from "../../opening-relation.js";
 import { det } from "../../algebra/d4-ops.js";
 import { CLI_NAME } from "../../command-name.js";
-import { type AccessEdge, DEFAULT_CLEAR_ALLOWANCE_MM, EXTERIOR_NODE, pointInRoomBox } from "../../analyze.js";
+import { type AccessEdge, EXTERIOR_NODE, pointInRoomBox } from "../../analyze.js";
 import { onFace, openingSides } from "../../analyze/connectors.js";
-import { connectorClearWidth } from "../../analyze/access-graph.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { activeLeafWidth } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
@@ -48,6 +47,7 @@ import { approachGapMm, deficitMm, distPointToRect, mm, shortfall } from "../mea
 import { fmt2, fmt3, fmtMessage, fmtWritten } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../door-nib.js";
+import { passableDoorWidthMm, slidesClear } from "../passable-door.js";
 import { inLineRunOf } from "../in-line-run.js";
 import { isBypass, POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
 import { approachColumns, type ColumnHit, leafColumns } from "../standing-columns.js";
@@ -388,42 +388,22 @@ function noHangingFound(door: string, double: boolean, hang: HangingRemedies, ba
   const changes = noKind ? sides : double ? "`swing` or kind of door" : "`hinge`, `swing` or kind of door";
   const short = "the check ran out of steps (see the lint coverage report)";
   if (hang.unchecked) return `Not every other ${changes} was checked for ${door}: ${short}.`;
+  // A kind that was not tried is not spoken of.
+  const kinds = bare.pocketOnly ? "A `pocket` door" : "A `pocket` or `sliding` door";
   const clash = hang.clash ?? bare.clash;
   if (clash) {
     // Clean alone: never "none was found".
-    const what = hang.clash ? `Another ${sides}` : "A `pocket` or `sliding` door";
+    const what = hang.clash ? `Another ${sides}` : kinds;
     return `${what} clears this for ${door}, but ${notTogether(clash)}`;
   }
   if (bare.unchecked)
-    return `No other ${sides} for ${door} was found that clears this without a new warning${where}. A \`pocket\` or \`sliding\` door was not checked: ${short}.`;
-  return `No other ${sides} for ${door}${noKind ? "" : ", nor a `sliding` door,"} was found that clears this without a new warning${where}.`;
+    return `No other ${sides} for ${door} was found that clears this without a new warning${where}. ${kinds} was not checked: ${short}.`;
+  return `No other ${sides} for ${door}${noKind || bare.pocketOnly ? "" : ", nor a `sliding` door,"} was found that clears this without a new warning${where}.`;
 }
 
 /** What a bypass door is called in a message. */
 export const bypassName = (kind: string | undefined): string =>
   kind === "sliding" ? "a sliding door" : "a glazed sliding door";
-
-/** Would a `sliding` door in a doorway this wide still let a person through its one open half? */
-const slidesClear = (width: number, rules: LintContext["rules"]): boolean =>
-  activeLeafWidth({ width, doorKind: "sliding" }) >= passableDoorWidthMm(rules);
-
-/**
- * The narrowest whole-mm door width the active ruleset passes: it raises neither
- * `W_DOOR_CLEARANCE` (nominal width under `minDoorWidthMm`) nor, as a route's pinch,
- * `W_PATH_TOO_NARROW` (clear width under `minPathClearWidthMm`). The clear width comes from
- * {@link connectorClearWidth} with the allowance the lint's access graph uses, the one
- * deduction every circulation bottleneck is measured with, so the narrowing hint can never
- * trade `W_SWING_OBSTRUCTED` for either. (Default ruleset: 760 mm; `accessibility-advisory`:
- * 960 mm.) Clear width grows with the nominal one, so the upward scan ends.
- */
-export function passableDoorWidthMm(rules: LintContext["rules"]): number {
-  const passes = (w: number): boolean =>
-    w >= rules.minDoorWidthMm &&
-    connectorClearWidth("door", w, DEFAULT_CLEAR_ALLOWANCE_MM) >= rules.minPathClearWidthMm;
-  let w = Math.max(1, Math.ceil(rules.minDoorWidthMm));
-  while (!passes(w)) w++;
-  return w;
-}
 
 /**
  * The widest leaf strictly narrower than `d`'s own whose RECOMPUTED swing `clears` proves
@@ -505,6 +485,8 @@ interface HangingRemedies {
  *  wall is not straight and none was tried. */
 interface LeaflessRemedy {
   curved?: true;
+  /** Set when one panel of a sliding door would leave too little to pass, so only `pocket` was tried. */
+  pocketOnly?: true;
   change?: DoorChange;
   unchecked?: true;
   clash?: string;
@@ -857,14 +839,15 @@ function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorCha
       // A panel that slides needs a straight wall (`E_DOOR_KIND_CURVED`).
       if (!d.host || d.host.arc) return { curved: true };
       const { seen, ends } = asking(d, doorway);
+      const slides = slidesClear(d.width, ctx.rules);
       const tries: DoorChange[] = [
         { kind: "pocket", slide: "left" },
         { kind: "pocket", slide: "right" },
         // Half of a sliding door stays shut, so a doorway this narrow would only trade one warning for another.
-        ...(slidesClear(d.width, ctx.rules) ? [{ kind: "sliding" } as const] : []),
+        ...(slides ? [{ kind: "sliding" } as const] : []),
       ];
       const change = tries.find((c) => ends(c).on !== false);
-      if (!change) return seen;
+      if (!change) return slides ? seen : { ...seen, pocketOnly: true };
       offer(d, change);
       return { change };
     },

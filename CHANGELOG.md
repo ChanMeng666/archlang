@@ -52,8 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   690: half of it, less the 60 mm allowance. `describe()`, `W_DOOR_CLEARANCE` and `W_PATH_TOO_NARROW` all
   read that width, so existing plans can gain those warnings and fail `lint --strict`. To clear them,
   draw a `sliding` door at least 1550 mm wide, or use a `pocket` door, which still counts its whole
-  width. The hints of `W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY` and `W_LEAF_TOO_WIDE` name `sliding` only
-  where half the doorway still passes a person. Your drawings do not change. Eleven example plans had
+  width. The hints of `W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY`, `W_LEAF_TOO_WIDE` and
+  `W_SWING_OVER_STAIR` name `sliding` only where half the doorway still passes a person, and
+  `E_OPENING_NIB` no longer suggests a `width` that leaves a `sliding` door too narrow. Your drawings do not change. Eleven example plans had
   such a door and now have a wider one, a `pocket` or a hinged one.
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain

@@ -77,7 +77,7 @@ const subdirectories: [string, string][] = [
   ["examples/showcase/lib/kitchens.arch", "821a0a3cb90eaca179be9591bf1341a36f77f52e6f9f50223165bda3672dcb30"],
   ["examples/showcase/library-pavilion.arch", "74b0331bcbe310f342fa4a44b1a12661061f02fdc92a9d09132085490139e773"],
   ["examples/showcase/renovation.arch", "ba42ffd0a45f6bba21a1b9edce7547bfe157e6b1f5499ef8b210d4d7e2c0b94a"], // RM9.949 (was bd0627e9)
-  ["examples/showcase/riverside-house.arch", "e6b453deacb30cc87ca6707e435e84fbefb96a92317bfb69488c9d3b0bf9c442"], // RM9.949 (was 5530f616)
+  ["examples/showcase/riverside-house.arch", "6474ac66c15c34da470f7b5793311f539a9ca777a0f1789eb39493d542106d0b"], // RM9.949 (was 5530f616)
   ["examples/showcase/row-houses.arch", "455d3204b88365cb11b4a72b5f73e5e46e390c689593815902c6103c76e5596a"],
   ["examples/showcase/studio-office.arch", "2e29f99c69edf2d5dea5e19e8750db19b415984c66b4f9725e88a4e307e644bb"], // RM9.949 (was 8150b7f3)
 ];

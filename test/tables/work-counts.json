@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.949, on bd81a08e: a sliding door is read by its one moving panel (describe, lint and the error texts validate prints), and the example plans whose sliding door was too narrow have a wider one, a pocket or a hinged one. The steps are unchanged.",
+  "_reason": "RM9.949, on 0bbe5926: example plans whose sliding door was too narrow have a wider one. sheet-notes: joinerySplitTests 106 to 137, since its 900 mm door became 2000, which raises the median edge length, the joinery index's cell, from 1000 to 1400 mm, so more edge pairs share a cell and are tested. library is not edited and RM9.949 does not move it: its inLineRunTests 524 to 574 was already out of date on main, inside the tolerance. The other rows moved by a few reads at the changed doors.",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,

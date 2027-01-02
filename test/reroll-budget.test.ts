@@ -148,7 +148,7 @@ const PINNED: [string, string][] = [
 
   ["examples/showcase/renovation.arch", "18ee78d85a0f244b7fedce4448aeaf9aa539a1ab9a30fdb1a23c1c5f41001396"], // RM9.949 (was cdf4cd6f)
 
-  ["examples/showcase/riverside-house.arch", "6ad4113353dc6d7f2ee4542272c5b9ab3ec931ab7a9e102919398e7b10edd8eb"], // RM9.949 (was 92629fd1)
+  ["examples/showcase/riverside-house.arch", "285a9a24671a1283525388ffd4c04da72483a70348d0f11e4d24638592db8fd3"], // RM9.949 (was 92629fd1)
 
   ["examples/showcase/row-houses.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
 

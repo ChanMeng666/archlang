@@ -335,6 +335,25 @@ describe("a door with no swinging leaf", () => {
     );
   });
 
+  it("says no `sliding` door clears it where the doorway is wide enough to try one", () => {
+    // 1600 mm: one panel passes a person, but dl's open leaf would stand across the doorway; the windows leave no
+    // wall for a pocket.
+    const src = `plan "T" {
+  units mm
+  room id=liv at (0,0) size 4000x5500 uses living
+  room id=hall right-of liv size 2000x5500 uses hall
+  room id=bed right-of hall size 3500x5500 uses bedroom
+  walls from rooms exterior 200 partition 100
+  door id=fd on hall.bottom at center width 1600 hinge left swing into hall
+  door id=dl between liv and hall at 4650 from start width 1200 hinge right swing into hall
+  window on liv.bottom at 3300 from start width 800
+  window on bed.bottom at 700 from start width 800
+  furniture box at (4900,6400) size 200x200
+}`;
+    const d = lint(src).find((x) => x.code === SWING)!;
+    expect(d.hints!.join("\n")).toContain("nor a `sliding` door,");
+  });
+
   it("names none when taking the leaf away uncovers another leaf across the doorway", () => {
     // fd's leaf and dl's collide, so only the clash is reported; dl's open leaf stands before fd.
     const src = flat(`${FRONT} hinge left swing into hall
@@ -347,7 +366,9 @@ describe("a door with no swinging leaf", () => {
     );
     expect(about(bare)).toContain(LEAF);
     expect(d.hints!.join("\n")).not.toMatch(/`door (sliding|pocket)/);
-    expect(d.hints!.join("\n")).toContain("nor a `sliding` door,");
+    // 900 mm is too narrow for a sliding door, so none was tried and the hint claims nothing about one (RM9.949).
+    expect(d.hints!.join("\n")).toContain("No other `hinge` or `swing` for the door was found that clears this");
+    expect(d.hints!.join("\n")).not.toContain("`sliding`");
   });
 });
 
@@ -832,7 +853,7 @@ ${doors.join("\n")}
     const [d, ...more] = diagnostics.filter((x) => x.code === SWING);
     expect(more).toEqual([]);
     expect(d!.hints!.join("\n")).toContain(
-      "No other `hinge` or `swing` for the door was found that clears this without a new warning. A `pocket` or `sliding` door was not checked: the check ran out of steps (see the lint coverage report).",
+      "No other `hinge` or `swing` for the door was found that clears this without a new warning. A `pocket` door was not checked: the check ran out of steps (see the lint coverage report).",
     );
     expect(coverage!.families.flatMap((f) => f.skipped ?? []).map((s) => s.reason)).toContain("hint-budget");
   }, 30_000);

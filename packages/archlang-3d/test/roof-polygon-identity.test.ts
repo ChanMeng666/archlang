@@ -68,7 +68,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   // RM9.557: lawn_1, lawn_2, lawn_3 and planting_6 stop at the outer face of the walls (was faaa0b0c).
   // RM9.630: parallel jambs on curved doorways (was bb8ae4ce).
   "examples/showcase/library-pavilion.arch": "c5048498e427f8596ec371441b508ba5fe679f0cb3acc9b67ed95f584b0311be",
-  "examples/showcase/riverside-house.arch": "6297f55332db90556b2977163ab43424d88e65832f79c5e1e2fabd61c019763a", // RM9.949 (was 1b1630a0)
+  "examples/showcase/riverside-house.arch": "ee8110fc4b2e1847be4a8e7eb606d8e896187557fc477ed66b9b89be3e3c64ec", // RM9.949 (was 1b1630a0)
   // RM9.557: each house's lawn_2, and lawn_5 of the two end houses, stop at the outer face of the walls (was 6f0ead33).
   "examples/showcase/row-houses.arch": "32b6851f79eb3ee605be21890065f586255be394e8b67ed78cede7f51c4e7874",
   "examples/townhouse.arch": "9fe59dd9ede69bd61d2cb376aad51546a82c1928e8830055e6289e2ca4f0565f", // RM9.949 (was 58f14737)

@@ -236,7 +236,7 @@ const WRITER_DXF = new Map<string, string>([
   ["examples/showcase/renovation.arch", "06491ca1b98f6d5eeadc82c0c6d5ba9bc056d358aac51828e4f846077fa915eb"], // RM9.949 (was 22550de1)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was dff507c9).
-  ["examples/showcase/riverside-house.arch", "8d3d9d0b4b9f84fe4f2a795b6cb5e2e8d44fc0b1a4bfe015c27d79fe6ac818e8"], // RM9.949 (was 0458e0c9)
+  ["examples/showcase/riverside-house.arch", "5924887a57a1fc0812947fd3c825a5632467b24f8235a5a82dc7c695a609eb26"], // RM9.949 (was 0458e0c9)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was f1a30234).
   ["examples/showcase/row-houses.arch", "0b6505b4465a6de0a516d863afdfd1697ba2c64a5d90ad66caf280497318e3aa"],
@@ -601,7 +601,7 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/renovation.arch", "6b0df665894f72f448260b0ed56b5d9a288f4cd4b8f160a6fe68d1de0a3f0184"], // RM9.949 (was 3920942b); RM9.621: the wall-thickness figures leave the floor for one line of words (was 2df7495e). RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 12b7a314).
-  ["examples/showcase/riverside-house.arch", "e2a35cc8536c6e4d09fa0c140f574ef3703a6dd4b253ec55645c17679d6ec7eb"], // RM9.949 (was 99d5fd99); RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 45c0cf1c). RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was f1fc41f4)
+  ["examples/showcase/riverside-house.arch", "e1c5e425707082fe6d15c84e95d8e8ebfebc946ce432a5315413fab4c8e29634"], // RM9.949 (was 99d5fd99); RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 45c0cf1c). RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was f1fc41f4)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 27f3df55).
   ["examples/showcase/row-houses.arch", "89bcf0f3917d6fb260da6a66c11731f8865fb54883de202ab7cab2cc87d3b3cc"], // RM9.735: row-house fences over lawns (was adb14080). RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 6caf14b6). RM9.516: a default sill is marked `sill_default` (was 50db4aeb). RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).

@@ -70,7 +70,8 @@ import { distPointToRect, mm, shortfall } from "../measure.js";
 import { withRise } from "../climb-rise.js";
 import { widenedStair } from "../widened-stair.js";
 import { MAX_ATTRIBUTION_MEASURES, MAX_PINCH_MEASURES } from "../work.js";
-import { bypassName, passableDoorWidthMm } from "./doors.js";
+import { passableDoorWidthMm } from "../passable-door.js";
+import { bypassName } from "./doors.js";
 import { stairName } from "./stairs.js";
 import { cite } from "../rule-ref.js";
 import {

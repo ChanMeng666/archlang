@@ -845,14 +845,14 @@ door garage on w at 50% width 3500 lift standard head 3500   # fixed: the panel 
 **Fix.** Give `open` a fraction in `[0,1]`; `archlang fix` clamps it to the nearer end for you, unless the statement draws several doors from a computed `open`. Omit it entirely for the default 0.5.
 
 ```arch static
-door sliding on w1 at 50% width 1200 open 1.5   # error: outside [0,1]
+door sliding on w1 at 50% width 1600 open 1.5   # error: outside [0,1]
 ```
 
 **Fixed.**
 
 ```arch static
 wall id=w1 exterior thickness 200 { (0,0) (4000,0) }
-door sliding on w1 at 50% width 1200 open 1   # fixed: within [0,1]
+door sliding on w1 at 50% width 1600 open 1   # fixed: within [0,1]
 ```
 
 ## E_DOOR_WIDTH
@@ -7382,7 +7382,7 @@ door at (4000,1500) width 900 swing in   # lint: leaf sweeps onto the bed
 
 **Cause.** A hinged door's quarter-disc (the one the drawing shows) overlaps a `stair`'s footprint, or the landing a flight is stepped off onto at its head, or, at its foot, the 400 mm Approved Document K (2013) 1.24 and Diagram 1.8 ask a dwelling's door to leave clear across the flight's width (in a building other than a dwelling, 1.23b, the whole foot landing). A person stepping off the flight walks into the leaf, or the leaf strikes someone on the treads. The landing is the square beyond the end as wide as the flight and as deep as it is wide (AD K 1.20; at least 1200 mm long outside a dwelling, 1.23a). On a storey where the flight goes `up` its foot is here; where it comes `down`, its head; a storey a flight from below arrives on and continues up from owes both. On a storey the flight rises from, only the part of the footprint lower than the door's head counts (the treads climb the storey height over the run, so a leaf swings under the high end); that height is the storey's `height`, or 3000 mm when the plan authors none, a default that can only quiet the rule. A block stair rises over its flights alone, its landings level, and its pieces are read one by one, so the floor it wraps round is floor. A door on a stair landing (`on <stair>.landing`) stands on that landing, so only the flights that meet it are read, and the storey's other stairs are a `landing-door` skip in the lint coverage report. A touch is not an overlap.
 
-**Fix.** Open the door to the other side of its wall (flip its `swing`) or hang it on the other jamb (flip its `hinge`); the hint says when either clears the stair. Otherwise move the door or the stair, or use a `sliding` or `pocket` door, which sweeps nothing. There is no machine-applicable fix: which way a door opens is a design decision.
+**Fix.** Open the door to the other side of its wall (flip its `swing`) or hang it on the other jamb (flip its `hinge`); the hint says when either clears the stair. Otherwise move the door or the stair, or use a `pocket` door, or a `sliding` one if half the width still passes a person: neither sweeps anything. There is no machine-applicable fix: which way a door opens is a design decision.
 
 ```arch static
 wall id=w partition thickness 100 { (0,2600) (8000,2600) }

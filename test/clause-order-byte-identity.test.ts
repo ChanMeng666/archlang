@@ -468,7 +468,7 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/showcase/riverside-house.arch"),
     // SR7.1a review of the dims auto showcase: the car 150 mm west in its drive, off the site line (was f34b5322); SR7.1a: `dims auto all` replaces the hand dims; sections A and B lengthened; car, gate, two trees and the dining set moved (was 83ab4e10); review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was a183eaa1); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was d0bc742d)
-    "5a2b2f4161cf64266728f12b0d323ba091b8420b49215ce3abc2cb9ce9b21841", // RM9.949 (was 71138868)
+    "7ee57aaa4a2d253b3c313f0851f16ec2b8ee73db523bad0efa4a9d7667ff8394", // RM9.949 (was 71138868)
     "examples/showcase/riverside-house.arch",
   ],
   [
