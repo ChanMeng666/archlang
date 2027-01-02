@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- In the repository only: the merge train, gate selection and main sync tests now copy shared Git
+  fixtures into private directories to avoid rebuilding the same history for each case.
+
 ## [1.90.0] - 2027-01-01
 
 ### Added

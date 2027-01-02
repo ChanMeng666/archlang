@@ -1,7 +1,7 @@
 /** scripts/sync-main.mjs: merge origin/main, script the record and generated-artifact conflicts, focus the re-review. */
 
-import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import { renderGeneratedArtifacts } from "../scripts/gen-generated-artifacts.js"
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as syncMain from "../scripts/sync-main.mjs";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { commit, git, gitTemplate, makePair, write } from "./helpers/git-template.js";
 import { selfReadArtifacts } from "./helpers/self-read-artifacts.js";
 import { mkTmp } from "./helpers/tmp.js";
 
@@ -470,57 +471,15 @@ afterEach(() => {
 
 type Files = Record<string, string>;
 
+const copyPair = gitTemplate((root, base: Files) => makePair(root, base, "sync-main", "feat"), "work");
+
 /** `origin` (on `main`) with `base`, and a clone `work` on branch `feat`. */
 function setup(base: Files) {
   const root = mkTmp("archlang-sync-main-");
   roots.push(root);
   const origin = join(root, "origin");
   const work = join(root, "work");
-  let starts = 0;
-  const git = (cwd: string, ...args: string[]) => {
-    starts++;
-    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-  };
-  // Each repository is private to this test. Append local overrides in one write
-  // instead of starting seven git config processes per repository on Windows.
-  const configure = (cwd: string) =>
-    appendFileSync(
-      join(cwd, ".git", "config"),
-      `
-[core]
-    autocrlf = false
-    hooksPath = ${JSON.stringify(join(root, "no-hooks"))}
-[user]
-    name = sync-main
-    email = sync-main@example.invalid
-[commit]
-    gpgsign = false
-[gc]
-    auto = 0
-[maintenance]
-    auto = false
-`,
-    );
-  const write = (cwd: string, files: Files) => {
-    for (const [p, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(cwd, p)), { recursive: true });
-      writeFileSync(join(cwd, p), text);
-    }
-  };
-  const commit = (cwd: string, files: Files, msg: string) => {
-    write(cwd, files);
-    git(cwd, "add", "-A");
-    git(cwd, "commit", "-q", "-m", msg);
-  };
-  mkdirSync(origin);
-  git(origin, "init", "-q", "-b", "main");
-  configure(origin);
-  commit(origin, base, "base");
-  // The checkout is written with the clone's own config: a global `core.autocrlf=true` would otherwise
-  // check out CRLF copies that the next `git add -A` commits as changes to every file.
-  git(root, "clone", "-q", "-c", "core.autocrlf=false", origin, work);
-  configure(work);
-  git(work, "checkout", "-q", "-b", "feat");
+  const setupStarts = copyPair(root, base);
   const lines: { out: string[]; err: string[] } = { out: [], err: [] };
   const run = (argv: string[], runGen?: (root: string) => boolean) => {
     lines.out = [];
@@ -534,7 +493,7 @@ function setup(base: Files) {
     return { code, out: lines.out, err: lines.err, json: () => JSON.parse(lines.out.join("\n")) };
   };
   const remoteHead = (branch: string) => git(origin, "rev-parse", "-q", "--verify", `refs/heads/${branch}`);
-  return { root, origin, work, git, write, commit, run, remoteHead, setupStarts: starts };
+  return { root, origin, work, git, write, commit, run, remoteHead, setupStarts };
 }
 
 const BASE: Files = {
@@ -557,6 +516,8 @@ const ends = (one: string, five: string) => `${one}\ntwo\nthree\nfour\n${five}\n
 describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
   it("scripts a CHANGELOG and a generated-file conflict, commits, lists the focus, then pushes", () => {
     const r = setup(BASE);
+    const other = setup(BASE);
+    const untouched = other.git(other.work, "rev-parse", "HEAD");
     expect(r.setupStarts).toBeLessThanOrEqual(5); // init, add, commit, clone, checkout
     r.commit(
       r.work,
@@ -602,15 +563,21 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(j).not.toHaveProperty("reviewCarries");
     expect([...j.scripted].sort()).toEqual(["CHANGELOG.md", "gen/out.txt"]);
     expect(j.head).toMatch(/^[0-9a-f]{40}$/);
-    expect(r.git(r.work, "rev-parse", "HEAD")).toBe(j.head);
-    expect(r.remoteHead("feat")).toBe(j.head);
-    expect(r.git(r.work, "log", "-1", "--format=%P").split(" ")).toHaveLength(2);
+    const [head, parents, subject] = r.git(r.work, "log", "-1", "--format=%H%n%P%n%s").split("\n");
+    expect(head).toBe(j.head);
+    // A real push must reach this copy alone. Ask the other clone through its own remote as well.
+    expect({
+      pushed: r.remoteHead("feat"),
+      otherHeads: other.git(other.work, "ls-remote", "--heads", "origin"),
+      otherWork: other.git(other.work, "rev-parse", "HEAD"),
+    }).toEqual({ pushed: j.head, otherHeads: `${untouched}\trefs/heads/main`, otherWork: untouched });
+    expect(parents?.split(" ")).toHaveLength(2);
     expect(r.git(r.work, "status", "--porcelain", "--untracked-files=no")).toBe("");
     const changelog = readFileSync(join(r.work, "CHANGELOG.md"), "utf8");
     expect(changelog).toContain("- branch entry\n");
     expect(changelog).toContain("- main entry\n");
     expect(readFileSync(join(r.work, "gen/out.txt"), "utf8")).toBe("count 3\n");
-    expect(r.git(r.work, "log", "-1", "--format=%s")).toBe("Merge remote-tracking branch 'origin/main' into feat");
+    expect(subject).toBe("Merge remote-tracking branch 'origin/main' into feat");
     // Nothing to merge on a second run: no focus without a merge, and no push of what the remote has.
     const again = r.run(["--no-gen", "--json", "--push"]);
     expect(again.code).toBe(0);
@@ -1097,12 +1064,10 @@ describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
     const oldHead = r.git(r.work, "rev-parse", "HEAD");
     const res = r.run(["--no-gen", "--json"]);
     expect(res.json().law3.required).toBe(false);
-    const head = r.git(r.work, "rev-parse", "HEAD");
-    const measured = r.git(r.work, "rev-parse", "origin/main");
+    const [head, measured, other] = r.git(r.work, "rev-parse", "HEAD", "origin/main", "origin/main~1").split("\n");
     const line = r.git(r.work, "rev-list", "--parents", "-n", "1", "HEAD");
     expect(parentsRefusal(line, { head, oldHead, measured })).toBeNull();
     // A two-parent merge whose second parent is not the measured commit.
-    const other = r.git(r.work, "rev-parse", "origin/main~1");
     expect(parentsRefusal(line, { head, oldHead, measured: other })).toBe(
       `the merged head's parents are ${oldHead} ${measured}, not ${oldHead} ${other}`,
     );
@@ -1207,8 +1172,7 @@ describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
     const unnamed = step(() => r.git(r.work, "add", "weird/file"));
     expect(lowTierOnly(unnamed.paths)).toEqual({ ok: false, offending: ["weird/file"] });
 
-    const a = head();
-    const b = r.git(r.work, "rev-parse", "HEAD~1");
+    const [a, b] = r.git(r.work, "rev-parse", "HEAD", "HEAD~1").split("\n");
     const missing = "1".repeat(40);
     expect(treeDiff(gitRaw, missing, a)).toEqual({ error: `commit ${missing} is missing` });
     expect(treeDiff(gitRaw, a, "HEAD")).toEqual({ error: "commit HEAD is missing" });
