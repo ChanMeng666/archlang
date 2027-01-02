@@ -42,6 +42,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `glb-file.ts` | What a GLB says about itself, read from its bytes alone (card RM9.983): the storeys and the nodes under them, with their transforms, and the closed pieces of each mesh. `archlang3d check model.glb` has no plan to compare with, so it reads… | none |
 | `verify.ts` | The checks `archlang3d build` and `check` run (archlang-3d plan §8.1), each a named verdict: | none |
 
 ## `packages/archlang-3d/src/cli/`
@@ -68,6 +69,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `notes.ts` | What a GLB leaves out of its Scene3D (card RM9.983), as ledger rows beside the Mesh3D's own. The file's bytes say nothing of it: a pinned GLB stays as it is. | none |
 | `write.ts` | Mesh3D → GLB (card A4; archlang-3d plan §3.6, §3.7). The same Mesh3D the replay viewer reads, written with glTF-Transform: one scene, one group node per storey (`level:L<n>`) and under it one node per Mesh3D node, named… | none |
 
 ## `packages/archlang-3d/src/mesh/`

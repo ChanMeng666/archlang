@@ -18,6 +18,26 @@
 - The top of a parapet that runs up the sheet is written on the roof plan, past the wall where the figure has no
   place beside it and none outside it either. At 1:50 a wall 200 mm thick or more had none.
 
+### Added
+
+- `check <model.glb> --json` lists what it did not look at, and why, under `verify.notRun`, and the command prints it.
+  `./node` exports `checkGlbFile`, which returns the checks with that list (card RM9.983).
+- `build --json` says under `assumptions` that a wall's `material` (`brick`, `concrete`, …) is not in the GLB, one
+  `wall-material-not-in-glb` row for each word. The file itself is unchanged (card RM9.983).
+
+### Fixed
+
+- `check <model.glb>` passed a broken or emptied model. It now reads the shells back from the file (`V-GEO-02`, after
+  the two checks it had) and fails one that is open, inside out or flat, and a node with no closed shell. It also
+  fails a file without exactly one scene, the default one; a storey that is moved, turned or scaled; a node with no
+  mesh, no material or another storey in its facts, turned, scaled or moved from the rest of the building (furniture
+  apart), or drawn as points or lines; animations, skins, morph targets and extensions on a node; and a window whose
+  wall is not in the file. A file past a fixed size or count, or with a name past a fixed length, is refused, from
+  standard input or a pipe too (card RM9.983).
+- A title that looks like a path (`Option A:/ sea view`, `Haus (/home/ office)`) no longer stops `build` and
+  `check`. A path the file did not get from the plan's title still does, a network share's (`\\server\share`)
+  too (card RM9.983).
+
 ## [0.23.0] - 2027-01-01
 
 ### Added

@@ -394,7 +394,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `level:L<n>` node per storey, under it one node per Mesh3D node named `<kind>:<id>[:<part>]`
   (`nameOf` writes the id's `:`, `/`, `%` and spaces percent-encoded; `extras.archlang.id` has it as it is), its facts in `extras.archlang`; deterministic bytes.
 - `src/check/verify.ts`: V-SCH-01, V-GEO-02, V-GLTF-01 (Khronos glTF-Validator, 0 errors and 0
-  warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6).
+  warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6, and stand as written).
+  For a GLB alone, `checkGlbFile` reads the solids back (`src/check/glb-file.ts`: its own bounded reader, `GLB_LIMITS`)
+  and lists what it did not run. `src/glb/notes.ts`: the ledger rows for what a GLB drops of its Scene3D.
 - A host page's calls (card RM9.14) are the README's "In a page": `mountReplay`'s `onContextLost` /
   `onContextRestored` and `handle.contextLost` (the mount holds the frame while the context is away and
   draws again on its return; `e2e/host-hooks.e2e.ts`), `view.showStoreys`, `view.restore` / `view.state`
