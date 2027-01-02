@@ -464,7 +464,10 @@ describe("arch repair", () => {
   it("withdraws a neighbour's cycle when its first push belonged to a rejected move", () => {
     const src = seat
       .replace("3100+0", "3300")
-      .replace("  furniture armchair", "  wall id=side partition thickness 100 { (3750,1200) (3750,1950) }\n  furniture armchair");
+      .replace(
+        "  furniture armchair",
+        "  wall id=side partition thickness 100 { (3750,1200) (3750,1950) }\n  furniture armchair",
+      );
     expect(compile(src).errors).toEqual([]);
     const r = repair(src);
     expect(r.source).toBe(src);
@@ -486,7 +489,10 @@ describe("arch repair", () => {
     const r = repair(src);
     expect(r.source).toBe(src);
     expect(r.unresolved.filter((u) => u.id.startsWith("table"))).toMatchObject([
-      { id: "table_2", reason: expect.stringContaining('at its final position it overlaps "bench" — its placement is scripted') },
+      {
+        id: "table_2",
+        reason: expect.stringContaining('at its final position it overlaps "bench" — its placement is scripted'),
+      },
     ]);
     const clear = src.replace("2900+i", "3350+i");
     expect(compile(clear).errors).toEqual([]);

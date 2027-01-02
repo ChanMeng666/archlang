@@ -112,7 +112,9 @@ describe("repair — the no-worse law", () => {
 
   it("caches the two swing outlines by the full door ids in either declaration order", () => {
     const prefix = "d".repeat(200);
-    const doors = [1, 2].map((i) => `door id=${prefix}${i} at (${i === 1 ? 1000 : 4000},0) width 1000 wall w hinge left swing in`);
+    const doors = [1, 2].map(
+      (i) => `door id=${prefix}${i} at (${i === 1 ? 1000 : 4000},0) width 1000 wall w hinge left swing in`,
+    );
     for (const order of [doors, [...doors].reverse()]) {
       const src = `plan "D" {
   wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,5000) (0,5000) close }

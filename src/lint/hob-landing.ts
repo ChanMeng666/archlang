@@ -76,7 +76,7 @@ export function hobLandings(
         else [over.x, over.w] = [s.lo, s.hi - s.lo];
         if (Math.min(c.at.y + c.size.h, over.y + over.h) <= Math.max(c.at.y, over.y)) continue;
         if (Math.min(c.at.x + c.size.w, over.x + over.w) <= Math.max(c.at.x, over.x)) continue;
-        for (const p of outlineSpans(c.poly, over, alongX ? "x" : "y", takeOutline(ctx)) ?? []) {
+        for (const p of outlineSpans(c.poly, over, alongX ? "x" : "y", takeOutline(ctx), "full") ?? []) {
           const near = ((alongX ? p.x : p.y) - s.face) * sign;
           const far = near + sign * (alongX ? p.w : p.h);
           spans.push([Math.min(near, far), Math.max(near, far)]);

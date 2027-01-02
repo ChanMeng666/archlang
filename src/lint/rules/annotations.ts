@@ -604,9 +604,13 @@ const labelAndSymbolOverlap = {
     const leaders = drawn.leaders.flatMap((l) => {
       const room = roomById.get(l.room);
       const host = roomById.get(l.host);
-      return room && host ? [{ ...l, ledRoom: room, host }] : [];
+      return room && (host || l.host === "") ? [{ ...l, ledRoom: room, host }] : [];
     });
-    const floorOf = (room: RRoom): RRoom => leaders.find((l) => l.ledRoom === room)?.host ?? room;
+    /** The floor the room's label stands on: none for one led out of every room, whose leader says whose it is (RM9.950). */
+    const floorOf = (room: RRoom): RRoom | undefined => {
+      const led = leaders.find((l) => l.ledRoom === room);
+      return led ? led.host : room;
+    };
     const markList = [...marks.values()];
     let markParts = groundTexts.length;
     for (const m of markList) markParts += m.strokes.length + m.names.length;
@@ -764,7 +768,8 @@ const labelAndSymbolOverlap = {
         .filter((s) => overSwing(l.ink, s))
         .map((s) => s.door);
       const wall = overWall(l.ink);
-      const outside = leaves(l.ink, floorOf(l.room));
+      const floor = floorOf(l.room);
+      const outside = floor !== undefined && leaves(l.ink, floor);
       if (doors.length > 0 || wall || outside) fabric.push({ l, doors, wall, outside });
     }
     if (fabricWork > MAX_ANNOTATION_WORK) skip();

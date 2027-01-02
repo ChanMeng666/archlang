@@ -137,7 +137,11 @@ export function finalBlockers(ir: ResolvedPlan, pieces: RFurniture[], take: Take
   const stools = new Map<RFurniture, RFurniture[]>();
   return (f: RFurniture): string | null => {
     const faults: string[] = [];
-    const measured = () => (faults.length ? `at its final position it ${faults.join(" and ")}` : null);
+    let overlaps = 0;
+    const measured = (partial = false) => {
+      const more = overlaps > 1 ? ` and ${partial ? "at least " : ""}${overlaps - 1} more` : "";
+      return faults.length ? `at its final position it ${faults.join(" and ")}${more}` : null;
+    };
     try {
       pay(1);
       floor ??= prepare();
@@ -161,8 +165,9 @@ export function finalBlockers(ir: ResolvedPlan, pieces: RFurniture[], take: Take
         pay(1);
         if (other === f) continue;
         if (repairOverlap(f, other, pay)) {
-          faults.push(`overlaps "${echoName(other.id)}"`);
-          break;
+          overlaps++;
+          if (overlaps === 1) faults.push(`overlaps "${echoName(other.id)}"`);
+          continue;
         }
         if (!other._seating) continue;
         let seats = stools.get(other);
@@ -173,14 +178,14 @@ export function finalBlockers(ir: ResolvedPlan, pieces: RFurniture[], take: Take
         }
         pay(seats.length);
         if (seats.some((seat) => repairOverlap(f, seat, pay))) {
-          faults.push(`overlaps a stool of "${echoName(other.id)}"`);
-          break;
+          overlaps++;
+          if (overlaps === 1) faults.push(`overlaps a stool of "${echoName(other.id)}"`);
         }
       }
       return measured();
     } catch (e) {
       if (e !== short) throw e;
-      const known = measured();
+      const known = measured(true);
       return `${known ? `${known} — ` : ""}${FINAL_CHECK_LIMIT}`;
     }
   };
