@@ -145,8 +145,9 @@ export function bayLines(ir: ResolvedPlan, rooms: readonly RRoom[], limit: numbe
         const from = last.get(line);
         last.set(line, to);
         if (from === undefined) return;
-        const ends = [run.points[from]![along], p[along]];
-        const chord = { run, from, to, lo: Math.min(...ends), hi: Math.max(...ends) };
+        const start = run.points[from]![along];
+        const end = p[along];
+        const chord = { run, from, to, lo: Math.min(start, end), hi: Math.max(start, end) };
         left -= to - from;
         const list = lines.get(line);
         if (list) list.push(chord);
