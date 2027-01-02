@@ -7,9 +7,12 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { REPO_ROOT } from "./helpers/corpus.js";
 import { withTmpDir } from "./helpers/tmp.js";
+
+// Every test here starts a process, slowly on Windows.
+vi.setConfig({ testTimeout: 30_000 });
 
 const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
 const run = (args: string[]) =>

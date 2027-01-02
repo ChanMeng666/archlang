@@ -144,7 +144,7 @@ const storeys = (ground: string) => `plan "P" {
     walls from rooms exterior 200 partition 100
     room id=k at (0,0) size 5000x4000 label "Kitchen" uses kitchen
     room id=s at (5000,0) size 4000x4000 label "Bedroom"
-    door between k s at 50% width 900
+    door between k and s at center width 900
   }
 }`;
 it.each([
