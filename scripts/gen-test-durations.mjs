@@ -32,7 +32,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFil
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FULL_RUN_JOBS } from "./ci-proven.mjs";
-import { BUDGET_PICKS, budgetMisses, scannerExemptions } from "./gate-select.mjs";
+import { BUDGET_PICKS, budgetMisses, chargedTable, scannerExemptions } from "./gate-select.mjs";
 import { nearestTests } from "./nearest-tests.mjs";
 
 /** FULL_RUN_JOBS is pinned to ci.yml by test/ci-proven.test.ts. */
@@ -166,7 +166,7 @@ function budgetCheck(root, table, written) {
   const misses = budgetMisses({
     ROOT: root,
     files,
-    durations: table,
+    durations: chargedTable(table),
     related: nearestTests(root, [BUDGET_PICKS.pinsFrom]),
     report: (line) => console.log(`budget cost: ${line}`),
     info: (line) => console.log(`budget info: ${line}`),

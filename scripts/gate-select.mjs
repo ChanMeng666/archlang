@@ -1087,6 +1087,131 @@ function pickTools(checks, held, named, sampleLeft, durations) {
   return { run, extra, cut, skipped: checks.length - run.length - cut.length };
 }
 
+// ---- tests named after the subject of a change ------------------------------------------------
+/**
+ * The recorded seconds each changed folder's family of tests takes (`folderTests`). The tests that start
+ * with `plan-json` are to fit at 1.3 times the current table (`test/gate-select.test.ts`).
+ */
+export const FOLDER_SECS = 80;
+/** The recorded seconds the subjects of the changed lines take together (`lineTests`): the plugin family (30 s) beside a smaller one, at 1.3 times the recorded seconds. */
+export const LINE_SECS = 50;
+/** A first word more tests than this start with (`cli`, `lint`, `roof`) is an area, not a subject. */
+export const SUBJECT_MAX = 12;
+
+const byRankThenCost = (a, b) => a.rank - b.rank || a.secs - b.secs || (a.file < b.file ? -1 : 1);
+
+/**
+ * The tests named after the FOLDER a changed `src/` module sits in: `src/plan-json/emit.ts` -> `test/plan-json-*.test.ts`
+ * (card TR62). A module split into a folder keeps its tests' names, and `namedTests` and `handTests` read the file's
+ * own name only, so a change under `src/plan-json/` ran none of the tests called `plan-json-*`. Only tests the
+ * change reaches by import (`related`). Each folder has `maxSecs` of its own, the names that start with it first, then
+ * cheapest first; `held` are the files another rule runs already, and cost nothing. Returns `{ take, cut }`.
+ */
+export function folderTests(changed, related, durations = {}, held = new Set(), maxSecs = FOLDER_SECS) {
+  const median = medianSecs(durations);
+  const folders = new Map();
+  for (const f of changed) {
+    if (!f.startsWith("src/") || !CODE.test(f)) continue;
+    for (const dir of f.split("/").slice(1, -1)) if (!folders.has(dir)) folders.set(dir, f);
+  }
+  const take = [];
+  const cut = [];
+  const seen = new Set(held);
+  for (const [dir, f] of folders) {
+    const family = related
+      .filter((t) => isTest(t) && !seen.has(t))
+      .map((file) => ({ file, rank: stemRank(file, dir), secs: durations[file] ?? median }))
+      .filter((t) => t.rank < 3)
+      .sort(byRankThenCost)
+      .map(({ file, secs }) => ({ file, secs, why: `named after the folder of ${f}` }));
+    const fits = capByCost(family, Infinity, maxSecs);
+    for (const t of fits) seen.add(t.file);
+    take.push(...fits);
+    cut.push(...family.slice(fits.length));
+  }
+  return { take, cut: cut.filter((t, i) => !seen.has(t.file) && cut.findIndex((o) => o.file === t.file) === i) };
+}
+
+/** A word and its plural are one subject (`plugins`, `test/plugin-refusal.test.ts`). */
+const singular = (w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
+
+/**
+ * How much each word of an identifier is what a unified diff is about: its share of the words of the file's hunks, a
+ * changed line counting twice, in the file where that is largest. By file, so that two lines on plugins in `src/ir.ts`
+ * are not lost beside 300 lines of another module. Comments count: they say what a block is about. Imports and file
+ * headers do not.
+ */
+function diffWords(diff) {
+  const share = new Map();
+  let count = new Map();
+  let all = 0;
+  const close = () => {
+    for (const [w, n] of count) share.set(w, Math.max(share.get(w) ?? 0, n / all));
+    count = new Map();
+    all = 0;
+  };
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("diff --git ")) close();
+    if (!/^[ +-]/.test(line) || /^(?:(?:\+\+\+|---) |.import\b)/.test(line)) continue;
+    const times = line[0] === " " ? 1 : 2;
+    for (const m of line.matchAll(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])/g)) {
+      const w = singular(m[0].toLowerCase());
+      count.set(w, (count.get(w) ?? 0) + times);
+      all += times;
+    }
+  }
+  close();
+  return share;
+}
+
+/**
+ * The tests of the subjects the CHANGED LINES speak of: lines of `src/ir.ts` that read `plugins` -> the
+ * `test/plugin-*.test.ts` files (card TR62). A large module holds many subjects, and neither its name, its exports nor
+ * its import distance says which one a change is in. A subject is the first word of two to `SUBJECT_MAX` test names
+ * the change reaches, of six letters or more. `diff` is the unified diff of `src/` with its context lines: an edit
+ * inside a plugin block need not name one. The subjects that are the largest part of a file's change, for the seconds their tests take, go first, each
+ * with its whole family, cheapest test first, within `maxSecs` together. Returns `{ take, cut }`.
+ */
+export function lineTests(diff, related, durations = {}, held = new Set(), maxSecs = LINE_SECS) {
+  const words = diffWords(diff);
+  if (words.size === 0) return { take: [], cut: [] };
+  const median = medianSecs(durations);
+  const families = new Map();
+  for (const file of related) {
+    if (!isTest(file)) continue;
+    const subject = singular(
+      posix
+        .basename(file)
+        .replace(/\.test\.ts$/, "")
+        .split("-")[0],
+    );
+    if (subject.length < 6 || GENERIC_STEMS.has(subject) || !words.has(subject)) continue;
+    families.set(subject, [...(families.get(subject) ?? []), { file, secs: durations[file] ?? median }]);
+  }
+  const queues = [...families]
+    .filter(([, list]) => list.length > 1 && list.length <= SUBJECT_MAX)
+    .map(([subject, list]) => ({
+      weight: words.get(subject) / list.reduce((sum, t) => sum + t.secs, 0),
+      subject,
+      tests: list
+        .filter((t) => !held.has(t.file))
+        .sort((a, b) => a.secs - b.secs || (a.file < b.file ? -1 : 1))
+        .map((t) => ({ ...t, why: `the changed lines speak of "${subject}"` })),
+    }))
+    .sort((a, b) => b.weight - a.weight || (a.subject < b.subject ? -1 : 1));
+  const take = [];
+  const cut = [];
+  let spent = 0;
+  for (const t of queues.flatMap((q) => q.tests)) {
+    if (spent + t.secs > maxSecs) cut.push(t);
+    else {
+      spent += t.secs;
+      take.push(t);
+    }
+  }
+  return { take, cut };
+}
+
 // ---- hand-written expectations ----------------------------------------------------------------
 /**
  * The recorded seconds of the hand-written expectations a change takes beyond every other rule (RM9.573): room for
@@ -1394,7 +1519,31 @@ export function pins3d(
   return { take, cut: pins.slice(take.length) };
 }
 
-const parseDurations = (text) => JSON.parse(text);
+/**
+ * Rows recorded in card TR62 whose real price would take other checks out of the gate (`no-argument-spread` at its
+ * own displaces `error-value-law` and `digest-preview`): until the owner decides on the budgets, the selection charges
+ * what it charged before, `charge` or, without one, nothing recorded. As in `MEASURED`, only while the table still says
+ * exactly `table`: a refreshed time then counts in full.
+ */
+export const HELD_PRICES = {
+  "test/keep-measures-handed.test.ts": { table: 10.1 },
+  "test/keep-site-entries.test.ts": { table: 4.6 },
+  "test/merge-train.test.ts": { table: 50.4, charge: 12.5 },
+  "test/no-argument-spread.test.ts": { table: 17.7 },
+};
+/** The recorded table as the selection charges it. */
+export function chargedTable(table) {
+  const out = { ...table };
+  for (const [file, { table: recorded, charge }] of Object.entries(HELD_PRICES)) {
+    if (out[file] !== recorded) continue;
+    if (charge === undefined) delete out[file];
+    else out[file] = charge;
+  }
+  return out;
+}
+
+/** The quick gate's prices: `test/.durations.json`, with `HELD_PRICES`. */
+const parseDurations = (text) => chargedTable(JSON.parse(text));
 export function readDurations(ROOT, inputs = selectionInputs(ROOT)) {
   try {
     return inputs.derive("test/.durations.json", parseDurations);
@@ -1709,7 +1858,10 @@ function integrationChecks(touched, related, files, gone, selected, durations, r
  * unrunSamples names the ones no rule runs. Release compatibility runs for
  * changes to the core type entry graph or the test's imports, beyond all caps.
  * Offline checks use spare named and sample budgets. `tools` reports the selected, skipped and cut suites.
- * Finally add the public entry's own test and spend remaining hand-written seconds on the integration
+ * `diff` is the unified diff of `src/` against the same base: `lineTests` reads the subjects of its lines. Those
+ * tests and the ones of a changed folder (`folderTests`) come after every other rule, each within its own seconds;
+ * `unrunSubjects` holds the ones that do not fit.
+ * Before them add the public entry's own test and spend remaining hand-written seconds on the integration
  * regressions. `unrunRegressions` lists the ones still left to CI for the gate's last line.
  * Each extra is `{ file, why, rule }`. The cheap guards in `first` run before the rest.
  */
@@ -1720,6 +1872,7 @@ export function planTests({
   mine = changed,
   files,
   related,
+  diff = "",
   gone = [],
   max = 20,
   pinSecs = PIN_SECS,
@@ -1861,13 +2014,21 @@ export function planTests({
     "treeGuards",
     scans.filter((g) => g.inferred),
   );
+  // Last of all, so the tests of a change's folder and of its lines displace no pick above.
+  const heldNow = () => new Set([...capped, ...extras.map((e) => e.file)]);
+  const folder = folderTests(touched, related, durations, heldNow());
+  addExtras("folderTests", folder.take);
+  const lines = lineTests(diff, related, durations, heldNow());
+  addExtras("lineTests", lines.take);
+  const subjectCut = [...folder.cut, ...lines.cut].filter((g) => !selected(g.file));
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||
     ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
   const first = extras.filter(cheap).map((e) => e.file);
   const picked = [...extras.map((e) => e.file), ...capped];
   const cuts = [...samples.cut, ...tools.cut].map((g) => g.file);
-  cuts.push(...regressions.cut);
+  const unrunRegressions = regressions.cut.filter((f) => !selected(f));
+  cuts.push(...unrunRegressions);
   const total = new Set([...related, ...guards.map((g) => g.file), ...picked, ...cuts]).size;
   // The hand-written rule may still run one the 3D budget cut, and never names one the 3D rule names.
   const unrun3d = threeD.cut.filter((g) => !picked.includes(g.file));
@@ -1875,6 +2036,13 @@ export function planTests({
   const unrunSamples = samples.cut.filter((g) => !reported.has(g.file));
   for (const g of unrunSamples) reported.add(g.file);
   const left = unrun.filter((g) => !reported.has(g.file));
+  for (const g of left) reported.add(g.file);
+  const unrunSubjects = [];
+  for (const g of subjectCut) {
+    if (reported.has(g.file)) continue;
+    reported.add(g.file);
+    unrunSubjects.push(g);
+  }
   return {
     own,
     authored,
@@ -1886,7 +2054,8 @@ export function planTests({
     first,
     total,
     unrun: left,
-    unrunRegressions: regressions.cut,
+    unrunSubjects,
+    unrunRegressions,
     unrun3d,
     unrunSamples,
     tools,
