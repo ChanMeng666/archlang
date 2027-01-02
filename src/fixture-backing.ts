@@ -96,8 +96,10 @@ function servedThrough(
 export interface ServedFault {
   /** The sides of it that are at a wall. */
   at: readonly RectEdge[];
-  /** It is drawn across its size: a long side is at the wall, and neither side people stand at. */
+  /** It is drawn across its size: the sides people stand at are its short ones. */
   across: boolean;
+  /** It is drawn across its size and only an end of it is at a wall, which does not say how it stands. */
+  end: boolean;
   /** The quarter-turn on the plan that puts it right, or `null` where there is a choice. */
   to: 0 | 90 | 180 | 270 | null;
   /** {@link to} serves people through the wall rather than from the room. */
@@ -106,11 +108,19 @@ export interface ServedFault {
   window: boolean;
 }
 
+/** Is a piece people are served at the back of drawn across its size: are its short sides the ones people stand at? */
+export function drawnAcross({ w, h }: { w: number; h: number }, rotate: number | undefined): boolean {
+  const side = backEdgeForRotate(rotate);
+  return w !== h && (side === "top" || side === "bottom") !== w > h;
+}
+
 /**
  * What is wrong with the turn of a piece people are served at the back of (`servedAtBack`,
- * `src/fixtures-catalog-facts.ts`), or `null`. Its staff side at a wall is right. With none there,
- * the side people are served at must not be at a wall they are not served through, and a long side at
- * a wall means the symbol is drawn across the size. An end alone at a wall is a layout. Read by
+ * `src/fixtures-catalog-facts.ts`), or `null`. Whether its symbol is drawn across its size is asked
+ * first: in a corner an end of it is at a wall as well, and a side read off that end is not the side
+ * anyone stands at. Drawn across, the long side at the wall gives the turn, and an end alone gives
+ * none. Drawn along its size, its staff side at a wall is right, the side people are served at must
+ * not be at a wall they are not served through, and an end at a wall is a layout. Read by
  * `W_FIXTURE_BACK_TO_ROOM` and by `repair`, so the two agree.
  */
 export function servedFault(
@@ -121,21 +131,21 @@ export function servedFault(
   tol: number = FIXTURE_WALL_TOL_MM,
 ): ServedFault | null {
   const side = backEdgeForRotate(rotate);
-  if (backing[oppositeSide(side)] !== null) return null;
   const staffAt = (e: RectEdge) => rotateForBackEdge(oppositeSide(e));
-  if (backing[side] !== null) {
+  if (!drawnAcross(rect, rotate)) {
+    if (backing[oppositeSide(side)] !== null || backing[side] === null) return null;
     const served = servedThrough(rect, side, walls(), tol);
-    return served === "yes"
-      ? null
-      : { at: [side], across: false, to: staffAt(side), through: false, window: served === "maybe" };
+    if (served === "yes") return null;
+    return { at: [side], across: false, end: false, to: staffAt(side), through: false, window: served === "maybe" };
   }
-  if (rect.w === rect.h) return null;
   const long: RectEdge[] = rect.w > rect.h ? ["top", "bottom"] : ["left", "right"];
-  const at = long.filter((e) => backing[e] !== null);
-  if (at.length === 0) return null;
-  if (at.length > 1) return { at, across: true, to: null, through: false, window: false };
+  const walled = backedEdgeList(backing);
+  const at = walled.filter((e) => long.includes(e));
+  const unsure = { across: true, to: null, through: false, window: false };
+  if (at.length === 0) return walled.length === 0 ? null : { ...unsure, at: walled, end: true };
+  if (at.length > 1) return { ...unsure, at, end: false };
   const served = servedThrough(rect, at[0]!, walls(), tol);
   const through = served === "yes";
   const to = through ? rotateForBackEdge(at[0]!) : staffAt(at[0]!);
-  return { at, across: true, to, through, window: served === "maybe" };
+  return { at, across: true, end: false, to, through, window: served === "maybe" };
 }

@@ -490,36 +490,47 @@ function sizeTurnHint(
  * `against` takes no `rotate` (`E_FURN_AGAINST`): the hint writes the same floor as `at (x,y)` with
  * the turn, and leaves the position to the author where a number would be wrong: in a component, for
  * one of several pieces a statement draws, and off the plan's grid, which `at` snaps to. No fix is
- * attached at an outside window, where people may be served as it stands, nor to a piece with a
+ * attached where only an end is at a wall, at an outside window, where people may be served, nor to a piece with a
  * `clear` zone, which the turn would carry to another side.
  */
 function servedFaultWarning(
   f: RFurniture,
-  { at: sides, across, to, through, window }: ServedFault,
+  { at: sides, across, end, to, through, window }: ServedFault,
   g: D4 | null,
   grid: number,
   alone: () => boolean,
 ): Omit<Diagnostic, "span"> {
-  const turn = g === null || to === null ? null : actOnQuarterTurn(inverse(g), to);
+  const own = (deg: 0 | 90 | 180 | 270) => (g === null ? null : actOnQuarterTurn(inverse(g), deg));
+  const turn = to === null ? null : own(to);
   const tied = f._againstWall !== undefined || f._relation !== undefined;
   const why = through ? "it serves people through the wall" : "its staff side is at the wall";
-  const numbered = (): string => {
+  const floor = (): string => {
     const local = g !== null && g.k % 2 === 1 ? { w: f.size.h, h: f.size.w } : f.size;
     const snaps = grid > 0 && (f.at.x % grid !== 0 || f.at.y % grid !== 0);
     const at = f._instance === undefined && !snaps && alone() ? `(${fmt2(f.at.x)},${fmt2(f.at.y)})` : "(x,y)";
-    return `\`against\` puts the side visitors come to at the wall. In place of it and of any \`size\`, write \`at ${at} size ${fmt2(local.w)}x${fmt2(local.h)} rotate ${turn}\`, so ${why}.`;
+    return `at ${at} size ${fmt2(local.w)}x${fmt2(local.h)}`;
+  };
+  const choice = (): string => {
+    const [a, b] = f.size.w > f.size.h ? ([0, 180] as const) : ([90, 270] as const);
+    const turns = g === null ? "the `rotate`" : `\`rotate ${own(a)}\` or \`rotate ${own(b)}\``;
+    const how = tied
+      ? `In place of its \`against\` and of any \`size\`, write \`${floor()}\` with ${turns}`
+      : `Write ${turns} ${f._facing !== undefined ? "in place of its `facing`" : "on it"}`;
+    return `${how}, ${g === null ? "the one that" : "whichever"} puts its staff side, where its chair is drawn, where the staff stand.`;
   };
   const hints = [
     turn === null
-      ? "Give it the `rotate` that puts its staff side, where its chair is drawn, at the wall you mean."
+      ? choice()
       : tied
-        ? numbered()
+        ? `${across ? "Its symbol lies across its size. In place of its `against`" : "`against` puts the side visitors come to at the wall. In place of it"} and of any \`size\`, write \`${floor()} rotate ${turn}\`, so ${why}.`
         : f._facing !== undefined
           ? `Write \`rotate ${turn}\` in place of its \`facing\`, so ${why}.`
           : `Write \`rotate ${turn}\` on it, so ${why}.`,
     ...(window
       ? [
-          'If people are served through the window there, keep it and write `expect W_FIXTURE_BACK_TO_ROOM reason "…"` before it.',
+          across
+            ? `If people are served through the window there, write \`rotate ${to === null ? null : own(((to + 180) % 360) as 0)}\` instead, and \`expect W_FIXTURE_BACK_TO_ROOM reason "…"\` before it.`
+            : 'If people are served through the window there, keep it and write `expect W_FIXTURE_BACK_TO_ROOM reason "…"` before it.',
         ]
       : []),
     ...(f._clear !== undefined ? ["Its `clear` zones turn with it: check them after the turn."] : []),
@@ -529,9 +540,11 @@ function servedFaultWarning(
   return {
     severity: "warning",
     code: "W_FIXTURE_BACK_TO_ROOM",
-    message: across
-      ? `Fixture "${pieceName(f)}" is drawn across its size: the wall is on its ${where} side, and its ends face along it.`
-      : `Fixture "${pieceName(f)}" has the side visitors come to at the wall on its ${where} side.`,
+    message: end
+      ? `Fixture "${pieceName(f)}" is drawn across its size, with only an end of it at the wall on its ${where} side.`
+      : across
+        ? `Fixture "${pieceName(f)}" is drawn across its size: the wall is on its ${where} side, and its ends face along it.`
+        : `Fixture "${pieceName(f)}" has the side visitors come to at the wall on its ${where} side.`,
     hints,
     ...(fixed ? fixesFrom(fixtureRotateFix(f, turn, why)) : {}),
   };
@@ -604,7 +617,6 @@ export const fixtureBackToRoom: LintRule = {
         continue;
       }
       const backing = wallBackedEdges(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs);
-      if (backing[wallSideOf(f.category, f.rotate)] !== null) continue; // correctly oriented
       if (servedAtBack(f.category)) {
         if (backedEdgeList(backing).length === 0) continue;
         if (!pairs.take(pairReads(windows.length + openings.length + wallSegs.length))) break;
@@ -626,6 +638,7 @@ export const fixtureBackToRoom: LintRule = {
         out.push({ ...at(f), ...servedFaultWarning(f, wrong, frameOf(f), ir.grid, alone) });
         continue;
       }
+      if (backing[backEdgeForRotate(f.rotate)] !== null) continue; // correctly oriented
       const walled = backedEdgeList(backing);
       if (walled.length === 0) continue; // touches no wall at all — W_FIXTURE_FLOATING's business
       const name = pieceName(f);

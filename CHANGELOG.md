@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the wrong way round. It now warns when that side is at the wall, and `archlang fix` and `archlang repair`
   turn the desk. There is no warning where people are served through the wall: over one up to 1200 mm high, or through a
   cased opening or an inside window with a sill up to 1200 mm. At an outside window it warns with no fix, and `repair`
-  reports it and does not turn it. Existing plans can gain this warning and fail `lint --strict`: an anchor or
+  reports it and does not turn it. A desk drawn across its size warns too, and is turned when one long side is at a
+  wall, not when only an end is. A desk with a `clear` zone is never turned, as its zones would turn with it. Existing plans can gain this warning and fail `lint --strict`: an anchor or
   `against` with no `rotate` puts the visitor side at the wall. The statement a hint offers for a missing reception
   desk now puts its staff side at the wall. A reception desk across a cased opening no longer gets
   `W_DOORWAY_BLOCKED`, as a counter there does not. No drawing changes.

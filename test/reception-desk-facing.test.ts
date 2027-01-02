@@ -73,6 +73,81 @@ describe(`${CODE} on a reception desk (RM9.985)`, () => {
     expect(warned).toBe(12);
   });
 
+  /** Is the drawn symbol as the floor lies: its long side along the desk's? */
+  const lies = (f: RFurniture) => (f.rotate ?? 0) % 180 === (f.size.w > f.size.h ? 0 : 90);
+
+  it("in a corner, where an end is at a wall too, `fix` and `repair` agree and leave it right", () => {
+    const at = (x: number, y: number, size: string) => ({ at: `(${x},${y})`, size });
+    const corners = [
+      // The long side at the wall at the top, the right, the bottom, the left; each in both of its corners.
+      { ...at(100, 100, "2400x900"), staff: 180 },
+      { ...at(3500, 100, "2400x900"), staff: 180 },
+      { ...at(5000, 100, "900x2400"), staff: 270 },
+      { ...at(5000, 2500, "900x2400"), staff: 270 },
+      { ...at(3500, 4000, "2400x900"), staff: 0 },
+      { ...at(100, 4000, "2400x900"), staff: 0 },
+      { ...at(100, 2500, "900x2400"), staff: 90 },
+      { ...at(100, 100, "900x2400"), staff: 90 },
+    ];
+    for (const { at, size, staff } of corners)
+      for (const turn of TURNS) {
+        const desk = (t: number) => room(`furniture reception_desk at ${at} size ${size} rotate ${t}`);
+        const name = `${at} ${size} rotate ${turn}`;
+        const hits = found(desk(turn));
+        expect(hits, name).toHaveLength(turn === staff ? 0 : 1);
+        if (turn === staff) {
+          expect(repair(desk(turn)).changes, name).toEqual([]);
+          continue;
+        }
+        expect(applyFixes(desk(turn), hits[0]!.fixes!).output, name).toBe(desk(staff));
+        expect(repair(desk(turn)).source, name).toBe(desk(staff));
+        expect(lies(desks(desk(staff))[0]!), name).toBe(true);
+      }
+  });
+
+  it("with only an end at a wall and drawn across its size, it warns and nothing turns it", () => {
+    const ends = [
+      { at: "(100,2000)", size: "2400x900", side: "left" },
+      { at: "(3500,2000)", size: "2400x900", side: "right" },
+      { at: "(2500,100)", size: "900x2400", side: "top" },
+      { at: "(2500,2500)", size: "900x2400", side: "bottom" },
+    ];
+    for (const { at, size, side } of ends)
+      for (const turn of TURNS) {
+        const src = (t: number | string) => room(`furniture reception_desk at ${at} size ${size} rotate ${t}`);
+        const name = `${at} rotate ${turn}`;
+        const hits = found(src(turn));
+        const along = lies(desks(src(turn))[0]!);
+        expect(hits, name).toHaveLength(along ? 0 : 1);
+        const kept = repair(src(turn));
+        expect(kept.changes, name).toEqual([]);
+        if (along) continue;
+        expect(hits[0]!.message, name).toContain(`with only an end of it at the wall on its ${side} side`);
+        expect(hits[0]!.fixes ?? [], name).toEqual([]);
+        expect(kept.unresolved.map((u) => u.reason).join(), name).toContain("only an end of it");
+        const offered = [...hits[0]!.hints!.join(" ").matchAll(/`rotate (\d+)`/g)].map((m) => m[1]!);
+        expect(offered, name).toHaveLength(2);
+        for (const t of offered) expect(found(src(t)), `${name} to ${t}`).toEqual([]);
+      }
+  });
+
+  it("drawn across its size at an outside window, it is not told to stay as it is", () => {
+    const src = (t: number) =>
+      room(
+        `furniture reception_desk at (100,100) size 2400x900 rotate ${t}`,
+        "window on r.top at 1300 from start width 1200 sill 1000",
+      );
+    for (const turn of [90, 270]) {
+      const [hit] = found(src(turn));
+      const said = hit!.hints!.join(" ");
+      expect(hit!.fixes ?? []).toEqual([]);
+      expect(said).not.toContain("keep it");
+      expect(said).toContain("Write `rotate 180` on it");
+      expect(said).toContain("write `rotate 0` instead");
+      expect(repair(src(turn)).changes).toEqual([]);
+    }
+  });
+
   it("gives one result in all eight orientations, and its fix clears it in each", () => {
     for (const how of EIGHT)
       for (const [edge, { at, size, staff }] of Object.entries(AT)) {

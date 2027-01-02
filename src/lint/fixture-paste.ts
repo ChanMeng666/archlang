@@ -40,7 +40,7 @@ import {
 } from "../analyze.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { rectInRoomBox } from "../analyze/room-kind-checks.js";
-import { wallBackedEdges } from "../fixture-backing.js";
+import { drawnAcross, wallBackedEdges } from "../fixture-backing.js";
 import { frontClearanceRect } from "../analyze/fixture-clearance.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { diag } from "../diag.js";
@@ -502,10 +502,12 @@ function misturned(ctx: LintContext, p: FrontOf): boolean {
     const backed = orientationMatters(p.category) ? backedOf(ctx, p) : null; // a shower has no back to turn
     facts.misturned =
       backed !== null &&
-      backed[wallSideOf(p.category, p.rotate)] === null &&
-      (servedAtBack(p.category)
-        ? backed[backEdgeOfDeg(p.rotate)] !== null
-        : Object.values(backed).some((wall) => wall !== null));
+      (servedAtBack(p.category) && drawnAcross(p.size, p.rotate)
+        ? Object.values(backed).some((wall) => wall !== null)
+        : backed[wallSideOf(p.category, p.rotate)] === null &&
+          (servedAtBack(p.category)
+            ? backed[backEdgeOfDeg(p.rotate)] !== null
+            : Object.values(backed).some((wall) => wall !== null)));
   }
   return facts.misturned;
 }
