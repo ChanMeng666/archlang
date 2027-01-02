@@ -116,7 +116,7 @@ function repaired(plan: Plan, turn: number, edit = (source: string) => source) {
     gained: codes(r.source).filter((c) => !codes(source).includes(c)),
     /** Every note, whichever piece it is for. */
     said: r.unresolved.map((u) => `${u.id}: ${u.reason}`).join("\n"),
-    again: repair(r.source),
+    again: () => repair(r.source),
   };
 }
 
@@ -125,13 +125,14 @@ function expectPlaces(
   plan: Plan,
   want: Record<string, XY>,
   check: (r: ReturnType<typeof repaired>, turn: number) => void = () => {},
+  turns: readonly number[] = TURNS,
 ): void {
-  for (const turn of TURNS) {
+  for (const turn of turns) {
     const r = repaired(plan, turn);
     for (const p of plan.pieces)
       if (want[p.id])
         expect(r.at(p.id), `turn ${turn}, ${p.id}\n${r.source}`).toEqual(boxOf(turn, want[p.id]!, p.size).at);
-    expect(r.again.source, `turn ${turn}, run again`).toBe(r.out);
+    expect(r.again().source, `turn ${turn}, run again`).toBe(r.out);
     check(r, turn);
   }
 }
@@ -341,7 +342,7 @@ suite("what the report says", () => {
     });
   });
 
-  it("gives a place to follow with the advice to swap W and H", { timeout: 60_000 }, () => {
+  it("gives a place to follow with the advice to swap W and H", () => {
     const plan: Plan = {
       shell: { size: [4850, 3000], thick: 200 },
       pieces: [{ id: "f", kind: "bathtub", at: [1000, 1050], size: [700, 1700], rotate: 90 }],
@@ -455,6 +456,36 @@ suite("two ways out of the same length", () => {
     });
   });
 
+  it("takes a longer way where both short ones are ruled out", () => {
+    // Off `a` (200..800 by 500..2500) left and right are 500 each, both outside the room. Down is 1000, and clear.
+    const narrow: Plan = {
+      rooms: [["r", "living", [0, 0], [1000, 4000]]],
+      pieces: [
+        { id: "a", kind: "table", at: [200, 500], size: [600, 2000] },
+        { id: "f", kind: "table", at: [300, 1500], size: [400, 400] },
+      ],
+    };
+    // Here they end in the 914 mm inside one door (1550..2450) and the other (3550..4450). Down is 800.
+    const doors: Plan = {
+      shell: { size: [6000, 4000], thick: 200 },
+      rooms: [["r", "living", [0, 0], [6000, 4000]]],
+      openings: [open("shell", 2000), open("shell", 4000)],
+      pieces: [
+        { id: "a", kind: "table", at: [2700, 100], size: [600, 1200] },
+        { id: "f", kind: "table", at: [2800, 500], size: [400, 400] },
+      ],
+    };
+    for (const [plan, want] of [
+      [narrow, { a: [200, 500], f: [300, 2500] }],
+      [doors, { a: [2700, 100], f: [2800, 1300] }],
+    ] as Array<[Plan, Record<string, XY>]>)
+      expectPlaces(plan, want, (r) => {
+        expect(r.said).toBe("");
+        expect(r.gained).toEqual([]);
+        expect(codes(r.out)).not.toContain("W_FURNITURE_OVERLAP");
+      });
+  });
+
   it("settles two longer ways in the order it settles two short ones", () => {
     // Up is y = 100, in the wall (its face is 150). Right is 600 + 900 = 1500 and down 700 + 600 = 1300: 1100 each.
     const plan: Plan = {
@@ -492,35 +523,64 @@ suite("a piece with nowhere better to go", () => {
 });
 
 suite("the walk through the finished plan", () => {
-  it("holds the pieces that narrow it, each with its own room, and lets the others move", { timeout: 60_000 }, () => {
-    const beds = (n: number, x: number): Piece[] => [
-      { id: `b${n}`, kind: "bed_double", at: [x + 2800, 500], size: [1500, 2000], rotate: 180 },
-      { id: `f${n}`, kind: "bed_single", at: [x + 2700, 400], size: [1000, 2000] },
-    ];
-    const plan: Plan = {
-      shell: { size: [8800, 2600], thick: 200 },
-      walls: [{ id: "v", thick: 200, from: [4400, 0], to: [4400, 2600] }],
-      rooms: [
-        ["r0", "bedroom", [0, 0], [4400, 2600]],
-        ["r1", "bedroom", [4400, 0], [4400, 2600]],
-      ],
-      openings: [open("shell", 2800), open("shell", 7200)],
-      // The basin is 300 off the left wall, on nobody's way.
-      pieces: [
-        ...beds(0, 0),
-        ...beds(1, 4400),
-        { id: "c", kind: "basin", at: [400, 1500], size: [450, 500], rotate: 270 },
-      ],
-    };
-    expectPlaces(plan, { f0: [2700, 400], f1: [7100, 400], c: [100, 1500] }, (r) => {
-      expect(r.moved).toEqual(["c"]);
-      expect(r.notes("c")).toEqual([]);
-      expect(r.notes("f0").join()).toContain('would narrow the walk to "r0"');
-      expect(r.notes("f1").join()).toContain('would narrow the walk to "r1"');
-    });
+  it.each(TURNS)(
+    "holds the pieces that narrow it, each with its own room, and lets the others move (turn %i)",
+    (turn) => {
+      const beds = (n: number, x: number): Piece[] => [
+        { id: `b${n}`, kind: "bed_double", at: [x + 2800, 500], size: [1500, 2000], rotate: 180 },
+        { id: `f${n}`, kind: "bed_single", at: [x + 2700, 400], size: [1000, 2000] },
+      ];
+      const plan: Plan = {
+        shell: { size: [8800, 2600], thick: 200 },
+        walls: [{ id: "v", thick: 200, from: [4400, 0], to: [4400, 2600] }],
+        rooms: [
+          ["r0", "bedroom", [0, 0], [4400, 2600]],
+          ["r1", "bedroom", [4400, 0], [4400, 2600]],
+        ],
+        openings: [open("shell", 2800), open("shell", 7200)],
+        // The basin is 300 off the left wall, on nobody's way.
+        pieces: [
+          ...beds(0, 0),
+          ...beds(1, 4400),
+          { id: "c", kind: "basin", at: [400, 1500], size: [450, 500], rotate: 270 },
+        ],
+      };
+      expectPlaces(
+        plan,
+        { f0: [2700, 400], f1: [7100, 400], c: [100, 1500] },
+        (r) => {
+          expect(r.moved).toEqual(["c"]);
+          expect(r.notes("c")).toEqual([]);
+          expect(r.notes("f0").join()).toContain('would narrow the walk to "r0"');
+          expect(r.notes("f1").join()).toContain('would narrow the walk to "r1"');
+        },
+        [turn],
+      );
+    },
+  );
+
+  it("says which of the many held pieces were not tried again", () => {
+    // Ten times: the one way off `a` is up, 50 mm into the top wall (its face is 150), since `e`, `c` and `d` take the
+    // others. Eight are let go once more, in the order written.
+    const ten = Array.from({ length: 10 }, (_, i) => i);
+    const pieces = ten.flatMap((i): Piece[] => [
+      { id: `a${i}`, kind: "widget", at: [3000 * i + 600, 700], size: [900, 600] },
+      { id: `e${i}`, kind: "widget", at: [3000 * i + 400, 700], size: [200, 600] },
+      { id: `b${i}`, kind: "widget", at: [3000 * i + 400, 200], size: [1100, 600] },
+      { id: `c${i}`, kind: "widget", at: [3000 * i + 2000, 200], size: [500, 400] },
+      { id: `d${i}`, kind: "widget", at: [3000 * i + 600, 1500], size: [500, 500] },
+    ]);
+    const source = draw({ grid: 100, shell: { size: [30000, 3000], thick: 300 }, pieces }, 0);
+    const r = repair(source);
+    expect(r.source).toBe(source);
+    for (const i of ten) {
+      const note = r.unresolved.filter((u) => u.id === `b${i}`).map((u) => u.reason);
+      expect(note).toEqual([expect.stringContaining('would push it into wall "shell"')]);
+      expect(note[0]!.includes("not tried again with the other pieces held"), `b${i}`).toBe(i >= 8);
+    }
   });
 
-  it("is not shut at the door of a room whose walk was no width already", { timeout: 60_000 }, () => {
+  it.each(TURNS)("is not shut at the door of a room whose walk was no width already (turn %i)", (turn) => {
     const plan: Plan = {
       shell: { size: [2086, 2256], thick: 100 },
       rooms: [["r0", "bath", [0, 0], [2086, 2256]]],
@@ -532,15 +592,13 @@ suite("the walk through the finished plan", () => {
         { id: "f3", kind: "bathtub", at: [453, 200], size: [700, 1700], rotate: 270 },
       ],
     };
-    for (const turn of TURNS) {
-      const r = repaired(plan, turn);
-      expect(codes(r.source)).not.toContain("W_ROOM_NO_CLEAR_PATH");
-      expect(codes(r.out), r.out).not.toContain("W_ROOM_NO_CLEAR_PATH");
-      if (turn === 0) expect(r.said).toContain('would seal "r0" off at its door');
-    }
+    const r = repaired(plan, turn);
+    expect(codes(r.source)).not.toContain("W_ROOM_NO_CLEAR_PATH");
+    expect(codes(r.out), r.out).not.toContain("W_ROOM_NO_CLEAR_PATH");
+    if (turn === 0) expect(r.said).toContain('would seal "r0" off at its door');
   });
 
-  it("is no narrower after the bed of the audit clears the door's leaf", { timeout: 60_000 }, () => {
+  it("is no narrower after the bed of the audit clears the door's leaf", () => {
     // Class 6. The leaf of the inner door is 2250..3150; the bed clears it by the millimetre a graze counts for.
     const plan: Plan = {
       shell: { size: [4900, 6900], thick: 200 },
@@ -606,7 +664,7 @@ suite("the reasons and the log", () => {
     }
   });
 
-  it("do not call the tried places all there is when it advises to swap W and H", { timeout: 60_000 }, () => {
+  it("do not call the tried places all there is when it advises to swap W and H", () => {
     const plan: Plan = {
       shell: { size: [4850, 3000], thick: 200 },
       pieces: [

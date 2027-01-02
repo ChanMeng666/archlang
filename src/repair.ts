@@ -1083,9 +1083,17 @@ function computeOverlapPush(
   if (fit.length === 1 && best.length > 1) return go(fit[0]!, "took the one with floor to stand on");
   if (fit.length > 1) best = fit;
   const one = settled(fr, best, walls, rotate, reading);
+  if (one) return go(one.way, one.tie);
+  // Equally short, and nothing tells them apart. Where each of them is ruled out, a longer one may still be clear.
+  if (fit.every((w) => zones.some((z) => rectsOverlap(shifted(fr, w), z)))) {
+    // Where the piece stands is ruled out too, so "no move" is the answer only where no place is clear.
+    const past = pastZones(fr, { dx: 0, dy: 0 }, ways, [fr], walls, rotate, reading, false);
+    if (past === "tie") return { ambiguous: "tie", hitId: id };
+    if (!past.own) return { dx: past.dx, dy: past.dy, hitId: id, ...(past.tie ? { tie: past.tie } : {}) };
+  }
   const same =
     Math.abs(fr.x - rect.x) + Math.abs(fr.y - rect.y) + Math.abs(fr.w - rect.w) + Math.abs(fr.h - rect.h) <= 1;
-  return one ? go(one.way, one.tie) : { ambiguous: same ? "on" : "level", hitId: id };
+  return { ambiguous: same ? "on" : "level", hitId: id };
 }
 
 // ---- the corrector ------------------------------------------------------------
@@ -1318,7 +1326,7 @@ function nextFix(fr: BBox, ctx: FixCtx, checkedWalls = false): NextFix {
 const STAIR_REASON = "moved off the stair's flight or landing";
 const STAIR_PROBLEM = "stands on a stair's flight or landing";
 /** The note for a piece whose move off a stair a later fix undid. */
-const STAIR_UNDONE = `${STAIR_PROBLEM}, and every way off it that repair found ran into another fault (a wall, a doorway, another piece) — left in place; move it by hand`;
+const STAIR_UNDONE = "every way off it that repair found ran into another fault (a wall, a doorway, another piece)";
 
 /**
  * The orientation verdict for a fixture standing at `fr` with quarter-turn `rotate`:
@@ -2462,8 +2470,12 @@ export function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
  * The cap only bounds a pathological plan, and reaching it is reported rather than hidden.
  */
 const MAX_ROUNDS = 24;
-/** Full parse/resolve checks for the proposal and all subset trials combined. For P pinnable pieces
- * the two bounded orbits and growing pin set cost at most MAX_ROUNDS² (P+1) times this per repair. */
+/** How many of the pieces a run holds are let go once more ({@link retried}), each with a run of its own. The report
+ *  says so of the others. Over 2500 generated plans no run held more than five. */
+const MAX_LET_GO = 8;
+/** Full parse/resolve checks for the proposal and all subset trials combined. For P pinnable pieces the two bounded
+ * orbits, the growing pin set and the pins let go again cost at most MAX_ROUNDS² (P + 1 + MAX_LET_GO) times this per
+ * repair. */
 const MAX_REPAIR_CHECKS_PER_PASS = 16;
 
 /**
@@ -3003,7 +3015,11 @@ function checkedRun(source: string, ctx: RepairContext, record: boolean): { r: R
         pins.set(k, why);
         grew = true;
       }
-    if (!grew) return { r: pins.size === 0 ? r : retried(r, run, faultsOf, left, pins), settled: pins.size === 0 };
+    if (!grew)
+      return {
+        r: pins.size === 0 ? r : retried(r, run, faultsOf, left, pins, ctx.proposals),
+        settled: pins.size === 0,
+      };
   }
 }
 
@@ -3012,8 +3028,8 @@ function checkedRun(source: string, ctx: RepairContext, record: boolean): { r: R
  * written: two pieces whose moves ran into each other are pinned together, and with the one held the other's move
  * can be clean. A piece let go stays so only when the run without its pin raises nothing the
  * input did not have and leaves fewer faults (hard conflicts, fixtures off their wall, pieces in the wrong room) than
- * the run it replaces; else its pin is kept. One run a pin,
- * so a run of P pieces takes at most 2P + 1.
+ * the run it replaces; else its pin is kept. One run a pin and at most {@link MAX_LET_GO} of them: a piece past those
+ * stays pinned, and its note says it was not tried again.
  */
 function retried(
   r: RepairResult,
@@ -3021,10 +3037,13 @@ function retried(
   faultsOf: (r: RepairResult, undone: Pins) => Pins,
   left: (r: RepairResult) => number,
   pins: Pins,
+  proposals: RepairContext["proposals"],
 ): RepairResult {
   let best = r;
   let fewest = left(r);
-  for (const k of [...pins.keys()]) {
+  const held = [...pins.keys()];
+  for (const k of held.slice(0, MAX_LET_GO)) {
+    if (fewest === 0) break;
     const less: Pins = new Map(pins);
     less.delete(k);
     const undone: Pins = new Map();
@@ -3035,6 +3054,12 @@ function retried(
       pins.delete(k);
       [best, fewest] = [without, now];
     }
+  }
+  if (fewest > 0) {
+    const untried = new Set<unknown>(held.slice(MAX_LET_GO).map((k) => pins.get(k)));
+    for (const u of best.unresolved)
+      if (untried.has(proposals.get(u)))
+        u.reason += ` (not tried again with the other pieces held: repair does that for ${MAX_LET_GO} pieces at most)`;
   }
   return best;
 }
@@ -4388,6 +4413,7 @@ function repairStorey(
 
   /** The steps the readings of every place tried on this storey took; past the last, no place is known to be clear. */
   let tried = 0;
+  let byOrd: Map<number, Occupant> | undefined;
   /** What the choice between the ways out of an overlap or a doorway reads for `p`, where it stands now. */
   const waysFor = (p: Piece, read: () => void): WayReading => {
     const view = viewFor(p.own);
@@ -4497,7 +4523,9 @@ function repairStorey(
     };
     const front = (category: string): number => frontNeedMm(DEFAULT_RULESET, category);
     const between = (ord: number): BBox[] => {
-      const o = occupants.find((q) => q.ord === ord);
+      if (!payWays(byOrd ? 1 : occupants.length)) return [];
+      byOrd ??= new Map(occupants.map((q) => [q.ord, q]));
+      const o = byOrd.get(ord);
       if (!o || o.poly) return [];
       const b = rectOfOccupant(o);
       const zones: BBox[] = [];
@@ -4651,7 +4679,7 @@ function repairStorey(
       if (p.heldNote !== undefined) note(p.id, p.heldNote, spanOf(p.id, p.f.span));
       continue;
     }
-    const pin = heldPosition(STAIR_UNDONE);
+    const pin = heldPosition(STAIR_UNDONE, `${STAIR_PROBLEM}, and ${STAIR_UNDONE} — left in place; move it by hand`);
     undone.set(spanKeyFor(irFurniture[p.ord]!.id), pin);
     p.cur = { ...p.orig };
     p.reasons = [];

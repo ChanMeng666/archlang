@@ -96,6 +96,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the next grid step up. A plan with no furniture and no door is the exception: with or without a `profile` or
   `ruleset`, each opening stays where it was offered before and can still bring one of these warnings. Its door is
   also still written `width 900` under the default rules, which a coarse grid can draw narrower (700 mm on `grid 700`).
+- **Behaviour change.** `repair` stops in better places and says why it stopped, so it can give another answer than
+  before for the same plan.
+  - A piece it cannot settle is no longer left in the next room, and stays where you drew it if that is no worse.
+  - A piece moved off a doorway from outside goes past the 914 mm a way out needs, not only past the door's landing.
+  - Two overlapping pieces are parted by the shortest way off, and by another side when that way ends in a wall,
+    outside the room, in front of a fixture or in front of a way out. When two ways are equally short, a stated order
+    picks one and the change log says so; where it cannot tell them apart, the piece stays and the report says so. Far
+    fewer plans get another answer when they are turned or mirrored.
+  - A fixture that needs a wall is slid along the one it has before it is taken off it.
+  - When two moves run into each other, one is still made if the plan is better for it. Before, both were refused.
+  - A walk that is too narrow already is not made narrower, unless a piece has to come out of a wall. The report
+    then gives both widths. Nor is a room sealed off at its own door. Only the piece that would do it stays behind.
+  - The report gives the real reason a piece stopped instead of "repair's fixpoint ended". It names a new warning
+    that a move brought: a bath with no free place along its wall, for one, can end away from it.
+  - "Swap W and H" comes with the `at`, `size` and `rotate` to write, where one of the places tried is clear.
+  - A piece that ends where it began keeps your own statement.
 
 ### Added
 
@@ -230,22 +246,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Behaviour change.** `repair` stops in better places and says why it stopped, so it can give another answer than
-  before for the same plan.
-  - A piece it cannot settle is no longer left in the next room, and stays where you drew it if that is no worse.
-  - A piece moved off a doorway from outside goes past the 914 mm a way out needs, not only past the door's landing.
-  - Two overlapping pieces are parted by the shortest way off, and by another side when that way ends in a wall,
-    outside the room, in front of a fixture or in front of a way out. When two ways are equally short, a stated order
-    picks one and the change log says so; where it cannot tell them apart, the piece stays and the report says so. Far
-    fewer plans get another answer when they are turned or mirrored.
-  - A fixture that needs a wall is slid along the one it has before it is taken off it.
-  - When two moves run into each other, one is still made if the plan is better for it. Before, both were refused.
-  - A walk that is too narrow already is not made narrower, unless a piece has to come out of a wall. The report
-    then gives both widths. Nor is a room sealed off at its own door. Only the piece that would do it stays behind.
-  - The report gives the real reason a piece stopped instead of "repair's fixpoint ended". It names a new warning
-    that a move brought: a bath with no free place along its wall, for one, can end away from it.
-  - "Swap W and H" comes with the `at`, `size` and `rotate` to write, where one of the places tried is clear.
-  - A piece that ends where it began keeps your own statement.
 - **Behaviour change.** A misspelt name is no longer answered with the same name carrying another number or none
   (`r_bed1` or `r_bed` for `r_bed2`), in `E_LAYOUT_REF`, `E_PLACE_REF` and `E_UNKNOWN_REF` alike. The hint says why, and
   the fix that wrote it is gone. `hall1` is still offered for `hall` where it is the only one.
