@@ -1,7 +1,7 @@
 {
   "name": "archlang",
   "private": true,
-  "version": "0.77.0",
+  "version": "0.78.0",
   "displayName": "ArchLang",
   "description": "Floor plans your AI can write, and you can check. Live checks, highlighting, hover, completion, go-to-definition, rename, document formatting, and signature help for ArchLang (.arch) floor-plan source. ArchLang by Chan Meng (https://archlang.uk).",
   "license": "MIT",
@@ -73,7 +73,7 @@
     "vscode:prepublish": "npm run build"
   },
   "devDependencies": {
-    "@chanmeng666/archlang": "^1.91.0",
+    "@chanmeng666/archlang": "^1.92.0",
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^22.20.0",
     "@types/vscode": "^1.75.0",
