@@ -85,6 +85,8 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   E_ROOM_ARC_SAG: ["room"],
   E_ROOM_CLEAR: ["room"],
   E_ROOM_CLEAR_EDGE: ["room"],
+  E_ROOM_FLOOR_OFFSET: ["room"],
+  E_ROOM_FLOOR_OFFSET_OVERLAP: ["room"],
   E_ROOM_NOT_ENCLOSED: ["room"],
   E_ROOM_NOT_RECTANGLE: ["room"],
   E_ROOM_POLY_DEGENERATE: ["room"],

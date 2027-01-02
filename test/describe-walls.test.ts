@@ -259,6 +259,11 @@ suite("describe --facts walls: the fields", () => {
     expect("material" in tall[1]!).toBe(false);
   });
 
+  it("says nothing of `load_bearing`: the word is for the drawing, the legend and the DXF layer (D25)", () => {
+    const src = plan("  wall id=w partition thickness 200 load_bearing { (0,0) (4000,0) }");
+    expect(wallsOf(src)).toEqual(wallsOf(src.replaceAll(" load_bearing", "")));
+  });
+
   it("derived pieces: the ring, the partition's rooms, and the spec each is a piece of", () => {
     const rows = wallsOf(plan(`${TILING}  walls from rooms exterior 200 partition 100`));
     expect(rows.map((w) => [w.id, w.source, w.spec, w.ring, w.between, w.closed, w.thickness])).toEqual([

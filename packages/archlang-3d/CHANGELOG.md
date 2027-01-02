@@ -6,6 +6,9 @@
 
 - `squat_wc` and `squat_toilet` are built with a model of their own: a slab 20 mm high with the pan let into it, and
   footrests to 30 mm. Nothing is built below the floor (card RM9.1031).
+- `assumptions` has a `room-floor-offset-omitted` row for each room that writes a `floor_offset` other than 0: the
+  preview does not raise or lower a floor yet, so the room, its doors and its windows stand on the storey floor
+  (card RM9.975).
 
 ### Fixed
 

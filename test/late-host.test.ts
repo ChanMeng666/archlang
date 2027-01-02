@@ -562,9 +562,17 @@ suite("`W_BOUNDARY_NO_WALL` quotes a partition only for a door it could host", (
   });
   it("never for one that asks for another category", () => {
     const h = hint("door at (4000,2000) width 900 wall exterior");
-    expect(h).not.toBe("");
     expect(h).not.toContain("`wall partition thickness");
-    expect(h).toContain("in the component placed as `e`");
+    expect(h).toContain(
+      "a door on its line asks for another kind of wall (`wall exterior`), and would still stand on none: leave the `wall` out",
+    );
+    // The hint, followed: the door without its `wall` word gets the partition quoted, and pasted, it is clean.
+    const bare = placed("door at (4000,2000) width 900", rooms);
+    const quoted = /`(wall partition thickness [^`]*)`/.exec(hint("door at (4000,2000) width 900"))![1]!;
+    const fixed = bare.replace(/}$/, `  ${quoted}\n}`);
+    expect(compileCodes(fixed)).toEqual([]);
+    expect(lintCodes(fixed)).not.toContain("W_BOUNDARY_NO_WALL");
+    expect(lintCodes(fixed)).not.toContain("W_DOOR_OFF_WALL");
   });
 });
 

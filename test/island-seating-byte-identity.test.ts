@@ -48,7 +48,8 @@ const PLAN_JSON: [digest: string, row: string][] = [
   // RM9.936 (RM-D487, was ba0b88d4): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   ["fda6d90c867799d36191398b66de642ec2a6c83c59eb4ccd5302652b87db7d3d", "examples/hillside-villa.arch"],
   // RM9.949 (was 2fcca709): a sliding door is read by its one moving panel, or the example door changed.
-  ["775629a83562a9e59f3ca35ac290848c5ed66e731d0ffaa6fbbb2b39270215fe", "examples/showcase/riverside-house.arch"],
+  // Was 775629a8…: two cased openings that write no `head` no longer carry the wall's 3000 (RM9.975), nothing else.
+  ["381b0ad1564c83817caf24fd217788637dfb331f8d6f8cf3070923d152278ca1", "examples/showcase/riverside-house.arch"],
   ["bdb55bfaca560fdaa4d8606780dcbb7c8749ca914161da6ba2443c8c2135bb8e", "ids seating, stools, behind and edge"],
   ["acc4c9eb26f50c13ce1694b148590ae7849311a8f187b6782ae680a18dc9c095", "component seating called after an island"],
   ["9e74b6aac78ba732c33ef6776bb1b87b389fc4cc98d648d90623cc69a7c2309a", "binding seating set after an island"],

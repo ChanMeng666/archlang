@@ -5,14 +5,14 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**211 errors** · **152 warnings**
+**213 errors** · **153 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
 - **correctness** (5): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
 - **suspicious** (77): very likely a mistake, though a deliberate plan can look like this.
-- **style** (7): a drafting convention that sound plans also break.
+- **style** (8): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
 
 For an intentional warning, check its entry below. Where allowed, put one
@@ -177,6 +177,8 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_ROOM_ARC_SAG`](#e_room_arc_sag) | error | Room ring arc too large for the room's tests. |
 | [`E_ROOM_CLEAR`](#e_room_clear) | error | A room's clear size cannot be used here. |
 | [`E_ROOM_CLEAR_EDGE`](#e_room_clear_edge) | error | A room's clear size was worked from a wall that is not the one on that edge. |
+| [`E_ROOM_FLOOR_OFFSET`](#e_room_floor_offset) | error | A room's floor offset cannot be used. |
+| [`E_ROOM_FLOOR_OFFSET_OVERLAP`](#e_room_floor_offset_overlap) | error | Overlapping rooms stand at different floor offsets. |
 | [`E_ROOM_NOT_ENCLOSED`](#e_room_not_enclosed) | error | The point can reach the outside. |
 | [`E_ROOM_NOT_RECTANGLE`](#e_room_not_rectangle) | error | A room-edge datum meets a circle, a slanted polygon, a polygon side of several runs or a polygon's centre; a `wall … between`/`wall … around` meets a polygon or circle room; or `walls from rooms` or a door or opening placed `between` two rooms meets a circle or a polygon with a slanted edge. |
 | [`E_ROOM_POLY_DEGENERATE`](#e_room_poly_degenerate) | error | The room polygon encloses no area. |
@@ -330,6 +332,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`W_OPENING_OVERLAP`](#w_opening_overlap) | warning | Two openings on one wall run overlap, or leave a pier thinner than a mullion. |
 | [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the end of its wall. |
 | [`W_OUTDOOR_OVERLAPS_ROOM`](#w_outdoor_overlaps_room) | warning | A ground surface is laid over a room's floor. |
+| [`W_OVERALL_NOT_DIMENSIONED`](#w_overall_not_dimensioned) | warning | An overall dimension that `dims auto` would draw is missing. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
 | [`W_PDF_COLOR_UNSUPPORTED`](#w_pdf_color_unsupported) | warning | The PDF cannot draw a colour the plan names. |
 | [`W_PDF_SCALE_REDUCED`](#w_pdf_scale_reduced) | warning | The PDF page would exceed 14,400 points at the declared scale. |
@@ -2144,9 +2147,9 @@ room id=r at (0,0) size 1000x3000   # fixed: the digits written out
 
 *error* — An opening's head is above the wall it is cut in.
 
-**Cause.** A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head.
+**Cause.** A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head. In a room with a `floor_offset` the head is counted from that room's floor, between two rooms from the higher one, and the wall still from the storey floor.
 
-**Fix.** Keep the `head` at or below the wall top and above the `sill`, or raise the wall with `wall … height`. The automatic fix can lower a written `head` to the wall top only for a single opening with a valid sill below that height.
+**Fix.** Keep the `head` at or below the wall top and above the `sill`, or raise the wall with `wall … height`. The automatic fix can lower a written `head` to the wall top, counted from the floor the opening stands on, only for a single opening with a valid sill below that height.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }
@@ -3034,6 +3037,54 @@ walls from rooms exterior 200 partition 100
 ```arch static
 room at (0,0) clear 3000x3000   # fixed: every edge of a lone room is exterior
 walls from rooms exterior 200 partition 100
+```
+
+## E_ROOM_FLOOR_OFFSET
+
+*error* — A room's floor offset cannot be used.
+
+**Cause.** `floor_offset <mm>` is a signed height relative to the room's own storey. It is refused when it is not a finite number, when it lies beyond ±100,000, the limit of every height, or when it raises the floor by the storey height or more (3000 where no `height` is written). A sunken floor has no storey limit. A refused value leaves the room at the storey floor.
+
+**Fix.** Write a number of millimetres within ±100,000 and, above 0, less than the storey's `height`: `floor_offset 300`, `floor_offset -150`.
+
+```arch static
+plan "P" {
+  height 3000
+  room id=k at (0,0) size 3000x3000 floor_offset 3000
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  height 3000
+  room id=k at (0,0) size 3000x3000 floor_offset 300
+}
+```
+
+## E_ROOM_FLOOR_OFFSET_OVERLAP
+
+*error* — Overlapping rooms stand at different floor offsets.
+
+**Cause.** Two rooms of one storey share floor and write different `floor_offset` values, so the overlap has no single finished floor. The rooms are kept; the plan is refused rather than guessing a height. At most the first 200 pairs are listed; one final error counts the rest.
+
+**Fix.** Move the rooms apart, or give them the same `floor_offset`. Write a raised or sunken part of a large room as its own room, and the rest as a `polygon` round it.
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 3000x3000
+  room id=b at (1000,0) size 3000x3000 floor_offset 300
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000 floor_offset 300
+}
 ```
 
 ## E_ROOM_NOT_ENCLOSED
@@ -5792,9 +5843,9 @@ wall exterior thickness 200 material brick scale 1 { (0,0) (1,0) }   # fixed: a 
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** With the `headroom` overlay (`--overlay headroom`), `compile()` names each affected room, gives the reason and points to the room's span. The hint gives its id and the corresponding `describe --facts headroom` result. Reasons include a curved wall over the room, overlapping linings and a figure outside the model range. A room left unread when the measurement runs out of steps is named only where a lining's box or a lower roof may reach it. When a lower roof covers the room but its lining does not rise above this floor, the overlay draws only the 0.00 m line where the roof meets the floor. Bands under the outer surface give only upper limits. A note points to any eaves outline that blocks a lower roof (`omitted: "roof-outline"`) or a lower roof whose nonrectangular patch prevents carrying it up (`omitted: "roof-not-carried"`). `roof-demolished` means that the only roof of the room's own storey over it is marked `status demolish`; it is reported on the same terms as `no-lining`. For `no-lining`, the overlay skips rooms that read as open to the sky. It names the others if another room on the same storey was measured under a finished roof lining, including one carried up from below. A measured room counts even when it lies entirely within one height band. If no room was measured under a finished lining but the storey has a standing roof plane or a roof carried up to a room from below, the overlay names both the rooms missing a lining and every round room or room with an arc edge that is not open air. It gives the shape as the reason for the latter (`curved-room`). Otherwise a curved room is named only where a lining's box or a lower roof reaches it. A slab that leaves no clear height takes precedence over room curvature (`slab-above-too-thick`). On a roofed storey the overlay names indoor rooms with this reason, and open-air rooms such as a covered terrace where a lining's box or a carried roof reaches them. The hint explains how to correct this level's `height` or the `slab` above, or supply a known `clear` on this level. `describe()` and `lint()` never raise it, and without the overlay nothing does. A line drawn without its label is reported too, by room, height and reason: beside it, and within a short leader of it, no place is clear of the walls, furniture, doors, names and other lines; or the leader would pass what the drawing may hold. Where the labels of a storey take more reads than its share, 1,000,000 over the plan, one warning names the storey and counts them. The line is still drawn, and its dashes tell its height.
+**Cause.** With the `headroom` overlay (`--overlay headroom`), `compile()` names each affected room, gives the reason and points to the room's span. The hint gives its id and the corresponding `describe --facts headroom` result. Reasons include a curved wall over the room, overlapping linings, a figure outside the model range and a room whose `floor_offset` is not 0 (`omitted: "floor-offset"`): the headroom is measured from the storey floor. A room left unread when the measurement runs out of steps is named only where a lining's box or a lower roof may reach it. When a lower roof covers the room but its lining does not rise above this floor, the overlay draws only the 0.00 m line where the roof meets the floor. Bands under the outer surface give only upper limits. A note points to any eaves outline that blocks a lower roof (`omitted: "roof-outline"`) or a lower roof whose nonrectangular patch prevents carrying it up (`omitted: "roof-not-carried"`). `roof-demolished` means that the only roof of the room's own storey over it is marked `status demolish`; it is reported on the same terms as `no-lining`. For `no-lining`, the overlay skips rooms that read as open to the sky. It names the others if another room on the same storey was measured under a finished roof lining, including one carried up from below. A measured room counts even when it lies entirely within one height band. If no room was measured under a finished lining but the storey has a standing roof plane or a roof carried up to a room from below, the overlay names both the rooms missing a lining and every round room or room with an arc edge that is not open air. It gives the shape as the reason for the latter (`curved-room`). Otherwise a curved room is named only where a lining's box or a lower roof reaches it. A slab that leaves no clear height takes precedence over room curvature (`slab-above-too-thick`). On a roofed storey the overlay names indoor rooms with this reason, and open-air rooms such as a covered terrace where a lining's box or a carried roof reaches them. The hint explains how to correct this level's `height` or the `slab` above, or supply a known `clear` on this level. `describe()` and `lint()` never raise it, and without the overlay nothing does. A line drawn without its label is reported too, by room, height and reason: beside it, and within a short leader of it, no place is clear of the walls, furniture, doors, names and other lines; or the leader would pass what the drawing may hold. Where the labels of a storey take more reads than its share, 1,000,000 over the plan, one warning names the storey and counts them. The line is still drawn, and its dashes tell its height.
 
-**Fix.** For `no-lining`, write `ceiling <mm>` on the roof that covers the room, or declare that roof. For `roof-demolished`, write the new roof with `status new` and its `ceiling <mm>`, or leave the room unmeasured. For geometry problems, draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. Under a lower storey's roof, declare the lining that runs on up past this floor: `ceiling <mm>` on that roof and, if it has a `flat <mm>`, `clear <mm>` on its `level` in place of that. For a missing label, move a piece of furniture off the line, move the room's name off it with `label "…" at (x,y)`, or draw the plan at a larger scale; past the reads, draw fewer rooms on the storey. The rest of the plan's lines are drawn either way.
+**Fix.** For `no-lining`, write `ceiling <mm>` on the roof that covers the room, or declare that roof. For `roof-demolished`, write the new roof with `status new` and its `ceiling <mm>`, or leave the room unmeasured. For geometry problems, draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. A room with a `floor_offset` is left out by design, and its heights are read from its own floor. Under a lower storey's roof, declare the lining that runs on up past this floor: `ceiling <mm>` on that roof and, if it has a `flat <mm>`, `clear <mm>` on its `level` in place of that. For a missing label, move a piece of furniture off the line, move the room's name off it with `label "…" at (x,y)`, or draw the plan at a larger scale; past the reads, draw fewer rooms on the storey. The rest of the plan's lines are drawn either way.
 
 ```arch static
 wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
@@ -6521,6 +6572,34 @@ outdoor paving at (1000,1000) size 3000x2000   # warning: on the living-room flo
 ```arch static
 room id=liv at (0,0) size 5000x4000 label "Living"
 outdoor paving at (0,4000) size 5000x2000   # fixed: beside the floor
+```
+
+## W_OVERALL_NOT_DIMENSIONED
+
+*warning* — An overall dimension that `dims auto` would draw is missing.
+
+**Category.** style
+
+**Expect.** Write `expect W_OVERALL_NOT_DIMENSIONED reason "Explain why"` before the flagged standalone wall.
+
+**Cause.** `dims auto overall` and `dims auto all` draw one overall span along x and one along y. Here the building ends at a curved wall and the drawing could not read the outer edge: the arcs of the outline leave a gap, a door or a cased opening removes the point that would end the span, or nothing tells which wall is the building's. It leaves the span out rather than print a wrong figure. The figure in the other direction is not affected. A building whose walls are all arcs is not reported: its radii and diameters are drawn. A hand-written `dim` along the same axis that spans the building ends the warning.
+
+**Fix.** State the missing span with a hand-written `dim` from outer face to outer face. Where no wall is marked, marking the walls of the building `exterior` can let the drawing read the edge.
+
+```arch static
+dims auto overall
+room at (0,0) size 6000x4000
+wall partition thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+wall partition thickness 200 { (6000,1000) arc (6000,3000) radius 1250 cw }   # lint: no wall says which is the building's
+```
+
+**Fixed.**
+
+```arch static
+dims auto overall
+room at (0,0) size 6000x4000
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+wall exterior thickness 200 { (6000,1000) arc (6000,3000) radius 1250 cw }   # fixed: 6200 is drawn
 ```
 
 ## W_PATH_TOO_NARROW

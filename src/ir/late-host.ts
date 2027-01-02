@@ -174,7 +174,7 @@ function unnamedDiagnostic(el: Hosted, name: string): Diagnostic {
     message: `${NOUN[el.kind]} "${el.id}" names \`wall ${name}\`, but its component draws no wall`,
     ...(el.span ? { span: el.span } : {}),
     hints: [
-      `A component cannot name a wall outside itself. Delete \`wall ${name}\`, and the nearest wall of the plan within reach hosts the ${el.kind}; or write the ${el.kind} in the plan that draws the wall.`,
+      `A component cannot name a wall outside itself. Delete \`wall ${name}\`, and the nearest wall of the plan hosts the ${el.kind}, where that wall reaches it; or write the ${el.kind} in the plan that draws the wall.`,
     ],
   };
 }

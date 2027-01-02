@@ -94,6 +94,10 @@ function boardsAlongStr(along: Expr | "x" | "y"): string {
  * A room's `floor` clause with its leading space, or nothing: the word, and for `floor boards` its
  * measures in the canonical order `<w>x<l> joint along origin`.
  */
+function floorOffsetStr(e: Expr | undefined): string {
+  return e === undefined ? "" : ` floor_offset ${exprStr(e)}`;
+}
+
 function floorStr(f: FloorClause | undefined): string {
   if (f === undefined) return "";
   const b = f.boards;
@@ -209,7 +213,7 @@ export function stripRoomStr(r: StripRoomChild): string {
   }
   const label = r.label ? ` label ${exprStr(r.label)}` : "";
   const uses = r.uses?.length ? ` uses ${r.uses.join(" ")}` : "";
-  return `room ${id}size ${size}${label}${uses}${floorStr(r.floor)}`;
+  return `room ${id}size ${size}${label}${uses}${floorStr(r.floor)}${floorOffsetStr(r.floorOffset)}`;
 }
 
 /** A room's relational placement clause: `DIR ref [align E] [gap n]`.
@@ -300,7 +304,7 @@ export function statementText(s: LeafStatement): Doc {
       // `clear` (ADR 0039) stands where `size` does, its `faces` clauses after it.
       const clear = `${s.clear ? ` clear ${sizeStr(s.clear)}` : ""}${(s.faces ?? []).map((f) => ` faces ${f.edge} ${f.as}`).join("")}`;
       const label = s.label ? ` label ${exprStr(s.label)}${s.labelAt ? ` at ${ptStr(s.labelAt)}` : ""}` : "";
-      return `room ${id}${shape}${clear}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${floorStr(s.floor)}`;
+      return `room ${id}${shape}${clear}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${floorStr(s.floor)}${floorOffsetStr(s.floorOffset)}`;
     }
     case "door":
     case "window":
