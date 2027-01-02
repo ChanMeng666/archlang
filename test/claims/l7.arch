@@ -1,0 +1,15 @@
+# `lint` checks furniture against the rooms of a home. What a restaurant, clinic or shop needs to work (counters, a commercial kitchen, staff routes, waiting seats) is not checked.
+# expect: silent contents partial
+plan "Cafe with no seats" {
+  room id=front at (0,0) size 6000x5000 label "Cafe"
+  room id=kitchen at (6000,0) size 3500x5000 label "Kitchen" uses kitchen
+  walls from rooms exterior 200 partition 100
+  door on front.bottom at center width 1000
+  door between front and kitchen at 4000 from start width 900
+  window on front.top at center width 2000
+  window on kitchen.bottom at center width 1200
+  furniture bar_counter in front anchor top-left flush size 2400x900
+  furniture counter in kitchen anchor top flush size 1500x600
+  furniture stove in kitchen anchor top-right flush size 600x600
+  furniture sink in kitchen anchor top-left flush size 800x600
+}

@@ -1,0 +1,9 @@
+# `lint` reports a tall unit in front of a window (`W_FURNITURE_OVER_WINDOW`), a hob under one (`W_HOB_UNDER_WINDOW`) and the head of a bed against a low one (`W_BED_HEAD_AT_WINDOW`). It does not report other low furniture under a window sill, such as a sofa or the long side of a bed: that is a choice of layout, not a mistake.
+# expect: silent furniture
+plan "Sofa under a window" {
+  room id=living at (0,0) size 5000x4000 label "Living" uses living
+  walls from rooms exterior 200 partition 100
+  door on living.bottom at 4200 from start width 900
+  window on living.top at center width 1800
+  furniture sofa in living anchor top flush size 2000x900
+}

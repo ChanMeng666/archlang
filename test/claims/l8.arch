@@ -1,0 +1,12 @@
+# `lint` checks each room for the pieces its use needs. It does not judge whether the whole home lacks storage or a place to eat.
+# expect: silent contents
+plan "Nowhere to eat" {
+  room id=living at (0,0) size 4000x4000 label "Living" uses living
+  room id=bed at (4000,0) size 3500x4000 label "Bedroom" uses bedroom
+  walls from rooms exterior 200 partition 100
+  door on living.bottom at center width 900
+  door between living and bed at 3200 from start width 800
+  window on living.top at center width 1500
+  window on bed.right at center width 1500
+  furniture bed in bed anchor top flush size 1500x2000
+}
