@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `suggest` no longer reads as "nothing to add" where it did not look. A plan too large to draw, and one
   whose closed yards or ground were too much to read, now give `incomplete: true`.
+  A door onto ground that could not be read is left out, since it may open into a closed yard.
+- Running `suggest` first no longer changes what `describe()` and `lint()` then say of the same plan: both could
+  gain the note that the street or path check reached its limit, for ground none of the plan's doors open onto.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across

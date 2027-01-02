@@ -701,6 +701,22 @@ function pasteCheck(
       )
     )
       return false;
+    // Lint takes ground it could not read as open, so its silence proves no way out through this door. Its
+    // note is for the whole storey: read this door's own ground, and one onto the street still stands.
+    if (door && to === null) {
+      const ground = storeyGroundOf(page);
+      chargeSteps(rooms.size + corners + ground.outdoors.length + page.walls.length);
+      const p = outsideRooms(door, rooms, tol)?.p;
+      let unread = false;
+      if (p)
+        ground.closedAt(p, () => {
+          unread = true;
+        });
+      if (unread) {
+        out.incomplete = true;
+        return false;
+      }
+    }
     if (!rank) return "clean";
     chargeSteps(result.diagnostics.length + linted.length);
     const after = warningCounts([...result.diagnostics, ...linted]);
@@ -1175,6 +1191,9 @@ function suggestStorey(
       segment,
       tol,
       chargeSteps,
+      () => {
+        out.incomplete = true;
+      },
     ).map((r) => [e.lo + r.from, e.lo + r.to]);
   };
 
