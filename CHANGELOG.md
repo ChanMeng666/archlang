@@ -84,6 +84,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Beside a curved wall, `dims auto walls` no longer drops a chain because a wall on decimal coordinates was written from its other end.
 - **Behaviour change.** With rooms drawn to the inner wall faces, automatic overall dimensions now include a
   shallow sloping step in the facade, as they did for rooms drawn to the centrelines: 4733.58 mm instead of 4450 in the case we checked.
+- **Behaviour change.** An opening `arch suggest` offers no longer brings one of these warnings:
+  `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_LEAF_ACROSS_DOORWAY`, `W_OPENING_AT_JUNCTION`,
+  `W_DOOR_NEAR_CORNER`, `W_EXIT_APPROACH_BLOCKED` or `W_GRID_SNAPPED`. It can still sweep a stair, open on
+  the side of a flight or put a window behind a tall cabinet. A suggested door clears the furniture on both
+  sides of its wall and the leaves of other doors, and the text says `hinge` and `swing` where the plain
+  leaf would not fit. Its width and its place are written on the `grid`, the width being the first grid step at
+  or above 900 mm (1200 mm for a window), and a turned or mirrored plan is given the same place. Where a wall has
+  no such place, nothing is offered on it. With a `profile` or `ruleset` all of this is measured by its figures,
+  except the wall left between two openings, and a rule that asks for a wider door than the grid draws is given
+  the next grid step up. A plan with no furniture and no door is the exception: with or without a `profile` or
+  `ruleset`, each opening stays where it was offered before and can still bring one of these warnings. Its door is
+  also still written `width 900` under the default rules, which a coarse grid can draw narrower (700 mm on `grid 700`).
 
 ### Added
 
@@ -97,6 +109,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
 - The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
   page `npx -y archlang-3d`.
+- `suggest` can judge by the rules you lint with. `archlang suggest --profile <name>`, the MCP tool's `profile`
+  and `suggestTopology(source, { profile, ruleset })` take what `lint` takes. Openings are then tried and
+  ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
+  `accessibility-advisory`) and walls and rooms are matched at their `tolMm`. The playground uses the profile
+  chosen in Lint. With no profile or ruleset you get the suggestions the default rules give.
 
 ## [1.91.0] - 2027-01-02
 
