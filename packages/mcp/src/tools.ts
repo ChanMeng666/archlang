@@ -61,7 +61,6 @@ import { editRefusal } from "./edit-refusals.js";
 import { jsonBytesOver } from "./json-bytes.js";
 // The compiler's own bounded quote, cut between whole letters. Bundled from its source: no package export names it.
 import { ECHO_NAME_MAX, echoName } from "../../../src/element-name.js";
-import { skippedChecks } from "../../../src/lint/coverage.js";
 import libraryPayloads from "./playground-libs.json" with { type: "json" };
 import {
   compilePngSentence,
@@ -168,6 +167,16 @@ interface EditAnswer {
     keeps?: Record<"broke" | "held" | "healed" | "added", object[]>;
   };
 }
+type Coverage = NonNullable<ReturnType<typeof coreNamespace.lintReport>["coverage"]>;
+/** The rows of `validate`'s `skipped_checks`, from a lint report: each family that did not fully run, each reason once. */
+function unrunChecks({ families }: Coverage) {
+  return families.flatMap(({ family, status, skipped = [] }) => {
+    if (status === "ran") return [];
+    const reasons = new Map(skipped.map(({ reason, why }) => [`${reason}|${why}`, { reason, why }]));
+    return [{ family, status, skipped: [...reasons.values()] }];
+  });
+}
+
 type EditFn = (
   current: string,
   expected: string,
@@ -1566,7 +1575,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       if (newerCore.lintReport && newerCore.diagnosticRule && diagnosticOverprint) {
         const { ok, diagnostics, coverage } = newerCore.lintReport(source, { profile });
         // As `validate` with `strict:true` lists them (RM9.998). Absent when every check ran.
-        const skipped = coverage ? skippedChecks(coverage) : [];
+        const skipped = coverage ? unrunChecks(coverage) : [];
         return ok
           ? jsonCompact({ ok, diagnostics, ...(skipped.length > 0 ? { skipped_checks: skipped } : {}) })
           : failedCompact("source", { diagnostics });

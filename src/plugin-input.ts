@@ -203,7 +203,11 @@ export function readCompileOptions(given: CompileOptions): { opts: CompileOption
     } else {
       const value = given[name as keyof CompileOptions] as unknown;
       if (nil(value) || rule.ok(value)) continue;
-      warn(`The option \`${name}\` must be ${rule.wants}, not ${shown(value, rule.among)}.`, rule.hint);
+      // A list is named by its first wrong entry.
+      const { among } = rule;
+      const list = among && Array.isArray(value);
+      const what = list ? `one with ${shown(value.find((entry) => !among.includes(entry)))}` : shown(value);
+      warn(`The option \`${name}\` must be ${rule.wants}, not ${what}.`, rule.hint);
       if (rule.drop) dropped.add(name);
     }
     if (wrong.length === MAX_REFUSED) break;
@@ -215,11 +219,10 @@ export function readCompileOptions(given: CompileOptions): { opts: CompileOption
   return { opts, wrong };
 }
 
-/** A wrong value as a message names it: a short text itself, a list by its first wrong entry, else its sort. */
-const shown = (v: unknown, among?: readonly unknown[]): string => {
+/** A wrong value as a message names it: a short text itself, else its sort. */
+const shown = (v: unknown): string => {
   if (typeof v === "string") return JSON.stringify(echoName(v, 40));
-  if (!among || !Array.isArray(v)) return sortOf(v);
-  return `one with ${shown(v.find((entry) => !among.includes(entry)))}`;
+  return sortOf(v);
 };
 
 /** May a result made with this list be kept by the identity of its definitions? Not when one of them is wrong,

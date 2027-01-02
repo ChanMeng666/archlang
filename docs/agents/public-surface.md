@@ -572,7 +572,7 @@ Totals: 850 exports (276 values, 574 types), 503 flagged (65 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `EditRequest` | type | `src/cli`, `test` |
-| `EditResult` | type | `src/cli`, `test` |
+| `EditResult` | type | `packages/mcp`, `src/cli`, `test` |
 | `edit` | value | `packages/mcp`, `src/cli`, `test`, `tools` |
 
 ## `src/element-docs.ts`

@@ -151,7 +151,7 @@ describe.skipIf(!available && !process.env.CI)("the Python entry point", { timeo
     expect(r.stderr).toContain(
       'TypeError: source must be a str, not bytes; decode it first, for example source.decode("utf-8")',
     );
-    expect(r.seen).toBeUndefined();
+    expect(r.seen).toBeNull();
     expect(run(["-c", "import archlang; archlang.compile(None)"]).stderr).toContain("must be a str, not NoneType\n");
   });
 
