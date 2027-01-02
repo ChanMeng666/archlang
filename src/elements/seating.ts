@@ -1,6 +1,6 @@
 /**
  * `furniture island … seating <edge> stools <n> overhang <mm> [clear behind <mm>]`: stools along one side of an
- * island (issue #2780; design: `docs/plans/product-roadmap/design/island-edge-seating.md`).
+ * island (design: `docs/plans/product-roadmap/design/island-edge-seating.md`).
  *
  * The size or the outline written is the worktop's. The cabinets under it stop `overhang` short of the seated side,
  * and each stool stands on the floor outside the worktop, touching it in plan.
@@ -9,18 +9,11 @@
  * `place` turned or mirrored, or `repair` moved, carries its stools with it.
  *
  * Step meter (`MAX_EVAL_STEPS`): the outline's corners are charged before they are read, and the stools, at most
- * {@link MAX_STOOLS}, before they are placed.
+ * `MAX_STOOLS`, before they are placed.
  */
 
 import { translated } from "../algebra/coordinates.js";
-import {
-  type FurnitureNode,
-  type FurnitureSeating,
-  MAX_STOOLS,
-  type Point,
-  SEATING_SIDES,
-  type SeatingSide,
-} from "../ast.js";
+import { type FurnitureNode, type FurnitureSeating, type Point, SEATING_SIDES, type SeatingSide } from "../ast.js";
 import { failNear } from "../clause-order.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
@@ -29,13 +22,12 @@ import { cross3, polygonSignedArea2, rectRing, VERTEX_EPS } from "../geometry/po
 import type { RFurniture } from "../ir.js";
 import { fmt3 } from "../num-format.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
+import { minOf, pushAll } from "../many.js";
+import { MAX_STOOLS, STOOL_MM } from "../stool-limits.js";
 import type { RenderSizes, SceneNode } from "../scene.js";
 import type { Theme } from "../theme.js";
 import { FAMILY_OF, fixtureGlyph } from "./fixtures-glyphs.js";
 import { glyphCtx } from "./glyph-lib.js";
-
-/** The side of the square of floor one stool takes, in mm. */
-export const STOOL_MM = 400;
 
 /** Where a seated side is and what follows from it, in the plan's coordinates. */
 export interface SeatedEdge {
@@ -222,7 +214,7 @@ export function settleSeating(f: RFurniture, diag: (d: Diagnostic) => void): voi
   const say = sayer(diag);
   const ring = topOf(f);
   const { from, out, length, edge } = seatingOf(f)!;
-  const room = Math.min(...[2, ring.length - 1].map((i) => depthAt(from, out, ring[(edge + i) % ring.length]!)));
+  const room = minOf([2, ring.length - 1].map((i) => depthAt(from, out, ring[(edge + i) % ring.length]!)));
   const fits = Math.floor((length + VERTEX_EPS) / STOOL_MM);
   if (s.overhang >= room - VERTEX_EPS)
     say(
@@ -249,10 +241,10 @@ export function drawSeating(f: RFurniture, nodes: SceneNode[], theme: Theme, siz
   if (f._seating!.overhang > 0) {
     const g = glyphCtx(theme, sizes);
     g.seg(row.cabinet[row.edge]!, row.cabinet[(row.edge + 1) % row.cabinet.length]!, "extraThin", true);
-    nodes.push(...g.nodes);
+    pushAll(nodes, g.nodes);
   }
   const half = STOOL_MM / 2;
   for (const c of row.centres)
-    nodes.push(...fixtureGlyph("stool", { x: c.x - half, y: c.y - half, w: STOOL_MM, h: STOOL_MM }, theme, sizes)!);
+    pushAll(nodes, fixtureGlyph("stool", { x: c.x - half, y: c.y - half, w: STOOL_MM, h: STOOL_MM }, theme, sizes)!);
   return nodes;
 }

@@ -9,7 +9,7 @@ export const ISLAND = {
   seat: "seating edge from (940,1422) to (0,483) stools 2 overhang 300",
 };
 
-export const SEATED: Readonly<Record<string, string>> = {
+export const SEATED = {
   diagonal: plan(`furniture island id=kitchen_island polygon\n    ${ISLAND.ring}\n    ${ISLAND.seat}`),
   cut: plan(
     `furniture island id=kitchen_island polygon\n    (0,483) (0,0) (1907,0) (2007,100) (2007,1422) (940,1422)\n    ${ISLAND.seat}`,
@@ -34,7 +34,7 @@ export const SEATED: Readonly<Record<string, string>> = {
   }
 }
 `,
-};
+} satisfies Readonly<Record<string, string>>;
 
 /** Programs with no `seating` clause whose own names are its words. */
 export const SEATING_NAMES: Readonly<Record<string, string>> = {

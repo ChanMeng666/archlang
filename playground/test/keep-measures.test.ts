@@ -252,7 +252,7 @@ suite("selecting the opening reader before compilation", () => {
       expect(mentionsDeferred(`furniture island ${clause}`), clause).toBe(true);
       expect(mentionsDeferred(`room label "#1" furniture island ${clause}`), clause).toBe(true);
     }
-    expect(mentionsDeferred('furniture seating at (0,0) size 2400x600 # more seating')).toBe(false);
+    expect(mentionsDeferred("furniture seating at (0,0) size 2400x600 # more seating")).toBe(false);
   });
 
   it("keeps every to then jamb pair the lexer can read beside a hash or line break", () => {

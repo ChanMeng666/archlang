@@ -300,6 +300,15 @@ export const ALLOW_NO_KIND_WORDS = [
   "anchor",
   "flush",
   "inset",
+  "seating",
+  "top",
+  "bottom",
+  "edge",
+  "from",
+  "to",
+  "stools",
+  "overhang",
+  "behind",
   ...ALLOW_WORDS,
 ] as const;
 export const ALLOW_NO_KIND: ReadonlySet<string> = new Set(ALLOW_NO_KIND_WORDS);

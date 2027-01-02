@@ -141,7 +141,7 @@ export const furnitureOverlap: LintRule = {
         const b = furniture[j]!;
         if (!collidesInPlan(a.category, b.category) || sameIsland(a, b)) continue;
         // A seat on a stool an island already places is `W_SEAT_DRAWN_TWICE`'s, and named once.
-        if (ctx.rules.seatTableReachMm !== null && seatOnSeat(a, b)) continue;
+        if (seatOnSeat(a, b) && ctx.rules.seatTableReachMm !== null) continue;
         if (a.poly || b.poly) {
           const ar = a.poly ?? rectRing(rects[i]!);
           const br = b.poly ?? rectRing(rects[j]!);

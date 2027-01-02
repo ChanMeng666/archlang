@@ -374,7 +374,7 @@ export const furnClearDeclared: LintRule = {
 };
 
 /**
- * Stools closer together than a person needs (issue #2780): an island's `seating` gives each stool an equal stretch of
+ * Stools closer together than a person needs: an island's `seating` gives each stool an equal stretch of
  * its side, and under `seatPlaceWidthMm` (600 mm) of it people sit elbow to elbow. Read before rounding, and a figure
  * that rounds up to the one asked for is printed below it. Under 400 mm the stools overlap and the plan does not compile.
  */

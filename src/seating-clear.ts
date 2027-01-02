@@ -10,9 +10,9 @@
 import type { Point } from "./ast.js";
 import { type Arc, arcContainsRay, arcTangentAt } from "./geometry/arc.js";
 import type { BBox } from "./geometry/rect.js";
-import { pointInPolygon, polygonBounds, rectRing } from "./geometry/polygon.js";
+import { pointInPolygon, polygonBounds, RING_READS_PER_STEP, rectRing } from "./geometry/polygon.js";
 import type { DoorSwing } from "./geometry.js";
-import { STOOL_MM, seatingOf } from "./elements/seating.js";
+import { seatingOf } from "./elements/seating.js";
 import {
   type DeclaredObstacle,
   type DeclaredWorld,
@@ -22,7 +22,7 @@ import {
 } from "./furniture-relation.js";
 import type { RFurniture } from "./ir.js";
 import type { StoreyAllowance } from "./lint/storey-allowance.js";
-import { pairReads } from "./lint/pair-steps.js";
+import { STOOL_MM } from "./stool-limits.js";
 
 /** How far inside a strip's edges a thing must reach to stand in it, in mm: what only touches the strip, along a
  *  side turned any way, leaves it clear. */
@@ -30,6 +30,9 @@ const TOUCH_MM = 1e-3;
 
 /** The reads one side of an outline costs beside one strip: four clipping edges, and a crossing test. */
 const SIDE_READS = 6;
+
+/** The steps `reads` plain comparisons cost. */
+const stepsOf = (reads: number): number => Math.ceil(reads / RING_READS_PER_STEP);
 
 /** What a curved wall costs beside one strip, in steps: two circles against three lines, and the two ends. */
 const CURVE_STEPS = 8;
@@ -133,7 +136,7 @@ export function measureBehind(
   const beside = (b: BBox): boolean =>
     b.x < row.x + row.w && b.x + b.w > row.x && b.y < row.y + row.h && b.y + b.h > row.y;
   const things = world.furniture.length + world.segments.length + world.swings.length + world.columns.length;
-  if (!pairs.take(pairReads(things))) return null;
+  if (!pairs.take(stepsOf(things))) return null;
   const near: Near[] = [];
   /** Keep what `ring` may stand in, paid by its corners before it is copied. */
   const keep = (o: DeclaredObstacle, ring: readonly Point[]): boolean => {
@@ -182,7 +185,7 @@ export function measureBehind(
     for (const n of near) {
       let found: number | null;
       if ("ring" in n) {
-        if (!pairs.take(pairReads(SIDE_READS * n.ring.length))) return null;
+        if (!pairs.take(stepsOf(SIDE_READS * n.ring.length))) return null;
         found = outlineStandoff(n.ring, box);
       } else if ("swing" in n) {
         if (!pairs.take(SWING_STEPS)) return null;

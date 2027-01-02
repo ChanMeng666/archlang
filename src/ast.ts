@@ -750,9 +750,7 @@ export interface FurnitureNode extends NodeBase {
 }
 
 /** The sides of a rectangle a `seating` clause names, in the order `rectRing` walks them from the top left. */
-export const SEATING_SIDES = ["top", "right", "bottom", "left"] as const;
-/** The most stools one `seating` clause takes. */
-export const MAX_STOOLS = 100;
+export const SEATING_SIDES = Object.freeze(["top", "right", "bottom", "left"] as const);
 /** One of {@link SEATING_SIDES}, the piece's own side: read before `mirror` and `rotate`. */
 export type SeatingSide = (typeof SEATING_SIDES)[number];
 

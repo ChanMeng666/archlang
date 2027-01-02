@@ -7,6 +7,7 @@
  * nothing to the step meter (the attach-position probe only parses).
  */
 
+import { MAX_STOOLS } from "../stool-limits.js";
 import { an } from "../article.js";
 import {
   CLEAR_ZONES,
@@ -15,7 +16,6 @@ import {
   COMPASS_DIRECTIONS,
   FENCE_STYLES,
   FURNITURE_ANCHORS,
-  MAX_STOOLS,
   SEATING_SIDES,
   HEMISPHERES,
   NORTH_DIRS,

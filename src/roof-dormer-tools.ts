@@ -14,6 +14,8 @@ export { noteDoorway } from "./attach.js";
 export { isClause } from "./clause-order.js";
 export { parseWallStatus } from "./elements/wall.js";
 export { noteDimension } from "./ir/silent-accepts.js";
+// And what the checks read of `src/elements/seating.ts`, in that same built file.
+export { STOOL_MM } from "./stool-limits.js";
 
 /** Float noise on a coordinate or a height, mm. */
 export const NOISE = 1e-6;

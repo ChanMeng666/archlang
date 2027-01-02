@@ -265,6 +265,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   a workstation, a reception desk, a bar counter, a vanity, a piano) is built on the top and the seats the core's
   `symbolSeating` gives, so no chair band or seat count is written here; a core without it leaves a grey box,
   ledgered (`furniture-seats-not-read`).
+  An island with a `seating` clause (`island.ts`) is raised from the outlines and the stool middles `describe()` gives
+  (`Furniture.seating`, read by `seatedIslands` in `adaptPlan`), at any angle; the trim and the walk read the worktop
+  and the square under each stool (`standsOn`), not one box round them.
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default
   height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`); a handed one

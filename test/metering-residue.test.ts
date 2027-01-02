@@ -102,22 +102,27 @@ suite("the split's straight-edge queries (card RM9.135 (2))", () => {
 
 suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))", () => {
   // RM9.347 adds W_BED_HEAD_AT_WINDOW and AF12b adds W_EXPECT_UNFULFILLED.
-  // Each changes only the layer map for these plans. Keep both parents'
+  // RM9.957 adds W_SEAT_SPACING, taken out first. Each changes only the layer map for these plans. Keep both parents'
   // digests and the original common report, all measured from one lint run.
   const decided = Object.values(DECIDED).flat().sort();
   function expectPreviousReports(
-    report: ReturnType<typeof lintWithCoverage>,
+    whole: ReturnType<typeof lintWithCoverage>,
     mainDigest: string,
     branchDigest: string,
     commonDigest: string,
   ): void {
+    expect(Object.keys(whole.layers).sort()).toEqual(decided);
+    const { W_SEAT_SPACING, ...before } = whole.layers;
+    expect(W_SEAT_SPACING).toBe("validity");
+    const report = { ...whole, layers: before };
     const { W_EXPECT_UNFULFILLED, W_BED_HEAD_AT_WINDOW, ...common } = report.layers;
     expect(W_EXPECT_UNFULFILLED).toBe("drafting");
     expect(W_BED_HEAD_AT_WINDOW).toBe("validity");
-    expect(Object.keys(report.layers).sort()).toEqual(decided);
     const { W_EXPECT_UNFULFILLED: _expect, ...main } = report.layers;
     const { W_BED_HEAD_AT_WINDOW: _bed, ...branch } = report.layers;
-    expect(Object.keys(main).sort()).toEqual(decided.filter((code) => code !== "W_EXPECT_UNFULFILLED"));
+    expect(Object.keys(main).sort()).toEqual(
+      decided.filter((code) => code !== "W_EXPECT_UNFULFILLED" && code !== "W_SEAT_SPACING"),
+    );
     expect(sha({ ...report, layers: main })).toBe(mainDigest);
     expect(sha({ ...report, layers: branch })).toBe(branchDigest);
     expect(sha({ ...report, layers: common })).toBe(commonDigest);

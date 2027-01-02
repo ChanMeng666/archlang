@@ -8,13 +8,13 @@
  * the step meter.
  */
 
+import { MAX_STOOLS } from "../stool-limits.js";
 import {
   ARC_DIRS,
   AUTO_DIMS_MODES,
   COMPASS_DIRECTIONS,
   FENCE_STYLES,
   FURNITURE_ANCHORS,
-  MAX_STOOLS,
   SEATING_SIDES,
   HEMISPHERES,
   OUTDOOR_KINDS,

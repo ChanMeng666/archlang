@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 832 exports (274 values, 558 types), 493 flagged (65 values).
+Totals: 832 exports (273 values, 559 types), 493 flagged (64 values).
 
 ## `src/algebra/d4.ts`
 
@@ -251,7 +251,6 @@ Totals: 832 exports (274 values, 558 types), 493 flagged (65 values).
 | `LEVEL_SHARED_KINDS` | value | none |
 | `LetNode` | type | `playground` |
 | `LevelNode` | type | none |
-| `MAX_STOOLS` | value | none |
 | `NORTH_DIRS` | value | none |
 | `NodeBase` | type | none |
 | `NorthCardinal` | type | none |
@@ -481,6 +480,7 @@ Totals: 832 exports (274 values, 558 types), 493 flagged (65 values).
 | `RoomSummary` | type | `eval`, `playground`, `test` |
 | `RouteSummary` | type | none |
 | `SceneSummary` | type | `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
+| `SeatingFact` | type | none |
 | `SectionSummary` | type | `packages/archlang-3d` |
 | `SheetSummary` | type | none |
 | `StairFlightSummary` | type | none |

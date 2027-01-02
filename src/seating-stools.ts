@@ -2,6 +2,8 @@
  * The stools of an island's `seating` clause, as pieces the checks can read: lint, the walk, `describe()`'s declared
  * zones and `repair` compare footprints, and {@link withStools} hands them the stools beside the pieces that were
  * written. No plan's `elements` holds one, so no list, count, legend or schedule does.
+ *
+ * Step meter (`MAX_EVAL_STEPS`): each stool is charged before it is copied out.
  */
 
 import { polygonBounds } from "./geometry/polygon.js";
@@ -49,7 +51,8 @@ export const sameIsland = (a: RFurniture, b: RFurniture): boolean => {
   return host !== undefined && (a._seat?.of ?? a) === (b._seat?.of ?? b);
 };
 
-/** Tells a warning that one island's `seating` has already raised word for word, as each of its stools in one wall does.
+/** Tells a warning that one island's `seating` has already raised word for word, its hints
+ *  included, as each of its stools in one wall does.
  *  Nothing to ask with no stool among `pieces`. */
 export function repeatedOfStools(pieces: readonly RFurniture[]): ((d: Diagnostic) => boolean) | undefined {
   if (!pieces.at(-1)?._seat) return undefined;
@@ -57,7 +60,9 @@ export function repeatedOfStools(pieces: readonly RFurniture[]): ((d: Diagnostic
   const said = new Set<string>();
   return (d) => {
     if (!d.span || !clauses.has(d.span.start)) return false;
-    const key = [d.code, d.file ?? "", d.span.start, ownerOfSpan(d.span)?.id ?? "", d.message].join("\n");
+    const key = [d.code, d.file ?? "", d.span.start, ownerOfSpan(d.span)?.id ?? "", d.message, ...(d.hints ?? [])].join(
+      "\n",
+    );
     return said.size === said.add(key).size;
   };
 }
