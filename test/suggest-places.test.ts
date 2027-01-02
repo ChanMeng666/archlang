@@ -1,0 +1,261 @@
+/** An opening `suggest` offers must not bring a warning about its own place (RM9.986), whichever way the plan is turned. */
+import { describe as suite, expect, it } from "vitest";
+import { compile, lint, suggestTopology } from "../src/index.js";
+import { resolvePlan } from "../src/resolve-full.js";
+
+type XY = [number, number];
+/** A plan that can be drawn in eight directions: positions along a named wall stay as they are. */
+interface Plan {
+  grid?: number;
+  size: XY;
+  thick: number;
+  walls: Array<{ id: string; thick: number; from: XY; to: XY }>;
+  /** Without names, each opening is written at its coordinates. */
+  unnamed?: boolean;
+  rooms: Array<[id: string, use: string, at: XY, size: XY]>;
+  openings: Array<{ text: string; on: string; at: number | XY; tail: string; swing?: "in" | "out" }>;
+  pieces?: Array<[kind: string, at: XY, size: XY]>;
+}
+
+const TURNS = [0, 1, 2, 3, 4, 5, 6, 7];
+/** `turn` & 4 mirrors left to right first; then `turn` & 3 quarter turns about the origin. */
+const turned = (turn: number, [x, y]: XY): XY => {
+  let p: XY = [turn & 4 ? -x : x, y];
+  for (let i = 0; i < (turn & 3); i++) p = [-p[1] + 0, p[0]];
+  return [p[0] + 0, p[1] + 0];
+};
+
+function draw(p: Plan, turn: number): string {
+  const at = (q: XY) => `(${turned(turn, q).join(",")})`;
+  const box = ([x, y]: XY, [w, h]: XY) => {
+    const [a, b] = [turned(turn, [x, y]), turned(turn, [x + w, y + h])];
+    return `at (${Math.min(a[0], b[0])},${Math.min(a[1], b[1])}) size ${Math.abs(a[0] - b[0])}x${Math.abs(a[1] - b[1])}`;
+  };
+  const id = (name: string) => (p.unnamed ? "" : ` id=${name}`);
+  const [w, h] = p.size;
+  const lines = [
+    `wall${id("shell")} exterior thickness ${p.thick} { ${at([0, 0])} ${at([w, 0])} ${at([w, h])} ${at([0, h])} close }`,
+    ...p.walls.map((v) => `wall${id(v.id)} partition thickness ${v.thick} { ${at(v.from)} ${at(v.to)} }`),
+    ...p.rooms.map(([name, use, a, s]) => `room id=${name} ${box(a, s)} uses ${use}`),
+    ...p.openings.map((o) => {
+      // A mirror turns the side `in` opens to, since each wall keeps its first point.
+      const swing = o.swing && ` hinge left swing ${turn & 4 ? (o.swing === "in" ? "out" : "in") : o.swing}`;
+      const place =
+        typeof o.at === "number" ? `on ${o.on} at ${o.at} ${o.tail}` : `at ${at(o.at)} ${o.tail} wall ${o.on}`;
+      return `${o.text} ${place}${swing ?? ""}`;
+    }),
+    ...(p.pieces ?? []).map(([kind, a, s], i) => `furniture ${kind} id=f${i} ${box(a, s)}`),
+  ];
+  return `plan "P" {\n  ${p.grid ? `grid ${p.grid}\n  ` : ""}${lines.join("\n  ")}\n}\n`;
+}
+
+const findings = (source: string) => {
+  const c = compile(source);
+  expect(c.errors, source).toEqual([]);
+  const all = new Map<string, number>();
+  for (const d of [...c.diagnostics, ...lint(source)]) {
+    // A room with no door at all has its own code. `suggest` answers both under one.
+    const code = d.code === "W_ROOM_DISCONNECTED" ? "W_ROOM_UNREACHABLE" : (d.code ?? "");
+    all.set(code, (all.get(code) ?? 0) + 1);
+  }
+  return all;
+};
+
+/** Every choice, pasted alone: its text, where it stands, and the warnings that are new. */
+function offered(source: string, code: string) {
+  const before = findings(source);
+  const hint = suggestTopology(source).find((h) => h.code === code);
+  return (hint?.candidates ?? []).map(({ insertText: text }) => {
+    const edited = source.replace(/\}\s*$/, `${text}\n}\n`);
+    const after = findings(edited);
+    expect(after.get(code) ?? 0, edited).toBeLessThan(before.get(code)!);
+    const o = resolvePlan(edited).ir!.elements.filter((e) => e.kind === "door" || e.kind === "window");
+    const last = o[o.length - 1]!;
+    if (last.kind !== "door" && last.kind !== "window") throw new Error(edited);
+    return {
+      text,
+      at: [last.at.x, last.at.y] as XY,
+      gained: [...after].filter(([k, n]) => n > (before.get(k) ?? 0)).map(([k]) => k),
+    };
+  });
+}
+
+/** Two rooms side by side, 8000 x 4000, entered through the left one. */
+const pair = (thick: number, pieces: Plan["pieces"] = []): Plan => ({
+  size: [8000, 4000],
+  thick,
+  walls: [{ id: "v1", thick: 100, from: [4000, 0], to: [4000, 4000] }],
+  rooms: [
+    ["a", "circulation", [0, 0], [4000, 4000]],
+    ["b", "bedroom", [4000, 0], [4000, 4000]],
+  ],
+  openings: [
+    { text: "window", on: "shell", at: 7000, tail: "width 1200" },
+    { text: "door", on: "shell", at: 2000, tail: "width 900" },
+  ],
+  pieces,
+});
+
+/** The plan, the warning, the place of the choice under test, and its text drawn as is and mirrored. */
+const CASES: Array<[name: string, plan: Plan, code: string, at: XY, plain: string, mirrored: string]> = [
+  [
+    // Shell face 100 + a 100 nib = 200; the table starts at 1500. Middle of 200..1500: 850 of 4000.
+    "clears the furniture on the far side of the wall",
+    pair(200, [["table_round", [2900, 1500], [1000, 1000]]]),
+    "W_ROOM_UNREACHABLE",
+    [4000, 850],
+    "door on v1 at 21.25% width 900",
+    "door on v1 at 21.25% width 900",
+  ],
+  [
+    // The entrance (16800 = 2000 along the left wall) opens 900 into the 1400 hall. So does the plain leaf at
+    // the middle of v1, whose `in` side is the hall: it has to open the other way. Mirrored, `in` is the bedroom.
+    "hangs the leaf clear of the next door's",
+    {
+      size: [5400, 4000],
+      thick: 200,
+      walls: [{ id: "v1", thick: 100, from: [1400, 0], to: [1400, 4000] }],
+      rooms: [
+        ["a", "circulation", [0, 0], [1400, 4000]],
+        ["b", "bedroom", [1400, 0], [4000, 4000]],
+      ],
+      openings: [
+        { text: "window", on: "shell", at: 3400, tail: "width 1200" },
+        { text: "door", on: "shell", at: 16800, tail: "width 900", swing: "in" },
+      ],
+    },
+    "W_ROOM_UNREACHABLE",
+    [1400, 2000],
+    "door on v1 at 50% width 900 swing out",
+    "door on v1 at 50% width 900",
+  ],
+  [
+    // Shell face 150 + a 100 nib = 250; the wardrobe starts at 1300. Middle: 775 of 4000, jamb at 325.
+    "measures from the face of the wall it meets, not from the corner",
+    pair(300, [
+      ["wardrobe", [4050, 1300], [600, 1200]],
+      ["wardrobe", [4050, 2500], [600, 1200]],
+    ]),
+    "W_ROOM_UNREACHABLE",
+    [4000, 775],
+    "door on v1 at 19.375% width 900",
+    "door on v1 at 19.375% width 900",
+  ],
+  [
+    // The island stands 850 off the top wall's face, short of the 914 a way out needs, so the free run there
+    // is 0..2000 (or 4000..6000, which the wall reaches later). Middle: 1000 of the 17200 mm wall.
+    "keeps the exit's own depth, from the wall's face",
+    {
+      size: [6000, 2600],
+      thick: 300,
+      walls: [],
+      rooms: [["a", "living", [0, 0], [6000, 2600]]],
+      openings: [],
+      pieces: [["island", [2000, 1000], [2000, 600]]],
+    },
+    "W_NO_ENTRANCE",
+    [1000, 0],
+    "door on shell at 5.814% width 900",
+    "door on shell at 5.814% width 900",
+  ],
+];
+
+suite.each(CASES)("%s", (_name, plan, code, at, plain, mirrored) => {
+  it.each(TURNS)("in direction %i", (turn) => {
+    const source = draw(plan, turn);
+    const choices = offered(source, code);
+    expect(
+      choices.flatMap((c) => c.gained),
+      source,
+    ).toEqual([]);
+    const choice = choices.find((c) => c.text === (turn & 4 ? mirrored : plain));
+    expect(choice, JSON.stringify(choices)).toBeDefined();
+    const want = turned(turn, at);
+    // A percentage keeps three decimals, so a place on a long wall is within a tenth of a millimetre.
+    expect(Math.abs(choice!.at[0] - want[0]), source).toBeLessThan(0.1);
+    expect(Math.abs(choice!.at[1] - want[1]), source).toBeLessThan(0.1);
+  });
+});
+
+it.each(TURNS)("writes a place on the plan's grid, the same one in direction %i", (turn) => {
+  // Half of 3050 is 1525, between the grid points 1500 and 1550. The wall starts at 0, so 1500 is the nearer.
+  const unnamed: Plan = {
+    grid: 50,
+    size: [8000, 3050],
+    thick: 200,
+    unnamed: true,
+    walls: [
+      { id: "v1", thick: 100, from: [4000, 0], to: [4000, 3050] },
+      { id: "v2", thick: 100, from: [7000, 0], to: [7000, 3050] },
+    ],
+    rooms: [
+      ["a", "circulation", [0, 0], [4000, 3050]],
+      ["b", "bedroom", [4000, 0], [3000, 3050]],
+    ],
+    openings: [
+      { text: "window", on: "exterior", at: [5500, 0], tail: "width 1200" },
+      { text: "door", on: "exterior", at: [2000, 0], tail: "width 900" },
+    ],
+  };
+  const first = offered(draw(unnamed, turn), "W_ROOM_UNREACHABLE")[0]!;
+  expect(first.text).toBe(`door at (${turned(turn, [4000, 1500]).join(", ")}) width 900`);
+  expect(first.at).toEqual(turned(turn, [4000, 1500]));
+  expect(first.gained).toEqual([]);
+  // A named wall takes the same place as a share of its length: 1500 of 3050.
+  const named: Plan = {
+    ...unnamed,
+    unnamed: false,
+    openings: [
+      { text: "window", on: "shell", at: 5500, tail: "width 1200" },
+      { text: "door", on: "shell", at: 2000, tail: "width 900" },
+    ],
+  };
+  const share = offered(draw(named, turn), "W_ROOM_UNREACHABLE")[0]!;
+  expect(share.text).toBe("door on v1 at 49.18% width 900");
+  expect(share.at).toEqual(turned(turn, [4000, 1500]));
+});
+
+it.each(TURNS)("offers no window where none fits in direction %i", (turn) => {
+  // The bedroom's one outside edge runs from 2000 to 3400. Each partition takes 50, and a 300 mm wall keeps a
+  // nib of 150: 2200..3200 is 1000 mm, and the window is 1200.
+  const plan = (right: number): Plan => ({
+    size: [6000, 4000],
+    thick: 300,
+    walls: [
+      { id: "v1", thick: 100, from: [2000, 0], to: [2000, 4000] },
+      { id: "v2", thick: 100, from: [right, 0], to: [right, 4000] },
+      { id: "h1", thick: 100, from: [2000, 2000], to: [right, 2000] },
+    ],
+    rooms: [
+      ["a", "circulation", [0, 0], [2000, 4000]],
+      ["b", "bedroom", [2000, 0], [right - 2000, 2000]],
+      ["c", "storage", [2000, 2000], [right - 2000, 2000]],
+    ],
+    openings: [
+      { text: "door", on: "shell", at: 1000, tail: "width 900" },
+      { text: "door", on: "v1", at: 1000, tail: "width 800" },
+    ],
+  });
+  const source = draw(plan(3400), turn);
+  expect(findings(source).has("W_BEDROOM_NO_WINDOW")).toBe(true);
+  expect(offered(source, "W_BEDROOM_NO_WINDOW")).toEqual([]);
+  // 200 mm more is just enough: 2200..3400, its middle 2800 of the 20000 mm wall.
+  const [window] = offered(draw(plan(3600), turn), "W_BEDROOM_NO_WINDOW");
+  expect(window).toMatchObject({ text: "window on shell at 14% width 1200", gained: [] });
+});
+
+it("keeps every choice of a plan with no furniture and no door as it was", () => {
+  // Each text warns about a corner when pasted: nothing stands in the plan to measure another place against.
+  const source = `plan "P" {
+    wall id=w exterior thickness 200 { (0,0) (1000,0) (1000,2000) (0,2000) close }
+    room id=a at (0,0) size 1000x2000
+  }`;
+  const texts = (s: string) => suggestTopology(s).flatMap((h) => h.candidates.map((c) => c.insertText));
+  expect(texts(source)).toEqual([
+    "door on w at 33.333% width 900",
+    "door on w at 83.333% width 900",
+    "door on w at 8.333% width 900",
+  ]);
+  const furnished = source.replace("size 1000x2000", "size 1000x2000\n    furniture plant at (450,950) size 100x100");
+  expect(texts(furnished)).not.toContain("door on w at 8.333% width 900");
+});
