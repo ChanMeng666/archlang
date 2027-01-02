@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `compile(source, { plainFurniture: true })` draws each piece of furniture as its plain box instead of its symbol, for a
+  program that draws its own symbols over the plan. Sizes, places, turns and checks stay as they are, and SVG, DXF
+  and PDF follow. Without the option every drawing is unchanged. See
+  [plain boxes](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#plain-boxes-for-your-own-symbols).
+
 ## [1.91.0] - 2027-01-02
 
 ### Added

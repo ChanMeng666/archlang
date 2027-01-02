@@ -64,7 +64,7 @@ import { noteDimension, noteFurnitureSize, noteSnap } from "../ir/silent-accepts
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
-import { mapSceneNode } from "./glyph-lib.js";
+import { dashedPattern, mapSceneNode } from "./glyph-lib.js";
 import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating } from "./seating.js";
 import { chargeSteps, indelDistance, tryChargeAdvice } from "../expr.js";
 import { alongHost, OUTSIDE_UNREAD, type Standing, type Stretch } from "../host-spot.js";
@@ -165,16 +165,35 @@ function seated(n: FurnitureNode, f: RFurniture, ctx: ResolveCtx): RFurniture {
   return f;
 }
 
-function renderFootprint(f: RFurniture, points: Point[], centre: Point, { theme, sizes }: RenderCtx): SceneNode[] {
-  const nodes: SceneNode[] = [
-    {
-      layer: "furniture",
-      prim: { t: "polygon", pts: points },
-      paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
-    },
-  ];
+/** An outline in the pens of a piece that draws no symbol. */
+const footprintNode = (pts: Point[], { theme, sizes }: RenderCtx): SceneNode => ({
+  layer: "furniture",
+  prim: { t: "polygon", pts },
+  paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
+});
+
+function renderFootprint(f: RFurniture, points: Point[], centre: Point, ctx: RenderCtx): SceneNode[] {
+  const { theme, sizes } = ctx;
+  const nodes: SceneNode[] = [footprintNode(points, ctx)];
   const label = f.label ? furnitureLabelPrim(f.label, centre, f.size, sizes.furnFont, f.poly) : null;
   if (label) nodes.push({ layer: "furniture", prim: label, paint: { fill: theme.furnitureLabel } });
+  return nodes;
+}
+
+/**
+ * A catalogued piece as its plain box (`CompileOptions.plainFurniture`): {@link renderFootprint}'s, but
+ * with no fill where the symbol has none to hide what it overlaps. What is above the cut plane is
+ * dashed, as its symbol is; a rug is an outline. `points` starts with the two ends of the back.
+ */
+function renderPlain(f: RFurniture, points: Point[], centre: Point, ctx: RenderCtx): SceneNode[] {
+  const nodes = renderFootprint(f, points, centre, ctx);
+  const { overhead, underlay } = drawingSpec(f.category) ?? {};
+  if (!overhead && !underlay) return nodes;
+  const box = nodes[0]!;
+  const paint = { ...box.paint, fill: "none" };
+  nodes[0] = overhead
+    ? { ...box, paint: { ...paint, dash: dashedPattern(ctx.sizes) }, lineType: "dashed" }
+    : { ...box, paint };
   return nodes;
 }
 
@@ -791,7 +810,13 @@ export const furniture: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
-    const whole = (own: SceneNode[]): SceneNode[] => (f._seating ? drawSeating(f, own, theme, sizes) : own);
+    const plain = ctx.plainFurniture === true;
+    const whole = (own: SceneNode[]): SceneNode[] =>
+      !f._seating
+        ? own
+        : plain
+          ? [...own, ...seatingOf(f)!.stools.map((s) => footprintNode(s, ctx))]
+          : drawSeating(f, own, theme, sizes);
     if (f.poly) return whole(renderFootprint(f, f.poly, polygonLabelPoint(f.poly), ctx));
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
@@ -808,7 +833,7 @@ export const furniture: ElementDef = {
     // and the room furniture alike, since the glyph layer landed. An uncatalogued word
     // (`furniture hammock …`) falls back to the labelled rectangle below, which is now the
     // ONLY path that renders a furniture `label` at all.
-    let nodes = fixtureGlyph(f.category, rect, theme, sizes);
+    let nodes = plain ? null : fixtureGlyph(f.category, rect, theme, sizes);
     // A REFLECTED piece (its own `mirror`, or `place … mirror`) draws the symbol's mirror image,
     // about the footprint's own vertical centre line and BEFORE the quarter-turn — the two together
     // are the exact factorisation of the frame (`elements/glyph-chirality.ts`). A symbol
@@ -818,7 +843,12 @@ export const furniture: ElementDef = {
     // label is no exception: text is never mirrored, so it reads bottom to top on the plain
     // piece and on its reflection alike (`test/glyph-chirality.test.ts` pins both).
     if (nodes && f._mirror) nodes = mirrorGlyph(nodes, cx);
-    nodes ??= renderFootprint(f, rectCorners(rect.x, rect.y, rect.w, rect.h), pointAt(cx, cy), ctx);
+    nodes ??= (plain ? renderPlain : renderFootprint)(
+      f,
+      rectCorners(rect.x, rect.y, rect.w, rect.h),
+      pointAt(cx, cy),
+      ctx,
+    );
     return whole(deg === 0 ? nodes : nodes.map((n) => rotateNode(n, pointAt(cx, cy), deg)));
   },
   /**
