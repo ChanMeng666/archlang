@@ -117,7 +117,7 @@ describe("W_BOUNDARY_NO_WALL: a partition is quoted through a door that stands o
       expect(found(source("shell"), "W_BOUNDARY_NO_WALL").hints![0]).toContain("is written for another wall (`shell`)");
     }
   });
-  it("quotes none for a door in a placed component, which no wall outside it carries", () => {
+  it("quotes one for a placed component's door at a point, which a wall outside it carries, and none for one that names its wall", () => {
     const [id, rooms] = [TURNS[0]!, plan(TURNS[0]!, "").split("\n").slice(1, -1).join("\n")];
     for (const turn of ["", " rotate 270 mirror y"]) {
       const placed = (inner: string) => `plan "Placed" {
@@ -128,9 +128,15 @@ ${rooms}
   place unit() as u at (9000,9000)${turn}
 }`;
       const alone = plan(id, `component leaf() { door at (0,0) width 900 }\n  place leaf() as u at (4000,2000)${turn}`);
-      for (const source of [placed("door at (4000,2000) width 900"), alone]) {
+      // Written at a point and naming no wall, the door is hosted by the plan's wall once it is drawn (ADR 0016 §3).
+      for (const source of [placed("door at (4000,2000) width 900"), alone]) clean(source, "W_BOUNDARY_NO_WALL");
+      // One that names a wall stands only in its component's.
+      for (const source of [
+        placed("door at (4000,2000) width 900 wall p"),
+        alone.replace("(0,0) width 900", "(0,0) width 900 wall p"),
+      ]) {
         expect(found(source, "W_BOUNDARY_NO_WALL").hints![0], source).toContain(
-          "a door on its line is in the component placed as `u`",
+          "a door on its line is in the component placed as `u`, and names its wall or its place on one",
         );
         expect(pasted(source, "W_BOUNDARY_NO_WALL").rows).toEqual([]);
       }

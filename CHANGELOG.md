@@ -10,13 +10,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Behaviour change.** A `door`, `window` or `opening` written at a point in a `place`d component, on none
-  of that component's walls, is now hosted by the nearest wall of the plan within reach. The wall is cut,
-  `describe()` lists the door `between` the rooms on both sides (`exterior` included), and `W_NO_ENTRANCE` no
-  longer appears beside an entrance a component drew. Before, such a door was drawn on no wall and cut nothing.
-  The `W_DOOR_OFF_WALL` (or window, or opening) warning the component raised for it goes when a wall outside
-  hosts it. Where two different walls are equally near, neither is cut and the new warning
-  `W_OPENING_HOST_TIE` names both. A curved wall segment does not host this way, and `wall <id>` in a component
-  still names only its own walls. A plan whose components' openings all stand on their own walls is unchanged.
+  of that component's walls, is now hosted by the nearest standing wall of the plan that reaches it. The wall is
+  cut, `describe()` lists the door `between` the rooms on both sides (`exterior` included), and `W_NO_ENTRANCE`
+  no longer appears beside an entrance a component drew. Its heights are read against that wall, so a head above
+  it is `E_OPENING_ABOVE_WALL`, as for the same statement written in the plan. Before, such a door was drawn on
+  no wall and cut nothing. The `W_DOOR_OFF_WALL` (or window, or opening) warning the component raised for it
+  goes when a wall outside hosts it. Where two different walls are equally near, neither is cut and the new
+  warning `W_OPENING_HOST_TIE` names both. A curved wall segment and a wall being demolished do not host this
+  way, and `wall <id>` in a component still names only its own walls. `W_BOUNDARY_NO_WALL` now quotes the
+  missing partition through such a door, since a wall drawn in the plan hosts it. Plan JSON writes the
+  component's row without its far wall's category. A plan whose components' openings all stand on their own
+  walls is unchanged.
   See [ADR 0016](https://github.com/ChanMeng666/archlang/blob/main/docs/adr/0016-component-instances-and-frames.md).
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's

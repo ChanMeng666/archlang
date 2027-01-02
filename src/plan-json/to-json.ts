@@ -472,7 +472,11 @@ function frameJson(
       const base: OpeningJson = { kind: e.kind, id: e.id, ...(e._written ?? e.at), width: e.width };
       const by = written(e);
       Object.assign(base, by);
-      if (!by?.relation && e.host?.category !== undefined) base.wall = e.host.category;
+      // In a component's body, an opening that has left its walls keeps the category it wrote, never its
+      // far host's.
+      if (e._hostLeft && e._instance === undefined) {
+        if (e._hostLeft.category !== undefined) base.wall = e._hostLeft.category;
+      } else if (!by?.relation && e.host?.category !== undefined) base.wall = e.host.category;
       if (e.kind === "door") {
         // A door's clauses are emitted only when its KIND accepts them, because
         // `emitOpening` below turns this payload back into source: writing `hinge` on

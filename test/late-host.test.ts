@@ -21,7 +21,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
+import { compile, describe as describePlan, lint, planFromJson, planToJson, resolvePlan } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { type CompilerApi, allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
 import { corpusFiles, REPO_ROOT } from "./helpers/corpus.js";
@@ -138,7 +138,7 @@ suite("the frame carries a late-hosted opening as it carries one on the componen
     const bare = (id: string) => id.slice(id.indexOf(".") + 1);
     const els = (r.ir!.elements as unknown as Any[])
       .filter((e) => e.kind === "door" || e.kind === "window" || e.kind === "opening")
-      .map(({ _zone, _component, _instance, span, ...e }) => ({ ...e, id: bare(e.id as string) }));
+      .map(({ _zone, _component, _instance, _hostLeft, span, ...e }) => ({ ...e, id: bare(e.id as string) }));
     const cuts = (r.ir!.elements as unknown as Any[])
       .filter((e) => e.kind === "wall")
       .map((w) => (w.openings as Any[]).map((o) => ({ ...o, ownerId: bare(o.ownerId as string) })));
@@ -271,20 +271,258 @@ suite("`W_OPENING_HOST_TIE`: two walls equally near", () => {
     expect(hostOf(s, "e.window_1")).toBe("shell");
   });
 
-  it("a second wall as near but too thin to reach the point is no tie", () => {
-    const outer =
-      "wall id=thick exterior thickness 400 { (0,0) (4000,0) }\n  wall id=thin partition thickness 50 { (0,800) (4000,800) }";
-    const s = placed("door at (2000, 400) width 900", outer);
-    expect(compileCodes(s)).toEqual([]);
-    expect(hostOf(s, "e.door_1")).toBe("thick");
+  it.each([false, true])(
+    "a wall as near but too thin to reach the point is no tie, whichever is written first (swapped: %s)",
+    (swap) => {
+      const thick = "wall id=thick exterior thickness 400 { (0,0) (4000,0) }";
+      const thin = "wall id=thin partition thickness 50 { (0,800) (4000,800) }";
+      const s = placed("door at (2000, 400) width 900", swap ? `${thin}\n  ${thick}` : `${thick}\n  ${thin}`);
+      expect(compileCodes(s)).toEqual([]);
+      expect(hostOf(s, "e.door_1")).toBe("thick");
+    },
+  );
+
+  it.each([false, true])(
+    "a straight wall meeting a curved one is a tie at the joint, whichever is written first (swapped: %s)",
+    (swap) => {
+      const straight = "wall id=run exterior thickness 200 { (0,0) (2000,0) }";
+      const bow = "wall id=bow exterior thickness 200 { (2000,0) arc (4000,0) radius 1000 cw }";
+      const s = placed("door at (2000, 0) width 700", swap ? `${bow}\n  ${straight}` : `${straight}\n  ${bow}`);
+      expect(compileCodes(s)).toEqual(["W_OPENING_HOST_TIE"]);
+      expect(hostOf(s, "e.door_1")).toBeNull();
+    },
+  );
+
+  it.each([false, true])(
+    "two walls a fraction of a millimetre apart are not a tie: the nearer hosts (swapped: %s)",
+    (swap) => {
+      const a = "wall id=a exterior thickness 200 { (0,0) (4000,0) }";
+      const b = "wall id=b exterior thickness 200 { (0,0.3) (4000,0.3) }";
+      const s = `plan "t" {\n  component kit() {\n  door at (2000, 0.1) width 900\n  }\n  ${swap ? `${b}\n  ${a}` : `${a}\n  ${b}`}\n  place kit() as e at (0,0)\n}`;
+      expect(compileCodes(s)).toEqual([]);
+      expect(hostOf(s, "e.door_1")).toBe("a");
+    },
+  );
+
+  it("walls of two categories: the hint's word, added to the component's statement, chooses", () => {
+    const outer = `${SHELL}\n  wall id=p partition thickness 100 { (2000,0) (2000,3000) }`;
+    const hint = compile(placed("door at (2000, 0) width 900", outer), { noCache: true }).diagnostics[0]!.hints![0]!;
+    expect(hint).toBe("Add `wall exterior` or `wall partition` to the door to say which kind of wall it stands in.");
+    for (const [word, wall] of [
+      ["exterior", "shell"],
+      ["partition", "p"],
+    ] as const) {
+      const fixed = placed(`door at (2000, 0) width 900 wall ${word}`, outer);
+      expect(compileCodes(fixed)).toEqual([]);
+      expect(hostOf(fixed, "e.door_1")).toBe(wall);
+    }
+  });
+
+  it("walls derived from rooms are named by their rooms, and the hint's statement compiles", () => {
+    const rooms = `room id=a at (0,0) size 4000x3000 label "A"\n  room id=b at (4000,0) size 3000x3000 label "B"\n  room id=c at (0,3000) size 4000x3000 label "C"\n  room id=d at (4000,3000) size 3000x3000 label "D"\n  walls from rooms exterior 200 partition 100`;
+    const s = placed("opening at (4000, 3000) width 900", rooms);
+    const d = compile(s, { noCache: true }).diagnostics.filter((x) => x.code === "W_OPENING_HOST_TIE");
+    expect(d).toHaveLength(1);
+    const ways = [...d[0]!.hints![0]!.matchAll(/`(between \S+ and \S+ at center)`/g)].map((m) => m[1]!);
+    expect(ways).toHaveLength(2);
+    expect(d[0]!.hints![0]).not.toContain("id=");
+    for (const way of ways) {
+      const fixed = plan(`${rooms}\n  opening ${way} width 900`);
+      expect(compile(fixed, { noCache: true }).errors, way).toEqual([]);
+      expect(compileCodes(fixed), way).not.toContain("W_OPENING_HOST_TIE");
+    }
   });
 
   it("walls with no written id are named by the id they were given, which the plan can write", () => {
     const anon = "wall exterior thickness 200 { (0,0) (4000,0) }\n  wall exterior thickness 200 { (0,0) (4000,0) }";
     const hint = compile(placed("door at (2000, 0) width 900", anon), { noCache: true }).diagnostics[0]!.hints![0]!;
-    expect(hint).toContain("`wall exterior_1` or `wall exterior_2`");
+    expect(hint).toContain("with `wall exterior_1` after its width or `wall exterior_2` after its width");
     const fixed = plan(`${anon}\n  door at (2000, 0) width 900 wall exterior_2`);
     expect(hostOf(fixed, "door_1")).toBe("exterior_2");
+  });
+});
+
+suite("a wall being demolished hosts nothing after placement", () => {
+  const door = "door at (2000, 0) width 900";
+  const OLD = "wall id=old exterior thickness 200 status demolish { (0,0) (4000,0) }";
+  const NEW = "wall id=new exterior thickness 200 status new { (0,0) (4000,0) }";
+
+  it.each([false, true])(
+    "beside a new wall on its line, the new wall hosts: no tie and no error (swapped: %s)",
+    (swap) => {
+      const s = placed(door, swap ? `${NEW}\n  ${OLD}` : `${OLD}\n  ${NEW}`);
+      expect(compileCodes(s)).toEqual([]);
+      expect(hostOf(s, "e.door_1")).toBe("new");
+    },
+  );
+
+  it("alone, it leaves the door as it was: the plan still compiles", () => {
+    const s = placed(door, OLD);
+    expect(compile(s, { noCache: true }).errors).toEqual([]);
+    expect(compileCodes(s)).toEqual([]);
+    expect(hostOf(s, "e.door_1")).toBeNull();
+  });
+});
+
+suite("what the opening kept of the host its component gave it goes", () => {
+  it("`wall exterior` in a component with walls of its own, none exterior: hosted, and `W_DOOR_OFF_WALL` withdrawn", () => {
+    const s = placed(
+      "wall id=own partition thickness 100 { (1000,1500) (3000,1500) }\n  door at (2000, 0) width 900 wall exterior",
+    );
+    expect(hostOf(s, "e.door_1")).toBe("shell");
+    expect(cutsOf(s, "shell")).toEqual(["e.door_1"]);
+    expect(compileCodes(s)).toEqual([]);
+  });
+
+  it("a head held to a low wall of its own, far off: read again against the wall that hosts it", () => {
+    const inner =
+      "wall id=own partition thickness 100 height 1800 { (0,9000) (4000,9000) }\n  door at (2000, 0) width 900\n  opening at (3000, 0) width 600";
+    const s = placed(inner);
+    expect(compileCodes(s)).toEqual([]);
+    expect(opening(s, "e.door_1").head).toBe(2100);
+    expect(opening(s, "e.opening_1").head).toBe(3000);
+    // And the other way: the wall outside is the low one.
+    const low = placed(inner.replace(" height 1800", ""), SHELL.replace("thickness 200", "thickness 200 height 1800"));
+    expect(compileCodes(low)).toEqual(["E_OPENING_ABOVE_WALL"]);
+  });
+
+  it("a far curved wall's jambs and refusals", () => {
+    const bow = "wall id=bow partition thickness 100 { (0,9000) arc (2000,9000) radius 1000 cw }";
+    const inner = `${bow}\n  door sliding at (2000, 0) width 900\n  door at (4000, 0) width 2500\n  opening at (6000, 0) width 2500`;
+    const s = placed(inner, "wall id=long exterior thickness 200 { (0,0) (8000,0) }");
+    expect(compileCodes(s)).toEqual([]);
+    for (const id of ["e.door_1", "e.door_2", "e.opening_1"]) {
+      expect(hostOf(s, id)).toBe("long");
+      expect(opening(s, id).jambs).toBeUndefined();
+    }
+    const cuts = opening(s, "long").openings as { jambs?: string }[];
+    expect(cuts.map((c) => c.jambs)).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+suite("the law: a door written in a component stands as the same door written in the plan", () => {
+  const WALLS: [string, string][] = [
+    ["a plain shell", SHELL],
+    ["a shell lower than a door", SHELL.replace("thickness 200", "thickness 200 height 1800")],
+    ["a shell taller than the storey", SHELL.replace("thickness 200", "thickness 200 height 4200")],
+    ["a low storey", `height 2000\n  ${SHELL}`],
+    ["a thick wall beside a thin one", `${SHELL}\n  wall id=thin partition thickness 50 { (0,250) (4000,250) }`],
+  ];
+  const OPENINGS = [
+    "door at (2000, 0) width 900",
+    "door at (2000, 50) width 900 hinge right swing out",
+    "door at (2000, 0) width 900 head 2400",
+    "door at (2000, 0) width 900 wall exterior",
+    "door sliding at (2000, 0) width 1200",
+    "window at (4000, 1500) width 1200",
+    "window at (4000, 1500) width 1200 sill 300 head 2600",
+    "window at (4000, 1500) width 1200 sill 2500 head 2400",
+    "opening at (0, 1500) width 1000",
+    "opening at (0, 1500) width 1000 head 1900",
+    "opening at (0, 1500) width 1000 head 99999999",
+  ];
+  /** Every component shape the rule reaches: nothing but the opening, or a far wall of its own. */
+  const INNERS: [string, string][] = [
+    ["alone", ""],
+    ["with a far wall of its own", "wall id=own partition thickness 100 { (0,9000) (4000,9000) }\n  "],
+  ];
+  const bare = (id: string) => id.slice(id.indexOf(".") + 1);
+  const facts = (src: string, inComponent: boolean) => {
+    const r = resolvePlan(src);
+    const own = (id: string) => (inComponent ? bare(id) : id);
+    const els = (r.ir?.elements ?? []) as unknown as Any[];
+    const stands = els
+      .filter((e) => e.kind === "door" || e.kind === "window" || e.kind === "opening")
+      .map(({ _zone, _component, _instance, _hostLeft, _flipHingeText, _slideSpan, span, ...e }) => ({
+        ...e,
+        id: own(e.id as string),
+      }));
+    const cuts = els
+      .filter((e) => e.kind === "wall" && !(e.id as string).includes("."))
+      .map((w) => [w.id, (w.openings as Any[]).map((o) => ({ ...o, ownerId: own(o.ownerId as string) }))]);
+    const said = (list: readonly { code?: string; message: string; hints?: string[]; severity: string }[]) =>
+      list.map((d) => [d.code, d.severity, d.message, d.hints]);
+    const doors = (describePlan(src) as unknown as { doors?: Any[] }).doors?.map(({ id, instance, ...d }) => d);
+    // A lint message names the door by its id in the plan.
+    const named = said(lint(src)).map((row) => JSON.parse(JSON.stringify(row).replaceAll('\\"e.', '\\"')));
+    return { stands, cuts, compile: said(r.diagnostics), lint: named, doors };
+  };
+
+  const cases = WALLS.flatMap(([w, walls]) =>
+    OPENINGS.flatMap((o) => INNERS.map(([i, inner]) => [`${o}, ${i}, in ${w}`, walls, o, inner] as const)),
+  );
+  it.each(cases)("%s", (_, walls, statement, inner) => {
+    const direct = plan(`${walls}\n  ${statement}`);
+    const inside = placed(`${inner}${statement}`, walls);
+    const want = facts(direct, false);
+    const got = facts(inside, true);
+    // A plan with an error resolves to no element: its reports are then the whole comparison.
+    const refused = want.compile.some(([, severity]) => severity === "error");
+    expect(want.stands).toHaveLength(refused ? 0 : 1);
+    if (!refused) expect((want.stands[0] as Any).host).not.toBeNull();
+    expect(got.stands).toEqual(want.stands);
+    expect(got.cuts).toEqual(want.cuts);
+    expect(got.compile).toEqual(want.compile);
+    expect(got.doors).toEqual(want.doors);
+    // The component's own far wall is the plan's to lint; nothing else differs.
+    if (inner === "") expect(got.lint).toEqual(want.lint);
+  });
+
+  it("the cases reach every report the heights make", () => {
+    const codes = new Set(cases.flatMap(([, walls, o]) => compileCodes(plan(`${walls}\n  ${o}`))));
+    expect([...codes].sort()).toEqual(["E_HEIGHT_RANGE", "E_OPENING_ABOVE_WALL", "E_SILL_ABOVE_HEAD"]);
+  });
+});
+
+suite("whether an opening has left its component's walls is read in the component's own frame", () => {
+  // A 200 mm wall reaches exactly 300 mm: the door at 300 is on it, by the component's own numbers.
+  const inner = "wall id=own partition thickness 200 { (0,0) (4000,0) }\n  door at (2000, 300) width 900";
+  it.each([
+    "at (0.1, 0.2)",
+    "at (1000.7, 333.3) rotate 90",
+    "at (0.3, 0.1) rotate 270 mirror x",
+    "at (100000 / 3, 0.1 + 0.2)",
+  ])("place … %s keeps the door on its own wall", (where) => {
+    const s = plan(
+      `component kit() {\n  ${inner}\n  }\n  wall id=out exterior thickness 400 { (-9000,300) (9000,300) }\n  wall id=up exterior thickness 400 { (-300,-9000) (-300,9000) }\n  place kit() as e ${where}`,
+    ).replace("  grid 50\n", "");
+    expect(hostOf(s, "e.door_1")).toBe("e.own");
+    expect(compileCodes(s).filter((c) => c !== "W_ROOM_OVERLAP")).toEqual([]);
+  });
+});
+
+suite("Plan JSON: a component's door that left its walls comes back on the plan's wall", () => {
+  const inner = "wall id=own partition thickness 100 { (1000,1500) (3000,1500) }\n  door at (2000, 0) width 900";
+  const back = (src: string): string => {
+    const out = planToJson(src);
+    const r = planFromJson(out.json);
+    expect(r.diagnostics).toEqual([]);
+    return r.source!;
+  };
+
+  it("writes no `wall` for it, and the round trip cuts the same wall", () => {
+    const src = placed(inner);
+    const json = planToJson(src).json as unknown as { components: { body: { openings: Any[] } }[] };
+    expect(json.components[0]!.body.openings[0]!.wall).toBeUndefined();
+    const again = back(src);
+    expect(hostOf(again, "e.door_1")).toBe("shell");
+    expect(cutsOf(again, "shell")).toEqual(["e.door_1"]);
+    expect(compile(again, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
+    expect(describePlan(again)).toEqual(describePlan(src));
+  });
+
+  it("keeps the category the statement wrote", () => {
+    const outer = `${SHELL}\n  wall id=p partition thickness 100 { (0,150) (4000,150) }`;
+    const src = placed("door at (2000, 100) width 900 wall exterior", outer);
+    const json = planToJson(src).json as unknown as { components: { body: { openings: Any[] } }[] };
+    expect(json.components[0]!.body.openings[0]!.wall).toBe("exterior");
+    expect(hostOf(back(src), "e.door_1")).toBe("shell");
+  });
+
+  it("a door on its component's own wall is written as before", () => {
+    const src = placed("wall id=own partition thickness 100 { (0,100) (4000,100) }\n  door at (2000, 100) width 900");
+    const json = planToJson(src).json as unknown as { components: { body: { openings: Any[] } }[] };
+    expect(json.components[0]!.body.openings[0]!.wall).toBe("partition");
   });
 });
 

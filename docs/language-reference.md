@@ -752,17 +752,18 @@ as a parameter, or the parent draws the connecting element — as
 
 **One exception: a door with no wall of its own.** A `door`, `window` or `opening`
 written at a point (`at (x,y)`) in a component, which lies on none of the walls
-that component can see, is hosted after placement by the nearest wall of the plan
-within reach of its placed point, as the same statement written in the plan would
-be. The wall is cut, the door is `between` the rooms on its two sides, and
-`W_NO_ENTRANCE` counts it. So a component can be an entrance set or a bay of
-windows, and the plan draws the walls. The component's statements still see
+that component can see, is hosted after placement by the nearest standing wall of
+the plan that reaches its placed point. The wall is cut, the door is `between` the
+rooms on its two sides, `W_NO_ENTRANCE` counts it, and its heights are read
+against that wall, so it has the host, the heights and the reports of the same
+statement written in the plan. A component can therefore be an entrance set or a
+bay of windows, and the plan draws the walls. The component's statements still see
 nothing outside: `wall <id>` and `on <wall>` name only its own walls, and
-`swing into`, `swing inward` and an inherited head read only what it can see
-(`wall exterior` and the other categories do filter the plan's walls). Where two
-different walls are equally near, neither is cut and `W_OPENING_HOST_TIE` says how
-to choose. A curved wall segment does not host this way. Too far from every wall,
-the opening is as it was.
+`swing into` and `swing inward` read only what it can see (`wall exterior` and the
+other categories do filter the plan's walls). Where two different walls are
+equally near, neither is cut and `W_OPENING_HOST_TIE` says how to choose. A curved
+wall segment and a wall being demolished do not host this way. Reached by no
+wall, the opening is as it was.
 
 Reaching in is not only by id. Every rule that searches walls or rooms by position
 or category finds the instances a component places, exactly as the same rule at
