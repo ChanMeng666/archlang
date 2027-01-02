@@ -2189,6 +2189,8 @@ function passagesOf(
   shafts: readonly ShaftArrival[],
   work: PassageWork,
   storey: PassageStorey,
+  /** The grid is for more than one view of the storey, and keeps the lines of all of them. */
+  everyView = false,
 ): PassageLines[] | null {
   const halls = rooms.flatMap((r, room) => (isCirculation(r) ? [room] : []));
   if (halls.length === 0) return [];
@@ -2204,9 +2206,10 @@ function passagesOf(
     Math.min(MAX_PASSAGE_MM, maxOf([0, ...edges.map(clearOf), ...shafts.map((a) => runWidth(a.flight, a.edges[0]!))]));
   const own = widestOf(access);
   const widest = storey.ways ? widestOf(storey.ways) : own;
-  /** The lines this walk can be held to: none longer than its own widest doorway. */
+  /** The lines this walk can be held to: none longer than its own widest doorway. Another view on the same grid can
+   *  have a wider way in, and is held to more of them; no walk is made narrower by a line longer than its doorways. */
   const held = (lines: PassageLines[] | null): PassageLines[] | null => {
-    if (lines === null || own >= widest) return lines;
+    if (everyView || lines === null || own >= widest) return lines;
     chargeSteps(lines.reduce((n, p) => n + p.lines.length, 0));
     return lines.map((p) => ({ ...p, widest: own, lines: p.lines.filter((l) => l.width < own) }));
   };
@@ -2565,7 +2568,7 @@ export function buildNav(
       viaShaft ? arrivals : [],
       lifts,
       stats?.reserveNavCells,
-      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, work, storey),
+      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, work, storey, cache !== undefined),
       { work, storey },
     );
     if (cache) cache.grid = built;

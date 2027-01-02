@@ -6,7 +6,7 @@ import { describe as suite, expect, it } from "vitest";
 import { buildDoorAccessGraph } from "../src/analyze/access-graph.js";
 import { arrivalAccess, entranceInputs } from "../src/analyze/entrance.js";
 import { computeCirculation, type NavStats } from "../src/analyze/circulation.js";
-import { MAX_PASSAGE_READS, passagePinches } from "../src/analyze/passage-sides.js";
+import { MAX_PASSAGE_READS, passagePay, passagePinches, type PassageWork } from "../src/analyze/passage-sides.js";
 import { roomBox } from "../src/analyze.js";
 import { describe, lintWithCoverage } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
@@ -157,6 +157,18 @@ suite("RM9.1046: one reading of the passages of every storey", () => {
     expect(reads).toEqual(EIGHT.map(() => [first, first]));
   });
 
+  it("pays for no line again to measure the walk with the furniture and the columns out", () => {
+    const [, [, open], , [, closed]] = PLANS as [unknown, (typeof PLANS)[number], unknown, (typeof PLANS)[number]];
+    const reads = [open, closed].map((more) => {
+      const src = `plan "One" {\n  units mm\n${storey(20, 1000, undefined, more)}\n}`;
+      return [describe(src).circulation!.blocked, readsOfDescribe(src), readsOfLint(src)];
+    });
+    // The cabinet closes the front door, so the second plan is walked twice; furniture is no side of a passage.
+    expect(reads[0]![0]).toBeUndefined();
+    expect(reads[1]![0]).toBeDefined();
+    expect(reads[1]!.slice(1)).toEqual(reads[0]!.slice(1));
+  });
+
   it("finds the same lines between the walls whether the columns are read with them or not", () => {
     const { ir } = resolvePlan(`plan "One" {\n  units mm\n${storey(20, 1000, undefined, columns)}\n}`, {});
     const posts = [3000, 9000, 15000].map((x) => ({ x: x + 49850, y: 53850, w: 300, h: 300 }));
@@ -177,6 +189,48 @@ suite("RM9.1046: one reading of the passages of every storey", () => {
 
   it("keeps the count", { timeout: 30_000 }, () => {
     expect(MAX_PASSAGE_READS).toBe(3_000_000);
-    expect(readsOfLint(building([1, storey(STUBS, 650)], [2, storey(STUBS, 1000)]))).toBeLessThanOrEqual(3_000_000);
+    // Both storeys as they are drawn fit in it; the first again with its door wider does not, and that spends it.
+    const [narrow, wide] = [storey(STUBS, 650), storey(STUBS, 1000)];
+    const drawn = [narrow, wide].map((s) => readsOfDescribe(`plan "One" {\n  units mm\n${s}\n}`));
+    expect(drawn[0]! + drawn[1]!).toBeLessThan(3_000_000);
+    expect(readsOfLint(building([1, narrow], [2, wide]))).toBe(3_000_000);
+    // What does not fit is refused, and so is everything after it.
+    const work: PassageWork = {};
+    const pay = passagePay(work);
+    expect([pay(2_999_990), pay(10), pay(1), pay(0)]).toEqual([true, true, false, true]);
+    const spent: PassageWork = {};
+    const payPast = passagePay(spent);
+    expect([payPast(2_999_990), payPast(11), payPast(1)]).toEqual([true, false, false]);
+    expect([work.passageReads, spent.passageReads]).toEqual([3_000_000, 3_000_000]);
+  });
+
+  it("holds a room with its own door from outside to the lines its own, wider doorway lets through", () => {
+    // The garden door is 840 clear (7550 to 8450) and the column by it leaves 690 to its far jamb. Every doorway the
+    // walk from the street passes is 660 clear, and that walk reads no line longer.
+    const plan = (x: number): string => `plan "P" {
+      units mm
+      north up
+      site { street west }
+      wall id=ext exterior thickness 200 { (0,0) (12000,0) (12000,5000) (0,5000) close }
+      wall id=p partition thickness 100 { (4000,0) (4000,5000) }
+      room id=liv at (0,0) size 4000x5000 label "Living" uses living
+      room id=gal at (4000,0) size 8000x5000 label "Gallery" uses hall
+      door id=front on ext at 33000 width 720
+      door id=in at (4000,3200) width 720 wall p
+      door id=garden at (8000,0) width 900 wall ext swing out
+      column id=c at (${x},110) size 200x200
+    }`;
+    for (const src of [plan(7560), plan(8240)]) {
+      const read = describe(src).circulation!.rooms.map((r) => [r.roomId, r.bottleneckClearWidthMm]);
+      expect(read).toEqual([
+        ["liv", 660],
+        ["gal", 690],
+      ]);
+      const said = lintWithCoverage(src).diagnostics.filter((d) => d.code === "W_PATH_TOO_NARROW");
+      expect(said.map((d) => / to (".+?" squeezes to \d+ mm)/.exec(d.message)?.[1])).toEqual([
+        '"Living" squeezes to 660 mm',
+        '"Gallery" squeezes to 690 mm',
+      ]);
+    }
   });
 });
