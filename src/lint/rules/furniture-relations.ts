@@ -89,8 +89,9 @@ export function inRoomPhrase(f: RFurniture, ctx: LintContext, forHint = false): 
   return room ? ` in ${echoLabel(room) ?? (forHint ? room.id : ctx.nameOf(room))}` : "";
 }
 
-/** The seated island a warning about its stools is of, by the id its hints use: two islands may share a label. */
-const seatedName = (f: RFurniture): string => `island "${echoName(f.id)}"`;
+/** The seated island a warning about its stools is of, by the id its author gave it: two islands may share a label.
+ *  An id the compiler made up stays out of a message (PS2.22). */
+const seatedName = (f: RFurniture): string => (f._idAuthored === true ? `island "${echoName(f.id)}"` : "the island");
 
 /** What stands in a clear zone, in prose (no id) and in a hint (with one). */
 function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string; hint: string } {

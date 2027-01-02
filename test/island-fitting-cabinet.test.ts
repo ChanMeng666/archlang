@@ -209,14 +209,17 @@ suite("a warning about the stools names their island", () => {
       .filter((d) => d.code === "W_SEAT_SPACING" || d.code === "W_FURN_CLEAR_FRONT")
       .map((d) => d.message)
       .sort();
-  const want = (...ids: string[]) =>
-    [
+  const want = (...named: string[]) => {
+    // An id the compiler made up stays out of a message (PS2.22).
+    const ids = named.map((id) => (id.startsWith("island_") ? "the island" : `island "${id}"`));
+    return [
       ...ids.map(
         (id) =>
-          `5 stools on this 2400 mm edge of island "${id}" leave 480 mm per person. Allowing 600 mm each would take 3000 mm.`,
+          `5 stools on this 2400 mm edge of ${id} leave 480 mm per person. Allowing 600 mm each would take 3000 mm.`,
       ),
-      ...ids.map((id) => `The wall leaves 900 mm behind the stools. You asked for 1600 mm at island "${id}".`),
+      ...ids.map((id) => `The wall leaves 900 mm behind the stools. You asked for 1600 mm at ${id}.`),
     ].sort();
+  };
 
   it.each([
     ["ids", "id=north", "id=south", ["north", "south"]],

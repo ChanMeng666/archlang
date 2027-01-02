@@ -559,8 +559,9 @@ test.describe("output tabs", () => {
     test(`Suggest answers a room with no door at all, and Lint reads the profile picked for the visitor, at ${width} px (RM9.1017)`, async ({
       page,
     }) => {
-      await page.setViewportSize({ width, height: 844 });
       await gotoEdit(page, await shareHash(CANTEEN));
+      // After the editor is on the page: a narrow page opens on the plan, with the editor hidden.
+      await page.setViewportSize({ width, height: 844 });
       await page.locator(width < 500 ? '.mview[data-mview="checks"]' : "#tab-checks").click();
       await expect(page.locator("#lintProfile")).toHaveValue("residential-basic");
       // Only that profile reports the kitchen's window here, and nothing has been typed or picked since.

@@ -190,9 +190,10 @@ it.each(["one file", "two levels of import"])(
 );
 
 it("would notice a network call or a variable that came along", () => {
-  const code = 'import net from "node:net"; net.connect(9, "127.0.0.1"); await new Promise(() => {});';
+  // In one module with the seal: Node 18 loads several `--import`s side by side, so a second one could run first.
+  const code = `${offline}\nnet.connect(9, "127.0.0.1"); await new Promise(() => {});`;
   const probe = ["--import", `data:text/javascript,${encodeURIComponent(code)}`];
-  expect(handTo(whole.folder, whole.order, { execArgv: [...sealed, ...probe] })).toMatchObject({ found: 4 });
+  expect(handTo(whole.folder, whole.order, { execArgv: probe })).toMatchObject({ found: 4 });
   const env = { ...process.env, SOURCE_SET_SECRET: "ours" };
   expect(spawnSync(process.execPath, [...sealed, "-e", "0"], { env }).status).toBe(3);
 }, 30_000);

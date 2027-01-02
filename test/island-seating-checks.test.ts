@@ -277,7 +277,7 @@ suite("W_SEAT_SPACING: 600 mm of side for each person", () => {
       {
         code: SPACING,
         message:
-          '1 stool on this 500 mm edge of island "island_1" leaves 500 mm per person. Allowing 600 mm would take 600 mm.',
+          "1 stool on this 500 mm edge of the island leaves 500 mm per person. Allowing 600 mm would take 600 mm.",
         hints: ["Choose a longer edge."],
       },
     ]);
