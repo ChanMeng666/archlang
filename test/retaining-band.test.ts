@@ -194,14 +194,17 @@ suite("read back from the SVG, the DXF and the PDF: the same segments and the so
     // it as a clip (card RM9.114 (2): a ground surface's PDF draws the SVG's pattern). No flat
     // stand-in covers the tint.
     expect(ops.split(ring)).toHaveLength(3);
-    const after = ops.slice(ops.indexOf(ring) + ring.length, ops.indexOf("\nB\n", ops.indexOf(ring)));
+    // The colours are set after the paint before, and nothing stands between the ring and its own (RM9.914).
+    const at = ops.indexOf(ring);
+    expect(ops.slice(at + ring.length)).toMatch(/^B\n/);
+    const before = ops.slice(Math.max(...["f", "S", "B"].map((p) => ops.lastIndexOf(`\n${p}\n`, at - 2))), at);
     const rgb = (hex: string) => [1, 3, 5].map((i) => String(parseInt(hex.slice(i, i + 2), 16) / 255)).join(" ");
-    expect(after).toContain(`${rgb(s.theme.paving)} scn`);
-    expect(after).toContain(`${rgb(s.theme.outdoorStroke)} SCN`);
+    expect(before).toContain(`${rgb(s.theme.paving)} scn`);
+    expect(before).toContain(`${rgb(s.theme.outdoorStroke)} SCN`);
     const clip = ops.indexOf(ring, ops.indexOf(ring) + ring.length) + ring.length;
     expect(ops.slice(clip)).toMatch(/^W n\n/);
     const painted = ops.slice(clip, ops.indexOf("\nQ\n", clip));
-    expect(painted).toMatch(/ \/P\d+ scn\nf$/);
+    expect(painted).toMatch(/ \/P\d+ scn\n[-\d. ]+ re\nf$/);
     expect(painted).not.toContain(`${rgb(s.theme.pocheBase)} scn`);
   });
 });

@@ -3,9 +3,9 @@
 //   node scripts/gen-test-durations.mjs -o test/.ci.durations.json --median <run1> <run2> <run3>
 // The separate test/.durations.json prices check:quick picks and digest:preview jobs. A full refresh
 // of those estimates needs the owner's decision, even if every calibrated pick fits.
-// Both tables use {file: seconds} maps written by test/durations-reporter.ts.
+// All tables use {file: seconds} maps. See test/.durations.README.md for the platform refresh commands.
 // A <run> is a map file, or a directory holding one run's maps (a `gh run download -D <dir>` of a PR run's
-// `test-durations-<n>` shard artifacts, or of nightly's `test-durations`), read recursively and joined.
+// `[platform-]test-durations-<n>` shards, or nightly's `test-durations`), read recursively and joined.
 // Without --median the runs' rows replace the table's, a later run winning. With --median each file gets the
 // median of the runs that have it, so one slow or fast runner does not set a row. Either way the table's
 // other rows are kept while their file is still in the tree, and rows for deleted files are dropped; a file
@@ -16,9 +16,9 @@
 // is first test start to last test end, without import and collect time, so its rows would not compare.
 // Also refused, before anything is written (exit 2): `--median` with one run, or with one run named twice; a
 // run directory holding the output, a file two of its maps time (a parent of several runs, which would read as
-// one) or some but not all of the Node 22 shard maps; and a `--drop` that names no row (a path with backslashes never does).
+// one), mixed platforms or missing shard maps, and a `--drop` that names no row (a path with backslashes never does).
 // To merge part of a run on purpose, name its map files.
-// Neither table is a drift artifact. Only the CI table can be refreshed without affecting test selection.
+// The tables are outside drift checks. Refreshing CI tables leaves quick test selection unchanged.
 // After writing the quick table (-o test/.durations.json), check the required picks on the real tree.
 // Check scanners every 0.01x from 1x to 1.3x and other rules at both endpoints. Print any exemptions
 // from BUDGET_PICKS.scanners (five-tree dataset is required through 1.26x), plus endpoint prices and
@@ -35,8 +35,12 @@ import { FULL_RUN_JOBS } from "./ci-proven.mjs";
 import { BUDGET_PICKS, budgetMisses, scannerExemptions } from "./gate-select.mjs";
 import { nearestTests } from "./nearest-tests.mjs";
 
-/** The Node 22 shards a run uploads a map for (`FULL_RUN_JOBS` is pinned to ci.yml by its test). */
-const SHARDS = FULL_RUN_JOBS.filter((name) => /^Node 22 tests \d+\/\d+$/.test(name)).length;
+/** FULL_RUN_JOBS is pinned to ci.yml by test/ci-proven.test.ts. */
+const SHARDS = {
+  node22: FULL_RUN_JOBS.filter((name) => /^Node 22 tests \d+\/\d+$/.test(name)).length,
+  node18: FULL_RUN_JOBS.filter((name) => /^Node 18 tests \d+\/\d+$/.test(name)).length,
+  windows: FULL_RUN_JOBS.filter((name) => /^Windows tests \d+\/\d+$/.test(name)).length,
+};
 
 /** The real path of `p`, or its absolute path while it does not exist: a link and its target are one file. */
 const real = (p) => {
@@ -92,8 +96,9 @@ export function mergeTables({ old = {}, runs, useMedian = false, exists, drop = 
 /**
  * One run's map: a map file, or every `.json` map under a directory, joined. Throws on a refused input: a
  * directory that holds `out` (the table being written), two maps that time one file, or part of a run's shards.
+ * Check the target platform here and collect the run platforms for --median across directories.
  */
-export function readRun(path, out) {
+export function readRun(path, out, platforms) {
   const isDir = statSync(path).isDirectory();
   const files = isDir
     ? (function walk(d) {
@@ -107,9 +112,21 @@ export function readRun(path, out) {
   if (files.length === 0) throw new Error(`${path}: no .json map in it`);
   if (out !== undefined && files.some((f) => real(f) === real(out)))
     throw new Error(`${path} holds the output ${out}; pass the table only as -o`);
+  const target = out && /^\.ci\.durations(?:\.(windows|node18))?\.json$/.exec(basename(out));
+  const quick = out && (basename(out) === ".durations.json" || basename(real(out)) === ".durations.json");
+  let platform = quick ? "node22" : target ? (target[1] ?? "node22") : undefined;
+  const have = new Set();
   const run = {};
   const from = new Map();
   for (const f of files) {
+    const map = /^(?:(windows|node18)-)?test-durations(?:-(\d+))?\.json$/.exec(basename(f));
+    if (quick && !map) throw new Error(`${f}: the quick table requires a node22 duration artifact`);
+    if (map) {
+      const source = map[1] ?? "node22";
+      if (platform && platform !== source) throw new Error(`${f}: expected ${platform} platform, got ${source}`);
+      platform = source;
+      if (map[2]) have.add(map[2]);
+    }
     const json = JSON.parse(readFileSync(f, "utf8"));
     const why = refusal(json);
     if (why) throw new Error(`${f} ${why} (test/.durations.README.md)`);
@@ -120,12 +137,14 @@ export function readRun(path, out) {
     }
     Object.assign(run, json);
   }
-  if (isDir) {
-    const have = new Set(files.map((f) => /^test-durations-(\d+)\.json$/.exec(basename(f))?.[1]).filter(Boolean));
-    const missing = Array.from({ length: SHARDS }, (_, i) => String(i + 1)).filter((n) => !have.has(n));
-    if (have.size > 0 && missing.length > 0)
-      throw new Error(`${path}: shard map ${missing.join(", ")} of ${SHARDS} is missing; download the whole run`);
+  if (isDir && have.size > 0) {
+    const count = SHARDS[platform];
+    const missing = Array.from({ length: count }, (_, i) => String(i + 1)).filter((n) => !have.has(n));
+    if (missing.length > 0)
+      throw new Error(`${path}: shard map ${missing.join(", ")} of ${count} is missing; download the whole run`);
   }
+  // Legacy unprefixed maps belong to the original Node 22 run format.
+  platforms?.add(platform ?? "node22");
   return run;
 }
 
@@ -142,7 +161,7 @@ function budgetCheck(root, table, written) {
     .split("\n")
     .map((f) => f.trim().replace(/\\/g, "/"))
     .filter(Boolean);
-  console.log("Checking check:quick budgets against test/.durations.json. CI sharding uses test/.ci.durations.json.");
+  console.log("Checking check:quick budgets against test/.durations.json. CI sharding uses separate tables.");
   for (const line of scannerExemptions()) console.log(`budget exemption: ${line}`);
   const misses = budgetMisses({
     ROOT: root,
@@ -199,7 +218,10 @@ function main(argv) {
   }
   let runs;
   try {
-    runs = inputs.map((p) => readRun(p, out));
+    const platforms = new Set();
+    runs = inputs.map((p) => readRun(p, out, platforms));
+    if (useMedian && platforms.size > 1)
+      throw new Error(`--median requires one platform across runs, got ${[...platforms].join(", ")}`);
   } catch (e) {
     console.error(e.message);
     return 2;
