@@ -168,12 +168,22 @@ function glued(word: string, near: readonly string[]): { word: string; unique: b
 
 /**
  * The did-you-mean for a word that should have been one of `near` (AF2): {@link spelling}, then
- * {@link glued}; a word ending in a digit tries the split first (AF4), so `width90` reads as
+ * {@link swapped}, then {@link glued}; a word ending in a digit tries the split first (AF4), so `width90` reads as
  * `width 90`, not as a respelling that drops the number.
  */
 function suggestion(word: string, near: readonly string[]): { word: string; unique: boolean } | null {
   if (/[0-9]$/.test(word)) return glued(word, near) ?? spelling(word, near);
-  return spelling(word, near) ?? glued(word, near);
+  return spelling(word, near) ?? swapped(word, near) ?? glued(word, near);
+}
+
+/** The words of `near` that two neighbouring letters of `word` changed places in. One slip, but a letter dropped
+ *  and one added to {@link spelling}, which a word of three or four letters has no room for (`wlal`, SR.5). */
+function swapped(word: string, near: readonly string[]): { word: string; unique: boolean } | null {
+  if (word.length < 3 || word.length > 4) return null;
+  const w = word.toLowerCase();
+  const turned = [...w].slice(1).map((c, i) => w.slice(0, i) + c + w[i] + w.slice(i + 2));
+  const hits = near.filter((n) => n !== word && turned.includes(n));
+  return hits.length ? { word: hits[0]!, unique: new Set(hits).size === 1 } : null;
 }
 
 /**

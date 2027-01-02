@@ -9,12 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** A door, window or opening `width` under 10 mm, such as `width 0.9`, and a `polygon` room with every
+  coordinate under 100 mm now raise `W_LENGTH_IN_METRES`, as a room or furniture size does. They were drawn a few
+  millimetres wide without a word. Where the lengths are written as numbers the hint gives the clause in millimetres (`width 900`).
+  A length with its unit, such as `0.9m` or `8mm`, is never reported, and the drawing doesn't change. A plan with such a length
+  can now fail `lint --strict`. See [`W_LENGTH_IN_METRES`](https://archlang.uk/error-codes#w_length_in_metres).
 - When no position fits a `sliding` or `glazed_sliding` door, `E_OPENING_NIB` no longer suggests a width under 1520 mm.
   Only half of such a door opens, so a narrower one brought `W_PATH_TOO_NARROW` next. Where the wall has no room for 1520 mm,
   no width is suggested. See [`E_OPENING_NIB`](https://archlang.uk/error-codes#e_opening_nib).
 - `swing inward` and `swing outward` work beside a rectangular room shallower than its wall is thick. They stopped
   with `E_SWING_SIDE`, although `swing into <room>` worked. A `garage` door's open panel follows the same side there.
   Doors beside deeper rooms draw as before. See [`E_SWING_SIDE`](https://archlang.uk/error-codes#e_swing_side).
+- A three- or four-letter keyword with two neighbouring letters swapped, such as `wlal` or `romo`, now gets a
+  "did you mean" hint and a fix. Longer words already did.
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island

@@ -82,7 +82,7 @@ import {
   resolveOpeningHeights,
 } from "../datum.js";
 import { idAfterKind, isClause, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
-import { notePointSnap, noteSnapLength, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
+import { notePointSnap, noteWidth, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
 import { fmtMessage, MODEL_RANGE_MM } from "../num-format.js";
 import { landingClause, landingNote, settleLanding } from "./door-landing.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
@@ -799,7 +799,7 @@ export const door: ElementDef = {
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Door "${id}"`, "a door's width", n.width, wv, n.span);
     const width = ctx.snap(wv) || wv;
-    noteSnapLength(ctx, "Door", n.width, wv, width, n.span);
+    noteWidth(ctx, "Door", n.width, wv, width, n.span);
     if (width <= 0) {
       ctx.diag({
         severity: "error",

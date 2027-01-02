@@ -39,7 +39,7 @@ import {
   windowKindClauseFix,
 } from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
-import { notePointSnap, noteSnapLength, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
+import { notePointSnap, noteWidth, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
 import {
   heightsInOrder,
   type OpeningHeightClauses,
@@ -587,7 +587,7 @@ export const windowEl: ElementDef = {
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Window "${id}"`, "a window's width", n.width, wv, n.span);
     const width = ctx.snap(wv) || wv;
-    noteSnapLength(ctx, "Window", n.width, wv, width, n.span);
+    noteWidth(ctx, "Window", n.width, wv, width, n.span);
     if (width <= 0) {
       ctx.diag({
         severity: "error",
