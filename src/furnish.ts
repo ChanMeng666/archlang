@@ -711,8 +711,11 @@ export function furnishStage(
      * a shaft's stop is read with its neighbours (`st.building`), so the head of a flight arriving
      * from below is here. Then the flights of the storeys either side, which pass through this floor.
      */
+    const stairFloor = storeyStairs(lintCtx);
+    // Past its work limit the stair check says nothing of the floor a stair needs: that is not a storey with none.
+    const stairsUnread = stairFloor === null && lintCtx.verticals.some((v) => v.kind === "stair");
     const stairs = [
-      ...stairZones(storeyStairs(lintCtx) ?? { stairs: [], left: 0 }).map((z) => z.rect),
+      ...stairZones(stairFloor ?? { stairs: [], left: 0 }).map((z) => z.rect),
       ...flightsThrough(storeys, i),
     ];
     const gaps = floorGaps(st);
@@ -735,6 +738,13 @@ export function furnishStage(
     for (const e of ir.elements) if (e.kind === "room") ids.set(e.id, (ids.get(e.id) ?? 0) + 1);
 
     const judge = (room: RRoom): void => {
+      if (stairsUnread) {
+        note(
+          room,
+          `${said(room)} was not furnished — the stair check ran out of its work limit on this storey (\`lint\` skips it as \`stair-budget\`), so the floor the stairs need kept clear is not known`,
+        );
+        return;
+      }
       const uses = usesOf(room);
       if (room.circle || (room.poly && !rectilinear(room.poly))) {
         note(

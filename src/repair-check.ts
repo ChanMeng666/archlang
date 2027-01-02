@@ -3,6 +3,7 @@ import type { TakeSteps } from "./analyze/column-parts.js";
 import { rectOf } from "./analyze/size-rect.js";
 import { echoName } from "./element-name.js";
 import { collidesInPlan } from "./fixtures-catalog-facts.js";
+import { sameIsland, stoolsOf } from "./seating-stools.js";
 import { segmentsOfWall } from "./geometry.js";
 import { polygonsOverlap, rectRing, VERTEX_EPS } from "./geometry/polygon.js";
 import { polygonsOverlapCost } from "./geometry/polygon-extra.js";
@@ -74,6 +75,7 @@ export function repairOverlap(
   b: RFurniture,
   pay: (steps: number) => void,
   trial?: {
+    name: (f: RFurniture) => string;
     overlapSeen: (f: RFurniture, box: BBox) => boolean;
     once: (key: string, ask: () => boolean) => boolean;
   },
@@ -81,7 +83,7 @@ export function repairOverlap(
   const inView = trial && !a.poly && !b.poly;
   const br = rectOf(b);
   if (!inView && !rectsOverlap(rectOf(a), br)) return false;
-  if (!collidesInPlan(a.category, b.category)) return false;
+  if (!collidesInPlan(a.category, b.category) || sameIsland(a, b)) return false;
   if (inView) return trial.overlapSeen(a, br);
   if (!a.poly && !b.poly) return true;
   const meet = () => {
@@ -91,8 +93,11 @@ export function repairOverlap(
     pay(polygonsOverlapCost(p, q, VERTEX_EPS));
     return polygonsOverlap(p, q, VERTEX_EPS);
   };
-  return trial && a.poly && b.poly ? trial.once(`overlap|${a.id}|${b.id}`, meet) : meet();
+  return trial && a.poly && b.poly ? trial.once(`overlap|${trial.name(a)}|${trial.name(b)}`, meet) : meet();
 }
+
+/** Reserve the worktop outline and stool footprints before expanding a seated piece. */
+export const stoolCost = (f: RFurniture): number => (f.poly?.length ?? 4) + (f._seating?.stools ?? 0);
 
 export const FINAL_CHECK_LIMIT = "the final placement check reached its work limit";
 
@@ -129,6 +134,7 @@ export function finalBlockers(ir: ResolvedPlan, pieces: RFurniture[], take: Take
   };
   let floor: ReturnType<typeof prepare> | undefined;
   let cuts: FrontCuts | undefined;
+  const stools = new Map<RFurniture, RFurniture[]>();
   return (f: RFurniture): string | null => {
     const faults: string[] = [];
     const measured = () => (faults.length ? `at its final position it ${faults.join(" and ")}` : null);
@@ -153,9 +159,23 @@ export function finalBlockers(ir: ResolvedPlan, pieces: RFurniture[], take: Take
       }
       for (const other of pieces) {
         pay(1);
-        if (other === f || !repairOverlap(f, other, pay)) continue;
-        faults.push(`overlaps "${echoName(other.id)}"`);
-        break;
+        if (other === f) continue;
+        if (repairOverlap(f, other, pay)) {
+          faults.push(`overlaps "${echoName(other.id)}"`);
+          break;
+        }
+        if (!other._seating) continue;
+        let seats = stools.get(other);
+        if (!seats) {
+          pay(stoolCost(other));
+          seats = stoolsOf(other);
+          stools.set(other, seats);
+        }
+        pay(seats.length);
+        if (seats.some((seat) => repairOverlap(f, seat, pay))) {
+          faults.push(`overlaps a stool of "${echoName(other.id)}"`);
+          break;
+        }
       }
       return measured();
     } catch (e) {

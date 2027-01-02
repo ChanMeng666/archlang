@@ -551,6 +551,25 @@ describe("arch repair", () => {
     ]);
   });
 
+  it("reads an island stool beside the worktop when checking the returned floor", () => {
+    const src = `plan "Island" {
+      units mm
+      furniture island id=isl at (0,0) size 2400x1000 seating bottom stools 3 overhang 300
+      furniture trash_bin at (300,1100) size 200x200
+    }`;
+    const check = (source: string, overlaps: boolean) => {
+      expect(compile(source).errors).toEqual([]);
+      expect(has(source, "W_FURNITURE_OVERLAP")).toBe(overlaps);
+      const ir = resolvePlan(source).ir!;
+      const pieces = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
+      const read = finalBlockers(ir, pieces, allowances.ownAllowance());
+      expect(read(pieces[0]!)).toBeNull();
+      return read(pieces[1]!);
+    };
+    expect(check(src, true)).toBe('at its final position it overlaps a stool of "isl"');
+    expect(check(src.replace(" seating bottom stools 3 overhang 300", ""), false)).toBeNull();
+  });
+
   it("keeps a measured wall when the rest of the check is incomplete", () => {
     const ir = resolvePlan(seat).ir!;
     const pieces = ir.elements.filter((f): f is RFurniture => f.kind === "furniture");

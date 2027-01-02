@@ -100,6 +100,7 @@ import { fixtureGlyph } from "../elements/fixtures-glyphs.js";
 import { marksEqual, mirrorNode } from "../elements/glyph-chirality.js";
 import { stepsBox } from "../elements/outdoor-steps.js";
 import type { RenderSizes } from "../scene.js";
+import { seatingOf } from "../elements/seating.js";
 import { DEFAULT_THEME } from "../theme.js";
 import { treadCount } from "../elements/vertical-glyphs.js";
 import { flightsOf, isBlockStair, type RVertical, tailEdge, travelVector, verticalsOf } from "../vertical.js";
@@ -860,14 +861,16 @@ function handed(f: RFurniture): boolean {
 
 function furnitureRec(f: RFurniture): Rec<Point> {
   // An outline draws no symbol, so it has no back and no hand.
-  if (f.poly) return { form: "set", label: `furniture ${f.category}`, pts: [...f.poly] };
+  // The stools along an island's side are drawn whichever way it is, so a reflection must keep them too.
+  const stools = seatingOf(f)?.centres ?? [];
+  if (f.poly) return { form: "set", label: `furniture ${f.category}`, pts: [...f.poly, ...stools] };
   const { x, y } = f.at;
   const { w, h } = f.size;
   const spec = fixtureSpec(f.category);
   return {
     form: "set",
     label: `furniture ${f.category}`,
-    pts: rectRing({ x, y, w, h }),
+    pts: [...rectRing({ x, y, w, h }), ...stools],
     ...(spec && spec.symmetric !== true ? { vec: backVectorOfDeg(f.rotate ?? 0) } : {}),
     ...(handed(f) ? { hand: f._mirror ? -1 : 1 } : {}),
   };

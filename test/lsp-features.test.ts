@@ -419,6 +419,7 @@ describe("G.7 — the item payload is derived from the catalogue", () => {
   it("surfaces the flags that change how a piece may be written or placed", () => {
     expect(item("wc").doc).toContain("needs a wall behind it"); // requiresWall — services only
     expect(item("bed").doc).toContain("has a back worth turning to a wall"); // directional
+    expect(item("reception_desk").doc).toContain("visitors come to along its back"); // servedAtBack
     expect(item("rug").doc).toContain("walked over rather than round"); // underlay
     expect(item("range_hood").doc).toContain("above the plan's cut plane"); // overhead
     // A sofa is arranged, not installed: none of the three.

@@ -201,6 +201,11 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     status: "round-trips",
     note: "`facing` on a piece of the plan itself (inside a `place`, its resolved `rotate`), `clear_front`, `clear_sides`, `clear_left`, `clear_right`, `clear_corners`, `clear_allow`",
   },
+  {
+    form: "furniture island … seating <edge> stools <n> overhang <mm> [clear behind <mm>]",
+    status: "round-trips",
+    note: "`seating[]`: `side` or `from`/`to`, `stools`, `overhang`, `clear_behind`",
+  },
   { form: "dim (x,y)->(x,y)", status: "round-trips", note: "`dims[]`" },
   { form: "dim faces|clear", status: "by-result", note: "its resolved two ends; the law fixtures hold the bytes" },
   {

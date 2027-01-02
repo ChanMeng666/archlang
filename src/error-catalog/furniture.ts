@@ -63,6 +63,13 @@ export const FURNITURE_ENTRIES = defineEntries({
     "furniture wardrobe at (0,0) size 1800x600 clear front 0   # error: a clear depth must be positive",
     "furniture wardrobe at (0,0) size 1800x600 clear front 600   # fixed: a positive depth",
   ),
+  E_FURN_SEATING: e(
+    "Invalid `seating` on an island.",
+    "`seating <edge> stools <n> overhang <mm> [clear behind <mm>]` puts stools along one side of an `island` placed `at (x,y)`, or drawn with a convex `polygon`. A rectangle names its own `top`, `right`, `bottom` or `left`, read before `mirror` and `rotate`. A polygon names both ends of one straight edge, in either order. The count is a whole number, each stool needs 400 mm of that edge, and the overhang must leave the cabinets every side the worktop has. An island takes one seated side for now.",
+    "Follow the message: name the two ends of one edge, write fewer stools or a smaller overhang, or keep one `seating` clause and place the other stools as `furniture stool`.",
+    "furniture island at (0,0) size 2000x1000 seating bottom stools 6 overhang 300   # error: six stools need 2400 mm",
+    "furniture island at (0,0) size 2000x1000 seating bottom stools 3 overhang 300   # fixed: 667 mm each",
+  ),
   E_FACING_TARGET: e(
     "`facing` names no rectangle to face.",
     "`facing <id>` derives a piece's quarter-turn from a target in its own plan or component (ADR 0029 §3): another piece of furniture, a rectangular room, or a door, window or opening on a straight axis-aligned wall. An unknown id, the piece itself, a wall, a polygon or circle room, an element that could not be placed, or an element of another component is refused.",

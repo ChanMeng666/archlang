@@ -5,9 +5,9 @@
  * `describe --facts clearances` facet (PS2.72), builds the same contexts.
  */
 
-import type { PlanNode, Point } from "../ast.js";
+import type { PlanNode } from "../ast.js";
 import { DEFAULT_TOL } from "../analyze.js";
-import { buildingGround, onFootprint } from "../analyze/storey-walk.js";
+import { buildingGround } from "../analyze/storey-walk.js";
 import { roofLitRooms } from "../analyze/daylight.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
@@ -19,6 +19,7 @@ import { verticalsOf } from "../vertical.js";
 import { arrivalRuns, roomsArrivedIn, verticalConnections, verticalReach } from "../vertical-links.js";
 import { levelsEnteredFromBelow } from "../vertical-reach.js";
 import { type BuildingContext, NO_BUILDING, type RoofReader } from "./context.js";
+import { lawnReader } from "./lawn-ground.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
 import { passingClimbs } from "./passing-climbs.js";
 import { shaftNeighbours } from "./shaft-neighbours.js";
@@ -147,6 +148,7 @@ export function buildingContexts(
       ir.elements.reduce((n, e) => n + 1 + (e.kind === "room" ? ((e as RRoom).poly?.length ?? 0) : 0), 1),
     ),
   );
+  const lawnInAir = lawnReader(levels, footprintCost);
   const above: ReturnType<RoofReader> = roofs?.(levels, planSteps) ?? noReader;
   // The lowest storey with a standing roof that declares planes: one pass over the elements.
   const roofed = levels.findIndex((l) => l.ir.elements.some((e) => standingRoof(e) && e.surfaces !== undefined));
@@ -182,8 +184,7 @@ export function buildingContexts(
       ...(roofed >= 0 && i > roofed ? { underRoofs: levels.slice(0, i + 1).map((b) => b.ir) } : {}),
       ...(i > 0 && l.level > 0
         ? {
-            lawnInAir: (p: Point, spend: (n: number) => boolean) =>
-              levels.slice(0, i).every((b, j) => spend(footprintCost[j]!) && !onFootprint(p, b.ir)),
+            lawnInAir: lawnInAir(i),
           }
         : {}),
       shaftNeighbours: neighbours[i]!,

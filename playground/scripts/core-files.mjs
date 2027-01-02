@@ -79,7 +79,8 @@ export function describeFiles(read, exists, compiler) {
 /** The build entry of the `opening-core` chunk (src/opening-measure.ts). */
 export const OPENING_ENTRY = "opening-measure.js";
 
-/** The modules that chunk loads: measured jambs with the nearest-name hints, and what only a plan with a roof runs. */
+/** The modules that chunk loads: measured jambs with the nearest-name hints, and what only a plan with a roof, or an
+ *  island with stools, runs. */
 export const OPENING_MODULES = [
   ["src/opening-measure.ts", "src/opening-anchor.ts", "src/near-name.ts", "src/geometry/opening-jambs.ts"],
   [
@@ -89,6 +90,7 @@ export const OPENING_MODULES = [
     "src/elements/roof-dormers.ts",
     "src/roof-circuit.ts",
     "src/geometry/roof-plane.ts",
+    "src/elements/seating.ts",
   ],
 ];
 
@@ -238,6 +240,25 @@ export const KEEP_MEASURES_ENTRY = "keep-measures-path.js";
 export function keepMeasuresFiles(read, exists, compiler) {
   const files = entryFiles(KEEP_MEASURES_ENTRY, "the keep-measures chunk", read, exists, compiler);
   return exists("index.js") ? new Set([KEEP_MEASURES_ENTRY, ...files]) : files;
+}
+
+/** The build entry whose imports beyond the compiler and keep-measures chunks are the `edit-advice` chunk
+ * (src/edit-advice-path.ts). */
+export const EDIT_ADVICE_ENTRY = "edit-advice-path.js";
+
+/**
+ * The built core's files that make the playground's `edit-advice` chunk (card RM9.822), with the page's door to them
+ * (playground/src/tools-core.ts): what checks an edit, which the embed page, loading the keep measures, never
+ * offers. Pure over `read`/`exists`.
+ *
+ * @param {(rel: string) => string} read the text of a file under dist/, by its relative path
+ * @param {(rel: string) => boolean} exists whether that file exists
+ * @param {ReadonlySet<string>} loaded the compiler and keep-measures chunks' files
+ * @returns {Set<string>} the relative paths, in walk order
+ */
+export function editAdviceFiles(read, exists, loaded) {
+  const files = entryFiles(EDIT_ADVICE_ENTRY, "the edit-advice chunk", read, exists, loaded);
+  return exists("index.js") ? new Set([EDIT_ADVICE_ENTRY, ...files]) : files;
 }
 
 /**

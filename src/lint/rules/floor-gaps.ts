@@ -23,6 +23,7 @@ import { voidPieces } from "../../elements/void.js";
 import { withStorey } from "../element-phrases.js";
 import { mm } from "../measure.js";
 import { pieceName } from "../../element-name.js";
+import { islandOf } from "../../seating-stools.js";
 import { clippedFootprintBounds } from "../../furniture-relation.js";
 import { pairAllowance } from "../storey-allowance.js";
 
@@ -120,7 +121,7 @@ export const furnitureOnVoid: LintRule = {
           ...ctx.at(piece),
           message: `Furniture "${pieceName(piece)}" stands on ${what.noun} ${where}: it covers ${mm(ox)} × ${mm(oy)} mm of ${what.of}, and there is no floor there to stand on.`,
           hints: [
-            `Move or resize it so it clears \`${g.of.id}\` (${span}), or move the ${g.of.kind === "void" ? "void" : g.of.kind === "elevator" ? "lift" : "escalator"}.`,
+            `${piece._seat ? `Move ${islandOf(piece)} or seat another side of it,` : "Move or resize it"} so it clears \`${g.of.id}\` (${span}), or move the ${g.of.kind === "void" ? "void" : g.of.kind === "elevator" ? "lift" : "escalator"}.`,
           ],
         });
       }

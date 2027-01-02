@@ -201,7 +201,11 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
   furniture: array(
     object(
       { id, source, category: string, centre: pt, size: sized("w", "d"), yawDeg: integer, asset: string },
-      { room: string, mirror: oneOf(true) },
+      {
+        room: string,
+        mirror: oneOf(true),
+        seating: object({ top: array(pt, 3), cabinet: array(pt, 3), edge: array(pt, 2, 2), stools: array(pt, 1) }),
+      },
     ),
   ),
   stairs: array(
