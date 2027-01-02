@@ -32,10 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** Reading an edited Plan JSON document now says when a changed number moved nothing.
   A door placed by `relation`, or a piece placed by `centered`, `anchor`, `against_wall` or
   `against_edge`, also lists the `x` and `y` it came to. Changing those had no effect and nothing said so.
-  `W_JSON_IGNORED_FIELD` now names each such row, the point it stands at and the field to edit. It also covers
+  `W_JSON_IGNORED_FIELD` now names such rows in one warning, with the point each stands at and the field to edit. It also covers
   the `rotate` of a piece that a wall, an edge or `facing` turns, and the box of a room with a curved
   edge. The warning can also appear when a room was moved or a door widened and those numbers were left as
-  they were. What is drawn is unchanged, and an unedited document gets no such warning.
+  they were, so it also gives the values to set. What is drawn is unchanged, and an unedited document gets no such warning.
   [Language reference](https://archlang.uk/language-reference).
 - Two dimension warnings survive Plan JSON as they were. A chain drawn by a `for` loop came back as
   separate statements, and `W_DIM_OVERLAP` then reported its members against each other. Where that

@@ -320,6 +320,24 @@ group("an edit to a reported position is named (RM9.953)", () => {
     expect(settled.source).toBe(got.source);
   });
 
+  it("one edited wall is one warning, which gives both ways out", () => {
+    const holes = Array.from({ length: 40 }, (_, i) => `opening on w at ${i * 1000 + 300} from end to jamb width 600`);
+    const src = plan(`wall id=w partition thickness 100 { (0,0) (50000,0) }\n  ${holes.join("\n  ")}`);
+    const got = edited(src, (j) => {
+      j.walls[0]!.points[1]!.x = 51000;
+    });
+    expect(got.said).toHaveLength(1);
+    expect(got.said[0]).toContain("If you changed `x` or `y` to move the element: edit `on.at`, or remove the clause");
+    expect(got.said[0]).toMatch(
+      /If you changed something else, .*: set `x` and `y` of each row to the values named for it, as \(50400,0\) for \/openings\/0\.$/,
+    );
+    const one = edited(plan(`wall id=w partition thickness 100 { (0,0) (50000,0) }\n  ${holes[0]}`), (j) => {
+      j.openings[0]!.width = 800;
+    });
+    expect(one.said).toHaveLength(1);
+    expect(one.said[0]).toMatch(/: set `x` and `y` to \(49300,0\)\.$/);
+  });
+
   it("names a turn that a wall, an edge or `facing` sets", () => {
     const src = placed(as);
     for (const id of ["back", "side", "sees"]) {
@@ -327,9 +345,23 @@ group("an edit to a reported position is named (RM9.953)", () => {
         const f = j.furniture.find((x) => x.id === id)!;
         f.rotate = ((f.rotate ?? 0) + 90) % 360;
       });
-      const turns = got.said.filter((m) => m.includes("`rotate` ignored"));
+      const turns = got.said.filter((m) => m.includes("`rotate` ignored as a turn"));
       expect(turns, id).toHaveLength(1);
       expect(turns[0]).toContain(`("${id}")`);
+      // Both ways out: the clause to remove, and the values that keep the drawing and say nothing more.
+      expect(turns[0]).toMatch(/If you changed `rotate` to turn the piece: remove `\w+`/);
+      const [, r, w, h] = turns[0]!.match(
+        /something else, .*: set `rotate` (\d+)(?:, `width` (\S+), `height` (\S+?))?\.$/,
+      )!;
+      const settled = edited(src, (j) => {
+        const i = j.furniture.findIndex((x) => x.id === id);
+        const now = planToJson(got.source).json!.furniture[i]!;
+        const f = j.furniture[i]!;
+        Object.assign(f, { rotate: Number(r), x: now.x, y: now.y });
+        if (w) Object.assign(f, { width: Number(w), height: Number(h) });
+      });
+      expect(settled.said, id).toEqual([]);
+      expect(settled.source, id).toBe(got.source);
     }
     const free = edited(src, (j) => {
       j.furniture.find((x) => x.id === "mid")!.rotate = 180;

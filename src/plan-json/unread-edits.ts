@@ -30,6 +30,7 @@ const LISTED = 12;
 /** Each number of the document can be rounded to a thousandth by itself, as a polygon's reported extent is. */
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= 0.0015;
 const isNum = (v: unknown): v is number => typeof v === "number";
+const isTurn = (v: unknown): boolean => v === 0 || v === 90 || v === 180 || v === 270;
 
 /** The clause that places an opening whose `x` and `y` are only reported. */
 function openingClause(o: OpeningJson): string | undefined {
@@ -46,6 +47,16 @@ function pieceClause(f: FurnitureJson): string | undefined {
   return f.centered ? "centered" : f.anchor ? "anchor" : undefined;
 }
 
+/** Where to edit each placement to move what it places. */
+const EDIT: Readonly<Record<string, string>> = {
+  relation: "`relation.at`",
+  on: "`on.at`",
+  centered: "`centered` (it has no offset)",
+  anchor: "`anchor` or `inset`",
+  against_wall: "`segment`, `side` or `offset` beside `against_wall`",
+  against_edge: "`offset` beside `against_edge`",
+};
+
 const curved = (r: RoomJson): boolean => !!r.polygon && (r.arcs ?? []).some((a) => a !== null);
 
 /** Whether the row holds a value that its placement only reports. */
@@ -57,12 +68,18 @@ const reports: Partial<Record<RowKey, (row: never) => boolean>> = {
 };
 
 const at = (x: number, y: number): string => `(${fmt3(x)},${fmt3(y)})`;
+const box = (r: RoomJson): string =>
+  `\`x\` ${fmt3(r.x)}, \`y\` ${fmt3(r.y)}, \`width\` ${fmt3(r.width)}, \`height\` ${fmt3(r.height)}`;
 const named = (path: string, row: Row): string => `${path}${row.id ? ` ("${printed(row.id)}")` : ""}`;
 
 /** A row whose numbers differ, and what they say against what is drawn. */
 interface Differs {
   path: string;
   says: string;
+  /** What keeps the row as it is drawn: the values to give it. */
+  keeps: string;
+  /** The clause that places it. */
+  clause?: string;
 }
 
 /** The rows found, by what the warning says of them. */
@@ -90,6 +107,8 @@ class Found {
         this.position.push({
           path,
           says: `${named(path, o)} says ${at(o.x!, o.y!)}, and \`${openingClause(o)}\` puts it at ${at(back.x!, back.y!)}`,
+          keeps: at(back.x!, back.y!),
+          clause: openingClause(o),
         });
     });
     pairs("furniture", (f: FurnitureJson, back: FurnitureJson, path) => {
@@ -98,26 +117,41 @@ class Found {
         this.position.push({
           path,
           says: `${named(path, f)} says ${at(f.x!, f.y!)}, and \`${clause}\` puts it at ${at(back.x!, back.y!)}`,
+          keeps: at(back.x!, back.y!),
+          clause,
         });
       const by = f.facing !== undefined ? "facing" : clause?.startsWith("against") ? clause : undefined;
-      if (by && isNum(f.rotate) && f.rotate !== (back.rotate ?? 0))
+      // A turn the validator has already called ignored is not named twice (`from-json.ts` has the same conditions).
+      const read = isTurn(f.rotate) && isNum(f.width) && isNum(f.height);
+      if (by && read && f.rotate !== (back.rotate ?? 0)) {
+        // At a wall or an edge `rotate` also says which of `width` and `height` runs along it.
+        const sized = near(f.width!, back.width!) && near(f.height!, back.height!);
+        const keeps = `\`rotate\` ${back.rotate ?? 0}${sized ? "" : `, \`width\` ${fmt3(back.width!)}, \`height\` ${fmt3(back.height!)}`}`;
         this.turn.push({
           path,
-          says: `${named(path, f)} says ${fmt3(f.rotate)}, and \`${by}\` turns it to ${back.rotate ?? 0}`,
+          says: `${named(path, f)} says ${f.rotate}, and \`${by}\` gives ${keeps}`,
+          keeps,
+          clause: by,
         });
+      }
     });
     pairs("rooms", (r: RoomJson, back: RoomJson, path) => {
       if ((["x", "y", "width", "height"] as const).some((k) => isNum(r[k]) && !near(r[k], back[k])))
         this.box.push({
           path,
-          says: `${named(path, r)} spans ${at(back.x, back.y)}->${at(back.x + back.width, back.y + back.height)}`,
+          says: `${named(path, r)} comes to ${box(back)}`,
+          keeps: box(back),
         });
     });
     pairs("dims", (d: DimJson, back: DimJson, path) => {
       const ends = (p: { from: PointJson; to: PointJson }): string =>
         `${at(p.from.x, p.from.y)}->${at(p.to.x, p.to.y)}`;
       if (moved(d.from, back.from) || moved(d.to, back.to))
-        this.measure.push({ path, says: `${path} says ${ends(d)}, and its \`measure\` comes to ${ends(back)}` });
+        this.measure.push({
+          path,
+          says: `${path} says ${ends(d)}, and its \`measure\` comes to ${ends(back)}`,
+          keeps: ends(back),
+        });
     });
   }
 }
@@ -156,40 +190,50 @@ export function unreadEdits(model: PlanJson, source: string): Diagnostic[] {
   });
 
   const out: Diagnostic[] = [];
-  // The form of every `W_JSON_IGNORED_FIELD`: the first row's path, what is ignored and why, the way out.
-  const say = (rows: readonly Differs[], field: string, why: string, todo: string): void => {
+  // One warning for each cause, however many rows it has. It names both ways out: for an edit to the numbers
+  // themselves, and for numbers left behind by an edit to something else (a width, a wall, a room).
+  const say = (rows: readonly Differs[], field: string, why: string, edited: string, left?: string): void => {
     if (rows.length === 0) return;
+    const [first] = rows as [Differs];
     const more = rows.length > LISTED ? `; and ${rows.length - LISTED} more` : "";
     const list = rows.slice(0, LISTED).map((r) => r.says);
+    const set =
+      rows.length === 1
+        ? `set ${left ? `${left} to ` : ""}${first.keeps}`
+        : `set ${left ?? "the numbers"} of each row to the values named for it, as ${first.keeps} for ${first.path}`;
     out.push({
       severity: "warning",
       code: "W_JSON_IGNORED_FIELD",
-      message: `plan JSON ${rows[0]!.path}/${field}: ${why}: ${list.join("; ")}${more}. ${todo}`,
+      message: `plan JSON ${first.path}/${field}: ${why}: ${list.join("; ")}${more}. If you changed ${edited}. If you changed something else, such as a width, a wall or a room: ${set}.`,
     });
   };
+  const clauses = (rows: readonly Differs[], text: (clause: string) => string): string =>
+    [...new Set(rows.map((r) => r.clause!))].map(text).join(", ");
   say(
     found.position,
     "x",
     "`x` and `y` ignored because the placement clause beside them sets another point",
-    "To move the element, edit the clause (`relation.at` or `on.at` of an opening; `offset`, `inset` or `anchor` of a fixture), or remove the clause to place it at `x`, `y`. If something else was edited, such as a width or a room, give `x` and `y` the point named here.",
+    `\`x\` or \`y\` to move the element: edit ${clauses(found.position, (c) => EDIT[c]!)}, or remove the clause to place it at \`x\`, \`y\``,
+    "`x` and `y`",
   );
   say(
     found.turn,
     "rotate",
-    "`rotate` ignored because a wall, an edge or `facing` sets another turn",
-    "Remove that clause and place the piece by `x` and `y` to turn it, or give `rotate` the turn named here.",
+    "`rotate` ignored as a turn because a wall, an edge or `facing` sets another",
+    `\`rotate\` to turn the piece: remove ${clauses(found.turn, (c) => `\`${c}\``)} and place it by \`x\` and \`y\``,
   );
   say(
     found.box,
     "x",
     "`x`, `y`, `width` and `height` ignored because `polygon` sets another extent",
-    "Edit `polygon` and `arcs`, then make the four numbers agree, or remove them.",
+    "them to move or resize the room: edit `polygon` and `arcs`, or remove the four numbers",
   );
   say(
     found.measure,
     "from",
     "`from` and `to` ignored because `measure` comes to other points",
-    "Edit `measure.from` and `measure.to`, then make the row agree, or remove `measure` to draw `from` and `to` as they are.",
+    "`from` or `to`: edit `measure.from` and `measure.to`, or remove `measure` to draw them as they are",
+    "`from` and `to`",
   );
   return out;
 }

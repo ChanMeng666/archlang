@@ -5600,9 +5600,11 @@ step, and the same warning names that wall.
 `against_wall` or `against_edge`. On input the clause places the element and those two numbers are
 not read, so that `grid` cannot move a position the plan derived. To move the element, edit the
 clause, or remove the clause to place it at `x`, `y`. The same holds for the `rotate` of a piece
-that a wall, an edge or `facing` turns, and for the four box numbers of a room with a curved edge.
-`W_JSON_IGNORED_FIELD` names each row whose numbers differ from what is drawn. It cannot tell an edited
-number from one left behind when a room or a width changed, so it can appear after either. Output-only
+that a wall, an edge or `facing` turns (at a wall or an edge it is read only to tell which of `width`
+and `height` runs along it), and for the four box numbers of a room with a curved edge.
+`W_JSON_IGNORED_FIELD` names each row whose numbers differ from what is drawn, in one warning for each
+cause. It cannot tell an edited number from one left behind when a room or a width changed, so it can
+appear after either, and it gives the way out of both: the field to edit, and the values to set. Output-only
 values are never compared: a room's `area` and `floor_polygon`, and every row marked `instance`, which
 its component draws again.
 
