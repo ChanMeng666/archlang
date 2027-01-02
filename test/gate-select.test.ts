@@ -3087,6 +3087,11 @@ ${added}`.split("\n");
       ]);
     });
 
+    it("the one-page spec and its generator wake the test that reads its sentences (TR57)", () => {
+      for (const f of ["spec.llm.md", "scripts/gen-llm-spec.ts"])
+        expect(woken([f]), f).toEqual(["test/llm-spec-drift.test.ts"]);
+    });
+
     it("a catalogue text wakes the goldens and the law over every shipped plan; a lint rule the goldens and the fix-site scans", () => {
       const sites = ["test/fix-coverage.test.ts", "test/fixable-codes.test.ts"];
       for (const f of ["src/error-catalog/rooms.ts", "src/error-catalog-fixes.ts"])
