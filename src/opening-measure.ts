@@ -38,6 +38,8 @@ export { near } from "./near-name.js";
 // place for each name here (`playground/src/opening-reader.ts`): each one other files take from these four.
 export * from "./elements/roof-body.js";
 export * from "./elements/roof-window-body.js";
+// So does what only a plan written in feet and inches runs (RM9.945).
+export * from "./written-reading.js";
 export { faceOrder } from "./elements/roof-edges.js";
 export { axisRectangle, planeOf, zAt } from "./geometry/roof-plane.js";
 // And what only an island's `seating` clause runs.

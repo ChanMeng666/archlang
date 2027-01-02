@@ -119,6 +119,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the exposed parts of the column. A piece drawn less than 1 mm into it no longer warns.
   A TV over a `tv_unit` drawn with `polygon` still warns, with a suggestion to move or resize
   a piece. The outline has no built-in TV.
+- A long room or ground name, or a long `dim … text`, is no longer cut off at the edge of the page. It
+  moves to clear paper or wraps, at the size it had and never over other text, lines, walls or the north arrow.
+  Chinese and other full-width text wraps without spaces. The name of a room inside another, or on a lawn, is led back to
+  its own floor by a thin line, and a name so led is not reported as off its floor. A name pinned with `at` keeps its point
+  and only wraps. Where no clear
+  place is found the page's margins make room for the text, and if the page is then larger than its `paper`,
+  `W_DRAWING_OVERFLOW` quotes it. A plan whose text all fitted on the page is unchanged. PDF and DXF
+  files place each line of a wrapped, turned text where the SVG does, and a DXF `DIMENSION` keeps the line breaks.
+- Text printed to be pasted into a plan now clears its warning without bringing another in five more places.
+  `W_BOUNDARY_NO_WALL` quotes the partition right through a door that stands on no wall, where it
+  stopped at the door's jamb. It quotes none, and says why, where that door is written for another wall, is in a placed component that draws no such wall, or
+  would stand in or too near a wall that meets this one, where the boundary is open in two places, and on a storey
+  with no wall whose doors and windows a first one would leave off it. The WC that `W_ROOM_MISSING_DEFINING` and
+  `W_ROOM_NO_FIXTURE` place in a room labelled accessible stands beside a side wall, as
+  `W_ACCESSIBLE_WC_SIDE_WALL` asks; where no place tried does, nothing is quoted and the hint says so.
+  `E_UNKNOWN_REF` on a room no longer guesses one that may be another, one the clause names already, or one whose
+  edge cannot be read there: `r_living` is not offered for `r_dining`, and the hint says why. No hint or fix over a
+  misspelt name offers the same name with another number or none (`r_bed1` or `r_bed` for `r_bed2`); `hall1` is
+  still offered for `hall` where it is the only one. A `keep` is offered only a name it can read and holds
+  with, and none where another name in it is wrong too. `W_OPENING_OVERLAP` now also points at the other
+  opening (`relatedSpans`), which its "Or move" hints are for.
+- **Behaviour change.** On a thick wall drawn in feet and inches, `compile` now goes by the lengths as written,
+  as `describe` and `lint` do. A room that stands on the face of a `16in` wall could be drawn 1 mm off it, and the
+  opening schedule then left the room out of ROOM(S). On a wall thicker than 600 mm, `flush` measured from the
+  room's edge and a fixture was not turned to its wall; both now go by the wall's face, in `repair` and `finish` too.
+  Where sums of inches draw a shallow room several millimetres off the face, a door could open to the other side or
+  stop with `E_SWING_SIDE`; it now opens to the room. The reverse also happens: a plan that compiled because only
+  one of two rooms was drawn on its wall now stops with `E_SWING_SIDE`, for the door has floor on both faces. Name
+  the room, as in `swing into hall`. Room edges with an `arc` and edges partly shared with another room are read this
+  way too, also by `describe` and `lint`. A plan whose `if` chooses a place by the rounded length is read as drawn,
+  also with three branches, where `describe` used to report a contact that was not there. Every further reading
+  counts toward the plan's one evaluation step budget; a plan that leaves too little of it is read as drawn. Plans
+  in millimetres are unchanged. The playground and the embed page load the code that compares the lengths only for a
+  plan in feet and inches. If it does not load, the page says so and does not draw the plan without it.
 
 ### Added
 
@@ -160,6 +194,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chains reach the outer curved face, including through a window. A door or open passage at
   the tip leaves just the affected span off the drawing. In a plan without rooms, a bay
   projecting from a straight facade now measures to that facade (4481.97 becomes 4200 mm).
+- **Behaviour change.** A counter that only touches part of a shared room edge can now
+  leave enough of it open for `W_BOUNDARY_NO_WALL`. Only the stretches that cross the edge count.
+  Wide openings can lose `W_DOORWAY_BLOCKED` where a return just grazes the approach.
+  `W_EXIT_APPROACH_BLOCKED` measures the nearest part of the named piece within the exit strip,
+  so the suggested move can change. At a wide exterior door the warning can disappear
+  when a full doorway's width remains clear. For an outlined low unit or hob, only contact
+  within the window span counts. `W_FURNITURE_OVER_WINDOW` and `W_HOB_UNDER_WINDOW` can report
+  a shorter length or disappear.
+- **Behaviour change.** Where two circular wall faces touch, `describe` can now give the full net
+  perimeter, wall face length and closed floor outlines. The net perimeter of a round room can
+  also change where its edge touches a circular wall face. A shared arc could be missed or counted twice.
+  Where a round room touches the inside of a circular hall, `lint` can now report the remaining
+  floor with `W_FLOOR_UNASSIGNED`.
+- In the repository only: [a check to copy into your own project](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/example/projects/README.md)
+  that says whether a changed plan makes the agreed wall move and nothing else. It needs the npm package and four files.
+  One call gives an exit status, the differences in words and a JSON answer, and a check that did not run is
+  never a refusal. Another project changes the data, not the code. `tools/editor-host/wall-move.mjs` now also
+  takes a position written with a unit, such as `4.5m`.
 
 ## [1.90.0] - 2027-01-01
 

@@ -1729,6 +1729,11 @@ export const openingOverlap = {
           ...ctx.at(later.el, undefined, earlier.el.id),
           message: `${cap(nameL)} ${overlap > EPS ? "overlaps" : "almost meets"} ${nameE} on ${wallPhrase(later.seg)} — ${fact}. ${reason}`,
           hints,
+          // The other opening, which the hints that begin "Or move" are for (RM9.952). Two a loop writes
+          // stand at one statement.
+          ...(earlier.el.span && (earlier.el.span.start !== later.el.span?.start || earlier.el._file !== later.el._file)
+            ? { relatedSpans: [{ ...ctx.at(earlier.el), span: earlier.el.span, message: `the other ${kE}` }] }
+            : {}),
         };
         // A pier under a mullion is the ruleset's `minMullionMm`; an overlap is geometry alone.
         out.push(overlap > EPS ? diag : cite(ctx.rules, "minMullionMm", diag));

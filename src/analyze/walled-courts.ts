@@ -230,7 +230,7 @@ function hasArea(o: Overlap, budget: Budget): boolean | null {
   const c = curves[0];
   if (!c) return false;
   let refused = false;
-  const area = floorBoundary(curves, inside, { x: c.box.minX, y: c.box.minY }, undefined, undefined, (visits) => {
+  const admit = (visits: number) => {
     if (visits > budget.left) {
       refused = true;
       return false;
@@ -238,9 +238,14 @@ function hasArea(o: Overlap, budget: Budget): boolean | null {
     budget.left -= visits;
     uses.floor += visits;
     return true;
+  };
+  const area = floorBoundary(curves, inside, { x: c.box.minX, y: c.box.minY }, undefined, undefined, admit, {
+    refuse() {
+      refused = true;
+    },
   });
   // Only a numerical failure counts as possible overlap. A refused
-  // distance scan must reach the caller as an unread court.
+  // reservation must reach the caller as an unread court.
   return refused ? null : !(area <= least);
 }
 

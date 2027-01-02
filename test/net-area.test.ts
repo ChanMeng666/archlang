@@ -24,7 +24,7 @@ import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe as describePlan, roomSchedule, toDxf } from "../src/index.js";
+import { compile, describe as describePlan, impact, lint, roomSchedule, toDxf } from "../src/index.js";
 import {
   MAX_NET_CURVES,
   MAX_NET_PROBE_WORK,
@@ -36,7 +36,7 @@ import { pointInPolygon, polygonInsideTest, VERTEX_EPS } from "../src/geometry/p
 import type { RRoom } from "../src/ir.js";
 import { sharedFloor } from "../src/analyze/shared-floor.js";
 import { wallFaces } from "../src/analyze/wall-faces.js";
-import { faceCover } from "../src/analyze/face-cover.js";
+import { faceCover, roomInFace } from "../src/analyze/face-cover.js";
 import { oracleNetArea } from "./helpers/net-area-oracle.js";
 import { runs } from "./setup/fast-check.js";
 
@@ -89,6 +89,165 @@ room id=r at (${100 + gap},100) size 5800x3800`);
   let charges = 0;
   expect(sharedFloor(square(0), square(3999.99999), () => ++charges < 3)).toBeUndefined();
   expect(charges).toBe(3);
+});
+
+suite("shared cuts on a circular floor", () => {
+  const R = 2900;
+  const disk = Math.PI * R ** 2;
+  const hall = (x: number, seam: number, room: string, mirror = false, separate = false) => {
+    const ends = [`(${x - 3000},0)`, `(${x},3000)`, `(${x + 3000},0)`, `(${x},-3000)`];
+    const a = ends[seam];
+    const b = ends[(seam + 2) % 4];
+    const dir = mirror ? "ccw" : "cw";
+    const join = separate ? ` }\nwall exterior thickness 200 { ${b}` : "";
+    return plan(`wall exterior thickness 200 { ${a} arc ${b} radius 3000 ${dir}${join} arc ${a} radius 3000 ${dir} }
+room id=r ${room}`);
+  };
+  const read = (src: string) => {
+    const { ir } = resolvePlan(src);
+    if (!ir) throw new Error(src);
+    const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+    const wf = wallFaces(ir.walls, rooms, rooms);
+    if (!wf || "refused" in wf || wf.faces.length !== 1) throw new Error(src);
+    return { wf, rooms };
+  };
+
+  it("reports the empty circular segment in either wall order and reflection", () => {
+    // The chord is 4000 mm long and 2100 mm from the centre.
+    const segment = R ** 2 * Math.acos(2100 / R) - 2100 * 2000;
+    for (const y of ["2100.0000005", "2099.9999995"]) {
+      for (const [seam, separate] of [
+        [0, false],
+        [0, true],
+        [2, true],
+      ] as const) {
+        for (const mirror of [false, true]) {
+          const x = mirror ? -2000 : 2000;
+          const room = `polygon (${x},${y}) arc (${-x},${y}) radius 2900 ${mirror ? "cw" : "ccw"} major`;
+          const src = hall(0, mirror ? 2 - seam : seam, room, mirror, separate);
+          const { wf, rooms } = read(src);
+          const fixed = faceCover(wf, 0, rooms);
+          const paid = faceCover(wf, 0, rooms, [], () => true);
+          if (!fixed || !paid || paid === "unafforded") throw new Error(src);
+          expect(fixed.unassigned, src).toBeCloseTo(segment, 1);
+          expect(paid.unassigned, src).toBeCloseTo(segment, 1);
+          expect(
+            roomInFace(wf, 0, rooms[0]!, () => true),
+            src,
+          ).toBeCloseTo(disk - segment, 1);
+          const warnings = lint(src).filter((d) => d.code === "W_FLOOR_UNASSIGNED");
+          expect(
+            warnings.map((d) => d.message.split(" m²")[0]),
+            src,
+          ).toEqual(["2.2"]);
+        }
+      }
+    }
+  });
+
+  it("keeps a concentric room on its face for all four wall seams", () => {
+    for (let i = 0; i < 4; i++) {
+      const src = hall(0.1, i, "circle at (0.1,0) radius 2900");
+      const { wf, rooms } = read(src);
+      expect(
+        roomInFace(wf, 0, rooms[0]!, () => true),
+        src,
+      ).toBeCloseTo(disk, 4);
+      expect(faceCover(wf, 0, rooms)?.unassigned, src).toBeCloseTo(0, 4);
+    }
+  });
+
+  it("recognises the same unassigned floor across a change of seam", () => {
+    const room = "circle at (0.1,0) radius 1000";
+    const a = hall(0.1, 0, room);
+    const b = hall(0.1, 3, room);
+    for (const [before, after] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const left = read(before).wf.faces[0]!;
+      const right = read(after).wf.faces[0]!;
+      expect(sharedFloor(left, right, () => true)).toBeCloseTo(disk, 4);
+      expect(lint(before).filter((d) => d.code === "W_FLOOR_UNASSIGNED")).toHaveLength(1);
+      const report = impact(before, after);
+      expect(report.ok).toBe(true);
+      expect(report.coverage.diagnostics.status).toBe("compared");
+      expect(report.summary.join("\n")).not.toContain("Unassigned floors not compared");
+      expect(
+        [...report.diagnostics.broke, ...report.diagnostics.healed].filter((d) => d.code === "W_FLOOR_UNASSIGNED"),
+      ).toEqual([]);
+    }
+  });
+
+  it("reports an unaffordable floor before visiting the boundary", () => {
+    const { wf, rooms } = read(hall(0.1, 0, "circle at (0.1,0) radius 2900"));
+    const charges: number[] = [];
+    const cover = (left: number) =>
+      faceCover(wf, 0, rooms, [], (work) => {
+        charges.push(work);
+        left -= work;
+        return left >= 0;
+      });
+    expect(cover(80)).toBe("unafforded");
+    expect(cover(100)).toBe("unafforded");
+    expect(charges).toEqual([1, 80, 1, 80, 20]);
+    expect(wf.work.coverTests).toBe(0);
+    expect(cover(101)).toMatchObject({ unassigned: 0 });
+  });
+});
+
+it("counts the arc shared by a room and a wall once when another wall touches it", () => {
+  const R = 2900.3;
+  const height = (x: number) => Math.sqrt(R ** 2 - x ** 2);
+  // The straight partition replaces a short arc with its two sides and cap.
+  const arc = R * (Math.acos(1900 / R) - Math.acos(2100 / R));
+  const sides = height(1900) + height(2100) - 3000;
+  const perimeter = 2 * Math.PI * R - arc + sides + 200 + 4 * Math.PI * 1000.3;
+  // Integrate the circular strip between the partition's two sides.
+  const primitive = (x: number) => (x * height(x) + R ** 2 * Math.asin(x / R)) / 2;
+  const strip = primitive(2100) - primitive(1900) - 200 * 1500;
+  const large = Math.PI * (R ** 2 - 1100.3 ** 2) - strip;
+  const small = Math.PI * 900.3 ** 2;
+  const walls = [
+    "wall exterior thickness 200 { (-3000.3,0) arc (3000.3,0) radius 3000.3 cw arc (-3000.3,0) radius 3000.3 cw }",
+    "wall partition thickness 200 { (0,-2800.3) arc (0,-799.7) radius 1000.3 cw arc (0,-2800.3) radius 1000.3 cw }",
+    "wall partition thickness 200 { (2000,-2200) (2000,-1500) }",
+  ];
+  const shifts = [1e-9, 5e-9, 5e-7, 1e-6, 1e-4].map((d) => ({ dx: 0, dy: -d, dr: 0 }));
+  // At a semicircle end the centre and radius differences can add up.
+  for (const dr of [-8e-7, 8e-7]) shifts.push({ dx: 5e-7, dy: 0, dr });
+  for (const { dx, dy, dr } of shifts) {
+    const offset = Math.hypot(dx, dy);
+    for (const order of [walls, [...walls].reverse()]) {
+      for (const mirror of [false, true]) {
+        const shell = order.join("\n");
+        const reflected = mirror
+          ? shell.replaceAll(/\(([-\d.]+),/g, (_, x) => `(${-Number(x)},`).replaceAll(" cw", " ccw")
+          : shell;
+        const centre = `(${(mirror ? -dx : dx).toFixed(9)},${dy.toFixed(9)})`;
+        const src = plan(`${reflected}\nroom id=r circle at ${centre} radius ${(R + dr).toFixed(9)}`);
+        const facts = describePlan(src, { facts: ["quantities"], netFloorRings: true });
+        expect(facts.ok, src).toBe(true);
+        const q = facts.quantities!.rooms[0]!;
+        expect.soft(q.perimeter_net_mm, src).toBe(Math.round(perimeter));
+        if (offset <= 1e-6) {
+          expect.soft(facts.rooms[0]!.net_area_m2, src).toBe(Number(((large + small) / 1e6).toFixed(2)));
+          expect.soft(q.net_floor_rings, src).toBeDefined();
+        }
+        const { ir } = resolvePlan(src);
+        const rooms = ir!.elements.filter((e): e is RRoom => e.kind === "room");
+        const wf = wallFaces(ir!.walls, rooms, rooms);
+        if (!wf || "refused" in wf) throw new Error(src);
+        const areas = wf.faces.map((_, i) => roomInFace(wf, i, rooms[0]!, () => true)).sort((a, b) => a! - b!);
+        expect(areas, src).toHaveLength(2);
+        expect.soft(areas[0], src).toBeCloseTo(small, 4);
+        // A translation loses at most a strip across the diameter.
+        // A radius change adds at most the surrounding annulus.
+        const tolerance = 2 * R * offset + Math.PI * Math.abs((R + dr) ** 2 - R ** 2);
+        expect.soft(Math.abs(areas[1]! - large), src).toBeLessThan(tolerance + 0.001);
+      }
+    }
+  }
 });
 
 it("keeps the drawing's net perimeter when a partition leaves a sub-millimetre strip", () => {

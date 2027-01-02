@@ -67,7 +67,7 @@ import {
 } from "../chrome-layout.js";
 import { plainText } from "../text-safe.js";
 import { clusterCut } from "../text-metrics.js";
-import { textLines } from "../text-layout.js";
+import { placedLines } from "./text-lines.js";
 import { northBearingDeg } from "../algebra/d4.js";
 import { BUNDLED_FONT_FAMILY, type FontPlan, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
 import { diag } from "../diag.js";
@@ -832,9 +832,9 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       // Text with no fill of its own, which only a hand-built Scene has, is black (the SVG writes it
       // `fill="none"`); one filled `none` is not drawn.
       const color = paint.fill || "#000000";
-      // One call per drawn line (`textLines`): a wrapped name's lines land where the SVG's
+      // One call per drawn line (`placedLines`): a wrapped name's lines land where the SVG's
       // `<tspan>`s and the DXF's TEXT entities do.
-      for (const line of textLines(prim)) {
+      for (const line of placedLines(prim)) {
         drawText(doc, ctx, line.at, line.value, prim.size, prim.anchor, prim.rotate, color);
       }
       break;
