@@ -155,6 +155,36 @@ suite("the order the rooms are written in", () => {
     for (const s of said) expect(s).toEqual(said[0]);
   });
 
+  it("is the same warning in impact() where two walls hold the walk and a new door moves it to another room", () => {
+    // A short wall leaves 650 of the hall. The warning is on "C" until the door to "B" is there, then on "B".
+    for (const [b, c] of [
+      [4000, 6500],
+      [6500, 4000],
+    ] as const) {
+      // biome-ignore format: a table
+      const source = `plan "H" {
+  room id=a at (0,0) size 9000x1500 uses hall label "A"
+  room id=b at (${b},1500) size 2500x3000 uses dining label "B"
+  room id=c at (${c},1500) size 2500x3000 uses office label "C"
+  wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,4500) (4000,4500) (4000,1500) (0,1500) close }
+  wall id=inner partition thickness 100 { (4000,1500) (9000,1500) }
+  wall id=side partition thickness 100 { (6500,1500) (6500,4500) }
+  wall id=stub partition thickness 100 { (3000,0) (3000,750) }
+  door id=front at (0,750) width 900 wall shell swing out
+  door id=way at (${c + 1250},1500) width 900 wall inner
+}
+`;
+      const edited = paste(source, `door id=new at (${b + 1250},1500) width 900 wall inner`);
+      const on = (src: string) =>
+        lint(src)
+          .filter((d) => d.code === "W_PATH_TOO_NARROW")
+          .map((d) => /to (".") squeezes to 650 mm/.exec(d.message)?.[1]);
+      expect([on(source), on(edited)]).toEqual([['"C"'], ['"B"']]);
+      const { broke, healed } = impact(source, edited).diagnostics!;
+      expect([...broke, ...healed].filter((d) => d.code === "W_PATH_TOO_NARROW")).toEqual([]);
+    }
+  });
+
   it.each(orders([0, 1]))("is not a new warning in impact() either (rooms %i %i)", (...order) => {
     for (const door of [" id=f", ""]) {
       const source = house(order, 0, { door });

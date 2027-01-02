@@ -1052,6 +1052,34 @@ suite("RM9.984: several narrow places in one passage", () => {
       ]);
   });
 
+  it("reads a wall written by its face against another to the point where it is drawn to stop (RM9.1106)", () => {
+    // The lining stands against the short wall and runs 300 past it, to 1400. The wall across has its face at 2050.
+    const src = (turn: (x: number, y: number) => [number, number], side: string): string => {
+      const at = (x: number, y: number): string => `(${turn(x, y).join()})`;
+      const ring = (...ps: Array<[number, number]>): string => ps.map(([x, y]) => at(x, y)).join(" ");
+      return `plan "Lining" {
+        units mm
+        wall id=ext exterior thickness 200 { ${ring([0, 0], [9000, 0], [9000, 6000], [0, 6000])} close }
+        wall id=s partition thickness 200 { ${ring([3000, 0], [3000, 1100])} }
+        wall id=l partition thickness 200 face ${side} { ${ring([3100, 100], [3100, 1400])} }
+        wall id=q partition thickness 100 { ${ring([0, 2100], [9000, 2100])} }
+        room id=h polygon ${ring([0, 0], [9000, 0], [9000, 2100], [0, 2100])} uses hall
+        room id=b polygon ${ring([0, 2100], [9000, 2100], [9000, 6000], [0, 6000])} uses bedroom
+        door at ${at(1500, 0)} width 1000 wall ext
+        door at ${at(7000, 2100)} width 1000 wall q
+      }`;
+    };
+    for (const plan of [
+      src((x, y) => [x, y], "right"),
+      src((x, y) => [y, x], "left"),
+      src((x, y) => [-x, y], "left"),
+    ]) {
+      const found = narrow(plan);
+      expect(found).toHaveLength(1);
+      expect(found[0]).toContain('650 mm clear between wall "l" and wall "q"');
+    }
+  });
+
   it("says one even stretch once where a curve drawn as a wall of its own runs on from its straight wall", () => {
     // 600 along the straight wall, to where the curve leaves its line at 6000. "B" is past the curve.
     const src = `plan "Curve" {
