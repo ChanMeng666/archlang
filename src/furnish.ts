@@ -879,7 +879,7 @@ export function furnishStage(
         const ctx = buildLintContext(ir, DEFAULT_RULESET, LINT_RULES, st.building);
         const paste = pasteSet(ctx, here, [item]);
         if ("failure" in paste) {
-          if (paste.failure === "no-room" || paste.failure === "no-wall") return "";
+          if (paste.failure === "no-room" || paste.failure === "side-wall" || paste.failure === "no-wall") return "";
           if (paste.failure === "unverified") return "the search reached its limit before it could verify the hint";
           return pasteFailureWhy(ctx, paste.failure, item.category);
         }

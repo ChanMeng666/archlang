@@ -27,6 +27,7 @@ import {
   stripRect,
   type DeclaredWorld,
   clipToRect,
+  type Obstacle,
   type Strip,
 } from "../furniture-relation.js";
 import { measureStrip, measureStripToColumns } from "../furniture-strips.js";
@@ -461,6 +462,55 @@ export function measureWcSides(
       { strip: b, m: measureStripToColumns(b, world, self) },
     ],
   };
+}
+
+/** The words that say a room is accessible: "Accessible WC", "Wheelchair WC", "Disabled toilet". */
+const ACCESSIBLE_RE = /\b(?:accessible|wheelchair|disabled)\b/gi;
+
+/** A word that negates the one after it: "Non-accessible", "non accessible", "Not accessible". */
+const NEGATED_RE = /\b(?:non|not)[\s-]*$/i;
+
+/**
+ * Does a room's label say it is accessible? One of {@link ACCESSIBLE_RE}'s words, as a whole word
+ * (so "Inaccessible" is not one) and not negated ({@link NEGATED_RE}: "Non-accessible store"). The
+ * language has no `uses` word for it, so the label is what says it.
+ */
+export function labelSaysAccessible(label: string | undefined): boolean {
+  if (label === undefined) return false;
+  for (const m of label.matchAll(ACCESSIBLE_RE)) if (!NEGATED_RE.test(label.slice(0, m.index))) return true;
+  return false;
+}
+
+/** How far each side is looked along for a wall: past the figure, so the message can say how
+ *  far the nearer wall is. */
+export const SIDE_WALL_REACH_MM = 10_000;
+
+/**
+ * How far past its side the nearer side wall of pan `f` stands (`W_ACCESSIBLE_WC_SIDE_WALL`; `far` is null with
+ * none in reach), against a `world` of walls only, or why it is not measured: the pan is more than twice the
+ * figure `max` wide, or a wall beside it is curved.
+ */
+export function nearerSideWall(
+  ctx: Pick<LintContext, "wallSegs">,
+  world: DeclaredWorld,
+  f: RFurniture,
+  max: number,
+): "wide-wc-pan" | "curved-wc-wall" | { half: number; far: { measured: number; by: Obstacle } | null } {
+  const half = wcHalf(rectOf(f), f.rotate);
+  // A pan more than twice the figure wide: no side wall can stand within the figure.
+  if (half > max + VERTEX_EPS) return "wide-wc-pan";
+  // A pan of exactly twice the figure is judged: a wall flush with its side is at the figure.
+  const strips = wcStrips(rectOf(f), f.rotate, Math.max(0, max - half));
+  if (curvedNear(ctx.wallSegs, strips)) return "curved-wc-wall";
+  // Each side is looked along out to SIDE_WALL_REACH_MM, so a wall exactly at the figure is
+  // found (a strip capped at the figure records nothing at its own depth) and the hint can
+  // say how far the nearer wall is.
+  let far: { measured: number; by: Obstacle } | null = null;
+  for (const strip of strips) {
+    const r = measureStrip({ ...strip, depth: SIDE_WALL_REACH_MM }, world, f);
+    if (r.by !== null && (far === null || r.measured < far.measured)) far = { measured: r.measured, by: r.by };
+  }
+  return { half, far };
 }
 
 /** A side that is short: something stands in it nearer than the figure. */

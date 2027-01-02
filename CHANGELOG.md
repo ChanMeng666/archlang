@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Text printed to be pasted into a plan now clears its warning without bringing another in five more places.
+  `W_BOUNDARY_NO_WALL` quotes the partition right through a door that stands on no wall, where it
+  stopped at the door's jamb, and quotes none on a storey with no wall whose doors and windows a first one
+  would leave off it. The WC that `W_ROOM_MISSING_DEFINING` and `W_ROOM_NO_FIXTURE` place in a room
+  labelled accessible stands beside a side wall, as `W_ACCESSIBLE_WC_SIDE_WALL` asks; where no place tried
+  does, nothing is quoted and the hint says so. `E_UNKNOWN_REF` on a room no longer guesses one that may be
+  another: `r_living` is not offered for `r_dining`, nor `r_bed1` for `r_bed2`, and the hint says why.
+  The other errors over a name leave out a numbered neighbour too, in their hint and their fix. A
+  `keep` is never offered a name it already holds, nor one name where two are wrong. `W_OPENING_OVERLAP` now also points at the other
+  opening (`relatedSpans`), which its "Or move" hints are for.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across

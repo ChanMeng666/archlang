@@ -78,6 +78,8 @@ import {
   curvedNear,
   frontNeedMm,
   isWc,
+  labelSaysAccessible,
+  nearerSideWall,
   roomOf,
   wcWorld,
   windowBehindHead,
@@ -923,6 +925,8 @@ export type PasteFailure =
   | "no-room"
   | "grid"
   | "grid-offset"
+  /** A WC in a room labelled accessible: no clear position tried is near enough to a side wall. */
+  | "side-wall"
   | "squeeze"
   | "raises"
   | "unverified"
@@ -972,12 +976,27 @@ export function pasteFixture(
     box !== undefined &&
     rectInRoomBox(fr, box) &&
     backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) !== null &&
+    (by.rules.wcAccessibleSideWallMaxMm === null || besideWall(fr, edge)) &&
     placementClear(by, fr, category, rotateForBackEdge(edge)) &&
     (!zone || zoneClearIn(ctx, room, fr, category, rotateForBackEdge(edge)));
+  // A WC in a room labelled accessible also keeps the side wall `W_ACCESSIBLE_WC_SIDE_WALL` asks for (RM9.952).
+  const reach = isWc(category) && labelSaysAccessible(room.label) ? ctx.rules.wcAccessibleSideWallMaxMm : null;
+  const none: PasteFailure = reach === null ? "no-room" : "side-wall";
+  const besideWall = (fr: BBox, edge: RectEdge): boolean => {
+    if (reach === null) return true;
+    const pan = { category, at: fr, size: fr, rotate: rotateForBackEdge(edge) } as unknown as RFurniture;
+    const side = nearerSideWall(ctx, wcWorld([], ctx), pan, reach);
+    return typeof side === "string" || (side.far !== null && side.half + side.far.measured <= reach + VERTEX_EPS);
+  };
   let walled = false;
   let offGrid = false;
   // The anchored positions only a fixed piece refuses ({@link frontBlockers}, RM9.438).
   const loose: LintContext = { ...ctx, rules: { ...ctx.rules, frontBodyDepthMm: null } };
+  // In such a room a corner is too near the side wall and the middle too far: slid from the corner it can fit.
+  const corner: LintContext = {
+    ...loose,
+    rules: { ...loose.rules, wcSideClearanceMm: null, wcAccessibleSideWallMaxMm: null },
+  };
   const refused: { edge: RectEdge; fr: BBox; strip?: BBox }[] = [];
   // Slid positions, nearest first, each side in turn.
   const slides = Array.from({ length: SLIDE_STEPS }, (_, k) => [-(k + 1) * SLIDE_MM, (k + 1) * SLIDE_MM]).flat();
@@ -1025,7 +1044,8 @@ export function pasteFixture(
             rect: { x, y, w, h },
             rotate: rotateForBackEdge(edge),
           };
-        if (fits({ x, y, w, h }, edge, loose)) refused.push({ edge, fr: { x, y, w, h } });
+        if (fits({ x, y, w, h }, edge, reach !== null && a !== edge ? corner : loose))
+          refused.push({ edge, fr: { x, y, w, h } });
       }
     }
     // Such a position is slid along its edge, nearest first, to stand clear of that front.
@@ -1050,7 +1070,7 @@ export function pasteFixture(
         };
       }
     }
-    return { failure: !walled ? "no-wall" : placementsSpent(ctx) ? "unverified" : "no-room" };
+    return { failure: !walled ? "no-wall" : placementsSpent(ctx) ? "unverified" : none };
   }
 
   // A ring of the room's own: its `poly` (a polygon's vertices, a circle's or an arc-edged room's
@@ -1111,7 +1131,7 @@ export function pasteFixture(
   // As in a rectangular room, a position only a fixed piece refuses is slid along its edge (RM9.470), but
   // only once no other word for the piece stands without it: a plan keeps the place it was offered.
   if (!slide && refused.length > 0 && !placementsSpent(ctx))
-    return { failure: offGrid ? "grid-offset" : "no-room", slidable: true };
+    return { failure: offGrid ? "grid-offset" : none, slidable: true };
   // Each position once: a face on the grid refuses one twice, a grid coarser than the step rounds two to
   // one, and the runs of neighbouring anchors overlap.
   const key = (at: BBox, edge: RectEdge) => `${edge} ${at.x} ${at.y}`;
@@ -1134,7 +1154,7 @@ export function pasteFixture(
     }
   }
   if (walled && placementsSpent(ctx)) return { failure: "unverified" };
-  return { failure: offGrid ? "grid-offset" : walled ? "no-room" : "no-wall" };
+  return { failure: offGrid ? "grid-offset" : walled ? none : "no-wall" };
 }
 
 /** Does a piece of `category` at `fr` keep the access zone of every WC in `room` clear, both ways? */

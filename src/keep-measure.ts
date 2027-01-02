@@ -10,7 +10,7 @@ import type { KeepNode, KeepRef, Point } from "./ast.js";
 import type { diag as makeDiagnostic } from "./diag.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
 import { type Frame, tp } from "./frame.js";
-import { chargeSteps, closest, stepSite, tryChargeAdvice } from "./expr.js";
+import { chargeSteps, idHint, stepSite, tryChargeAdvice } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
 import type { RColumn, RRoom, RVoid, ResolvedElement, ResolvedPlan, RWall } from "./ir.js";
 import { capFirst, makeNaming, type Naming, type NameableRoom, nameableOf } from "./naming.js";
@@ -176,6 +176,8 @@ function namesInPlan({
 
 /** The storey's index of elements by id, built once and charged once (R13). */
 interface StoreyIndex {
+  /** The keep being measured. */
+  node?: KeepNode;
   byId: Map<string, ResolvedElement>;
   /** The storey's `status demolish` walls (B3a), by id: drawn, but in no analysis, so a keep
    *  naming one is refused by name rather than as an element that could not be placed. */
@@ -329,7 +331,13 @@ function openingPhrase(ix: StoreyIndex, el: { kind: string; at: Point; host: Wal
 const wallNoun = (s: WallSegment): string => (s.category === "partition" ? "partition" : "wall");
 
 /** Look an authored element up, or say why not. */
-function lookup(ix: StoreyIndex, ctx: KeepStoreyCtx, id: string, text: string): ResolvedElement | Refusal {
+function lookup(
+  ix: StoreyIndex,
+  ctx: KeepStoreyCtx,
+  id: string,
+  text: string,
+  only?: "room" | "alike",
+): ResolvedElement | Refusal {
   const el = ix.byId.get(id);
   if (!el && ix.demolished.has(id)) {
     return {
@@ -347,17 +355,30 @@ function lookup(ix: StoreyIndex, ctx: KeepStoreyCtx, id: string, text: string): 
   }
   if (!el) {
     const label = axisRead(id);
-    const hint = closest(
-      id,
-      [...ix.byId.keys()].filter((k) => ctx.authored(k)),
-    );
+    // Pasting a name the keep holds already would compare one thing with itself, and with two names lost the
+    // error stays whichever one is put right.
+    const held = refsOf(ix.node!).flatMap((r) => (r.t === "axis" ? [] : [r.t === "room" ? r.room : r.id]));
+    chargeSteps(held.length);
+    const lost = held.find((k) => k !== id && !ix.byId.has(k));
+    // `only`: the keep reads a room here, or what the others it names are.
+    const like = held.find((k) => ix.byId.has(k));
+    const kind = only === "room" ? only : only && like !== undefined ? ix.byId.get(like)!.kind : undefined;
+    const hint =
+      lost !== undefined
+        ? `\`${lost}\` names none either, so no name is offered for one alone: put both right together`
+        : idHint(
+            id,
+            [...ix.byId].flatMap(([k, e]) => (ctx.authored(k) && (!kind || e.kind === kind) ? [k] : [])),
+            (word) => `did you mean \`${word}\`?`,
+            new Set(held),
+          );
     return {
       code: "E_KEEP_TARGET",
       message: "This keep names something that is not an authored id on this storey",
       hint:
         label !== undefined
           ? `\`${id}\` in \`${text}\` is how an expression reads an axis: a keep writes \`axis ${label}\``
-          : `\`${id}\` in \`${text}\` names no element here${hint ? ` (did you mean \`${hint}\`?)` : ""}`,
+          : `\`${id}\` in \`${text}\` names no element here${hint ? ` (${hint})` : ""}`,
     };
   }
   if (!ctx.authored(id)) {
@@ -468,7 +489,7 @@ function readLine(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, text: strin
       }
       word = alias;
     }
-    const el = lookup(ix, ctx, ref.room, text);
+    const el = lookup(ix, ctx, ref.room, text, "room");
     if (isRefusal(el)) return el;
     if (el.kind !== "room") {
       return {
@@ -623,7 +644,7 @@ function readExtent(
       hint: `\`${written}\` in \`${text}\`; name the room or the opening itself`,
     };
   }
-  const el = lookup(ix, ctx, ref.id, text);
+  const el = lookup(ix, ctx, ref.id, text, "alike");
   if (isRefusal(el)) return el;
   if (el.kind === "room") {
     const r = el as RRoom;
@@ -703,6 +724,7 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
     // that element's own report is the one report, and it has no line to read.
     if (gone.length > 0 && namesGone(node, gone)) continue;
     ix ??= indexOf(ctx);
+    ix.node = node;
     const text = keepFormText(node);
     const base = {
       node,
@@ -1021,7 +1043,7 @@ function measureMinClear(
       hint: `\`${keepRefText(ref)}\` in \`${text}\`; name the room itself`,
     };
   }
-  const el = lookup(ix, ctx, ref.id, text);
+  const el = lookup(ix, ctx, ref.id, text, "room");
   if (isRefusal(el)) return el;
   if (el.kind !== "room") {
     return {

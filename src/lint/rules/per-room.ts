@@ -236,6 +236,8 @@ export function pasteFailureWhy(ctx: LintContext, failure: PasteFailure, categor
     return "no position tried on its walls cleared the doors and furniture while keeping the headboard away from low windows, so place the bed by hand or make room first";
   if (failure === "stove-unverified")
     return "this lint run reached its limit for checking stove placements between worktops, so place the stove by hand";
+  if (failure === "side-wall")
+    return `no position tried on its walls was clear and had its centreline within ${ctx.rules.wcAccessibleSideWallMaxMm} mm of a side wall, as an accessible WC needs, so place it by hand, or make room first`;
   return failure === "grid"
     ? `the plan's \`grid ${fmt2(ctx.ir.grid)}\` snaps that footprint away, so use a finer grid`
     : failure === "grid-offset"

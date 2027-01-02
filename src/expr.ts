@@ -1472,7 +1472,7 @@ export function closest(name: string, candidates: string[] | Env, want: HintTarg
  * `getSpellingSuggestion`: a candidate is at most `max(2, ⌊0.34·|name|⌋)` letters longer or
  * shorter, under `⌊0.4·|name|⌋ + 1` added or dropped letters ({@link indelDistance}: a changed
  * letter is two, as in TypeScript; another case is none), and one under 3 letters only in
- * another case (two-letter words are all close). A name in the set is spelled right, so it gets
+ * another case (two-letter words are all close). A {@link numbered} neighbour is never one. A name in the set is spelled right, so it gets
  * none. Ties keep the first candidate in the set's own order. `unique` says no other candidate
  * is at or under the limit, the one case a fix may be `machine-applicable`. `exclude` is a
  * candidate never offered (a room is no reference of its own). Charged per candidate and per
@@ -1490,9 +1490,49 @@ export function spelling(
     (c) =>
       c !== exclude &&
       Math.abs(c.length - name.length) <= Math.max(2, Math.floor(name.length * 0.34)) &&
-      (c.length >= 3 || c.toLowerCase() === name.toLowerCase()),
+      (c.length >= 3 || c.toLowerCase() === name.toLowerCase()) &&
+      !numbered(name, c),
   );
   return nearest(name, near, Math.floor(name.length * 0.4) + 1, undefined, budget);
+}
+
+/** Are two names alike but for their numbers, as `r_bed1` and `r_bed2` are? Those are two things of one series. */
+const numbered = (a: string, b: string): boolean =>
+  a !== b && /\d/.test(a) && /\d/.test(b) && a.replace(/\d+/g, "0") === b.replace(/\d+/g, "0");
+
+/**
+ * The hint for a room or other id that names nothing (RM9.952). It asks whether a name was meant only where
+ * that name is the one nearest, is within two fifths of the letters (one letter in a short name), is not a
+ * {@link numbered} neighbour and is not among `taken`, the names the statement holds already. Where
+ * {@link closest} finds a name that fails this, the thing meant may have been deleted or renamed, and the hint
+ * says so without a name to paste. Charged as {@link closest} is, twice where it offers nothing.
+ */
+export function idHint(
+  name: string,
+  candidates: readonly string[],
+  ask: (word: string) => string,
+  taken: ReadonlySet<string> = new Set(),
+): string | undefined {
+  let least = Math.max(1, Math.floor(name.length * 0.4)) + 1;
+  let near: string[] = [];
+  for (const c of candidates) {
+    chargeSteps((name.length + 1) * (c.length + 1));
+    if (numbered(name, c) || taken.has(c)) continue;
+    const d = indelDistance(name.toLowerCase(), c.toLowerCase());
+    if (d < least) near = [];
+    else if (d > least || near.length === 0) continue;
+    least = d;
+    if (near.length < 2) near.push(c);
+  }
+  if (near.length === 1) return ask(near[0]!);
+  // The error itself echoes a longer name.
+  if (name.length > 64) return undefined;
+  const other = near[0] ?? closest(name, [...candidates]);
+  if (other === null) return undefined;
+  const why = near.length
+    ? `"${other}" and "${near[1]}" are as near to it as each other`
+    : `"${other}" is like it in spelling but may be another element`;
+  return `"${name}" may have been deleted or renamed: ${why}, so none is offered. Write it back, or name what took its place`;
 }
 
 /** Charge the optional hint budget and the evaluator together. */

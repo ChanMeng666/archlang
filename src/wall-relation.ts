@@ -26,7 +26,7 @@
 import { noteIdUse } from "./id-spans.js";
 import type { Point, WallRelationNode, WallsPairRoom } from "./ast.js";
 import type { Diagnostic } from "./diagnostics.js";
-import { chargeSteps, closest } from "./expr.js";
+import { chargeSteps, idHint } from "./expr.js";
 import type { WallRelation } from "./ir.js";
 import type { DatumAccess } from "./opening-relation.js";
 import { deriveAround, deriveBetween, type TileRoom, type TilingRefusal } from "./room-tiling.js";
@@ -135,10 +135,12 @@ function roomOf(room: WallsPairRoom, ctx: WallRelationCtx, what: string): TileRo
     );
     return undefined;
   }
-  const hint = table ? closest(room.id, [...table.rooms.keys(), ...table.refused.keys()]) : undefined;
+  const hint = table
+    ? idHint(room.id, [...table.rooms.keys(), ...table.refused.keys()], (word) => `did you mean "${word}"?`)
+    : undefined;
   ctx.diag({
     ...refusalDiag("E_UNKNOWN_REF", `${what}: "${room.id}" is not a room this plan or component can see`, room.span),
-    ...(hint ? { hints: [`did you mean "${hint}"?`] } : {}),
+    ...(hint ? { hints: [hint] } : {}),
   });
   return undefined;
 }

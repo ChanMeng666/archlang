@@ -26,7 +26,7 @@
 
 import type { Point } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { chargeSteps, closest, type DatumReader, POISON, type Value } from "./expr.js";
+import { chargeSteps, closest, type DatumReader, idHint, POISON, type Value } from "./expr.js";
 import { centreLine, farEdges } from "./decimal-reading.js";
 import { DIM_LENGTH } from "./dimension.js";
 import type { RAxis, RRoom } from "./ir.js";
@@ -418,13 +418,17 @@ export function tableReader(table: DatumTable, opts: TableReaderOpts): DatumRead
             : `Room "${d.room}" has no positive size, so \`${name}\` names no edge`,
       });
     }
-    const hint = closest(d.room, [...table.rooms.keys(), ...table.refused.keys()]);
+    const hint = idHint(
+      d.room,
+      [...table.rooms.keys(), ...table.refused.keys()],
+      (word) => `did you mean "${word}.${d.word}"?`,
+    );
     return refuse(
       {
         code: "E_UNKNOWN_REF",
         message: `Unknown room "${d.room}" in the datum \`${name}\``,
       },
-      hint ? `did you mean "${hint}.${d.word}"?` : undefined,
+      hint,
     );
   };
 }

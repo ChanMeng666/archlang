@@ -13,7 +13,7 @@ import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { lint, lintWithCoverage } from "../src/index.js";
-import { labelSaysAccessible } from "../src/lint/rules/clearances.js";
+import { labelSaysAccessible } from "../src/lint/clearance-measure.js";
 
 const CODE = "W_ACCESSIBLE_WC_SIDE_WALL";
 
