@@ -59,21 +59,29 @@ const PLAN_JSON: [digest: string, row: string][] = [
   //                 -> 775629a83562a9e59f3ca35ac290848c5ed66e731d0ffaa6fbbb2b39270215fe
   // 3. An `opening` that writes no `head` no longer reports one: one opening in each plan. Put that one `head` back and
   //    the last digest of each plan above comes back. Measured on `main` (dc4a7fdf).
-  ["4b3e50bb6811018c021b8c0a18580b6647f7746780e79a9cb08cb8554e3f3981", "examples/showcase/cafe-bakery.arch"],
-  ["82ebdffa43f494e61a9925aed12bac7cadb325ad8bf58c82c47dcc51b719ceff", "examples/showcase/garden-cottage.arch"],
-  ["f74abf754a9cf7d7d105477c1af9c28a1465fb4558f0ae3276ae9e2b2f4e26ca", "examples/showcase/renovation.arch"],
-  ["381b0ad1564c83817caf24fd217788637dfb331f8d6f8cf3070923d152278ca1", "examples/showcase/riverside-house.arch"],
+  // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was 4b3e50bb).
+  ["ff8b0a4af9cbf184c6b8d6b55863e0f22caeff4badba0026a166d850eb583454", "examples/showcase/cafe-bakery.arch"],
+  // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was 82ebdffa).
+  ["337ca63df9385e597ac17a74dab35fb5c51591fbeba2a5c09a7176f467cad520", "examples/showcase/garden-cottage.arch"],
+  // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was f74abf75).
+  ["40785d6d5dd111582a186c855e01f21568ef7c7c0a135985753133f99c790d75", "examples/showcase/renovation.arch"],
+  // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was 381b0ad1).
+  ["810c5c112acf0c1cf404763eea1ed0a28188b715e0d337da739de6d777c96041", "examples/showcase/riverside-house.arch"],
   [
     "f73e3acd02e51bff7e3e3cddfaba99870f89396ba077ce107277e35664bda9de",
     "ids sections, drawer, oven, microwave and cabinet",
   ],
   [
-    "bfd838ca20267cbb1b1e2bda0ec17232dc23511128779d56acbe4d14932c53ca",
+    // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was bfd838ca).
+    "8f1f83b3b08e9ee2e525a70f3f8af4662f9db71603c77ea3949dfbaeca46ca98",
     "component sections called after a tall cabinet",
   ],
-  ["7bb45189782f43109deb8300734062383dc9a23d9edf1b4673578a57f734347e", "binding sections set after a tall cabinet"],
-  ["27230769eb20c9b3215d2d5e00eac595c818db24e0c7c3dd1a8a383d2ceb25d9", "binding sections in a tall cabinet's clauses"],
-  ["d85491d01a0c3ebdfd1b39d793855b34d42ee620507aefe262b17cb52ea0845f", "the kind sections, placed and after `allow`"],
+  // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was 7bb45189).
+  ["2b3e25a5e976f74237d08ffb969fe2ce8e568ac1374e22eefe7b82fe1d4a072b", "binding sections set after a tall cabinet"],
+  // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was 27230769).
+  ["91bbf61bf82edbf2914fbe592922989735bcbda05ea4de8d6cd523ded9a1868e", "binding sections in a tall cabinet's clauses"],
+  // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was d85491d0).
+  ["b2ef93e6d17f3a88f85b2ce814ab59d21e037ea1e30c780eceae72144cecbd93", "the kind sections, placed and after `allow`"],
   [
     "9e3e0bc887feaca57803af6eb8a0d96653921f62655422fa744fb3f283554258",
     "a broken plan: a word after a piece that is no clause",
