@@ -8,7 +8,7 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
-import { firstFloor, isOnHost, onFace, openingSides } from "../analyze/connectors.js";
+import { faceProbe, firstFloor, isOnHost, onFace, openingSides } from "../analyze/connectors.js";
 import { writtenGapOf } from "../written-faces.js";
 import { DEFAULT_TOL, pointOnRoomEdge, type RoomBox, roomBox, roomRing } from "../analyze/rooms.js";
 import { charge } from "../analyze/ring-charge.js";
@@ -182,7 +182,7 @@ function unsettled(
   if (!plus && !minus) return true;
   if (host.thickness >= 2 * DEFAULT_TOL) return false;
   if (plus && minus) return true;
-  const p = translated(at, n, (plus ? -1 : 1) * (host.thickness / 2 + 1));
+  const p = translated(at, n, (plus ? -1 : 1) * faceProbe({ host, at }, 0).dist);
   return rooms.some((r) => {
     const { x, y } = r.at;
     if (r._unplaced || p.x < x || p.x > x + r.size.w || p.y < y || p.y > y + r.size.h) return false;
