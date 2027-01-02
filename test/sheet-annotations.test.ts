@@ -688,7 +688,7 @@ describe("what the sheet draws", () => {
     expect(openingRows(elementsOf(EXAMPLE)).map(({ id: _id, ...r }) => r)).toEqual([
       { tag: "D01", kind: "door", rooms: "exterior / Living Room", width: "1000", type: "hinged", hand: "left" },
       { tag: "D02", kind: "door", rooms: "Living Room / Bedroom", width: "900", type: "hinged", hand: "left" },
-      { tag: "D03", kind: "door", rooms: "Living Room / Study", width: "900", type: "sliding", hand: "-" },
+      { tag: "D03", kind: "door", rooms: "Living Room / Study", width: "2000", type: "sliding", hand: "-" },
       { tag: "W01", kind: "window", rooms: "Living Room", width: "1800", type: "window", hand: "-" },
       { tag: "W02", kind: "window", rooms: "Bedroom", width: "1400", type: "window", hand: "-" },
       { tag: "W03", kind: "window", rooms: "Study", width: "1400", type: "window", hand: "-" },

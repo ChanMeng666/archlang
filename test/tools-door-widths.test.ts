@@ -183,7 +183,7 @@ it("takes the allowance off one leaf of a double door or a pair, and never off a
   expect(room("a").missing.set_by).toBe("2 doorways share this estimate");
 });
 
-it("reads a whole doorway for folding and parting doors without inventing a leaf width", () => {
+it("reads a whole doorway for folding and parting doors, and one panel of a sliding door", () => {
   const { row } = read(
     shell(`door bifold id=f on p at 1000 width 900.25
   door barn id=s on p at 2800 width 1600 slide both
@@ -194,7 +194,7 @@ it("reads a whole doorway for folding and parting doors without inventing a leaf
   expect(row("f")).toMatchObject({ estimate_mm: 840.25, deduction_mm: 60, deductions: 1 });
   expect(row("s")).toMatchObject({ kind: "barn", leaves: 2, leaf_mm: null, estimate_mm: 1540, deductions: 1 });
   expect(row("g")).toMatchObject({ kind: "garage", leaves: 1, estimate_mm: 2340, deductions: 1 });
-  expect(row("y")).toMatchObject({ kind: "sliding", leaves: 2, leaf_mm: null, estimated_over_mm: 1500 });
+  expect(row("y")).toMatchObject({ kind: "sliding", leaves: 2, leaf_mm: 750, estimated_over_mm: 750 });
 });
 
 it("accepts one section for a pair under either leaf, at that leaf's width", () => {
