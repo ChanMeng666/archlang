@@ -62,6 +62,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whether to check the footprint, the space in front, or both.
 - In the repository only: The reported furnish check bound now counts the upgrade within the room
   allowance, as the placement stage already did.
+- **Behaviour change.** A curved outline with a gap in it, written as a straight run, an arc bulging outwards and a
+  straight run, no longer loses the automatic span that ends at the arc. It prints the figure of the single
+  statement, 6678.13 mm in the case we checked. A bay drawn by walls with no `exterior` among them also keeps its
+  straight facade when its legs are separate statements. Two splits can still print another figure, or none: an arc
+  that curves into the building, split at its ends, and an outline with no `exterior` wall split where a partition meets it.
+- **Behaviour change.** An arc closed by a wall on its chord now ends the overall span at the arc. The
+  chord was taken for the facade: 7200 mm instead of 6200 in the case we checked.
+- Beside a curved wall, `dims auto walls` no longer drops a chain because a wall on decimal coordinates was written from its other end.
+- **Behaviour change.** With rooms drawn to the inner wall faces, automatic overall dimensions now include a
+  shallow sloping step in the facade, as they did for rooms drawn to the centrelines: 4733.58 mm instead of 4450 in the case we checked.
 
 ## [1.91.0] - 2027-01-02
 
