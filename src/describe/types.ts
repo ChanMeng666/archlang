@@ -135,6 +135,8 @@ export interface DoorSummary {
    *  (`access` has one leaf's).
    *  Absent otherwise: `access` then has the estimate alone. */
   clear_opening?: number;
+  /** Where its frame and leaf stand in the thickness of the wall, as {@link WindowSummary.reveal}. */
+  reveal?: WindowSummary["reveal"];
   /**
    * How a relational opening was placed, as written (ADR 0028 §5): `between a and b at 800
    * from end`, `on r.top`. Never the internal name of a derived host. Present only on a

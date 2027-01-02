@@ -564,6 +564,8 @@ function frameJson(
       if (e.kind === "window") {
         if (e.windowKind !== undefined) base.window_kind = e.windowKind;
         if (e.hinge !== undefined) base.hinge = e.hinge;
+      }
+      if (e.kind !== "opening") {
         if (e._reveal?.from !== undefined) base.reveal = { from: e._reveal.from, mm: e._reveal.mm! };
         if (e._reveal?.drawn) base.frame = e._reveal.frame;
       }

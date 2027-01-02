@@ -129,7 +129,13 @@ export interface DoorLike {
    * centred in the doorway `width` wide, so each side gives up the same. Absent: they fill it.
    */
   leaf?: number;
+  /** Where the door's frame stands, where its statement writes `reveal`: `off` its centre off the wall's centreline along
+   *  the wall's normal, mm. The leaves hang there. */
+  _reveal?: { off?: number };
 }
+
+/** How far off the wall's centreline a door's leaves hang. */
+export const hungOff = (d: DoorLike): number => d._reveal?.off ?? 0;
 
 /**
  * The jambs as the leaves meet them: `a` and `b` themselves, or, for a door that writes `leaf`, the two
@@ -179,7 +185,7 @@ export function doorSwing(d: DoorLike): DoorSwing | null {
   const seg = d.host;
   if (!seg) return null;
   if (d.doorKind !== undefined && d.doorKind !== "hinged") return null;
-  const cut = arcCutJambs(seg, d.at, d.width, d.jambs);
+  const cut = arcCutJambs(seg, d.at, d.width, d.jambs, hungOff(d));
   if (cut) {
     const [a, b] = hungBetween(d, cut[0], cut[1]);
     return latching(d, swingBetween(a, b, d.hinge, d.swing), cut[d.hinge === "left" ? 1 : 0]);
@@ -187,11 +193,18 @@ export function doorSwing(d: DoorLike): DoorSwing | null {
   return tangentLeaf(seg, d);
 }
 
+/** The middle of the line a door's leaves close on: its own centre, or that of its frame where `reveal` moves it. */
+export function hungAt(d: DoorLike, dir: Vec): Point {
+  const off = hungOff(d);
+  return off ? translated(d.at, normal(dir), off) : d.at;
+}
+
 /** A hinged door's leaf swung along the one direction at the doorway's centre. */
 function tangentLeaf(seg: NonNullable<DoorLike["host"]>, d: DoorLike): DoorSwing {
   const dir = segmentDirAt(seg, d.at);
-  const jamb = add(d.at, mul(dir, ((d.hinge === "left" ? 1 : -1) * d.width) / 2));
-  return latching(d, swingAlong(dir, d.at, d.leaf ?? d.width, d.hinge, d.swing), jamb);
+  const at = hungAt(d, dir);
+  const jamb = add(at, mul(dir, ((d.hinge === "left" ? 1 : -1) * d.width) / 2));
+  return latching(d, swingAlong(dir, at, d.leaf ?? d.width, d.hinge, d.swing), jamb);
 }
 
 /**
@@ -216,21 +229,28 @@ export const mixedJambs = new WeakMap<object, (at: Point, width: number, form?: 
  * circle. For a cut wholly on one circle, use its centreline intersections
  * directly. Return null for a straight cut, a missing annular cut (off the
  * wall, too small a radius or no room for the jambs), or a closed span.
+ * `off`: the same two jambs that far off the centreline along the wall's normal, measured along the radius.
  */
 export function arcCutJambs(
   seg: { thickness: number; arc?: Arc },
   at: Point,
   width: number,
   jambs?: JambForm,
+  off = 0,
 ): [Point, Point] | null {
-  const mixed = mixedJambs.get(seg)?.(at, width, jambs);
-  if (mixed) return mixed;
   const arc = seg.arc;
+  const mixed = mixedJambs.get(seg)?.(at, width, jambs);
+  if (mixed) {
+    if (!off) return mixed;
+    const n = normal(segmentDirAt(seg as WallSegment, at));
+    return [translated(mixed[0], n, off), translated(mixed[1], n, off)];
+  }
   if (!arc || !(arc.r > seg.thickness / 2) || offCurve(seg, at)) return null;
   if (!jambsFit(arc, width, seg.thickness, jambs)) return null;
-  const s = arcOpeningSpan(arc, at, width, jambHalf(arc, width, jambs));
+  const r = arc.r - Math.sign(arc.sweep) * off;
+  const s = arcOpeningSpan(arc, at, width, jambHalf(arc, width, jambs, r));
   if (!(s.half < Math.PI)) return null;
-  return [polarPoint(s.center, s.th0, s.r), polarPoint(s.center, s.th1, s.r)];
+  return [polarPoint(s.center, s.th0, r), polarPoint(s.center, s.th1, r)];
 }
 
 /** One leaf's swing in a doorway centred at `at`, `width` wide, its wall running along unit `dir`
@@ -284,7 +304,7 @@ export function doorLeaves(d: DoorLike): DoorSwing[] {
   if (d.doorKind === "double") {
     const seg = d.host;
     if (!seg) return [];
-    const cut = arcCutJambs(seg, d.at, d.width, d.jambs);
+    const cut = arcCutJambs(seg, d.at, d.width, d.jambs, hungOff(d));
     if (!cut) return tangentDoubleLeaves(seg, d);
     const [a, b] = hungBetween(d, cut[0], cut[1]);
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -298,11 +318,12 @@ export function doorLeaves(d: DoorLike): DoorSwing[] {
  *  curve), so the pair closes on one straight line through the centre, as a hinged leaf does. */
 function tangentDoubleLeaves(seg: NonNullable<DoorLike["host"]>, d: DoorLike): DoorSwing[] {
   const dir = segmentDirAt(seg, d.at);
+  const at = hungAt(d, dir);
   const leaf = d.leaf ?? d.width / 2;
   const q = leaf / 2;
   return [
-    swingAlong(dir, add(d.at, mul(dir, -q)), leaf, "left", d.swing),
-    swingAlong(dir, add(d.at, mul(dir, q)), leaf, "right", d.swing),
+    swingAlong(dir, add(at, mul(dir, -q)), leaf, "left", d.swing),
+    swingAlong(dir, add(at, mul(dir, q)), leaf, "right", d.swing),
   ];
 }
 

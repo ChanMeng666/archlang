@@ -21,7 +21,7 @@ import { type Expr, tryChargeAdvice, DIAGNOSTIC_STEPS } from "./expr.js";
 import type { RDoor, RWindow, ROpening, ResolvedElement, RWall } from "./ir.js";
 import { instanceOpenings } from "./ir/side-tables.js";
 import type { ResolveCtx } from "./registry.js";
-import type { DoorClauseName, DoorHinge } from "./grammar/tokens.js";
+import type { DoorClauseName, DoorHinge, RevealClauseWord } from "./grammar/tokens.js";
 import type { WallLike } from "./geometry.js";
 import {
   distPointToSegment,
@@ -109,7 +109,7 @@ interface EmitOpts {
   hinge?: DoorHinge;
   /** Door clauses to LEAVE OUT of the rebuild (`E_DOOR_KIND_CLAUSE`'s fix deletes
    *  exactly the clause its kind has no meaning for, and nothing else). */
-  drop?: readonly DoorClauseName[];
+  drop?: readonly (DoorClauseName | RevealClauseWord)[];
   /** Replacement `open` text (doors only) — e.g. the clamped value `E_DOOR_OPEN_RANGE`
    *  quotes. Ignored when `open` is dropped or the node writes none. */
   open?: string;
@@ -587,12 +587,15 @@ export function offWallFix(
  *
  * Returns `null` without a span to write into.
  */
-export function doorKindClauseFix(node: DoorNode, clause: DoorClauseName): FixSuggestion[] | null {
+export function doorKindClauseFix(
+  node: DoorNode,
+  drop: readonly (DoorClauseName | RevealClauseWord)[],
+): FixSuggestion[] | null {
   return rewrite(
     node,
-    { drop: [clause] },
+    { drop },
     {
-      title: `delete the \`${clause}\` clause — a "${node.doorKind ?? "hinged"}" door has none`,
+      title: `delete the \`${drop.join("` and `")}\` ${drop[1] ? "clauses" : "clause"} — a "${node.doorKind ?? "hinged"}" door has none`,
       applicability: wrapped.has(node.width) ? "maybe-incorrect" : "machine-applicable",
       fixId: "door-kind-clause",
     },

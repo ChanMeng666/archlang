@@ -626,6 +626,8 @@ export interface RDoor extends RBase {
   _floor?: number;
   /** The `head` clause where the floor decides whether it fits its wall, for that fix (`src/opening-floor.ts`). */
   _headSpan?: Span;
+  /** As {@link RWindow._reveal}: its leaves hang at the frame (`src/geometry.ts`). Never on a `barn` or a `garage` door. */
+  _reveal?: import("../elements/reveal.js").Reveal;
 }
 /** A window run out to a corner of two walls (`at corner <room>.<edge>`): its span ends on the
  *  other wall's outer face, so with the window on that wall no wall stands at the corner. */

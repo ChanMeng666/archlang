@@ -108,6 +108,8 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
     if (s.leaf !== undefined) out.push(s.leaf);
     if (s.clearOpening !== undefined) out.push(s.clearOpening);
     if (s.head !== undefined) out.push(s.head);
+    if (s.reveal) out.push(s.reveal.mm);
+    if (s.frame !== undefined) out.push(s.frame);
   },
   window: (s, out) => {
     openingLead(out, s);

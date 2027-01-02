@@ -145,6 +145,9 @@ const CONTROL_COVERED_STRUCTURALLY = ["plan", "else"];
  *  no longer load-bearing: a door's clauses come in any order, so `door-clause` is an alternation. */
 const DOOR_CLAUSES = Object.keys(DOOR_ENUMS) as DoorEnumClause[];
 
+/** Where the frame of a window or a door stands in its wall. */
+const FRAME_CLAUSES = `"reveal" rws ident rws expr | "frame" ws expr`;
+
 /**
  * The clauses after a placement, in any order: `( ws <clause> )*`, or, with a clause the
  * statement cannot leave out, that clause once somewhere among them (a repeat of it too, which
@@ -635,6 +638,7 @@ function rules(): [string, string][] {
         `"leaf" ws offset-first ( ws offset-op ws unary-expr )*`,
         `"clear" rws "opening" ws expr`,
         `"head" ws expr`,
+        FRAME_CLAUSES,
         "on-landing",
         "door-kind",
       ].join(" | "),
@@ -654,10 +658,7 @@ function rules(): [string, string][] {
       "window-stmt",
       `"window" rws id-opt ( window-kind rws id-after )? ( opening-free-pos ${anyOrder("window-free-clause", "opening-width")} | ( opening-hosted-pos | opening-edge-pos ) ${anyOrder("window-clause", "opening-width")} )`,
     ],
-    [
-      "window-clause",
-      `"hinge" rws window-hinge | "sill" ws expr | "head" ws expr | "reveal" rws ident rws expr | "frame" ws expr | window-kind`,
-    ],
+    ["window-clause", `"hinge" rws window-hinge | "sill" ws expr | "head" ws expr | ${FRAME_CLAUSES} | window-kind`],
     ["window-free-clause", `window-clause | opening-wall`],
     ["window-kind", litAlt(WINDOW_KINDS)],
     ["window-hinge", litAlt(DOOR_ENUMS.hinge)],

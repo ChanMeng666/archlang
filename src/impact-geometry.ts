@@ -173,9 +173,11 @@ function writtenDetail(word: string, a: number | undefined, b: number | undefine
   return [is === undefined ? `${word} no longer written` : was ? `${word} ${was} → ${is}` : `${word} written (${is})`];
 }
 
-/** Where a window's frame stands in its wall, where its clauses changed. */
+/** Where an opening's frame stands in its wall, where its clauses changed. */
 export function revealDetail(a: ResolvedElement | undefined, b: ResolvedElement | undefined): string[] {
-  const [was, is] = [a, b].map((w) => (w?.kind === "window" && w._reveal ? revealText(w._reveal) : "none"));
+  const [was, is] = [a, b].map((w) =>
+    (w?.kind === "window" || w?.kind === "door") && w._reveal ? revealText(w._reveal) : "none",
+  );
   return was === is ? [] : [revealChange(was!, is!)];
 }
 
@@ -201,7 +203,12 @@ export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
     if (a.kind === "route" && b.kind === "route")
       return nowDetail(!!a._shown, !!b._shown, "now shown", "no longer shown");
     if (a.kind === "door" && b.kind === "door")
-      return [faceDetail(a, b) ?? "", ...writtenDetail("head", a._head, b._head), ...sizesDetail(a, b)];
+      return [
+        faceDetail(a, b) ?? "",
+        ...writtenDetail("head", a._head, b._head),
+        ...sizesDetail(a, b),
+        ...revealDetail(a, b),
+      ];
     if (a.kind === "opening" && b.kind === "opening") return writtenDetail("head", a._head, b._head);
     if (a.kind === "window" && b.kind === "window") {
       const [p, q] = [a._corner?.at, b._corner?.at];

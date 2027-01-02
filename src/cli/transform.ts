@@ -255,8 +255,8 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
   room: { default: "-", clear: "S", faces: "-", exterior: "-", partition: "-" },
   // Here and not in CLAUSES: `lift` is a clause of a door alone. In a door it may also name a wall or a room
   // (`on lift at …`): the walk takes it for the clause only before `standard`, `high` or `vertical`.
-  door: { default: "-", at: "P", lift: "F", leaf: "F", clear: "F" },
   // `reveal` and `frame` measure across the wall, whose thickness stays.
+  door: { default: "-", at: "P", lift: "F", leaf: "F", clear: "F", reveal: "F", frame: "F" },
   window: { default: "-", at: "P", reveal: "F", frame: "F" },
   opening: { default: "-", at: "P" },
   furniture: {
@@ -1222,16 +1222,16 @@ class Reader {
           continue;
         }
         const lifts = owner.kind === "door" && t.value === "lift";
-        // `reveal` and `frame` are names after `on` and `wall`, as `lift` is there.
-        const framed = owner.kind === "window" && (REVEAL_CLAUSE_WORDS as readonly string[]).includes(t.value);
+        const framed =
+          (owner.kind === "window" || owner.kind === "door") &&
+          (REVEAL_CLAUSE_WORDS as readonly string[]).includes(t.value);
         // `leaf 826`, `clear opening 765`: likewise, and a wall or a room may have either name.
         const clears = owner.kind === "door" && t.value === "clear";
         const named =
           (lifts && !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "")) ||
-          (framed && (prev?.value === "on" || prev?.value === "wall")) ||
           (clears && this.peek(1)?.value !== "opening") ||
-          (owner.kind === "door" &&
-            t.value === "leaf" &&
+          // `reveal`, `frame` and `leaf` are names where one is called for.
+          ((framed || (owner.kind === "door" && t.value === "leaf")) &&
             prev?.type === "ident" &&
             ["on", "wall", "between", "and", "into"].includes(prev.value));
         const clause = named ? undefined : (table[t.value] ?? CLAUSES[t.value]);

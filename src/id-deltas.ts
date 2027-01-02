@@ -202,6 +202,7 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
       // A call-out on its own line reads the reflection (`src/elements/dim.ts`).
       return { curve: e._curve !== undefined, ...(e.offset === 0 ? { mirror: e._mirror } : {}) };
     case "door":
+      return { headWritten: printed(e._head), reveal: e._reveal && revealText(e._reveal) };
     case "opening":
       return { headWritten: printed(e._head) };
     case "window":

@@ -67,7 +67,7 @@ function heightsStr(s: { sill?: Expr; head?: Expr }): string {
 }
 
 /** ` reveal <face> <mm> frame <mm>`, those written. */
-function revealStr(s: WindowNode): string {
+function revealStr(s: WindowNode | DoorNode): string {
   const reveal = s.reveal ? ` reveal ${s.reveal.from} ${exprStr(s.reveal.mm)}` : "";
   return `${reveal}${s.frame !== undefined ? ` frame ${exprStr(s.frame)}` : ""}`;
 }
@@ -96,7 +96,7 @@ export function openingText(s: DoorNode | WindowNode | OpeningNode): string {
       const leaf = s.leaf !== undefined ? ` leaf ${exprStr(s.leaf)}` : "";
       const clear = s.clearOpening !== undefined ? ` clear opening ${exprStr(s.clearOpening)}` : "";
       const on = s.landing ? ` on ${s.landing.stair}.landing${s.landing.n === undefined ? "" : ` ${s.landing.n}`}` : "";
-      return `door ${id}${doorKind}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${on}${hinge}${swing}${slide}${open}${lift}${leaf}${clear}${heightsStr(s)}`;
+      return `door ${id}${doorKind}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${on}${hinge}${swing}${slide}${open}${lift}${leaf}${clear}${heightsStr(s)}${revealStr(s)}`;
     }
     case "window":
       return `window ${id}${s.windowKind ? `${s.windowKind} ` : ""}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${s.hinge ? ` hinge ${s.hinge}` : ""}${heightsStr(s)}${revealStr(s)}`;

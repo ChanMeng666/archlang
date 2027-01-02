@@ -59,7 +59,15 @@ import { type Arc, type ArcOpeningSpan, arcOpeningSpan, arcPieceCount, polarPoin
 import { hasColumnBox } from "../plugin-shape.js";
 import { pushAll } from "../many.js";
 import { fmtMessage } from "../num-format.js";
-import { placedReveal, resolveReveal, type RevealClauses, revealClauses, revealInOrder, sameReveal } from "./reveal.js";
+import {
+  frameFace,
+  placedReveal,
+  resolveReveal,
+  type RevealClauses,
+  revealClauses,
+  revealInOrder,
+  sameReveal,
+} from "./reveal.js";
 
 /**
  * How far apart the two glass lines are, as a fraction of the host wall's thickness: 50 mm
@@ -77,8 +85,6 @@ export const GLAZING_GAP = 0.25;
  */
 export const SILL_PROJECTION = 0.2;
 const SILL_HORN = 0.2;
-/** A written frame's width along the wall, mm (the 3D preview's `FRAME_WIDTH_MM`), and at most a tenth of the window. */
-const FRAME_WIDTH_MM = 40;
 
 /**
  * The hinge mark, as fractions of the wall thickness: a chevron with its point on the hinged jamb
@@ -422,7 +428,7 @@ function renderOnArc(wn: RWindow, arc: Arc, out: Point | null, n: Point, ctx: Re
   for (const off of [h, -h]) pushAll(nodes, strokes(spanArc(span, rOf(off)), theme.wallStroke));
   const { off: o0, depth, frame } = frameLine(wn, t);
   if (frame !== undefined) {
-    const half = Math.min(FRAME_WIDTH_MM, wn.width / 10) / arc.r / 2;
+    const half = frameFace(wn.width) / arc.r / 2;
     for (const s of [-1, 1]) {
       const block = withHalf({ ...span, thc: span.thc + s * (span.half - half) }, half);
       nodes.push({
@@ -538,7 +544,7 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
   // A written frame's two jambs, then the glass (`glassLines`).
   const { off: o0, depth, frame } = frameLine(wn, seg.thickness);
   if (frame !== undefined) {
-    const face = Math.min(FRAME_WIDTH_MM, wn.width / 10);
+    const face = frameFace(wn.width);
     for (const end of [-1, 1]) {
       // No jamb stands at a corner the window runs to.
       if (mitre && mitre.atEnd === end > 0) continue;

@@ -42,6 +42,7 @@ import {
   DOOR_ENUMS,
   DOOR_KINDS,
   DOOR_KIND_CLAUSES,
+  takesFrame,
   DOOR_LIFTS,
   DOOR_SWING_BUILDING,
   enumList,
@@ -1189,8 +1190,12 @@ function validateOpening(
   validateDefaults(o.defaults, `${path}/defaults`, ["head", "id"], val);
   // Whether the two fit the wall is the resolver's to say (`E_REVEAL_DEPTH`): it knows the wall.
   for (const key of ["reveal", "frame"] as const)
-    if (o[key] !== undefined && o.kind !== "window")
-      val.err(`${path}/${key}`, `only a window takes \`${key}\` for now`);
+    if (
+      o[key] !== undefined &&
+      o.kind !== "window" &&
+      (o.kind !== "door" || (!inComponent && knownDoor && !takesFrame(doorKind as DoorKind)))
+    )
+      val.err(`${path}/${key}`, `only a window, or a door other than a barn or a garage one, takes \`${key}\``);
   if (o.reveal !== undefined) {
     if (!isObj(o.reveal)) val.err(`${path}/reveal`, "expected an object { from, mm }");
     else {

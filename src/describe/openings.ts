@@ -63,6 +63,7 @@ export function doorSummaries(
             },
           }
         : {}),
+      ...(d._reveal?.off !== undefined ? { reveal: revealFacts(d) } : {}),
       ...(d.on ? { on: { ...d.on } } : {}),
       ...(heights && d.sill !== undefined
         ? { sill: atMicron(d.sill), head: atMicron(d.head), level: atMicron(floor + d.sill) }
@@ -75,7 +76,7 @@ export function doorSummaries(
 }
 
 /** The depths of a settled frame, for `describe()`: from the named face, the frame, and what is left behind it. */
-function revealFacts(o: RWindow): WindowSummary["reveal"] {
+function revealFacts(o: RWindow | RDoor): WindowSummary["reveal"] {
   const r = o._reveal;
   if (!o.host || r?.off === undefined) return undefined;
   const round = (v: number): number => Math.max(0, atMicron(v));

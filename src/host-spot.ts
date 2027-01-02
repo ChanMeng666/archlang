@@ -49,6 +49,7 @@ export interface Standing {
   hinge?: RDoor["hinge"];
   swing?: RDoor["swing"];
   slide?: string;
+  _reveal?: RDoor["_reveal"];
 }
 
 /** The clear wall an opening needs past its jamb towards each end of its host: a pocket door's panel. */
@@ -207,7 +208,16 @@ export function keepOuts(
       strip.allows = (c, h) => {
         if (Math.abs(c - s) < h + half - JUNCTION_EPS) return false;
         const a = doorSwing({ ...moving, host, at: segmentPointAlong(host, c) });
-        const b = doorSwing({ at: o.at, width: o.width, leaf: o.leaf, host: o.host, jambs: o.jambs, hinge, swing });
+        const b = doorSwing({
+          at: o.at,
+          width: o.width,
+          leaf: o.leaf,
+          host: o.host,
+          jambs: o.jambs,
+          hinge,
+          swing,
+          _reveal: o._reveal,
+        });
         return !!a && !!b && isDoubleDoorPair(a, b);
       };
     out.push(strip);

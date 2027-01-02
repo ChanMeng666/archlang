@@ -61,11 +61,12 @@ export const ROOF_EDGE_WORDS = ["eave", "verge", "wall"] as const;
 export type RoofEdgeWord = (typeof ROOF_EDGE_WORDS)[number];
 
 /**
- * `window … reveal outside 100 frame 70`: where the frame stands in the wall. Read only on a `window`'s own line and
- * never before `=` or `(`, so a binding, a component or an id of either name parses as it did before them; offered for a
- * misspelt word on a `window` line alone.
+ * `window … reveal outside 100 frame 70`: where the frame stands in the wall, of a `window` or a `door`
+ * ({@link takesFrame}). Read only on that statement's own line and never before `=` or `(`, so a binding, a component or
+ * an id of either name parses as it did before them; offered for a misspelt word on those lines alone.
  */
 export const REVEAL_CLAUSE_WORDS = ["reveal", "frame"] as const;
+export type RevealClauseWord = (typeof REVEAL_CLAUSE_WORDS)[number];
 
 /**
  * Setting / attribute keywords → `keyword.other`, CM `propertyName`: the words that lead a clause
@@ -654,6 +655,10 @@ export const DOOR_KIND_CLAUSES: Readonly<Record<DoorKind, Readonly<Record<DoorCl
   },
 };
 
+/** Whether a door of kind `k` takes `reveal` and `frame`: a `barn` door hangs on the face of its wall and a `garage`
+ *  door's panel stands behind the wall, so neither has a frame in it. */
+export const takesFrame = (k: DoorKind): boolean => k !== "barn" && k !== "garage";
+
 /**
  * The WINDOW kinds, the bare word that may lead a `window` statement after any `id=`
  * (`window casement on a.top width 1500 hinge left`), as a kind leads a `door` (issue #369).
@@ -774,7 +779,7 @@ export const TOKEN_TEXT = {
  * Nor is `turn`, read only after a `landing` in a block `stair` and before `left` or `right`: it is never offered
  * for a misspelt word outside one.
  *
- * Nor are a window's {@link REVEAL_CLAUSE_WORDS}.
+ * Nor are {@link REVEAL_CLAUSE_WORDS}.
  *
  * Nor is `corners`, read only after a furniture `clear` (ADR 0029 §4), nor the words of an island's `seating` clause,
  * nor `back`, read only after a furniture kind and before `(`, nor a tall cabinet's `sections`, which is never offered

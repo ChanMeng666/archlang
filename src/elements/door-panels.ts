@@ -57,9 +57,10 @@ import type { SceneNode } from "../scene.js";
 import type { Theme } from "../theme.js";
 import type { RenderSizes } from "../scene.js";
 import type { RDoor } from "../ir.js";
-import { add, mul, normal, sub } from "../geometry.js";
+import { add, arcCutJambs, hungAt, hungOff, mul, normal, sub } from "../geometry.js";
 import { doorLeafPen, weightWidth } from "../scene.js";
 import { arrowHead, dashedPattern } from "./glyph-lib.js";
+import { frameFace } from "./reveal.js";
 import { GLAZING_GAP } from "./window.js";
 
 /** What {@link renderDoorPanels} needs from the render context and the host geometry. */
@@ -126,6 +127,30 @@ const slidingPair = (dr: RDoor, d: Point): RDoor[] =>
     width: dr.width / 2,
     slide: s < 0 ? "left" : "right",
   }));
+
+/** The most of its wall's thickness any kind but `barn` and `garage` takes across it: a glazed door's two panels. */
+const PANELS_DEEP = 0.6;
+
+/** What the panels of `dr` are drawn from: the door and its wall's thickness, or, where `reveal` or `frame` places a
+ *  frame, the same door at that frame and the thickness of a wall whose panels are as deep as it. */
+export function panelsIn(dr: RDoor, d: Point, t: number): [door: RDoor, thickness: number] {
+  const r = dr._reveal;
+  return r?.off === undefined ? [dr, t] : [{ ...dr, at: hungAt(dr, d) }, Math.min(t, r.frame / PANELS_DEEP)];
+}
+
+/** The two jambs of a written `frame`, each a block as deep as it, standing where it does. On a curve each is square to
+ *  the doorway and its depth is measured along the radius. */
+export function frameJambs(dr: RDoor, d: Point, curved: boolean): Point[][] {
+  const { _reveal: r, host, width } = dr;
+  if (!r?.drawn || r.off === undefined || !host) return [];
+  const inner = width - 2 * frameFace(width);
+  const ends = (w: number, off: number): Point[] =>
+    (curved && arcCutJambs(host, dr.at, w, dr.jambs, off)) ||
+    [-1, 1].map((s) => translated(translated(dr.at, d, (s * w) / 2), normal(d), off));
+  const [near, far] = [hungOff(dr) - r.frame / 2, hungOff(dr) + r.frame / 2];
+  const corners = [ends(width, near), ends(width, far), ends(inner, far), ends(inner, near)];
+  return [0, 1].map((end) => corners.map((c) => c[end]!));
+}
 
 /** The side of the wall line a bypass door's fixed panel stands on, along the left normal: 1 or -1. */
 function fixedTrack(dr: RDoor, paired: boolean): 1 | -1 {

@@ -158,7 +158,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_RECURSION`](#e_recursion) | error | Component recursion too deep. |
 | [`E_REDEF`](#e_redef) | error | Name already defined in this scope. |
 | [`E_RETAINING_SIDE`](#e_retaining_side) | error | A wall's `retaining` marker has no side, or stands on a `between`/`around` wall. |
-| [`E_REVEAL_DEPTH`](#e_reveal_depth) | error | A window's frame does not fit in the thickness of its wall. |
+| [`E_REVEAL_DEPTH`](#e_reveal_depth) | error | The frame of a window or a door does not fit in the thickness of its wall. |
 | [`E_REVEAL_SIDE`](#e_reveal_side) | error | `reveal` names a face of the wall that the plan does not single out. |
 | [`E_ROOF_AMBIGUOUS`](#e_roof_ambiguous) | error | `roof overhang` cannot tell which wall ring to follow. |
 | [`E_ROOF_CEILING`](#e_roof_ceiling) | error | A roof's `ceiling`, its `slope` or its `flat` collar cannot be placed. |
@@ -782,7 +782,7 @@ let x = sqrt(4)   # fixed: within the domain
 
 *error* — That clause is not available on this kind of door.
 
-**Cause.** A `door` statement carries a clause its kind has no meaning for: `hinge` on any of the sliding family (`sliding`/`glazed_sliding`/`barn`/`bifold`/`pocket` — nothing is hinged to a jamb) or on a `double` door (a leaf hangs on each jamb, so there is no side to choose), `swing` on a `sliding`, `glazed_sliding` or `pocket` door (the panel stays in the plane of the wall, or inside it), or `slide`/`open` on a `hinged` or `double` door (nothing travels along the wall). `lift` (where the open panel goes) belongs to `garage` only, and a `garage` door takes nothing else. `leaf` and `clear opening` (the sizes of a swinging leaf) belong to `hinged` and `double` only. `slide both` (two leaves that part from the middle) belongs to `barn`, `pocket` and `glazed_sliding` only: `sliding` and `bifold` do not take it, so there it is this error at the word `both`, with no machine fix (the kind is the author's choice). ArchLang refuses rather than draws the statement as if the clause were absent — silently ignoring a written clause is the silent-error design this project rules out (the v1.23 precedent: rectangle-only clauses REFUSE a polygon room rather than approximate it).
+**Cause.** A `door` statement carries a clause its kind has no meaning for: `hinge` on any of the sliding family (`sliding`/`glazed_sliding`/`barn`/`bifold`/`pocket` — nothing is hinged to a jamb) or on a `double` door (a leaf hangs on each jamb, so there is no side to choose), `swing` on a `sliding`, `glazed_sliding` or `pocket` door (the panel stays in the plane of the wall, or inside it), or `slide`/`open` on a `hinged` or `double` door (nothing travels along the wall). `lift` (where the open panel goes) belongs to `garage` only, and a `garage` door takes nothing else. `leaf` and `clear opening` (the sizes of a swinging leaf) belong to `hinged` and `double` only. `reveal` and `frame` (where the frame stands in the wall) belong to every kind but `barn`, which hangs on the face of its wall, and `garage`, whose panel stands behind it. `slide both` (two leaves that part from the middle) belongs to `barn`, `pocket` and `glazed_sliding` only: `sliding` and `bifold` do not take it, so there it is this error at the word `both`, with no machine fix (the kind is the author's choice). ArchLang refuses rather than draws the statement as if the clause were absent — silently ignoring a written clause is the silent-error design this project rules out (the v1.23 precedent: rectangle-only clauses REFUSE a polygon room rather than approximate it).
 
 **Fix.** Delete the clause (the machine-applicable fix does exactly that), or change the door's kind to one the clause belongs to. `swing` on a `barn` or `bifold` door is legal and means which FACE of the wall the panel hangs on or folds toward — it is not a leaf arc.
 
@@ -2660,11 +2660,11 @@ wall exterior thickness 300 retaining right { (0,0) (6000,0) }   # fixed: earth 
 
 ## E_REVEAL_DEPTH
 
-*error* — A window's frame does not fit in the thickness of its wall.
+*error* — The frame of a window or a door does not fit in the thickness of its wall.
 
 **Cause.** `reveal … <mm>` is the distance from the named face to the near side of the frame, and `frame <mm>` the frame's depth, 60 mm where `reveal` is written without it. The distance is 0 or more, the depth more than 0, and the two together are at most the wall's thickness: equal is allowed, with the frame flush with the far face. Refused, never clamped.
 
-**Fix.** Write a distance up to the one the hint gives, or a shallower `frame`. Check that the distance runs from the face to the frame, not to the glass.
+**Fix.** Write a distance up to the one the hint gives, or a shallower `frame`. Check that the distance runs from the face to the frame, not to the glass or the leaf.
 
 ```arch static
 room id=r at (0,0) size 4000x3000
@@ -2684,7 +2684,7 @@ room id=r at (0,0) size 4000x3000
 
 *error* — `reveal` names a face of the wall that the plan does not single out.
 
-**Cause.** `window … reveal outside|inside|<room> <mm>` measures the frame's place from one face of its wall. `inside` is the face with floor beside it (a room or a `void`), `outside` the other. Both words need floor on exactly one side: a wall between two rooms, or inside one room, has it on both, and a free-standing wall on neither. A room's id names the face that room is on, so the room must stand beside the wall at the window, on one side only. The sides are read as they are for the window's sill. Refused, never guessed: the window is drawn with its frame in the middle.
+**Cause.** `reveal outside|inside|<room> <mm>` on a `window` or a `door` measures the frame's place from one face of its wall. `inside` is the face with floor beside it (a room or a `void`), `outside` the other. Both words need floor on exactly one side: a wall between two rooms, or inside one room, has it on both, and a free-standing wall on neither. A room's id names the face that room is on, so the room must stand beside the wall at the opening, on one side only. The sides are read as they are for the window's sill. Refused, never guessed: the opening is drawn with its frame in the middle.
 
 **Fix.** Name the face by the room on that side, as the hint writes it, or leave `reveal` out and keep `frame`, which stands in the middle of the wall.
 

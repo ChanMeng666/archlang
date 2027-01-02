@@ -273,8 +273,8 @@ const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
   ],
   ...REVEAL_CLAUSE_WORDS.map((word): [string, string] => [
     word,
-    `\`${word}\` is not a statement: it is a clause of \`window\` (\`window … width <mm> reveal outside 100 frame 70\`), ` +
-      "written on the window's own line. Only a window takes it for now: not a door, a cased opening or a roof window",
+    `\`${word}\` is not a statement: it is a clause of \`window\` and \`door\` (\`window … width <mm> reveal outside 100 frame 70\`), ` +
+      "written on that statement's own line. A `barn` or `garage` door, a cased opening and a roof window take none",
   ]),
 ]);
 
@@ -730,7 +730,7 @@ class Parser {
     const elsewhere: readonly string[] = [
       ...(lead === "roof" ? [] : ROOF_CLAUSE_WORDS),
       ...(lead === "outdoor" ? [] : OUTDOOR_STEPS_WORDS),
-      ...(lead === "window" ? [] : REVEAL_CLAUSE_WORDS),
+      ...(lead === "window" || lead === "door" ? [] : REVEAL_CLAUSE_WORDS),
       "turn",
       "fill",
       "sections",

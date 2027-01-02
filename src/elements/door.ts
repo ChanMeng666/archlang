@@ -1,6 +1,6 @@
 /**
  * `door [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [swing <dir>]
- *  [slide <dir>] [open <0..1>] [lift standard|high <mm>|vertical] [leaf <mm>] [clear opening <mm>] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged
+ *  [slide <dir>] [open <0..1>] [lift standard|high <mm>|vertical] [leaf <mm>] [clear opening <mm>] [head <mm>] [reveal <face> <mm>] [frame <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged
  *  kind) opening + panels/track/cavity. The clauses after the placement come in any order
  *  (`src/clause-order.ts`). A re-printed statement (a fix, the hinge-flipped text) is built once
  *  per parse node and key per {@link ResolveCtx} (per wall set for the off-wall fix). A fix is
@@ -40,7 +40,7 @@ import { pointInPolygon, pointOnPolygonEdge, RING_READS_PER_STEP, VERTEX_EPS } f
 import { roomCurveCount } from "../geometry/room-ring.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import { gridBox } from "../label-placement.js";
-import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
+import type { DoorClauseName, DoorKind, DoorSwingDir, RevealClauseWord } from "../grammar/tokens.js";
 import type { DoorSwingBuilding } from "../grammar/tokens.js";
 import {
   DOOR_ENUMS,
@@ -48,6 +48,8 @@ import {
   DOOR_KIND_CLAUSES,
   DOOR_KINDS,
   DOOR_LIFTS,
+  REVEAL_CLAUSE_WORDS,
+  takesFrame,
   DOOR_SLIDE_BOTH_KINDS,
   DOOR_SWING_BUILDING,
 } from "../grammar/tokens.js";
@@ -72,7 +74,8 @@ import {
   openingWidthFix,
   ownStatement,
 } from "../fix-producers.js";
-import { overheadPanel, panelReach, renderDoorPanels } from "./door-panels.js";
+import { frameJambs, overheadPanel, panelReach, panelsIn, renderDoorPanels } from "./door-panels.js";
+import { placedReveal, resolveReveal, type RevealClauses, revealClauses, revealInOrder } from "./reveal.js";
 import { openingCover, passageCover } from "./glyph-lib.js";
 import {
   DOOR_HEAD,
@@ -634,12 +637,19 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
     prim: passageCover(seg, dr, d, curved),
     paint: { fill: "none" },
   });
+  for (const pts of frameJambs(dr, d, curved))
+    nodes.push({
+      layer: "doors",
+      prim: { t: "polygon", pts },
+      paint: { fill: theme.opening, stroke: theme.wallStroke, width: sizes.thin },
+    });
   // A NON-HINGED kind draws panels/tracks/cavity in the reveal instead of a leaf and
   // arc, and `doorSwing` returns null for it — so the hinged branch below is the
   // EXISTING code, unmoved and unrewritten, and a plan that names no kind emits the
   // same primitives in the same order it always did.
   if (dr.doorKind !== undefined && dr.doorKind !== "double") {
-    pushAll(nodes, renderDoorPanels(dr, { theme, sizes, dir: d, thickness: seg.thickness }));
+    const [at, thickness] = panelsIn(dr, d, seg.thickness);
+    pushAll(nodes, renderDoorPanels(at, { theme, sizes, dir: d, thickness }));
     return nodes;
   }
   // Leaf + minor-arc geometry is shared with the swing-clearance lint rule: one leaf for a
@@ -706,6 +716,7 @@ export const door: ElementDef = {
     const clear: Pick<DoorNode, "clearOpening" | "clearOpeningSpan"> = {};
     const landing: Pick<DoorNode, "landing"> = {};
     const heights: OpeningHeightClauses = {};
+    const reveal: RevealClauses = {};
     // `slide left|right` — which way the panel travels. Its UTF-16 span (or the zero-width point
     // where one could be inserted: the end of the placement or of `width`, `wall`, `hinge` or
     // `swing`, whichever is latest) is recorded so `W_POCKET_RUN`'s reverse-slide fix can
@@ -871,6 +882,7 @@ export const door: ElementDef = {
       },
       // The vertical datum: `head` only, last in the old order.
       ...openingHeightClauses(ctx, heights, { sill: false }, 8),
+      ...revealClauses(ctx, reveal, 9),
     ]);
     if (width === undefined) missingClause(ctx, { what: "door", id, start: kw.start }, "width", "width <mm>");
     const node: DoorNode = {
@@ -888,7 +900,7 @@ export const door: ElementDef = {
     if (slide.slideSpan) Object.assign(node, slide);
     // A `double` door slides nothing, so it records no insertion point for one.
     else if (doorKind !== undefined && doorKind !== "double") node.slideSpan = { start: slideAt, end: slideAt };
-    Object.assign(node, open, lift, leaf, clear, heightsInOrder(heights));
+    Object.assign(node, open, lift, leaf, clear, heightsInOrder(heights), revealInOrder(reveal));
     return noteOpeningLines(node, ctx.peek(-1).line);
   },
 
@@ -947,23 +959,27 @@ export const door: ElementDef = {
       ["leaf", n.leaf !== undefined],
       ["clear opening", n.clearOpening !== undefined],
     ];
-    for (const [clause, present] of written) {
-      if (!present || allowed[clause]) continue;
-      const alternatives = DOOR_KINDS.filter((k) => DOOR_KIND_CLAUSES[k][clause]);
+    const refuse = (clauses: readonly (DoorClauseName | RevealClauseWord)[], takes: (k: DoorKind) => boolean): void => {
+      const clause = clauses.join("` or `");
+      const alternatives = DOOR_KINDS.filter(takes);
       ctx.diag({
         severity: "error",
         message: `Door "${id}" is a "${named}" door, which has no \`${clause}\` clause`,
         code: "E_DOOR_KIND_CLAUSE",
         span: n.span,
         hints: [
-          `Delete the \`${clause}\` clause — the fix does exactly that.`,
+          `Delete the \`${clauses.join("` and `")}\` ${clauses[1] ? "clauses" : "clause"} — the fix does exactly that.`,
           alternatives.length > 0
             ? `Or make it one of the kinds that takes it: ${alternatives.map((k) => `\`${k}\``).join(", ")}.`
             : `No door kind takes \`${clause}\`.`,
         ],
-        ...fixesFrom(reprint(ctx, n, "clause", `clause:${clause}`, () => doorKindClauseFix(n, clause))),
+        ...fixesFrom(reprint(ctx, n, "clause", `clause:${clause}`, () => doorKindClauseFix(n, clauses))),
       });
-    }
+    };
+    for (const [clause, present] of written)
+      if (present && !allowed[clause]) refuse([clause], (k) => DOOR_KIND_CLAUSES[k][clause]);
+    const framed = REVEAL_CLAUSE_WORDS.filter((w) => n[w] !== undefined);
+    if (framed.length > 0 && !takesFrame(named)) refuse(framed, takesFrame);
     // `slide both` parts two leaves from the middle (card RM9.144): a `barn` pair (on a face) and a
     // `pocket` pair (in the wall) past the jambs, the middle two of a `glazed_sliding` door's four
     // panels over the outer two. `sliding` and `bifold` do not take it.
@@ -1109,6 +1125,7 @@ export const door: ElementDef = {
             }
           : {}),
       ...sizes,
+      ...(takesFrame(named) ? resolveReveal(n, ctx) : {}),
       // A refused placement has said why; the door then stands nowhere.
       ...(n.landing && lead?.host !== null ? { _landing: landingNote(n.landing, host, ctx) } : {}),
     };
@@ -1138,10 +1155,17 @@ export const door: ElementDef = {
     if (d.lift) values.push(d.lift.rises ?? 0, d.lift.depth);
     if (!d.host || !values.every((v) => Math.abs(v) <= MODEL_RANGE_MM)) return values;
     const at = standingPoint(d);
-    const placed = { ...d, at };
+    const t = d.host.thickness;
+    // A frame's place in the wall is read after this: the doorway's leaves are measured at both faces.
+    const placed = (d._reveal ? [t / 2, -t / 2] : [0]).map((off) => ({
+      ...d,
+      at,
+      _reveal: d._reveal && { ...d._reveal, off },
+    }));
     if (d.doorKind === undefined || d.doorKind === "hinged" || d.doorKind === "double")
-      return [...values, ...doorLeaves(placed).flatMap(swingMeasures)];
-    const drawn = panelReach(placed, segmentDirAt(d.host, at), d.host.thickness);
+      return [...values, ...placed.flatMap(doorLeaves).flatMap(swingMeasures)];
+    const dir = segmentDirAt(d.host, at);
+    const drawn = placed.flatMap((p) => panelReach(panelsIn(p, dir, t)[0], dir, t));
     return [...values, ...drawn.flatMap((p) => [p.x, p.y])];
   },
 
@@ -1150,11 +1174,10 @@ export const door: ElementDef = {
    * far jamb, minor-arc orientation) is computed **once**, by `doorSwing` — every backend
    * (SVG, DXF, PDF) serializes the same `arc` primitive rather than re-deriving it.
    */
-  /** At most 5 primitives (the drawing budget, `MAX_DRAW_UNITS`): the opening cover, then a leaf slab and its swing arc (two of each for a `double` door), or at most four panel strokes for a sliding, barn, bifold, pocket, garage or glazed sliding door; 7 for a `slide both` pair (a pocket pair's four cavity lines and two leaves), 9 for a glazed one (four panels, and a shaft and a head for each of two arrows). */
+  /** At most 5 primitives (the drawing budget, `MAX_DRAW_UNITS`): the opening cover, then a leaf slab and its swing arc (two of each for a `double` door), or at most four panel strokes for a sliding, barn, bifold, pocket, garage or glazed sliding door; 7 for a `slide both` pair (a pocket pair's four cavity lines and two leaves), 9 for a glazed one (four panels, and a shaft and a head for each of two arrows). A written `frame` adds its two jambs. */
   drawCost(resolved) {
-    const { slide, doorKind } = resolved as RDoor;
-    if (slide !== "both") return 5;
-    return doorKind === "glazed_sliding" ? 9 : 7;
+    const { slide, doorKind, _reveal } = resolved as RDoor;
+    return (slide !== "both" ? 5 : doorKind === "glazed_sliding" ? 9 : 7) + (_reveal?.drawn ? 2 : 0);
   },
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
@@ -1188,6 +1211,7 @@ export const door: ElementDef = {
       at: t.point(el.at),
       host: el.host ? t.segment(el.host) : null,
       swing: reflected ? (el.swing === "in" ? "out" : "in") : el.swing,
+      ...(el._reveal ? { _reveal: placedReveal(el._reveal, t.nsId) } : {}),
       ...(el.on ? { on: { ...el.on, stair: t.nsId(el.on.stair) } } : {}),
       ...(el._foot
         ? {

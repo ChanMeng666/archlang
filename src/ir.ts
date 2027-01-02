@@ -3046,7 +3046,7 @@ function resolveBody(
           );
         }
         rehosted.set(el, seg);
-        if (el.kind === "window" && frames?.writes(el)) refitted.set(el, frames.refit(el, seg));
+        if (el.kind !== "opening" && frames?.writes(el)) refitted.set(el, frames.refit(el, seg));
         continue;
       }
       const d = demolishedHostDiagnostic(el, host);

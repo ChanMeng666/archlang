@@ -15,6 +15,17 @@ import { BUILTIN_DEFS } from "./elements/defs.js";
 import { DOOR_ENUMS, ROOF_EDGE_WORDS } from "./grammar/tokens.js";
 import { createRegistry as createCoreRegistry, type ElementDef, type Registry } from "./registry.js";
 
+/** Where a window's or a door's frame stands in its wall. */
+const FRAME_PARAMS: NonNullable<ElementDef["params"]> = [
+  {
+    name: "reveal",
+    type: "outside|inside|name number",
+    optional: true,
+    doc: "Distance in mm from that face of the wall (or the face a room is on) to the near side of the frame.",
+  },
+  { name: "frame", type: "number", optional: true, doc: "The frame's depth across the wall, in mm." },
+];
+
 /** Every built-in kind's texts; `tsc` fails on a kind with no row. */
 const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc" | "params">>>> = {
   wall: {
@@ -155,6 +166,7 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         optional: true,
         doc: "Stand on that landing of a turning stair, not on the floor.",
       },
+      ...FRAME_PARAMS,
     ],
   },
   window: {
@@ -169,13 +181,7 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         optional: true,
         doc: "Hinged jamb of a casement or tilt_turn window, relative to wall direction.",
       },
-      {
-        name: "reveal",
-        type: "outside|inside|name number",
-        optional: true,
-        doc: "Distance in mm from that face of the wall (or the face a room is on) to the near side of the frame.",
-      },
-      { name: "frame", type: "number", optional: true, doc: "The frame's depth across the wall, in mm." },
+      ...FRAME_PARAMS,
     ],
   },
   opening: {

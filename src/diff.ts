@@ -122,7 +122,7 @@ export interface OpeningChange {
   relationAfter?: string;
   /** Present when the spaces it joins changed: {@link between} before the edit. */
   betweenBefore?: string[];
-  /** Present when a window's `reveal` or `frame` changed (`change` is `changed` where nothing else did): the clauses
+  /** Present when an opening's `reveal` or `frame` changed (`change` is `changed` where nothing else did): the clauses
    *  on each side (`reveal outside 100 frame 70`), or `none`. */
   revealBefore?: string;
   revealAfter?: string;
@@ -760,7 +760,7 @@ interface OpeningLike {
 
 const sizesOf = (o: OpeningLike): string => ownSizes({ leaf: o.leaf, clearOpening: o.clear_opening });
 
-/** A window's `reveal` and `frame` as its statement writes them, each number as it prints; `none` with neither. */
+/** An opening's `reveal` and `frame` as its statement writes them, each number as it prints; `none` with neither. */
 function framePlace(r: WindowSummary["reveal"], room: (id: string) => string): string {
   if (!r) return "none";
   const from = r.from === undefined || REVEAL_FACES.includes(r.from) ? r.from : room(r.from);

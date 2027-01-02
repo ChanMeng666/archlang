@@ -574,6 +574,12 @@ export interface DoorNode extends NodeBase {
   /** UTF-16 spans of the two clauses above (`E_DOOR_LEAF`). */
   leafSpan?: Span;
   clearOpeningSpan?: Span;
+  /** `reveal outside|inside|<room> <mm>` and `frame <mm>`, as a window's. */
+  reveal?: WindowNode["reveal"];
+  revealSpan?: Span;
+  frame?: Expr;
+  frameSpan?: Span;
+  bothSpan?: Span;
   /**
    * `head <expr>` — the top of the doorway above this storey's floor, in mm.
    * Absent unless authored, in which case it defaults to

@@ -922,7 +922,7 @@
               "from",
               "mm"
             ],
-            "description": "WINDOW ONLY: where the frame stands in the thickness of its wall, as written (`reveal outside 100`). Absent, it stands in the middle.",
+            "description": "Of a window, or of a door other than a barn or garage one: where the frame stands in the thickness of its wall, as written (`reveal outside 100`). Absent, it stands in the middle.",
             "properties": {
               "from": {
                 "type": "string",
@@ -938,7 +938,7 @@
           "frame": {
             "type": "number",
             "exclusiveMinimum": 0,
-            "description": "WINDOW ONLY: the frame's depth across the wall, in millimetres, as written. With `reveal`, the two together are at most the wall's thickness."
+            "description": "Of the same windows and doors: the frame's depth across the wall, in millimetres, as written. With `reveal`, the two together are at most the wall's thickness."
           }
         }
       }

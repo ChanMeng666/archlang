@@ -7,7 +7,7 @@
  * the storey stands.
  */
 
-import type { WindowNode } from "../ast.js";
+import type { DoorNode, WindowNode } from "../ast.js";
 import { failExpected, isClause, type TailClause } from "../clause-order.js";
 import { evaluateIn } from "../evaluator.js";
 import type { Expr } from "../expr.js";
@@ -15,6 +15,10 @@ import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import { fmtMessage } from "../num-format.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
 
+/** A written frame's width along the wall, mm: the 3D preview's `FRAME_WIDTH_MM`. */
+const FRAME_WIDTH_MM = 40;
+/** How much of the wall's length each jamb of a written frame takes: at most a tenth of the opening. */
+export const frameFace = (width: number): number => Math.min(FRAME_WIDTH_MM, width / 10);
 /** A frame's depth where the statement writes none, mm: the 3D preview's own (`FRAME_DEPTH_MM`, archlang-3d). */
 export const FRAME_DEPTH = 60;
 /** The two faces named by the building; any other word after `reveal` is a room's id. */
@@ -97,7 +101,7 @@ export const revealInOrder = (r: RevealClauses): RevealClauses => ({
 });
 
 /** The clauses as numbers; nothing where neither is written. */
-export function resolveReveal(n: WindowNode, ctx: ResolveCtx): { _reveal?: Reveal } {
+export function resolveReveal(n: WindowNode | DoorNode, ctx: ResolveCtx): { _reveal?: Reveal } {
   const { reveal: r, frame } = n;
   if (!r && frame === undefined) return {};
   if (r && !REVEAL_FACES.includes(r.from)) noteIdUse("room", r.from, n, "reveal");
@@ -125,5 +129,5 @@ export const revealText = ({ from, mm, frame, drawn }: Omit<Reveal, "off">): str
 export const sameReveal = (a: Reveal | undefined, b: Reveal | undefined): boolean =>
   a?.from === b?.from && a?.mm === b?.mm && a?.frame === b?.frame && a?.drawn === b?.drawn;
 
-/** The clauses of one window before and after an edit, for `impact` and `diff`. */
+/** The clauses of one opening before and after an edit, for `impact` and `diff`. */
 export const revealChange = (was: string, is: string): string => `frame in the wall: ${was} → ${is}`;

@@ -24,6 +24,8 @@ import { ERROR_CATALOG } from "../src/error-catalog.js";
 import {
   type DoorClauseName,
   DOOR_KIND_CLAUSES,
+  REVEAL_CLAUSE_WORDS,
+  takesFrame,
   DOOR_KINDS,
   DOOR_SLIDE_BOTH_KINDS,
   DOOR_SWING_BUILDING,
@@ -140,6 +142,8 @@ function limitsOf(topic: string, clause: string, placements: readonly string[]):
       return { kinds, value_placements: Object.fromEntries(DOOR_SWING_BUILDING.map((v) => [v, outer])) };
     return { kinds };
   }
+  if (topic === "door" && (REVEAL_CLAUSE_WORDS as readonly string[]).includes(clause))
+    return { kinds: DOOR_KINDS.filter(takesFrame) };
   // `hinged` is what no kind word means (`DOOR_KINDS`); a window's kind is not assumed.
   if (topic === "door" && clause === "kind") return { default: DOOR_KINDS[0] };
   if (topic === "window" && clause === "hinge") return { kinds: WINDOW_KINDS.filter((k) => WINDOW_KIND_HINGED[k]) };

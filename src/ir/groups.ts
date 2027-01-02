@@ -522,7 +522,7 @@ export function markPlacement(r: ResolvedElement, node: AstElement, fromStrip: b
  * The plan as drawn drops that derived opening too (A8): it goes with its wall, so the sheet draws
  * no opening, tags none and schedules none that `describe()` does not know. The demolished wall
  * keeps the void the opening cut in it: that gap is the wall's own outline as it stands before the
- * works, and the wall is drawn dashed with it. A window that writes `reveal` or `frame` (`refitted`) is drawn in the
+ * works, and the wall is drawn dashed with it. A window or a door that writes `reveal` or `frame` (`refitted`) is drawn in the
  * wall that takes it: its place is a distance from that wall's face.
  */
 export function afterDemolition(
@@ -556,7 +556,7 @@ export function afterDemolition(
       | RWindow
       | ROpening);
     // Its frame stands in the new wall by that wall's thickness.
-    if (stands.kind === "window" && refitted.has(el)) {
+    if (stands.kind !== "opening" && refitted.has(el)) {
       const frame = refitted.get(el);
       if (frame) stands._reveal = frame;
       else delete stands._reveal;

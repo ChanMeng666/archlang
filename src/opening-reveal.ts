@@ -1,5 +1,5 @@
 /**
- * Which face of its wall a window's `reveal` names, and so where its frame stands (card RM9.1112; the clauses:
+ * Which face of its wall a window's or a door's `reveal` names, and so where its frame stands (card RM9.1112; the clauses:
  * `src/elements/reveal.ts`).
  *
  * The face is read once the storey stands ({@link settleReveals}), after every component is placed and every opening
@@ -20,7 +20,7 @@ import { chargeSteps, currentStepSite, elementSite, stepSite } from "./expr.js";
 import type { WallSegment } from "./geometry.js";
 import { VERTEX_EPS } from "./geometry/polygon.js";
 import { pointInRect } from "./geometry/rect.js";
-import type { ResolvedElement, RWindow } from "./ir.js";
+import type { RDoor, ResolvedElement, RWindow } from "./ir.js";
 import { carryPrefix } from "./ir/side-tables.js";
 import { pushAll } from "./many.js";
 import { fmtMessage } from "./num-format.js";
@@ -28,6 +28,9 @@ import { floorBoxes } from "./opening-schedule.js";
 
 /** Under this, mm, a distance and a frame fit: the lengths of a message are printed to it. */
 const FIT_MM = 0.001;
+
+/** What takes the clauses. */
+type Framed = RWindow | RDoor;
 
 /** The clauses that wrote an opening's distance and frame, in its statement. */
 type Spans = Pick<RevealClauses, "revealSpan" | "frameSpan" | "bothSpan">;
@@ -54,13 +57,13 @@ export function settleReveals(
     roomsGone: boolean;
   },
 ):
-  | { writes: (el: ResolvedElement) => boolean; refit: (o: RWindow, host: WallSegment) => Reveal | undefined }
+  | { writes: (el: ResolvedElement) => boolean; refit: (o: Framed, host: WallSegment) => Reveal | undefined }
   | undefined {
   const written = new Map<ResolvedElement, Reveal>();
   let settle: ReturnType<typeof revealReader> | undefined;
   let gone: boolean | undefined;
   const site = currentStepSite();
-  const read = (o: RWindow, r: Reveal, host: WallSegment, quiet: boolean): Reveal | undefined => {
+  const read = (o: Framed, r: Reveal, host: WallSegment, quiet: boolean): Reveal | undefined => {
     elementSite(o);
     settle ??= revealReader(elements);
     const got = settle(o, r, host, hooks.spans(o));
@@ -72,10 +75,10 @@ export function settleReveals(
     return undefined;
   };
   for (const [i, el] of elements.entries()) {
-    if (el.kind !== "window" || !el._reveal || !el.host || !isOnHost(el)) continue;
+    if ((el.kind !== "window" && el.kind !== "door") || !el._reveal || !el.host || !isOnHost(el)) continue;
     const { _reveal: r, ...rest } = el;
     const settled = read(el, r, el.host, hooks.later(el.host));
-    const own = carryPrefix(el, { ...rest, ...(settled ? { _reveal: settled } : {}) } as RWindow);
+    const own = carryPrefix(el, { ...rest, ...(settled ? { _reveal: settled } : {}) } as Framed);
     elements[i] = own;
     written.set(own, r);
     hooks.copied(el, own);
@@ -94,7 +97,7 @@ export function settleReveals(
 const noFloor = (e: ResolvedElement): boolean =>
   e.kind === "room" && (e._errorValue === true || !(e.size.w > 0 && e.size.h > 0));
 
-/** The storey's reading of one window's clauses on its wall: where the frame's centre stands, or why it cannot. */
+/** The storey's reading of one opening's clauses on its wall: where the frame's centre stands, or why it cannot. */
 function revealReader(elements: readonly ResolvedElement[]) {
   let all: RoomBox[] | undefined;
   const floors = (): RoomBox[] => {
@@ -119,7 +122,7 @@ function revealReader(elements: readonly ResolvedElement[]) {
     return byId;
   };
   /** The side of `host` `boxes` stand on, seen from `o`: 1 along the normal, −1 against it, 0 on neither or on both. */
-  const sideOf = (host: WallSegment, o: RWindow, boxes: readonly RoomBox[]): { side: 1 | -1 | 0; both: boolean } => {
+  const sideOf = (host: WallSegment, o: Framed, boxes: readonly RoomBox[]): { side: 1 | -1 | 0; both: boolean } => {
     const { plus, minus } = openingSides(host, o.at, (p, exact) => {
       chargeSteps(boxes.length);
       return boxes.some((b) => pointInRect(p.x, p.y, b, VERTEX_EPS) && onFace(p, b, exact, chargeSteps));
@@ -127,7 +130,7 @@ function revealReader(elements: readonly ResolvedElement[]) {
     return { side: plus === minus ? 0 : plus ? 1 : -1, both: plus && minus };
   };
   /** The rooms the opening's own statement can name, each on one side of the wall. */
-  const beside = (host: WallSegment, o: RWindow): string[] => {
+  const beside = (host: WallSegment, o: Framed): string[] => {
     const prefix = o._instance === undefined ? "" : `${o._instance}.`;
     chargeSteps(rooms().size);
     const ids: string[] = [];
@@ -139,7 +142,7 @@ function revealReader(elements: readonly ResolvedElement[]) {
     return ids;
   };
 
-  return (o: RWindow, r: Reveal, host: WallSegment, spans: Spans | undefined): { off: number } | Refused => {
+  return (o: Framed, r: Reveal, host: WallSegment, spans: Spans | undefined): { off: number } | Refused => {
     const t = host.thickness;
     const mm = r.mm ?? 0;
     const frameFits = r.frame > 0 && r.frame <= t + FIT_MM;
@@ -163,7 +166,7 @@ function revealReader(elements: readonly ResolvedElement[]) {
     const refused = (d: Pick<Diagnostic, "code" | "message">, hint: string, span: Span | undefined): Diagnostic => ({
       severity: "error",
       ...d,
-      message: `Window "${o.id}" ${d.message}`,
+      message: `${o.kind === "door" ? "Door" : "Window"} "${o.id}" ${d.message}`,
       ...((span ?? o.span) ? { span: span ?? o.span } : {}),
       hints: [hint],
     });

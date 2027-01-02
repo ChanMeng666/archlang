@@ -73,7 +73,7 @@ export function addStatementIds(s: Statement, ids: Set<string>, axes?: Set<strin
       }
       if ("between" in s && s.between) ids.add(s.between.a.id).add(s.between.b.id);
       if (s.kind === "door" && s.swingInto !== undefined) ids.add(s.swingInto);
-      if (s.kind === "window" && s.reveal && !REVEAL_FACES.includes(s.reveal.from)) ids.add(s.reveal.from);
+      if (s.kind !== "opening" && s.reveal && !REVEAL_FACES.includes(s.reveal.from)) ids.add(s.reveal.from);
       if (s.kind === "door" && s.landing) ids.add(s.landing.stair);
       break;
     }

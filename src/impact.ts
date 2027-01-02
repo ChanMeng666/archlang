@@ -2295,7 +2295,7 @@ function buildChanges(
         "moved",
         [
           move,
-          ...(kind === "window" ? revealDetail(A.aside.get(id), B.aside.get(id)) : []),
+          ...revealDetail(A.aside.get(id), B.aside.get(id)),
           ...(kind === "door" ? sizesDetail(A.aside.get(id), B.aside.get(id)) : []),
         ].join("; "),
         move,

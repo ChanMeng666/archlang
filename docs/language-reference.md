@@ -2726,8 +2726,8 @@ strip down at (4000,0) gap 0 width 3000 {
 ### Door
 
 ```
-door [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right|near start|end] [swing in|out|inward|outward|into <room>] [slide left|right|both] [open <0..1>]
-door [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge …] [swing …] [slide …] [open …]
+door [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right|near start|end] [swing in|out|inward|outward|into <room>] [slide left|right|both] [open <0..1>] [reveal <face> <mm>] [frame <mm>]
+door [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge …] [swing …] [slide …] [open …] [reveal …] [frame …]
 ```
 
 Drawn as an opening in the host wall, the open leaf as a thin **slab** (about 40 mm,
@@ -3204,8 +3204,8 @@ plan "Window kinds" {
 
 #### Where the frame stands in the wall
 
-Without these clauses a window stands in the middle of its wall. In a thick wall the frame often stands near one face,
-and two clauses say where:
+Without these clauses a window or a door stands in the middle of its wall. In a thick wall the frame often stands near one
+face, and two clauses say where:
 
 - `reveal outside|inside|<room> <mm>` is the distance from that face of the wall to the near side of the frame.
   `inside` is the face with floor beside it (a room or a `void`), `outside` the other, as for the sill. A room's id names
@@ -3214,7 +3214,7 @@ and two clauses say where:
   60 mm deep. Written alone, it stands in the middle of the wall.
 
 The distance before the frame, the frame and what is left behind it add up to the wall's thickness, so measure to the
-frame, not to the glass. In a 480 mm wall, `reveal outside 100 frame 70` leaves 310 mm inside.
+frame, not to the glass or the leaf. In a 480 mm wall, `reveal outside 100 frame 70` leaves 310 mm inside.
 
 ```arch
 plan "Frames in a thick wall" {
@@ -3225,27 +3225,39 @@ plan "Frames in a thick wall" {
   window on a.top at center width 1200 reveal outside 100 frame 70
   window on b.top at center width 1200 reveal inside 0 frame 70
   window on b.right at center width 1000 frame 90
-  door on a.left at center width 1000 swing into a
-  door between a and b at 1000 from start width 900
+  door on a.left at center width 1000 swing into a reveal outside 100 frame 70
+  door between a and b at 1000 from start width 900 swing into b reveal b 0
 }
 ```
 
-The glass and the mark of the window's kind move with the frame, and a written `frame` also draws its two jambs. The sill
+The glass and the mark of a window's kind move with the frame, and a written `frame` also draws its two jambs. The sill
 stays at the exterior face. The marks are drawn smaller near a face, since nothing is drawn outside the wall. In a component, `<room>` is a
 room of that component, and the faces follow a mirrored or turned `place`. Two windows that meet `at corner` must write the
-same `reveal` and `frame`, and with a `reveal` their walls must be equally thick. A window that writes
+same `reveal` and `frame`, and with a `reveal` their walls must be equally thick. A window or door that writes
 either clause and whose wall is marked `status demolish` is drawn in the standing wall that takes it, whose thickness its frame must fit.
+
+On a door the hinge, the leaf and its arc move to the middle of the frame, so a door set back by `reveal outside` reaches
+less far into the room. The hole in the wall, the point the door is placed by and the rules about the
+doorway stay as they are. What reads the leaf moves with it: [`W_SWING_OBSTRUCTED`](error-codes.md#w_swing_obstructed),
+[`W_SWING_OVER_STAIR`](error-codes.md#w_swing_over_stair), one door's leaf against another's, and where `repair` and `furnish`
+put furniture. The panels of a `sliding`, `glazed_sliding`, `pocket` or `bifold` door are drawn as deep as the frame. A `barn`
+door hangs on the face of its wall and a `garage` door's panel stands behind it, so either clause there is
+[`E_DOOR_KIND_CLAUSE`](error-codes.md#e_door_kind_clause), and the fix deletes both.
+
+Two limits: a leaf deep in a thick wall can't open flat against the wall, because the side of the opening stops it at about 90
+degrees, and no rule says so. Door handles are not modelled, and neither `lint` nor the accessibility checks measure how far the
+leaf is set back from the face of the wall, so check by hand that the handle can be reached.
 
 | Code | When |
 |------|------|
 | [`E_REVEAL_SIDE`](error-codes.md#e_reveal_side) | `outside` or `inside` in a wall with floor on both faces or on neither, or a room that is not on exactly one side of the wall |
 | [`E_REVEAL_DEPTH`](error-codes.md#e_reveal_depth) | a distance below 0, a frame of 0 or less, or the two together deeper than the wall. Equal is allowed |
 
-`describe --json` gives the three depths as [`windows[].reveal`](analysis.md), and Plan JSON carries
-the clauses as `reveal: { from, mm }` and `frame`. Both clauses are read only on the window's own line, and only as far as
-they are not followed by `=` or `(`, so a binding or a component may have either name. They change nothing but the drawing and
-these facts: no lint rule reads them. `transform --scale` leaves them as they are, as it leaves the wall's thickness. Doors and cased openings do
-not take them yet, and the 3D package still builds the frame in the middle of the wall.
+`describe --json` gives the three depths as [`windows[].reveal` and `doors[].reveal`](analysis.md), and Plan JSON carries
+the clauses as `reveal: { from, mm }` and `frame`. Both clauses are read only on the statement's own line, and only as far as
+they are not followed by `=` or `(`, so a binding or a component may have either name. On a window they change nothing but the drawing and
+these facts: no lint rule reads them. `transform --scale` leaves them as they are, as it leaves the wall's thickness. A cased opening
+takes neither, and the 3D package still builds the frame in the middle of the wall.
 
 ### Opening (v1.3)
 
@@ -6980,7 +6992,7 @@ The returned `PlanDiff` reports:
   wall or the spaces it joins changed. A different placement rule on the same wall between
   the same spaces gives `changed`, even if the centre stays put. A move that changes only the rule's numbers
   has no row: [`impact`](analysis.md) lists it as `moved`, and a lock reports it. Such a `changed` row carries
-  `placementChanged: true`. A window whose `reveal` or `frame` changed is `changed` too, with `revealBefore` and
+  `placementChanged: true`. A window or a door whose `reveal` or `frame` changed is `changed` too, with `revealBefore` and
   `revealAfter` (`reveal outside 100 frame 70`, or `none`), and a door whose `leaf` or `clear opening` changed, with
   `sizesBefore` and `sizesAfter` (`leaf 826 clear opening 765`, or `none`). A `resized` row whose rule also changed carries it too.
   `hostBefore`/`hostAfter` name the wall as a

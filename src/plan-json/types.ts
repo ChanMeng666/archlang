@@ -307,10 +307,10 @@ export interface OpeningJson extends InstanceMark {
   /** The fields above whose value the plan did not write (RM9.995): `head` named here is the
    *  default that applied, and on input it is not written back. Absent when the statement wrote it. */
   defaults?: ("head" | "id")[];
-  /** `window` only: where its frame stands in the thickness of its wall, as written. `mm` is the distance from the face
+  /** Of a `window`, or a `door` other than a `barn` or `garage` one: where its frame stands in the thickness of its wall, as written. `mm` is the distance from the face
    *  `from` names (`outside`, `inside` or a room's id) to the near side of the frame. */
   reveal?: { from: string; mm: number };
-  /** `window` only: the frame's depth across the wall, in mm, as written. */
+  /** Of the same: the frame's depth across the wall, in mm, as written. */
   frame?: number;
 }
 
