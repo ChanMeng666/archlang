@@ -10,6 +10,8 @@ follows is [editing a door in a document](../../docs/plans/product-roadmap/desig
 For edits across processes, see [handing over a draft](#handing-a-draft-to-a-second-process)
 and [keeping a confirmed door width when the partition moves](#keeping-a-confirmed-door-width).
 
+For what goes with the drawing once a draft is chosen, see [delivery](delivery/README.md).
+
 Written against this repository's source after `@chanmeng666/archlang` 1.74.1; `host.mjs` uses only
 `compile()` and `lint()`. Copy `host.mjs` into your own project and install the package beside it:
 
