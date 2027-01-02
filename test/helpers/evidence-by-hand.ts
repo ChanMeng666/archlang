@@ -114,7 +114,8 @@ export function byHand(r: Json, object: string): { open: string[]; value?: numbe
     if (own.length) return own;
     return r.moves.filter((m: Json) => m.checkedBy && id(m.to) === id(page)).flatMap((m: Json) => said(m.from));
   };
-  const scope = (s: Json) => JSON.stringify([s.scope.objects?.toSorted(), s.scope.except?.toSorted() ?? []]);
+  const scope = (s: Json) =>
+    JSON.stringify([s.scope.objects ?? "referring", s.scope.except ?? []].map((v) => [...v].sort()));
   const covers = (c: Json, { row, way }: Json) =>
     c.saw.some((p: Json) => {
       if (way.some((q: Json) => id(q) === id(p))) return true;
@@ -134,11 +135,13 @@ export function byHand(r: Json, object: string): { open: string[]; value?: numbe
         .every((o: Json) => {
           const way = trail(o.in, becomes);
           const until = way.slice(0, way.findIndex((p) => id(p) === id(page)) + 1);
-          const away = until.findLastIndex((p, i) => {
-            const there = r.references.filter((q: Json) => id(q.in) === id(p) && q.object === row.object);
-            const bySheet = i > 0 && !moveOf(until[i - 1]);
-            return there.length ? !there.some(same) : bySheet;
-          });
+          const away = until
+            .map((p: Json, i: number) => {
+              const there = r.references.filter((q: Json) => id(q.in) === id(p) && q.object === row.object);
+              const bySheet = i > 0 && !moveOf(until[i - 1]);
+              return there.length ? !there.some(same) : bySheet;
+            })
+            .lastIndexOf(true);
           return away < 0 || until.slice(away + 1).some((p) => c.saw.some((s: Json) => id(s) === id(p)));
         });
     });
