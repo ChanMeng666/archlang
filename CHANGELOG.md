@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `archlang fix --json` does. It used to stop without saying so.
 - The `rendered` theme now washes a `timber`, `carpeting` or `stone` floor over a room colour written with
   alpha digits (`#aabbcc80`), and keeps its transparency, in SVG and PDF. Such a room used to keep the plain colour.
+- The Plan JSON schema says where `offset` is measured from and which way is positive, for a dimension and for
+  a piece placed by `against_wall` or `against_edge`.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
