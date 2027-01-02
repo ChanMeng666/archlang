@@ -1,8 +1,18 @@
 /** Private copies of real Git repositories for tests that start from the same history. */
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { afterAll } from "vitest";
 import { mkTmp } from "./tmp.js";
 
@@ -10,6 +20,7 @@ import { mkTmp } from "./tmp.js";
  * Build once per set of JSON fixture arguments, inside this suite. Copy into an empty directory.
  * Return only plain data from build, so mutable PR records can be copied too. Bind commands and
  * logs to the destination afterwards. The named clones each have just one remote, the sibling origin.
+ * A clone's linked worktrees must lie inside the fixture; they are relocated with it.
  */
 export function gitTemplate<A extends unknown[], T>(build: (dir: string, ...args: A) => T, ...clones: string[]) {
   const seeds = new Map<string, { dir: string; data: T }>();
@@ -35,13 +46,43 @@ export function gitTemplate<A extends unknown[], T>(build: (dir: string, ...args
       const local = config.replace(/^[ \t]*url = .+$/m, () => `\turl = ${url}`);
       if (local === config) throw new Error(`Cannot relocate origin in ${path}`);
       writeFileSync(path, local);
+      relocateWorktrees(seed.dir, dest, join(dest, name, ".git", "worktrees"));
     }
     return structuredClone(seed.data);
   };
 }
 
+/** A linked worktree and its repository name each other by absolute path: point the copies at each other. */
+function relocateWorktrees(from: string, dest: string, dir: string) {
+  if (!existsSync(dir)) return;
+  const slashed = (p: string) => p.split(sep).join("/");
+  // git writes the real, long path, and the temp directory can be a Windows short name or a macOS symlink.
+  const real = realpathSync.native(dest);
+  for (const name of readdirSync(dir)) {
+    const admin = join(real, relative(dest, dir), name);
+    const old = readFileSync(join(admin, "gitdir"), "utf8").trim();
+    // For the same reason, find the fixture in it by its own name.
+    const inside = slashed(old).split(`/${basename(from)}/`)[1];
+    if (inside === undefined) throw new Error(`The worktree ${old} is outside the fixture ${from}`);
+    const link = join(real, inside);
+    writeFileSync(join(admin, "gitdir"), `${slashed(link)}\n`);
+    writeFileSync(link, `gitdir: ${slashed(admin)}\n`);
+  }
+}
+
 export const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+/** What a full ref name points at: its loose file, without a process, or else git's answer. */
+export function readRef(repo: string, ref: string) {
+  const file = join(repo, ".git", ref);
+  return existsSync(file) ? readFileSync(file, "utf8").trim() : git(repo, "rev-parse", "--verify", ref);
+}
+
+/** Point a ref of a throwaway repository at a commit it holds, without a process. */
+export function writeRef(repo: string, ref: string, sha: string) {
+  write(join(repo, ".git"), { [ref]: `${sha}\n` });
+}
 
 type Files = Record<string, string>;
 
@@ -73,6 +114,8 @@ export function configure(dir: string, user: string) {
   auto = 0
 [maintenance]
   auto = false
+[receive]
+  autogc = false
 `,
   );
 }
