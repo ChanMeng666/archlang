@@ -6457,6 +6457,7 @@ interface CirculationModel {
     walkDistanceMm: number; bottleneckClearWidthMm: number; detourRatio: number;
   }[];
   columns_omitted?: "budget" | "plan-budget"; // too many columns to read: a walk may cross one
+  sides_omitted?: "plan-budget"; // too many walls and columns beside the passages: a walk may be narrower
   ways_around_omitted?: "budget"; // too many cells to look for a way around the passages demolished walls leave
 }
 ```
@@ -6464,7 +6465,9 @@ interface CirculationModel {
 Two advisory lint rules read this model (see [ADR 0008](adr/0008-circulation-as-facts.md)):
 
 - **`W_PATH_TOO_NARROW`** — a walk pinches below `minPathClearWidthMm` (default
-  **700 mm**; the `accessibility-advisory` profile raises it to **900 mm**).
+  **700 mm**; the `accessibility-advisory` profile raises it to **900 mm**). In a room
+  used as `hall`, `circulation` or `entry` the walls and columns count, and the message names the two
+  that stand too close.
 - **`W_CIRCUITOUS_PATH`** — a room's `detourRatio` exceeds `maxDetourRatio`
   (**3.0×**), i.e. it's reached the long way round.
 

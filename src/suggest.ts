@@ -47,7 +47,7 @@ import { isBedroom, isPrivateBedroom, isKitchen, isWetRoom } from "./analyze/roo
 import { reachFrom } from "./analyze/reach-from.js";
 import { storeyWalkDigraph, buildingGround } from "./analyze/storey-walk.js";
 import { closedAlongEdge } from "./analyze/egress-walk.js";
-import { isCirculation } from "./analyze/room-kind-checks.js";
+import { isCirculation } from "./analyze/room-uses.js";
 import { wetRoomsOnlyViaBedroom } from "./analyze/fixture-clearance.js";
 import { litOtherwise, otherLight, type RoofLit, windowLacked, windowLights } from "./analyze/daylight.js";
 import { buildingContexts } from "./lint/storeys.js";

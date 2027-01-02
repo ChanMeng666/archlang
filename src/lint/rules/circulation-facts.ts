@@ -34,6 +34,8 @@ import {
   computeCirculation,
   type NavCache,
   failedBodyWidth,
+  type PassageHold,
+  routeKey,
   type WayIn,
   walkedFromShafts,
 } from "../../analyze/circulation.js";
@@ -53,6 +55,7 @@ import { storeyGroundOf } from "../../analyze/ground-walk.js";
 import { storeyWalkDigraph } from "../../analyze/storey-walk.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
 import { edgeConnector, narrowerLeaf } from "../../analyze/door-pair-spans.js";
+import { wallPhraseOf } from "../../wall-phrase.js";
 import { WALK_COLUMN } from "../../analyze/door-column-width.js";
 import { edgeNames } from "../edge-names.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
@@ -91,6 +94,8 @@ import { doorLandingRect } from "../../geometry/door-rects.js";
 import { maxOf, pushAll } from "../../many.js";
 import { pieceName } from "../../element-name.js";
 
+/** What holds a model's walks between two sides of a passage (RM9.984), by room or {@link routeKey}. */
+const passagesOf = new WeakMap<CirculationModel, ReadonlyMap<string, PassageHold>>();
 /** The entrance that holds each room's width, beside the model it was read with. */
 const waysOf = new WeakMap<CirculationModel, ReadonlyMap<string, WayIn>>();
 const modelCache = new WeakMap<LintContext, CirculationModel | null>();
@@ -201,6 +206,7 @@ function circulationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): Cir
   const cache = from === "walk" ? modelCache : nearestCache;
   if (cache.has(ctx)) return cache.get(ctx) ?? null;
   const ways = new Map<string, WayIn>();
+  const passages = new Map<string, PassageHold>();
   const model = computeCirculation(
     ctx.rooms,
     ctx.ir.walls,
@@ -218,10 +224,11 @@ function circulationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): Cir
     // landings as the storey's way in.
     ctx.building.arrivalShafts,
     // The nearest-entrance model, when it is a second one, is read for its rooms alone.
-    { navCache: shared(ctx), routes: from === "walk", stats: ctx.work, ways },
+    { navCache: shared(ctx), routes: from === "walk", stats: ctx.work, ways, passages },
     ctx.openRuns,
   );
   if (model) waysOf.set(model, ways);
+  if (model) passagesOf.set(model, passages);
   cache.set(ctx, model);
   return model;
 }
@@ -242,6 +249,7 @@ function emptiedCirculation(ctx: LintContext): { model: CirculationModel | null;
   const solids = walkedRound(ctx, all);
   if (solids === all) return null;
   const deadEnds = reachInRooms(ctx);
+  const passages = new Map<string, PassageHold>();
   const model = computeCirculation(
     ctx.rooms,
     ctx.ir.walls,
@@ -254,9 +262,10 @@ function emptiedCirculation(ctx: LintContext): { model: CirculationModel | null;
     risen(ctx),
     ctx.voids,
     ctx.building.arrivalShafts,
-    { routes: false, stats: ctx.work, deadEnds },
+    { routes: false, stats: ctx.work, deadEnds, passages },
     ctx.openRuns,
   );
+  if (model) passagesOf.set(model, passages);
   return { model, ground: { solids, deadEnds } };
 }
 
@@ -406,14 +415,40 @@ interface Pinch {
   /** The furniture that stands where the walk is narrowest, and that place; without a place, the furniture that
    *  closes a doorway on the way. */
   pieces?: { names: string[]; at?: Point; together?: boolean };
+  /** The two sides of a passage the walk is narrowest between: no piece of furniture, and no door. */
+  sides?: PassageHold;
   /** The door from outside a stair or lift stands at, which can move instead. */
   moveDoor?: string;
   /** A stair or lift shuts that door, so a second one leaves the walk from it blocked. */
   shut?: boolean;
 }
 
+/** The passage a walk is held in, as the message names it. */
+const passagePhrase = (ctx: LintContext, { roomId }: PassageHold): string => {
+  const room = ctx.rooms.find((r) => r.id === roomId);
+  const name = room ? ctx.nameOf(room) : `"${roomId}"`;
+  // A room without a label is named by what it is: "the hall".
+  return name.startsWith('"') ? `the passage ${name}` : name;
+};
+
+/** The two sides the walk is held between, and where. */
+function betweenSides(ctx: LintContext, { sides, from, to }: PassageHold): string {
+  const posts = walkOf(ctx).solids.filter((f) => WALK_COLUMN in f);
+  const [a, b] = sides.map(({ wall, column }) =>
+    wall !== undefined ? wallPhraseOf(ctx.ir.walls[wall]!) : `column "${posts[column!]!.id}"`,
+  );
+  const near = `near (${fmt2(Math.round((from.x + to.x) / 2))},${fmt2(Math.round((from.y + to.y) / 2))})`;
+  return `between ${a === b ? `two faces of ${a}` : `${a} and ${b}`}, ${near}`;
+}
+
+/** The message clause for a walk held between two sides of a passage. */
+const sidesClause = (ctx: LintContext, held: PassageHold): string =>
+  ` — the bottleneck is ${passagePhrase(ctx, held)}, ${mm(Math.round(held.width))} mm clear ${betweenSides(ctx, held)}`;
+
 /** The remedy for a pinch no door is named for. Whether a column can move is not in the plan. */
-function pinchRemedy(min: number, ctx: LintContext, { doorsClear, pieces }: Pinch): string {
+function pinchRemedy(min: number, ctx: LintContext, { doorsClear, pieces, sides }: Pinch): string {
+  if (sides)
+    return `${doorsClear ? "Widen" : "And widen"} ${passagePhrase(ctx, sides)} to at least ${mm(min)} mm clear ${betweenSides(ctx, sides)}.`;
   const left = `so ${mm(min)} mm of clear width survives.`;
   if (pieces) {
     const [a, b] = pieces.names;
@@ -1735,6 +1770,8 @@ export const pathTooNarrow: LintRule = {
     const walk = walkView(ctx);
     const full = fullView(ctx);
     const circFull = own.size > 0 ? (circulationOf(ctx, "nearest") ?? circ) : circ;
+    // The walls and columns beside the passages were too many to read (RM9.984).
+    if (circ.sides_omitted || circFull.sides_omitted) ctx.skip("plan-budget");
     // Some width stands at the access graph's with no way around looked for (RM9.543).
     if (circ.ways_around_omitted || circFull.ways_around_omitted) ctx.skip("way-around-budget");
     const viewOf = (id: string): View => (own.has(id) ? full : walk);
@@ -1867,11 +1904,12 @@ export const pathTooNarrow: LintRule = {
       const tail = "the room is reached only through its own door from outside";
       const failed = failedBodyWidth(sealed, circ);
       const across = acrossOf(r.id, "walk");
+      const sides = sidesOf(r.id, "walk");
       const message =
         failed !== undefined
           ? `From the main entrance the walk to ${nameOf(r)} is blocked at the ${mm(min)} mm minimum. Even a body ${mm(failed)} mm wide cannot pass on the grid. Only a point gets through. The room is reached only through its own door from outside.`
           : sealed > 0
-            ? `From the main entrance the walk to ${nameOf(r)} squeezes to ${mm(sealed)} mm and stops there (${mm(shortfall(min, sealed))} mm below the ${mm(min)} mm minimum); ${tail}.`
+            ? `From the main entrance the walk to ${nameOf(r)} squeezes to ${mm(sealed)} mm and stops there (${mm(shortfall(min, sealed))} mm below the ${mm(min)} mm minimum)${sides ? sidesClause(ctx, sides) : ""}; ${tail}.`
             : `From the main entrance the walk to ${nameOf(r)} is blocked: ${across !== undefined ? `${across} and no way past was found` : `${sealedBy(ctx)} leave no gap at all`} (0 mm against the ${mm(min)} mm minimum); ${tail}.`;
       const ids = [...new Set((own.get(r.id) ?? []).map((id) => wayName(id, ctx)))].join(", ");
       return {
@@ -1884,6 +1922,13 @@ export const pathTooNarrow: LintRule = {
           `Measured from the main entrance ${wayName(ctx.mainEntrance()?.door ?? "", ctx)}. The room's own door from outside, ${ids}, is a way into it, but not the way the plan is entered.`,
         ],
       };
+    };
+    /** The two sides of a passage that hold the room's width, where a door named for it does not. */
+    const sidesOf = (id: string, view: "walk" | "full"): PassageHold | undefined => {
+      const model = view === "full" ? circFull : emptied?.model && reachIn.has(id) ? emptied.model : circ;
+      const held = passagesOf.get(model)?.get(id);
+      const w = seals[view].get(id) ?? facts[view].get(id)?.bottleneckClearWidthMm;
+      return held && Math.round(held.width) === w && w < min ? held : undefined;
     };
     // A walk no wider than the narrow runs the storey is reached by: its hint names the run, never the furniture.
     const byRun = (doors: readonly AccessEdge[] | null, w: number): typeof flights =>
@@ -1907,7 +1952,7 @@ export const pathTooNarrow: LintRule = {
       new Set(
         rooms
           .filter((r) => {
-            if (view === "full" && !own.has(r.id)) return false;
+            if ((view === "full" && !own.has(r.id)) || sidesOf(r.id, view)) return false;
             const [seal, w] = [seals[view].get(r.id), facts[view].get(r.id)?.bottleneckClearWidthMm ?? min];
             // From the main entrance, a room with its own door is read only where that door serves it and the walk is sealed.
             if (view === "walk" && own.has(r.id))
@@ -1970,6 +2015,8 @@ export const pathTooNarrow: LintRule = {
       return runs.length > 0 ? acrossDoor(runs, ctx) : undefined;
     };
     const pinchOf = (id: string, view: "walk" | "full" = own.has(id) ? "full" : "walk"): Pinch => {
+      const sides = sidesOf(id, view);
+      if (sides) return { doorsClear: allClear[view](id), sides };
       const held = heldAt(id, view);
       const runs = runsOf(id, view);
       const known = held?.names && { names: held.names, together: held.together };
@@ -1995,6 +2042,18 @@ export const pathTooNarrow: LintRule = {
         ...(runs.length > 0 ? { shut: true } : {}),
         ...(held?.runs ? { moveDoor: held.door } : runs.length > 0 ? { moveDoor: wayName(door, ctx) } : {}),
       };
+    };
+    /** The clause for a passage that holds the walk. */
+    const sidesSaid = (held: PassageHold | undefined): string | undefined => held && sidesClause(ctx, held);
+    /** Is this narrow place said already? A stretch between two faces that stay as far apart is one place, whichever
+     *  doorway along it is walked to; so is a spot two faces meet at. */
+    const sidesKnown = ({ roomId, sides, faces, width, from, to }: PassageHold): boolean => {
+      const ends = sides.map((s, i) => `${JSON.stringify(s)}#${faces[i]}`).sort();
+      const spot = [from, to].map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).sort();
+      const keys = [ends, spot].map((k) => ["sides", roomId, Math.round(width), ...k].join(" "));
+      const known = keys.some((k) => reported.has(k));
+      for (const k of keys) reported.add(k);
+      return known;
     };
     const routePart = clearParts(ctx.access().edges, min, false);
     const wayInFlight = (c: CirculationModel, rc: CirculationModel["rooms"][number]): string[] => {
@@ -2027,6 +2086,8 @@ export const pathTooNarrow: LintRule = {
           if (reported.has(shut)) continue;
           reported.add(shut);
         }
+        const sides = sidesOf(r.id, own.has(r.id) ? "full" : "walk");
+        if (sides && sidesKnown(sides)) continue;
         // Two different claims, and saying the stronger one when the weaker is true is
         // the whole of 5.8. A room with a real but too-narrow way in gets that width, in
         // the same measured-deficit style as every other rule; only a room with no gap
@@ -2036,7 +2097,7 @@ export const pathTooNarrow: LintRule = {
           failed !== undefined
             ? `The walk from the entrance to ${nameOf(r)} is blocked at the ${mm(min)} mm minimum. Even a body ${mm(failed)} mm wide cannot pass on the grid. Only a point gets through.`
             : wayIn > 0
-              ? `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(wayIn)} mm and stops there — no way in is wider, so no route reaches the room (${mm(shortfall(min, wayIn))} mm below the ${mm(min)} mm minimum)${heldAt(r.id)?.clause ?? ""}.`
+              ? `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(wayIn)} mm and stops there — no way in is wider, so no route reaches the room (${mm(shortfall(min, wayIn))} mm below the ${mm(min)} mm minimum)${sidesSaid(sides) ?? heldAt(r.id)?.clause ?? ""}.`
               : across !== undefined
                 ? `The walk from the entrance to ${nameOf(r)} is blocked: ${across} and no way past was found (0 mm against the ${mm(min)} mm minimum).`
                 : `The walk from the entrance to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum).`;
@@ -2103,11 +2164,13 @@ export const pathTooNarrow: LintRule = {
           ? openRunPinch(ctx, viewOf(r.id), r.id, w, min, undefined, flight ?? undefined)
           : null;
       if (gap && !firstOf(gap)) continue;
+      const sides = doors === null && !gap ? sidesOf(r.id, own.has(r.id) ? "full" : "walk") : undefined;
+      if (sides && sidesKnown(sides)) continue;
       out.push({
         severity: "warning",
         code: "W_PATH_TOO_NARROW",
         ...at(r),
-        message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${atRun ? ` — the bottleneck is the ${runWord}, ${mm(viaRun.widest)} mm wide` : (gap?.clause ?? (doors === null ? heldAt(r.id)?.clause : undefined) ?? namedClause(doors ?? (crowd ? [crowd] : null), w, ctx, viewOf(r.id)))}.`,
+        message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${atRun ? ` — the bottleneck is the ${runWord}, ${mm(viaRun.widest)} mm wide` : (gap?.clause ?? sidesSaid(sides) ?? (doors === null ? heldAt(r.id)?.clause : undefined) ?? namedClause(doors ?? (crowd ? [crowd] : null), w, ctx, viewOf(r.id)))}.`,
         hints: gap
           ? [...gap.hints, ...mainEntranceHint(ctx, viewOf(r.id), unreached)]
           : viaRun === null
@@ -2162,16 +2225,20 @@ export const pathTooNarrow: LintRule = {
       }
       const gap = openRunPinch(ctx, walk, rt.toRoomId, w, min, rt.fromRoomId);
       if (gap && !firstOf(gap)) continue;
+      const between = gap ? undefined : passagesOf.get(circ)?.get(routeKey(rt.fromRoomId, rt.toRoomId));
+      const sides = between && Math.round(between.width) === w ? between : undefined;
+      if (sides && sidesKnown(sides)) continue;
       out.push({
         severity: "warning",
         code: "W_PATH_TOO_NARROW",
         ...at(from),
-        message: `The route from ${nameOf(from)} to ${to ? nameOf(to) : "another room"} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${gap?.clause ?? ""}.`,
+        message: `The route from ${nameOf(from)} to ${to ? nameOf(to) : "another room"} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${gap?.clause ?? sidesSaid(sides) ?? ""}.`,
         // A route runs room to room: where the walk starts says nothing about it.
         hints:
           gap?.hints ??
           narrowRemedies(min, null, ctx, {
-            doorsClear: solid && routePart(rt.fromRoomId) === routePart(rt.toRoomId),
+            doorsClear: (solid || !!sides) && routePart(rt.fromRoomId) === routePart(rt.toRoomId),
+            ...(sides ? { sides } : {}),
           }),
       });
     }

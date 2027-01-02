@@ -61,3 +61,9 @@ export function matchesLivingDining(text: string): boolean {
   const { uses } = classifyLabelUses(text);
   return uses.includes("living") || uses.includes("dining");
 }
+
+/** Does the room read as circulation (hall) or an entry/foyer? */
+export const isCirculation = (room: { label?: string; id: string; uses?: UseKind[] }): boolean => {
+  const u = roomUses(room);
+  return u.has("hall") || u.has("circulation") || u.has("entry");
+};
