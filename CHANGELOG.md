@@ -226,6 +226,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   missing partition through such a door, since a wall drawn in the plan hosts it, unless it asks for another category. Plan JSON writes the
   component's row with the `wall` word the statement wrote, never its far wall's category. A plan whose components' openings all stand on their own
   walls is unchanged.
+  A `garage` door and a `glazed_sliding` door that parts `slide both` ways take the inside of the building from the plan's rooms, as the same door written in the plan does.
   See [ADR 0016](https://github.com/ChanMeng666/archlang/blob/main/docs/adr/0016-component-instances-and-frames.md).
 - `wall <id>` on a `door`, `window` or `opening` at a point, in a component that draws no wall, names nothing and is now
   reported as `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` or `W_OPENING_OFF_WALL`. Before, the opening stood on no wall and
@@ -347,7 +348,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#2836, #2849, thanks to @LB-Mike).
 - A playground run locally takes the plan from a page on the same machine that frames it, sent in an
   `archlang-source` message, and keeps its zoom, storey and view. A live preview can follow a file on disk this way.
-  [Live source from a framing page](https://github.com/ChanMeng666/archlang/blob/main/playground/README.md#features).
+  [Live source from a framing page](https://github.com/ChanMeng666/archlang/blob/main/playground/README.md#features)
+  (#2853, thanks to @cweiske).
 - `door glazed_sliding … slide both` draws a patio door of four glass panels that opens from the middle
   ([issue #2842](https://github.com/ChanMeng666/archlang/issues/2842), contributed by
   [@beijbom](https://github.com/beijbom)): the outer two are fixed and the middle two slide outwards over them, each with
@@ -365,7 +367,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   height the author had written. The plan compiles the same: such an opening ends at the top of its wall.
 - Where three straight wall ends meet on one point, two in line and the third square to them, the thicker of
   the two in line now stops on that point instead of half its thickness past it, and the third stands no
-  further out than the thinner one's face (#2822, ADR 0027). Only square caps nobody wrote go. A room beside
+  further out than the thinner one's face (#2822, #2837, ADR 0027, thanks to @LB-Mike). Only square caps nobody wrote go. A room beside
   such a junction can gain a little net area: in the issue's example 11.64 m² becomes 11.65 m². The drawing,
   DXF, areas, quantities and 3D have the same shape. Among the examples the drawings of `hillside-villa` and
   `materials`, and of `studio-office` and the materials sheet in the showcase, change. Other angles, four ends
