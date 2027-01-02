@@ -14,6 +14,7 @@
 import type { RDim, ResolvedPlan } from "../ir.js";
 import { buildLintContext } from "../lint/context.js";
 import { DEFAULT_RULESET } from "../lint/ruleset.js";
+import { pushAll } from "../many.js";
 import { dimInside, dimOverlap, reportKey } from "../lint/rules/dims.js";
 import type { DimJson } from "./types.js";
 import { num, q } from "./source-tokens.js";
@@ -185,7 +186,8 @@ export function dimLines(
     const cost = arms > 1 ? arms * (run.length + places) * times : 0;
     if (cost > left.conditions) {
       run.forEach((d, k) => {
-        out.push(...placed[k]!, dimLine(d));
+        pushAll(out, placed[k]!);
+        out.push(dimLine(d));
       });
       continue;
     }
@@ -207,7 +209,9 @@ export function dimLines(
       const line = `${keyword(d)}(${c(0)},${c(1)})->(${c(2)},${c(3)}) offset ${c(4)}${d.text === undefined ? "" : ` text "{${c(5)}}"`}`;
       out.push(arms > 1 ? `    if d[0] == ${n} { ${line} }` : `    ${line}`);
     });
-    held.forEach((lines, n) => out.push(`    if d[0] == ${order.length + n} {\n      ${lines}\n    }`));
+    held.forEach((lines, n) => {
+      out.push(`    if d[0] == ${order.length + n} {\n      ${lines}\n    }`);
+    });
     out.push(`  }`);
   }
 }
