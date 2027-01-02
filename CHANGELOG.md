@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
   embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that
   code and it does not load, the page says so and does not draw the plan without it.
+- In the repository only: Windows and Node 18 CI shards assign and start test files using their
+  own recorded durations. Each shard uploads a timing map for future refreshes.
+- In the repository only: the merge train, gate selection and main sync tests now copy shared Git
+  fixtures into private directories to avoid rebuilding the same history for each case.
 
 ### Fixed
 
@@ -54,6 +58,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
+- In the repository only: `check:quick` splits long Vitest commands into batches and reports
+  launch failures. Deep fuzz tests below the standard timeout cap get more time for extra
+  draws, up to that cap. The root changelog check flags relative Markdown links that touch
+  added prose and suggests absolute URLs for GitHub Releases.
+- **Behaviour change.** PDF theme and `style` colours written as `rgb()` or `hsl()` now match the SVG, with or without an
+  alpha value. They used to come out black, white or in the colour of the shape before, with no
+  message. `transparent` and `none` draw nothing, and a floor or ground pattern takes a named colour. The new warning
+  `W_PDF_COLOR_UNSUPPORTED` names a colour a PDF cannot draw, such as `oklch()`, and draws it in grey.
+- **Behaviour change.** PDF text now sits at the same height as in the PNG, in every font and at every angle. It was
+  about 0.16 em too low in Latin letters and 0.27 em in Chinese, Japanese and Korean, enough for a
+  Chinese dimension text to touch its line.
+- **Behaviour change.** A DXF now carries the north arrow and the title block, each where the SVG and
+  PDF draw it and on a layer of its own, `A-ANNO-NRTH` and `A-ANNO-TTLB`. The file's extents hold them.
+  `north hidden` and `title hidden` leave them out, and the file is then the one written before. The
+  scale bar is still not written, because a DXF is at true size.
+- In the repository only: a push to `main` that changes only records now reads the CI runs behind it back to the
+  last full one, when it starts and when it ends. If one of them was run again and is not green, the push runs
+  every leg or fails, and it no longer closes the issue that says `main` is red.
 
 ## [1.90.0] - 2027-01-01
 

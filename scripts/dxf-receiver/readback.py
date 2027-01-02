@@ -83,6 +83,8 @@ def probe(data):
         elif e.dxftype() == "TEXT":
             if layer == "A-ANNO-DIMS":  # Flat dimension numbers are not room labels.
                 continue
+            if layer in ("A-ANNO-NRTH", "A-ANNO-TTLB"):  # The sheet's marks, not the plan's.
+                continue
             text = text_of(e)
             kind = "note" if text.startswith("Room areas ") else "labels"
             row = [layer, text]
