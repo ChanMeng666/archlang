@@ -3233,6 +3233,9 @@ furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 
 
 - The `size`, or the outline, is the finished worktop. The cabinets under it stop `overhang` short of the seated
   side, and a dashed line on the plan marks where. The other sides don't move.
+- The hob or sink an island draws stands on the cabinets, never on the overhang. It keeps its size, and moves only where
+  part of it would stand past them. Where the cabinets are too small for it, it isn't drawn, and lint doesn't count it
+  as the kitchen's.
 - The side is the island's own `top`, `right`, `bottom` or `left` at `rotate 0`. It turns with `rotate` and `facing`,
   and `mirror` swaps left and right. An island drawn with `polygon` has no such sides: write the two corners of one
   edge, in either order, `seating edge from (0,0) to (2400,0)`. Its outline must have no corner that turns inward.

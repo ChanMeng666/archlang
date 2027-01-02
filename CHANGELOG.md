@@ -127,6 +127,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `W_HABITABLE_NO_WINDOW` hint says that a `glazed_sliding` door onto a light well or a courtyard counts. It no
   longer says to accept the warning for a room lit by a light well, and it says when a wall close in front of the door
   makes it not count.
+- The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
+  above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
+  and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island
+  without `seating` is unchanged. See [stools at an island](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#furniture).
+- `W_SEAT_SPACING`, and `W_FURN_CLEAR_FRONT` for the floor behind stools, name their island by its id, so two islands
+  in one plan can be told apart.
 
 ### Added
 
@@ -158,6 +164,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   they check where it stopped and which sidebar group is open. A digest row whose plan name starts with `access`
   keeps its comment on the line above, and a test says so, because the nightly secret scan read such a row with a
   comment after it as a key.
+- `suggest` can judge by the rules you lint with. `archlang suggest --profile <name>`, the MCP tool's `profile`
+  and `suggestTopology(source, { profile, ruleset })` take what `lint` takes. Openings are then tried and
+  ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
+  `accessibility-advisory`) and walls and rooms are matched at their `tolMm`. The playground uses the profile
+  chosen in Lint. With no profile or ruleset you get the suggestions the default rules give.
 
 ## [1.91.0] - 2027-01-02
 

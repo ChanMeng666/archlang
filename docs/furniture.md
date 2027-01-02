@@ -342,7 +342,8 @@ aspect 1.6 or over is a **range** and gains a hob; an `island` at aspect 1.8 or 
 hob at one end rather than a sink. Give the piece an explicit `size` to choose. Lint reads the
 island's fitting the same way: a long island counts as the kitchen's hob and a compact one as its
 sink, so a kitchen with an island needs no second one on the wall
-([`W_ROOM_MISSING_DEFINING`](error-codes.md)).
+([`W_ROOM_MISSING_DEFINING`](error-codes.md)). With `seating`, the fitting stands on the cabinets, and is neither
+drawn nor counted where they are too small for it.
 
 `range_hood` is the second symbol here drawn entirely dashed, and it makes the convention
 the drawing's rather than one glyph's: **a dashed outline means a thing above the cut

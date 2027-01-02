@@ -71,7 +71,7 @@ import { drawStorey } from "../plan-steps.js";
 import { filePairSkips, offsetSearch, SEPARATE_SEATS } from "./furniture.js";
 import { onRun } from "./openings.js";
 import { maxOf, minOf, pushAll } from "../../many.js";
-import { echoLabel, pieceName } from "../../element-name.js";
+import { echoLabel, echoName, pieceName } from "../../element-name.js";
 
 /** The room a piece is in, as a person names it: its declared room, else the room whose floor
  *  holds its centre; `""` when none does. */
@@ -85,6 +85,9 @@ export function inRoomPhrase(f: RFurniture, ctx: LintContext, forHint = false): 
   // A message names an unlabelled room by what it is; a hint by its id, the handle to edit by.
   return room ? ` in ${echoLabel(room) ?? (forHint ? room.id : ctx.nameOf(room))}` : "";
 }
+
+/** The seated island a warning about its stools is of, by the id its hints use: two islands may share a label. */
+const seatedName = (f: RFurniture): string => `island "${echoName(f.id)}"`;
 
 /** What stands in a clear zone, in prose (no id) and in a hint (with one). */
 function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string; hint: string } {
@@ -378,7 +381,7 @@ export const furnClearDeclared: LintRule = {
         severity: "warning",
         code: "W_FURN_CLEAR_FRONT",
         ...at({ ...f, span: f._seating!.span }),
-        message: `${who} leaves ${measured} mm behind the stools. You asked for ${limit} mm.`,
+        message: `${who} leaves ${measured} mm behind the stools. You asked for ${limit} mm at ${seatedName(f)}.`,
         hints: [
           `Move ${by.kind === "column" ? `"${f.id}" further from ${o.hint}` : `${o.hint} or "${f.id}" further apart`}${m.measured > 0 ? `, ${short} mm straight out from that side` : ""}, or lower \`clear behind\` if less will do.`,
         ],
@@ -421,7 +424,7 @@ export const seatSpacing: LintRule = {
         severity: "warning",
         code: "W_SEAT_SPACING",
         ...ctx.at({ ...f, span: s.stoolsSpan }),
-        message: `${s.stools} ${one ? "stool" : "stools"} on this ${pasted(Math.min(Math.round(length), Math.ceil(need * s.stools) - 1))} mm edge ${one ? "leaves" : "leave"} ${measured} mm per person. Allowing ${limit} mm${one ? "" : " each"} would take ${pasted(need * s.stools)} mm.`,
+        message: `${s.stools} ${one ? "stool" : "stools"} on this ${pasted(Math.min(Math.round(length), Math.ceil(need * s.stools) - 1))} mm edge of ${seatedName(f)} ${one ? "leaves" : "leave"} ${measured} mm per person. Allowing ${limit} mm${one ? "" : " each"} would take ${pasted(need * s.stools)} mm.`,
         hints: [fits > 0 ? `Try \`stools ${fits}\`, or choose a longer edge.` : "Choose a longer edge."],
       });
       out.push(citeValues(found, { subject: f, measured, limit }));
