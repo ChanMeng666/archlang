@@ -1,6 +1,6 @@
 # What goes with the drawing
 
-When a draft is chosen, someone else has to order the doors from it. These
+When a draft is chosen, someone else has to order the doors and the flooring from it. These
 examples work out that paperwork from one revision of a plan and the records supplied for it. The plan is
 [the two-door flat](../../../docs/plans/product-roadmap/design/four-sheets.md#revisions) in its three revisions.
 
@@ -87,3 +87,66 @@ can tell. That takes the original documents.
 - One plan file of up to 65,536 characters with up to 200 doors, eight evidence files of the same size and 400 records.
 - The records are synthetic. Nothing here is a site measurement, a shop drawing or a statement that someone
   can get through.
+
+## The quantities, row by row
+
+```sh
+node tools/editor-host/delivery/quantities.mjs B
+node tools/editor-host/delivery/quantities.mjs C --json
+```
+
+The table of B is compared with A, and that of C with B. Widening the inner door adds 149 × 100 mm of floor:
+
+```text
+  1.doorway.inside  0.1049 m² (104,900 mm²) = 1049 × 100
+    was 0.0900 m² in A, change +14,900 mm² (+0.0149 m²)
+    of inside, bedroom, living
+    from two-doors.arch vB line 8, paving.jsonl v1 line 1, access.edges[inside].nominalWidth
+```
+
+| Section in the row number | What it counts |
+|---|---|
+| `net`, `net-total` | Floor inside the wall faces, from the exact edges in `describe --facts quantities`. The figure shown is the published one |
+| `centreline`, `centreline-total` | Areas to the wall centrelines. They are for reference and go into no total |
+| `doorway` | Floor laid through one doorway: nominal width times the full thickness of its wall, once. A doorway to the outside counts 0, and so does a demolished wall, whose strip the net areas already include |
+| `covered` | The net floor and each laid doorway |
+| `doors`, `windows` | One row per kind and width, with the id of every one in it |
+| `panes` | The panes of one window. The window is still one |
+
+- `raw` is the unrounded figure in mm² and `shown` the rounded one. `change` is taken from the two `raw`
+  figures, never from the rounded ones. A row that only one revision has gets its own reason.
+- `takeoff` gives the matching line of `archlang takeoff --format csv` and its value.
+- A row number is the storey, the section and the object, so it stays the same from one revision to the next.
+
+### What the plan does not say
+
+Whether the floor runs through a doorway and how many panes a window has are agreed elsewhere. The records in
+[paving.jsonl](example/paving.jsonl) and [glazing.jsonl](example/glazing.jsonl) are made up. They are listed
+under `agreements`, apart from the rows.
+
+Without a record the row is `pending`, and so is the `covered` row that needs it. Nothing is counted as zero.
+`to_check` lists each such row with the object to ask about. With `"laid": false` the doorway counts 0.
+Two records for one doorway, such as one from each room, are a problem to settle (`paving-twice`) and not two strips.
+
+### Check a table that comes back
+
+`checkTable(sent, revision, evidence, parent)` works the table out again from the plan and the records you hold,
+and names every row that differs.
+
+| Code | The row |
+|---|---|
+| `doorway-twice` | counts the floor of a doorway twice |
+| `centreline-for-net` | has the area to the wall centrelines in place of the net area |
+| `rounded-first` | takes the change from two rounded areas |
+| `wrong-value`, `missing-row`, `extra-row`, `row-twice` | differs in some other way |
+| `other-input` | The table was made from another plan, parent or record |
+
+It finds a table that does not belong to your plan. It does not check the plan itself.
+
+### Limits
+
+- Net floor leaves out walls only. Columns and furniture are not taken off, as in `describe()`.
+- Where rooms overlap, their sum is not the floor of the storey, so the total has no unrounded figure and `covered` is unknown.
+- A doorway in a curved wall, or a door made by a component, has no depth here and stays unknown.
+- Up to 1000 rooms, doorways, doors and windows, 50 storeys and 64 panes in a record.
+- No waste, packaging, prices or purchasing.

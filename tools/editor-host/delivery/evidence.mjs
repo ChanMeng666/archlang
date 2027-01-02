@@ -9,6 +9,7 @@ export const MAX_TEXT = 256;
 const MAX_FILE = 65536;
 const MAX_FILES = 8;
 const MAX_LINES = 400;
+const MAX_STOREYS = 50;
 
 export function fail(message) {
   throw new RangeError(message);
@@ -81,6 +82,7 @@ export function readPlan(revision) {
   const code = diagnostics.find((d) => d.severity === "error")?.code;
   const storeys = levels.length ? levels.map((l) => ({ level: l.level, ir: l.ir })) : [{ level: 1, ir }];
   if (code || storeys.some((s) => !s.ir)) fail(`Revision ${id} does not resolve: ${code ?? "no plan"}`);
+  if (storeys.length > MAX_STOREYS) fail(`The plan has over ${MAX_STOREYS} storeys`);
   const starts = [0];
   for (let at = source.indexOf("\n"); at >= 0; at = source.indexOf("\n", at + 1)) starts.push(at + 1);
   /** Where a statement stands. A door made by a component stands on its line inside the component. */

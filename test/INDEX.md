@@ -195,6 +195,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/deep-inputs.test.ts` — RM9.759 — traversals over source, linked plans and resolution traces. Imports `src/analyze/depends.ts`, `src/analyze/keep-facts.ts`, `src/analyze/placement-written.ts`, `src/ast.ts`, `src/elements/wall-soil-band.ts`, `src/expr.ts`, `src/id-deltas.ts`, `src/impact-bindings.ts`, `src/impact.ts`, `src/import.ts`, `src/index.ts`, `src/ir/side-table-reads.ts`, `src/registry.ts`, `src/resolve-full.ts`, `src/scope-trace.ts`.
 - `test/defect-corpus.test.ts` — defect corpus: shape. Imports `src/index.ts`.
 - `test/delivery-parts.test.ts` — Each door's opening, frame, leaf and hardware keep their own source, and a conflict names its lines (AF128).
+- `test/delivery-quantities.test.ts` — Each quantity row leads back to its objects and source, and a changed draft is compared unrounded (AF130).
 - `test/demolished-meeting-walls.test.ts` — A demolished wall cannot obstruct a jamb or support a free end (RM9.827). Imports `src/index.ts`, `test/helpers/diag.ts`, `test/helpers/opening-moves.ts`, `test/tables/corner-window-plans.ts`, `test/tables/open-crossing-plans.ts`.
 - `test/demolished-sheet-open.test.ts` — A wall that comes out sets neither the sheet's building nor where an `open between` ends, and its dashes stay on the paper (RM9.571). Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/resolve-full.ts`, `src/scene.ts`.
 - `test/depends-budget.test.ts` — The size of `describe --facts depends` (card RM9.506). Imports `src/expr.ts`, `src/index.ts`.
