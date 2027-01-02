@@ -180,8 +180,8 @@ Totals: 833 exports (273 values, 560 types), 491 flagged (63 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `takeoffCsv` | value | `playground`, `test` |
-| `takeoffSummary` | value | `playground`, `test` |
+| `takeoffCsv` | value | `playground`, `test`, `tools` |
+| `takeoffSummary` | value | `playground`, `test`, `tools` |
 
 ## `src/analyze/woflv.ts`
 
