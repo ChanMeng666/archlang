@@ -239,8 +239,8 @@ export type LintSkipReason =
    *  stands at another level, or one parks across the other's doorway: the two may share part of their
    *  height, which is not worked out either (`swing-obstructed`, `leaf-across-doorway`). */
   | "landing-door"
-  /** Reading where the storey's columns stand, clear of its walls, passed the step budget: a door's leaf
-   *  not yet read is compared with no column (`swing-obstructed`; RM9.469). */
+  /** Reading where the storey's columns stand, clear of its walls, or what walls and sliding doors a leaf opens
+   *  towards, passed the step budget: a door's leaf not yet read is compared with none (`swing-obstructed`; RM9.469). */
   | "column-budget"
   /** An opening that writes a `head` stands under, or in a room under, a roof with planes of a storey below that is not read up to
    *  it: hips on a wall ring, a `roof polygon`, a storey with no written `height` between, or a roof outline with no
@@ -346,7 +346,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "the plan's storeys together take more steps to check than one run may, so what was not yet read there is not judged",
   "landing-door":
     "a door on a stair landing is not compared with the storey's other stairs or with a door at another level",
-  "column-budget": "too many columns, walls and doors on the storey to read which columns stand in the way",
+  "column-budget": "too many columns, walls and doors on the storey to read what stands in the way",
   "roof-not-carried":
     "an opening's head is not compared with the roof of a storey below that has hips, is a `roof polygon`, stands under a storey with no written height or is kept from the room by a roof outline",
   "stair-roof-height":

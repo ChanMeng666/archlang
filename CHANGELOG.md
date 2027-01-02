@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** `W_SWING_OBSTRUCTED` is now also raised where a hinged leaf would pass through a wall, as in a hall 600 mm wide
+  with an 850 mm leaf opening into it, and where it runs into the track or panel of a `barn`, `sliding` or `glazed_sliding` door.
+  A leaf that just fits, or just clears the track, raises nothing. The hints that offer another `hinge`, another `swing` or a narrower
+  leaf no longer offer one that meets such a wall or door. Plans can gain this warning.
+  See [`W_SWING_OBSTRUCTED`](https://archlang.uk/error-codes#w_swing_obstructed).
 - **Behaviour change.** Where an outside wall changes thickness and keeps one face straight, `W_BOUNDARY_NO_WALL` and `W_ROOM_NOT_ENCLOSED` measure a
   partition that stops short of it to the thicker wall's face, also where the change is up to 200 mm off the line between
   the rooms. A gap of 240 mm was reported as 940 mm. Plans can lose these warnings, or get a smaller number.

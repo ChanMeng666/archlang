@@ -330,7 +330,7 @@ type Pay = (steps: number) => void;
  * not cut: the wall stands under its sill, at the height a pan's side is. Curved segments are
  * left out (their body is not a polygon here; {@link curvedNear} says when one is near).
  */
-function cutSegments(src: WcWorldSource, pay?: Pay): WallSegment[] {
+export function cutSegments(src: WcWorldSource, pay?: Pay): WallSegment[] {
   // Keyed on all three arrays, so a context copied with other doors or openings never reads
   // another's cut (a copy that shares the three arrays, as `pasteSet`'s do, shares the cut).
   let byDoors = CUT.get(src.wallSegs);

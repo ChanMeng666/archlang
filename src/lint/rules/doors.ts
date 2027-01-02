@@ -68,6 +68,7 @@ import { inLineRunOf } from "../in-line-run.js";
 import { opensInMiddle } from "../../analyze/door-pair-spans.js";
 import { isBypass, POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
 import { approachColumns, type ColumnHit, leafColumns } from "../standing-columns.js";
+import { leafBarriers } from "../leaf-barriers.js";
 import { sameStanding } from "../run-standing.js";
 import { pairReads } from "../pair-steps.js";
 import { pairAllowance, type StoreyAllowance } from "../storey-allowance.js";
@@ -105,6 +106,9 @@ export const additionalSwingFindings = new WeakSet<Diagnostic>();
  * A column counts by its part outside the walls, and only where the leaf shares area with it: one
  * beside the hinge, flush with the open leaf, is clear ({@link leafColumns}, card RM9.469). A plan
  * does not say whether it can move, so no hint offers that.
+ *
+ * Read last, where nothing else stops the leaf: a wall of the room it opens into, and the track and panels of a
+ * sliding door ({@link leafBarriers}, card RM9.1014).
  */
 export const swingObstructed: LintRule = {
   name: "swing-obstructed",
@@ -134,6 +138,7 @@ export const swingObstructed: LintRule = {
     const min = passableDoorWidthMm(rules);
     const warned = new Set<RDoor>();
     const standing = leafColumns(ctx);
+    const barriers = leafBarriers(ctx);
     // Read for every leaf before a remedy is tried: the two share one allowance, and a warning comes first.
     const onColumns = swings.map(({ s }) => standing.hits(s));
     const extra = pairAllowance(ctx.building.planSteps);
@@ -252,6 +257,19 @@ export const swingObstructed: LintRule = {
           cause = pair.cause;
         }
       }
+      const barrier = cause ? null : barriers.hit(d, s);
+      if (barrier) {
+        const m = deficitMm(s.radius, barrier.room);
+        const room =
+          barrier.room === 0
+            ? "right in front of its hinge"
+            : `where there is room for ${m.available} mm (${m.short} mm short)`;
+        const what = barrier.door
+          ? `runs into the track and panel of ${openingName(ctx, barrier.door)}, a \`${barrier.door.doorKind}\` door`
+          : `would pass through ${wallNamed(ctx, barrier.wall!)}`;
+        cause = `the leaf is ${m.required} mm long and ${what}, ${room}`;
+        otherDoor = barrier.door ?? null;
+      }
       if (!cause) continue;
       warned.add(d);
       const double = d.doorKind === "double";
@@ -267,6 +285,7 @@ export const swingObstructed: LintRule = {
         !near.some((f) => footprints.stop || meetingGap(sw, f) !== null) &&
         !footprints.stop &&
         offColumns(sw) &&
+        barriers.clears(d, sw, true) &&
         swings.every((o) => o.d === d || !sameStanding(d, o.d) || !swingsCollideAsIndependent(sw, o.s, clr));
       // Every other change is held to the whole proof ({@link doorChanges}): only one that is clean is named.
       const changes = doorChanges(ctx);
@@ -287,7 +306,7 @@ export const swingObstructed: LintRule = {
       const along = seats.length > 0 ? ` (a stool moves with its island, ${seats.join(" or ")})` : "";
       const movePiece = missedPiece
         ? `, or move the furniture at least ${fmtMessage(clr)} mm from the swing${along}`
-        : posts.length > 0 && hits.length === 0
+        : barrier || (posts.length > 0 && hits.length === 0)
           ? ""
           : along || hits.some(({ f }) => f.poly)
             ? `, or the obstruction${along}`
@@ -319,7 +338,10 @@ export const swingObstructed: LintRule = {
               ]
             : []),
           ...(hung ? [] : [...noLeaf, ...(leafless ? unhung : [])]),
-          `Move the door along its wall (${d._relation ? "the position in " : ""}\`${place}\`)${movePiece}.`,
+          // Along a wall that faces it, the next place has as little room.
+          ...(barrier?.wall
+            ? [`Make more room in front of the door: the wall the leaf meets is \`${barrier.wall.wallId}\`.`]
+            : [`Move the door along its wall (${d._relation ? "the position in " : ""}\`${place}\`)${movePiece}.`]),
           ...(leafless ? [] : unhung),
           // Only a width strictly under the door's own, recomputed and proved clear, is
           // quoted; with no such width (not even 1 mm) the hint is left out.
@@ -339,7 +361,9 @@ export const swingObstructed: LintRule = {
           "If no leaf is wanted here, make it a leafless `opening` instead.",
           // The other door is named in the message by the rooms it joins; two doors between the
           // same rooms are told apart here, by id.
-          ...(otherDoor === null ? [] : [`The door whose swing it meets is \`${otherDoor.id}\`.`]),
+          ...(otherDoor === null
+            ? []
+            : [`The door whose ${barrier ? "track or panel" : "swing"} it meets is \`${otherDoor.id}\`.`]),
           ...(posts.length === 0
             ? []
             : [
@@ -350,7 +374,8 @@ export const swingObstructed: LintRule = {
       };
       if (hang.storeys && hang.all) provenForAll.add(diag);
       // RM1.6b: a clearance of 0 asks nothing of the ruleset: the leaf meets the piece itself.
-      out.push(clr > 0 ? cite(rules, "swingClearanceMm", diag) : diag);
+      out.push(clr > 0 && !barrier ? cite(rules, "swingClearanceMm", diag) : diag);
+      if (barrier) continue;
       // The pair was found first: the door's other leaf can meet a column that is no part of it.
       const other = swings[i + 1];
       if (otherDoor !== null && other?.d === d) {
@@ -388,6 +413,7 @@ export const swingObstructed: LintRule = {
       }
     }
     if (swings.length > 0) standing.file();
+    if (swings.length > 0) barriers.file();
     for (const stop of footprints.refused) ctx.skip(stop === "budget" ? "furniture-budget" : stop);
     return out;
   },
@@ -936,6 +962,7 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
   const clr = rules.swingClearanceMm;
   const depth = rules.doorwayLandingMm;
   const standing = leafColumns(ctx);
+  const barriers = leafBarriers(ctx);
   const edgeOf = edgesByDoor(ctx);
   const roomIds = new Set(rooms.map((r) => r.id));
   const rects = furniture.map(rectOf);
@@ -987,7 +1014,7 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
     as.some((s) => bs.some((t) => swingsCollide(s, t, clr)));
 
   const obstructions = new Map<RDoor, boolean>();
-  /** Does a leaf of the door as it is meet a piece or a column? */
+  /** Does a leaf of the door as it is meet a piece, a column, a wall or a sliding door? */
   const obstructedNow = (d: RDoor, allowance: StoreyAllowance): boolean | "budget" => {
     const known = obstructions.get(d);
     if (known !== undefined) return known;
@@ -999,8 +1026,8 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
       if (!allowance.take(leafSteps(beside))) return "budget";
       met ||= beside.some((f) => leafMeets(s, f));
       if (met) break;
-      if (standing.clears(s.hinge, s.radius, 1)(s)) continue;
-      if (standing.short()) return "budget";
+      if (standing.clears(s.hinge, s.radius, 1)(s) && barriers.clears(d, s)) continue;
+      if (standing.short() || barriers.short()) return "budget";
       met = true;
     }
     obstructions.set(d, met);
@@ -1084,8 +1111,8 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
     let obstructed = mine.some((s) => pieces.some((f) => leafMeets(s, f)));
     for (const s of mine) {
       if (obstructed) break;
-      if (standing.clears(s.hinge, s.radius, 1)(s)) continue;
-      if (standing.short()) return "budget";
+      if (standing.clears(s.hinge, s.radius, 1)(s) && barriers.clears(alt, s)) continue;
+      if (standing.short() || barriers.short()) return "budget";
       obstructed = true;
     }
     if (obstructed) {
