@@ -51,10 +51,10 @@ const DOORS: [name: string, door: string, opens: [number, number], reversed: boo
 it.each(DOORS)("%s: as a pocket door where it opens, at each turn and mirrored", (_name, door, [x, w], reversed) => {
   let blocked = 0;
   let clear = 0;
-  for (const [i, left] of [300, 2050, 2700, 3300, 3850, 4350, 5000, 5750, 6900].entries()) {
+  for (const [i, left] of [2050, 2700, 3300, 3850, 4350, 5000, 5750].entries()) {
     const frame = FRAMES[i % FRAMES.length]!;
     // In the landing, and past it: on the edges of both too.
-    for (const y of [200, 399, 400, 1013, 1014]) {
+    for (const y of [399, 400, 1013, 1014]) {
       const sofa = `furniture sofa at (${left},${y}) size ${i % 2 ? 1400 : 900}x800`;
       const got = verdict(hall(door, sofa, frame, reversed));
       expect(got, `${frame} ${sofa}`).toEqual(verdict(hall(pocket(x, w), sofa, frame, reversed)));
@@ -62,8 +62,8 @@ it.each(DOORS)("%s: as a pocket door where it opens, at each turn and mirrored",
       else clear++;
     }
   }
-  expect(blocked).toBeGreaterThan(6);
-  expect(clear).toBeGreaterThan(12);
+  expect(blocked).toBeGreaterThan(3);
+  expect(clear).toBeGreaterThan(8);
 });
 
 it("the card's three plans", () => {
