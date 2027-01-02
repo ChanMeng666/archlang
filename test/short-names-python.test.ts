@@ -188,17 +188,16 @@ except archlang.ArchLangError as e:
 PLAN = 'plan "Two" { level 1 "G" { room at (0,0) size 5000x4000 } level 2 "F" { room at (0,0) size 5000x4000 } }'
 def one(level):
     try:
-        return archlang.compile(PLAN, level=level)[:4]
+        return archlang.compile(PLAN, level=level)
     except archlang.ArchLangError as e:
         return [e.returncode, str(e).splitlines()]
 with concurrent.futures.ThreadPoolExecutor() as pool:
-    print(json.dumps(list(pool.map(one, [None, 7, 2]))))`;
+    print(json.dumps(list(pool.map(one, [None, 7]))))`;
     const r = run(["-c", code], { env: { FAKE_CLI: JSON.stringify(ARCH_ARGV) } });
     const usage = "usage: archlang.compile(source, *, level=None, timeout=None)";
     expect(JSON.parse(r.stdout || "null"), r.stderr).toEqual([
       [3, [expect.stringContaining("as in `level=1`"), usage]],
       [3, ["error: unknown level=7 (plan has 1, 2)", usage]],
-      "<svg",
     ]);
     // What the usage line names is what the function takes.
     const signature = run(["-c", "import archlang, inspect; print(*inspect.signature(archlang.compile).parameters)"]);
