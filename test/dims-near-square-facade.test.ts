@@ -65,7 +65,7 @@ it("starts every witness at a corner of the house, at each quarter turn and mirr
   let seen = 0;
   for (const mirror of [false, true])
     for (const quarter of [0, 90, 180, 270])
-      for (const off of [-5, -1, -0.5, -0.1, -0.01, 0.01, 0.1, 0.5, 1, 5]) {
+      for (const off of [-7.5, -5, -1, -0.5, -0.1, -0.01, 0.01, 0.1, 0.5, 1, 5, 7.5]) {
         const corners = turn(OUTER, quarter + off, mirror);
         const drawn = spans(plan("overall", ring(turn(SQUARE, quarter + off, mirror))));
         expect(drawn).toHaveLength(2);
@@ -79,7 +79,7 @@ it("starts every witness at a corner of the house, at each quarter turn and mirr
             expect(long(w), `${mirror} ${quarter} ${off}`).toBeLessThan(4200 + 700);
           }
       }
-  expect(seen).toBe(2 * 4 * 10 * 4);
+  expect(seen).toBe(2 * 4 * 12 * 4);
 });
 
 it("draws a house 0.1 degrees off square on the page of the square one, in every mode", () => {
@@ -94,6 +94,17 @@ it("draws a house 0.1 degrees off square on the page of the square one, in every
       expect(h - h0, `${mode} ${off}`).toBeLessThan(60);
       expect(Math.min(w, h), `${mode} ${off}`).toBeGreaterThan(9000);
     }
+});
+
+it("keeps the page no larger than it was just past 10 degrees, where the older reading still holds", () => {
+  for (const [thickness, width, height] of [
+    [200, 6655, 7123],
+    [720, 9957, 10_483],
+  ] as const) {
+    const [w, h] = page(plan("overall", ring(turn(SQUARE, 10.1), thickness)));
+    expect(w, `${thickness}`).toBeLessThanOrEqual(width);
+    expect(h, `${thickness}`).toBeLessThanOrEqual(height);
+  }
 });
 
 it("keeps the witness of a room edge out of the wall it ends in", () => {

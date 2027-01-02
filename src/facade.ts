@@ -478,7 +478,8 @@ const NEARLY_SQUARE = 5.7;
  * from off the end of the wall and off the drawing, or from the wall's far end, and the witness then
  * runs along the wall. So the witness starts on the outermost face drawn at `v`, short of the
  * dimension line: at an outer corner, the corner itself. A face that stops within a twentieth of
- * `offset` of `v` counts, as on paper that gap is under half a millimetre. With no face drawn there,
+ * `offset` of `v` counts: that gap is 0.28 of a figure's height for the outermost chain, 0.7 mm on
+ * a sheet with 2.5 mm figures, and less for the chains inside it. With no face drawn there,
  * an answer past the dimension line or past the far side of the building is dropped, and the witness
  * starts level with the facade.
  *
