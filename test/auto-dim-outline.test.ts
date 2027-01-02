@@ -73,6 +73,9 @@ it("includes the end of a shallow projection without rooms (RM9.910)", () => {
   const scene = drawing(spur);
   expect(outline(scene).height).toBe(4800);
   checkOverall(scene);
+  const flush = drawing(spur.replace("-650", "-300"));
+  expect(outline(flush).top).toBe(-400);
+  checkOverall(flush);
 });
 
 const slant = `wall exterior thickness 600 { (0,0) (4000,0) (6000,-250) }

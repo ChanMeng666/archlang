@@ -630,7 +630,9 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds, outline?: EdgeLoop[]): 
   }
   // A cut can remove the apex itself. Read the joined outline, including
   // both jambs, before putting a witness on a point that no longer exists.
-  if (outline && h.curves.length) {
+  // In the absence of rooms, a joined cap can also pass a straight
+  // face when the authored endpoint sits exactly on that face.
+  if (outline && (!hasRooms || h.curves.length)) {
     const ink: Partial<Record<Side, Point>> = {};
     for (const loop of outline)
       for (const e of loop)
