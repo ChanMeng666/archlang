@@ -78,6 +78,13 @@ export const DRAFTING_ENTRIES = defineEntries({
     "paper A0 scale 1:50\nwall exterior thickness 200 { (0,0) (260000,0) }   # compile -f pdf",
     "paper A0 scale 1:500\nwall exterior thickness 200 { (0,0) (260000,0) }   # compile -f pdf",
   ),
+  W_PDF_COLOR_UNSUPPORTED: w(
+    "The PDF cannot draw a colour the plan names.",
+    "SVG hands a colour to the viewer as written. A PDF takes hex digits, `rgb()`, `hsl()` and the basic CSS names. Shapes and words in any other colour come out grey, and a pattern in it comes out as a plain fill.",
+    "Write the colour as hex digits, `rgb(…)`, `hsl(…)` or a basic CSS name.",
+    'theme { wall: "oklch(0.5 0.2 30)" }\nwall exterior thickness 200 { (0,0) (4000,0) }   # compile -f pdf',
+    'theme { wall: "#b00020" }\nwall exterior thickness 200 { (0,0) (4000,0) }   # compile -f pdf',
+  ),
   W_CJK_FONT_MISSING: w(
     "PDF or PNG text needs glyphs from the missing optional CJK font package.",
     "The bundled Roboto font lacks these glyphs. The optional `@chanmeng666/archlang-font-cjk` subset includes Chinese, Japanese and Korean characters and symbols such as →. npm normally installs it unless optional dependencies are omitted. Without it, the affected characters appear as empty boxes. A character outside both fonts, such as 𠮷, gets `W_GLYPH_UNSUPPORTED` instead.",

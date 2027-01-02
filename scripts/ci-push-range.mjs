@@ -11,24 +11,32 @@
 //      `before`) and the comparison changed at least one file;
 //   d. this workflow has at least one push run on `main` for `before`, and every one of them
 //      completed with `success`. A records-only push changes no code, so its short run vouches only
-//      for the records: the code it carries is the code `before`'s green run tested (full, proven,
-//      or itself records-only over a `before` that was green while it ran). Without this, a docs push on top of a red
-//      `before` would report green, close the main-red issue and deploy. Only the direct `before`'s
-//      run is read, never the chain of records runs behind it back to the last full run.
+//      for the records: the code it carries is the code the last full run tested. Without this, a docs push on
+//      top of a red `before` would report green, close the main-red issue and deploy;
+//   e. when `before`'s run is itself records-only, condition d holds for each push run behind it on the
+//      first-parent line, back to the nearest full or proven one (the anchor), newest attempts (card TR26):
+//      an anchor re-run to red stops every records run that leans on it. A commit with no push run is
+//      inside a multi-commit push and is passed over. More than MAX_CHAIN commits: not usable, so the
+//      push runs in full and is the next anchor.
 // Anything else, including any API error, timeout or unexpected shape, is "not usable": the push then
 // runs in full, exactly as before. It always exits 0.
 //   node scripts/ci-push-range.mjs   (env: GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SHA,
 //                                     GITHUB_TOKEN, PUSH_BEFORE, PUSH_FORCED; optional GITHUB_API_URL,
 //                                     GITHUB_OUTPUT, GITHUB_STEP_SUMMARY)
 //
-// At the end of a records-only run, condition d once more, failing CLOSED (`recheckMain` says why).
-// It reads the direct `before`'s run only: a full run re-run to red after a records run leaned on it
-// is seen by that re-run's own red result and by nightly's `full-matrix`, not by later records runs.
+// At the end of a records-only run, conditions d and e once more, failing CLOSED (`recheckMain` says why).
 //   node scripts/ci-push-range.mjs --recheck   (env: GITHUB_REPOSITORY, GITHUB_TOKEN, PUSH_BEFORE;
 //                                     optional GITHUB_API_URL, GITHUB_STEP_SUMMARY) exit 0 green, 1 not
 import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isAncestor, restGet } from "./ci-proven.mjs";
+
+/** The most commits the walk back to the anchor reads, `before` included; each costs up to three requests. */
+export const MAX_CHAIN = 20;
+
+/** The job and the step of it that only a records-only push run runs (ci.yml; main-red.yml reads the same two). */
+export const RECORDS_JOB = "Node 22";
+export const RECORDS_STEP = "Is before's push run still green?";
 
 const SHA = /^[0-9a-f]{40}$/;
 const ZERO = "0".repeat(40);
@@ -51,7 +59,8 @@ export function greenBefore(runsResponse, { repo, before }) {
       r.head_branch === "main" &&
       repoOf(r.repository) === repo,
   );
-  if (mine.length === 0) return { ok: false, reason: `no push run of this workflow on main for ${before}` };
+  if (mine.length === 0)
+    return { ok: false, none: all.length === 0, reason: `no push run of this workflow on main for ${before}` };
   const red = mine.find((r) => r.status !== "completed" || r.conclusion !== "success");
   if (red)
     return {
@@ -59,29 +68,67 @@ export function greenBefore(runsResponse, { repo, before }) {
       reason: `the push run ${red.id} for ${before} is ${red.status}/${red.conclusion} (attempt ${red.run_attempt ?? "?"})`,
       run: red,
     };
-  return { ok: true, reason: `the push run for ${before} is green` };
+  return { ok: true, reason: `the push run for ${before} is green`, runs: mine };
+}
+
+/** Was this green push run records-only? `undefined` when its jobs do not say (`runs/{id}/jobs?filter=latest`). */
+export function recordsOnly(jobsResponse) {
+  if (!isObj(jobsResponse) || !Array.isArray(jobsResponse.jobs)) return undefined;
+  if (jobsResponse.total_count !== jobsResponse.jobs.length) return undefined;
+  const job = jobsResponse.jobs.find((j) => j?.name === RECORDS_JOB);
+  const step = Array.isArray(job?.steps) ? job.steps.find((s) => s?.name === RECORDS_STEP) : undefined;
+  return step?.conclusion === "success" ? true : step?.conclusion === "skipped" ? false : undefined;
+}
+
+/**
+ * Conditions d and e: walk `main`'s first-parent line from `before` to the anchor, the nearest push run
+ * that was full or proven. Every push run on the way must be green. `{ ok, reason, run?, sha? }`; `run` is
+ * set, with its commit in `sha`, when a run is read and not green.
+ */
+export async function greenChain(get, { repo, before }) {
+  let sha = before;
+  for (let n = 0; n < MAX_CHAIN; n++) {
+    const green = greenBefore(
+      await get(`/repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=push&branch=main&per_page=100`),
+      { repo, before: sha },
+    );
+    if (!green.ok && (sha === before || !green.none)) return { ...green, sha };
+    if (green.ok) {
+      const kinds = [];
+      for (const r of green.runs)
+        kinds.push(recordsOnly(await get(`/repos/${repo}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`)));
+      if (kinds.includes(undefined))
+        return { ok: false, reason: `cannot tell whether the push run for ${sha} was records-only`, sha };
+      if (kinds.includes(false))
+        return {
+          ok: true,
+          reason: sha === before ? green.reason : `${green.reason}, and so is every records run from it to ${before}`,
+        };
+    }
+    const commit = await get(`/repos/${repo}/git/commits/${sha}`);
+    const parent = commit?.sha === sha ? commit.parents?.[0]?.sha : undefined;
+    if (!SHA.test(parent ?? "")) return { ok: false, reason: `cannot read the first parent of ${sha}`, sha };
+    sha = parent;
+  }
+  return { ok: false, reason: `no full run among the ${MAX_CHAIN} commits up to ${before}` };
 }
 
 /**
  * The end-of-run re-read (`--recheck`), run by ci.yml's `Node 22` aggregator once a records-only
- * push run's work is done: condition d again, over the newest attempt of the direct `before`'s run
- * (the list-runs API returns each run as its latest attempt), so a re-run of that run, still in
- * progress or red, is not green. Runs further back are not read. Returns `{ ok, reason, run? }`; `run` is set when a run is read
- * and not green.
+ * push run's work is done: conditions d and e again, over newest attempts (the list-runs
+ * API returns each run as its latest attempt), so a re-run of `before`'s run or of the anchor, still in
+ * progress or red, is not green. Returns what `greenChain` does.
  */
 export async function recheck(get, { repo, before }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? "") || !SHA.test(before ?? "") || before === ZERO)
     return { ok: false, reason: "missing or malformed run environment" };
-  return greenBefore(
-    await get(`/repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${before}&event=push&branch=main&per_page=100`),
-    { repo, before },
-  );
+  return greenChain(get, { repo, before });
 }
 
 /**
- * `--recheck`: print the verdict and return the exit code, 0 only when `before`'s run is still green.
+ * `--recheck`: print the verdict and return the exit code, 0 only when `before`'s run and those behind it, back to the anchor, are still green.
  * The start (`main`) fails OPEN because doubt there still runs every leg; this read comes after the
- * platform legs were skipped on `before`'s word, so doubt can only fail CLOSED.
+ * platform legs were skipped on their word, so doubt can only fail CLOSED.
  */
 export async function recheckMain(env, makeGet = restGet, timeoutMs = 60_000) {
   let verdict;
@@ -104,7 +151,7 @@ export async function recheckMain(env, makeGet = restGet, timeoutMs = 60_000) {
   if (verdict.ok) line = `before (${before}) is still green at the end of this records-only run: ${verdict.reason}.`;
   else if (verdict.run)
     line =
-      `::error::before's push run ${verdict.run.html_url ?? verdict.run.id} is no longer green ` +
+      `::error::${verdict.sha === env.PUSH_BEFORE ? "before's push run" : "An earlier push run that before leans on,"} ${verdict.run.html_url ?? verdict.run.id} is no longer green ` +
       `(${verdict.reason}). This records-only run skipped Node 18, Node 20 and Windows on that run's word, ` +
       "so it fails; re-run it once that run is green again.";
   else
@@ -132,10 +179,7 @@ export async function pushRange(get, { repo, sha, before, forced }) {
   const compare = await get(`/repos/${repo}/compare/${before}...${sha}?per_page=1`);
   if (!isAncestor(compare, before)) return no("before is not an ancestor of the pushed commit");
   if (!Array.isArray(compare.files) || compare.files.length === 0) return no("the push changed no file");
-  const green = greenBefore(
-    await get(`/repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${before}&event=push&branch=main&per_page=100`),
-    { repo, before },
-  );
+  const green = await greenChain(get, { repo, before });
   if (!green.ok) return no(green.reason);
   return { range: true, reason: `${before}..${sha}; ${green.reason}` };
 }
