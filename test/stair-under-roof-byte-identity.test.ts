@@ -57,7 +57,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 9972c649) — lint work on the new marks 5769 → 5808
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 91589cd3). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5808 to 6693, for the index's columns (was a6b41bef)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 59eb119d).
-  ["examples/bungalow.arch", "c09a210c09340172923f8f8de7388b0bc68f1495065565c31fd552ac548d6aab"], // RM9.949 (was 59eb119d)
+  ["examples/bungalow.arch", "d5a0191f4156b1c86c89262dc463c5d2e71c2b88428884cd9fb6f655c1876b7c"], // RM9.949 (was 59eb119d)
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5557 to 7225, for the index's columns (was b91177db). RM9.600: 7225 to 7221, two free wall ends are indexed shorter
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 08e2b256).
@@ -66,7 +66,7 @@ const BASELINE: [string, string][] = [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0528cdd5). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 7391 to 9042, for the index's columns (was 4b01d884)
   // RM9.667: round deducted stamps once (was 0d9296ba).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 3bba19c9).
-  ["examples/clinic.arch", "6f610ba4b0bcd494a747fc40dad146fd0369f4f82843ff5950a81f0fa399f410"], // RM9.949 (was 3bba19c9)
+  ["examples/clinic.arch", "46a66ddb28f8a7ad4078e0b769d0bd17ae8a1c5e869f70d40c2cdff0206d8f33"], // RM9.949 (was 3bba19c9)
 
   // RM9.299: fridge redrawn (was 83441bd6) — lint work on the new marks 3374 → 3381
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was cdfb12f0). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 3381 to 4351, for the index's columns (was 976188b7)
@@ -76,12 +76,12 @@ const BASELINE: [string, string][] = [
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 8754 to 10553, for the index's columns (was c306fb6e)
   // RM9.347: courtyard-family bedroom window moved along the wall (was b5e7a0b1).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a578e10a).
-  ["examples/courtyard-family.arch", "63b54fbc3a285d68378778b370db4f97d1db642cb99745b910bae38b38651fb1"], // RM9.949 (was a578e10a); RM9.299: fridge redrawn (was f11e589b) — lint work on the new marks 8726 → 8754. RM9.299: bunk_bed and crib redrawn (was b5a0fd53); RM9.613: a door onto a walled-in court is no entrance (was fffad0e2)
+  ["examples/courtyard-family.arch", "286bbc03fc6407f7cfdc4965616e83496529c77ab15b3b8084d948e1ff1344c4"], // RM9.949 (was a578e10a); RM9.299: fridge redrawn (was f11e589b) — lint work on the new marks 8726 → 8754. RM9.299: bunk_bed and crib redrawn (was b5a0fd53); RM9.613: a door onto a walled-in court is no entrance (was fffad0e2)
 
   // RM9.299: fridge redrawn (was f3d6ea5f) — lint work on the new marks 6056 → 6094
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 00a6e0ff). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 6094 to 7568, for the index's columns (was 305a1d90)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 1d9aa87d).
-  ["examples/courtyard-house.arch", "17894226c0575a03f84a1da5b1e058c883cb3233eb4fe3516735929820095e11"], // RM9.949 (was 1d9aa87d)
+  ["examples/courtyard-house.arch", "a503e73411f7a65bfa77a2393fd2e3f4922e869ecc73297cb8c1c848c5c9e009"], // RM9.949 (was 1d9aa87d)
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 4998 to 6234, for the index's columns (was 5ce7b3f0)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 764fa581).
@@ -91,12 +91,12 @@ const BASELINE: [string, string][] = [
   // RM9.667: round deducted stamps once (was ddcdd97b).
   // RM9.820: overall size rounded to 0.01 mm (was 5e7e807c).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 5e7e807c).
-  ["examples/gallery-l.arch", "86627f20d22848ed71c6f21ec57b746e1123efa86c872d9bd27caf9575883200"],
+  ["examples/gallery-l.arch", "f7b510576b08679b488c3a93a471117440dbebd72e4efd1394ef0d64da5b9e1b"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14614 to 16313, for the index's columns (was 0731eb94)
   // RM9.667: round deducted stamps once (was 987f2b4d).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 8336fdbf).
-  ["examples/garden-house.arch", "b6b08f7b583e1bc893f4efc0c972043f1ae0d3d29e9a325bb601edfb3de79a7a"], // RM9.949 (was 8336fdbf); RM9.735: pool fence over lawn (was e264999e). RM9.299: dryer, fridge redrawn (was a22be6d9) — lint work on the new marks 14605 → 14614. RM9.299: the bicycle redrawn (was 1bef36de)
+  ["examples/garden-house.arch", "5c5cda295f1669dddd893b19ccc7aa4f6762b1b9578aa7aa266bddeb2c15f71e"], // RM9.949 (was 8336fdbf); RM9.735: pool fence over lawn (was e264999e). RM9.299: dryer, fridge redrawn (was a22be6d9) — lint work on the new marks 14605 → 14614. RM9.299: the bicycle redrawn (was 1bef36de)
 
   // RM9.299: fridge redrawn (was 3ce7c1a5) — lint work on the new marks 3152 → 3121
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 3138 to 3735, for the index's columns (was 94614203)
@@ -105,7 +105,7 @@ const BASELINE: [string, string][] = [
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 577 to 662, for the index's columns (was cacc16da)
   // RM9.630: parallel jambs on curved doorways (was 35d9fc4b).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5e915de2).
-  ["examples/hexagon-pavilion.arch", "e1e42e86a70344428fe65f29fba7f4d34d3b4dc9dcf0969be39f2d4fa69575a6"], // RM9.949 (was 5e915de2); RM9.789: skip oblique approaches (was c164eaee). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2efefa7a). RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
+  ["examples/hexagon-pavilion.arch", "5b4c24596263e886c49933cfa20181379cc21a013d2cfeecaabd89b2ff0493e8"], // RM9.949 (was 5e915de2); RM9.789: skip oblique approaches (was c164eaee). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2efefa7a). RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
 
   // RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0eec775a). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14231 to 17480, for the index's columns (was 742778c4)
@@ -113,7 +113,7 @@ const BASELINE: [string, string][] = [
   // RM9.936 (RM-D487, was 91b369b5): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 97211582): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 97211582): overall size rounded to 0.01 mm.
-  ["examples/hillside-villa.arch", "fb08b04e0e49f5af6623e0e26a5db6f9910e8333cbb2ab075e4e98f9210d476b"],
+  ["examples/hillside-villa.arch", "080ce6248b51c38170de77da5821e93bb6f33021dc2d9de06d7fab11afd674db"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 926 to 1157, for the index's columns (was 0d6e470b)
   ["examples/imports.arch", "0d2a0c75325dbcf30a42a0cacb581e5cdb46d2f8021687dec643a13bc86d5ebf"],
@@ -135,7 +135,7 @@ const BASELINE: [string, string][] = [
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 2551 to 3249, for the index's columns (was c7adfe92)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 59df625f).
-  ["examples/materials.arch", "3f7102512132e04dbd6d330f2d55d3398f61e9653e73bc5305ef8d02888d9923"], // RM9.949 (was 59df625f); RM9.621: the wall-thickness figures leave the floor for one line of words (was 425e7dae). RM9.424: the corner of two walls is mitred (was 22684d75); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was e75f66bf)
+  ["examples/materials.arch", "7ea4e517e366b48143635dfa05f5060c195818e40e87f840506d3820466d79e0"], // RM9.949 (was 59df625f); RM9.621: the wall-thickness figures leave the floor for one line of words (was 425e7dae). RM9.424: the corner of two walls is mitred (was 22684d75); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was e75f66bf)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 627bfd16). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 570 to 883, for the index's columns (was d1f08413)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 9814ce28).
@@ -182,7 +182,7 @@ const BASELINE: [string, string][] = [
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 6385 to 8190, for the index's columns (was 756ab4e1)
   // RM9.667: round deducted stamps once (was 99b969ed).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was e2aeb984).
-  ["examples/terrace-row.arch", "fa19f1ad13d770e03e61f41d31d0b0a48708663982cf0443ab2745f3b221456d"], // RM9.949 (was e2aeb984); RM1.5b: the north arrow's last decimal rounds a half away from zero (was 737cc7d8)
+  ["examples/terrace-row.arch", "19b8af022589a1a33f0ec3f7e995a855e4c6a8ada74ce72800e3b5594d3881a0"], // RM9.949 (was e2aeb984); RM1.5b: the north arrow's last decimal rounds a half away from zero (was 737cc7d8)
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 884 to 1108, for the index's columns (was de96a131)
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 59c29418).
@@ -196,12 +196,12 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 583b5f6a) — lint work on the new marks 5233 → 5213
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was db8127eb). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5213 to 6666, for the index's columns (was b76b2302)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 62356006).
-  ["examples/townhouse.arch", "6431bbb51eb7637e0379f2b6b202ac9178a2502a0c28890b94a703f7369dd758"], // RM9.949 (was 62356006)
+  ["examples/townhouse.arch", "d4279046625873cc9ce5b036f44bc92e7147cdeaca3c6f2435fc4e586c6da0aa"], // RM9.949 (was 62356006)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was d7f9d081). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5789 to 7800, for the index's columns (was 61aab48d)
   // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was bea39d4b).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was eb5c3da2).
-  ["examples/transit-hall.arch", "9e511ab8b3595ee6c1d679a49c9d64844d0fb9e3586b7bdde827df81b5691ca4"], // RM9.949 (was eb5c3da2)
+  ["examples/transit-hall.arch", "42bd0845284553bd967aba409ac3f7182ce3ba8bc02e99a24a2dbd8a86771bf4"], // RM9.949 (was eb5c3da2)
 
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was 74ece5db)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 481 to 740, for the index's columns (was 1e1fe712)

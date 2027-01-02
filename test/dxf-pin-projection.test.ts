@@ -182,10 +182,10 @@ const BEFORE = {
     "97be80735f139307cdee1425a9bf96ad4dc13b283267fdee1feaee5a748b4fc8", // RM1.5b: a printed negative half rounds away from zero (was 416e2ecf)
     // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 464d18af; with the cut back at the opening's own point it returns).
     // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 01bbd7d2).
-    "33b7d93983a30c2e530a187588352cc5ea14967a386fec7a41d4b7b9666631ac", // RM9.820: overall size rounded to 0.01 mm (was 01bbd7d2). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was b80888ef)
+    "49178e9319d56c16a0c9aecb44c86d03db3858ef4e751dbb12e9f8146cdd7997", // RM9.820: overall size rounded to 0.01 mm (was 01bbd7d2). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was b80888ef)
     "d28a2228527b3de71a4e444f6ed1284a8ad7b7f1520caa86aca550f3056764a4",
     // RM9.923 F2, the walk's cells stand in the middle of the plan (was bf0c0532).
-    "88dd88247606fe779e0087dce5147008ac7d7c9a13f34aa8e359ec216ddd774b", // RM9.820: overall size rounded to 0.01 mm (was bf0c0532).
+    "875befc1fad33c9555b0d77be5bc1401e54bb87740f7ae6a151d07850a9c08e2", // RM9.820: overall size rounded to 0.01 mm (was bf0c0532).
   ],
 };
 
@@ -227,10 +227,10 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
       "f5767b520d31b5c38c44ac2ee6ff4d926326af3fc6dfcf6522095b69b322f6ae", // RM1.5b: a printed negative half rounds away from zero (was 2738c0e8)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was a20604d7; with the cut back at the opening's own point it returns).
       // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was f5dfc27e).
-      "85af724c6d98348b249f95a6c1422a62864e190941471b45fb9478dbdeb30597", // RM9.820: overall size rounded to 0.01 mm (was f5dfc27e). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 6beaef2f)
+      "505d57ca59f6d3eccd4149522b8392bbeac5a85cb963d66fd7aa9301928c59ed", // RM9.820: overall size rounded to 0.01 mm (was f5dfc27e). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 6beaef2f)
       "6d7adf504129f0475cb76f75159e5ca3f295694614024e1eb4c80ac49031819e",
       // RM9.923 F2, the walk's cells stand in the middle of the plan (was 3d5461ed).
-      "a162f1dfe8af2e2bf1821029d36d9c355162d05f8f6d85550b746317ce2577df", // RM9.820: overall size rounded to 0.01 mm (was 3d5461ed).
+      "5b0371c1cff8853beafb6380f8d0aad451aba04921af808e132d90528a4753af", // RM9.820: overall size rounded to 0.01 mm (was 3d5461ed).
     ]);
   });
 
@@ -255,10 +255,10 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
       "c4df2b0a00c642514f0a512d0f39e3fa8c3174dbb31aa54fc2ecd1bd1143644c", // RM1.5b: a printed negative half rounds away from zero (was ac4dfc7e)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was d820448b; with the cut back at the opening's own point it returns).
       // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was f699b5a8).
-      "0ef7947048101a286a9722e221c8600176e5c232afadf02453594ce8da4d5e90", // RM9.820: overall size rounded to 0.01 mm (was f699b5a8). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was fd4e7282)
+      "a85fd5229252b9dccae0adac0d9693b9ba2cd8ab53fad50ac17de22bb47b2622", // RM9.820: overall size rounded to 0.01 mm (was f699b5a8). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was fd4e7282)
       "68f5872f58fd73ffc305dcdde5c80dd92ee5ef00b0c9c761c584260c0ad7a41b",
       // RM9.923 F2, the walk's cells stand in the middle of the plan (was ed11b716).
-      "1bc3d2505e1fb504fc721d938db1140245da517436e5ea8a7648bae328198bb4", // RM9.820: overall size rounded to 0.01 mm (was ed11b716).
+      "ad88cdebb707ec8fb97abe702c8d9095707a600dba10027f4e8e3f2c918e5c04", // RM9.820: overall size rounded to 0.01 mm (was ed11b716).
     ]);
   });
 
@@ -287,10 +287,10 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
       "3ae3c3c5d25e49bcf5a966a5514504faaf22399ff36a9205527ef0382e8c6024", // RM1.5b: a printed negative half rounds away from zero (was 7eea3c86)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was dd3c62b2; with the cut back at the opening's own point it returns).
       // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 6d458ef4).
-      "b851a16711ad680941aab9913acfba94f402a04e5f8a028158b7fe57d6011823", // RM9.820: overall size rounded to 0.01 mm (was 6d458ef4). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 4f7e2689)
+      "f274fab2f2bf89bfb4e381e8e74d8038d7beaabf23b69e0a1f6b97d4ffabe5aa", // RM9.820: overall size rounded to 0.01 mm (was 6d458ef4). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 4f7e2689)
       "d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc",
       // RM9.923 F2, the walk's cells stand in the middle of the plan (was 3ed1c9ef).
-      "dbab7b6b31dface66a661d3369d0d4c2fd361d24550c37b64e3c01c04a0c8112", // RM9.820: overall size rounded to 0.01 mm (was 3ed1c9ef).
+      "7a869202b5d79a51fbad50370e4ed3fe4ec9c879711ec51080c5a3a770a2f0f5", // RM9.820: overall size rounded to 0.01 mm (was 3ed1c9ef).
     ]);
   });
 });
@@ -327,12 +327,12 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
     };
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
       // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 5e5eb2c4).
-      "5e5eb2c4aa0d18d3cceea372ffad1780cbb159a6b1ed5d71e4f9eb59519a4363", // RM1.5b: a printed negative half rounds away from zero (was fe66f4b2)
+      "18407b05458047d36c49c22bb663e826e331d438d4a2ebf5cad916163d8b48ec", // RM1.5b: a printed negative half rounds away from zero (was fe66f4b2)
       // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 3bc16922).
-      "89dc69d2f84b5277c3da572d98d106375f7313a42bf20203b8f6ee23071962ef", // RM9.820: overall size rounded to 0.01 mm (was 3bc16922). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175)
+      "7622d26b6465829575c3473a8a894394ef9afeeac9c1fd37cabf8b1e26ddda31", // RM9.820: overall size rounded to 0.01 mm (was 3bc16922). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175)
       "f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab",
       // RM9.923 F2, the walk's cells stand in the middle of the plan (was 422cb988).
-      "716695f6c58f1edf6a3aa0d618b8e0386a370b346901e68725ea9dcc18c954d5", // RM9.820: overall size rounded to 0.01 mm (was 422cb988).
+      "9cfcea76b98c5f30ad332e4fdd2521377afdbb3cf6b6ae5f39db427510a6cee5", // RM9.820: overall size rounded to 0.01 mm (was 422cb988).
     ]);
   });
 

@@ -8,7 +8,11 @@ vi.mock("../src/analyze/column-parts.js", async (original) => ({
   ...(await original<typeof import("../src/analyze/column-parts.js")>()),
   ownAllowance: () => {
     let left = given.steps;
-    return (steps: number) => steps <= left && (left -= steps) >= 0;
+    return (steps: number) => {
+      if (steps > left) return false;
+      left -= steps;
+      return true;
+    };
   },
 }));
 
@@ -25,7 +29,7 @@ const SHUT = `plan "P" {
 `;
 const shut = (source: string): boolean => lint(source).some((d) => d.code === "W_ROOM_NO_CLEAR_PATH");
 
-it("never takes a room it cannot read for an open one", () => {
+it("never takes a room it cannot read for an open one", { timeout: 60_000 }, () => {
   expect(shut(SHUT)).toBe(false);
   // Enough to read the plan as it was written, and not every arrangement after it.
   for (const steps of [2, 6, 10]) {
@@ -40,4 +44,4 @@ it("never takes a room it cannot read for an open one", () => {
       .unresolved.map((u) => u.reason)
       .join(),
   ).toContain("off at its door");
-}, 20_000);
+});

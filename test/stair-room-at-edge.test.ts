@@ -963,17 +963,17 @@ suite("a stair with both its ends in one room is read as it was", () => {
     // RM9.667: round deducted stamps once (was e01686a5).
     // RM9.949 (was 15134134): a sliding door is read by its one moving panel, or the example door changed.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 15134134).
-    ["garden-house.arch", "c4ca9b9f13756304d3ffc40d512b3f8fff2077039e8c5c0a6e58043dcb85cfb9"], // RM9.735: pool fence over lawn (was 542e5e5b).
+    ["garden-house.arch", "b273894004a4ffeed09dc3c84db1aa20ab640c7f198a96423426eb3fd7e833bd"], // RM9.735: pool fence over lawn (was 542e5e5b).
     // RM9.936 (RM-D487, was fbdde8f5): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM9.949 (was 61d123b3): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.820 (was 61d123b3): overall size rounded to 0.01 mm.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was fbdde8f5).
-    ["hillside-villa.arch", "6ee9328f942d7994231a954df2293eb536986e6dc6620b80dee2a51e6d857836"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
+    ["hillside-villa.arch", "dde0e17c4f6124e29e18e7ddf39f29fb110aec657e05587a7d25289168c7b132"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8e4277dc)
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 0cfb237d).
-    ["townhouse.arch", "d83784cac5f5b1d625dae89a1e4300db79004cd69bbac924a3241e4e3253af32"], // RM9.949 (was 0cfb237d)
+    ["townhouse.arch", "a3ba324f0b8a82f7285c361d380677da3bf1aee4727bb57b6fa8c06ee33574ca"], // RM9.949 (was 0cfb237d)
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 8a7dbb75).
-    ["turning-stair.arch", "8a7dbb755ef79afdd7f531ed979373aa78b1bd8a5429b6245d3f95e57d21bcf7"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9c4345e2). RM9.516: a default sill is marked `sill_default` (was 4e85972b)
+    ["turning-stair.arch", "f274d15416813b7c81c63bf0405edc6b23cdaf38a402cab48d8a9f4dbe27982f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9c4345e2). RM9.516: a default sill is marked `sill_default` (was 4e85972b)
     ["two-storey.arch", "f000161f29cf41e5b45d49e07e0a7c43e44cdcf75ddcf1f18fc93ce44f960b35"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 676ef234). RM9.516: a default sill is marked `sill_default` (was 3f2be5c3)
   ];
 

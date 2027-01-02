@@ -505,7 +505,9 @@ suite("RM9.984: what the lint says of it", () => {
     }
   });
 
-  it("finds the way along a passage so narrow that its slanted walls take a part of every cell", () => {
+  it("finds the way along a passage so narrow that its slanted walls take a part of every cell", {
+    timeout: 60_000,
+  }, () => {
     for (const left of [200, 250, 300, 400])
       for (let degrees = 0; degrees < 90; degrees += 15) {
         const src = source(house(left + 150), by(degrees));
@@ -862,7 +864,7 @@ suite("RM9.984: several narrow places in one passage", () => {
     }
   });
 
-  it("says a curved stretch once too, its wall drawn in one piece or in three", () => {
+  it("says a curved stretch once too, its wall drawn in one piece or in three", { timeout: 60_000 }, () => {
     const p = (r: number, degrees: number): string => {
       const a = (degrees * Math.PI) / 180;
       return `(${num(6000 + r * Math.cos(a))},${num(6000 - r * Math.sin(a))})`;

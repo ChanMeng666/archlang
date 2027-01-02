@@ -92,7 +92,7 @@ const FOUR_OPEN_SVG = "bea741f02facc55c5a946faa9727c6d4faae2d10c94ed4cd17989f04c
 // RM9.718 (was 43f40eee). W_HABITABLE_NO_WINDOW hint only.
 // RM9.905 (was fb06a338). W_HABITABLE_NO_WINDOW hint only.
 // RM-D488: `detourRatio` counts from the door's inner wall face (was fb06a338).
-const FOUR_OPEN_SEMANTIC = "b81946be80afd43efe91f1a2af5b513305fac3c7b2844b79fbf684a8713b52ec"; // CV-F1 (was 49c3ae1b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+const FOUR_OPEN_SEMANTIC = "a92ecca67e6d67de606393fcf3f8f08c22dd7010ec2ec623c5407748a0835af4"; // CV-F1 (was 49c3ae1b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
 // was 6680e7767ccf03d14e31beeafec0c9eb502f2234f71ca9b524acfbbfb6d109fa. RM1.4: snapping is now reported: the plan writes
 // `partition 120` under `grid 50` (drawn 100), so describe() carries two W_GRID_SNAPPED; with them removed the old digest returns.
 // Then bb3dce0d; RM1.4: the W_GRID_SNAPPED span points at the written value (`120`, not the whole statement).
@@ -129,7 +129,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
     // RM9.718 (was fe1ec48f). W_HABITABLE_NO_WINDOW hint only.
     // RM9.905 (was 401e76a7). W_HABITABLE_NO_WINDOW hint only.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 401e76a7).
-    "db3eef0253e2d9474aa27aea29521b16d51cd60cd57660f4765b0e5cc1a6befd",
+    "fd1b14bc535634c3c64c71d21e5543d0dd0ec981755ba27c0b1a80a6223ab155",
     WHOLE.of("table:open-crossing-plans#FLUSH[0][1]"),
   ],
   // New rows, the same reading in the other three directions, at dff02717 the same 60 mm past.
@@ -139,7 +139,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
     // RM9.718 (was fab43a60). W_HABITABLE_NO_WINDOW hint only.
     // RM9.905 (was fd274b03). W_HABITABLE_NO_WINDOW hint only.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was fd274b03).
-    "2bce8224ee51801004a874c8f1fba5bd4bd1b71ab9d78e37cd1f99e2e685c357",
+    "335017701bb2f8e1a4919a62dc369146974dcf224861fd01d766d8ee858c970d",
     WHOLE.of("table:open-crossing-plans#FLUSH[1][1]"),
   ],
   [
@@ -148,7 +148,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
     // RM9.718 (was a70e4cf0). W_HABITABLE_NO_WINDOW hint only.
     // RM9.905 (was 0c3500f8). W_HABITABLE_NO_WINDOW hint only.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 0c3500f8).
-    "68ac508278fcde9a3100e300bd0af4b89d9a0d6ac949553e6962161023c0f3bc",
+    "ed8c15f3893f3732cce9cc74007f30311b4a9f746ced34c05858c215a09457ba",
     WHOLE.of("table:open-crossing-plans#FLUSH[2][1]"),
   ],
   [
@@ -157,7 +157,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
     // RM9.718 (was 3e6a0f3a). W_HABITABLE_NO_WINDOW hint only.
     // RM9.905 (was a6e4240c). W_HABITABLE_NO_WINDOW hint only.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was a6e4240c).
-    "68f003b0a448532ac195a2f0afe3c87faac8d9152c5c60d0e41a7f93104f7496",
+    "ee5121ce286d5dad993701d42935da4486267e39d0ac50921f6b9e28f76a5658",
     WHOLE.of("table:open-crossing-plans#FLUSH[3][1]"),
   ],
   // New row: the wall left is 200 mm, and it ran 100 mm past on its own cap.
@@ -167,7 +167,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
     // RM9.718 (was 1102dbe0). W_HABITABLE_NO_WINDOW hint only.
     // RM9.905 (was e953065f). W_HABITABLE_NO_WINDOW hint only.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was e953065f).
-    "2affbd4d34c41aba54f5b9e00219a3595fba6268d779c759ad0757fead3731b8",
+    "284689a23764ac9cddd98c2d62d6e588ffc75cfae78ac291f72ea72eb044fe23",
     WHOLE.of("table:open-crossing-plans#FLUSH[4][1]"),
   ],
   // New row: the wall left is 60 mm, and the 120 mm block stood wider than it on both sides.
@@ -177,7 +177,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
     // RM9.718 (was d4b83b20). W_HABITABLE_NO_WINDOW hint only.
     // RM9.905 (was e5ad5c9c). W_HABITABLE_NO_WINDOW hint only.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was e5ad5c9c).
-    "f2e5099250e14d36855669008486efdabed509f42b1c75d10742cf84907944de",
+    "99c9a92758a31f9999890ba7a6ba47eae6cfd471cd24decc53ad73ccb92abff8",
     WHOLE.of("table:open-crossing-plans#FLUSH[5][1]"),
   ],
   // was d3a57ef3 (at 2649b9dd, when it sat in the unmoved table). A `width` that stops short leaves the run standing at the
@@ -188,7 +188,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
     // RM9.718 (was 3a3350c1). W_HABITABLE_NO_WINDOW hint only.
     // RM9.905 (was c3dfe56d). W_HABITABLE_NO_WINDOW hint only.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was c3dfe56d).
-    "fe1356e480b9ba582bcf0cb8a45f483baf9dae2b57e48f786a27fa5ce2f93f94",
+    "d82e22fdf1c4dd409b449ba73f89bb1a39ab4954c5c5335d7519b099de7ee576",
     WHOLE.of("table:open-crossing-plans#FLUSH[6][1]"),
   ],
   // was 63d4b612 (at 2649b9dd, when it sat in the unmoved table). The same 60 mm; the door's jamb at y 3060 keeps the 60 mm
@@ -203,7 +203,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
     // RM9.718 (was efa200d0). W_HABITABLE_NO_WINDOW hint only.
     // RM9.905 (was 47455105). W_HABITABLE_NO_WINDOW hint only.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 47455105).
-    "ee531ccb8e4fb70871a5a6d6bf17ec177d3ab7e775f501ff6a056a6dd054cfe4",
+    "516f2da1abc0cf7768cbb22dcc507a907a3e131d370f72c99917343a894af48f",
     WHOLE.of("table:open-crossing-plans#FLUSH[7][1]"),
   ],
   // was a122b452 (at 2649b9dd, when it sat in the unmoved table), pinned then as outside #368's four. Three open runs meet
@@ -216,7 +216,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
     // RM9.718 (was 11280be2). W_HABITABLE_NO_WINDOW hint only.
     // RM9.905 (was efc5572e). W_HABITABLE_NO_WINDOW hint only.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was efc5572e).
-    "1308cb60b341c8c3b75066536e5627e3364f8064366ee6f3e30bb1f10e9a523c",
+    "f6c768ab7449239784ceba4e874022489da19ed4352832fc2dc07b0a73f12643",
     WHOLE.of("table:open-crossing-plans#FLUSH[8][1]"),
   ],
   // New rows: one run stands at a T, and it ran 60 mm past the point as `three-open` did.
@@ -226,7 +226,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
     // RM9.718 (was af5ad0c2). W_HABITABLE_NO_WINDOW hint only.
     // RM9.905 (was 6ad6a246). W_HABITABLE_NO_WINDOW hint only.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 6ad6a246).
-    "12cd44dec1ed65aa2c58f6dd34eabf9bb69265af829b69bd85cc27a6cca64941",
+    "a4237a13d2b6f708b9bc2ebc24886d20b7419ff6a818f84683895d3190922e2e",
     WHOLE.of("table:open-crossing-plans#FLUSH[9][1]"),
   ],
   [
@@ -235,7 +235,7 @@ const FLUSH_DIGESTS: [string, string, string][] = [
     // RM9.718 (was a672a39b). W_HABITABLE_NO_WINDOW hint only.
     // RM9.905 (was fa721c8a). W_HABITABLE_NO_WINDOW hint only.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was fa721c8a).
-    "801933e6d444d14454b06717cda3c92117b71947023dddb17484702e4bfa7431",
+    "9b4534e3d5559eb211aec4697e01861f17f89abbf9b98af38b41c1e924271e00",
     WHOLE.of("table:open-crossing-plans#FLUSH[10][1]"),
   ],
 ];

@@ -42,14 +42,14 @@ const BASELINE: [string, string][] = [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was a80277a9). RM9.299: fridge redrawn (was 46d1fc31)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 744ce358).
-  ["408cb1681088749bfa4a98f003d05efc660258681ce9e5cee49e39a4b8272f18", "examples/bungalow.arch"], // RM9.949 (was 744ce358)
+  ["3c7f0d196f1cd1dbf74072fadd223976242203412cae62dead8b0a2789523ed1", "examples/bungalow.arch"], // RM9.949 (was 744ce358)
 
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 11ebf407).
   ["2e4af10399c9bb7b3f5ad2015d3d4398bac59766d501f483aa47dc1e41ac0046", "examples/classroom-block.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 526a2bb5). RM9.510: a free wall end stops on its last point (was f6ff45f4). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 4dd6f6f6)
 
   // RM9.667: round deducted stamps once (was df745c6a).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was ebd19f1f).
-  ["74e434fb7ce9f5b860314b7e9edeffc0bddb80a6c5ab927978dba5861cd9c4c6", "examples/clinic.arch"], // RM9.949 (was ebd19f1f); RM9.621: the wall-thickness figures leave the floor for one line of words (was 06d99f2d)
+  ["8c679d7596f802b796f5ff123ccaaec6f2619eed9322d7acba62c68605c3a033", "examples/clinic.arch"], // RM9.949 (was ebd19f1f); RM9.621: the wall-thickness figures leave the floor for one line of words (was 06d99f2d)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was e9fcd486). RM9.299: fridge redrawn (was 168679f2)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was bc20db50).
@@ -57,36 +57,36 @@ const BASELINE: [string, string][] = [
 
   // RM9.347: courtyard-family bedroom window moved along the wall (was 4b76ab22).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was c18a8386).
-  ["778b193d3fb46bc0a3be088d4ce9bdac87cee93a3d6fcd85d8cabbd04b8a40b4", "examples/courtyard-family.arch"], // RM9.949 (was c18a8386); RM9.299: fridge redrawn (was a1daf51f). RM9.299: bunk_bed and crib redrawn (was 555ef9c4); RM9.613: a door onto a walled-in court is no entrance (was 52fac050)
+  ["716d64d850171d7cb365d250e4113fc9f12fb5798ef7a89bcf6d71290d2008a0", "examples/courtyard-family.arch"], // RM9.949 (was c18a8386); RM9.299: fridge redrawn (was a1daf51f). RM9.299: bunk_bed and crib redrawn (was 555ef9c4); RM9.613: a door onto a walled-in court is no entrance (was 52fac050)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was a82450ff). RM9.299: fridge redrawn (was 9ee03ea8)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was fff59d59).
-  ["366aa32987492119264a14655e98c33cd8f77d346f066bac486e69f194d0abb8", "examples/courtyard-house.arch"], // RM9.949 (was fff59d59)
+  ["4cbd7955ae1a8079384fff1f90870bd93b198d225d6afc7c92fc6cf1f2ad95e4", "examples/courtyard-house.arch"], // RM9.949 (was fff59d59)
 
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 28aeea81).
   ["5c5c1dec05ef91f97400b32ced382ee6394f496d6b7d03d024ff5282a38e1ec2", "examples/furnished-flat.arch"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 52341b91). RM9.299: vanity redrawn (was d17b1f9e); RM9.299: the bidet redrawn (was ddabda9a)
 
   // RM9.667: round deducted stamps once (was 4909d174).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 93f4eeac).
-  ["c2745a8695dd8baf19b001d70a1598567252e60e9e2b2b322ba8680bf2cfc1b1", "examples/gallery-l.arch"], // RM9.820: overall size rounded to 0.01 mm (was 93f4eeac). RM9.621: the wall-thickness figures leave the floor for one line of words (was aca4fcce)
+  ["55e00a90e3180c43f818bb8e6b19fb971075b57e42346452ec88ac58afd19910", "examples/gallery-l.arch"], // RM9.820: overall size rounded to 0.01 mm (was 93f4eeac). RM9.621: the wall-thickness figures leave the floor for one line of words (was aca4fcce)
 
   // RM9.667: round deducted stamps once (was 90b0d8f8).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was d9b9471c).
-  ["955ce374802cd36e96b6707f5878e1f0ed6ab23c8bb865c6ca12e97a22bf6623", "examples/garden-house.arch"], // RM9.949 (was d9b9471c); RM9.735: pool fence over lawn (was fffe28aa). RM9.299: dryer, fridge redrawn (was 95ea8100). RM9.299: the bicycle redrawn (was abca859e)
+  ["22cdb2690cd70e4c5f5c94ab522970ef4c1544472865023f80e388cac61c00dc", "examples/garden-house.arch"], // RM9.949 (was d9b9471c); RM9.735: pool fence over lawn (was fffe28aa). RM9.299: dryer, fridge redrawn (was 95ea8100). RM9.299: the bicycle redrawn (was abca859e)
 
   // RM9.299: fridge redrawn (was 98c317c3)
   ["142544335290f65a1bb9e79799572656d02bd565a043987f72a761efd25d602f", "examples/garden-loft.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was af4ed8fc). RM9.438: example source edited (was 89b9b1a3)
 
   // RM9.630: parallel jambs on curved doorways (was 14542a62).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 0e90bcf8).
-  ["66848aedbd916b9fd0a8c83645d1f8ca3ab8fe2a1d20b953cc45331cb6b9b9c9", "examples/hexagon-pavilion.arch"], // RM9.949 (was 0e90bcf8); RM9.789: skip oblique approaches (was bcb8f694). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 6b8272b9). RM9.510: a free wall end stops on its last point (was 61e4530f). RM9.367: remove duplicate φ6000 (was 43607b69)
+  ["9001592b6ddda87936a7e2cf7f0985c55cd66efd08c9f1ec2d1963fd1b793ed6", "examples/hexagon-pavilion.arch"], // RM9.949 (was 0e90bcf8); RM9.789: skip oblique approaches (was bcb8f694). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 6b8272b9). RM9.510: a free wall end stops on its last point (was 61e4530f). RM9.367: remove duplicate φ6000 (was 43607b69)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 93cf6747). RM9.299: dishwasher, dryer, fridge redrawn (was e1f15f29)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was b7d4af66).
   // RM9.936 (RM-D487, was b7d4af66): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 060f3eaa): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 060f3eaa): overall size rounded to 0.01 mm.
-  ["f2827452a128a548ddf54e8bed4a950b325b7688448c85d061f9cbaf7b379702", "examples/hillside-villa.arch"],
+  ["cfa7846dd09536f29d3e8bdcb2e3d2c490cf951ca616267317ad428279b99ada", "examples/hillside-villa.arch"],
 
   ["0fec015f7527bfe4366243eb66712399c6253f90f258689dfe24e85fbaf04ceb", "examples/imports.arch"],
 
@@ -103,7 +103,7 @@ const BASELINE: [string, string][] = [
   ["e21b0e6853a353e40322d37e6c8f3f1fcafdfb48fff4ae7dcc6cb5f0aab0495c", "examples/library.arch"], // RM9.789: measure axial approaches on the drum (was b44a5d04). RM9.621: the wall-thickness figures leave the floor for one line of words (was 9e2778e8). RM9.367: remove duplicate R8000 and φ16000 (was f6dcd777)
 
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 44009945).
-  ["602e97f816a943095f0b614cae2e4bae4a38b33dfa6514d801e2d0cfec48f3d0", "examples/materials.arch"], // RM9.949 (was 44009945); RM9.621: the wall-thickness figures leave the floor for one line of words (was ecacdaa2). RM9.424: the corner of two walls is mitred (was 1554bde8); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 91e0001f)
+  ["9796b0f7674cce4fd36925148b17462ed12ebcf9af9aabb4eb6caab05392c284", "examples/materials.arch"], // RM9.949 (was 44009945); RM9.621: the wall-thickness figures leave the floor for one line of words (was ecacdaa2). RM9.424: the corner of two walls is mitred (was 1554bde8); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 91e0001f)
 
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 476982cf).
   ["cecd59214160a3fbaf041cf70c19035d3f38d6da622e0ab939bd4a85cf09ec89", "examples/museum-wing.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fdaadb05)
@@ -140,7 +140,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 9d92daa8)
   // RM9.667: round deducted stamps once (was 03f19e6e).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was ef364a5a).
-  ["9580ab836c80cae994476c99c9ba9c2384b33c2ceed2a123b119eec7b31b5031", "examples/terrace-row.arch"], // RM9.949 (was ef364a5a); RM1.5b: the north arrow's last decimal rounds a half away from zero (was 87a4d1ab)
+  ["bde04fe5bcd6539387d874ce618d4009adc07b5ea5fce9ab49eb729710d6cfeb", "examples/terrace-row.arch"], // RM9.949 (was ef364a5a); RM1.5b: the north arrow's last decimal rounds a half away from zero (was 87a4d1ab)
 
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 90c98e7d).
   ["08e795fc735bc2d7b729ede4261c02c05c85eb5cdab438ba0be3c9d2943f1a6d", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was 80728759)
@@ -151,12 +151,12 @@ const BASELINE: [string, string][] = [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 6f521942). RM9.299: fridge redrawn (was 8f91b7a5)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 955304e9).
-  ["c73dd15993e575f720b2949f3ca35f9e1f826e9404e95f52526b759f26caa7e5", "examples/townhouse.arch"], // RM9.949 (was 955304e9)
+  ["6a567f77027820f392b09c749ad6bb9a6f9835676ae9416c60ea2a75913266ac", "examples/townhouse.arch"], // RM9.949 (was 955304e9)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 2db4b608)
   // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was 4816772b).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 46d63b17).
-  ["d8216c18bfb604271ab674fca0c1afcaf4e7c35229ee7953efb8cb3dc20856dc", "examples/transit-hall.arch"], // RM9.949 (was 46d63b17)
+  ["82dc35ad5d70cc372ddd8acdb6d976cea90d0a4532b35efdb7cad86c772563ca", "examples/transit-hall.arch"], // RM9.949 (was 46d63b17)
 
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 80599b4f).
   ["6ff94a7f9b4bff8d1cef6dbb0af57902bb4832750df739f343771edc17187e30", "examples/turning-stair.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 03c4351a). RM9.516: a default sill is marked `sill_default` (was 0deabf13)

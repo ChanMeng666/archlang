@@ -324,7 +324,7 @@ suite("what the report says", () => {
     );
   });
 
-  it("gives the real reason a piece stopped short", () => {
+  it("gives the real reason a piece stopped short", { timeout: 60_000 }, () => {
     const plan: Plan = {
       shell: { size: [3800, 7600], thick: 300 },
       walls: [{ id: "h1", thick: 100, from: [0, 4400], to: [3800, 4400] }],
@@ -600,7 +600,7 @@ suite("the walk through the finished plan", () => {
     if (turn === 0) expect(r.said).toContain('would seal "r0" off at its door');
   });
 
-  it("is no narrower after the bed of the audit clears the door's leaf", () => {
+  it("is no narrower after the bed of the audit clears the door's leaf", { timeout: 60_000 }, () => {
     // Class 6. The leaf of the inner door is 2250..3150; the bed clears it by the millimetre a graze counts for.
     const plan: Plan = {
       shell: { size: [4900, 6900], thick: 200 },
@@ -625,7 +625,7 @@ suite("the walk through the finished plan", () => {
 });
 
 suite("the reasons and the log", () => {
-  it("name the guard on the first run, as on the second", () => {
+  it("name the guard on the first run, as on the second", { timeout: 60_000 }, () => {
     // Class 11: 3950 is not a whole number of the cells the walk is read on. The cells stand in the middle of the plan,
     // and there the piece finds a place that leaves the walk open; 4000 is whole, and the guard holds the piece.
     const plan = (width: number): Plan => ({

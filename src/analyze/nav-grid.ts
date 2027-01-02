@@ -2408,7 +2408,16 @@ export function buildNav(
       viaShaft ? arrivals : [],
       lifts,
       stats?.reserveNavCells,
-      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, stats?.passages ?? stats ?? {}, storey),
+      passagesOf(
+        access,
+        rooms,
+        walls,
+        [...doors, ...openings],
+        furniture,
+        arrivals,
+        stats?.passages ?? stats ?? {},
+        storey,
+      ),
     );
     if (cache) cache.grid = built;
     if (stats && built) stats.navCells += built.nx * built.ny;

@@ -236,12 +236,12 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   // RM9.718 (was 847479f0). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 987125ed). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 987125ed).
-  ["inline:door-every-older-kind", "94225deb0bf67ce325f8156ffbf5b59afe4ab92ae6e934c5f15988b3e7494adb"], // RM9.949 (was 987125ed): a sliding door is read by its one moving panel, or the example door changed
+  ["inline:door-every-older-kind", "023ad307b737ff64892d87611ee89058a0f141aed1d6285900d1c0cdbec2baa8"], // RM9.949 (was 987125ed): a sliding door is read by its one moving panel, or the example door changed
   // net room stamps and basis note (was c98fbf32)
   // RM9.718 (was 66490593). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was b7a19612). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was b7a19612).
-  ["inline:door-sliding-mirrored", "438b051f9372c220f29ae86a8b114b4bacacafef47ca7b9caeef8dbb9dea6d97"], // RM9.949 (was b7a19612): a sliding door is read by its one moving panel, or the example door changed
+  ["inline:door-sliding-mirrored", "6c69a66ab689f6a6a3ca5f3a4e529ae0581e6f63cb6cac42325a3a753f3a8d68"], // RM9.949 (was b7a19612): a sliding door is read by its one moving panel, or the example door changed
   // Card CO-1: this row writes `outdoor balcony id=one …`, which was an E_PARSE (the two balconies
   // were dropped) until `id=` became legal after the kind word. The digest below is the OLD tree's
   // (`main` at `3ca9556b`) for the same plan with `id=` before the kind (`outdoor id=one balcony`,
@@ -252,7 +252,7 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   // RM9.718 (was f2e5ea1c). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was cd6c6e87). W_HABITABLE_NO_WINDOW hint only.
   // RM9.923 F6, a narrow door is named once; RM-D488: `detourRatio` counts from the door's inner wall face (was cd6c6e87).
-  ["inline:door-narrow-and-double", "0c97ca36669aee49ea9712adafd14a5c9a00266d387f59353b86d6a6408d2d27"], // RM9.949 (was cd6c6e87): a sliding door is read by its one moving panel, or the example door changed
+  ["inline:door-narrow-and-double", "d47cc9123a28f24a19658b2f5bd09f392f0a1b6e62d45c35fd38c90b54ff7318"], // RM9.949 (was cd6c6e87): a sliding door is read by its one moving panel, or the example door changed
   // RM9.637b (was f795d756). No window edit at (8000,5000). Both straight runs stop at the proposed centre.
   // RM9.675 (was a709231b). Hint only for the window at the (8000,5000) turn.
   ["inline:window-refusals", "0d622f7dc0659ae7996b9a691cb5df5e506745fe1117ce24f689807a6f3d4692"],

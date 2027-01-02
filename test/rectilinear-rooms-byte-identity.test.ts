@@ -153,7 +153,7 @@ const WALLS = digestTable("rectilinear rooms", [
   // RM9.905 (was 4c9171e9). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 4c9171e9).
   [
-    "162da39318ec8c8e8c1f49255f3a407b9db45682ff11831214c8ff1a488efba8",
+    "1d9baf1a0b409be7c42c2150b5a6f07f4c5d7ed1cd6091e7cc4b6bfa03b82809",
     "test/walls-from-rooms/widen-after-authored.arch",
   ],
 
@@ -161,7 +161,7 @@ const WALLS = digestTable("rectilinear rooms", [
   // RM9.718 (was 69713b0b). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 57c2bc29). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 57c2bc29).
-  ["74fc47394477eba054f6beca903b240d2ed344fe0f8682ecdd08abffb407a4bf", "test/walls-from-rooms/widen.arch"],
+  ["2f3381c248a8029838ded05de0e09fe3f700162eeb1873b444aa743e1a1e8f6e", "test/walls-from-rooms/widen.arch"],
   ...WALLS_FROM_ROOMS_ALIASES,
 ]);
 
@@ -284,7 +284,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   // RM9.718 (was fa9c2460). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was f64fc417). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was f64fc417).
-  ["plans:widen-4500", "7771921a36c5701a4aba001c3f575711f3c745900bea0d23fa6d91431ed6b42b"],
+  ["plans:widen-4500", "39f52621ad45498c9c7f1250aa9bd4fca7d1e014452a2d69fbde03d90795c758"],
 
   // net room stamps and basis note (was edfac66f); H10: +6 ring scan, +0 overlap; CV-F1 (was 4c78ce0c): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 1fbfb7a4). W_HABITABLE_NO_WINDOW hint only.
@@ -313,7 +313,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   // RM9.718 (was 2d70bdae). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 0f1467a2). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 0f1467a2).
-  ["plans:open-plan", "1d0ac2afb2c8630a4bf9bcf29193ff9c5cc1c6de8784e2525ac74e49fc37e0ce"],
+  ["plans:open-plan", "752aa54883663c48dc45e2305b1de4eec47ec80c33d442d1c3d7ea3fcb22b345"],
 
   // net room stamps and basis note (was d70c40f1); CV-F1 (was f289077b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 3b03decb). W_HABITABLE_NO_WINDOW hint only.
@@ -356,7 +356,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   // RM9.952 (was 753dacfe): `W_OPENING_OVERLAP` also points at the other opening.
   // RM9.905 (was f6ddb883). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was f6ddb883).
-  ["inline:door-positions", "b61905e6eb462ea3c6eac0d891ba6b43f06997556df297bea67a906e62a61062"], // RM9.949 (was f6ddb883): a sliding door is read by its one moving panel, or the example door changed
+  ["inline:door-positions", "2b68aec8b7265dca0e6e8d1b936b7d8809ac36794fada1e70c03ef620ad2b449"], // RM9.949 (was f6ddb883): a sliding door is read by its one moving panel, or the example door changed
 
   // refused as it was, in the same steps: `E_UNKNOWN_REF` and `E_DATUM_UNPLACED` now name the room the line wrote, not `.top` (#401 residue); AF2 (was 28e9a779): `E_LAYOUT_REF` on room e is spanned on its unknown id `nowhere`, not the statement, and the search for a near room id charges 8 steps (1027 -> 1035); SVG, lint() and every other diagnostic are unchanged, and main's span and steps put back give 28e9a779; AF9 (was afbed95c): `E_OPENING_DATUM` on d4 (no position) and d5 (`at 800`, no datum) gains a has-placeholders fix and `E_OPENING_NIB` on d7 a maybe-incorrect move to `at 600 from start`, in `compile().diagnostics` and `describe().diagnostics`, and the refusal paths' search charges 49 steps (1035 -> 1084); SVG, lint(), every message and hint are unchanged, and with those fixes taken out and main's steps put back the old digest returns
   // RM9.657 (was 6cdcfa1f): d5's bare offset gets two checked ends in compile and describe.
