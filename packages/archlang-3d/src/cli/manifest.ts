@@ -271,12 +271,32 @@ export function buildManifest() {
   };
 }
 
+const flagOf = (f: Flag): string => `${f.flag}${f.alias ? `, ${f.alias}` : ""}${f.arg ? ` ${f.arg}` : ""}`;
+const operand = (c: Command): string => (c.input === "none" ? "" : ` ${c.input}`);
+
+/** `archlang3d <command> --help`: that command's entry in the manifest as text. */
+export function renderCommandHelp(c: Command): string {
+  return [
+    `archlang3d ${c.name}: ${c.summary}`,
+    "",
+    `usage: archlang3d ${c.name}${operand(c)} [flags]`,
+    "",
+    "flags:",
+    ...c.flags.flatMap((f) => [`  ${flagOf(f)}`, `      ${f.description}`]),
+    "",
+    `output: ${c.output}`,
+    "",
+    "examples:",
+    ...c.examples.flatMap((e) => [`  ${e.cmd}`, `      ${e.note}`]),
+    "",
+  ].join("\n");
+}
+
 /** `archlang3d --help`: the manifest as text, so it lists what the commands take. */
 export function renderHelp(): string {
   const m = buildManifest();
-  const flagOf = (f: Flag): string => `${f.flag}${f.alias ? `, ${f.alias}` : ""}${f.arg ? ` ${f.arg}` : ""}`;
   const commands = m.commands.flatMap((c) => [
-    `  ${c.name}${c.input === "none" ? "" : ` ${c.input}`}`,
+    `  ${c.name}${operand(c)}`,
     `      ${c.summary}`,
     `      flags: ${c.flags.map(flagOf).join(" · ")}`,
   ]);
@@ -293,7 +313,7 @@ export function renderHelp(): string {
     ...m.commands.slice(0, 3).map((c) => `  ${c.examples[0]!.cmd}`),
     "",
     "exit codes: 0 ok · 1 IO or environment · 2 the plan is refused or a check failed · 3 bad usage",
-    `${m.invoke} manifest --json says what each flag does; ${m.invoke} --version | -V prints the version.`,
+    `${m.invoke} <command> --help says what each flag does; ${m.invoke} --version | -V prints the version.`,
     "Documentation: https://archlang.uk/3d",
     "",
   ].join("\n");

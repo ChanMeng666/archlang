@@ -202,6 +202,19 @@ describe("archlang3d manifest", () => {
     }
   });
 
+  it("<command> --help (and -h) prints that command's flags and exits 0, before anything is read", async () => {
+    for (const c of COMMANDS) {
+      const r = await cli([c.name, "--help"]);
+      expect([r.code, r.err], c.name).toEqual([0, ""]);
+      expect(await cli([c.name, "no-such-plan.arch", "-o", "-h"])).toEqual(r);
+      const flags = r.out.slice(r.out.indexOf("\nflags:"), r.out.indexOf("\noutput:"));
+      expect(flags.match(/^ {2}-.*$/gm)?.map((l) => l.trim().split(/[\s,]/)[0])).toEqual(c.flags.map((f) => f.flag));
+      for (const f of c.flags) expect(flags).toContain(`\n      ${f.description}\n`);
+      expect(r.out).toContain(`usage: archlang3d ${c.name}`);
+    }
+    expect((await cli(["nope", "--help"])).code).toBe(3);
+  });
+
   it("schema prints Scene3D's JSON Schema", async () => {
     const r = await cli(["schema", "scene3d"]);
     expect(r.code).toBe(0);

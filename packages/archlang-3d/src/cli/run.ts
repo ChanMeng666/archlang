@@ -33,7 +33,7 @@ import { type KeyFrame, renderReplay, type VideoReport } from "../replay/video.j
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import { meshWarnings } from "../scene3d/terrain.js";
 import { cliStoreys, doorPose, HANDLERS, parseFlags, parseStorey, Usage } from "./commands.js";
-import { renderHelp } from "./manifest.js";
+import { COMMANDS, renderCommandHelp, renderHelp } from "./manifest.js";
 
 export const VIEW_USAGE =
   "usage: archlang3d view <plan.arch|-> --replay -o <out.html> [--video <out.mp4>] [--seconds <n>] [--fps <n>] [--size <W>x<H>] [--theme light|dark] [--storey <n>|all] [--curve-tol <mm>] [--doors closed|plan] [--roof] [--json]";
@@ -118,6 +118,11 @@ export async function main(argv: string[]): Promise<number> {
   // Asking for help succeeds, on stdout (the core's rule); bad usage below is stderr and exit 3.
   if (cmd === "--help" || cmd === "-h") {
     process.stdout.write(renderHelp());
+    return 0;
+  }
+  const asked = rest.some((a) => a === "--help" || a === "-h") ? COMMANDS.find((c) => c.name === cmd) : undefined;
+  if (asked) {
+    process.stdout.write(renderCommandHelp(asked));
     return 0;
   }
   const handler = cmd !== undefined && cmd !== "view" ? HANDLERS[cmd] : undefined;

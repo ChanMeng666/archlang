@@ -6,6 +6,7 @@
 
 - `archlang3d --help` and `-h` print the commands with their flags and exit 0. They were an unknown command, exit 3.
   With no command at all the exit is still 3.
+- `archlang3d <command> --help` and `-h` print what each flag of that command does and exit 0. They were an unknown flag.
 
 ## [0.24.0] - 2027-01-02
 

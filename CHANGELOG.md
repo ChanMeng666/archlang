@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `archlang-mcp` starts when it was installed with `npm i -g archlang-mcp`. It ended at once without an answer, so a client
+  could not connect; `npx archlang-mcp` worked. Install it again to get the fix: `npm i -g archlang-mcp`.
 - `archlang.compile()` of the Python package words a storey problem in Python. A plan with `level` blocks asks for
   `level=1`, not for `--level <n>` or `-o <file>`. The command line's own messages are unchanged, and the Python package
   needs no update: the words come with the compiler it downloads.
