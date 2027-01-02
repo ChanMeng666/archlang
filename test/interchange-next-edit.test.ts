@@ -37,7 +37,10 @@ const swap = (source: string, from: string, to: string) => {
   return source.replace(from, to);
 };
 
-afterEach(() => void vi.doUnmock("pdfkit"));
+afterEach(() => {
+  vi.doUnmock("pdfkit");
+  vi.doUnmock("@resvg/resvg-js");
+});
 
 it("finds the same four files for the two placements and for a taller wall", async () => {
   const same = { svg: { status: "same" }, dxf: { status: "same" }, png: { status: "same" }, pdf: { status: "same" } };
@@ -186,7 +189,7 @@ it("withdraws every traced number when the sheet has no scale, or one that does 
   for (const [reason, change] of cases) {
     const { properties } = fromTracing(edit(traced, change), A, 8000);
     const measured = properties.filter((r: Json) => !["sill", "head", "height"].includes(r.property));
-    expect(measured.map((r: Json) => [r.status, r.received])).toEqual(Array(5).fill(["cannot tell", null]));
+    expect(measured.map((r: Json) => [r.status, r.received])).toEqual(Array(6).fill(["cannot tell", null]));
     for (const r of measured) expect(r.reason).toContain(reason);
   }
 });
@@ -215,6 +218,78 @@ it("compares a traced note and a wrong measurement with the source", () => {
     r.openings[0].id = "W9";
   });
   expect(status(fromTracing(renamed, A, 8000).properties, "W1", "centre")).toBe("not expressed");
+});
+
+const notedFrom = (parts: string[], centreAt: string) =>
+  edit(traced, (r) => {
+    r.views.push({ ...r.views[0], id: "key", kind: "legend" });
+    r.legend = { view: "key", symbols: { DIM: "distance from wall end" } };
+    r.openings[0].centre[0] = centreAt;
+    r.basis.push({
+      opening: "W1",
+      level: 1,
+      view: "plan",
+      on: "north",
+      symbol: "DIM",
+      from: { end: "west", point: ["0mm", "0mm"] },
+      to: "centre",
+      parts,
+    });
+  });
+
+it("calls a distance in feet the same distance after rounding", () => {
+  // 11 ft is 3352.8 mm and the plan reads 3353. The others lie on and just beside a half millimetre.
+  for (const length of ["11ft", "122.5in", "122.4999in", "122.5001in"]) {
+    const source = swap(B, "at 3000", `at ${length}`);
+    const report = fromTracing(notedFrom([length], length), source, 8000);
+    expect(status(report.properties, "W1", "position follows"), length).toBe("kept");
+    expect(report.next.map((n: Json) => n.openings[0].agrees)).toEqual([true, true]);
+  }
+  for (const [length, want, agrees] of [
+    ["3001mm", "kept", true],
+    ["2999mm", "kept", true],
+    ["3001.01mm", "changed", false],
+    ["2998.99mm", "changed", false],
+  ] as const) {
+    const report = fromTracing(notedFrom([length], length), B, 8000);
+    expect(status(report.properties, "W1", "position follows"), length).toBe(want);
+    expect(next(report, "east").agrees, length).toBe(agrees);
+  }
+});
+
+it("does not call a form it cannot read a number", () => {
+  const follows = (returned: string) =>
+    compareReturned(A, returned).find((r: Json) => r.property === "position follows");
+  const half = swap(A, "at center", "at 50%");
+  expect(follows(half)).toMatchObject({ status: "cannot tell", reason: expect.stringContaining("not read here") });
+  const named = swap(
+    A,
+    "  window id=W1 on north at center",
+    "  let w = 6000\n  window id=W1 on north at w / 2 from start",
+  );
+  expect(follows(named).status).toBe("cannot tell");
+  expect(status(compareReturned(half, half), "W1", "position follows")).toBe("cannot tell");
+});
+
+it("lists an opening that became another kind and one that only the tracing has", () => {
+  const door = swap(A, "window id=W1", "door id=W1");
+  expect(status(compareReturned(A, door), "W1", "kind")).toBe("changed");
+  expect(status(compareReturned(A, A), "W1", "kind")).toBe("kept");
+  expect(status(fromTracing(traced, door, 8000).properties, "W1", "kind")).toBe("changed");
+  expect(status(fromTracing(traced, A, 8000).properties, "W1", "kind")).toBe("kept");
+  const extra = edit(traced, (r) => r.openings.push({ ...r.openings[0], id: "W2", centre: ["5000mm", "0mm"] }));
+  const row = fromTracing(extra, A, 8000).properties.find((r: Json) => r.object === "W2");
+  expect(row).toMatchObject({ property: "opening", status: "changed", source: null, received: [5000, 0] });
+  expect(row.reason).toContain("not in the source");
+});
+
+it("lists PNG as not run when its package is missing", async () => {
+  vi.doMock("@resvg/resvg-js", () => {
+    throw new Error("Cannot find package '@resvg/resvg-js'");
+  });
+  const files = await compareFiles(A, B);
+  expect(files).toMatchObject({ svg: { status: "same" }, pdf: { status: "same" }, png: { status: "not run" } });
+  expect(files.png.reason).toContain("resvg");
 });
 
 it("lists a format as not run when its package is missing", async () => {

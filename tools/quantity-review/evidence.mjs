@@ -131,6 +131,8 @@ function validate(record) {
       for (const id of list) object(id, `${row.id}.scope`);
     }
     check(named === undefined || named.length > 0, `${row.id}.scope: names no object`);
+    const both = except.find((id) => named?.includes(id));
+    check(both === undefined, `${row.id}.scope: ${both} is both named and left out`);
   }
   ids(statements, "statements");
   for (const row of confirmations) {
@@ -139,8 +141,8 @@ function validate(record) {
     object(row.object, row.id);
     quantity(row, row.id);
     check(
-      Array.isArray(row.saw) && row.saw.length > 0 && row.saw.length <= maxShown,
-      `${row.id}.saw: expected 1 to ${maxShown} places`,
+      Array.isArray(row.saw) && row.saw.length > 0 && row.saw.length <= maxSources,
+      `${row.id}.saw: expected 1 to ${maxSources} places`,
     );
     for (const at of row.saw) place(at, `${row.id}.saw`);
   }
@@ -191,7 +193,7 @@ function currentIssues({ issues }) {
   const unsure = new Set(problems.map((p) => p.sheet));
   const live = (sheet, revision) =>
     !unsure.has(sheet) && all.has(key(sheet, revision)) && !replacedBy.has(key(sheet, revision));
-  return { all, heads, problems, unsure, live };
+  return { all, heads, problems, unsure, live, replacedBy };
 
   // Follow what replaced a revision. It ends at a current one, perhaps under another sheet number.
   function ends(issue) {
@@ -224,7 +226,11 @@ const sameScope = (a, b) => {
   return sorted(a.scope) === sorted(b.scope);
 };
 
-const clip = (items) => (items.length <= maxShown ? items : items.slice(0, maxShown));
+/** The first rows of a list, and how many are not shown. */
+const clip = (name, items) => ({
+  [name]: items.slice(0, maxShown),
+  ...(items.length > maxShown && { [`${name}LeftOut`]: items.length - maxShown }),
+});
 const cited = ({ statement: s, carriedTo }) => ({
   statement: s.id,
   value: s.value,
@@ -235,6 +241,8 @@ const cited = ({ statement: s, carriedTo }) => ({
   ...(s.note !== undefined && { note: s.note }),
 });
 
+const spoken = (c) => ({ confirmation: c.id, value: c.value, unit: c.unit, by: c.by });
+
 export function review(record) {
   check(JSON.stringify(record)?.length <= maxText, "record too large");
   validate(record);
@@ -242,7 +250,7 @@ export function review(record) {
   const issues = currentIssues(record);
   const questions = new Map();
   const ask = (kind, { property, objects: affected = [], values = [], reason, settledBy }) => {
-    const shown = values.map((v) => v.statement ?? v);
+    const shown = values.map((v) => v.confirmation ?? v.statement ?? v);
     const id = key(kind, property, reason, settledBy, shown);
     if (!questions.has(id))
       questions.set(id, {
@@ -250,8 +258,7 @@ export function review(record) {
         ...(property !== undefined && { property }),
         reason,
         objects: [],
-        values: clip(values),
-        ...(values.length > maxShown && { valuesLeftOut: values.length - maxShown }),
+        ...clip("values", values),
         settledBy,
       });
     const item = questions.get(id);
@@ -260,22 +267,60 @@ export function review(record) {
 
   // A place keeps its content under a new number only if somebody checked that it does.
   const moveFrom = new Map(moves.map((m) => [placeKey(m.from), m]));
-  function follow(at) {
+  const followed = new Map();
+  /** Every place on the way through checked moves. It ends at a current one, `at`, or nowhere. */
+  function follow(start) {
+    const first = placeKey(start);
+    if (followed.has(first)) return followed.get(first);
     const seen = new Set();
-    for (let here = at; ; ) {
-      if (issues.live(here.sheet, here.revision)) return { at: here };
+    const path = [];
+    const end = (more) => {
+      const found = { path, ...more };
+      followed.set(first, found);
+      return found;
+    };
+    for (let here = start; ; ) {
       const k = placeKey(here);
-      const move = moveFrom.get(k);
-      if (!move || seen.has(k)) return {};
-      if (move.checkedBy === undefined) return { unchecked: move };
+      if (seen.has(k)) return end({});
       seen.add(k);
+      path.push(here);
+      if (issues.live(here.sheet, here.revision)) return end({ at: here });
+      const move = moveFrom.get(k);
+      if (!move) return end({});
+      if (move.checkedBy === undefined) return end({ unchecked: move });
       here = move.to;
     }
   }
-  const settled = (at) => {
-    const found = follow(at);
-    return { ...found, moved: found.at !== undefined && found.at !== at };
-  };
+  for (const m of moves)
+    if (issues.live(m.from.sheet, m.from.revision))
+      ask("move", {
+        values: [m.from, m.to],
+        reason: `${where(m.from)} is still current although its content is said to have moved`,
+        settledBy: `what replaces ${m.from.sheet} revision ${m.from.revision}`,
+      });
+
+  // The same place through every reissue: along a move, or else under the same number. Once content moved
+  // out of a number or into it, the number alone no longer says that it is the same place.
+  const movedTo = new Set(moves.map((m) => placeKey(m.to)));
+  const walked = new Map();
+  function history(start) {
+    const first = placeKey(start);
+    if (walked.has(first)) return walked.get(first);
+    const path = new Map([[first, { at: start, moved: false }]]);
+    for (let here = start; ; ) {
+      const move = moveFrom.get(placeKey(here));
+      const [next, ...others] = (issues.replacedBy.get(key(here.sheet, here.revision)) ?? []).filter(
+        (i) => i.sheet === here.sheet,
+      );
+      const to = move ? move.checkedBy !== undefined && move.to : next && { ...here, revision: next.revision };
+      const k = to && placeKey(to);
+      if (!to || path.has(k) || (!move && (others.length || movedTo.has(k)))) break;
+      path.set(k, { at: to, moved: Boolean(move) });
+      here = to;
+    }
+    walked.set(first, path);
+    return path;
+  }
 
   // ---- Where each callout leads ----
 
@@ -316,43 +361,88 @@ export function review(record) {
   const everFrom = new Map();
   const add = (map, k, v) => map.set(k, [...(map.get(k) ?? []), v]);
   const named = ({ sheet, at }) => key(sheet, at);
+  const callsAt = new Map();
+  const callsTo = new Map();
+  for (const row of references) {
+    add(callsAt, key(placeKey(row.in), row.object), named(row.to));
+    add(callsTo, key(named(row.to), row.object), row);
+  }
+  const edges = [];
   for (const row of references) {
     // `ever` ignores revisions, so an object whose callout disappeared is still asked about.
     if (row.object === undefined) add(everFrom, named(row.in), named(row.to));
     else everStart.get(row.object).push(named(row.to));
-    const here = settled(row.in);
-    if (!here.at) continue;
-    const edge = { ...target(row.to), row };
-    if (row.object === undefined) add(from, placeKey(here.at), edge);
+    const { at: here, path } = follow(row.in);
+    // A page that draws the callouts again speaks for itself, also where it was moved on since.
+    if (!here || path.slice(1).some((p) => callsAt.has(key(placeKey(p), row.object)))) continue;
+    const edge = { ...target(row.to), row, here, since: backSince(row, placeKey(here)) };
+    edges.push(edge);
+    if (row.object === undefined) add(from, placeKey(here), edge);
     else startOf.get(row.object).push(edge);
   }
   for (const m of moves) add(everFrom, named(m.from), named(m.to));
 
+  /** Did this callout lead elsewhere for a while? Then these are its places since it came back. */
+  function backSince(row, end) {
+    const to = named(row.to);
+    for (const old of callsTo.get(key(to, row.object))) {
+      const path = history(old.in);
+      if (!path.has(end)) continue;
+      let since;
+      for (const [k, { moved }] of path) {
+        const calls = callsAt.get(key(k, row.object));
+        if (calls ? !calls.includes(to) : !moved) since = new Set();
+        else since?.add(k);
+        if (k === end) break;
+      }
+      if (since) return since;
+    }
+    return undefined;
+  }
+
+  // Drop each place without a way in or a way out until nothing changes. What is left goes round. This
+  // takes the callouts of all objects together, since a circle can pass through one that names an object.
+  const circling = new Set(edges.filter((e) => e.at));
+  {
+    const [out, into] = [new Map(), new Map()];
+    for (const e of circling) {
+      add(out, placeKey(e.here), e);
+      add(into, placeKey(e.at), e);
+    }
+    const count = (map) => new Map([...map].map(([k, list]) => [k, list.length]));
+    const [outs, ins] = [count(out), count(into)];
+    const work = [...new Set([...out.keys(), ...into.keys()])].filter((k) => !outs.get(k) || !ins.get(k));
+    while (work.length) {
+      const k = work.pop();
+      for (const e of [...(out.get(k) ?? []), ...(into.get(k) ?? [])]) {
+        if (!circling.delete(e)) continue;
+        const [a, b] = [placeKey(e.here), placeKey(e.at)];
+        outs.set(a, outs.get(a) - 1);
+        ins.set(b, ins.get(b) - 1);
+        if (!outs.get(a)) work.push(a);
+        if (!ins.get(b)) work.push(b);
+      }
+    }
+  }
+
   function reach(id) {
     const reached = new Set();
     const broken = new Map();
-    const open = new Set();
-    // An entry is an edge to follow, or a place to close once everything behind it is done.
-    const work = [...startOf.get(id)].reverse();
+    const since = [];
+    const work = [...startOf.get(id)];
     while (work.length) {
       const edge = work.pop();
-      if (edge.close) {
-        open.delete(edge.close);
-        continue;
-      }
+      if (edge.since) since.push(edge.since);
       if (!edge.at) {
         broken.set(edge.reason, `a callout in ${where(edge.row.in)} that leads to a current place`);
         continue;
       }
-      const k = placeKey(edge.at);
-      if (open.has(k)) {
+      if (circling.has(edge))
         broken.set("the callouts lead round in a circle", `a corrected callout in ${where(edge.row.in)}`);
-        continue;
-      }
+      const k = placeKey(edge.at);
       if (reached.has(k)) continue;
       reached.add(k);
-      open.add(k);
-      work.push({ close: k }, ...(from.get(k) ?? []));
+      work.push(...(from.get(k) ?? []));
     }
     const ever = new Set();
     const back = [...everStart.get(id)];
@@ -362,27 +452,29 @@ export function review(record) {
       ever.add(k);
       back.push(...(everFrom.get(k) ?? []));
     }
-    return { reached, broken, ever };
+    return { reached, broken, ever, since };
   }
 
   // ---- Statements that stand, and those a reissue withdrew ----
 
+  // Also those of earlier revisions, by place and property.
+  const stated = new Map();
+  for (const s of statements) add(stated, key(placeKey(s.in), s.property), s);
   const at = new Map();
   for (const s of statements) {
-    const here = settled(s.in);
-    const row = { statement: s, at: here.at, ...(here.moved && { carriedTo: here.at }), unchecked: here.unchecked };
-    at.set(s.id, row);
+    const { at: here, path, unchecked } = follow(s.in);
+    // A page that states the property again speaks for itself, also where it was moved on since.
+    const again = path
+      .slice(1)
+      .some((p) => stated.get(key(placeKey(p), s.property))?.some((other) => sameScope(other, s)));
+    at.set(s.id, {
+      statement: s,
+      path,
+      unchecked,
+      unsure: path.find((p) => issues.unsure.has(p.sheet))?.sheet,
+      ...(!again && { at: here, ...(path.length > 1 && here && { carriedTo: here }) }),
+    });
   }
-  // A reissue that states the property again speaks for itself, also where the old place was moved to.
-  const stated = new Map();
-  for (const row of at.values())
-    if (row.at && !row.carriedTo) add(stated, key(placeKey(row.at), row.statement.property), row.statement);
-  for (const row of at.values())
-    if (
-      row.carriedTo &&
-      stated.get(key(placeKey(row.at), row.statement.property))?.some((s) => sameScope(s, row.statement))
-    )
-      Object.assign(row, { at: undefined, carriedTo: undefined });
 
   const reaches = new Map(objects.map((o) => [o.id, reach(o.id)]));
   const facts = new Map();
@@ -401,16 +493,29 @@ export function review(record) {
   // After "5" became "7", a new "5" is another detail.
   const reused = (at) =>
     (earlier.get(named(at)) ?? []).some((m) => m.from.revision !== at.revision && named(m.to) !== named(at));
+  // An object is at a place if it is drawn there or has a callout there.
+  const present = new Map();
+  for (const row of [...drawn, ...references]) {
+    const { at: here } = follow(row.in);
+    if (!here || row.object === undefined) continue;
+    const k = placeKey(here);
+    if (!present.has(k)) present.set(k, new Set());
+    present.get(k).add(row.object);
+  }
   for (const row of at.values()) {
     const { statement: s } = row;
     const affected = [];
+    const here = row.at && placeKey(row.at);
+    // Without a scope it may be about whatever the place is linked to, or about anything.
+    const linked = (id) => present.get(here)?.has(id) || reaches.get(id).reached.has(here);
+    const loose = !s.scope && here && !objects.some((o) => linked(o.id));
     for (const { id } of objects) {
       const { reached, ever } = reaches.get(id);
       const leads = row.at && reached.has(placeKey(row.at));
       const led = ever.has(named(s.in)) && !(row.at && reused(s.in));
       if (s.scope?.except?.includes(id)) continue;
       if (!s.scope) {
-        if (!row.at || !leads) continue;
+        if (!here || !(loose || linked(id))) continue;
         affected.push(id);
         link(fact(id, s.property).unscoped, row);
       } else if (s.scope.objects ? s.scope.objects.includes(id) : leads || led) {
@@ -442,16 +547,34 @@ export function review(record) {
   }
   for (const { id } of objects)
     for (const [reason, settledBy] of reaches.get(id).broken) ask("callout", { objects: [id], reason, settledBy });
-  // An empty place is not a statement that there is nothing to know.
-  const told = new Set([
-    ...statements.map((s) => named(s.in)),
-    ...[...at.values()].flatMap((r) => (r.at ? [named(r.at)] : [])),
-  ]);
-  for (const { id } of objects)
+  // An empty place is not a statement that there is nothing to know. Neither is one that speaks of others.
+  const standingAt = new Map();
+  for (const row of at.values()) if (row.at) add(standingAt, placeKey(row.at), row);
+  const factsOf = new Map();
+  for (const f of facts.values()) add(factsOf, f.object, f);
+  for (const { id } of objects) {
+    const own = factsOf.get(id) ?? [];
+    // Where an earlier revision did state something and nothing else does, that question is asked below.
+    const withdrawn = new Set(
+      own.filter((f) => !f.live.length && !f.unscoped.length).flatMap((f) => f.was.map((w) => named(w.statement.in))),
+    );
     for (const k of reaches.get(id).reached) {
       const [sheet, revision, spot] = JSON.parse(k);
-      if (from.has(k) || told.has(named({ sheet, at: spot }))) continue;
       const empty = { sheet, revision, at: spot };
+      const rows = standingAt.get(k);
+      const speaks = ({ statement: s }) =>
+        !s.scope || applied(s, id) || !(s.scope.objects || s.scope.except?.includes(id));
+      if (rows?.some(speaks)) continue;
+      if (rows) {
+        ask("nothing applies", {
+          objects: [id],
+          values: rows.map(cited),
+          reason: "a callout leads here and no statement here applies to this object",
+          settledBy: `what ${where(empty)} means for this object`,
+        });
+        continue;
+      }
+      if (from.has(k) || (withdrawn.has(named(empty)) && !reaches.get(id).broken.size)) continue;
       ask("nothing read", {
         objects: [id],
         values: [empty],
@@ -459,54 +582,62 @@ export function review(record) {
         settledBy: `what ${where(empty)} states`,
       });
     }
+    if (!own.length)
+      ask("no basis", {
+        objects: [id],
+        reason: "no statement applies to this object",
+        settledBy: "a callout or a statement for it",
+      });
+  }
 
   // ---- Confirmations ----
 
   // What counts is the revision somebody looked at, not when the answer arrived.
   const byFact = new Map();
   for (const c of confirmations) add(byFact, key(c.object, c.property), c);
-  function holds(c, f) {
+  function judge(c, f) {
     const values = f.live.filter((r) => r.statement.kind !== "host default" || f.live.every(isDefault));
-    if (reaches.get(c.object).broken.size) return "a callout of this object is not settled";
-    if (f.unscoped.length) return "a statement without a scope may apply to this object";
-    if (!values.length) return "nothing current states this value";
+    if (reaches.get(c.object).broken.size) return { reason: "a callout of this object is not settled" };
+    if (f.unscoped.length) return { reason: "a statement without a scope may apply to this object" };
+    if (!values.length) return { reason: "nothing current states this value" };
     const seen = new Set(c.saw.map(placeKey));
-    for (const row of values) {
-      const { statement: s } = row;
-      if (seen.has(placeKey(s.in)) || (row.carriedTo && seen.has(placeKey(row.carriedTo)))) continue;
-      // The same place said the same on the revision that was looked at, for the same objects.
-      const before = f.was.find(
-        (w) =>
-          seen.has(placeKey(w.statement.in)) &&
-          comesFrom(s.in, w.statement.in) &&
-          w.statement.kind === s.kind &&
-          same(w.statement, s) &&
-          sameScope(w.statement, s),
-      );
-      if (!before) return `it did not look at ${where(s.in)}`;
-    }
-    if (!values.some((r) => same(r.statement, c))) return "no current statement has this value";
-    return undefined;
+    if (reaches.get(c.object).since.some((places) => ![...places].some((k) => seen.has(k))))
+      return { reason: "a callout led elsewhere and came back, and it did not look at it since" };
+    const looked = values.filter(
+      (row) => row.path.some((p) => seen.has(placeKey(p))) || c.saw.some((p) => unchanged(p, row.statement, c.object)),
+    );
+    const agrees = looked.some((r) => same(r.statement, c));
+    const missed = values.find((r) => !looked.includes(r));
+    // It has a say once it looked at every source, or denies what it did look at.
+    const counts = !missed || (looked.length > 0 && !agrees);
+    if (missed) return { counts, reason: `it did not look at ${where(missed.statement.in)}` };
+    return { counts, ...(!agrees && { reason: "no current statement has this value" }) };
   }
-  /** Is `old` the same place on a revision that `now` replaced, or one that was checked to have moved here? */
-  function comesFrom(now, old) {
-    if (placeKey(follow(old).at ?? old) === placeKey(now)) return true;
-    if (now.at !== old.at || now.sheet !== old.sheet) return false;
-    const seen = new Set();
-    for (let here = issues.all.get(key(now.sheet, now.revision)); here; ) {
-      const k = key(here.sheet, here.revision);
-      if (seen.has(k) || here.sheet !== now.sheet) return false;
-      if (here.revision === old.revision) return true;
-      seen.add(k);
-      here = here.replaces && issues.all.get(key(here.replaces.sheet, here.replaces.revision));
+  /** Did the place that was looked at say the same for this object on every revision up to `s`? */
+  function unchanged(saw, s, id) {
+    const path = history(saw);
+    const end = placeKey(s.in);
+    if (!path.has(end)) return false;
+    let first = true;
+    for (const [k, { moved }] of path) {
+      const own = (stated.get(key(k, s.property)) ?? []).filter(
+        (o) => (o.kind !== "host default" || s.kind === o.kind) && mayApply(o, id),
+      );
+      // A checked move carries a place that nobody restated. A new revision does not.
+      if (!own.length && (first || !moved)) return false;
+      if (own.length && !(own.every((o) => same(o, s)) && own.some((o) => o.kind === s.kind && sameScope(o, s))))
+        return false;
+      if (k === end) return true;
+      first = false;
     }
     return false;
   }
+  const mayApply = ({ scope }, id) => !scope || (!scope.except?.includes(id) && (scope.objects?.includes(id) ?? true));
 
-  const confirmed = [];
+  const verdicts = new Map();
   for (const c of confirmations) {
     const f = facts.get(key(c.object, c.property));
-    const reason = f ? holds(c, f) : "nothing current states this value";
+    verdicts.set(c, f ? judge(c, f) : { reason: "nothing current states this value" });
     if (!f)
       ask("confirmation", {
         property: c.property,
@@ -514,15 +645,20 @@ export function review(record) {
         reason: "a confirmation without any statement behind it",
         settledBy: "the statement it confirms",
       });
-    confirmed.push({
-      id: c.id,
-      object: c.object,
-      property: c.property,
-      by: c.by,
-      holds: !reason,
-      ...(reason && { reason }),
-    });
   }
+  // Two people looked at what is current and say different things. Neither of them settles it.
+  const disputed = new Map();
+  for (const [k, list] of byFact) {
+    const counted = list.filter((c) => verdicts.get(c).counts);
+    if (!counted.length || counted.every((c) => same(c, counted[0]))) continue;
+    disputed.set(k, counted);
+    for (const c of counted) verdicts.get(c).reason ??= "another confirmation says something else";
+  }
+  const confirmed = confirmations.map((c) => {
+    const { reason } = verdicts.get(c);
+    const { id, object, property, by } = c;
+    return { id, object, property, by, holds: !reason, ...(reason && { reason }) };
+  });
   const standing = new Set(confirmed.filter((c) => c.holds).map((c) => c.id));
 
   // ---- One answer for each object and property ----
@@ -533,8 +669,9 @@ export function review(record) {
     const values = live.filter((r) => !isDefault(r));
     const yes = (byFact.get(key(object, property)) ?? []).filter((c) => standing.has(c.id));
     const one = (list) => list.length > 0 && list.every((v) => same(v, list[0]));
-    const problem = (kind, reason, list, settledBy) => {
-      ask(kind, { property, objects: [object], values: list.map(cited), reason, settledBy });
+    const problem = (kind, reason, list, settledBy, said = []) => {
+      const values = [...said.map(spoken), ...list.map(cited)];
+      ask(kind, { property, objects: [object], values, reason, settledBy });
       return answer(kind, null);
     };
     return settle();
@@ -547,18 +684,19 @@ export function review(record) {
         status,
         value: from ? from.value : null,
         unit: from ? from.unit : null,
-        sources: clip(live.map(cited)),
-        ...(live.length > maxShown && { sourcesLeftOut: live.length - maxShown }),
-        ...(old.length && { withdrawn: clip(old.map(cited)) }),
+        ...clip("sources", live.map(cited)),
+        ...(old.length && clip("withdrawn", old.map(cited))),
         confirmedBy: yes.map((c) => c.id),
       };
     }
     function settle() {
       if (reaches.get(object).broken.size || unscoped.length) return answer("pending", null);
       // The sheet that is not settled may say something else, even if another one is clear.
-      const unsure = [...live, ...was].filter((r) => issues.unsure.has(r.statement.in.sheet));
-      if (unsure.length)
-        return problem("pending", "the current revision of its sheet is not settled", unsure, "the sheet under gaps");
+      const unsure = [...live, ...was].filter((r) => r.unsure !== undefined);
+      if (unsure.length) {
+        const sheets = [...new Set(unsure.map((r) => r.unsure))].sort().join(", ");
+        return problem("pending", `the current revision of ${sheets} is not settled`, unsure, "the sheet under gaps");
+      }
       if (!live.length)
         return problem(
           "withdrawn",
@@ -566,8 +704,9 @@ export function review(record) {
           was,
           "a statement on the current revision, or a checked move",
         );
-      if (yes.length && !one(yes))
-        return problem("conflict", "two confirmations disagree", live, "one confirmation that looked at every source");
+      const said = disputed.get(key(object, property));
+      if (said)
+        return problem("conflict", "two confirmations disagree", live, "one answer from those who confirmed it", said);
       if (!values.length) {
         if (yes.length) return answer("confirmed", yes[0]);
         return problem(
@@ -625,7 +764,7 @@ export function review(record) {
   let unmapped = 0;
   const contested = new Set();
   for (const row of drawn) {
-    const here = settled(row.in);
+    const here = follow(row.in);
     if (!here.at) continue;
     const k = placeKey(here.at);
     if (row.object === undefined) {
@@ -664,11 +803,43 @@ export function review(record) {
   // ---- What nobody has seen ----
 
   const gaps = issues.problems.map((p) => ({ sheet: p.sheet, reason: p.reason, settledBy: p.settledBy }));
-  if (record.expected === undefined)
+  const expected = new Set(record.expected);
+  if (!expected.size)
     gaps.push({ sheet: null, reason: "no list of expected sheets", settledBy: "the list of sheets to expect" });
-  for (const sheet of new Set(record.expected ?? []))
+  for (const sheet of expected)
     if (!record.issues.some((i) => i.sheet === sheet))
       gaps.push({ sheet, reason: "not received", settledBy: `send ${sheet}` });
+  const recorded = new Set(
+    [...drawn, ...references, ...statements, ...moves.flatMap((m) => [{ in: m.from }, { in: m.to }])].map((r) =>
+      key(r.in.sheet, r.in.revision),
+    ),
+  );
+  for (const issue of [...issues.heads.values()].flat()) {
+    const { sheet, revision, received } = issue;
+    if (!received) continue;
+    if (expected.size && !onList(issue))
+      gaps.push({
+        sheet,
+        reason: "received, but not on the list of expected sheets",
+        settledBy: `whether ${sheet} belongs to this set`,
+      });
+    if (!recorded.has(key(sheet, revision)))
+      gaps.push({
+        sheet,
+        reason: "received, and nothing was recorded from it",
+        settledBy: `what ${sheet} revision ${revision} shows or states`,
+      });
+  }
+  /** On the list itself, or in place of a sheet that is. */
+  function onList(issue) {
+    const seen = new Set();
+    for (let here = issue; here && !seen.has(here); ) {
+      if (expected.has(here.sheet)) return true;
+      seen.add(here);
+      here = here.replaces && issues.all.get(key(here.replaces.sheet, here.replaces.revision));
+    }
+    return false;
+  }
   const counted = objects.length - missing.length;
   const complete = gaps.length === 0;
   return {
@@ -678,7 +849,7 @@ export function review(record) {
     settled: complete && questions.size === 0,
     // A missing sheet or an unnamed drawing leaves the total open.
     count: { total: complete && !unmapped && !missing.length ? counted : null, atLeast: counted },
-    objects: objects.map((o) => ({ ...o, drawn: clip(shownIn.get(o.id)) })),
+    objects: objects.map((o) => ({ ...o, ...clip("drawn", shownIn.get(o.id)) })),
     facts: rows,
     confirmations: confirmed,
     toClarify: [...questions.values()],

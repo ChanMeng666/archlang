@@ -21,6 +21,8 @@ const maxText = 65_536;
 const maxOpenings = 64;
 /** basis.mjs counts lengths in 0.00001 mm. */
 const UNIT = 100_000;
+/** Positions are whole millimetres after rounding, so two distances this close read the same next edit. */
+const POSITION = 1;
 const near = (a, b, mm = 0.001) => Math.abs(a - b) <= mm;
 const round = (mm) => Math.round(mm * 1000) / 1000 || 0;
 
@@ -29,6 +31,7 @@ const NUMBER = "number only";
 const MISSING = "not expressed";
 const UNKNOWN = "cannot tell";
 const CHANGED = "changed";
+const COORDINATE = "written as a coordinate";
 
 // ---- What a plan says ----
 
@@ -71,7 +74,7 @@ function cornerAt({ x, y }, box) {
 
 /** The reason the author wrote for where an opening stands. A coordinate is not a reason. */
 function relationOf(stmt, opening, box) {
-  if (stmt.at) return { reason: "written as a coordinate" };
+  if (stmt.at) return { reason: COORDINATE };
   const pos = stmt.attach?.pos;
   if (!pos) return { reason: "placed by a form not read here" };
   if (pos.kind === "center") return { relation: { kind: "centred" } };
@@ -118,12 +121,21 @@ export function read(source) {
     if (relation) {
       const again = centreBy(relation, side, box);
       check(
-        again.every((mm, i) => near(mm, centre[i], 1)),
+        again.every((mm, i) => near(mm, centre[i], POSITION)),
         `${e.id} does not stand where its words put it`,
       );
     }
     const height = (key) => ({ mm: e[key] ?? null, written: stmt[key] !== undefined });
-    openings.set(e.id, { side, centre, width: e.width, relation, reason, sill: height("sill"), head: height("head") });
+    openings.set(e.id, {
+      kind: e.kind,
+      side,
+      centre,
+      width: e.width,
+      relation,
+      reason,
+      sill: height("sill"),
+      head: height("head"),
+    });
   }
   return { source, box, openings, rooms: ir.elements.filter((e) => e.kind === "room"), walls: ir.walls };
 }
@@ -177,7 +189,7 @@ function nextEdits(original, plan, width) {
     const openings = [...original.openings].map(([id, o]) => {
       const expected = o.relation ? centreBy(o.relation, o.side, next) : null;
       const got = moved?.openings.get(id)?.centre ?? null;
-      const agrees = expected && got ? expected.every((mm, i) => near(mm, got[i], 1)) : null;
+      const agrees = expected && got ? expected.every((mm, i) => near(mm, got[i], POSITION)) : null;
       return { id, expected, got, agrees };
     });
     return { side, to, ...(refused && { refused }), openings };
@@ -194,14 +206,15 @@ const row = (object, property, status, source, received, reason) => ({
   received,
   ...(reason && { reason }),
 });
-const sameRelation = (a, b) => a.kind === b.kind && a.corner === b.corner && near(a.sum ?? 0, b.sum ?? 0);
+const sameRelation = (a, b) => a.kind === b.kind && a.corner === b.corner && near(a.sum ?? 0, b.sum ?? 0, POSITION);
 const worded = (o) =>
   o.relation?.kind === "distance" ? `${round(o.relation.sum)} from ${o.relation.corner}` : (o.relation?.kind ?? null);
 
 function position(id, a, b) {
   const say = (status, reason) => row(id, "position follows", status, worded(a), worded(b), reason);
   if (!a.relation) return say(UNKNOWN, `source: ${a.reason}`);
-  if (!b.relation) return say(NUMBER, b.reason);
+  // Only a coordinate is a bare number. Another form may still hold a reason that is not read here.
+  if (!b.relation) return say(b.reason === COORDINATE ? NUMBER : UNKNOWN, b.reason);
   return a.side === b.side && sameRelation(a.relation, b.relation) ? say(KEPT) : say(CHANGED);
 }
 
@@ -256,6 +269,7 @@ export function compareReturned(source, returned) {
     const number = (property, x, y) =>
       row(id, property, JSON.stringify(x) === JSON.stringify(y) ? KEPT : CHANGED, x, y);
     return [
+      number("kind", o.kind, back.kind),
       position(id, o, back),
       number("centre", o.centre, back.centre),
       number("width", o.width, back.width),
@@ -302,7 +316,7 @@ export function fromTracing(record, source, width) {
     const held = record?.openings?.find?.((t) => t?.id === id && t.level === record.frame?.level);
     if (why || !seen || !held) {
       const reason = why ? why.join("; ") : "no opening with this id was traced";
-      for (const property of ["position follows", "centre", "width"])
+      for (const property of ["kind", "position follows", "centre", "width"])
         rows.push(row(id, property, why ? UNKNOWN : MISSING, null, null, reason));
     } else {
       const mm = (where) => inMm(`${id}.${where}`);
@@ -315,9 +329,10 @@ export function fromTracing(record, source, width) {
       );
       // The tracing starts at the northwest corner of the walls.
       const centre = [round(mm("x") + plan.box.west), round(mm("y") + plan.box.north)];
+      rows.push(row(id, "kind", o.kind === held.kind ? KEPT : CHANGED, o.kind, held.kind));
       const fits = (a, b) => (near(a, b, 1) ? NUMBER : CHANGED);
       rows.push(
-        row(id, "centre", centre.every((c, i) => near(c, o.centre[i], 1)) ? NUMBER : CHANGED, o.centre, centre),
+        row(id, "centre", centre.every((c, i) => near(c, o.centre[i], POSITION)) ? NUMBER : CHANGED, o.centre, centre),
       );
       rows.push(row(id, "width", fits(o.width, mm("width")), o.width, mm("width")));
       openings.push({ id, side, relation });
@@ -325,6 +340,11 @@ export function fromTracing(record, source, width) {
     for (const property of ["sill", "head"])
       rows.push(row(id, property, MISSING, o[property].written ? o[property].mm : null, null, "not on a floor plan"));
   }
+  for (const { id } of why ? [] : traced.openings)
+    if (!plan.openings.has(id)) {
+      const centre = [round(inMm(`${id}.x`) + plan.box.west), round(inMm(`${id}.y`) + plan.box.north)];
+      rows.push(row(id, "opening", CHANGED, null, centre, "traced, and not in the source"));
+    }
   rows.push(row("walls", "height", MISSING, null, null, "not on a floor plan"));
   const next = editsOf(plan.box, width).map(({ side, to }) => ({
     side,
@@ -334,7 +354,7 @@ export function fromTracing(record, source, width) {
       const expected = o.relation ? centreBy(o.relation, o.side, box) : null;
       const seen = openings.find((t) => t.id === id);
       const got = seen?.relation ? centreBy(seen.relation, seen.side, box) : null;
-      const agrees = expected && got ? expected.every((mm, i) => near(mm, got[i], 1)) : null;
+      const agrees = expected && got ? expected.every((mm, i) => near(mm, got[i], POSITION)) : null;
       return { id, expected, got, agrees };
     }),
   }));

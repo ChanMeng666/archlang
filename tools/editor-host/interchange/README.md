@@ -31,6 +31,9 @@ moving the east side and once by moving the west side.
 A window left at the coordinate 3000 gives the right answer in one cell of this table. That is why
 both sides are moved: `agrees` on the east side alone does not show that the reason survived.
 
+Only the east and west sides are moved. For a window on the east or west wall both edits leave its
+distance along that wall alone, so `agrees` says nothing there about its reason. Read `position follows`.
+
 `expected` comes from the source's own words and plain arithmetic. `got` comes from the edited plan.
 
 ## What each one can still tell
@@ -42,8 +45,11 @@ both sides are moved: `agrees` on the east side alone does not show that the rea
 | `kept` | The same value and, for a position, the same reason |
 | `number only` | A value is there without its reason, or one nobody wrote in the source |
 | `not expressed` | The receiver's copy does not state it |
-| `cannot tell` | The source gave no reason, or the sheet has no scale that fits |
-| `changed` | The receiver's copy says something else |
+| `cannot tell` | The source gave no reason, a plan uses a form that is not read here, such as `at 50%`, or the sheet has no scale that fits |
+| `changed` | The receiver's copy says something else, or has an opening the source does not |
+
+Positions are whole millimetres after rounding, so distances up to 1 mm apart count as the same. `11ft` is
+3352.8 mm and a window placed by it stands at 3353. `agrees` allows the same 1 mm.
 
 A plan whose walls come from its rooms keeps `on studio.north at center` through Plan JSON. For a
 window on a wall you drew yourself, run the command and read `position follows`. Plan JSON may list

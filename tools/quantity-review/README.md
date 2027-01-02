@@ -168,7 +168,7 @@ drafts exchanged.
 
 Three beams carry the same mark. Two point to detail 5 and one to detail 6, all on sheet D-5. Revision B
 changes detail 5 from one layer to two and repeats detail 6 as it was. An estimator had confirmed one
-layer for each beam.
+layer for each beam. The report sorts out who has to look again. Do not place an order from it.
 
 ```sh
 node tools/quantity-review/evidence.mjs tools/quantity-review/reissue.json
@@ -183,7 +183,8 @@ The command prints JSON and writes no files. It exits 1 with a reason for a reco
 
 ### What the host supplies
 
-The script reads no drawing. [reissue.json](reissue.json) lists, in the host's own words and units,
+The host is the program that calls this script, or the person who fills in the record: whoever read the
+drawings. The script reads no drawing. [reissue.json](reissue.json) lists, in the host's own words and units,
 
 - `expected`, the sheets that should be there, and `issues`, each revision with what it replaces. A later
   letter or a higher number on its own proves nothing.
@@ -191,9 +192,10 @@ The script reads no drawing. [reissue.json](reissue.json) lists, in the host's o
   structural sheet and counts once. `beam-2` has the same mark and is a second beam.
 - `references`, the callouts from a place to a detail. A detail can point to another.
 - `statements`, each with a place, a property, a value, a unit, a kind and a scope. The scope is a list of
-  objects, or whatever is `referring` to that place, with an optional `except`.
+  objects, or whatever is `referring` to that place, with an optional `except`. An object that is both
+  named and left out is refused. Properties are compared letter by letter, so `Layers` is not `layers`.
 - `moves`, a place that kept its content under a new number. It counts once somebody `checkedBy` has looked.
-- `confirmations`, with the exact revisions and places that were looked at in `saw`.
+- `confirmations`, with the exact revisions and places that were looked at in `saw`, up to 50.
 
 The kind is `drawn`, `note`, `schedule`, `inferred` or `host default`. A `note` text on a statement is
 printed and never interpreted.
@@ -206,7 +208,7 @@ printed and never interpreted.
 | `confirmed` | The same, and a confirmation covers every current source. It can also settle a conflict, an inference or a default |
 | `changed` | A reissue gave another value and nobody has confirmed it |
 | `withdrawn` | The sheet was replaced and the current one does not state it |
-| `conflict` | Two current sources or two confirmations disagree |
+| `conflict` | Two current sources disagree, or two confirmations that both looked at them |
 | `inferred`, `default` | No drawing states it |
 | `pending` | The scope, a callout or the current revision is not settled |
 
@@ -214,13 +216,20 @@ printed and never interpreted.
 conflict. It stays under `withdrawn` beside the current one.
 
 `toClarify` holds the questions. Each has the values as written with their places, the objects affected
-and `settledBy`, what would end it. `gaps` lists sheets that were not received or have no clear latest
-revision. `settled` is true only when both are empty.
+and `settledBy`, what would end it. An object that no statement applies to is asked about too, and so is a
+callout to a detail that only speaks of others. `gaps` lists sheets that were not received, are not on the
+list, have no clear latest revision or arrived without anything recorded from them. An empty `expected`
+counts as no list. `settled` is true only when both are empty.
 
 A confirmation is judged by the revision it looked at, not by when it arrived. One that looked at
 revision A does not confirm B, even if its value is right. It carries over when B repeats the same value
-in the same place for the same objects, or when a checked move leads there. If only the page number
-changed, the value stays and `carriedTo` gives the new place.
+in the same place for the same objects, or when a checked move leads there. Every revision in between has
+to agree. If the value changed and then changed back, somebody has to look again. The same goes for a
+callout that led elsewhere for a while: look at the callout once it is back. Once content moved out of a
+detail number, or other content moved in, the number alone no longer says it is the same detail.
+
+If only the page number changed, the value stays and `carriedTo` gives the new place. Over several moves,
+the last page that states the property or draws the callouts again is the one that counts.
 
 `count.total` is null while a sheet is missing, a drawn object has no name or an object appears on no
 current sheet. `atLeast` is what has been seen so far.
@@ -229,4 +238,5 @@ No sheet takes precedence over another. Lengths and areas are compared after con
 written. A count is never compared with a length. The [tests](../../test/tools-quantity-review-evidence.test.ts)
 also cover callouts in a circle, one page out of three and a detail number that was used again. A record is
 limited to 262,144 characters, 500 objects, 1000 statements, 5000 facts and 50 statements about one
-property of one object. Longer lists of values are cut at 20 and say how many were left out.
+property of one object. Longer lists are cut at 20. `valuesLeftOut`, `sourcesLeftOut`, `withdrawnLeftOut`
+and `drawnLeftOut` say how many are not shown.
