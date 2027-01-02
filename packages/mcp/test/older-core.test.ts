@@ -39,6 +39,11 @@ const OVERLAP = `plan "Overlap" {
 }
 `;
 
+/** A WC 300 mm from the basin beside it (AF125). */
+const TIGHT_WC = `plan "P" { units mm
+furniture wc at (0,0) size 400x700
+furniture basin at (500,0) size 600x450 }`;
+
 /** The defect corpus's room label pinned over the WC (AL6). */
 const LABEL_OVER_WC = readFileSync(
   resolve(
@@ -71,6 +76,7 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     MAX_REFERENCE_TOPICS: undefined,
     withSee: undefined,
     diagnosticOverprint: undefined,
+    diagnosticValues: undefined,
     strictDiagnostics: undefined,
     explainUnfixed: undefined,
     proveWhileFixes: undefined,
@@ -79,11 +85,11 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     // Before RM9.864 `suggestTopology` dropped `profile` without a word.
     suggestTopology: (source: string, _opts: unknown, onIncomplete?: () => void) =>
       core.suggestTopology(source, {}, onIncomplete),
-    // A core before card AF5: no catalogue entry has `fixed`. Widened, not destructured by type:
+    // A core before cards AF5 and AF125: no catalogue entry has `fixed` or `values`. Widened, not destructured by type:
     // typed against a core older than AF5 (a worktree's), `CatalogEntry` has no such key.
     ERROR_CATALOG: Object.fromEntries(
       Object.entries(core.ERROR_CATALOG).map(([code, e]) => {
-        const { fixed: _f, ...entry } = e as typeof e & { fixed?: string };
+        const { fixed: _f, values: _v, ...entry } = e as typeof e & { fixed?: string; values?: unknown };
         return [code, entry];
       }),
     ),
@@ -117,6 +123,15 @@ describe("the shim on a core older than its release", () => {
       const ds = (await call(client, tool, { source: LABEL_OVER_WC })).diagnostics as Array<Record<string, unknown>>;
       expect(ds.map((d) => d.code)).toContain("W_ANNOTATION_OVERLAP");
       for (const d of ds) expect(d).not.toHaveProperty("overprint");
+    }
+  });
+
+  it("lint and validate still report a side clearance, with no `values` (AF125)", async () => {
+    const client = await connect();
+    for (const tool of ["lint", "validate"]) {
+      const ds = (await call(client, tool, { source: TIGHT_WC })).diagnostics as Array<Record<string, unknown>>;
+      expect(ds.map((d) => d.code)).toContain("W_WC_SIDE_CLEARANCE");
+      for (const d of ds) expect(d).not.toHaveProperty("values");
     }
   });
 

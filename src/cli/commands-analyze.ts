@@ -85,14 +85,16 @@ import { lintFindings, withThemeWord } from "../lint/report.js";
 
 // What a `W_ANNOTATION_OVERLAP` warning says is printed over what (card AL6).
 import { diagnosticOverprint } from "../lint/overprint-ref.js";
+// The figures a warning states (card AF125).
+import { diagnosticValues } from "../lint/values-ref.js";
 
 /**
  * `lint --json` and `validate --json` attach each warning's ruleset number and its provenance
  * (`rule`, card RM1.6b), and to a `W_ANNOTATION_OVERLAP` warning what it says is printed over what
- * (`overprint`, card AL6). `report` and `reportWithChecks` read the diagnostics `lint()` returned in
- * this process, so what it keeps beside each one is still there. A compile diagnostic has neither.
+ * (`overprint`, card AL6), and the figures a warning states (`values`, card AF125). `report` and `reportWithChecks` read the diagnostics `lint()` returned in
+ * this process, so what it keeps beside each one is still there. A compile diagnostic has none.
  */
-const WITH_RULE = { rule: diagnosticRule, overprint: diagnosticOverprint } as const;
+const WITH_RULE = { rule: diagnosticRule, overprint: diagnosticOverprint, values: diagnosticValues } as const;
 // The zero-dep levenshtein behind every "did you mean" hint the CLI prints.
 import { parse } from "../parser.js";
 import { closedGroundNote } from "../../site-shared/closed-ground-note.js";

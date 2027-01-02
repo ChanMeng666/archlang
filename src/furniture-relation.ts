@@ -58,6 +58,9 @@ export function stripOn(rect: BBox, edge: RectEdge, depth: number): Strip {
   }
 }
 
+/** The page edge a strip runs out from. */
+const edgeOf = (u: Axis): RectEdge => (u.y === 0 ? (u.x < 0 ? "left" : "right") : u.y < 0 ? "top" : "bottom");
+
 const OPPOSITE: Readonly<Record<RectEdge, RectEdge>> = { top: "bottom", bottom: "top", left: "right", right: "left" };
 
 /** The page edge that is a piece's own left at each back edge: its symbol's left, carried by the turn. */
@@ -515,7 +518,8 @@ export function nearestColumn(
  *  sides for `sides`, one for the others), and what set it. A piece the zone's `allow` lets in is no obstacle.
  *  When requested, `passed` records candidates for describe to compare with the final depth.
  *  The columns are read only when `allowance` has the steps for
- *  them; when it is short `columnsOmitted` says which count was, and the depth is the one to everything else. */
+ *  them; when it is short `columnsOmitted` says which count was, and the depth is the one to everything else.
+ *  `edge` is the page edge the depth was measured from. */
 export function measureClear(
   f: RFurniture,
   zone: ClearZone,
@@ -527,11 +531,13 @@ export function measureClear(
 ): {
   measured: number;
   by: DeclaredObstacle | null;
+  edge: RectEdge;
   pastWithin?: ClearEntry & { within: number; reach: number; move: number };
   columnsOmitted?: StepStop;
 } | null {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
   let out: { measured: number; by: DeclaredObstacle | null } | undefined;
+  let from: Strip | undefined;
   const strips =
     zone === "left" || zone === "right"
       ? [stripOn(rect, ownSideEdge(f, zone), depth)]
@@ -552,7 +558,7 @@ export function measureClear(
     if (nearer) m = { measured: nearer.measured, by: { kind: "column", column: nearer.column } };
     // A column is named only when it stands nearer than everything else, on this side and the other.
     const tie = m.measured === out?.measured && out.by?.kind === "column" && m.by !== null && m.by.kind !== "column";
-    if (out === undefined || m.measured < out.measured || tie) out = m;
+    if (out === undefined || m.measured < out.measured || tie) [out, from] = [m, s];
   }
   const { measured, by } = out!;
   const piece = by?.kind === "furniture" ? by.piece : undefined;
@@ -560,6 +566,7 @@ export function measureClear(
   return {
     measured,
     by,
+    edge: edgeOf(from!.u),
     ...(piece && entry?.within !== undefined
       ? {
           pastWithin: {

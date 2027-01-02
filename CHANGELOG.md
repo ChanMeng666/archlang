@@ -240,6 +240,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   One call gives an exit status, the differences in words and a JSON answer, and a check that did not run is
   never a refusal. Another project changes the data, not the code. `tools/editor-host/wall-move.mjs` now also
   takes a position written with a unit, such as `4.5m`.
+- Clearance and opening warnings carry the figures of their sentence as data (card AF125). `lint --json`,
+  `validate --json`, `lintReport` and the MCP `lint` and `validate` tools add a `values` key after `rule` and
+  `overprint` to 17 codes, `W_WC_SIDE_CLEARANCE`, `W_FURN_CLEARANCE` and `W_OPENING_AT_JUNCTION` among them. It holds
+  `subject` and, where the sentence states them, `measured_mm`, `limit_mm`, `residual_mm`, `overlap_mm`, `side`,
+  `other` and a `readings` list. Each number is the one the sentence prints, rounded, so a measured figure can equal
+  its limit. An element is `{ kind, id, authored }`, but an `open between` boundary (`open-boundary`) has no `id`, and
+  `authored: false` marks an id the compiler assigned, which is
+  not one to edit by. Each code declares its fields in
+  `ERROR_CATALOG[code].values`, listed in [error codes](docs/error-codes.md) and by `explain --json`. The messages and
+  what `lint()` returns are unchanged.
+- In the library, `diagnosticToJson(source, d, { values: diagnosticValues })` adds the same key. It is read where
+  `lint()` ran, as `rule` is, since a copy of a diagnostic has none. `codeActions` takes the same options as a fourth
+  argument. New types: `CatalogValueField`, `DiagnosticObjectJson`, `DiagnosticReadingJson`, `DiagnosticValuesJson`.
+- In the repository only: `compat-check` holds the field names and types as a surface that only grows, and the
+  [door width example](https://github.com/ChanMeng666/archlang/blob/main/tools/door-widths/README.md) lists the
+  warnings about each doorway with these figures.
 
 ## [1.90.0] - 2027-01-01
 

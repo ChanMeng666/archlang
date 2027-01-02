@@ -56,6 +56,7 @@ import type { LintContext, LintRule } from "../context.js";
 import { doorStatement } from "../door-statements.js";
 import type { Hosted } from "../element-phrases.js";
 import { deficitMm, pasted } from "../measure.js";
+import { citeValues, obstacleCited } from "../values-ref.js";
 import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-allowance.js";
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
@@ -284,7 +285,7 @@ export const furnClearDeclared: LintRule = {
         const edge = zone === "left" || zone === "right" ? ownSideEdge(f, zone) : zone;
         const { required, available, short } = deficitMm(declared, m.measured);
         const distance = pasted(gridMove(Number(short), ir.grid));
-        out.push({
+        const found: Diagnostic = {
           severity: "warning",
           ...(zone === "front" ? { code: "W_FURN_CLEAR_FRONT" } : { code: "W_FURN_CLEAR_SIDES" }),
           ...at(f),
@@ -295,7 +296,10 @@ export const furnClearDeclared: LintRule = {
             `Move ${m.by.kind === "column" ? `"${f.id}" ${distance} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${distance} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
             ...(edge === zone ? [] : [`The ${zone} of "${f.id}" is its ${edge} edge on the page.`]),
           ],
-        });
+        };
+        const other = obstacleCited(ir.walls, m.by);
+        const side = zone === "front" ? undefined : m.edge === ownSideEdge(f, "left") ? "left" : "right";
+        out.push(citeValues(found, { subject: f, measured: available, limit: required, residual: short, side, other }));
       }
       let worst: (CornerMeasure & { corner: ClearCorner }) | undefined;
       for (const corner of clearCorners(f)) {
@@ -309,6 +313,7 @@ export const furnClearDeclared: LintRule = {
         // Whole millimetres, up: what is moved by this has left the corner.
         const short = Math.max(1, Math.ceil(worst.short - VERTEX_EPS));
         const distance = pasted(gridMove(short, ir.grid));
+        const overlap = `${short}`;
         const [side, ahead] = [pasted(corner.beside.depth), pasted(corner.ahead.depth)];
         // Only one direction is enough. A move is offered once it is known to fit; whether a wall, a door or a
         // column can move is not in the plan, so for those only the piece is.
@@ -329,13 +334,14 @@ export const furnClearDeclared: LintRule = {
           (by.kind === "furniture" ? move(by.piece, false) : undefined) ??
           move(f, true) ??
           `Free that corner of ${o.hint}, whose shortest way out is ${distance} mm ${moveWords(way)}`;
-        out.push({
+        const found: Diagnostic = {
           severity: "warning",
           code: "W_FURN_CLEAR_SIDES",
           ...at(f),
-          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs the ${side} by ${ahead} mm corner between its front and its ${corner.side} clear, but ${o.prose} is ${short} mm inside it.`,
+          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs the ${side} by ${ahead} mm corner between its front and its ${corner.side} clear, but ${o.prose} is ${overlap} mm inside it.`,
           hints: [`${hint}, or drop \`clear corners\` on "${f.id}" if that corner may be used.`],
-        });
+        };
+        out.push(citeValues(found, { subject: f, overlap, side: corner.side, other: obstacleCited(ir.walls, by) }));
       }
     }
     for (const f of furniture) {
@@ -357,15 +363,17 @@ export const furnClearDeclared: LintRule = {
       // To the nearest millimetre, but never the depth asked for.
       const left = Math.min(Math.round(m.measured), Math.ceil(declared - VERTEX_EPS) - 1);
       const short = pasted(Math.max(1, Math.ceil(declared - m.measured - VERTEX_EPS)));
-      out.push({
+      const [measured, limit] = [pasted(left), pasted(declared)];
+      const found: Diagnostic = {
         severity: "warning",
         code: "W_FURN_CLEAR_FRONT",
         ...at({ ...f, span: f._seating!.span }),
-        message: `${who} leaves ${pasted(left)} mm behind the stools. You asked for ${pasted(declared)} mm.`,
+        message: `${who} leaves ${measured} mm behind the stools. You asked for ${limit} mm.`,
         hints: [
           `Move ${by.kind === "column" ? `"${f.id}" further from ${o.hint}` : `${o.hint} or "${f.id}" further apart`}${m.measured > 0 ? `, ${short} mm straight out from that side` : ""}, or lower \`clear behind\` if less will do.`,
         ],
-      });
+      };
+      out.push(citeValues(found, { subject: f, measured, limit, other: obstacleCited(ir.walls, by) }));
     }
     for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "front-budget" : stop);
     filePairSkips(ctx.skip, pairs);
@@ -398,15 +406,15 @@ export const seatSpacing: LintRule = {
       const fits = Math.floor((length + VERTEX_EPS) / need);
       const per = Math.min(Math.round(each), Math.ceil(need) - 1);
       const one = s.stools === 1;
-      out.push(
-        cite(ctx.rules, "seatPlaceWidthMm", {
-          severity: "warning",
-          code: "W_SEAT_SPACING",
-          ...ctx.at({ ...f, span: s.stoolsSpan }),
-          message: `${s.stools} ${one ? "stool" : "stools"} on this ${pasted(Math.min(Math.round(length), Math.ceil(need * s.stools) - 1))} mm edge ${one ? "leaves" : "leave"} ${pasted(per)} mm per person. Allowing ${pasted(need)} mm${one ? "" : " each"} would take ${pasted(need * s.stools)} mm.`,
-          hints: [fits > 0 ? `Try \`stools ${fits}\`, or choose a longer edge.` : "Choose a longer edge."],
-        }),
-      );
+      const [measured, limit] = [pasted(per), pasted(need)];
+      const found = cite(ctx.rules, "seatPlaceWidthMm", {
+        severity: "warning",
+        code: "W_SEAT_SPACING",
+        ...ctx.at({ ...f, span: s.stoolsSpan }),
+        message: `${s.stools} ${one ? "stool" : "stools"} on this ${pasted(Math.min(Math.round(length), Math.ceil(need * s.stools) - 1))} mm edge ${one ? "leaves" : "leave"} ${measured} mm per person. Allowing ${limit} mm${one ? "" : " each"} would take ${pasted(need * s.stools)} mm.`,
+        hints: [fits > 0 ? `Try \`stools ${fits}\`, or choose a longer edge.` : "Choose a longer edge."],
+      });
+      out.push(citeValues(found, { subject: f, measured, limit }));
     }
     return out;
   },

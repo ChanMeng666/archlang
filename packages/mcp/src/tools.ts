@@ -282,6 +282,10 @@ const strictLabel = (coreNamespace as unknown as { strictDiagnostics?: StrictLab
 type OverprintOption = NonNullable<Parameters<typeof diagnosticToJson>[2]> extends { overprint?: infer F } ? F : never;
 const diagnosticOverprint = (coreNamespace as unknown as { diagnosticOverprint?: OverprintOption }).diagnosticOverprint;
 
+/** The `values` option (card AF125), typed and read as {@link OverprintOption} is. */
+type ValuesOption = NonNullable<Parameters<typeof diagnosticToJson>[2]> extends { values?: infer F } ? F : never;
+const diagnosticValues = (coreNamespace as unknown as { diagnosticValues?: ValuesOption }).diagnosticValues;
+
 /** What the `link` tool reports when the installed core cannot provide the `./link` subpath. */
 export interface LinkUnavailable {
   ok: false;
@@ -695,11 +699,15 @@ const afterCompile = (ds: Diagnostic[]) => ds.filter((d) => !/^W_(DOOR|WINDOW|OP
 /**
  * `lint` and `validate` attach each warning's ruleset number and its provenance (`rule`, card
  * RM1.6b), and each `W_ANNOTATION_OVERLAP` warning what it says is printed over what (`overprint`,
- * card AL6), read from the diagnostics `lint()` returned in this call. On a core without
- * `diagnosticRule` or `diagnosticOverprint` that option is empty and the warnings carry no `rule`
- * or no `overprint`, as before.
+ * card AL6), and the figures a warning states (`values`, card AF125), read from the diagnostics
+ * `lint()` returned in this call. On a core without one of those readers that option is empty and the
+ * warnings carry no such key, as before.
  */
-const WITH_RULE = { rule: newerCore.diagnosticRule, overprint: diagnosticOverprint };
+const WITH_RULE = {
+  rule: newerCore.diagnosticRule,
+  overprint: diagnosticOverprint,
+  values: diagnosticValues,
+};
 const toJsonWithRule = (source: string, ds: Diagnostic[]) => ds.map((d) => diagnosticToJson(source, d, WITH_RULE));
 
 /** Does the installed core's `suggestTopology` read `profile`? An older one drops the key without a word. One

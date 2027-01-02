@@ -69,8 +69,11 @@ export { diagnosticToJson } from "./diagnostic-json.js";
 export type {
   DiagnosticJson,
   DiagnosticJsonOptions,
+  DiagnosticObjectJson,
   DiagnosticOverprintJson,
+  DiagnosticReadingJson,
   DiagnosticRuleJson,
+  DiagnosticValuesJson,
   FixSuggestionJson,
   LabelPart,
   OverprintItemJson,
@@ -81,6 +84,9 @@ export type {
 // AL6: what a `W_ANNOTATION_OVERLAP` warning says is printed over what, for
 // `diagnosticToJson(source, d, { overprint: diagnosticOverprint })`. Read where `lint()` ran.
 export { diagnosticOverprint } from "./lint/overprint-ref.js";
+// AF125: the figures a lint warning's sentence states, for
+// `diagnosticToJson(source, d, { values: diagnosticValues })`. Read where `lint()` ran.
+export { diagnosticValues } from "./lint/values-ref.js";
 // RM1.6b: the ruleset number a lint warning was raised against, with its provenance, for
 // `diagnosticToJson(source, d, { rule: diagnosticRule })`. Read where `lint()` ran. The table's
 // values are `pure`, so a bundle that never calls it (the playground) drops them.
@@ -676,7 +682,7 @@ export type { Suggestion, SuggestionCandidate, SuggestOptions } from "./suggest.
 // Error catalog: every E_*/W_* code with cause/fix/example. Backs
 // `arch explain <CODE>` and the generated docs/error-codes.md.
 export { explain, ERROR_CATALOG, ERROR_CODES } from "./error-catalog.js";
-export type { CatalogEntry } from "./error-catalog.js";
+export type { CatalogEntry, CatalogValueField } from "./error-catalog.js";
 
 // IR + export backends (for consumers that want resolved geometry or other
 // output formats). `resolve`/`toDxf` are pure & zero-dep; `toPdf` lazily loads
