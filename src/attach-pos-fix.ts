@@ -17,17 +17,25 @@ import {
   type Standing,
   type Stretch,
 } from "./host-spot.js";
-import type { RDoor, ResolvedElement, ROpening, RRoom, RWall, RWindow } from "./ir.js";
+import type { RColumn, RDoor, ResolvedElement, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import { fmt3 as numStr } from "./num-format.js";
+import type { JunctionSpan } from "./opening-junctions.js";
 import { meetingWalls, wallPoints, type RelationCtx } from "./opening-relation.js";
 
 /** An internal resolver service. A read-only preview has no edit clients. None of it is declared on `ResolveCtx`,
- *  so a plugin's own context lacks it: the search past a wall's end comes to its caller as {@link Move} instead. */
+ *  so a plugin's own context lacks it: the search past a wall's end comes to its caller as {@link Move} instead. The
+ *  positions a refused relational opening is offered there are checked as the embed's are: against the walls that
+ *  refuse one, and not against `obstacles`. Their edits always wait for a person. */
 export interface PositionAdvice {
   attachPosFix?: PositionFix;
   jambs?: RelationCtx["jambs"];
   /** The statements of the group being resolved, and what each has come to. */
   entries?: Entries;
+  /** The columns the group sees, its own and its placed components', once all have resolved (`columnsSeen`,
+   *  `./ir/groups.ts`), or undefined when `pay` refuses the read. */
+  columns?: ColumnsSeen;
+  /** Does the storey write a column at all? Without one nothing waits for them, and nothing is charged. */
+  hasColumns?(): boolean;
   measureOpening?: typeof import("./opening-measure.js").measureOpening;
 }
 
@@ -47,9 +55,9 @@ interface OutOfRange {
 }
 
 /** What the resolver hands the answer to `ResolveCtx.diagWithOpenings`, after the two arguments that type declares
- *  (card RM9.822): the search for the fix, `false` where the statement draws several elements, and the statements of
- *  the opening's group, in which that search looks for a column. */
-export type Move = [search: PositionFix | false | undefined, entries: Entries | undefined];
+ *  (card RM9.822): the search for the fix, `false` where the statement draws several elements, and the columns the
+ *  opening's group sees ({@link PositionAdvice.columns}). */
+export type Move = [search: PositionFix | false | undefined, columns: ColumnsSeen | undefined];
 
 /** Walk a printed whole-wall station back onto a particular run. The
  * attachment fix and topology suggestions both verify the snapped result.
@@ -74,10 +82,13 @@ export interface WallChecks {
    *  may not pass, or null past the allowance. */
   bodies(host: WallSegment, all: readonly WallSegment[], walls: readonly RWall[], panel: Panel): Stretch[] | null;
   /** What to add to an edit's title for a column in front of a door or doorway standing at `at`. */
-  front(o: Doorway, at: Point, run: WallSegment, entries: Entries): string;
+  front(o: Doorway, at: Point, run: WallSegment, columns: ColumnsSeen | undefined): string;
   /** What to add to it where another wall meets `wall` between its ends: the position then chooses the rooms. */
   choice(wall: RWall, segs: readonly WallSegment[], all: readonly WallSegment[]): string;
 }
+
+/** {@link PositionAdvice.columns}. */
+export type ColumnsSeen = (pay: (steps: number) => boolean) => readonly RColumn[] | undefined;
 
 /** A group's statements, as far as they are resolved. */
 type Entries = readonly { resolved?: ResolvedElement; frame?: object }[];
@@ -120,7 +131,7 @@ const SPOT_TRIES = 3;
 export function attachPosFix(
   f: OutOfRange,
   others: readonly Standing[],
-  entries: Entries | undefined,
+  columns: ColumnsSeen | undefined,
   checks?: WallChecks,
 ): { code: "E_ATTACH_POS_RANGE"; fixes: FixSuggestion[]; stands: Standing } | undefined {
   const { attach, wall, segs, total, past, rel } = f;
@@ -161,7 +172,7 @@ export function attachPosFix(
       const at = f.unit === "mm" ? text : `${text}%`;
       const kind = f.door ? "door" : f.parallel ? "opening" : "window";
       const note = checks
-        ? checks.front({ ...rel.leaf, kind, width: f.width }, p, host, entries ?? []) + checks.choice(wall, segs, all)
+        ? checks.front({ ...rel.leaf, kind, width: f.width }, p, host, columns) + checks.choice(wall, segs, all)
         : UNCHECKED;
       const fix: FixSuggestion = {
         title: `move it to ${at}, the nearest position where it fits${note}`,
@@ -192,7 +203,7 @@ export function attachPosFix(
 export type PositionFix = ((
   f: OutOfRange,
   others: readonly Standing[],
-  entries?: Entries,
+  columns?: ColumnsSeen,
 ) => ReturnType<typeof attachPosFix>) & {
   stands(
     o: RDoor | RWindow | ROpening,
@@ -201,9 +212,17 @@ export type PositionFix = ((
     run: WallSegment,
     all: readonly WallSegment[],
     walls: readonly RWall[],
-    own: readonly ResolvedElement[],
+    columns: ColumnsSeen | undefined,
     meant?: Meant,
   ): string | null;
+  /** What stands in the run of a straight `host`, or before it, that the refusal of a relational opening does
+   *  not read (RM9.951). In the host's own coordinates, or null past the allowance. Absent: nothing is looked for. */
+  obstacles?: {
+    /** The walls `lint` reports there. */
+    walls(host: WallSegment, all: readonly WallSegment[], walls: readonly RWall[]): JunctionSpan[] | null;
+    /** The columns in the way of `o`. */
+    columns(o: Doorway, host: WallSegment, seen: ColumnsSeen): JunctionSpan[] | null;
+  };
   /** What tells its results apart in a memo key: one that looks for nothing in the way has other edits. */
   key: string;
 };

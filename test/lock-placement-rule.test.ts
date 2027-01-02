@@ -299,7 +299,7 @@ suite("a name the rule reads", () => {
         const ast = parse(src).plan!;
         const { trace, value } = traceScopes(() => resolveAllUnmemoised(ast, BUILTIN_REGISTRY, NULL_WORLD));
         irs.push(value.ir!);
-        return bindingSide(src, ast, defs[k]!, trace, new Map([[undefined, trace.storeys.get(value.ir!)!]]));
+        return bindingSide(src, ast, defs![k]!, trace, new Map([[undefined, trace.storeys.get(value.ir!)!]]));
       });
       const rules = new PlacementRules(
         [x, y].map((src, k) => {

@@ -72,6 +72,7 @@ import {
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
 import { cite } from "../rule-ref.js";
+import { citeValues } from "../values-ref.js";
 import { shrinkWords } from "../shrink-hint.js";
 import { floorColumns } from "../standing-columns.js";
 import { drawStorey } from "../plan-steps.js";
@@ -611,6 +612,8 @@ export const furnClearance: LintRule = {
           `Or move "${fn}" to a wall run with ${required} mm of free floor in front of it${column ? `, clear of column "${column.id}"` : ""}.`,
         ],
       };
+      const other = named ?? column;
+      citeValues(found, { subject: f, measured: available, limit: required, residual: short, other });
       const entry = frontEntry(ctx.rules, f.category);
       out.push(entry === undefined ? found : cite(ctx.rules, `frontClearanceByCategoryMm.${entry}`, found));
     }

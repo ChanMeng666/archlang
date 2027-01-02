@@ -50,6 +50,22 @@ export interface CatalogEntry {
    * among them.
    */
   fixed?: string;
+  /**
+   * The fields of a diagnostic's `values` (`diagnosticValues`, card AF125) this code may carry, by
+   * name; `readings[].x` is field `x` of an entry of the `readings` list. Names and types are a public
+   * surface that only grows (`scripts/compat-check.mjs`). Absent for a code that carries none.
+   */
+  values?: Readonly<Record<string, CatalogValueField>>;
+}
+
+/** One field a code's `values` may carry. */
+export interface CatalogValueField {
+  /** `mm`: a number of millimetres. `count`: a whole number. `element`: a `DiagnosticObjectJson`. `side`: one of a reading's `side` words. `list`: an array of readings. */
+  type: "mm" | "count" | "element" | "side" | "list";
+  /** What the field holds for this code. */
+  meaning: string;
+  /** Absent from some of the code's diagnostics: the sentence then does not state it. */
+  optional?: true;
 }
 
 /** Every key of every family in a union of family types (`keyof (A | B)` would keep only the shared ones). */

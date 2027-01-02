@@ -169,7 +169,9 @@ export interface ResolveCtx {
    * it places, and each one an earlier `answer` of the group placed (`stands`); `inInstance`: the group
    * is a placed component, which sees nothing of the plan round it. A context of the declared
    * members alone hands `answer` on as it was given: the compiler passes it more than these two. One
-   * that spreads the compiler's own may pass it only these. Optional (append-only).
+   * that spreads the compiler's own may pass it only these. In a context of the declared members alone, the places offered for an opening refused
+   * `between` two rooms or `on` a room's edge are not checked for what only `lint` reports there, a column
+   * in front among them. Optional (append-only).
    */
   diagWithOpenings?(
     d: Diagnostic,
