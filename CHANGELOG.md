@@ -138,6 +138,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `door glazed_sliding … slide both` draws a patio door of four glass panels that opens from the middle
+  ([issue #2842](https://github.com/ChanMeng666/archlang/issues/2842), contributed by
+  [@beijbom](https://github.com/beijbom)): the outer two are fixed and the middle two slide outwards over them, each with
+  its arrow, on the track towards the inside of the building. It is still one door of the full `width`; `describe --json`
+  and Plan JSON say `slide: "both"`, and the checks read half the width as what is left to walk through, in the middle of
+  the doorway. It was `E_DOOR_KIND_CLAUSE`; on `sliding` and `bifold` it still is. The 3D package does not open the four
+  panels yet: with `--doors plan` such a door stays closed, and `assumptions` says so.
 - `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
   documentation is, and `--version` (or `-V`) prints its version. It used to print nothing and wait for a client. Started any
   other way, the server is unchanged.

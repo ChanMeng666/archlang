@@ -641,7 +641,8 @@ function doorRec(d: RDoor): Rec<Point> {
   const off = (from: Point, v: Point): Point => ({ x: from.x + v.x * d.width, y: from.y + v.y * d.width });
   // A `slide both` pair (card RM9.144) is symmetric about the door's centre line: a pocket pair
   // across the wall line too, so its record is the unordered jambs; a barn pair is handed only by
-  // its face, the record a `double` door uses.
+  // its face, and a glazed pair only by its moving panels' track, on that same face:
+  // the record a `double` door uses.
   if (both)
     return kind === "pocket"
       ? { form: "set", label, pts: [p, o] }
