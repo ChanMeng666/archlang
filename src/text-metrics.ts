@@ -152,6 +152,22 @@ export function clusterCut(text: string, limit: number, from = 0): number {
   return i;
 }
 
+/** The most text {@link cutBack} reads to find a boundary. */
+const BACK = 400;
+
+/**
+ * {@link clusterCut} deep in a long text, without reading it from its start: from the nearest character below the
+ * first combining range, where a cluster always begins, or else {@link BACK} units back (past a longer run of flags
+ * the pairs may then be read one off).
+ */
+export function cutBack(text: string, limit: number, floor = 0): number {
+  const stop = Math.max(floor, limit - BACK);
+  let from = limit;
+  while (from > stop && !(text.charCodeAt(from) < 0x300)) from--;
+  if (from > floor && text.codePointAt(from - 1)! > 0xffff) from--;
+  return clusterCut(text, limit, from);
+}
+
 /** Below the first combining range each character is already a cluster. */
 const clusters = (text: string) => (/[\u0300-\uffff]/.test(text) ? text.match(CLUSTER)! : text);
 
@@ -228,6 +244,20 @@ export function fitEnd(text: string, from: number, cells: number, wide = hasWide
     if (left < 0) break;
   }
   return i;
+}
+
+/**
+ * How many of `text`'s characters from `from` on draw within `room` ems ({@link inkWidth}), as the
+ * index the fit ends at, always between two clusters. It stops at the edge, so a long text costs no
+ * more than the room. {@link fitEnd} counts characters, and a run of `W` draws half as wide again.
+ */
+export function inkEnd(text: string, room: number, from = 0): number {
+  for (let i = from; i < text.length; from = i) {
+    i = clusterEnd(text, from);
+    room -= inkWidth(text.slice(from, i), 1);
+    if (room < 0) break;
+  }
+  return from;
 }
 
 /**

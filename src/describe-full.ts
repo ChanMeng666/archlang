@@ -12,6 +12,7 @@ import { quantityFactsWithRings } from "./describe/net-floor.js";
 import { optInFacts } from "./describe/opt-in-facts.js";
 import { siteKeepReader } from "./keep-site.js";
 import type { SceneSummary } from "./describe/types.js";
+import { WALL_ADVICE } from "./wall-advice.js";
 
 /**
  * Produce a {@link SceneSummary} for ArchLang `source`. Never throws on a
@@ -33,5 +34,6 @@ export function describeForLevel(source: string, opts: DescribeOptions, level?: 
     opts,
     optInFacts(opts.netFloorRings ? { quantities: quantityFactsWithRings } : {}, level),
     siteKeepReader,
+    WALL_ADVICE,
   );
 }

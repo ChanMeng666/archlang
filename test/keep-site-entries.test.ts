@@ -242,8 +242,11 @@ suite("every entry of the package hands the reader in", () => {
       "src/describe.ts", // hands on the reader it was handed (its `site`)
       "src/ir.ts", // declares the three
       "src/pipeline.ts", // hands on the reader `compileUncached` or the playground gave it
+      "src/publish-fixes.ts", // hands on the reader the report it publishes was made with
       "src/resolve-full.ts", // the wrappers every other file imports
       "src/resolve-plan.ts", // resolvePlanWith: declares it
+      "src/resolve-unmemoised.ts", // resolveAllUnmemoisedWith: declares it
+      "src/wall-advice.ts", // hands the function on to src/publish-fixes.ts, which gives it the reader
     ]);
     expect(naming(OPTIONAL)).toEqual([
       "src/compile-drawing.ts", // the playground's compile: its caller's reader, or none
@@ -265,8 +268,8 @@ suite("every entry of the package hands the reader in", () => {
     // The checks of a plugin's results are handed in at the same doors (RM9.598), at every call: a door
     // that takes `plugins` and hands none would read their results unchecked.
     for (const [f, n] of [
-      ["src/resolve-full.ts", 4],
-      ["src/resolve-plan.ts", 2],
+      ["src/resolve-full.ts", 3],
+      ["src/resolve-plan.ts", 3],
       ["src/compile-uncached.ts", 1],
     ] as const)
       expect((code(f).match(/PLUGIN_CHECKS\b(?=,?\s*\))/g) ?? []).length, f).toBe(n);

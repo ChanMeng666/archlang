@@ -65,14 +65,17 @@ const idOf = (key: string): string => /\[([^\]]*)\]/.exec(key)?.[1] ?? "";
  * So is `facade-probe-order` (backlog E.17): `probeSide` decides equidistant facade walls by
  * the outermost face, then the thicker wall, never by `ir.walls` order, so a placed storey
  * draws the `dims auto` chains the storey itself draws. A `scene.dims` violation at T0 is NEW.
+ *
+ * So is the corner half of `facing-tie`: a window on a room's corner faces as its own wall does
+ * (RM9.705), so only a wall at 45° is a tie.
  */
 export const KNOWN_CLASSES: Readonly<Record<ClassName, KnownClass>> = {
   "facing-tie": {
     status: "declared",
     law: "equivariance",
-    site: "src/site.ts:215-216,229,232-236 (ties resolve horizontal-first, then N/W)",
+    site: "src/site.ts `normalFacing` (a tie resolves horizontal-first)",
     summary:
-      "a window on a room corner (equidistant from two edges) or on a wall at 45° is a TIE, and ties resolve N/S before E/W by stated convention — a page-order rule, so an axis swap changes the answer",
+      "a window on a wall at 45° is a TIE, and ties resolve N/S before E/W by stated convention — a page-order rule, so an axis swap changes the answer",
     covers: (v, c) => c.swaps && v.path === "windows[].facing" && windowOnTie(c.obs0, idOf(v.key)),
   },
   "float-translation": {

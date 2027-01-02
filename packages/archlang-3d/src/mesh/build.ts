@@ -213,7 +213,7 @@ import {
 import { LEAF_MM } from "./door-leaf.js";
 import { type LiftSection, liftSections } from "./door-lift.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
-import { cutEnds, insideOf, OPENING_DETAIL, storeyTrim, type TrimInput } from "./openings.js";
+import { cutEnds, OPENING_DETAIL, storeyTrim, type TrimInput, windowSides } from "./openings.js";
 import { plinthValue, STAIR_PLINTH_RULE, stairPlinth } from "./stair-plinth.js";
 import { climbFrom, climbsFromLower, stopAbove } from "./stair-climb.js";
 import { slabOver } from "./stair-rail-slab.js";
@@ -317,7 +317,8 @@ export const FURNITURE_DEFAULT_MM = 750;
  *
  * Every family listed here now has a T0 generator (cards V3, V5, V6), so the table is read only
  * when a T0 piece is built as a grey box after all: at a turn that is not a quarter turn (a
- * hand-made Scene3D; the core turns furniture by quarter turns only). It stays for that, and
+ * hand-made Scene3D; the core turns furniture by quarter turns only), or for a family that draws its
+ * own seats beside an older core without `symbolSeating` (`seatingUnread`). It stays for those, and
  * because it is a public export of this package (removing it would break a consumer).
  */
 export const FURNITURE_HEIGHT_MM: Readonly<Record<string, number>> = {
@@ -3103,6 +3104,7 @@ function levelNodes(
   // the plan writes them in (RM8.6b), round the storey's walls, columns, doorways and furniture,
   // each piece of furniture at the heights it is built to below (RM8.6b n3).
   const unreadTrim = new Set<string>();
+  const sideOf = windowSides(lv);
   const trimInputs: TrimInput[] = lv.openings.flatMap((o) => {
     const host = hostOf.get(o.host);
     if (!host || closed.has(o.id) || fromBelow(o)) return [];
@@ -3121,7 +3123,7 @@ function levelNodes(
     if (o.kind === "window") {
       const t = host.thickness / MM;
       const rail = railHeight(head - o.sill);
-      const side = rail < OPENING_DETAIL.sillThickness(t) * MM ? insideOf(o, host.thickness, lv) : null;
+      const side = rail < OPENING_DETAIL.sillThickness(t) * MM ? sideOf(o, host.thickness) : null;
       const required = o.sill > 0 && side !== "both" ? OPENING_DETAIL.sillThickness(t) : OPENING_DETAIL.reveal(t);
       if (side !== null && required * MM > rail) {
         ledger.push({

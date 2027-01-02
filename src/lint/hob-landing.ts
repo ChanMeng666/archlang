@@ -7,12 +7,15 @@
  * rectangle is its shape; a wall is its straight body.
  */
 
+import { takeOutline } from "./outline-steps.js";
+import { outlineSpans } from "../outline-reads.js";
+import type { LintContext } from "./context.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { type ClearWorld, clearStrips, type Strip } from "../furniture-relation.js";
 import { measureStrip } from "../furniture-strips.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { RFurniture } from "../ir.js";
-import { type HobWorldSource, wcWorld } from "./clearance-measure.js";
+import { wcWorld } from "./clearance-measure.js";
 
 /** Is this category a landing worktop beside a hob (the `counter` family: `counter`, `worktop`)? A
  *  sink, a fridge, a bar counter or an island is not one (`W_HOB_NO_LANDING`). */
@@ -50,14 +53,14 @@ const ABUT_EPS_MM = VERTEX_EPS;
  * side; no other piece is read. `pay` is asked for it all before it is done.
  */
 export function hobLandings(
-  src: HobWorldSource,
+  ctx: LintContext,
   f: RFurniture,
   counters: readonly RFurniture[],
   depth: number,
   pay?: (steps: number) => void,
 ): [HobLandingSide, HobLandingSide] {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
-  const walls: ClearWorld = wcWorld([], src, pay);
+  const walls: ClearWorld = wcWorld([], ctx, pay);
   // Both sides: one pass over the counters and the sort of their spans, then the walls.
   pay?.(2 * (counters.length * (1 + Math.ceil(Math.log2(counters.length + 1))) + walls.segments.length));
   const one = (s: Strip): HobLandingSide => {
@@ -66,6 +69,20 @@ export function hobLandings(
     const spans: Array<[number, number]> = [];
     for (const c of counters) {
       if (c === f) continue;
+      const over = { x: c.at.x, y: c.at.y, w: c.size.w, h: c.size.h };
+      if (c.poly) {
+        // What the outline covers of the hob's own depth, stretch by stretch along the run.
+        if (alongX) [over.y, over.h] = [s.lo, s.hi - s.lo];
+        else [over.x, over.w] = [s.lo, s.hi - s.lo];
+        if (Math.min(c.at.y + c.size.h, over.y + over.h) <= Math.max(c.at.y, over.y)) continue;
+        if (Math.min(c.at.x + c.size.w, over.x + over.w) <= Math.max(c.at.x, over.x)) continue;
+        for (const p of outlineSpans(c.poly, over, alongX ? "x" : "y", takeOutline(ctx)) ?? []) {
+          const near = ((alongX ? p.x : p.y) - s.face) * sign;
+          const far = near + sign * (alongX ? p.w : p.h);
+          spans.push([Math.min(near, far), Math.max(near, far)]);
+        }
+        continue;
+      }
       const l0 = alongX ? c.at.y : c.at.x;
       const l1 = l0 + (alongX ? c.size.h : c.size.w);
       if (Math.min(l1, s.hi) - Math.max(l0, s.lo) <= 0) continue;

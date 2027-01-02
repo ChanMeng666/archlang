@@ -415,7 +415,7 @@ export const WHOLE = digestTable("WHOLE", [
   ["21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c", "test/fixtures/zones-levels.arch"],
 
   // net room stamps and basis note (was 392675a2); re-measured for PS2.4, see the header of test/import-module-lets.test.ts; re-measured for PS2.4, see the header of test/while-byte-identity-baseline.ts
-  ["765e742eb1654f83f553e480944b676eca5a4ca9e758d683bdeb68deb125a2ed", "test/fixtures/zones-wings.arch"],
+  ["52d00f961f7b44b78d73d8b321d040526b1803dfc9aa59a2c39e515aa2fed1b0", "test/fixtures/zones-wings.arch"],
 
   // net room stamps and basis note (was 07995653)
   ["d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d", "test/recovery-corpus/attached.arch"],
@@ -489,11 +489,13 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.551: lint hints name a change that was tried (was b76de272); RM9.552: door hints offer only what fits (was 9b28603c). net room stamps and basis note (was 84a24569); PS2.11e, see the header of test/import-module-lets.test.ts
   // RM9.755. The chest leaves only a point route on the grid. (was a7e55e7886860c7dc5fd7138fe0cb19152346c64c9584ac895f73d330ff62e56)
-  ["920eca7d8caa7dc3992e8ac7f4cbd950c1dca0f8cf71cce99590461901ee4eff", "eval/faults/blocked-doorway.arch"],
+  // RM9.777. The chest leaves 150 mm of the door, which was read as a point, and the warning names it. (was 920eca7d8caa7dc3992e8ac7f4cbd950c1dca0f8cf71cce99590461901ee4eff)
+  ["31a4dbbb2e03bbd15c547011e3222d5b75bcc381c698b9976116126c020ac6a0", "eval/faults/blocked-doorway.arch"],
 
   // RM9.551: lint hints name a change that was tried (was 1ac07baa); RM9.552: door hints offer only what fits (was f6a73b0a). net room stamps and basis note (was a6b4816b); PS2.11e, see the header of test/import-module-lets.test.ts
   // RM9.755. The chest leaves only a point route on the grid. (was 54cdadde679bd4170fc5aef568ab00c204ce4e5990573dbd1df8c7d95d55b6cb)
-  ["22464ccd6fe672c58d7c5c49673c0a3d8cec271c6d0a6d9b80ca4feff73421c6", "eval/faults/combined.arch"],
+  // RM9.777. The chest leaves 150 mm of the door, which was read as a point, and the warning names it. (was 22464ccd6fe672c58d7c5c49673c0a3d8cec271c6d0a6d9b80ca4feff73421c6)
+  ["e27e0fe7e86f22093a7252083e2d8c568d97ffac003a81f2dcfff4b01d2d92ea", "eval/faults/combined.arch"],
 
   // net room stamps and basis note (was 20190dd1)
   ["967b43f06cf645f2573a64da0c070f139a3e22b034fc9db8d0317c0c3475b572", "eval/faults/furniture-through-wall.arch"],
@@ -818,8 +820,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.552: door hints offer only what fits (was cfd8b96d). net room stamps and basis note (was 996428ef); `centreline_at`, see test/byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): lint text only; PS2.54: `lint()` gains one `W_DOORWAY_BLOCKED`, its dining table 250 mm off a door's face (300 from the wall's centreline, on the old datum's edge); SVG, `describe()` and diagnostics unchanged. PS2.69: `lint()` gains one `W_EXIT_APPROACH_BLOCKED`, its sofa 400 mm inside the living room's 900 mm exterior door over 250 mm of it (under the 914 mm clear floor); nothing else moved. SR7.8: `lint()` alone gains `W_SEAT_DRAWN_TWICE` on the chairs pulled up to a 900 x 900 `dining_table`, whose symbol draws its own four (relations: one chair; frames: two in each of the eight instances, sixteen). SVG, `describe()` and diagnostics unchanged; with the rule taken out of `LINT_RULES` the branch gives the old rows again (relations dceaf3d1, frames f3805544).
   // RM9.718 (was 8a6fcfe0). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.777. What the furniture leaves of the door is 763 mm, not the 840 mm of its leaf. (was 6882e83b7caebb8be08b97572cbb446c97060bf52e569d0b23f266d816028c3b)
   [
-    "6882e83b7caebb8be08b97572cbb446c97060bf52e569d0b23f266d816028c3b",
+    "c2ff7ef34e293b0b16d7e5bb74af0f9005ebd04c7b7044644ec7a706e930cb3e",
     "table:furniture-relations-plans#FURNITURE_RELATION_PLANS[0][1]",
   ],
 
@@ -1363,8 +1366,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.510: a free wall end stops on its last point (was c4f48e50)
+  // RM9.715: the page holds the scale bar's label, which its edge cut (was c7f3aed5)
   [
-    "c7f3aed54d88253f84a2bc04b5f0f4034e9d5e3a014d47c1bfc4fec015c2283b",
+    "394c50638787e405b3c0325db695c898986462f7a0e5aaacea8fa0a721bc48c6",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-a-placed-wall]",
   ],
 
@@ -1425,21 +1429,24 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.510: a free wall end stops on its last point (was f4fa9953)
+  // RM9.715: the title block stands beside the scale bar, which it printed over (was 87ff5bb0)
   [
-    "87ff5bb02f624c11108d570998cb97ca3844cb46b666bbfdbda007e472cf2559",
+    "85645ca8ea18ffc9f9564d6a865041d167f1db834b06851d712a096562fb6347",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-two-storeys-one-value]",
   ],
 
   // RM9.510: a free wall end stops on its last point (was 113f7ed9)
+  // RM9.715: the title block stands beside the scale bar, which it printed over (was 7710d212)
   [
-    "7710d212c9c09de71dc36b18597e20417901736515ba7a4865f4fa71d50af8db",
+    "92b6e9731b74fae3fbbf3c51026b8ccc11574319f7b5c01adf6b07bbb14722e9",
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-two-storeys]",
   ],
 
   // RM9.737 C1 removes 48 partition spans sampled from a circular room with no written corners.
   // Previous digest dde11a9e239ff895560fff89e5a078e14b0815bac041eac28f5d368a5eeb8f2c
+  // RM9.776: the overall span now reaches the outer arc face, 7661.77 mm (was 0f7c7634).
   [
-    "0f7c7634b42529ab140fa2dc23e0b98929c7fe7add6b9284d2df2a3381e0701f",
+    "db2f65e9e70f8f8c47d1e235b3c31b980a4bce254702a79ea8b48ed86be1c955",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:curve-call-outs]",
   ],
 

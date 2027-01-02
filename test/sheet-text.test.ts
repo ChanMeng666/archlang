@@ -666,8 +666,9 @@ ${head}
       const b = tables(interior(block(`exterior "${WORD}"`))).openings!;
       expect(b.rows[0]!.rooms).toBe(a.rows[0]!.rooms);
       expect(b.cols[1]!.w).toBe(a.cols[1]!.w);
-      // The premise: this cell is wide enough to widen the column, if a row of no word could.
-      expect(inkWidth(a.rows[0]!.rooms, a.fs) + a.fs).toBeGreaterThan(a.cols[1]!.w);
+      // The premise: the uncut name is wide enough to widen the column, if a row of no word could. The
+      // cell itself is cut to the column since card RM9.714.
+      expect(inkWidth("W".repeat(MAX_SHEET_WORD), a.fs) + a.fs).toBeGreaterThan(a.cols[1]!.w);
     });
   });
 

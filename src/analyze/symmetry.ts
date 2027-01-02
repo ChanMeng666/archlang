@@ -83,6 +83,7 @@
  * product could pass 2^53); no trig, no clock, no randomness.
  */
 
+import { pieceMid } from "../outline-reads.js";
 import { chargeSteps } from "../expr.js";
 import { sortSteps } from "../room-tiling.js";
 import type { Point } from "../ast.js";
@@ -858,6 +859,8 @@ function handed(f: RFurniture): boolean {
 }
 
 function furnitureRec(f: RFurniture): Rec<Point> {
+  // An outline draws no symbol, so it has no back and no hand.
+  if (f.poly) return { form: "set", label: `furniture ${f.category}`, pts: [...f.poly] };
   const { x, y } = f.at;
   const { w, h } = f.size;
   const spec = fixtureSpec(f.category);
@@ -953,7 +956,8 @@ function repeatsOf(rooms: readonly RRoom[], furniture: readonly RFurniture[]): R
   const boxes = rooms.map((r) => ({ id: r.id, box: roomBox(r) }));
   const owned = new Map<string, RFurniture[]>(rooms.map((r) => [r.id, []]));
   for (const f of furniture) {
-    const c = { x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 };
+    if (f.poly) chargeSteps(f.poly.length);
+    const c = pieceMid(f);
     const owner =
       f.room !== undefined && owned.has(f.room)
         ? f.room

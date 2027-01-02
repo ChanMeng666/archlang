@@ -255,7 +255,9 @@ ${kind} on x at 3000 width 1200`);
       }
     }
     expect(dark(shared(pane, `${yard} uses hall`))).toHaveLength(2);
-    expect(dark(shared(pane, `${split} uses hall`))).toHaveLength(2);
+    // One court of the two is enough, as for a window there (RM9.906). Two indoor rooms are not.
+    expect(dark(shared(pane, `${split} uses hall`))).toHaveLength(0);
+    expect(dark(shared(pane, `${split} uses hall`.replace('"Court"', '"Court" uses hall')))).toHaveLength(2);
     expect(dark(shared("door sliding", yard))).toHaveLength(2);
   });
 
@@ -486,12 +488,12 @@ window id=w on y at center width 1200`);
     expect(criterion(src, "R12").evidence).toEqual([{ ids: ["w"], fact: "habitable windows face E" }]);
   });
 
-  it("keeps an ambiguous pane and takes E before W in either room order", () => {
+  it("keeps an ambiguous pane and takes N before S in either room order", () => {
     const a = "room id=a at (0,0) size 3000x3000 uses bedroom";
     const b = "room id=b at (3000,0) size 1500x1500 uses bedroom";
     const c = "room id=c at (3000,1500) size 1500x1500 uses bedroom";
-    // At the two corners the page facings are S and N. With north to the left,
-    // a, b and c look S, W and E, so choosing the first or last room would fail.
+    // Each room looks across the pane's own wall, also at its corner (RM9.705). With north to
+    // the left a looks S and b and c look N, so choosing the first or last room would fail.
     for (const rooms of [
       [a, b, c],
       [c, b, a],
@@ -500,7 +502,7 @@ window id=w on y at center width 1200`);
 ${rooms.join("\n")}
 wall id=y partition thickness 100 { (3000,0) (3000,3000) }
 window id=w on y at center width 1200`);
-      expect(criterion(src, "R12").evidence).toEqual([{ ids: ["w"], fact: "habitable windows face E" }]);
+      expect(criterion(src, "R12").evidence).toEqual([{ ids: ["w"], fact: "habitable windows face N" }]);
     }
   });
 

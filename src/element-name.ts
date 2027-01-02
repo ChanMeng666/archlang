@@ -19,10 +19,9 @@ export const nameOrId = (e: { readonly id: string; readonly label?: string }): s
 /** The longest name a diagnostic quotes: a longer one is cut, so a report stays far smaller than its plan. */
 export const ECHO_NAME_MAX = 200;
 
-/** Quote a bounded prefix of the name at a whole cluster. */
-export function echoName(name: string): string {
-  return name.length <= ECHO_NAME_MAX ? name : `${name.slice(0, clusterCut(name, ECHO_NAME_MAX))}…`;
-}
+/** The name whole up to `max` characters, else its first `keep` (`max` unless given), ending on a whole cluster, and `…`. */
+export const echoName = (name: string, max = ECHO_NAME_MAX, keep = max): string =>
+  name.length <= max ? name : `${name.slice(0, clusterCut(name, keep))}…`;
 
 /** {@link writtenLabel} as a diagnostic quotes it. */
 export const echoLabel = (e: { readonly label?: string }): string | undefined =>

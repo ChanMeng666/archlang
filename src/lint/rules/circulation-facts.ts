@@ -27,11 +27,14 @@
  * C.3); the two are one model whenever the storey keeps every way in.
  */
 
+import { distToPolygonEdge, pointInPolygon } from "../../geometry/polygon.js";
+import { outlinesUnread, partIn, takeOutline } from "../outline-steps.js";
 import {
   type CirculationModel,
   computeCirculation,
   type NavCache,
   failedBodyWidth,
+  type WayIn,
   walkedFromShafts,
 } from "../../analyze/circulation.js";
 import { openRunCaps, type RunCaps } from "../../analyze/open-run-widths.js";
@@ -64,22 +67,31 @@ import { openingName, withStorey } from "../element-phrases.js";
 import type { LintContext, LintRule } from "../context.js";
 import { openingClauseOf } from "../../wall-ref.js";
 import { distPointToRect, mm, shortfall } from "../measure.js";
+import { withRise } from "../climb-rise.js";
 import { widenedStair } from "../widened-stair.js";
 import { MAX_ATTRIBUTION_MEASURES, MAX_PINCH_MEASURES } from "../work.js";
 import { passableDoorWidthMm } from "./doors.js";
 import { stairName } from "./stairs.js";
 import { cite } from "../rule-ref.js";
-import { type EntranceLeft, leftAt, leftWithout, whatStands } from "../../analyze/entrance-left.js";
-import { chargeSteps } from "../../expr.js";
-import { RING_READS_PER_STEP } from "../../geometry/polygon.js";
+import {
+  doorwayPay,
+  type EntranceLeft,
+  gapAt,
+  gapsOf,
+  leftAt,
+  leftWithout,
+  MAX_DOORWAY_READS,
+  whatStands,
+} from "../../analyze/entrance-left.js";
 import { fileClosets, reachInRooms, walkedRound } from "../reach-in-closet.js";
 import { walkOf } from "../standing-columns.js";
 import { solidFurniture } from "../../fixture-layers.js";
 import { doorLandingRect } from "../../geometry/door-rects.js";
-import { rectsOverlap } from "../../geometry/rect.js";
 import { maxOf, pushAll } from "../../many.js";
 import { pieceName } from "../../element-name.js";
 
+/** The entrance that holds each room's width, beside the model it was read with. */
+const waysOf = new WeakMap<CirculationModel, ReadonlyMap<string, WayIn>>();
 const modelCache = new WeakMap<LintContext, CirculationModel | null>();
 const nearestCache = new WeakMap<LintContext, CirculationModel | null>();
 /** The one nav grid both models of a storey share: they differ only in their seeds. */
@@ -100,6 +112,18 @@ export function connectorsById(ctx: LintContext): ReadonlyMap<string, RDoor | RO
 /** The transfer check runs after the walk. Only grid availability matters, never its eroded cells. */
 export const hasWalkGrid = (ctx: LintContext): boolean => !!gridCache.get(ctx)?.grid;
 
+const risenCache = new WeakMap<LintContext, RVertical[]>();
+
+/** The storey's runs, each stair with how far it climbs ({@link withRise}), as every walk here is measured. */
+function risen(ctx: LintContext): RVertical[] {
+  let runs = risenCache.get(ctx);
+  if (!runs) {
+    runs = withRise(ctx.ir, ctx.verticals);
+    risenCache.set(ctx, runs);
+  }
+  return runs;
+}
+
 /**
  * Which access graph a judgement reads (PS0.10): the WALK view — the ways in the main entrance
  * keeps (`LintContext.walkAccess()`), judged from the front door — or the FULL view, every way
@@ -117,6 +141,11 @@ interface View {
 const walkView = (ctx: LintContext): View => ({ from: "walk", access: ctx.walkAccess(), ways: ctx.walkWays() });
 const fullView = (ctx: LintContext): View => ({ from: "nearest", access: ctx.arrivalAccess(), ways: null });
 
+/** Files the skip for a walk that was not measured because the run's count of doorway reads was spent. */
+function skipSpent(ctx: LintContext): void {
+  if ((ctx.work.doorwayReads ?? 0) >= MAX_DOORWAY_READS) ctx.skip("plan-budget");
+}
+
 /**
  * {@link circulationOf} for a rule, declaring to the coverage report (PS2.13) a storey whose
  * walk is not measured because it has rooms and no way in. A plan with no room has nothing to
@@ -128,6 +157,8 @@ function measuredCirculationOf(ctx: LintContext, from: "walk" | "nearest" = "wal
   // Walked from the shafts, and not one seed: the model is there, and measured no room.
   if (circ && circ.rooms.length === 0 && circ.blocked === undefined && ctx.building.arrivalShafts.length > 0)
     ctx.skip("arrival-no-floor");
+  // The run's count of doorway reads was spent before this storey's walk was measured.
+  if (!circ && ctx.access().hasEntrance) skipSpent(ctx);
   // TODO(coverage): the model is also null for a degenerate extent (zero-width or non-finite
   // room bounds, `navExtent` in `src/analyze/nav-grid.ts`) and when `buildGrid` returns null
   // (`buildNav`'s "none"). Neither is reached by a real plan; when one is, declare it here with
@@ -168,6 +199,7 @@ function circulationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): Cir
   if (from === "nearest" && access === ctx.walkAccess()) return circulationOf(ctx, "walk");
   const cache = from === "walk" ? modelCache : nearestCache;
   if (cache.has(ctx)) return cache.get(ctx) ?? null;
+  const ways = new Map<string, WayIn>();
   const model = computeCirculation(
     ctx.rooms,
     ctx.ir.walls,
@@ -178,16 +210,17 @@ function circulationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): Cir
     walkedFromShafts(access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
     ctx.rules.tolMm,
     undefined,
-    ctx.verticals,
+    risen(ctx),
     ctx.voids,
     // A storey with no front door is walked from the shafts that arrive on it, so these
     // rules measure it instead of going silent while reachability already treats those
     // landings as the storey's way in.
     ctx.building.arrivalShafts,
     // The nearest-entrance model, when it is a second one, is read for its rooms alone.
-    { navCache: shared(ctx), routes: from === "walk", stats: ctx.work },
+    { navCache: shared(ctx), routes: from === "walk", stats: ctx.work, ways },
     ctx.openRuns,
   );
+  if (model) waysOf.set(model, ways);
   cache.set(ctx, model);
   return model;
 }
@@ -217,7 +250,7 @@ function emptiedCirculation(ctx: LintContext): { model: CirculationModel | null;
     walkedFromShafts(ctx.walkAccess(), ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
     ctx.rules.tolMm,
     undefined,
-    ctx.verticals,
+    risen(ctx),
     ctx.voids,
     ctx.building.arrivalShafts,
     { routes: false, stats: ctx.work, deadEnds },
@@ -388,7 +421,7 @@ function pinchRemedy(min: number, ctx: LintContext, { doorsClear, pieces }: Pinc
       b === undefined
         ? a
         : pieces.together || pieces.names.length > 2
-          ? listed(pieces.names)
+          ? listedShort(pieces.names)
           : a === b
             ? `either ${a}, or both`
             : `${a}, ${b} or both`;
@@ -408,7 +441,12 @@ function pinchRemedy(min: number, ctx: LintContext, { doorsClear, pieces }: Pinc
  *  for the hint. */
 interface HeldEntrance {
   clause: string;
-  names: string[];
+  /** What stands across the door, said of a door nothing fits through, where a stair or lift is among it. */
+  across?: string;
+  /** What has to move; absent where that was not measured. */
+  names?: string[];
+  /** The stairs and lifts among what holds the door, for a hint where what has to move was not measured. */
+  closes: string[];
   /** All of them have to move: no one of them alone leaves the minimum. */
   together: boolean;
   /** Is a stair or lift among those the hint names? */
@@ -432,54 +470,90 @@ const acrossDoor = (runs: readonly string[], ctx: LintContext): string =>
 const listed = (xs: readonly string[]): string =>
   xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]!;
 
-/** The entrance of `view` that furniture, a stair or a lift leaves exactly `width` wide, when one does. A row
- *  with a column in it is told by the remedies for columns. */
-function heldEntrance(ctx: LintContext, view: View, width: number, min: number): HeldEntrance | null {
-  const { columnGaps, entranceBy } = shared(ctx);
-  if (!entranceBy) return null;
-  const { solids } = walkOf(ctx);
-  const pay = (n: number): boolean => {
-    chargeSteps(Math.ceil(n / RING_READS_PER_STEP));
-    return true;
+/** At most this many pieces are named in one sentence; the rest are counted. */
+const MAX_NAMED = 3;
+
+const listedShort = (xs: readonly string[]): string =>
+  xs.length > MAX_NAMED + 1 ? `${xs.slice(0, MAX_NAMED).join(", ")} and ${xs.length - MAX_NAMED} more` : listed(xs);
+
+/** Pays for what a hint reads at a doorway, out of the run's one count of it (`MAX_HINT_READS`). Past that count
+ *  the hint names no piece and the rule files `hint-budget`. */
+function heldPay(ctx: LintContext): (n: number) => boolean {
+  const pay = doorwayPay(ctx.work, "doorwayHintReads");
+  return (n) => {
+    const paid = pay(n);
+    if (!paid) ctx.skip("hint-budget");
+    return paid;
   };
-  for (const e of view.access.edges) {
-    const held = entranceBy.get(e.doorId);
-    if (!held || !view.access.entrances.includes(e.doorId) || Math.round(columnGaps!.get(e.doorId)!) !== width)
-      continue;
-    const { by, shapes } = held;
-    if (by.some((i) => shapes[i]!.column)) continue;
-    const spoken = (i: number): string =>
-      shapes[i]!.run === undefined ? `"${pieceName(solids[shapes[i]!.piece!]!)}"` : runPhrase(shapes[i]!.run!, ctx);
-    const ref = (i: number): string =>
-      shapes[i]!.run === undefined ? pieceRef(solids[shapes[i]!.piece!]!) : `\`${shapes[i]!.run}\``;
-    const who = [...new Set(by.map(spoken))];
-    const count = new Set(by.map((i) => shapes[i]!.run ?? i)).size;
-    // The hint names a piece only where the doorway without it was measured. A run goes with all its parts.
-    const wholes = (is: readonly number[]): number[] => {
-      const runs = new Set(is.flatMap((i) => shapes[i]!.run ?? []));
-      return shapes.flatMap((s, i) => (is.includes(i) || (s.run !== undefined && runs.has(s.run)) ? [i] : []));
-    };
-    const without = (is: readonly number[]) => leftWithout(held, new Set(wholes(is)), pay);
-    const enough = (left: EntranceLeft | null): boolean => (left?.left ?? 0) >= min;
-    const alone = by.length <= MAX_HELD_TRIES ? by.filter((i) => enough(without([i]))) : [];
-    const move = [...(alone.length > 0 ? alone : by)];
-    if (alone.length === 0)
-      for (let k = 0; k < MAX_HELD_TRIES; k++) {
-        const next = without(move);
-        if (!next || enough(next) || next.by.some((i) => shapes[i]!.column)) break;
-        pushAll(move, next.by);
-      }
-    // Two pieces that read alike are counted, not named twice.
-    const what = who.length === 1 && count > 1 ? `${count} pieces (${who[0]})` : listed(who);
-    return {
-      clause: ` — ${what} ${count === 1 ? "leaves" : "leave"} ${width > 0 ? `${mm(width)} mm` : "nothing"} of ${connectorPhrase(e, ctx, view)} clear`,
-      names: [...new Set(move.map(ref))],
-      together: alone.length === 0,
-      runs: move.some((i) => shapes[i]!.run !== undefined),
-      door: wayName(e.doorId, ctx),
-    };
+}
+
+/** What furniture, a stair or a lift leaves of the entrance `way` a room is walked to through, when that is what
+ *  holds the walk. A row with a column in it is told by the remedies for columns. */
+function heldEntrance(ctx: LintContext, view: View, way: WayIn, min: number): HeldEntrance | null {
+  const { entranceBy } = shared(ctx);
+  const holds = (d: string): boolean => entranceBy?.has(d) === true && (way.width > 0 || entranceBy.get(d)!.left === 0);
+  const door = way.doors.find(holds);
+  const held = door && entranceBy?.get(door);
+  const e = view.access.edges.find((x) => x.doorId === door);
+  // Where the leaf is what holds the walk, the door is named and not the piece beside it.
+  if (!held || !e || (way.gap ?? held.gap).width > way.width) return null;
+  const { shapes } = held;
+  // Where a wider gap leads nowhere, what stands beside the one the walk takes is what holds it.
+  const gap = way.gap && way.gap.width < held.left ? way.gap : undefined;
+  const by = gap?.by ?? held.by;
+  if (by.length === 0 || by.some((i) => shapes[i]!.column)) return null;
+  const { solids } = walkOf(ctx);
+  const spoken = (i: number): string =>
+    shapes[i]!.run === undefined ? `"${pieceName(solids[shapes[i]!.piece!]!)}"` : runPhrase(shapes[i]!.run!, ctx);
+  const ref = (i: number): string =>
+    shapes[i]!.run === undefined ? pieceRef(solids[shapes[i]!.piece!]!) : `\`${shapes[i]!.run}\``;
+  const who = [...new Set(by.map(spoken))];
+  const count = new Set(by.map((i) => shapes[i]!.run ?? i)).size;
+  const pay = heldPay(ctx);
+  // The hint names a piece only where the doorway without it was measured. A run goes with all its parts.
+  const without = (is: readonly number[]): EntranceLeft | null => {
+    if (!pay(2 * shapes.length)) return null;
+    const runs = new Set(is.flatMap((i) => shapes[i]!.run ?? []));
+    const gone = new Set(is);
+    shapes.forEach((s, i) => {
+      if (s.run !== undefined && runs.has(s.run)) gone.add(i);
+    });
+    return leftWithout(held, gone, pay);
+  };
+  // Of a doorway with another, wider gap, the one the walk takes is what has to widen.
+  const mid = gap && { x: (gap.from.x + gap.to.x) / 2, y: (gap.from.y + gap.to.y) / 2 };
+  const gapIn = (left: EntranceLeft): { width: number; by: number[] } | null => {
+    if (!mid) return { width: left.left, by: left.by };
+    const gaps = gapsOf(left, pay);
+    return gaps && gapAt(gaps, mid);
+  };
+  const clears = (i: number): boolean => {
+    const left = without([i]);
+    return left !== null && (gapIn(left)?.width ?? 0) >= min;
+  };
+  const alone = by.length <= MAX_HELD_TRIES ? by.filter(clears) : [];
+  const move = [...(alone.length > 0 ? alone : by)];
+  let proved = alone.length > 0;
+  for (let k = 0; !proved && k < MAX_HELD_TRIES; k++) {
+    const next = without(move);
+    const now = next && gapIn(next);
+    if (!now) break;
+    proved = now.width >= min;
+    if (next.by.some((i) => shapes[i]!.column)) break;
+    if (!proved) pushAll(move, now.by);
   }
-  return null;
+  // Two pieces that read alike are counted, not named twice.
+  const what = who.length === 1 && count > 1 ? `${count} pieces (${who[0]})` : listedShort(who);
+  const runs = (is: readonly number[]): boolean => is.some((i) => shapes[i]!.run !== undefined);
+  return {
+    clause: ` — ${what} ${count === 1 ? "leaves" : "leave"} ${way.width > 0 ? `${mm(way.width)} mm` : "nothing"} of ${connectorPhrase(e, ctx, view)} clear`,
+    ...(runs(by) ? { across: `${what} ${count === 1 ? "stands" : "stand"} across the door from outside` } : {}),
+    ...(proved ? { names: [...new Set(move.map(ref))] } : {}),
+    closes: [...new Set(by.filter((i) => shapes[i]!.run !== undefined).map(ref))],
+    together: alone.length === 0,
+    runs: runs(move),
+    door: wayName(e.doorId, ctx),
+  };
 }
 
 /**
@@ -624,7 +698,7 @@ function pinchPieces(
       left,
       walkedFromShafts(view.access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
       ctx.rules.tolMm,
-      ctx.verticals,
+      risen(ctx),
       ctx.voids,
       ctx.building.arrivalShafts,
       undefined,
@@ -645,7 +719,7 @@ function pinchPieces(
       const zone = c && doorLandingRect(c, depth);
       return zone ? [zone] : [];
     });
-    return pieces.filter((f) => zones.some((z) => rectsOverlap(z, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h })));
+    return pieces.filter((f) => zones.some((z) => partIn(ctx, f, z)));
   };
   let anywhere: RFurniture[] | undefined;
   for (const roomId of rooms) {
@@ -659,7 +733,12 @@ function pinchPieces(
   for (const [roomId, p] of places) {
     if (!rooms.has(roomId)) continue;
     const near = solids
-      .map((f) => ({ f, d: distPointToRect(p, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }) }))
+      .map((f) => {
+        const box = distPointToRect(p, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
+        // No nearer than its box, so one past the width asked for keeps the box's distance.
+        if (!("poly" in f && f.poly) || box > min || !takeOutline(ctx)(f.poly.length)) return { f, d: box };
+        return { f, d: pointInPolygon(p.x, p.y, f.poly) ? 0 : distToPolygonEdge(p, f.poly) };
+      })
       .sort((a, b) => a.d - b.d);
     const first = near[0]!;
     if (WALK_COLUMN in first.f || first.d > min / 2) continue;
@@ -675,7 +754,8 @@ function pinchPieces(
     found.set(roomId, set);
     for (const f of set) away.add(f);
   }
-  if (found.size === 0 || [...found.values()].some((set) => set.length !== away.size)) return out;
+  if (found.size === 0 || outlinesUnread(ctx) || [...found.values()].some((set) => set.length !== away.size))
+    return out;
   const without = measure(solids.filter((f) => !away.has(f)));
   for (const [roomId, set] of found) {
     if ((without.get(roomId) ?? 0) < min) continue;
@@ -901,7 +981,7 @@ function readingsWithRunsWidened(
     solids,
     walkedFromShafts(view.access, arrivals, ctx.rooms, ctx.ir),
     ctx.rules.tolMm,
-    ctx.verticals.map(widen),
+    risen(ctx).map(widen),
     ctx.voids,
     arrivals,
     undefined,
@@ -1255,7 +1335,10 @@ function attributeBottlenecks(
         if (grown) stairs.set(v.id, grown);
         return { ...d, width, _foot: { ...(grown?.foot ?? d._foot), width: Math.max(d._foot.width, want) } };
       });
-    const verticals = stairs.size > 0 ? ctx.verticals.map((v) => stairs.get(v.id)?.stair ?? v) : ctx.verticals;
+    const verticals = risen(ctx).map((v) => {
+      const wide = stairs.get(v.id)?.stair;
+      return wide && v.kind === "stair" ? { ...wide, _rise: v._rise } : v;
+    });
     const openings = ctx.openings.map((o) => (wider.has(o.id) ? { ...o, width: wider.get(o.id)! } : o));
     // Judged from the same ways in as the reading it re-measures (PS0.10; the arrival ways, U.1,
     // when the view keeps fewer than every entrance without naming a main entrance): widening a
@@ -1350,11 +1433,7 @@ function heldWhenWider(ctx: LintContext, e: AccessEdge, solids: RFurniture[]): b
   const width = clearingWidth(e, ctx);
   const wider = e.leaves ? pairDoor(e, ctx, width) : { ...c, width };
   if (!wider) return false;
-  const pay = (n: number): boolean => {
-    chargeSteps(Math.ceil(n / RING_READS_PER_STEP));
-    return true;
-  };
-  const left = leftAt(wider, wider, roomBox(room), whatStands(solids, ctx.verticals), pay);
+  const left = leftAt(wider, wider, roomBox(room), whatStands(solids, risen(ctx)), heldPay(ctx));
   return !!left && left.left < ctx.rules.minPathClearWidthMm;
 }
 
@@ -1703,6 +1782,7 @@ export const pathTooNarrow: LintRule = {
       (id) => seals.walk.has(id) || (facts.walk.get(id)?.bottleneckClearWidthMm ?? min) < min,
     );
     const emptied = tight.length > 0 ? emptiedCirculation(ctx) : null;
+    if (emptied && !emptied.model) skipSpent(ctx);
     if (emptied?.model) {
       const [fact, seal] = [factIn(emptied.model), blockedIn(emptied.model)];
       for (const id of tight) {
@@ -1795,13 +1875,13 @@ export const pathTooNarrow: LintRule = {
       if (sealed === undefined) return null;
       const tail = "the room is reached only through its own door from outside";
       const failed = failedBodyWidth(sealed, circ);
-      const runs = circ.blocked?.find((b) => b.roomId === r.id)?.runs ?? [];
+      const across = acrossOf(r.id, "walk");
       const message =
         failed !== undefined
           ? `From the main entrance the walk to ${nameOf(r)} is blocked at the ${mm(min)} mm minimum. Even a body ${mm(failed)} mm wide cannot pass on the grid. Only a point gets through. The room is reached only through its own door from outside.`
           : sealed > 0
             ? `From the main entrance the walk to ${nameOf(r)} squeezes to ${mm(sealed)} mm and stops there (${mm(shortfall(min, sealed))} mm below the ${mm(min)} mm minimum); ${tail}.`
-            : `From the main entrance the walk to ${nameOf(r)} is blocked: ${runs.length > 0 ? `${acrossDoor(runs, ctx)} and no way past was found` : `${sealedBy(ctx)} leave no gap at all`} (0 mm against the ${mm(min)} mm minimum); ${tail}.`;
+            : `From the main entrance the walk to ${nameOf(r)} is blocked: ${across !== undefined ? `${across} and no way past was found` : `${sealedBy(ctx)} leave no gap at all`} (0 mm against the ${mm(min)} mm minimum); ${tail}.`;
       const ids = [...new Set((own.get(r.id) ?? []).map((id) => wayName(id, ctx)))].join(", ");
       return {
         severity: "warning",
@@ -1865,39 +1945,64 @@ export const pathTooNarrow: LintRule = {
       };
     };
     const pinches = { walk: readView("walk", walk), full: readView("full", full) };
-    /** The entrance whose width is the room's own reading. */
-    const heldBy = { walk: new Map<number, HeldEntrance | null>(), full: new Map<number, HeldEntrance | null>() };
-    const heldAt = (id: string, view: "walk" | "full" = own.has(id) ? "full" : "walk"): HeldEntrance | null => {
-      if (emptied && reachIn.has(id)) return null;
-      const w = seals[view].get(id) ?? facts[view].get(id)?.bottleneckClearWidthMm;
-      if (w === undefined || w >= min) return null;
-      let held = heldBy[view].get(w);
+    /** What holds the entrance a room is walked to through, read once for each entrance, and each gap of it. */
+    const heldBy = { walk: new Map<string, HeldEntrance | null>(), full: new Map<string, HeldEntrance | null>() };
+    const wayOf = (id: string, view: "walk" | "full"): WayIn | undefined =>
+      waysOf.get(view === "full" ? circFull : circ)?.get(id);
+    const heldIn = (way: WayIn, view: "walk" | "full"): HeldEntrance | null => {
+      const { from, to } = way.gap ?? {};
+      const key = [...way.doors, way.width, from?.x, from?.y, to?.x, to?.y].join("\u0000");
+      let held = heldBy[view].get(key);
       if (held === undefined) {
-        held = heldEntrance(ctx, view === "walk" ? walk : full, w, min);
-        heldBy[view].set(w, held);
+        held = heldEntrance(ctx, view === "walk" ? walk : full, way, min);
+        heldBy[view].set(key, held);
       }
       return held;
     };
+    /** Each entrance that holds the room's width: one, but for a room behind several that are all shut. */
+    const heldAll = (id: string, view: "walk" | "full"): HeldEntrance[] => {
+      if (emptied && reachIn.has(id)) return [];
+      const w = seals[view].get(id) ?? facts[view].get(id)?.bottleneckClearWidthMm;
+      const way = wayOf(id, view);
+      if (w === undefined || w >= min || !way || Math.round(way.width) !== w) return [];
+      return way.doors.flatMap((d) => heldIn({ ...way, doors: [d] }, view) ?? []);
+    };
+    const heldAt = (id: string, view: "walk" | "full" = own.has(id) ? "full" : "walk"): HeldEntrance | null =>
+      heldAll(id, view)[0] ?? null;
     const runsOf = (id: string, view: "walk" | "full" = own.has(id) ? "full" : "walk"): string[] =>
       (view === "full" ? circFull : circ).blocked?.find((b) => b.roomId === id)?.runs ?? [];
+    /** What stands across the door of a room nothing fits into, where a stair or lift is among it. */
+    const acrossOf = (id: string, view: "walk" | "full" = own.has(id) ? "full" : "walk"): string | undefined => {
+      const runs = runsOf(id, view);
+      const across = heldAll(id, view).flatMap((h) => h.across ?? []);
+      if (across.length > 0) return across.join(", and ");
+      return runs.length > 0 ? acrossDoor(runs, ctx) : undefined;
+    };
     const pinchOf = (id: string, view: "walk" | "full" = own.has(id) ? "full" : "walk"): Pinch => {
       const held = heldAt(id, view);
       const runs = runsOf(id, view);
-      const at = held?.runs
-        ? held
-        : runs.length > 0
-          ? { names: runs.map((x) => `\`${x}\``), together: true }
-          : (pinches[view].pieces.get(id) ?? held);
+      const known = held?.names && { names: held.names, together: held.together };
+      // Where what has to move was not measured, the stairs and lifts that stand there are still named.
+      const closes = runs.length > 0 ? runs.map((x) => `\`${x}\``) : (held?.closes ?? []);
+      const at =
+        held?.runs && known
+          ? known
+          : closes.length > 0 && (runs.length > 0 || !known)
+            ? { names: closes, together: true }
+            : (pinches[view].pieces.get(id) ?? known);
+      // With no way in recorded for the room, the door the runs stand at.
+      const door =
+        wayOf(id, view)?.doors[0] ??
+        [...(shared(ctx).entranceBy ?? [])].find(([, h]) =>
+          h.by.some((i) => runs.includes(h.shapes[i]!.run ?? "")),
+        )?.[0] ??
+        (view === "walk" ? circ : circFull).entranceId;
       return {
         doorsClear: (at === undefined ? doorsClear : allClear)[view](id),
         narrowElsewhere: pinches[view].narrow(id),
         ...(at ? { pieces: at } : {}),
         ...(runs.length > 0 ? { shut: true } : {}),
-        ...(held?.runs
-          ? { moveDoor: held.door }
-          : runs.length > 0
-            ? { moveDoor: wayName((view === "walk" ? circ : circFull).entranceId, ctx) }
-            : {}),
+        ...(held?.runs ? { moveDoor: held.door } : runs.length > 0 ? { moveDoor: wayName(door, ctx) } : {}),
       };
     };
     const routePart = clearParts(ctx.access().edges, min, false);
@@ -1931,11 +2036,15 @@ export const pathTooNarrow: LintRule = {
       const wayIn = blockedOf(r.id);
       if (wayIn !== undefined) {
         warned.add(r.id);
-        const runs = runsOf(r.id);
-        // A stair across the door shuts every room behind it: it is said once.
-        const shutBy = runs.join("\u0000");
-        if (runs.length > 0 && reported.has(shutBy)) continue;
-        reported.add(shutBy);
+        const across = wayIn > 0 ? undefined : acrossOf(r.id);
+        // A stair across the door shuts every room behind it: it is said once for each door.
+        if (runsOf(r.id).length > 0) {
+          const doors = wayOf(r.id, own.has(r.id) ? "full" : "walk")?.doors ?? [];
+          // With no way in recorded for the room, the runs that shut it say which doorway it is.
+          const shut = ["shut", ...doors, ...(doors.length > 0 ? [] : ["", ...runsOf(r.id)])].join("\u0000");
+          if (reported.has(shut)) continue;
+          reported.add(shut);
+        }
         // Two different claims, and saying the stronger one when the weaker is true is
         // the whole of 5.8. A room with a real but too-narrow way in gets that width, in
         // the same measured-deficit style as every other rule; only a room with no gap
@@ -1946,8 +2055,8 @@ export const pathTooNarrow: LintRule = {
             ? `The walk from the entrance to ${nameOf(r)} is blocked at the ${mm(min)} mm minimum. Even a body ${mm(failed)} mm wide cannot pass on the grid. Only a point gets through.`
             : wayIn > 0
               ? `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(wayIn)} mm and stops there — no way in is wider, so no route reaches the room (${mm(shortfall(min, wayIn))} mm below the ${mm(min)} mm minimum)${heldAt(r.id)?.clause ?? ""}.`
-              : runs.length > 0
-                ? `The walk from the entrance to ${nameOf(r)} is blocked: ${acrossDoor(runs, ctx)} and no way past was found (0 mm against the ${mm(min)} mm minimum).`
+              : across !== undefined
+                ? `The walk from the entrance to ${nameOf(r)} is blocked: ${across} and no way past was found (0 mm against the ${mm(min)} mm minimum).`
                 : `The walk from the entrance to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum).`;
         out.push({
           severity: "warning",

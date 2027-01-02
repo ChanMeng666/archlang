@@ -201,8 +201,16 @@ suite("a column at a door jamb (RM9.503)", () => {
 
   it("keeps furniture called column out of the threshold projection", () => {
     const src = plan("furniture column at (2500,100) size 350x300");
-    expect(widths(src)).toEqual([940, 940]);
-    expect(found(src, "W_PATH_TOO_NARROW")).toEqual([]);
+    // The walk goes round it as round any furniture (RM9.777). The threshold's own width keeps the whole door.
+    expect(widths(src)).toEqual([940, 650]);
+    expect(describe(ok(src), { facts: ["clearances"] }).clearances!.doorways.map((d) => d.clear_width_mm)).toEqual([
+      940,
+    ]);
+    const [narrow, ...more] = found(src, "W_PATH_TOO_NARROW");
+    expect(more).toEqual([]);
+    expect(narrow!.message).toContain('"column" leaves 650 mm of the door from outside');
+    expect(narrow!.hints!.join(" ")).toContain('Move "column"');
+    expect(narrow!.hints!.join(" ")).not.toContain("lead the route");
     expect(found(src, "W_DOORWAY_BLOCKED")[0]!.message).toContain('"column"');
   });
 

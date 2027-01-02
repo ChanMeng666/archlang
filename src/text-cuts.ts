@@ -7,6 +7,9 @@ import { clusterCut } from "./text-metrics.js";
 
 export { clusterCut };
 
+/** `text` without its last whole cluster, as Backspace leaves it. */
+export const dropLast = (text: string): string => text.slice(0, clusterCut(text, text.length - 1));
+
 /** The longest prefix of `text` that holds at most `max` code points and ends on a whole cluster. */
 export function cutPoints(text: string, max: number): string {
   let limit = 0;

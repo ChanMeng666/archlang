@@ -35,9 +35,28 @@ function required(): Reader {
 export const measureOpening: Reader["measureOpening"] = (...args) => required().measureOpening(...args);
 export const jambText: Reader["jambText"] = (...args) => required().jambText(...args);
 
-export const readDormers: Reader["readDormers"] = (...args) => required().readDormers(...args);
-export const resolveDormers: Reader["resolveDormers"] = (...args) => required().resolveDormers(...args);
-export const transformDormer: Reader["transformDormer"] = (...args) => required().transformDormer(...args);
+// What only a plan with a `roof` runs (src/elements/roof-body.ts). The definitions of `roof` and `roof_window` stay
+// in the compiler and call these. vite.config.js puts this module in the place of the built file that holds them, so
+// a name another built file takes from there and this one lacks fails the build.
+export const parseRoof: Reader["parseRoof"] = (...args) => required().parseRoof(...args);
+export const resolveRoof: Reader["resolveRoof"] = (...args) => required().resolveRoof(...args);
+export const settleRoof: Reader["settleRoof"] = (...args) => required().settleRoof(...args);
+export const transformRoof: Reader["transformRoof"] = (...args) => required().transformRoof(...args);
+export const parseRoofWindow: Reader["parseRoofWindow"] = (...args) => required().parseRoofWindow(...args);
+export const resolveRoofWindow: Reader["resolveRoofWindow"] = (...args) => required().resolveRoofWindow(...args);
+export const transformRoofWindow: Reader["transformRoofWindow"] = (...args) => required().transformRoofWindow(...args);
+export const axisRectangle: Reader["axisRectangle"] = (...args) => required().axisRectangle(...args);
+export const convexParts: Reader["convexParts"] = (...args) => required().convexParts(...args);
+export const faceOrder: Reader["faceOrder"] = (...args) => required().faceOrder(...args);
+export const insideFace: Reader["insideFace"] = (...args) => required().insideFace(...args);
+export const offsetRingOutward: Reader["offsetRingOutward"] = (...args) => required().offsetRingOutward(...args);
+export const offsetSupport: Reader["offsetSupport"] = (...args) => required().offsetSupport(...args);
+export const planeOf: Reader["planeOf"] = (...args) => required().planeOf(...args);
+export const zAt: Reader["zAt"] = (...args) => required().zAt(...args);
+
+// What an error suggests for a misspelt name, and no part of a drawing: without the reader the error
+// comes without it. The editor, which shows suggestions, waits for the reader (compile-worker.ts).
+export const near: Reader["near"] = () => reader?.near();
 
 /**
  * Both workers use the page's URL. A literal dynamic import would run Vite's DOM preload helper.

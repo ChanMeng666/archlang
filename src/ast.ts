@@ -701,6 +701,8 @@ export interface FurnitureNode extends NodeBase {
   kind: "furniture";
   /** Free-form category, e.g. "bed" or "sofa". */
   category: string;
+  /** An absolute, implicitly closed footprint in place of rectangular placement. */
+  polygon?: ExprPoint[];
   /** Absolute top-left corner. Mutually exclusive with {@link FurnitureNode.against}. */
   at?: ExprPoint;
   /** Wall-anchored placement (computes at/size/rotation). Exclusive with `at`. */
@@ -770,6 +772,9 @@ export interface FurnitureClear {
   sidesAllow?: FurnitureAllow[];
   leftAllow?: FurnitureAllow[];
   rightAllow?: FurnitureAllow[];
+  /** `clear corners`: where `front` meets each written side. Its depths are theirs, so it is no {@link CLEAR_ZONES} word. */
+  corners?: { span: Span };
+  cornersAllow?: FurnitureAllow[];
   /** The span of a repeated `clear` zone, refused at resolve. */
   dupSpan?: Span;
 }
@@ -1696,6 +1701,7 @@ export const PLAN_SETTING_KEYWORDS = Object.freeze([
   "paper",
   "scale",
   "height",
+  "datum level",
   "north",
   "site",
   "dims",

@@ -391,7 +391,7 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
       // An echoed diagnostic is client input. The current source alone decides the edit.
       const door = { uri: `${DOC_URI}.door.arch` };
       const text =
-        'plan "D" {\n  wall id=w1 exterior thickness 200 { (0,0) (5000,0) }\n  door id=d at (2500,9000) width 900\n}';
+        'plan "D" {\n  wall id=w1 exterior thickness 200 { (0,0) (5000,0) }\n  door id=d at (2500,9000) width 900 wall w1\n}';
       connection.sendNotification(DidOpenTextDocumentNotification.type, {
         textDocument: { ...door, languageId: "arch", version: 1, text },
       });

@@ -80,7 +80,7 @@ describe("W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-meas
   room id=back at (0,4000) size 10000x4000 label "Living" uses living
   ${pair("f", 7500, 0, "shell")}
   ${inner}
-  furniture bookshelf at (6700,150) size 1300x600
+  furniture bookshelf at (6600,150) size 1300x600
 }`;
     const ds = lint(plan(pair("n", 2500, 4000, "mid"))).filter((d) => d.code === "W_PATH_TOO_NARROW");
     expect(ds.map((d) => d.message).join("\n")).not.toContain("between");
@@ -90,6 +90,28 @@ describe("W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-meas
     calls.roomBottlenecks = 0;
     lint(plan("door id=n at (2500,4000) width 1000 wall mid"));
     expect(calls.roomBottlenecks).toBe(1);
+  });
+
+  it("a door that would meet the shelf once it is wider is measured alone too, and not widened (RM9.777)", () => {
+    // The shelf runs 100 mm farther. One `double` door 1520 wide would be left 612 mm of its own.
+    const lintIt = (x: number) =>
+      lint(`plan "P" {
+  wall id=shell exterior thickness 200 { (0,0) (10000,0) (10000,8000) (0,8000) close }
+  wall id=mid partition thickness 100 { (0,4000) (10000,4000) }
+  room id=hall at (0,0) size 10000x4000 label "Hall" uses hall
+  room id=back at (0,4000) size 10000x4000 label "Living" uses living
+  door id=f at (7500,0) width 1000 wall shell hinge left
+  door id=f2 at (8350,0) width 700 wall shell hinge right
+  door id=n at (2500,4000) width 1000 wall mid
+  furniture bookshelf at (${x - 1300},150) size 1300x600
+}`).filter((d) => d.code === "W_PATH_TOO_NARROW");
+    expect(lintIt(7900)[0]!.hints!.join(" ")).toContain("lets the walk clear the 700 mm minimum");
+    expect(calls.roomBottlenecks).toBe(1);
+    calls.roomBottlenecks = 0;
+    const [d, ...more] = lintIt(8000);
+    expect(more).toEqual([]);
+    expect(d!.hints!.join(" ")).not.toContain("lets the walk clear");
+    expect(calls.roomBottlenecks).toBe(3);
   });
 
   it("the per-run cap is a small count, and no run exceeds it, storeys together", () => {

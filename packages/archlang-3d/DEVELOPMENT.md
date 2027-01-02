@@ -63,7 +63,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `scene3d/build.ts` splits paired window cuts along the corner mitre before building
   sills and lintels. `mesh/openings.ts` follows the same mitre for reveal linings
-  and trim clearance. `mesh/slab.ts` checks a polygon opening against accepted
+  and trim clearance. The core's `windowFloorSide` checks curved floors at thick walls.
+  When a floor chord gives a different answer, `Opening.floorSide` carries the correction
+  through Scene3D to both trim and rail clearance. Older cores and scenes use the polygon.
+  `mesh/slab.ts` checks a polygon opening against accepted
   cells with `BoxTree.intersects`. In `mesh/build.ts`, a window shortened by a slab uses the
   same rail sizing as a written short window. Curved frames and glass stay within
   the host thickness. Furniture placement and trim clearance share the named room's
@@ -258,6 +261,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   A split allows two crossings per nearby flue edge, enough to enter and leave a convex part.
   If a cut exceeds the allowance or fails the polygon checks, the complete original roof
   stays in place and the ledger records `roof-chimney-cut-unresolved` for each affected ring.
+  A family whose symbol draws its own seats (`seated`, `t0-kit.ts`: a dining, meeting, patio or picnic table,
+  a workstation, a reception desk, a bar counter, a vanity, a piano) is built on the top and the seats the core's
+  `symbolSeating` gives, so no chair band or seat count is written here; a core without it leaves a grey box,
+  ledgered (`furniture-seats-not-read`).
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default
   height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`); a handed one

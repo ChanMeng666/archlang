@@ -34,7 +34,7 @@ function recountFreedom(elements: FreedomElement[], walls: FreedomReport["walls"
 /**
  * `describe --room a,b` — keep only the named rooms and the elements that TOUCH them
  * (a door/opening whose `between` names a kept room, a window/furniture whose host room
- * is kept), plus the access/circulation/freedom rows for those elements.
+ * is kept, or a window whose room was not read: `room_omitted`), plus the access/circulation/freedom rows for those elements.
  *
  * Deliberately NOT narrowed: `bbox`/`bbox_outer`, `totals`, `caption` and each room's `adjacent`
  * list. Those are facts about the whole plan, and an agent reading one room still needs
@@ -54,7 +54,7 @@ export function describeRooms(s: SceneSummary, ids: readonly string[]): SceneSum
 
   const rooms = s.rooms.filter((r) => keep.has(r.id));
   const doors = s.doors.filter((d) => touches(d.between, outside?.has(d.id)));
-  const windows = s.windows.filter((w) => w.room !== null && keep.has(w.room));
+  const windows = s.windows.filter((w) => w.room_omitted || (w.room !== null && keep.has(w.room)));
   const openings = s.openings.filter((o) => touches(o.between, outside?.has(o.id)));
   // Furniture is attributed by its declared `in <room>` clause — describe() carries no
   // position for it, so a fixture with no owning room cannot be tied to a kept room.
