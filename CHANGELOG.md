@@ -203,7 +203,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   off the face. Beside such a room, floor at one face now wins over floor that starts off the other face in a
   thin wall, as it did in a thick one, so a door there can change sides. In a thin wall this reads the plan as
   drawn, in millimetres or in feet and inches alike. A `garage` door's open panel follows the same side.
-  Doors with only rectangular rooms beside them draw as before.
+  Doors with only rectangular rooms beside them draw as before, unless the room is shallower than its wall is
+  thick (see above).
 - `W_FURNITURE_WALL_COLLISION` now measures each part of a piece drawn with `polygon` by itself. A C-shaped
   piece about the end of a wall, with each arm 10 mm into the wall from its own face, was said to be 100 mm into
   it: the distance from one arm to the other. It is no longer reported, as two rectangles there are not; arms
