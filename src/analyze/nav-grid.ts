@@ -228,6 +228,9 @@ export interface NavCache {
 export interface NavStats extends DoorwayWork, PassageWork {
   navCells: number;
   reserveNavCells?: (cells: number) => void;
+  /** What the sides of the passages are read on, where several runs walk one set of walls and doorways: read once for
+   *  all of them, and refused for all or for none. Else each run's own. */
+  passages?: PassageWork;
   /** Optional smaller allowance for the entrance scan on each grid. */
   entranceSteps?: number;
 }
@@ -2405,7 +2408,7 @@ export function buildNav(
       viaShaft ? arrivals : [],
       lifts,
       stats?.reserveNavCells,
-      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, stats ?? {}, storey),
+      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, stats?.passages ?? stats ?? {}, storey),
     );
     if (cache) cache.grid = built;
     if (stats && built) stats.navCells += built.nx * built.ny;

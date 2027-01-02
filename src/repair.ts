@@ -119,6 +119,7 @@ import { backedEdgeList, servedFault, servingWalls, type ServingWalls, wallBacke
 import { rectInRoomBox } from "./analyze/room-kind-checks.js";
 import { isAgainstWall } from "./analyze/fixture-clearance.js";
 import { computeCirculation, type CirculationModel, walkedFromShafts } from "./analyze/circulation.js";
+import type { PassageWork } from "./analyze/passage-sides.js";
 import { type ColumnPart, columnParts, ownAllowance, type TakeSteps, walkSolids } from "./analyze/column-parts.js";
 import { intoColumn, wholeColumns } from "./analyze/column-inside.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
@@ -3652,6 +3653,8 @@ function repairStorey(
 
   /** Circulation for the current arrangement, with piece `overrideIdx` at `pos`. */
   const closets = reachInRooms(lintCtx);
+  // No move changes the walls and columns along a passage: every arrangement is held to one reading of them.
+  const passages: PassageWork = {};
   type Readings = Pick<CirculationModel, "rooms" | "routes">;
   const circWith = (overrideIdx: number, pos: { x: number; y: number }): Readings | null => {
     const moving = pieces.map((p, i): RFurniture => {
@@ -3681,7 +3684,7 @@ function repairStorey(
         withRise(ir),
         ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces),
         arrivals,
-        { deadEnds },
+        { deadEnds, stats: { navCells: 0, passages } },
         openRuns,
       );
     const all = [...staticFurniture, ...dyn];
