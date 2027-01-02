@@ -48,18 +48,30 @@ export function floorColumns(ctx: LintContext): FloorColumns {
   return floor;
 }
 
-const WALKS = new WeakMap<LintContext, WalkSolids>();
+const WALKS = new WeakMap<LintContext, { walk: WalkSolids; allowance: StoreyAllowance; filed?: true }>();
+
+function walkRead(ctx: LintContext) {
+  let read = WALKS.get(ctx);
+  if (!read) {
+    const allowance = pairAllowance(ctx.building.planSteps);
+    const walk = walkSolids(ctx.furniture, ctx.columns, { ...ctx, walls: ctx.ir.walls }, (n) => allowance.take(n));
+    read = { walk, allowance };
+    WALKS.set(ctx, read);
+  }
+  return read;
+}
+
+/** {@link walkOf} with nothing filed: for a storey read before its rules run. */
+export const readWalk = (ctx: LintContext): WalkSolids => walkRead(ctx).walk;
 
 /** What a walk on this storey goes around: its furniture and its columns. */
 export function walkOf(ctx: LintContext): WalkSolids {
-  let walk = WALKS.get(ctx);
-  if (!walk) {
-    const allowance = pairAllowance(ctx.building.planSteps);
-    walk = walkSolids(ctx.furniture, ctx.columns, { ...ctx, walls: ctx.ir.walls }, (n) => allowance.take(n));
-    fileSkips(ctx, allowance);
-    WALKS.set(ctx, walk);
+  const read = walkRead(ctx);
+  if (!read.filed) {
+    read.filed = true;
+    fileSkips(ctx, read.allowance);
   }
-  return walk;
+  return read.walk;
 }
 
 /** The steps one leaf measured in full against one part of a column costs: 2.2 to 3.8 microseconds when

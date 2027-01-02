@@ -67,7 +67,7 @@ import { wallPhraseOf } from "../../wall-phrase.js";
 import { WALK_COLUMN } from "../../analyze/door-column-width.js";
 import { edgeNames } from "../edge-names.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
-import { landedOn, runWidth } from "../../analyze/nav-grid.js";
+import { landedOn, type NavStats, readPassages, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2, snapToGrid } from "../../num-format.js";
 import { roomAreaMm2, roomRing } from "../../geometry/room-ring.js";
 import type { Point } from "../../ast.js";
@@ -99,7 +99,7 @@ import {
   whatStands,
 } from "../../analyze/entrance-left.js";
 import { fileClosets, reachInRooms, walkedRound } from "../reach-in-closet.js";
-import { walkOf } from "../standing-columns.js";
+import { readWalk, walkOf } from "../standing-columns.js";
 import { solidFurniture } from "../../fixture-layers.js";
 import { doorLandingRect } from "../../geometry/door-rects.js";
 import { maxOf, pushAll } from "../../many.js";
@@ -202,6 +202,25 @@ function shared(ctx: LintContext): NavCache {
   return c;
 }
 
+/** Every way in `describe()` walks this storey from: what the lines across its passages are read by in each view. */
+const allWays = (ctx: LintContext): AccessGraph =>
+  walkedFromShafts(ctx.arrivalAccess(), ctx.building.arrivalShafts, ctx.rooms, ctx.ir);
+
+/** Read the sides of the storey's passages as `describe()` does, before any rule reads them with a door wider
+ *  (`readStoreysFirst`, RM9.1046). Nothing where demolished walls went unread: no walk is measured there. */
+export function readStoreyPassages(ctx: LintContext): void {
+  if (ctx.openRunsStop || ctx.rooms.length === 0) return;
+  const { rooms, doors, openings, voids } = ctx;
+  const stats: NavStats = ctx.work;
+  readPassages(
+    { rooms, walls: ctx.ir.walls, doors, openings, furniture: readWalk(ctx).solids, verticals: [], voids },
+    allWays(ctx),
+    ctx.building.arrivalShafts,
+    stats,
+    ctx.openRuns,
+  );
+}
+
 /**
  * The circulation model a view reads: `"walk"` judged from the ways in the walk keeps (the
  * main entrance's, PS0.10), which `W_PATH_TOO_NARROW` reads for every room without a door of its
@@ -235,7 +254,7 @@ function circulationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): Cir
     // landings as the storey's way in.
     ctx.building.arrivalShafts,
     // The nearest-entrance model, when it is a second one, is read for its rooms alone.
-    { navCache: shared(ctx), routes: from === "walk", stats: ctx.work, ways, passages },
+    { navCache: shared(ctx), routes: from === "walk", stats: ctx.work, ways, passages, allWays: allWays(ctx) },
     ctx.openRuns,
   );
   if (model) waysOf.set(model, ways);
@@ -273,7 +292,7 @@ function emptiedCirculation(ctx: LintContext): { model: CirculationModel | null;
     risen(ctx),
     ctx.voids,
     ctx.building.arrivalShafts,
-    { routes: false, stats: ctx.work, deadEnds, passages },
+    { routes: false, stats: ctx.work, deadEnds, passages, allWays: allWays(ctx) },
     ctx.openRuns,
   );
   if (model) passagesOf.set(model, passages);
@@ -764,6 +783,7 @@ function pinchPieces(
       ctx.openRuns,
       deadEnds,
       narrowest,
+      allWays(ctx),
     );
   const places = new Map<string, Point>();
   measure(solids, places);
@@ -1075,6 +1095,8 @@ function readingsWithRunsWidened(
     ctx.work,
     ctx.openRuns,
     deadEnds,
+    undefined,
+    allWays(ctx),
   );
 }
 
@@ -1485,6 +1507,7 @@ function attributeBottlenecks(
     const request = new Map<string, Set<string>>();
     for (const [roomId, set] of own) request.set(roomId, new Set(set.map((e) => e.doorId)));
     const result = new Map<string, number>();
+    const asked: NonNullable<Parameters<typeof roomBottlenecks>[10]> = { own: request, wider, result };
     const readings = roomBottlenecks(
       ctx.rooms,
       ctx.ir.walls,
@@ -1496,11 +1519,13 @@ function attributeBottlenecks(
       verticals,
       ctx.voids,
       ctx.building.arrivalShafts,
-      { own: request, wider, result },
+      asked,
       ctx.work,
       ctx.openRuns,
       deadEnds,
     );
+    // The storeys' own readings left too little for this one: the warning stands, and names no door (RM9.1046).
+    if (asked.unread && !modelCache.get(ctx)?.sides_omitted) ctx.skip("hint-budget");
     return { readings, own: result };
   };
   const clearsIn = (m: Measured, roomId: string): boolean => (m.readings.get(roomId) ?? 0) >= min;

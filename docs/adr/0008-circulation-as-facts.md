@@ -419,7 +419,9 @@ can move from one doorway of it to the next without touching a wall or a column.
   for a room whose way passes that one alone. The report stands on the room fewest doors in, and names the others past
   the place.
 - **The work is counted.** All the grids of a run, over all its storeys, share 3,000,000 reads, paid for before they are made. Past them the
-  storey's lines are left out whole, `circulation.sides_omitted` says so, and `lint` files `plan-budget`.
+  storey's lines are left out whole, `circulation.sides_omitted` says so, and `lint` files `plan-budget`. Every storey
+  is read once first, lowest first, in `lint` as in `describe()`. Reading a storey again with a door wider, to check a
+  hint, comes out of what is left.
 
 Not included: furniture in a passage against a wall (a later step, after the examples it would report are
 corrected), and the walls of every other room, where many of the reports would be false.

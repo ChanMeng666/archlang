@@ -63,6 +63,7 @@ import {
   type RunGap,
   MAX_PASSAGE_MM,
   type PassagePinch,
+  type PassageSide,
   type PassageWork,
   passagePay,
   passagePinches,
@@ -2055,10 +2056,18 @@ export interface PassageStorey {
   gaps: readonly RunGap[];
   /** Where that frame stands in the plan; absent where the walls are read as they are written. */
   from?: Point;
+  /** The ways in whose widest doorway the lines are read up to, where the walk keeps fewer of them: every view of
+   *  one storey is then paid for by one reading, the one `describe()` makes (RM9.1046), and takes its own lines. */
+  ways?: AccessGraph;
 }
 
 /** The storey with those walls and open runs, in the frame whose origin stands at `o`. */
-export function passageStorey(o: Point, walls: readonly RWall[], runs: readonly RunGap[]): PassageStorey {
+export function passageStorey(
+  o: Point,
+  walls: readonly RWall[],
+  runs: readonly RunGap[],
+  ways?: AccessGraph,
+): PassageStorey {
   const by = (p: Point): Point => ({ x: p.x - o.x, y: p.y - o.y });
   const gaps = runs.map(({ at, width, host }) => ({
     at: by(at),
@@ -2070,7 +2079,7 @@ export function passageStorey(o: Point, walls: readonly RWall[], runs: readonly 
       ...(host.arc ? { arc: { ...host.arc, center: by(host.arc.center) } } : {}),
     },
   }));
-  return { walls, gaps, from: o };
+  return { walls, gaps, from: o, ...(ways ? { ways } : {}) };
 }
 
 /** A hall, a circulation space or an entry, by its index, with the lines across it ({@link passagePinches}) and the
@@ -2125,9 +2134,50 @@ function closesWay(g: NavGrid, room: number, spare: ReadonlySet<number>): boolea
   return reached < spare.size;
 }
 
+/** The lines read with those columns; `null` where the work was refused. */
+interface PassageRead {
+  posts: readonly BBox[];
+  lines: PassageLines[] | null;
+}
+
 /** By the run that pays, and the storey's walls, the lines read, by what else they are read from: every grid of one
  *  storey has the same, the trial grids and the plan's own repeat of its lowest storey included. */
-const LINES = new WeakMap<PassageWork, WeakMap<readonly RWall[], Map<string, PassageLines[] | null>>>();
+const LINES = new WeakMap<PassageWork, WeakMap<readonly RWall[], Map<string, PassageRead[]>>>();
+
+/** By the run that pays, what reads the passages of every storey of the plan ({@link readStoreysFirst}). */
+const FIRST = new WeakMap<PassageWork, () => void>();
+
+/**
+ * Have `read` run before anything of a passage is paid for out of `work`: it reads each storey of the plan as it is
+ * drawn ({@link readPassages}), lowest first. What a rule reads again with its doors wider is then paid for out of what
+ * is left, and takes no storey's own reading (RM9.1046).
+ */
+export function readStoreysFirst(work: PassageWork, read: () => void): void {
+  FIRST.set(work, read);
+}
+
+const sameBox = (a: BBox, b: BBox): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+/** What `read` has for the columns `posts`, where all of them are among those it was read with, in their order:
+ *  no line between two sides depends on a third, so the others' lines are left out. */
+function withPosts({ posts: all, lines }: PassageRead, posts: readonly BBox[]): PassageLines[] | null | undefined {
+  const now = new Map<number, number>();
+  all.forEach((r, i) => {
+    if (now.size < posts.length && sameBox(posts[now.size]!, r)) now.set(i, now.size);
+  });
+  if (now.size < posts.length) return undefined;
+  if (lines === null || now.size === all.length) return lines;
+  chargeSteps(lines.reduce((n, p) => n + p.lines.length, 0));
+  const side = (s: PassageSide): PassageSide => (s.column === undefined ? s : { column: now.get(s.column)! });
+  return lines.map((p) => ({
+    ...p,
+    lines: p.lines.flatMap((l): PassagePinch[] =>
+      l.sides.some((s) => s.column !== undefined && !now.has(s.column))
+        ? []
+        : [{ ...l, sides: [side(l.sides[0]), side(l.sides[1])] }],
+    ),
+  }));
+}
 
 /** The storey's passages with the lines across them, read once a run; `null` where the work is refused. */
 function passagesOf(
@@ -2142,23 +2192,66 @@ function passagesOf(
 ): PassageLines[] | null {
   const halls = rooms.flatMap((r, room) => (isCirculation(r) ? [room] : []));
   if (halls.length === 0) return [];
+  const first = FIRST.get(work);
+  if (first) {
+    FIRST.delete(work);
+    first();
+  }
   const posts = furniture.filter((f) => WALK_COLUMN in f).map((f) => rectOf(f));
-  const storeys = LINES.get(work) ?? new WeakMap<readonly RWall[], Map<string, PassageLines[] | null>>();
+  const storeys = LINES.get(work) ?? new WeakMap<readonly RWall[], Map<string, PassageRead[]>>();
   LINES.set(work, storeys);
-  const widest = Math.min(
-    MAX_PASSAGE_MM,
-    maxOf([0, ...access.edges.map(clearOf), ...shafts.map((a) => runWidth(a.flight, a.edges[0]!))]),
-  );
+  const widestOf = ({ edges }: AccessGraph): number =>
+    Math.min(MAX_PASSAGE_MM, maxOf([0, ...edges.map(clearOf), ...shafts.map((a) => runWidth(a.flight, a.edges[0]!))]));
+  const own = widestOf(access);
+  const widest = storey.ways ? widestOf(storey.ways) : own;
+  /** The lines this walk can be held to: none longer than its own widest doorway. */
+  const held = (lines: PassageLines[] | null): PassageLines[] | null => {
+    if (lines === null || own >= widest) return lines;
+    chargeSteps(lines.reduce((n, p) => n + p.lines.length, 0));
+    return lines.map((p) => ({ ...p, widest: own, lines: p.lines.filter((l) => l.width < own) }));
+  };
   const passages = halls.map((room) => ({ box: roomBox(rooms[room]!), widest }));
-  const known = storeys.get(storey.walls) ?? new Map<string, PassageLines[] | null>();
+  const known = storeys.get(storey.walls) ?? new Map<string, PassageRead[]>();
   storeys.set(storey.walls, known);
-  const key = JSON.stringify([passages, posts, storey.gaps, doorways.map((d) => [d.at, d.width])]);
-  const done = known.get(key);
-  if (done !== undefined) return done;
+  const key = JSON.stringify([passages, storey.gaps, doorways.map((d) => [d.at, d.width])]);
+  const reads = known.get(key) ?? [];
+  known.set(key, reads);
+  for (const r of reads) {
+    const done = withPosts(r, posts);
+    if (done === undefined) continue;
+    if (r.posts.length !== posts.length) reads.unshift({ posts, lines: done });
+    return held(done);
+  }
   const lines = passagePinches(passages, walls, doorways, posts, passagePay(work), storey.gaps);
   const read = lines && halls.map((room, i) => ({ room, widest, lines: lines[i]! }));
-  known.set(key, read);
-  return read;
+  reads.push({ posts, lines: read });
+  return held(read);
+}
+
+/** Read the lines across the passages of a storey as its walk is about to, with the inputs of `computeCirculation`,
+ *  and keep them for it. */
+export function readPassages(
+  storey: Parameters<typeof toExtentFrame>[1],
+  access: AccessGraph,
+  arrivals: readonly ArrivingRun[],
+  work: PassageWork,
+  openRuns: readonly RunGap[],
+): void {
+  const { rooms, walls } = storey;
+  const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
+  if (!rooms.some(isCirculation) || (!access.hasEntrance && landed.length === 0)) return;
+  const origin = extentOrigin(rooms);
+  const at = toExtentFrame(origin, storey);
+  passagesOf(
+    access,
+    at.rooms,
+    at.walls,
+    [...at.doors, ...at.openings],
+    at.furniture,
+    shaftsInFrame(origin, landed),
+    work,
+    passageStorey(origin, walls, openRuns),
+  );
 }
 
 /** The dyadic lattice (mm) {@link toExtentFrame} snaps relative coordinates to: 2⁻¹⁰. */

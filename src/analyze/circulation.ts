@@ -383,6 +383,8 @@ export function computeCirculation(
    * `passages`: filled with the two sides of a passage that hold a walk's width, by room, and a key route's, by
    * {@link routeKey}, in the plan's own coordinates.
    * `deadEnds`: rooms, by id, that the walk from the entrance enters and never crosses ({@link NavGrid.deadEnd}).
+   * `allWays`: where `access` keeps fewer ways in than `describe()` walks from, the graph with those
+   * ({@link PassageStorey.ways}).
    */
   share: {
     navCache?: NavCache;
@@ -391,6 +393,7 @@ export function computeCirculation(
     deadEnds?: ReadonlySet<string>;
     ways?: Map<string, WayIn>;
     passages?: Map<string, PassageHold>;
+    allWays?: AccessGraph;
   } = {},
   /** The storey's open runs (`openRunsOf`), in the order `access` was built from. Append-only. */
   openRuns: readonly AccessConnector[] = [],
@@ -418,7 +421,7 @@ export function computeCirculation(
     voids,
   }));
   const shafts = shaftsInFrame(origin, landed);
-  const storey = passageStorey(origin, written, openRuns);
+  const storey = passageStorey(origin, written, openRuns, share.allWays);
   const noteSides = (key: string, held: ReturnType<typeof pinchOn>): void => {
     if (!held || !share.passages) return;
     const back = (p: Point): Point => ({ x: p.x + origin.x, y: p.y + origin.y });

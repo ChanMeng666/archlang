@@ -76,7 +76,8 @@ export const MAX_PASSAGE_MM = 3000;
 /** What one {@link PassageWork} may read of the sides of the passages. A count, never a time. */
 export const MAX_PASSAGE_READS = 3_000_000;
 
-/** The count of them: one for all the grids of a run. */
+/** The count of them: one for all the grids of a run. Every storey is read out of it once before any is read again with
+ *  its doors wider (`readStoreysFirst`, `./nav-grid.ts`). */
 export interface PassageWork {
   passageReads?: number;
 }
@@ -504,6 +505,32 @@ function onCentreline(segs: readonly WallSegment[], p: Point): Point {
 
 const rank = ({ wall, column }: PassageSide): number => wall ?? Number.MAX_SAFE_INTEGER / 2 + column!;
 
+/** The pairs of `faces`, in the order of `x0`, no further apart than `by` along x, or along y where those are fewer: so
+ *  a plan costs the same whichever way it is turned. Each pair once, as the two places in `faces`, the lower first. */
+function* pairsWithin(faces: readonly Face[], by: number): Generator<[number, number]> {
+  const sweep = (lo: "x0" | "y0", hi: "x1" | "y1") => {
+    const order = faces.map((_, i) => i);
+    if (lo === "y0") order.sort((i, j) => faces[i]!.box.y0 - faces[j]!.box.y0);
+    const starts = order.map((i) => faces[i]!.box[lo]);
+    // Where the faces that start within reach of each one end, found without a visit to any of them.
+    const ends = order.map((i, j) => {
+      const reach = faces[i]!.box[hi] + by;
+      let [a, b] = [j + 1, starts.length];
+      while (a < b) {
+        const m = (a + b) >> 1;
+        if (starts[m]! <= reach) a = m + 1;
+        else b = m;
+      }
+      return a;
+    });
+    return { order, ends, pairs: ends.reduce((n, end, j) => n + end - j - 1, 0) };
+  };
+  const [x, y] = [sweep("x0", "x1"), sweep("y0", "y1")];
+  const { order, ends } = y.pairs < x.pairs ? y : x;
+  for (const [j, i] of order.entries())
+    for (let k = j + 1; k < ends[j]!; k++) yield i < order[k]! ? [i, order[k]!] : [order[k]!, i];
+}
+
 /** A passage: the box round its floor, and the widest walk over it that is asked for. */
 export interface Passage {
   box: BBox;
@@ -624,31 +651,32 @@ export function passagePinches(
   for (const [i, { widest }] of passages.entries()) {
     if (!pay(faces.length)) return null;
     const mine = faces.filter((f) => !apart(f.box, round[i]!, 0));
-    const lines: PassagePinch[] = [];
-    for (const [j, a] of mine.entries()) {
-      for (let k = j + 1; k < mine.length && mine[k]!.box.x0 <= a.box.x1 + widest; k++) {
-        if (!pay(1)) return null;
-        const b = mine[k]!;
-        if (apart(a.box, b.box, widest) || !before(a, b) || !before(b, a)) continue;
-        if (!pay(16)) return null;
-        const line = shortest(a.e, b.e);
-        if (!line) continue;
-        const { p, q, d } = line;
-        if (!(d > TOUCH_MM && d < widest) || !looksAt(a, p, q) || !looksAt(b, q, p)) continue;
-        // What runs from jamb to jamb is the doorway, whose own clear width the walk is held to already; and so
-        // is the gap a demolished wall leaves (`open-run-widths.ts`).
-        const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
-        const at = { x0: mid.x, y0: mid.y, x1: mid.x, y1: mid.y };
-        if (!pay(3 * cuts.length + gaps.length)) return null;
-        if (cuts.some((c) => !apart(c.box, at, 0) && inCut(mid, c.loop)) || gaps.some((g) => inGap(mid, g))) continue;
-        if (a.side.wall !== undefined && !pay(walls[a.side.wall]!.points.length)) return null;
-        if (b.side.wall !== undefined && !pay(walls[b.side.wall]!.points.length)) return null;
-        // Named in the order they are written, a column last, whichever way the plan is turned.
-        const [f, g, from, to] = rank(a.side) <= rank(b.side) ? [a, b, p, q] : [b, a, q, p];
-        const ends = [f.core(from), g.core(to)] as const;
-        // Every grid marks the cells the line runs over, none of them under 100 mm.
-        if (!pay(2 + Math.ceil(Math.hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y) / 50))) return null;
-        lines.push({
+    const lines: Array<{ at: [number, number]; line: PassagePinch }> = [];
+    for (const pair of pairsWithin(mine, widest)) {
+      if (!pay(1)) return null;
+      const [a, b] = [mine[pair[0]]!, mine[pair[1]]!];
+      if (apart(a.box, b.box, widest) || !before(a, b) || !before(b, a)) continue;
+      if (!pay(16)) return null;
+      const line = shortest(a.e, b.e);
+      if (!line) continue;
+      const { p, q, d } = line;
+      if (!(d > TOUCH_MM && d < widest) || !looksAt(a, p, q) || !looksAt(b, q, p)) continue;
+      // What runs from jamb to jamb is the doorway, whose own clear width the walk is held to already; and so
+      // is the gap a demolished wall leaves (`open-run-widths.ts`).
+      const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      const at = { x0: mid.x, y0: mid.y, x1: mid.x, y1: mid.y };
+      if (!pay(3 * cuts.length + gaps.length)) return null;
+      if (cuts.some((c) => !apart(c.box, at, 0) && inCut(mid, c.loop)) || gaps.some((g) => inGap(mid, g))) continue;
+      if (a.side.wall !== undefined && !pay(walls[a.side.wall]!.points.length)) return null;
+      if (b.side.wall !== undefined && !pay(walls[b.side.wall]!.points.length)) return null;
+      // Named in the order they are written, a column last, whichever way the plan is turned.
+      const [f, g, from, to] = rank(a.side) <= rank(b.side) ? [a, b, p, q] : [b, a, q, p];
+      const ends = [f.core(from), g.core(to)] as const;
+      // Every grid marks the cells the line runs over, none of them under 100 mm.
+      if (!pay(2 + Math.ceil(Math.hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y) / 50))) return null;
+      lines.push({
+        at: pair,
+        line: {
           width: d,
           from,
           to,
@@ -656,10 +684,12 @@ export function passagePinches(
           ends,
           faces: [runsAt(f, from), runsAt(g, to)],
           jambs: [jambAt(from, f.side, cuts), jambAt(to, g.side, cuts)],
-        });
-      }
+        },
+      });
     }
-    out.push(lines);
+    // One order, whichever way the pairs were met.
+    lines.sort((s, t) => s.at[0] - t.at[0] || s.at[1] - t.at[1]);
+    out.push(lines.map((l) => l.line));
   }
   return out;
 }
