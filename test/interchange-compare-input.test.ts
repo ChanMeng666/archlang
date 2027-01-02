@@ -498,6 +498,185 @@ it("does not pair by a generated name, and does by a match", () => {
   expect(compareInput(match, nameless).coverage.complete).toBe(true);
 });
 
+it("refuses a number that is written as text, wherever a number is read", () => {
+  // "5" + 1e-6 is the text "50.000001", and then 50 mm passes for 5.
+  const at50 = swap(good, "on north at center", "at (3050,0)");
+  expect(row(compareInput(survey, at50), "W1", "centre").status).toBe("changed");
+  const numbers: [string, (s: Json) => Json, string | number][] = [
+    ["toleranceMm", (s) => s.checklist, "toleranceMm"],
+    ["total", (s) => s.checklist, "total"],
+    ["checklist.level", (s) => s.checklist.levels, 0],
+    ["W1.level", (s) => asked(s, "W1"), "level"],
+    ["plan.scale", (s) => view(s), "scale"],
+    ["plan.readTo", (s) => view(s), "readTo"],
+    ["plan.level", (s) => view(s), "level"],
+    ["known point", (s) => view(s).anchors[0].at, 0],
+    ["known point", (s) => view(s).anchors[1].is, 1],
+    ["known point", (s) => view(s).checks[0].at, 1],
+    ["known point", (s) => view(s).checks[0].is, 0],
+    ["W1-centre.points", (s) => reading(s, "W1-centre").points[0], 0],
+    ["match.level", (s) => s.matches[0], "level"],
+    ["match.edge", (s) => s.matches[0], "edge"],
+    ["W1-width.value", (s) => statement(s, "W1-width"), "value"],
+  ];
+  const base = edit((s) => s.matches.push({ object: "W1", level: 1, element: "W1", edge: 0 }));
+  for (const [name, where, field] of numbers)
+    for (const bad of [String(where(base)[field]), [where(base)[field]], Number.NaN])
+      expect(
+        () =>
+          compareInput(
+            edit((s) => (where(s)[field] = bad), base),
+            good,
+          ),
+        `${name} ${bad}`,
+      ).toThrow(name);
+});
+
+it("does not count a wall that is to be demolished, or that an opening takes up whole", () => {
+  const bare = swap(good, "  window id=W1 on north at center width 1200\n", "");
+  const torn = swap(bare, "height 2700 {", "height 2700 status demolish {");
+  const report = held(survey, torn, "2 of 6");
+  expect(row(report, "north", "status")).toMatchObject({ status: "cannot tell", checked: false });
+  for (const p of object(report, "north").properties) {
+    expect(p.checked, p.property).toBe(false);
+    expect(p.reason, p.property).toContain("demolition");
+  }
+  // With a window in it the plan does not resolve, so there is no window to count either.
+  const withWindow = swap(good, "height 2700 {", "height 2700 status demolish {");
+  expect(() => compareInput(survey, withWindow)).toThrow("E_OPENING_ON_DEMOLISHED_WALL");
+  expect(row(report, "east", "line").checked).toBe(true);
+  // A wall that is marked as existing or new is there.
+  for (const word of ["existing", "new"])
+    expect(compareInput(survey, withWindow.replace("demolish", word)).coverage.complete, word).toBe(true);
+
+  const middle = edit((s) => {
+    s.evidence.objects.push({ id: "middle", level: 1 });
+    s.evidence.drawn.push({ object: "middle", in: { sheet: "A-1", revision: "P1", at: "between the rooms" } });
+    s.checklist.objects.push({ object: "middle", level: 1, kind: "wall", properties: ["line"] });
+    s.checklist.total = 7;
+    const points = [P(3000, 0), P(3000, 4000)];
+    s.readings.push({ ...structuredClone(reading(s, "north-line")), id: "m", at: "between", object: "middle", points });
+  });
+  const rooms = (open: string) => `plan "P" {
+  units mm
+  room id=a at (0,0) size 3000x4000
+  room id=b at (3000,0) size 3000x4000
+  walls from rooms exterior 200 partition 100${open}
+}
+`;
+  const match = (draft: string) => {
+    const walls = compareInput(survey, draft).notOnList.draft;
+    const { element } = walls.find((w: Json) => w.kind === "wall" && w.edge === undefined);
+    return edit((s) => s.matches.push({ object: "middle", level: null, element }), middle);
+  };
+  const shut = rooms("");
+  expect(row(compareInput(match(shut), shut), "middle", "line")).toMatchObject({ status: "kept", checked: true });
+  const wide = rooms(" {\n    open between a and b\n  }");
+  const gone = compareInput(match(wide), wide);
+  expect(row(gone, "middle", "open")).toMatchObject({ status: "not expressed", checked: false });
+  expect(row(gone, "middle", "line")).toMatchObject({ checked: false, reason: expect.stringContaining("no wall") });
+  const part = rooms(" {\n    open between a and b width 1000\n  }");
+  const some = compareInput(match(part), part);
+  // Asked about openings, it is one that nobody put on the list.
+  const wanted = edit((s) => s.checklist.kinds.push("opening"), match(part));
+  expect(compareInput(wanted, part).notOnList.draft).toContainEqual(expect.objectContaining({ kind: "opening" }));
+  expect(row(some, "middle", "line").checked).toBe(true);
+  expect(some.notLookedAt.draft).toMatchObject({ "opening on storey 1": 1 });
+});
+
+it("checks a view only as far from the line of its anchors as a known point lies", () => {
+  // One point far out on the line and one 6 mm beside it. Together they say nothing about the room below.
+  const thin = (off: number) =>
+    edit((s) => {
+      view(s).checks = [
+        { at: P(13000, -1000), is: [13000, -1000], from: "grid" },
+        { at: P(3000, -1000 + off), is: [3000, -1000 + off], from: "grid" },
+      ];
+    });
+  const report = held(thin(6), good, "6 of 6");
+  expect(row(report, "W1", "centre")).toMatchObject({ status: "kept", checked: false });
+  expect(row(report, "W1", "centre").reason).toContain("line of the anchors");
+  // The north wall is 1000 mm from that line and the south wall 5000. Each side of the limit is tried.
+  const checked = (off: number) => ["W1", "W2"].map((id) => row(compareInput(thin(off), good), id, "centre").checked);
+  expect(checked(994.9)).toEqual([false, false]);
+  expect(checked(995)).toEqual([true, false]);
+  expect(checked(-995)).toEqual([true, false]);
+  expect(checked(4994.9)).toEqual([true, false]);
+  expect(checked(4995)).toEqual([true, true]);
+  // The same holds for a length on a detail.
+  const detail = edit((s) => {
+    view(s, "corner").checks = [
+      { at: [510, 10], is: [5000, 0], from: "grid" },
+      { at: [60, 10.6], is: [500, 6], from: "grid" },
+    ];
+  });
+  expect(row(held(detail, good, "4 of 6"), "north", "thickness").checked).toBe(false);
+});
+
+it("keeps a label open while a measurement beside it was thrown out", () => {
+  const thrown = (change: (s: Json) => void) => {
+    const report = held(edit(change), good, "not fully checked");
+    return row(report, "W1", "width");
+  };
+  const scale = (s: Json) => {
+    view(s).scale = 100;
+  };
+  expect(thrown(scale)).toMatchObject({ status: "cannot tell", checked: false, draftAgreesWith: "the label" });
+  expect(thrown(scale).reason).toContain("the sheet says 1:100");
+  expect(
+    thrown((s) => {
+      view(s).layers[1].read = false;
+    }).reason,
+  ).toContain("A-GLAZ was not read");
+  // One good measurement does not silence the one that was thrown out.
+  const second = edit((s) => {
+    s.views.push({ ...structuredClone(view(s)), id: "bad", scale: 100 });
+    s.readings.push({ ...structuredClone(reading(s, "W1-jambs")), id: "other", view: "bad" });
+  });
+  expect(row(held(second, good, "1 of 6"), "W1", "width").reason).toContain("1:100");
+  // Somebody looked at both places.
+  const saw = [
+    { sheet: "A-5", revision: "P1", at: "window schedule, row 1" },
+    { sheet: "A-1", revision: "P1", at: "north wall" },
+  ];
+  const answer = { id: "c", object: "W1", property: "width", value: 1200, unit: "mm", by: "Mei" };
+  const asked2 = (places: Json[]) =>
+    compareInput(
+      edit((s) => s.evidence.confirmations.push({ ...answer, saw: places }), second),
+      good,
+    ).coverage.complete;
+  expect(asked2(saw.slice(0, 1))).toBe(false);
+  expect(asked2(saw)).toBe(true);
+  // A view on a sheet that was replaced, or a recogniser's point, holds nothing back.
+  const replaced = edit((s) => {
+    s.evidence.issues.push({ sheet: "A-0", revision: "1", received: true });
+    s.evidence.issues.push({ sheet: "A-0", revision: "2", received: true, replaces: { sheet: "A-0", revision: "1" } });
+    s.evidence.drawn.push({ object: "W1", in: { sheet: "A-0", revision: "2", at: "W1" } });
+    s.evidence.expected.push("A-0");
+    Object.assign(view(s, "bad"), { sheet: "A-0", revision: "1" });
+  }, second);
+  expect(compareInput(replaced, good).coverage).toMatchObject({ complete: true, reasons: [] });
+  const guess = edit((s) => {
+    reading(s, "other").by = "recognised";
+  }, second);
+  expect(compareInput(guess, good).coverage.complete).toBe(true);
+});
+
+it("names the objects on a storey that the checklist leaves out", () => {
+  const upper = edit((s) => {
+    s.evidence.objects.push({ id: "upper W1", level: 2 });
+    s.evidence.drawn.push({ object: "upper W1", in: { sheet: "A-1", revision: "P1", at: "upper north wall" } });
+  });
+  const report = compareInput(upper, good);
+  expect(report.notLookedAt.objects).toEqual([{ object: "upper W1", level: 2 }]);
+  expect(report.notOnList.originals).toEqual([]);
+  expect(compareInput(survey, good).notLookedAt.objects).toEqual([]);
+  const many = edit((s) => {
+    for (let i = 0; i < 30; i++) s.evidence.objects.push({ id: `u${i}`, level: 2 });
+  });
+  expect(compareInput(many, good).notLookedAt).toMatchObject({ objects: { length: 20 }, objectsLeftOut: 10 });
+});
+
 it("compares a ring of walls edge by edge, and a wall drawn in two pieces as split", () => {
   const four = good.split("\n").filter((l) => !l.startsWith("  wall "));
   const draft = (walls: string) =>

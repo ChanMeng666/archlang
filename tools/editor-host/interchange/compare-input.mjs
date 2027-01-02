@@ -34,6 +34,8 @@ const paper = { mm: 1, in: 25.4, pt: 25.4 / 72, px: null };
 const sources = ["dimension", "grid", "survey", "draft"];
 
 const round = (mm) => Math.round(mm * 1000) / 1000 || 0;
+/** A number written as text would be joined to the next one instead of added. */
+const positive = (n, max) => Number.isFinite(n) && n > 0 && n <= max;
 const key = (...parts) => JSON.stringify(parts);
 const apart = ([a, b], [c, d]) => Math.hypot(a - c, b - d);
 /** Exactly at the tolerance is inside it, whatever the last binary digit says. */
@@ -75,7 +77,7 @@ function validate(survey) {
   for (const kind of checklist.kinds) oneOf(kind, Object.keys(properties), "checklist.kinds");
   const { total, toleranceMm: tolerance } = checklist;
   check(total === null || (Number.isInteger(total) && total >= 0), "checklist.total: expected a number or null");
-  check(tolerance > 0 && tolerance <= maxTolerance, `checklist.toleranceMm: expected up to ${maxTolerance}`);
+  check(positive(tolerance, maxTolerance), `checklist.toleranceMm: expected up to ${maxTolerance}`);
   list(checklist.objects, "checklist.objects", 0, 500);
   for (const row of checklist.objects) {
     fields(row, "checklist.objects", ["object", "level", "kind", "properties"]);
@@ -102,8 +104,8 @@ function validate(survey) {
     storey(view.level, view.id);
     oneOf(view.unit, Object.keys(paper), `${view.id}.unit`);
     oneOf(view.y, ["down", "up"], `${view.id}.y`);
-    check(view.scale === null || (view.scale > 0 && view.scale <= 10_000), `${view.id}.scale: expected 50 for 1:50`);
-    check(Number.isFinite(view.readTo) && view.readTo > 0, `${view.id}.readTo: expected the smallest step read`);
+    check(view.scale === null || positive(view.scale, 10_000), `${view.id}.scale: expected 50 for 1:50`);
+    check(positive(view.readTo, 1e9), `${view.id}.readTo: expected the smallest step read`);
     check(["mm", "m", "in", "ft"].includes(view.lengths), `${view.id}.lengths: expected mm, m, in, ft`);
     list(view.layers, `${view.id}.layers`, 0, 100);
     for (const layer of view.layers) {
@@ -162,7 +164,8 @@ function validate(survey) {
 
 /**
  * Two known points fix the scale, the turn and the place of a view. They agree with themselves whatever
- * they say, so only a third point can show that the view is right, and only as far out as it lies.
+ * they say, so only a third point can show that the view is right, and only as far out as it lies. That
+ * holds for the distance from their line by itself: points along the line say nothing about what lies beside it.
  */
 function place(view, tolerance) {
   const out = { id: view.id, sheet: view.sheet, revision: view.revision, mmPerUnit: null, turnDeg: null, checks: [] };
@@ -204,7 +207,7 @@ function place(view, tolerance) {
       (k, i) => within(apart(at, k.at) * scale, tolerance) || (mm && within(apart(mm, [P, Q][i]), tolerance)),
     );
   let reach = 0;
-  let sideways = false;
+  let aside = 0;
   for (const known of view.checks) {
     const is = toMm(known.is);
     const off = apart(to(known.at), is);
@@ -215,19 +218,25 @@ function place(view, tolerance) {
     else if (known.from === "draft") row.counts = "no, it was taken from the draft";
     else {
       reach = Math.max(reach, apart(is, middle));
-      sideways ||= offLine(is) > tolerance;
+      aside = Math.max(aside, offLine(is));
     }
   }
   if (!reach) open.push("no known point apart from the two that set the scale");
-  else if (!sideways) open.push("every known point is on one line, so a mirrored sheet would look the same");
+  else if (within(aside, tolerance))
+    open.push("every known point is on one line, so a mirrored sheet would look the same");
   if (!within(view.readTo * scale, tolerance))
     open.push(`it is read to ${round(view.readTo * scale)} mm, coarser than the tolerance`);
-  return end({ to, scale, isAnchor, reaches: (mm) => within(apart(mm, middle), reach + tolerance) });
+  const beyond = (mm) =>
+    !within(apart(mm, middle), reach + tolerance)
+      ? "it lies farther out than any point that was checked"
+      : !within(offLine(mm), aside + tolerance) &&
+        "it lies farther from the line of the anchors than any point that was checked";
+  return end({ to, scale, isAnchor, beyond });
 }
 
 /** One reading in the draft's millimetres, with everything that keeps it from counting as a check. */
 function measure(reading, placed) {
-  const { view, out, to, scale, isAnchor, reaches } = placed;
+  const { view, out, to, scale, isAnchor, beyond } = placed;
   const where = { sheet: view.sheet, revision: view.revision, at: reading.at };
   const original = { reading: reading.id, ...where, view: view.id, layer: reading.layer, points: reading.points };
   Object.assign(original, {
@@ -246,8 +255,8 @@ function measure(reading, placed) {
   const anchored = reading.points.filter((p) => isAnchor(p));
   // A length between the two anchors is the scale itself. One anchored end leaves the other to be checked.
   if (length ? anchored.length === 2 : anchored.length) open.push("it is measured at a point that set the scale");
-  if (view.kind === "plan" && !out.notVerified.length && !mm.every(reaches))
-    open.push("it lies farther out than any point that was checked");
+  const far = mm.map(beyond).find(Boolean);
+  if (far && !out.notVerified.length) open.push(far);
   const value = length ? apart(...mm) : mm;
   const paperLength = length ? apart(...reading.points) : undefined;
   original.mm = length ? round(value) : mm.map((p) => p.map(round));
@@ -272,6 +281,16 @@ function statements(plan) {
   }
   return found;
 }
+
+/** Why a wall that the draft lists may not be there. The compiler refuses an opening in either kind. */
+const goneOf = ({ status, open }) =>
+  status.value === "demolish"
+    ? { property: "status", status: UNKNOWN, reason: "the draft marks the wall for demolition" }
+    : open === "whole" && {
+        property: "open",
+        status: MISSING,
+        reason: "an opening between rooms takes up its whole length, so there is no wall",
+      };
 
 /** What the draft states. A number the compiler filled in is no statement, so it comes back as null. */
 function readDraft(text, isJson, levels) {
@@ -299,6 +318,7 @@ function readDraft(text, isJson, levels) {
       add({
         ...{ kind: "wall", id, level, named: typed },
         ...(edges.length > 1 && { edge: i }),
+        ...(goneOf(wall) && { gone: goneOf(wall) }),
         // The preview height that nobody wrote is null here.
         height: { mm: height.mm, from: height.from },
         thickness: { mm: wall.thickness },
@@ -315,10 +335,15 @@ function readDraft(text, isJson, levels) {
         continue;
       }
       const stmt = found.get(spanOf(e));
-      check(stmt, `no statement found for ${e.id.slice(0, maxName)}`);
-      const named = stmt.id !== undefined && stmt.id !== "";
+      // `open between` in the walls makes an opening with no statement, and so no name, of its own.
+      const named = stmt?.id !== undefined && stmt.id !== "";
       if (e.kind !== "room") {
-        const written = (name) => ({ mm: stmt[name] === undefined ? null : (e[name] ?? null) });
+        const gone = adrift.has(spanOf(e)) && {
+          property: "wall",
+          status: MISSING,
+          reason: "it stands on no wall",
+        };
+        const written = (name) => ({ mm: stmt?.[name] === undefined ? null : (e[name] ?? null) });
         add({
           ...{ kind: e.kind, id: e.id, level, named },
           ...{
@@ -327,7 +352,7 @@ function readDraft(text, isJson, levels) {
             sill: written("sill"),
             head: written("head"),
           },
-          ...(adrift.has(spanOf(e)) && { adrift: true }),
+          ...(gone && { gone }),
         });
       } else {
         // The size of any other shape is the box round it, and its corners are not the room's.
@@ -461,6 +486,9 @@ export function compareInput(survey, text, isJson = false) {
   const known = new Map(evidence.objects.map((o) => [o.id, o]));
   const facts = new Map(reviewed.facts.map((f) => [key(f.object, f.property), f]));
   const confirmations = new Map(evidence.confirmations.map((c) => [c.id, c]));
+  const replaced = new Set(
+    evidence.issues.flatMap((i) => (i.replaces ? [key(i.replaces.sheet, i.replaces.revision)] : [])),
+  );
   const readingOf = new Map(measured.map((m) => [`reading ${m.reading.id}`, m]));
   const { groups, notes, unclaimed } = pair(survey, draft.elements, known);
 
@@ -492,14 +520,29 @@ export function compareInput(survey, text, isJson = false) {
       const bad = own.flatMap((m) => m.wrong);
       return no(bad[0] ?? noUse[written?.status] ?? noUse[drawn?.status] ?? "nobody read this on the originals");
     }
+    // Somebody who looked at the drawing and the label can say which one counts.
+    const seen = new Set(
+      (written?.confirmedBy ?? []).flatMap((id) =>
+        confirmations.get(id).saw.map((p) => key(p.sheet, p.revision, p.at)),
+      ),
+    );
+    const looked = ({ where: p }) => seen.has(key(p.sheet, p.revision, p.at));
+    // A measurement that was thrown out may have said something else. A replaced sheet has no say any more.
+    const thrown = own.find(
+      (m) =>
+        m.reading.by === "measured" &&
+        m.wrong.length &&
+        !replaced.has(key(m.view.sheet, m.view.revision)) &&
+        !looked(m),
+    );
+    if (thrown)
+      return {
+        ...no(label === null ? thrown.wrong[0] : `${thrown.reading.id} cannot be used: ${thrown.wrong[0]}`),
+        ...(label !== null && { values: [label] }),
+      };
     const against = label !== null && live.find((m) => !within(distance(property, label, m.value), tolerance));
     if (against) {
-      // Somebody who looked at the drawing and the label can say which one counts.
-      const seen = new Set(
-        written.confirmedBy.flatMap((id) => confirmations.get(id).saw.map((p) => key(p.sheet, p.revision, p.at))),
-      );
-      const looked = live.every(({ where: p }) => seen.has(key(p.sheet, p.revision, p.at)));
-      if (!looked)
+      if (!live.every(looked))
         return {
           ...no(`the label says ${round(label)} and the drawing measures ${round(against.value)}`),
           values: [label, against.value],
@@ -570,13 +613,12 @@ export function compareInput(survey, text, isJson = false) {
       extra.push({ property, status: CHANGED, checked: false, draft, original });
     if (element && element.kind !== o.kind) differs("kind", element.kind, o.kind);
     if (element && element.storey !== o.level) differs("level", element.storey, o.level);
-    if (element?.adrift)
-      extra.push({
-        property: "wall",
-        status: MISSING,
-        checked: false,
-        reason: "it stands on no wall",
-      });
+    if (element?.gone) {
+      extra.push({ ...element.gone, checked: false });
+      // The numbers may still agree. They are those of something that is not there.
+      for (const [i, line] of rows.entries())
+        rows[i] = { ...line, checked: false, reason: line.reason ?? element.gone.reason };
+    }
     return {
       ...{ object: o.object, level: o.level, kind: o.kind, match: group.match },
       ...(notes.has(o) && { note: notes.get(o) }),
@@ -593,7 +635,9 @@ export function compareInput(survey, text, isJson = false) {
   const notOnList = unclaimed.filter(inScope);
   const outside = unclaimed.filter((e) => !inScope(e));
   const listed = new Set(checklist.objects.map((o) => o.object));
-  const readOnly = evidence.objects.filter((o) => !listed.has(o.id) && checklist.levels.includes(o.level));
+  const unlisted = evidence.objects.filter((o) => !listed.has(o.id));
+  const readOnly = unlisted.filter((o) => checklist.levels.includes(o.level));
+  const elsewhere = unlisted.filter((o) => !checklist.levels.includes(o.level));
   const compared = new Set(Object.values(properties).flatMap(Object.keys));
   const unused = evidence.statements.filter((s) => !compared.has(s.property));
   const layers = survey.views.flatMap((v) =>
@@ -645,6 +689,10 @@ export function compareInput(survey, text, isJson = false) {
     },
     notLookedAt: {
       draft: { ...draft.skipped, ...tally(outside.map((e) => `${e.kind} on storey ${e.storey}`)) },
+      ...clip(
+        "objects",
+        elsewhere.map((o) => ({ object: o.id, level: o.level })),
+      ),
       ...clip("layers", layers),
       ...clip(
         "statements",

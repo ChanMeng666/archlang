@@ -148,16 +148,18 @@ Only `checked: true` counts. A value can be `kept` and still not be checked, and
 | Looks right | But |
 | --- | --- |
 | The draft agrees with the view | Nothing but the two anchors fixed its scale, or an anchor came from the draft |
-| The third point fits | It lies on the line of the anchors, where a mirrored view would fit as well, or the object lies farther out |
+| The third point fits | It lies on the line of the anchors, where a mirrored view would fit as well, or the object lies farther out, or farther from that line |
 | The window is where it was measured | That point also set the scale, or the recogniser supplied it |
+| The label and the draft agree | A measurement beside the label could not be used, because its view has the wrong scale or its layer was not read. A confirmation that looked at both places settles it |
 | The label and the draft say 1200 | The drawing measures 1120. `draftAgreesWith` names the side and the question stays open until a confirmation has looked at both |
 | The wall is 3000 high | No sheet says so. 3000 is the default |
+| The wall is in the draft | It is marked `status demolish`, or an `open between` takes up all of it |
 | Every listed object is there | The list is short, its `total` is null or it was made from the draft |
 | There are two windows | Both names lead to one (`merged`), one is drawn as two (`split`), or one is on another storey |
 
 A length taken at the scale of another view shows as `changed`, and `fitsScaleOf` names the view that it fits.
 `notOnList` has the draft's elements and the evidence's objects that the checklist leaves out. `notLookedAt` counts the draft's other
-kinds and storeys, and lists layers that were not read and statements with a property that is not compared. `notAsked` gives the
+kinds and storeys, and lists the evidence's objects on other storeys, layers that were not read and statements with a property that is not compared. `notAsked` gives the
 properties nobody put on the list, so check it before you rely on `complete`.
 
 The script takes the survey's word for who measured what. It reads no image, PDF or DXF, and corrects nothing. Curved walls and rooms of
