@@ -37,6 +37,7 @@ import { flightRun } from "../vertical-reach.js";
 import { writesRisers } from "./run-standing.js";
 import { rectToArc } from "./clearance-measure.js";
 import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
+import type { LawnDrop } from "./lawn-ground.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import { drawnRisers, drawnTreads, landingRise, landingRisers, risersBelow, winderRisers } from "../stair-rise.js";
 import { sameBlock } from "./block-stair-match.js";
@@ -241,13 +242,13 @@ type IndoorFloor = RRoom | { kind: "threshold"; poly: Point[] };
  *  same block stair, which the walking grid keeps off as it keeps off any other run. `landingEnds`:
  *  a landing between the flights simply stops there. `noFloor` with `ground`: outdoor ground stands near
  *  but covers the landing only `depth` deep (RM9.31); `"soft"` when a surface there supports no landing
- *  (RM9.36), so drawing more of it would not help. */
+ *  (RM9.36), so drawing more of it would not help; then `drop`, when what is wrong is a lawn over roofs written lower. */
 export interface LandingBlock {
   depth: number;
   what:
     | { wall: WallSegment }
     | { void: RVoid }
-    | { noFloor: true; ground?: true | "soft" }
+    | { noFloor: true; ground?: true | "soft"; drop?: LawnDrop }
     | { ownPiece: true }
     | { landingEnds: true };
 }
@@ -576,11 +577,18 @@ function landingBlock(
       const inside = groundDepth(l, clear, indoors, meter, () => false);
       if (inside === null || inside + VERTEX_EPS >= clear) return blocked;
     }
-    const soft = softGround(near, outFrom(r, l.edge, clear / 2), ctx.building, meter);
+    const { soft, drop } = softGround(near, outFrom(r, l.edge, clear / 2), ctx.building, meter);
     // Rooms and thresholds supply floor even over a soft outdoor surface. Paint them last.
     const g = groundDepth(l, clear, [...near, ...indoors], meter, soft);
     if (g !== null && g + VERTEX_EPS < clear)
-      return { depth: g, what: { noFloor: true, ...(near.length ? { ground: near.some(soft) ? "soft" : true } : {}) } };
+      return {
+        depth: g,
+        what: {
+          noFloor: true,
+          ...(near.length ? { ground: near.some(soft) ? "soft" : true } : {}),
+          ...(drop ? { drop } : {}),
+        },
+      };
   }
   return blocked;
 }
@@ -620,10 +628,13 @@ function softGround(
   p: Point,
   building: BuildingContext,
   meter: GroundMeter,
-): (o: ROutdoor) => boolean {
+): { soft: (o: ROutdoor) => boolean; drop?: LawnDrop } {
   const inAir =
     near.some((o) => o.surface === "lawn") && (building.lawnInAir?.(p, (n: number) => spend(meter, n)) ?? false);
-  return (o) => !groundWalkable(o.surface) || o.surface === "planting" || (o.surface === "lawn" && inAir);
+  return {
+    soft: (o) => !groundWalkable(o.surface) || o.surface === "planting" || (o.surface === "lawn" && inAir !== false),
+    ...(typeof inAir === "object" ? { drop: inAir } : {}),
+  };
 }
 
 /** Charge for the actual boundary read, including a circle's single arc. */
