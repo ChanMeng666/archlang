@@ -258,13 +258,15 @@ describe("repair rounds a half-step from the component's own origin", () => {
   // The grid still resolves 56 to 100 and 660 to 700 on the axes that did not move.
   const writtenAtRoot = [
     "furniture id=f0 wc at (100,56) size 1000x1200",
-    "furniture id=f1 wc in r0 anchor top-left flush inset 300 size 800x500",
-    "furniture id=f2 wc at (660,1600) size 500x300",
+    // 350 mm in on both axes, off `f0`: down runs into the shell, so right, past x = 1100; then y = 350 to 400.
+    "furniture id=f1 wc at (1100, 400) size 800x500 rotate 90 in r0",
+    // Off `f1`, down to y = 900, then back against the right wall's face, 1950, on the grid.
+    "furniture id=f2 wc at (1400,900) size 500x300 rotate 90",
   ];
-  it("moves only one axis of each of `f0` and `f2` at the root", () => {
+  it("moves only the x of `f0`, and `f1` and `f2` to the nearest free floor at the root", () => {
     const root = repair(atRoot(found()));
     expect(written(root.source)).toEqual(writtenAtRoot);
-    expect(root.changes.map((c) => c.id)).toEqual(["f0", "f2"]);
+    expect(root.changes.map((c) => c.id)).toEqual(["f0", "f1", "f1", "f2", "f2"]);
   });
 
   it.each(ORIGINS)("moves `f2` to the same local position at (%i,%i)", (x, y) => {
@@ -277,15 +279,18 @@ describe("repair rounds a half-step from the component's own origin", () => {
       where,
     ).toEqual([
       ["g.f0", "moved", "at", { x, y: y + 100 }, { x: x + 100, y: y + 100 }],
-      ["g.f2", "moved", "at", { x: x + 700, y: y + 500 }, { x: x + 700, y: y + 1600 }],
+      ["g.f1", "moved", "placement", { x: x + 350, y: y + 350 }, { x: x + 1100, y: y + 400 }],
+      ["g.f1", "rotated", "rotate", { x: x + 1100, y: y + 400 }, { x: x + 1100, y: y + 400 }],
+      ["g.f2", "moved", "at", { x: x + 700, y: y + 500 }, { x: x + 1400, y: y + 900 }],
+      ["g.f2", "rotated", "rotate", { x: x + 1400, y: y + 900 }, { x: x + 1400, y: y + 900 }],
     ]);
     expectTrue(r);
-    // What it declined is the same too, `f1` with the place it would have gone to.
+    // What it says it left behind is the same too: each now looks at the other from too near.
     expect(
       r.unresolved.map((u) => u.id),
       where,
     ).toEqual(["g.f1", "g.f2"]);
-    expect(r.unresolved[0]!.reason, where).toContain(`moving it to (${x + 400},${y - 600}) would put it on floor`);
+    for (const u of r.unresolved) expect(u.reason, where).toContain("W_FURN_CLEARANCE");
     expect(repair(r.source).source, where).toBe(r.source);
   });
 
@@ -770,6 +775,9 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
       [0, "g.f2"],
       [1, "h.f0"],
       [1, "h.f2"],
+      // `f2` lands beside `f1`, nearer than a WC may stand to one; the input did not have that.
+      [0, "g.f2"],
+      [1, "h.f2"],
     ]);
   });
 
@@ -781,7 +789,7 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
   room id=r0 at (0,0) size 2000x9000
   room id=r1 at (2000,0) size 7000x9000
   furniture id=f0 table at (1632,4000) size 2400x600
-  furniture id=f1 wc at (4000,4500) size 1200x1000 rotate 90
+  furniture id=f1 shower at (4000,4500) size 1200x1000 rotate 90
   furniture id=f2 table at (1675,4800) size 2800x400
  }
  level 0 { place body() as g at (0,0) }
@@ -804,7 +812,10 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
   });
 
   it("drops the refusal of a further move into a wall on a single storey", () => {
-    const src = mirrored.slice(0, mirrored.indexOf("  level 0")) + "  place body() as h at (0,0) mirror x\n}\n";
+    // `f2` stands 200 mm higher, so it and `f0` refuse each other and `f1` alone moves.
+    const src =
+      mirrored.slice(0, mirrored.indexOf("  level 0")).replace("(1275,800)", "(1275,600)") +
+      "  place body() as h at (0,0) mirror x\n}\n";
     const r = repair(src);
     expect(furniture(r.source).find((f) => f.id === "h.f1")).toMatchObject({ at: { x: -3950, y: 500 }, rotate: 270 });
     expect(r.changes.filter((c) => c.id === "h.f1").map((c) => c.kind)).toEqual(["moved", "rotated"]);

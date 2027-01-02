@@ -67,7 +67,7 @@ describe("arch repair", () => {
       room id=r at (0,0) size 5000x5000 label "R"
       door at (1000,5000) width 1000 wall exterior hinge left swing in
       window at (3000,0) width 1200 wall exterior
-      furniture sofa at (600,3800) size 1600x900
+      furniture sofa at (600,3600) size 1600x900
     }`;
     expect(has(src, "W_SWING_OBSTRUCTED")).toBe(true);
     const r = repair(src);
@@ -396,7 +396,7 @@ describe("arch repair", () => {
   it("keeps the cycle fault alongside the facing error that refused its proposed seat", () => {
     const source = SANDWICH.replace(
       "\n  }",
-      "\n    furniture chair id=reader at (2000,700) size 100x100 facing b\n  }",
+      "\n    furniture chair id=reader at (3500,700) size 100x100 facing b\n  }",
     );
     const r = repair(source);
     expect(r.source).toBe(source);
@@ -946,20 +946,33 @@ describe("arch repair — the input's own errors (RM9.94)", () => {
 });
 
 describe("repair respects the crossed run and the whole inset footprint (RM9.637)", () => {
-  const across = (along: number, width: number, points = "(0,0) (5000,0) (5000,1000) (0,1000)") => `plan "P" {
+  const across = (
+    along: number,
+    width: number,
+    points = "(0,0) (5000,0) (5000,1000) (0,1000)",
+    more = "",
+  ) => `plan "P" {
 wall id=w partition thickness 100 { ${points} }
 opening on w at ${along} width ${width}
 furniture id=a table at (1000,-1050) size 3000x1000
-furniture id=b table at (2000,-500) size 1000x400
+furniture id=b table at (2000,-500) size 1000x400${more}
 }`;
 
   it.each([1999, 2000, 2001])("cannot use a %i mm opening in the return of the wall", (width) => {
-    const src = across(8500, width);
+    // `c` stands on the floor above `a`, which is the other way off it.
+    const src = across(8500, width, undefined, "\nfurniture id=c table at (1000,-2100) size 3000x1000");
     expect(lint(src).map((d) => d.code)).toEqual(["W_FURNITURE_OVERLAP"]);
     const r = repair(src);
     expect(r.source).toBe(src);
     expect(r.changes).toEqual([]);
     expect(r.unresolved).toMatchObject([{ id: "b", reason: expect.stringContaining('through wall "w"') }]);
+  });
+
+  it("takes the far way off a piece where the near one is through the wall", () => {
+    // Above `a` (-1050) less the 400 mm of `b`.
+    const r = repair(across(8500, 1999));
+    expect(r.changes.map((c) => [c.id, c.to])).toEqual([["b", { x: 2000, y: -1450 }]]);
+    expect(lint(r.source)).toEqual([]);
   });
 
   it("allows the crossing up to a real jamb, also across a collinear vertex", () => {

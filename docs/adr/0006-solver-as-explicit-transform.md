@@ -107,3 +107,25 @@ refused and reported.
 This does not change the line ADR 0011 draws: these choices are made by the reviewed corrector,
 never offered as a machine-applicable lint fix, because a choice is not a proof
 (`W_FIXTURE_BACK_TO_ROOM` still attaches no fix to a corner).
+
+## Addendum (2027-01-02): the ways apart, and when a move is refused
+
+Two overlapping pieces are parted by moving the later one to an edge of the earlier. Repair used to measure
+the overlap and try that one way, so a piece could stop in a wall while another side was free, or in the
+floor a fixture is used from. It now compares the distance to each of the four edges
+(`computeOverlapPush` in `src/repair.ts`):
+
+- The shortest way is taken unless it ends in a wall, off the floor, in another room, on the floor either
+  piece is used from, or on the floor an exterior door needs inside it. Then the shortest way that leaves the
+  piece clear of everything is taken, if there is exactly one; if not, the shortest stands and the checks of the
+  finished plan decide.
+- Two equally short ways at right angles are settled by a stated order: one with floor to stand on, then one
+  that leaves the piece against a wall, then the piece's own side before its back or front. The key reads the piece and the
+  plan and never the page, so a turned plan gets the turned answer, and the change's `reason` names it. Two
+  opposite ways stay refused where neither is ruled out.
+- A piece that cycles is parked in its own room where it can be, then in the fewest faults, and on the
+  lowest `(x, y)` only between equals.
+- A walk already below the minimum is not made narrower. The one exception is a piece drawn in a wall, which
+  has to come out of it; the report then says what the walk lost.
+- A move stays when it clears a fault and brings a warning that no mover clears (a walk, a clearance, a
+  way out), but `unresolved` names that warning and the piece.

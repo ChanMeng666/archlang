@@ -29,6 +29,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** `repair` stops in better places and says why it stopped, so it can give another answer than
+  before for the same plan.
+  - A piece it cannot settle is no longer left in the next room, and stays where you drew it if that is no worse.
+  - A piece moved off a doorway from outside goes past the 914 mm a way out needs, not only past the door's landing.
+  - Two overlapping pieces are parted by the shortest way off, and by another side when that way ends in a wall,
+    outside the room, in front of a fixture or in front of a way out. When two ways are equally short, a stated order
+    picks one and the change log says so. Far fewer plans get another answer when they are turned or mirrored.
+  - When two moves run into each other, one is still made if the plan is better for it. Before, both were refused.
+  - A walk that is too narrow already is not made narrower, unless a piece has to come out of a wall. The report
+    then gives both widths.
+  - The report gives the real reason a piece stopped instead of "repair's fixpoint ended". It names a new warning
+    that a move brought: a bath moved clear of a way out, for one, can end away from a wall.
+  - "Swap W and H" comes with the `at`, `size` and `rotate` to write, where there is a clear place.
+  - A piece that ends where it began keeps your own statement.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across
