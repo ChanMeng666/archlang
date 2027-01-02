@@ -44,6 +44,51 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("arch fix — safe retries (--backup / diff preview)", () => {
+  const chains = `plan "P" {
+  room at (0,0) size 4000x2000
+  room at (0,-400) size 4000x200
+  room at (0,-1200) size 4000x200
+  dim (0,0)->(4000,0) offset 500
+  dim (0,-800)->(4000,-800) offset 300
+  dim (0,-1576)->(4000,-1576) offset 300
+}
+`;
+  it("only suggests another run when an automatic edit remains at the pass limit", async () => {
+    const preview = await run(["fix", "-", "--dry-run"], chains);
+    expect(preview.status).toBe(0);
+    expect(preview.stderr).toContain("run fix again on the result");
+    const done = chains.replace("(0,-1200)", "(0,-1000)");
+    const report = await run(["fix", "-", "--dry-run", "--json"], done);
+    expect(report.status).toBe(0);
+    expect(JSON.parse(report.stdout)).toMatchObject({ passes: 4, unresolved: [], wrote: false });
+    expect(JSON.parse(report.stdout)).not.toHaveProperty("canContinue");
+  });
+
+  it("reports another applicable fix at the pass limit without applying it", async () => {
+    const partial = chains
+      .replace("(0,0)->(4000,0)", "(4000, 0)->(0, 0)")
+      .replace("(0,-800)->(4000,-800)", "(4000, -800)->(0, -800)")
+      .replaceAll("offset 300", "offset 476");
+    const complete = partial.replace("(0,-1576)->(4000,-1576)", "(4000, -1576)->(0, -1576)");
+    writeFileSync(file, chains);
+    const fix = async () => {
+      const result = await run(["fix", file, "--json"]);
+      expect(result.status).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    const first = await fix();
+    expect(first).toMatchObject({ ok: true, passes: 4, wrote: true, unresolved: ["W_DIM_INSIDE"], canContinue: true });
+    expect(readFileSync(file)).toEqual(Buffer.from(partial));
+    const second = await fix();
+    expect(second).toMatchObject({ passes: 1, wrote: true, unresolved: [] });
+    expect(second).not.toHaveProperty("canContinue");
+    expect(readFileSync(file)).toEqual(Buffer.from(complete));
+    const stable = await fix();
+    expect(stable).toMatchObject({ passes: 0, wrote: false });
+    expect(stable).not.toHaveProperty("canContinue");
+    expect(readFileSync(file)).toEqual(Buffer.from(complete));
+  });
+
   it("refuses undecodable input before backup but backs up an existing output verbatim", async () => {
     const original = Buffer.concat([Buffer.from('plan "P" { room at (0,0) size 3000x4000 } #'), Buffer.from([255])]);
     writeFileSync(file, original);
