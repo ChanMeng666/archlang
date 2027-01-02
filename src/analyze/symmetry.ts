@@ -100,7 +100,7 @@ import { fixtureGlyph } from "../elements/fixtures-glyphs.js";
 import { marksEqual, mirrorNode } from "../elements/glyph-chirality.js";
 import { stepsBox } from "../elements/outdoor-steps.js";
 import type { RenderSizes } from "../scene.js";
-import { seatingOf } from "../elements/seating.js";
+import { seatingOf, symbolCabinet } from "../elements/seating.js";
 import { DEFAULT_THEME } from "../theme.js";
 import { treadCount } from "../elements/vertical-glyphs.js";
 import { flightsOf, isBlockStair, type RVertical, tailEdge, travelVector, verticalsOf } from "../vertical.js";
@@ -851,7 +851,8 @@ function handed(f: RFurniture): boolean {
   const ph = swap ? f.size.w : f.size.h;
   const cx = f.at.x + f.size.w / 2;
   const cy = f.at.y + f.size.h / 2;
-  const nodes = fixtureGlyph(f.category, { x: cx - pw / 2, y: cy - ph / 2, w: pw, h: ph }, DEFAULT_THEME, HAND_SIZES);
+  const r = { x: cx - pw / 2, y: cy - ph / 2, w: pw, h: ph };
+  const nodes = fixtureGlyph(f.category, r, DEFAULT_THEME, HAND_SIZES, f._seating && symbolCabinet(f._seating, r));
   if (!nodes) return false;
   return !marksEqual(
     nodes,

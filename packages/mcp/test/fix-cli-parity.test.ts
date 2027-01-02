@@ -115,6 +115,7 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
       stopReason: o.stopReason,
       output_hash: o.output_hash,
       unfixedWarnings: o.unfixedWarnings,
+      canContinue: o.canContinue,
     });
     const reply = await call(await connect(), "fix", { source, unsafe });
     return {
@@ -130,6 +131,34 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
         const { cli, mcp } = await both(source, unsafe);
         expect(mcp).toEqual(cli);
       }, 30000);
+
+  it("says another call would fix more after four passes, and stops saying it once none would (RM9.1012)", async () => {
+    const client = await connect();
+    const first = await call(client, "fix", { source: plan(NEST) });
+    expect(first).toMatchObject({ ok: true, passes: 4, canContinue: true });
+    const second = await call(client, "fix", { source: first.source as string });
+    expect(second).toMatchObject({ ok: true, passes: 1 });
+    expect(second).not.toHaveProperty("canContinue");
+    expect(compile(second.source as string).diagnostics).toEqual([]);
+    // Four passes that finish the work promise nothing.
+    const done = await call(client, "fix", { source: plan(NEST4) });
+    expect(done).toMatchObject({ ok: true, passes: 4 });
+    expect(done).not.toHaveProperty("canContinue");
+  }, 30000);
+
+  it("promises nothing where the next pass would break a hard keep (RM9.1012)", async () => {
+    // Each spelling repair exposes the next. Only then can the door be moved to the wall.
+    const broken = "door id=d at (3000,600) wall shell hinge lft swing outt widht 900".replace("door", "dooor");
+    for (const [keep, more] of [
+      ["", true],
+      [KEEP, undefined],
+    ] as const) {
+      const { cli, mcp } = await both(plan(`${SHELL}  room id=a at (0,0) size 6000x4000\n  ${broken}${keep}`), true);
+      expect(mcp).toEqual(cli);
+      expect(mcp).toMatchObject({ passes: 4 });
+      expect(mcp.canContinue, keep).toBe(more);
+    }
+  }, 30000);
 
   it("finishes both passes when fixing the first door changes the second door's generated id", async () => {
     const source = CASES["repairing a typo renumbers a second door"]!;

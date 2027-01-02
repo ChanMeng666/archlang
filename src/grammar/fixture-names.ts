@@ -119,4 +119,5 @@ export const CANONICAL_FIXTURES: readonly string[] = [
   "bamboo",
   "potted_tree",
   "stepping_stones",
+  "squat_wc",
 ];

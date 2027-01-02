@@ -10,7 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.949 (with RM9.905 and RM9.820) merged with integration/batch-0102i 78fa5ee4, same 359 inputs. Where both sides moved a row the two changes combine; every other row has the value of the side that moved it. No step count moves against the batch, which took hillside-villa to 5554 (RM9.936, was 5404).
+ * Taken: RM9.1053 on 75a7ccc03 with main eca7b7aa, original 359 inputs. Two move, by lint() and the lint text validate prints. A wall whose end is written on the boundary line and one 10 mm past it are the same wall, so a gap ends at its face. Every step count stays.
+ * test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.arch. Two open runs of 2900 mm are 2850. Previous digest 89db022c.
+ * test/plans/plan-soundness/repro/family-apartment.arch. 3200 and 3150 mm are 3150 and 3100. Previous digest bf730b0f.
+ * Before that: RM9.949 (with RM9.905 and RM9.820) merged with integration/batch-0102i 78fa5ee4, same 359 inputs. Where both sides moved a row the two changes combine; every other row has the value of the side that moved it. No step count moves against the batch, which took hillside-villa to 5554 (RM9.936, was 5404).
  * Before that: RM9.909 on 6958f8bae with batch-0102g ed273b822. Five of the 359 rows change from the train.
  * W_BOUNDARY_NO_WALL measures to the end faces in lint and validate. The family-apartment row
  * also retains RM9.952's related opening. SVG, describe and resolution steps stay unchanged.
@@ -1609,7 +1612,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.arch",
-    "89db022cbb25a7c30409d43c8ff736323ccf045560fb345aa1b9d6446377a632",
+    "7f6a6da73066d2fae7dfaec3e80d33e1ce20d76f8a4e3599044087e1cd201438",
     183,
   ],
   [
@@ -2248,7 +2251,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/family-apartment.arch",
-    "bf730b0ffe89e14a5f603a885ba9786f1ed5e3f5c69f991350f5740c834a8a73",
+    "bb817ac2ad3baf8670f692af95087822bffeb0b94875c92f68f436a845aaada5",
     769,
   ],
   [

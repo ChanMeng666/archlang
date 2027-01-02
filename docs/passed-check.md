@@ -34,7 +34,7 @@ does: `coverage.families` lists each family as `ran`, `partial` or `skipped`, wi
 | Family | What it looks for | Codes |
 |---|---|---|
 | `rooms` | Each room by itself: its size, a door, a window in a bedroom, walls and fixtures where they are needed, and whether a car fits in a garage. | 8 |
-| `furniture` | Where each piece stands and faces: the room it was given to, other pieces, walls, windows, stairs and holes in the floor. Also the clear floor it needs, a few sizes, and the room between the seats at an island. | 23 |
+| `furniture` | Where each piece stands and faces: the room it was given to, other pieces, walls, windows, stairs and holes in the floor. Also the clear floor it needs, a few sizes, and the room between the seats at an island. | 24 |
 | `reachability` | Whether there is a way in and every room can be reached from it. Also a bathroom reached only through a bedroom, and a door to the outside that opens over the storey below. | 4 |
 | `doors` | Each doorway: its width, the path of the leaf, what stands in front of it, the wall beside it, and a hole in the floor behind it. | 9 |
 | `circulation` | The walk from the entrance to each room: whether furniture leaves a way through, how narrow it gets and how far round it goes. | 3 |
@@ -107,7 +107,7 @@ These hold for ArchLang's own elements. [Plugins](#what-can-make-a-pass-misleadi
 
 A script counts these from the repository.
 
-- 85 rules raise 96 warning codes in the 16 families above.
+- 86 rules raise 97 warning codes in the 16 families above.
 - 102 pairs of small plans each hold one mistake and its repair. `lint` must report the mistake in 95 of them, and must not report that mistake on the repaired plan, under the default rules. It does not report the other 7. These plans were written to test the rules. They are not a sample of real plans, so the share says nothing about yours.
 - 38 example plans are compared with recorded results whenever the code changes.
 - Small plans show ten of the eleven limits above, and a test runs each of them.

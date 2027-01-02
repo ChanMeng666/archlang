@@ -17,8 +17,8 @@ import { livePage } from "../live-level.js";
 import { factsText } from "../facts-text.js";
 import { editorTouched, leaveQueue, rehearse, watchSleeper, wokeUp } from "../wake-queue.js";
 
-// Only /examples passes a build-time preview alongside the source. The data belongs
-// to that page's bundle, not this shared component.
+// Only /examples passes a whole gallery row. The data belongs to that page's bundle, not this
+// shared component.
 interface ExamplePreview {
   source: string;
   href?: string;
@@ -34,12 +34,16 @@ interface ExamplePreview {
 // `page` — an example's basename (`examples/<page>.arch`): the bar then links to that plan's
 // static page on the playground host, a plain `<a>` in the served bytes a crawler can follow
 // (test/playground-examples-rows.test.ts asserts every example on /examples passes one).
+// `drawing`, `ratio`, `facts` — a fence's drawing, made when the site was built (.vitepress/fence-drawings.ts).
 const props = defineProps<{
   src?: string | ExamplePreview;
   b64?: string;
   rows?: number;
   page?: string;
   level?: string | number;
+  drawing?: string;
+  ratio?: string;
+  facts?: string;
 }>();
 const staticPage = computed(() =>
   props.page ? `https://playground.archlang.uk/examples/${encodeURIComponent(props.page)}.html` : "",
@@ -81,15 +85,33 @@ onBeforeUnmount(() => clearTimeout(compileTimer));
 // show it during SSR and initial hydration, then swap to the live editor once
 // mounted — so the source stays readable with no JS and there is no hydration
 // mismatch. Plain explicit sources still render the live widget during SSR.
+// A fence with a build-time drawing shows both in the widget's own layout instead,
+// so neither hydration nor the swap to the editor moves the page.
 const slots = useSlots();
-const hasFallback = computed(() => !!slots.fallback);
+const hasFallback = computed(() => !!slots.fallback && !props.drawing);
 const mounted = ref(false);
 // /examples uses this component directly. Vue's lazy hydration only covers a
 // document load, whereas the gallery also needs to stay light on in-site navigation.
 const widget = ref<HTMLElement | null>(null);
 const plainEl = ref<HTMLElement | null>(null);
-// Gallery previews always show the lowest storey.
-const preview = shallowRef(props.level === undefined ? example : null);
+/** What stands in for the live plan until the reader comes near. */
+interface Preview {
+  drawing: string;
+  aspectRatio: string;
+  facts: string;
+}
+function buildTimePreview(): Preview | null {
+  const { drawing, ratio = "", facts = "" } = props;
+  if (drawing) return { drawing, aspectRatio: ratio, facts };
+  // Gallery previews always show the lowest storey.
+  if (!example || props.level !== undefined) return null;
+  return {
+    drawing: `/examples/${props.page}.svg`,
+    aspectRatio: example.aspectRatio,
+    facts: factsText(example.totals),
+  };
+}
+const preview = shallowRef(buildTimePreview());
 function stopObserving(): void {
   if (widget.value) leaveQueue(widget.value);
   document.removeEventListener("selectionchange", activate);
@@ -102,9 +124,14 @@ function press(event: MouseEvent): void {
   const caret = doc.caretPositionFromPoint?.(x, y);
   const range = caret ? null : doc.caretRangeFromPoint?.(x, y);
   const node = caret?.offsetNode ?? range?.startContainer;
-  // The preview is one text node, so an offset in it is an offset in the source.
-  pressedAt =
-    node?.nodeType === Node.TEXT_NODE && plainEl.value?.contains(node) ? (caret?.offset ?? range?.startOffset) : undefined;
+  pressedAt = undefined;
+  const code = plainEl.value?.querySelector("code");
+  if (node?.nodeType !== Node.TEXT_NODE || !code?.contains(node)) return;
+  // A fence's source is split into coloured spans, so count the text before the caret.
+  const before = document.createRange();
+  before.selectNodeContents(code);
+  before.setEnd(node, caret?.offset ?? range?.startOffset ?? 0);
+  pressedAt = before.toString().length;
 }
 // The facts on screen came with the page. Describing the plan only readies the analysis for an edit
 // here, so a plan that woke in idle time has it in idle time too, and an edited one needs none.
@@ -133,7 +160,7 @@ function activate(event?: Event): void {
     return;
   }
   stopObserving();
-  const focused = document.activeElement === pane;
+  const focused = pane.contains(document.activeElement);
   const { scrollTop, scrollLeft } = pane;
   void result.value; // its own step in idle time, and kept by the computed
   preview.value = null;
@@ -166,7 +193,7 @@ onMounted(() => {
       .catch(() => {});
   }
   // Tab may have landed before Vue installed the focus listener.
-  if (document.activeElement === plainEl.value || typeof IntersectionObserver === "undefined") return activate();
+  if (plainEl.value?.contains(document.activeElement) || typeof IntersectionObserver === "undefined") return activate();
   watchSleeper(widget.value, {
     chars: shipped.length,
     // The plan in hand is described at once, as an edit of it may be next.
@@ -203,8 +230,8 @@ function factsOf(src: string): string | null {
     return null;
   }
 }
-// A gallery preview's facts were computed from this very source at build time.
-const shippedFacts = preview.value ? factsText(preview.value.totals) : null;
+// A preview's facts were computed from this very source at build time.
+const shippedFacts = preview.value?.facts ?? null;
 const compiledFacts = computed(() =>
   shippedFacts !== null && compiled.value === shipped ? shippedFacts : factsOf(compiled.value),
 );
@@ -262,7 +289,7 @@ const errorMsg = computed(() => {
   return `${code ? `${code} ` : ""}${e.message}${at}`;
 });
 const facts = computed(() =>
-  preview.value ? factsText(preview.value.totals) : (shownGood.value ?? otherGood.value)?.facts ?? null,
+  preview.value ? preview.value.facts : (shownGood.value ?? otherGood.value)?.facts ?? null,
 );
 
 // ── The colour layer ─────────────────────────────────────────────────────────
@@ -355,7 +382,8 @@ watch(source, () => {
   hrefTimer = setTimeout(() => void refreshHref(), 200);
 });
 onMounted(() => {
-  if (!example) void refreshHref();
+  // A preview's link is compressed when its plan wakes, or when the reader points at it.
+  if (!example && !preview.value) void refreshHref();
 });
 onBeforeUnmount(() => clearTimeout(hrefTimer));
 </script>
@@ -365,7 +393,14 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
        editor on mount. The fence rule wraps the slot content in its own `v-pre`
        div so Vue never interpolates the raw Shiki HTML. -->
   <div v-if="hasFallback && !mounted" class="archlive-fallback"><slot name="fallback" /></div>
-  <div v-else :id="galleryId" ref="widget" class="archlive" @focusin="activate">
+  <div
+    v-else
+    :id="galleryId"
+    ref="widget"
+    class="archlive"
+    :class="{ 'archlive-fallback': preview && $slots.fallback }"
+    @focusin="activate"
+  >
     <div class="archlive-editor">
       <!-- Header strip (RM9.354): the label lives outside the scrollable code, so it never
            covers the first line when the reader scrolls in a narrow pane. -->
@@ -373,7 +408,17 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
       <!-- One scrollable, searchable text block with no JS. The live editor uses
            the same font, row count and padding when it comes into view. -->
       <div v-if="preview" class="archlive-code">
-        <pre ref="plainEl" class="archlive-plain" tabindex="0" @mousedown="press" :style="{ '--rows': rows ?? 12 }"><code>{{ source }}</code></pre>
+        <!-- A fence's own highlighted <pre> takes the focus (VitePress gives it a tabindex). -->
+        <div
+          v-if="$slots.fallback"
+          ref="plainEl"
+          class="archlive-plain is-fence"
+          :style="{ '--rows': rows ?? 12 }"
+          @mousedown="press"
+        >
+          <slot name="fallback" />
+        </div>
+        <pre v-else ref="plainEl" class="archlive-plain" tabindex="0" @mousedown="press" :style="{ '--rows': rows ?? 12 }"><code>{{ source }}</code></pre>
       </div>
       <div v-else class="archlive-code">
         <!-- The colour layer. aria-hidden because the textarea beside it exposes the
@@ -401,7 +446,7 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
              every distant request while Vue is creating the images. -->
         <img
           loading="lazy"
-          :src="`/examples/${page}.svg`"
+          :src="preview.drawing"
           width="800"
           :style="{ aspectRatio: preview.aspectRatio }"
           :alt="`Floor plan (${facts})`"
@@ -546,17 +591,53 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
   word-break: normal;
   background: transparent;
 }
-.archlive-code:has(> pre.archlive-plain) {
+.archlive-code:has(> .archlive-plain) {
   display: flex;
   flex-direction: column;
 }
-.archlive-code > pre.archlive-plain {
+.archlive-code > .archlive-plain {
   flex-grow: 1;
   height: calc(var(--rows) * 1.6em + 24px);
   min-height: 220px;
   overflow: auto;
   color: var(--src-fg);
   scrollbar-width: none;
+}
+/* A fence's highlighted source, laid out as the editor that replaces it lays out its text. VitePress's
+   own code-block box (its margin, border, tab and copy button) belongs to a block that stays one. */
+.archlive-code > .archlive-plain.is-fence {
+  box-sizing: border-box;
+  padding: 12px 14px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.archlive .is-fence :deep(div[class*="language-"]),
+.archlive .is-fence :deep(pre),
+.archlive .is-fence :deep(code) {
+  display: block;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 2;
+}
+.archlive .is-fence :deep(div[class*="language-"] > .lang),
+.archlive .is-fence :deep(div[class*="language-"] > .copy) {
+  display: none;
+}
+@media print {
+  /* Paper does not scroll. */
+  .archlive-code > .archlive-plain.is-fence {
+    height: auto;
+    overflow: visible;
+  }
 }
 .archlive-code > pre.archlive-hl {
   position: absolute;
