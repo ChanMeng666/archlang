@@ -211,7 +211,9 @@ suite("text width — one estimate, one place", () => {
     // `text-metrics.ts` existed. A third copy would let `W_DIM_OVERLAP` and the stagger
     // decision disagree about what collides, which is a silent wrong drawing — so the
     // literal is pinned to its definition.
-    const files = ["../src/text-metrics.ts", "../src/backends/error-svg.ts", "../src/lint/rules/dims.ts"];
+    const files = ["text-metrics", "backends/error-svg", "lint/rules/dims", "analyze/dim-reports"].map(
+      (f) => `../src/${f}.ts`,
+    );
     const hits = files.filter((f) => read(f).includes(String(EM_PER_CHAR)));
     expect(hits).toEqual(["../src/text-metrics.ts"]);
     expect(textWidth("2400", 100)).toBeCloseTo(4 * 100 * EM_PER_CHAR, 9);

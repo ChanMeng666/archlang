@@ -22,47 +22,56 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["6d3442eebc0865bbc16f0d75a065f5b5a00b2af9f12c845199c21cd30884079a", "examples/attached.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was c961bdd5). RM9.299: fridge redrawn (was fd5e2afd). net room stamps and basis note (was 66953696); CV13 (was 49d92a00): example source edited (chairs added); CV11-examples (was 385eb047): example source edited (hob landings added)
-  ["c13f3ec35181d15c533d1f26a16739715a17d14a6a8af82cc1d08e2695c8ee6c", "examples/bungalow.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was c13f3ec3).
+  ["1e89f58c7088e2f78ec6aa43e94b33fd31ea16a8b0f9d3d6b2641b9261d1eeda", "examples/bungalow.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6561138b). RM9.510: a free wall end stops on its last point (was 747ac1e5); RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 34b203fd). net room stamps and basis note (was 56c76d32); SR7.37 (was 7bdbe984; tag fill)
   ["8cbf508d3251f7f03b7e1122956b2eed086fabd39fcc90b7200492f8ea98cfbe", "examples/classroom-block.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was d21fd4a7). single rounding of room stamps (was d21fd4a7); net room stamps and basis note (was a04cf9ae); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 4cc89ece); RM9.45 round 4: half-up net rounding (was d0f08e52)
   // RM9.667: round deducted stamps once (was d954708f).
-  ["d08e83f0af3e42a7fd403af3939077d157a0d6822767ea0a315fbc30a419a136", "examples/clinic.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was d08e83f0).
+  ["9129de8146333ee9d5bea06cfde099700c35732ef634abff7a4cae6965b3688d", "examples/clinic.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f2a2911f). RM9.299: fridge redrawn (was 6b2e3a77). net room stamps and basis note (was b2a6c7ac); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ed3c8eae); CV11-examples (was 85fb5d78): example source edited (hob landings added)
   ["c9c47b92c9f33f0cac71946da64be8709e9684d3a4c0b0624d5487f7e59d6e82", "examples/corner-cafe.arch"],
 
   // RM9.299: fridge redrawn (was 8d1fc383); RM9.299: bunk_bed and crib redrawn (was 0862fbce); net room stamps and basis note (was b6792cfa); SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was cef68fe0); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 52082cd9); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 878163e7); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 64fb062d); SR7.1 (was 6fdc202a; chains stand off the building, not the ground); SR7.37 (was a526e515; label mask); new example (RM8.5, the courtyard-family showcase); CV11-examples (was fbd2bd10): example source edited (hob landings added); RM9.613: a door onto a walled-in court is no entrance (was 22673f9a)
   // RM9.347: courtyard-family bedroom window moved along the wall (was 8d944723).
-  ["586a4ab2e0a4134d422e041abd864e044bbbcb0bb984e0a5c0fdf3a840e89230", "examples/courtyard-family.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 586a4ab2).
+  ["5a4018cabf94bcb9bc23658c04370e907af458cc0e83aa91f96ce7d11e9010d9", "examples/courtyard-family.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ced11e08). RM9.299: fridge redrawn (was 0faf6893); Net stamp precision (was 0faf6893). net room stamps and basis note (was dfa48b44); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was adaaed7c); CV13 (was 54e3c3c5): example source edited (chairs added); CV11-examples (was 042a55e6): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was 2819520d)
-  ["71a0704d0cd268c3dea31f63de22fd1183ff9391fc167d12ae20fd0d5d6a5285", "examples/courtyard-house.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 71a0704d).
+  ["0dd0ea87cc88a12e9d773d359b586d587fc6e0d71ed22cab9d536632b525e216", "examples/courtyard-house.arch"],
 
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 87fd2007); RM9.299: vanity redrawn (was 309d2af2); RM9.299: the bidet redrawn (was 99fcf847); net room stamps and basis note (was 64306dad); CV11-examples (was 4cc9df18): example source edited (hob landings added)
   ["fb4520d3580e15ff2978d381ae37b06ecea9f8b427e0a81f4271d64752fbd846", "examples/furnished-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ac12265e). Net stamp precision (was 2b463f5b). single rounding of room stamps (was ac12265e); net room stamps and basis note (was 258681d9)
   // RM9.667: round deducted stamps once (was f6ec7d77).
-  ["43500879a86e5625d591741c314dea336b299fae2ee1da9be3be8028fcfef9e5", "examples/gallery-l.arch"],
+  // RM9.820: overall size rounded to 0.01 mm (was 43500879).
+  ["0cd97e58213b884317760e8dd1db170b6c63e4a1f7ad507aa9ae5a28e6efb2e0", "examples/gallery-l.arch"],
 
   // RM9.299: dryer, fridge redrawn (was fe955cd9); RM9.299: the bicycle redrawn (was 5c54719f); RM9.133: balcony rail written out on its three free sides, none along the door (was 461d89c8); single rounding of room stamps (was 461d89c8); net room stamps and basis note (was 337e2800); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was 4ea6712e); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was addd7232); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 09f8bc99); SR7.73: lounger drawn along its length (was c3371f59); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 51d80d92); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 8b84dfbc); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 6d0ed42b); SR7.1 (was 8f9ac031; chains stand off the building, not the ground); SR7.37 (was 016d1381; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was f751c9de); CV11-examples (was 5d5e7b26): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was 2e7966b7)
   // RM9.667: round deducted stamps once (was d8d699bc).
   // RM9.735: pool fence over lawn (was 83160af0).
-  ["b94345b402de10a67281eb05d8442aa612285af114c1e0bfdc6218f3708902c8", "examples/garden-house.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was b94345b4).
+  ["f6337ff78d6b0e17bc74c138f7554203b164b7de054d761613e90ff60d65a161", "examples/garden-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f88ac0e8). RM9.438: example source edited (was 9a7d4fe4); RM9.299: fridge redrawn (was f50787f9). net room stamps and basis note (was a6a83806); CV13 (was 4b4d7b00): example source edited (chairs added); CV11-examples (was 55957d57): example source edited (hob landings added)
   ["2edee914869a3eadfb77257308192ce0f9ae513a59520a3f8081ff7e2edaf37f", "examples/garden-loft.arch"],
 
   // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 58abb823). RM9.510: a free wall end stops on its last point (was eaff6cd9); RM9.367: remove duplicate φ6000 (was 52385097). net room stamps and basis note (was bfca72ce); CV13 (was 8bd6a37e): example source edited (chairs added)
   // RM9.630: parallel jambs on curved doorways (was 91ef1a92).
-  ["7c0d35ee1c9f2571db6ec790055f09430e56c0c5367f6541160cd2166e240104", "examples/hexagon-pavilion.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 7c0d35ee).
+  ["b4b5ec366402b8983f085e46ed190549efb9f6e6a7c818b7fc6b4810501680cb", "examples/hexagon-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was dd250c54). RM9.299: dishwasher, dryer, fridge redrawn (was e06f4a10). net room stamps and basis note (was e8ebc133); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 3b2840c1); SR7.73: lounger drawn along its length (was af9a8542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 61f4a6be); SR7.1 (was 41e2159a; chains stand off the building, not the ground); SR7.37 (was 4494e993; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
   // RM9.936 (RM-D487, was a62b8b0e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-  ["1c8addc634764fd8fc7c329e15f0b92aff50f8057aa05fe5c6d852abbd3f6536", "examples/hillside-villa.arch"],
+  // RM9.949 (was 1c8addc6): a sliding door is read by its one moving panel, or the example door changed.
+  // RM9.820 (was 1c8addc6): overall size rounded to 0.01 mm.
+  ["2982a1d1bc2838805554559c3e153438c1a1bd202cee222b7bea634a656f2948", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 23e22d18); CV11-examples (was b3ed32c9): example source edited (hob landings added)
   ["df8fa2a6703d5e6ae27282ba1c4d350049b14f44848d97f70eb1adde03e5a68a", "examples/imports.arch"],
@@ -72,14 +81,16 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["78b6cbba207d0ecf7526d95091ed157581a71da2079796bf018c7119b68552dd", "examples/knob-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 60829563). RM1.5b: the north arrow's last decimal rounds a half away from zero (was a6356afc); RM9.299: fridge redrawn (was 8a967c20). net room stamps and basis note (was 57dfcbbd); CV13 (was b9093b92): example source edited (chairs added); CV11-examples (was 1381be2e): example source edited (hob landings added)
-  ["52efb8bcc694f4b8c8181e8c8f55d6a2a0c97b4237b7257bfd88ca9a2266d86c", "examples/laneway-house.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 52efb8bc).
+  ["80c8f892053e67f20a9593e3c83d027c77b39f650f609b7f01f79a1d0a19624f", "examples/laneway-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was aa862393). RM9.367: remove duplicate R8000 and φ16000 (was 9f0141e2); RM9.299: fridge redrawn (was d6f42b85). net room stamps and basis note (was 95bfcd62); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 632355c7); CV11-examples (was b8a131dd): example source edited (hob landings added)
   // RM9.630: parallel jambs on curved doorways (was acc5957c).
   ["aaee6cab0a87fe7d30e70afd4e9e351e052192090d1a62eb8278385ffcae7895", "examples/library.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was e6264431). net room stamps and basis note (was 5c36c400); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was f7dd7ef9); RM9.424: the corner of two walls is mitred (was 6b09e3f2); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was fb9e573b)
-  ["a2c03d969718c91f146ea1d843b8bb9583905fafb37c3e42b0f1c3204d983038", "examples/materials.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was a2c03d96).
+  ["284122fdfe1faf0e013a0a31e768bec898ad21df2dea2a209da10787ab68f6a5", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 3a9a9537). net room stamps and basis note (was b82630a3)
   ["7b8521c5ab6249554f65cdd5b777fe01a5ecc2daa97f0b9aec29a79531638d93", "examples/museum-wing.arch"],
@@ -107,14 +118,16 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["e1330788e40f73caa32b359dbe133a426543032e80cb3cb1fed1d9c6c2a9494f", "examples/remodel.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 92730e38). issued sheet note (was 8aa43f24); net room stamps and basis note (was e63aa1e2); SR7.37 (was 157e38a1; tag fill)
-  ["c215d67a468f2ddac5ec5934f788ffd917a0e27ea8e162fabe9cfd4548b7e849", "examples/sheet-notes.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was c215d67a).
+  ["4f3e6bab01161d55bc56f8e575b06b14e32fc1647eeed58acb6d8ac94b3d5cd2", "examples/sheet-notes.arch"],
 
   // RM9.299: fridge redrawn (was d2e8dd20). net room stamps and basis note (was a8312d30); CV11-examples (was 1d9c8a9a): example source edited (hob landings added)
   ["263188421ddea80325e226e48eff148943237baa75723d8a3b57f14736f124c5", "examples/studio.arch"],
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was be601957); RM9.299: fridge redrawn (was 8018826c); Net stamp precision (was 73415ca9). single rounding of room stamps (was 8018826c); net room stamps and basis note (was 8401b7ca); CV08 (was 7784e0a7): example source edited (sofa turned to face the room); CV11-examples (was c43011c1): example source edited (hob landings added)
   // RM9.667: round deducted stamps once (was 83e0718d).
-  ["2b3db51cc9249b94791faef3cce855f512b721c4661fbdcabf2ca7aaa731c62c", "examples/terrace-row.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 2b3db51c).
+  ["42b52d0d4601cd88cf79f78406aecd9ddfdb97ef5573f35f471d03551670211d", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 9958d0a5). net room stamps and basis note (was 69248516)
   ["2e80973fa324041d27623c1c47c493abe19d811f3bab2514c1790944be5bbc02", "examples/themed.arch"],
@@ -123,11 +136,13 @@ export const FAMILIES = digestTable("FAMILIES", [
   ["0fae2ba82d8bfe2e36b911bd5a9b962e01b536851dadfc3744c15b34fb1bdcf1", "examples/tiny-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 3002260c). RM9.299: fridge redrawn (was 5c60b7f2). net room stamps and basis note (was e175ea40); SR7.38 (was c0376570; thickness figure outside its unchained wall); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV13 (was 3b76fb02): example source edited (chairs added); CV08 (was 067489db): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was d33a7ae4); CV11-examples (was d53b3a4b): example source edited (hob landings added)
-  ["8e8429e4cb0760bfc432a6738c36a4feab7931994476ecd80af2de1cb01e8218", "examples/townhouse.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 8e8429e4).
+  ["27a49f1b0f566d8f0e9e33004039706e460a23e763b8ab654a721bfe51be7f3f", "examples/townhouse.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 75a5e879). net room stamps and basis note (was 7d968036)
   // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was 5d987378).
-  ["89738ced5fa1c4dce38a648040244ec6f1043418b6bd426b8c1a48d9b80835da", "examples/transit-hall.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 89738ced).
+  ["018e58f842e3fe4ed727180be4eed95468de8f6cb0636af496331bd99fe60f4a", "examples/transit-hall.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6293536e). RM9.516: a default sill is marked `sill_default` (was 6daebc95). net room stamps and basis note (was bb52787a); SR7.38 (was 6e3014ee; thickness figure outside its unchained wall); RM1.3a, see test/byte-identity-baseline.ts; RM1.2a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 9914c01d)
   ["05234c660b5cf193d7b578c59b73b1d6d5b83067966e249d58a9eef58caa22a0", "examples/turning-stair.arch"],

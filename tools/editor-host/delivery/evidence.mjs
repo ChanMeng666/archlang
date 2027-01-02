@@ -18,6 +18,8 @@ export function fail(message) {
 
 /** Lengths and areas keep a thousandth, which removes only what binary fractions leave behind. */
 export const round = (n) => Math.round(n * 1000) / 1000 || 0;
+/** The same without rounding, for a figure that others are still worked out from: only binary noise goes. */
+export const exact = (n) => Math.round(n * 1e9) / 1e9 || 0;
 export const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** One short printable line. Anything longer would also be printed again in every row that cites it. */

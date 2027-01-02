@@ -180,9 +180,9 @@ const BEFORE = {
   arc: [
     "e0c7cbb66bd610e94514fe26f066a27b0d3a18382db8c98c6980b86ab68fd36a", // RM1.5b: a printed negative half rounds away from zero (was 416e2ecf)
     // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 464d18af; with the cut back at the opening's own point it returns).
-    "01bbd7d292bc395597a3a7ccf75317911a6c68395a9f0006650d5f4d554dcdcd", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was b80888ef)
+    "33b7d93983a30c2e530a187588352cc5ea14967a386fec7a41d4b7b9666631ac", // RM9.820: overall size rounded to 0.01 mm (was 01bbd7d2). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was b80888ef)
     "d28a2228527b3de71a4e444f6ed1284a8ad7b7f1520caa86aca550f3056764a4",
-    "bf0c0532b3ca6519cadb74ca3451f40853d13c894a0adde99d52ca491097f569",
+    "88dd88247606fe779e0087dce5147008ac7d7c9a13f34aa8e359ec216ddd774b", // RM9.820: overall size rounded to 0.01 mm (was bf0c0532).
   ],
 };
 
@@ -222,9 +222,9 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     expect(STRAIGHT_ROWS.map(({ src }) => arcOpeningsLawDigest(arcApi(toDxf), src))).toEqual([
       "5e3b2be14636dbf6a131905b15f9f6997ce49e8ac622f8f422ac2f055c5f8f4d", // RM1.5b: a printed negative half rounds away from zero (was 2738c0e8)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was a20604d7; with the cut back at the opening's own point it returns).
-      "f5dfc27e36e7d509a0303f37a6e25d3419a8d5bf65671135443f7154e3699f58", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 6beaef2f)
+      "85af724c6d98348b249f95a6c1422a62864e190941471b45fb9478dbdeb30597", // RM9.820: overall size rounded to 0.01 mm (was f5dfc27e). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 6beaef2f)
       "6d7adf504129f0475cb76f75159e5ca3f295694614024e1eb4c80ac49031819e",
-      "3d5461ede0645e95c96ae23d23e731051cae3b88e0dd6567f479f04d943e7c20",
+      "a162f1dfe8af2e2bf1821029d36d9c355162d05f8f6d85550b746317ce2577df", // RM9.820: overall size rounded to 0.01 mm (was 3d5461ed).
     ]);
   });
 
@@ -247,9 +247,9 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
       "2e4e9afa4d41286fb7943ad4ba88bcee3a24ee4cbd94b138e0ad7926c557cb56", // RM1.5b: a printed negative half rounds away from zero (was ac4dfc7e)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was d820448b; with the cut back at the opening's own point it returns).
-      "f699b5a8ae4b88b01f99915ad78c3ac786e6de2ef1e1b2d3a1d70a834fc65cd9", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was fd4e7282)
+      "0ef7947048101a286a9722e221c8600176e5c232afadf02453594ce8da4d5e90", // RM9.820: overall size rounded to 0.01 mm (was f699b5a8). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was fd4e7282)
       "68f5872f58fd73ffc305dcdde5c80dd92ee5ef00b0c9c761c584260c0ad7a41b",
-      "ed11b716c7f458816d7956e5d8e0c6eeab995eb0967377ced197468cc2c2f276",
+      "1bc3d2505e1fb504fc721d938db1140245da517436e5ea8a7648bae328198bb4", // RM9.820: overall size rounded to 0.01 mm (was ed11b716).
     ]);
   });
 
@@ -276,9 +276,9 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
       "033d7a94f62eed67f419dc71e0930a61152726e1215193e6c5275f20c3b8b979", // RM1.5b: a printed negative half rounds away from zero (was 7eea3c86)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was dd3c62b2; with the cut back at the opening's own point it returns).
-      "6d458ef44e535c454f54f55971ebbe44ad0c3847378e0bb27c802975b65855b8", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 4f7e2689)
+      "b851a16711ad680941aab9913acfba94f402a04e5f8a028158b7fe57d6011823", // RM9.820: overall size rounded to 0.01 mm (was 6d458ef4). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 4f7e2689)
       "d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc",
-      "3ed1c9ef525162741f7615044430bb47aa544c25398f956692afb1b0304121e5",
+      "dbab7b6b31dface66a661d3369d0d4c2fd361d24550c37b64e3c01c04a0c8112", // RM9.820: overall size rounded to 0.01 mm (was 3ed1c9ef).
     ]);
   });
 });
@@ -315,9 +315,9 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
     };
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
       "5e5eb2c4aa0d18d3cceea372ffad1780cbb159a6b1ed5d71e4f9eb59519a4363", // RM1.5b: a printed negative half rounds away from zero (was fe66f4b2)
-      "3bc16922cfce095b6490fbabbb3921a5c9cbfad51c38b2c0fb1fa900d22d5aa4", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175)
+      "89dc69d2f84b5277c3da572d98d106375f7313a42bf20203b8f6ee23071962ef", // RM9.820: overall size rounded to 0.01 mm (was 3bc16922). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175)
       "f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab",
-      "422cb988bd37f0a690d8dd232465611f1235c868acda18bf5689b04219fb414c",
+      "716695f6c58f1edf6a3aa0d618b8e0386a370b346901e68725ea9dcc18c954d5", // RM9.820: overall size rounded to 0.01 mm (was 422cb988).
     ]);
   });
 
