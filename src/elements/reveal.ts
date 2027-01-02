@@ -19,7 +19,7 @@ import type { ParseCtx, ResolveCtx } from "../registry.js";
 export const FRAME_DEPTH = 60;
 /** The two faces named by the building; any other word after `reveal` is a room's id. */
 export const REVEAL_FACES: readonly string[] = ["outside", "inside"];
-export type RevealClauses = Pick<WindowNode, "reveal" | "revealSpan" | "frame" | "frameSpan">;
+export type RevealClauses = Pick<WindowNode, "reveal" | "revealSpan" | "frame" | "frameSpan" | "bothSpan">;
 
 /** What a statement wrote, then, once the storey stands, where that puts the frame. */
 export interface Reveal {
@@ -43,12 +43,20 @@ export function revealClauses(ctx: ParseCtx, out: RevealClauses, rank: number): 
     if (!sameLine()) ctx.fail(`Expected a length after \`${after}\`, on the same line`, ctx.peek(-1));
     return ctx.parseExpr();
   };
+  /** Keep one clause's span, and the two together where nothing stands between them. */
+  const written = (own: "revealSpan" | "frameSpan", start: number, before: number): void => {
+    const end = ctx.peek(-1).end;
+    out[own] = { start, end };
+    const other = out[own === "frameSpan" ? "revealSpan" : "frameSpan"];
+    if (other?.end === before) out.bothSpan = { start: other.start, end };
+  };
   return [
     {
       word: "reveal",
       rank,
       at: at("reveal"),
       read(keep) {
+        const before = ctx.peek(-1).end;
         const { start } = ctx.next();
         if (!sameLine() || ctx.peek().type !== "ident")
           failExpected(
@@ -62,7 +70,7 @@ export function revealClauses(ctx: ParseCtx, out: RevealClauses, rank: number): 
         if (!keep) return;
         if (!REVEAL_FACES.includes(face.value)) pendRefSpan("reveal", face);
         out.reveal = { from: face.value, mm };
-        out.revealSpan = { start, end: ctx.peek(-1).end };
+        written("revealSpan", start, before);
       },
     },
     {
@@ -70,11 +78,12 @@ export function revealClauses(ctx: ParseCtx, out: RevealClauses, rank: number): 
       rank: rank + 1,
       at: at("frame"),
       read(keep) {
+        const before = ctx.peek(-1).end;
         const { start } = ctx.next();
         const v = length("frame");
         if (!keep) return;
         out.frame = v;
-        out.frameSpan = { start, end: ctx.peek(-1).end };
+        written("frameSpan", start, before);
       },
     },
   ];
@@ -84,6 +93,7 @@ export function revealClauses(ctx: ParseCtx, out: RevealClauses, rank: number): 
 export const revealInOrder = (r: RevealClauses): RevealClauses => ({
   ...(r.reveal ? { reveal: r.reveal, revealSpan: r.revealSpan } : {}),
   ...(r.frame !== undefined ? { frame: r.frame, frameSpan: r.frameSpan } : {}),
+  ...(r.bothSpan ? { bothSpan: r.bothSpan } : {}),
 });
 
 /** The clauses as numbers; nothing where neither is written. */

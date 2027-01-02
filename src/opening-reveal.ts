@@ -22,6 +22,7 @@ import { VERTEX_EPS } from "./geometry/polygon.js";
 import { pointInRect } from "./geometry/rect.js";
 import type { ResolvedElement, RWindow } from "./ir.js";
 import { carryPrefix } from "./ir/side-tables.js";
+import { pushAll } from "./many.js";
 import { fmtMessage } from "./num-format.js";
 import { floorBoxes } from "./opening-schedule.js";
 
@@ -29,7 +30,7 @@ import { floorBoxes } from "./opening-schedule.js";
 const FIT_MM = 0.001;
 
 /** The clauses that wrote an opening's distance and frame, in its statement. */
-type Spans = Pick<RevealClauses, "revealSpan" | "frameSpan">;
+type Spans = Pick<RevealClauses, "revealSpan" | "frameSpan" | "bothSpan">;
 
 /** Why a frame cannot stand where its clauses say; `side` where it is the face that could not be read. */
 interface Refused {
@@ -52,7 +53,9 @@ export function settleReveals(
     /** A room of the storey was refused: which side has floor cannot be told, and that room's own error is the one to read. */
     roomsGone: boolean;
   },
-): { refit: (o: RWindow, host: WallSegment) => Reveal | undefined } | undefined {
+):
+  | { writes: (el: ResolvedElement) => boolean; refit: (o: RWindow, host: WallSegment) => Reveal | undefined }
+  | undefined {
   const written = new Map<ResolvedElement, Reveal>();
   let settle: ReturnType<typeof revealReader> | undefined;
   let gone: boolean | undefined;
@@ -79,6 +82,7 @@ export function settleReveals(
   }
   if (written.size === 0) return undefined;
   return {
+    writes: (el) => written.has(el),
     refit: (o, host) => {
       const r = written.get(o);
       return r && read(o, r, host, false);
@@ -109,7 +113,7 @@ function revealReader(elements: readonly ResolvedElement[]) {
     for (const e of elements) {
       if (e.kind !== "room") continue;
       const same = byId.get(e.id);
-      if (same) same.push(...floorBoxes([e]));
+      if (same) pushAll(same, floorBoxes([e]));
       else byId.set(e.id, floorBoxes([e]));
     }
     return byId;
@@ -174,7 +178,9 @@ function revealReader(elements: readonly ResolvedElement[]) {
       // The frame alone, where what is left of the wall can hold one; else both clauses anew.
       const room = t - mm;
       const alone = from === undefined || (side !== 0 && mm >= 0 && room >= Math.min(1, t));
-      const anew = alone ? "" : offer(`0 frame ${wall}`);
+      // Written side by side they are one text to replace; with another clause between them, two.
+      const apart = !alone && r.drawn && !spans?.bothSpan;
+      const anew = alone ? "" : offer(apart ? "0" : `0 frame ${wall}`);
       const d = {
         code: "E_REVEAL_DEPTH",
         message: r.drawn
@@ -183,7 +189,15 @@ function revealReader(elements: readonly ResolvedElement[]) {
       };
       if (!alone)
         return {
-          refused: refused(d, anew ? `Write both clauses anew, such as ${anew}.` : middle(t), bothSpans(spans)),
+          refused: refused(
+            d,
+            !anew
+              ? middle(t)
+              : apart
+                ? `Write both clauses anew, such as ${anew} here and \`frame ${wall}\` where the frame is written.`
+                : `Write both clauses anew, such as ${anew}.`,
+            !anew && apart ? spans?.frameSpan : (spans?.bothSpan ?? spans?.revealSpan),
+          ),
         };
       const most = fmtMessage(room);
       const hint = r.drawn
@@ -222,12 +236,4 @@ function revealReader(elements: readonly ResolvedElement[]) {
           };
     return { side: true, refused: refused(d, hint, spans?.revealSpan) };
   };
-}
-
-/** The two clauses as one span, where nothing but a space can stand between them; else the first. */
-function bothSpans(spans: Spans | undefined): Span | undefined {
-  const [a, b] = [spans?.revealSpan, spans?.frameSpan];
-  if (!a || !b) return a ?? b;
-  const [first, last] = a.start < b.start ? [a, b] : [b, a];
-  return last.start - first.end <= 1 ? { start: first.start, end: last.end } : first;
 }

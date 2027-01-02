@@ -612,6 +612,8 @@ export interface WindowNode extends NodeBase {
   /** `frame <mm>`: the frame's depth across the wall, drawn where written. */
   frame?: Expr;
   frameSpan?: Span;
+  /** The two clauses as one span, where they stand side by side. */
+  bothSpan?: Span;
 }
 
 /** `opening [id=] (at (x,y) [wall ref] | on <wall> at <pos>) width N` — a leaf-less

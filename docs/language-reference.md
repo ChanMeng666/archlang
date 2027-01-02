@@ -3122,8 +3122,8 @@ plan "Frames in a thick wall" {
 The glass and the mark of the window's kind move with the frame, and a written `frame` also draws its two jambs. The sill
 stays at the exterior face. The marks are drawn smaller near a face, since nothing is drawn outside the wall. In a component, `<room>` is a
 room of that component, and the faces follow a mirrored or turned `place`. Two windows that meet `at corner` must write the
-same `reveal` and `frame`, and with a `reveal` their walls must be equally thick. A window whose wall is marked `status demolish`
-is drawn in the standing wall that takes it, whose thickness its frame must fit.
+same `reveal` and `frame`, and with a `reveal` their walls must be equally thick. A window that writes
+either clause and whose wall is marked `status demolish` is drawn in the standing wall that takes it, whose thickness its frame must fit.
 
 | Code | When |
 |------|------|

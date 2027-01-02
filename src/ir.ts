@@ -2971,7 +2971,7 @@ function resolveBody(
             );
           }
           rehosted.set(el, seg);
-          if (el.kind === "window" && frames) refitted.set(el, frames.refit(el, seg));
+          if (el.kind === "window" && frames?.writes(el)) refitted.set(el, frames.refit(el, seg));
           continue;
         }
       }

@@ -59,7 +59,11 @@ const fact = (src: string, id = "w") => describePlan(src).windows.find((w) => w.
 function pasted(src: string): string[] {
   const [e, ...rest] = errors(src);
   expect(rest).toEqual([]);
-  const quoted = [...e!.hints!.join(" ").matchAll(/`((?:reveal|frame) [^`]*\d)`/g)].map((m) => m[1]!);
+  const hint = e!.hints!.join(" ");
+  const quoted = [...hint.matchAll(/`((?:reveal|frame) [^`]*\d)`/g)].map((m) => m[1]!);
+  // Where the one remedy is to take the clause out, what stands in its place is nothing.
+  if (hint.includes("take the `reveal` clause out")) quoted.push("");
+  expect(quoted.length, src).toBeGreaterThan(0);
   for (const clause of quoted) {
     const fixed = `${src.slice(0, e!.span!.start)}${clause}${src.slice(e!.span!.end)}`;
     expect(codes(fixed), `${clause} in ${src}`).toEqual([]);
@@ -371,6 +375,13 @@ suite("what is refused", () => {
     expect(pasted(top("reveal outside 720 frame 900"))).toEqual(["reveal outside 0 frame 720"]);
     expect(pasted(top("reveal outside -5 frame 900"))).toEqual(["reveal outside 0 frame 720"]);
     expect(pasted(top("frame 900 reveal outside 720"))).toEqual(["reveal outside 0 frame 720"]);
+    expect(pasted(top("reveal outside 720   frame 900"))).toEqual(["reveal outside 0 frame 720"]);
+    // Another clause between the two: each has its own text, and what stands between them stays.
+    const split = top("reveal outside 720 sill 600 frame 900");
+    const [one] = errors(split);
+    expect(split.slice(one!.span!.start, one!.span!.end)).toBe("reveal outside 720");
+    expect(one!.hints!.join()).toContain("`reveal outside 0` here and `frame 720` where");
+    expect(codes(split.replace("outside 720", "outside 0").replace("frame 900", "frame 720"))).toEqual([]);
     const thin = plan(`  room id=a at (0,0) size 5000x4000
   walls from rooms exterior 50 partition 50
   window id=w on a.top at center width 1200 reveal outside 10`);
@@ -425,6 +436,15 @@ suite("what is refused", () => {
 });
 
 suite("what stands beside the wall", () => {
+  it("a room on both sides of the wall", () => {
+    const src = plan(`  room id=a at (0,0) size 6000x4000
+  wall id=m partition thickness 300 { (3000,0) (3000,3000) }
+  window id=w on m at 1500 width 900 reveal a 50`);
+    expect(codes(src)).toEqual(["E_REVEAL_SIDE"]);
+    expect(errors(src)[0]!.message).toContain("stands on both sides of its wall");
+    expect(pasted(src)).toEqual(["frame 60"]);
+  });
+
   it("a void is inside, as for the sill", () => {
     const src = plan(`  room id=a at (0,0) size 5000x4000
   void id=well at (5000,0) size 2000x4000
@@ -502,6 +522,13 @@ suite("a wall taken out", () => {
     expect(jambs(src)).toHaveLength(2);
     const r = fact(src)!;
     expect(r.mm + r.frame_mm + r.far_mm).toBe(newT);
+  });
+  it("a plain window beside it is drawn as it was", () => {
+    const two = (clauses: string) =>
+      fall(400, 200, clauses).replace("  window id=w at", "  window id=v at (800,0) width 900\n  window id=w at");
+    const drawn = (src: string) => nodesOf(src, "v").map(({ prim, paint }) => ({ prim, paint }));
+    expect(across(two("frame 70"), "y", "v")).toEqual([-50, 50]);
+    expect(drawn(two("frame 70"))).toEqual(drawn(two("")));
   });
   it("one that does not fit the new wall is refused once", () => {
     expect(codes(fall(400, 200, "reveal outside 300 frame 70"))).toEqual(["E_REVEAL_DEPTH"]);
@@ -616,7 +643,7 @@ suite("the step meter", () => {
     const none = steps(many(""));
     // `frame 70` costs the one step its number does, and nothing for a side.
     expect(steps(many("frame 70")) - none).toBeLessThanOrEqual(2 * 40);
-    expect(steps(many("reveal outside 50")) - none).toBeGreaterThan(4 * 40);
+    expect(steps(many("reveal outside 50")) - none).toBeGreaterThan(8 * 40);
   });
   it("a refused one pays for every room it looks at", () => {
     const rooms = (n: number) =>
@@ -629,6 +656,7 @@ suite("the step meter", () => {
       const plain = rooms(n).replace(" reveal nope 50", "");
       return evaluationSteps(resolveAll(parse(rooms(n)).plan!)) - evaluationSteps(resolveAll(parse(plain).plan!));
     };
-    expect(extra(80) - extra(40)).toBeGreaterThanOrEqual(2 * 40);
+    // Two lists of the storey's rooms, and four probes of each room: more than the lists alone.
+    expect(extra(80) - extra(40)).toBeGreaterThanOrEqual(6 * 40);
   });
 });

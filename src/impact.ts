@@ -1104,10 +1104,12 @@ const unlabeled = (side: Side, id: string, floorSaid = false): string => {
 
 /** `fits` false leaves out the walls and rooms it would name. */
 function openingDetail(o: OpeningChange, fits: boolean, move: string): string {
-  if (o.revealBefore !== undefined) {
-    const { revealBefore, revealAfter, ...rest } = o;
-    return `${openingDetail(rest, fits, move)}; ${revealChange(revealBefore, revealAfter!)}`;
-  }
+  const own = hostDetail(o, fits, move);
+  return o.revealBefore === undefined ? own : `${own}; ${revealChange(o.revealBefore, o.revealAfter!)}`;
+}
+
+/** Its width, the wall it stands in, the rule that places it and the spaces it joins. */
+function hostDetail(o: OpeningChange, fits: boolean, move: string): string {
   const parts: string[] = [];
   if (o.change === "resized") {
     parts.push(`width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}`);
