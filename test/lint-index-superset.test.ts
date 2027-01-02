@@ -70,17 +70,17 @@ function contexts(): Array<{ key: string; ctx: LintContext }> {
 }
 
 /** An element measured on its own: the run's predicate with no box test. */
-const alone = (straight: RunCandidates["straight"], links: RunCandidates["links"]): RunCandidates => ({
-  straight,
+const alone = (segments: RunCandidates["segments"], links: RunCandidates["links"]): RunCandidates => ({
+  segments,
   links,
-  hits: () => ({ segs: straight.map((_, i) => i), links: links.map((_, i) => i) }),
+  hits: () => ({ segs: segments.map((_, i) => i), links: links.map((_, i) => i) }),
   counters: [],
 });
 
-/** Does the run, with nothing else on it, read anything covered (a stretch that is not bare, or none)? */
+/** Does the run, with nothing else on it, read anything covered (a trimmed or divided stretch, or none)? */
 const covers = (ctx: LintContext, run: SharedRun, near: RunCandidates): boolean => {
   const out = openStretches(ctx, run, near);
-  return out.length === 0 || out.some((s) => !s.bare);
+  return out.length === 0 || out.some((s) => !s.bare || s.lo > 0 || s.hi < run.len);
 };
 
 describe("the leaf and boundary filters are supersets of the rules' own predicates", () => {
@@ -121,7 +121,7 @@ describe("the leaf and boundary filters are supersets of the rules' own predicat
           for (const run of sharedRuns(ctx, rooms[i]!, rooms[j]!)) {
             const hits = near.hits(run);
             const hitsTight = nearTight.hits(run);
-            near.straight.forEach((s, k) => {
+            near.segments.forEach((s, k) => {
               if (!covers(ctx, run, alone([s], []))) return;
               seg.accepted++;
               if (!hits.segs.includes(k)) seg.missed.push(`${key}: ${rooms[i]!.id}|${rooms[j]!.id} wall ${s.wallId}`);

@@ -76,8 +76,8 @@ As the [language reference](/reference) states it:
 - **Dimensions.** A `dim` or `dims auto` figure with nonzero length is a `DIMENSION` entity
   that measures along its own line. A zero-length dimension uses plain `LINE` and `TEXT` entities.
 
-The cabin's file uses eight of those layers, `A-WALL-EXTR`, `A-WALL-INTR`, `A-DOOR`, `A-GLAZ`,
-`A-FLOR`, `A-AREA`, `A-ANNO-DIMS` and `A-ANNO-TEXT`. Each room has a closed centreline
+The cabin's file uses nine of those layers, `A-WALL-EXTR`, `A-WALL-INTR`, `A-DOOR`, `A-GLAZ`,
+`A-FLOR`, `A-AREA`, `A-ANNO-DIMS`, `A-ANNO-TEXT` and `A-ANNO-NRTH`, the north arrow's. Each room has a closed centreline
 polyline on the non-plotting layer `A-AREA`. Measure those loops once, leaving the separate
 `A-FLOR` strokes out of the sum. The `ARCHLANG` XDATA on each loop holds its room id and
 label as a JSON pair. Compiling the same source again gives the same bytes.

@@ -165,7 +165,8 @@ export function conflictComment({ files, branch, head, mainSha, runUrl }) {
     "",
     `Merging \`main\` at ${mainSha} into \`${plain(branch)}\` at ${head}. In a checkout of the branch, run`,
     "`npm run sync:main -- --push`, resolve and stage the files, then run `npm run sync:main -- --continue`.",
-    "The root and package changelogs both require additions under `[Unreleased]`. Only for deliberate history",
+    "The root and package changelogs both require additions under `[Unreleased]`.",
+    "Use absolute links in the root CHANGELOG.md for GitHub Releases. Only for deliberate history",
     "edits on a PR labelled `changelog-exempt`, start with `npm run sync:main -- --push --changelog-exempt`.",
     "",
     `[sync.yml run](${runUrl})`,
@@ -210,14 +211,18 @@ export function cloneAt({ url, dir, branch, head }) {
 /**
  * `sync:main` in `dir`, whose `gen:all` step is `regenerate(dir)` followed by the payload file it left.
  * Returns `{ state, conflicts, head }`, `state` being `up-to-date`, `ready` (a merge commit is on top) or
- * `conflict` (a hand conflict, or changelog lines a release moved out of `[Unreleased]`). Throws otherwise.
+ * `conflict` (a hand conflict or a changelog refusal). Throws otherwise.
  */
 export function syncTree({ dir, payload, mainSha, head, exempt, regenerate = () => {}, out, err }) {
   const io = gitIn(dir);
+  let refusal;
   const code = syncMain(exempt ? ["--changelog-exempt"] : [], {
     cwd: dir,
     out,
     err,
+    onChangelogRefusal: (reason) => {
+      refusal = reason;
+    },
     runGen: () => {
       const merging = [io.git("rev-parse", "HEAD"), io.git("rev-parse", "MERGE_HEAD")];
       if (merging[0] !== head || merging[1] !== mainSha)
@@ -230,12 +235,9 @@ export function syncTree({ dir, payload, mainSha, head, exempt, regenerate = () 
     },
   });
   if (code === 2) {
-    const unmerged = [...new Set(io.names("diff", "--name-only", "--no-renames", "--diff-filter=U"))].sort();
-    // Nothing unmerged: sync:main stopped at the changelog rule and has printed the lines.
-    const conflicts =
-      unmerged.length > 0
-        ? unmerged
-        : ["CHANGELOG.md, or a package's: lines outside [Unreleased] (named in the log of the run)"];
+    const conflicts = refusal
+      ? [refusal]
+      : [...new Set(io.names("diff", "--name-only", "--no-renames", "--diff-filter=U"))].sort();
     return { state: "conflict", conflicts, head };
   }
   if (code !== 0) throw new Error("sync:main failed (above); nothing was pushed");
