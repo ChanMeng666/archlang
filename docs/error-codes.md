@@ -334,7 +334,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`W_OVERALL_NOT_DIMENSIONED`](#w_overall_not_dimensioned) | warning | An overall dimension that `dims auto` would draw is missing. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
 | [`W_PDF_COLOR_UNSUPPORTED`](#w_pdf_color_unsupported) | warning | The PDF cannot draw a colour the plan names. |
-| [`W_PDF_PATTERN_DENSE`](#w_pdf_pattern_dense) | warning | The PDF draws a wall material too fine to repeat as a plain fill. |
+| [`W_PDF_PATTERN_DENSE`](#w_pdf_pattern_dense) | warning | A wall material is past the PDF's pattern limit and is drawn plain. |
 | [`W_PDF_SCALE_REDUCED`](#w_pdf_scale_reduced) | warning | The PDF page would exceed 14,400 points at the declared scale. |
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
 | [`W_REASSIGN_DEPRECATED`](#w_reassign_deprecated) | warning | Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version. |
@@ -6613,11 +6613,11 @@ wall exterior thickness 200 { (0,0) (4000,0) }   # compile -f pdf
 
 ## W_PDF_PATTERN_DENSE
 
-*warning* — The PDF draws a wall material too fine to repeat as a plain fill.
+*warning* — A wall material is past the PDF's pattern limit and is drawn plain.
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** A PDF reader paints every repeat of a pattern. The wall patterns of one page may repeat 50,000 times in all. A material that no longer fits, most often because its `scale` is far below 1, is drawn in its plain base colour. SVG, PNG and DXF are not affected.
+**Cause.** The wall patterns of one PDF page have a limit. A material past it, most often because its `scale` is far below 1, is drawn plain, in its base colour, on the walls and in the legend. SVG and PNG are not affected.
 
 **Fix.** Write a larger `scale` after the wall's `material`, or compile to SVG or PNG.
 

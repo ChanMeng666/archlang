@@ -86,8 +86,8 @@ export const DRAFTING_ENTRIES = defineEntries({
     'theme { wall: "#b00020" }\nwall exterior thickness 200 { (0,0) (4000,0) }   # compile -f pdf',
   ),
   W_PDF_PATTERN_DENSE: w(
-    "The PDF draws a wall material too fine to repeat as a plain fill.",
-    "A PDF reader paints every repeat of a pattern. The wall patterns of one page may repeat 50,000 times in all. A material that no longer fits, most often because its `scale` is far below 1, is drawn in its plain base colour. SVG, PNG and DXF are not affected.",
+    "A wall material is past the PDF's pattern limit and is drawn plain.",
+    "The wall patterns of one PDF page have a limit. A material past it, most often because its `scale` is far below 1, is drawn plain, in its base colour, on the walls and in the legend. SVG and PNG are not affected.",
     "Write a larger `scale` after the wall's `material`, or compile to SVG or PNG.",
     "wall exterior thickness 200 material brick scale 0.01 { (0,0) (9000,0) }   # compile -f pdf",
     "wall exterior thickness 200 material brick scale 1 { (0,0) (9000,0) }   # compile -f pdf",

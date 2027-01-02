@@ -53,6 +53,16 @@ describe("CLI — preview (PNG you can look at)", () => {
     }
   });
 
+  it("a streamed PDF says on stderr that a wall material is past its limit", async () => {
+    const input = 'plan "P" { wall exterior thickness 200 material brick scale 0.005 { (0,0) (4000,0) } }';
+    const args = ["compile", "-", "-f", "pdf", "-o", "-"];
+    const r = await run(args, input);
+    expect(r.status).toBe(0);
+    expect(r.stdout.slice(0, 5)).toBe("%PDF-");
+    expect(r.stderr.match(/warning\[W_PDF_PATTERN_DENSE\]/g)).toHaveLength(1);
+    expect((await run([...args, "--quiet"], input)).stderr).toBe("");
+  }, 30_000);
+
   it("renders a PNG at the default scale, exit 0", async () => {
     const dir = mkdtempSync(join(tmpdir(), "arch-preview-"));
     const out = join(dir, "studio.png");

@@ -12,9 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The PDF draws the material of a wall. Brick, concrete, insulation and tile walls have the pattern the SVG gives them, with
   the same spacing, angle and outline, in the ink of `style wall` where the plan sets it. They were all one plain colour, plain
   white under `theme mono`, although the legend showed a pattern for each. Plain `poche` walls on the same page have their
-  lines too. On a page where no wall names another material the walls stay one colour, and the file is unchanged. A page's wall
-  patterns repeat at most 50,000 times. A material too fine for that stays plain, and the new `W_PDF_PATTERN_DENSE` names
-  it. See [walls](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#wall).
+  lines too. On a page with no hatched wall whose material, `scale` or `angle` is not the default, the walls stay one colour
+  and the file is unchanged. A page's wall patterns have a limit. A material past it is drawn plain, on the walls and in the
+  legend, and the new `W_PDF_PATTERN_DENSE` names it. See [walls](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#wall).
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island

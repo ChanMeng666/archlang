@@ -1304,9 +1304,9 @@ walls change thickness on one face. Formatting preserves the measured face.
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.
 Hatches are **data-driven**: the SVG emits a tiled `<pattern>` and the DXF a real
 `HATCH` entity with its pattern's definition lines, repeating where the SVG's tile does. The PDF draws the SVG's
-own patterns on every page where a wall names a material other than the plain `poche`. Where all walls keep that
-default, it fills them with one colour. The wall patterns of a PDF page repeat at most 50,000 times. A material
-too fine for that is a plain fill, and `W_PDF_PATTERN_DENSE` names it. Optionally tune the hatch with `scale <n>` (tile-size multiplier,
+own patterns on every page with a hatched wall whose material, `scale` or `angle` is not the default. On any
+other page it fills the walls with one colour. The wall patterns of a PDF page have a limit. A material past it
+is drawn plain, and `W_PDF_PATTERN_DENSE` names it. Optionally tune the hatch with `scale <n>` (tile-size multiplier,
 default 1; its drawn tile must stay inside the [modelling range](#modelling-range)) and
 `angle <deg>` (extra rotation, default 0):
 
@@ -6385,7 +6385,7 @@ body does not take it. The keys are friendly attributes, and each kind takes its
 takes `pane` and `opening`; every other kind takes a subset of `fill`, `stroke` and `label`. A
 wall's `fill` and `hatch` are its poché base and hatch line: they recolour the walls' poché (and
 its legend swatch) in the SVG and PNG, and leave every floor and ground pattern in the plan's `theme`
-ink. The PDF does the same on a page where a wall names a material other than the plain `poche`. On any other
+ink. The PDF does the same on a page with a hatched wall whose material, `scale` or `angle` is not the default. On any other
 page it fills the walls with the plan's own `wallFill`, and only the legend swatch takes the two keys. Each attribute
 names a theme colour, so a `style` block overrides the plan's `theme` for that kind only, and a
 programmatic `CompileOptions.theme` still wins. A key the kind does not take warns

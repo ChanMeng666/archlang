@@ -305,6 +305,7 @@ const BASELINE: [string, string, string][] = [
     // RM9.630: parallel jambs on curved doorways (was 17e9b954).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was ca8f38d7) — PDF
     // RM9.914: colours and pens come before the path; the same operators and pixels (was 912013f4) — PDF
+    // RM9.1070: the walls have their material, and nothing else moves (was d01e030f) — PDF
     "eae5bbc932d30adbd4aff4e5a294b06e270a9af134e1bfe560a7625b014ac635", // RM9.621: the wall-thickness figures leave the floor for one line of words (was d9b01361). RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
   ],
   [
@@ -316,6 +317,7 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 86d35b75) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 21f49422) — PDF
     // RM9.914: colours and pens come before the path; the same operators and pixels (was 367f059d) — PDF
+    // RM9.1070: the walls have their material, and nothing else moves (was dcd36d89) — PDF
     "ebe6cc1316276c9fe6bb256c17015560ed7f2937f5f04e7d7658b7b2797e6a05", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 84f8f9e3). RM9.424: the corner of two walls is mitred (was 52b38313)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 25c88a53)
@@ -470,6 +472,7 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway (was a6e100d8) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was f4a5d85a) — PDF
     // RM9.914: colours and pens come before the path; the same operators and pixels (was b4683407) — PDF
+    // RM9.1070: the walls have their material, and nothing else moves (was 563c0b07) — PDF
     "9e543856b33b00d1bd46aec484d94c46e8ef0cc7a20ccc02cf36b53511cf6a62",
   ],
   [
@@ -512,6 +515,7 @@ const BASELINE: [string, string, string][] = [
     // RM9.651: PDF schedule, 65.475 m² prints as 65.48 and adds 0.01 to both sums (was 4dc4a45d).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was c60c3be3) — PDF
     // RM9.914: colours and pens come before the path; the same operators and pixels (was 874f7cd0) — PDF
+    // RM9.1070: the walls have their material, and nothing else moves (was fa16dca9) — PDF
     "0bb5877966e3c6b94f53fa670de4764139562d0a3d545f37340001c72176eddb",
   ],
   [

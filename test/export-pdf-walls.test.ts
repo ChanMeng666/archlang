@@ -211,6 +211,19 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("the walls' material in a PDF", 
     }
   });
 
+  it("takes a plain poché with a scale or an angle of its own for a material", async () => {
+    for (const clause of ["material poche scale 2", "material poche angle 30"]) {
+      const { ops } = await draw(`plan "Own" { wall exterior thickness 200 ${clause} { (0,0) (5000,0) (5000,4000) } }`);
+      expect(wallPaints(ops)).toHaveLength(1);
+    }
+    // A new wall is solid, whatever its material, so it names none for the others.
+    const { ops } = await draw(`plan "New" {
+      wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) }
+      wall partition thickness 100 material brick status new { (2000,0) (2000,4000) }
+    }`);
+    expect(wallPaints(ops)).toEqual([]);
+  });
+
   it("draws a named material in the ink of `style wall`, and a new wall solid", async () => {
     const { ops, scene } = await draw(`plan "Ink" {
       style wall { fill: "#aabbcc" hatch: "#112233" }
@@ -222,35 +235,97 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("the walls' material in a PDF", 
     expect(flat(ops, scene.theme.pocheBase)).toBe(0);
   });
 
-  describe("no page repeats its wall patterns more than 50,000 times", () => {
+  it("keeps the base of `style wall` where the pattern itself cannot be drawn", async () => {
+    const wall = (material: string, hatch = "") => `plan "Base" {
+      style wall { fill: "#aabbcc" ${hatch} }
+      wall exterior thickness 200 material ${material} { (0,0) (5000,0) (5000,4000) (0,4000) close }
+    }`;
+    for (const [src, code] of [
+      // A line colour a PDF cannot write, a tile that prints as nothing, and one past the limit.
+      [wall("brick", 'hatch: "oklch(0.5 0.2 30)"'), "W_PDF_COLOR_UNSUPPORTED"],
+      [wall("brick scale 0.00001"), "W_PDF_PATTERN_DENSE"],
+      [wall("brick scale 0.005"), "W_PDF_PATTERN_DENSE"],
+    ] as const) {
+      const { ops, scene, codes } = await draw(src);
+      expect(codes).toEqual([code]);
+      expect(flat(ops, "#aabbcc")).toBe(1);
+      expect(flat(ops, scene.theme.pocheBase)).toBe(0);
+    }
+  });
+
+  describe("the wall patterns of a page have a limit", () => {
     // A ring whose band is 30,000 mm by 200 mm, 6,000,000 mm² whatever its corners; at 1:100 the
     // `tile` pattern repeats every 216 mm, so 50,000 repeats need a scale of √120 ÷ 216 = 0.0507.
-    const ring = (scale: string, at = 0, more = "") => `plan "Ring" {
+    const ring = (material: string, at = 0, more = "") => `plan "Ring" {
       paper A2 landscape
       scale 1:100
-      wall exterior thickness 200 material tile scale ${scale} { (${at},${at}) (${at + 10000},${at}) (${at + 10000},${at + 5000}) (${at},${at + 5000}) close }
+      wall exterior thickness 200 material ${material} { (${at},${at}) (${at + 10000},${at}) (${at + 10000},${at + 5000}) (${at},${at + 5000}) close }
       ${more}
     }`;
+    const patterns = (ops: readonly PdfOperator[]): number =>
+      ops.filter((o) => o.op === "scn" && o.args.at(-1)!.startsWith("/P")).length;
 
     it("counted over the wall alone, not the floor it encloses, and alike far from the origin", async () => {
       for (const at of [0, 4_000_000]) {
-        const fits = await draw(ring("0.051", at));
+        const fits = await draw(ring("tile scale 0.051", at));
         expect([wallPaints(fits.ops).length, fits.codes]).toEqual([1, []]);
-        const over = await draw(ring("0.0505", at));
+        const over = await draw(ring("tile scale 0.0505", at));
         expect([wallPaints(over.ops).length, over.codes]).toEqual([0, ["W_PDF_PATTERN_DENSE"]]);
         expect(over.messages[0]).toContain("tile scale 0.0505");
         expect(flat(over.ops, over.scene.theme.pocheBase)).toBe(1);
       }
     });
 
-    it("counted over the page: a second material takes what the first leaves, and a sparser one still fits", async () => {
-      const wall = (m: string, y: number) => `wall partition thickness 200 material ${m} { (1000,${y}) (9000,${y}) }`;
-      const { ops, messages, codes } = await draw(
-        ring("0.055", 0, `${wall("tile scale 0.05", 1500)}\n${wall("concrete", 2500)}\n${wall("insulation", 3500)}`),
-      );
-      expect(codes).toEqual(["W_PDF_PATTERN_DENSE"]);
-      expect(messages[0]).toContain("of tile scale 0.05 as");
-      expect(wallPaints(ops)).toHaveLength(3);
+    it("the legend's swatch counts too, and is drawn plain with its walls", async () => {
+      // 6,000,000 mm² take 49,639 repeats at 0.0509, and the swatch the rest of the 50,000.
+      const bare = await draw(ring("tile scale 0.0509"));
+      expect([patterns(bare.ops), bare.codes]).toEqual([1, []]);
+      const { ops, codes, scene } = await draw(ring("tile scale 0.0509", 0, "legend"));
+      expect([patterns(ops), codes]).toEqual([0, ["W_PDF_PATTERN_DENSE"]]);
+      expect(flat(ops, scene.theme.pocheBase)).toBe(2);
+      const both = await draw(ring("tile", 0, "legend"));
+      expect([patterns(both.ops), both.codes]).toEqual([2, []]);
+    });
+
+    it("the smallest is served first: a fine brick does not take the room of a default insulation", async () => {
+      // 49,941 repeats of brick, which comes first in the drawing, and about 80 of insulation.
+      const thin = "wall partition thickness 200 material insulation { (1000,2500) (9000,2500) }";
+      const alone = await draw(ring("brick scale 0.04457"));
+      expect([wallPaints(alone.ops).length, alone.codes]).toEqual([1, []]);
+      const { svg, ops, messages } = await draw(ring("brick scale 0.04457", 0, thin));
+      expect(svgWalls(svg).map((w) => w.id.split("-")[1])).toEqual(["brick", "insulation"]);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain("of brick scale 0.04457 are");
+      const drawn = wallPaints(ops);
+      expect(drawn).toHaveLength(1);
+      expect(near(drawn[0]!.loops, svgWalls(svg)[1]!.loops)).toBe(true);
+    });
+
+    it("the area a thin wall goes round has a limit of its own, and a full A0 sheet is within it", async () => {
+      const site = (scale: string) => `plan "Site" {
+        paper A0 landscape
+        scale 1:100
+        wall exterior thickness 50 material tile scale ${scale} { (0,0) (100000,0) (100000,70000) (0,70000) close }
+      }`;
+      // 100 m by 70 m over a tile of 216 mm by the scale: 3,000,000 at 0.2236, the wall alone under 8,000.
+      const fits = await draw(site("0.23"));
+      expect([wallPaints(fits.ops).length, fits.codes]).toEqual([1, []]);
+      const over = await draw(site("0.22"));
+      expect([wallPaints(over.ops).length, over.codes]).toEqual([0, ["W_PDF_PATTERN_DENSE"]]);
+
+      const wide = (m: string, y: number) => `wall partition thickness 150 ${m} { (0,${y}) (108000,${y}) }`;
+      const full = await draw(`plan "Full" {
+        paper A0 landscape
+        scale 1:100
+        legend
+        wall exterior thickness 300 material brick { (0,0) (108000,0) (108000,74000) (0,74000) close }
+        ${wide("material insulation", 10000)}
+        ${wide("material concrete", 20000)}
+        ${wide("material tile", 30000)}
+        ${wide("", 40000)}
+        wall partition thickness 150 { (50000,0) (50000,74000) }
+      }`);
+      expect([patterns(full.ops), full.codes]).toEqual([10, []]);
     });
 
     it("says so for a tile too small to print, and names eight materials at most", async () => {
