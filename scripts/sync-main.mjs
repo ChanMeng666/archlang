@@ -28,8 +28,7 @@
  *        marked region; the rest is hand-written). The merge is left in progress, the files are printed,
  *        exit 2. Fix them, `git add` them, then `--continue`.
  *   4. `npm run gen:all` (not with `--no-gen`), then stage only the generated artifacts it changed.
- *   5. The rule of `scripts/check-changelog-unreleased.mjs` (every added line under `[Unreleased]`; CI
- *      applies it to the root file only) on every changelog that differs from main's: its own
+ *   5. Check placement in each changed changelog and absolute links in the root one via
  *      {@link changelogVerdict}, on the STAGED merge against main's tip. Running
  *      that script before the commit would diff `origin/main...HEAD`, and HEAD is still the pre-merge
  *      branch, so it would never see what the merge did; after the commit `origin/main...HEAD` is the same
@@ -433,8 +432,8 @@ export function resolveUnmerged(io, paths, sets, keep = 3) {
 
 /**
  * {@link changelogVerdict} on every changelog ({@link isChangelog}) the diff `range` changes, and always on
- * the root one. `range` is `git diff`'s own arguments. Returns `{ bad, out }`: the changelogs refused, and
- * the lines to print (the refusals only, when there are any).
+ * the root one. `range` is `git diff`'s own arguments. Return the refused files, a shared reason
+ * for train and sync reports, and the lines to print (only refusals when there are any).
  */
 export function changelogVerdicts(io, range, { exempt = false } = {}) {
   const changed = io.names("diff", "--name-only", "--no-renames", ...range).filter(isChangelog);
@@ -452,7 +451,18 @@ export function changelogVerdicts(io, range, { exempt = false } = {}) {
     return { file, ...changelogVerdict(diff, { exempt, file }) };
   });
   const bad = all.filter((v) => v.code !== 0);
-  return { bad: bad.map((v) => v.file), out: (bad.length > 0 ? bad : all).flatMap((v) => v.out) };
+  const placement = bad.some((v) => v.placement);
+  const links = bad.some((v) => v.links);
+  const reasons = [];
+  if (placement) reasons.push("CHANGELOG lines outside `[Unreleased]`");
+  if (links) reasons.push("relative links in the root CHANGELOG.md");
+  return {
+    bad: bad.map((v) => v.file),
+    out: (bad.length > 0 ? bad : all).flatMap((v) => v.out),
+    reason: reasons.join(" and "),
+    placement,
+    links,
+  };
 }
 
 /**
@@ -678,7 +688,8 @@ export function defaultRunGen(cwd) {
 
 /**
  * The script. `opts.cwd` is the checkout (default the process's), `opts.out`/`opts.err` print a line,
- * `opts.runGen(root)` regenerates (default `npm run gen:all`). Returns the exit code.
+ * `opts.runGen(root)` regenerates (default `npm run gen:all`). `opts.onChangelogRefusal` receives
+ * the reason for a changelog stop. Returns the exit code.
  */
 export function main(argv, opts = {}) {
   const write = opts.out ?? ((l) => process.stdout.write(`${l}\n`));
@@ -898,14 +909,20 @@ export function main(argv, opts = {}) {
       log("--no-gen: generated artifacts were taken from main's side and NOT regenerated");
     }
 
-    // ---- 5. CHANGELOG lines under [Unreleased] ----
+    // ---- 5. CHANGELOG placement and Release links ----
     const verdicts = changelogVerdicts(io, ["--cached", state.mainHead], { exempt: args.exempt });
     if (verdicts.bad.length > 0) {
+      opts.onChangelogRefusal?.(verdicts.reason);
       throw new Stop(2, [
         ...verdicts.out,
-        `the merge is left uncommitted: move the branch's lines under \`## [Unreleased]\`, \`git add ${verdicts.bad.join(" ")}\`,`,
-        `then \`${continueHint(args)}\`. A deliberate edit of released history (the PR is labelled`,
-        `\`changelog-exempt\`) passes with \`${continueHint({ ...args, exempt: true })}\` instead.`,
+        `the merge is left uncommitted: fix the reported lines, \`git add ${verdicts.bad.join(" ")}\`,`,
+        `then \`${continueHint(args)}\`.`,
+        ...(verdicts.placement && !verdicts.links
+          ? [
+              "A deliberate edit of released history (the PR is labelled `changelog-exempt`)",
+              `passes with \`${continueHint({ ...args, exempt: true })}\` instead.`,
+            ]
+          : []),
       ]);
     }
     for (const l of verdicts.out) log(l);
