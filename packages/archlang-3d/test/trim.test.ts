@@ -665,7 +665,7 @@ describe("a window's reveal, sill and board (§2.2)", () => {
   });
 });
 
-// On a wall no thicker than the frame is deep, a sill or a board has no room inside the cut.
+// On a wall at most 2 mm thicker than the frame is deep, a sill or a board has no room inside the cut.
 describe("the sill and the board on a thin curved wall (card RM9.1011)", () => {
   const body = (t: string, more = "", way = "(6000,3000) arc (0,3000) radius 3000") =>
     `wall id=w exterior thickness ${t} { ${way} }
@@ -709,6 +709,36 @@ describe("the sill and the board on a thin curved wall (card RM9.1011)", () => {
         expect(openEdges(s)).toBe(0);
         expect(signedVolume(s)).toBeGreaterThan(0);
       }
+  });
+
+  // The frame is 60 mm deep: in the cut a sill and a board here would be half of what is over that, 1 mm at most.
+  it.each([
+    ["60.002", 30.001, 12],
+    ["61", 30.5, 12],
+    ["61.9", 30.95, 12],
+    ["62", 31, 12],
+  ])("%s thick: both run from the frame's face to as far as on a straight wall", (t, half, out) => {
+    const m = mesh(plan(`grid 0 ${body(t)}`));
+    const mm = (x: number) => Number(x.toFixed(2));
+    expect(reach(m, "L1/window:x:sill")).toEqual([3030, mm(3000 + half + out), 900, 920]);
+    expect(reach(m, "L1/window:x:board")).toEqual([mm(3000 - half - 15), 2970, 900, 918]);
+    expect(rows(m, "x").map(([rule]) => rule)).not.toContain("window-sill-curved-inside-cut");
+    // The reveal is under 1 mm deep too: none, and none said to be there.
+    expect(node(m, "L1/window:x:reveal")).toBeUndefined();
+    expect(rows(m, "x")).toContainEqual(["window-reveal-lining", "omitted"]);
+    expect(m.assumptions.filter((a) => a.rule === "shell-degenerate-or-touching-hole")).toEqual([]);
+    for (const part of ["sill", "board"])
+      for (const s of node(m, `L1/window:x:${part}`)!.shells) {
+        expect(openEdges(s)).toBe(0);
+        expect(signedVolume(s)).toBeGreaterThan(0);
+      }
+  });
+
+  it("just over 62 mm, both stay inside the cut as before", () => {
+    const m = mesh(plan(`grid 0 ${body("62.1")}`));
+    expect(reach(m, "L1/window:x:sill").slice(0, 2)).toEqual([3030, 3031.05]);
+    expect(reach(m, "L1/window:x:board").slice(0, 2)).toEqual([2968.95, 2970]);
+    expect(rows(m, "x").map(([rule]) => rule)).toContain("window-sill-curved-inside-cut");
   });
 
   it("any thicker, both stay inside the cut as before", () => {
