@@ -329,13 +329,15 @@ function hobFacts(ctx: LintContext): HobFact[] {
       category: f.category,
       ...roomKey(f, ctx),
       windows: bands.flatMap((b) => {
-        const c = windowCover(b, r, tol, takeOutline(ctx));
+        const c = windowCover(b, r, tol, takeOutline(ctx), "hob");
         if (c === null) return [];
+        const near = "w" in body ? hobNearHost(b, body) : c.nearest!;
+        const under = pieceHobCover(b, f, tol, takeOutline(ctx));
         return [
           {
-            ...coverFact(b.w, c),
-            off_face_mm: len(Math.max(0, hobNearHost(b, body) - b.w.host!.thickness / 2)),
-            under: pieceHobCover(b, f, tol, takeOutline(ctx)) !== null,
+            ...coverFact(b.w, under ?? c),
+            off_face_mm: len(Math.max(0, near - b.w.host!.thickness / 2)),
+            under: under !== null,
           },
         ];
       }),

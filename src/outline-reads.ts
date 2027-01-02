@@ -17,21 +17,38 @@ export const clipSteps = (poly: readonly Point[]): number => 8 * poly.length;
  * The stretches along `axis` that `poly` covers of `r`, each as the box of the part there: the two
  * arms of a U leave the floor between them clear. Keep a step in either edge of a run:
  * the depth on one side cannot make the other side overlap a landing. A point added on
- * a straight edge leaves the run whole. `null` when `take` refuses the work.
+ * a straight edge leaves the run whole. With a band, keep only sections that reach
+ * its centreline allowance and record the nearest solid part. `null` on refused work.
  */
 export function outlineSpans(
   poly: readonly Point[],
   r: BBox,
   axis: "x" | "y",
   take: (steps: number) => boolean,
+  band?: { reach: number; nearest: number },
 ): BBox[] | null {
   if (!take(clipSteps(poly))) return null;
   const other = axis === "x" ? "y" : "x";
   const ring = clipToRect(poly, r);
   if (!take(Math.ceil((ring.length * ring.length) / RING_READS_PER_STEP))) return null;
-  const at = [...new Set(ring.map((p) => p[axis]))].sort((a, b) => a - b);
-  if (!take(Math.max(0, at.length - 1))) return null;
   const edges = polygonEdges(ring);
+  const cuts = new Set(ring.map((p) => p[axis]));
+  if (band && Number.isFinite(band.reach)) {
+    // An oblique edge can enter or leave the allowance between two corners.
+    if (!take(2 * edges.length)) return null;
+    for (const face of [-band.reach, band.reach]) {
+      for (const [a, b] of edges) {
+        if (a[other] < face !== b[other] < face) {
+          const t = (face - a[other]) / (b[other] - a[other]);
+          cuts.add(a[axis] + t * (b[axis] - a[axis]));
+        }
+      }
+    }
+    const extra = Math.max(0, cuts.size - ring.length);
+    if (!take(Math.ceil((extra * ring.length) / RING_READS_PER_STEP))) return null;
+  }
+  if (!take(Math.max(0, cuts.size - 1))) return null;
+  const at = [...cuts].sort((a, b) => a - b);
   const out: BBox[] = [];
   let last: { to: number; lo: number; hi: number; from: number; endLo: number; endHi: number } | undefined;
   const close = (): void => {
@@ -51,18 +68,29 @@ export function outlineSpans(
       a[other] + ((b[other] - a[other]) * (v - a[axis])) / (b[axis] - a[axis]);
     const mid = (from + to) / 2;
     over.sort((a, b) => on(a, mid) - on(b, mid));
-    const solid = over.filter((_, i) => {
-      const j = i - (i % 2);
-      return j + 1 < over.length && on(over[j + 1]!, mid) - on(over[j]!, mid) > VERTEX_EPS;
-    });
-    if (solid.length === 0) {
+    let first: (typeof over)[number] | undefined;
+    let final: (typeof over)[number] | undefined;
+    for (let i = 0; i + 1 < over.length; i += 2) {
+      const a = over[i]!;
+      const b = over[i + 1]!;
+      const low = on(a, mid);
+      const high = on(b, mid);
+      if (high - low <= VERTEX_EPS) continue;
+      if (band) {
+        // Test each solid interval separately: two returns can leave air between them.
+        if (Math.max(low, -high) > band.reach + VERTEX_EPS) continue;
+        const near = Math.max(0, Math.min(on(a, from), on(a, to)), -Math.max(on(b, from), on(b, to)));
+        band.nearest = Math.min(band.nearest, near);
+      }
+      first ??= a;
+      final = b;
+    }
+    if (!first || !final) {
       close();
       continue;
     }
     // Edges keep their order between corners. Compare the two sections at the
     // shared cut, so a sloping edge doesn't acquire a step at an unrelated vertex.
-    const first = solid[0]!;
-    const final = solid[solid.length - 1]!;
     const lo = on(first, from);
     const hi = on(final, from);
     if (last && (Math.abs(last.endLo - lo) > VERTEX_EPS || Math.abs(last.endHi - hi) > VERTEX_EPS)) close();
