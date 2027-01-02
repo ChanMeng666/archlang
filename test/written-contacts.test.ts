@@ -201,14 +201,14 @@ place C(8ft9in) as v at (12000,0) mirror x
     expect(Math.abs(inches.walkDistanceMm! - metric.walkDistanceMm!)).toBeLessThanOrEqual(100);
   });
 
-  it("leaves an edge shared with another room where it is", () => {
+  it("reads the part of a shared edge beside the wall on its face, and keeps it shared", () => {
     const src = `plan "p" {
   wall id=w exterior thickness 16in { (0,8ft) (4000,8ft) }
   room id=r at (0,8ft8in) size 6000x3000 uses bedroom
   room id=b at (4203,0) size 1797x8ft8in uses hall
 }`;
     expect(describe(src).rooms.find((x) => x.id === "r")!.adjacent).toEqual(["b"]);
-    expect(room(src)._contact).toBeUndefined();
+    expect(room(src)._contact).toBeDefined();
   });
 });
 
