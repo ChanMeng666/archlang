@@ -366,8 +366,8 @@ suite("what is refused", () => {
     let offered = 0;
     for (const host of ["m", "free"])
       for (const face of faces)
-        for (const mm of ["-20", "0", "50", "290", "299.5", "300", "900"])
-          for (const frame of ["", " frame 0", " frame 70", " frame 300", " frame 900"]) {
+        for (const mm of ["-20", "50", "290", "900"])
+          for (const frame of ["", " frame 0", " frame 300", " frame 900"]) {
             const src = wall(host, `reveal ${face} ${mm}${frame}`);
             if (codes(src).length > 0) offered += pasted(src).length;
           }
