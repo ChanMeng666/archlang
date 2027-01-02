@@ -1,0 +1,151 @@
+/**
+ * RM9.1023: `swing into <room>` and `swing inward|outward` beside a polygon room too shallow for the
+ * point one wall thickness off the centreline. The side comes from the wall's drawn faces and the
+ * room's own edges, so a thin wall answers as a thick one does.
+ *
+ * The expected word never comes from the compiler: `in` is the right of the wall's drawn direction
+ * on the page, and the room's side is authored, so the frame's handedness alone decides it.
+ */
+import { expect, it } from "vitest";
+import { resolvePlan } from "../src/resolve-full.js";
+
+type XY = readonly [number, number];
+type Frame = { i: number; flip: boolean; at: (u: number, v: number) => string };
+
+/** The eight quarter-turns and mirrors, on the axes or sloped by an exact 3-4-5 triangle. */
+const frames = (sloped: boolean): Frame[] =>
+  Array.from({ length: 8 }, (_, i) => ({
+    i,
+    flip: [1, 2, 4, 7].includes(i),
+    at: (u: number, v: number) => {
+      let [x, y] = sloped ? [0.8 * u - 0.6 * v, 0.6 * u + 0.8 * v] : [u, v];
+      if (i & 1) x = -x;
+      if (i & 2) y = -y;
+      if (i & 4) [x, y] = [y, x];
+      return `(${+x.toFixed(6)},${+y.toFixed(6)})`;
+    },
+  }));
+
+const THICK = [60, 100, 300, 399, 400, 600];
+
+function read(body: string): { swing?: string; codes: (string | undefined)[] } {
+  const { ir, diagnostics } = resolvePlan(`plan "P" {\n  units mm\n${body}\n}`);
+  const door = ir?.elements.find((e) => e.kind === "door");
+  return { swing: door?.swing, codes: diagnostics.map((d) => d.code) };
+}
+
+/** Every word on one wall and room, against the side the room was authored on. */
+function check(wall: string, room: string, door: string, inSide: boolean, name: string): void {
+  const side = inSide ? "in" : "out";
+  const other = inSide ? "out" : "in";
+  for (const [word, want] of [
+    ["into r", side],
+    ["inward", side],
+    ["outward", other],
+  ] as const)
+    expect(read(`  ${wall}\n  ${room}\n  door id=d ${door} width 800 swing ${word}`), `${name}: ${word}`).toEqual({
+      swing: want,
+      codes: [],
+    });
+}
+
+const ring = (f: Frame, pts: readonly XY[]): string => `polygon ${pts.map(([u, v]) => f.at(u, v)).join(" ")}`;
+
+for (const sloped of [false, true])
+  it(`a shallow polygon room on a ${sloped ? "sloped" : "straight"} wall, in eight frames`, () => {
+    // From the wall's centreline, from its face, and just off the face.
+    for (const f of frames(sloped))
+      for (const t of THICK)
+        for (const side of [1, -1])
+          for (const [from, to] of [
+            [0, t / 2 + 20],
+            [t / 2, t / 2 + 20],
+            [t / 2, t / 2 + 0.5],
+            [t / 2 + 5, t / 2 + 20],
+            [t / 2, t * 0.95],
+            [t / 2, 3000],
+          ] as const) {
+            const wall = `wall id=w partition thickness ${t} { ${f.at(0, 0)} ${f.at(4000, 0)} }`;
+            const pts: XY[] = [
+              [0, side * from],
+              // One vertex more than the shape needs, on the edge by the door.
+              [2000, side * from],
+              [4000, side * from],
+              [4000, side * to],
+              [0, side * to],
+            ];
+            const inSide = (side === 1) !== f.flip;
+            check(wall, `room id=r ${ring(f, pts)}`, "on w at 50%", inSide, `${f.i} ${t} ${side} ${from}-${to}`);
+          }
+  });
+
+it("a shallow room inside or outside a curved wall, in eight frames", () => {
+  for (const f of frames(false))
+    for (const t of [100, 300, 400])
+      for (const outside of [true, false])
+        for (const depth of [20, t * 0.45]) {
+          // The wall runs left to right over the top of a 5000 mm circle: clockwise on the page.
+          const turn = (flip: boolean) => (flip !== f.flip ? "ccw" : "cw");
+          const near = outside ? 5000 + t / 2 : 5000 - t / 2;
+          const far = outside ? near + depth : near - depth;
+          const end = (r: number, s: number) => f.at(s * 0.6 * r, -0.8 * r);
+          const wall = `wall id=w partition thickness ${t} { ${end(5000, -1)} arc ${end(5000, 1)} radius 5000 ${turn(false)} }`;
+          const room =
+            `room id=r polygon ${end(near, -1)} arc ${end(near, 1)} radius ${near} ${turn(false)} ` +
+            `${end(far, 1)} arc ${end(far, -1)} radius ${far} ${turn(true)}`;
+          // Right of a clockwise run is the inside of the circle.
+          check(wall, room, "on w at 50%", !outside !== f.flip, `${f.i} ${t} ${outside} ${depth}`);
+        }
+});
+
+it("floor on both faces, or only inside the wall's own body, is no side", () => {
+  const poly = (id: string, a: number, b: number) =>
+    `  room id=${id} polygon (0,${a}) (4000,${a}) (4000,${b}) (0,${b})\n`;
+  for (const t of THICK) {
+    const wall = `  wall id=w partition thickness ${t} { (0,0) (4000,0) }\n`;
+    const inward = (rooms: string) => read(`${wall}${rooms}  door id=d on w at 50% width 800 swing inward`);
+    const h = t / 2;
+    expect(inward(poly("a", h, h + 20) + poly("b", -h - 20, -h)).codes, `${t} both`).toContain("E_SWING_SIDE");
+    expect(inward(poly("a", 0, h)).codes, `${t} body`).toContain("E_SWING_SIDE");
+    // Floor at the face wins over floor off the other face; of two at the face, the one that goes on.
+    expect(inward(poly("a", h, h + 20) + poly("b", -3000, -h - 5)).swing, `${t} gap`).toBe("in");
+    expect(inward(poly("a", h, h + 20) + poly("b", -3000, -h)).swing, `${t} deep`).toBe("out");
+    // A rectangle on the other side is floor too.
+    const box = `  room id=b at (0,${-h - 3000}) size 4000x3000\n`;
+    expect(inward(poly("a", h, h + 20) + box).swing, `${t} box`).toBe("out");
+  }
+});
+
+it("a garage door's panel parks over the shallow room", () => {
+  for (const t of THICK)
+    for (const [side, swing] of [
+      [1, "in"],
+      [-1, "out"],
+    ] as const) {
+      const room = `room id=r polygon (0,${(side * t) / 2}) (4000,${(side * t) / 2}) (4000,${side * (t / 2 + 20)}) (0,${side * (t / 2 + 20)})`;
+      const wall = `wall id=w partition thickness ${t} { (0,0) (4000,0) }`;
+      expect(read(`  ${wall}\n  ${room}\n  door garage id=d on w at 50% width 2400`).swing, `${t} ${side}`).toBe(swing);
+    }
+});
+
+it("a shallow room in a component placed under every frame, and two rooms of one wall", () => {
+  const places = [0, 90, 180, 270].flatMap((r) => [`rotate ${r}`, `rotate ${r} mirror x`]);
+  for (const place of places) {
+    const body = (word: string) =>
+      `  component c() {\n    wall id=w partition thickness 300 { (0,0) (4000,0) }\n` +
+      `    room id=r polygon (0,0) (4000,0) (4000,290) (0,290)\n` +
+      `    door id=d on w at 50% width 800 swing ${word}\n  }\n  place c() as p at (9000,9000) ${place}`;
+    const hand = read(body("in"));
+    expect(read(body("inward")), place).toEqual(hand);
+    expect(read(body("into r")), place).toEqual(hand);
+  }
+});
+
+it("a partition in feet and inches keeps floor on both faces where a sum of rounded lengths draws one off it", () => {
+  // Sixteen times half an inch rounds up by 4.8 mm (203.2 to 208), so room `a` is drawn off the face.
+  const src = (half: string) => `  wall id=w partition thickness 4in { (0,98in) (4000,98in) }
+  room id=a polygon (0,92in+16*${half}) (4000,92in+16*${half}) (4000,5000) (0,5000)
+  room id=b polygon (0,0) (4000,0) (4000,96in) (0,96in)
+  door id=d on w at 50% width 800 swing inward`;
+  for (const half of ["0.5in", "12.7"]) expect(read(src(half)).codes, half).toContain("E_SWING_SIDE");
+});

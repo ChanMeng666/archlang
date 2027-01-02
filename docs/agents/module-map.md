@@ -868,7 +868,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `dim.ts` | `dim [faces\|clear] (x,y)->(x,y) [offset N] [text "…"]` — dimension line with ticks + length, or `dim radius <wallId> [segment <n>]` / `dim diameter <roomId>` — a GB/T curve call-out whose geometry and text are DERIVED from the referenced… | charges the step meter |
 | `door-landing.ts` | `door … on <stair>.landing [<n>]`: the door stands on a landing of a turning stair, not on the storey's floor (card RM9.478). | charges the step meter |
 | `door-panels.ts` | How each NON-HINGED door kind is drawn in its reveal. | none |
-| `door.ts` | `door [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [swing <dir>] [slide <dir>] [open <0..1>] [lift standard\|high <mm>\|vertical] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged kind)… | none |
+| `door.ts` | `door [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [swing <dir>] [slide <dir>] [open <0..1>] [lift standard\|high <mm>\|vertical] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged kind)… | charges the step meter |
 | `drawing-facets.ts` | The part of the element table used on the drawing path. | none |
 | `elevator.ts` | `elevator [id=] at (x,y) size WxH` — a lift shaft, drawn as the car rectangle with the conventional crossed diagonals. | none |
 | `escalator.ts` | `escalator [id=] at (x,y) size WxH dir up\|down` — a moving stair, drawn as parallel chevrons along the run plus the UP/DN direction arrow. | none |
