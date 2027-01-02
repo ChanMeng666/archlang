@@ -71,7 +71,8 @@ const BASELINE: [string, string][] = [
   ["cd0be840f9767425e07556164e766239728645aff60b4e30ddc7a8e040eff985", "examples/hexagon-pavilion.arch"], // RM9.789: `clearances` measures a curved door at the door, or says it cannot (was 41d5546c). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9d45efcd). RM9.510: a free wall end stops on its last point (was 07ab7d29). RM9.367: remove duplicate φ6000 (was 9c421fb0)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87c812dd). RM9.299: dishwasher, dryer, fridge redrawn (was 11d02fc0)
-  ["5853b8e13ddfca857cbba9b55d0e09b34d8171e7cfba180d2ff6102f7462243a", "examples/hillside-villa.arch"],
+  // RM9.936 (RM-D487, was 5853b8e1): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  ["4ed0b95c1a0fa6fecbe75eae364d94d37e9f05ad833ba008cd88f15362d783f7", "examples/hillside-villa.arch"],
 
   ["b5f12eb41bdf007abfdcf33bf3348d67d0eb381d8760e5a4adb1553745716572", "examples/imports.arch"],
 

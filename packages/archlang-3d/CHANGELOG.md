@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- While an inspection state is applied, the viewer keeps its own roof when the inspection mesh has none. It was hidden
+  with nothing drawn in its place, even with the roof shown. A mesh with a roof is inspected as before.
+- A roof plan writes the level of a mono-pitch roof's high side when that side is written `wall` too
+  (`edges eave verge wall verge`), not only `verge`. Where the edge is hidden inside a taller wall neither has a
+  level. A high side with a point in the middle of it, as where `wall` changes to `verge`, has one level, not one for
+  each part. Scene3D and the 3D preview do not change (card RM9.1007).
+- A window in a curved wall 60 mm thick or less has its outside sill and inside board in the 3D preview. The floor plan
+  drew the sill; the preview left both out while `assumptions` listed them as built. They stand out from the wall's
+  faces as on a straight wall, and end at the jambs. Thicker curved walls do not change (card RM9.1011).
+
 ## [0.24.0] - 2027-01-02
 
 ### Added

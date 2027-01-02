@@ -88,7 +88,7 @@ furniture wc in r_bath anchor bottom flush size 400x700
     reads it as it reads a written size. `spec.llm.md` lists the two
     groups of kinds.
   - `facing <id>` is settled after the piece is placed, so it reads the footprint at
-    `rotate 0`; a turn that would put the back on the footprint's short side is
+    `rotate 0`; a turn that would put the piece's back on the wrong side of its footprint is
     [`E_FACING_TRANSPOSED`](error-codes.md), which names the `size` to write.
   - Under a `grid` the footprint snaps as a written size does, with
     [`W_GRID_SNAPPED`](error-codes.md) when that moves it (under `against` too); a side that
@@ -174,7 +174,7 @@ furniture wardrobe against bed.right clear front 600
   enters the target nearest. It refuses rather than guesses: no turn hits (`E_FACING_MISS`), two
   hit equally near (`E_FACING_TIE`, the piece overlaps its target), the piece already states a
   turn (`E_FACING_CONFLICT`), it has no front (`E_FACING_SYMMETRIC`), or the turn would put a
-  catalogued piece's back on its short side (`E_FACING_TRANSPOSED`, swap the `size`).
+  catalogued piece's back on the wrong side of its footprint (`E_FACING_TRANSPOSED`, swap the `size`).
 - **`against <room>.<edge>`** backs the piece onto that edge: on the face of the one wall standing
   on the line, or on the line itself. It is the way to reach a wall `walls from rooms` derived.
 - **`clear front|sides|left|right <mm>`** is a declaration, never a catalogue default: a wardrobe's front is

@@ -379,8 +379,10 @@ function rules(): [string, string][] {
     ],
     [
       "element",
-      `wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | route-stmt | walls-stmt`,
+      `expected-warning* ( wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | route-stmt ) | walls-stmt`,
     ],
+    // Before one element, never before the `walls from rooms` group.
+    ["expected-warning", `"expect" rws "W_" [A-Z0-9_]+ rws "reason" rws string ws`],
 
     // ---- plan settings ---------------------------------------------------
     [

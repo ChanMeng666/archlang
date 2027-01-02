@@ -702,8 +702,9 @@ refuses to blur the two.
 
 **Ids are namespaced.** Every id born inside the instance becomes
 `<instance>.<id>`, and auto-id counters restart per instance — so two instances
-of one component are **order-independent** (`west.wall_1` / `east.wall_1`, never
-`wall_1` / `wall_4`). Dotted names then work in every **reference** position:
+of one component are **order-independent** (`west.exterior_1` / `east.exterior_1`, never
+`exterior_1` / `exterior_4`). A wall without an `id=` takes its category and its place
+among all the walls of the instance (outside one, of the storey): a partition after an exterior wall is `partition_2`. Dotted names then work in every **reference** position:
 
 ```
 door id=d_west at (18000,10500) width 1800 wall west.shell swing into hall
@@ -809,7 +810,7 @@ the root statements, and a `place` per instance:
   back with its position as a number where the body wrote a parameter.
 - **A position the arrays cannot hold is reported** as `place order` in `dropped`. There are
   five:
-  - a root that is not grouped round the `place` (a room, the `place`, a wall's door, another
+  - a root that is not grouped round the `place` (a room, a wall's door, the `place`, another
     room);
   - a `place` written between two kinds that share a drawing pass: after the root's rooms and
     before its `outdoor`, or after its furniture and before a column or a fence;
@@ -1059,7 +1060,7 @@ The fix is proved ONLY against this file's own expansion (same SVG,
 `describe()` and `lint()`) — a body that merely looks like this shape, but
 calls a component reading or writing `i`, that never actually ran (inside a
 component this file never instantiates, or a dead `if` branch), or a loop
-already at `while`'s 10,000-iteration cap, is left as a warning with no fix.
+that runs past `while`'s 10,000-iteration cap, is left as a warning with no fix.
 A proven fix at plan level is `machine-applicable`; one inside a `component`
 is `maybe-incorrect` and needs `archlang fix --unsafe`, since the proof cannot
 see how an IMPORTER instantiates it. Anything that does not fit the shape at
@@ -1181,9 +1182,11 @@ different kind of element or a `correctness` warning is a source error. A room i
 Write a standalone element to attach an expectation.
 
 **Clause order.** In `room`, `furniture`, `door`, `window`, `opening` and `outdoor` (and a room
-inside a `strip`), the clauses after the placement come in any order, each at most once:
+inside a `strip`), the clauses after the placement come in any order, each at most once. So
 `furniture bed at (500,500) rotate 90 label "Bed" size 1500x2000` is the same piece as the line
-written in the order the grammar lines below show. A clause written twice is
+written in the order the grammar lines below show. The words that belong to the placement stay with
+it, in the order those lines show: `align` and `gap` after `right-of a`, `flush` and `inset` after
+`anchor top`, `segment`, `offset` and `side` after `against wall w`. A clause written twice is
 [`E_DUP_CLAUSE`](error-codes.md#e_dup_clause). An `id=` may also follow the kind word
 (`furniture bed id=b1 …`, `door double id=d1 …`, `wall exterior id=w1 …`). A `door`'s or
 `window`'s kind word may instead come among its clauses on the same line
@@ -2049,7 +2052,9 @@ A separator word such as the `/` of `"Living / Kitchen"` stays on the line befor
 The area figure stays directly under the last line, and a `label … at (x,y)` pin still places
 the block. A name that fits on one line is drawn exactly as before. Only the drawing wraps: the
 name in `describe()`, `lint()`, diagnostics, the room schedule and `annotate`'s
-`data-arch-label` is the one-line string you wrote. Fit is judged at the label size, so a name
+`data-arch-label` is the one-line string you wrote. To decide whether to wrap, every character counts alike, at 0.62 of the label size. That is generous
+to most names, so `Dining Hall` can wrap in a room it would just fit.
+Fit is judged at the label size, so a name
 that wraps on a display drawing may fit on one line on a sheet, whose text is smaller.
 A separate accent on a letter takes no extra width. For example, typing an acute accent
 after an `e` gives the same line breaks and label size as typing `é`. The drawing keeps your spelling.
@@ -2086,9 +2091,10 @@ no less on it. A `label … at (x,y)` pin keeps its size, as it keeps its
 place, and is never given a leader, and an `outdoor` surface's label and the figure of a room with no name do not shrink. Text
 is never mirrored, so a mirrored `place` may choose a different form or height from its twin.
 
-Width is an estimate covering two faces, character by character, taking the wider of Roboto (what
+Against a wall, a door's swing or the floor's edge, where a label shrinks or moves and for `W_ANNOTATION_OVERLAP`, its width is an estimate covering two faces, character by character, taking the wider of Roboto (what
 the PNG and the PDF draw) and Helvetica Bold (what `Helvetica, Arial` at a name's weight reaches in a
-browser; Arial Bold has the same widths). It is no promise for every font: a host with neither, or a
+browser; Arial Bold has the same widths). Against a symbol or a piece's own label the wider of that and the flat 0.62 a
+character counts. A `dims auto` number, and a room's label under one, use the flat 0.62. The estimate is no promise for every font: a host with neither, or a
 theme that names another family, can draw a name wider than this reads.
 
 **Room purpose — `uses` (v1.3).** Tag a room with one or more space kinds so the
@@ -2108,8 +2114,8 @@ tagged `uses bedroom`). The tags drive lint rules like *bedrooms need a window* 
 [Analysis](analysis.md).
 
 `garage` is the one kind whose own rule measures the room:
-[`W_GARAGE_TOO_NARROW`](error-codes.md) warns when the short side is under 2700 mm per
-parked `car` (an empty garage is measured against one bay), or when the clear depth along the
+[`W_GARAGE_TOO_NARROW`](error-codes.md) warns when the short side, clear between
+the walls' inner faces, is under 2700 mm per parked `car` (an empty garage is measured against one bay), or when the clear depth along the
 line of its `door garage` is under 5000 mm, a parking bay's length (6000 mm under
 `uk-residential-advisory`). A room labelled "Garage"
 classifies as one from its label alone; "Carport" and "Parking" classify through an alias,
@@ -2574,7 +2580,9 @@ radius 2500 mm with a straight return and 200 mm walls measures 5200 by
 or an `opening` removes the point that would end the span, that span
 is omitted. The other spans in a wall or opening chain remain. Declared
 axes can reach the curve even without rooms. A bay projecting past a
-straight facade keeps the straight facade as the reference.
+straight facade keeps the straight facade as the reference. A wall on the
+chord of the arc it closes is no such facade, and the arc ends the span. Walls that meet
+end to end are read as one run, whether or not the outline has a gap elsewhere.
 
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
@@ -3188,8 +3196,8 @@ checks the rest in closed form; it never searches for a layout.
   same plan or component, and may come later in the source. No hit is
   [`E_FACING_MISS`](error-codes.md), two equally near is `E_FACING_TIE`, and `facing` beside
   `rotate` or `against` is `E_FACING_CONFLICT`. A symmetric kind (a table) cannot face anything
-  (`E_FACING_SYMMETRIC`), and a turn that would put a catalogued piece's back on its short side is
-  `E_FACING_TRANSPOSED`. `facing` never moves the piece.
+  (`E_FACING_SYMMETRIC`), and a turn that would put a catalogued piece's back on the wrong side of its
+  footprint (the short side of a wardrobe, the long side of a WC) is `E_FACING_TRANSPOSED`. `facing` never moves the piece.
 - `clear front <mm>` and `clear sides <mm>` declare a depth to keep free in front, or along both
   edges beside the back. `clear left <mm>` and `clear right <mm>` ask for one of those edges, each with a depth
   of its own; neither may stand beside `clear sides`, which is both. Left and right are the piece's own: its symbol's at
@@ -3322,7 +3330,11 @@ the line into the building, across labels and poché — the advisory
 endpoints for you. The swap mirrors the line *across the segment being measured*,
 so it is offered only when that actually reaches the outside: a dimension whose
 run cuts through the plan reads inside either way, and keeps the warning with no
-automatic edit.
+automatic edit. If the plan compiles, the drawing fits its sheet and swapping would introduce
+[`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow), `archlang fix` leaves the
+dimension in place and can still apply other edits. In `--json`, look for the reason
+in `skipped` and the remaining `W_DIM_INSIDE` in `unresolved`. Try a smaller offset
+or a larger sheet, then preview with `archlang fix plan.arch --dry-run`.
 
 The number rides just outside its line, on the side the offset points, so a negative
 `offset` puts the line *and* its number on the right normal: `dim a->b offset -k` draws
@@ -3923,10 +3935,10 @@ roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves 
 ```
 
 - The clauses stay on the roof's line. A clause word followed by `=` or `(` starts a statement
-  instead (`flat = 2`, `ridge(1000)`), so write a height as `eaves 2000 + 400`, not
-  `eaves (2000 + 400)`. In a plan with a component of that name such a call places it, and
-  `W_ROOF_WORD_PLACED` says so when the call has one value and stands on the roof's line; to place the
-  component, call it on a line of its own.
+  instead (`flat = 2`, `eaves(2000)`), so write a height as `eaves 2000 + 400`, not
+  `eaves (2000 + 400)`. In a plan with a component of that name such a call places it. For
+  `eaves`, `ceiling`, `slope`, `flat` and `verge`, `W_ROOF_WORD_PLACED` says so when the call has one
+  value and stands on the roof's line; to place the component, call it on a line of its own.
 - `ridge x|y` is a gable whose ridge runs along that axis. The two sides are alike, with the ridge
   midway between the two faces parallel to it, unless a side is given values of its own (below). `rise <side>` is a mono-pitch rising toward that side of the page.
 - `pitch` is in degrees, strictly between 0 and 90. The rise over run is `tan(pitch)` with its
@@ -5469,7 +5481,17 @@ is broken, or could not be checked, is the same `W_KEEP_VIOLATED`.
 **Grades.** A broken `hard` keep is `W_KEEP_VIOLATED`, a compile-channel warning: it fails
 `validate --strict` (plain `validate` still exits 0), `validate --json`'s `next` names it with the
 other compile warnings, and `finish`, `furnish`, `repair` and `fix` refuse a rewrite that
-breaks one. A broken `soft` keep is named by `next` in its `intent` tier and never gates. An
+breaks one. By default, `fix` rolls back the pass even if it also heals another hard keep.
+`fix --force` overrides this rollback. It still skips edits that would put a fitting
+drawing off the sheet with `W_DRAWING_OVERFLOW`. A plan with errors has no reliable
+fit measurement. Its corrections can reveal an overflow when it first compiles.
+
+`archlang transform --scale` refuses a new hard failure with `keep-broken` (exit 2),
+including a failing keep in a newly selected branch. A keep that already failed
+can change its residual without blocking the write. With `transform - --scale 2 --json`
+and no output file, the candidate is in `source`, and `wrote` is false.
+
+A broken `soft` keep is named by `next` in its `intent` tier and never gates. An
 `advisory` keep is only reported. No grade caps the taste score, and `lint()` never reads a keep.
 
 **Where results appear.** `describe --json` appends `keeps[]` (one row per keep, every storey's
@@ -5597,6 +5619,26 @@ and `points` is not read. To move the wall or change its thickness, edit `face.p
 `thickness`, then make `points` agree: `W_JSON_IGNORED_FIELD` names a row where they differ. To work
 with centrelines alone, remove `face` from every wall. Removing it from one wall at a step loses the
 step, and the same warning names that wall.
+
+**Some numbers only report a position.** An opening with a `relation`, or with an `on` measured
+`to jamb`, also has the `x` and `y` it came to. So has a fixture with `centered`, `anchor`,
+`against_wall` or `against_edge`. On input the clause places the element and those two numbers are
+not read, so that `grid` cannot move a position the plan derived. To move the element, edit the
+clause, or remove the clause to place it at `x`, `y`. The same holds for the `rotate` of a piece
+that a wall, an edge or `facing` turns (at a wall or an edge it is read only to tell which of `width`
+and `height` runs along it), for the
+`segment` beside a `segment_select`, and for the four box numbers of a room with a curved edge.
+`W_JSON_IGNORED_FIELD` names each row whose numbers differ from what is drawn, in one warning for each
+cause. It cannot tell an edited number from one left behind when a room or a width changed, so it can
+appear after either, and it gives the way out of both: the field to edit, and the values to set. Output-only
+values are never compared: a room's `area` and `floor_polygon`, and every row marked `instance`, which
+its component draws again.
+
+**Dimensions keep their warnings.** Where a `for` loop draws a chain and a dimension warning depends
+on the rows being one statement, those rows share a number in `statement`. They are written back as
+one `dim` in a loop. A `dim faces` or `dim clear` with an end that has no wall (`W_DIM_NO_WALL`) also
+has a `measure`: its `kind` and the two points as written. On input `measure` sets the dimension,
+and the row's `from` and `to` are not read.
 
 **Stairs, shafts and floor voids are listed, to be read.** Each storey's document lists the
 `stair`, `elevator` and `escalator` runs drawn on it under `verticals` (`kind`, `id`, `dir` as
@@ -6567,7 +6609,7 @@ The sheet stage fills only what is missing and deletes nothing:
 | `paper` | the plan has only a `scale` | the smallest sheet that holds the drawing at that scale |
 | `scale` | the plan has only a `paper` | the finest standard scale at which the drawing fits that paper |
 | `dims auto` | the plan has no `dims auto` and no `dim` line | `all`, or `overall` when the short facade is under 60 mm on paper |
-| `schedule rooms` | the plan has no `schedule` and has rooms | `schedule rooms` |
+| `schedule rooms` | the plan has no `schedule rooms` and has rooms | `schedule rooms` |
 | `legend` | the plan has no `legend` and has a material, a wall status or a window kind to list | `legend` |
 | `title` | the plan has no `title` and has a name | `title { project "<the plan's name>" }`, with no date and no author; a name wider than the title block's row (`W_TITLE_OVERFLOW`) is cut at a word, with `…` after it |
 
@@ -6672,8 +6714,9 @@ The returned `PlanDiff` reports:
 - **`openings`** — doors, windows, and openings `added` / `removed` / `resized` (before/after
   clear width in mm, and what they sit `between`), or `rehosted` when the width held but the
   wall or the spaces it joins changed. A different placement rule on the same wall between
-  the same spaces gives `changed`, even if the centre stays put. Such a row carries
-  `placementChanged: true` and keeps that flag on a simultaneous `resized` row.
+  the same spaces gives `changed`, even if the centre stays put. A move that changes only the rule's numbers
+  has no row: [`impact`](analysis.md) lists it as `moved`, and a lock reports it. A `changed` row carries
+  `placementChanged: true`. A `resized` row whose rule also changed carries it too.
   `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`

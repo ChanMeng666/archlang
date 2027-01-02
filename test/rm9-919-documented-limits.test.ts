@@ -83,16 +83,20 @@ describe("limits the pages state", () => {
     expect(cause("W_CONNECTOR_AMBIGUOUS")).toContain("from 50 mm inside each jamb");
   });
 
-  it("W_BOUNDARY_NO_WALL measures to the centreline of the wall that ends the run", () => {
+  it("W_BOUNDARY_NO_WALL measures to the face of the wall that ends the run", () => {
     const stub = (y: number, t: number): string =>
       `${box(8000, 4000, t)}wall partition thickness 100 { (4000,0) (4000,${y}) }\n` +
       "room id=a at (0,0) size 4000x4000 uses bedroom\nroom id=b at (4000,0) size 4000x4000 uses storage";
     for (const t of [200, 400]) {
       expect(of("W_BOUNDARY_NO_WALL", stub(3100, t))).toEqual([]);
-      expect(of("W_BOUNDARY_NO_WALL", stub(3099, t))).toHaveLength(1);
+      expect(of("W_BOUNDARY_NO_WALL", stub(3099, t))).toEqual([]);
+      const face = 4000 - t / 2;
+      expect(of("W_BOUNDARY_NO_WALL", stub(face - 900, t))).toEqual([]);
+      expect(of("W_BOUNDARY_NO_WALL", stub(face - 901, t))).toHaveLength(1);
     }
-    expect(of("W_BOUNDARY_NO_WALL", stub(3050, 200))[0]!.message).toContain("open for 950 mm");
-    expect(cause("W_BOUNDARY_NO_WALL")).toContain("850 mm short of a 200 mm shell's inner face is open for 950 mm");
+    expect(of("W_BOUNDARY_NO_WALL", stub(3050, 200))).toEqual([]);
+    expect(of("W_BOUNDARY_NO_WALL", stub(2950, 200))[0]!.message).toContain("open for 950 mm");
+    expect(cause("W_BOUNDARY_NO_WALL")).toContain("850 mm short of a 200 mm shell's inner face leaves 850 mm open");
   });
 
   it("W_HOB_UNDER_WINDOW reads a hob within 30 mm of the wall's face", () => {

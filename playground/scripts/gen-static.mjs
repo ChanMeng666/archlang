@@ -660,6 +660,8 @@ ${TOKEN_BLOCK}
     margin: 0; font-family: var(--font-display); font-variation-settings: "wdth" 110;
     font-size: 18px; font-weight: 600; color: var(--ink);
   }
+  .tblock__name a { color: inherit; text-decoration: none; }
+  .tblock__name a:hover { color: var(--redline-ink); }
   .tblock__name b { color: var(--redline-ink); }
   .tblock__blurb { margin: 6px 0 0; max-width: 34rem; font-size: 13.5px; line-height: 1.6; color: var(--ink-muted); }
   /* The container carries top + left, every cell carries right + bottom — so the block
@@ -757,7 +759,7 @@ const siteFooter = ({ sheet, plans }) => `    <footer class="site band band--she
         <div class="tblock__ident">
           <img src="/brand/archlang-icon-plum.svg" alt="" width="26" height="26" />
           <div>
-            <p class="tblock__name"><b>Arch</b>Lang</p>
+            <p class="tblock__name"><a href="${DOCS}"><b>Arch</b>Lang by Chan Meng</a></p>
             <p class="tblock__blurb">${escapeHtml(DOORS.canonicalLine)} Every drawing on this site was produced by the compiler from the source printed beside it.</p>
           </div>
         </div>

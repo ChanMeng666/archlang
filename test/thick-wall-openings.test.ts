@@ -91,7 +91,11 @@ wall id=p partition thickness 100 { (3310,360) (3310,2560) }`);
     expect(s.openings[0]!.between).toEqual(["r", "b"]);
     // The window already had an edge room at the centreline. Keep its name.
     expect(s.windows[0]!.room).toBe("b");
-    expect(codes(src).filter((c) => c?.endsWith("_NO_WINDOW") || c === "W_ROOM_DISCONNECTED")).toEqual([]);
+    // It stands between two rooms indoors, so it lights neither (RM9.936).
+    expect(codes(src).filter((c) => c?.endsWith("_NO_WINDOW") || c === "W_ROOM_DISCONNECTED")).toEqual([
+      "W_BEDROOM_NO_WINDOW",
+      "W_HABITABLE_NO_WINDOW",
+    ]);
     const { ir } = resolvePlan(src);
     expect(buildingLight([ir!], DEFAULT_TOL)[0]!.windows[0]!.rooms).toEqual([
       { room: "r", facing: "N" },

@@ -7,11 +7,12 @@
  * It refuses, writing nothing (exit 2), when the plan or the result does not compile, when the result
  * is not the plan times the factor storey by storey (`compareScaled`, `./transform-check.ts`: that
  * check reads the two compiled plans, never which numbers were rewritten), and when a hard `keep`
- * statement that held is broken. The `impact` report is in every answer that got as far as the
+ * newly fails, including one activated by a branch change. The `impact` report is in every answer that got as far as the
  * comparison, a refusal included.
  */
 
-import { compile, diagnosticToJson, unifiedDiff } from "../index.js";
+import { compile, diagnosticToJson, resolvePlan, unifiedDiff } from "../index.js";
+import { hardKeepChanges } from "../fix-pass.js";
 import { impactOf } from "../impact.js";
 import type { ImpactDiagnostic, ImpactReport } from "../index.js";
 import {
@@ -118,7 +119,8 @@ export function cmdTransform(args: Args, io: CliIo): number {
   };
 
   const world = writeBackWorld(io, args, input, read);
-  const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
+  const before = compile(source, { noCache: true, world }).diagnostics;
+  const errors = before.filter((d) => d.severity === "error");
   if (errors.length > 0) {
     if (args.json)
       emitJson(io, {
@@ -166,17 +168,22 @@ export function cmdTransform(args: Args, io: CliIo): number {
     return refuse(reason, error, { report, where });
   }
   const notCompared = compared.not_compared;
-  const brokenKeeps = (report.keeps?.broke ?? []).filter((keepRow) => keepRow.grade === "hard");
-  if (brokenKeeps.length > 0)
+  // A changed residual can put an old failure in broke, and added includes
+  // both successes and failures. Read the verdicts, never guess from the sign.
+  const brokenKeeps =
+    report.keeps?.broke.length || report.keeps?.added.length
+      ? hardKeepChanges(before, resolvePlan(draft.source, { world }).diagnostics, source, []).broken
+      : 0;
+  if (brokenKeeps > 0)
     return refuse(
       "keep-broken",
-      `${plural(brokenKeeps.length, "hard `keep`")} would break: a \`keep\`'s numbers are never rewritten, so change the keep or the factor`,
+      `${plural(brokenKeeps, "hard `keep`")} would break: a \`keep\`'s numbers are never rewritten, so change the keep or the factor`,
       { report, lines: summary },
     );
 
   const target = args.o ?? (input === "-" ? "-" : input);
   const changed = draft.source !== source;
-  const wrote = changed && !args.dryRun;
+  const wrote = changed && !args.dryRun && !(target === "-" && args.json);
   const diff = changed
     ? unifiedDiff(
         source,

@@ -31,10 +31,12 @@ import type {
 } from "./types.js";
 import { needsCategoryPrefix, Validator, validatePlanJson } from "./from-json.js";
 import { keepSource } from "./keep-json.js";
+import { dimLines, MAX_CONDITIONS } from "./shared-dims.js";
 import { num, q } from "./source-tokens.js";
 import { noteUnknownKeys, omitNullOptions } from "./unknown-keys.js";
 import { placeOrder } from "./place-order.js";
 import { renameRepeatedIds, swingConflicts } from "./import-notes.js";
+import { unreadEdits } from "./unread-edits.js";
 
 /** The parameter of a component printed with several bodies (`ComponentJson.variants`). */
 const VARIANT = "variant";
@@ -75,9 +77,13 @@ function emitArch(p: PlanJson): string {
   const instances = p.components && p.instances ? p.instances : [];
   const { slots } = placeOrder(p, instances);
   const definitions = new Map(
-    (p.components ?? []).map((c) => [c.name, { parameter: !!c.variants?.length, placed: new Set<number>() }]),
+    (p.components ?? []).map((c) => [c.name, { parameter: !!c.variants?.length, placed: new Map<number, number>() }]),
   );
-  for (const i of instances) definitions.get(i.component)!.placed.add(i.variant ?? 0);
+  for (const i of instances) {
+    const { placed } = definitions.get(i.component)!;
+    placed.set(i.variant ?? 0, (placed.get(i.variant ?? 0) ?? 0) + 1);
+  }
+  const left = { conditions: MAX_CONDITIONS };
   let printed = 0;
   let rows = 0;
   if (instances.length > 0)
@@ -92,7 +98,7 @@ function emitArch(p: PlanJson): string {
       const select = (lo: number, hi: number, pad: string): void => {
         if (hi - lo === 1) {
           const body: string[] = [];
-          emitRows(bodies[lo]!, body, undefined, placed.has(lo));
+          emitRows(bodies[lo]!, body, left, undefined, placed.get(lo) ?? 0);
           for (const line of body) L.push(`${pad}${line}`);
           return;
         }
@@ -107,15 +113,15 @@ function emitArch(p: PlanJson): string {
       select(0, bodies.length, "  ");
       L.push(`  }`);
     }
-  const places = (upTo: number): void => {
+  const places = (upTo: number, out = L): void => {
     for (; printed < instances.length && slots[printed]! <= upTo; printed++) {
       const i = instances[printed]!;
       const frame = `${i.rotate ? ` rotate ${i.rotate}` : ""}${i.mirror ? ` mirror ${i.mirror}` : ""}`;
       const arg = definitions.get(i.component)!.parameter ? String(i.variant ?? 0) : "";
-      L.push(`  place ${i.component}(${arg}) as ${i.name} at (${num(i.at.x)},${num(i.at.y)})${frame}`);
+      out.push(`  place ${i.component}(${arg}) as ${i.name} at (${num(i.at.x)},${num(i.at.y)})${frame}`);
     }
   };
-  emitRows(p, L, () => places(rows++));
+  emitRows(p, L, left, (out) => places(rows++, out));
   places(Infinity);
 
   if (p.title) {
@@ -137,9 +143,17 @@ const own = (r: InstanceMark): boolean => r.instance === undefined;
 
 /**
  * The root's (or a component body's) rows as `.arch` statements, one line each, in `ROW_ORDER`
- * (`place-order.ts`). `row` is called before each row's line is pushed.
+ * (`place-order.ts`). `before` is called before each row's line is pushed, with the lines
+ * it may add to. `left` is the document's (`dimLines`), and `placed` how many `place`s read these rows.
  */
-function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}, placed = true): void {
+function emitRows(
+  p: PlanBodyJson,
+  L: string[],
+  left: { conditions: number },
+  before: (out: string[]) => void = () => {},
+  placed = 1,
+): void {
+  const row = (): void => before(L);
   // The parser reads even an unselected branch, where a bare category named `id` looks like
   // the start of `id=`. Keep that unused declaration as a comment. Once placed it is emitted
   // verbatim and the parser reports the missing prefix, just as for handwritten source.
@@ -242,13 +256,7 @@ function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}, plac
     L.push(`  fence ${idAttr(f.id)}${f.style ?? "picket"} { ${pts}${f.closed ? " close" : ""} }`);
   }
 
-  for (const d of (p.dims ?? []).filter(own)) {
-    row();
-    let line = `  dim (${num(d.from.x)},${num(d.from.y)})->(${num(d.to.x)},${num(d.to.y)})`;
-    if (typeof d.offset === "number") line += ` offset ${num(d.offset)}`;
-    if (d.text !== undefined) line += ` text ${q(d.text)}`;
-    L.push(line);
-  }
+  dimLines((p.dims ?? []).filter(own), L, before, left, placed);
   // Last: a keep draws nothing and reads the frame it is written in once everything stands.
   for (const k of p.keeps ?? []) L.push(`  ${keepSource(k)}`);
 }
@@ -443,6 +451,7 @@ export function planJsonToArch(json: unknown): { source?: string; diagnostics: D
   const source = emitArch(renamed.model);
   const swings = swingConflicts(renamed.model, source);
   if (swings) val.push(swings);
+  for (const d of unreadEdits(renamed.model, source)) val.push(d);
   return { source, diagnostics: val.diags };
 }
 

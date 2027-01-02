@@ -1846,7 +1846,7 @@ function settleFacing(f: RFurniture, own: readonly ResolvedElement[], diag: (d: 
     diag({
       severity: "error",
       code: "E_FACING_TRANSPOSED",
-      message: `Facing "${target}" puts the back of ${f.category} "${f.id}" on its short side; write \`size ${fmt3(f.size.h)}x${fmt3(f.size.w)}\``,
+      message: `Facing "${target}" puts the back of ${f.category} "${f.id}" on the wrong side of its footprint; write \`size ${fmt3(f.size.h)}x${fmt3(f.size.w)}\``,
       span,
     });
     return;

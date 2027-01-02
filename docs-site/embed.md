@@ -110,7 +110,31 @@ written inline, and a plan with an error.
 ## In a bundled app
 
 Install the core with `npm install @chanmeng666/archlang` and call `compile` as in the first
-example; your bundler resolves the import. The element's source is
+example. What the bundler needs for a browser build:
+
+| Bundler | Setting |
+| --- | --- |
+| Vite, webpack, Next.js (Turbopack or webpack) | none |
+| Rollup | the `@rollup/plugin-node-resolve` plugin, as for any npm package |
+| esbuild | `--external:fs --external:url` |
+
+```bash
+npx esbuild main.js --bundle --format=esm --external:fs --external:url --outfile=dist/main.js
+npx rollup main.js --format es --plugin node-resolve --dir dist
+```
+
+esbuild stops at the two Node modules the PNG and PDF exporters load, and the flags tell it to leave
+them alone. A page that draws SVG never loads them. Checked with Vite 8.4.6, webpack 5.114.5,
+Next.js 16.5.3, Rollup 5.2.1 and esbuild 0.28.2.
+
+- The package is an ES module: write `import`, since `require()` finds no entry point.
+- Import everything, Plan JSON included, from `@chanmeng666/archlang`. There is no
+  `@chanmeng666/archlang/plan-json`.
+- For `toPdf` or `renderPng` in a server bundle made with esbuild or Rollup, copy
+  `node_modules/@chanmeng666/archlang/dist/assets` to `assets` beside the bundle, and keep `pdfkit`
+  and `@resvg/resvg-js` installed.
+
+The element's source is
 [`packages/web-component/`](https://github.com/chanmeng666/archlang/tree/main/packages/web-component)
 in the repository.
 
