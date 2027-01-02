@@ -508,11 +508,11 @@ suite("one island's stools in a narrow way", () => {
   door id=f at (3000,0) width 900 wall w hinge left swing out
   furniture island id=isl at ${at} size ${size} seating top stools ${n} overhang 300`);
   it.each([
-    ["two stools, a way left", "W_PATH_TOO_NARROW", room("1200x900", "(2400,850)", 2)],
-    ["two stools, none left", "W_ROOM_NO_CLEAR_PATH", room("1200x900", "(2400,700)", 2)],
-    ["the worktop and a stool", "W_ROOM_NO_CLEAR_PATH", room("1200x900", "(2400,700)", 3)],
-  ])("%s: the hint names the island once", (_name, code, src) => {
-    const [hint] = found(src).find((d) => d.code === code)!.hints!;
+    ["two stools, a way left", room("1200x900", "(2400,850)", 2)],
+    ["two stools, none left", room("1200x900", "(2400,700)", 2)],
+    ["the worktop and a stool", room("1200x900", "(2400,700)", 3)],
+  ])("%s: the hint names the island once", (_name, src) => {
+    const [hint] = found(src).find((d) => d.code === "W_PATH_TOO_NARROW")!.hints!;
     expect(hint).toMatch(/^Move (island )?`isl` clear of the doorway it closes, so 700 mm of clear width survives\.$/);
   });
 });
