@@ -906,6 +906,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `outdoor-steps.ts` | Entrance steps: the `steps` clause of an `outdoor` surface (card RM9.432). | none |
 | `outdoor.ts` | `outdoor [id=] <kind> (at (x,y) size WxH \| polygon (x,y) …) [label "…"] [rail <edges>] [steps …]` — a ground surface OUTSIDE the building: lawn, planting, paving, deck, gravel, water, driveway, patio, balcony, sand, soil. | none |
 | `reprint.ts` | The memo and step charge for a fix that re-prints its whole statement (door, window, opening, and the endpoint-swapped text a `dim` carries for `W_DIM_INSIDE`). | charges the step meter |
+| `reveal.ts` | Where an opening's frame stands in the thickness of its wall (card RM9.1112, design `docs/plans/product-roadmap/design/opening-depth.md`): `reveal outside\|inside\|<room> <mm>`, the distance from that face of the wall to the near side of… | charges the step meter |
 | `roof-body.ts` | What `roof` reads and works out (`src/elements/roof.ts` says what a roof is): its clauses, its outline, its declared planes and lining, and a frame's action on them. | charges the step meter |
 | `roof-dormer-exterior.ts` | The outside of a dormered roof and its height at a point, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | charges the step meter |
 | `roof-dormers.ts` | Wall dormers on a gable (`roof overhang … ridge x\|y … dormer <side> <from> <to> eaves <mm> pitch <deg> [ceiling <mm>]`, card RM9.430; the design is § 6 of `docs/plans/product-roadmap/design/rm9.78-combined-roofs.md`): a front standing on… | charges the step meter |
@@ -927,7 +928,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `wall-soil-band.ts` | The soil band of `wall … retaining left\|right` (BW15.5; design `docs/plans/product-roadmap/design/terrain-and-retaining.md` § 3.4): on the written side only, a band one wall thickness wide along that face, from half a thickness to 1.5… | none |
 | `wall.ts` | `wall <category> thickness N { (x,y)… [close] }` — poché fill + crisp faces. | none |
 | `walls-from-rooms.ts` | `walls from rooms exterior <t_ext> partition <t_int> [{ except <room> … }]` — derive the whole wall set of a group from its rooms (ADR 0028 §3, plan decision D5). | charges the step meter |
-| `window.ts` | `window [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>]` — opening + double glazing + exterior sill, plus the kind's mark (see {@link kindMarks}). | charges the step meter |
+| `window.ts` | `window [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [reveal <face> <mm>] [frame <mm>]` — opening + double glazing + exterior sill, plus the kind's mark (see {@link kindMarks}). | charges the step meter |
 
 ## `src/error-catalog/`
 

@@ -175,7 +175,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "window": {
     "forms": [
       {
-        "usage": "window [id=…] [fixed|casement|tilt|tilt_turn|sliding] (at (x,y) | on <wall|room.edge> at <pos>) width <mm> [wall <id|category>] [hinge left|right] [sill <mm>] [head <mm>]",
+        "usage": "window [id=…] [fixed|casement|tilt|tilt_turn|sliding] (at (x,y) | on <wall|room.edge> at <pos>) width <mm> [wall <id|category>] [hinge left|right] [sill <mm>] [head <mm>] [reveal (outside|inside|<room>) <mm>] [frame <mm>]",
         "params": [
           {
             "name": "id",
@@ -223,6 +223,16 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
             "name": "head",
             "syntax": "<mm>",
             "required": false
+          },
+          {
+            "name": "reveal",
+            "syntax": "(outside|inside|<room>) <mm>",
+            "required": false
+          },
+          {
+            "name": "frame",
+            "syntax": "<mm>",
+            "required": false
           }
         ]
       }
@@ -239,6 +249,8 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_ATTACH_WALL_REF",
       "E_OPENING_ABOVE_WALL",
       "E_OPENING_ON_DEMOLISHED_WALL",
+      "E_REVEAL_DEPTH",
+      "E_REVEAL_SIDE",
       "E_SILL_ABOVE_HEAD",
       "E_WINDOW_CORNER",
       "E_WINDOW_KIND_CLAUSE",

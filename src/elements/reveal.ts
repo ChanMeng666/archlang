@@ -8,7 +8,7 @@
  * window measured from `outside` has its sill on that face, whichever way its wall runs and however it was mirrored.
  *
  * Step meter (`MAX_EVAL_STEPS`, `src/expr.ts`): an opening that writes `reveal` pays one step per element of the storey
- * for the floors, once a storey, then each floor's edges as each probe meets it, before the reading. An opening that
+ * for the floors, once a storey, then one per floor at each probe and the edges of those it may stand on, before the reading. An opening that
  * writes neither clause pays nothing.
  */
 
@@ -20,6 +20,8 @@ import type { Diagnostic } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
 import { chargeSteps, currentStepSite, elementSite, type Expr, stepSite } from "../expr.js";
 import type { WallSegment } from "../geometry.js";
+import { VERTEX_EPS } from "../geometry/polygon.js";
+import { pointInRect } from "../geometry/rect.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import type { ResolvedElement, RWindow } from "../ir.js";
 import { carryPrefix } from "../ir/side-tables.js";
@@ -160,6 +162,7 @@ export function settleReveals(
 ): { refit: (o: RWindow, host: WallSegment) => Reveal | undefined } | undefined {
   const written = new Map<ResolvedElement, Reveal>();
   let reader: RevealReader | undefined;
+  let gone: boolean | undefined;
   const site = currentStepSite();
   const read = (o: RWindow, r: Reveal, host: WallSegment, quiet: boolean): Reveal | undefined => {
     elementSite(o);
@@ -167,7 +170,9 @@ export function settleReveals(
     const got = reader.settle({ ...o, _reveal: r }, host, hooks.spans(o));
     stepSite(site?.span, site?.file, site?.frame);
     if ("off" in got) return { ...r, off: got.off };
-    if (!quiet && !(got.side && hooks.roomsGone)) hooks.report(o, got.refused);
+    if (quiet) return undefined;
+    if (got.side) gone ??= hooks.roomsGone || elements.some(noFloor);
+    if (!got.side || !gone) hooks.report(o, got.refused);
     return undefined;
   };
   for (const [i, el] of elements.entries()) {
@@ -188,6 +193,10 @@ export function settleReveals(
   };
 }
 
+/** A room that has its own error about its size, and so no floor to read a side from. */
+const noFloor = (e: ResolvedElement): boolean =>
+  e.kind === "room" && (e._errorValue === true || !(e.size.w > 0 && e.size.h > 0));
+
 function revealReader(elements: readonly ResolvedElement[]): RevealReader {
   let all: RoomBox[] | undefined;
   const floors = (): RoomBox[] => {
@@ -197,19 +206,26 @@ function revealReader(elements: readonly ResolvedElement[]): RevealReader {
     }
     return all;
   };
-  const byId = new Map<string, RoomBox[]>();
+  let byId: Map<string, ResolvedElement[]> | undefined;
   const roomsCalled = (id: string): RoomBox[] => {
-    let own = byId.get(id);
-    if (!own) {
+    if (!byId) {
       chargeSteps(elements.length);
-      own = floorBoxes(elements.filter((e) => e.kind === "room" && e.id === id));
-      byId.set(id, own);
+      byId = new Map();
+      for (const e of elements)
+        if (e.kind === "room") {
+          const same = byId.get(e.id);
+          if (same) same.push(e);
+          else byId.set(e.id, [e]);
+        }
     }
-    return own;
+    return floorBoxes(byId.get(id) ?? []);
   };
   /** The side of `host` `boxes` stand on, seen from `o`: 1 along the normal, −1 against it, 0 on neither or on both. */
   const sideOf = (host: WallSegment, o: RWindow, boxes: readonly RoomBox[]): { side: 1 | -1 | 0; both: boolean } => {
-    const { plus, minus } = openingSides(host, o.at, (p, exact) => boxes.some((b) => onFace(p, b, exact, chargeSteps)));
+    const { plus, minus } = openingSides(host, o.at, (p, exact) => {
+      chargeSteps(boxes.length);
+      return boxes.some((b) => pointInRect(p.x, p.y, b, VERTEX_EPS) && onFace(p, b, exact, chargeSteps));
+    });
     return { side: plus === minus ? 0 : plus ? 1 : -1, both: plus && minus };
   };
   /** The rooms the opening's own statement can name, each on one side of the wall. */
@@ -219,7 +235,8 @@ function revealReader(elements: readonly ResolvedElement[]): RevealReader {
     for (const e of elements) {
       if (e.kind !== "room" || !e.id.startsWith(prefix)) continue;
       const own = e.id.slice(prefix.length);
-      if (!REVEAL_FACES.includes(own) && !ids.includes(own) && sideOf(host, o, roomsCalled(e.id)).side !== 0) ids.push(own);
+      if (!REVEAL_FACES.includes(own) && !ids.includes(own) && sideOf(host, o, roomsCalled(e.id)).side !== 0)
+        ids.push(own);
     }
     return ids;
   };

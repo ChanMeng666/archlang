@@ -68,6 +68,8 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   "window sill": { "<mm>": "600" },
   "window head": { "<mm>": "2100" },
+  "window reveal": { "(outside|inside|<room>) <mm>": "a 50" },
+  "window frame": { "<mm>": "60" },
   "door head": { "<mm>": "2100" },
   // `standard` and `high` read the door's own head, so their samples write one.
   "door lift": { standard: "standard head 2100", "high <mm>": "high 900 head 2100" },

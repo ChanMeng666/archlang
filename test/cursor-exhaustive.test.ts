@@ -408,6 +408,20 @@ describe("cursor.ts — statementExprs returns every field the Statement type ca
 /** A parameter `p` read in one clause; `other` is a second valid value. */
 const READS: [name: string, id: string, value: string, other: string, body: string][] = [
   [
+    "a window's reveal",
+    "w",
+    "50",
+    "60",
+    "room id=a at (0,0) size 3000x3000\n  walls from rooms exterior 300 partition 100\n  window id=w on a.top at center width 900 reveal outside p",
+  ],
+  [
+    "a window's frame",
+    "w",
+    "50",
+    "60",
+    "room id=a at (0,0) size 3000x3000\n  walls from rooms exterior 300 partition 100\n  window id=w on a.top at center width 900 frame p",
+  ],
+  [
     "a room polygon's arc radius",
     "a",
     "3000",

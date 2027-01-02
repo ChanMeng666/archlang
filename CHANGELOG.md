@@ -194,6 +194,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A window can say where its frame stands in the thickness of its wall
+  ([#2859](https://github.com/ChanMeng666/archlang/issues/2859)). `reveal outside 100` is the distance from that face of
+  the wall to the near side of the frame (`outside`, `inside`, or the room on that side), and `frame 70` the frame's depth:
+  the glass and the mark of the window's kind move with them, and a written `frame` draws its two jambs. `describe()` gives the
+  depths as `windows[].reveal`, and Plan JSON, `diff` and `impact` carry the clauses. A face the plan does not single out is
+  `E_REVEAL_SIDE`, and a distance and a frame deeper than the wall `E_REVEAL_DEPTH`. A plan without the clauses
+  is drawn as before. Doors and cased openings do not take them yet, and the 3D preview does not build them yet.
 - `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
   documentation is, and `--version` (or `-V`) prints its version. It used to print nothing and wait for a client. Started any
   other way, the server is unchanged.

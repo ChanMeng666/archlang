@@ -123,6 +123,8 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_RECURSION: "Add a base case so the recursion terminates.",
   E_REDEF: "Rename the duplicate parameter or binding. To update a binding, use `NAME = …`.",
   E_RETAINING_SIDE: "Write the side the earth is on, `retaining left` or `retaining right`; on a `between`/`around` wall, write the wall by its points first.",
+  E_REVEAL_DEPTH: "Write a distance up to the one the hint gives, or a shallower `frame`. Check that the distance runs from the face to the frame, not to the glass.",
+  E_REVEAL_SIDE: "Name the face by the room on that side, as the hint writes it, or leave `reveal` out and keep `frame`, which stands in the middle of the wall.",
   E_ROOF_AMBIGUOUS: "After `overhang <mm>` and any `verge <mm>`, insert `wall <id>` for one closed wall. For a loop of open exterior walls, first give each unnamed wall a unique `id=` and recompile. List the ids in order with `wall (wn,we,ws,ww)` instead. You can also draw a `roof polygon (x,y) (x,y) (x,y) …`.",
   E_ROOF_CEILING: "Use `roof overhang` for a ceiling, lower `ceiling` below the roof at the inner face (or raise `eaves`), give `slope` a rise above 0 that stays under the roof, or give `flat` a height from `ceiling` up to below the peak. For a `ceiling` on one side of a `ridge`, write the common one too, and bring the two heights closer: a `flat` does not help two linings that never meet.",
   E_ROOF_CURVED: "State the outline explicitly with `roof polygon …`, or follow a straight-edged wall ring instead.",

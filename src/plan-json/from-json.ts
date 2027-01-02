@@ -1129,7 +1129,8 @@ function validateOpening(
     val.err(`${path}/head`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
   // Whether the two fit the wall is the resolver's to say (`E_REVEAL_DEPTH`): it knows the wall.
   for (const key of ["reveal", "frame"] as const)
-    if (o[key] !== undefined && o.kind !== "window") val.err(`${path}/${key}`, `only a window has a \`${key}\` for now`);
+    if (o[key] !== undefined && o.kind !== "window")
+      val.err(`${path}/${key}`, `only a window has a \`${key}\` for now`);
   if (o.reveal !== undefined) {
     if (!isObj(o.reveal)) val.err(`${path}/reveal`, "expected an object { from, mm }");
     else {

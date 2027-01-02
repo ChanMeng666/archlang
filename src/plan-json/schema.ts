@@ -598,7 +598,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             properties: {
               from: {
                 type: "string",
-                description: "The face of the wall the distance is measured from: `outside`, `inside` or the id of a room beside it.",
+                description:
+                  "The face of the wall the distance is measured from: `outside`, `inside` or the id of a room beside it.",
               },
               mm: {
                 type: "number",

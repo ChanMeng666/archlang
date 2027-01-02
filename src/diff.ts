@@ -32,7 +32,14 @@ import { roomAreaMm2, roomCurveCount } from "./geometry/room-ring.js";
 import { chargeSteps } from "./expr.js";
 import { roundArea, roundAway, roundHundredths } from "./num-format.js";
 import type { RRoom } from "./ir.js";
-import type { DescribeOptions, DiffHostFact, DiffWallFact, RoomSummary, SceneSummary, WindowSummary } from "./describe.js";
+import type {
+  DescribeOptions,
+  DiffHostFact,
+  DiffWallFact,
+  RoomSummary,
+  SceneSummary,
+  WindowSummary,
+} from "./describe.js";
 import { diffRoomsOf, describeWithAutoIds } from "./describe/diff-summary.js";
 import { indexStatements } from "./analyze/depends.js";
 import { PlacementRules, type RuleChange, ruleDetail, type RuleSide } from "./analyze/placement-rule.js";
@@ -1278,7 +1285,8 @@ export function diffSides(
       }
       if (o.betweenBefore !== undefined)
         base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between)}`);
-      if (o.revealBefore !== undefined) base.summary.push(`${who} frame in the wall: ${o.revealBefore} → ${o.revealAfter}`);
+      if (o.revealBefore !== undefined)
+        base.summary.push(`${who} frame in the wall: ${o.revealBefore} → ${o.revealAfter}`);
       // Only diffPlans publishes these arrays. Added and removed rows already have the wire spelling.
       if (!areas) {
         if (o.betweenBefore) o.betweenBefore = reportedSpaces(o.betweenBefore);
