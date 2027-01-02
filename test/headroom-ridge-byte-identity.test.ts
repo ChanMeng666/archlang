@@ -67,7 +67,8 @@ const WITHOUT_RIDGES: [string, string][] = [
   ["inline:section-attic", "a39b0f04ae1f6b9fd4d8f260d7d2bb51c7c8233b6b34d8ef83fe0fe8a0ec2d46"], // RM9.584: SECTION_ATTIC's storey height, 2550 to its design's 2570 (was bf4af654).
   ["inline:low-attic", "995bbf9031ed648848da73261bd318c9c1645c57405d99e7c3094f9f1ea57a3a"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was afc65f25).
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was af0af36d)
-  ["inline:stairs-attic", "2a6b7ee58ed16ce07091f0785815377251bc4f5e5d8470ac3d5ae98ea59bdf29"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 767959b9).
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 2a6b7ee5).
+  ["inline:stairs-attic", "3d608b72461b3ed772f8b149143ec3d3bcb15099772a7493000c39362c885dd7"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 767959b9).
 ];
 
 suite("the ridge carried onto an attic page — the byte-identity law", () => {

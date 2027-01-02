@@ -112,8 +112,9 @@ import { compile, describe as describePlan } from "../src/index.js";
  *
  * ## Step 5 — the straight line, and the control
  *
- * `detourRatio` divides that walk by the straight-line distance between the SAME two cell
- * centres: `|(10050,5050) - (150,5050)| = 9900`. 16100 / 9900 = 1.6263, rounded to 1.63.
+ * The straight line between the SAME two cell centres is `|(10050,5050) - (150,5050)| = 9900`.
+ * `detourRatio` takes both from the door's inner wall face, x 100, which is 50 before the first
+ * centre (RM-D488): 16150 / 9950 = 1.6231, rounded to 1.62.
  *
  * The control is the identical plan with `w_drum` DELETED: the row-j=50 line is then
  * unobstructed and the walk must read exactly `(100 - 1) x 100 = 9900`, ratio 1. That
@@ -186,8 +187,8 @@ import { compile, describe as describePlan } from "../src/index.js";
  * west along row j=40 (20) = **163 hops, 16,300 mm**. Row j=8 is free throughout (at
  * cy = 850 the radial distance is at least 3150, so `d >= 150`); column 80 is east of the end
  * face, and meets the wall again only at S, 2900 mm below row 40; row j=40 is free from i=51
- * east, the arc crossing it at cx = 5000.4. Straight line = 5900, so `detourRatio` =
- * 16300/5900 = 2.763, rounded to 2.76.
+ * east, the arc crossing it at cx = 5000.4. Straight line = 5900. Both
+ * are 50 longer from the door's inner wall face, so `detourRatio` = 16350/5950 = 2.748, rounded to 2.75.
  *
  * (Until RM9.600 the mask ran on round N as a disc of 100 mm, though ADR 0027 already drew the
  * end flush: (80,9) and (80,10) were blocked, the way down was column 81, and the walk 165 hops.)
@@ -300,8 +301,8 @@ describe("G.11 — a curved walk, derived by hand: the drum", () => {
     expect(hall(drum()).walkDistanceMm).toBe(16100);
   });
 
-  it("the detour ratio is 16100 / 9900 = 1.63 (Step 5)", () => {
-    expect(hall(drum()).detourRatio).toBe(1.63);
+  it("the detour ratio is 16150 / 9950 = 1.62 (Step 5)", () => {
+    expect(hall(drum()).detourRatio).toBe(1.62);
   });
 
   it("the DRUM is load-bearing: deleting it gives 9900 mm, so it contributes 6200", () => {
@@ -341,7 +342,7 @@ describe("G.11 — a second shape class: an open arc with a free end", () => {
     const h = hall(openArc());
     expect(h.cellSizeMm).toBe(100);
     expect(h.walkDistanceMm).toBe(16300);
-    expect(h.detourRatio).toBe(2.76);
+    expect(h.detourRatio).toBe(2.75);
   });
 
   it("the CURVE is load-bearing: the same wall as its own chord measures 5900 mm", () => {

@@ -111,6 +111,36 @@ describe("circulation lint", () => {
     expect(describePlan(MUSEUM).access.entrances.length).toBeGreaterThan(1);
   });
 
+  // RM-D488. By the drawing the Staff WC is 8200 mm on foot and 2800 in a straight line from the delivery door:
+  // 2.93. The walk starts 125 mm in from the wall, and without them it read 3.07.
+  it.each([
+    "plans/plan-soundness/audits/first-contact-plans/4-cafe.arch",
+    "main-entrance-fixtures/p4-cafe-delivery1100.arch",
+  ])("a WC 2.93 times as far on foot is not called a detour over 3: %s", (file) => {
+    const src = readFileSync(new URL(file, import.meta.url), "utf8");
+    expect(describePlan(src).circulation!.rooms.find((r) => r.roomId === "r_swc")!.detourRatio).toBe(2.98);
+    expect(codes(src)).not.toContain("W_CIRCUITOUS_PATH");
+  });
+
+  it("a detour reads the same wherever the plan stands on the page", () => {
+    const body = `component flat() {
+  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  wall id=p partition thickness 100 { (4000,0) (4000,4500) }
+  room id=a at (0,0) size 4000x6000 label "Living" uses living
+  room id=b at (4000,0) size 4000x6000 label "Bed" uses bedroom
+  door id=d at (2000,0) width 1000 wall s
+  opening id=o at (4000,5250) width 1100 wall p
+}`;
+    const ratios = (at: string) =>
+      describePlan(
+        `plan "P" {\n  units mm\n  ${body.replaceAll("\n", "\n  ")}\n  place flat() as f at ${at}\n}`,
+      ).circulation!.rooms.map((r) => r.detourRatio);
+    const home = ratios("(0,0)");
+    expect(home).toHaveLength(2);
+    expect(home[1]).toBeGreaterThan(1.5);
+    for (const at of ["(7013,0)", "(0,4327)", "(-9000,-31000)"]) expect(ratios(at), at).toEqual(home);
+  });
+
   it("emits no circulation warnings when the plan has no entrance", () => {
     const c = codes(`plan "Sealed" {
   units mm

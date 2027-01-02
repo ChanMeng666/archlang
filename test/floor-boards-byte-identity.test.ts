@@ -77,10 +77,13 @@ const BASELINE: [string, string][] = WHOLE.digestFirst([
   "examples/turning-stair.arch",
   "examples/two-bed.arch",
   "examples/two-storey.arch",
-  ["inline:two-rooms", "e5413e84aa63c666a9a421ea15243601d87c41670692837c15aea2c5c0f99c94"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was e5413e84).
+  ["inline:two-rooms", "6af90145b9122cbe11b5888f4ee48c239362d7e46f70e9f4fcffdd68e3d1055b"],
   // RM1.5b: a printed negative half rounds away from zero (was d63af7d6)
-  ["inline:older-floor-words", "f37d57ccf9626384bf4c96aa4b407b70904c26074e6cce220a41f5410ea312e3"],
-  ["inline:bare-boards-word", "a23bc33cffc4a97ada56a9487bf85009a013c5b080ae322b22fb8ab80016e711"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was f37d57cc).
+  ["inline:older-floor-words", "ec07a3e33023ab4d8e36d618a46a60c726be0f01d1b0afcd3c117c5e97caa322"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was a23bc33c).
+  ["inline:bare-boards-word", "51ce25706bf82a25846f93b1d739498d476afe8a73fbb579e59c7c0758dcea24"],
   // RM9.718 (was 61b27526). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was d84626e6). W_HABITABLE_NO_WINDOW hint only.
   ["inline:strip-and-component", "d5143922a181ec0f84ca11ac5c1a8246a130f0f939c4776dfb87d56fb8e51df2"],

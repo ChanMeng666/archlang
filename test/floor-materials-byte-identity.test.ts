@@ -264,7 +264,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   "inline:stair-refusals",
   "inline:stair-parse-refusals",
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 93c9b846). RM9.516: a default sill is marked `sill_default` (was 633c2185). net room stamps and basis note (was 0903ddde); SR7.38 (was ec36dffb; thickness figure outside its unchained wall); RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was d4fb3835)
-  ["examples/turning-stair.arch", "2dc50899da6d1b858901014eef06b5e16b377252f2599f7796a35fc7790f5eff"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 2dc50899).
+  ["examples/turning-stair.arch", "15af1e9e47583de530519eee48d32c2d0d28a0cc00cd630b2becd918ac632d12"],
   // RM1.5b: a printed negative half rounds away from zero (was e323ae9c). net room stamps and basis note (was 92f0ab42); SR7.37 (was 4143ec5a; label mask)
   // RM9.718 (was fa10df84). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 89a77d19). W_HABITABLE_NO_WINDOW hint only.

@@ -26,6 +26,8 @@ import { polarPoint } from "../geometry/arc.js";
 import { type BBox, pointInRect } from "../geometry/rect.js";
 import { pointInPolygon, RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { piecesOf, type RVertical } from "../vertical.js";
+import { inwardFrom, plainBox } from "./door-step.js";
+import { distPointToWallSegment } from "../geometry.js";
 import { connectorConnection, footRoom } from "./connectors.js";
 import { onPerimeter } from "./connector-facts.js";
 import { roundArea } from "../num-format.js";
@@ -152,36 +154,44 @@ function standingCells(free: Uint8Array, g: CellGrid): Uint8Array {
   return out;
 }
 
-/** The stairs a walk goes round ({@link computeRoomClearances}), and the allowance their cells are taken from
- *  before they are read; `short` is called when it is spent, and the stair is then read as open floor. */
+/** The stairs a walk goes round ({@link computeRoomClearances}), and the allowance their cells and the doorways' are
+ *  taken from before they are read. `short` is called when it is spent: a stair is then read as open floor, and a
+ *  room whose doorway is not read counts as reached, so nothing is said of it. */
 export interface WalkedStairs {
   verticals: readonly RVertical[];
   /** The least clear floor a room is asked to have. */
   minAreaM2: number;
   take: (steps: number) => boolean;
-  short: () => void;
+  short: (roomId: string) => void;
 }
 
-/** The middle of one leaf of a `door … double`, and whether a point is between the doorway's jambs. */
-interface LeafSeed {
-  at: Point;
-  within: (p: Point) => boolean;
-}
+type Entry = Pick<RDoor | ROpening, "at" | "width" | "host">;
 
-/** A `door … double`'s two leaves, along its wall; none for any other door. */
-function leafSeeds(d: RDoor): LeafSeed[] {
-  if (d.doorKind !== "double" || !d.host) return [];
-  const { a, b, arc } = d.host;
-  const t = arc ? Math.atan2(d.at.y - arc.center.y, d.at.x - arc.center.x) : 0;
-  const len = Math.hypot(b.x - a.x, b.y - a.y);
-  if (!arc && !(len > 0)) return [];
-  // Along the wall at the door: its own way, or an arc's tangent.
-  const u = arc ? { x: -Math.sin(t), y: Math.cos(t) } : { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
-  const within = (p: Point): boolean => Math.abs((p.x - d.at.x) * u.x + (p.y - d.at.y) * u.y) <= d.width / 2 + TIE_MM;
-  return [-d.width / 4, d.width / 4].map((o) => ({
-    at: arc ? polarPoint(arc.center, t + o / arc.r, arc.r) : { x: d.at.x + u.x * o, y: d.at.y + u.y * o },
-    within,
-  }));
+/** The doorway `el`, its middle moved to `at`: the point `o` along it from there, which way its straight wall runs
+ *  where that is square to the page, and whether a point is between its jambs and past its wall's face. */
+function doorway({ at: own, width, host }: Entry, at: Point, flat: boolean) {
+  const arc = host?.arc;
+  const len = host ? Math.hypot(host.b.x - host.a.x, host.b.y - host.a.y) : 0;
+  const t = arc ? Math.atan2(own.y - arc.center.y, own.x - arc.center.x) : 0;
+  // Along the wall at the door: its own way, an arc's tangent, or the side of the room it stands on.
+  const u = arc
+    ? { x: -Math.sin(t), y: Math.cos(t) }
+    : len > 0
+      ? { x: (host!.b.x - host!.a.x) / len, y: (host!.b.y - host!.a.y) / len }
+      : { x: flat ? 1 : 0, y: flat ? 0 : 1 };
+  const [dx, dy] = [at.x - own.x, at.y - own.y];
+  return {
+    spot(o: number): Point {
+      if (!arc) return { x: at.x + u.x * o, y: at.y + u.y * o };
+      const p = polarPoint(arc.center, t + o / arc.r, arc.r);
+      return { x: p.x + dx, y: p.y + dy };
+    },
+    alongX: arc ? undefined : u.y === 0 ? true : u.x === 0 ? false : undefined,
+    between: (p: Point): boolean => Math.abs((p.x - at.x) * u.x + (p.y - at.y) * u.y) <= width / 2 + TIE_MM,
+    /** From the wall's centreline to its face. */
+    half: (host?.thickness ?? 0) / 2,
+    past: (p: Point): boolean => !host || distPointToWallSegment(p, host) > host.thickness / 2 + TIE_MM,
+  };
 }
 
 /**
@@ -205,10 +215,10 @@ export function computeRoomClearances(
   // cannot disagree about what a rug is.
   const pieces = solidFurniture(furniture).flatMap(bodiesOf);
   const connectors = [
-    ...doors.filter((d) => !d._foot).map((d) => ({ el: d, leaves: leafSeeds(d) })),
-    ...openings.map((o) => ({ el: o, leaves: [] })),
+    ...doors.filter((d) => !d._foot).map((d): { el: RDoor | ROpening } => ({ el: d })),
+    ...openings.map((o) => ({ el: o })),
   ];
-  const rects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
+  const rects = new Map(rooms.map((r) => [r.id, plainBox(roomBox(r))]));
   const perimeter = onPerimeter(connectors, rects, tolMm);
   // A door on a stair landing lets a person onto the floor at the foot of the stair, along the whole
   // edge stepped off, and into the room beyond its wall at the door; never into the one under the landing.
@@ -216,6 +226,7 @@ export function computeRoomClearances(
     d._foot
       ? [
           {
+            el: d,
             at: d.at,
             stair: d.on?.stair,
             foot: d._foot,
@@ -228,18 +239,7 @@ export function computeRoomClearances(
 
   return rooms.map((r) => {
     const rb = rects.get(r.id)!;
-    const onPerim: Array<{ at: Point; leaves?: readonly LeafSeed[] }> = [];
-    for (const {
-      link: { el, leaves },
-      at,
-    } of perimeter(rb)) {
-      // Move each double-door seed across the wall by the same amount as its centre.
-      const shift = (leaf: LeafSeed): LeafSeed => ({
-        ...leaf,
-        at: { x: leaf.at.x + (at.x - el.at.x), y: leaf.at.y + (at.y - el.at.y) },
-      });
-      onPerim.push({ at, leaves: at === el.at ? leaves : leaves.map(shift) });
-    }
+    const onPerim: Array<{ el: Entry; at: Point }> = perimeter(rb).map(({ link, at }) => ({ el: link.el, at }));
     const climbed = new Map<string | undefined, (typeof landed)[number]["foot"]>(); // one foot a stair, however many doors are on its landings
     for (const l of landed) {
       if (l.room !== r.id) {
@@ -283,8 +283,8 @@ export function computeRoomClearances(
     // falls outside the ring taken out first — the same "is the centre inside?" rule the
     // rect path applies implicitly, so the flood-fill measures the real floor and the
     // notch of an L never counts as reachable area.
-    if (r.poly) {
-      const ring = r.poly;
+    if (rb.poly) {
+      const ring = rb.poly;
       for (let iy = 0; iy < ny; iy++) {
         const cy = rb.y + (iy + 0.5) * cellH;
         for (let ix = 0; ix < nx; ix++) {
@@ -292,6 +292,7 @@ export function computeRoomClearances(
         }
       }
     }
+    const floor = free.slice();
     const windowOf = (fr: BBox): [number, number, number, number] => [
       Math.max(0, Math.floor((fr.x - rb.x) / cellW) - 1),
       Math.min(nx - 1, Math.ceil((fr.x + fr.w - rb.x) / cellW)),
@@ -310,17 +311,92 @@ export function computeRoomClearances(
       }
     };
     const grid = { x: rb.x, y: rb.y, nx, ny, w: cellW, h: cellH };
-    const feet = [...climbed.values()].flatMap((foot) => footCells(foot, grid, r.poly));
+    const feet = [...climbed.values()].flatMap((foot) => footCells(foot, grid, rb.poly));
     if (onPerim.length === 0 && feet.length === 0)
       return { roomId: r.id, hasConnector: false, reachableClearAreaM2: 0, totalClearAreaM2: 0 };
+    const centre = (k: number): Point => ({
+      x: rb.x + ((k % nx) + 0.5) * cellW,
+      y: rb.y + (Math.floor(k / nx) + 0.5) * cellH,
+    });
+    const small = Math.min(cellW, cellH);
+    /** How far from a point of a doorway in a slanted or curved wall its floor may begin. */
+    const reachOf = (d: ReturnType<typeof doorway>): number => Math.hypot(cellW, cellH) + tolMm + d.half;
+    /** The first floor straight in from `p` in the doorway `d`, open or not. Every cell whose CLOSED span holds `p`
+     *  starts a walk, per axis one or the two either side of a cell line it sits on: flooring alone put a doorway on
+     *  a line on its +x/+y side, so a mirrored plan read a different column (backlog PS0.13). */
+    const startsAt = (p: Point, d: ReturnType<typeof doorway>, middle: boolean, most: number): number[] => {
+      const onFloor = (k: number): boolean => {
+        if (!floor[k]) return false;
+        const c = centre(k);
+        return d.past(c) && (middle || d.between(c));
+      };
+      let { dx, dy } = inwardFrom(rb, p, tolMm, d.alongX);
+      if (d.alongX === true && dy !== 0) dx = 0;
+      if (d.alongX === false && dx !== 0) dy = 0;
+      const [ixLo, ixHi] = spanCells(p.x - rb.x, cellW, nx);
+      const [iyLo, iyHi] = spanCells(p.y - rb.y, cellH, ny);
+      const out: number[] = [];
+      if (rb.poly && dx === 0 && dy === 0) {
+        // A slanted or curved side gives no way to step in: take the floor nearest the doorway, EVERY cell at that
+        // distance (to a micron), never a row-major first, which a turn or flip does not preserve. Further than a
+        // cell diagonal and the tolerance past the wall is out of reach. Only the window that near is read (RM9.541).
+        const reach = reachOf(d);
+        const far = reach + TIE_MM;
+        const [ix0, ix1, iy0, iy1] = windowOf({ x: p.x - far, y: p.y - far, w: 2 * far, h: 2 * far });
+        const dist = (k: number): number => Math.hypot(centre(k).x - p.x, centre(k).y - p.y);
+        let best = reach;
+        for (let iy = iy0; iy <= iy1; iy++)
+          for (let ix = ix0; ix <= ix1; ix++) {
+            const k = iy * nx + ix;
+            if (!onFloor(k) || dist(k) > best + TIE_MM) continue;
+            best = Math.min(best, dist(k));
+            out.push(k);
+          }
+        return out.filter((k) => dist(k) <= best + TIE_MM);
+      }
+      for (let iy = iyLo; iy <= iyHi; iy++)
+        for (let ix = ixLo; ix <= ixHi; ix++)
+          for (let [x, y, n] = [ix, iy, 0]; n < most && x >= 0 && y >= 0 && x < nx && y < ny; x += dx, y += dy, n++) {
+            if (onFloor(y * nx + x)) {
+              out.push(y * nx + x);
+              break;
+            }
+            if (dx === 0 && dy === 0) break;
+          }
+      return out;
+    };
+    const starts: number[][] = [];
+    /** Where a person stands on stepping through an entrance: across its whole width, the first floor of the room
+     *  past the wall, straight in. Entrance `i` is read in two parts, its middle (`2i`) and, where that leaves floor
+     *  unreached, the rest (`2i + 1`), each once whatever mask is flooded. `null`: the steps for it are refused. */
+    const startsOf = (n: number): number[] | null => {
+      if (starts[n]) return starts[n]!;
+      const { el, at } = onPerim[n >> 1]!;
+      const middle = n % 2 === 0;
+      const d = doorway(el, at, inwardFrom(rb, at, tolMm).dy !== 0);
+      const half = Math.min(nx + ny, Math.floor(Math.max(0, el.width / 2 - small / 2) / small));
+      // Straight in, a cell is off the wall when its centre is past half the thickness and the tolerance. The
+      // first cell's centre is at most half a cell behind the doorway's point. Two lines of cells are walked
+      // where the point is on the line between them, and four where a ring's side is on one too.
+      const deep = Math.min(nx + ny, Math.floor((d.half + tolMm) / small + 0.5) + 2);
+      const across = 2 * (reachOf(d) + TIE_MM);
+      const window = Math.min(nx, Math.ceil(across / cellW) + 3) * Math.min(ny, Math.ceil(across / cellH) + 3);
+      const reads = (middle ? 1 : 2 * half) * (rb.poly ? rb.poly.length + Math.max(window, 4 * deep) : 2 * deep);
+      if (stairs && !stairs.take(Math.ceil(reads / RING_READS_PER_STEP))) return null;
+      const out = new Set<number>();
+      for (let o = middle ? 0 : -half; o <= (middle ? 0 : half); o++)
+        if (middle || o !== 0) for (const k of startsAt(d.spot(o * small), d, middle, deep)) out.add(k);
+      const cells = [...out];
+      starts[n] = cells;
+      return cells;
+    };
     /** The clear floor of a mask, and how much of it the entrances reach. */
     const flood = (free: Uint8Array): { reached: number; totalFree: number; seen: Uint8Array } => {
       let totalFree = 0;
       for (let k = 0; k < free.length; k++) if (free[k]) totalFree++;
 
-      // Seed BFS from the doorway. The connector sits on a room edge, so step inward
-      // (perpendicular to that edge) to the first free cell — a doorway whose whole
-      // inward column/row is blocked by furniture contributes no seed (it's sealed).
+      // Seed BFS from the doorways ({@link startsOf}). Where a piece stands on that floor there is no stepping past
+      // it, so a doorway closed from jamb to jamb contributes no seed (it's sealed).
       const seen = new Uint8Array(nx * ny);
       const queue: number[] = [];
       const seed = (k: number): void => {
@@ -330,88 +406,28 @@ export function computeRoomClearances(
         }
       };
       for (const k of feet) if (free[k]) seed(k);
-      // A `double` door is entered by its middle or by either leaf, as the walk reads it (RM9.519).
-      const entries: Array<{ at: Point; within?: LeafSeed["within"] }> = onPerim.flatMap((o) => [
-        { at: o.at },
-        ...(o.leaves ?? []),
-      ]);
-      for (const c of entries) {
-        // Every cell whose CLOSED span holds the connector, per axis: one, or the two either
-        // side of a cell line the connector sits on. Flooring alone put a doorway on a line on
-        // its +x/+y side, so a mirrored plan seeded the other side — a different column, which
-        // furniture could seal on one side only (backlog PS0.13).
-        const [ixLo, ixHi] = spanCells(c.at.x - rb.x, cellW, nx);
-        const [iyLo, iyHi] = spanCells(c.at.y - rb.y, cellH, ny);
-        // A POLYGON room's doorway is not on a bbox side, so "step inward perpendicular to
-        // the edge it lies on" has no meaning: seed the FREE cells nearest the connector
-        // instead — EVERY one at the nearest distance (to a micron), never a row-major first,
-        // which is a page-order pick a turn or flip does not preserve. Equivalent in spirit —
-        // you stand in the doorway and take the first clear floor — and a doorway sealed by
-        // furniture still contributes no seed, because a blocked cell is never free.
-        if (r.poly) {
-          let bestD = Infinity;
-          const dist = (k: number): number =>
-            Math.hypot(rb.x + ((k % nx) + 0.5) * cellW - c.at.x, rb.y + (Math.floor(k / nx) + 0.5) * cellH - c.at.y);
-          // The nearest cell to a leaf can be the floor past the jamb, which is no way through the door.
-          const open = (k: number): boolean =>
-            !!free[k] &&
-            (!c.within ||
-              c.within({ x: rb.x + ((k % nx) + 0.5) * cellW, y: rb.y + (Math.floor(k / nx) + 0.5) * cellH }));
-          // Out of reach of the doorway (further than a cell diagonal + the tolerance) is
-          // a sealed entrance, not a seed.
-          const reach = Math.hypot(cellW, cellH) + tolMm;
-          // Only a cell that near can be the nearest or tie with it, so only the window of cells
-          // round the connector is read, in the grid's own order: the same seeds in the same
-          // order as a scan of the whole room, for each entrance (RM9.541).
-          const [ix0, ix1, iy0, iy1] = windowOf({
-            x: c.at.x - reach - TIE_MM,
-            y: c.at.y - reach - TIE_MM,
-            w: 2 * (reach + TIE_MM),
-            h: 2 * (reach + TIE_MM),
-          });
-          const near: number[] = [];
-          for (let iy = iy0; iy <= iy1; iy++)
-            for (let ix = ix0; ix <= ix1; ix++) {
-              const k = iy * nx + ix;
-              if (open(k)) {
-                near.push(k);
-                bestD = Math.min(bestD, dist(k));
-              }
-            }
-          if (bestD <= reach) for (const k of near) if (dist(k) <= bestD + TIE_MM) seed(k);
-          continue;
-        }
-        // Inward step from whichever edge the connector lies on, from each of its cells.
-        const dx = Math.abs(c.at.x - rb.x) <= tolMm ? 1 : Math.abs(c.at.x - (rb.x + rb.w)) <= tolMm ? -1 : 0;
-        const dy = Math.abs(c.at.y - rb.y) <= tolMm ? 1 : Math.abs(c.at.y - (rb.y + rb.h)) <= tolMm ? -1 : 0;
-        for (let ix = ixLo; ix <= ixHi; ix++) {
-          for (let iy = iyLo; iy <= iyHi; iy++) {
-            for (let step = 0; step < nx + ny; step++) {
-              const sx = Math.min(nx - 1, Math.max(0, ix + dx * step));
-              const sy = Math.min(ny - 1, Math.max(0, iy + dy * step));
-              const k = sy * nx + sx;
-              if (free[k]) {
-                seed(k);
-                break;
-              }
-              if ((dx === 0 || sx === (dx > 0 ? nx - 1 : 0)) && (dy === 0 || sy === (dy > 0 ? ny - 1 : 0))) break;
-            }
-          }
-        }
-      }
-      let reached = queue.length;
       const nb4 = new Int32Array(4);
-      for (let h = 0; h < queue.length; h++) {
-        for (let i = 0, m = neighbours4(queue[h]!, nx, ny, nb4); i < m; i++) {
-          const nb = nb4[i]!;
-          if (free[nb] && !seen[nb]) {
-            seen[nb] = 1;
-            queue.push(nb);
-            reached++;
+      let done = 0;
+      /** Reach on from every seed so far. */
+      const spread = (): void => {
+        for (; done < queue.length; done++) {
+          for (let i = 0, m = neighbours4(queue[done]!, nx, ny, nb4); i < m; i++) {
+            const nb = nb4[i]!;
+            if (free[nb]) seed(nb);
           }
         }
+      };
+      spread();
+      for (let n = 0; n < 2 * onPerim.length && queue.length < totalFree; n++) {
+        const from = startsOf(n);
+        if (!from) {
+          stairs!.short(r.id);
+          return { reached: totalFree, totalFree, seen: free };
+        }
+        for (const k of from) if (free[k]) seed(k);
+        spread();
       }
-      return { reached, totalFree, seen };
+      return { reached: queue.length, totalFree, seen };
     };
     /** Take the stair a room is entered by off a mask; false when its cells could not be read. */
     const blockStairs = (free: Uint8Array): boolean => {
@@ -422,7 +438,7 @@ export function computeRoomClearances(
       }, 0);
       // With the flood that follows, which visits every cell of the grid a few times.
       if (!stairs!.take(Math.ceil((stairs!.verticals.length + cells + 16 * nx * ny) / RING_READS_PER_STEP))) {
-        stairs!.short();
+        stairs!.short(r.id);
         return false;
       }
       const keep = new Set(feet);
@@ -437,7 +453,7 @@ export function computeRoomClearances(
       polygonSteps += Math.max(0, ix1 - ix0 + 1) * Math.max(0, iy1 - iy0 + 1) * poly.length;
     }
     if (polygonSteps > MAX_EVAL_STEPS || (polygonSteps > 0 && stairs && !stairs.take(polygonSteps))) {
-      stairs?.short();
+      stairs?.short(r.id);
       return { roomId: r.id, hasConnector: false, reachableClearAreaM2: 0, totalClearAreaM2: 0 };
     }
     for (const { rect, poly } of pieces) block(free, rect, undefined, poly);

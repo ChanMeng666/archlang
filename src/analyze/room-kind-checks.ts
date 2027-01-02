@@ -135,9 +135,3 @@ export const isOpenAirForDaylight = (room: RoomName): boolean => openAir(room, "
 /** Does the room read as a garage (or a carport / parking space)? */
 export const isGarage = (room: { label?: string; id: string; uses?: UseKind[] }): boolean =>
   roomUses(room).has("garage");
-
-/** Does the room read as circulation (hall) or an entry/foyer? */
-export const isCirculation = (room: { label?: string; id: string; uses?: UseKind[] }): boolean => {
-  const u = roomUses(room);
-  return u.has("hall") || u.has("circulation") || u.has("entry");
-};

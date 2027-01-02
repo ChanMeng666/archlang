@@ -226,7 +226,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   "inline:stair-refusals",
   "inline:stair-parse-refusals",
   // net room stamps and basis note (was bdda2e03); RM1.4: the unknown-furniture search is charged to the step meter (+46 steps: `tilt_turn`, 107 -> 153) (was 53c5af7d)
-  ["inline:window-words-as-names", "e143d16adb0204e52b2748efae17c92e6206dea84917fbeec1353e45fdef580d"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was e143d16a).
+  ["inline:window-words-as-names", "93c96253f72082b904a56bc477f49d8f649c10eab12e312648f5cdea05a01223"],
   // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was d88577a9). net room stamps and basis note (was eab67e76); SR7.37 (was d847b604; tag fill)
   ["inline:window-every-path", "7dadf56291fa2c11b801f38f472581f1af12921c4ba4ab525add581111903ee7"],
   // net room stamps and basis note (was 419ec991)
@@ -234,11 +235,13 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   // RM1.5b: a printed negative half rounds away from zero (was c6ca1598). net room stamps and basis note (was 7eec576f); SR7.37 (was f4212dfd; tag fill)
   // RM9.718 (was 847479f0). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 987125ed). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:door-every-older-kind", "94225deb0bf67ce325f8156ffbf5b59afe4ab92ae6e934c5f15988b3e7494adb"], // RM9.949 (was 987125ed): a sliding door is read by its one moving panel, or the example door changed
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 987125ed).
+  ["inline:door-every-older-kind", "023ad307b737ff64892d87611ee89058a0f141aed1d6285900d1c0cdbec2baa8"], // RM9.949 (was 987125ed): a sliding door is read by its one moving panel, or the example door changed
   // net room stamps and basis note (was c98fbf32)
   // RM9.718 (was 66490593). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was b7a19612). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:door-sliding-mirrored", "438b051f9372c220f29ae86a8b114b4bacacafef47ca7b9caeef8dbb9dea6d97"], // RM9.949 (was b7a19612): a sliding door is read by its one moving panel, or the example door changed
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was b7a19612).
+  ["inline:door-sliding-mirrored", "6c69a66ab689f6a6a3ca5f3a4e529ae0581e6f63cb6cac42325a3a753f3a8d68"], // RM9.949 (was b7a19612): a sliding door is read by its one moving panel, or the example door changed
   // Card CO-1: this row writes `outdoor balcony id=one …`, which was an E_PARSE (the two balconies
   // were dropped) until `id=` became legal after the kind word. The digest below is the OLD tree's
   // (`main` at `3ca9556b`) for the same plan with `id=` before the kind (`outdoor id=one balcony`,
@@ -248,7 +251,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   // RM1.5b: a printed negative half rounds away from zero (was 21b494e0). net room stamps and basis note (was e17bbe82)
   // RM9.718 (was f2e5ea1c). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was cd6c6e87). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:door-narrow-and-double", "0c97ca36669aee49ea9712adafd14a5c9a00266d387f59353b86d6a6408d2d27"], // RM9.949 (was cd6c6e87): a sliding door is read by its one moving panel, or the example door changed
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was cd6c6e87).
+  ["inline:door-narrow-and-double", "c677cfe73b594790fbd9c9d442b5bc2466e47ffb24a63a8add685ebe68c58bd3"], // RM9.949 (was cd6c6e87): a sliding door is read by its one moving panel, or the example door changed
   // RM9.637b (was f795d756). No window edit at (8000,5000). Both straight runs stop at the proposed centre.
   // RM9.675 (was a709231b). Hint only for the window at the (8000,5000) turn.
   ["inline:window-refusals", "0d622f7dc0659ae7996b9a691cb5df5e506745fe1117ce24f689807a6f3d4692"],

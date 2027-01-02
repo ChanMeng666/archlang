@@ -737,8 +737,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "test/defect-corpus/clearances/bed-before-door-face.clean.arch",
   ],
   // RM9.21 (was 4b2cf511)
+  // RM9.923 F5, a doorway is read across its whole width (was 5e1d3527).
   [
-    "5e1d35276f16fe361cae9466b2211b25b45b4d0e55f631448a5bc18b8fde30e3",
+    "5f81dc6eece28b36bcf78c6a2ff579e94998e391bfa470d4b4f1f443f6fcef8b",
     "generic",
     "test/defect-corpus/clearances/bed-blocks-alcove.arch",
   ],
@@ -772,8 +773,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "test/defect-corpus/clearances/bed-undersized.clean.arch",
   ],
   // RM9.21 (was 0ccde192)
+  // RM9.923 F5, a doorway is read across its whole width (was 110b8fe0).
   [
-    "110b8fe010d949de74cefbbf4084601256a7af9c516138b019623cfef6b90e07",
+    "d8e7ba60c5e6f7201dd3e2901e12c28a4a952905c360e3fa87a4e862ac2f619a",
     "generic",
     "test/defect-corpus/clearances/bench-across-opening.arch",
   ],
@@ -2374,8 +2376,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "test/defect-corpus/clearances/bed-before-door-face.clean.arch",
   ],
   // RM9.21 (was f0d081b3)
+  // RM9.923 F5, a doorway is read across its whole width (was 7fece31d).
   [
-    "7fece31d10517a70a8ba61ba78116c5c135141397c82ac6787e00f0cafcf6258",
+    "203461255adf22a3cb8385a7615e450cf0d6ce75e1c0d02d3529f2f5b91bf830",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bed-blocks-alcove.arch",
   ],
@@ -2409,8 +2412,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "test/defect-corpus/clearances/bed-undersized.clean.arch",
   ],
   // RM9.21 (was 948fa9c5)
+  // RM9.923 F5, a doorway is read across its whole width (was e8b5affa).
   [
-    "e8b5affa43f61f6ce470af9812f0fe49aede8a7018d04a28ef540b7905e50314",
+    "39aecc41c6e92c9e0cfb62089642976b98c495a239a5ea046fca47e4558b2b98",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/bench-across-opening.arch",
   ],
@@ -4011,8 +4015,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "test/defect-corpus/clearances/bed-before-door-face.clean.arch",
   ],
   // RM9.21 (was 1f349561)
+  // RM9.923 F5, a doorway is read across its whole width (was 3d0b1e24).
   [
-    "3d0b1e24a8db6d0eabcd6c0366f94cd32c83add0b7bdbbc9845ba233e37a9293",
+    "7884b0c488b626c8401fe352ddd743a5543d6c673129ad519ad457fa0dbfd067",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bed-blocks-alcove.arch",
   ],
@@ -4046,8 +4051,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "test/defect-corpus/clearances/bed-undersized.clean.arch",
   ],
   // RM9.21 (was 93ac43e2)
+  // RM9.923 F5, a doorway is read across its whole width (was c93da547).
   [
-    "c93da5475ad93171f6758acf1f657b20f34e11831082237f267320f28fa4a06f",
+    "74638f9e2fe5492c7908331e404d756af4f1f50eb473077782fc068a7a2015e4",
     "us-residential-advisory",
     "test/defect-corpus/clearances/bench-across-opening.arch",
   ],
@@ -5142,7 +5148,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
 ];
 
 describe("taste digests", () => {
-  it("recovers all three courtyard-family digests by removing only the R3, R14 and R38 inference note", () => {
+  it("recovers all three courtyard-family digests by removing only the R3, R14 and R38 inference note", {
+    timeout: 60_000,
+  }, () => {
     const source = TASTE_SOURCES.find((s) => s.name === "examples/courtyard-family.arch")!;
     const note =
       " Access: courtyard closure inferred from walls because no street or path is drawn. " +

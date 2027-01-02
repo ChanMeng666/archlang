@@ -177,8 +177,10 @@ are therefore resolution-bounded rather than exact: each room is rasterised over
 bounding box and every cell whose **centre** falls outside the ring is dropped before the
 flood-fill, so an L's notch is never counted as floor and the reachable-area number lands
 within a cell of the true area (see [Grid resolution](#grid-resolution--why-cellsizemm-is-worth-reading)).
-The doorway seed is the free cell nearest the connector, since "step inward perpendicular
-to the edge" has no direction on a ring.
+A doorway on a side square to the page is stepped in from across that side, as in a rectangle,
+so a rectangle written as a `polygon`, or an L with the same door, reads the same. On a slanted or
+curved side the walk starts at the floor nearest the doorway. Either way it stops at the first floor
+a piece closes and never starts behind it.
 
 Two rules keep the rectangle they are written about, and say so rather than guess:
 `W_FIXTURE_BACK_TO_ROOM` does not fire inside a polygon room (no north/south/east/west
@@ -457,8 +459,8 @@ entrance. For the studio:
   "cellSizeMm": 100,
   "bodyRadiusMm": 300,
   "rooms": [
-    { "roomId": "r_living", "walkDistanceMm": 3700, "bottleneckClearWidthMm": 940, "detourRatio": 1.26 },
-    { "roomId": "r_bath",   "walkDistanceMm": 4200, "bottleneckClearWidthMm": 740, "detourRatio": 2.04 }
+    { "roomId": "r_living", "walkDistanceMm": 3700, "bottleneckClearWidthMm": 940, "detourRatio": 1.25 },
+    { "roomId": "r_bath",   "walkDistanceMm": 4200, "bottleneckClearWidthMm": 740, "detourRatio": 2.02 }
   ],
   "routes": [
     { "fromRoomId": "r_bed", "toRoomId": "r_bath", "walkDistanceMm": 4600, "bottleneckClearWidthMm": 740, "detourRatio": 1.3 }
@@ -473,13 +475,14 @@ entrance. For the studio:
 | `entranceId` | the first entrance in source order. With one entrance every walk starts there; with several, each room names its own |
 | `cellSizeMm` / `bodyRadiusMm` | the nav-grid quantum (distances are rounded to it, so they're coarse) and the radius obstacles were inflated by |
 | `rooms[].walkDistanceMm` | walking distance to the room from its **nearest** entrance, over the eroded grid |
-| `rooms[].bottleneckClearWidthMm` | the narrowest unavoidable clear width on the widest walk in from **any** entrance. Furniture or a column can narrow the walk. At a pedestrian door or cased opening in a straight, axis-aligned wall, the walk takes the smaller of the connector clearance and the longest continuous span left between the jambs by columns inside the reveal or within 1 mm of either wall face. At a door or opening from outside in any straight wall, furniture, stairs, lifts and escalators count too, as far as 600 mm inside it. The part of a stair that leaves headroom to walk beneath does not count. Headroom is read from the height the stair really climbs. The width is the shortest distance between the pieces and the jambs, where a piece is its `polygon` outline, or else the rectangle its `size` covers, even when it is drawn round. Where there are several gaps, each walk takes the width of every gap it goes through, so a wide gap into a dead end does not hide a narrow one, also where the floor between the door and the pieces joins the two. At most eight gaps of one door are told apart. The fixed panel of a `slide` door is not taken off the doorway. A `rug`, `carpet`, `mat` or `doormat` is stepped on and does not count. An open leaf is not a piece: its loss is in the connector clearance, and the smaller of the two holds. A `garage` door, where the car stands, is left out. Reaching one part of the room is enough, so a pinch farther across it may first show up in the [next room](#where-does-the-walk-to-the-bedroom-first-fail). Where furniture leaves a pair's wider leaf less open than its narrower one clears, the walk uses the narrower leaf on plans up to 5,625 m². Past that the grid is too coarse to tell and uses the wider leaf. `access.edges[].estimatedClearWidth` keeps the wider leaf's estimate in both cases |
-| `rooms[].detourRatio` | `walkDistance ÷ straight-line` from the room's own entrance (the walk-nearest one, not the straightest) — how far the route wanders from a beeline (`≥ ~1`) |
+| `rooms[].bottleneckClearWidthMm` | the narrowest unavoidable clear width on the widest walk in from **any** entrance. Furniture or a column can narrow the walk. In a passage (a room used as `hall`, `circulation` or `entry`) its walls and columns do too: the width there is that of the widest circle that can move from one doorway of the passage to the next, measured between the drawn faces, straight or curved, where they stand at most 3 m apart. A niche or a narrow end nobody has to cross does not count. Furniture narrower than the walls leave is still read on the grid, and the walls of any other room are not read: a 600 mm way between a cabinet and a corridor wall, or between two walls of a living room, is not reported. Where every way through is narrower than about 450 mm and a column stands beside the wall, the number may name a narrower way next to the widest one and so be too low; the warning is still right. And on a storey whose walls take in more than about 2,500 m² the grid's cells are over 100 mm, and two lines close together may be read as one, so the number may be too low there, and the warning itself may then be wrong. At a pedestrian door or cased opening in a straight, axis-aligned wall, the walk takes the smaller of the connector clearance and the longest continuous span left between the jambs by columns inside the reveal or within 1 mm of either wall face. At a door or opening from outside in any straight wall, furniture, stairs, lifts and escalators count too, as far as 600 mm inside it. The part of a stair that leaves headroom to walk beneath does not count. Headroom is read from the height the stair really climbs. The width is the shortest distance between the pieces and the jambs, where a piece is its `polygon` outline, or else the rectangle its `size` covers, even when it is drawn round. Where there are several gaps, each walk takes the width of every gap it goes through, so a wide gap into a dead end does not hide a narrow one, also where the floor between the door and the pieces joins the two. At most eight gaps of one door are told apart. The fixed panel of a `slide` door is not taken off the doorway. A `rug`, `carpet`, `mat` or `doormat` is stepped on and does not count. An open leaf is not a piece: its loss is in the connector clearance, and the smaller of the two holds. A `garage` door, where the car stands, is left out. Reaching one part of the room is enough, so a pinch farther across it may first show up in the [next room](#where-does-the-walk-to-the-bedroom-first-fail). Where furniture leaves a pair's wider leaf less open than its narrower one clears, the walk uses the narrower leaf on plans up to 5,625 m². Past that the grid is too coarse to tell and uses the wider leaf. `access.edges[].estimatedClearWidth` keeps the wider leaf's estimate in both cases |
+| `rooms[].detourRatio` | the walk over the straight line, both from the inner wall face of the room's own entrance (the walk-nearest one, not the straightest) — how far the route wanders from a beeline (`≥ ~1`) |
 | `rooms[].entranceId` | the entrance this room's walk starts at: its nearest, ties to the one written first. **Present only when the walk has more than one entrance** |
 | `routes[]` | key functional routes (kitchen → nearest living/dining, bedroom → nearest bath), same three metrics |
 | `blocked[].widestWayInMm` | The grid tries smaller bodies and caps each route at the widths of its entrances and openings. It reports whole millimetres. `0` means even a point cannot get through. `1` marks a route where only a point gets through. On the default grid, the smallest body tested is 100 mm wide. Its failure does not tell you how far apart the obstacles are. Where the door from outside is what stops the walk, the width left there is measured between the jambs and the pieces instead. |
 | `blocked[].runs` | The ids of the stairs, lifts and escalators that close the door from outside. Present only when they, and not the furniture, seal the room |
 | `columns_omitted` | present only when the storey's columns were too many to read, so a walk may cross one: `budget` for the storey's own step budget, `plan-budget` for the total across storeys |
+| `sides_omitted` | present only when the walls and columns beside the plan's halls, circulation spaces and entries were too many to read, `"plan-budget"`: no line between two of them is read on the storey, so a walk may be narrower than its `bottleneckClearWidthMm` (or a blocked room's `widestWayInMm`). The count is 3,000,000 reads, shared by all the storeys of one `describe()` or one `lint()` and spent in their order, so a storey can be read in full and the one above it not. `lint` files `plan-budget` |
 | `ways_around_omitted` | present only on a storey with `status demolish` walls, `"budget"`, where no way around the passages they leave was looked for: the passages' boxes hold more than 8,000,000 cells of the walking grid (many, or long slanted ones), or the key routes past them would take more than 16,000,000 cells to search together (64 routes on a grid of 250,000 cells), and then none of the routes is searched. A `bottleneckClearWidthMm` there can be the width of the doors and passages on the way although a gap with no wall drawn in it is wider. `lint` files `way-around-budget` |
 
 The entrances here are the ways a person **arrives** by. A door onto an `outdoor balcony` is
@@ -510,11 +513,13 @@ route a person would take. `bottleneckClearWidthMm` is the widest way in from **
 entrance — what you can get a sofa or a wheelchair through, whichever door that means. So a
 room can report a wide bottleneck through one door and a walk from another, and its detour is
 measured from its nearest door even when another door is in a straighter line (the museum's
-`g3` reads 2.32, from a door that is nearest by walk but roundabout).
+`g3` reads 2.33, from a door that is nearest by walk but roundabout).
 
 **The detour is per walk-nearest entrance, not the least over every entrance** — so one record
 describes one route. `detourRatio` divides the walk `walkDistanceMm` reports by the straight
-line from that SAME entrance; the alternative, each entrance's walk over its own straight line
+line from that SAME entrance. The walk starts at a cell's centre, a little inside the door, so the
+way from the wall's inner face to that cell is added to both: dividing the two reported lengths can
+give a slightly larger number. The alternative, each entrance's walk over its own straight line
 with the smallest ratio kept, would call `g3` direct again but would no longer describe the
 walk that is reported beside it, and a room could then read "direct" while its walk is the
 long way round. `W_CIRCUITOUS_PATH` therefore names the entrance it measures from, by the rooms it joins
@@ -537,17 +542,18 @@ plan preserves, never by page order:
   nearest (straight line) to its own entrance, then by its offsets from the room's centre; its
   seed point sits on the same 1/1024 mm lattice as every input coordinate.
 
-So on a plan whose rooms span a whole number of cells, `place … rotate r mirror m` of it
-reports exactly the same circulation — every walk, bottleneck, detour, entrance, key route and
-sealed room — as the unplaced plan (the equivariance oracle checks this on every single-storey
-shipped example and on random plans). A plan whose extent is not a whole number of cells
-has its last cell spill past one edge, and a turn moves that spill: there a number can still
-move by a cell.
+The cells themselves stand in the **middle** of the rooms' extent. Where a side is not a whole
+number of cells, half of what is left over lies along each edge, where the outer walls are. So
+`place … rotate r mirror m` of a plan reports the same circulation — every walk, bottleneck,
+detour, entrance, key route and sealed room — as the unplaced plan. Between sizes the grid still
+rounds: a passage beside a wall can read up to a few cells wider than it is, or narrower, the same in
+every frame. A width a `W_PATH_TOO_NARROW` warning quotes can so be less than the gap drawn: 300 mm
+beside a sofa can read 200.
 
-A wall thinner than a cell still blocks: besides every cell whose centre its band covers, the
-grid blocks every cell its **centreline** passes through, so an 80 mm partition on a 100 mm grid
-cannot be walked through. A wall of about 142 mm or more (`cell·√2`) already blocks every such
-cell by its centre, so this changes nothing for it.
+A straight wall blocks every cell any of its body is inside; a cell its face only touches stays open. A
+curved wall blocks every cell whose centre its band covers. A wall thinner than a cell still blocks: the
+grid also blocks every cell its **centreline** passes through, so an 80 mm partition on a 100 mm grid
+cannot be walked through.
 
 A room the grid cannot reach at all is simply **absent** from `rooms[]`. Four things
 obstruct it: furniture (halo on every side), a
@@ -568,7 +574,7 @@ Two advisory lint rules read this model, and the same model backs the opt-in
 tells you how coarse.** Room areas, adjacency and the access graph come from exact
 rectangle arithmetic. Circulation distances and clear widths are read off a raster, so
 they are quantised to the cell — treat them as "about", never as a dimension to build to.
-The grid is anchored at the rooms' min corner and samples everything relative to it (snapped
+The grid is centred on the rooms and samples everything relative to it (snapped
 to 1/1024 mm), so moving a whole plan changes no circulation number — exactly, except in the
 vanishing case of a relative coordinate within about one float ulp of a half-quantum.
 
@@ -586,7 +592,8 @@ resolution is what stays fixed, and cost is what is capped:
 
 The per-room occupancy grid behind `W_ROOM_NO_CLEAR_PATH` follows the same rule on a
 proportionate budget: `max(100 mm, ceil(sqrt(roomBoxArea / 25 000)))`, so every room whose own
-box is at most 250 m² is measured at 100 mm.
+box is at most 250 m² is measured at 100 mm. It starts at the first floor straight in from the doorway,
+across the doorway's whole width. Where pieces stand on all of that floor, the room cannot be entered.
 
 This matters because the numbers a large plan most needs are the ones a cell-count-based
 grid destroyed: at 100 × 60 m the cell used to reach 775 mm, so a 900 mm door was a
@@ -3609,7 +3616,7 @@ label, as in every lint message. The reasons:
 | `curved-opening-host` | opening checks | an opening that writes a `head` stands on a curved wall, under roofs that declare planes, its storey's own or those of a storey below |
 | `slope-budget` | opening checks | comparing the storey's written heads with the roof planes over them would pass the step budget, so the openings not yet compared are not judged |
 | `no-storey-height` | stair checks | the plan writes no height anywhere, so `W_STAIR_TOO_STEEP` and `W_STAIR_RISER_TOO_HIGH` do not judge a stair against a storey height nobody stated (an `outdoor` surface's `steps` are judged on their own height) |
-| `stair-budget` | stair checks | measuring the storey's stairs against its doors, walls and furniture, or the walk between two flights, would pass the counted work limit, so the stair rule that asked does not judge them |
+| `stair-budget` | stair checks | measuring the storey's stairs against its doors, walls and furniture, or the walk between two flights, would pass the counted work limit, so the stair rule that asked does not judge them; or reading a room's doorways for `W_ROOM_NO_CLEAR_PATH` would, so that room is not judged |
 | `roof-outline` | stair checks | a stair arrives under a roof with no planes (an eaves outline), of its storey or one between, that keeps a lower storey's roof from it: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it. `describe --facts stairs` and `--facts headroom` give the same reason |
 | `roof-conflict-budget` | enclosure checks | the step budget ran out while comparing roofs on this storey. Warnings already proved stand and the remaining pairs are unchecked |
 | `oblique-window-host` | furniture checks | a low exterior window sits on an angled wall. The bed-head check measures only straight walls parallel to a plan axis. |

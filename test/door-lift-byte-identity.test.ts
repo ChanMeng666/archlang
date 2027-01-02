@@ -39,21 +39,30 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
   "examples/showcase/drafting-sheets.materials.arch",
   "examples/showcase/drafting-sheets.mono.arch",
   "test/fixtures/wall-closure/annex-garage.arch",
-  ["component lift called after a garage door", "7f2ee1f97c3925527eab009026badaa90bd0b64002bae2baf136f2399113e997"],
-  ["component lift called on the door's own line", "e2e61a1ea648a769060f004626a852b351f2da96cec0f6737f35a1a1f865bce6"],
-  ["component lift called after a hinged door", "23c9a1f4b4f3a8b94aba276a7807b2aba3c5091e355148f97e2ac91cd6a7a2da"],
-  ["component lift placed", "fd8618bb0b8352d0b9dc504ce033a3ff1f94c322405a510d11b4f18deb142c4d"],
-  ["binding lift set after a garage door", "6645d6f3f90640f0e62e28889d3bb131f737b189a4fd6fd966ddfd2ddee2e882"],
-  ["binding lift read by a door's clauses", "df199d28512267c9f365ff841bdcd0575b7ace8f2887d061e6a91047ad6b579a"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 7f2ee1f9).
+  ["component lift called after a garage door", "9e5822b44d32bef69f6a62985e2c21e739abb5eb19ce5bc5a9aea1a0f9a45a99"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was e2e61a1e).
+  ["component lift called on the door's own line", "f5b7c6bb7a2d47d0aa1b1d2cf6a31bc165b8828234b734b8c5279dd71ac36ccd"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 23c9a1f4).
+  ["component lift called after a hinged door", "679507767bfbe953e633dcf852116e9ec623196319b471a4aa3a7a33c410d2ce"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was fd8618bb).
+  ["component lift placed", "c64f236fbdf0934cdb452e1b13c6f1fe2f6ea2f17fc002d1be3dc8a713547565"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 6645d6f3).
+  ["binding lift set after a garage door", "f38d031fcc28e9f247fb2779c4092806edaae181ed48327a08924990e05e28ce"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was df199d28).
+  ["binding lift read by a door's clauses", "bef9324947d0679c244798092bed51c674d043b657df511d414482282b2332b3"],
   [
     "component lift called after a garage door in a one-line loop",
-    "e24b5781b48cae747e3d22a1ea4011221717b6e2423917e4a751bfa3ed670e91",
+    // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was e24b5781).
+    "08b4e99423ba7f0b7e2d932d5ef8cc42e77aa57365765ecc882dcf4fc7a765e8",
   ],
   [
     "component lift called after a hinged door in a one-line if",
-    "619f63611209eb80f5d17f98c3849a3371ef4eb0daf1f30e6335235ae5fc1a92",
+    // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 619f6361).
+    "b3e9cd03bfd1a6e1faecc4dfe80d09e79968abf957f181dadf3d125fca43a6d3",
   ],
-  ["ids lift, standard, high and vertical", "10a6a83cf8165a00b90c931db34fe339d698c83bef24973c16fbcc978e47ab86"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 10a6a83c).
+  ["ids lift, standard, high and vertical", "dc3b2da8654ed57c149e45b73da73ef6d1cdf39988af95a087670a9122e7d753"],
 ]);
 
 suite("`door garage … lift`: the byte-identity law", () => {

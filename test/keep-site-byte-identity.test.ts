@@ -126,13 +126,15 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.15: W_KEEP_VIOLATED suffix (was 4d32a4a3).
   // RM9.347: bed-head warning added (was 4d32a4a3).
   // RM9.718 (was 1d2ca414). W_HABITABLE_NO_WINDOW hint only.
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 1b7ed80e).
   // RM9.909 (was 1b7ed80e). W_BOUNDARY_NO_WALL measures to the end faces.
   // RM9.905 (was 4decc2e0): W_HABITABLE_NO_WINDOW hint and JSON fix only.
-  ["test/keep-corpus/widen-after.arch", "31bea9e0ce3059b97866ad63eee4a89eea447972c415d5e716c96a3f2f22dfb6"],
+  ["test/keep-corpus/widen-after.arch", "b9ac52879ea35bc12b1e7c5c6ecf5b040830b7b273b4de39d36a80753ddc5783"],
   // RM9.347: bed-head warning added (was 29730b42).
   // RM9.718 (was 18486306). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 4951b338). W_HABITABLE_NO_WINDOW hint only.
-  ["test/keep-corpus/widen-before.arch", "bd30885747fb31bbd4806c1a850a4f19506021d3d139e0e7e765fe7dd30f9865"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 4951b338).
+  ["test/keep-corpus/widen-before.arch", "f857225797ea04aa642ee94653b2dc240a5284c84e93c03f851fc4762e07f274"],
 ]);
 
 suite("keep site: a plan that writes none of the forms is unchanged", () => {

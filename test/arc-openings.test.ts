@@ -109,13 +109,15 @@ const PINS: ReadonlyArray<readonly [string, string]> = [
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was fe66f4b2).
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was ee51e3e5)
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 605f8bd9).
-  ["4a54cb4257e8976d74ee5e0d2a131216ce6b9efd3d6742a67464cde7947d6bae", "inline:every-window-kind-straight"], // RM1.5b: a printed negative half rounds away from zero (was 8e1fcdba). net room stamps and basis note (was 2738c0e8)
+  // RM9.923 F2: two rooms' `walkDistanceMm` 1800 -> 1700 and 7800 -> 7700. RM-D488: the second's `detourRatio` 1.35 -> 1.34 (was 4a54cb42).
+  ["8c42f58b13f1120430bc8c2fafe07b44b2e9e14f5b45b5232a8bc9de1b7d80d3", "inline:every-window-kind-straight"], // RM1.5b: a printed negative half rounds away from zero (was 8e1fcdba). net room stamps and basis note (was 2738c0e8)
   // RM9.45: net stamps and updated note (was a20604d7); one DXF room-area note (was dd3c62b2).
   // RM8.8d: three openings off their slanted walls' lines now cut them right through (was ee2f9b15; with the cut back at the opening's own point it returns).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was ffc68175).
   // RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was c1cef25f).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was e7c7263b).
-  ["e7f837e691b2169b173b437893dfb7643c92a2795a2f94a9481251d27645e12e", "inline:oblique-wall"], // RM9.820: overall size rounded to 0.01 mm (was 5636d32d). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175). net room stamps and basis note (was a20604d7)
+  // RM9.923 F2: `walkDistanceMm` 3700 -> 3500, `detourRatio` 1.31 -> 1.3. RM-D488: 1.3 -> 1.29 (was 5636d32d).
+  ["4e2ef1e821557333e5a62e87f74f9d8a43ee90407b5f6afa99f523522b21da62", "inline:oblique-wall"], // RM9.820: overall size rounded to 0.01 mm (was 5636d32d). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175). net room stamps and basis note (was a20604d7)
   // RM9.45: net stamps and updated note (was 6d7adf50); one DXF room-area note (was d5065369).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was f99c1f28).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was ed57002b).
@@ -127,7 +129,8 @@ const PINS: ReadonlyArray<readonly [string, string]> = [
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was 422cb988).
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was c8a7c428)
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was eee91eb4).
-  ["79fa6b5fa5bc2209e97eb1876bfc484d34e322277d94bceb65407709ad14af79", "inline:straight-runs-of-a-curved-wall"], // RM9.820: overall size rounded to 0.01 mm (was cb450ff3). net room stamps and basis note (was 3d5461ed)
+  // RM9.923 F2: the first room's `walkDistanceMm` 2800 -> 2700 (was cb450ff3).
+  ["ddf06d35a9fc58c2b95a22d4cae7a0f1fc334d2dc5e4cc1119984e323b0cf3ac", "inline:straight-runs-of-a-curved-wall"], // RM9.820: overall size rounded to 0.01 mm (was cb450ff3). net room stamps and basis note (was 3d5461ed)
 ];
 
 type Hosted = RDoor | RWindow | ROpening;

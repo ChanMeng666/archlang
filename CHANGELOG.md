@@ -83,19 +83,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [the JavaScript page](https://archlang.uk/javascript) also check in a strict `.ts` file, and a plan with a mistake
   stops them with that mistake.
 - Joining a drawing's walls holds less memory, and what it indexes stays bounded. No limit moves and no drawing changes.
+- **Behaviour change.** A room written as a `polygon`, an L-shaped room too, could miss `W_PATH_TOO_NARROW`
+  where a piece stood at its door: a 291 mm gap read as a 700 mm walk. It now reads as the rectangle does,
+  300 mm and no way in.
+- **Behaviour change.** A half turn or a mirror no longer changes what the walk says of a plan whose sides are
+  not whole multiples of the grid cell (100 mm in a dwelling): a 400 mm gap beside a cabinet was no way in, and
+  a 700 mm walk in the plan turned round. The cells now stand in the middle of the plan, and a straight wall
+  takes every cell it stands in. Most walks in `describe().circulation` that move read about 100 mm less, and
+  some move by a few cells. The walk drawn by `--overlay circulation` moves too. A width quoted by
+  `W_PATH_TOO_NARROW` can be less than the gap drawn (a 300 mm gap as 200 mm). Existing plans can gain
+  `W_PATH_TOO_NARROW` or `W_CIRCUITOUS_PATH` and fail `lint --strict`.
+- **Behaviour change.** `detourRatio` in `describe().circulation`, which `W_CIRCUITOUS_PATH` reads, now takes the
+  walk and the straight line from the inner face of the entrance's wall, not from the middle of the first grid
+  cell. It reads the same or a little less. The limit of 3 is unchanged, so a plan just over it can lose
+  `W_CIRCUITOUS_PATH`.
+- **Behaviour change.** `W_ROOM_NO_CLEAR_PATH` now reports a rectangular room whose doorway is closed from
+  jamb to jamb, as it did for a polygon. A door with floor open beside the piece is no longer called
+  closed because its middle is covered. Existing plans can gain or lose this warning, and one that gains
+  it fails `lint --strict`. A room whose doorways are too much to read is skipped, and the coverage
+  report says so.
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
   `W_LABEL_LIMIT`, which now says so: a polygon's label not yet placed stands at its centroid. There a surface's
   label, or the area figure of a room with no name, may lie off its own outline, and a piece of furniture's
   label that does not fit is left out.
-- **Behaviour change.** `W_PATH_TOO_NARROW` now names every room that one narrow door, demolished-wall passage
-  or stair across a door holds: "The walk to "Bath", "Bed" and "Study" meets the same bottleneck." Past four it
-  names three and counts the rest. It used to name only the room written first, so moving a `room` line changed
-  the warning. The warning is now on the room fewest doors in from the entrance, whatever the order, and the same
-  on a turned or mirrored page for rooms with a label or an id. Where a room further in was written first and its warning named two doors, the
-  nearer room behind only the first door now has its own warning as well. An `expect` on a room the warning has
-  left is then unused. A plan without this warning does not gain it.
+- **Behaviour change.** `W_PATH_TOO_NARROW` now names every room that one narrow door, demolished-wall passage,
+  narrow place between a passage's walls or columns, or stair across a door holds: "The walk to "Bath", "Bed" and
+  "Study" meets the same bottleneck." Past four it names three and counts the rest. It used to name only the room
+  written first, so moving a `room` line changed the warning, and how many there were. The warning is now on the room
+  fewest doors in from the entrance, whatever the order, and the same on a turned or mirrored page for rooms with a
+  label or an id. Where a room further in was written first and its warning named two doors, the nearer room behind
+  only the first door now has its own warning as well. An `expect` on a room the warning has left is then unused. Of
+  two narrow routes from one room the narrower is named. A plan whose order hid a finding can gain one and fail
+  `lint --strict`.
 - **Behaviour change.** A `sofa_l` or `corner_sofa` is now checked as the L it draws, not as its whole rectangle
   ([#2836](https://github.com/ChanMeng666/archlang/issues/2836)). A coffee table, the end of a partition or a column in its empty
   corner no longer raises `W_FURNITURE_OVERLAP` or `W_FURNITURE_WALL_COLLISION`, and the corner is floor for the walking checks, for doorway
@@ -471,6 +492,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Behaviour change:** in a room used as `hall`, `circulation` or `entry`, the walk is now held to the clear width
+  between the walls and columns, so a corridor narrower than its doors is no longer silent. `describe()` reports that
+  width in `circulation` (`bottleneckClearWidthMm`), and `W_PATH_TOO_NARROW` names the passage and the two faces. The
+  limits are the same (700 mm, or 900 mm with `--profile accessibility-advisory`), and a width equal to the limit is
+  not reported. A plan that was clean may now show this warning. Furniture that narrows a corridor against its wall,
+  and the walls of other rooms, are still not measured. Where there are too many walls to read,
+  `circulation.sides_omitted` says so.
 - The [language reference](https://archlang.uk/reference) and the other pages with editable examples show each
   example's drawing as soon as the page opens, without scripts too, and when printed. An example becomes an editor
   as you come near it, and the page no longer moves when it does.

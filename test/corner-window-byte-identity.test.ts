@@ -226,7 +226,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   // RM9.718 (was df5e514e). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was e95b49de). W_HABITABLE_NO_WINDOW hint only.
   // RM9.1003 (was a0c0f425): only W_PATH_TOO_NARROW under accessibility-advisory; it is on the room nearest the entrance, not the first written.
-  ["inline:open-whole-and-narrow", "68d7eacb3da51fe880580e61b66bd4f03f6af79bc94950826e64d081b485d456"],
+  // RM-D488: "Living"'s `detourRatio` 1.4 -> 1.39 (was e95b49de).
+  ["inline:open-whole-and-narrow", "92760a88ee421adb6b5cd727fdfe2789aa57827cac9947c62b6e1779678f8733"],
   // net room stamps and basis note (was 68aed91c); CV-F1 (was a039c78e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was f89f9460). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was a35826f7). W_HABITABLE_NO_WINDOW hint only.

@@ -134,16 +134,19 @@ const BASELINE: [string, string][] = WHOLE.rows([
   "test/fixtures/zones-wings.arch",
   "test/stair-facts-fixtures/haus_winders.arch",
   // net room stamps and basis note (was dd5572de)
-  ["test/main-entrance-fixtures/c1-courtyard.arch", "a66fcb9b704709ec93079fef953c594250abf173de810f36f58dbf794ca9c6fc"], // RM9.949 (was d3001a5a)
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was d3001a5a).
+  ["test/main-entrance-fixtures/c1-courtyard.arch", "fb5ea12480b7c14c12324ff81ceef79e4af23a155d192a894d5473e953a042c2"], // RM9.949 (was d3001a5a)
   // net room stamps and basis note (was 359f45f8)
   [
     "test/main-entrance-fixtures/d1-chamfer-rot.arch",
     // RM9.820: overall size rounded to 0.01 mm (was 4c42a5d1).
-    "6139b174693ca7059f81700d2ae3bd6e3ecd28ddbf984e2e48e29b7504780465",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was 4c42a5d1).
+    "63bafba6beb4ed57c03395273ad43e1ffd39f88462620b0371f0b606be201293",
   ],
   // net room stamps and basis note (was 583a95fa)
   // RM9.820: overall size rounded to 0.01 mm (was dfebef00).
-  ["test/main-entrance-fixtures/d1-chamfer.arch", "0a24ac23ff68164d3a91075b9ce69e5604706f1f1d38129611adc2fe1441e9eb"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was dfebef00).
+  ["test/main-entrance-fixtures/d1-chamfer.arch", "4d0876490d5224af776c90f46e31c8c78fa40dc9eb2e0a32d0c44a4962a135de"],
   // net room stamps and basis note (was 44a3536b)
   // RM9.718 (was 299e43ef). W_HABITABLE_NO_WINDOW hint only.
   [
@@ -159,7 +162,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // net room stamps and basis note (was 54b03199)
   [
     "test/main-entrance-fixtures/p3-street-slider.arch",
-    "4d405dd0e62bbb361b46c1de3814e65d5f251a11c7da05605408377d951a303d", // RM9.949 (was b1732eb2)
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was b1732eb2).
+    "eaa0a532c89cad73402caa5a05f72e88d42bb64fdaf586bcf3aa03cff1f6aec6", // RM9.949 (was b1732eb2)
   ],
   // net room stamps and basis note (was 81b667ab)
   // RM9.551: lint hints name a change that was tried (was 0b4e6819). RM9.552: door hints offer only what fits (was e34c8dd6).
