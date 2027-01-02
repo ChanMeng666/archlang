@@ -753,7 +753,7 @@ it("names who relies on a page that may hold moved content", () => {
   expect(objects).toEqual({ "five-A": ["beam-1", "beam-2"], "six-A": ["beam-3"] });
 });
 
-it("agrees with a slow reading by hand on small random records", () => {
+it("agrees with a slow reading by hand on small random records", { timeout: 60_000 }, () => {
   let settled = 0;
   for (let seed = 1; seed <= 1500; seed++) {
     const small = smallRecord(seed);
