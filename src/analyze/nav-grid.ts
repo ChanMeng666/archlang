@@ -55,7 +55,7 @@ import {
   whatStands,
 } from "./entrance-left.js";
 import { MAX_PASSAGE_MM, type PassagePinch, type PassageWork, passagePay, passagePinches } from "./passage-sides.js";
-import { isCirculation } from "./room-kind-checks.js";
+import { isCirculation } from "./room-uses.js";
 import { roomUses } from "./room-uses.js";
 import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";
@@ -1809,7 +1809,7 @@ function buildGrid(
 
   for (const { room, lines } of passages ?? [])
     for (const line of lines)
-      for (const k of cellsAlong(g, ...line.ends)) {
+      for (const k of cellsAlong(g, line.ends[0], line.ends[1])) {
         if (roomIdx[k] !== room || opened[k]) continue;
         g.pinches ??= new Map();
         const was = g.pinches.get(k);

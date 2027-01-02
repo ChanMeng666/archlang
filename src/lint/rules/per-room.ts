@@ -15,8 +15,8 @@ import { an } from "../../article.js";
 import { onPerimeter, openingContact } from "../../analyze/connector-facts.js";
 import { EXTERIOR_NODE, pointInRoomBox, roomAreaMm2 } from "../../analyze.js";
 import { largestPerimeterGapEdges, type PerimeterSegment } from "../../analyze/edge-cover.js";
-import { isBedroom, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
-import { isCirculation, isGarage } from "../../analyze/room-kind-checks.js";
+import { isBedroom, isCirculation, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
+import { isGarage } from "../../analyze/room-kind-checks.js";
 import {
   largestPerimeterGap,
   largestPerimeterGapCircle,

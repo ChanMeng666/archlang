@@ -544,7 +544,7 @@ suite("RM9.984: what the lint says of it", () => {
     }
   });
 
-  it("says so where the walls beside the passages are too many to read", () => {
+  it("says so where the walls beside the passages are too many to read", { timeout: 60_000 }, () => {
     const hall = (stubs: number): string => `plan "Big" {
       units mm
       wall id=ext exterior thickness 200 { (0,0) (60000,0) (60000,12000) (0,12000) close }

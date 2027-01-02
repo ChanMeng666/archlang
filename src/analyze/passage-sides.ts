@@ -13,7 +13,8 @@
  * What is not read: furniture, stairs, voids and fences; any room not used as a hall, a circulation space or an
  * entry; and the space between the two jambs of a doorway, which is the doorway's own clear width.
  *
- * Pure, and counted: reads are paid for before they are made ({@link MAX_PASSAGE_READS}).
+ * Pure, and counted: reads are paid for before they are made ({@link MAX_PASSAGE_READS}), and charged to the step
+ * meter, {@link RING_READS_PER_STEP} to a step.
  */
 import { chargeSteps } from "../expr.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
@@ -187,20 +188,25 @@ function onArc(c: Arc, d: Point): Point[] {
   return arcContainsRay(c, p) ? [p] : [];
 }
 
+type Curve = Extract<Edge, { t: "arc" }>;
+type Line = Extract<Edge, { t: "line" }>;
+const both = (d: Point): Point[] => [d, { x: -d.x, y: -d.y }];
+
+/** Where a line is square to a curved face and a straight one. */
+function squareToLine({ arc }: Curve, b: Line): Array<[Point, Point]> {
+  const t = paramOf(b, arc.center);
+  if (t < 0 || t > 1) return [];
+  const q = along(b, t);
+  return both(perp(unit2(sub2(b.b, b.a))))
+    .flatMap((d) => onArc(arc, d))
+    .map((p) => [p, q]);
+}
+
 /** The points where a line between two faces can be shortest with neither end at a face's end: square to both. */
 function squareTo(a: Edge, b: Edge): Array<[Point, Point]> {
-  if (a.t === "line" && b.t === "line") return [];
-  if (a.t === "line") return squareTo(b, a).map(([p, q]) => [q, p]);
+  if (a.t === "line") return b.t === "line" ? [] : squareToLine(b, a).map(([p, q]) => [q, p]);
+  if (b.t === "line") return squareToLine(a, b);
   const { center, r } = a.arc;
-  const both = (d: Point): Point[] => [d, { x: -d.x, y: -d.y }];
-  if (b.t === "line") {
-    const t = paramOf(b, center);
-    if (t < 0 || t > 1) return [];
-    const q = along(b, t);
-    return both(perp(unit2(sub2(b.b, b.a))))
-      .flatMap((d) => onArc(a.arc, d))
-      .map((p) => [p, q]);
-  }
   let u = unit2(sub2(b.arc.center, center));
   // About one centre every radius is square to both: the one through the middle of `a`.
   if (Math.hypot(b.arc.center.x - center.x, b.arc.center.y - center.y) < 1e-6 * r)

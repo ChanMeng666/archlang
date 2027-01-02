@@ -357,7 +357,7 @@ at the same `clearMm` on 27 files, onto the door's opened cells.
 
 ## Addendum (2027-01-02): in a passage, the walls and columns count
 
-Decided by the coordinator under delegation, 2027-01-02 (card RM9.984; option A of
+Decided by the coordinator under delegation, 2027-01-02 (option A of
 [the clear width of a passage](../plans/product-roadmap/design/passage-clear-width.md)).
 
 The decision above takes clearance from furniture and never from a room's walls, because inside a room a person
@@ -384,7 +384,7 @@ can move from one doorway of it to the next without touching a wall or a column.
 - **The work is counted.** All the grids of a run share 3,000,000 reads, paid for before they are made. Past them the
   storey's lines are left out whole, `circulation.sides_omitted` says so, and `lint` files `plan-budget`.
 
-Not included: furniture in a passage against a wall (the second step of RM9.984, after the examples it would report are
+Not included: furniture in a passage against a wall (a later step, after the examples it would report are
 corrected), and the walls of every other room, where many of the reports would be false.
 
 Measured on the repository's plans: one moves, `examples/showcase/library-pavilion.arch`. The way from its lending hall
