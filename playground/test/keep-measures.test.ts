@@ -16,6 +16,8 @@ import { withPlan } from "../src/lib-world.js";
 import * as page from "../src/site-keeps-page.js";
 import { type CompileRequest, createCompileClient, OPENING_FAILED, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
+// The worker reads the tools where this publishes them.
+import "../src/tools-core.js";
 import {
   keepMeasuresFor,
   keepMeasuresNow,
