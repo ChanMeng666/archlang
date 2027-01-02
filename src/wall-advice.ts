@@ -41,6 +41,7 @@ import {
   type JunctionSpan,
   MEET_TOL_MM,
   openBoundaryIds,
+  PARALLEL_SIN,
   requiredOpeningNib,
   standingJunctionSpans,
   unitOf,
@@ -140,6 +141,23 @@ function contacts(s: WallSegment, host: WallSegment, line: readonly Point[], rea
 /** {@link WallChecks.choice} of a wall, by how many segments its group had: one read for all the openings on it. */
 const CHOICES = new WeakMap<RWall, { of: number; note: string }>();
 
+/**
+ * Does a straight wall's centreline reach a face of `host`'s line, or run along it? Then `wallBodySpans` leaves its
+ * ends to `junctionSpans`, and nothing has to ask whether they are drawn square ({@link isCapped}).
+ */
+function readOn(host: WallSegment, s: WallSegment): boolean {
+  const u = unitOf(difference(host.b, host.a));
+  const way = unitOf(difference(s.b, s.a));
+  if (!u || !way) return false;
+  const sin = cross2(u, way);
+  if (Math.abs(sin) < PARALLEL_SIN) return true;
+  const y = cross2(u, difference(s.a, host.a));
+  return [-host.thickness / 2, host.thickness / 2].some((c) => {
+    const t = (c - y) / sin;
+    return t >= -MEET_TOL_MM && t <= segmentLength(s) + MEET_TOL_MM;
+  });
+}
+
 /** The walls that stand in `host` and that `junctionSpans` does not read, by the spans `lint` reports them at. */
 function bodySpans(host: WallSegment, all: readonly WallSegment[], walls: readonly RWall[]): JunctionSpan[] | null {
   const group = groupOf(walls, all);
@@ -154,6 +172,7 @@ function bodySpans(host: WallSegment, all: readonly WallSegment[], walls: readon
       distPointToWallSegment(b.s.a, host) + distPointToWallSegment(b.s.b, host) <= MEET_TOL_MM
     )
       return [];
+    if (!b.s.arc && readOn(host, b.s)) return [];
     const cap = {
       a: b.cap.a && isCapped(b, "a", host, walls, group),
       b: b.cap.b && isCapped(b, "b", host, walls, group),

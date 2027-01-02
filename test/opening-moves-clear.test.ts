@@ -175,7 +175,7 @@ describe("where the plan repeats itself", () => {
     const twice = `${POST}\nplace post() as k1 at (4100,500)\nplace post() as k2 at (4100,1700)`;
     const loop = "for i in 0..1 { column at (4100, 500 + 1200 * i) size 300x300 }";
     for (const body of [twice, loop])
-      expect(errors(strip(4000, body))[0]!.hints![0], body).toContain("at 2500 from start");
+      expect(errors(strip(4000, body))[0]!.hints![0], body).toContain("at 1200 from start");
     const level = (body: string) => `{\n${PAIR}${body}\n}`;
     const door = "opening between a and b at 100 from start width 800";
     const src = `plan "P" {\nlevel 1 ${level("")}\nlevel 2 ${level(`column at (4100,500) size 300x300\n${door}`)}\n}`;

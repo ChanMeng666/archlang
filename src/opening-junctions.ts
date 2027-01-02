@@ -68,7 +68,8 @@ export interface JunctionSpan {
   meets?: Point;
   /** On a footprint `wallBodySpans` (`src/wall-bodies.ts`) adds: which of its wall's it is, counted along the host. */
   foot?: number;
-  /** The wall a jamb needs beside this one, where it is not the host's nib: none beside a column's. */
+  /** The wall a jamb needs beside this one, where it is not the host's nib: none beside a column's.
+   *  With one given, a cased opening's jamb may not stand flush with the span's end instead. */
   nib?: number;
 }
 

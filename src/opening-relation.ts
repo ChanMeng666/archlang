@@ -948,6 +948,16 @@ const UNREAD_HINT = "No other position is suggested: what stands beside them was
 /** A title's end, and a hint's, for a position with no better one (`front`, `./wall-advice.ts`). */
 const COLUMN_NOTE = ", where a column stands in front of it";
 
+/**
+ * A span whose ends a position can be written from: one that is not a clean decimal, as a curve's, grown to whole
+ * mm. That is no longer the wall's own face, so a cased opening's jamb does not stand flush with it.
+ */
+function toWrite(j: JunctionSpan, need: number): JunctionSpan {
+  const clean = (v: number) => Math.abs(v - Number(v.toFixed(3))) < JUNCTION_EPS;
+  if (clean(j.lo) && clean(j.hi)) return j;
+  return { ...j, lo: Math.floor(j.lo), hi: Math.ceil(j.hi), nib: j.nib ?? need };
+}
+
 /** How many walls and columns a search for a clear position reads: the nearest to the written one. */
 const NEAREST = 32;
 
@@ -976,7 +986,7 @@ function clearFit(
   const more = read({ ...ctx.leaf, kind, width }, host, segs, ctx.walls, columns ? advice.columns : undefined);
   if (!more) return null;
   if (more.length === 0) return fit;
-  let js = [...fit.js, ...more.map((j) => inRun(j, host, run))];
+  let js = [...fit.js, ...more.map((j) => toWrite(inRun(j, host, run), fit.need))];
   let { R0, R1 } = fit;
   let partial = false;
   const away = (j: JunctionSpan) => Math.max(j.lo - c, c - j.hi, 0);
@@ -984,7 +994,7 @@ function clearFit(
     if (!tryChargeAdvice(sortSteps(js.length))) return null;
     js = js.sort((p, q) => away(p) - away(q));
     const room = away(js[NEAREST]!) - fit.need;
-    js = js.slice(0, NEAREST);
+    js.length = NEAREST;
     [R0, R1, partial] = [Math.max(R0, c - room), Math.min(R1, c + room), true];
   }
   return tryChargeAdvice(20 * (js.length + 1) ** 2 + 8 * count) ? { ...fit, R0, R1, js, partial } : null;
@@ -2182,14 +2192,16 @@ export function nibFault(c: number, width: number, fit: HostFit, flushOk: boolea
     junction,
     nib,
     half: junction
-      ? Math.max(junction.lo - c, c - junction.hi) - (flushOk && nib === undefined ? 0 : (junction.nib ?? need))
+      ? Math.max(junction.lo - c, c - junction.hi) -
+        (flushOk && nib === undefined && junction.nib === undefined ? 0 : (junction.nib ?? need))
       : Math.min(c - R0, R1 - c),
   });
   if (lo < R0 - JUNCTION_EPS || hi > R1 + JUNCTION_EPS) return fault();
   for (const j of js) if (j.lo < hi - JUNCTION_EPS && j.hi > lo + JUNCTION_EPS) return fault(j);
   for (const j of js) {
     const nib = Math.max(0, j.hi <= lo + JUNCTION_EPS ? lo - j.hi : j.lo - hi);
-    if (nib < (j.nib ?? need) - JUNCTION_EPS && !(flushOk && nib <= FLUSH_MM)) return fault(j, nib);
+    if (nib < (j.nib ?? need) - JUNCTION_EPS && !(flushOk && j.nib === undefined && nib <= FLUSH_MM))
+      return fault(j, nib);
   }
   return null;
 }

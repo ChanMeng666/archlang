@@ -1940,8 +1940,11 @@ function resolveBody(
     openingFixes = [];
     ctx.entries = grp.entries;
     let columns: RColumn[] | undefined;
-    ctx.columns = (pay) =>
-      hasColumns() ? (columns ??= pay(entries.length) ? columnsSeen(grp, groups, placed) : undefined) : [];
+    ctx.columns = (pay) => {
+      if (!hasColumns()) return [];
+      if (!columns && pay(entries.length)) columns = columnsSeen(grp, groups, placed);
+      return columns;
+    };
     // The group's OWN elements resolved so far, in source order (never a descendant's).
     ctx.group = () => {
       chargeSteps(grp.entries.length + 1);
