@@ -18,9 +18,10 @@
   (`edges eave verge wall verge`), not only `verge`. Where the edge is hidden inside a taller wall neither has a
   level. A high side with a point in the middle of it, as where `wall` changes to `verge`, has one level, not one for
   each part. Scene3D and the 3D preview do not change (card RM9.1007).
-- A window in a curved wall 60 mm thick or less has its outside sill and inside board in the 3D preview. The floor plan
-  drew the sill; the preview left both out while `assumptions` listed them as built. They stand out from the wall's
-  faces as on a straight wall, and end at the jambs. Thicker curved walls do not change (card RM9.1011).
+- A window in a curved wall 62 mm thick or less has its outside sill and inside board in the 3D preview. The floor plan
+  drew the sill; up to 60 mm the preview left both out while `assumptions` listed them as built, and above that it
+  built them 1 mm deep or less. They stand out from the wall's faces as on a straight wall, and end at the jambs.
+  Thicker curved walls do not change (cards RM9.1011 and RM9.1021).
 
 ## [0.24.0] - 2027-01-02
 

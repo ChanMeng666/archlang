@@ -79,7 +79,7 @@ matter — run it yourself for the full object):
 | Field | Meaning |
 |-------|---------|
 | `caption` | one deterministic sentence summarising the whole plan (room count, total area, the rooms and their areas, door/window counts, entrance) — **always present**, composed only from the fields above so it never diverges from them. On two or more storeys it leads with the building's level count, rooms and `totals.floor_area_all_levels_m2`, then the storey's own figures under its level ([Levels](#levels--one-storeys-facts-at-a-time-v121)) |
-| `bbox` | overall extent on wall **centerlines** — the coordinate space the source is written in (room `at`/`size`, wall points), so this is the number to compute *with* |
+| `bbox` | overall extent on wall **centerlines** — the coordinate space the source is written in (room `at`/`size`, wall points), so this is the number to compute *with*. Rounded to 0.01 mm, as are `bbox_outer` and the `w` and `h` of `lot_bbox`; coordinates are not rounded |
 | `bbox_outer` | Overall extent of room rectangles and **outer wall faces**. Use this figure to quote the building's size. The outer width of `examples/materials.arch` is 16,215 mm. Where two straight wall ends form a mitre or bevel, the measurement follows the drawn corner. Straight ends that nothing meets stop at their last point. Oblique bends within one wall and curved ends (measured without caps) can differ from the drawn outline. A thickness change along a shared measured face stops at the written joint. At T joints, junctions of three or more ends, in-line centreline walls and walls too short for a mitre, the square caps match the drawing but can differ from `dims auto`. |
 | `rooms[].uses` | the room's [`uses` tags](language-reference.md#room) (or the inferred kind when none were authored) |
 | `rooms[].area_m2` | floor area in m², rounded to 2 dp — `w × h` for a rectangle, the exact **shoelace** area of the ring for a [polygon room](language-reference.md#polygonal-rooms-v123). A room is drawn on wall **centrelines**, so this runs to the middle of every wall round it |
@@ -351,7 +351,7 @@ openings) and walks it from the exterior. For the studio:
 | `open_runs_omitted` | **Present only when the storey's demolished walls were too many to read**, so which rooms they leave joined is not known: `"budget"` for the storey's own step budget, `"plan-budget"` for its share of the total across storeys (16,041,000 steps, in equal parts). `rooms` is then empty, `circulation` is `null`, `--overlay circulation` draws one line that says so in place of the walks, and the storey's `syntax` is `{ "omitted": "budget" }`; `edges` holds the doors and openings only. `lint` files a [coverage skip](#coverage-what-lint-did-not-check) and reports no room as cut off, a brief's `reachable` and an unmet `adjacency` there are `E_INTENT_UNMEASURED`, and `validate --graph` lists the pair under `unread_connections`, not as missing |
 | `edges[].leaves` | both ids of a **pair of leaves** written as two `door`s: two hinged doors on one straight run of wall (points of the wall where it does not turn may lie on it), each hinged on its outer jamb and closing onto the same point, joining the same two spaces and opening onto the same balcony or none. They are one doorway, so one edge and at most one entrance, read as a `door double` of the same span is, except that the walk always looks across both leaves; at a `door double` it looks past the middle only where furniture leaves less than one leaf's width of it, so a piece put before the middle can shorten a walk by up to about the width of a leaf. Either way furniture before one leaf leaves the other to walk through; `doorId` is the leaf written first. Leaves a millimetre apart, or hinged on the shared jamb, are two doors. `doors[]` still lists both |
 | `edges[].nominalWidth` | the connector's drawn width; of a pair of leaves, both widths together |
-| `edges[].estimatedClearWidth` | the connector's width before accounting for columns or furniture. A door loses about 60 mm to its leaf and stop, measured on one leaf of a `double` door, the moving panel of a `glazed_sliding` door or the wider leaf of a pair. An `opening` keeps its full width |
+| `edges[].estimatedClearWidth` | the connector's width before accounting for columns or furniture. A door loses about 60 mm to its leaf and stop, measured on one leaf of a `double` door, the moving panel of a `sliding` or `glazed_sliding` door or the wider leaf of a pair. An `opening` keeps its full width |
 | `edges[].exterior` | whether this connector reaches the outside. When true, the first end of the edge is the outside. See below for how to read `"exterior"` in the door and opening lists. |
 | `edges[].straddles` | as `doors[].straddles` |
 | `edges[].onto` | `"water"` when the connector opens onto an `outdoor water` surface and onto no walkable one drawn over it (a `deck` or `paving` bridge keeps it a way out): nobody walks in or out there, so its outside end is `""`, `exterior` is `false`, and it is no entrance and joins nothing. Which ground can be walked on is a property of the kind (every kind but `water`), and the topmost surface at the door decides: the last one drawn there, so a pond drawn inside a lawn is water at its door and a deck drawn over the pond is walked on. `doors[].between` still names `exterior` (the side with no room). Plan JSON's output-only `edges` leave the door out, as they do every connector that joins nothing, and `input_graph` and Plan JSON's own reachability check count it as no way in. **Present only then** |
@@ -487,7 +487,7 @@ reachable does not change; `access.entrances` still lists the balcony door.)
 
 The entrance search starts at the centre of the doorway and works outwards.
 It keeps the nearest start on each separate patch of floor, including ties.
-At a `glazed_sliding` entrance it checks the whole doorway and caps the width at
+At a `sliding` or `glazed_sliding` entrance it checks the whole doorway and caps the width at
 one leaf's clearance. The search uses bounded work, and so does measuring what furniture leaves of the
 doors from outside, in one count for all storeys. An incomplete search gives `null` for circulation.
 
@@ -3749,6 +3749,9 @@ row. In a name with `带` ("with") or `连` ("joined to") the room stands before
 word, so `主卧带露台` and `客厅连露台` are indoors. With `的` it stands after: `带泳池的露台` is a
 terrace, and `带露台的主卧` a bedroom. `热带庭院` is a tropical courtyard, where `热带` is one word, as
 `绿化带` is in `绿化带庭院`.
+An English name with `with`, `without`, `w/` or `w/o` in it is outdoors only when it is so both as a whole and up
+to that word: `Bedroom with balcony` is a bedroom, `Terrace with garden` a terrace, and `Garden with shed` and
+`Terrace with glass roof` are indoors. `with no roof` and `without roof` leave the rest of the name to be read.
 A roof in the name, as in `带顶的露台` or `天井带玻璃顶`, makes the place indoors.
 An English name from the list keeps its reading in the other rows when it is qualified: `Enclosed terrace`, `Glazed balcony` and `Indoor pool` are open air there and indoors
 for daylight.
@@ -3791,6 +3794,14 @@ across the full opening. The door lights each room that a window there would ser
 if the opposite side is empty or if an outdoor room covers any part of it. Beside an indoor
 room, an empty stretch also counts when it is longer than 200 mm, so the gap a partition
 leaves between two rooms does not.
+
+A narrow cavity between two rooms lights neither. A stretch is not empty when another wall stands in front of it
+with at most 300 mm of air between the two walls, and an indoor room starts within 300 mm of that wall's far
+face. Wider air is a court and admits daylight. On a sloping wall 1.4 mm is added to both, for coordinates
+rounded to whole millimetres. The facing wall hides the glass only if it is as high as the door's head (2100 mm
+by default, 1200 mm above a window's usual sill); light comes over a lower one, such as a planter. Only a
+straight wall is read as the facing wall, never a curved one.
+
 Both rooms can receive daylight for R7. The shared pane counts once for R12.
 
 If you draw the court as a room, leave out `uses` and give it an outdoor name.
@@ -3807,7 +3818,7 @@ Walls around a courtyard, garden or yard can leave it open to the sky.
 `loggia`, `deck`, `阳台` or `露台`. The words `indoor` and `室内` apply to every name,
 including `Indoor pool` and `室内天井`.
 
-A room labelled `主卧带阳台` is the bedroom, but `热带庭院` is a courtyard: there `带` is part of the
+A room labelled `主卧带阳台` or `Bedroom with balcony` is the bedroom, but `热带庭院` is a courtyard: there `带` is part of the
 word. `未封阳台` and `未封闭阳台` are outdoors. Glass round a
 porch, balcony or court closes it, so `Glazed court` counts as indoors. `中庭` does too, because
 an atrium usually has a roof. Label an open one `天井` or `庭院`.
