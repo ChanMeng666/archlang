@@ -118,7 +118,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | TR62 | 门禁按改动挑测试，夜间长测试拆开 | `done` | 依赖 无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr62) |
 | TR63 | 两条偶发失败的浏览器测试和一次密钥误报 | `done` | 依赖 无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr63) |
 | TR64 | `spec.llm.md` 腾出余量，不少一条规则 | `done` | 依赖 无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr64) |
-| TR65 | Windows 上门禁的锁改名失败时，测试会红 | `todo` | 依赖 无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr65) |
+| TR65 | Windows 上门禁的锁改名失败时，测试会红 | `doing` | 依赖 无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr65) |
 | TR66 | 发布时等新版本上 npm，两处都等得太短 | `doing` | 依赖 无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr66) |
 | TR67 | 重取 `test/.durations.json` | `todo` | 依赖 无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr67) |
 | AF10 | 量纲：先管过大，再数维度 | `done` | 依赖无（第二步的警告也不依赖；升为错误要等 AF15） |  | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af10) |

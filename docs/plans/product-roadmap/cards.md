@@ -1278,11 +1278,13 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="tr65"></a>
 
-### TR65 · Windows 上门禁的锁改名失败时，测试会红 — `todo` · P3 · S · 依赖 无
+### TR65 · Windows 上门禁的锁改名失败时，测试会红 — `doing`（`claude/tr66`，待合） · P3 · S · 依赖 无
 
 **背景。** `test/gate-select.test.ts` 在 Windows 上，锁文件改名遇到 `EPERM` 时失败。2027-01-02 见过一次。
 
 **验收。** 先写一条注入 `EPERM` 的测试，改前红、改后绿。短暂的占用会重试；一直占着仍报错，并写明是哪个文件。
+
+**做法。** `scripts/dist-lock.mjs` 的两处改名都最多试 20 次，每次隔 0.1 秒。没有在 Windows 上跑过。
 
 <a id="tr66"></a>
 

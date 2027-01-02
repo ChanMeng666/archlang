@@ -40,6 +40,27 @@ export function lockPath(root) {
   }
 }
 
+/** What Windows answers to a rename while another process has the file open: usually for a moment. */
+const TRANSIENT = new Set(["EPERM", "EBUSY", "EACCES"]);
+const RENAME_TRIES = 20;
+/** Between two tries, so 1.9 s in all. Blocks, as everything here does. */
+const pauseBriefly = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+
+/** Rename one of the lock's files, trying again while the refusal may pass. The last one is an error naming `lock`. */
+function renameLock(from, to, lock, { rename, pause }) {
+  for (let tries = 1; ; tries++) {
+    try {
+      rename(from, to);
+      return;
+    } catch (e) {
+      if (!TRANSIENT.has(e.code)) throw e;
+      if (tries === RENAME_TRIES)
+        throw new Error(`cannot rename the lock ${lock} (${e.code}, ${tries} tries): another process may have it open`);
+      pause();
+    }
+  }
+}
+
 const read = (file) => {
   try {
     return readFileSync(file, "utf8");
@@ -74,9 +95,9 @@ export function liveHolder(text, now = Date.now()) {
 /**
  * Take the lock at `file` for `name`: `{ release, child }`, or `{ held }` when a live process has it. The caller
  * must call `release`, which frees only its own lock; a killed holder's lock is stale once its child is gone too.
- * `child(pid)` records the command it runs now.
+ * `child(pid)` records the command it runs now. `rename` and `pause` are replaceable in a test.
  */
-export function takeLock(file, name, now = Date.now()) {
+export function takeLock(file, name, now = Date.now(), { rename = renameSync, pause = pauseBriefly } = {}) {
   let mine = `${JSON.stringify({ name, pid: process.pid, since: now })}\n`;
   const aside = `${file}.${process.pid}`;
   for (let tries = 0; tries < 20; tries++) {
@@ -91,7 +112,12 @@ export function takeLock(file, name, now = Date.now()) {
           if (read(file) !== mine) return;
           const next = `${JSON.stringify({ name, pid: process.pid, since: now, child: pid })}\n`;
           writeFileSync(aside, next);
-          renameSync(aside, file);
+          try {
+            renameLock(aside, file, file, { rename, pause });
+          } catch (e) {
+            unlinkSync(aside);
+            throw e;
+          }
           mine = next;
         },
       };
@@ -106,7 +132,7 @@ export function takeLock(file, name, now = Date.now()) {
     if (held !== null) return { held };
     // Move the stale lock aside and look again: another process may have replaced it since it was read.
     try {
-      renameSync(file, aside);
+      renameLock(file, aside, file, { rename, pause });
     } catch (e) {
       if (e.code === "ENOENT") continue;
       throw e;

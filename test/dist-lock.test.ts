@@ -1,7 +1,16 @@
 /** scripts/dist-lock.mjs: `docs:build` and `check:quick` never use `dist/` at the same time; the second names the first. */
 
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,6 +90,61 @@ describe("scripts/dist-lock.mjs", () => {
     expect(liveHolder(JSON.stringify({ ...text, pid: killed, child: killed }), NOW)).toBeNull();
     a.release();
     expect(readdirSync(dir)).toEqual([]);
+  });
+
+  // Windows refuses a rename while another process (a virus scanner, a reader) has the file open (TR65).
+  describe("a rename that is refused", () => {
+    const refused = (code: string, file: string) =>
+      Object.assign(new Error(`${code}: operation not permitted, rename '${file}'`), { code });
+    /** A rename that fails `times` times with `code`, and a pause that only counts. */
+    const disk = (code: string, times: number) => {
+      const seen = { renames: 0, pauses: 0 };
+      const rename = (from: string, to: string) => {
+        if (++seen.renames <= times) throw refused(code, from);
+        renameSync(from, to);
+      };
+      return { seen, io: { rename, pause: () => seen.pauses++ } };
+    };
+
+    it.each(["EPERM", "EBUSY", "EACCES"])("is tried again after a short %s, for a stale lock and the child", (code) => {
+      writeFileSync(lock, "not json");
+      const stale = disk(code, 3);
+      const got = takeLock(lock, "check:quick", NOW, stale.io);
+      expect(got.held).toBeUndefined();
+      expect(stale.seen).toEqual({ renames: 4, pauses: 3 });
+      got.release();
+
+      const child = disk(code, 3);
+      const a = takeLock(lock, "docs:build", NOW, child.io);
+      a.child(process.pid);
+      expect(JSON.parse(readFileSync(lock, "utf8")).child).toBe(process.pid);
+      expect(child.seen).toEqual({ renames: 4, pauses: 3 });
+      a.release();
+      expect(readdirSync(dir)).toEqual([]);
+    });
+
+    it("is an error that names the lock when it never ends, and the lock stays as it was", () => {
+      const text = "not json";
+      writeFileSync(lock, text);
+      const stale = disk("EPERM", Number.POSITIVE_INFINITY);
+      expect(() => takeLock(lock, "check:quick", NOW, stale.io)).toThrow(`cannot rename the lock ${lock} (EPERM`);
+      expect(stale.seen.pauses).toBe(stale.seen.renames - 1);
+      expect(stale.seen.pauses).toBeGreaterThan(0);
+      expect(readFileSync(lock, "utf8")).toBe(text);
+      rmSync(lock);
+
+      const a = takeLock(lock, "docs:build", NOW, disk("EPERM", Number.POSITIVE_INFINITY).io);
+      expect(() => a.child(process.pid)).toThrow(`cannot rename the lock ${lock} (EPERM`);
+      a.release();
+      expect(readdirSync(dir), "no file left beside it").toEqual([]);
+    });
+
+    it("is not tried again for any other error", () => {
+      writeFileSync(lock, "not json");
+      const d = disk("EXDEV", Number.POSITIVE_INFINITY);
+      expect(() => takeLock(lock, "check:quick", NOW, d.io)).toThrow("EXDEV");
+      expect(d.seen).toEqual({ renames: 1, pauses: 0 });
+    });
   });
 
   it("a lock that cannot be written is a warning, and the command still runs", async () => {
