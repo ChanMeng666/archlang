@@ -154,6 +154,49 @@ suite("the hob or sink of a seated island stands on its cabinets", () => {
   });
 });
 
+suite("what reads the symbol reads the hob where it is drawn", () => {
+  it("the plan's symmetry: a hob at one end makes the island one-sided, and with none drawn it mirrors", () => {
+    // The island is centred on x = 3000 in a 6000 wide room, and so are its three stools.
+    const full = (overhang: number) =>
+      describePlan(
+        plan(
+          `room id=k at (0,0) size 6000x5000\n  furniture island at (2100,2000) size 1800x1000 seating bottom stools 3 overhang ${overhang}`,
+        ),
+        { facts: ["symmetry"] },
+      ).symmetry!.layers.full;
+    expect(full(300)).toMatchObject({ group: "C1" });
+    expect(full(500)).toMatchObject({ group: "D1", axis: "x", centre: { x: 3000 } });
+  });
+
+  /** Kitchen windows 700 mm wide in the wall the island stands against: the hob warning's figure and hint. */
+  const under = (seat: string, ...from: number[]) => {
+    const ds = lint(
+      plan(`room id=k at (0,0) size 8000x5000 uses kitchen
+  walls from rooms exterior 200 partition 100
+  ${from.map((x, i) => `window id=w${i} on k.top at ${x} from start width 700`).join("\n  ")}
+  furniture island id=i at (1000,100) size 2400x1000 ${seat}`),
+    ).filter((d) => d.code === "W_HOB_UNDER_WINDOW");
+    return ds.map((d) => ({ mm: Number(/stands under (\d+) mm/.exec(d.message)![1]), hint: d.hints![0]! }));
+  };
+
+  it("the window over a hob: the one over where it was, and then the one over where it is", () => {
+    // 690 mm of plate, 305 mm in: x 1305-1995. Cabinets from 1700 put it 80 mm past their face: 1780-2470.
+    const LEFT = "seating left stools 1 overhang 700";
+    const mm = (seat: string, x: number) => under(seat, x).map((h) => h.mm);
+    // The windows, by their middles: x 1050-1750 and 2050-2750.
+    expect([mm("", 1400), mm("", 2400)]).toEqual([[445], []]);
+    expect([mm(LEFT, 1400), mm(LEFT, 2400)]).toEqual([[], [420]]);
+    expect(mm("seating bottom stools 3 overhang 500", 1400)).toEqual([]);
+  });
+
+  it("the slide it offers is checked with the hob on the cabinets", () => {
+    // By the plate's old place the island could not slide: that place would come under the window.
+    const [d] = under("seating left stools 1 overhang 500", 1300);
+    const by = Number(/slide it (\d+) mm along the wall/.exec(d!.hint)?.[1]);
+    expect(by).toBeGreaterThan(0);
+  });
+});
+
 suite("a warning about the stools names their island", () => {
   const two = (
     a: string,

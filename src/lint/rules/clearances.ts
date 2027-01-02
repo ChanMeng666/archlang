@@ -772,9 +772,11 @@ export const hobNoLanding: LintRule = {
     const greater = ctx.rules.hobLandingLongMm;
     if (lesser === null && greater === null) return [];
     // A free-standing cooking surface only, not an island's drawn hob plate (`cooksOn`, which the
-    // two rules above judge): the plate stands on the island's own worktop, drawn at least
-    // `HOB_LANDING_MM` from the island's end with more beyond its far side (`hobEndGap`,
-    // `elements/glyphs-kitchen.ts`), so the island is its landing (PR #1092 round 2).
+    // two rules above judge): the plate stands on the island's own worktop, so the island is its
+    // landing (PR #1092 round 2). How much worktop is left beside it is not read. The symbol keeps
+    // `HOB_LANDING_MM` at the island's end where it has the length (`hobEndGap`,
+    // `elements/glyphs-kitchen.ts`), but a plate moved onto the cabinets of a seated island
+    // (`ontoCabinet`) can stand nearer: 244 mm on `size 1200x600 seating right stools 1 overhang 500`.
     // One drawn by its outline has no back, so no side to land a pan on.
     const hobs = ctx.furniture.filter((f) => !f.poly && isCookingSurface(f.category));
     if (hobs.length === 0) return [];

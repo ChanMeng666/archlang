@@ -520,7 +520,8 @@ export function islandHobPlate(r: Rect, cabinet?: Rect): Rect | null {
  * rather than a kitchen's island) keeps the 6% gap, the guard {@link CABINET_PITCH_MM}'s
  * ticks have, so the symbol degrades to its proportional drawing rather than centring the plate,
  * which would also drop the end it says the hob is at. Strictly more, so the plate is never exactly
- * centred and the symbol stays handed at every footprint.
+ * centred and the symbol stays handed at every footprint. {@link ontoCabinet} may then move the plate of a
+ * seated island, and keeps neither.
  */
 function hobEndGap(w: number, pw: number): number {
   const end = Math.max(w * 0.06, HOB_LANDING_MM);
