@@ -34,6 +34,7 @@ import { describe } from "../describe-full.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { LINT_PROFILES, lintWithProfiles, type LintCoverage } from "../lint.js";
+import { type SkippedCheck, skippedChecks } from "../lint/coverage.js";
 import { fmtPermyriad } from "../num-format-exact.js";
 import type { World } from "../world.js";
 import { adviceOf } from "./advice.js";
@@ -125,7 +126,14 @@ function advisoryName(name?: string): string | undefined {
 export function lintForValidation(
   source: string,
   opts: { world?: World; profile?: string; taste?: string } = {},
-): { lint: Diagnostic[]; profileLint?: Diagnostic[]; taste?: TasteReport; coverage?: Pick<LintCoverage, "families"> } {
+): {
+  lint: Diagnostic[];
+  profileLint?: Diagnostic[];
+  taste?: TasteReport;
+  coverage?: Pick<LintCoverage, "families">;
+  /** Every rule family that did not fully run; absent when no rule ran. */
+  skippedChecks?: SkippedCheck[];
+} {
   const { world, profile, taste } = opts;
   const reports = lintWithProfiles(source, { world }, [profile, advisoryName(taste)]);
   // Validation only needs the expectation skip. Do not repeat unrelated
@@ -137,6 +145,7 @@ export function lintForValidation(
   return {
     lint: reports.diagnostics,
     ...(annotations && skip ? { coverage: { families: [{ ...annotations, skipped: [skip] }] } } : {}),
+    ...(reports.coverage ? { skippedChecks: skippedChecks(reports.coverage) } : {}),
     ...(profile !== undefined ? { profileLint: reports.profiles.get(profile)! } : {}),
     ...(taste !== undefined
       ? { taste: scoreFromReports(source, { world, profile: taste }, TASTE_BUDGET, reports) }

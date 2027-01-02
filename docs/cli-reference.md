@@ -359,7 +359,7 @@ $ archlang watch plan.arch -o plan.svg
 
 parse + resolve + lint, no render (is it valid & sound?)
 
-**Input:** `<file.arch|->` · **Output:** diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures?, feedback?, scope? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual; `scope` { checked, satisfied, holds, unmet, unmeasured, coverage, bases } says what was checked apart from the score: `holds` is false on an empty brief, `coverage` of the original brief is always unknown, `bases` say what each area or size band reads; not under --stage), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }; a `keep site` row adds sides?, unknown?, omitted?, open_walls?, courts_left_out?, unread_rings?, outside_lot?, and for coverage and far unit `ratio`, measured?, limit, residual?, their residual_mm being 0), then `next`: the one item to fix first { tier, code, message, span?, hint?, see? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info; `see` names the spec topics that teach its code, for `context --for`). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`
+**Input:** `<file.arch|->` · **Output:** diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures?, feedback?, scope? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual; `scope` { checked, satisfied, holds, unmet, unmeasured, coverage, bases } says what was checked apart from the score: `holds` is false on an empty brief, `coverage` of the original brief is always unknown, `bases` say what each area or size band reads; not under --stage), with --strict `skipped_checks` (each rule family that did not fully run { family, status, skipped[] { reason, why } }; empty when all ran, absent on an error), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }; a `keep site` row adds sides?, unknown?, omitted?, open_walls?, courts_left_out?, unread_rings?, outside_lot?, and for coverage and far unit `ratio`, measured?, limit, residual?, their residual_mm being 0), then `next`: the one item to fix first { tier, code, message, span?, hint?, see? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info; `see` names the spec topics that teach its code, for `context --for`). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`
 
 | Flag | Does |
 | --- | --- |
@@ -914,8 +914,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 234 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 234 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 56 KB; errors = the diagnostic catalog, 114 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 235 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 235 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 56 KB; errors = the diagnostic catalog, 114 KB) |
 | `--for <topic,…>` | print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -928,7 +928,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (114 KB) — read one section instead of paying for the whole 234 KB bundle
+# just the diagnostic catalog (114 KB) — read one section instead of paying for the whole 235 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected

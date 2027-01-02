@@ -79,6 +79,58 @@ describe("lint coverage: the seam", () => {
   }, 60_000);
 });
 
+describe("`validate --strict --json` says which checks it did not make (RM9.998)", () => {
+  const validate = async (src: string, ...flags: string[]) =>
+    JSON.parse((await runArch(["validate", "-", "--json", ...flags], { input: src })).stdout);
+  const plan = (site: string, label = "Living") =>
+    PLAN(`${site}${SHELL}
+  room id=r_liv at (0,0) size 4000x4000 label "${label}"
+  room id=r_two at (4000,0) size 2000x4000 label "${label}"`);
+
+  it("names each family that did not fully run, with its reasons once and no rooms", async () => {
+    for (const src of [plan(""), plan("", "Zorp"), plan("  site { street south hemisphere north }\n")]) {
+      const out = await validate(src, "--strict");
+      const want = lintCoverage(src)!
+        .families.filter((f) => f.status !== "ran")
+        .map(({ family, status, skipped }) => ({
+          family,
+          status,
+          skipped: skipped!.map(({ reason, why }) => ({ reason, why })),
+        }));
+      expect(out.skipped_checks).toEqual(want);
+    }
+    expect((await validate(plan(""), "--strict")).skipped_checks).toEqual([
+      { family: "orientation", status: "skipped", skipped: [{ reason: "no-site", why: SKIP_WHY["no-site"] }] },
+    ]);
+    expect((await validate(plan("", "Zorp"), "--strict")).skipped_checks.length).toBeGreaterThan(3);
+  });
+
+  it("is an empty list when every family ran, and absent when none did", async () => {
+    const all = plan("  site { street south hemisphere north }\n");
+    expect((await validate(all, "--strict")).skipped_checks).toEqual([]);
+    expect(await validate("plan {", "--strict")).not.toHaveProperty("skipped_checks");
+  });
+
+  it("only adds its field: the rest is what it was, and no other call has it", async () => {
+    const plain = await validate(plan(""));
+    expect(plain).not.toHaveProperty("skipped_checks");
+    const { skipped_checks, ...rest } = await validate(plan(""), "--strict");
+    expect(skipped_checks).toHaveLength(1);
+    expect(Object.keys(rest)).toEqual(Object.keys(plain));
+    const staged = await validate(plan(""), "--strict", "--stage", "rooms");
+    expect(staged.skipped_checks).toEqual(skipped_checks);
+  });
+
+  it("lists a reason once however many rooms or storeys it was filed for", async () => {
+    const storey = (n: number) =>
+      `  level ${n} {\n${Array.from({ length: 30 }, (_, i) => `    room at (${i * 3000},0) size 3000x3000 label "Zorp ${i}"`).join("\n")}\n  }`;
+    const out = await validate(PLAN([1, 2].map(storey).join("\n")), "--strict");
+    const rooms = out.skipped_checks.find((f: { family: string }) => f.family === "rooms");
+    expect(rooms.skipped.filter((s: { reason: string }) => s.reason === "no-uses")).toHaveLength(1);
+    expect(JSON.stringify(out.skipped_checks)).not.toContain("Zorp");
+  });
+});
+
 describe("lint coverage: the skips rules declare", () => {
   it("no site: orientation is skipped; with a site it ran", () => {
     const rooms = `  room id=r_liv at (0,0) size 4000x4000 label "Living" uses living

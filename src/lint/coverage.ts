@@ -535,6 +535,26 @@ export function foldCoverage(
   return { families, unclassifiedRooms: [...unclassified] };
 }
 
+/** A family that did not fully run, and why: what `validate --strict --json` says of it. */
+export interface SkippedCheck {
+  family: LintFamily;
+  /** `skipped`: the family judged nothing. `partial`: some rooms, storeys or rules were not judged. */
+  status: "partial" | "skipped";
+  /** Each reason once. The rooms, storeys and codes are in `lint --json`'s `coverage`. */
+  skipped: Pick<LintCoverageSkip, "reason" | "why">[];
+}
+
+/** The families of a report that did not fully run, without their rooms, so its size has a bound. */
+export function skippedChecks(c: Pick<LintCoverage, "families">): SkippedCheck[] {
+  const out: SkippedCheck[] = [];
+  for (const { family, status, skipped = [] } of c.families) {
+    if (status === "ran") continue;
+    const reasons = new Map(skipped.map(({ reason, why }) => [`${reason}|${why}`, { reason, why }]));
+    out.push({ family, status, skipped: [...reasons.values()] });
+  }
+  return out;
+}
+
 /** `A`, `A and B`, `A, B and C`. */
 function andList(items: readonly string[]): string {
   return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
