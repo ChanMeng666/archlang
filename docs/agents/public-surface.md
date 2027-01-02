@@ -417,7 +417,6 @@ Totals: 832 exports (273 values, 559 types), 491 flagged (64 values).
 | `elevationOf` | value | `test` |
 | `isDrawableHeight` | value | `test` |
 | `isPlacedHeight` | value | `test` |
-| `plansAuthorHeights` | value | `test` |
 
 ## `src/describe-full.ts`
 
@@ -777,6 +776,12 @@ Totals: 832 exports (273 values, 559 types), 491 flagged (64 values).
 | `HatchSpec` | type | none |
 | `hatchKey` | value | `packages/archlang-3d`, `playground`, `test` |
 | `hatchOf` | value | `packages/archlang-3d`, `playground`, `test` |
+
+## `src/heights-authored.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `plansAuthorHeights` | value | `test` |
 
 ## `src/id-deltas.ts`
 

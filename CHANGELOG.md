@@ -153,6 +153,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counts toward the plan's one evaluation step budget; a plan that leaves too little of it is read as drawn. Plans
   in millimetres are unchanged. The playground and the embed page load the code that compares the lengths only for a
   plan in feet and inches. If it does not load, the page says so and does not draw the plan without it.
+- **Behaviour change.** A component imported by name now calls the components of its own file.
+  `import "m.arch": s1` used to fail with `E_UNKNOWN_COMPONENT` when `s1` called a component that
+  only `m.arch` has, or silently drew one of the same name from the importing plan. A plan that
+  relied on its own component replacing the library's of the same name now draws the library's.
+  To keep yours, write the component that calls it in your plan too.
+  A call looks in the file its component is written in, then in the file of the component that
+  called that one, and so on up to your plan; a file imported whole (`import … as`) looks only in itself.
+  `describe()` now lists the heights of a plan whose only `height`, `sill` or `head` is written in a
+  component that an imported component calls, as it does when all of it is in one file.
+  Plan JSON, the quantities and the lint read those heights too. `W_STAIR_TOO_STEEP` and
+  `W_STAIR_RISER_TOO_HIGH` used to skip the storey height of such a plan and can now appear.
+  `impact`, `describe --facts depends`, `refactor` and the lint read the same component, whatever
+  the order of the imports.
 
 ### Added
 

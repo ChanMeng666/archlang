@@ -22,9 +22,11 @@
  */
 import type { PlacementRules } from "./analyze/placement-rule.js";
 import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
+import { callReader } from "./analyze/depends.js";
 import { statementBodies } from "./cursor-walk.js";
 import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
 import { keyOf } from "./id-deltas.js";
+import { type Calls, calledIn } from "./import.js";
 import type { ImpactLet } from "./impact.js";
 import {
   type Binding,
@@ -75,29 +77,42 @@ function letText(source: string, s: LetNode): string {
   return eq < 0 ? text : text.slice(eq + 1).trim();
 }
 
-/** A component's definition in one plan: the map its body's calls resolve in, and its key. */
+/** A component's definition in one plan: where its body's calls are looked up, and its key. */
 interface Defined {
   def: ComponentDef;
-  map: ReadonlyMap<string, ComponentDef>;
+  calls: Calls;
+  /** The components each name its body calls runs, from every place it is called. */
+  runs: Map<string, Set<ComponentDef>>;
   /** Its name, and for one of several of that name also its file and its turn there. */
   key: string;
 }
 
 /** Every component definition two plans can reach, each side's by definition. One of a name that neither
  *  plan defines twice is known by the name alone, so moving it to another file is no change of its own;
- *  two of one name are told apart by their files. */
-export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<ComponentDef, Defined>> {
+ *  two of one name are told apart by their files. Undefined when a plan was not read whole. */
+export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<ComponentDef, Defined>> | undefined {
+  let whole = true;
   const sides = plans.map((plan) => {
+    const namesFrom = callReader();
     const out = new Map<ComponentDef, Defined>();
-    const todo: Array<ReadonlyMap<string, ComponentDef>> = [plan.components];
-    for (const m of todo)
-      for (const [, def] of m) {
-        if (out.has(def)) continue;
-        out.set(def, { def, map: def.scope ?? m, key: def.name });
-        if (def.scope) todo.push(def.scope);
+    const todo: Array<[Calls, ReadonlyMap<string, ComponentDef>]> = [[{ comps: plan.components }, plan.components]];
+    for (const [at, names] of todo)
+      for (const [name, def] of names) {
+        const { calls } = calledIn(name, at)!;
+        const d = out.get(def) ?? { def, calls, runs: new Map(), key: def.name };
+        out.set(def, d);
+        const called = namesFrom(def, calls);
+        if (!called) {
+          whole = false;
+          return out;
+        }
+        if (called.size) todo.push([calls, called]);
+        if (def.scope) continue;
+        for (const [n, c] of called) d.runs.set(n, (d.runs.get(n) ?? new Set()).add(c));
       }
     return out;
   });
+  if (!whole) return undefined;
   // One module body per file on both sides, independent of which alias was declared first.
   // Its lazy fallback uses the very same statements. Only executed calls split by import path.
   const modules = new Map<string, number>();
@@ -124,14 +139,15 @@ export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<Componen
   return sides;
 }
 
-/** Read the bindings a plan writes: each statement once, each component body once. */
+/** Read the bindings a plan writes: each statement once, each component body once. Undefined when the trace
+ *  has no room left for a call that can run more than one component. */
 export function bindingSide(
   source: string,
   plan: PlanNode,
   defs: ReadonlyMap<ComponentDef, Defined>,
   trace: ScopeTrace,
   storeys: Map<number | undefined, TracedStorey>,
-): BindingSide {
+): BindingSide | undefined {
   const side: BindingSide = { groups: new Map(), groupOf: new Map(), texts: new Map(), trace, storeys };
   const bind = (
     file: string | undefined,
@@ -163,7 +179,7 @@ export function bindingSide(
   // `at` is the path of the block a statement stands in; `up` the paths round it, innermost first.
   const walk = (body: readonly Statement[], at: string, up: readonly string[], within?: Defined): void => {
     const file = within?.def.file;
-    const map = within?.map ?? plan.components;
+    const calls = within?.calls ?? { comps: plan.components };
     const count = new Map<string, number>();
     for (const s of body) {
       if (s.kind === "let") {
@@ -174,11 +190,20 @@ export function bindingSide(
         const owner = up.find((p) => side.groups.has(`${p}\u0000${s.name}`)) ?? at;
         bind(file, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false, s.value);
       } else if (s.kind === "place" || s.kind === "instance") {
-        const def = map.get(s.name);
-        def?.params.forEach((p, k) => {
-          const a = s.args[k];
-          bind(file, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false, a);
-        });
+        const one = calledIn(s.name, calls)?.def;
+        const runs = within?.runs.get(s.name) ?? new Set(one ? [one] : []);
+        if (runs.size === 0) continue;
+        // Each argument is written out once. Another component it can go to costs its text once more.
+        const args = s.args.map((a) => `arg:${keyOf(a)}`);
+        let length = 0;
+        for (const a of args) length += a.length;
+        let steps = (runs.size - 1) * length;
+        for (const def of runs) steps += def.params.length;
+        if (!trace.spend(steps)) return;
+        for (const def of runs)
+          def.params.forEach((p, k) => {
+            bind(file, s, `args:${defs.get(def)!.key}`, p, args[k] ?? "arg:", "", false, s.args[k]);
+          });
       }
       // A `zone` opens no scope: its bindings are those of the block it stands in.
       const zone = s.kind === "zone";
@@ -201,7 +226,7 @@ export function bindingSide(
     }
     walk(d.def.body, `component ${d.key}`, [`component ${d.key}`], d);
   }
-  return side;
+  return trace.exhausted ? undefined : side;
 }
 
 /** The bindings of two plans, compared. */
