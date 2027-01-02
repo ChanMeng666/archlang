@@ -137,7 +137,7 @@ export const furnitureOverlap: LintRule = {
         const nameJ = pieceName(b);
         // A hung piece over a unit whose symbol already draws it: the plan shows two.
         const [under, hung] = drawsAlready(a.category, b.category) !== null ? [a, b] : [b, a];
-        const without = drawsAlready(under.category, hung.category);
+        const without = under.poly ? null : drawsAlready(under.category, hung.category);
         out.push({
           severity: "warning",
           code: "W_FURNITURE_OVERLAP",

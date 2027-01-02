@@ -91,3 +91,33 @@ furniture island at (600,600) size 600x600`;
     }
   });
 });
+
+describe("a TV above a console", () => {
+  const unit = "furniture tv_unit id=i ";
+  const corners = "(0,0) (1000,0) (1000,600) (0,600)";
+  const symbol = unit + "at (0,0) size 1000x600";
+  const tv = "furniture tv at (100,100) size 600x300";
+
+  it("offers a move for a plain outline and keeps the duplicate hint for the fitted symbol", () => {
+    const host = unit + outline(corners, false);
+    expect(compile(plan(host)).scene?.nodes.map((n) => n.prim.t)).toEqual(["polygon"]);
+    expect(compile(plan(symbol)).scene?.nodes.some((n) => n.prim.t !== "polygon")).toBe(true);
+    for (let frame = 0; frame < 8; frame++) {
+      const body = (piece: string) => placed(frame % 2 ? `${tv}\n${piece}` : `${piece}\n${tv}`, frame);
+      expect(overlaps(body(symbol))[0]?.hints?.[0]).toContain("already draws");
+      for (const reverse of [true, false]) {
+        const found = overlaps(body(unit + outline(corners, reverse)));
+        expect(found).toHaveLength(1);
+        expect(found[0]?.hints).toEqual([
+          "Move or resize one piece so they don't intersect; leave a walkway between them.",
+        ]);
+      }
+    }
+  });
+
+  it("clears the warning when the TV moves and when a sideboard is used under it", () => {
+    for (const x of [1400, 1800])
+      expect(overlaps(plan(`${unit}${outline(corners, false)}\nfurniture tv at (${x},100) size 600x300`))).toEqual([]);
+    expect(overlaps(plan(`${symbol.replace("tv_unit", "sideboard")}\n${tv}`))).toEqual([]);
+  });
+});
