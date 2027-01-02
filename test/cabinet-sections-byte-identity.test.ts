@@ -2,10 +2,10 @@
  * `furniture tall_cabinet … sections height <mm> { … }`: the byte-identity law. A plan that writes no `sections` block
  * renders, describes, lints, diagnoses and exports to Plan JSON exactly as before the block existed.
  *
- * Measured against the `src/` before the block (83c2a56d, by a worktree) with these two digests and these rows:
+ * Measured against the `src/` before the block (a0ebec04, by a worktree) with these two digests and these rows:
  * plans under `examples/` that hold a tall cabinet, then programs whose own names are the block's words, one of them
- * broken. All but two Plan JSON rows were first measured at a4cca4f0 and read the same at 83c2a56d; those two say
- * beside them what moved them. A digest here moving is a finding to explain before it is a diff to re-measure.
+ * broken. They were first measured at a4cca4f0, and the four Plan JSON rows that moved since say beside them what
+ * moved them. A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -50,8 +50,14 @@ const PLAN_JSON: [digest: string, row: string][] = [
   // cf934038, a worktree of each) gives the new ones below, and the old ones again once `statement` is left out.
   ["e3922ab7556542f23a8b5654f796d240be8f757fd878a582bda98dd2421490a0", "examples/showcase/cafe-bakery.arch"],
   ["d7e0b8bc710973271fbc275fb1301e0a46e109796b304bab974586398380985a", "examples/showcase/garden-cottage.arch"],
-  ["0244f3e699bb400401324ef30ab648eff6732e5aab66aa5e9074b3d0c42d2ee9", "examples/showcase/renovation.arch"],
-  ["2fcca709ec8cc239f1b4514e562f98636981196219489ef5ee62a814d5577131", "examples/showcase/riverside-house.arch"],
+  // These two moved with their plans: card RM9.949 rewrote the sliding and barn doors that had no room to slide. In the
+  // first, `d_ens` is a `pocket` (`door_kind`); in the second, `d_shower` and `d_cloak` are hinged (`door_kind`, `slide`
+  // and `open` go, `hinge` and `swing` are theirs, and `d_shower` moved 150 mm). Old digests (a4cca4f0):
+  // 0244f3e699bb400401324ef30ab648eff6732e5aab66aa5e9074b3d0c42d2ee9 and
+  // 2fcca709ec8cc239f1b4514e562f98636981196219489ef5ee62a814d5577131. The batch without this card (a0ebec04, by a
+  // worktree) gives the new ones, and so does the compiler before RM9.949 (cf934038) on the rewritten plans.
+  ["bcbdf88210dcdbc5f4f99567c665af360f657c0a633700108829cf04575c5768", "examples/showcase/renovation.arch"],
+  ["775629a83562a9e59f3ca35ac290848c5ed66e731d0ffaa6fbbb2b39270215fe", "examples/showcase/riverside-house.arch"],
   [
     "f73e3acd02e51bff7e3e3cddfaba99870f89396ba077ce107277e35664bda9de",
     "ids sections, drawer, oven, microwave and cabinet",
