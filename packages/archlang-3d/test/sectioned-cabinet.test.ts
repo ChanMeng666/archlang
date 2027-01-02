@@ -19,10 +19,11 @@ import {
   validateScene3D,
 } from "../src/index.js";
 import { sectionedCabinetShells } from "../src/mesh/t0.js";
-import { MAX_SECTIONS, sectionedCabinet } from "../src/mesh/t0-utility.js";
+import { MAX_SECTIONS } from "../src/cabinet-limits.js";
+import { sectionedCabinet } from "../src/mesh/t0-utility.js";
 import type { CabinetSection, SectionKind } from "../src/scene3d/types.js";
 import { openEdges, signedVolume } from "../src/node.js";
-import { MAX_SECTIONS as CORE_MAX } from "../../../src/elements/cabinet-sections.js";
+import { MAX_SECTIONS as CORE_MAX } from "../../../src/cabinet-limits.js";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { STACK, STOREYS } from "../../../test/tables/cabinet-sections-plans.js";
 
@@ -595,7 +596,7 @@ describe("RM9.958 from `sections` in a plan", () => {
         want.shells.map((p) => p.s.positions.map((v, i) => (i % 3 === 1 ? v - FLOOR : v))),
       );
       expect(node.extras).toEqual({ category: kind, yaw_deg: -90, asset: "t0:pantry", room: "k" });
-      expect(rows).toEqual(want.assumptions);
+      expect(rows).toEqual(want.assumptions.map((a) => ({ ...a, field: `${a.field}(L${scene.levels[0]?.level})` })));
       expect(rows.some((a) => a.field.startsWith("height_mm"))).toBe(false);
     }
   });
@@ -630,6 +631,24 @@ describe("RM9.958 from `sections` in a plan", () => {
         expect(((lo + hi) / 2 - f.centre[k]) * sign, `storey ${i}`).toBeGreaterThan(200 * MM);
       }
     }
+  });
+
+  it("names the storey in each row, so two storeys' cabinets of one id are told apart", () => {
+    const r = adaptPlan(STOREYS.replace("as b at", "as a at"));
+    if (!r.ok) throw new Error(r.refusal.code);
+    expect(new Set(r.scene.levels.map((l) => l.furniture[0]?.id)).size).toBe(1);
+    const fields = buildMesh(r.scene)
+      .assumptions.filter((a) => a.rule.startsWith("furniture-section-"))
+      .map((a) => a.field);
+    const levels = r.scene.levels.map((l) => l.level);
+    expect(levels).toHaveLength(2);
+    const [down, up] = levels.map((n) =>
+      fields.filter((f) => f.endsWith(`(L${n})`)).map((f) => f.slice(0, -`(L${n})`.length)),
+    );
+    expect(down).toContain("case_mm");
+    expect(up).toEqual(down);
+    expect(new Set(fields).size).toBe(fields.length);
+    expect(fields).toHaveLength(2 * down!.length);
   });
 
   it("keeps the written height where it can only be a grey box, and over walls it rises above", () => {

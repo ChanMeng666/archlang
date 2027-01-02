@@ -67,7 +67,7 @@ import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
 import { readSections, resolveSections } from "./cabinet-sections.js";
 import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating } from "./seating.js";
-import { chargeSteps, indelDistance, tryChargeAdvice } from "../expr.js";
+import { chargeSteps, indelDistance, parseExpr, tryChargeAdvice } from "../expr.js";
 import { alongHost, OUTSIDE_UNREAD, type Standing, type Stretch } from "../host-spot.js";
 import { JUNCTION_EPS, openBoundaryIds, sameSeg } from "../opening-junctions.js";
 import { COMPASS_DATUM_ALIASES, edgeOfRoom, splitDatum } from "../room-datums.js";
@@ -459,7 +459,7 @@ export const furniture: ElementDef = {
         // and not looked for (`isKeyword`), so no other statement's error lists it.
         word: "sections",
         rank: 6,
-        at: () => ctx.peek().value === "sections" && !startsStatement(ctx, "sections"),
+        at: () => ctx.peek().type === "ident" && ctx.peek().value === "sections" && !startsStatement(ctx, "sections"),
         read(keep) {
           const s = readSections(ctx);
           if (keep) sections = s;
@@ -1526,9 +1526,33 @@ function startsSeating(ctx: ParseCtx): boolean {
   );
 }
 
-/** Is the next word `sections` with its `height` after it on its line: the block, where alone it is a kind too? */
-const startsSections = (ctx: ParseCtx): boolean =>
-  ctx.peek().value === "sections" && ctx.peek(1).value === "height" && ctx.peek(1).line === ctx.peek().line;
+/**
+ * Does the block begin here: `sections`, its `height` on its line, and a `{` after the value? Alone `sections` is a
+ * kind too, and `allow sections height 3000` is that kind and then a storey's height. The value is read ahead, and the
+ * cursor does not move.
+ */
+function startsSections(ctx: ParseCtx): boolean {
+  const word = ctx.peek();
+  const height = ctx.peek(1);
+  if (word.type !== "ident" || word.value !== "sections") return false;
+  if (height.type !== "ident" || height.value !== "height" || height.line !== word.line) return false;
+  let ahead = 2;
+  const none = {};
+  try {
+    parseExpr({
+      peek: (o = 0) => ctx.peek(ahead + o),
+      next: () => ctx.peek(ahead++),
+      isStatementStart: (w) => ctx.isStatementStart(w),
+      fail: () => {
+        throw none;
+      },
+    });
+  } catch (e) {
+    if (e === none) return false;
+    throw e;
+  }
+  return ctx.peek(ahead).type === "lcurly";
+}
 
 /** `[allow <kind> [within <mm>]]…` after a `clear` zone's depth. Each word is read only on the line of the
  *  token before it and never before `=` or `(` ({@link isClause}), so a statement that begins with it stays one. */

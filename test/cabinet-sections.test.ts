@@ -16,7 +16,7 @@ import {
   type Diagnostic,
 } from "../src/index.js";
 import { SECTION_KINDS } from "../src/ast.js";
-import { MAX_SECTIONS } from "../src/elements/cabinet-sections.js";
+import { MAX_SECTIONS } from "../src/cabinet-limits.js";
 import { kitchen, plan, STACK, STOREYS } from "./tables/cabinet-sections-plans.js";
 
 const errorsOf = (src: string): Diagnostic[] => compile(src).diagnostics.filter((d) => d.severity === "error");
@@ -181,6 +181,7 @@ suite("what it refuses, at the clause", () => {
     ["no cabinet height", "sections { oven height 600 }", "E_PARSE", "{"],
     ["no section height", "sections height 600 { oven 600 }", "E_PARSE", "600"],
     ["no block", "sections height 600", "E_PARSE", "}"],
+    ["a word in quotes", '"sections" height 600 { oven height 600 }', "E_PARSE", '"sections"'],
     [
       "a second block",
       "sections height 6 { oven height 6 } sections height 6 { oven height 6 }",

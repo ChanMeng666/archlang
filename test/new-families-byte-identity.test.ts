@@ -19,12 +19,13 @@
  * - `examples/*.arch` — the shipped corpus; none of it names a new word (the first case below holds
  *   that premise, over every `.arch` and Markdown file the repository ships, so the law cannot pass
  *   because a plan stopped being in its corpus; "ships" means tracked by git, or untracked and not
- *   ignored, `test/helpers/shipped-sources.ts`, so gitignored local output is never read). The one
- *   exception is `SHOWCASE_PLANS` (`test/helpers/showcase-plans.ts`, card RM8.5; since card SR2
+ *   ignored, `test/helpers/shipped-sources.ts`, so gitignored local output is never read). There
+ *   are two exceptions. The first is `SHOWCASE_PLANS` (`test/helpers/showcase-plans.ts`, card RM8.5; since card SR2
  *   every `.arch` under `examples/showcase/`, derived from the directory): plans that show the new
  *   families on purpose. They are never rows (the rows are the top-level examples), so the law's
  *   statement, rows and baseline are unchanged; only the premise's coverage narrows, by exactly
- *   that directory.
+ *   that directory. The second is `GENERATED_PAGES` below (card RM9.958): the one page `docs/error-codes.md`, which
+ *   the error catalogue generates, whose `E_FURN_SECTIONS` example has to name a tall cabinet. It is never a row either.
  * - `inline:families-before-legend` — every family that existed before the tranche on one sheet,
  *   with its legend: the legend lists fixture rows in `FIXTURE_FAMILIES` order, so a family slotted
  *   in rather than appended would move this row.

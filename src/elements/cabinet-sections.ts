@@ -11,6 +11,7 @@
  */
 
 import { type FurnitureNode, type FurnitureSection, type FurnitureSections, SECTION_KINDS } from "../ast.js";
+import { MAX_SECTIONS } from "../cabinet-limits.js";
 import { failExpected } from "../clause-order.js";
 import { heightRangeDiagnostic, isDrawableHeight, MAX_HEIGHT } from "../datum.js";
 import type { Span } from "../diagnostics.js";
@@ -21,9 +22,6 @@ import type { RFurniture } from "../ir.js";
 import { fmt3 } from "../num-format.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
 import { FAMILY_OF } from "./fixtures-glyphs.js";
-
-/** The most sections one cabinet takes: a 2400 mm case of 100 mm drawers. */
-export const MAX_SECTIONS = 24;
 
 /** Read the block, the cursor on `sections`. */
 export function readSections(ctx: ParseCtx): FurnitureSections {

@@ -6,7 +6,7 @@
  * validator and the schema to the same verdicts on the corpus and on planted faults.
  */
 
-import { MAX_SECTIONS } from "../mesh/t0-utility.js";
+import { MAX_SECTIONS } from "../cabinet-limits.js";
 import type { FurnitureSections, Level, Pt } from "./types.js";
 
 export interface ValidationIssue {

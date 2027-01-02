@@ -8,7 +8,7 @@
  */
 
 import { MODEL_RANGE_MM } from "../num-format.js";
-import { MAX_SECTIONS } from "../elements/cabinet-sections.js";
+import { MAX_SECTIONS } from "../cabinet-limits.js";
 import { MAX_STOOLS } from "../stool-limits.js";
 import { an } from "../article.js";
 import {

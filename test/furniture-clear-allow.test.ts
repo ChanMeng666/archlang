@@ -545,6 +545,20 @@ suite("the words", () => {
     for (const after of ["within 600", 'label "Bed"', ""]) expect(allowed(after), after).toEqual([]);
   });
 
+  it("`allow sections` and then a storey's `height` stay a kind and a statement", () => {
+    const wide = (rest: string) => room(bed(`clear sides 600 allow sections${rest}`));
+    for (const height of ["3000", "2 * (1000 + 500)", "if true { 3000 } else { 1 }"]) {
+      const src = wide(` height ${height}`);
+      expect(errors(src), height).toEqual([]);
+      const apart = compile(wide(`\n  height ${height}`));
+      expect(compile(src).svg, height).toBe(apart.svg);
+      // The value with a `{` after it is the block, which a list cannot name.
+      expect(errors(wide(` height ${height} { oven height ${height} }`))[0]!.message, height).toContain(
+        "Expected a kind of furniture after `allow`",
+      );
+    }
+  });
+
   it("the list is charged, a step for each entry, and a plan without one pays nothing", () => {
     const steps = (clear: string) => {
       const { ir, levels } = resolvePlan(room(bed(clear)));

@@ -4,7 +4,8 @@
  *
  * Measured against the `src/` before the block (83c2a56d, by a worktree) with these two digests and these rows:
  * plans under `examples/` that hold a tall cabinet, then programs whose own names are the block's words, one of them
- * broken. A digest here moving is a finding to explain before it is a diff to re-measure.
+ * broken. All but two Plan JSON rows were first measured at a4cca4f0 and read the same at 83c2a56d; those two say
+ * beside them what moved them. A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -42,6 +43,11 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
   ],
 ]);
 const PLAN_JSON: [digest: string, row: string][] = [
+  // These two moved with the document, not with `sections`. Card RM9.953 gave each `dims[]` row that came out of a loop
+  // its `statement`, the number of the written statement: 11 rows of the first plan, 18 of the second,
+  // and no other field. Old digests (a4cca4f0): 08652743fffb65f6aaad963fff9bd4f10732db6b529348ee6759ebc013963d44 and
+  // d7e1b0eded68747d46a36cf763bc6452cd9d1459f09d7dd7dce3b2e79dd5cea7. The batch without this card (83c2a56d and
+  // cf934038, a worktree of each) gives the new ones below, and the old ones again once `statement` is left out.
   ["e3922ab7556542f23a8b5654f796d240be8f757fd878a582bda98dd2421490a0", "examples/showcase/cafe-bakery.arch"],
   ["d7e0b8bc710973271fbc275fb1301e0a46e109796b304bab974586398380985a", "examples/showcase/garden-cottage.arch"],
   ["0244f3e699bb400401324ef30ab648eff6732e5aab66aa5e9074b3d0c42d2ee9", "examples/showcase/renovation.arch"],

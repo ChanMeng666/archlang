@@ -11,6 +11,7 @@
  */
 import { MATERIAL_SLOTS } from "../materials.js";
 import { pushAll } from "../many.js";
+import { MAX_SECTIONS } from "../cabinet-limits.js";
 import type { CabinetSection, SectionKind, Um } from "../scene3d/types.js";
 import {
   boxOf,
@@ -70,12 +71,6 @@ function laundry(W: number, D: number, dryer: boolean): Part[] {
     P("glass", -R * 0.62, R * 0.62, hd - 6, hd, cy - R * 0.62, cy + R * 0.62, { axis: "z", round: true }),
   ];
 }
-
-/**
- * The most sections one cabinet takes: a 2400 mm case of 100 mm drawers. Each adds at most 12 parts to the
- * case's 4, so a cabinet is at most 292 parts however it is listed. Counted before anything is built.
- */
-export const MAX_SECTIONS = 24;
 
 /** A detail of a section's front, by the name its ledger row gives it. */
 type Detail = [name: string, ...parts: Part[]];

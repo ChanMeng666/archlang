@@ -3704,7 +3704,8 @@ function levelNodes(
       : family
         ? (T0_HEIGHT_MM[family] ?? 0)
         : (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM);
-    if (parts?.assumptions) pushAll(ledger, parts.assumptions);
+    // Two storeys can each hold a cabinet of one id, so each row names its storey.
+    for (const row of parts?.assumptions ?? []) ledger.push({ ...row, field: `${row.field}(L${lv.level})` });
     // A wall follows its lowest ground. Measure each hung piece at its own centre instead.
     const localTop =
       outside && ground && family && isHung(family) && ground.at(f.centre)
