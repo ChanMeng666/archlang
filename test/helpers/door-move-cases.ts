@@ -379,6 +379,11 @@ export const BAD: Record<string, Bad> = {
     verdict: "undetermined",
     what: "cannot read",
   },
+  "a spare line with a coordinate that is no number": {
+    alter: extra(line("FF10", "TEMP", [Number.NaN, 0], [100, 0])),
+    verdict: "undetermined",
+    what: "cannot read",
+  },
   "a file cut short": {
     alter: (dxf) => dxf.slice(0, dxf.length - 30),
     verdict: "undetermined",
@@ -448,6 +453,16 @@ export function readersDiffer(python: string): { compared: number; differ: strin
       "-3550",
       "40",
       "900",
+    ]),
+    "numbers that are not finite": appended(after!.dxf, [
+      ...line("FF10", "A-DOOR", [Number.NaN, 0], [100, 0]),
+      ...line("FF11", "A-DOOR", [0, 0], [100, 0]),
+      ...arcOn("TEMP", [0, Number.NaN]),
+      ...polylineOn("A-WALL-INTR", [
+        [0, 0],
+        [Number.NaN, 50],
+        [300, 50],
+      ]),
     ]),
     "both ways round": appended(after!.dxf, [
       ...polylineOn(

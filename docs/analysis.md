@@ -3482,6 +3482,10 @@ A work limit that prevents a conclusion is reported in
 `validate` also shows these skips on stderr. Its JSON result and the MCP `validate`
 result include the corresponding `coverage.families` entry only when expectations
 could not be judged. A skip alone does not fail strict validation.
+`validate --strict --json`, and the MCP `validate` with `strict: true`, also list, in `skipped_checks`, every rule family that did not fully run:
+its `status` (`skipped` or `partial`) and each `reason` once, with its `why`. The list is empty when every family
+ran, and absent when the plan has errors. With `--profile` it is that ruleset's list. The rooms, storeys and codes behind a reason are in `lint --json`'s
+[`coverage`](#coverage-what-lint-did-not-check).
 Delete a stale prefix after changing the design, including after `finish`.
 Plan JSON v1 omits these prefixes and reports them in
 [`dropped[]`](language-reference.md) with `annotation: "expect"`.

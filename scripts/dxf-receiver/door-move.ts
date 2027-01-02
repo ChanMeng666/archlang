@@ -210,6 +210,9 @@ export interface Arc extends Where {
   ends: [Point, Point];
   middle: Point;
 }
+/** What says that an entity was left out: its numbers hold no place. Exported for the tests. */
+export const NOT_FINITE = "a coordinate is not a finite number";
+
 /** The straight stretch of a polyline, on any layer: lines, or an arc some program cut into pieces. */
 export interface Run extends Where {
   points: Point[];
@@ -254,6 +257,16 @@ export function familyOf(w: Pick<Where, "layers" | "blocks">): Family {
  * is the very list that its insert was announced with as `inner`, so it tells two inserts of one block apart.
  */
 export type Watch = (where: Where, record: DxfRecord, inner?: string[]) => void;
+/** Take out the entities with a coordinate that is no finite number, and say so once for each. */
+function onlyFinite<T extends Where>(entities: readonly T[], numbers: (e: T) => number[], said: Set<string>): T[] {
+  return entities.filter((e) => {
+    if (numbers(e).every(Number.isFinite)) return true;
+    said.add(`${e.type} ${e.handle} on ${e.layers.at(-1)}: ${NOT_FINITE}`);
+    return false;
+  });
+}
+const strokeNumbers = (s: Stroke) => s.ends.flat();
+const arcNumbers = (a: Arc) => [...a.centre, a.radius, ...a.ends.flat(), ...a.middle];
 
 /** The first reader: ASCII group codes. `door_change.py --move` takes the same facts with ezdxf. */
 export function draw(dxf: string, watch?: Watch): Drawn {
@@ -396,6 +409,16 @@ export function draw(dxf: string, watch?: Watch): Drawn {
     [],
   );
   if (drawn > MAX_DRAWN) out.problems.push(`the file draws more than ${MAX_DRAWN} entities`);
+  const said = new Set<string>();
+  out.strokes = onlyFinite(out.strokes, strokeNumbers, said);
+  out.arcs = onlyFinite(out.arcs, arcNumbers, said);
+  out.runs = onlyFinite(out.runs, (r) => r.points.flat(), said);
+  out.dimensions = out.dimensions.filter((d) => {
+    if (Number.isFinite(d.span)) return true;
+    said.add(`DIMENSION ${d.handle}: ${NOT_FINITE}`);
+    return false;
+  });
+  out.problems.push(...said);
   return out;
 }
 
@@ -528,7 +551,13 @@ function toModel(drawn: Drawn, factor: number): Model {
     const { points: _points, ...where } = run;
     for (let i = 0; i + 1 < points.length; i++) strokes.push({ ...where, ends: [points[i]!, points[i + 1]!] });
   }
-  return { tolerance, strokes, arcs, problems };
+  // A number the file can write may still be too large once it is in millimetres.
+  const said = new Set<string>();
+  const finite = {
+    strokes: onlyFinite(strokes, strokeNumbers, said),
+    arcs: onlyFinite(arcs, arcNumbers, said),
+  };
+  return { tolerance, ...finite, problems: [...problems, ...said] };
 }
 
 /* ---------- The check ---------- */

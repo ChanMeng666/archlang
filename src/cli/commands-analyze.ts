@@ -77,7 +77,7 @@ import {
 // rendering — validate/lint need only the diagnostics, never the SVG.
 import type { PlanNode } from "../ast.js";
 // Shared by lint and validation when a warning expectation could not be judged.
-import { coverageLine } from "../lint/coverage.js";
+import { coverageLine, type SkippedCheck } from "../lint/coverage.js";
 // Where each ruleset number comes from (internal: only `lint --rules` reads it, never the compile path).
 import { diagnosticRule, type EffectiveRule, effectiveRuleset } from "../lint/provenance.js";
 // What `lint` reports for a source, shared with the hosted `POST /check` (card CR10).
@@ -743,6 +743,8 @@ function report(
         diagnostics: shown.map((d) => withStage(diagnosticToJson(source, d, WITH_RULE), staged?.stageOf(d))),
         hidden_expected: hidden,
         ...(coverage ? { coverage } : {}),
+        // RM9.998: a strict pass says which checks it did not make.
+        ...(args.strict && staged?.skippedChecks ? { skipped_checks: staged.skippedChecks } : {}),
         // PS7.1: only under `--stage`, before `keeps` and `next`.
         ...(staged?.at ? { at_stage: atStageJson(staged.at) } : {}),
         // ADR 0033: the plan's keeps, only when it declares one, before `next`.
@@ -784,6 +786,8 @@ function report(
  */
 interface Staged {
   stageOf: (d: Diagnostic) => AuthoringStage;
+  /** The rule families that did not fully run, printed by `--strict --json`; absent when none ran. */
+  skippedChecks?: readonly SkippedCheck[];
   /** `intent`: with `--intent`, the assertions of this stage or an earlier one (satisfied/total). */
   at?: {
     stage: AuthoringStage;
@@ -935,6 +939,7 @@ export function cmdValidate(args: Args, io: CliIo): number {
       profileLint,
       taste: tasteReport,
       coverage,
+      skippedChecks,
     } = lintForValidation(source, {
       world,
       profile: args.profile,
@@ -958,13 +963,17 @@ export function cmdValidate(args: Args, io: CliIo): number {
     if (args.graph !== undefined || args.intent !== undefined)
       return reportWithChecks(io, source, diags, args, world, filter, nextInput, keeps, {
         coverage,
+        skippedChecks,
         stage,
         stageOf,
         kindOf,
         plan: resolved.plan,
       });
     if (stage === undefined)
-      return report(io, source, diags, args, filter, coverage, nextDiagnostic(nextInput), keeps, { stageOf });
+      return report(io, source, diags, args, filter, coverage, nextDiagnostic(nextInput), keeps, {
+        stageOf,
+        skippedChecks,
+      });
     // `--stage`: the report, `next` and `ok` read the stage's view; errors always stay.
     const view = atStage(stage, diags, nextInput, kindOf);
     const unstated = northUnstated(stage, resolved.plan);
@@ -972,6 +981,7 @@ export function cmdValidate(args: Args, io: CliIo): number {
     const at = stageAt(stage, view.held, view.input, unstated);
     return report(io, source, view.diagnostics, args, filter, coverage, next, keeps, {
       stageOf,
+      skippedChecks,
       at,
     });
   });
@@ -1107,6 +1117,7 @@ function reportWithChecks(
   keeps: readonly KeepResult[] | undefined,
   stages: {
     coverage?: Pick<LintCoverage, "families">;
+    skippedChecks?: readonly SkippedCheck[];
     stage?: AuthoringStage;
     stageOf: (d: Diagnostic) => AuthoringStage;
     kindOf: KindOf;
@@ -1175,6 +1186,7 @@ function reportWithChecks(
       diagnostics: shown.map((d) => withStage(diagnosticToJson(source, d, WITH_RULE), stages.stageOf(d))),
       hidden_expected: hidden,
       ...(stages.coverage ? { coverage: stages.coverage } : {}),
+      ...(args.strict && stages.skippedChecks ? { skipped_checks: stages.skippedChecks } : {}),
     };
     if (graph) o.graph = graph;
     if (intentResult) {

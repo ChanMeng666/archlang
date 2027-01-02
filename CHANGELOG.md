@@ -121,6 +121,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hood painted over the hob beneath it.
 - `planJsonToArch` and `compile --from-json` now refuse text in the optional `x`, `y`, `width` or `height` of a
   piece or room given by its `polygon` (`E_JSON_SCHEMA`, at the field). It was read without a word.
+- The MCP `fix` tool says `canContinue: true` when it stops after four passes and another call would apply more, as
+  `archlang fix --json` does. It used to stop without saying so.
+- The `rendered` theme now washes a `timber`, `carpeting` or `stone` floor over a room colour written with
+  alpha digits (`#aabbcc80`), and keeps its transparency, in SVG and PDF. Such a room used to keep the plain colour.
+- The Plan JSON schema says where `offset` is measured from and which way is positive, for a dimension and for
+  a piece placed by `against_wall` or `against_edge`.
 
 ### Added
 
@@ -161,6 +167,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the imported file it is in, and for an opening or a piece of furniture the clause that places it. An element, a derived
   wall or a `place` written in a loop or a component says that its statement can make others. Without the option the
   output does not change. See [Sources](https://github.com/ChanMeng666/archlang/blob/main/docs/analysis.md#sources--where-each-element-is-written).
+- `archlang validate --strict --json` and the MCP `validate` tool with `strict: true` list in `skipped_checks` the rule
+  families that did not fully run, and why, so a pass is not read as more than was checked. With a `profile` the list is that ruleset's.
+  The library's `lintForValidation()` returns the same list as `skippedChecks`, and exports its row type, `SkippedCheck`.
+  [What lint did not check](https://archlang.uk/analysis#coverage-what-lint-did-not-check).
 
 ### Changed
 
