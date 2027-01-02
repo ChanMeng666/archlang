@@ -106,7 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#how-much-of-this-wall-face) also measures one
   face of one straight wall between two stated ends, with the gross area, each opening and the net area. Where an end, the height, the top or an
   opening is left open it gives the reason and no net area.
-- A page on [what a passed check says, and what it does not](docs/passed-check.md): what each family of checks looks
+- A page on [what a passed check says, and what it does not](https://github.com/ChanMeng666/archlang/blob/main/docs/passed-check.md): what each family of checks looks
   for, a numbered list of what `lint` leaves unchecked by design, what can make a pass misleading and how the
   checks were tested. A small plan behind each limit, where one plan can show it, is run as a test.
 
