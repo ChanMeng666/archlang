@@ -9,9 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `archlang.compile()` of the Python package words a storey problem in Python. A plan with `level` blocks asks for
-  `level=1`, not for `--level <n>` or `-o <file>`. The command line's own messages are unchanged, and the Python package
-  needs no update: the words come with the compiler it downloads.
+- `archlang.compile()` of the Python package says how to choose a storey in Python. On a plan with `level` blocks the error
+  gives `level=1` beside the command line's `--level 1`. It used to give only `--level <n>` and `-o <file>`. The `archlang`
+  command that the package installs gives the same message when it is run as `archlang compile - -o -` with both outputs
+  redirected, as in a CI step. All other messages of the command line are unchanged. The words come with the compiler, so the
+  package itself needs no update. npm 9 and 10 keep the compiler they downloaded first: delete the `_npx` folder inside
+  the folder that `npm config get cache` prints to get the new one.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
@@ -103,7 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
-  documentation is, and `--version` prints its version. It used to print nothing and wait for a client. Started any
+  documentation is, and `--version` (or `-V`) prints its version. It used to print nothing and wait for a client. Started any
   other way, the server is unchanged.
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.

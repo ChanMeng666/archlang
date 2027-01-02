@@ -177,16 +177,16 @@ A client that reads a JSON configuration with "mcpServers" (Claude Desktop, Curs
   }
 
 Options:
-  -h, --help   print this text
-  --version    print the version
+  -h, --help      print this text
+  -V, --version   print the version
 
 Documentation: https://archlang.uk/mcp
 `;
 
-/** What the bin prints instead of serving: for `--help`, `-h` or `--version` as its first argument, else nothing. */
+/** What the bin prints instead of serving: for `--help`, `-h`, `--version` or `-V` as its first argument, else nothing. */
 export function printedAnswer(argv: readonly string[]): string | undefined {
   if (argv[0] === "--help" || argv[0] === "-h") return HELP;
-  if (argv[0] === "--version") return `${SHIM_VERSION}\n`;
+  if (argv[0] === "--version" || argv[0] === "-V") return `${SHIM_VERSION}\n`;
   return undefined;
 }
 

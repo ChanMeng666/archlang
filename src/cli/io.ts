@@ -125,7 +125,7 @@ export interface Args {
   jobs?: number;
   /** `-s/--scale`: raster scale for PNG (`preview` defaults to 2). */
   scale?: number;
-  /** Not a flag: `archlang.compile()` of the Python package asked ({@link fromPythonCompile}). */
+  /** Not a flag: `archlang.compile()` of the Python package asked, or a run just like it ({@link fromPythonCompile}). */
   python?: boolean;
   /** `--install`: auto-install a missing optional render dep, then retry. */
   install?: boolean;
@@ -835,7 +835,8 @@ export function echoList(items: readonly (string | number)[]): string {
 /**
  * Whether `archlang.compile()` of the Python package started this run. The package sets
  * `ARCHLANG_PYTHON_ENTRY` for its `archlang` command too, whose user types flags, so the arguments must be
- * exactly the ones `compile()` passes, with both outputs captured (`short-names/pypi/src/archlang/_run.py`).
+ * exactly the ones `compile()` passes, with no terminal on either output (`short-names/pypi/src/archlang/_run.py`).
+ * That user can still type exactly those with both outputs redirected, which nothing here tells apart.
  */
 export function fromPythonCompile(argv: readonly string[], io: CliIo): boolean {
   if (!io.env.ARCHLANG_PYTHON_ENTRY || io.terminal) return false;
@@ -844,17 +845,22 @@ export function fromPythonCompile(argv: readonly string[], io: CliIo): boolean {
   return level === undefined || /^--level=-?\d+$/.test(level);
 }
 
-/** A storey problem of `archlang.compile()`, worded with its `level` argument: exit 3, as on the command line. */
+/**
+ * A storey problem of `archlang.compile()`: exit 3, as on the command line. Without a terminal, the package's
+ * `archlang compile - -o -` with its output redirected (a CI step) looks the same ({@link fromPythonCompile}), so
+ * the message and the usage give both spellings.
+ */
 export function pythonLevelError(io: CliIo, want: number | undefined, levels: readonly number[]): number {
   const have = echoList(levels);
+  const spelled = (n: number | undefined): string => `\`level=${n}\` in Python, \`--level ${n}\` on the command line`;
   const msg =
     want === undefined
-      ? `this plan has ${levels.length} levels (${have}), and one SVG holds one storey — pass \`level\` to draw one of them, as in \`level=${levels[0]}\``
+      ? `this plan has ${levels.length} levels (${have}), and one SVG holds one storey — name the one to draw: ${spelled(levels[0])}`
       : levels.length === 0
-        ? `level=${want} was given but this plan declares no \`level\` blocks (it is single-storey) — leave \`level\` out`
-        : `unknown level=${want} (plan has ${have})`;
-  const code = usageError(io, msg);
-  io.stderr.write("usage: archlang.compile(source, *, level=None, timeout=None)\n");
+        ? `level ${want} was asked for (${spelled(want)}), but this plan declares no \`level\` blocks (it is single-storey) — leave it out`
+        : `unknown level ${want} (plan has ${have}) — name one of them: ${spelled(levels[0])}`;
+  const code = usageErrorFor(io, "compile", msg);
+  io.stderr.write("usage in Python: archlang.compile(source, *, level=None, timeout=None)\n");
   return code;
 }
 

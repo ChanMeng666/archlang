@@ -194,10 +194,13 @@ def one(level):
 with concurrent.futures.ThreadPoolExecutor() as pool:
     print(json.dumps(list(pool.map(one, [None, 7]))))`;
     const r = run(["-c", code], { env: { FAKE_CLI: JSON.stringify(ARCH_ARGV) } });
-    const usage = "usage: archlang.compile(source, *, level=None, timeout=None)";
+    const usage = [
+      expect.stringMatching(/^usage: archlang compile /),
+      "usage in Python: archlang.compile(source, *, level=None, timeout=None)",
+    ];
     expect(JSON.parse(r.stdout || "null"), r.stderr).toEqual([
-      [3, [expect.stringContaining("as in `level=1`"), usage]],
-      [3, ["error: unknown level=7 (plan has 1, 2)", usage]],
+      [3, [expect.stringContaining("name the one to draw: `level=1` in Python"), ...usage]],
+      [3, [expect.stringMatching(/^error: unknown level 7 \(plan has 1, 2\).*`level=1` in Python/), ...usage]],
     ]);
     // What the usage line names is what the function takes.
     const signature = run(["-c", "import archlang, inspect; print(*inspect.signature(archlang.compile).parameters)"]);

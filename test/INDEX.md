@@ -821,7 +821,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/process-time-limits.test.ts` — A test that starts a process states its own time limit (RM9.573). Imports `test/helpers/corpus.ts`.
 - `test/public-surface.test.ts` — the public type surface is closed; resolvePlan from the package root keeps linked content; DIM_TICK is the drawn tick. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/pure-guard.test.ts` — `pure()` (src/pure.ts): every call is marked, takes an arrow, and the arrow has no outside effect (card RM0.7e).
-- `test/python-level-words.test.ts` — The CLI words a storey problem of the Python package's `archlang.compile()` in Python, and nobody else's. Imports `src/cli/io.ts`, `test/helpers/cli.ts`.
+- `test/python-level-words.test.ts` — A storey problem of the Python package's `archlang.compile()` gives the Python spelling beside the CLI's. Imports `src/cli/io.ts`, `test/helpers/cli.ts`.
 - `test/quantity-review-face.test.ts` — One face of one straight wall (AF140): gross, openings and net from two stated ends, and no net area where an end, height, top or opening is left open. Imports `src/index.ts`.
 - `test/rank-fixes.test.ts` — rankFixes; cmdFix pick-one reduction (rankFixes + applyFixes); L1's pick (l1Fixes). Imports `src/index.ts`.
 - `test/reach-in-closet.test.ts` — A reach-in closet is reached into from the room its doors open off (card RM9.35, `src/lint/reach-in-closet.ts`): what it holds blocks neither its doorway (`W_DOORWAY_BLOCKED`) nor a walk (`W_PATH_TOO_NARROW`). Imports `src/index.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/repair.ts`, `src/resolve-full.ts`, `src/world.ts`, `test/helpers/repair-conflicts.ts`, `test/tables/ring-by-roof-plans.ts`.

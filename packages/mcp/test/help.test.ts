@@ -14,6 +14,8 @@ describe("archlang-mcp answers about itself", () => {
   it("--help and -h say what it is, how to configure it and where to read on", () => {
     const help = printedAnswer(["--help"]) ?? "";
     expect(printedAnswer(["-h"])).toBe(help);
+    expect(printedAnswer(["-V"])).toBe(`${pkg.version}\n`);
+    expect(printedAnswer(["--version"])).toBe(`${pkg.version}\n`);
     expect(help).toContain("waits for a client");
     expect(help).toContain(pkg.homepage);
     expect(help).toContain(pkg.version);

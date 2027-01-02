@@ -35,6 +35,14 @@ async function cli(argv: string[]): Promise<{ code: number; out: string; err: st
   }
 }
 
+/** The help's exit codes say what the manifest's do, `build --strict`'s exit 2 on a warning among them. */
+function expectExitCodes(help: string): void {
+  const line = /^exit codes: (.+)$/m.exec(help)?.[1];
+  const codes = Object.fromEntries((line ?? "").split(" · ").map((s) => [s[0], s.slice(2)]));
+  expect(codes).toEqual(buildManifest().exitCodes);
+  expect(codes["2"]).toContain("--strict");
+}
+
 describe("archlang3d build --json", () => {
   it("counts the ground surfaces and the fences of each storey (card RM8.3b)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "a3d-counts-"));
@@ -191,6 +199,8 @@ describe("archlang3d manifest", () => {
     expect([r.code, r.err]).toEqual([0, ""]);
     expect(await cli(["-h"])).toEqual(r);
     expect(r.out).toContain("usage: archlang3d <command> [input] [flags]\n");
+    expect(r.out).toContain("npx archlang-3d <command>");
+    expectExitCodes(r.out);
     const blocks = r.out
       .slice(r.out.indexOf("commands:"), r.out.indexOf("\nexamples:"))
       .split(/\n {2}(?=\S)/)
@@ -211,6 +221,8 @@ describe("archlang3d manifest", () => {
       expect(flags.match(/^ {2}-.*$/gm)?.map((l) => l.trim().split(/[\s,]/)[0])).toEqual(c.flags.map((f) => f.flag));
       for (const f of c.flags) expect(flags).toContain(`\n      ${f.description}\n`);
       expect(r.out).toContain(`usage: archlang3d ${c.name}`);
+      expect(r.out).toContain(`npx archlang-3d ${c.name}`);
+      expectExitCodes(r.out);
     }
     expect((await cli(["nope", "--help"])).code).toBe(3);
   });
