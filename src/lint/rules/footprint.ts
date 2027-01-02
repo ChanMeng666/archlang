@@ -41,7 +41,7 @@ const oblong = (long: number, short: number): boolean => 4 * long >= 5 * short;
 
 /** The catalogue footprint a transposition is judged against, or `null` for a piece the rule
  *  does not judge (no footprint, or a family sold in more than one shape). */
-function judgedFootprint(category: string): { along: number; depth: number } | null {
+export function judgedFootprint(category: string): { along: number; depth: number } | null {
   const spec = fixtureSpec(category);
   if (spec?.fixedAspect !== true || spec.symmetric === true) return null;
   return defaultFootprint(category);
@@ -162,7 +162,7 @@ export const footprintTransposed: LintRule = {
 
 /** The families `W_BED_UNDERSIZED` judges: a bed someone sleeps in at full length. A `crib` or a
  *  `cot` (700 × 1300) is short by design and is never judged. */
-const ADULT_BEDS: ReadonlySet<string> = new Set(["bed", "double_bed", "bunk_bed"]);
+export const ADULT_BEDS: ReadonlySet<string> = new Set(["bed", "double_bed", "bunk_bed"]);
 
 /**
  * `W_BED_UNDERSIZED` (plan-soundness PS2.67): a `bed`, `double_bed` or `bunk_bed` drawn shorter

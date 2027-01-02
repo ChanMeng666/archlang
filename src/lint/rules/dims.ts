@@ -8,7 +8,7 @@
  *
  * `W_DIM_INSIDE` — a hand-written dimension line lands inside the building.
  *
- * A `dim`'s line is drawn `offset` away along the LEFT normal of from→to, so the
+ * A `dim`'s line is drawn `offset` away to the RIGHT of from→to as drawn (`normal`, with y down), so the
  * ENDPOINT ORDER is what chooses which side it lands on — reversing a dim mirrors it
  * across the measured segment. The classic mistake is writing the two points in the
  * order they read on screen and getting the line pushed back INTO the plan, where it

@@ -68,6 +68,7 @@ export const FAMILY_READS: Readonly<Record<LintFamily, FamilyText>> = {
       "W_HOB_UNDER_WINDOW",
       "W_HOB_FRIDGE_GAP",
       "W_ACCESSIBLE_WC_SIDE_WALL",
+      "W_ACCESSIBLE_WC_NO_SEAT",
       "W_BED_UNDERSIZED",
       "W_FURNITURE_ON_STAIR",
       "W_FURNITURE_ON_VOID",

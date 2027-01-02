@@ -35,6 +35,14 @@ async function cli(argv: string[]): Promise<{ code: number; out: string; err: st
   }
 }
 
+/** The help's exit codes say what the manifest's do, `build --strict`'s exit 2 on a warning among them. */
+function expectExitCodes(help: string): void {
+  const line = /^exit codes: (.+)$/m.exec(help)?.[1];
+  const codes = Object.fromEntries((line ?? "").split(" · ").map((s) => [s[0], s.slice(2)]));
+  expect(codes).toEqual(buildManifest().exitCodes);
+  expect(codes["2"]).toContain("--strict");
+}
+
 describe("archlang3d build --json", () => {
   it("counts the ground surfaces and the fences of each storey (card RM8.3b)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "a3d-counts-"));
@@ -184,6 +192,39 @@ describe("archlang3d manifest", () => {
       expect(r.err).toBe("");
     }
     expect(buildManifest().version).toBe(pkg.version);
+  });
+
+  it("--help (and -h) prints the usage on stdout and exits 0, naming every command and flag (RM9.1042)", async () => {
+    const r = await cli(["--help"]);
+    expect([r.code, r.err]).toEqual([0, ""]);
+    expect(await cli(["-h"])).toEqual(r);
+    expect(r.out).toContain("usage: archlang3d <command> [input] [flags]\n");
+    expect(r.out).toContain("npx archlang-3d <command>");
+    expectExitCodes(r.out);
+    const blocks = r.out
+      .slice(r.out.indexOf("commands:"), r.out.indexOf("\nexamples:"))
+      .split(/\n {2}(?=\S)/)
+      .slice(1);
+    expect(blocks.map((b) => b.split(/\s/)[0])).toEqual(COMMANDS.map((c) => c.name));
+    for (const [i, c] of COMMANDS.entries()) {
+      const words = blocks[i]!.split(/[\s,]+/);
+      for (const f of c.flags) for (const w of [f.flag, f.alias]) if (w) expect(words, c.name).toContain(w);
+    }
+  });
+
+  it("<command> --help (and -h) prints that command's flags and exits 0, before anything is read", async () => {
+    for (const c of COMMANDS) {
+      const r = await cli([c.name, "--help"]);
+      expect([r.code, r.err], c.name).toEqual([0, ""]);
+      expect(await cli([c.name, "no-such-plan.arch", "-o", "-h"])).toEqual(r);
+      const flags = r.out.slice(r.out.indexOf("\nflags:"), r.out.indexOf("\noutput:"));
+      expect(flags.match(/^ {2}-.*$/gm)?.map((l) => l.trim().split(/[\s,]/)[0])).toEqual(c.flags.map((f) => f.flag));
+      for (const f of c.flags) expect(flags).toContain(`\n      ${f.description}\n`);
+      expect(r.out).toContain(`usage: archlang3d ${c.name}`);
+      expect(r.out).toContain(`npx archlang-3d ${c.name}`);
+      expectExitCodes(r.out);
+    }
+    expect((await cli(["nope", "--help"])).code).toBe(3);
   });
 
   it("schema prints Scene3D's JSON Schema", async () => {

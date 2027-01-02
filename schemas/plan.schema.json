@@ -968,7 +968,7 @@
           },
           "offset": {
             "type": "number",
-            "description": "Distance (mm) along the segment (for against_wall) or the room edge (for against_edge)."
+            "description": "Distance (mm) to the piece's centre, never negative. For against_wall, from the segment's first point towards its second. For against_edge, from the edge's left end (top, bottom; positive to the right) or top end (left, right; positive down). Absent: the middle."
           },
           "side": {
             "enum": [
@@ -1252,7 +1252,7 @@
           },
           "offset": {
             "type": "number",
-            "description": "Perpendicular offset of the dimension line in millimetres."
+            "description": "Distance (mm) of the dimension line from the line through `from` and `to`, at right angles to it. With y down, positive is below a dimension that runs left to right and to the left of one that runs down; swapping `from` and `to`, or a negative value, gives the other side."
           },
           "text": {
             "type": "string",

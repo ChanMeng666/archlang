@@ -27,7 +27,7 @@ import { MAX_STOOLS, STOOL_MM } from "../stool-limits.js";
 import type { RenderSizes, SceneNode } from "../scene.js";
 import type { Theme } from "../theme.js";
 import { FAMILY_OF, fixtureGlyph } from "./fixtures-glyphs.js";
-import { glyphCtx } from "./glyph-lib.js";
+import { glyphCtx, type Rect } from "./glyph-lib.js";
 
 /** Where a seated side is and what follows from it, in the plan's coordinates. */
 export interface SeatedEdge {
@@ -100,6 +100,21 @@ function measure(f: RFurniture, s: NonNullable<RFurniture["_seating"]>): SeatedE
     cabinet[at] = { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t };
   }
   return { from, to, along, out, length, centres, stools, cabinet, edge };
+}
+
+/** The cabinets of a seated rectangle inside `r`, the frame its symbol is drawn in: the clause's side is read before
+ *  `mirror` and `rotate`, as the symbol is. `undefined` for an outline, which draws no symbol. Asked only of a piece with the clause: the playground loads
+ *  this file for a plan that has one. */
+export function symbolCabinet(s: NonNullable<RFurniture["_seating"]>, r: Rect): Rect | undefined {
+  const { overhang: cut, edge } = s;
+  if (typeof edge === "number") return undefined;
+  const across = edge === "left" || edge === "right";
+  return {
+    x: edge === "left" ? r.x + cut : r.x,
+    y: edge === "top" ? r.y + cut : r.y,
+    w: across ? r.w - cut : r.w,
+    h: across ? r.h : r.h - cut,
+  };
 }
 
 /** How far into the island `p` lies from the seated side. */

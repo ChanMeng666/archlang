@@ -1,6 +1,6 @@
 /**
  * What `check:quick` (`scripts/check-quick.mjs`) selects, as pure functions of the changed paths and
- * the tracked files: the always-run guards, the directory-scanning guards, the source-tree scanners, the tests named after a
+ * the tracked files: the always-run guards, the directory-scanning guards, the source-tree scanners, the tests of how `src/` is put together, the tests named after a
  * changed module, the text guards, the tests a rule wakes (`WAKE_RULES`), the corpus pins and the 3D package's pins, and `planTests`,
  * which orders them under their caps; and `driftWanted`, `missingBuild`, `unseenFiles`, `wrongTools` and `linkedModules` for the
  * checks before any test. No npm dependencies. Besides the files it is
@@ -253,8 +253,8 @@ const IMPORTS_CORE = /from\s+["'](?:\.\.\/)+src\//;
  * finds as text, and does not run the compiler over a corpus: a test that lists `examples/` or `docs/` AND
  * imports the core is a corpus test, which `scanningGuards` and `corpusPins` select.
  */
-function sourceScan(text, file, changed) {
-  if (!file.startsWith("test/") || !READS_FILES.test(text)) return;
+function sourceScan(text, file, changed, reads = READS_FILES) {
+  if (!file.startsWith("test/") || !reads.test(text)) return;
   const scan = treeListings(text, changed);
   if (scan.roots.size === 0 && scan.inferred.size === 0) return;
   if (IMPORTS_CORE.test(text) && listedDirs(text).size > 0) return;
@@ -279,12 +279,12 @@ function capByCost(ordered, maxFiles, maxSecs) {
 }
 
 // Discovery depends on the paths, never their prices. A table refresh can try all scales on one scan.
-function treeCandidates(ROOT, changed, files, inputs) {
+function treeCandidates(ROOT, changed, files, inputs, reads) {
   const woken = TREE_ROOTS.filter((r) => changed.some((f) => touchesTree(r, f)));
   if (woken.length === 0) return [];
   const found = [];
   const tests = files.filter((f) => f.startsWith("test/") && !ALWAYS_GUARDS.includes(f));
-  const scan = (text, file) => sourceScan(text, file, changed);
+  const scan = (text, file) => sourceScan(text, file, changed, reads);
   for (const { t, reached, direct } of scansViaHelpers(ROOT, tests, scan, undefined, inputs)) {
     const scanned = new Set();
     const inferred = new Set();
@@ -359,6 +359,58 @@ export function treeGuards(
   inputs,
 ) {
   return pickScanners(treeCandidates(ROOT, changed, files, inputs), maxFiles, maxSecs, durations);
+}
+
+// ---- the tests of how src/ is put together (TR59) ---------------------------------------------
+// They read the source itself: which module imports which, what each file says, what a type holds. A change
+// to any module can redden one, and no import leads to it, so no other rule is sure to run it or to name it.
+// On 2027-01-02 a merge passed here while `import-closure` was red: it reads files through `selectionInputs`,
+// which `READS_FILES` does not know, so `treeGuards` never offered it.
+/** The most recorded seconds of a test `structureTests` always runs. A dearer one is left to the other rules. */
+export const STRUCTURE_SECS = 8;
+const READS_SOURCES = /\b(?:readFileSync|selectionInputs)\s*\(/;
+/** A module-boundary test: it walks the import graph from an entry and forbids a module on the way. */
+const WALKS_IMPORTS = /from\s+["'][./\w-]*\/helpers\/import-walk\.js["']/;
+const TS_PROGRAM = /\bcreateProgram\s*\(/;
+/** A walk of its own: it parses source files, looks for their import statements, and names a path in `src/`. */
+const OWN_WALK = [READS_FILES, /\bcreateSourceFile\s*\(/, /\bisImportDeclaration\s*\(/, /["']src(?:\/[^"']*)?["']/];
+
+/** What the table says, held price or not: `chargedTable` hides the time of a `HELD_PRICES` file. */
+function recordedSecs(file, durations) {
+  const held = HELD_PRICES[file];
+  return held && durations[file] === held.charge ? held.table : (durations[file] ?? UNKNOWN_SCAN_SECS);
+}
+
+/**
+ * The tests of the repository's own `test/` that read how `src/` is put together, for a change to code under `src/`
+ * (`changed`, deletions included). Found by what the test does, never by a list: it scans `src/` or a changed folder
+ * below it (as `treeGuards` finds them, and through `selectionInputs` too), walks its imports
+ * (`test/helpers/import-walk.ts`, or its own reading of the import statements), or asks the TypeScript checker. All that
+ * cost at most `maxSecs` each run, outside every slot and budget; one the table does not list runs as well. `planTests`
+ * names a dearer one that no rule runs (`unrunStructure`). Each is `{ file, why, secs }`.
+ */
+export function structureTests(
+  ROOT,
+  changed,
+  files,
+  durations = readDurations(ROOT),
+  inputs = selectionInputs(ROOT),
+  maxSecs = STRUCTURE_SECS,
+) {
+  const src = changed.filter((f) => touchesTree("src", f));
+  if (src.length === 0) return [];
+  const found = new Map(treeCandidates(ROOT, src, files, inputs, READS_SOURCES).map((g) => [g.file, g.why]));
+  for (const f of files) {
+    if (!f.startsWith("test/") || !isTest(f) || ALWAYS_GUARDS.includes(f) || found.has(f) || !inputs.exists(f))
+      continue;
+    const text = inputs.text(f);
+    if (WALKS_IMPORTS.test(text) || OWN_WALK.every((sign) => sign.test(text)))
+      found.set(f, "walks the import graph of src/");
+    else if (TS_PROGRAM.test(text)) found.set(f, "asks the TypeScript checker about the sources");
+  }
+  return [...found]
+    .map(([file, why]) => ({ file, why, secs: recordedSecs(file, durations) }))
+    .filter((g) => g.secs <= maxSecs);
 }
 
 // ---- tests named after a changed module ------------------------------------------------------
@@ -1267,8 +1319,6 @@ function openedPaths(t, text) {
   }
   return out;
 }
-/** A module-boundary test: it walks the import graph from an entry and forbids a module on the way. */
-const WALKS_IMPORTS = /from\s+["'][./\w-]*\/helpers\/import-walk\.js["']/;
 /** The lint entry and its profile table, and a test that lints under a profile it names. */
 const LINT_PROFILE = /^src\/(?:lint|lint\/ruleset)\.ts$/;
 const NAMES_PROFILE = /\bprofile\b\s*[:,}]/;
@@ -1861,6 +1911,8 @@ function integrationChecks(touched, related, files, gone, selected, durations, r
  * `diff` is the unified diff of `src/` against the same base: `lineTests` reads the subjects of its lines. Those
  * tests and the ones of a changed folder (`folderTests`) come after every other rule, each within its own seconds;
  * `unrunSubjects` holds the ones that do not fit.
+ * For code under `src/`, every cheap test of how it is put together (`structureTests`) runs besides, whatever the
+ * other rules took. `unrunStructure` holds the dearer ones that nothing runs.
  * Before them add the public entry's own test and spend remaining hand-written seconds on the integration
  * regressions. `unrunRegressions` lists the ones still left to CI for the gate's last line.
  * Each extra is `{ file, why, rule }`. The cheap guards in `first` run before the rest.
@@ -1879,6 +1931,7 @@ export function planTests({
   handSecs = HAND_SECS,
   sampleSecs = SAMPLE_SECS,
   pins3dSecs = PINS_3D_SECS,
+  structureSecs = STRUCTURE_SECS,
   // The real-tree comparison runs the same plan with this final pass omitted.
   // The gate always takes the default.
   includeRegressions = true,
@@ -2015,20 +2068,29 @@ export function planTests({
     scans.filter((g) => g.inferred),
   );
   // Last of all, so the tests of a change's folder and of its lines displace no pick above.
-  const heldNow = () => new Set([...capped, ...extras.map((e) => e.file)]);
-  const folder = folderTests(touched, related, durations, heldNow());
+  const heldNow = [...capped, ...extras.map((e) => e.file)];
+  const folder = folderTests(touched, related, durations, new Set(heldNow));
+  const lines = lineTests(diff, related, durations, new Set([...heldNow, ...folder.take.map((g) => g.file)]));
+  // Chosen apart from every rule, and added once all have chosen: it can only lengthen the list.
+  const structure = structureTests(ROOT, touched, files, durations, inputs, Infinity);
+  addExtras(
+    "structureTests",
+    structure.filter((g) => g.secs <= structureSecs),
+  );
   addExtras("folderTests", folder.take);
-  const lines = lineTests(diff, related, durations, heldNow());
   addExtras("lineTests", lines.take);
   const subjectCut = [...folder.cut, ...lines.cut].filter((g) => !selected(g.file));
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||
-    ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
+    (["textGuards", "treeGuards", "structureTests"].includes(e.rule) &&
+      (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
   const first = extras.filter(cheap).map((e) => e.file);
   const picked = [...extras.map((e) => e.file), ...capped];
   const cuts = [...samples.cut, ...tools.cut].map((g) => g.file);
   const unrunRegressions = regressions.cut.filter((f) => !selected(f));
   cuts.push(...unrunRegressions);
+  const structureCut = structure.filter((g) => !selected(g.file));
+  cuts.push(...structureCut.map((g) => g.file));
   const total = new Set([...related, ...guards.map((g) => g.file), ...picked, ...cuts]).size;
   // The hand-written rule may still run one the 3D budget cut, and never names one the 3D rule names.
   const unrun3d = threeD.cut.filter((g) => !picked.includes(g.file));
@@ -2037,6 +2099,8 @@ export function planTests({
   for (const g of unrunSamples) reported.add(g.file);
   const left = unrun.filter((g) => !reported.has(g.file));
   for (const g of left) reported.add(g.file);
+  const unrunStructure = structureCut.filter((g) => !reported.has(g.file));
+  for (const g of unrunStructure) reported.add(g.file);
   const unrunSubjects = [];
   for (const g of subjectCut) {
     if (reported.has(g.file)) continue;
@@ -2054,6 +2118,7 @@ export function planTests({
     first,
     total,
     unrun: left,
+    unrunStructure,
     unrunSubjects,
     unrunRegressions,
     unrun3d,

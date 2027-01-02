@@ -3237,6 +3237,9 @@ furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 
 
 - The `size`, or the outline, is the finished worktop. The cabinets under it stop `overhang` short of the seated
   side, and a dashed line on the plan marks where. The other sides don't move.
+- The hob or sink an island draws stands on the cabinets, never on the overhang. It keeps its size, and moves only where
+  part of it would stand past them. Where the cabinets are too small for it, it isn't drawn, and lint doesn't count it
+  as the kitchen's.
 - The side is the island's own `top`, `right`, `bottom` or `left` at `rotate 0`. It turns with `rotate` and `facing`,
   and `mirror` swaps left and right. An island drawn with `polygon` has no such sides: write the two corners of one
   edge, in either order, `seating edge from (0,0) to (2400,0)`. Its outline must have no corner that turns inward.
@@ -3325,8 +3328,8 @@ marks and a label. Without `text`, the measured length (mm) is shown. Endpoints
 are measured verbatim (never grid-snapped) and a zero `offset` draws the line on
 the measured segment itself, with no witness lines.
 
-**Which side it lands on is the endpoint ORDER.** The offset runs along the *left
-normal* of from→to, so `dim (0,6000)->(7000,6000) offset 500` reads below the
+**Which side it lands on is the endpoint ORDER.** The offset runs to the
+*right* of from→to as drawn, so `dim (0,6000)->(7000,6000) offset 500` reads below the
 plan while the same pair reversed reads above it. Getting this backwards pushes
 the line into the building, across labels and poché — the advisory
 [`W_DIM_INSIDE`](error-codes.md), whose machine-applicable fix swaps the two
@@ -3340,7 +3343,7 @@ in `skipped` and the remaining `W_DIM_INSIDE` in `unresolved`. Try a smaller off
 or a larger sheet, then preview with `archlang fix plan.arch --dry-run`.
 
 The number rides just outside its line, on the side the offset points, so a negative
-`offset` puts the line *and* its number on the right normal: `dim a->b offset -k` draws
+`offset` puts the line *and* its number on the left: `dim a->b offset -k` draws
 exactly what `dim b->a offset k` draws.
 
 **A `text` that reads as a length must agree with the line.** When the whole text is a
@@ -6564,11 +6567,31 @@ wall id (an unnamed wall's `<category>_<n>` id sorts by `n`), then the run of th
 first, then edge order (top, bottom, left, right); the order is total. A fixture in a corner with
 its back to the room is turned onto one: only the walls its size lets it back onto count, and among
 them the nearest face, then the smallest wall id, then the run written first, then edge order.
-`lint` still attaches no fix in those cases: a choice is not a proof. Repair never moves a piece
+`lint` still attaches no fix in those cases: a choice is not a proof.
+
+**Two pieces that overlap are parted by the shortest way**, and the later one in the file moves. Where
+that way ends in a wall, off the floor, in the next room, on the floor either piece is used from or
+on the 914 mm a way out of the building needs, repair takes the shortest other way that is clear of
+everything, among the places it tries. A fixture that needs a wall and has one is first slid along that wall,
+and taken off it only where none of the places tried along it is clear. A piece it moves out of an exterior doorway goes past those 914 mm in the
+same way. Of two equally short ways at right angles it takes one with floor to stand on, then one that
+leaves the piece against a wall, then the piece's own side before its back or front, and `reason` says
+which. Longer ways that are equally short are told apart in the same order. Where that order cannot tell them
+apart, as with two opposite ways, the piece is not moved and `unresolved` says so.
+
+**A move never seals a room off at its own door, and never makes a walk that is too narrow already
+narrower**, except that a piece drawn in a wall has to come out of it. Only the piece that would do it stays
+behind, and `unresolved` names the room. A piece that only goes back and forth between equally bad places stays
+where you drew it. Where a move is held back, repair tries it once more with the other pieces held. It does that
+for eight pieces at most, and the notes of the others say so.
+
+Repair never moves a piece
 onto floor no room covers, nor through a wall, nor onto a stair; a move that would is left out and
-reported (moving into the next room where no wall stands between them is allowed). A piece
+reported (moving into the next room where no wall stands between them is allowed, unless the piece is
+written `in` its room). A piece
 standing side-on to a wall, or in a polygon room, is left alone, as `W_FIXTURE_BACK_TO_ROOM` leaves
-it; a piece whose `size` runs the wrong way for its wall is reported with "swap W and H"; and a
+it; a piece whose `size` runs the wrong way for its wall is reported with "swap W and H", and with the
+`at`, `size` and `rotate` to write where one of the places tried along that wall is clear; and a
 piece whose turn is stated by `facing` is reported, never given a `rotate`. A piece on a stair's
 flight or landing (`W_FURNITURE_ON_STAIR`) is moved off it by the shortest move that clears the
 whole stair without running into a wall, so the stair joins its storeys again; two equally short
