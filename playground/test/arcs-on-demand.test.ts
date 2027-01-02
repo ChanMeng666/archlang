@@ -42,7 +42,8 @@ it("draws every example without the reader, whatever chains it is asked for", { 
     .filter(({ source }) => /\barc\b/.test(source));
   expect(curved.length).toBeGreaterThan(5);
   for (const { name, source } of curved) {
-    for (const text of [source, source.replace("{", "{\n  dims auto all\n")]) {
+    const at = source.indexOf("{") + 1;
+    for (const text of [source, `${source.slice(0, at)}\n  dims auto all\n${source.slice(at)}`]) {
       core.clearCache();
       core.compile(text);
       expect(asked.times, name).toBe(0);
