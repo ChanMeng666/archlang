@@ -1,9 +1,13 @@
 /** Furniture overlap on the drawn footprint (RM9.959). */
 import { describe, expect, it } from "vitest";
-import { compile, lint, repair } from "../src/index.js";
+import { compile, lint, makeVirtualWorld, repair, resolvePlan } from "../src/index.js";
 import { withStepMeter } from "../src/expr.js";
 import { polygonsOverlapCost } from "../src/geometry/polygon-extra.js";
 import { polygonsOverlap } from "../src/geometry/polygon.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { furnitureOverlap } from "../src/lint/rules/furniture.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { lintStoreys } from "../src/lint/storeys.js";
 import { interiorsMeet } from "./helpers/interiors-meet.js";
 
 const plan = (body: string) => `plan "Kitchen" {\n${body}\n}`;
@@ -119,5 +123,151 @@ describe("a TV above a console", () => {
     for (const x of [1400, 1800])
       expect(overlaps(plan(`${unit}${outline(corners, false)}\nfurniture tv at (${x},100) size 600x300`))).toEqual([]);
     expect(overlaps(plan(`${symbol.replace("tv_unit", "sideboard")}\n${tv}`))).toEqual([]);
+  });
+});
+
+describe("penetration at the return of an outline", () => {
+  const corners = "(0,0) (2000,0) (2000,400) (400,400) (400,2000) (0,2000)";
+  const island = (reverse: boolean) => `furniture island id=i ${outline(corners, reverse)}`;
+  const pieces = "furniture island at (0,0) size 400x2000\nfurniture island at (400,0) size 1600x400";
+  const bench = (x: number) => `furniture bench at (${x},800) size 500x500`;
+  const post = (x: number) => `column at (${x},800) size 500x500`;
+
+  it.each([post, bench])("agrees with the tiled island below, at and above the boundary for %s", (piece) => {
+    for (const x of [400, 399.5, 399.001, 399, 398.999, 350]) {
+      const want = (piece === post ? x <= 399 : x < 399) ? 1 : 0;
+      const body = (host: string) => plan(`${host}\n${piece(x)}`);
+      expect(overlaps(body(pieces))).toHaveLength(want);
+      expect(overlaps(body(island(false)))).toHaveLength(want);
+      expect(overlaps(body(island(true)))).toHaveLength(want);
+    }
+  });
+
+  it("preserves the two thresholds and the measured dimensions in every frame", () => {
+    for (let frame = 0; frame < 8; frame++) {
+      const body = (host: string, other: string) => placed(`${host}\n${other}`, frame);
+      for (const host of [pieces, island(frame % 2 === 0)]) {
+        expect(overlaps(body(host, post(399.5)))).toEqual([]);
+        expect(overlaps(body(host, bench(399)))).toEqual([]);
+        expect(overlaps(body(host, post(399)))[0]?.message).toContain(frame % 2 ? "500x1 mm" : "1x500 mm");
+      }
+    }
+  });
+
+  it("measures two concave pieces where their arms meet in either order", () => {
+    for (const x of [399.5, 399, 398.999]) {
+      const other = `furniture bench polygon (${x},800) (900,800) (900,1400) (700,1400) (700,1100) (${x},1100)`;
+      const tiled = `furniture bench at (${x},800) size ${900 - x}x300\nfurniture bench at (700,1100) size 200x300`;
+      const want = x < 399 ? 1 : 0;
+      expect(overlaps(plan(`${pieces}\n${tiled}`))).toHaveLength(want);
+      for (const [a, b] of [
+        [island(false), other],
+        [other, island(true)],
+      ])
+        expect(overlaps(plan(`${a}\n${b}`))).toHaveLength(want);
+    }
+  });
+
+  it("keeps separate contacts separate, including the dimensions of the one that warns", () => {
+    const u = `furniture island polygon (0,0) (2000,0) (2000,2000) (1600,2000)
+        (1600,400) (400,400) (400,2000) (0,2000)`;
+    for (const piece of ["column", "furniture bench"]) {
+      const src = (x: number) => plan(`${u}\n${piece} at (${x},800) size ${1600.5 - x}x500`);
+      expect(overlaps(src(399.5))).toEqual([]);
+      expect(overlaps(src(380))).toHaveLength(1);
+      if (piece === "column") expect(overlaps(src(380))[0]?.message).toContain("20x500 mm");
+    }
+  });
+});
+
+describe("shared bands around an inside corner", () => {
+  const shape = "furniture island polygon (0,0) (2000,0) (2000,400) (400,400) (400,2000) (0,2000)";
+  const tiles = "furniture island at (0,0) size 400x2000\nfurniture island at (400,0) size 1600x400";
+
+  it("does not combine shallow contact on perpendicular arms", () => {
+    for (const frame of [0, 1, 6, 7]) {
+      for (const piece of ["furniture bench at (399,399)", "column at (399.5,399.5)"]) {
+        for (const host of [tiles, shape])
+          expect(overlaps(placed(`${host}\n${piece} size 500x500`, frame))).toEqual([]);
+      }
+    }
+  });
+
+  it("keeps the same contact when either piece has a bevel elsewhere", () => {
+    const bevel = shape.replace("(0,0)", "(0,50) (50,0)");
+    const other = "furniture bench polygon (399,399) (899,399) (899,899) (399,899)";
+    const cut = other.replace("(899,899)", "(899,800) (800,899)");
+    for (const frame of [0, 1, 6, 7])
+      for (const body of [`${bevel}\n${other}`, `${cut}\n${shape}`, `${shape}\n${cut}`])
+        expect(overlaps(placed(body, frame))).toEqual([]);
+  });
+
+  it("joins the common span across a change in depth", () => {
+    const step = "furniture bench polygon (398.5,800) (399.25,800) (399.25,900) (800,900) (800,1200) (398.5,1200)";
+    for (const frame of [0, 1, 6, 7]) {
+      expect(overlaps(placed(`${shape}\n${step}`, frame))).toHaveLength(1);
+    }
+  });
+});
+
+describe("outline overlap across lint consumers", () => {
+  it("retains the separate front warning until the two pieces actually collide", () => {
+    const codes = (y: number) => {
+      const src = plan(`furniture fridge polygon (0,0) (200,0) (200,${y}) (2000,${y}) (2000,2000) (0,2000)
+        furniture basin at (400,800) size 500x500`);
+      expect(compile(src).errors).toEqual([]);
+      return lint(src)
+        .map((d) => d.code)
+        .filter((c) => c === "W_FURN_CLEARANCE" || c === "W_FURNITURE_OVERLAP");
+    };
+    expect(codes(1299)).toEqual(["W_FURN_CLEARANCE"]);
+    expect(codes(1298)).toEqual(["W_FURNITURE_OVERLAP"]);
+  });
+
+  it("measures a sloped crossing between vertices in both directions", () => {
+    const triangle = "furniture island polygon (0,0) (2000,0) (0,2000)";
+    for (const x of [999.5, 999, 998.5]) {
+      const wedge = `furniture bench polygon (${x},1000) (2000,1000) (${x},2000)`;
+      const column = `column at (${x},1000) size 500x500`;
+      for (const frame of [0, 1, 4, 5]) {
+        expect(overlaps(placed(`${triangle}\n${wedge}`, frame))).toHaveLength(x < 999 ? 1 : 0);
+        expect(overlaps(placed(`${column}\n${triangle}`, frame))).toHaveLength(x <= 999 ? 1 : 0);
+      }
+    }
+  });
+
+  it("keeps an imported component's cases separate across two floors", () => {
+    const world = makeVirtualWorld({
+      "kit.arch": plan(`component kit(x) {
+      furniture island polygon (0,0) (2000,0) (2000,400) (400,400) (400,2000) (0,2000) label ""
+      furniture bench at (x,800) size 500x500 label "凳子"
+    }`),
+    });
+    const src = plan(`import "kit.arch": kit
+      level 0 { place kit(399) as lower at (0,0) }
+      level 1 { place kit(398) as upper at (0,0) }`);
+    expect(compile(src, { world }).errors).toEqual([]);
+    const found = lint(src, { world }).filter((d) => d.code === "W_FURNITURE_OVERLAP");
+    expect(found.map((d) => d.message)).toEqual(['Furniture "凳子" overlaps "island".']);
+  });
+
+  it("charges the overlap check before using a partial measurement", () => {
+    const body = Array.from(
+      { length: 12 },
+      (_, i) => `furniture bench polygon (0,0) (500,${i}) (500,500) (0,500)`,
+    ).join("\n");
+    const { ir, levels } = resolvePlan(plan(body));
+    expect(ir).toBeDefined();
+    const read = (left: number) => {
+      const [s] = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { planSteps: { left } });
+      const skipped: string[] = [];
+      const ctx = buildLintContext(s!.ir, DEFAULT_RULESET, [], s!.building, (reason) => skipped.push(reason));
+      return { warnings: furnitureOverlap.check(ctx).length, skipped };
+    };
+    expect(read(10000)).toEqual({ warnings: 66, skipped: [] });
+    const limited = read(0);
+    expect(limited.skipped).toEqual(["plan-budget"]);
+    expect(limited.warnings).toBeGreaterThan(0);
+    expect(limited.warnings).toBeLessThan(66);
   });
 });

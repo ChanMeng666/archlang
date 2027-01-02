@@ -44,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
+- **Behaviour change.** Two L-shaped islands sharing a worktop can now raise
+  `W_FURNITURE_OVERLAP` even when their returns only touch. `repair` names both fixed outlines.
+  Lint measures the shared footprint at an inside corner and keeps separate contacts apart.
+  A TV over a `tv_unit` drawn with `polygon` still warns, with a suggestion to move or resize
+  a piece. The outline has no built-in TV.
 
 ## [1.90.0] - 2027-01-01
 
