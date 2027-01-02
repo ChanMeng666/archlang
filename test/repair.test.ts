@@ -10,7 +10,7 @@ import * as swing from "../src/geometry/swing-overlap.js";
 import { compile, doorLeaves, format, repair, lint } from "../src/index.js";
 import type { RFurniture } from "../src/ir.js";
 import type { Diagnostic } from "../src/diagnostics.js";
-import { newRepairErrors } from "../src/repair-check.js";
+import { finalBlockers, newRepairErrors } from "../src/repair-check.js";
 
 /**
  * `arch repair` — the explicit source-to-source corrector (ADR 0006). It emits new
@@ -389,8 +389,83 @@ describe("arch repair", () => {
     expect(r1.source).toBe(SANDWICH);
     const note = r1.unresolved.find((u) => u.id === "b");
     expect(note?.reason).toBe(
-      "moving it to (400,100) would push it into a wall, which the plan does not have now — left in place; adjust manually",
+      'at its final position it overlaps "a" — moving it to (400,100) would push it into wall "w", which the plan does not have now — left in place; adjust manually',
     );
+  });
+
+  const seat = `plan "Seat" {
+  units mm
+  room id=hall at (0,0) size 6000x4000
+  wall id=post partition thickness 100 { (2750,1200) (2750,1850) }
+  wall id=front partition thickness 100 { (2400,2150) (4000,2150) }
+  furniture armchair id=bench at (2600,1500) size 600x600
+  furniture table id=late at (3100+0,1500) size 400x400
+  furniture chair id=reader at (2500,3000) size 400x400 facing bench
+}`;
+
+  it("names the solids, seat front and later neighbour after a facing constraint vetoes a move", () => {
+    const check = (source: string, faults: string[], codes: string[]) => {
+      expect(compile(source).errors).toEqual([]);
+      const r = repair(source);
+      expect(r.source).toBe(source);
+      expect(r.changes).toEqual([]);
+      const notes = r.unresolved.filter((n) => n.id === "bench" && n.reason.includes("E_FACING_MISS"));
+      expect(notes).toHaveLength(1);
+      expect(notes[0]!.reason.split(" — ")[0]).toBe(`at its final position it ${faults.join(" and ")}`);
+      expect(
+        lint(r.source)
+          .flatMap((d) =>
+            d.code?.match(/^W_(FURNITURE_OVERLAP|FURNITURE_WALL_COLLISION|SEAT_FACING_WALL)$/) ? [d.code] : [],
+          )
+          .sort(),
+      ).toEqual(codes.sort());
+    };
+    const post = 'penetrates wall "post"';
+    const front = 'has its front against wall "front"';
+    const later = 'overlaps "late"';
+    const hit = "W_FURNITURE_WALL_COLLISION";
+    const seatWall = "W_SEAT_FACING_WALL";
+    const pair = "W_FURNITURE_OVERLAP";
+    check(seat, [post, front, later], [hit, seatWall, pair]);
+    check(seat.replace("3100+0", "3199+0"), [post, front], [hit, seatWall]);
+    check(seat.replaceAll("2150", "2150.001"), [post, later], [hit, pair]);
+    check(
+      seat.replace("  furniture armchair", "  opening on front at 600 width 1000\n  furniture armchair"),
+      [post, later],
+      [hit, pair],
+    );
+    check(seat.replace("table id=late", "rug id=late"), [post, front], [hit, seatWall]);
+    check(
+      seat.replace("  furniture armchair", "  window on post at center width 650 sill 0\n  furniture armchair"),
+      [front, later],
+      [seatWall, pair],
+    );
+    const notched = seat.replace(
+      "table id=late at (3100+0,1500) size 400x400",
+      "counter id=late polygon (3100,1000) (3800,1000) (3800,1900) (3300,1900) (3300,1350) (3100,1350)",
+    );
+    check(notched, [post, front], [hit, seatWall]);
+    check(notched.replaceAll("3300", "3150"), [post, front, later], [hit, seatWall, pair]);
+  });
+
+  it("withdraws the neighbour's trial-only overlap and keeps a real one", () => {
+    const source = seat.replace("3100+0", "3350+0");
+    expect(compile(source).errors).toEqual([]);
+    const r = repair(source);
+    expect(r.source).toBe(source);
+    expect(has(r.source, "W_FURNITURE_OVERLAP")).toBe(false);
+    expect(r.unresolved.some((n) => n.id === "late")).toBe(false);
+    const left = repair(seat).unresolved.filter((n) => n.id === "late");
+    expect(left).toMatchObject([
+      { reason: expect.stringContaining('overlaps "bench" — its coordinates are expressions') },
+    ]);
+  });
+
+  it("charges the final check before reading the returned floor", () => {
+    const ir = resolvePlan(seat).ir!;
+    const pieces = ir.elements.filter((f): f is RFurniture => f.kind === "furniture");
+    const checked = finalBlockers(ir, pieces, () => false);
+    expect(checked(pieces[0]!)).toBe("the final placement check reached its work limit");
   });
 
   it("keeps the cycle fault alongside the facing error that refused its proposed seat", () => {

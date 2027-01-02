@@ -652,6 +652,44 @@ describe("repair — inside a placed component", () => {
     );
   }, 120_000);
 
+  it("rechecks the same placed seat against each storey's own wall after a refused move", () => {
+    fc.assert(
+      fc.property(fc.array(frame, { minLength: 3, maxLength: 5 }), (frames) => {
+        const levels = frames.map(
+          ({ rotate, mirror, at }, i) =>
+            `level ${i} { place body() as unit at (${at.x},${at.y}) rotate ${rotate}${mirror ? ` mirror ${mirror}` : ""} }`,
+        );
+        const src = `plan "Seats" {
+  component body() {
+    wall id=post partition thickness 100 { (2750,1200) (2750,1850) }
+    wall id=front partition thickness 100 { (2400,2150) (4000,2150) }
+    furniture armchair id=bench at (2600,1500) size 600x600
+    furniture table id=late at (3100+0,1500) size 400x400
+    furniture chair id=reader at (2500,3000) size 400x400 facing bench
+  }
+  ${levels.join("\n  ")}
+}`;
+        expect(errorsOf(src)).toEqual([]);
+        const r = repair(src);
+        expect(r.source).toBe(src);
+        const hits = lint(src)
+          .filter((d) => d.code === "W_SEAT_FACING_WALL")
+          .map((d) => d.level);
+        expect(hits).toEqual(frames.map((_, i) => i));
+        expect(
+          r.unresolved
+            .filter(
+              (u) =>
+                u.id === "unit.bench" &&
+                u.reason.includes('has its front against wall "unit.front" and overlaps "unit.late"'),
+            )
+            .map((u) => u.level),
+        ).toEqual(hits);
+      }),
+      { numRuns: runs(8) },
+    );
+  });
+
   it("drawn on two storeys: idempotent, compiles, every move is where it says, and a refused one did not move", async () => {
     // The storeys place it differently, and one has a wall of its own through it, so they often disagree.
     const last = "  place body() as g at (0,0)\n}\n";

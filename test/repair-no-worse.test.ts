@@ -196,7 +196,7 @@ describe("repair — order dependence, stated rather than hidden", () => {
     const r = repair(plan(A, B));
     expect(r.changed).toBe(false);
     expect(r.unresolved.map((u) => u.reason)).toContain(
-      'moving it to (2000,1000) would overlap "c", which the plan does not have now — left in place; adjust manually',
+      'at its final position it overlaps "a" — moving it to (2000,1000) would overlap "c", which the plan does not have now — left in place; adjust manually',
     );
     expect(newConflicts(plan(A, B), r.source)).toEqual([]);
   });

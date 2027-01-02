@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
+- After a proposed furniture move is refused, `repair` now distinguishes what the move would hit
+  from what still blocks the piece in the returned plan. It checks the seat front and pieces written
+  later on the same floor, and names the wall or neighbour.
 
 ## [1.90.0] - 2027-01-01
 
