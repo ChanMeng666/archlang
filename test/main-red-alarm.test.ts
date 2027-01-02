@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { MAX_CHAIN } from "../scripts/ci-push-range.mjs";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { judgeMain } from "../scripts/main-red.mjs";
 
 const workflow = (name: string) => readFileSync(join(__dirname, "../.github/workflows", name), "utf8");
@@ -35,7 +37,10 @@ interface Scene {
   comments?: Array<{ user: { login: string }; body: string }>;
   /** The runs that can be read one by one; any other read fails. */
   runs?: Record<number, Run>;
-  /** The green push runs, by run number, and what the records step of each did; `null`: the list fails. */
+  /**
+   * The green push runs, by run number, and what the records step of each did; `null`: the list fails. By default
+   * one full run older than every run a test names: a records run's anchor, which answers for no listed run.
+   */
   greens?: Record<number, string> | null;
   /** The red code push runs in the same list, by run number. */
   reds?: number[];
@@ -53,7 +58,7 @@ interface Scene {
 
 /** Run the alarm once; run numbers default to their ids. Returns what it did to the issue. */
 async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "nothing"> {
-  const { conclusion = "success", step, lists = 1, comments = [], runs = {}, greens = {}, reds = [] } = o;
+  const { conclusion = "success", step, lists = 1, comments = [], runs = {}, greens = { 0: CODE }, reds = [] } = o;
   const issue = { number: 5, user: BOT, body: `<!-- archlang-main-red -->\n- aaaaaaaa "x": ${url(lists ?? 0)}` };
   let did: Awaited<ReturnType<typeof alarm>> = "nothing";
   const stepOf = (id: number) => (id === 9 ? step : reds.includes(id) ? CODE : greens?.[id]);
@@ -309,11 +314,21 @@ describe("main-red.yml: a green run closes the issue", () => {
     // Behind the anchor, or newer than the records run: not what it leans on.
     expect(await closes({ ...o, greens: { 8: CODE }, reds: [7] })).toBe(true);
     expect(await closes({ ...o, greens: { 8: CODE }, reds: [10] })).toBe(true);
-    // No anchor to be found, or no list.
+    // No anchor to be found, an empty list, or no list.
+    expect(await closes({ ...o, greens: {} })).toBe(false);
     expect(await closes({ ...o, greens: { 8: RECORDS, 7: RECORDS } })).toBe(false);
     expect(await closes({ ...o, greens: null })).toBe(false);
     // A code run leans on nothing.
     expect(await closes({ step: CODE, runs: { 1: red }, reds: [8] })).toBe(true);
+  });
+
+  it("looks for the anchor as far back as ci-push-range.mjs's MAX_CHAIN, and no further", async () => {
+    // Run 9 is the records run; numbers below zero only make the line long enough.
+    const line = (length: number) =>
+      Object.fromEntries(Array.from({ length }, (_, i) => [8 - i, i === length - 1 ? CODE : RECORDS]));
+    const o = { step: RECORDS, runs: { 1: green } };
+    expect(await closes({ ...o, greens: line(MAX_CHAIN) })).toBe(true);
+    expect(await closes({ ...o, greens: line(MAX_CHAIN + 1) })).toBe(false);
   });
 
   it("a listed run that cannot be read leaves the issue open, without failing the alarm", async () => {
