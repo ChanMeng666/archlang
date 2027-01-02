@@ -1,0 +1,22 @@
+{
+  "project": "One wall face",
+  "level": null,
+  "wall": "north",
+  "side": { "toward": [3000, -1000] },
+  "bases": [
+    {
+      "name": "axis to axis",
+      "ends": [
+        { "at": [0, 0], "source": "Order 7, axis 1", "meets": ["west"] },
+        { "at": [6000, 0], "source": "Order 7, axis 2", "meets": ["east"] }
+      ]
+    },
+    {
+      "name": "corner to corner",
+      "ends": [
+        { "at": [0, 0], "extend": 75, "source": "Order 8, outside corner", "meets": ["west"] },
+        { "at": [6000, 0], "extend": 75, "source": "Order 8, outside corner", "meets": ["east"] }
+      ]
+    }
+  ]
+}

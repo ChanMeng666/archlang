@@ -1,15 +1,15 @@
 /**
- * What `W_STAIR_NO_LANDING` can and cannot say about a lawn at the head of a stair (card RM9.803): it reads
- * whether a lower storey's rooms or closed exterior walls lie under the landing's middle, and no height.
+ * What `W_STAIR_NO_LANDING` can and cannot say about a lawn at the head of a stair (cards RM9.803, RM9.947): it reads
+ * whether a lower storey's rooms or closed exterior walls lie under the landing's middle, and the written heights of
+ * the flat roofs there.
  *
  * Each row of {@link ROWS} writes by hand what stands under the landing and how high its top is, checks that
  * height against the elevations `describe()` prints, and records the verdict of today beside it.
  *
  * A row with a `knownGap` records a verdict that is wrong, or right only by luck. It is not endorsed: a later card
  * that closes the gap changes that row, and a red row here is then the repair showing, not a break. The gaps are
- * lawns apart in height and silent (`height`), ground that is there and reported missing (`roof-only`, `site`,
- * `terrain`), a landing judged by its one middle point (`middle-only`), and a storey with no room, whose floor is
- * never asked about (`no-room`). A card that reads written heights also changes the height sweep and the charges.
+ * ground that is there and reported missing (`site`, `terrain`), a landing judged by its one middle point
+ * (`middle-only`), and a storey with no room, whose floor is never asked about (`no-room`).
  *
  * The judgement table in words is `docs/plans/product-roadmap/design/lawn-landing-height.md`.
  */
@@ -100,7 +100,7 @@ interface Row {
   /** Today's verdict at the head: `null` for silence. */
   verdict: string | null;
   /** Why today's verdict is not to be relied on (the header). */
-  knownGap?: "height" | "roof-only" | "site" | "terrain" | "middle-only" | "no-room";
+  knownGap?: "site" | "terrain" | "middle-only" | "no-room";
   skips?: string[];
 }
 
@@ -112,8 +112,8 @@ const ROWS: readonly Row[] = [
     top: { level: 0, eaves: 3000 },
     gap: 2400,
     height: "apart",
-    verdict: null,
-    knownGap: "height",
+    verdict:
+      "there is no floor (over the floor of level 0 the lawn is at 5400 mm and the flat roof under it at 3000 mm, 2400 mm lower), where a landing as long as the flight is wide needs 1000 mm (1000 mm short).",
   },
   {
     name: "B: that hall and roof moved 2000 mm right, nothing under the landing",
@@ -154,18 +154,17 @@ const ROWS: readonly Row[] = [
     top: { level: 1, eaves: 2000 },
     gap: 400,
     height: "apart",
-    verdict: null,
-    knownGap: "height",
+    verdict:
+      "there is no floor (over the floor of level 1 the lawn is at 2400 mm and the flat roof under it at 2000 mm, 400 mm lower), where a landing as long as the flight is wide needs 1000 mm (1000 mm short).",
   },
   {
-    name: "a flat roof at the lawn's level with no room or closed wall under it is not read",
+    name: "a flat roof at the lawn's level with no room or closed wall under it holds the lawn up",
     plan: { low: room("wide", ASIDE) + roof(UNDER, "eaves 5400") },
     projection: false,
     top: { level: 0, eaves: 5400 },
     gap: 0,
     height: "level",
-    verdict: NO_FLOOR,
-    knownGap: "roof-only",
+    verdict: null,
   },
   {
     name: "no heights, a hall two storeys down under the landing",
@@ -216,14 +215,14 @@ const ROWS: readonly Row[] = [
     verdict: null,
   },
   {
-    name: "a lawn on storey 1 with only the basement under it, 2400 mm over the basement's roof",
+    name: "apart: a lawn on storey 1 over the basement alone, 2400 mm over the basement's flat roof",
     plan: { numbers: [-1, 0, 1], low: room("wide", UNDER) + roof(UNDER, "eaves 3000") },
     projection: true,
     top: { level: -1, eaves: 3000 },
     gap: 2400,
     height: "apart",
-    verdict: null,
-    knownGap: "height",
+    verdict:
+      "there is no floor (over the floor of level -1 the lawn is at 5400 mm and the flat roof under it at 3000 mm, 2400 mm lower), where a landing as long as the flight is wide needs 1000 mm (1000 mm short).",
   },
   {
     name: "a hall under half of the landing, its edge on the middle",
@@ -362,7 +361,7 @@ suite("a lawn at a stair's head: what is under it, and what today's check says (
         ? []
         : [[lawn, `The stair in the middle of the plan on level ${lawn} has no landing at its head: ${row.verdict}`]],
     );
-    // The check ran: silence above is a verdict on the projection, not a check left out.
+    // The check ran: silence above is a verdict, not a check left out.
     expect(skips(src)).toEqual(row.skips ?? []);
     expect(stairs(src).status).toBe(row.skips ? "partial" : "ran");
   });
@@ -400,20 +399,22 @@ suite("a lawn at a stair's head: what is under it, and what today's check says (
       ).toEqual([0, 1, 2].flatMap((n) => [`${n} W_NO_ENTRANCE`, `${n} W_ROOM_DISCONNECTED`]));
   });
 
-  it("the verdict follows the projection alone: every height swept leaves it where it was", () => {
+  it("over a footprint the roof's written height decides; with nothing under the landing none does", () => {
     let read = 0;
-    for (const [low, count] of [
-      [UNDER, 0],
-      [ASIDE, 1],
+    // The lawn is at 3000 + storey: 5100, 5400, 6000 and 9000. The roof is lower at 2400 and 3000, level at
+    // 3000 + storey, and level or higher at 9000.
+    for (const [low, counts] of [
+      [UNDER, [1, 1, 0, 0]],
+      [ASIDE, [1, 1, 1, 1]],
     ] as const)
       for (const storey of [2100, 2400, 3000, 6000])
-        for (const eaves of [2400, 3000, 3000 + storey, 9000]) {
+        for (const [i, eaves] of [2400, 3000, 3000 + storey, 9000].entries()) {
           const src = building({
             low: room("wide", low) + roof(low, `eaves ${eaves}`),
             heights: [3000, storey, 3000],
           });
           expect(errors(src)).toEqual([]);
-          expect(landings(src), `${low} ${storey} ${eaves}`).toHaveLength(count);
+          expect(landings(src), `${low} ${storey} ${eaves}`).toHaveLength(counts[i]!);
           read++;
         }
     expect(read).toBe(32);
@@ -433,7 +434,7 @@ const TURNS = [
 
 suite("the same verdicts turned, mirrored and written backwards, and the hint pasted back", () => {
   /** A, B or C with each storey in a component, all three placed by `turn`; `back` writes the rings backwards.
-   *  Without the roof, which no component may hold and no verdict above reads. */
+   *  Without the roof, which no component may hold. */
   const placed = (
     low: Box,
     mid: Box,
@@ -577,8 +578,8 @@ ${flights("down")}
     // Refused, it answers "not in the air", which is why the caller must decline the whole storey, as above.
     expect(ask({ x: 500, y: 500 }, 1)).toEqual([false, [3, 4]]);
     expect(ask({ x: 500, y: 500 }, 0)).toEqual([false, [3]]);
-    // Found on the lowest storey, the next is not asked for.
-    expect(ask({ x: 2500, y: 500 }, 2)).toEqual([false, [3]]);
+    // Under the hall on the lowest storey: its flat roof's 4 corners, then the storey above it, refused here.
+    expect(ask({ x: 2500, y: 500 }, 2)).toEqual([false, [3, 4, 4]]);
     expect(storeys[0]!.building!.lawnInAir).toBeUndefined();
   });
 });

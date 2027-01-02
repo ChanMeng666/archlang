@@ -55,6 +55,7 @@ import type { FacadeOpening, Side, SideGeom } from "./facade.js";
 import {
   SIDES,
   TICK_TOL,
+  chainEnds,
   cleanTicks,
   facadeAt,
   facadeOpenings,
@@ -66,6 +67,7 @@ import {
 } from "./facade.js";
 import {
   anchorChromeToSheet,
+  type ChromeLayout,
   dimReach,
   historicalNorth,
   layoutChrome,
@@ -87,7 +89,16 @@ import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { thicknessRows } from "./thickness-note.js";
-import { type Box, boxesMeet, emptyBox, grow, LABEL_LINE_PITCH, type TextBox, textBox } from "./text-layout.js";
+import {
+  type Box,
+  boxesMeet,
+  emptyBox,
+  grow,
+  LABEL_LINE_PITCH,
+  type TextBox,
+  textBox,
+  textLeaves,
+} from "./text-layout.js";
 import { curveOnSheet, dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
@@ -287,6 +298,9 @@ export function carryDrawnAutoDims(from: object, to: object, copy: (laid: DrawnA
   const laid = DRAWN_AUTO_DIMS.get(from);
   if (laid) DRAWN_AUTO_DIMS.set(to, copy(laid));
 }
+
+/** The `W_DRAWING_OVERFLOW` message of a page that grew past its paper to hold a text (`keepOnPage`). */
+export const TEXT_PAST_SHEET = new WeakMap<object, string>();
 
 /** {@link drawnLeaders} beside the Scene that drew them: data kept off the Scene, so its bytes are unchanged. */
 export const DRAWN_LEADERS = new WeakMap<object, readonly DrawnLeader[]>();
@@ -504,7 +518,7 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
 
     if (wantOpenings && mine.length > 0) {
       const edges = mine.flatMap((op) => [op.along - op.width / 2, op.along + op.width / 2]);
-      emitChain(g, cleanTicks([g.lo, ...edges, g.hi], g.lo, g.hi), slotAt(0), sizes.dimFont, dims);
+      emitChain(g, cleanTicks(chainEnds(g, edges), g.lo, g.hi), slotAt(0), sizes.dimFont, dims);
     }
     if (wantAxis) {
       // Declared axes on this direction win: the middle chain becomes the true GB/T
@@ -521,12 +535,8 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
             );
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }
-    if (
-      wantOverall &&
-      !g.profile.uncertain &&
-      !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))
-    ) {
-      emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
+    if (wantOverall && !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))) {
+      emitChain(g, chainEnds(g), slotAt(2), sizes.dimFont, dims);
     }
     if (dims.length > before) sides.add(side);
   }
@@ -1271,6 +1281,7 @@ export function drawScene(
   work: CompileWork | undefined,
   {
     sheetTableNodes,
+    keepOnPage,
     openingRows,
     openingTagNodes,
     sceneLegend,
@@ -1761,7 +1772,53 @@ export function drawScene(
   // Page chrome (scale bar + title block) sits below the dimension band; the page
   // margins grow per-side so neither the chrome nor any dimension clips (shared with
   // the SVG/PDF backends via the one layoutChrome source).
-  let chrome = chromeOf(nodes);
+  const lay = () => {
+    const chrome = chromeOf(nodes);
+    const content = contentOf(chrome.margin);
+    return { chrome, content, page: paper ? pageFor(content, paper) : content, below: chrome.scaleBar.y0 };
+  };
+  let laid = lay();
+  /** The chrome as `page` holds it: on a sheet the bottom chrome belongs in the sheet's corners, not beside the
+   *  plan, but only when the corner band is provably clear of the drawing (see the helper). */
+  const anchored = ({ chrome, content, page }: typeof laid): ChromeLayout =>
+    ir.sheet && paper ? anchorChromeToSheet(chrome, page, sizes.margin, content.y + content.h, refDim) : chrome;
+  let texts: readonly ScenePrim[] = [];
+  const arrowOn = (chrome: ChromeLayout, page: BBox, margin: PageMargins) =>
+    northArrowBox({
+      bounds: b,
+      refDim,
+      baseMargin: sizes.margin,
+      nodes,
+      texts,
+      deg: northBearingDeg(ir.north),
+      word: wording.has("north") ? wording.word("north") : "N",
+      page,
+      margin,
+      sheet: !!(ir.sheet && paper),
+      chrome,
+    });
+  // A text that page's edge would cut moves or wraps (card RM9.950).
+  let past: string | undefined;
+  if (nodes.some((n) => textLeaves(n.prim, laid.page)))
+    ({
+      laid,
+      texts,
+      warning: past,
+    } = keepOnPage({
+      ir,
+      nodes,
+      drawn: drawnElements,
+      autoDims,
+      leaders,
+      first: laid,
+      lay,
+      arrow(now, kept) {
+        texts = kept;
+        return ir.hide?.north ? undefined : arrowOn(anchored(now), now.page, now.chrome.margin).north.box;
+      },
+      thin: sizes.thin,
+    }));
+  let { chrome, content } = laid;
   let m = chrome.margin;
 
   // The page. Without a sheet it is the content box (drawing + grown margins) — the
@@ -1769,22 +1826,12 @@ export function drawScene(
   // denominator) and the content box is centred on it; if the laid-out content is
   // bigger than the sheet (an authored scale we warned about with `W_SCALE_OVERFLOW`)
   // the page grows to contain it, so a drawing is never clipped to make a sheet fit.
-  let content = contentOf(m);
   let sheet: SceneSheet | undefined;
   if (ir.sheet && paper) {
-    const pageW = Math.max(paper.w, content.w);
-    const pageH = Math.max(paper.h, content.h);
-    const page = {
-      x: content.x + (content.w - pageW) / 2,
-      y: content.y + (content.h - pageH) / 2,
-      w: pageW,
-      h: pageH,
-    };
-    const grown = pageW > paper.w || pageH > paper.h;
+    const { page } = laid;
+    const grown = page.w > paper.w || page.h > paper.h;
     sheet = { ...ir.sheet, page, grown };
-    // On a sheet the bottom chrome belongs in the sheet's corners, not beside the plan —
-    // but only when the corner band is provably clear of the drawing (see the helper).
-    chrome = anchorChromeToSheet(chrome, page, sizes.margin, content.y + content.h, refDim);
+    chrome = anchored(laid);
   }
 
   // The sheet tables are ordinary `annotations`-pass primitives, so every backend that
@@ -1808,18 +1855,7 @@ export function drawScene(
   // overlay never moves it. Off a sheet, and only when no spot has room, the top and right
   // margins grow for it, so the content box is re-taken; a sheet's page never grows.
   if (!ir.hide?.north) {
-    const placed = northArrowBox({
-      bounds: b,
-      refDim,
-      baseMargin: sizes.margin,
-      nodes,
-      deg: northBearingDeg(ir.north),
-      word: wording.has("north") ? wording.word("north") : "N",
-      page: sheet ? sheet.page : content,
-      margin: m,
-      sheet: sheet !== undefined,
-      chrome,
-    });
+    const placed = arrowOn(chrome, sheet ? sheet.page : content, m);
     // Recorded only when the arrow stands somewhere else than it always stood: one left there
     // (its spot clear, or a sheet with no room elsewhere) keeps its Scene's bytes too, and the
     // backends draw an absent `north` at `historicalNorth`.
@@ -1906,7 +1942,15 @@ export function drawScene(
   attachSceneParts(scene, drawnElements, autoDims, registry);
   DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });
   DRAWN_LEADERS.set(scene, leaders);
+  if (sheet?.grown && past) TEXT_PAST_SHEET.set(scene, past);
   return scene;
+}
+
+/** The `paper` centred on the laid-out `content`, grown where that is larger. */
+function pageFor(content: BBox, paper: { w: number; h: number }): BBox {
+  const w = Math.max(paper.w, content.w);
+  const h = Math.max(paper.h, content.h);
+  return { x: content.x + (content.w - w) / 2, y: content.y + (content.h - h) / 2, w, h };
 }
 
 /** A node every annotation pass reads as nothing: on the `floor` pass (under the labels), with no point. */

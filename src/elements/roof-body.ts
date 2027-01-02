@@ -215,12 +215,13 @@ function selectRing(n: RoofNode, ctx: ResolveCtx, overhang: number, verge: numbe
   if (n.wall !== undefined) {
     noteIdUse("wall", n.wall, n, "wall");
     const named = walls.find((w) => w.id === n.wall);
-    if (named && named.status !== "demolish" && hasClosingSegment(named)) return named;
+    // An old roof may be written on the old walls it comes out with.
+    const gone = named?.status === "demolish" && n.status !== "demolish";
+    if (named && !gone && hasClosingSegment(named)) return named;
     const ref = `wall "${shortWallId(n.wall)}"`;
     if (!named) return diag("E_ROOF_WALL", `names ${ref}, which this plan does not declare`);
     const follows = `follows ${ref}, which is `;
-    if (named.status === "demolish")
-      return diag("E_ROOF_WALL", follows + "marked `status demolish`. Name a wall that stays.");
+    if (gone) return diag("E_ROOF_WALL", follows + "marked `status demolish`. Name a wall that stays.");
     const why = follows + "not a closed ring — an overhang is offset from a loop, so ";
     return named.closed
       ? diag("E_ROOF_WALL", why + "use at least three points")
@@ -1098,7 +1099,7 @@ function outlineOf(n: RoofNode, ctx: ResolveCtx): RRoof {
       return diag("E_ROOF_OVERHANG", `must have a positive \`verge\` (got ${fmtMessage(verge)} mm)`, n.vergeSpan);
   }
 
-  const wall = n.walls ? listedRing(n.walls, ctx) : selectRing(n, ctx, overhang, verge);
+  const wall = n.walls ? listedRing(n.walls, ctx, n.status === "demolish") : selectRing(n, ctx, overhang, verge);
   if (!wall) return diag();
   if ("ring" in wall) return wall;
   const multi = "segments" in wall;

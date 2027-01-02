@@ -187,7 +187,9 @@ or axis on the band. Leave such a requirement explicitly unchecked in the origin
 
 Only walls are read: a column in the room does not shorten the span, as with `keep`. A room drawn
 to the faces of its walls has no wall inside its outline, so its span is refused; draw the room to the
-walls' centrelines. Under `--stage`, a clear span is due at `walls`.
+walls' centrelines. This is deliberate. Such an outline does not say where the walls stand: the same rectangle
+can belong to a room drawn to its finished faces, or to one whose wall was forgotten or misplaced. Taking the
+room's own size as the clear span would pass both. Under `--stage`, a clear span is due at `walls`.
 
 A clear span requires a rectangular `size` room. Like `keep`, it refuses even a four-corner
 polygon. The brief also refuses a missing wall, an open side or any segment the scan

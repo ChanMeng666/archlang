@@ -8,12 +8,15 @@
  * the step meter.
  */
 
+import { MODEL_RANGE_MM } from "../num-format.js";
+import { MAX_STOOLS } from "../stool-limits.js";
 import {
   ARC_DIRS,
   AUTO_DIMS_MODES,
   COMPASS_DIRECTIONS,
   FENCE_STYLES,
   FURNITURE_ANCHORS,
+  SEATING_SIDES,
   HEMISPHERES,
   OUTDOOR_KINDS,
   RAIL_EDGES,
@@ -685,6 +688,37 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               left: SIDE_ALLOW,
               right: SIDE_ALLOW,
               corners: END_ALLOW,
+            },
+          },
+          seating: {
+            type: "array",
+            maxItems: 1,
+            description:
+              "Stools along one side of an `island` (`seating`): a rectangle placed by `x` and `y`, or a convex `polygon`. The island's size is its worktop's.",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["stools", "overhang"],
+              properties: {
+                side: {
+                  enum: [...SEATING_SIDES],
+                  description: "The seated side of a rectangle, its own: read before `mirror` and `rotate`.",
+                },
+                from: { ...POINT_SCHEMA, description: "One end of the seated edge of a `polygon`." },
+                to: { ...POINT_SCHEMA, description: "The other end of that edge." },
+                stools: { type: "integer", minimum: 1, maximum: MAX_STOOLS, description: "How many stools." },
+                overhang: {
+                  type: "number",
+                  minimum: 0,
+                  description: "How far in millimetres the worktop passes the cabinets on that side.",
+                },
+                clear_behind: {
+                  type: "number",
+                  exclusiveMinimum: 0,
+                  maximum: MODEL_RANGE_MM,
+                  description: "Free floor asked for behind the stools, in millimetres (`clear behind`).",
+                },
+              },
             },
           },
           label: { type: "string", description: "Label for the generic rectangle fallback." },

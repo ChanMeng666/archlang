@@ -284,6 +284,13 @@ export function parseHexColor(c: string): [number, number, number] | null {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+/** A hex colour as its opaque part and its two alpha digits, lowercase; any other string, and no digits. */
+function splitAlpha(c: string): [rgb: string, alpha: string] {
+  const m = /^\s*#(?:([0-9a-f]{3})([0-9a-f])|([0-9a-f]{6})([0-9a-f]{2}))\s*$/i.exec(c);
+  if (!m) return [c, ""];
+  return [`#${m[1] ?? m[3]}`, (m[2] ? m[2] + m[2] : m[4]!).toLowerCase()];
+}
+
 /**
  * The derived symbol ink: `furnitureStroke` mixed toward `wallStroke` by {@link SYMBOL_INK_MIX},
  * per channel, in integers, as lowercase `#rrggbb`.
@@ -291,19 +298,25 @@ export function parseHexColor(c: string): [number, number, number] | null {
  * Not a theme key on purpose: it follows whatever wall ink a theme has (dark and blueprint walls
  * are LIGHT, so their ink lightens), and a `style furniture { stroke "#c33" }` override stays in
  * the author's hue — mixing toward a neutral wall changes lightness and saturation, never hue.
- * If EITHER colour is not a parseable hex the ink is `furnitureStroke` itself, unchanged: there
+ * A colour with alpha digits (`#rgba`, `#rrggbbaa`) mixes by its red, green and blue, and the ink
+ * keeps the alpha digits of `furnitureStroke`: see-through furniture stays as see-through as it was
+ * written, and see-through walls leave opaque furniture opaque.
+ * If EITHER colour is not hex digits, or the walls' is wholly transparent (`#ffffff00`, which shows no
+ * more colour than `transparent` does), the ink is `furnitureStroke` itself, unchanged: there
  * is nothing to mix, and a guess would put a colour on the page the author never named.
  */
 export function symbolInk(furnitureStroke: string, wallStroke: string): string {
-  const f = parseHexColor(furnitureStroke);
-  const w = parseHexColor(wallStroke);
-  if (!f || !w) return furnitureStroke;
+  const [fRgb, alpha] = splitAlpha(furnitureStroke);
+  const f = parseHexColor(fRgb);
+  const [wRgb, wallAlpha] = splitAlpha(wallStroke);
+  const w = parseHexColor(wRgb);
+  if (!f || !w || wallAlpha === "00") return furnitureStroke;
   const [p, q] = SYMBOL_INK_MIX;
   const hex = (i: 0 | 1 | 2): string =>
     Math.round((f[i] * (q - p) + w[i] * p) / q)
       .toString(16)
       .padStart(2, "0");
-  return `#${hex(0)}${hex(1)}${hex(2)}`;
+  return `#${hex(0)}${hex(1)}${hex(2)}${alpha}`;
 }
 
 /**

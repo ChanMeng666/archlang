@@ -21,7 +21,7 @@ import type {
   FurniturePlace,
   Point,
 } from "../ast.js";
-import { CLEAR_ZONES, FURNITURE_ANCHORS } from "../ast.js";
+import { SEATING_SIDES, CLEAR_ZONES, FURNITURE_ANCHORS } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
@@ -65,6 +65,7 @@ import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
+import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating } from "./seating.js";
 import { chargeSteps, indelDistance, tryChargeAdvice } from "../expr.js";
 import { alongHost, OUTSIDE_UNREAD, type Standing, type Stretch } from "../host-spot.js";
 import { JUNCTION_EPS, openBoundaryIds, sameSeg } from "../opening-junctions.js";
@@ -84,13 +85,16 @@ import {
   innerFaceOfRoomEdge,
   type RectEdge,
   rotateForBackEdge,
+  type SegmentGap,
 } from "../fixture-orientation.js";
+import { writtenGapOf } from "../written-faces.js";
 import { mod360 } from "../algebra/d4.js";
 import { DEFAULT_THEME } from "../theme.js";
 import {
   ALLOW_KEPT,
   ALLOW_NO_KIND,
   failNear,
+  startsStatement,
   idAfterKind,
   isClause,
   parseIdWithSpan,
@@ -152,6 +156,15 @@ function resolveFootprint(
   };
 }
 
+/** `f` with the `seating` clause of `n` checked. A `facing` piece has yet to turn, so its sizes wait for `settle`. */
+function seated(n: FurnitureNode, f: RFurniture, ctx: ResolveCtx): RFurniture {
+  if (n.seating) {
+    resolveSeating(n, f, ctx);
+    if (f._facing === undefined) settleSeating(f, (d) => ctx.diag(d));
+  }
+  return f;
+}
+
 function renderFootprint(f: RFurniture, points: Point[], centre: Point, { theme, sizes }: RenderCtx): SceneNode[] {
   const nodes: SceneNode[] = [
     {
@@ -191,7 +204,8 @@ export const furniture: ElementDef = {
     // room-relative `in <room> centered|anchor …`.
     let at: FurnitureNode["at"];
     let polygon: FurnitureNode["polygon"];
-    const straightOnly = () => ctx.fail("A furniture polygon takes straight edges, and only label and in <room>");
+    const straightOnly = () =>
+      ctx.fail("A furniture polygon takes straight edges, and only label, seating and in <room>");
     let against: FurnitureNode["against"];
     let place: FurnitureNode["place"];
     let room: string | undefined;
@@ -299,6 +313,7 @@ export const furniture: ElementDef = {
     const turn: Pick<FurnitureNode, "mirror" | "rotate" | "rotateSpan" | "facing"> = {};
     let clear: FurnitureClear | undefined;
     let trailingRoom: string | undefined;
+    let seating: FurnitureNode["seating"];
     const clauses: Parameters<typeof readClauses>[2] = [
       {
         word: "size",
@@ -411,6 +426,19 @@ export const furniture: ElementDef = {
         },
       },
       {
+        // `seating <edge> stools <n> overhang <mm> [clear behind <mm>]`, on its own line or the piece's. A second one
+        // is recorded for resolve (`dupSpan`).
+        word: "seating",
+        rank: 4,
+        repeats: true,
+        at: () => ctx.isKeyword("seating") && !startsStatement(ctx, "seating"),
+        read() {
+          const s = readSeating(ctx);
+          if (seating) seating.dupSpan ??= s.span;
+          else seating = s;
+        },
+      },
+      {
         // Optional trailing `in <roomId>` — declare the owning room (for the absolute
         // `at`/`against` forms; the room-relative form already set it above).
         word: "in",
@@ -430,7 +458,7 @@ export const furniture: ElementDef = {
       ctx,
       "furniture",
       polygon
-        ? clauses.map((c) => (c.word === "label" || c.word === "in" ? c : { ...c, read: straightOnly }))
+        ? clauses.map((c) => (["label", "in", "seating"].includes(c.word) ? c : { ...c, read: straightOnly }))
         : clauses,
     );
     // A word that begins no statement here, so nothing that parsed is refused.
@@ -462,6 +490,7 @@ export const furniture: ElementDef = {
       node.rotateSpan = { start: rotateAt, end: rotateAt };
     }
     if (clear) node.clear = clear;
+    if (seating) node.seating = seating;
     if (node.room === undefined && trailingRoom !== undefined) node.room = trailingRoom;
     recordWordSpan(node, { start: kindTok.start, end: kindTok.end });
     return node;
@@ -480,7 +509,7 @@ export const furniture: ElementDef = {
     if (backed !== undefined)
       noteIdUse("room", backed.slice(0, Math.max(0, backed.lastIndexOf("."))), n, "againstEdge");
     const id = ctx.id;
-    if (n.polygon) return resolveFootprint(n, n.polygon, ctx);
+    if (n.polygon) return seated(n, resolveFootprint(n, n.polygon, ctx), ctx);
     // Authored dims: plan w×h for `at`/`in`, wall-relative along×depth for `against`. When
     // `size` is omitted, a fixture with a catalogued footprint takes it under every placement
     // (closed-form, never a guess); a kind with none is the E_FURN_SIZE error. `against` reads
@@ -698,7 +727,7 @@ export const furniture: ElementDef = {
       at = ctx.snapPt(ctx.evalPt(n.at!));
     }
     if (n.label === undefined) noteUnknownCategory(ctx, id, n);
-    return {
+    const piece: RFurniture = {
       kind: "furniture",
       id,
       category: n.category,
@@ -720,6 +749,7 @@ export const furniture: ElementDef = {
       ...(againstWall !== undefined ? { _againstWall: againstWall } : {}),
       span: n.span,
     };
+    return seated(n, piece, ctx);
   },
 
   /** `facing <id>` (ADR 0029 §3), once every statement of the group has resolved. */
@@ -727,11 +757,13 @@ export const furniture: ElementDef = {
     const f = resolved as RFurniture;
     if (f._facing === undefined) return;
     settleFacing(f, own, diag);
+    if (f._seating) settleSeating(f, diag);
   },
 
   bounds(resolved): Point[] {
     const f = resolved as RFurniture;
-    return f.poly ?? rectCorners(f.at.x, f.at.y, f.size.w, f.size.h);
+    const own = f.poly ?? rectCorners(f.at.x, f.at.y, f.size.w, f.size.h);
+    return f._seating ? [...own, ...seatingOf(f)!.stools.flat()] : own;
   },
 
   /**
@@ -745,19 +777,22 @@ export const furniture: ElementDef = {
    */
   drawCost(resolved): number {
     const f = resolved as RFurniture;
-    if (f.poly) return f.poly.length + 2;
+    // A stool is two circles, and the cabinets' face one line in place of the symbol's own.
+    const seats = f._seating ? 1 + 2 * f._seating.stools : 0;
+    if (f.poly) return f.poly.length + 2 + seats;
     const deg = f.rotate ?? 0;
     const swap = deg === 90 || deg === 270;
     const pw = swap ? f.size.h : f.size.w;
     const ph = swap ? f.size.w : f.size.h;
     const rect = { x: f.at.x, y: f.at.y, w: pw, h: ph };
-    return fixtureGlyph(f.category, rect, DEFAULT_THEME, COUNT_SIZES)?.length ?? 2;
+    return (fixtureGlyph(f.category, rect, DEFAULT_THEME, COUNT_SIZES)?.length ?? 2) + seats;
   },
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
-    if (f.poly) return renderFootprint(f, f.poly, polygonLabelPoint(f.poly), ctx);
+    const whole = (own: SceneNode[]): SceneNode[] => (f._seating ? drawSeating(f, own, theme, sizes) : own);
+    if (f.poly) return whole(renderFootprint(f, f.poly, polygonLabelPoint(f.poly), ctx));
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
     const cy = f.at.y + f.size.h / 2;
@@ -784,16 +819,16 @@ export const furniture: ElementDef = {
     // piece and on its reflection alike (`test/glyph-chirality.test.ts` pins both).
     if (nodes && f._mirror) nodes = mirrorGlyph(nodes, cx);
     nodes ??= renderFootprint(f, rectCorners(rect.x, rect.y, rect.w, rect.h), pointAt(cx, cy), ctx);
-    return deg === 0 ? nodes : nodes.map((n) => rotateNode(n, pointAt(cx, cy), deg));
+    return whole(deg === 0 ? nodes : nodes.map((n) => rotateNode(n, pointAt(cx, cy), deg)));
   },
   /**
    * A catalogued symbol is a block at the middle of its footprint, which a quarter-turn keeps, in
    * the frame it was drawn in. `rotate` turns clockwise on the sheet. An uncatalogued word draws
-   * its own label in a box, so it stays flat.
+   * its own label in a box, so it stays flat. So does an island with its stools, which are no part of its box.
    */
   cadPart(resolved): CadPart | undefined {
     const f = resolved as RFurniture;
-    if (f.poly || drawingSpec(f.category) === null) return undefined;
+    if (f.poly || f._seating || drawingSpec(f.category) === null) return undefined;
     const deg = f.rotate ?? 0;
     const swap = deg === 90 || deg === 270;
     const name = `FURN-${f.category}-${swap ? f.size.h : f.size.w}x${swap ? f.size.w : f.size.h}`;
@@ -1228,6 +1263,7 @@ function placeInRoom(
   // the author did not ask for `flush` or because that edge has no wall behind it.
   if (place.flush && ANCHOR_BACK_EDGES[a].length === 0) flushWithoutEdge(id, place, ctx, span);
   const walls = standingWalls(ctx);
+  const gap = gapOf(ctx, room);
   let turned = false;
   if (turnable && derive)
     ({ w, h, turned } = footprintOntoBackedEdge(
@@ -1235,11 +1271,11 @@ function placeInRoom(
       h,
       ANCHOR_BACK_EDGES[a],
       walls,
-      (e) => backingWallForRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM) !== null,
+      (e) => backingWallForRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM, undefined, gap) !== null,
     ));
   const face = (e: RectEdge): number | null =>
     place.flush && ANCHOR_BACK_EDGES[a].includes(e)
-      ? innerFaceOfRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM)
+      ? innerFaceOfRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM, undefined, gap)
       : null;
   let x: number;
   if (a === "top-left" || a === "left" || a === "bottom-left") x = (face("left") ?? x0) + inset;
@@ -1257,9 +1293,16 @@ function placeInRoom(
   // its back. A single walled edge in both = one answer; anything else = no rotation.
   const shape = backCandidateEdges({ w, h }, defaultFootprint(category));
   const backed = ANCHOR_BACK_EDGES[a].filter(
-    (e) => shape.includes(e) && backingWallForRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM) !== null,
+    (e) =>
+      shape.includes(e) && backingWallForRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM, undefined, gap) !== null,
   );
   return backed.length === 1 ? { at, rotate: rotateForBackEdge(backed[0]!), ...sized } : { at, ...sized };
+}
+
+/** Both anchor questions count a wall the written lengths put behind the room's edge (RM9.945). */
+function gapOf(ctx: ResolveCtx, room: RRoom): SegmentGap | undefined {
+  const gap = writtenGapOf(ctx.rooms);
+  return gap && ((s) => gap(room, s));
 }
 
 /**
@@ -1411,6 +1454,15 @@ function placeInRing(
   if (typeof runs === "string") return refuse(`on polygon room "${room.id}", ${runs}`);
   const inset = place.inset !== undefined ? evaluateIn(ctx, place.inset) : 0;
   const walls = standingWalls(ctx);
+  const gapOfWall = gapOf(ctx, room);
+  let met = false;
+  const gap: SegmentGap | undefined =
+    gapOfWall &&
+    ((wl) => {
+      const by = gapOfWall(wl);
+      met ||= by !== undefined;
+      return by;
+    });
   const edges = ANCHOR_BACK_EDGES[a];
   let points = 0;
   for (const wl of walls) points += wl.points.length;
@@ -1423,20 +1475,40 @@ function placeInRing(
       h,
       edges,
       walls,
-      (e) => backingWallForRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs) !== null,
+      (e) => backingWallForRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs, gap) !== null,
     ));
   const face = (e: RectEdge): number | null =>
-    place.flush ? innerFaceOfRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs) : null;
+    place.flush ? innerFaceOfRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs, gap) : null;
   const at = anchoredAt(runs, w, h, inset, face);
-  if (!rectInRing({ x: at.x, y: at.y, w, h }, ring))
+  // On a face the floor is drawn short of (RM9.945), the piece is held to the floor from its drawn edge.
+  const drawnFace = (e: RectEdge): number | null => {
+    const [f, { c }] = [face(e), runs[e]!];
+    return f === null ? null : e === "top" || e === "left" ? Math.max(f, c) : Math.min(f, c);
+  };
+  const held = met ? anchoredAt(runs, w, h, inset, drawnFace) : at;
+  if (!rectInRing({ x: held.x, y: held.y, w, h }, ring))
     return refuse(`${an(fmt3(w))}x${fmt3(h)} piece there leaves the floor of polygon room "${room.id}"`);
   const sized = turnable ? { size: { w, h }, turned } : {};
   if (!derive) return { at, ...sized };
   const shape = backCandidateEdges({ w, h }, defaultFootprint(category));
   const backed = edges.filter(
-    (e) => shape.includes(e) && backingWallForRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs) !== null,
+    (e) =>
+      shape.includes(e) && backingWallForRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs, gap) !== null,
   );
   return backed.length === 1 ? { at, rotate: rotateForBackEdge(backed[0]!), ...sized } : { at, ...sized };
+}
+
+/** Is the next word `seating` with a side after it on its line: the clause, where alone it is a kind of furniture? */
+function startsSeating(ctx: ParseCtx): boolean {
+  const [word, side, after] = [ctx.peek(), ctx.peek(1), ctx.peek(2).type];
+  return (
+    word.value === "seating" &&
+    side.type === "ident" &&
+    side.line === word.line &&
+    (side.value === "edge" || (SEATING_SIDES as readonly string[]).includes(side.value)) &&
+    after !== "equals" &&
+    after !== "lparen"
+  );
 }
 
 /** `[allow <kind> [within <mm>]]…` after a `clear` zone's depth. Each word is read only on the line of the
@@ -1446,7 +1518,7 @@ function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
   while (isClause(ctx, "allow")) {
     const kw = ctx.next();
     const t = ctx.peek();
-    if (t.type !== "ident" || t.line !== kw.line || ALLOW_NO_KIND.has(t.value))
+    if (t.type !== "ident" || t.line !== kw.line || ALLOW_NO_KIND.has(t.value) || startsSeating(ctx))
       ctx.fail("Expected a kind of furniture after `allow`, e.g. `allow bedside_table`");
     ctx.next();
     const a: FurnitureAllow = { kind: t.value, span: { start: kw.start, end: t.end } };

@@ -189,8 +189,8 @@ export const CASES: Record<string, Case> = {
 const entity = (type: string, handle: string, layer: string, marker: string) => [
   ...["0", type, "5", handle, "330", "1F", "100", "AcDbEntity", "8", layer, "100", marker],
 ];
-export const arcOn = (layer: string, at: Point, from = 180, to = 270) => [
-  ...[...entity("ARC", "FF50", layer, "AcDbCircle"), "10", String(at[0]), "20", String(at[1]), "40", "900"],
+export const arcOn = (layer: string, at: Point, from = 180, to = 270, radius = 900, handle = "FF50") => [
+  ...[...entity("ARC", handle, layer, "AcDbCircle"), "10", String(at[0]), "20", String(at[1]), "40", String(radius)],
   ...["100", "AcDbArc", "50", String(from), "51", String(to)],
 ];
 export const polylineOn = (layer: string, points: readonly Point[], flags = 0, bulge?: number) => [
@@ -386,11 +386,31 @@ export const BAD: Record<string, Bad> = {
   },
 };
 
+// check:dxf calls readersDiffer first, then asks about each of the same deliveries by filename.
+// Reuse only this fixture batch, for the same Python and the exact bytes that reader saw.
+let batch:
+  | { python: string; version: string; byText: Map<string, ReturnType<SecondReader>["probes"][string]> }
+  | undefined;
+
+function fromBatch(read: SecondReader): SecondReader {
+  const saved = batch;
+  if (!saved || !("python" in read) || read.python !== saved.python) return read;
+  return (files) => {
+    const probes: ReturnType<SecondReader>["probes"] = {};
+    for (const [name, text] of Object.entries(files)) {
+      const probe = saved.byText.get(text);
+      if (!probe) return read(files);
+      probes[name] = probe;
+    }
+    return { version: saved.version, probes };
+  };
+}
+
 /** What is wrong with the answer to a bad file, or nothing. */
 export function badProblem(bad: Bad, second?: SecondReader): string | null {
   const report = receive(MAIN, bad.alter, {
     ...(bad.scale ? { scale: bad.scale } : {}),
-    ...(second ? { second } : {}),
+    ...(second ? { second: fromBatch(second) } : {}),
   });
   const hit = report.findings.some(
     (f) => f.what === bad.what && (bad.entity === undefined || (f.entity ?? "").startsWith(bad.entity)),
@@ -413,6 +433,22 @@ export function readersDiffer(python: string): { compared: number; differ: strin
     mirrored: after!.dxf.replace("-4000\n50\n270\n", "-4000\n41\n-1\n50\n270\n"),
     arrayed: after!.dxf.replace("-4000\n50\n270\n", "-4000\n70\n3\n50\n270\n"),
     "on layer 0": onLayerZero(after!.dxf),
+    "wall outside": appended(after!.dxf, arcOn("A-WALL-INTR", [-4939, -4000], -90, 90, 10000)),
+    "wall inside": appended(after!.dxf, arcOn("A-WALL-INTR", [15049, -4000], 93, 273, 10000)),
+    "old fitted arc on a spare layer": resized(
+      appended(after!.dxf, polylineOn("TEMP", swingPoints(OLD_HINGE, 16))),
+      1 / 2000,
+      6,
+    ),
+    "spare circle": appended(after!.dxf, [
+      ...entity("CIRCLE", "FF60", "TEMP", "AcDbCircle"),
+      "10",
+      "4500",
+      "20",
+      "-3550",
+      "40",
+      "900",
+    ]),
     "both ways round": appended(after!.dxf, [
       ...polylineOn(
         "TEMP",
@@ -442,7 +478,13 @@ export function readersDiffer(python: string): { compared: number; differ: strin
   for (const [name, c] of Object.entries(CASES)) {
     for (const s of stated(c.after)) files[`${name} ${s.level}`] = s.dxf;
   }
-  const { probes } = secondReader(python)(files);
+  const { version, probes } = secondReader(python)(files);
+  const byText = new Map<string, (typeof probes)[string]>();
+  for (const [name, text] of Object.entries(files)) {
+    const probe = probes[name];
+    if (probe) byText.set(text, probe);
+  }
+  batch = { python, version, byText };
   const differ = Object.entries(files).filter(([name, dxf]) => {
     const mine = draw(dxf);
     return (

@@ -1,6 +1,5 @@
 /** scripts/merge-train.mjs: land several reviewed PRs with one full CI run, the three laws kept. */
 
-import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -17,6 +16,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as train from "../scripts/merge-train.mjs";
+import { commit, configure, git, gitTemplate, makePair } from "./helpers/git-template.js";
 import { mkTmp } from "./helpers/tmp.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
@@ -954,50 +954,25 @@ const BASE: Files = {
   "src/a.ts": "export const a = 1;\n",
 };
 
-function setup() {
+const copyBase = gitTemplate((root) => {
+  makePair(root, BASE, "merge-train");
+  return {} as Record<number, Pr>;
+}, "work");
+
+function setup(copy = copyBase) {
   const root = mkTmp("archlang-merge-train-");
   roots.push(root);
+  return at(root, copy(root));
+}
+
+function at(root: string, prs: Record<number, Pr>) {
   const origin = join(root, "origin");
   const work = join(root, "work");
-  const git = (cwd: string, ...args: string[]) =>
-    execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-  const configure = (cwd: string) => {
-    // Written, not seven `git config` processes: every test here sets up two repositories.
-    const settings = `[core]
-\tautocrlf = false
-\thooksPath = "${join(root, "no-hooks").replaceAll("\\", "/")}"
-[user]
-\temail = merge-train@example.invalid
-\tname = merge-train
-[commit]
-\tgpgsign = false
-[gc]
-\tauto = 0
-[maintenance]
-\tauto = false
-`;
-    writeFileSync(join(cwd, ".git", "config"), settings, { flag: "a" });
-  };
-  const commit = (cwd: string, files: Files, msg: string) => {
-    for (const [p, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(cwd, p)), { recursive: true });
-      writeFileSync(join(cwd, p), text);
-    }
-    git(cwd, "add", "-A");
-    git(cwd, "commit", "-q", "-m", msg);
-    return git(cwd, "rev-parse", "HEAD");
-  };
-  mkdirSync(origin);
-  git(origin, "init", "-q", "-b", "main");
-  configure(origin);
-  commit(origin, BASE, "base");
-  git(root, "clone", "-q", "-c", "core.autocrlf=false", origin, work);
-  configure(work);
-  const prs: Record<number, Pr> = {};
   /** A PR branch cut from the base, pushed with its `refs/pull/<n>/head`. */
   const pr = (number: number, branch: string, files: Files) => {
     git(work, "checkout", "-q", "-b", branch, "origin/main");
-    const head = commit(work, files, `pr ${number}`);
+    commit(work, files, `pr ${number}`);
+    const head = git(work, "rev-parse", "HEAD");
     git(work, "push", "-q", "origin", `${branch}:${branch}`, `${branch}:refs/pull/${number}/head`);
     prs[number] = {
       number,
@@ -1017,6 +992,18 @@ function setup() {
   };
   return { root, origin, work, git, commit, prs, pr };
 }
+
+const copyOne = gitTemplate((root) => {
+  const r = at(root, copyBase(root));
+  r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+  return r.prs;
+}, "work");
+
+const copyTwo = gitTemplate((root) => {
+  const r = at(root, copyOne(root));
+  r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
+  return r.prs;
+}, "work");
 
 /** The shapes of every `gh` call the script may make; anything else fails the test that made it. */
 const GH_SHAPES: RegExp[] = [
@@ -1076,10 +1063,10 @@ function fakeGh(
         return ok({ total_count: 1, check_runs: [{ name: "Node 22", status: "completed", conclusion: "success" }] });
       const commit = /git\/commits\/([0-9a-f]{40})$/.exec(path)?.[1];
       if (commit) {
-        const [, ...parents] = r.git(r.origin, "rev-list", "--parents", "-n", "1", commit).split(" ");
+        const [tree, ...parents] = r.git(r.origin, "log", "-1", "--format=%T %P", commit).split(" ");
         return ok({
           sha: commit,
-          tree: { sha: r.git(r.origin, "rev-parse", `${commit}^{tree}`) },
+          tree: { sha: tree },
           parents: parents.map((p) => ({ sha: p })),
         });
       }
@@ -1145,7 +1132,8 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       "src/d.ts": 'import { a } from "./a.js";\nexport const d = a;\n',
       "CHANGELOG.md": withEntry("- d entry"),
     });
-    const base = r.commit(r.origin, { "src/m.ts": "export const m = 1;\n" }, "main moves");
+    r.commit(r.origin, { "src/m.ts": "export const m = 1;\n" }, "main moves");
+    const base = r.git(r.origin, "rev-parse", "HEAD");
     r.git(r.work, "checkout", "-q", "--detach");
 
     const lines = { out: [] as string[], err: [] as string[] };
@@ -1247,8 +1235,9 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     // No FT1 script in this repository: the proof is "unknown", printed, and not a refusal.
     expect(lines.err.join("\n")).toContain("proves: unknown (scripts/ci-proven.mjs is not in this checkout");
     expect(failing.calls.filter((c) => c[1] === "comment" || c[1] === "list")).toEqual([]);
-    for (const b of ["feat/a", "feat/b", "feat/d", BRANCH])
-      expect(r.git(r.origin, "rev-parse", `refs/heads/${b}`)).toMatch(/^[0-9a-f]{40}$/);
+    const refs = ["feat/a", "feat/b", "feat/d", BRANCH].map((b) => `refs/heads/${b}`);
+    const heads = r.git(r.origin, "rev-parse", ...refs).split("\n");
+    for (const [i, ref] of refs.entries()) expect(heads[i], ref).toMatch(/^[0-9a-f]{40}$/);
     expect(existsSync(wt)).toBe(true);
     expect(failing.calls.find((c) => c[1] === "merge")).toEqual([
       "pr",
@@ -1313,12 +1302,12 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     };
     expect(runMain(["--land", "99", "--json"], landing.gh, { proof })).toBe(1);
     const landed = JSON.parse(lines.out.join("\n"));
-    const mergeSha = r.git(r.origin, "rev-parse", "main");
+    const [mergeSha, firstParent, secondParent] = r.git(r.origin, "rev-parse", "main", "main^1", "main^2").split("\n");
     // The train's own run (id 20 in the fake) is the one asked about; a "no" still lands.
     expect(proofCalls).toEqual([[20, REPO]]);
     expect(landed).toMatchObject({ trainPr: 99, merged: true, mergeSha, proof: "proves: no (a job was skipped)" });
-    expect(r.git(r.origin, "rev-parse", "main^1")).toBe(base);
-    expect(r.git(r.origin, "rev-parse", "main^2")).toBe(j.head);
+    expect(firstParent).toBe(base);
+    expect(secondParent).toBe(j.head);
     const rows = (x: { members: { number: number; branchDeleted: boolean; commented: boolean }[] }) =>
       x.members.map((m) => [m.number, m.branchDeleted, m.commented]);
     expect(rows(landed)).toEqual([
@@ -1395,12 +1384,16 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(err.join("\n")).toContain("nothing boarded");
   });
 
+  const copyPercent = gitTemplate((root) => {
+    const r = at(root, copyBase(root));
+    r.pr(1, "feat/a", { "80%.ts": "first\n" });
+    r.pr(2, "feat/b", { "80%.ts": "second\n" });
+    return r.prs;
+  }, "work");
+
   it.each([true, false])("preserves percentages in the PR and escapes them once in logs (dry run: %s)", (dry) => {
-    const r = setup();
-    const path = "80%.ts";
-    r.pr(1, "feat/a", { [path]: "first\n" });
+    const r = setup(copyPercent);
     r.prs[1]!.title = "80% done";
-    r.pr(2, "feat/b", { [path]: "second\n" });
     const out: string[] = [];
     const err: string[] = [];
     const code = main(dry ? ["1", "2", "--dry-run"] : ["1", "2"], {
@@ -1447,8 +1440,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
   });
 
   it("one up-to-date member still gets its own merge commit: a fresh head, law 3 waived by tree", () => {
-    const r = setup();
-    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    const r = setup(copyOne);
     const out: string[] = [];
     const err: string[] = [];
     const fake = fakeGh(r);
@@ -1465,8 +1457,11 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     const pinned = r.prs[1]?.headRefOid;
     expect(j.head).not.toBe(pinned);
     expect(j.law3).toMatchObject({ required: false, why: "one member, and the train tree is its reviewed tree" });
-    expect(r.git(r.work, "rev-parse", `${j.head}^{tree}`)).toBe(r.git(r.work, "rev-parse", `${pinned}^{tree}`));
-    expect(r.git(r.work, "rev-parse", `${j.head}^2`)).toBe(pinned);
+    const [tree, reviewed, parent] = r
+      .git(r.work, "rev-parse", `${j.head}^{tree}`, `${pinned}^{tree}`, `${j.head}^2`)
+      .split("\n");
+    expect(tree).toBe(reviewed);
+    expect(parent).toBe(pinned);
     // --dry-run pushed nothing and left no worktree.
     expect(r.git(r.origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/train")).toBe("");
     expect(existsSync(join(r.work, ".claude", "worktrees", "train-20261115-010203"))).toBe(false);
@@ -1474,8 +1469,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
   });
 
   it("TRAIN_NODE_MODULES=install: its own npm ci in the worktree, no link; a bad value or Windows refuses", () => {
-    const r = setup();
-    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    const r = setup(copyOne);
     const wt = join(r.work, ".claude", "worktrees", "train-20261115-010203");
     // A primary install the default mode would link: install mode must ignore it.
     mkdirSync(join(r.work, "node_modules", "pkg"), { recursive: true });
@@ -1562,27 +1556,31 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     flags?: string[];
     mainRuns?: unknown[];
   };
+  const copyJobs = gitTemplate(
+    (root, base: TwoJobs["base"], more: TwoJobs["more"]) => {
+      const r = at(root, copyBase(root));
+      if (base) {
+        r.commit(r.origin, base, "more of the base");
+        r.git(r.work, "fetch", "-q", "origin");
+      }
+      r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n", "gen/out.txt": "count 1\n", ...more?.[1] });
+      r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n", "gen/out.txt": "count 1b\n", ...more?.[2] });
+      if (more?.[3]) r.pr(3, "feat/c", more[3]);
+      r.git(r.work, "checkout", "-q", "--detach");
+      const second = join(root, "second");
+      r.git(root, "clone", "-q", "--template=", "-c", "core.autocrlf=false", r.origin, second);
+      configure(second, "merge-train");
+      return r.prs;
+    },
+    "work",
+    "second",
+  );
+
   function twoJobs(over: TwoJobs = {}) {
-    const r = setup();
-    if (over.base) {
-      r.commit(r.origin, over.base, "more of the base");
-      r.git(r.work, "fetch", "-q", "origin");
-    }
-    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n", "gen/out.txt": "count 1\n", ...over.more?.[1] });
-    r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n", "gen/out.txt": "count 1b\n", ...over.more?.[2] });
-    if (over.more?.[3]) r.pr(3, "feat/c", over.more[3]);
+    const r = setup((root) => copyJobs(root, over.base, over.more));
     const argv = [...Object.keys(r.prs), ...(over.flags ?? [])];
     if (over.labels) (r.prs[2] as Pr).labels = over.labels;
-    r.git(r.work, "checkout", "-q", "--detach");
     const second = join(r.root, "second");
-    r.git(r.root, "clone", "-q", "-c", "core.autocrlf=false", r.origin, second);
-    for (const [k, v] of [
-      ["user.email", "merge-train@example.invalid"],
-      ["user.name", "merge-train"],
-      ["commit.gpgsign", "false"],
-      ["core.hooksPath", join(r.root, "no-hooks")],
-    ])
-      r.git(second, "config", k as string, v as string);
     const dir = join(r.root, "handover");
     const ready = join(r.root, "ready.json");
     const fake = fakeGh(r, over.mainRuns ? { mainRuns: over.mainRuns } : {});
@@ -2034,7 +2032,8 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     const m = JSON.parse(readFileSync(manifest, "utf8"));
     u.r.git(u.r.work, "fetch", "-q", bundle, `refs/heads/${BRANCH}`);
     u.r.git(u.r.work, "checkout", "-q", "-b", BRANCH, m.head);
-    m.head = u.r.commit(u.r.work, { "gen/out.txt": "regenerated\n" }, "regenerate an unlisted artifact");
+    u.r.commit(u.r.work, { "gen/out.txt": "regenerated\n" }, "regenerate an unlisted artifact");
+    m.head = u.r.git(u.r.work, "rev-parse", "HEAD");
     u.r.git(u.r.work, "bundle", "create", "-q", bundle, `refs/heads/${BRANCH}`, "--not", m.base);
     writeFileSync(manifest, JSON.stringify(m));
     const unlisted = u.check();
@@ -2077,9 +2076,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     };
 
     // main moved by records only: one member, no new review, at build and at landing.
-    const r = setup();
-    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
-    r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
+    const r = setup(copyTwo);
     r.commit(r.origin, { "docs/plans/x/cards.md": "card\n", "docs/plans/x/handoff.md": "next\n" }, "records");
     expect(build(r, ["1", "--dry-run", "--json"]).law3).toEqual({
       required: false,
@@ -2108,8 +2105,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
 
     // main moved by a code file, the merge otherwise clean: a review, at build and at landing (the
     // waiver is for a main that moved by low-tier paths only).
-    const c = setup();
-    c.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    const c = setup(copyOne);
     c.commit(c.origin, { "docs/plans/x/cards.md": "card\n", "src/m.ts": "export const m = 1;\n" }, "code");
     expect(build(c, ["1", "--json"]).law3).toEqual({ required: true, why: "one member, but main brought src/m.ts" });
     const refused = land(c);
@@ -2122,12 +2118,14 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     // Two merge bases between the pin and the train base (a criss-cross), records only: a review.
     const x = setup();
     x.pr(1, "feat/a", { "docs/plans/a.md": "a\n", "src/a.ts": "export const a = 2;\n" });
-    const m1 = x.commit(x.origin, { "docs/plans/b.md": "b\n" }, "M1");
+    x.commit(x.origin, { "docs/plans/b.md": "b\n" }, "M1");
+    const m1 = x.git(x.origin, "rev-parse", "HEAD");
     x.git(x.origin, "merge", "-q", "--no-ff", "-m", "M2: main merges the PR's first commit", "feat/a");
     x.git(x.work, "fetch", "-q", "origin");
     x.git(x.work, "merge", "-q", "--no-ff", "-m", "P2: the PR merges M1", m1);
     // A code commit on top keeps the member medium whichever base `git merge-base` names.
-    const pin = x.commit(x.work, { "src/a.ts": "export const a = 3;\n" }, "P3");
+    x.commit(x.work, { "src/a.ts": "export const a = 3;\n" }, "P3");
+    const pin = x.git(x.work, "rev-parse", "HEAD");
     x.git(x.work, "push", "-q", "origin", "feat/a:feat/a", "feat/a:refs/pull/1/head");
     Object.assign(x.prs[1] as Pr, { headRefOid: pin, comments: [owner(`reviewed ${pin}`)] });
     x.commit(x.origin, { "docs/plans/c.md": "c\n" }, "M3");
@@ -2139,8 +2137,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
   });
 
   it("stops a build, dry run or not, on a red main unless declared the fix; goes on when it cannot tell", () => {
-    const r = setup();
-    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    const r = setup(copyOne);
     const failed = { id: 7, run_number: 2, head_sha: A, status: "completed", conclusion: "failure" };
     const redRuns = [{ ...failed, html_url: "https://example.test/runs/7" }];
     const build = (argv: string[], mainRuns: unknown[]) => {
@@ -2171,20 +2168,31 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     for (const f of [fix, unknown]) expect(f.fake.shapesOk()).toEqual([]);
   });
 
-  /**
-   * PR #1 imports `src/gone.ts`, which `main` has deleted since. `go` runs `main` against it and empties
-   * `out`, `err` and `sleeps` first. Each `go` runs synchronously, up to hundreds of git processes, so the
-   * tests below are separate and yield between calls (`test/helpers/event-loop.ts`).
-   */
-  const flakyTrain = () => {
-    const r = setup();
+  const copyFlaky = gitTemplate((root) => {
+    const r = at(root, copyBase(root));
     r.commit(r.origin, { "src/gone.ts": "export const g = 1;\n" }, "a file to delete");
     r.git(r.work, "fetch", "-q", "origin", "main");
     r.pr(1, "feat/a", { "src/a.ts": 'import { g } from "./gone.js";\nexport const a = g;\n' });
     r.git(r.work, "checkout", "-q", "--detach");
     r.git(r.origin, "rm", "-q", "src/gone.ts");
     r.git(r.origin, "commit", "-q", "-m", "main deletes it");
+    return r.prs;
+  }, "work");
 
+  const copyWithdrawals = gitTemplate((root) => {
+    const r = at(root, copyFlaky(root));
+    r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
+    r.pr(3, "feat/c", { "src/c.ts": "export const c = 3;\n" });
+    return r.prs;
+  }, "work");
+
+  /**
+   * PR #1 imports `src/gone.ts`, which `main` has deleted since. `go` runs `main` against it and empties
+   * `out`, `err` and `sleeps` first. Each `go` runs synchronously, up to hundreds of git processes, so the
+   * tests below are separate and yield between calls (`test/helpers/event-loop.ts`).
+   */
+  const flakyTrain = (copy = copyFlaky) => {
+    const r = setup(copy);
     const err: string[] = [];
     const sleeps: number[] = [];
     const out: string[] = [];
@@ -2423,9 +2431,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
   it.each(["unreadable", "typo", "train", "two pins", "edited"] as const)(
     "carries withdrawals through abandon and rebuild (%s)",
     async (kind) => {
-      const { r, go, err } = flakyTrain();
-      r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
-      r.pr(3, "feat/c", { "src/c.ts": "export const c = 3;\n" });
+      const { r, go, err } = flakyTrain(copyWithdrawals);
       const fake = fakeGh(r);
       const members = ["1", "2", "3"];
       expect(go(members, fake), err.join("\n")).toBe(0);
@@ -2680,9 +2686,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
   });
 
   it("refuses to build when a member is not ready, and creates nothing", () => {
-    const r = setup();
-    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
-    r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
+    const r = setup(copyTwo);
     (r.prs[2] as Pr).comments = [owner(`reviewed ${r.prs[2]?.headRefOid}: do-not-merge, see B1`)];
     (r.prs[1] as Pr).isDraft = true;
     const fake = fakeGh(r);
@@ -2702,8 +2706,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
   });
 
   it("abandons: closes the train PR, deletes its branch only at the recorded head, leaves the members", () => {
-    const r = setup();
-    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    const r = setup(copyOne);
     const head = r.prs[1]?.headRefOid as string;
     r.git(r.work, "push", "-q", "origin", `feat/a:refs/heads/${BRANCH}`);
     const recordFor = (h: string) =>

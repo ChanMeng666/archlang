@@ -72,6 +72,7 @@ import {
 import { OPERATORS } from "../src/grammar/lexical-rules.js";
 import {
   CLEAR_ZONES,
+  SEATING_SIDES,
   USE_KINDS,
   FURNITURE_ANCHORS,
   SCHEDULE_SUBJECTS,
@@ -714,7 +715,12 @@ function rules(): [string, string][] {
      */
     ["furniture-stmt", `"furniture" rws id-opt ident rws id-after ( furn-placed | furn-roomed | furn-poly )`],
     ["furn-poly", `outdoor-poly ${anyOrder("furn-poly-clause")}`],
-    ["furn-poly-clause", `"label" ws string | "in" rws ref`],
+    ["furn-poly-clause", `"label" ws string | "in" rws ref | furn-seating`],
+    // The parser reads either way to name the side on either shape; resolve refuses the wrong one.
+    [
+      "furn-seating",
+      `"seating" rws ( ${SEATING_SIDES.map((s) => `"${s}"`).join(" | ")} | "edge" rws "from" ws point ws "to" ws point ) rws "stools" ws expr ws "overhang" ws expr ( ws "clear" rws "behind" ws expr )?`,
+    ],
     ["furn-placed", `( furn-at | furn-against | furn-against-edge ) ${anyOrder("furniture-clause")}`],
     ["furn-roomed", `"in" rws ref rws in-place ${anyOrder("furniture-clause")}`],
     ["furn-at", `"at" ws point`],
@@ -735,7 +741,7 @@ function rules(): [string, string][] {
     // ADR 0029 §3), a catalogued code, and an order-free run cannot leave one out without the other.
     [
       "furniture-clause",
-      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( ${CLEAR_ZONES.map((z) => `"${z}"`).join(" | ")} ) ws expr furn-allow* | "clear" rws "corners" furn-allow* | "in" rws ref`,
+      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( ${CLEAR_ZONES.map((z) => `"${z}"`).join(" | ")} ) ws expr furn-allow* | "clear" rws "corners" furn-allow* | furn-seating | "in" rws ref`,
     ],
     // `ident` also takes the furniture clause words the parser refuses (ALLOW_NO_KIND, including
     // `mirror`, `allow` and `within`). The resolver refuses ALLOW_KEPT, a repeated family and
