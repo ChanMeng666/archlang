@@ -69,34 +69,46 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   "examples/two-bed.arch",
   "examples/two-storey.arch",
   // RM9.516: a default sill is marked `sill_default` (was ed85ac6e)
-  ["inline:flat-polygon", "ccaf4e7d2c55f41055f326629955975693d2feb7eb7c665244cd40d9962cecdb"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was ccaf4e7d).
+  ["inline:flat-polygon", "42108edc39da3f938804b49dc6f36f920931794beec013c50874c68cf5c95006"],
   // RM9.516: a default sill is marked `sill_default` (was faa78393)
-  ["inline:flat-polygon-status", "1d1d558ddedd59959c12d6319d3fd35d54bd6abc4f60e3be9d5b59558f3ebf00"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 1d1d558d).
+  ["inline:flat-polygon-status", "cde25545b3e8d1709cb8ac31fcd5a813760f702d16c0eff1449528ac2b5f29d8"],
   // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 3c3fbbd4)
-  ["inline:flat-overhang", "cb35767bc8a9b88abe11021c49b3fc5d8a9baf16cba7acc8ef7a658f62c24bcb"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was cb35767b).
+  ["inline:flat-overhang", "3cf5bf0ba3c386b47d0543c2db3b316e1379fcea1ab83c41138d3f1f9de06b2d"],
   // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 128c1270)
-  ["inline:flat-overhang-wall", "8ec7dc6626bfba3090e0224fd558331cedf5bbac43d501d04afd9ac5d3e6b5de"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 8ec7dc66).
+  ["inline:flat-overhang-wall", "7ec59b83af7a86395c97dd7623ac400059330a7c1c66954e71aaf725dec62c4a"],
   ["inline:flat-verge-refused", "908478f706d0423aaaf605296133f655ef063166f8690f4d0cd3fba0186cab97"],
   // RM9.516: a default sill is marked `sill_default` (was 0cc1a388)
-  ["inline:mono-eaves", "2e65a46bd5af62ffd8c79e637d404f711f8803c5c3fb00c7eaa72fcb8324988b"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 2e65a46b).
+  ["inline:mono-eaves", "57ee0718f1eb87cb1532cb3456e4980808ef69fe3e9f62df30c55c1aef747f33"],
   // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 12774ddb)
-  ["inline:gable-eaves", "f4060a2451fdd6934853188c5018b8d8697ab426d1750c1daed766ee97544f57"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was f4060a24).
+  ["inline:gable-eaves", "efd65448ced7ff26a8716a8a63240887a350907727fc00e36ac75527f5293af2"],
   // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was bd2c9ec5)
-  ["inline:edges-eaves", "81e8372046d5e46fe9c9bb2f569418a7ca75d175f05b0207998801bb5b993b9b"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 81e83720).
+  ["inline:edges-eaves", "451e39fee0f31cefd9f89ddf86e989cf807987d185f34261536f8d822016d3ac"],
   // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was a029cf18)
-  ["inline:two-storeys", "0e30e1e969a5ce2cbd9a63b10eae4a68d7cb01067e2a61752fdc22b6d708c31d"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 0e30e1e9).
+  ["inline:two-storeys", "edb3df01e6a9e7a725bed440cdba0e3cf5a09a3f0b3b06643f6f101d76ab8f76"],
   // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 207aff80)
-  ["inline:eaves-as-a-name", "94105ca80a1d2c61899134fbb0f39b8eb7358c99066f822185e3ebab16af44cd"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 94105ca8).
+  ["inline:eaves-as-a-name", "189424d1e6394864c22f88e5e1026e007d803676f02fb2e2409a99078dcc8e1e"],
   // RM9.516: a default sill is marked `sill_default` (was 1c58d34f)
-  ["inline:eaves-reassigned-after-roof", "0deefe1c4b7628f7cd02d4c8f90aa566866f80eb04b845958f62d35dacc43104"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 0deefe1c).
+  ["inline:eaves-reassigned-after-roof", "882d53add0a42e012a77409b08ed6674f7afe584ed4b8ff17b2524c88ce96d0b"],
   // RM9.516: a default sill is marked `sill_default` (was f2dd6c78)
-  ["inline:eaves-called-after-roof", "cc3a5fc59c82aedd8adc63cb68fd6b9a4f974398139c669298735a618187c5a4"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was cc3a5fc5).
+  ["inline:eaves-called-after-roof", "06ec3842b145bde00440b2fd26f3b1590c0803ea412a25262753f52c62fb2736"],
   // AF12b (was b2ee4549, now bd8c1012): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   ["inline:eaves-on-the-next-line-refused", "bd8c101283dbf634f021f1ad15fb2ca1322702f016d04bdd791911128357870b"],
   // AF12b (was a92bb850, now e5bd4524): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   ["inline:malformed-after-polygon", "e5bd4524cccaa7b626cf45875584519bd4c60cc734f03e37f9b6fa2020ad2479"],
   // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 0e85b3ac)
-  ["inline:malformed-after-overhang", "49dcb7ef3f7ada82caaf7b4be4b134785de2d2cdf570f9eb65e0ad4e3cca7ca0"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 49dcb7ef).
+  ["inline:malformed-after-overhang", "74ac49087a20daaf93ea9886a0dd7c381bf9a1b297004d42265002e84550d771"],
   // AF12b (was d17c7a7d, now 589093fa): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   ["inline:ceiling-after-polygon-refused", "589093fa297167cfaa117d4f427115007438eb412f38d6f204866b3d71624a2f"],
 ]);

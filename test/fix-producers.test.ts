@@ -677,11 +677,13 @@ describe("off-wall edit boundaries (RM9.637b)", () => {
     // RM9.675 (was ca43ced4). Hint only for the Verge/Edges split between the jambs.
     // RM9.718 (was 7140870e). W_HABITABLE_NO_WINDOW hint only.
     // RM9.952 (was eb58c353): `W_BOUNDARY_NO_WALL` first hint only.
-    "inline:edge-words-as-names": "7227863f7e9d22f7fd8f9a4892a71ea06db15a8738e1827a79a362b570d04c62",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was 7227863f).
+    "inline:edge-words-as-names": "1589e04f42aad980a0167fa653917c8057f43e286b55270934cfa791922ed0e7",
     // RM9.675 (was b34f089a). Hint only for the Flat/Rise split between the jambs.
     // RM9.718 (was 82c32585). W_HABITABLE_NO_WINDOW hint only.
     // RM9.952 (was f04bf7f6): `W_BOUNDARY_NO_WALL` first hint only.
-    "inline:clause-words-as-names": "bdcd8a0b8ef60cffdb0ead238a95916e922fbbf006414f0a1812a6d29d5da5a6",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was bdcd8a0b).
+    "inline:clause-words-as-names": "722e488d88fb66cf8d01ab684ef2300b60e2e2685a5f2ac5cfd01e44c4f62642",
     // RM9.952 (was 05e5754b): `W_BOUNDARY_NO_WALL` first hint only.
     "test/fixtures/zones-wings.arch": "f4f1155d9ed13cb3fc7a5d5bfc1b402c83ff02c648d03d028060e16883197d90",
     // RM9.675 (was 1d122d51). Hint only for the door at the w3 turn.

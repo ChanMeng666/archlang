@@ -134,14 +134,17 @@ const BASELINE: [string, string][] = WHOLE.rows([
   "test/fixtures/zones-wings.arch",
   "test/stair-facts-fixtures/haus_winders.arch",
   // net room stamps and basis note (was dd5572de)
-  ["test/main-entrance-fixtures/c1-courtyard.arch", "d3001a5a5e4d546e39dd627603e13baa5a112e614817d1c244a4f6fa7f3f8283"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was d3001a5a).
+  ["test/main-entrance-fixtures/c1-courtyard.arch", "9a454a88321febf8bceb57200a5260fea84e4a210759aacb03a8cce8c00acb57"],
   // net room stamps and basis note (was 359f45f8)
   [
     "test/main-entrance-fixtures/d1-chamfer-rot.arch",
-    "4c42a5d1dae166a653a623c8ca4dba50762aff6c8f74dcf24910177bc086d1e9",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was 4c42a5d1).
+    "43874c2afdafa7a849f0c3c6812ded816f736621c49bcff2aa5a68cf2875df76",
   ],
   // net room stamps and basis note (was 583a95fa)
-  ["test/main-entrance-fixtures/d1-chamfer.arch", "dfebef00095f17af45e5ee79d74c72d3fc60812acae35d131280850ba940e0dc"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was dfebef00).
+  ["test/main-entrance-fixtures/d1-chamfer.arch", "400d60019638cc5be0abbb8098fb8bb0e1886a78a50ca2b6f99ab80808e74ea8"],
   // net room stamps and basis note (was 44a3536b)
   // RM9.718 (was 299e43ef). W_HABITABLE_NO_WINDOW hint only.
   [
@@ -156,7 +159,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // net room stamps and basis note (was 54b03199)
   [
     "test/main-entrance-fixtures/p3-street-slider.arch",
-    "b1732eb2e73988f303cd8e9d6b29f5d080464ec00d6acbae9099aa23a557211e",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was b1732eb2).
+    "00c5197cb46714e4fc431a7448f53c09465099142172523f729ad1ab65c5bc38",
   ],
   // net room stamps and basis note (was 81b667ab)
   // RM9.551: lint hints name a change that was tried (was 0b4e6819). RM9.552: door hints offer only what fits (was e34c8dd6).

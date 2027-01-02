@@ -75,31 +75,41 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   "examples/two-bed.arch",
   "examples/two-storey.arch",
   // RM1.5b: a printed negative half rounds away from zero (was d58d9138)
-  ["inline:gable-storey", "5d8b2f7df7a4304c4b8b85769026c884aa4ac046b147d4f183944c005682381f"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 5d8b2f7d).
+  ["inline:gable-storey", "ceb6882743f6ebfa6d9679839426c602761f41f85a073b8b19db044c47c15318"],
   // RM1.5b: a printed negative half rounds away from zero (was 07157653)
-  ["inline:gable-lined", "9e0fa581f237fcc306568f1bd7c9fe3e2b9c78b5738a0ce596d8656e99337bcc"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 9e0fa581).
+  ["inline:gable-lined", "14f2d490420be9a55313b83860ba746b17f9812651ad31e5ce0fe26c8c7c0887"],
   // RM1.5b: a printed negative half rounds away from zero (was 734b2587)
-  ["inline:gable-collar", "c86d84110f5d459298754b46a47428bd9b0074067cdb8d6b668935d0c2ead02c"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was c86d8411).
+  ["inline:gable-collar", "5fb35aaf9e7628fe8d7bc878b4011e6d86c526671e2aadb1a758ec76cb24484d"],
   // RM1.5b: a printed negative half rounds away from zero (was 75fd2b25)
-  ["inline:gable-own-slope", "718ff32e38b6626ec437483b98c06106325b6b87b4a5453f1657916d2b89e289"],
-  ["inline:gable-polygon", "090d7122e1677a4df0d5bb3332b1a234695d0cee84f6e3f4054c445cb8df5e50"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 718ff32e).
+  ["inline:gable-own-slope", "c75b9e6e5f0d55d734202ab3b5411cc3fed1dc1b4dbe9d825bc656617450ac97"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 090d7122).
+  ["inline:gable-polygon", "aaeb8616691a1a02d1ad1335dd618119b95266f40a2f6e1cdf03721cee708f99"],
   // RM1.5b: a printed negative half rounds away from zero (was e584eb99)
   // RM9.667: round deducted stamps once (was dea95406).
   // RM9.718 (was b5499751). W_HABITABLE_NO_WINDOW hint only.
   ["inline:gable-about-origin", "13dc17323c3d802fe2cb37b1e2c9976fad8653e0de22505a12f37d9b0652a4c3"],
   // RM1.5b: a printed negative half rounds away from zero (was 35f0bbb7)
-  ["inline:mono", "73abf01b131cb0a9122215e6cfb1e01deda25b9b88594eb97c2d1831dc38d7d7"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 73abf01b).
+  ["inline:mono", "85997d5fcea57fb3d0ba826035c10d71a3865f913c95d0d5843c32b55e7f7fbd"],
   // RM1.5b: a printed negative half rounds away from zero (was 17f31151)
-  ["inline:edges", "182f2ac5e435a6402a0678e2f0435ecac8596c69b340e9675c523596619bcd4d"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 182f2ac5).
+  ["inline:edges", "7c6f5de0d0775665f21062af5565b2afc90e56809a05b6c5a0966ca44829da99"],
   ["inline:refused-kneewall", "d03bc482c95f0ee825c2654e1ebb38356dc5b2a534092a79a4a47a1e883cd76a"],
   // RM9.464 (was 5375457d): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives 5375457d
   ["inline:refused-collar", "87845ec0804fe613a259c85994fb486b7365eaa44a06eea0cf569c9fe8d906ce"],
   // RM1.5b: a printed negative half rounds away from zero (was ed45a12b)
-  ["inline:side-words-as-names", "21f0447f0710aa8d2b41bfd2506668cef297f6bdd094b2a00134970dcf881035"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 21f0447f).
+  ["inline:side-words-as-names", "8dfeec069fd980f10b57fc631ac8c34eec33b2451050c41f3c61c9f158011092"],
   // RM1.5b: a printed negative half rounds away from zero (was 62e37296)
-  ["inline:up-reassigned-after-roof", "63d1abf459b9126a52b9ffc995cfeadfea79d67743c3a398b70bf17bc9f42625"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 63d1abf4).
+  ["inline:up-reassigned-after-roof", "2d7e4ca7b35082e85b06f3df908026c90bde56be530471c9b72fba80397281a2"],
   // RM1.5b: a printed negative half rounds away from zero (was 011252d3)
-  ["inline:verge-called-after-roof", "0feb5444c15793dd04133ef4e3b0b8c7149cbeaaf825145c26245f7752644176"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 0feb5444).
+  ["inline:verge-called-after-roof", "ed335e2c32611c685a492027caf8780058cf6223c4604932a471b8f34315358f"],
   // AF12b (was e88453df, now a5814a16): `expect` can start a plan statement here. Removing it from `E_PARSE.expected` restores the old digest.
   ["inline:malformed-after-gable", "a5814a161103620914c460d3c86b849fe72c3715edd5a8b53577d31c89984090"],
 ]);

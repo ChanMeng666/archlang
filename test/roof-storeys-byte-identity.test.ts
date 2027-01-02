@@ -255,7 +255,8 @@ const CLEAR_HEIGHT_ROWS: [string, string][] = CLEAR_HEIGHT.rows([
   ["test/fixtures/roof-planes/entry-canopy.arch", "7fbfe11edcddbf22e95921b4986b0653dbfeba52b4643a94091b2b80d17d05b4"],
   ["test/fixtures/roof-planes/gable-room.arch", "e9642bd3973fd1b91aae49bdeec9a62240a69942f86a7401d2d00de87a00bd23"],
   // RM9.516: a default sill is marked `sill_default` (was 1f1e84e3)
-  ["test/fixtures/roof-planes/measured-living-room.arch", "b2013af512defe88afdb3d9305b7a9a19b704082b49c3bc0db2d12a601b5f148"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was b2013af5).
+  ["test/fixtures/roof-planes/measured-living-room.arch", "df3f7a7018a687fe102e94e407262854bedcf0fc22a6e20bfaa294e94f982bfd"],
   ["inline:gable-ceiling", "52dc87efee7e999a324674ee9a858c012cc1697107641faa6375e6bbe20edc86"],
   // RM9.201: the label leaves a door (was 340bddcb)
   ["inline:gable-ceiling-flat", "bc04564f1500429fd995bf4f73f10205227d2c7f07b569c5743f3a1c415d38f0"],
@@ -305,9 +306,11 @@ const CLEAR_HEIGHT_ROWS: [string, string][] = CLEAR_HEIGHT.rows([
   ["inline:woflv-round-room", "a5beae1355f8241efe733233f6166a6c898e68355e78ca0819c33e5eb4c3ed4c"],
   // RM9.201: lines broken at a text (was da3df026)
   ["inline:woflv-overlap", "8b7337b0eec333e090d85b4ae8797533a6c6ad819f8a4a303a53403316d5df45"],
-  ["inline:woflv-lift", "fdcd4287cdcbdddabb473d7135ea6cad97adc078954b3dd555c68969eea13e8a"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was fdcd4287).
+  ["inline:woflv-lift", "b5f5496a9003e2caba2d6a3515fe017596ddef1cb34000fa227e3ca37a03ba0a"],
   ["inline:woflv-escalator", "df2b57e94615a43defca3b1c6114314286d2133484331f54229eaf25ec7a4102"],
-  ["inline:woflv-sliver", "08b474ca7c6c5acfc1213599f4c0942c1adbcff464f6bfb22a6496521d5d1289"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan (was 08b474ca).
+  ["inline:woflv-sliver", "5a51dfb98865feafb977acf78f3304c114d3951a38d3843c6e232c7cce450953"],
   // RM9.201: a line broken at a text (was ce2428a9)
   // RM9.667: round deducted stamps once (was df4d40a2).
   ["inline:woflv-l-stair", "be59f35f8aded736fea60d33bd69aa9daeee114ab93f14b14c008bc1f22d1ba5"],
@@ -322,7 +325,8 @@ const CLEAR_HEIGHT_ROWS: [string, string][] = CLEAR_HEIGHT.rows([
   // RM9.651: the 9.15, 9.45, 10.65 and 10.95 m² outlines round up at tenths (was 9e912f1d).
   ["inline:woflv-pile-720", "8a5488c4d2dcd8f32a37773965e92bb022410b51ce1cdb2a702f880401591d5b"],
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and the height line is no longer broken round a figure (was efb7cfef). RM9.516: a default sill is marked `sill_default` (was 2a8e5e4b). RM9.201: a short 2.00 m line gets its label (was 9e1ef036)
-  ["inline:woflv-turning-stair-roof", "64bd65a12a287046979c52ef3d3bc6c3002deac13f5b977931608a698a3394da"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 64bd65a1).
+  ["inline:woflv-turning-stair-roof", "3098036f2d3cf9b5c8c35e7e83341c0f7dcae2d689176fb9b279c1bbc03d17bf"],
   "inline:stairs-attic",
 ]);
 

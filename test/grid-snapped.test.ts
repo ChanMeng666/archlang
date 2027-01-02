@@ -80,7 +80,8 @@ room circle at (7200,2000) radius 940`,
     // Measured with these two helpers on main c46b0d14, before the new reports.
     expect(astDigest(api, src)).toBe("d4d05062fa438bd5f3f0c0a1aff1ea9eec0bce43ef6c4e53f6d547a3ecdadeea");
     expect(allStoreysDigestWithDiagnostics(api, src)).toBe(
-      "b30b27a0dd62a6afec1e1e03566004992b7418749f6758c5828fb339d58810ba",
+      // RM9.923 F2, the walk's cells stand in the middle of the plan (was b30b27a0).
+      "984e237412391b7bdcc13968bb359cd1162f9cb8e5f7d7a4ea6f0e2904eb31f3",
     );
   });
 

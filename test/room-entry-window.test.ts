@@ -1,7 +1,6 @@
 /**
- * `W_ROOM_NO_CLEAR_PATH` reads only the cells round each entrance of a polygon room (card RM9.541):
- * the same answers as a scan of the whole room's grid, for a number of reads that does not grow
- * with the room.
+ * `W_ROOM_NO_CLEAR_PATH` reads only the cells round each entrance of a polygon room (card RM9.541), a number
+ * of reads that does not grow with the room. What it answers over a family of halls is pinned.
  */
 import { describe, expect, it } from "vitest";
 import { computeRoomClearances } from "../src/analyze/occupancy.js";
@@ -75,10 +74,11 @@ const parts = (src: string) => {
 };
 
 describe("the entrances of a polygon room", () => {
-  it("give byte for byte what a scan of the whole grid gave", async () => {
+  it("give the readings pinned here, and every hall shut at all its entrances is reported", async () => {
     await settleWorkerRpc();
     const plans = family();
     const out: unknown[] = [];
+    const reported: number[] = [];
     let sealed = 0;
     let partial = 0;
     for (const src of plans) {
@@ -87,14 +87,18 @@ describe("the entrances of a polygon room", () => {
       const rc = computeRoomClearances(p.rooms, p.furniture, p.doors, p.openings, p.walls, 1);
       const warned = lint(src).filter((d) => d.code === "W_ROOM_NO_CLEAR_PATH");
       out.push(rc, warned);
+      if (warned.length > 0) reported.push(out.length / 2 - 1);
       if (rc[0]!.reachableClearAreaM2 === 0) sealed++;
       else if (rc[0]!.reachableClearAreaM2 < rc[0]!.totalClearAreaM2) partial++;
     }
     // The family holds the cases the seeds decide: rooms shut at every entrance and rooms part reached.
     expect(plans).toHaveLength(96);
     expect([sealed > 0, partial > 0]).toEqual([true, true]);
-    // Taken with this digest on the tree before the change, where every entrance read every cell twice.
-    expect(sha256(JSON.stringify(out))).toBe("315e56adb6dd95cc1361a1c974ead5035e8120b49bfe0c7e7a07f351d75d371f");
+    // The third of each four plans has a piece across every entrance. RM9.923 (F5) moved eight of the 96: that plan of
+    // the 90 m hall (66, 70, 74, … 94) gained its warning in all eight frames. No floor area moved in any of them, and
+    // the other 88 are byte for byte what a scan of the whole grid gave (was 315e56ad).
+    expect(reported).toEqual(plans.map((_, i) => i).filter((i) => i % 4 === 2));
+    expect(sha256(JSON.stringify(out))).toBe("80a8729552507de00ad87bb9f65f0ca30143670e1b41ba7d6fa03b02f587f4ec");
     // 36 s under coverage on the nightly runner (2026-12-25); the reads themselves are the subject.
   }, 120_000);
 

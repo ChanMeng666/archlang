@@ -92,7 +92,8 @@ const BASELINE: [string, string][] = WHOLE.digestFirst([
   // RM9.675 (was 9de8c11a). Hint only for the Flat/Rise split between the jambs.
   // RM9.718 (was aec4551d). W_HABITABLE_NO_WINDOW hint only.
   // RM9.952 (was 6041586a): `W_BOUNDARY_NO_WALL` first hint only.
-  ["inline:clause-words-as-names", "e2509db4549863e98ee0df369cee8aff3693c9b4065b77ffa9c5524d71280e86"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was e2509db4).
+  ["inline:clause-words-as-names", "c8d12fc85b8235aa312de8bd1f3f6626b4bea8a8c5ddc9c7dff552ea82db684b"],
   ["inline:malformed-roof", "1aec61976e74a7e19c408abd387fcb6888e5e133fe00bf722f3da55e570ba1e4"],
   ["inline:rise-reassigned-after-roof", "bebd5bdf6e8499138910db77329b799e85a0a9797f6b8b5953b4ec8740c936ff"],
   ["inline:ridge-called-after-roof", "3edb630aa0045e450cd9f747ac6ff2f1e73af6f8be93d846361942c51def8e99"],
