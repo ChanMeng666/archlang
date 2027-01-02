@@ -242,7 +242,8 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
         return;
       }
       const a0 = alongOf(s.a);
-      const dAl = alongOf(s.b) - a0;
+      const a1 = alongOf(s.b);
+      const dAl = a1 - a0;
       if (dAl === 0) return; // perpendicular to this axis: no cross value at a given `along`
       const m = (crossOf(s.b) - crossOf(s.a)) / dAl;
       profile.segs.push({
@@ -250,8 +251,9 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
         // In an unmarked plan a separate inner ring can reach the chord.
         // Only a straight leg of a curved wall can then identify a bay.
         shell: marked ? shell : !!w.arcs,
-        lo: Math.min(a0, a0 + dAl),
-        hi: Math.max(a0, a0 + dAl),
+        // The written ends: a0 + dAl can round short of a corner it should reach.
+        lo: Math.min(a0, a1),
+        hi: Math.max(a0, a1),
         a0,
         c0: crossOf(s.a),
         c1: crossOf(s.b),

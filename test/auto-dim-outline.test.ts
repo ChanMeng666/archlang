@@ -275,6 +275,18 @@ it("keeps the straight facade beside a bay whose legs are statements of their ow
     }
 });
 
+it("reads the same walls chains whichever way a wall on decimal coordinates is written", () => {
+  // -2600.5 + (657.1 + 2600.5) is just short of 657.1, so the curved east end hid the corner.
+  const rest = `wall exterior thickness 304.8 { (0,-3000.5) (5000.5,-3000.5) }
+    wall exterior thickness 304.8 { (5000.5,-3000.5) arc (5000.5,657.1) radius 2560.82 cw (0,657.1) }`;
+  for (const side of ["(0,-2600.5) (0,657.1)", "(0,657.1) (0,-2600.5)"]) {
+    const scene = drawing(`${rest}\nwall exterior thickness 304.8 { ${side} }`, "walls");
+    // East face: 5000.5 + 2560.82 - sqrt(2560.82^2 - 1828.8^2) + 152.4, less the west wall's 152.4.
+    // West: 3657.6 from the north face to the inner face of the south wall.
+    expect(figures(scene)).toEqual(["304.8", "5768.75", "3657.6", "304.8"]);
+  }
+});
+
 /** The slanted shell with a step of `d`, `h` thick on the north. Its inner corners and its outer
  *  top come from the two offset lines, not from the compiler. */
 function step(d: number, h = 600, unit = 1) {
