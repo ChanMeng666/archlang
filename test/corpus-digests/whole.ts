@@ -413,10 +413,12 @@ export const WHOLE = digestTable("WHOLE", [
   ["c94fbf76343d73984f5e64c9719791e59e2fb5d0c09967e4d677569cf9d54e74", "test/fixtures/window-kinds/window-kinds.arch"],
 
   // re-measured for PS2.4, see the header of test/import-module-lets.test.ts; RM9.2, see test/byte-identity-baseline.ts; was 05693d9e. D27: this plan's stair stands in no wall, so `bounds()` reaching its break line widens the drawing 156 mm. Only the SVG, the Scene and the overlay moved: with the old ones put back the old digest returns.; re-measured for PS2.4, see the header of test/while-byte-identity-baseline.ts
-  ["21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c", "test/fixtures/zones-levels.arch"],
+  // RM9.952 (was 21c4b504): `W_BOUNDARY_NO_WALL` first hint only.
+  ["ee9c2db28ce470c2c1e2bb56b627f02e0fb8d6b11cb0899eb7e7f5dc9c585a37", "test/fixtures/zones-levels.arch"],
 
   // net room stamps and basis note (was 392675a2); re-measured for PS2.4, see the header of test/import-module-lets.test.ts; re-measured for PS2.4, see the header of test/while-byte-identity-baseline.ts
-  ["52d00f961f7b44b78d73d8b321d040526b1803dfc9aa59a2c39e515aa2fed1b0", "test/fixtures/zones-wings.arch"],
+  // RM9.952 (was 52d00f96): `W_BOUNDARY_NO_WALL` first hint only.
+  ["b58eb32593b8095f7359776e0837a2300311f3bd82876e8897cab9e900ca4a4b", "test/fixtures/zones-wings.arch"],
 
   // net room stamps and basis note (was 07995653)
   ["d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d", "test/recovery-corpus/attached.arch"],
@@ -969,8 +971,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.552: door hints offer only what fits (was eb8270d5)
   // RM9.718 (was 4b213c7d). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.952 (was 19cc1f49): `W_OPENING_OVERLAP` also points at the other opening.
   [
-    "19cc1f49483d13291b8e4ee6b3f811d231f373284d7c3020c967bd0b86b49d78",
+    "d77acb3266070a615fa22fa8ce7b650b5e41d14e41aee9c39a316d5f570cf67e",
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:door-positions]",
   ],
 
@@ -1168,8 +1171,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was ed32136b)
   // RM9.718 (was 41c48aa4). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.952 (was a6488b2a): `W_OPENING_OVERLAP` also points at the other opening.
   [
-    "a6488b2ac809623d8331daf040ba024dc4f3cb5738ecbfdcf5233106038174bf",
+    "af57f3e7b098b6e85a4063bdaa2d97e54292de6d9d54c0677801ecdef4e3787a",
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[1][1]",
   ],
 
