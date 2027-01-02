@@ -35,7 +35,8 @@ const BASELINE: [string, string][] = [
 
   ["examples/hexagon-pavilion.arch", "74bf3266b4afd64e80d68a2ec867432daf618837593050f3725a653cf69746e4"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 8c10fc22). RM9.510: a free wall end stops on its last point (was 74bf3266).
 
-  ["examples/hillside-villa.arch", "954cc4472964776a0033d075eaaa78a16d251cdfb93ee73b3584f1ae10261a8a"],
+  // RM9.936 (RM-D487, was 954cc447): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  ["examples/hillside-villa.arch", "2ce11b56b841e12d378d9bcadc18e066e4aa37f56c8185d002813e7415757bdf"],
 
   ["examples/imports.arch", "b27dcf11554b8365b27e9637cce4a34bcb44179c411516a023c989e3108198ce"],
 

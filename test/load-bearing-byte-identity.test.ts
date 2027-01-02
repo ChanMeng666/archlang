@@ -77,14 +77,14 @@ const WRITER_DXF = new Map<string, string>([
 
   // RM9.667: round deducted stamps once (was fe270107).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 00488f00).
-  ["examples/clinic.arch", "0048b522d4a86e5c06f4f9427dd403358dcd543dc8fe0f280eddb7425de9788a"],
+  ["examples/clinic.arch", "7f9ab1dfe8893e0fc260459c892eabd819014dfc3d35d02abf308cae65019bcf"], // RM9.949 (was 0048b522)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 3567b9f4).
   ["examples/corner-cafe.arch", "a843b862165bd4f97de76b4e113cb8acc879ebe24823e91b37571da4f6168138"],
 
   // RM9.641 DXF with RM9.347 the moved bedroom window (was ace09f30).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 99697b65).
-  ["examples/courtyard-family.arch", "7de9a26e9167b7d8c0428894021e4cecc716ea18361e5dfeea8818c885924ee3"],
+  ["examples/courtyard-family.arch", "9fac4dfa1365c6518d68376a056549d11a332220d0921b1794987b19547adafe"], // RM9.949 (was 7de9a26e)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was f930237e).
   ["examples/courtyard-house.arch", "3adea0c6d6ed157e53e27ff67532ca3d39fd9ff0bd1ee744d9e2b8beada0454a"],
@@ -105,7 +105,7 @@ const WRITER_DXF = new Map<string, string>([
 
   // RM9.641 DXF with RM9.630 parallel jambs (was 2ed63973).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6c674bd3).
-  ["examples/hexagon-pavilion.arch", "103fd16b353b528e3a9b0ecba281a5685917708f2bf031614160288af4241b0e"],
+  ["examples/hexagon-pavilion.arch", "a67a5af33e09e89acb2d31a595a159029c887a0fd369bc84f8640770a0ea1c57"], // RM9.949 (was 103fd16b)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 882eab9e).
   ["examples/hillside-villa.arch", "ae242f63378e03d283cfbad291d13d3cce39e5bdfeed9821f435884930ea12fb"],
@@ -148,13 +148,13 @@ const WRITER_DXF = new Map<string, string>([
   ["examples/remodel.arch", "3e39c69cf9875221f4ed603fb8f01fd83437dfe8247160dbbd456bad3aac811d"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b5e2e203).
-  ["examples/sheet-notes.arch", "c7614654ecea4a78399cfdf6408cb06ea67be2416d232a2ee9e95539d3f88193"],
+  ["examples/sheet-notes.arch", "2d0e631054ef1c126ec130454cef64f117d8aa39c2d450ab417dbc29d818aed3"], // RM9.949 (was c7614654)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 7b8c0e6c).
   ["examples/showcase/cafe-bakery.arch", "da2922a0b29f0c12b5f5f36c0245e1e337c3fe745955983e6d52b6ca825ddc7b"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was adc17e46).
-  ["examples/showcase/city-apartment.arch", "19e422310b6e0c4ef16432eba73f0d1db3dd17280859462c1935eda2d40cf73b"],
+  ["examples/showcase/city-apartment.arch", "22c5042e6975e19f2fc31f7cd754396f59aba3a1f58f9347b1d552df832a061a"], // RM9.949 (was 19e42231)
 
   // RM9.641 DXF with RM9.630 parallel jambs (was 666559db).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 118161d2).
@@ -217,10 +217,10 @@ const WRITER_DXF = new Map<string, string>([
   ["examples/showcase/garden-cottage.arch", "2ecfa2e6046f296c8a9be3af0892a564f698c20a5e68ec7d095a86bdd8d43f8c"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b12eecab).
-  ["examples/showcase/garden-courtyard.arch", "135430c0e3802c899f36d56bfe2fad2e3a8a168688e629580b409d1a394f454d"],
+  ["examples/showcase/garden-courtyard.arch", "286374a6ac118a665bc7028fb922409f82515133803bdbedabd7c861dea8f4cf"], // RM9.949 (was 135430c0)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 56442378).
-  ["examples/showcase/health-centre.arch", "19f6c4ae0dc3f1c7caec7733da0e0ffb817ab1e5a695ddd322ea96690ec6a8a7"],
+  ["examples/showcase/health-centre.arch", "23dc2f7f56405a809deda7e9d5d20d4df27aac539485d876fc6bd5b3501b4915"], // RM9.949 (was 19f6c4ae)
 
   // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was 5c6af316).
   // RM9.667: round deducted stamps once (was 7088f5ff).
@@ -233,16 +233,16 @@ const WRITER_DXF = new Map<string, string>([
   ["examples/showcase/library-pavilion.arch", "0cfe13baf9fbea9af11005e36250553472b2a42a60947192ae8610fa35588b14"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 03f349c2).
-  ["examples/showcase/renovation.arch", "22550de14c99e266eaab5da63988f3b621cd2be138fd4c7a7bfdd5cf5f1296fb"],
+  ["examples/showcase/renovation.arch", "06491ca1b98f6d5eeadc82c0c6d5ba9bc056d358aac51828e4f846077fa915eb"], // RM9.949 (was 22550de1)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was dff507c9).
-  ["examples/showcase/riverside-house.arch", "0458e0c99f8bbd5114192e78188d0eb0d0425e83ee4581787084fe22bbe67bdd"],
+  ["examples/showcase/riverside-house.arch", "5924887a57a1fc0812947fd3c825a5632467b24f8235a5a82dc7c695a609eb26"], // RM9.949 (was 0458e0c9)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was f1a30234).
   ["examples/showcase/row-houses.arch", "0b6505b4465a6de0a516d863afdfd1697ba2c64a5d90ad66caf280497318e3aa"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was f89bf464).
-  ["examples/showcase/studio-office.arch", "fb818fb7ad777dd0785f8fc4465f473f7185a8575a7362e7a5c91418d8b93b0f"],
+  ["examples/showcase/studio-office.arch", "2221052ca77cfd4811efe95eccd4dec093e61e69d7bf8bf23e8ea3cf72a1c43a"], // RM9.949 (was fb818fb7)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 79603849).
   ["examples/studio.arch", "fc3f85ad30695b4c5d8b3c6b5b1e68e3e283fbba0b578841531fcc64d52d9561"],
@@ -259,7 +259,7 @@ const WRITER_DXF = new Map<string, string>([
 
   // RM9.641: live automatic wall thickness (was 889ac50a) — DXF
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was e94c661b).
-  ["examples/townhouse.arch", "74466863493b713b17660c66c0198a221d2b9f83d8dbfccde547ddb422c5a02a"],
+  ["examples/townhouse.arch", "d6d47e252772dedc73718bbd3880b5c7879eee12e498b33df03053136c717599"], // RM9.949 (was 74466863)
 
   // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was d4619c11).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b1509d85).
@@ -401,45 +401,48 @@ const BASELINE: [string, string][] = [
   ["examples/attached.arch", "68afcd9881efc8c969aed8b7ceacc5b15396988b61e1ac140b3f3a2fa8a6f3c3"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 79d8bafa).
-  ["examples/bungalow.arch", "be591b66967fde1f62060d8a512f67987322ca173240de684aba223971b62498"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was decdffcb)
+  ["examples/bungalow.arch", "cc70f631bb2864c939e2717ad8ea0de39169e2662d7b5c83214741b8119f8164"], // RM9.949 (was be591b66); RM9.621: the wall-thickness figures leave the floor for one line of words (was decdffcb)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 58c939a2).
   ["examples/classroom-block.arch", "314f85105d4394086a2a04e442739c12746e1a3d821874af5668c7e3c4251d1a"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 344493fb). RM9.510: a free wall end stops on its last point (was f457e50a). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was cd519559)
 
   // RM9.667: round deducted stamps once (was 28cd4ade).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was a89c2939).
-  ["examples/clinic.arch", "323f73ef86e243c98343a195e94647269be505016368f2d8dde828dad352b82e"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 24aa1e56)
+  ["examples/clinic.arch", "2bbdbfc065bf06836f2f6ccfde6823e606856af3ce7bb6fb3e8b4693855f110a"], // RM9.949 (was 323f73ef); RM9.621: the wall-thickness figures leave the floor for one line of words (was 24aa1e56)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was f92e5790).
   ["examples/corner-cafe.arch", "8909f786eaff5d81f9dfcb7271b8f84e211f7c08b5afb0d3279026faade1dfa9"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was b4a0a0bb)
 
   // RM9.347: courtyard-family bedroom window moved along the wall (was 9a369def).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 02277f89).
-  ["examples/courtyard-family.arch", "6251fab0069c34915ffd17f6f6bc13af713af279e4dcb68b6699d3969574b972"], // RM9.613: a door onto a walled-in court is no entrance (was 9e5c2e80)
+  ["examples/courtyard-family.arch", "4bcaff60347e133a109a61311e3472213284bbb8de8957604e97e13bc7a1e804"], // RM9.949 (was 6251fab0); RM9.613: a door onto a walled-in court is no entrance (was 9e5c2e80)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 915c4fda).
-  ["examples/courtyard-house.arch", "3da3f96ae68046a4646e83a37c08ff0b98be02b13cc09e6f1a1141278de4b41f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8f4d344a)
+  ["examples/courtyard-house.arch", "21cd71b703ffea055f2199da030e53e8bc0996ecf31cc8f4fc1407acaf1962de"], // RM9.949 (was 3da3f96a); RM9.621: the wall-thickness figures leave the floor for one line of words (was 8f4d344a)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b3c41458).
   ["examples/furnished-flat.arch", "08bf560f7fbe7c62610e5570cc15c05a35662149f3adbe28fb2d499224f2589f"],
 
   // RM9.667: round deducted stamps once (was bcdf9cd8).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was c4a63870).
-  ["examples/gallery-l.arch", "47252d63e89297f6fb3771cc4f818b38fbac68bb7fd11322edef64feffd1f8e1"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was aa844599)
+  ["examples/gallery-l.arch", "f7f387ffc9f59936e3ad9df591e77f446ec1c7151bd56a77e0bbbcae1fa766f4"], // RM9.820: overall size rounded to 0.01 mm (was 47252d63). RM9.621: the wall-thickness figures leave the floor for one line of words (was aa844599)
 
   // RM9.667: round deducted stamps once (was 5948c564).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was eaaec182).
-  ["examples/garden-house.arch", "54155329687bda1d832ec9fb89c87e7dca1597e38c4b18cf462e4bfede3c7031"], // RM9.735: pool fence over lawn (was a62791c5). RM1.5b: a printed negative half rounds away from zero (was 4f274d93)
+  ["examples/garden-house.arch", "a5508f88e1aebd0268c1300c8c96223c51c7118b13185173b05ef8f5bd6979c5"], // RM9.949 (was 54155329); RM9.735: pool fence over lawn (was a62791c5). RM1.5b: a printed negative half rounds away from zero (was 4f274d93)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 87be3e2c).
   ["examples/garden-loft.arch", "fff39369add577d92f11003b094a7748f440fc2a958910e351fed9789ada76a5"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 19dbd5f0)
 
   // RM9.630: parallel jambs on curved doorways (was c3d47284).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 245ea89e).
-  ["examples/hexagon-pavilion.arch", "061a1c19f858fc22fdf0ec9fbd32e316afc3c8776dbbaceb558377920841692a"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
+  ["examples/hexagon-pavilion.arch", "d1c5fca808cd70c307fcc14208da88dd66a6bae6bb1d86f7cda5bd1562008a83"], // RM9.949 (was 061a1c19); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b00f94c8).
-  ["examples/hillside-villa.arch", "5be352315cc22d7feb2844ab7e172e301731aa8ce5faf98afb73b5d87da1b871"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
+  // RM9.936 (RM-D487, was 5be35231): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  // RM9.949 (was 58a66527): a sliding door is read by its one moving panel, or the example door changed.
+  // RM9.820 (was 58a66527): overall size rounded to 0.01 mm.
+  ["examples/hillside-villa.arch", "fc470eae654d14841f071d950c29964c3028d62e5302d53709afbd9cb9b7da07"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
@@ -448,7 +451,7 @@ const BASELINE: [string, string][] = [
   ["examples/knob-flat.arch", "cb3c1b903d291e1f21c380a49eb64192cae4e82f3660f9b60ae3eef06488aa51"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6067e76c)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 250d412a).
-  ["examples/laneway-house.arch", "900880d11fa0f582263ce83dd29cec902fae7e9ae48680771ff568a5a4681ab6"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was ee2ecc1c). RM1.5b: a printed negative half rounds away from zero (was ddfbcd18)
+  ["examples/laneway-house.arch", "f0782cc351fb5a06d5901a165642718875e1775cf02496a2907206d5f2e47b40"], // RM9.949 (was 900880d1); RM9.621: the wall-thickness figures leave the floor for one line of words (was ee2ecc1c). RM1.5b: a printed negative half rounds away from zero (was ddfbcd18)
 
   ["examples/lib/doors.arch", "0c4f4d715db8324c7c4ff39c02f6a1a63502d1df275491cf16940aec24d577a3"],
 
@@ -461,7 +464,7 @@ const BASELINE: [string, string][] = [
   ["examples/library.arch", "1b7c4a39220abadec4d377db8ad384586adfc1a58dde4e7c66109130df208786"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8065ddde)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 40000fd0).
-  ["examples/materials.arch", "b0ee330b880f9e869f96db86ee4427488abfc0854627c308fcdb34e07b475ff8"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1f8b3a84)
+  ["examples/materials.arch", "3b03f9332779cdcfa27338bfd28e15b91127fd16cb4e39e07db71dbe2e69c89d"], // RM9.949 (was b0ee330b); RM9.621: the wall-thickness figures leave the floor for one line of words (was 1f8b3a84)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 736c56d1).
   ["examples/museum-wing.arch", "a6d11b9b737fbe80de601adbc4a290222349b4b66c79c0e8c0df6e78d857a035"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was fd6b9dcf)
@@ -489,17 +492,17 @@ const BASELINE: [string, string][] = [
   ["examples/remodel.arch", "b7b5dda6349f2d39014d392dc4ae1d0b929e3158d92d05745815626c631f63db"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was f8d5d277).
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 79c16050).
-  ["examples/sheet-notes.arch", "317e96cabb9f984160b6539feb6ec4558d0dab70f9478539a1985ed668af508f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5486a969)
+  ["examples/sheet-notes.arch", "5c4ec7c1ce8b50fd701052a3cfb482f23ea8977a151559aa01c7b5d3d2329772"], // RM9.949 (was 317e96ca); RM9.621: the wall-thickness figures leave the floor for one line of words (was 5486a969)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 7b9bb02f).
   ["examples/showcase/cafe-bakery.arch", "e3b383ce5bc2b0559172fdd283433fe00b8c0e393b8f4acf6ab821ad6e7e4582"], // RM9.516: a default sill is marked `sill_default` (was 15b7e1b5)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 279b10fc).
-  ["examples/showcase/city-apartment.arch", "9e06504288a1073cd66e213f02e3f54a8d1f29ca1abefd9259e9243bb9329c74"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 291d151f)
+  ["examples/showcase/city-apartment.arch", "6341e952849732c137f04f16aec6f69404a17e6773d8c0d2e80d971f8598024d"], // RM9.949 (was 9e065042); RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 291d151f)
 
   // RM9.630: parallel jambs on curved doorways (was 871f5362).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 7a6fe088).
-  ["examples/showcase/courtyard-home.arch", "993c070bf00adbef4eb7c4746d50328b835623d708d5d730ded0188f720fab1b"], // RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
+  ["examples/showcase/courtyard-home.arch", "9fa1e90ccb0f9e701c11e5d465608873531b02c7f4805a289992dd1c91565b54"], // RM9.820: overall size rounded to 0.01 mm (was 993c070b). RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
 
   // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 8e2c61fb).
   // RM9.755. Start beside the car at the garage entrance. (was 22a812517056530efb6d644f42076c9527d9af82cfbc6e8d511debc01393c2fa)
@@ -565,7 +568,7 @@ const BASELINE: [string, string][] = [
   ],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was fe3a1983).
-  ["examples/showcase/ferry-terminal.arch", "bab3579b282767cdb363308044be544ec81f3f0f99232693a37a6c9f20ad643c"], // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 6a6f6edc). RM9.516: a default sill is marked `sill_default` (was 7aa41043)
+  ["examples/showcase/ferry-terminal.arch", "fd48c37448791456c037134f7ffe8359ff510731e137e43fd83debc450dea3d4"], // RM9.949 (was bab3579b); RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 6a6f6edc). RM9.516: a default sill is marked `sill_default` (was 7aa41043)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 4b388c40).
   ["examples/showcase/first-room.arch", "4bbe7e11c8e312d605d6ece77fd5332ab01a2f7dba3f87e7d048a99a1595d890"],
@@ -574,10 +577,10 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/garden-cottage.arch", "70278c2f9a8741b6add09673d26637363da29a3f35eeaa849f4814b5cd0f3ffb"], // RM9.516: a default sill is marked `sill_default` (was 220eaad3)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 14354da9).
-  ["examples/showcase/garden-courtyard.arch", "b9c4d74149f9f05740435e6c30776f72da03fb3f69f21eb41aded53a8ca9db66"],
+  ["examples/showcase/garden-courtyard.arch", "63f5e15c22cbc24bddbc79bde20d9762adba7fd8227443c3ea4f18e28f3d7aa9"], // RM9.949 (was b9c4d741)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 827dc1db).
-  ["examples/showcase/health-centre.arch", "9a9328f44464f092163a46d6d81fe4109f183a05642099e179fd6be318a39b43"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87dd1c65). RM9.516: a default sill is marked `sill_default` (was 0493b342)
+  ["examples/showcase/health-centre.arch", "9885f5c19f37ec9284d85ba4f22b0f47a2c719c9a42ffbd5bbbbaf0d387cc2f4"], // RM9.949 (was 9a9328f4); RM9.621: the wall-thickness figures leave the floor for one line of words (was 87dd1c65). RM9.516: a default sill is marked `sill_default` (was 0493b342)
 
   ["examples/showcase/kit-of-parts.arch", "54291adad4b53663fd5c4a323b93f48ac4400b7521b4a1523700bb8891a8f31e"],
 
@@ -598,23 +601,23 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/library-pavilion.arch", "84073b819107a25a37497a4c8c8f4b9c11328caebc171711f50439ee329e37af"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 9e21738e).
-  ["examples/showcase/renovation.arch", "3920942b4a3695e7534ef405105833424cf6fe4d98d193c954a0b915888e0552"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2df7495e). RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
+  ["examples/showcase/renovation.arch", "6b0df665894f72f448260b0ed56b5d9a288f4cd4b8f160a6fe68d1de0a3f0184"], // RM9.949 (was 3920942b); RM9.621: the wall-thickness figures leave the floor for one line of words (was 2df7495e). RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 12b7a314).
-  ["examples/showcase/riverside-house.arch", "99d5fd99e6d111daaf6bca86e80b75e1bacc730e6c54866adb42b6ca31f3345e"], // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 45c0cf1c). RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was f1fc41f4)
+  ["examples/showcase/riverside-house.arch", "e1c5e425707082fe6d15c84e95d8e8ebfebc946ce432a5315413fab4c8e29634"], // RM9.949 (was 99d5fd99); RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 45c0cf1c). RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was f1fc41f4)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 27f3df55).
   ["examples/showcase/row-houses.arch", "89bcf0f3917d6fb260da6a66c11731f8865fb54883de202ab7cab2cc87d3b3cc"], // RM9.735: row-house fences over lawns (was adb14080). RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 6caf14b6). RM9.516: a default sill is marked `sill_default` (was 50db4aeb). RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 736dc9fa).
-  ["examples/showcase/studio-office.arch", "b7f207a1d3bf797332f8f38f50db08469e8b0e57aaf8d08370aa2cedb9497608"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was dc70e2df). RM9.516: a default sill is marked `sill_default` (was 213a1358)
+  ["examples/showcase/studio-office.arch", "d744ab7d337644745618e6052255404f38b3e12a90059f61e8a33d9c399b7fcf"], // RM9.949 (was b7f207a1); RM9.621: the wall-thickness figures leave the floor for one line of words (was dc70e2df). RM9.516: a default sill is marked `sill_default` (was 213a1358)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 87d6a33e).
   ["examples/studio.arch", "30dab16c3aef61c20bb639c7dd261edd53fde463184262173e9e056202f0d153"],
 
   // RM9.667: round deducted stamps once (was 01e4978e).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was c3522415).
-  ["examples/terrace-row.arch", "077d78af6dd7aead8fa01dd4c3274731807d6cdc75b4ecf2005d909c6403cb22"], // RM1.5b: a printed negative half rounds away from zero (was a62dd144)
+  ["examples/terrace-row.arch", "d6ffad21cffcef3fc7b1aa93bf7fe6ec310dcc4bd008fae912c5f8906cf5f333"], // RM9.949 (was 077d78af); RM1.5b: a printed negative half rounds away from zero (was a62dd144)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6577551e).
   ["examples/themed.arch", "f4395bf9b334252a5f7c82ea25096780f35e0517b73151862a85c42445eb8ee8"], // RM1.5b: a printed negative half rounds away from zero (was 0fcc4e60)
@@ -624,12 +627,12 @@ const BASELINE: [string, string][] = [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 5b4357f6)
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 4ef69391).
-  ["examples/townhouse.arch", "553dee474607ffd95d832c3c09de1a625ac26f9de712c9ee7775ab60975e022a"],
+  ["examples/townhouse.arch", "06bb037d4f150824d91032b36a27205703062b7045fd49adaeb4b38d24553c35"], // RM9.949 (was 553dee47)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 367ae211)
   // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was 067ce5ff).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 1773822c).
-  ["examples/transit-hall.arch", "f7926d548363c0bfbd5a37ca4d352d899222ee7e62620bc132f7bdf641f5aa0e"],
+  ["examples/transit-hall.arch", "7ab8d42bd9cc790f9a107cf5122f5fb03bb525842f265ff40febd2b249da880f"], // RM9.949 (was f7926d54)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 7fff1e61).
   ["examples/turning-stair.arch", "171b46268d763800049ce6ef09334ebf36d24560cc1910de8444523d338a8b63"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4595fd16). RM9.516: a default sill is marked `sill_default` (was 6df3d306)
@@ -654,7 +657,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.718 (was f8b2c12a). W_HABITABLE_NO_WINDOW hint only.
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 3b97e244).
-  ["test/fixtures/dense-bays.arch", "8672ed068d4f4b6a7c48e9ccf1b169c2312882e0261451f6eb9966dfe3bfef73"], // RM1.5b: a printed negative half rounds away from zero (was 1d13d546)
+  // RM9.905 (was 8672ed06). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/dense-bays.arch", "81aefd4950195fe78503684ccd34c8b3066b75699b97a24361448c09ef461ddb"], // RM1.5b: a printed negative half rounds away from zero (was 1d13d546)
 
   // RM9.667: round deducted stamps once (was 073427f2).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was d40f3c89).
@@ -703,7 +707,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.718 (was a053b9b5). W_HABITABLE_NO_WINDOW hint only.
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was aebd47af).
-  ["test/fixtures/section/marks.arch", "28955e9a838c03fd45ede82079a2749c6d79b5bcc2504d3bcd78ce7bf04febaf"], // RM9.516: a default sill is marked `sill_default` (was 1c2b3448)
+  // RM9.905 (was 28955e9a). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/section/marks.arch", "ce0ef526efb4c599bc46148106eb82d35e665e8375a46dc1432782b4b1831664"], // RM9.516: a default sill is marked `sill_default` (was 1c2b3448)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was ecb2d730).
   ["test/fixtures/shared-grid/shared-grid.arch", "81d068a01d51f66f60af29941ff39667f8a897e56bc5b9ae9020ae811669df6e"],
@@ -713,11 +718,13 @@ const BASELINE: [string, string][] = [
 
   // RM9.718 (was 6c6e6da3). W_HABITABLE_NO_WINDOW hint only.
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 3ecccade).
-  ["test/fixtures/slab-clear/levels.arch", "4de22a5a7314a14fd28d3787770211cc73732a04223427d7e77aad565dce75a3"], // RM1.5b: a printed negative half rounds away from zero (was 9a322ece)
+  // RM9.905 (was 4de22a5a). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/slab-clear/levels.arch", "70ad2e387a2d0e09586712f8af3f598b3c71341714f286226b4cd994b30a29b9"], // RM1.5b: a printed negative half rounds away from zero (was 9a322ece)
 
   // RM9.718 (was f70d244f). W_HABITABLE_NO_WINDOW hint only.
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was efca4d2f).
-  ["test/fixtures/slab-clear/single.arch", "2bd6b585344157b9f2646653c9a8b36177141460cf440d6dd89bc81d8b77e88b"],
+  // RM9.905 (was 2bd6b585). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/slab-clear/single.arch", "e650f922054f79adb98eede6576a94431aae793d28960f08776ae4a5c1a36b52"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 88fecbd9).
   ["test/fixtures/star30.arch", "3c3afba677505e8421287061faa0320b2163cae5db7b3c1ec1450ffb03642778"],
@@ -773,11 +780,12 @@ const BASELINE: [string, string][] = [
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 22711bde, main's value at 92e5dd90c).
   // RM9.952 (was af3597da): `W_BOUNDARY_NO_WALL` first hint only.
-  ["test/fixtures/zones-wings.arch", "2c5b83d9c9c37c9a800cda813d0fc3ddad76a5d5d0a61444a7c890f88cea884d"],
+  // RM9.909 (was 2c5b83d9). W_BOUNDARY_NO_WALL measures to the wall faces.
+  ["test/fixtures/zones-wings.arch", "6a17bf35c5dbe617629b4b0259029ddb890675f4571abc5b702135378798e09a"],
 
   // RM9.667: round deducted stamps once (was 3c6ec179).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6c17a5af).
-  ["test/stair-facts-fixtures/haus_winders.arch", "ff7be6101556e43474452acc97dc6816308197a4702349f0058d0d525f3d5d29"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c8bba84). RM9.516: a default sill is marked `sill_default` (was 71eaf509)
+  ["test/stair-facts-fixtures/haus_winders.arch", "0c7844d75b1a75bc932b0585a47b30c039662b40f12dfb65e86799f69da35ee5"], // RM9.949 (was ff7be610): a sliding door is read by its one moving panel, or the example door changed; RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c8bba84). RM9.516: a default sill is marked `sill_default` (was 71eaf509)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6ce68c5d).
   ["inline:load-bearing-words-as-names", "5ffcc4c4db8ab656100574855801d1f175df48b44f63744c618aa834d538bea5"],
@@ -787,7 +795,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.718 (was 97f11e08). W_HABITABLE_NO_WINDOW hint only.
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 1829757c).
-  ["inline:load-bearing-remodel-legend-all", "62d00a6f15ebb795ae5dd8ac3ce04f25a415298ac07415fed1aa29adc1625262"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was a5c432a4). RM9.551: lint hints name a change that was tried (was b613c966)
+  // RM9.905 (was 62d00a6f). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:load-bearing-remodel-legend-all", "5772a4ea33202217e251b5ec82fd1a8e6b8a171d2bb5ab6f72d4a5bf78f0186c"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was a5c432a4). RM9.551: lint hints name a change that was tried (was b613c966)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b9457f48).
   ["inline:load-bearing-pairwise-and-derived", "b51410cf78e8346539662a90b227709030f88305ef36cf67b4d3b1ca4e9d4946"],

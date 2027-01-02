@@ -8,7 +8,7 @@ write, so that ArchLang can read the result as a plan and lint it.
 The target is **Plan JSON**, the JSON form of a plan. It is rows of rooms, walls, openings and
 furniture in millimetres, so a program can write it without learning the `.arch` syntax. The keys
 are in the schema, [`schemas/plan.schema.json`](https://github.com/ChanMeng666/archlang/blob/main/schemas/plan.schema.json),
-which the MCP server also serves as `archlang://plan-schema`.
+which the MCP server also serves as `archlang://schema`.
 
 Two other pages cover the neighbouring cases: [Draw a plan from an image or PDF](from-an-image.md)
 is for an AI assistant that reads an image and writes `.arch` itself, and

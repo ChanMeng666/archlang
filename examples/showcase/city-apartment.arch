@@ -28,7 +28,7 @@ plan "City Apartment" {
     # ---- doors ----
     door id=d_front on r_hall.top at center width 1000 swing inward
     door id=d_bath between r_hall and r_bath at 2050 from start width 800 swing into r_bath
-    door id=d_wc sliding between r_hall and r_wc at 750 from start width 800
+    door id=d_wc between r_hall and r_wc at 850 from start width 800 hinge near end swing into r_wc
     door id=d_store between r_hall and r_store at center width 800 swing into r_store
     door id=d_bed between r_live and r_bed at 550 from start width 800 swing into r_bed
     door id=d_dress pocket between r_bed and r_dress at 1400 from start width 800

@@ -31,13 +31,16 @@ export interface RoomLight {
 }
 
 export interface StoreyLight {
-  /** The storey's windows in source order, each with every room it serves, in room order. */
-  windows: readonly { el: RWindow; rooms: readonly Outlook[] }[];
+  /** The storey's windows in source order, each with every room it serves, in room order, and with those of
+   *  them it brings no daylight (`dark`), since it looks from there into another room indoors. */
+  windows: readonly { el: RWindow; rooms: readonly Outlook[]; dark: ReadonlySet<string> }[];
   /** The rooms lit by a glazed door or from the roof, by id; a room not in it has neither. */
   other: ReadonlyMap<string, RoomLight>;
   /** The count that stopped the reading: the windows are then left out, and `other` has the roof's alone. */
   stop?: StepStop;
 }
+
+const NONE: ReadonlySet<string> = new Set();
 
 type RoofLit = ReturnType<typeof roofLitRooms>[number];
 
@@ -51,17 +54,21 @@ function readStorey(ir: ResolvedPlan, roof: RoofLit, tol: number): StoreyLight {
   const facing = (w: RWindow | RDoor, id: string, onEdge: boolean): CompassLetter =>
     toCompass(openingFacing(w, onEdge ? rects.get(id)! : null, center, rects, tol), turns);
 
+  const light = otherLight(ir, rooms, rects, tol, roof);
   let segs: WallSegment[] | undefined;
   const windows = ir.elements
     .filter((e): e is RWindow => e.kind === "window")
     .map((el) => {
       // `windowServesRoom` asked of every room at once.
       const { ids, edge } = roomsOfWindow(el, rects, tol, () => (segs ??= ir.walls.flatMap((w) => segmentsOfWall(w))));
-      return { el, rooms: ids.map((room) => ({ room, facing: facing(el, room, edge) })) };
+      return {
+        el,
+        rooms: ids.map((room) => ({ room, facing: facing(el, room, edge) })),
+        dark: light.indoorWindows.get(el) ?? NONE,
+      };
     });
 
   const other = new Map<string, RoomLight>();
-  const light = otherLight(ir, rooms, rects, tol, roof);
   for (const { id } of rooms) {
     const doors = light.glazedDoors.get(id) ?? [];
     const over = light.roofLit.get(id) ?? [];

@@ -16,10 +16,8 @@
  * slotted in beside `storage`. A room that classified as `[bedroom, bath]` before still does.
  *
  * **3. `W_GARAGE_TOO_NARROW` is calibrated, and the calibration is the interesting part.** The
- * bay figure is 2700 mm, not the rounder 3000: a 5500 mm double garage is a normal buildable
- * layout — `examples/hillside-villa.arch` has one — and a rule that warns about it is a false
- * positive, which is the failure mode the fixture catalog's own clearance rule names. Both
- * sides of that boundary are pinned below.
+ * bay figure is 2700 mm of CLEAR width, between the walls' inner faces (RM9.936), not the rounder
+ * 3000. Both sides of that boundary are pinned below, on walls of two thicknesses.
  *
  * **4. The rule DECLINES a polygon room.** Measuring a concave floor's "clear width" from its
  * bounding box is the derived-position defect class this compiler has shipped six instances of.
@@ -43,7 +41,7 @@ import { USE_VOCABULARY, classifyLabelUses } from "../src/vocabulary.js";
 import { PLAN_JSON_SCHEMA, ROOM_TYPE_TO_USE, USE_TO_ROOM_TYPE, roomTypeForUses } from "../src/plan-json.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 
-/** A garage of the given size, optionally with cars in it. */
+/** A garage of the given size to the wall centrelines, the walls 200 thick, optionally with cars in it. */
 const plan = (w: number, h: number, cars = 0, uses = "uses garage", shape?: string): string =>
   [
     'plan "G" {',
@@ -184,16 +182,42 @@ suite("W_GARAGE_TOO_NARROW — the measured rule", () => {
     expect(e?.cause).toContain("2700");
   });
 
-  it("warns on a single bay under 2700 mm and stays quiet at it", () => {
-    expect(codes(plan(2500, 6000, 1))).toContain("W_GARAGE_TOO_NARROW");
-    expect(codes(plan(2700, 6000, 1))).not.toContain("W_GARAGE_TOO_NARROW");
+  it("warns on a single bay under 2700 mm clear and stays quiet at it", () => {
+    expect(codes(plan(2899, 6000, 1))).toContain("W_GARAGE_TOO_NARROW");
+    expect(codes(plan(2900, 6000, 1))).not.toContain("W_GARAGE_TOO_NARROW");
+  });
+
+  it.each(["", " rotate 90", " rotate 180", " rotate 270", " mirror x", " rotate 90 mirror x"])(
+    "measures between the inner faces whatever the walls' thickness and direction, placed%s",
+    (frame) => {
+      for (const [t, clear] of [
+        [400, 2699],
+        [400, 2700],
+        [100, 2699],
+        [100, 2700],
+      ] as const) {
+        const w = clear + t;
+        for (const ring of [`(0,0) (${w},0) (${w},6000) (0,6000)`, `(0,6000) (${w},6000) (${w},0) (0,0)`]) {
+          const src = `plan "G" {\n component u() { wall exterior thickness ${t} { ${ring} close }\n room id=g at (0,0) size ${w}x6000 uses garage }\n place u() as i at (9000,9000)${frame}\n}`;
+          const d = garageWarning(src);
+          if (clear === 2700) expect(d).toBeUndefined();
+          else expect(d?.message).toContain("2699 mm across its short side, between its wall faces, under the 2700 mm");
+        }
+      }
+    },
+  );
+
+  it("measures a garage no wall backs at its drawn edge, and declines a round one", () => {
+    const bare = (shape: string) => `plan "G" {\n room id=g ${shape} uses garage\n}`;
+    expect(codes(bare("at (0,0) size 2700x6000"))).not.toContain("W_GARAGE_TOO_NARROW");
+    expect(codes(bare("at (0,0) size 2699x6000"))).toContain("W_GARAGE_TOO_NARROW");
+    expect(codes(bare("circle center (3000,3000) radius 1300"))).not.toContain("W_GARAGE_TOO_NARROW");
   });
 
   it("scales with the cars actually drawn in the room", () => {
-    // Two cars want 5400. 5500 passes — which is the calibration that matters, because
-    // `examples/hillside-villa.arch`'s double garage is 5500 and a rounder 3000-per-bay
-    // figure would warn about a normal, buildable layout.
-    expect(codes(plan(5500, 6000, 2))).not.toContain("W_GARAGE_TOO_NARROW");
+    // Two cars want 5400 clear: 5600 to the centrelines of these walls.
+    expect(codes(plan(5600, 6000, 2))).not.toContain("W_GARAGE_TOO_NARROW");
+    expect(codes(plan(5500, 6000, 2))).toContain("W_GARAGE_TOO_NARROW");
     expect(codes(plan(5300, 6000, 2))).toContain("W_GARAGE_TOO_NARROW");
     // …and the same 5300 room is fine with one car in it.
     expect(codes(plan(5300, 6000, 1))).not.toContain("W_GARAGE_TOO_NARROW");
@@ -221,19 +245,19 @@ suite("W_GARAGE_TOO_NARROW — the measured rule", () => {
 
   it("quotes the required width, the width it has, and the shortfall", () => {
     const d = garageWarning(plan(2500, 6000, 1));
-    expect(d?.message).toContain("2500 mm across its short side");
+    expect(d?.message).toContain("2300 mm across its short side");
     expect(d?.message).toContain("under the 2700 mm 1 bay need");
-    expect(d?.message).toContain("200 mm short");
+    expect(d?.message).toContain("400 mm short");
     const two = garageWarning(plan(4000, 8000, 2));
     expect(two?.message).toContain("under the 5400 mm 2 bays need (2 cars)");
-    expect(two?.message).toContain("1400 mm short");
+    expect(two?.message).toContain("1600 mm short");
     const empty = garageWarning(plan(2400, 6000, 0));
     expect(empty?.message).toContain("no car drawn, so one bay is assumed");
   });
 
   it("measures the SHORT side whichever page axis it is on", () => {
     expect(codes(plan(6000, 2500, 0))).toContain("W_GARAGE_TOO_NARROW");
-    expect(garageWarning(plan(6000, 2500, 0))?.message).toContain("2500 mm across its short side");
+    expect(garageWarning(plan(6000, 2500, 0))?.message).toContain("2300 mm across its short side");
   });
 
   it("DECLINES a polygon room rather than measuring its bounding box", () => {
@@ -334,9 +358,9 @@ suite("W_GARAGE_TOO_NARROW — the depth finding (PS2.70)", () => {
     expect(depthFinding(deep(6400, 3800, "top"))?.message).toContain("3600 mm deep");
   });
 
-  it("keeps a 5500 × 6200 double garage silent", () => {
-    // hillside-villa's garage size: 6000 clear along its door's axis, two cars across 5500.
-    expect(lint(deep(5500, 6200, "top", 2)).map((x) => x.code)).not.toContain("W_GARAGE_TOO_NARROW");
+  it("keeps a 5600 × 6200 double garage silent, 5400 clear", () => {
+    // 6000 clear along its door's axis, two cars across 5400.
+    expect(lint(deep(5600, 6200, "top", 2)).map((x) => x.code)).not.toContain("W_GARAGE_TOO_NARROW");
   });
 
   it("skips a garage with no vehicle door and says so in the coverage report", () => {

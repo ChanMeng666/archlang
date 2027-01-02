@@ -219,7 +219,7 @@ archlang lint plan.arch --json
   "diagnostics": [
     {
       "code": "W_GARAGE_TOO_NARROW",
-      "message": "Garage \"Garage\" is 2500 mm across its short side, under the 2700 mm 1 bay need (1 car) — 200 mm short.",
+      "message": "Garage \"Garage\" is 2300 mm across its short side, between its wall faces, under the 2700 mm 1 bay need (1 car) — 400 mm short.",
       "line": 4,
       "col": 3
     }
@@ -239,8 +239,8 @@ archlang lint plan.arch --json
 }
 ```
 
-The rule asks 2700 mm for one parking bay and compares it with the drawn short side of the room,
-2500 mm between the wall centrelines, so it reports 200 mm short
+The rule asks 2700 mm for one parking bay and compares it with the clear width of the room,
+2300 mm between the inner faces of its 200 mm walls, so it reports 400 mm short
 ([`W_GARAGE_TOO_NARROW`](error-codes.md#w_garage_too_narrow)). This garage has no vehicle door, so
 its depth is not measured; `coverage_partial` in the output says so.
 

@@ -38,10 +38,10 @@ its estimate stays at 989 mm.
 | In the JSON | What it is |
 |---|---|
 | `nominal_mm` | The doorway as drawn (`access.edges[].nominalWidth`). Of a pair, both leaves together |
-| `leaves`, `leaf_mm` | How many panels the door kind draws, and the width of the one the estimate reads. `leaf_mm` is `null` where the estimate reads the whole doorway instead (`sliding`, `bifold` and `slide both`). An opening has 0 leaves |
-| `estimate_mm` | `access.edges[].estimatedClearWidth`, unchanged |
+| `leaves`, `leaf_mm` | How many panels the door kind draws, and the width of the one the estimate reads. `leaf_mm` is `null` where the estimate reads the whole doorway instead (`bifold` and `slide both`). An opening has 0 leaves |
+| `estimate_mm` | `access.edges[].estimatedClearWidth`, unchanged. `null` (**not measured**) for a kind of door whose number of panels the script does not know |
 | `estimated_over_mm` | The width the estimate starts from, `leaf_mm` if there is one and otherwise `nominal_mm` |
-| `deduction_mm`, `deductions` | What the estimate took off, and how often (0 or 1). A `double` door, a `glazed_sliding` door or a pair loses it once, from one leaf |
+| `deduction_mm`, `deductions` | What the estimate took off, and how often (0 or 1). A `double`, `sliding` or `glazed_sliding` door or a pair loses it once, from one leaf |
 | `section` | Your section, with `at_stop_mm` and `at_handle_mm` worked out from its positions |
 | `checks`, `checks_count` | The `lint()` warnings about this door that carry figures, at most 16, and how many there are. Each has its `code`, the door's `role` in it (`subject` or `other`) and its `values`, read with `diagnosticValues` and never from the sentence. [Error codes](../../docs/error-codes.md) lists the fields of each code |
 | `missing` | The reason for every `null` in the row |

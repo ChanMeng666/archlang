@@ -15,7 +15,7 @@ import { prefixedElements } from "../ir/side-tables.js";
 import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
-import type { PerimeterSegment } from "../analyze/edge-cover.js";
+import { continuingFrom, type PerimeterSegment } from "../analyze/edge-cover.js";
 import { openRunsRead } from "../analyze/demolished-runs.js";
 import { roomBox } from "../analyze.js";
 import { drawnRoomBox } from "../analyze/rooms.js";
@@ -603,7 +603,15 @@ export function buildLintContext(
     roomRects,
     drawnRects,
     wallSegs: ir.walls.flatMap((w) =>
-      segmentsOfWall(w).map((s) => (isOpenBoundary(w) ? { ...s, openRun: true } : { ...s })),
+      segmentsOfWall(w).map((s, i, segs) => {
+        if (isOpenBoundary(w)) return { ...s, openRun: true };
+        const before = continuingFrom(s, segs[i - 1] ?? segs[segs.length - 1]!);
+        if (!before) return s;
+        // Written out, not spread, so that these segments keep one plain shape on every engine, Node 18 and 20 too
+        // (pinned by `test/tools-dishwasher-door.test.ts`). One with a `before` has no `arc` (`continuingFrom`).
+        const { a, b, thickness, category, wallId, index } = s;
+        return { a, b, thickness, category, wallId, index, ...(s.arcWall ? { arcWall: true as const } : {}), before };
+      }),
     ),
     wallOpenings: ir.walls.flatMap((w) => w.openings),
     access,

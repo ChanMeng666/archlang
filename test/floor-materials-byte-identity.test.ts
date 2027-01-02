@@ -267,10 +267,13 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   ["examples/turning-stair.arch", "2dc50899da6d1b858901014eef06b5e16b377252f2599f7796a35fc7790f5eff"],
   // RM1.5b: a printed negative half rounds away from zero (was e323ae9c). net room stamps and basis note (was 92f0ab42); SR7.37 (was 4143ec5a; label mask)
   // RM9.718 (was fa10df84). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:floor-words-as-names", "89a77d19635b2be937fc429d75ff7351d41da9e49d475ea3210acd8bcdf13137"],
+  // RM9.905 (was 89a77d19). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:floor-words-as-names", "9a5dff66d1d2042e29d573625de0318b7f4d25c3c40e8fa4386c082c9f588fb1"],
   // net room stamps and basis note (was 9b944d37); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a3401d81); SR7.37 (was 8d3b15bc; label mask)
   // RM9.718 (was a54a11c0). W_HABITABLE_NO_WINDOW hint only. RM9.893 (was 893be2dd): a gap of ~2800 mm, was ~3000.
-  ["inline:floor-old-words-rendered", "b0b369b6f86465b389cc021eee2c7e01d85f850128491c0f3aabc396c98ea238"],
+  // RM9.909 (was b0b369b6). W_BOUNDARY_NO_WALL measures to end-wall faces.
+  // RM9.905 (was c712484e): W_HABITABLE_NO_WINDOW hint and JSON fix only.
+  ["inline:floor-old-words-rendered", "98174b9c8bb5fc38007369d62d3fdcf399d2532ce33008724d7e79e6b7115a4c"],
   // net room stamps and basis note (was 89bfb73c); SR7.37 (was ef4ef5eb; label mask)
   ["inline:outdoor-old-kinds-rendered", "437ba0d2a414e7b66b78d08df7893d5a2a8f4d8ae356590f57722ff42767a77a"],
 ]);

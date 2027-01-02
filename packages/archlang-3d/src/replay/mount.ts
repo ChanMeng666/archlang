@@ -856,9 +856,10 @@ export function mountReplay(
     for (const { key, g, base, lift } of roofs) {
       const k = storeyOf.get(key) ?? 0;
       const before = g.visible;
-      // The inspection layer supplies its own selectable roof and section caps.
+      // The inspection layer supplies its own selectable roof and section caps, where its mesh has roofs.
       g.visible =
-        !inspector?.active &&
+        !inspector?.roofs &&
+        !inspector?.hidden(key) &&
         roofOn &&
         k < shown &&
         (bearers.get(k) ?? []).every((b) => (s.nodes.get(b)?.visible && s.nodes.get(b)?.rise) === 1);

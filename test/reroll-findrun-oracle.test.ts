@@ -32,7 +32,7 @@ import {
   rerollWith,
 } from "../src/reroll.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
-import { fuzzOptions, runs } from "./setup/fast-check.js";
+import { fuzzOptions, fuzzParts, runs } from "./setup/fast-check.js";
 
 // ======================================================================================
 // ORACLE — verbatim from src/reroll.ts before the linear findRun (feat/math-robustness
@@ -562,30 +562,34 @@ describe("findRun — linear forward pass equals the old shrinking search", () =
 });
 
 describe("reroll() — identical suggestions with the new finder and with the oracle", () => {
-  it("generated sources", { timeout: 120_000 }, async () => {
-    // The equality law runs unseeded: a fresh sample on every run.
-    await fc.assert(
-      fc.asyncProperty(archSource, async (src) => {
-        await yieldToEventLoop();
-        expect(reroll(src)).toEqual(rerollWith(src, {}, oracleFindRun));
-      }),
-      { numRuns: runs(60) },
-    );
-  });
+  for (const part of fuzzParts(60)) {
+    it(`generated sources${part.label}`, async () => {
+      // The equality law runs unseeded: a fresh sample on every run.
+      await fc.assert(
+        fc.asyncProperty(archSource, async (src) => {
+          await yieldToEventLoop();
+          expect(reroll(src)).toEqual(rerollWith(src, {}, oracleFindRun));
+        }),
+        { numRuns: part.runs },
+      );
+    }, 120_000);
+  }
 
-  it("generated sources — the seeded sample offers at least one suggestion", { timeout: 120_000 }, async () => {
-    // Unseeded, ~0.5 % of 60-case runs offer nothing (no defect), so the non-vacuity
-    // check pins a seed that is known to offer.
-    let offered = 0;
-    await fc.assert(
-      fc.asyncProperty(archSource, async (src) => {
-        await yieldToEventLoop();
-        const got = reroll(src);
-        expect(got).toEqual(rerollWith(src, {}, oracleFindRun));
-        offered += got.length;
-      }),
-      { numRuns: runs(60), seed: 20261027 },
-    );
-    expect(offered).toBeGreaterThan(0);
-  });
+  for (const part of fuzzParts(60)) {
+    it(`generated sources — the seeded sample offers at least one suggestion${part.label}`, async () => {
+      // Unseeded, ~0.5 % of 60-case runs offer nothing (no defect), so the non-vacuity
+      // check pins a seed that is known to offer.
+      let offered = 0;
+      await fc.assert(
+        fc.asyncProperty(archSource, async (src) => {
+          await yieldToEventLoop();
+          const got = reroll(src);
+          expect(got).toEqual(rerollWith(src, {}, oracleFindRun));
+          offered += got.length;
+        }),
+        { numRuns: part.runs, seed: 20261027 + part.index },
+      );
+      expect(offered).toBeGreaterThan(0);
+    }, 120_000);
+  }
 });
