@@ -21,6 +21,11 @@ The Rattle rows are ideas ArchLang has not adopted in full. Some suggested edits
 | Diagnostic test ideas · [Rattle faults](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt/tools/long-mismatches/README.md?plain=1#L1-L5) and [paste-back](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt/tools/paste-back/README.md?plain=1#L1-L10) | Plant a mistake and see where the message points. Paste a suggested edit back into the plan and compile again. | documentation | Test scripts |
 | Documenting limits · [Rattle](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md?plain=1#L5-L19) | State what passing a check means, what it assumes and what it leaves unchecked. | documentation | Proof checker |
 
+## Other projects named ArchLang
+
+This site is about [ArchLang by Chan Meng](https://archlang.uk), the open-source floor plan language whose npm packages are published under `@chanmeng666`.
+It is not related to `archlang.dev`, `archlang.org` or other projects named ArchLang or ArchLang 3D. Its own 3D preview is the package `@chanmeng666/archlang-3d`.
+
 ## Open questions
 
 - How can two rooms written as `12ft` each meet a `24ft` wall [without a workaround](backlog.md#uf13--imperial-literals-round-one-by-one-so-12ft--12ft-misses-a-24ft-wall--parked), when each length rounds to a whole millimetre?

@@ -222,4 +222,6 @@ To change ArchLang itself, clone the repository and point it at [`AGENTS.md`](AG
 
 <sub>[Release notes](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md) (installed: `node_modules/@chanmeng666/archlang/CHANGELOG.md`) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)</sub>
 
-<sub>ArchCanvas is a hosted app built on ArchLang. Maintained by [Chan Meng](https://github.com/ChanMeng666), a single maintainer; written with AI coding agents and checked in CI. [Governance](GOVERNANCE.md).</sub>
+[ArchLang by Chan Meng](https://archlang.uk) is an open-source language for floor plans. It is not related to `archlang.dev`, `archlang.org` or other projects named ArchLang or ArchLang 3D.
+
+<sub>ArchCanvas is a hosted app built on ArchLang. One maintainer; written with AI coding agents and checked in CI. [Governance](GOVERNANCE.md).</sub>

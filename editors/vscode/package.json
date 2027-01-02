@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.76.0",
   "displayName": "ArchLang",
-  "description": "Floor plans your AI can write, and you can check. Live checks, highlighting, hover, completion, go-to-definition, rename, document formatting, and signature help for ArchLang (.arch) floor-plan source.",
+  "description": "Floor plans your AI can write, and you can check. Live checks, highlighting, hover, completion, go-to-definition, rename, document formatting, and signature help for ArchLang (.arch) floor-plan source. ArchLang by Chan Meng (https://archlang.uk).",
   "license": "MIT",
   "icon": "images/icon.png",
   "galleryBanner": {

@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
   `accessibility-advisory`) and walls and rooms are matched at their `tolMm`. The playground uses the profile
   chosen in Lint. With no profile or ruleset the suggestions are unchanged.
+- The README, both sites' footers, the MCP registry title and the descriptions of four npm packages, the VS Code
+  extension and the Claude and Cursor marketplace files now say "ArchLang by Chan Meng" and give
+  <https://archlang.uk>. The README and the [related work page](https://archlang.uk/related-work) say that other
+  projects named ArchLang are not related.
 
 ### Fixed
 
