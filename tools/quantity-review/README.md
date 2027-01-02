@@ -8,6 +8,7 @@ record gives none.
 A second example lists [the walls to check again when the plan did not change](#the-plan-is-the-same-what-about-the-walls).
 A third measures [one face of one wall](#how-much-of-this-wall-face).
 A fourth finds [which objects a reissued detail reaches](#a-detail-was-reissued-who-relied-on-it).
+A fifth counts [a quantity once when a figure by hand is later drawn](#it-was-measured-by-hand-and-now-it-is-drawn).
 
 From the repository root with workspace dependencies installed, run
 
@@ -323,3 +324,65 @@ also cover callouts in a circle, one page out of three and a detail number that 
 limited to 262,144 characters, 500 objects, 1000 statements, 5000 facts and 50 statements about one
 property of one object. Longer lists are cut at 20. `valuesLeftOut`, `sourcesLeftOut`, `withdrawnLeftOut`
 and `drawnLeftOut` say how many are not shown.
+
+## It was measured by hand, and now it is drawn
+
+Wall 102 was not in the first draft, so somebody scaled 3.60 m² off a sheet and wrote it down. The next
+draft shows the wall, and its figure is 3.60 m² too. Wall 103 also measures 3.60 m². The order needs 102 once and
+103 as well, and the figures alone cannot tell you that.
+
+```sh
+node tools/quantity-review/supplement.mjs tools/quantity-review/supplement.json
+```
+
+The command prints JSON and writes no files. It exits 1 while anything is open, or for a record it
+cannot read. For [supplement.json](supplement.json) it exits 1, because two of the three totals are open.
+
+| `stage` | Items | `total` |
+| --- | --- | --- |
+| `drawn` | Walls 101, 102 and 103 at 3.60 each. The figure by hand for 102 is kept in `history` as `replaced` | 10.80 |
+| `planned` | Wall 101, an estimate of 3.60 | None, an estimate is not a confirmed figure |
+| `as built` | Wall 101, nothing received | None, although the other two stages say 3.60 |
+
+### What the record holds
+
+- `expected`, the list of what has to be measured. Make it without looking at the rows, or whatever the
+  rows forgot is missing from the list too. Without a list there is no total.
+- `drafts` in the order they came, and `draft`, the one to count. Name an earlier one to go back to it.
+- `rows`, each with one figure `of` one thing, and the `drafts` it was read from or checked against.
+- `confirmations`. `counts` names the rows that count, `insteadOf` the ones they stand in for, and `value` what
+  the counted rows came to when `by` looked.
+
+A thing is a `project`, `scope`, `part`, `side`, `method`, `unit` and `stage`. All seven have to match an item on
+the list, letter by letter. Otherwise the row is asked about, and the question says which one differs when it
+is only one. No unit is converted. Write a figure as text, `"3.60"`, so that it keeps its decimals.
+
+| `kind` | Meaning |
+| --- | --- |
+| `measured` | Read off the draft. It goes when the draft goes, and answers only the `drawn` stage |
+| `manual` | Taken by a person. It stays until a confirmation names it |
+| `estimate` | Provisional. No confirmation turns it into a counted figure |
+| `zero`, `excluded` | Somebody looked and there is none, or left it out of the order. Neither has a value |
+
+### When an item stays open
+
+| `status` | Why | What ends it |
+| --- | --- | --- |
+| `missing` | Nothing was received, or the only figure was not checked for this draft | A figure, or a look at the old one |
+| `open` | Two rows are about one item and no confirmation names them all | One that does |
+| `part` | The row says `covers` is `part` | The other parts, counted together in one confirmation |
+| `provisional` | An estimate | A `measured` or `manual` row that stands in for it |
+| `no evidence` | No `source`, nobody behind it, or a reading off a drawing given as planned or as built | The missing one |
+| `stale` | The counted rows no longer make the confirmed `value` | A new confirmation |
+| `conflict` | Two confirmations count different rows | One of them withdrawn |
+
+An open item leaves the total of its own stage, method and unit null, with `countedSoFar` beside it. A row that is not on
+the list, or a confirmation across two items, leaves every total null. Nothing is added across stages, methods
+or units. `history` returns each row as it was written, with its `use`.
+
+Sending a row or a confirmation again changes nothing. The same id with other content is refused, and so is a list
+that holds one thing twice, or one side of a part beside `both` or a null side.
+
+The script compares names and knows no geometry. If a wall got a new name and the list holds both, both
+are counted. A record is limited to 262,144 characters, 500 items, 1000 rows and 1000 confirmations. The
+[tests](../../test/quantity-review-supplement.test.ts) compare it with a slower second reading.
