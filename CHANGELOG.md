@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
+- Wide openings now keep the clear width beside a stepped furniture outline when only its
+  shallow end grazes the approach. A low unit touching the wall away from a floor-length
+  window no longer counts as standing against the glass. For an outlined low unit or hob,
+  only the stretches against the wall within the window count towards the warning.
 
 ## [1.90.0] - 2027-01-01
 
