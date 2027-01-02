@@ -232,3 +232,8 @@ other shapes are `cannot tell`. A survey has up to 524,288 characters, 500 objec
 of `.arch`, no `import` and up to 2000 elements. Together they make
 up to 10,000 pairs of an object and an element. Lists are cut at 20 with a `LeftOut` count. The
 [tests](../../../test/interchange-compare-input.test.ts) try each row of this table.
+
+## The draft came from a DXF
+
+See [two DXF files, two questions](cad-cases.md). It reads walls and window blocks out of a plan DXF whose layers
+you name and hands them to the comparison above. It also shows why a surveyor's mesh needs another check.

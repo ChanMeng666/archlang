@@ -94,6 +94,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and which checks passed, failed, never ran or are unknown. Changes that cancel out in a total are still listed one by
   one, and a line that changes more than was asked is named with the words. Lines that change nothing drawn, such as a
   `keep`, are given by number only. It also checks such a sheet when one is sent back.
+- In the repository only: [cad-cases.md](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/cad-cases.md)
+  reads four walls and the named window blocks of a plan DXF into a draft, lists what the file leaves open, and shows how to
+  check a surveyor's mesh.
 
 ## [1.92.0] - 2027-01-02
 

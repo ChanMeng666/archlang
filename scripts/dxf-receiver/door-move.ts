@@ -249,8 +249,14 @@ export function familyOf(w: Pick<Where, "layers" | "blocks">): Family {
   return on("A-WALL") ? "wall" : null;
 }
 
+/**
+ * Told of every record that is reached, also of those that leave no trace in {@link Drawn}. `blocks` of a record
+ * is the very list that its insert was announced with as `inner`, so it tells two inserts of one block apart.
+ */
+export type Watch = (where: Where, record: DxfRecord, inner?: string[]) => void;
+
 /** The first reader: ASCII group codes. `door_change.py --move` takes the same facts with ezdxf. */
-export function draw(dxf: string): Drawn {
+export function draw(dxf: string, watch?: Watch): Drawn {
   const text = dxf.replaceAll("\r\n", "\n");
   const pairs = dxfPairs(text);
   const header = dxfSection(pairs, "HEADER");
@@ -327,9 +333,11 @@ export function draw(dxf: string): Drawn {
         return Math.abs(x - y) <= 1e-9 * x && Math.abs(m[0] * m[2] + m[1] * m[3]) <= 1e-9 * x * y;
       };
       const stretched = "its block is stretched, so it is no longer an arc";
+      if (r.type !== "INSERT") watch?.(where, r);
       if (r.type === "INSERT") {
         const name = (groupOf(r, 2) ?? "").toUpperCase();
         const inner: Where = { ...where, blocks: [...names, name] };
+        watch?.(where, r, inner.blocks);
         const refuse = (why: string) => {
           out.problems.push(`INSERT ${where.handle} of ${name}: ${why}`);
         };
