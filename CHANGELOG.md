@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own recorded durations. Each shard uploads a timing map for future refreshes.
 - In the repository only: the merge train, gate selection and main sync tests now copy shared Git
   fixtures into private directories to avoid rebuilding the same history for each case.
+- In the repository only: a test reads the lockfile and fails when a package under the core's optional
+  dependencies leaves out the oldest Node the core supports. npm skips such a dependency without an error.
 
 ### Fixed
 
@@ -73,6 +75,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recognises wall faces shared with neighbouring openings and checks curved walls at the opening.
   A confirmed missing part gives `failed` even when its displacement is unknown, while ambiguous
   evidence at the required position gives `undetermined` if no error is proven.
+- PDF export now writes each colour, line width and dash before the path it is for. They used to stand between the path
+  and its paint, where the PDF standard allows none. A drawing looks the same, but the file's bytes change.
+- **Behaviour change.** Furniture, fixtures and stairs drawn with a colour that has alpha digits, such as
+  `style furniture { stroke: "#33669980" }`, or beside walls that do, now get their darker outline as opaque ones do,
+  with the furniture colour's own alpha. The outline used to be as light as the detail lines.
 - **Behaviour change.** A `glazed_sliding` door no longer admits daylight across a narrow cavity. Where a wall
   as high as the door stands at most 300 mm in front of the door's own wall and an indoor room starts within 300 mm
   behind it, the door looks at that wall. Existing plans can gain `W_BEDROOM_NO_WINDOW` or `W_HABITABLE_NO_WINDOW`.
@@ -90,6 +97,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `W_HABITABLE_NO_WINDOW` hint says that a `glazed_sliding` door onto a light well or a courtyard counts. It no
   longer says to accept the warning for a room lit by a light well, and it says when a wall close in front of the door
   makes it not count.
+
+### Added
+
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md)
+  lists what is known of each door, part by part: opening, frame, leaf, hinge, handle and floor level. Each
+  figure carries its unit, method, revision and the file and line it comes from. What nobody supplied stays unknown.
+  It also lists net floor areas, the floor laid through doorways, doors, windows and panes, with the unrounded
+  change since the parent revision, and checks such a table when one is sent back. Both read your own plan from a
+  file. The tables are for checking, not for ordering.
 
 ## [1.90.0] - 2027-01-01
 
