@@ -4,6 +4,7 @@
  * The step meter pays for wall points, meeting intervals and printed spans.
  * @budget Prepay at most two moves and one width against the run, host and neighbours.
  */
+import type { PositionAdvice } from "./attach-pos-fix.js";
 import type { AttachPos, OpeningAttach, Point } from "./ast.js";
 import { inDecimals, isDecimal, onDecimals } from "./decimal-reading.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
@@ -20,6 +21,8 @@ import { noteIdUse } from "./id-spans.js";
 import { near as suggestions } from "./near-name.js";
 import { JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
 import {
+  COLUMN_HINT,
+  COLUMNS_UNREAD_HINT,
   hostedDatumDistance,
   jambProbes,
   judgeLanding,
@@ -220,6 +223,9 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
           const owner = walls.find((w) => w.id === host.wallId);
           if (!owner || owner._derived?.open || (relation?.edge && host.category !== "exterior")) return;
           const hints: string[] = [];
+          // With a column in front of every place, the place is given all the same, and says so.
+          let columns = true;
+          let unread = false;
           const check = (c: number, width: number, useFace = face) => {
             if (
               !tryChargeAdvice(32 + 16 * points + 4 * others.length + bodies.length) ||
@@ -231,7 +237,8 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
               hi = c + width / 2;
             if (!text || lo < run.r0 - JUNCTION_EPS || hi > run.r1 + JUNCTION_EPS) return;
             const t = alongHost(host, point(c));
-            const more = standsBeside({ ...ctx.leaf, at: point(c), width, host }, kind, segs, ctx);
+            const more = standsBeside({ ...ctx.leaf, at: point(c), width, host }, kind, segs, ctx, columns);
+            unread ||= !more;
             if (
               t === undefined ||
               !more ||
@@ -254,35 +261,46 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
               return;
             return `at ${text}`;
           };
+          const note = () => (columns ? "" : unread ? COLUMNS_UNREAD_HINT : COLUMN_HINT);
           const move = (c: number) => {
             const text = check(c, width);
-            if (text) hints.push(`Try \`${text}\`.`);
+            if (text) hints.push(`Try \`${text}\`.${note()}`);
           };
-          if (offerMark) {
-            const text = check(centre, width, false);
-            if (text) hints.push(`From the ${origin} itself, use \`${text}\`.`);
-          } else if (code === "E_ATTACH_POS_RANGE") {
-            move(tick(end - (direction * width) / 2));
-          } else if (grid && snap(centre) !== centre) {
-            move(roundTo(centre));
-            move(roundTo(centre, Math.ceil));
-          } else if (fault) {
-            const { fit, junction: j } = fault;
-            if (!tryChargeAdvice(1 + fit.js.length)) return;
-            move(roundTo((j ? j.lo - fit.need : fit.R1) - width / 2));
-            move(roundTo((j ? j.hi + fit.need : fit.R0) + width / 2, Math.ceil));
-            if (!hints.length) {
-              const near = hook + direction * gap;
-              let cap = direction * ((direction === 1 ? fit.R1 : fit.R0) - near);
-              for (const x of fit.js) {
-                const distance = direction * ((direction === 1 ? x.lo : x.hi) - near);
-                if (distance > 0) cap = Math.min(cap, distance - (flush ? 0 : fit.need));
-              }
-              cap = roundTo(cap);
-              const text = cap > 0 && cap < width && check(tick(near + (direction * cap) / 2), cap);
-              if (text) hints.push(`At \`${text}\` the widest fit is \`width ${plainDigits(cap)}\`.`);
+          const moves = () => {
+            if (offerMark) {
+              const text = check(centre, width, false);
+              if (text) hints.push(`From the ${origin} itself, use \`${text}\`.${note()}`);
+            } else if (code === "E_ATTACH_POS_RANGE") {
+              move(tick(end - (direction * width) / 2));
+            } else if (grid && snap(centre) !== centre) {
+              move(roundTo(centre));
+              move(roundTo(centre, Math.ceil));
+            } else if (fault && tryChargeAdvice(1 + fault.fit.js.length)) {
+              const { fit, junction: j } = fault;
+              move(roundTo((j ? j.lo - fit.need : fit.R1) - width / 2));
+              move(roundTo((j ? j.hi + fit.need : fit.R0) + width / 2, Math.ceil));
             }
-          }
+          };
+          const narrower = () => {
+            if (offerMark || code === "E_ATTACH_POS_RANGE" || (grid && snap(centre) !== centre) || !fault) return;
+            const { fit } = fault;
+            const near = hook + direction * gap;
+            let cap = direction * ((direction === 1 ? fit.R1 : fit.R0) - near);
+            for (const x of fit.js) {
+              const distance = direction * ((direction === 1 ? x.lo : x.hi) - near);
+              if (distance > 0) cap = Math.min(cap, distance - (flush ? 0 : fit.need));
+            }
+            cap = roundTo(cap);
+            const text = cap > 0 && cap < width && check(tick(near + (direction * cap) / 2), cap);
+            if (text) hints.push(`At \`${text}\` the widest fit is \`width ${plainDigits(cap)}\`.${note()}`);
+          };
+          const passes = (ctx as PositionAdvice).hasColumns?.() ? [true, false] : [true];
+          for (const offer of [moves, narrower])
+            for (const pass of passes) {
+              if (hints.length) break;
+              columns = pass;
+              offer();
+            }
           return { hints };
         });
       return null;

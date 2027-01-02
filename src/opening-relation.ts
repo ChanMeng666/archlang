@@ -948,6 +948,10 @@ const UNREAD_HINT = "No other position is suggested: what stands beside them was
 /** A title's end, and a hint's, for a position with no better one (`front`, `./wall-advice.ts`). */
 const COLUMN_NOTE = ", where a column stands in front of it";
 
+/** The same for a position no column was looked for at. */
+const COLUMNS_UNREAD = ", not checked for a column in front of it";
+export const COLUMNS_UNREAD_HINT = " It was not checked for a column in front of it.";
+
 /**
  * A span whose ends a position can be written from: one that is not a clean decimal, as a curve's, grown to whole
  * mm. That is no longer the wall's own face, so a cased opening's jamb does not stand flush with it.
@@ -958,12 +962,15 @@ function toWrite(j: JunctionSpan, need: number): JunctionSpan {
   return { ...j, lo: Math.floor(j.lo), hi: Math.ceil(j.hi), nib: j.nib ?? need };
 }
 
+/** Is this a column's stretch, and no wall's ({@link JunctionSpan.nib})? */
+const isColumn = (j: JunctionSpan): boolean => j.nib === 0;
+
 /** How many walls and columns a search for a clear position reads: the nearest to the written one. */
 const NEAREST = 32;
 
 /**
  * `fit` with what else stands in `host`'s way (RM9.951): the walls `lint` reports there and the refusal does
- * not read, and, with `columns`, the columns before it. The refusal itself never reads them, so a plan that
+ * not read, or, with `columns`, the columns before it, so a caller adds the one and then the other. The refusal itself never reads them, so a plan that
  * compiled still does. Only the positions offered keep off them. `fit` itself when there are none, or when
  * nothing looks for them (an embed compiles without that code). On a long host only the {@link NEAREST} to
  * `c`, the written centre, are kept, and the run is cut (`partial`) before the first left out. Null past the
@@ -981,14 +988,15 @@ function clearFit(
   columns?: boolean,
 ): HostFit | null {
   const advice = ctx as PositionAdvice;
-  const read = advice.attachPosFix?.obstacles;
-  if (!read || (columns && !advice.columns)) return fit;
-  const more = read({ ...ctx.leaf, kind, width }, host, segs, ctx.walls, columns ? advice.columns : undefined);
+  const look = advice.attachPosFix?.obstacles;
+  if (!look || (columns && !advice.columns)) return fit;
+  const o = { ...ctx.leaf, kind, width };
+  const more = columns ? look.columns(o, host, advice.columns!) : look.walls(host, segs, ctx.walls);
   if (!more) return null;
   if (more.length === 0) return fit;
   let js = [...fit.js, ...more.map((j) => toWrite(inRun(j, host, run), fit.need))];
   let { R0, R1 } = fit;
-  let partial = false;
+  let partial = fit.partial ?? false;
   const away = (j: JunctionSpan) => Math.max(j.lo - c, c - j.hi, 0);
   if (js.length > NEAREST) {
     if (!tryChargeAdvice(sortSteps(js.length))) return null;
@@ -1000,46 +1008,66 @@ function clearFit(
   return tryChargeAdvice(20 * (js.length + 1) ** 2 + 8 * count) ? { ...fit, R0, R1, js, partial } : null;
 }
 
-/** Does a span centred on `c` of `host` come too near a wall only {@link clearFit} reads, or can that not be told? */
-function wallInTheWay(c: number, host: WallSegment, run: Run, kind: Kind, width: number, ctx: RelationCtx): boolean {
+/** Does a span centred on `c` of `host` come too near a wall only {@link clearFit} reads? `unread`: that could not
+ *  be told within the allowance, and the place is not offered either. */
+function wallInTheWay(
+  c: number,
+  host: WallSegment,
+  run: Run,
+  kind: Kind,
+  width: number,
+  ctx: RelationCtx,
+): boolean | "unread" {
   if (!(ctx as PositionAdvice).attachPosFix?.obstacles) return false;
   const met = meetingWalls(ctx);
   const fit: HostFit = { R0: -Infinity, R1: Infinity, js: [], need: requiredOpeningNib(host.thickness) };
   const clear = clearFit(c, fit, host, run, kind, width, met, ctx);
-  return !clear || nibFault(c, width, clear, kind === "opening", run) !== null;
+  if (!clear) return "unread";
+  // The run cut short is no wall: past the cut nothing was read.
+  const fault = nibFault(c, width, clear, kind === "opening", run);
+  return fault !== null && (!fault.junction && clear.partial ? "unread" : true);
 }
 
+/** Ends a hint that offers a position with no better one. */
+export const COLUMN_HINT = " A column stands in front of it there.";
+
 /**
- * Report `d`, whose moves keep off the walls, and give it what `again` makes of it once every column of the
- * group has resolved: undefined where none stands in the way. Not asked for a window, which no column blocks.
+ * Report a refusal whose moves keep off the walls, and give it what `again` makes of it once every column of the
+ * group has resolved. Until then, and past the allowance (`again` answers nothing), it says that no column was
+ * looked for: `make` adds that to what it offers. Not asked for a window, which no column blocks.
  */
 function reportThenColumns(
-  d: Diagnostic,
+  make: (unread: boolean) => Diagnostic,
   kind: Kind,
   ctx: RelationCtx,
   again: () => { code: string; hints: string[]; fixes: FixSuggestion[] } | undefined,
 ): void {
   const advice = ctx as PositionAdvice;
   if (kind === "window" || !ctx.diagWithOpenings || !advice.attachPosFix?.obstacles || !advice.hasColumns?.())
-    ctx.diag(d);
-  else ctx.diagWithOpenings(d, again);
+    ctx.diag(make(false));
+  else ctx.diagWithOpenings(make(true), again);
 }
 
 /**
  * The stretches of `o.host` an opening keeps out of besides what `keepOuts` reads: the walls of {@link clearFit}
- * and the columns before it, or null past the allowance. For an answer, once the group has resolved.
+ * and, unless `columns` is false, the columns before it, or null past the allowance. For an answer, once the
+ * group has resolved.
  */
 export function standsBeside(
   o: Standing & { host: WallSegment },
   kind: Kind,
   segs: readonly WallSegment[],
   ctx: RelationCtx,
+  columns = true,
 ): Stretch[] | null {
-  const { attachPosFix, columns } = ctx as PositionAdvice;
-  const all = attachPosFix?.obstacles?.({ ...o, kind }, o.host, segs, ctx.walls, columns);
-  if (!all) return all === null ? null : [];
+  const advice = ctx as PositionAdvice;
+  const look = advice.attachPosFix?.obstacles;
+  if (!look) return [];
+  const walls = look.walls(o.host, segs, ctx.walls);
+  const before = columns && advice.columns ? look.columns({ ...o, kind }, o.host, advice.columns) : [];
+  if (!walls || !before) return null;
   const need = requiredOpeningNib(o.host.thickness);
-  return all.map(({ lo, hi, nib = need }): Stretch => ({ lo: lo - nib, hi: hi + nib }));
+  return [...walls, ...before].map(({ lo, hi, nib = need }): Stretch => ({ lo: lo - nib, hi: hi + nib }));
 }
 
 const samePoint = (a: Point, b: Point): boolean => a.x === b.x && a.y === b.y;
@@ -1216,11 +1244,12 @@ function placeOnRun(
   };
   /** Does a wall the refusal does not read stand in a span on `s`? The offset is the author's own, so a column
    *  before it is left to `lint`, as on a position written in full. */
-  let barred = false;
+  let barred = "";
   const inTheWay = (s: number): boolean => {
     const found = landed !== undefined && wallInTheWay(s, landed, run, kind, width, ctx);
-    barred ||= found;
-    return found;
+    if (found === true) barred = "Another wall stands at this offset, so choose another one.";
+    else if (found) barred ||= "Neither end is suggested: what stands beside them was not all read.";
+    return found !== false;
   };
   if ("refused" in placed) {
     if (ctx.tape) {
@@ -1255,13 +1284,7 @@ function placeOnRun(
       if (alts[0]!.c < run.r0 || alts[0]!.c > run.r1) blocked = "The offset is outside the edge.";
       refused.hints = edits.length
         ? edits.map((e) => e.title)
-        : [
-            barred
-              ? "Another wall stands at this offset, so choose another one."
-              : blocked
-                ? `${blocked} ${offsetHint(offset)}`
-                : "Neither end fits this offset and width.",
-          ];
+        : [barred || (blocked ? `${blocked} ${offsetHint(offset)}` : "Neither end fits this offset and width.")];
     }
     reportDatum(ctx, pos, refused, editable ? edits : [], false);
     return null;
@@ -1399,22 +1422,24 @@ function placeOnRun(
         const hint = movesHint(positions.length ? positions : [{ s: legal }], c, where, run, placed.anchor);
         return { hint, moves: positions.flatMap((q) => edit(q, note) ?? []) };
       };
-      const { hint, moves } = offer(fit, legal);
-      const d = nibRefusal(fault, host, what, span, ctx, [hint], moves);
-      reportThenColumns(d, kind, ctx, () => {
+      const make = (unread: boolean) => {
+        const { hint, moves } = offer(fit, legal, unread ? COLUMNS_UNREAD : "");
+        const hints = [unread ? `${hint}${COLUMNS_UNREAD_HINT}` : hint];
+        return nibRefusal(fault, host, what, span, ctx, hints, moves);
+      };
+      reportThenColumns(make, kind, ctx, () => {
         const clear = clearFit(c, fit, host, run, kind, width, met, ctx, true);
-        if (clear === fit) return undefined;
+        if (!clear) return undefined;
         const say = (hint: string, moves: readonly PosEdit[]) => ({
           code: "E_OPENING_NIB",
           hints: [hint],
           fixes: openingMoveFix(moves) ?? [],
         });
-        if (!clear) return say(UNREAD_HINT, []);
         const at = nearestLegal(c, width, clear, flushOk, ctx.grid, run);
         const alone = at !== undefined && (bodies.length === 1 || bodiesUnder(bodies, at, width, run).length === 1);
         if (!alone && clear.partial) return say(UNREAD_HINT, []);
         const { hint, moves } = alone ? offer(clear, at) : offer(fit, legal, COLUMN_NOTE);
-        return say(alone ? hint : `${hint} A column stands in front of it there.`, moves);
+        return say(alone ? hint : `${hint}${COLUMN_HINT}`, moves);
       });
     } else if (fit.partial) ctx.diag(nibRefusal(fault, host, what, span, ctx, [UNREAD_HINT]));
     else {
@@ -1436,29 +1461,41 @@ function placeOnRun(
       else
         ctx.diagWithOpenings(d, (others, inInstance) => {
           // Each candidate needs its own panel length. Prepay both the
-          // keep-out scan and the clearance check before allocating stretches.
+          // keep-out scan and the clearance check before allocating stretches. `note` is set where a column stands
+          // in front of it, or may.
           const candidate = (at: Point, width: number) => {
             const opening = { ...ctx.leaf, at, host, width };
             if (kind === "window" ? width < 300 : activeLeafWidth(opening) < MIN_DOOR_WIDTH_MM) return;
             if (!tryChargeAdvice(2 * (others.length + 2))) return;
-            const more = clearFit(c, { ...fit, js: [] }, host, run, kind, width, met, ctx, true);
-            // A wall is read by `fittingWidth` already. What is left is a column, which needs no nib.
-            const column = more?.js.find(
-              (j) => j.nib === 0 && j.lo < along(run, at) + width / 2 && j.hi > along(run, at) - width / 2,
-            );
-            if (!more || more.partial || column) return;
             const outs = keepOuts(host, [], new Set(), false, others, panelOf(opening));
-            if (clearAt(alongHost(host, at)!, width / 2, outs)) return opening;
+            if (!clearAt(alongHost(host, at)!, width / 2, outs)) return;
+            // Every wall is read by `fittingWidth` already. What is left is the columns.
+            const s = along(run, at);
+            const more = clearFit(s, { ...fit, js: [], partial: false }, host, run, kind, width, met, ctx, true);
+            const column = more?.js.some(
+              (j) => j.lo < s + width / 2 - JUNCTION_EPS && j.hi > s - width / 2 + JUNCTION_EPS,
+            );
+            return { opening, note: !more ? COLUMNS_UNREAD_HINT : column ? COLUMN_HINT : "" };
           };
-          const stands = candidate(at, here);
-          const text = `width ${plainDigits(here)}`;
+          /** The width that keeps off the columns too, where one does, else `wide` with its note. */
+          const widest = (s: number, wide: number) => {
+            const first = candidate(pointOn(run, s), wide);
+            if (!first?.note) return first && { ...first, width: wide };
+            const clear = clearFit(s, fit, host, run, kind, width, met, ctx, true);
+            const less = clear ? fittingWidth(checkNibs(s, width, clear, flushOk, run), ctx.grid) : 0;
+            const second = less > 0 && less < wide ? candidate(pointOn(run, s), less) : undefined;
+            return second && !second.note ? { ...second, width: less } : { ...first, width: wide };
+          };
+          const stands = widest(c, here);
+          const text = `width ${plainDigits(stands?.width ?? 0)}`;
           const outside = inInstance ? OUTSIDE_UNREAD : "";
-          const title = stands ? `The widest fit here is \`${text}\`.${outside}` : noFit;
+          const title = stands ? `The widest fit here is \`${text}\`.${stands.note}${outside}` : noFit;
           if (stands && target) moves.push({ span: target, text, title });
           const hints = [title];
-          if (centered > here && candidate(pointOn(run, mid), centered))
-            hints.push(`For more width, use \`at center width ${plainDigits(centered)}\`.${outside}`);
-          return { code: "E_OPENING_NIB", hints, ...fixesFrom(openingMoveFix(moves)), stands };
+          const middle = centered > here ? widest(mid, centered) : undefined;
+          if (middle && middle.width > (stands?.width ?? 0) && (!middle.note || !stands || stands.note))
+            hints.push(`For more width, use \`at center width ${plainDigits(middle.width)}\`.${middle.note}${outside}`);
+          return { code: "E_OPENING_NIB", hints, ...fixesFrom(openingMoveFix(moves)), stands: stands?.opening };
         });
     }
     return null;
@@ -1582,7 +1619,10 @@ function movesHint(
 function nibMoves(c: number, width: number, fit: HostFit, flushOk: boolean, ctx: RelationCtx, run: Run): number[] {
   const { R0, R1, need } = fit;
   chargeSteps(fit.js.length + 1);
-  const js = [...fit.js].sort((p, q) => p.lo - q.lo);
+  // A column cuts no bay, since the wall goes on behind it: it only takes centres out of one.
+  const sorted = [...fit.js].sort((p, q) => p.lo - q.lo);
+  const js = sorted.filter((j) => !isColumn(j));
+  const columns = sorted.filter(isColumn);
   const w2 = width / 2;
   const g = ctx.grid;
   // The nearest valid centre on each side. A bay containing the refused
@@ -1615,8 +1655,13 @@ function nibMoves(c: number, width: number, fit: HostFit, flushOk: boolean, ctx:
         if (q <= c) left = Math.max(left, q);
         if (p >= c) right = Math.min(right, p);
       };
-      if (g > 0) offer(Math.ceil(lo / g) * g, Math.floor(hi / g) * g);
-      else offer(lo, hi);
+      const between = (p: number, q: number) =>
+        g > 0 ? offer(Math.ceil(p / g) * g, Math.floor(q / g) * g) : offer(p, q);
+      for (const k of columns) {
+        between(lo, Math.min(hi, k.lo - w2));
+        lo = Math.max(lo, k.hi + w2);
+      }
+      between(lo, hi);
       // A flush point must be exactly writable, and clear the opposite jamb too.
       const flush = (face: number, t: number) => {
         if (!flushOk || (g > 0 && Math.round(t / g) * g !== t)) return;
@@ -1925,58 +1970,67 @@ function reportParty(
     // Which wall a point reads as standing in decides which way a pocket door slides: clear both ways.
     const panel = panelOf({ ...ctx.leaf, width });
     const reach = Math.max(panel.a, panel.b);
-    const own: Stretch[][] = [];
-    for (const { s } of standing) {
-      const more = standsBeside({ ...ctx.leaf, at: s.a, width, host: s }, kind, segs, ctx);
-      if (!more) return;
-      own.push([...keepOuts(s, segs, voided, kind === "door", others, { a: reach, b: reach }), ...more]);
-    }
-    let stretches = 0;
-    for (const k of own) stretches += k.length;
-    for (const p of [...standing].sort((x, y) => Number(covers(y)) - Number(covers(x)))) {
-      const { s, w } = p;
-      if (!tryChargeAdvice(8 * stretches)) return;
-      const len = segmentLength(s);
-      // What each of the other walls keeps clear on its own length counts too: a point may read as
-      // standing in any of them, and they may differ in thickness.
-      const outs = standing.flatMap((o, i) => {
-        if (o.s === s) return own[i]!;
-        const [a, b] = [alongHost(s, o.s.a)!, alongHost(s, o.s.b)!];
-        const on = (t: number): number => a + (b > a ? 1 : -1) * Math.min(Math.max(t, 0), Math.abs(b - a));
-        return own[i]!.map((k) => ({ lo: Math.min(on(k.lo), on(k.hi)), hi: Math.max(on(k.lo), on(k.hi)) }));
-      });
-      // The run may be shorter than the wall: stay on the edge the two rooms share.
-      const ends = [run.r0, run.r1].map((t) => alongHost(s, pointOn(run, t))!).sort((x, y) => x - y);
-      outs.push({ lo: -Infinity, hi: ends[0]! }, { lo: ends[1]!, hi: Infinity });
-      const want = Math.min(Math.max(alongHost(s, pointOn(run, c))!, 0), len);
-      let before = 0;
-      for (const x of segmentsOfWall(w)) {
-        if (x.index === s.index) break;
-        before += segmentLength(x);
+    const none = `${drawn} No position on this edge fits ${an(numStr(width))} mm opening clear of the walls that meet it and the openings there: narrow it.`;
+    const first = find(true);
+    if (first) return first;
+    // With a column in front of every place, or no column read, the nearest is given all the same, and says so.
+    const note = first === null ? COLUMN_HINT : COLUMNS_UNREAD_HINT;
+    const second = (ctx as PositionAdvice).hasColumns?.() ? find(false, note) : undefined;
+    return second || (first === null ? { hints: [none, ...rest] } : undefined);
+
+    /** The nearest place: null when there is none, undefined when it could not be looked for. */
+    function find(columns: boolean, note = "") {
+      const own: Stretch[][] = [];
+      for (const { s } of standing) {
+        const more = standsBeside({ ...ctx.leaf, at: s.a, width, host: s }, kind, segs, ctx, columns);
+        if (!more) return;
+        own.push([...keepOuts(s, segs, voided, kind === "door", others, { a: reach, b: reach }), ...more]);
       }
-      const spots = clearAt(want, width / 2, outs)
-        ? [want]
-        : ([-1, 1] as const)
-            .flatMap((dir) => nearestClear(want, width / 2, outs, dir, step, -before) ?? [])
-            .sort((x, y) => Math.abs(x - want) - Math.abs(y - want));
-      for (const t of spots) {
-        const at = ctx.snapPt(segmentPointAlong(s, t));
-        const lands = alongHost(s, at);
-        if (lands === undefined || !clearAt(lands, width / 2, outs)) continue;
-        const point = `\`at (${numStr(at.x)},${numStr(at.y)})\``;
-        const write = named(p) ? `\`on ${w.id} at ${numStr(before + lands)}\` or ${point}` : point;
-        return {
-          hints: [`${drawn} In place of \`${where} at …\` write ${write}.${inInstance ? OUTSIDE_UNREAD : ""}`, ...rest],
-          stands: { ...ctx.leaf, at, width, host: s },
-        };
+      let stretches = 0;
+      for (const k of own) stretches += k.length;
+      for (const p of [...standing].sort((x, y) => Number(covers(y)) - Number(covers(x)))) {
+        const { s, w } = p;
+        if (!tryChargeAdvice(8 * stretches)) return;
+        const len = segmentLength(s);
+        // What each of the other walls keeps clear on its own length counts too: a point may read as
+        // standing in any of them, and they may differ in thickness.
+        const outs = standing.flatMap((o, i) => {
+          if (o.s === s) return own[i]!;
+          const [a, b] = [alongHost(s, o.s.a)!, alongHost(s, o.s.b)!];
+          const on = (t: number): number => a + (b > a ? 1 : -1) * Math.min(Math.max(t, 0), Math.abs(b - a));
+          return own[i]!.map((k) => ({ lo: Math.min(on(k.lo), on(k.hi)), hi: Math.max(on(k.lo), on(k.hi)) }));
+        });
+        // The run may be shorter than the wall: stay on the edge the two rooms share.
+        const ends = [run.r0, run.r1].map((t) => alongHost(s, pointOn(run, t))!).sort((x, y) => x - y);
+        outs.push({ lo: -Infinity, hi: ends[0]! }, { lo: ends[1]!, hi: Infinity });
+        const want = Math.min(Math.max(alongHost(s, pointOn(run, c))!, 0), len);
+        let before = 0;
+        for (const x of segmentsOfWall(w)) {
+          if (x.index === s.index) break;
+          before += segmentLength(x);
+        }
+        const spots = clearAt(want, width / 2, outs)
+          ? [want]
+          : ([-1, 1] as const)
+              .flatMap((dir) => nearestClear(want, width / 2, outs, dir, step, -before) ?? [])
+              .sort((x, y) => Math.abs(x - want) - Math.abs(y - want));
+        for (const t of spots) {
+          const at = ctx.snapPt(segmentPointAlong(s, t));
+          const lands = alongHost(s, at);
+          if (lands === undefined || !clearAt(lands, width / 2, outs)) continue;
+          const point = `\`at (${numStr(at.x)},${numStr(at.y)})\``;
+          const write = named(p) ? `\`on ${w.id} at ${numStr(before + lands)}\` or ${point}` : point;
+          return {
+            hints: [
+              `${drawn} In place of \`${where} at …\` write ${write}.${note}${inInstance ? OUTSIDE_UNREAD : ""}`,
+              ...rest,
+            ],
+            stands: { ...ctx.leaf, at, width, host: s },
+          };
+        }
       }
+      return null;
     }
-    return {
-      hints: [
-        `${drawn} No position on this edge fits ${an(numStr(width))} mm opening clear of the walls that meet it and the openings there: narrow it.`,
-        ...rest,
-      ],
-    };
   }
 }
 
@@ -2065,7 +2119,9 @@ function refuseHost(
     });
     return;
   }
-  const fit = walls ? edgeHints(bodies, standing, landing, walls, ctx)! : { hints: [ONE_WALL_HINT], moves: [] };
+  const fit = walls
+    ? edgeHints(bodies, standing, landing, walls, ctx)!
+    : { hints: [ONE_WALL_HINT], moves: [], quoted: 0 };
   const party = fit.hints[0] === ONE_WALL_HINT ? partyWalls(standing, hosts) : undefined;
   const carries = wallRuns(bodies, party ? (s) => `wall "${s.wallId}"` : phrase);
   const d: Diagnostic = {
@@ -2078,24 +2134,29 @@ function refuseHost(
   };
   if (party) reportParty(d, party, landing, ctx, between);
   else {
-    const out = {
+    const make = ({ hints, moves }: { hints: string[]; moves: readonly PosEdit[] }) => ({
       ...d,
       code: "E_OPENING_HOST_AMBIGUOUS",
-      hints: [...fit.hints, ...between],
-      ...fixesFrom(openingMoveFix(fit.moves)),
-    };
-    if (!walls || !fit.moves.length) ctx.diag(out);
+      hints: [...hints, ...between],
+      ...fixesFrom(openingMoveFix(moves)),
+    });
+    if (!walls || !fit.quoted) ctx.diag(make(fit));
     else
-      reportThenColumns(out, kind, ctx, () => {
-        const got = edgeHints(bodies, standing, landing, walls, ctx, true);
-        return (
-          got && {
-            code: "E_OPENING_HOST_AMBIGUOUS",
-            hints: [...got.hints, ...between],
-            fixes: openingMoveFix(got.moves) ?? [],
-          }
-        );
-      });
+      reportThenColumns(
+        (unread) => make(unread ? columnsUnread(fit) : fit),
+        kind,
+        ctx,
+        () => {
+          const got = edgeHints(bodies, standing, landing, walls, ctx, true);
+          return (
+            got && {
+              code: "E_OPENING_HOST_AMBIGUOUS",
+              hints: [...got.hints, ...between],
+              fixes: openingMoveFix(got.moves) ?? [],
+            }
+          );
+        },
+      );
   }
 }
 
@@ -2103,7 +2164,8 @@ function refuseHost(
  * What to write for each exterior wall that stands on a room's edge: the nearest position in it alone.
  * The position is read through {@link hostFit} and the same check a placement gets, so a quoted one
  * resolves, and keeps off the walls of {@link clearFit}. Each body's scan is charged before it runs.
- * With `columns` it keeps off those too where it can: undefined when none stands before any of them.
+ * With `columns` it keeps off those too where it can: undefined when they could not be read. `quoted`: how many of
+ * the hints, the first ones, quote a position.
  */
 function edgeHints(
   bodies: readonly WallSegment[],
@@ -2112,22 +2174,21 @@ function edgeHints(
   walls: ReturnType<typeof meetingWalls>,
   ctx: RelationCtx,
   columns = false,
-): { hints: string[]; moves: PosEdit[] } | undefined {
+): { hints: string[]; moves: PosEdit[]; quoted: number } | undefined {
   const exteriors = [...standing].sort((p, q) => extent(p, run)[0] - extent(q, run)[0]);
   const fits: string[] = [];
   const moves: PosEdit[] = [];
   let doubled = false;
   let unread = false;
-  let met = !columns;
   for (const s of exteriors) {
     const read = hostFit(s, run, walls);
     const fit = clearFit(c, read, s, run, kind, width, walls, ctx);
     const clear = fit && columns ? clearFit(c, fit, s, run, kind, width, walls, ctx, true) : fit;
+    if (fit && !clear) return undefined;
     if (!fit || !clear || (clear.partial && nearestLegal(c, width, clear, flushOk, ctx.grid, run) === undefined)) {
-      unread = met = true;
+      unread = true;
       continue;
     }
-    met ||= clear !== fit;
     const on = (at: number | undefined) => at !== undefined && bodiesUnder(bodies, at, width, run).length === 1;
     let legal = nearestLegal(c, width, clear, flushOk, ctx.grid, run);
     const blocked = clear !== fit && !on(legal);
@@ -2141,8 +2202,8 @@ function edgeHints(
       if (m) moves.push(m);
     } else doubled = true;
   }
-  if (!met) return undefined;
-  if (!fits.length) {
+  const quoted = fits.length;
+  if (!quoted) {
     fits.push(
       doubled
         ? ONE_WALL_HINT
@@ -2151,8 +2212,14 @@ function edgeHints(
           : `No position along the ${runWord} \`${where}\` names fits ${an(numStr(width))} mm opening with its nibs in an exterior wall: narrow it, or move a wall that meets the ${runWord}.`,
     );
   }
-  return { hints: fits, moves };
+  return { hints: fits, moves, quoted };
 }
+
+/** What {@link edgeHints} quotes, saying that no column was looked for. */
+const columnsUnread = ({ hints, moves, quoted }: { hints: string[]; moves: PosEdit[]; quoted: number }) => ({
+  hints: hints.map((h, i) => (i < quoted ? h.replace(/\.$/, `${COLUMNS_UNREAD}.`) : h)),
+  moves: moves.map((m) => ({ ...m, title: `${m.title}${COLUMNS_UNREAD}` })),
+});
 
 /**
  * Each fault bounds the half-width at this centre. Try its limit on the writable grid
@@ -2227,25 +2294,23 @@ function nearestLegal(
   const { R0, R1, js, need } = fit;
   const w2 = width / 2;
   chargeSteps((2 + js.length * (flushOk ? 4 : 2)) * (2 * js.length + 1) + 1);
-  const raw = [R0 + w2, R1 - w2];
+  // `exact`: it may not move onto the grid.
+  const raw = [
+    { t: R0 + w2, exact: false },
+    { t: R1 - w2, exact: false },
+  ];
   // A cased opening may stand exactly flush with a meeting wall's face (finding F2, AF9): never moved
   // onto the grid, which would leave a sliver of wall.
-  const flush = new Set<number>();
   for (const j of js) {
     const nib = j.nib ?? need;
-    raw.push(j.hi + nib + w2, j.lo - nib - w2);
-    if (flushOk) {
-      for (const t of [j.hi + w2, j.lo - w2]) {
-        raw.push(t);
-        flush.add(t);
-      }
-    }
+    for (const t of [j.hi + nib + w2, j.lo - nib - w2]) raw.push({ t, exact: false });
+    if (flushOk && j.nib === undefined) for (const t of [j.hi + w2, j.lo - w2]) raw.push({ t, exact: true });
   }
   let best: number | undefined;
   let distance = Infinity;
-  for (const t of raw) {
+  for (const { t, exact } of raw) {
     const s = grid > 0 ? (t >= c ? Math.ceil(t / grid) : Math.floor(t / grid)) * grid : t;
-    if ((flush.has(t) && s !== t) || nibFault(s, width, fit, flushOk, run)) continue;
+    if ((exact && s !== t) || nibFault(s, width, fit, flushOk, run)) continue;
     const d = Math.abs(s - c);
     if (best === undefined || d < distance || (d === distance && s < best)) {
       best = s;

@@ -1704,9 +1704,10 @@ function resolveBody(
   let openingFixes: { d: Diagnostic; answer: Parameters<NonNullable<ResolveCtx["diagWithOpenings"]>>[1] }[] = [];
   /** How many of this storey's elements each statement draws: built when a fix first asks. */
   let drawnBy: Map<Entry["node"], number> | undefined;
-  /** Does this storey write a column? One pass over its statements, when a refusal first asks. */
+  /** Does this storey write a column, or may a plugin draw one under another name? One pass over its statements,
+   *  when a refusal first asks. */
   let anyColumn: boolean | undefined;
-  const hasColumns = (): boolean => (anyColumn ??= entries.some((e) => e.node.kind === "column"));
+  const hasColumns = (): boolean => (anyColumn ??= !!plugins || entries.some((e) => e.node.kind === "column"));
   const ctx: ResolveCtx & PositionAdvice = {
     hasColumns,
     attachPosFix: extras.attachPosFix,

@@ -204,15 +204,13 @@ export type PositionFix = ((f: OutOfRange, others: readonly Standing[]) => Retur
     meant?: Meant,
   ): string | null;
   /** What stands in the run of a straight `host`, or before it, that the refusal of a relational opening does
-   *  not read (RM9.951): the walls `lint` reports there, and, given `columns`, the columns in the way of `o`.
-   *  In the host's own coordinates, or null past the allowance. Absent: nothing is looked for. */
-  obstacles?(
-    o: Doorway,
-    host: WallSegment,
-    all: readonly WallSegment[],
-    walls: readonly RWall[],
-    columns?: ColumnsSeen,
-  ): JunctionSpan[] | null;
+   *  not read (RM9.951). In the host's own coordinates, or null past the allowance. Absent: nothing is looked for. */
+  obstacles?: {
+    /** The walls `lint` reports there. */
+    walls(host: WallSegment, all: readonly WallSegment[], walls: readonly RWall[]): JunctionSpan[] | null;
+    /** The columns in the way of `o`. */
+    columns(o: Doorway, host: WallSegment, seen: ColumnsSeen): JunctionSpan[] | null;
+  };
   /** What tells its results apart in a memo key: one that looks for nothing in the way has other edits. */
   key: string;
 };

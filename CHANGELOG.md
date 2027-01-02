@@ -22,9 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A position offered for a refused opening no longer runs into something `lint` then reports there. For
   `E_OPENING_NIB` and `E_OPENING_HOST_AMBIGUOUS` the nearest position, the widest fit and the two ends to
-  measure from skipped a wall that reaches the host by its square end only and a curved wall that passes it
+  measure from overlooked a wall that reaches the host by its square end only and a curved wall that passes it
   part-way along. They now keep off both, and off a column before a door or a cased opening. Where only
-  places with a column before them are left, the nearest is still offered and says so. The edits for an opening
+  places with a column before them are left, the nearest is still offered and says so: for `to jamb`, the
+  widest fit and a wall two components each draw as well. A cased opening wider than 1200 mm keeps off a
+  column only where less than 1200 mm of it would stay clear, as `lint` reads it. The edits for an opening
   off its wall or past the wall's end now see a column that a placed component draws, and wait for a person.
   No plan that compiled is refused: a position you wrote is reported by `lint`, as before.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another

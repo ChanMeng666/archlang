@@ -1687,8 +1687,10 @@ An opening may be placed by the rooms instead of by a wall
   the end of the run or of its wall is refused with `E_OPENING_NIB`, whose hint names the
   nearest legal position. That position also keeps off three things the refusal itself does not
   read and `lint` reports: a wall that reaches the host by its square end only, a curved wall that
-  passes it part-way along, and a column before a door or a cased opening. Written by you, such a
-  position compiles. These are the default values and the measure of
+  passes it part-way along, and, where there is another place, a column before a door or a cased
+  opening. Where there is none, the nearest place is named all the same, and the hint says that a
+  column stands in front of it. A column on either side of the wall counts, as far out as the leaf is
+  wide, whichever way the door swings. Written by you, such a position compiles. These are the default values and the measure of
   [`W_OPENING_AT_JUNCTION`](error-codes.md), including its exemption for a cased opening flush
   with a meeting wall's face; `compile()` reads no lint profile. An `open between` boundary
   voided over its whole clear span is no meeting wall, unless the host stops at it with nothing

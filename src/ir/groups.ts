@@ -24,6 +24,7 @@ import { bindDoorRun, ON_LINE_MM, openingOnLine, standingPoint } from "../geomet
 import type { RColumn, RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
+import { hasColumnBox } from "../plugin-shape.js";
 import { carryPrefix, isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
 import { chargeSteps, elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
@@ -239,7 +240,8 @@ export function columnsSeen(
   groups: readonly ResolveGroup[],
   placed: ReadonlyMap<ResolveGroup, PlacedGroup>,
 ): RColumn[] {
-  const isColumn = (e: ResolvedElement | undefined): e is RColumn => e?.kind === "column" && !isPluginElement(e);
+  // A plugin's own counts where it has the built-in's rectangle, as it does for `lint`.
+  const isColumn = (e: ResolvedElement | undefined): e is RColumn => e?.kind === "column" && hasColumnBox(e);
   const out = grp.entries.flatMap(({ resolved: e }) => (isColumn(e) ? [e] : []));
   for (const d of groups) {
     const done = placed.get(d);

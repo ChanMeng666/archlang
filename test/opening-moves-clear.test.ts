@@ -5,11 +5,22 @@
  * still compiles, and a position the author wrote is still reported by `lint`.
  */
 import { describe, expect, it } from "vitest";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { applyFixes, compile, type Diagnostic, lint } from "../src/index.js";
 
+const NOTE = " A column stands in front of it there.";
 const WATCHED = ["W_OPENING_AT_JUNCTION", "W_DOORWAY_BLOCKED", "W_SWING_OBSTRUCTED"];
 const POST = "component post() { column at (0,0) size 300x300 }";
-const FRAMES = ["", "rotate 90", "rotate 180", "rotate 270", "mirror x", "mirror y", "rotate 90 mirror x"];
+const FRAMES = [
+  "",
+  "rotate 90",
+  "rotate 180",
+  "rotate 270",
+  "mirror x",
+  "mirror y",
+  "rotate 90 mirror x",
+  "rotate 270 mirror x",
+];
 /** `body` as written, or drawn by a placed component. A component is declared by the plan alone. */
 const framed = (body: string, how: string) => {
   if (how === "") return `plan "P" {\n${body}\n}`;
@@ -143,7 +154,11 @@ describe("the other advice on a refused opening", () => {
     const src = (body: string) =>
       framed(`${PAIR}${body}\ndoor between a and b at 10 from face a.top to jamb width 800`, "");
     expect(errors(src(""))[0]!.hints).toEqual(["Try `at 100 from face a.top to jamb`."]);
-    for (const what of Object.keys(IN_THE_WAY)) expect(errors(src(IN_THE_WAY[what]!(900)))[0]!.hints, what).toEqual([]);
+    for (const what of Object.keys(IN_THE_WAY)) {
+      // Before a column there is no other place from this face, so it is given and says so.
+      const want = what.includes("column") ? [`Try \`at 100 from face a.top to jamb\`.${NOTE}`] : [];
+      expect(errors(src(IN_THE_WAY[what]!(900)))[0]!.hints, what).toEqual(want);
+    }
   });
 
   it("an opening off its wall, or past the end of it: a component's column makes the edit wait for a person", () => {
@@ -160,6 +175,150 @@ describe("the other advice on a refused opening", () => {
       expect(f!.applicability, door).toBe("maybe-incorrect");
       expect(f!.title, door).toContain("a column stands in front of it");
     }
+  });
+});
+
+describe("what the review of RM9.951 found", () => {
+  const TWO = "wall exterior thickness 200 { (0,0) (3000,0) }\nwall exterior thickness 200 { (3000,0) (6000,0) }";
+  const EDGE = `room id=a at (0,0) size 6000x4000\n${TWO}`;
+  const hintsOf = (body: string) => errors(framed(body, ""))[0]!.hints!;
+
+  it("a column's near side and a wall's face at one centre: the centre is still tried on the grid", () => {
+    const hints = hintsOf(
+      `grid 100\n${EDGE}\ncolumn at (3600,100) size 300x300\nopening on a.top at 3000 from start width 900`,
+    );
+    expect(hints[1]).toContain("`on a.top at 4400 from start`");
+    // The same search in a refused nib: 600 + 450 is off the grid of 100.
+    const nib = `grid 100\n${PAIR}column at (4100,300) size 300x300\nopening between a and b at 100 from start width 900`;
+    expect(hintsOf(nib)[0]).toContain("at 1100 from start");
+  });
+
+  it.each([0, 50])("a position whose half width is off the grid of %i", (grid) => {
+    const body = `grid ${grid || 1}\n${PAIR}column at (4100,300) size 300x300\ndoor between a and b at 100 from start width 875`;
+    expect(hintsOf(body)[0]).toContain(`at ${grid ? 1050 : 1038} from start`);
+  });
+
+  it("walls count once, with a column somewhere on the plan", () => {
+    const body = (column: string) =>
+      `room id=a at (0,0) size 4000x60000\nroom id=b at (4000,0) size 3000x60000\nwalls from rooms exterior 300 partition 100\nfor i in 0..20 { wall partition thickness 50 { (4070, 700 + 500 * i) (5000, 700 + 500 * i) } }\n${column}\nopening between a and b at 100 from start width 800`;
+    const plain = hintsOf(body(""))[0];
+    expect(plain).toContain("at 10625 from start");
+    expect(hintsOf(body("column at (4100,55000) size 300x300"))[0]).toBe(plain);
+  });
+
+  it("a wide opening keeps off a column only where lint reports it: no 1200 mm of it clear", () => {
+    const src = (at: string, width: number, post = 300, side = 300) =>
+      framed(
+        `${PAIR}column at (4100,${post}) size 300x${side}\nopening between a and b at ${at} from start width ${width}`,
+        "",
+      );
+    expect(errors(src("100", 1800))[0]!.hints![0]).toContain("at 1050 from start");
+    for (const width of [1201, 1500, 2400])
+      for (const post of [200])
+        for (const side of [100, 900]) {
+          const clean: number[] = [];
+          for (let c = 650; c <= 2400; c += 50) {
+            const at = src(`${c}`, width, post, side).replace("{\n", "{\ngrid 50\n");
+            if (!errors(at).length && !watched(at).length) clean.push(c);
+          }
+          const d = errors(src("10", width, post, side).replace("{\n", "{\ngrid 50\n"))[0]!;
+          if (!clean.length) expect(d.hints![0]).toContain(NOTE.trim());
+          else expect(d.hints![0], `${width} ${post} ${side}`).toContain(`at ${clean[0]} from start`);
+        }
+  });
+
+  it("a statement that draws several doors has the hint, without the edit", () => {
+    const src = `plan "P" {\ncomponent part() {\n${EDGE}\ncolumn at (3600,100) size 300x300\ndoor on a.top at 3000 from start width 800\n}\nplace part() as p at (0,0)\nplace part() as q at (0,9000)\n}`;
+    const found = errors(src);
+    expect(found).toHaveLength(2);
+    for (const d of found) {
+      expect(d.hints![1]).toContain("`on a.top at 4300 from start`");
+      expect(d.fixes).toBeUndefined();
+    }
+  });
+
+  it("a wall that meets the straight line past a vertex, or past a joint, whichever way it is drawn", () => {
+    const tee = "wall partition thickness 100 { (3120,0) (3120,-2000) }";
+    const room = "room id=a at (0,0) size 6000x4000";
+    for (const walls of [
+      "wall exterior thickness 100 { (0,0) (3000,0) (6000,0) }",
+      "wall exterior thickness 100 { (6000,0) (3000,0) (0,0) }",
+      "wall exterior thickness 100 { (0,0) (3000,0) }\nwall exterior thickness 100 { (6000,0) (3000,0) }",
+    ])
+      for (const how of FRAMES) {
+        const src = framed(`${room}\n${walls}\n${tee}\nwindow on a.top at 3000 from start width 800`, how);
+        const d = errors(src)[0]!;
+        expect(d.hints![0], walls).toContain("at 2570 from start");
+        expect(d.fixes!.length).toBe(2);
+        for (const f of d.fixes!) expect(watched(paste(src, f)), `${how} ${f.title}`).toEqual([]);
+      }
+  });
+
+  it("a plugin's column is seen, and its edit waits for a person", () => {
+    const base = BUILTIN_REGISTRY.byKind.get("column")!;
+    const round = { ...base, resolve: (n: never, ctx: never) => ({ ...base.resolve(n, ctx)!, mark: "round" }) };
+    const fixes = (x: number) =>
+      compile(
+        `plan "P" {\nwall id=n exterior thickness 200 { (0,0) (6000,0) }\ncolumn at (${x},100) size 300x300\ndoor at (2800,-600) width 800 wall n\n}`,
+        { noCache: true, plugins: [round as never] },
+      ).diagnostics.flatMap((d) => d.fixes ?? []);
+    expect(fixes(5000).map((f) => f.applicability)).toEqual(["machine-applicable"]);
+    expect(fixes(2700).map((f) => f.applicability)).toEqual(["maybe-incorrect"]);
+  });
+
+  it("the widest fit before a column says so, and keeps off it where a narrower one can", () => {
+    const meets =
+      "wall partition thickness 100 { (4000,1000) (7000,1000) }\nwall partition thickness 100 { (4000,2200) (7000,2200) }";
+    const src = (column: string) =>
+      framed(`${PAIR}${meets}\n${column}\ndoor between a and b at 1600 from start width 1500`, "");
+    expect(errors(src(""))[0]!.hints![0]).toBe("The widest fit here is `width 900`.");
+    const before = errors(src("column at (4100,1450) size 300x300"))[0]!;
+    expect(before.hints![0]).toBe(`The widest fit here is \`width 900\`.${NOTE}`);
+    expect(before.fixes![0]!.title).toContain(NOTE.trim());
+    const beside = src("column at (4100,1950) size 300x50");
+    expect(errors(beside)[0]!.hints![0]).toBe("The widest fit here is `width 700`.");
+    expect(watched(paste(beside, errors(beside)[0]!.fixes![0]!))).toEqual([]);
+  });
+
+  it("two components that each draw the wall: the nearest place, with the column before it named", () => {
+    const party = (columns: string) =>
+      `plan "P" {\ncomponent west() {\nroom id=r at (0,0) size 4000x3000\nwall id=p exterior thickness 200 { (4000,0) (4000,3000) }\n}\ncomponent east() {\nroom id=r at (0,0) size 3000x3000\nwall id=p exterior thickness 200 { (0,0) (0,3000) }\n}\nplace west() as w at (0,0)\nplace east() as e at (4000,0)\n${columns}\nopening between w.r and e.r at 1500 from start width 800\n}`;
+    const hint = (columns: string) => errors(party(columns))[0]!.hints![0]!;
+    expect(hint("")).not.toContain(NOTE.trim());
+    expect(hint("column at (4100,1300) size 300x300")).toMatch(/at \(4000,(900|2000)\)`\.$/);
+    const all = [0, 700, 1400, 2100, 2700].map((y) => `column at (4100,${y}) size 300x300`).join("\n");
+    expect(hint(all)).toContain("at (4000,1500)");
+    expect(hint(all)).toContain(NOTE.trim());
+  });
+
+  it("more walls than half the 32, and a column: the nearest clear place still", () => {
+    const body = `room id=a at (0,0) size 4000x60000\nroom id=b at (4000,0) size 3000x60000\nwalls from rooms exterior 300 partition 100\nfor i in 0..20 { wall partition thickness 50 { (4070, 700 + 500 * i) (5000, 700 + 500 * i) } }\ncolumn at (4100,10400) size 300x300\nopening between a and b at 100 from start width 800`;
+    const src = framed(body, "");
+    const d = errors(src)[0]!;
+    expect(d.hints![0]).toContain("at 11100 from start");
+    for (const f of d.fixes!) expect(watched(paste(src, f))).toEqual([]);
+  });
+
+  it("past the allowance: says that no column was looked for, and never that a wall stands there", () => {
+    const many = Array.from(
+      { length: 4000 },
+      (_, i) => `column at (${10000 + 400 * (i % 90)},${400 * Math.floor(i / 90)}) size 300x300`,
+    );
+    const doors = Array.from({ length: 250 }, () => "door between a and b at 100 from start width 800");
+    const found = errors(framed(`${PAIR}${many.join("\n")}\n${doors.join("\n")}`, "")).filter(
+      (d) => d.code === "E_OPENING_NIB",
+    );
+    expect(found).toHaveLength(250);
+    expect(found[0]!.hints![0]).not.toContain("not checked");
+    expect(found.at(-1)!.hints![0]).toContain("It was not checked for a column in front of it.");
+    for (const f of found.at(-1)!.fixes!) expect(f.title).toContain(", not checked for a column in front of it");
+    // Nor is a wall blamed for an end that was not read: both are clear of this one.
+    const wall = "wall partition thickness 200 { (4130,1500) (6500,1500) }";
+    const far = "for i in 0..1500 { wall partition thickness 50 { (90000, 400 * i) (91000, 400 * i) } }";
+    const bare = Array.from({ length: 60 }, () => "door between a and b at 700 width 800").join("\n");
+    const hints = errors(framed(`${PAIR}${wall}\n${far}\n${bare}`, "")).flatMap((d) => d.hints ?? []);
+    expect(hints).toContain("Neither end is suggested: what stands beside them was not all read.");
+    expect(hints.filter((h) => h.includes("Another wall stands"))).toEqual([]);
   });
 });
 
