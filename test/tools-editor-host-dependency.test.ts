@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it, vi } from "vitest";
-import { compile, describe, impact, lint, makeVirtualWorld } from "../src/index.js";
+import { compile, describe, impact, lint, makeVirtualWorld, resolvePlan } from "../src/index.js";
 import {
   copies,
   eventFor,
@@ -67,8 +67,8 @@ const counted = () => {
 };
 
 /**
- * The whole plan worked out again on each side, with nothing of the host's: which doors, rooms, windows and
- * pieces read differently, and which findings came or went.
+ * The whole plan worked out again on each side, with nothing of the host's: which doors, rooms, windows,
+ * pieces and walls read differently, and which findings came or went. A wall is listed twice, as the host lists it.
  */
 function recomputed(before: Flat, after: Flat) {
   const read = ({ entry, files }: Flat) => {
@@ -80,8 +80,14 @@ function recomputed(before: Flat, after: Flat) {
       for (const kind of ["rooms", "doors", "windows", "furniture"])
         for (const item of (storey[kind] ?? []) as { id: string }[])
           items.set(`${storey.level ?? null} ${item.id}`, JSON.stringify(item));
+    const walls = new Map<string, string>();
+    const plan = resolvePlan(files[entry]!, { world });
+    for (const { level, ir } of plan.levels.length ? plan.levels : [{ level: null, ir: plan.ir! }])
+      for (const { id, category, thickness, points, closed, openings } of ir.walls)
+        for (const row of [id, `wall ${id}`])
+          walls.set(`${level} ${row}`, JSON.stringify({ category, thickness, points, closed, openings }));
     const all = [...compile(files[entry]!, { world }).diagnostics, ...lint(files[entry]!, { world })];
-    return { items, found: all.map((d) => `${d.level ?? null} ${d.code} ${d.message}`) };
+    return { items, walls, found: all.map((d) => `${d.level ?? null} ${d.code} ${d.message}`) };
   };
   const [was, now] = [read(before), read(after)];
   const less = (a: string[], b: string[]) => {
@@ -93,8 +99,10 @@ function recomputed(before: Flat, after: Flat) {
     });
   };
   return {
-    changed: [...new Set([...was.items.keys(), ...now.items.keys()])]
-      .filter((id) => was.items.get(id) !== now.items.get(id))
+    changed: (["items", "walls"] as const)
+      .flatMap((of) =>
+        [...new Set([...was[of].keys(), ...now[of].keys()])].filter((id) => was[of].get(id) !== now[of].get(id)),
+      )
       .sort(),
     same: [...now.items.keys()].filter((id) => was.items.get(id) === now.items.get(id)),
     broke: less(now.found, was.found).sort(),
@@ -131,12 +139,17 @@ suite("a heavier frame on the shared room door", () => {
     const round: Round = host.handle(event);
     expect(round).toMatchObject({ answer: "round", reason: { code: "types-changed", types: ["room_door"] } });
     expect(round.affected.map((u) => [u.instance, u.component, u.rows.map((r) => r.id)])).toEqual([
-      ["door_a", "room_door", ["door_a.leaf"]],
-      ["door_b", "room_door", ["door_b.leaf"]],
+      ["door_a", "room_door", ["door_a.leaf", "partition_2", "wall partition_2"]],
+      ["door_b", "room_door", ["door_b.leaf", "partition_2", "wall partition_2"]],
     ]);
     expect(round.unaffected).toEqual([{ level: null, instance: "door_s", component: "store_door" }]);
     const whole = expectSameAsWhole(round, flat, after);
-    expect(whole.changed).toEqual(["null door_a.leaf", "null door_b.leaf"]);
+    expect(whole.changed).toEqual([
+      "null door_a.leaf",
+      "null door_b.leaf",
+      "null partition_2",
+      "null wall partition_2",
+    ]);
     // Only the narrower of the two is now too narrow to walk through, and the finding stands at its room.
     expect(round.elsewhere.broke).toMatchObject([{ code: "W_PATH_TOO_NARROW", object: "bed_a" }]);
     expect(round.broke).toEqual(round.elsewhere.broke);
@@ -154,11 +167,19 @@ suite("a heavier frame on the shared room door", () => {
     const shared = host.repair(round, "shared", sharedRepair, { copy: "local", edits: localRepair });
     // The library repair mends it, and widens bedroom B's door as well, which was not to change.
     expect(shared).toMatchObject({ answer: "refused", reasons: [{ code: "lock-changed", ids: ["door_b.leaf"] }] });
-    expect(shared.changed.map((r: Row) => r.id)).toEqual(["door_a.leaf", "door_b.leaf"]);
+    expect(shared.changed.map((r: Row) => r.id).sort()).toEqual([
+      "door_a.leaf",
+      "door_b.leaf",
+      "partition_2",
+      "wall partition_2",
+    ]);
     expect(shared.alternative).toMatchObject({ answer: "in-scope", needs: copies.local });
     const local = host.repair(round, "local", localRepair);
     expect(local).toMatchObject({ answer: "next-draft", reasons: [], left: [] });
-    expect(local.changed).toEqual([{ level: null, id: "door_a.leaf", change: "changed" }]);
+    // The wall both doors stand in is cut anew for bedroom A's door, and for nothing else.
+    expect(local.changed).toEqual(
+      ["partition_2", "door_a.leaf", "wall partition_2"].map((id) => ({ level: null, id, change: "changed" })),
+    );
     expect(local.writes).toEqual([{ file: ENTRY, line: 15, old: "room_door(800)", new: "room_door(900)" }]);
     expect(round.chosen).toMatchObject({ copy: "local" });
     expect(round.repairs).toEqual([
@@ -168,7 +189,11 @@ suite("a heavier frame on the shared room door", () => {
     // The repaired plan, worked out whole: bedroom A's leaf is 800 mm again, so against the plan before the
     // event only bedroom B's door differs, and nothing is newly wrong.
     const whole = recomputed(flat, local.candidate);
-    expect(whole).toMatchObject({ changed: ["null door_b.leaf"], broke: [], healed: [] });
+    expect(whole).toMatchObject({
+      changed: ["null door_b.leaf", "null partition_2", "null wall partition_2"],
+      broke: [],
+      healed: [],
+    });
     // With nothing protected the library repair passes too, but the round has its draft already.
     const free = open(flat, { protect: [] });
     const again: Round = free.handle(event);
@@ -354,7 +379,7 @@ suite("where the host stops, and where it goes over the whole plan", () => {
       "room_door, room_door as rd, store_door, framed as cased",
     );
     entry = swap(entry, "place room_door(800)", "place rd(800)");
-    entry = swap(entry, "place room_door(900) as door_b at (3400,1400)", "place pair() as door_b at (3400,1400)");
+    entry = swap(entry, "place room_door(900) as door_b at (3600,1400)", "place pair() as door_b at (3600,1400)");
     entry = swap(
       entry,
       "  wall exterior",
@@ -365,8 +390,8 @@ suite("where the host stops, and where it goes over the whole plan", () => {
     const round: Round = open(nested).handle(eventFor("nested", nested, DOORS, next, TOOL));
     expect(round).toMatchObject({ answer: "round", reason: { types: ["room_door", "rd"] } });
     expect(round.affected.map((u) => [u.instance, u.component, u.rows.map((r) => r.id)])).toEqual([
-      ["door_a", "rd", ["door_a.leaf"]],
-      ["door_b.one.in", "room_door", ["door_b.one.in.leaf"]],
+      ["door_a", "rd", ["door_a.leaf", "partition_2", "wall partition_2"]],
+      ["door_b.one.in", "room_door", ["door_b.one.in.leaf", "partition_2", "wall partition_2"]],
     ]);
     // The set a changed door stands in is not called untouched.
     expect(names(round.unaffected)).toEqual(["door_s"]);
@@ -415,7 +440,12 @@ suite("where the host stops, and where it goes over the whole plan", () => {
       expect(round.unaffected).toEqual([]);
       expect(round.affected).toBeUndefined();
       const whole = expectSameAsWhole(round, base, withFile(base, DOORS, text));
-      expect(whole.changed).toEqual(["null door_a.leaf", "null door_b.leaf"]);
+      expect(whole.changed).toEqual([
+        "null door_a.leaf",
+        "null door_b.leaf",
+        "null partition_2",
+        "null wall partition_2",
+      ]);
       expect(whole.broke).toHaveLength(1);
       expect(host.repair(round, "local", localRepair)).toMatchObject({
         answer: "refused",
@@ -425,6 +455,45 @@ suite("where the host stops, and where it goes over the whole plan", () => {
     },
     30_000,
   );
+
+  it("takes a wall for the doors' own only when their openings are all that changed in it", () => {
+    // The partition both bedroom doors stand in is placed from the library too, by a type that does not change.
+    const doors = swap(
+      flat.files[DOORS]!,
+      "  component store_door",
+      "  component long_wall() {\n    wall id=w partition thickness 100 { (0,0) (9000,0) }\n  }\n  component store_door",
+    );
+    const entry = swap(
+      swap(flat.files[ENTRY]!, "room_door, store_door", "room_door, store_door, long_wall"),
+      "wall partition thickness 100 { (0,1400) (9000,1400) }",
+      "place long_wall() as long at (0,1400)",
+    );
+    const placed = withFile(withFile(flat, DOORS, doors), ENTRY, entry);
+    const heavier = heavierFrame(doors);
+    const only: Round = open(placed).handle(eventFor("e", placed, DOORS, heavier, TOOL));
+    expect(only).toMatchObject({ answer: "round", reason: { types: ["room_door"] } });
+    expect(only.affected.map((u) => u.rows.map((r) => r.id))).toEqual([
+      ["door_a.leaf", "long.w", "wall long.w"],
+      ["door_b.leaf", "long.w", "wall long.w"],
+    ]);
+    // The set whose wall was cut is neither made from the changed type nor as it was.
+    expect(names(only.unaffected)).toEqual(["door_s"]);
+    expectSameAsWhole(only, placed, withFile(placed, DOORS, heavier));
+
+    // The same wall, thicker by a word of the library's as well: that is no door's doing.
+    const named = swap(
+      swap(doors, "units mm", "units mm\n  let T = 100"),
+      "thickness 100 { (0,0)",
+      "thickness T { (0,0)",
+    );
+    const base = withFile(placed, DOORS, named);
+    const both = swap(heavierFrame(named), "let T = 100", "let T = 150");
+    const round: Round = open(base).handle(eventFor("e", base, DOORS, both, TOOL));
+    expect(round).toMatchObject({ answer: "full-check", reason: { code: "outside-the-changed-types" } });
+    const stray = (round.doubt[0] as unknown as { rows: Row[] }).rows.map((r) => r.id);
+    expect(stray).toEqual(expect.arrayContaining(["long.w", "wall long.w"]));
+    expectSameAsWhole(round, base, withFile(base, DOORS, both));
+  }, 30_000);
 
   it("answers unknown when the comparison did not finish, and opens no round", () => {
     for (const compare of [
@@ -710,7 +779,7 @@ suite("two storeys, and doors turned and mirrored", () => {
         "place room_door(800) as door_a at (1900,1400)",
         "place room_door(800) as door_a at (2700,1400) mirror x",
       )
-      .replace("place room_door(900) as door_b at (3400,1400)", "place store_door() as door_b at (3400,1400)");
+      .replace("place room_door(900) as door_b at (3600,1400)", "place store_door() as door_b at (3600,1400)");
     const entry = `plan "Two storeys" {\n  units mm\n  import "${DOORS}": room_door, store_door\n  level 1 "Ground" height 2800 {\n${body}\n  }\n  level 2 "First" height 2800 {\n${upper}\n  }\n}\n`;
     const two: Flat = { entry: ENTRY, files: { ...flat.files, [ENTRY]: entry } };
     const round: Round = open(two).handle(eventFor("e", two, DOORS, HEAVIER, TOOL));
@@ -718,7 +787,15 @@ suite("two storeys, and doors turned and mirrored", () => {
     expect(round.affected.map((u) => `${u.level} ${u.instance}`)).toEqual(["1 door_a", "1 door_b", "2 door_a"]);
     expect(round.unaffected.map((u) => `${u.level} ${u.instance}`)).toEqual(["1 door_s", "2 door_b", "2 door_s"]);
     const whole = expectSameAsWhole(round, two, withFile(two, DOORS, HEAVIER));
-    expect(whole.changed).toEqual(["1 door_a.leaf", "1 door_b.leaf", "2 door_a.leaf"]);
+    expect(whole.changed).toEqual([
+      "1 door_a.leaf",
+      "1 door_b.leaf",
+      "1 partition_2",
+      "1 wall partition_2",
+      "2 door_a.leaf",
+      "2 partition_2",
+      "2 wall partition_2",
+    ]);
   }, 30_000);
 });
 
@@ -739,8 +816,8 @@ suite("the command", () => {
       expect(present(round)).toBe(
         [
           "heavier-frame: round (types-changed)",
-          "  door_a  made from room_door; changed door_a.leaf; new: nothing",
-          "  door_b  made from room_door; changed door_b.leaf; new: nothing",
+          "  door_a  made from room_door; changed door_a.leaf, partition_2, wall partition_2; new: nothing",
+          "  door_b  made from room_door; changed door_b.leaf, partition_2, wall partition_2; new: nothing",
           "  new, at something that did not change: W_PATH_TOO_NARROW at bed_a",
           "  as it was  door_s",
           "  repair on the shared copy: refused (lock-changed)",
