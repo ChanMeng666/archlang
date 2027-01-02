@@ -17,6 +17,7 @@ import type { AnalyzeOptions } from "./analyze.js";
 import { withPluginInput } from "./plugin-input.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
+import { asksReading } from "./written-faces.js";
 import { onWrittenFaces, resolvedOn, writtenRoomsOf } from "./written-reading.js";
 import { evaluationSteps } from "./ir/evaluation-steps.js";
 
@@ -87,13 +88,14 @@ export function readAsWritten<
   const world = opts.world ?? NULL_WORLD;
   const resolve = (a: PlanNode, r: Registry, w: World) =>
     resolveAllWith(site, a, r, w, advice.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
-  const { rooms, steps } = writtenRoomsOf(source, plan, registry, world, { ir, levels, diagnostics }, resolve);
+  const by = { registry, world, resolve, parse, link, plugins: registry !== BUILTIN_REGISTRY };
+  const { rooms, steps } = writtenRoomsOf(source, plan, { ir, levels, diagnostics }, by);
   if (!rooms) {
     read.set(ir, steps);
     return drawn;
   }
   // What the stage memo holds, and what a compile drew, is shared and never marked.
-  const fresh = resolvedOn(rooms, plan, registry, world, resolve);
+  const fresh = resolvedOn(rooms, plan, by);
   const again = evaluationSteps(fresh);
   noteAnalysisSteps(again);
   for (const { elements } of fresh.levels.length ? fresh.levels.map((l) => l.ir) : [fresh.ir])
@@ -117,8 +119,15 @@ export function resolveParsed(
   const asDrawn = linked ? resolve(linked.plan, registry, world) : null;
   const sound = ![...parseDiags, ...(linked?.diagnostics ?? [])].some((d) => d.severity === "error");
   const resolved =
-    linked && asDrawn && sound
-      ? onWrittenFaces(source, linked.plan, registry, world, asDrawn, resolve, parseModule)
+    linked && asDrawn && sound && asksReading(linked.plan, asDrawn)
+      ? onWrittenFaces(source, linked.plan, asDrawn, {
+          registry,
+          world,
+          resolve,
+          parse: parseModule,
+          link,
+          plugins: registry !== BUILTIN_REGISTRY,
+        })
       : asDrawn;
   // Capped as `compile()` caps them (EH-D8): at most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT`;
   // a terrain no wall stands on yields to every error, a parse or import error included (RM9.112).

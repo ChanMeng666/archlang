@@ -73,7 +73,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   edges partly shared with another room are now read this way too, also by `describe` and `lint`. A plan whose `if`
   chooses a place by the rounded length is read as drawn, also with three branches, where `describe` used to
   report a contact that was not there. So is a plan that alone spends more than a fifth of the evaluation step
-  budget, which no ordinary plan does. Plans in millimetres are unchanged.
+  budget, which no ordinary plan does. Plans in millimetres are unchanged. The playground and the embed page load
+  the code that compares the lengths only for a plan in feet and inches. If it does not load, the page says so
+  and does not draw the plan without it.
 
 ## [1.90.0] - 2027-01-01
 

@@ -54,6 +54,11 @@ export const offsetSupport: Reader["offsetSupport"] = (...args) => required().of
 export const planeOf: Reader["planeOf"] = (...args) => required().planeOf(...args);
 export const zAt: Reader["zAt"] = (...args) => required().zAt(...args);
 
+// What only a plan written in feet and inches runs (src/written-reading.ts, RM9.945).
+export const onWrittenFaces: Reader["onWrittenFaces"] = (...args) => required().onWrittenFaces(...args);
+export const resolvedOn: Reader["resolvedOn"] = (...args) => required().resolvedOn(...args);
+export const writtenRoomsOf: Reader["writtenRoomsOf"] = (...args) => required().writtenRoomsOf(...args);
+
 // What an error suggests for a misspelt name, and no part of a drawing: without the reader the error
 // comes without it. The editor, which shows suggestions, waits for the reader (compile-worker.ts).
 export const near: Reader["near"] = () => reader?.near();

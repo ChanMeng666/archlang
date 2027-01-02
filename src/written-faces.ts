@@ -3,13 +3,14 @@
  * (RM9.945): `flush`, a fixture's derived turn and the side a door swings to are decided while a plan
  * resolves, before anything can compare it with its exact twin (`src/analyze/written-contacts.ts`).
  *
- * So a plan whose resolution asked ({@link asksWritten}) is resolved once more with the answers
+ * So a plan whose resolution asked ({@link asksReading}) is resolved once more with the answers
  * ({@link answerWritten}, `src/written-reading.ts`). They travel with the `World` of that resolution,
  * an object no other resolution has, and so are part of what a stage memo knows it by. Nothing here is
  * read for a plan without an imperial literal. Side tables only: no geometry and no steps.
  */
 import type { WallSegment } from "./geometry.js";
-import type { ResolvedPlan, RRoom } from "./ir.js";
+import type { PlanNode } from "./ast.js";
+import type { PlanResolution, ResolvedPlan, RRoom } from "./ir.js";
 import type { World } from "./world.js";
 
 /** A room that stands on a wall's face by its written lengths and is drawn off it. */
@@ -38,8 +39,16 @@ const asked = new WeakSet<ResolvedPlan>();
 export const noteAsked = (ir: ResolvedPlan): void => {
   asked.add(ir);
 };
-/** Would an answer change how this storey is resolved? */
-export const asksWritten = (ir: ResolvedPlan): boolean => asked.has(ir) || ir.openingSchedule === true;
+export const isError = (d: { severity: string }): boolean => d.severity === "error";
+/** No error but the one the written lengths can answer: a wall with floor on neither face, or both, as drawn. */
+export const comparable = (res: PlanResolution): boolean =>
+  !res.diagnostics.some((d) => isError(d) && d.code !== "E_SWING_SIDE");
+
+/** Would an answer change how this plan is resolved? Not in millimetres, not with another error, and not unasked. */
+export const asksReading = (plan: PlanNode, drawn: PlanResolution): boolean =>
+  !!plan.imperial &&
+  comparable(drawn) &&
+  [drawn, ...drawn.levels].some(({ ir }) => asked.has(ir) || ir.openingSchedule === true);
 
 /** How far off the face of a wall segment a room's edge is drawn, where the written lengths meet. */
 export type WrittenGap = (room: RRoom, seg: Pick<WallSegment, "wallId" | "index">) => number | undefined;

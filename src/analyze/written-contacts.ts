@@ -43,7 +43,7 @@ import type { World } from "../world.js";
 import { DEFAULT_TOL, wallReach } from "./rooms.js";
 
 /** How an imperial literal is read instead of rounded: exactly, or half way between the two. */
-export type Reading = "exact" | "half";
+export type Reading = "exact" | "half-rounded";
 
 /** Millimetres, as a decimal, of `12ft6in`, `12ft` or `6in`. */
 function decimalMm(literal: string, reading: Reading): string {
@@ -55,7 +55,7 @@ function decimalMm(literal: string, reading: Reading): string {
   };
   // Scaled by 10^(places + 2), where half of a whole number is whole.
   let mm = (12n * scaled(ft) + scaled(inches)) * 2540n;
-  if (reading === "half") mm = (mm + BigInt(imperialToMm(ft, inches)) * 10n ** BigInt(places + 2)) / 2n;
+  if (reading === "half-rounded") mm = (mm + BigInt(imperialToMm(ft, inches)) * 10n ** BigInt(places + 2)) / 2n;
   const digits = String(mm).padStart(places + 3, "0");
   return `${digits.slice(0, -places - 2)}.${digits.slice(-places - 2)}mm`;
 }
@@ -589,6 +589,6 @@ export function writtenRooms(
   // Most plans stop here, with no edge to move and no need of a proof.
   if (!read()) return undefined;
   const chosen = chosenAs();
-  const half = chosen && twinOf("half");
+  const half = chosen && twinOf("half-rounded");
   return half ? read(half, chosen) : undefined;
 }

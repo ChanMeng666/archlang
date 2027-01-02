@@ -2,23 +2,36 @@
  * A plan written in feet and inches, resolved again where its rounded lengths mislead (RM9.839, RM9.945):
  * `src/analyze/written-contacts.ts` compares the readings, and this runs them. `compile()` and every
  * analysis come through here, so what is drawn and what is described read one answer.
+ *
+ * Only a plan with an imperial literal runs any of it: the playground loads this file and `written-contacts.ts` with
+ * the opening reader, and puts forwarders in their place (`src/opening-measure.ts`,
+ * `playground/src/opening-reader.ts`). So export only functions, and call none of them for another plan.
  */
 import type { PlanNode } from "./ast.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { type Twin, readingOf, worldOver, writtenRooms } from "./analyze/written-contacts.js";
 import { type Choices, MAX_EVAL_STEPS, StepLimitSignal, withChoices } from "./expr.js";
-import { link } from "./import.js";
+import type { link } from "./import.js";
 import { evaluationSteps } from "./ir/evaluation-steps.js";
 import type { PlanResolution } from "./ir.js";
-import { parse } from "./parser.js";
-import { BUILTIN_REGISTRY, type Registry } from "./registry.js";
+import type { parse } from "./parser.js";
+import type { Registry } from "./registry.js";
 import type { World } from "./world.js";
-import { answerWritten, asksWritten, type WrittenRooms } from "./written-faces.js";
+import { answerWritten, comparable, isError, type WrittenRooms } from "./written-faces.js";
 
 /** The plan as drawn and up to four more resolutions: exact, half way, with the choices, and with the answer. */
 const RESOLUTIONS = 5;
 
-type Resolve = (ast: PlanNode, registry: Registry, world: World) => PlanResolution;
+/** What the plan was resolved by. Handed in, `parse` and `link` too, so that this file loads apart from them. */
+interface By {
+  registry: Registry;
+  world: World;
+  resolve: (ast: PlanNode, registry: Registry, world: World) => PlanResolution;
+  parse: typeof parse;
+  link: typeof link;
+  /** Whether the registry holds more than the core's own, whose code may throw. */
+  plugins: boolean;
+}
 
 interface Reading {
   rooms?: WrittenRooms;
@@ -29,21 +42,9 @@ interface Reading {
 }
 const readings = new WeakMap<PlanResolution["ir"], Reading>();
 
-const isError = (d: { severity: string }): boolean => d.severity === "error";
-/** No error but the one the written lengths can answer: a wall with floor on neither face, or both, as drawn. */
-const comparable = (res: PlanResolution): boolean =>
-  !res.diagnostics.some((d) => isError(d) && d.code !== "E_SWING_SIDE");
-
 /** The rooms of `drawn`, which `plan` (linked) resolved to, that the written lengths put on a wall's face. */
-export function writtenRoomsOf(
-  source: string,
-  plan: PlanNode,
-  registry: Registry,
-  world: World,
-  drawn: PlanResolution,
-  resolve: Resolve,
-  parseWith = parse,
-): Reading {
+export function writtenRoomsOf(source: string, plan: PlanNode, drawn: PlanResolution, by: By): Reading {
+  const { registry, world } = by;
   const before = readings.get(drawn.ir);
   if (before) {
     noteAnalysisSteps(before.steps);
@@ -57,22 +58,22 @@ export function writtenRoomsOf(
     noteAnalysisSteps(steps);
   };
   const run = (ast: PlanNode, w: World): PlanResolution | null => {
-    const res = resolve(ast, registry, w);
+    const res = by.resolve(ast, registry, w);
     note(evaluationSteps(res));
     return comparable(res) ? res : null;
   };
   const choices: Choices = { log: [], at: 0, replay: false, lost: false };
-  const twinOf = (kind: "exact" | "half"): Twin | null => {
+  const twinOf = (kind: "exact" | "half-rounded"): Twin | null => {
     const { text, world: modules, origin } = readingOf(source, world, kind);
     try {
-      const { plan: ast, diagnostics } = parseWith(text, registry);
-      const linked = ast && !diagnostics.some(isError) ? link(ast, modules, registry, parseWith) : null;
+      const { plan: ast, diagnostics } = by.parse(text, registry);
+      const linked = ast && !diagnostics.some(isError) ? by.link(ast, modules, registry, by.parse) : null;
       if (!linked || linked.diagnostics.some(isError)) return null;
       const res = kind === "exact" ? withChoices(choices, () => run(linked.plan, modules)) : run(linked.plan, modules);
       return res && { res, origin };
     } catch (e) {
       // A plugin that took the drawn lengths may throw at the written ones: the drawn reading stands.
-      if (registry === BUILTIN_REGISTRY || e instanceof StepLimitSignal) throw e;
+      if (!by.plugins || e instanceof StepLimitSignal) throw e;
       return null;
     }
   };
@@ -88,34 +89,15 @@ export function writtenRoomsOf(
 }
 
 /** `plan` resolved anew with the answer. A world of its own is a stage key of its own, so nobody shares it. */
-export const resolvedOn = (
-  rooms: WrittenRooms,
-  plan: PlanNode,
-  registry: Registry,
-  world: World,
-  resolve: Resolve,
-): PlanResolution => resolve(plan, registry, answerWritten(worldOver(world), rooms));
+export const resolvedOn = (rooms: WrittenRooms, plan: PlanNode, by: By): PlanResolution =>
+  by.resolve(plan, by.registry, answerWritten(worldOver(by.world), rooms));
 
-/**
- * `drawn`, or the plan resolved with what it asked of its written lengths. A plan in millimetres, one
- * that asked nothing and one with another error are returned as they are.
- */
-export function onWrittenFaces(
-  source: string,
-  plan: PlanNode,
-  registry: Registry,
-  world: World,
-  drawn: PlanResolution,
-  resolve: Resolve,
-  parseWith = parse,
-): PlanResolution {
-  if (!plan.imperial || !comparable(drawn)) return drawn;
-  const storeys = drawn.levels.length ? drawn.levels.map((l) => l.ir) : [drawn.ir];
-  if (!storeys.some(asksWritten)) return drawn;
-  const reading = writtenRoomsOf(source, plan, registry, world, drawn, resolve, parseWith);
+/** `plan` resolved with what it asked of its written lengths, or `drawn` (`asksReading`, `src/written-faces.ts`). */
+export function onWrittenFaces(source: string, plan: PlanNode, drawn: PlanResolution, by: By): PlanResolution {
+  const reading = writtenRoomsOf(source, plan, drawn, by);
   if (!reading.rooms) return drawn;
   if (!reading.placed) {
-    reading.placed = resolvedOn(reading.rooms, plan, registry, world, resolve);
+    reading.placed = resolvedOn(reading.rooms, plan, by);
     const steps = evaluationSteps(reading.placed);
     reading.steps += steps;
     noteAnalysisSteps(steps);
