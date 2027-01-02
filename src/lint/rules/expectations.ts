@@ -18,7 +18,8 @@ import { ownerOfSpan } from "../../diagnostic-owner.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { ResolvedLevel, ResolvedPlan, RDim } from "../../ir.js";
 import { type ExpectedWarning, expectedWarnings } from "../../ir/side-tables.js";
-import { ONCE_PER_PLACEMENT_CODES, reportKey } from "./dims.js";
+import { ONCE_PER_PLACEMENT_CODES } from "./dims.js";
+import { reportKey } from "../../analyze/dim-reports.js";
 import { LINT_PROFILE_NAMES } from "../ruleset.js";
 
 import type { LintContext, LintRule } from "../context.js";

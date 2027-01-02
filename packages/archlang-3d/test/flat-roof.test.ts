@@ -124,7 +124,7 @@ describe("listed roof support", () => {
       const s = source(top)
         .replaceAll("height 2300", "height 2600")
         .replace("height 2750", `height ${height}`)
-        .replace(/    wall id=other[^\n]*\n/, "");
+        .replace(/ {4}wall id=other[^\n]*\n/, "");
       const list = sceneOf(s.replace(selector, padded));
       const polygon = sceneOf(s.replace(selector, outline));
       const mesh = buildMesh(list);

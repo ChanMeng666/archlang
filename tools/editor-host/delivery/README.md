@@ -25,6 +25,7 @@ node tools/editor-host/delivery/parts.mjs flat.arch parts.jsonl --revision B
 node tools/editor-host/delivery/quantities.mjs flat.arch paving.jsonl glazing.jsonl --parent older.arch
 node tools/editor-host/delivery/quantities.mjs flat.arch paving.jsonl --json > table.json
 node tools/editor-host/delivery/quantities.mjs flat.arch paving.jsonl --check table.json
+node tools/editor-host/delivery/detail.mjs flat.arch parts.jsonl --door inside --revision B
 ```
 
 - `--revision` names the revision. Without it, the plan's file name is used.
@@ -82,7 +83,7 @@ One JSON object per line, so that each row can cite a file, a version and a line
   lists the revisions it may be used for. Leave it out if any will do.
 - `basis` is `supplied` or `assumed`, and `method` says how the figures were taken.
 - `zero` is the edge of the opening that positions start from, such as `north`. `reference` is the level that
-  heights start from.
+  heights start from. A position's row repeats its edge as `zero`.
 - Write each key once. A line that repeats one is refused, since only the last would count.
 
 Leave out what you do not know. From a program, call `doorParts({ id, file, source }, evidence)`. Each
@@ -119,6 +120,77 @@ can tell. That takes the original documents.
 - One plan file of up to 65,536 characters with up to 200 doors, eight evidence files of the same size and 400 records.
 - The records are synthetic. Nothing here is a site measurement, a shop drawing or a statement that someone
   can get through.
+
+## The detail of one door
+
+`detail.mjs` draws sheet D201: one door, cut across at the height of the handle, 1:10 on A3. It takes its figures
+from the parts above and adds none.
+
+```sh
+node tools/editor-host/delivery/detail.mjs B --handle-min 980
+node tools/editor-host/delivery/detail.mjs B --svg > d201.svg
+node tools/editor-host/delivery/detail.mjs B --check d201.svg
+```
+
+```text
+At the stop: 1000 mm, leaf's face to stop, leaf at 90 degrees, from assumed records
+At the handle: 955 mm, handle's outermost point to stop, leaf at 90 degrees, from assumed records
+Plan estimate for this door: 989 mm, not measured on this section
+Narrowest on the way to bedroom, by the plan's estimates: 840 mm, set by entry
+Asked for at least 980 mm at the handle: not met, 955 mm is 25 mm short
+```
+
+(Five of the lines.) The first two are on the section, each between the two faces it names. The next two come from the plan and
+are in the notes only. `--handle-min` is answered from the width at the handle and from nothing else. If that is
+unknown, so is the answer, and the exit code is 1. The question is put to the width before it is rounded for the sheet.
+
+- `--door` names the door, and `--level` its storey when two storeys use the same id. The example draws `inside`.
+- The sheet has the section, the heights with the floor they start from, and a small plan with a ring round the door,
+  which refers back to A101. `--json` lists every face with its position and source, and every dimension with its two
+  faces. Positions there start from the north or west edge of the opening.
+- The section stands the way the plan does. The scale is 1:10 while the opening is at most
+  1600 mm wide and its wall at most 400 mm thick. Past either one, the sheet is drawn and marked at a smaller scale.
+- To measure a sheet yourself, take the two extension lines `dim.<name>.a` and `dim.<name>.b` and the printed scale.
+
+### When a dimension is left off
+
+What is missing stands under `Not given`, and a reading that cannot be taken says why.
+
+| Left off | When |
+|---|---|
+| The leaf, the handle and both widths | The leaf, its angle or the stop is unknown, the angle is not 90 degrees, or the records do not agree |
+| The handle and its width | Neither the projection nor the outermost point (`outermost_mm`) is supplied, or nothing shows that the cut passes through the handle: both heights are needed, from one floor |
+| The back of the leaf | Its thickness is unknown |
+
+`parts.mjs` still lists the width at the stop for a leaf at another angle, and the width at the handle without a
+height. The sheet does not draw those, since it could not show where they are measured.
+
+### Check a sheet that comes back
+
+`checkDetail(sent, revision, evidence, { door })` measures the dimensions between their extension lines and compares the
+rest with the sheet it would draw. Give `--check` the same plan, records, names and `--handle-min` the sheet was made with.
+
+A sheet can agree and still not be good enough. `--check` also prints the answer to `--handle-min` and what is to settle in
+the records, and exits with 1 if the width is not met or is unknown, or if anything is to settle. In the returned object
+`agrees` is about the sheet alone, `ok` about all of it, with the rest under `asked` and `to_settle`.
+
+| Code | The sheet |
+|---|---|
+| `other-sheet`, `other-door`, `other-revision`, `other-input` | is for something else, or was made from another plan or other records |
+| `wrong-face` | runs a dimension to another face, such as the outside of the frame or the structure. The face is named |
+| `wrong-number` | prints a figure that its own lines do not give |
+| `wrong-scale`, `wrong-level` | has another page size or printed scale, or names another floor as the zero of its heights |
+| `no-basis`, `missing-dimension` | has a dimension that the records do not support, or has lost one they do |
+| `differs`, `missing-item`, `extra-item` | differs in some other way |
+| `unreadable` | is not in the form this script writes, as after saving it from a drawing program |
+
+### Limits
+
+- The doors are those the parts can be listed for: one hinged leaf in a wall that runs north to south or west to
+  east, with an id of its own in the plan.
+- Only the direction along the wall is to scale. No record says where the frame, leaf and handle stand across it, or
+  how wide the leaf is, so the leaf is broken off.
+- The sheet shortens long names. The JSON keeps them whole.
 
 ## The quantities, row by row
 
