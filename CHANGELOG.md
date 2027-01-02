@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code and it does not load, the page says so and does not draw the plan without it.
 - In the repository only: Windows and Node 18 CI shards assign and start test files using their
   own recorded durations. Each shard uploads a timing map for future refreshes.
+- In the repository only: the merge train, gate selection and main sync tests now copy shared Git
+  fixtures into private directories to avoid rebuilding the same history for each case.
 
 ### Fixed
 
