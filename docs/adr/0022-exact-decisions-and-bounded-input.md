@@ -436,7 +436,7 @@ decisions above.
    moved stays where it is drawn. A polygon's label it had not yet placed stands at the polygon's centroid, which can
    lie off a bent outline: a surface's label and the area figure of a room with no name stay there, a named
    room's label is put back on its floor where there is a place for it, and a piece of furniture's label that
-   does not fit is left out (RM-D498). One `W_LABEL_LIMIT` warning is returned at the plan header for each
+   does not fit is left out. One `W_LABEL_LIMIT` warning is returned at the plan header for each
    storey that met a storey's cap and once for the plan's cap, at the first storey that met it (owner ruling, 2026-12-16). `lint()` holds its own drawing to the label cap as to the
    others. Which cap a storey
    meets first can depend on the storeys before it; the storey named never does. `describe()` is not
