@@ -5108,7 +5108,7 @@ room id=a at (0,0) size 4000x3000 label "{part}"   # compile -f dxf
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The plan resolved to no drawable elements.
+**Cause.** The plan resolved to nothing that draws: no element, no `site` lot line, no positioning axes and no shown route. The rest of a `site`, a title and notes do not count. On a multi-storey plan each empty storey is reported, except one whose page draws the lot line or the axes.
 
 **Fix.** Add at least one element (wall, room, …).
 

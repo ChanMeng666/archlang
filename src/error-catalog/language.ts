@@ -222,7 +222,7 @@ export const LANGUAGE_ENTRIES = defineEntries({
   ),
   W_EMPTY_PLAN: w(
     "Empty plan.",
-    "The plan resolved to no drawable elements.",
+    "The plan resolved to nothing that draws: no element, no `site` lot line, no positioning axes and no shown route. The rest of a `site`, a title and notes do not count. On a multi-storey plan each empty storey is reported, except one whose page draws the lot line or the axes.",
     "Add at least one element (wall, room, …).",
     'plan "Empty" { units mm }   # warning',
     'plan "Empty" { units mm\n  column at (0,0) size 300x300 }   # fixed: the plan draws something',

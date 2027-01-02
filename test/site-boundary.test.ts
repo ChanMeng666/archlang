@@ -358,6 +358,84 @@ describe("site boundary — refuses rather than approximating", () => {
 });
 
 // ---------------------------------------------------------------------------
+// A plan that draws only its lot line is not empty (RM9.1047)
+// ---------------------------------------------------------------------------
+
+describe("site boundary — `W_EMPTY_PLAN` is said only where nothing of the plan draws (RM9.1047)", () => {
+  const RING = "boundary (0,0) (25000,0) (25000,-20000) (0,-20000)";
+  const run = (body: string) => compile(`plan "lot" {\n${body}\n}`, { noCache: true });
+  /** Each diagnostic's code, with its storey where it has one. */
+  const codes = (body: string): string[] =>
+    run(body).diagnostics.map((d) => (d.level === undefined ? `${d.code}` : `${d.code}@${d.level}`));
+  /** The levels whose page draws the lot line. */
+  const lotOn = (body: string): number[] =>
+    run(body)
+      .pages!.filter((p) => p.svg.includes('<g id="C-PROP"'))
+      .map((p) => p.level);
+
+  it.each([
+    ["the lot alone", `site { ${RING} }`],
+    ["with a street", `site { street north ${RING} }`],
+    ["with every other field", `site { street north hemisphere south ${RING} ground -300 datum 1000 "X" }`],
+    ["a triangle, mirrored and turned", "site { boundary (0,0) (0,9000) (-7000,3000) }"],
+    ["written as expressions", "let w = 9000\nsite { boundary (0,0) (w,0) (w,w) (0,w) }"],
+    ["on a sheet", `paper A3\nscale 1:200\nsite { ${RING} }`],
+  ])("%s: it draws, and nothing is reported", (_name, body) => {
+    expect(run(body).svg).toContain('<g id="C-PROP"');
+    expect(codes(body)).toEqual([]);
+  });
+
+  it.each([
+    ["no site", ""],
+    ["`street`", "site { street north }"],
+    ["`hemisphere`", "site { hemisphere south }"],
+    ["`ground`", "site { ground -300 }"],
+    ["`datum`", 'site { datum 1000 "X" }'],
+    ["`terrain`", "site { terrain { tri (0,0,0) (5000,0,0) (0,5000,0) } }"],
+  ])("%s alone draws nothing, and is still reported", (_name, body) => {
+    expect(run(body).svg).toBe(run("").svg);
+    expect(codes(body)).toEqual(["W_EMPTY_PLAN"]);
+  });
+
+  it("a refused lot line is its own error alone", () => {
+    expect(codes("site { boundary (0,0) (1000,0) (2000,0) }")).toEqual(["E_SITE_BOUNDARY_DEGENERATE"]);
+    expect(codes("site { boundary (0,0) (900,900) (900,0) (0,900) }")).toEqual(["E_SITE_BOUNDARY_SELF_INTERSECT"]);
+  });
+
+  it("of several storeys, an empty one is reported unless its page draws the lot line", () => {
+    const room = "room id=a at (0,-4000) size 3000x3000";
+    const lawn = "outdoor lawn at (0,-4000) size 3000x3000";
+    const site = `site { ${RING} }\n`;
+    const one = `${site}level 1 "G" { }`;
+    expect([lotOn(one), codes(one)]).toEqual([[1], []]);
+    const both = `${site}level 1 "G" { }\nlevel 2 "F" { }`;
+    expect([lotOn(both), codes(both)]).toEqual([[1], ["W_EMPTY_PLAN@2"]]);
+    const swapped = `${site}level 2 "F" { }\nlevel 1 "G" { }`;
+    expect([lotOn(swapped), codes(swapped)]).toEqual([[1], ["W_EMPTY_PLAN@2"]]);
+    const above = `${site}level 1 "G" { ${room} }\nlevel 2 "F" { }`;
+    expect([lotOn(above), codes(above)]).toEqual([[1], ["W_EMPTY_PLAN@2"]]);
+    // The lot goes with the ground, so the empty basement's page is blank.
+    const basement = `${site}level -1 "B" { }\nlevel 1 "G" { ${lawn} }`;
+    expect([lotOn(basement), codes(basement)]).toEqual([[1], ["W_EMPTY_PLAN@-1"]]);
+  });
+
+  it("positioning axes and a shown route draw too", () => {
+    const blank = run("").svg;
+    const axes = "axes { x at 0, 5000 y at 0, 4000 }";
+    expect(run(axes).svg).not.toBe(blank);
+    expect(codes(axes)).toEqual([]);
+    expect(codes(`${axes}\nlevel 1 "G" { }\nlevel 2 "F" { }`)).toEqual([]);
+    const route = "route ped (0,0) (5000,0)";
+    expect(run(`${route}\nshow route ped`).svg).not.toBe(blank);
+    expect(codes(`${route}\nshow route ped`)).toEqual([]);
+    for (const hidden of [route, `${route}\nshow route veh`, "axes { }"]) {
+      expect(run(hidden).svg).toBe(blank);
+      expect(codes(hidden)).toEqual(["W_EMPTY_PLAN"]);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 5 — `arch fmt`
 // ---------------------------------------------------------------------------
 

@@ -303,8 +303,12 @@ export function lineWeightOutOfRange(
   return undefined;
 }
 
-/** W_EMPTY_PLAN: the plan resolves but contains nothing drawable. */
-export function checkPlanDrawable(elements: ResolvedElement[], diagnostics: Diagnostic[]): void {
+/**
+ * W_EMPTY_PLAN: the plan resolves but contains nothing drawable. `datum` says it draws a plan-level
+ * datum, which is no element: its positioning axes, or the lot line of its `site` (RM9.1047).
+ */
+export function checkPlanDrawable(elements: ResolvedElement[], datum: boolean, diagnostics: Diagnostic[]): void {
+  if (datum) return;
   const drawable = elements.some(
     (e) =>
       e.kind === "wall" ||
@@ -322,7 +326,8 @@ export function checkPlanDrawable(elements: ResolvedElement[], diagnostics: Diag
       // drawn on another sheet — is a real drawing with no wall and no room in it. It
       // would be wrong to tell its author there is "nothing to draw".
       e.kind === "outdoor" ||
-      e.kind === "fence",
+      e.kind === "fence" ||
+      (e.kind === "route" && e._shown === true),
   );
   if (!drawable) {
     diagnostics.push({

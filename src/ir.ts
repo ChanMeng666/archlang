@@ -904,8 +904,15 @@ export function resolveLevelsImpl(
   if (!stopped) {
     const on = lotLinePages(levels.map((l) => l.ir));
     levels.forEach((l, i) => {
-      if (on[i]) lotLineOffIr.delete(l.ir);
-      else lotLineOffIr.add(l.ir);
+      if (!on[i]) {
+        lotLineOffIr.add(l.ir);
+        return;
+      }
+      lotLineOffIr.delete(l.ir);
+      // The page that draws the lot line is not empty (RM9.1047), as on a single-storey plan.
+      if (!siteBlock(ast)?.boundary) return;
+      const empty = l.diagnostics.findIndex((d) => d.code === "W_EMPTY_PLAN");
+      if (empty >= 0) l.diagnostics.splice(empty, 1);
     });
   }
   for (const l of levels) checkStoreyDrawnSizes(ast, l, registry, inRootKeep);
@@ -2932,7 +2939,12 @@ function resolveBody(
   //    second error); the overlap check reads only what was kept.
   // A plan left empty because a loop or condition read the error value (AF3) is that error's.
   // So is one left empty because a plugin result was refused (RM9.311).
-  if (!errorValue.skipped && refusedIds.size === 0) checkPlanDrawable(resolvedElements, diagnostics);
+  // A written lot line is a drawing (RM9.1047), or its own error where it is refused (step 5b). Which
+  // storey's page draws it is not known yet, so `resolveLevelsImpl` settles that for a storey.
+  if (!errorValue.skipped && refusedIds.size === 0) {
+    const lot = extras.level === undefined && siteBlock(ast)?.boundary !== undefined;
+    checkPlanDrawable(resolvedElements, lot || axes !== undefined, diagnostics);
+  }
   const siteBeforeOverlaps = currentStepSite();
   const components = checkRoomOverlaps(
     elements,
