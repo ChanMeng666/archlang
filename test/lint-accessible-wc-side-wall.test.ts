@@ -209,6 +209,73 @@ describe("W_ACCESSIBLE_WC_SIDE_WALL: which rooms are read", () => {
     expect(labelSaysAccessible(undefined)).toBe(false);
   });
 
+  it("the negations of a label's other languages, and of Chinese, are read (RM9.1099)", () => {
+    for (const label of [
+      // A verb of providing or of suiting between the negation and the word.
+      "未设无障碍卫生间",
+      "未设置无障碍设施",
+      "未单独设置无障碍卫生间",
+      "卫生间（不设无障碍）",
+      "不适合无障碍使用",
+      "不適合無障礙",
+      "未設無障礙廁所",
+      "没有配备无障碍设施",
+      "不提供无障碍",
+      "不具备无障碍条件",
+      "不符合无障碍标准",
+      "未按无障碍设计",
+      "不可作为无障碍卫生间",
+      "暂无无障碍",
+      "缺少无障碍",
+      "并非无障碍",
+      // English, with its small words.
+      "WC (not suitable for wheelchair users)",
+      "Not yet accessible",
+      "WC, isn't accessible",
+      "Unsuitable for disabled users",
+      "Inaccessible to wheelchair users",
+      // French, German, Spanish, Portuguese, Italian.
+      "WC non accessible",
+      "WC pas accessible",
+      "WC sans wheelchair access",
+      "Kein Wheelchair-WC",
+      "Keine Wheelchair-Toilette",
+      "Nicht accessible",
+      "Baño sin wheelchair access",
+      "WC no accessible",
+      "WC sem wheelchair access",
+      "WC não accessible",
+    ]) {
+      expect(labelSaysAccessible(label), label).toBe(false);
+      expect(of(room(label, wcAt(1400))), label).toEqual([]);
+    }
+  });
+
+  it("a negation of something else leaves the room accessible (RM9.1099)", () => {
+    for (const label of [
+      "无性别无障碍卫生间",
+      "不分性别无障碍卫生间",
+      "不锈钢扶手无障碍卫生间",
+      "未来无障碍卫生间",
+      "无门槛无障碍卫生间",
+      "已设无障碍卫生间",
+      "另设无障碍卫生间",
+      "配备无障碍设施",
+      "适合无障碍使用",
+      "未设淋浴 无障碍卫生间",
+      "不设淋浴、无障碍卫生间",
+      "无障碍卫生间，未设无障碍淋浴",
+      "No steps, accessible WC",
+      "Gents, not for staff; wheelchair WC",
+      "WC sans marche, accessible",
+      "Suitable for wheelchair users",
+      "Pascal accessible WC",
+    ]) {
+      expect(labelSaysAccessible(label), label).toBe(true);
+      expect(of(room(label, wcAt(1400))), label).toHaveLength(1);
+    }
+  });
+
   it("the message names the room by its label and never quotes an element id", () => {
     const [d] = of(room("Accessible WC", wcAt(1400)));
     expect(d?.message).not.toMatch(/wc_1|r_wc|shell|"/);
