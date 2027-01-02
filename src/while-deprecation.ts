@@ -36,6 +36,10 @@ import { MAX_EVAL_STEPS, MAX_NEST_DEPTH } from "./expr.js";
 // Keep parser provenance on the existing pass over all statement bodies.
 export const pluginStatements = new WeakSet<Statement>();
 
+/** Parser provenance belongs to the node, even if a plugin returns a built-in kind. Here, beside the set it reads,
+ *  so that what only asks this loads no parser. */
+export const isPluginStatement = (s: Statement): boolean => pluginStatements.has(s);
+
 interface Pass {
   diag(d: Diagnostic): void;
   left: number;
