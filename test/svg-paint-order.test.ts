@@ -1,8 +1,10 @@
 /** The SVG's layer groups keep the order the PDF paints in, whatever the layers (card RM9.1069). */
 
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { renderSvg } from "../src/backends/svg.js";
 import { compile, toPdf } from "../src/index.js";
+import { extractArchBlocks } from "../src/markdown.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { sha256 } from "./helpers/digest.js";
 import { readPdf } from "./helpers/pdf-content.js";
@@ -100,6 +102,23 @@ outdoor balcony at (8000,0) size 1000x1000 rail none`;
   expect(ids).toEqual([...own, "A-COLS", "L-SITE-3"]);
 });
 
+it("changes no ground surface and no label of one, whatever stands over or under them", () => {
+  // Both digests were measured on dc4a7fdf, before the change.
+  const { svg } = draw(
+    plan(`  outdoor lawn at (0,0) size 9000x7000 label "Garden" steps down bottom risers 2 going 300
+  outdoor balcony at (1000,5500) size 3000x1500 label "Terrace" rail top left bottom right
+  room id=a at (2500,2000) size 5000x4500 label "Hall"`),
+  );
+  expect(groups(svg)).toEqual(["L-PLNT", "A-FLOR-BALC", "A-FLOR", "A-ANNO-TEXT"]);
+  expect(group(svg, "L-PLNT")).toMatch(/>Garden<[\s\S]*>63\.0 m²</);
+  expect(sha256(svg)).toBe("5948d93d53b98edafc5e6415eeb5ee987136f638a1ef025de4e28119324c3676");
+
+  const house = extractArchBlocks(readFileSync("docs/language-reference.md", "utf8")).find((b) =>
+    b.source.includes('plan "Cottage and garden"'),
+  )!;
+  expect(sha256(draw(house.source).svg)).toBe("b3deed1df6f62fde1e87631006e925d8d19020e6b0654f094e0e1c38a6e0c027");
+});
+
 // What follows draws Scenes made here, so that any two layers can meet.
 const { scene: blank } = draw(plan("column at (0,0) size 4000x4000"));
 const box = (layerName: string, x: number, y: number, w: number, fill: string, h = w): SceneNode => ({
@@ -142,6 +161,24 @@ it("does not take the hole in a wall round a court for the wall", () => {
   expect(ids(1000, 2600)).toEqual(["A", "W", "A-2"]); // 100 mm into the wall
   expect(ids(100, 200)).toEqual(["A", "W", "A-2"]); // within the wall
   expect(ids(-500, 5000)).toEqual(["A", "W", "A-2"]); // over all of it
+});
+
+it("does not read a field a plugin adds to a shape, be it null or a cycle", () => {
+  const nodes = [box("A", 0, 0, 9, "#1"), box("B", 50, 0, 100, "#2"), box("A", 50, 0, 100, "#3")];
+  const svg = renderSvg(sceneOf(nodes));
+  const cycle: Record<string, unknown> = { r: 1e6, x: -1e6, y: -1e6, none: null };
+  cycle.self = cycle;
+  cycle.list = [cycle, cycle];
+  for (const extra of [null, cycle]) {
+    const odd = nodes.map((n) => ({ ...n, prim: { ...n.prim, extra } as never }));
+    expect(renderSvg(sceneOf(odd))).toBe(svg);
+  }
+  // Nor does it take the far point of one for the shape's own.
+  const apart = [nodes[0]!, nodes[1]!, box("A", 900, 0, 9, "#3")].map((n) => ({
+    ...n,
+    prim: { ...n.prim, extra: cycle } as never,
+  }));
+  expect(groups(renderSvg(sceneOf(apart)))).toEqual(["A", "B"]);
 });
 
 it("moves nothing for two inks of one colour", () => {

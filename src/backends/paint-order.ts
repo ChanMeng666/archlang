@@ -11,10 +11,10 @@
  * `SHEET_RENDERERS`, so a page that draws loads it late.
  */
 
-import { difference, pointAt, translated } from "../algebra/coordinates.js";
+import { difference, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { MAX_DRAW_UNITS } from "../draw-budget.js";
-import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
+import { OUTDOOR_LAYERS, SITE_LAYER } from "../elements/outdoor.js";
 import { segmentRectangle } from "../geometry.js";
 import { type Arc, ARC_MIN_STEPS, ARC_STEP_DEG, arcFromChord, arcTessellate, fullCircleArc } from "../geometry/arc.js";
 import { CELL_WALK_READS, fillReads, GridIndex } from "../geometry/grid-index.js";
@@ -22,7 +22,7 @@ import { pointInPolygon, polygonSignedArea2, polygonsOverlap, segmentsProperlyCr
 import { aiaLayer, type RenderSizes, type Scene, type SceneNode } from "../scene.js";
 import { type Box, boxesMeet, emptyBox, grow, inkExtent, textBox } from "../text-layout.js";
 import type { startGroundOrder } from "./svg.js";
-import { effWidth, type LayerGroup } from "./svg-drawing.js";
+import { effWidth, type LayerGroup, nodeBox } from "./svg-drawing.js";
 
 /** Ink shallower than this (mm) is no overlap: the file's own rounding. */
 const INK_EPS = 0.01;
@@ -54,6 +54,8 @@ interface Painted {
   at: number;
   /** What `startGroundOrder` (`svg.ts`) orders it against: {@link OUTDOORS}, {@link FLOORS}, both or neither. */
   ground: number;
+  /** It stays in its home group whatever it stands over. */
+  stays: boolean;
   ink?: Ink[];
   tested?: Painted;
 }
@@ -117,57 +119,6 @@ function pointCount({ prim }: SceneNode): number {
     default:
       return 4;
   }
-}
-
-/** A box round all the ink of `node`. */
-function nodeBox(node: SceneNode, sizes: RenderSizes): Box {
-  const { prim } = node;
-  const box = emptyBox();
-  const pad = (p: Point, r: number) => {
-    grow(box, pointAt(p.x - r, p.y - r));
-    grow(box, pointAt(p.x + r, p.y + r));
-  };
-  const half = effWidth(node, sizes) / 2;
-  // An arc of half a turn at most stays within the circle on its chord.
-  const arc = (a: Point, b: Point) =>
-    pad(pointAt((a.x + b.x) / 2, (a.y + b.y) / 2), half + Math.hypot(a.x - b.x, a.y - b.y) / 2);
-  const all = (pts: readonly Point[]) => {
-    for (const p of pts) pad(p, half);
-  };
-  switch (prim.t) {
-    case "polygon":
-      all(prim.pts);
-      break;
-    case "line":
-      all([prim.a, prim.b]);
-      break;
-    case "region":
-      prim.loops.forEach(all);
-      break;
-    case "hatch":
-      prim.region.forEach(all);
-      break;
-    case "circle":
-      pad(prim.center, prim.r + half);
-      break;
-    case "arc":
-      arc(prim.start, prim.end);
-      break;
-    case "path":
-      for (const { start, edges } of prim.loops) {
-        let from = start;
-        pad(from, half);
-        for (const e of edges) {
-          if (e.t === "arc") arc(from, e.to);
-          pad(e.to, half);
-          from = e.to;
-        }
-      }
-      break;
-    case "text":
-      all(textBox(prim, inkExtent(prim).w).rect);
-  }
-  return box;
 }
 
 /** Every part of `node` that puts one colour on the page. A dashed line is taken whole. */
@@ -245,9 +196,10 @@ const SLOT = 2 ** 30;
  * `lastOutdoor` and may be drawn in before that one opens, so a place is a number of its own, not an index. Two inks
  * of one colour look the same either way round and move nothing.
  *
- * Two things on outdoor layers, and a room's floor and a ground surface, are ordered by `startGroundOrder` alone: it
- * leaves the pens of surfaces that only share an edge as they are, and a room drawn over a lawn where it stands. What
- * this function has moved is no longer one of them.
+ * A ground surface, its label with it, stays where `startGroundOrder` put it, whatever it stands over. Two things on
+ * outdoor layers, and a room's floor and a ground surface, are ordered by `startGroundOrder` alone too: it leaves the
+ * pens of surfaces that only share an edge as they are, and a room drawn over a lawn where it stands. What this
+ * function has moved is no longer one of them.
  */
 export function paintOrder(
   { nodes, bounds, sizes }: Scene & { sizes: RenderSizes },
@@ -282,7 +234,7 @@ export function paintOrder(
   /** The furthest group painted in, by {@link Painted.ground}, and of those `item` is ordered against here. */
   const top = [-1, -1, -1, -1];
   const furthestOf = (item: Painted): number =>
-    top.reduce((at, t, ground) => (ground & item.ground ? at : Math.max(at, t)), item.at);
+    item.stays ? item.at : top.reduce((at, t, ground) => (ground & item.ground ? at : Math.max(at, t)), item.at);
   const pay = (n: number): void => {
     reads -= n;
     if (reads < 0) throw spent;
@@ -341,6 +293,9 @@ export function paintOrder(
       node,
       box: emptyBox(),
       at: place.get(home)!,
+      // All of a ground surface: its floor, its steps and their text, a balcony's rails, its label. Only a fence,
+      // which shares the site's layer, is left.
+      stays: outdoors > 0 && (home.layer !== SITE_LAYER || node.layer !== "furniture" || node.prim.t === "text"),
       ground: outdoors | (node.layer === "floor" && (outdoors || home.layer === aiaLayer("floor")) ? FLOORS : 0),
     };
     let needed = furthestOf(item);

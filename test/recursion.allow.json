@@ -115,12 +115,6 @@
       "coverage": "nearby only"
     },
     {
-      "functions": ["src/backends/svg-drawing.ts:mayReorder.walk"],
-      "bound": "Descends the fixed fields of one Scene primitive: loops, edges, points. Array length changes width only.",
-      "test": "test/svg-paint-order.test.ts",
-      "coverage": "nearby only"
-    },
-    {
       "functions": ["src/cli/commands-doctor.ts:programOf"],
       "bound": "Follows another launcher only at positive depth and subtracts one from LAUNCHER_DEPTH (4).",
       "test": "test/cli-doctor.test.ts",
