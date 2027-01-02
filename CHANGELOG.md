@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md) also measures one
+  face of one straight wall between two stated ends, with the gross area, each opening and the net area. Where an end, the height, the top or an
+  opening is left open it gives the reason and no net area.
+
 ### Changed
 
 - What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.

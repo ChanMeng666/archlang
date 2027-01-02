@@ -6,6 +6,7 @@ grows. This offline example reads the reason from each record and leaves it pend
 record gives none.
 
 A second example lists [the walls to check again when the plan did not change](#the-plan-is-the-same-what-about-the-walls).
+A third measures [one face of one wall](#how-much-of-this-wall-face).
 
 From the repository root with workspace dependencies installed, run
 
@@ -162,3 +163,71 @@ Each draft is one file of up to 65,536 characters, 1000 walls and 4000 wall poin
 `import`. A name may have 128 characters. Past a limit the whole draft is unread. The
 [tests](../../test/tools-quantity-review-wall-changes.test.ts) also compare every pair with the
 drafts exchanged.
+
+## How much of this wall face?
+
+The area of one face is a length times a height, less the openings. The length depends on where
+you stop. This example takes both ends from a written request and prints the gross area, each
+opening and the net area in mm². If anything needed is left open there is no net area, only the
+reason.
+
+```sh
+node tools/quantity-review/face.mjs tools/quantity-review/face.arch tools/quantity-review/face.json
+```
+
+It prints JSON and writes no files. It exits 1 if any net area is missing, or for a request it
+cannot read. Work it out by hand for the outside of the north wall, 2700 mm high with a
+1200 × 1500 mm window.
+
+| Basis in [face.json](face.json) | Length | Gross mm² | Window | Net mm² |
+| --- | --- | --- | --- | --- |
+| Axis to axis | 6000 | 16,200,000 | −1,800,000 | 14,400,000 |
+| Corner to corner, 75 mm more at each end | 6150 | 16,605,000 | −1,800,000 | 14,805,000 |
+
+With the wall at 3000 mm high the first net area is 16,200,000. Each basis keeps its own row and no
+total is given, because they measure one face twice.
+
+### Three lengths
+
+| `lengths` | Answers | Cannot answer |
+| --- | --- | --- |
+| `centreline` | How long the wall is drawn, 6000 here | Where one face starts and stops |
+| `face` | How much of this side no other wall covers. Inside the room it is 5850, between the side walls | The outside, where two walls share a corner. It is null there |
+| `bases` | What the request asks for | Whether the request follows a given measuring rule |
+
+`archlang takeoff` adds both sides of every wall and the exposed end caps. For one free-standing
+wall 6000 long and 100 thick that is 12,200 mm. Half of it is 6100, not the 6000 of either face.
+
+### What the request says
+
+- `project`, `level` and `wall`. `level` is null for a plan without storeys.
+- `side.toward`, a point in front of the face. Left and right change places when the wall is drawn from
+  its other end. A point does not. Ask for the other face in a request of its own.
+- For each basis, two `ends`. `at` is a point on the wall's centreline, `extend` a length past it and
+  `source` where that end comes from. Where the measurement runs into another wall, `meets` names it.
+- `top`, only for a wall that a pitched roof may cut. It gives a `shape`, `level` or `sloping`, and a `source`.
+
+`source` is printed and never interpreted. A key the script does not know is refused.
+
+### When there is no net area
+
+| Open question | How to settle it |
+| --- | --- |
+| The height is not written on the wall. A storey's height runs from floor to floor, and the 3000 mm default is nobody's figure | Write `height` on the wall |
+| A roof with a slope, or with no height, on this storey or one below | Say in `top` that the edge is level, if it is. A sloping top gets no area |
+| An end falls in a corner or a junction | Name the wall in `meets`, or end at its face |
+| A partition stands against the face between the ends | Measure each side of it as a basis of its own |
+| Another wall meets the face at a slant, curves or runs along it | End the basis clear of it |
+| An opening has no written `head`, or a window no written `sill` | Write them |
+| Two openings overlap or are one drawn twice, or an end cuts through one | Correct the plan or the end |
+
+`openings.status` is `found`, `none in this wall` or `not checked`. The last one comes with a reason and is never
+a wall without openings. A door counts as starting at the floor, or at the stair landing it stands on.
+
+`notRead` lists what the area leaves in: columns and fittings against the wall, the sides of an opening, and a
+ceiling below the top of the wall. Whether small openings are taken off at all is up to the
+rule you work to. This script always takes them off and lists each one, so you can add it back.
+
+The plan has the limits of the section above. A request holds up to 8192 characters and eight bases, and the
+wall up to 64 openings. The [tests](../../test/quantity-review-face.test.ts) compare four faces with the room's
+net perimeter, turned, mirrored and on an upper storey.
