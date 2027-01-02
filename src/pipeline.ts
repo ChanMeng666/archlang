@@ -153,9 +153,9 @@ export type StoreyLayer = (
  * reported as not checked, never as holding (`evaluateSiteKeeps`, `src/keep.ts`). An editor or API
  * supplies `advice` for position searches and final edit checks. The read-only embed omits it. `keeps`
  * (`KEEP_MEASURES`, `src/keep-measure.ts`) does the same for every other keep; `checks`
- * (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`) and `refused` (what is wrong with the `plugins` option itself,
- * `src/plugin-input.ts`, reported first) come together; `checks` holds a plugin's results to their shape, and a caller that
- * hands none drops `opts.plugins` first (`chunkOptions`, `src/compile-drawing.ts`). `opts.onError` is not read here: a plan with an error has
+ * (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`) holds a plugin's results to their shape, and a caller that
+ * hands none drops `opts.plugins` first (`chunkOptions`, `src/compile-drawing.ts`). `opts.refused` is what is wrong with the
+ * `plugins` option itself (`src/plugin-input.ts`), reported first. `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
  * this result with `onError: "svg"`'s card drawn into `svg` (card 3.19: in a module of its own, so
  * a bundle which never asks for the card, the playground's compiler chunk, `src/compile-path.ts`,
@@ -163,7 +163,7 @@ export type StoreyLayer = (
  */
 export function compileUncachedWithoutErrorCard(
   source: string,
-  opts: CompileOptions,
+  opts: CompileOptions & { refused?: readonly Diagnostic[] },
   renderers: SheetRenderers,
   work?: CompileWork,
   // A pre-draw reader can reuse the same resolution for an edit check without adding a layer.
@@ -176,7 +176,6 @@ export function compileUncachedWithoutErrorCard(
   site?: SiteKeepReader,
   advice?: EditAdvice,
   keeps?: KeepMeasures,
-  refused?: readonly Diagnostic[],
   checks?: PluginChecks,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
@@ -189,7 +188,7 @@ export function compileUncachedWithoutErrorCard(
 
   let parsed = parse(source, registry);
   // The parse is memoised, so it is copied and never added to.
-  if (refused?.length) parsed = { ...parsed, diagnostics: [...refused, ...parsed.diagnostics] };
+  if (opts.refused?.length) parsed = { ...parsed, diagnostics: [...opts.refused, ...parsed.diagnostics] };
   const { plan, diagnostics: parseDiags } = parsed;
 
   // parse → link (resolve `import`s through the World — the one I/O phase) →

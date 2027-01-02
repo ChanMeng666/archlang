@@ -7488,9 +7488,9 @@ on the plan's grid. The member `ctx.eval` is the same function under its old
 name, deprecated and kept for plugins written against it: the public surface is
 append-only, so it goes only in a major version. New code calls `evaluate`. A
 plugin that builds a `ResolveCtx` itself must provide `evaluate` too, or spread
-the context it was handed. What the compiler keeps on its context without declaring it
-(the reader of `from … to jamb`, for one) a built-in finds through the functions handed on,
-so a context built from the declared members alone resolves a door as `compile()` does. A plugin that wraps a built-in and hands it a
+the context it was handed. A context built from the declared members can place an
+opening `from … to jamb`, as long as it hands on at least one of the compiler's own
+functions, such as `diag`. A plugin that wraps a built-in and hands it a
 context of its own should replace both members with the same function. A
 built-in honours one replaced alone only while the other is still the
 compiler's own: it then evaluates with the replaced one. When both differ from

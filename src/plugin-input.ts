@@ -13,6 +13,7 @@
  * Apart from the parser because the playground's compiler chunk takes no plugins and carries none of
  * this. It comes in where `PLUGIN_CHECKS` does (`src/plugin-shape-check.ts`).
  */
+import { an } from "./article.js";
 import type { AstElement, KeepNode, KeepRef, OpeningAttach, Statement } from "./ast.js";
 import { hasStatementRow, statementReads } from "./cursor-reads.js";
 import type { Diagnostic } from "./diagnostics.js";
@@ -131,15 +132,7 @@ const listed = (names: readonly string[]): string => names.map((n) => `\`${n}\``
 
 /** What sort of value `v` is, with its article. */
 const sortOf = (v: unknown): string =>
-  v === null
-    ? "`null`"
-    : v === undefined
-      ? "`undefined`"
-      : typeof v === "object"
-        ? isArray(v)
-          ? "an array"
-          : "an object"
-        : `a ${typeof v}`;
+  v === null ? "`null`" : v === undefined ? "`undefined`" : an(isArray(v) ? "array" : typeof v);
 
 function isArray(v: unknown): boolean {
   try {

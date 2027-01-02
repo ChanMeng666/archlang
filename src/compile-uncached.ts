@@ -56,7 +56,7 @@ export function compileUncached(
   const result = withPluginInput(opts.plugins, (plugins, refused) =>
     compileUncachedWithoutErrorCard(
       source,
-      plugins === opts.plugins ? opts : { ...opts, plugins },
+      plugins === opts.plugins && !refused.length ? opts : { ...opts, plugins, refused },
       SHEET_RENDERERS,
       work,
       read
@@ -71,7 +71,6 @@ export function compileUncached(
       siteKeepReader,
       WALL_ADVICE,
       KEEP_MEASURES,
-      refused,
       PLUGIN_CHECKS,
     ),
   );
