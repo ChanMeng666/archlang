@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
   embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that
   code and it does not load, the page says so and does not draw the plan without it.
+- PDF export uses pdfkit 0.21 (was 0.20.2). A PDF's bytes do not change. Its own dependencies now ask for Node 20.19 or later. On an
+  older Node, npm leaves pdfkit out without an error and a PDF export names the missing package. There, install it
+  yourself: `npm install pdfkit`.
 
 ### Fixed
 

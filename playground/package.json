@@ -23,7 +23,7 @@
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@lezer/highlight": "^1.2.5",
     "@resvg/resvg-wasm": "2.6.2",
-    "pdfkit": "^0.20.2"
+    "pdfkit": "^0.21.0"
   },
   "devDependencies": {
     "vite": "^8.4.6"

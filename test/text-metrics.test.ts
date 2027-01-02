@@ -4,15 +4,12 @@
  * The compiler loads no font, so the width of a text comes from tables typed into the source. This
  * file reads the faces themselves and holds every entry to them, so a table cannot drift: Roboto
  * from `assets/fonts/Roboto-Regular.ttf`, through a small OpenType reader written here (`head` for
- * the em, `cmap` for the glyph, `hmtx` for the advance), and Helvetica Bold from Adobe's
- * `Helvetica-Bold.afm` in pdfkit, an optional dependency: it skips visibly when that is absent and
- * fails under `CI`, where absence means the install step is broken. The AFM is read here and
- * never shipped.
+ * the em, `cmap` for the glyph, `hmtx` for the advance), and Helvetica Bold from Adobe's metrics in
+ * pdfkit, an optional dependency: it skips visibly when that is absent and fails under `CI`, where
+ * absence means the install step is broken. The metrics are read here and never shipped.
  */
 
-import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { labelLines } from "../src/label-placement.js";
@@ -31,25 +28,28 @@ const LATIN1_NAMES =
     " ",
   );
 
-/** Helvetica Bold's advances by glyph name, from pdfkit's copy of the AFM; null when pdfkit is absent. */
+/**
+ * Helvetica Bold's advances by glyph name, from pdfkit's copy of Adobe's metrics; null when pdfkit is absent.
+ * pdfkit 0.21 no longer ships the `.afm` files: the figures are the module its exports name, two lists in one order.
+ */
 function helveticaBold(): Map<string, number> | null {
-  let file: string;
+  const load = createRequire(__filename);
   try {
-    // pdfkit's `exports` hides its `package.json`, so walk from the main entry, which sits in `js/`.
-    file = join(dirname(createRequire(__filename).resolve("pdfkit")), "data", "Helvetica-Bold.afm");
+    load.resolve("pdfkit");
   } catch {
     return null;
   }
-  if (!existsSync(file)) return null;
-  const widths = new Map<string, number>();
-  for (const line of readFileSync(file, "latin1").split("\n")) {
-    const m = /^C -?\d+ ; WX (\d+) ; N (\S+)/.exec(line);
-    if (m) widths.set(m[2]!, Number(m[1]));
-  }
-  return widths;
+  // Outside the `try`: a pdfkit that is installed and has moved its metrics again is a failure, not an absence.
+  const { glyphNames, glyphWidths } = load("pdfkit/standard-fonts/HelveticaBold") as {
+    glyphNames: string;
+    glyphWidths: number[];
+  };
+  const names = glyphNames.split(" ");
+  if (names.length !== glyphWidths.length) throw new Error("pdfkit's Helvetica-Bold: a glyph without its width");
+  return new Map(names.map((name, i) => [name, glyphWidths[i]!]));
 }
 
-const afm = helveticaBold();
+const bolds = helveticaBold();
 
 /** Every code point of the two tables with its glyph name, in the tables' order. */
 const TABLE = [
@@ -63,9 +63,9 @@ describe("inkWidth reads the two faces", () => {
   });
 
   it("holds both faces: every character at the wider of its Roboto and its Helvetica Bold advance", () => {
-    if (!afm) {
-      if (process.env.CI) throw new Error("optional dep pdfkit missing in CI: the AFM was not read");
-      console.warn("pdfkit absent: Helvetica-Bold.afm not read, the table is held to Roboto alone");
+    if (!bolds) {
+      if (process.env.CI) throw new Error("optional dep pdfkit missing in CI: Helvetica Bold was not read");
+      console.warn("pdfkit absent: Helvetica Bold not read, the table is held to Roboto alone");
     }
     expect(unitsPerEm).toBe(2048);
     let boldWins = 0;
@@ -74,16 +74,16 @@ describe("inkWidth reads the two faces", () => {
       const roboto = advance(glyph) / unitsPerEm;
       expect(glyph, `U+${cp.toString(16)}`).toBeGreaterThan(0);
       const drawn = inkWidth(String.fromCodePoint(cp), 1);
-      if (afm) {
-        const bold = afm.get(name);
+      if (bolds) {
+        const bold = bolds.get(name);
         expect(bold, name).toBeDefined();
         expect(drawn, `U+${cp.toString(16)} ${name}`).toBeCloseTo(Math.max(roboto, bold! / 1000), 12);
         if (bold! / 1000 > roboto) boldWins++;
       } else expect(drawn, `U+${cp.toString(16)}`).toBeGreaterThanOrEqual(roboto - 1e-12);
     }
     // Each face decides some of the table, or the other is no part of the envelope.
-    if (afm) expect(boldWins).toBeGreaterThan(40);
-    if (afm) expect(boldWins).toBeLessThan(TABLE.length - 10);
+    if (bolds) expect(boldWins).toBeGreaterThan(40);
+    if (bolds) expect(boldWins).toBeLessThan(TABLE.length - 10);
   });
 
   it("reads the names G11 measured no narrower than Roboto draws them, and wider where the bold is", () => {
