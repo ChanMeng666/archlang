@@ -222,3 +222,7 @@ export function noteIdUse(
     ...(file === undefined ? {} : { file }),
   });
 }
+
+/** The error nodes of statements that would have drawn nothing however they were written: a plan setting
+ *  (`units cm`), a `let` or a `keep`. A plan with no more in it is empty for its own reason (U.5). */
+export const drawsNothing = new WeakSet<object>();

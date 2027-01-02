@@ -8,7 +8,14 @@ import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
 import { describeToken as describe, IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { commitRefSpans, recordIdSpan, recordRoofClause, recordWordSpan, takeRefSpans } from "./id-spans.js";
+import {
+  commitRefSpans,
+  drawsNothing,
+  recordIdSpan,
+  recordRoofClause,
+  recordWordSpan,
+  takeRefSpans,
+} from "./id-spans.js";
 import { LEVEL_MIX_FIX, STRIP_PLACE } from "./level-mix-fix.js";
 import { capDiagnostics, isLimitClass, MAX_DIAGNOSTICS } from "./diagnostics.js";
 import type {
@@ -169,12 +176,22 @@ function glued(word: string, near: readonly string[]): { word: string; unique: b
 
 /**
  * The did-you-mean for a word that should have been one of `near` (AF2): {@link spelling}, then
- * {@link glued}; a word ending in a digit tries the split first (AF4), so `width90` reads as
+ * {@link swapped}, then {@link glued}; a word ending in a digit tries the split first (AF4), so `width90` reads as
  * `width 90`, not as a respelling that drops the number.
  */
 function suggestion(word: string, near: readonly string[]): { word: string; unique: boolean } | null {
   if (/[0-9]$/.test(word)) return glued(word, near) ?? spelling(word, near);
-  return spelling(word, near) ?? glued(word, near);
+  return spelling(word, near) ?? swapped(word, near) ?? glued(word, near);
+}
+
+/** The words of `near` that two neighbouring letters of `word` changed places in. One slip, but a letter dropped
+ *  and one added to {@link spelling}, which a word of three or four letters has no room for (`wlal`, SR.5). */
+function swapped(word: string, near: readonly string[]): { word: string; unique: boolean } | null {
+  if (word.length < 3 || word.length > 4) return null;
+  const w = word.toLowerCase();
+  const turned = [...w].slice(1).map((c, i) => w.slice(0, i) + c + w[i] + w.slice(i + 2));
+  const hits = near.filter((n) => n !== word && turned.includes(n));
+  return hits.length ? { word: hits[0]!, unique: new Set(hits).size === 1 } : null;
 }
 
 /**
@@ -3195,7 +3212,15 @@ class Parser {
     if (!(e instanceof ParseError)) throw e;
     this.#report(e.diagnostic);
     this.#synchronize(t.start);
-    return { kind: "error", id: "", line: t.line, message: e.message, span: this.#spanFrom(t.start) };
+    const lost: Statement = {
+      kind: "error",
+      id: "",
+      line: t.line,
+      message: e.message,
+      span: this.#spanFrom(t.start),
+    };
+    if (PLAN_WIDE.has(t.value) || t.value === "let" || t.value === "keep") drawsNothing.add(lost);
+    return lost;
   }
 
   #parseBlockBodyInner(components: Map<string, ComponentDef>, selfName?: string): Statement[] {

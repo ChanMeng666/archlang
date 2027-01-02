@@ -88,11 +88,10 @@ import { DOORWAY_WIDTH_MM } from "./geometry/rect.js";
 import type { OpeningRelation, RWall } from "./ir.js";
 import { fmt3 as numStr, plainDigits } from "./num-format.js";
 import {
-  activeLeafWidth,
   atFreeEnd,
+  doorWideEnough,
   JUNCTION_EPS,
   JUNCTION_NIB_DEFAULTS,
-  MIN_DOOR_WIDTH_MM,
   requiredOpeningNib,
   type JunctionSpan,
   sameSeg,
@@ -1652,7 +1651,7 @@ export function refuseOnRun(
           // in front of it, or may.
           const candidate = (at: Point, width: number) => {
             const opening = { ...ctx.leaf, at, host, width };
-            if (kind === "window" ? width < 300 : activeLeafWidth(opening) < MIN_DOOR_WIDTH_MM) return;
+            if (kind === "window" ? width < 300 : !doorWideEnough(opening)) return;
             if (!tryChargeAdvice(2 * (others.length + 2))) return;
             const outs = keepOuts(host, [], new Set(), false, others, panelOf(opening));
             if (!clearAt(alongHost(host, at)!, width / 2, outs)) return;
