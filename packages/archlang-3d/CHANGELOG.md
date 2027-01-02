@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Sections, elevations and the roof plan follow the plan's `sheet text { decimal "," }`: levels, pitches, storey heights
+  and the notes that quote them read `+4,237` and `30,5°`, as the floor plan's numbers do. A plan that does not write it
+  is drawn exactly as before.
+
+### Fixed
+
+- A roof plan writes the level of a mono-pitch roof's high side when the roof is written with `edges` too
+  (`edges eave verge verge verge`). Only `rise` had it. A roof set at an angle has it too, where
+  corners in whole millimetres leave that side a little off level. Scene3D and the 3D preview do not change.
+- A ridge's level on the roof plan moves to the other side of the ridge when a roof window takes the first. It was
+  left out "for lack of space".
+- The top of a parapet that runs up the sheet is written on the roof plan, past the wall where the figure has no
+  place beside it and none outside it either. At 1:50 a wall 200 mm thick or more had none.
+
 ## [0.23.0] - 2027-01-01
 
 ### Added

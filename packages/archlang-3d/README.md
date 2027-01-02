@@ -320,7 +320,8 @@ Where space allows, a downhill arrow shows the fall and a figure gives the pitch
 (rounded to one decimal). A short slope can carry the figure alone. The JSON ledger records
 omitted arrows and each missing label, including a pitch without a visible place to anchor it.
 Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
-and the tops of walls with a written `height`. By default ±0.000 is the lowest finished floor.
+and the tops of walls with a written `height`. A plan that writes `sheet text { decimal "," }` has a
+decimal comma in the numbers of its roof plan, sections and elevations. By default ±0.000 is the lowest finished floor.
 To use the ground floor above a cellar, put
 [`datum level 1`](https://archlang.uk/reference#the-datum-storey-and-the-ground-level)
 beside the `level` blocks if the cellar is `level 0` and the ground floor is `level 1`.
