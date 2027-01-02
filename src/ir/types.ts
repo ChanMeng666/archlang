@@ -596,6 +596,8 @@ export interface RDoor extends RBase {
    *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
    *  {@link RDoor.head} stays as written. */
   _floor?: number;
+  /** The `head` clause where the floor decides whether it fits its wall, for that fix (`src/opening-floor.ts`). */
+  _headSpan?: Span;
 }
 /** A window run out to a corner of two walls (`at corner <room>.<edge>`): its span ends on the
  *  other wall's outer face, so with the window on that wall no wall stands at the corner. */
@@ -661,6 +663,8 @@ export interface RWindow extends RBase {
    *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
    *  {@link RWindow.head} stays as written. */
   _floor?: number;
+  /** The `head` clause where the floor decides whether it fits its wall, for that fix (`src/opening-floor.ts`). */
+  _headSpan?: Span;
 }
 export interface ROpening extends RBase {
   _jamb?: import("../opening-measure.js").JambReading;
@@ -712,6 +716,8 @@ export interface ROpening extends RBase {
    *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
    *  {@link ROpening.head} stays as written. */
   _floor?: number;
+  /** The `head` clause where the floor decides whether it fits its wall, for that fix (`src/opening-floor.ts`). */
+  _headSpan?: Span;
 }
 export interface RFurniture extends RBase {
   /** The actual footprint for a polygon placement. Its extent is stored in at/size. */

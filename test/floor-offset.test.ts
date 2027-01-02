@@ -4,7 +4,7 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, format, lint, planFromJson, planToJson } from "../src/index.js";
+import { compile, describe, format, planFromJson, planToJson } from "../src/index.js";
 import { resolvePlan } from "../src/index.js";
 import type { RRoom } from "../src/ir.js";
 
@@ -90,9 +90,46 @@ suite("`floor_offset` facts, print and Plan JSON", () => {
     expect(compile(back.source!, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
   });
 
-  it("keeps lint of a plan without the clause unchanged in spirit: no new codes", () => {
-    const src = plan(`  room id=a at (0,0) size 4000x3000\n  walls from rooms exterior 200 partition 100`);
-    expect(lint(src).filter((d) => d.code?.includes("FLOOR_OFFSET"))).toEqual([]);
+  it("round-trips an opening that writes no `head`, which ends at the top of its wall", () => {
+    const sunken = plan(
+      `  height 3000
+  room id=a at (0,0) size 4000x4000 floor_offset -400
+  room id=b at (4000,0) size 4000x4000 floor_offset -400
+  walls from rooms exterior 200 partition 100
+  opening id=pass between a and b at center width 1600`,
+    );
+    for (const src of [HOUSE, sunken]) {
+      const json = planToJson(src).json!;
+      expect(json.openings!.find((o) => o.id === "pass")).not.toHaveProperty("head");
+      const back = planFromJson(json);
+      const again = compile(back.source!, { noCache: true });
+      expect(again.errors).toEqual([]);
+      expect(again.svg).toBe(compile(src, { noCache: true }).svg);
+      expect(describe(back.source!).openings).toEqual(describe(src).openings);
+      expect(describe(back.source!).heights).toEqual(describe(src).heights);
+      expect(planToJson(back.source!).json).toEqual(json);
+    }
+  });
+
+  it("reports nothing of its own on a plan without the clause", () => {
+    const codes = (src: string) => compile(src, { noCache: true }).diagnostics.map((d) => d.code);
+    // Two rooms 1 m into each other: the one warning that was always theirs. With the clause there is one more.
+    const overlap = plan(`  room id=a at (0,0) size 3000x3000\n  room id=b at (2000,0) size 3000x3000`);
+    expect(codes(overlap)).toEqual(["W_ROOM_OVERLAP"]);
+    expect(codes(overlap.replace(/\n}\n$/, " floor_offset 300\n}\n"))).toEqual([
+      "W_ROOM_OVERLAP",
+      "E_ROOM_FLOOR_OFFSET_OVERLAP",
+    ]);
+    // A head above its wall keeps the sentence and the fix it had.
+    const tall = plan(
+      `  height 3000\n  room id=a at (0,0) size 3000x3000\n  walls from rooms exterior 200 partition 100\n  window id=w on a.top at center width 1000 head 3200`,
+    );
+    const [d, ...rest] = compile(tall, { noCache: true }).diagnostics.filter((x) => x.severity === "error");
+    expect(rest).toEqual([]);
+    expect(d!.message).toBe(
+      'Window "w" has a `head` of 3200 mm but its host wall is only 3000 mm tall — the opening would run out through the top of the wall',
+    );
+    expect(d!.fixes!.map((f) => f.title)).toEqual(["lower the head to the wall's own height (3000 mm)"]);
   });
 });
 

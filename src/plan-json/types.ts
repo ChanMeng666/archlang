@@ -277,7 +277,8 @@ export interface OpeningJson extends InstanceMark {
    * somewhere; honoured on input.
    */
   sill?: number;
-  /** Top of the opening above this storey's floor, in mm. Same gating; must sit
+  /** Top of the opening above this storey's floor, in mm; beside a room with `floor_offset`, above the higher floor
+   *  next to it. Same gating, and never on an `opening` that writes none: it ends at the top of its wall. Must sit
    *  above {@link OpeningJson.sill} and no higher than the host wall. */
   head?: number;
 }

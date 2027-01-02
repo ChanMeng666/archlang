@@ -135,6 +135,7 @@ import { withRise } from "./lint/climb-rise.js";
 import { storeyAllowance } from "./lint/storey-allowance.js";
 import { roundArea, roundHundredths } from "./num-format.js";
 import { outdoorAreaTotal, r2 } from "./describe/shared.js";
+import { atMicron } from "./datum.js";
 import { r3 } from "./describe/shared-rows.js";
 import { barriersOf } from "./wall-band.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
@@ -1149,11 +1150,11 @@ function summarizeStorey(
                   rooms: roomEls.map((r) => {
                     const offset = r.floorOffset ?? 0;
                     // Only from a clear height the storey itself reports: none is made up for the room.
-                    const clear = ceiling?.clearHeight === undefined ? 0 : ceiling.clearHeight - offset;
+                    const clear = ceiling?.clearHeight === undefined ? 0 : atMicron(ceiling.clearHeight - offset);
                     return {
                       id: r.id,
                       floor_offset: offset,
-                      elevation: (datumElevation ?? ir.elevation) + offset,
+                      elevation: atMicron((datumElevation ?? ir.elevation) + offset),
                       ...(clear > 0 ? { clear_height: clear } : {}),
                     };
                   }),

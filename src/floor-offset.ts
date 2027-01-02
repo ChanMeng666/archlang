@@ -7,8 +7,7 @@ import { chargeSteps, type Expr } from "./expr.js";
 import { evaluateIn } from "./evaluator.js";
 import { MAX_HEIGHT, STOREY_HEIGHT } from "./datum.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { roomRing } from "./geometry/room-ring.js";
-import { polygonsOverlap } from "./geometry/polygon.js";
+import { roomsOverlap } from "./ir/room-overlap.js";
 import type { RRoom } from "./ir/types.js";
 import { fmtMessage } from "./num-format.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
@@ -78,7 +77,8 @@ export function resolveFloorOffset(
 }
 
 /**
- * Overlapping rooms at different floors: an error, never a guessed floor. Every pair looked at is charged, and
+ * Overlapping rooms at different floors: an error, never a guessed floor. Two rooms overlap where
+ * `W_ROOM_OVERLAP` says they do ({@link roomsOverlap}). Every pair looked at is charged, and
  * the pairs past the first `listed` are counted in one line, as `W_ROOM_OVERLAP` counts its own.
  */
 export function checkFloorOffsetOverlaps(
@@ -96,15 +96,7 @@ export function checkFloorOffsetOverlaps(
     for (let j = i + 1; j < placed.length; j++) {
       const b = placed[j]!;
       if (floorOffsetOf(a) === floorOffsetOf(b)) continue;
-      const ba = { x: a.at.x, y: a.at.y, w: a.size.w, h: a.size.h };
-      const bb = { x: b.at.x, y: b.at.y, w: b.size.w, h: b.size.h };
-      const boxes = ba.x < bb.x + bb.w && bb.x < ba.x + ba.w && ba.y < bb.y + bb.h && bb.y < ba.y + ba.h;
-      if (!boxes) continue;
-      const overlap =
-        a.poly || b.poly
-          ? polygonsOverlap(roomRing(a), roomRing(b), 1, !!(a.edges || b.edges), !a._ringRefused && !b._ringRefused)
-          : true;
-      if (!overlap) continue;
+      if (!roomsOverlap(a, b)) continue;
       found++;
       if (found > listed) continue;
       diagnostics.push({

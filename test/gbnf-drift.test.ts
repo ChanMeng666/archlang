@@ -732,6 +732,10 @@ const AGREEMENT: [string, string][] = [
     "outdoor steps",
     P(`  outdoor paving at (0,0) size 1200x1500 label "P" steps down left risers 2 going 300 drop 340`),
   ],
+  // `floor_offset (…)` is a call of a component of that name.
+  ["floor_offset, a parenthesis first", P(`  room id=a at (0,0) size 3000x3000 floor_offset (100 + 200)`)],
+  ["floor_offset, a parenthesis later", P(`  room id=a at (0,0) size 3000x3000 floor_offset -(100 + 200) * 2`)],
+  ["floor_offset, a name and a number", P(`  let d = 3\n  room id=a at (0,0) size 3000x3000 floor_offset d * (2 + 1)`)],
   ["outdoor steps, no drop", P(`  outdoor deck at (0,0) size 1200x1500 steps up top risers 5 going 300`)],
   ["outdoor steps before size", P(`  outdoor deck at (0,0) steps up top risers 5 going 300 size 1200x1500 label "P"`)],
   ["outdoor steps, no direction", P(`  outdoor deck at (0,0) size 1200x1500 steps left risers 2 going 300`)],

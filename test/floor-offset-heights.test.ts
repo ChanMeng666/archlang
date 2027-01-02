@@ -7,7 +7,7 @@
 import { describe as suite, expect, it } from "vitest";
 import { MAX_HEIGHT } from "../src/datum.js";
 import { checkFloorOffsetOverlaps } from "../src/floor-offset.js";
-import { compile, describe, type Diagnostic, lint, resolvePlan } from "../src/index.js";
+import { compile, describe, type Diagnostic, impact, lint, resolvePlan } from "../src/index.js";
 import type { RRoom } from "../src/ir.js";
 import { runArch } from "./helpers/cli.js";
 
@@ -65,6 +65,14 @@ suite("`heights.rooms`", () => {
   room id=a at (0,0) size 4000x4000`);
     expect(errors(src)).toEqual([]);
     expect(describe(src).heights).toBeUndefined();
+  });
+
+  it("prints no rounding tail", () => {
+    const src = plan(`  level 1 height 3000.1 { room id=z at (0,0) size 3000x3000 }
+  level 2 height 3000 clear 2600.3 { room id=a at (0,0) size 3000x3000 floor_offset 0.2 }`);
+    expect(describe(src).levels![1]!.heights!.rooms).toEqual([
+      { id: "a", floor_offset: 0.2, elevation: 3000.3, clear_height: 2600.1 },
+    ]);
   });
 
   it("gives a clear height only where the storey reports one, less the offset", () => {
@@ -208,6 +216,42 @@ suite("a head against its wall", () => {
     expect(above(pair(0, -400, "  window id=w at (0,2000) width 1000 sill 900 head 3300"))).toHaveLength(1);
   });
 
+  /** A window in a component, in the wall a room of the plan goes round. */
+  const placed = (offset: number, head: number): string =>
+    plan(`  height 3000
+  component front() { wall id=f exterior thickness 200 { (0,0) (4000,0) }
+    window id=w on f at 50% width 1000 sill 900 head ${head} }
+  room id=a at (-4000,-4000) size 8000x8000 floor_offset ${offset}
+  place front() as p at (0,0)`);
+
+  it("judges an opening of a component by the room the plan puts round it", () => {
+    expect(errors(placed(-400, 3300))).toEqual([]);
+    expect(describe(placed(-400, 3300)).windows[0]).toMatchObject({ sill: 500, head: 2900 });
+    expect(above(placed(-400, 3401))).toHaveLength(1);
+    expect(above(placed(300, 2800))).toHaveLength(1);
+  });
+
+  it("offers the head that fits from the floor it stands on, and the plan compiles with it", () => {
+    for (const [src, head] of [
+      [pair(0, 300, "  window id=w at (8000,2000) width 1000 sill 900 head 3200"), 2700],
+      [pair(0, 300, "  window id=w at (8000,2000) width 1000 sill 900 head 2800"), undefined],
+      [pair(0, -400, "  window id=w at (8000,2000) width 1000 sill 900 head 3500"), 3400],
+      [pair(0, -400, "  window id=w at (0,2000) width 1000 sill 900 head 3300"), 3000],
+      [placed(300, 3300), 2700],
+    ] as const) {
+      const [d, ...rest] = above(src);
+      expect(rest).toEqual([]);
+      // One that the written number alone does not put above the wall is explained by its hint.
+      if (head === undefined) {
+        expect(d!.fixes).toBeUndefined();
+        continue;
+      }
+      const edit = d!.fixes![0]!.edits[0]!;
+      expect(edit.newText).toBe(`head ${head}`);
+      expect(errors(src.slice(0, edit.span.start) + edit.newText + src.slice(edit.span.end))).toEqual([]);
+    }
+  });
+
   it("reports a head above the wall once, as a plan with no offset does", () => {
     expect(above(pair(0, 300, "  door id=d on p at 50% width 800 head 3200"))).toHaveLength(1);
   });
@@ -222,6 +266,38 @@ suite("a head against its wall", () => {
       'Opening "o" stands on its room\'s floor at 1000 mm but its host wall is only 900 mm tall — no wall is left above that floor to open',
     ]);
     expect(above(src.replace("height 900", "height 1100"))).toEqual([]);
+  });
+});
+
+suite("the hole a sunken room's opening makes in its wall", () => {
+  // From 2700 to 2900 above the storey floor, in a wall 3000 high: as written, 3100 to 3300 is above its top.
+  const high = "sill 3100 head 3300";
+  const holes = (walls: readonly { openings: readonly { sill?: number; head?: number }[] }[]) =>
+    walls.flatMap((w) => w.openings.map((o) => [o.sill, o.head]));
+
+  it("ends at the top of the wall and keeps its height, so the window has glass", () => {
+    const src = pair(-400, -400, `  window id=w on p at 50% width 1000 ${high}`);
+    expect(errors(src)).toEqual([]);
+    expect(holes(resolvePlan(src).ir!.walls)).toEqual([[2800, 3000]]);
+    // `--view` draws the one written from 2800 to the wall's top.
+    const view = (s: string): string => compile(s, { noCache: true, view: "iso" }).svg;
+    expect(view(src)).toBe(view(src.replace(high, "sill 2800 head 3000")));
+    // A door has nothing below it to give.
+    const door = pair(-400, -400, "  door id=d on p at 50% width 800 head 3200");
+    expect(holes(resolvePlan(door).ir!.walls)).toEqual([[0, 3000]]);
+  });
+
+  it("is the same in the wall that is taken down and in the one that stands", () => {
+    const src = plan(`  height 3000
+  room id=a at (0,0) size 4000x4000 floor_offset -400
+  room id=b at (4000,0) size 4000x4000 floor_offset -400
+  wall id=old partition thickness 100 status demolish { (4000,0) (4000,4000) }
+  wall id=new partition thickness 100 status new { (4000,0) (4000,4000) }
+  window id=w at (4000,2000) width 1000 ${high}`);
+    expect(errors(src)).toEqual([]);
+    const ir = resolvePlan(src).ir!;
+    expect(holes(ir.drawn!.walls)).toEqual([[2800, 3000]]);
+    expect(holes(ir.walls)).toEqual([[2800, 3000]]);
   });
 });
 
@@ -288,6 +364,22 @@ suite("overlapping rooms", () => {
     expect(out[3]!.message).toBe("…and 7 more room pairs overlap at different floor offsets (first 3 listed)");
   });
 
+  it("overlap where `W_ROOM_OVERLAP` says so, rectangles and polygons alike", () => {
+    const poly = (x0: number, x1: number): string => `polygon (${x0},0) (${x1},0) (${x1},3000) (${x0},3000)`;
+    const rect = (x0: number, x1: number): string => `at (${x0},0) size ${x1 - x0}x3000`;
+    for (const shape of [rect, poly])
+      for (const [end, hit] of [
+        [3333.4, false],
+        [3334, false],
+        [3334.5, true],
+      ] as const) {
+        const both = (offset: string) =>
+          codes(plan(`  room id=a ${shape(0, end)}\n  room id=b ${shape(3333, 6333)}${offset}`));
+        expect(both("").includes("W_ROOM_OVERLAP"), `${end}`).toBe(hit);
+        expect(both(" floor_offset 300").includes("E_ROOM_FLOOR_OFFSET_OVERLAP"), `${end}`).toBe(hit);
+      }
+  });
+
   it("writes the sunken part of a large room as the reference shows, without an overlap", () => {
     const src =
       plan(`  room id=living polygon (0,0) (7000,0) (7000,5000) (3000,5000) (3000,2000) (0,2000) label "Living"
@@ -302,5 +394,31 @@ suite("`archlang transform`", () => {
     const r = await runArch(["transform", "-", "--scale", "2"], { input: room("300") });
     expect(r.stderr + r.stdout).not.toContain("has no rule");
     expect(r.stdout).toContain("floor_offset 300");
+  });
+});
+
+suite("`archlang impact`", () => {
+  const two = (rest: string): string =>
+    plan(`  room id=a at (0,0) size 3000x3000 label "A"\n  room id=b at (3000,0) size 3000x3000 ${rest}`);
+  const said = (before: string, after: string) => {
+    const r = impact(two(before), two(after));
+    return r.changed.filter((c) => c.kind === "room").map((c) => [c.name, c.change, c.detail]);
+  };
+
+  it("says what the offset was and is, beside whatever else changed", () => {
+    expect(said('label "B"', 'label "B" floor_offset 300')).toEqual([["b", "changed", "floor_offset 0 → 300 mm"]]);
+    expect(said('label "B" floor_offset 300', 'label "C" floor_offset -20.5')).toEqual([
+      ["b", "relabeled", 'relabeled "C"; floor_offset 300 → -20.5 mm'],
+    ]);
+    expect(said('label "B"', 'label "B" floor tile floor_offset 300')).toEqual([
+      ["b", "changed", "floor_offset 0 → 300 mm; its other fields changed"],
+    ]);
+    const grown = impact(
+      two('label "B"'),
+      two('label "B" floor_offset 300').replace(/3000x3000 label "B"/, '4000x3000 label "B"'),
+    );
+    expect(grown.changed.find((c) => c.name === "b")!.detail).toMatch(/^resized .*; floor_offset 0 → 300 mm$/);
+    // Written as 0 or not at all is one floor.
+    expect(said('label "B" floor tile', 'label "B" floor tile')).toEqual([]);
   });
 });

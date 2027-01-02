@@ -11,7 +11,7 @@
 
 import { firstFloor, isOnHost } from "./analyze/connectors.js";
 import { DEFAULT_TOL, type RoomBox, roomBox, wallReach } from "./analyze/rooms.js";
-import { atMicron, DOOR_HEAD, hostWallHeight, WINDOW_HEAD } from "./datum.js";
+import { atMicron, DOOR_HEAD, hostWallHeight, isDrawableHeight, lowerHeadFix, WINDOW_HEAD } from "./datum.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { chargeSteps } from "./expr.js";
 import { floorOffsetOf, storeyHasFloorOffsets } from "./floor-offset.js";
@@ -39,19 +39,33 @@ export const headAboveStorey = (o: Opening): number => (endsAtWallTop(o) ? o.hea
 /** The sill of a window above its storey's floor, in mm. */
 export const sillAboveStorey = (o: RWindow): number => fromStorey(o, o.sill);
 
+/**
+ * The bottom and top of the hole `o` makes in `wall`, as `--view` and the 3D package draw it: both stand a room on
+ * the storey floor, so the heights are as written. One of a sunken room can be written above the top of the wall. It
+ * then moves down until it ends there, its own height kept, so that a window still has glass.
+ */
+export function cutHeights(o: Opening, wall: { height: number } | undefined): { sill: number; head: number } {
+  const sill = o.kind === "opening" ? 0 : (o.sill ?? 0);
+  const past = wall && (o._floor ?? 0) < 0 ? o.head - wall.height : 0;
+  if (!wall || past <= 0) return { sill, head: o.head };
+  return { sill: Math.max(0, atMicron(sill - past)), head: wall.height };
+}
+
 /** How far past the centreline a face is first read, mm: clear of a room that ends on the line itself. */
 const PAST_LINE_MM = 1;
 
-/** Settles {@link RDoor._floor} on every opening of a storey and reports the ones that no longer fit their wall. */
+/** Settles {@link RDoor._floor} on every opening of a storey and reports the ones that do not fit their wall.
+ *  `deferred`: a head above its wall was left for here (`ctx.floorsVary`), so they are read whatever rooms stand. */
 export function settleOpeningFloors(
   elements: ResolvedElement[],
   walls: readonly RWall[],
   storeyHeight: number,
   copied: (from: ResolvedElement, to: ResolvedElement) => void,
   report: (el: ResolvedElement, d: Diagnostic) => void,
+  deferred = false,
 ): void {
   const all = elements.filter((e): e is RRoom => e.kind === "room");
-  if (!storeyHasFloorOffsets(all)) return;
+  if (!deferred && !storeyHasFloorOffsets(all)) return;
   const rooms = all.filter((r) => !r._unplaced);
   const boxes = rooms.map(roomBox);
   const near = costedOverlapIndex(
@@ -112,10 +126,11 @@ const NAME = { door: "Door", window: "Window", opening: "Opening" } as const;
 function aboveWall(o: Opening, floor: number, wallHeight: number): Diagnostic | undefined {
   const open = endsAtWallTop(o);
   const asked = o._head ?? (o.kind === "door" ? DOOR_HEAD : o.kind === "window" ? WINDOW_HEAD : o.head);
-  if (asked > o.head || (open ? floor < wallHeight : asked + floor <= wallHeight)) return undefined;
-  const room = wallHeight - floor;
+  if (asked > o.head || (open ? floor < wallHeight : atMicron(asked + floor) <= wallHeight)) return undefined;
+  const room = atMicron(wallHeight - floor);
   const sill = o.kind === "window" ? o.sill : 0;
-  const top = fmtMessage(asked + floor);
+  const fits = !open && room > sill;
+  const top = fmtMessage(atMicron(asked + floor));
   const wall = `its host wall is only ${fmtMessage(wallHeight)} mm tall`;
   const from = `its room's floor at ${fmtMessage(floor)} mm`;
   return {
@@ -127,9 +142,16 @@ function aboveWall(o: Opening, floor: number, wallHeight: number): Diagnostic | 
         `the opening would run out through the top of the wall`,
     ...(o.span ? { span: o.span } : {}),
     hints: [
-      !open && room > sill
+      fits
         ? `Write a \`head\` of ${fmtMessage(room)} mm or less, or raise the wall's \`height\`: a wall's height is measured from the storey floor.`
         : "Raise the wall's `height`, which is measured from the storey floor, or lower the room's `floor_offset`.",
     ],
+    ...(fits && o._headSpan && isDrawableHeight(room)
+      ? {
+          fixes: [
+            lowerHeadFix(o._headSpan, room, `${fmtMessage(room)} mm, the top of the wall from the floor it stands on`),
+          ],
+        }
+      : {}),
   };
 }

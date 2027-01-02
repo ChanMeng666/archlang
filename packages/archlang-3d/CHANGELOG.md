@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- `assumptions` has a `room-floor-offset-omitted` row for each room that writes a `floor_offset` other than 0: the
+  preview does not raise or lower a floor yet, so the room, its doors and its windows stand on the storey floor
+  (card RM9.975).
+
 ## [0.24.1] - 2027-01-02
 
 ### Fixed

@@ -1917,6 +1917,15 @@ function resolveBody(
   /** Where the written lengths of an imperial plan meet and its drawn ones do not, once known. */
   const onFaces = ast.imperial ? writtenAnswers(world, extras.level?.level) : undefined;
   let askedWritten = false;
+  let varied: boolean | undefined;
+  /** Does a room statement of this storey write `floor_offset`? Asked only about a head above its wall. */
+  const floorsVary = (): boolean => {
+    if (varied === undefined) {
+      chargeSteps(entries.length);
+      varied = entries.some((e) => e.node.kind === "room" && e.node.floorOffset !== undefined);
+    }
+    return varied;
+  };
   const resolveGroup = (
     grp: ResolveGroup,
     grpWalls: RWall[],
@@ -1949,6 +1958,7 @@ function resolveBody(
     ctx.roofWallIndex = () => (roofWalls ??= indexRoofWalls(grpWalls));
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
     ctx.rooms = grpRooms;
+    ctx.floorsVary = floorsVary;
     if (ast.imperial)
       setWrittenGap(grpRooms, (room, seg) => {
         askedWritten = true;
@@ -2897,6 +2907,7 @@ function resolveBody(
       const e = entryOf.get(el);
       diagnostics.push(e ? stampProvenance(d, e.frame, e.file) : d);
     },
+    varied,
   );
   registerOpenings(elements, walls);
   for (const publish of afterHosting) publish();

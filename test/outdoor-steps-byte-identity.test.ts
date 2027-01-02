@@ -90,14 +90,14 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
 
 suite("`outdoor … steps`: the byte-identity law", () => {
   it.each([
-    // #2693: a malformed room line now offers `floor_offset`; with `expect` removed the digest is the one below.
-    ["a slip near steps on a room", "a5fef6a354a998ccf1cbbe605405b7f57cc45d5d044256136360a63b8625b342"],
-    ["a slip near risers on a room", "76dc7964491b9788ca6c4c33989140d4dbaf8a89ca544444753af4dd09bbb08e"],
-    ["a slip near going on a room", "d2003806e8b479276b8cb742337cac92200b6f7e0da8e1bda095007cdd5f13de"],
-    ["a slip near drop on a room", "238a8dc8d9ab4e0f9705394ffcd83f0da213926094eeae8c61bc9d6d2400a39a"],
-    ["a malformed room line", "2699acb70465c2f699533e17140cb13ebe7f44edfc9fa4b77f66db717674d184"],
-  ])("%s: restores the pre-expect digest", (name, was) => {
-    expect(allStoreysDigestWithDiagnostics(withoutExpect(API), OUTDOOR_STEPS_INLINE[name]!)).toBe(was);
+    ["a slip near steps on a room", "530bba5779e5ab0410285c57f545ba1474614aa91dca94ef75c3d9889761c3bd"],
+    ["a slip near risers on a room", "6500922ee3b49b45af75a84daa93d02ed1eabf3f13497a880bc780302dd88381"],
+    ["a slip near going on a room", "a9edd688f325706af1cd8d28fa10f48051b19f3839a05f1e3c1ce5b9b70b7342"],
+    ["a slip near drop on a room", "96fd87a5e361790e81828f1f64b8bf8e481edaeea4999b96b660d383e5219c7f"],
+    ["a malformed room line", "9a3ad42ab6d351933e1b0d2ec5bfb14b6e8bc70479419cd1e06fd0ae0d009a87"],
+  ])("%s: restores the digest from before `expect` and `floor_offset`", (name, was) => {
+    const before = withoutExpect(API, ["floor_offset"]);
+    expect(allStoreysDigestWithDiagnostics(before, OUTDOOR_STEPS_INLINE[name]!)).toBe(was);
   });
 
   it.each(BASELINE)(

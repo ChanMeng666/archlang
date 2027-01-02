@@ -2062,8 +2062,15 @@ room id=pit at (0,2000) size 3000x3000 label "Pit" floor_offset -400
   stair landing stands on the landing.
 - **Headroom and WoFlV** are measured from the storey floor, so a room whose offset is not 0 is left out of both, with
   the reason `floor-offset`.
+- **Between two floors.** A door or an opening between rooms on different floors is a single threshold. How high it
+  is, is not checked: no warning says that it needs steps.
+- **Still from the storey floor.** A stair climbs the storey's height, whatever room it starts or ends in. An `outdoor`
+  surface and the `drop` of its `steps` are measured from the storey floor too, not from the room beside them.
 - **The drawing** is unchanged: no change-of-level line and no level tag (ADR 0021). `--view` and the 3D package
-  do not raise a floor yet. Plan JSON carries the written value as `rooms[].floor_offset`.
+  do not raise a floor yet; the package's `assumptions` list each such room as `room-floor-offset-omitted`. Plan JSON
+  carries the written value as `rooms[].floor_offset`, and `archlang impact` and `diff` report a change of it.
+- **The value** is a number, a name or an expression that does not open with a parenthesis: `floor_offset (a + b)`
+  reads as a call of a component of that name. Bind it with `let` first.
 
 **Where the name goes.** By default at the room's own centre — the rectangle's, the
 circle's, or [a polygon's area centroid](#polygonal-rooms-v123) — and a name that would

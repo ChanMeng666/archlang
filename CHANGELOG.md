@@ -15,8 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   window or opening are counted from the higher floor beside it. A head that this puts above its wall is
   `E_OPENING_ABOVE_WALL`. Headroom and the WoFlV areas leave such a room out and say why. The drawing does not
   change, a plan that writes no `floor_offset` compiles as before, and the 3D package does not raise a floor yet.
+  How high a door between two floors steps is not checked, and a stair still climbs the storey's height.
   [The room clause](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#room),
   asked for and begun by luhtfiimanal in [#2693](https://github.com/ChanMeng666/archlang/issues/2693).
+
+### Changed
+
+- Plan JSON leaves `head` out of an `opening` that writes none. It gave the height of the wall, which came back as a
+  height the author had written. The plan compiles the same: such an opening ends at the top of its wall.
 
 ## [1.92.0] - 2027-01-02
 

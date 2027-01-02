@@ -22,12 +22,13 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
 const EXAMPLES = WHOLE.names.filter((n) => n.startsWith("examples/") && n.endsWith(".arch"));
 
 const INLINE: [digest: string, name: string][] = [
-  // Taken again with the clause merged (RM9.975): the integration base without it gives this value too.
-  ["91b21a9bd89b127660b9f5c5099fe78945791b76654d92e0f55fd3beb4d59686", "every room form"],
+  // Measured on 1.92.0, which has no clause; the row gained `from walls at` (was 91b21a9b).
+  ["4f33bd974e9a25ce29ab33a9781f80891e007ba2f2f045c2ff30c1e8fdbb1667", "every room form"],
   ["64c4ad1dd21b09927895ff0e557f4ad37f7bd241b677d299af9703f604814309", "a strip of rooms"],
   ["faf3d217fb1392adeb4f580109d71c3ccb6ac648e249c11c37bcae73515165cb", "id floor_offset"],
-  ["74c8afbee76074da9ae8da0aa087ec1474adcb1b02b23c17c8125a173a32069f", "binding floor_offset"],
-  ["79ce2644c2d5233817a5c766fb4fe15d1f61bb852b0c93226b8028a34b4727fe", "component floor_offset"],
+  // 1.92.0 reworded the hint of a lint warning these two plans get (were 74c8afbe and 79ce2644).
+  ["2fe7a3ac667621b561f5434d130502c8d885371852bba46c836b7c4d00a21e9e", "binding floor_offset"],
+  ["3fb0090fa92b58eb08001e5061d510a8af493a0f94819cf9250c906fb1560a4f", "component floor_offset"],
   ["73fa405c4999366ba17cfae5260d8b5048128bd1731b3c897dfb57c7019c6f2b", "floor_offset on the next line"],
 ];
 
