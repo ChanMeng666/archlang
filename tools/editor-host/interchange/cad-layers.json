@@ -1,0 +1,9 @@
+{
+  "unit": null,
+  "walls": "A-WALL",
+  "windows": {
+    "layer": "A-GLAZ",
+    "blocks": ["WIN-12"]
+  },
+  "ignore": []
+}
