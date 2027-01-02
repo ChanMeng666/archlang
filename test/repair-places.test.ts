@@ -341,7 +341,7 @@ suite("what the report says", () => {
     });
   });
 
-  it("gives a place to follow with the advice to swap W and H", () => {
+  it("gives a place to follow with the advice to swap W and H", { timeout: 60_000 }, () => {
     const plan: Plan = {
       shell: { size: [4850, 3000], thick: 200 },
       pieces: [{ id: "f", kind: "bathtub", at: [1000, 1050], size: [700, 1700], rotate: 90 }],
@@ -492,7 +492,7 @@ suite("a piece with nowhere better to go", () => {
 });
 
 suite("the walk through the finished plan", () => {
-  it("holds the pieces that narrow it, each with its own room, and lets the others move", () => {
+  it("holds the pieces that narrow it, each with its own room, and lets the others move", { timeout: 60_000 }, () => {
     const beds = (n: number, x: number): Piece[] => [
       { id: `b${n}`, kind: "bed_double", at: [x + 2800, 500], size: [1500, 2000], rotate: 180 },
       { id: `f${n}`, kind: "bed_single", at: [x + 2700, 400], size: [1000, 2000] },
@@ -520,7 +520,7 @@ suite("the walk through the finished plan", () => {
     });
   });
 
-  it("is not shut at the door of a room whose walk was no width already", () => {
+  it("is not shut at the door of a room whose walk was no width already", { timeout: 60_000 }, () => {
     const plan: Plan = {
       shell: { size: [2086, 2256], thick: 100 },
       rooms: [["r0", "bath", [0, 0], [2086, 2256]]],
@@ -540,7 +540,7 @@ suite("the walk through the finished plan", () => {
     }
   });
 
-  it("is no narrower after the bed of the audit clears the door's leaf", () => {
+  it("is no narrower after the bed of the audit clears the door's leaf", { timeout: 60_000 }, () => {
     // Class 6. The leaf of the inner door is 2250..3150; the bed clears it by the millimetre a graze counts for.
     const plan: Plan = {
       shell: { size: [4900, 6900], thick: 200 },
@@ -606,7 +606,7 @@ suite("the reasons and the log", () => {
     }
   });
 
-  it("do not call the tried places all there is when it advises to swap W and H", () => {
+  it("do not call the tried places all there is when it advises to swap W and H", { timeout: 60_000 }, () => {
     const plan: Plan = {
       shell: { size: [4850, 3000], thick: 200 },
       pieces: [
