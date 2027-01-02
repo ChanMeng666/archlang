@@ -11,6 +11,7 @@ import { distPointToSegment } from "../geometry.js";
 import { MITER_LIMIT } from "../scene.js";
 import type { GridBox } from "./grid-index.js";
 import { cellsFilled, cellsSpanned, GridIndex } from "./grid-index.js";
+import { PackedCells } from "./packed-cells.js";
 import { type Edge, SNAP_MM, edgeEnd, edgeLength, edgeStart, edgeTangentAt, loopBBox, loopWinding } from "./band.js";
 import { perp } from "./intersect.js";
 import type { EdgeGroup, JoineryCut, JoineryWall } from "./joinery.js";
@@ -374,19 +375,19 @@ export function classify(
   // Sized by `pointCell`, because the queries here are single POINTS: a fine cell keeps
   // the candidate list per probe short, and the distance test that follows is what stops
   // a winding walk. Coarsening it to `spanCell` was measured and is 50% slower overall.
-  const wallIndex = new GridIndex<number>(pointCell(edgeBoxes));
-  // An edge is bucketed into every cell its box occupies, and the median box sets the cell, so one long
-  // edge among short ones can fill thousands. Its place is charged by its cells, one unit each, with the
-  // {@link GROUP_WORK} charged above as the floor that already prices an ordinary edge's few: before any
-  // cell is filled (card RM9.128).
+  const wallCells = new PackedCells();
+  const wallIndex = new GridIndex<number>(pointCell(edgeBoxes), undefined, wallCells);
+  // An edge counts in every cell its box occupies, and the median box sets the cell, so one long edge among
+  // short ones can occupy thousands. Its place is charged by those cells, held or not (only the cells asked
+  // for below are), one unit each, with the {@link GROUP_WORK} charged above as the floor that already
+  // prices an ordinary edge's few: before any cell is filled (card RM9.128).
   let cells = 0;
   for (const b of edgeBoxes) cells += Math.max(cellsSpanned(b, wallIndex.cellSize) - GROUP_WORK, 0);
   chargeDraw(0, cells);
-  for (let i = 0; i < entries.length; i++) wallIndex.insert(edgeBoxes[i]!, i);
-  const cutIndex = new GridIndex<JoineryCut>(pointCell(cuts.map((c) => c.bbox)));
-  // A cut is bucketed into every cell its box fills too, and the median cut sets the cell: a wide
-  // opening among many narrow ones can fill thousands (900 of them 14 million, 0.7 s and 700 MB of
-  // cells, measured). Charged as an edge's place is, one unit a cell past a floor, before any cell is
+  const cutCellsHeld = new PackedCells();
+  const cutIndex = new GridIndex<JoineryCut>(pointCell(cuts.map((c) => c.bbox)), undefined, cutCellsHeld);
+  // A cut counts in every cell its box occupies too, and the median cut sets the cell: a wide opening
+  // among many narrow ones can occupy thousands (900 of them 14 million). Charged as an edge's place is, one unit a cell past a floor, before any cell is
   // filled. The floor is {@link GROUP_WORK} for each edge of the cut's loop, which is what reading
   // those edges as groups is charged below: it prices an ordinary cut's few cells, and no cut of the
   // corpus fills more than 70, so no plan of it counts more than it did. A cut too large to bucket is
@@ -396,6 +397,29 @@ export function classify(
     cutCells += Math.max(cellsFilled(c.bbox, cutIndex.cellSize) - GROUP_WORK * c.loop.length, 0);
   }
   chargeDraw(0, cutCells);
+  // Each group's own reading, before anything is held for one.
+  for (let gi = 0; gi < groups.length; gi++) chargeDraw(0, GROUP_WORK);
+  // The groups are known, so the indices hold only the cells they ask about (card RM9.1065): the walls' at
+  // the midpoint; the cuts' there and at both probes, which lie within the offset's ceiling of it. Where a
+  // cut cell is no wider than that, the cells would be many: every cell the cuts fill is held instead. A question
+  // about a cell not listed here is answered in full all the same, and shows in `PackedCells.missed`.
+  const size = wallIndex.cellSize;
+  const cutSize = cutIndex.cellSize;
+  // Twice the ceiling {@link capOf} gives, and the rounding of the sum anywhere in the plan.
+  let most = 0;
+  for (const { mid } of groups) most = Math.max(most, Math.abs(mid.x) + Math.abs(mid.y));
+  const probe = 8 * SNAP_MM + ULPS * most;
+  const askCuts = cuts.length > 0 && cutSize > 2 * probe;
+  for (const { mid } of groups) {
+    const { x, y } = mid;
+    // `Math.floor(v / cellSize)` is the index's own cell rule, so this is the cell the scan reads.
+    wallCells.ask(Math.floor(x / size), Math.floor(y / size));
+    if (!askCuts) continue;
+    // A box narrower than a cell: its corners' cells are all it meets.
+    for (const px of [x - probe, x + probe])
+      for (const py of [y - probe, y + probe]) cutCellsHeld.ask(Math.floor(px / cutSize), Math.floor(py / cutSize));
+  }
+  for (let i = 0; i < entries.length; i++) wallIndex.insert(edgeBoxes[i]!, i);
   for (const c of cuts) cutIndex.insert(c.bbox, c);
 
   const pointBox = (p: Point): GridBox => ({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y });
@@ -442,23 +466,41 @@ export function classify(
 
   const out = new Array<Classified>(groups.length);
   const seen = new Int32Array(slotOf.size).fill(-1);
-  // The cells found crowded, by column then row: what a later group there reads instead of the scan.
-  // None when two walls share an index (see above).
-  const crowds = slotOf.size === walls.length ? new Map<number, Map<number, Crowd>>() : undefined;
+  // No cell is found crowded when two walls share an index (see above).
+  const distinct = slotOf.size === walls.length;
   let shared: ReturnType<typeof share> | undefined;
   let made = 0;
-  const size = wallIndex.cellSize;
-  groups.forEach((g, gi) => {
-    chargeDraw(0, GROUP_WORK);
+  // The groups are read a cell at a time, in their own order within it, so that one crowded cell's reader is
+  // held at once: a group's reading does not depend on any other's. `first[k]` is the first group of the
+  // `k`th cell held and `next[gi]` the one after `gi` in its cell; a midpoint that is no number has a cell
+  // to itself, after the others.
+  const first = new Int32Array(wallCells.size + 1).fill(-1);
+  const next = new Int32Array(groups.length).fill(-1);
+  for (let gi = groups.length - 1; gi >= 0; gi--) {
+    const { x, y } = groups[gi]!.mid;
+    const k = wallCells.at(Math.floor(x / size), Math.floor(y / size));
+    const cell = k < 0 ? first.length - 1 : k;
+    next[gi] = first[cell]!;
+    first[cell] = gi;
+  }
+  first.forEach((head, cell) => {
+    let crowd: Crowd | undefined;
+    for (let gi = head; gi >= 0; gi = next[gi]!) crowd = readAt(gi, cell === first.length - 1 ? undefined : crowd);
+  });
+  if (work) {
+    work.joineryClassifyReads += reads;
+    work.joineryWindingReads += winds;
+  }
+  return out;
+
+  /** Group `gi` read, through its cell's reader when it has one; answers the reader for the cell's next group. */
+  function readAt(gi: number, crowd: Crowd | undefined): Crowd | undefined {
+    const g = groups[gi]!;
     const mid = g.mid;
     const cap = capOf(g);
-    // `Math.floor(v / cellSize)` is the index's own cell rule, so this is the cell the scan reads.
-    const cx = Math.floor(mid.x / size);
-    const cy = Math.floor(mid.y / size);
-    const crowd = made > 0 ? crowds?.get(cx)?.get(cy) : undefined;
     if (crowd) {
       out[gi] = crowd(gi, mid, cap);
-      return;
+      return crowd;
     }
     // The full scan of the cell: every entry measured, for `dmin` and for the walls near.
     const near: JoineryWall[] = [];
@@ -490,25 +532,14 @@ export function classify(
       return bandContains(near[i]!, p);
     };
     out[gi] = readGroup(gi, cap, dmin, { walls: near, covers });
-    if (crowds && n >= CROWDED) {
-      let col = crowds.get(cx);
-      if (!col) {
-        col = new Map();
-        crowds.set(cx, col);
-      }
-      // The cell's entries once more, in the scan's order, for the cell's reader.
-      const ids: number[] = [];
-      wallIndex.forEach(pointBox(mid), (i) => {
-        ids.push(i);
-      });
-      col.set(cy, crowded(ids, cx, cy));
-    }
-  });
-  if (work) {
-    work.joineryClassifyReads += reads;
-    work.joineryWindingReads += winds;
+    if (!distinct || n < CROWDED) return undefined;
+    // The cell's entries once more, in the scan's order, for the cell's reader.
+    const ids: number[] = [];
+    wallIndex.forEach(pointBox(mid), (i) => {
+      ids.push(i);
+    });
+    return crowded(ids, Math.floor(mid.x / size), Math.floor(mid.y / size));
   }
-  return out;
 
   /**
    * The reader of a crowded cell, from the entries the scan read there (`ids`, in its order): what
@@ -563,6 +594,8 @@ export function classify(
             Math.max(4 * span, top * 2 ** -40),
           )
         : 1,
+      undefined,
+      new PackedCells(),
     );
     if (span >= 0)
       boxes.forEach((b, k) => {

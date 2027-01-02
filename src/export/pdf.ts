@@ -73,7 +73,7 @@ import { placedLines } from "./text-lines.js";
 import { northBearingDeg } from "../algebra/d4.js";
 import { BUNDLED_FONT_FAMILY, type FontPlan, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
 import { diag } from "../diag.js";
-import { importPdfkit } from "../optional-import.js";
+import { importPdfkit, optionalDepError } from "../optional-import.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { tintUnderPattern } from "../sheet-table-nodes.js";
 import { isGroundSurfacePattern } from "./ground-pattern.js";
@@ -1028,8 +1028,8 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   if (!host) {
     try {
       PDFDocument = (await importPdfkit()).default;
-    } catch {
-      throw new Error("PDF export needs the optional dependency 'pdfkit'. Install it: npm install pdfkit");
+    } catch (e) {
+      throw optionalDepError("PDF", e);
     }
   }
 

@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 850 exports (276 values, 574 types), 503 flagged (65 values).
+Totals: 852 exports (276 values, 576 types), 505 flagged (65 values).
 
 ## `src/algebra/d4.ts`
 
@@ -241,6 +241,7 @@ Totals: 850 exports (276 values, 574 types), 503 flagged (65 values).
 | `FurnitureAgainstEdge` | type | none |
 | `FurnitureAllow` | type | none |
 | `FurnitureAnchor` | type | none |
+| `FurnitureBack` | type | none |
 | `FurnitureClear` | type | none |
 | `FurnitureNode` | type | none |
 | `FurniturePlace` | type | none |
@@ -479,6 +480,7 @@ Totals: 850 exports (276 values, 574 types), 503 flagged (65 values).
 | `FloorArcSummary` | type | none |
 | `FreedomElement` | type | none |
 | `FreedomReport` | type | `test` |
+| `FrontFact` | type | none |
 | `FurnitureSummary` | type | `test` |
 | `HeightFacts` | type | none |
 | `InstanceSummary` | type | none |
@@ -544,7 +546,7 @@ Totals: 850 exports (276 values, 574 types), 503 flagged (65 values).
 | `RelatedSpan` | type | none |
 | `Severity` | type | none |
 | `Span` | type | `editors`, `test`, `tools` |
-| `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
+| `offsetToLineCol` | value | `packages/archlang-3d`, `packages/markdown`, `playground`, `src/cli`, `test` |
 
 ## `src/diff-roofs.ts`
 
@@ -572,7 +574,7 @@ Totals: 850 exports (276 values, 574 types), 503 flagged (65 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `EditRequest` | type | `src/cli`, `test` |
-| `EditResult` | type | `src/cli`, `test` |
+| `EditResult` | type | `packages/mcp`, `src/cli`, `test` |
 | `edit` | value | `packages/mcp`, `src/cli`, `test`, `tools` |
 
 ## `src/element-docs.ts`

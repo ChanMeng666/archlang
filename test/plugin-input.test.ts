@@ -281,7 +281,22 @@ group("a statement the plan cannot be resolved with is an error at it, for every
     [
       "a piece with no placement",
       { kind: "furniture", category: "bed" },
-      "`at`, `against`, `againstEdge`, `place`, `polygon`.",
+      "`at`, `against`, `againstEdge`, `place`, `polygon`, `back`.",
+    ],
+    [
+      "a back line without its points",
+      { kind: "furniture", category: "worktop", back: { depth: at.x } },
+      "has no usable `back.points`.",
+    ],
+    [
+      "a back line with a hole in its points",
+      { kind: "furniture", category: "worktop", back: { points: [at, undefined], depth: at.x } },
+      "has no usable `back.points[]`.",
+    ],
+    [
+      "a back line without a depth",
+      { kind: "furniture", category: "worktop", back: { points: [at, at] } },
+      "has no usable `back.depth`.",
     ],
     ["a let inside a zone", { kind: "zone", body: [{ kind: "let", name: "X" }] }, "The `let` statement"],
     ["a zone without a body", { kind: "zone" }, "The `zone` statement the plugin returned has no usable `body`."],

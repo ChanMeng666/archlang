@@ -124,6 +124,8 @@ describe("the stage ladder and the per-rule table", () => {
       // RM6.1d: a whole-file import's section marks, the building's frame like its storeys.
       W_IMPORT_SECTION: "brief",
       W_IMPORT_DROPPED: "brief",
+      // RM9.1068: an option of the `compile()` call, read before the plan is.
+      W_COMPILE_OPTION: "brief",
       // RM9.548: a key of a Plan JSON document, raised before there is a plan.
       W_JSON_UNKNOWN_KEY: "brief",
       W_JSON_IGNORED_FIELD: "brief",

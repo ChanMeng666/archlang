@@ -1,6 +1,6 @@
 /**
- * What only a plan with a `roof`, an island with a `seating` clause (`src/elements/seating.ts`) or a tall cabinet with
- * `sections` (`src/elements/cabinet-sections.ts`), runs is not in the compiler chunk but in the opening reader's (`src/elements/roof-body.ts`,
+ * What only a plan with a `roof`, an island with a `seating` clause (`src/elements/seating.ts`), a tall cabinet with
+ * `sections` (`src/elements/cabinet-sections.ts`) or a piece drawn from its `back` line (`src/elements/back-line.ts`), runs is not in the compiler chunk but in the opening reader's (`src/elements/roof-body.ts`,
  * `src/elements/roof-window-body.ts`, `playground/src/opening-reader.ts`). Here the page's forwarders stand in the place
  * of those two modules, and of what other files take from `roof-edges.ts` and `geometry/roof-plane.ts`, as in the build, over every plan of the repository: one with no `roof` draws, is
  * described and is linted without the reader, and every other compile either gives what `compile()` gives or ends with
@@ -13,6 +13,7 @@ import { expect, it, vi } from "vitest";
 vi.mock("../../src/elements/roof-body.js", () => import("../src/opening-reader.js"));
 vi.mock("../../src/elements/roof-window-body.js", () => import("../src/opening-reader.js"));
 vi.mock("../../src/elements/seating.js", () => import("../src/opening-reader.js"));
+vi.mock("../../src/elements/back-line.js", () => import("../src/opening-reader.js"));
 vi.mock("../../src/elements/cabinet-sections.js", () => import("../src/opening-reader.js"));
 // The rest of these two is called only beside the code that loads with them.
 vi.mock("../../src/elements/roof-edges.js", async (original) => {
@@ -43,6 +44,16 @@ for (const where of [
   plans.push({
     name: `seated island ${where}`,
     source: `plan "P" {\n  furniture island ${where} stools 3 overhang 300 clear behind 900\n}`,
+    opts: {},
+  });
+for (const where of [
+  "worktop back (100,2500) (100,100) (3700,100) (3700,2500) depth 600 clear front 1000",
+  "worktop back(700,2700) (700,700) (3700,700) depth 600 side right",
+  "hutch back # the line\n (0,0) (900,0) depth 600",
+])
+  plans.push({
+    name: `back line ${where}`,
+    source: `plan "P" {\n  wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }\n  room id=k at (0,0) size 5000x4000\n  furniture ${where}\n  furniture sofa at (900,900) size 1800x800\n}`,
     opts: {},
   });
 for (const [what, block] of [
@@ -78,6 +89,7 @@ it("draws, describes and lints every plan with no roof without the reader, and a
   }
   expect(cold.length).toBeGreaterThan(30);
   expect(cold.filter((p) => p.name.startsWith("seated island"))).toHaveLength(2);
+  expect(cold.filter((p) => p.name.startsWith("back line"))).toHaveLength(3);
   expect(cold.filter((p) => p.name.startsWith("sectioned cabinet"))).toHaveLength(2);
   expect(plans.length - cold.length).toBeGreaterThan(200);
 }, 120_000);
@@ -93,6 +105,9 @@ it("gives what compile() gives once the reader is in", async () => {
     "../../src/elements/roof-edges.js",
   );
   const seats = await vi.importActual<typeof import("../../src/elements/seating.js")>("../../src/elements/seating.js");
+  const lines = await vi.importActual<typeof import("../../src/elements/back-line.js")>(
+    "../../src/elements/back-line.js",
+  );
   const stacks = await vi.importActual<typeof import("../../src/elements/cabinet-sections.js")>(
     "../../src/elements/cabinet-sections.js",
   );
@@ -103,12 +118,13 @@ it("gives what compile() gives once the reader is in", async () => {
   vi.doUnmock("../../src/elements/roof-body.js");
   vi.doUnmock("../../src/elements/roof-window-body.js");
   vi.doUnmock("../../src/elements/seating.js");
+  vi.doUnmock("../../src/elements/back-line.js");
   vi.doUnmock("../../src/elements/cabinet-sections.js");
   vi.doUnmock("../../src/elements/roof-edges.js");
   vi.doUnmock("../../src/geometry/roof-plane.js");
   vi.resetModules();
   const whole = await import("../../src/index.js");
-  installOpenings("test", { ...body, ...windows, ...seats, ...stacks, ...planes, faceOrder } as never);
+  installOpenings("test", { ...body, ...windows, ...seats, ...stacks, ...lines, ...planes, faceOrder } as never);
   expect(cold.length).toBeGreaterThan(30);
   for (const plan of cold) {
     core.clearCache();

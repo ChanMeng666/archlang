@@ -286,6 +286,9 @@ export interface OpeningJson extends InstanceMark {
   /** Where a `garage` door's open panel goes, as written; `lift_high` is the length after `high`. */
   lift?: DoorLift;
   lift_high?: number;
+  /** One leaf's own width and what the door leaves to walk through, in mm, each only as written. */
+  leaf?: number;
+  clear_opening?: number;
   /** `true` on a door inside a reflecting `place` frame — the FRAME's reflection (the IR's
    *  `_mirror`, which a sliding door's track choice reads), not the leaf's handedness.
    *  Absent otherwise; `planJsonToArch` refuses it (`E_JSON_MIRROR`), since source has no
@@ -382,6 +385,11 @@ export interface FurnitureJson extends InstanceMark {
   clear_allow?: { [Z in ClearZone | "corners"]?: ClearAllowJson[] };
   /** The `seating` clause of an island: one row today. */
   seating?: SeatingJson[];
+  /** The points of its back line (`back`), which place the piece with `depth` and `side`. `polygon` beside them is the
+   *  outline they come to, for a reader, as `x`, `y`, `width`, `height` and `rotate` are. */
+  back?: PointJson[];
+  /** With `back`: how deep the piece is. */
+  depth?: number;
   /** The `sections` block of a tall cabinet. Its `height` is over the floor: the piece's own is a plan size. */
   sections?: SectionsJson;
   label?: string;

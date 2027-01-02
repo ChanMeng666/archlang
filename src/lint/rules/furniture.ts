@@ -87,6 +87,8 @@ import { pairReads } from "../pair-steps.js";
 import { maxOf, minOf } from "../../many.js";
 import { pieceName, writtenLabel } from "../../element-name.js";
 import { clippedFootprintBounds } from "../../furniture-relation.js";
+import { frontPhrase, turnedLine } from "../../elements/back-line.js";
+import { backsOf, facesOf } from "../../piece-faces.js";
 import { canonicalFixture } from "../../elements/fixture-families.js";
 import { islandOf, sameIsland } from "../../seating-stools.js";
 
@@ -512,118 +514,138 @@ export const furnClearance: LintRule = {
         !stop && pairs.take(pairReads(parts.length)) && parts.some((p) => p.column === c && intoColumn(rectOf(f), p))
       );
     };
-    for (const f of furniture) {
+    pieces: for (const own of furniture) {
       if (pairs.refused.size) break;
-      const clear = f.poly ? 0 : frontNeedMm(ctx.rules, f.category);
+      if (own.poly && !own._back) continue;
+      const clear = frontNeedMm(ctx.rules, own.category);
       if (clear <= 0) continue;
       // The number, the ruleset's own or else the catalogue's, is a FLOOR (ADR 0029 §4, amended 2026-10-23): a declared `clear
       // front` at least as deep replaces it (that piece is judged by `W_FURN_CLEAR_FRONT`); a
       // shallower one cannot silence it, and both are measured. Nor can one with an `allow`: what it
       // lets into the declared zone would otherwise be let into this one.
-      if (f._clear?.front !== undefined && f._clear.front >= clear && !f._clear.frontAllow) continue;
-      const zone = frontClearanceRect(f, clear);
-      // The pieces that meet the zone at all: no other can block it ({@link frontBlockers}).
-      if (!pairs.take(pairReads(bodies.length))) break;
-      const others: RFurniture[] = [];
-      for (const { piece, rect } of bodies) {
-        // An island's own stools are where its front is used from.
-        if (piece === f || piece._seat?.of === f) continue;
-        const { ox, oy } = rectOverlapAmounts(zone, rect);
-        if (ox > 0 && oy > 0) others.push(piece);
-      }
-      if (!pairs.take(IN_FRONT_STEPS * others.length)) break;
-      const appliances = checksAppliances(f.category);
-      if (unsized && appliances && ctx.rules.frontBodyDepthMm !== null) ctx.skip("unsized-column");
-      let gap = clear;
-      let gn: string | undefined;
-      let whole = "";
-      let column: RColumn | undefined;
-      let named: RFurniture | undefined;
-      // The nearest piece among them, for a column that closes the front only together with it.
-      let beside: { piece: RFurniture; gap: number } | undefined;
-      const blockers = frontBlockers(metered, f, clear, others, curved);
-      for (const g of blockers) {
-        const poly = g.kind === "furniture" ? footprintOutline(g) : undefined;
-        if (poly && !pairs.take(pairReads(8 * poly.length))) break;
-        const rect = poly ? clippedFootprintBounds(poly, zone, 2 * VERTEX_EPS) : rectOf(g);
-        if (!rect) continue;
-        // So does it a column the fixture is drawn into.
-        if (g.kind === "column") {
-          if (drawnInto(f, g)) continue;
-          if (pairs.refused.size) break;
+      if (own._clear?.front !== undefined && own._clear.front >= clear && !own._clear.frontAllow) continue;
+      // A back line has a front for each segment, and one warning, of the front with the least depth. Its own opposite
+      // arm is no finding here, as two worktops that face each other are none: only a written `clear front` measures it.
+      let worst: { gap: number; found: Diagnostic } | undefined;
+      for (const [index, f] of facesOf(own).entries()) {
+        const zone = frontClearanceRect(f, clear);
+        // The pieces that meet the zone at all: no other can block it ({@link frontBlockers}).
+        if (!pairs.take(pairReads(bodies.length))) break pieces;
+        const others: RFurniture[] = [];
+        for (const { piece, rect } of bodies) {
+          // An island's own stools are where its front is used from.
+          if (piece === own || piece._seat?.of === own) continue;
+          const { ox, oy } = rectOverlapAmounts(zone, rect);
+          if (ox > 0 && oy > 0) others.push(piece);
         }
-        // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
-        // obstruction, and leave placementClear's checks on both footprints intact.
-        if (appliances && g.kind === "furniture") {
-          const collision = furnitureCollides(f, g, pairs);
-          if (collision === undefined) break;
-          if (collision) continue;
+        if (!pairs.take(IN_FRONT_STEPS * others.length)) break pieces;
+        const appliances = checksAppliances(f.category);
+        if (unsized && appliances && ctx.rules.frontBodyDepthMm !== null) ctx.skip("unsized-column");
+        let gap = clear;
+        let gn: string | undefined;
+        let whole = "";
+        let column: RColumn | undefined;
+        let named: RFurniture | undefined;
+        // The nearest piece among them, for a column that closes the front only together with it.
+        let beside: { piece: RFurniture; gap: number } | undefined;
+        const blockers = frontBlockers(metered, f, clear, others, curved);
+        for (const g of blockers) {
+          const poly = g.kind === "furniture" ? footprintOutline(g) : undefined;
+          if (poly && !pairs.take(pairReads(8 * poly.length))) break;
+          const rect = poly ? clippedFootprintBounds(poly, zone, 2 * VERTEX_EPS) : rectOf(g);
+          if (!rect) continue;
+          // So does it a column the fixture is drawn into.
+          if (g.kind === "column") {
+            if (drawnInto(f, g)) continue;
+            if (pairs.refused.size) break;
+          }
+          // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
+          // obstruction, and leave placementClear's checks on both footprints intact.
+          if (appliances && g.kind === "furniture") {
+            const collision = furnitureCollides(own, g, pairs);
+            if (collision === undefined) break;
+            if (collision) continue;
+          }
+          let distance = frontGapMm(rectOf(f), zone, rect, clear);
+          // The depth an outline leaves is that of the parts `frontBlockers` found in the way: an arm
+          // that is near beside the middle is not what stands in it, as a rectangle there is not (RM9.990).
+          if (g.kind === "furniture" && poly) distance = outlineFrontGap(metered, f, clear, g) ?? distance;
+          const name = g.kind === "column" ? "column" : pieceName(g);
+          if (g.kind !== "column" && (!beside || distance < beside.gap)) beside = { piece: g, gap: distance };
+          // At equal depths a piece is named before a column (columns come last), and pieces by the
+          // whole name (the printed one may be cut), independent of declaration order.
+          const key = g.kind === "column" ? "column" : (writtenLabel(g) ?? g.category);
+          if (gn === undefined || distance < gap || (distance === gap && g.kind !== "column" && key < whole)) {
+            gap = distance;
+            gn = name;
+            whole = key;
+            column = g.kind === "column" ? g : undefined;
+            named = g.kind === "column" ? undefined : g;
+          }
+          if (!appliances) break; // Preserve the first match for other categories.
         }
-        let distance = frontGapMm(rectOf(f), zone, rect, clear);
-        // The depth an outline leaves is that of the parts `frontBlockers` found in the way: an arm
-        // that is near beside the middle is not what stands in it, as a rectangle there is not (RM9.990).
-        if (g.kind === "furniture" && poly) distance = outlineFrontGap(metered, f, clear, g) ?? distance;
-        const name = g.kind === "column" ? "column" : pieceName(g);
-        if (g.kind !== "column" && (!beside || distance < beside.gap)) beside = { piece: g, gap: distance };
-        // At equal depths a piece is named before a column (columns come last), and pieces by the
-        // whole name (the printed one may be cut), independent of declaration order.
-        const key = g.kind === "column" ? "column" : (writtenLabel(g) ?? g.category);
-        if (gn === undefined || distance < gap || (distance === gap && g.kind !== "column" && key < whole)) {
-          gap = distance;
-          gn = name;
-          whole = key;
-          column = g.kind === "column" ? g : undefined;
-          named = g.kind === "column" ? undefined : g;
-        }
-        if (!appliances) break; // Preserve the first match for other categories.
-      }
-      if (gn === undefined) continue;
-      const fn = pieceName(f);
-      const { required, available, short } = deficitMm(clear, gap);
-      // Another piece or column in front would leave the finding standing, however short this one is cut.
-      // A refused read can rule out the shrink hint, never a clearance already measured.
-      const alone =
-        !pairs.refused.size &&
-        blockers.every(
-          (g) => g === named || (g.kind === "column" ? drawnInto(f, g) : appliances && furnitureCollides(f, g, pairs)),
-        );
-      const less =
-        named && alone && shrinkWords(ctx, named, (f.rotate ?? 0) % 180 === 0 ? "y" : "x", clear - gap, rectOf(f));
-      const body = ctx.rules.frontBodyDepthMm;
-      const pieces = !pairs.refused.size && column && beside ? blockers.filter((g) => g.kind !== "column") : [];
-      const away =
-        beside && body !== null && pieces.length > 0 && opensWithout(metered, f, clear, pieces, beside.piece)
-          ? {
-              name: pieceName(beside.piece),
-              ref: islandOf(beside.piece) ?? `"${pieceName(beside.piece)}"`,
-              by: deficitMm(body, beside.gap).short,
-            }
-          : undefined;
-      const found: Diagnostic = {
-        severity: "warning",
-        code: "W_FURN_CLEARANCE",
-        ...at(f),
-        message: `Fixture "${fn}" needs ${required} mm of clear space in front but ${column ? "a column" : `"${gn}"`} leaves ${available} mm (${short} mm short).`,
-        hints: [
-          // Whether a column can move or shrink is not in the plan, so only the fixture is offered.
-          ...(column
-            ? away
+        if (gn === undefined) continue;
+        const fn = pieceName(own);
+        const { required, available, short } = deficitMm(clear, gap);
+        // Another piece or column in front would leave the finding standing, however short this one is cut.
+        // A refused read can rule out the shrink hint, never a clearance already measured.
+        const alone =
+          !pairs.refused.size &&
+          blockers.every(
+            (g) =>
+              g === named || (g.kind === "column" ? drawnInto(f, g) : appliances && furnitureCollides(own, g, pairs)),
+          );
+        const less =
+          named && alone && shrinkWords(ctx, named, (f.rotate ?? 0) % 180 === 0 ? "y" : "x", clear - gap, rectOf(f));
+        const body = ctx.rules.frontBodyDepthMm;
+        const pieces = !pairs.refused.size && column && beside ? blockers.filter((g) => g.kind !== "column") : [];
+        const away =
+          beside && body !== null && pieces.length > 0 && opensWithout(metered, f, clear, pieces, beside.piece)
+            ? {
+                name: pieceName(beside.piece),
+                ref: islandOf(beside.piece) ?? `"${pieceName(beside.piece)}"`,
+                by: deficitMm(body, beside.gap).short,
+              }
+            : undefined;
+        const front = own._back && frontPhrase(own, index);
+        const facing = `${front ? front.replace("its", "the") : "the front"} of "${fn}"`;
+        const found: Diagnostic = {
+          severity: "warning",
+          code: "W_FURN_CLEARANCE",
+          ...at(own),
+          message: `Fixture "${fn}" needs ${required} mm of clear space in front but ${column ? "a column" : `"${gn}"`} leaves ${available} mm (${short} mm short).`,
+          hints: [
+            // Whether a column can move or shrink is not in the plan, so only the fixture is offered.
+            ...(column
+              ? away
+                ? [
+                    `Move ${away.ref} ${away.by} mm further from ${facing}: the column closes it only together with "${away.name}".`,
+                  ]
+                : []
+              : [
+                  `Move ${(named && islandOf(named)) ?? `"${gn}"`} ${short} mm further from ${facing}.`,
+                  ...(less ? [`Or shrink "${gn}" ${less.words} on the axis facing "${fn}".`] : []),
+                ]),
+            ...(own._back
               ? [
-                  `Move ${away.ref} ${away.by} mm further from the front of "${fn}": the column closes it only together with "${away.name}".`,
+                  `${column && !away ? "Move" : "Or move"} the points of its \`back\` so that ${front ?? "its front"} has ${required} mm of free floor.`,
                 ]
-              : []
-            : [
-                `Move ${(named && islandOf(named)) ?? `"${gn}"`} ${short} mm further from the front of "${fn}".`,
-                ...(less ? [`Or shrink "${gn}" ${less.words} on the axis facing "${fn}".`] : []),
-              ]),
-          `${column && !away ? "Turn" : "Or turn"} "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
-          `Or move "${fn}" to a wall run with ${required} mm of free floor in front of it${column ? `, clear of column "${column.id}"` : ""}.`,
-        ],
-      };
-      const other = named ?? column;
-      citeValues(found, { subject: f, measured: available, limit: required, residual: short, other });
-      const entry = frontEntry(ctx.rules, f.category);
-      out.push(entry === undefined ? found : cite(ctx.rules, `frontClearanceByCategoryMm.${entry}`, found));
+              : [
+                  `${column && !away ? "Turn" : "Or turn"} "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
+                  `Or move "${fn}" to a wall run with ${required} mm of free floor in front of it${column ? `, clear of column "${column.id}"` : ""}.`,
+                ]),
+          ],
+        };
+        const other = named ?? column;
+        citeValues(found, { subject: own, measured: available, limit: required, residual: short, other });
+        if (worst && worst.gap <= gap) continue;
+        const entry = frontEntry(ctx.rules, f.category);
+        worst = {
+          gap,
+          found: entry === undefined ? found : cite(ctx.rules, `frontClearanceByCategoryMm.${entry}`, found),
+        };
+      }
+      if (worst) out.push(worst.found);
     }
     for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "front-budget" : stop);
     filePairSkips(ctx.skip, pairs);
@@ -653,16 +675,23 @@ export const fixtureFloating: LintRule = {
     const reads = pairReads(againstReads(wallSegs));
     const pay = (n: number): boolean => pairs.take(pairReads(n));
     for (const f of furniture) {
-      if (f.poly || !requiresWall(f.category)) continue;
-      if (!pairs.take(reads)) break;
-      if (!isAgainstWall(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs, f.rotate ?? 0, pay)) {
+      if ((f.poly && !f._back) || !requiresWall(f.category)) continue;
+      const backs = backsOf(f);
+      if (!pairs.take(backs.length * reads)) break;
+      const walled = (b: RFurniture): boolean =>
+        isAgainstWall(rectOf(b), ir.walls, rules.fixtureWallTolMm, wallSegs, b.rotate ?? 0, pay);
+      if (!backs.some(walled)) {
         const name = pieceName(f);
         out.push({
           severity: "warning",
           code: "W_FIXTURE_FLOATING",
           ...at(f),
           message: `Fixture "${name}" is not against a wall.`,
-          hints: ["Place it so one edge backs onto a wall — plumbing/venting runs in the wall."],
+          hints: [
+            f._back
+              ? "Run a segment of its `back` along a wall — plumbing/venting runs in the wall."
+              : "Place it so one edge backs onto a wall — plumbing/venting runs in the wall.",
+          ],
         });
       }
     }
@@ -771,6 +800,30 @@ function servedFaultWarning(
   };
 }
 
+const middleOfBox = (b: RFurniture): [number, number] => [b.at.x + b.size.w / 2, b.at.y + b.size.h / 2];
+
+/** `W_FIXTURE_BACK_TO_ROOM` for a piece drawn from its back line, which has no `rotate`: the same floor is written from
+ *  its other side. `g` is null where the numbers would not fit the statement, and `alone` says whether
+ *  the statement draws this piece and no other. */
+function turnedLineWarning(
+  f: RFurniture,
+  walled: readonly RectEdge[],
+  g: D4 | null,
+  alone: () => boolean,
+): Omit<Diagnostic, "span"> {
+  const own = g !== null && g.k === 0 && !g.f && f._instance === undefined && alone();
+  return {
+    severity: "warning",
+    code: "W_FIXTURE_BACK_TO_ROOM",
+    message: `Fixture "${pieceName(f)}" has its back to the room — the wall it stands against is on its ${walled.join("/")} side.`,
+    hints: [
+      own
+        ? `Write it as \`${turnedLine(f)}\`: the same floor, with its back on the wall.`
+        : "Run its `back` along the wall you mean it to back onto, with `side` for the side it stands on.",
+    ],
+  };
+}
+
 /**
  * A wall-requiring fixture that IS touching a wall but has its **back to the room**
  * — the WC whose cistern faces the space instead of the wall it stands on. Distinct
@@ -827,9 +880,41 @@ export const fixtureBackToRoom: LintRule = {
     let serving: ServingWalls | undefined;
     let drawn: Map<string, number> | undefined;
     const statement = (f: RFurniture): string => `${f._file ?? ""}|${f.span?.start}`;
+    /** Does the statement of `f` draw it and no other piece? */
+    const alone = (f: RFurniture): boolean => {
+      if (!drawn) {
+        drawn = new Map();
+        for (const o of furniture) drawn.set(statement(o), (drawn.get(statement(o)) ?? 0) + 1);
+      }
+      return drawn.get(statement(f)) === 1;
+    };
     for (const f of furniture) {
-      if (f.poly || !orientationMatters(f.category)) continue;
+      if ((f.poly && !f._back) || !orientationMatters(f.category)) continue;
       if (!pairs.take(pairReads(reads))) break;
+      if (f.poly) {
+        // A back line with a bend: one segment with its back on a wall is enough, and none is a turn of its own. It is
+        // wrong where no back is on a wall and a front is: the line was drawn along the front.
+        if (polyRooms.length > 0) {
+          const inPoly = polyRooms.find((r) =>
+            backsOf(f).some((b) => {
+              const [x, y] = middleOfBox(b);
+              return pointInPolygon(x, y, r.poly!);
+            }),
+          );
+          if (inPoly) {
+            skip("non-rectangular-room", inPoly);
+            continue;
+          }
+        }
+        const faces = facesOf(f);
+        if (!pairs.take(2 * faces.length * pairReads(reads))) break;
+        const on = (b: RFurniture) => wallBackedEdges(rectOf(b), ir.walls, rules.fixtureWallTolMm, wallSegs);
+        if (backsOf(f).some((b) => on(b)[backEdgeForRotate(b.rotate)] !== null)) continue;
+        const front = (b: RFurniture): RectEdge => backEdgeForRotate((b.rotate ?? 0) + 180);
+        const walled = [...new Set(faces.filter((b) => on(b)[front(b)] !== null).map(front))];
+        if (walled.length > 0) out.push({ ...at(f), ...turnedLineWarning(f, walled, frameOf(f), () => alone(f)) });
+        continue;
+      }
       const cx = f.at.x + f.size.w / 2;
       const cy = f.at.y + f.size.h / 2;
       const inPoly = polyRooms.find((r) => pointInPolygon(cx, cy, r.poly!));
@@ -849,14 +934,7 @@ export const fixtureBackToRoom: LintRule = {
           rules.fixtureWallTolMm,
         );
         if (wrong === null) continue;
-        const alone = (): boolean => {
-          if (!drawn) {
-            drawn = new Map();
-            for (const o of furniture) drawn.set(statement(o), (drawn.get(statement(o)) ?? 0) + 1);
-          }
-          return drawn.get(statement(f)) === 1;
-        };
-        out.push({ ...at(f), ...servedFaultWarning(f, wrong, frameOf(f), ir.grid, alone) });
+        out.push({ ...at(f), ...servedFaultWarning(f, wrong, frameOf(f), ir.grid, () => alone(f)) });
         continue;
       }
       if (backing[backEdgeForRotate(f.rotate)] !== null) continue; // correctly oriented
@@ -875,6 +953,13 @@ export const fixtureBackToRoom: LintRule = {
       // its size is the wrong way round (the size-turn hint).
       const front = backEdgeForRotate((f.rotate ?? 0) + 180);
       if (targets.length === 0 && !backsOntoWall(f.category) && !walled.includes(front)) continue;
+      if (f._back) {
+        out.push({
+          ...at(f),
+          ...turnedLineWarning(f, walled, walled.includes(front) ? frameOf(f) : null, () => alone(f)),
+        });
+        continue;
+      }
       const facing = targets.length === 1 ? rotateForBackEdge(targets[0]!) : null;
       // `facing` is the quarter-turn in PLAN space, but the edit lands in the statement's
       // own source, which for a placed component is its local frame: pull it back through
@@ -1014,9 +1099,14 @@ export const furnitureWallCollision: LintRule = {
           hints: f._seat
             ? [`Move ${islandOf(f)} further from ${wallRef(ctx.ir.walls, hit)}, or seat another side of it.`]
             : offer(
-                "Move or resize it so it clears the wall.",
-                (generic) => (f.poly ? generic : collisionHint(f, fr, wall, ctx, search, generic)),
-                () => moveHint(ctx, wall),
+                f._back
+                  ? "Move the points of its `back`, or write a smaller `depth`, so that it clears the wall."
+                  : "Move or resize it so it clears the wall.",
+                (generic) => (f.poly || f._back ? generic : collisionHint(f, fr, wall, ctx, search, generic)),
+                () =>
+                  f._back
+                    ? `Move the points of its \`back\`, or write a smaller \`depth\`, so that it clears ${wallRef(ctx.ir.walls, wall)}.`
+                    : moveHint(ctx, wall),
               ),
         };
       }

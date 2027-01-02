@@ -16,6 +16,7 @@ import { type CliRun, runArch } from "./helpers/cli.js";
 import { sha256 } from "./helpers/digest.js";
 import { mkTmp } from "./helpers/tmp.js";
 import { invalidBindings, parameter, readers, room, sameWords, sketch, targets, viaRefusals } from "./tables/edit.js";
+import { inToolWords } from "../packages/mcp/test/tool-words.js";
 
 interface Request {
   room: string;
@@ -70,6 +71,40 @@ async function untouched(at: { dir: string; file: string }, args: string[]): Pro
   return run;
 }
 
+/** What the tool's sentence for each refusal must speak of. Written here by hand, and not read from the server. */
+const ABOUT: Record<string, RegExp> = {
+  "changed-draft": /not the text that `expected_hash` names/,
+  "invalid-text": /surrogate pair/,
+  "unsupported-field": /No other field can be changed/,
+  "room-id": /No single room .* `id=`/,
+  "not-root": /inside a component, a loop, a branch or a zone/,
+  imports: /plan with an `import`/,
+  levels: /plan with `level` blocks/,
+  "unsupported-shape": /rectangle with its own `at` and `size`/,
+  "duplicate-clause": /written twice/,
+  parameter: /width reads the name `.+`\. Pass it as `via`/,
+  "via-mismatch": /does not read the name given as `via`/,
+  "ambiguous-parameter": /assigned or shadowed elsewhere/,
+  "diagnostic-limit": /more warnings than the compiler lists/,
+  "unreported-read": /comparison has no row for/,
+  "unread-word": /`.+` is also written where nothing proves/,
+  expression: /not one plain whole number/,
+  "unexpected-via": /Leave out `via`/,
+  "changed-number": /not the number written now/,
+  "invalid-literal": /whole millimetres above zero/,
+  "out-of-range": /outside the range/,
+  unchanged: /already written/,
+  "grid-snapped": /off the plan's `grid`/,
+  "compile-error": /does not compile/,
+  "empty-lock": /names no id/,
+  "invalid-lock": /takes ids written in the plan/,
+  "comparison-failed": /could not be compared/,
+  "lock-changed": /locked element would change/,
+  "lock-unchecked": /locked id could not be checked/,
+  "unreported-wall": /The wall ".+" would change/,
+  "step-limit": /too large for this check/,
+};
+
 /** The CLI's answer on `source`, after checking that the MCP tool gives the same one. */
 async function both(source: string, r: Request): Promise<Out> {
   const hash = sha256(source);
@@ -83,7 +118,15 @@ async function both(source: string, r: Request): Promise<Out> {
     expect(mcp.diagnostics).toBeDefined();
     delete mcp.diagnostics;
   }
-  expect(out).toEqual(mcp);
+  // The tool adds a sentence to each refusal, and it says this reason and no other. The command prints its own.
+  if (!mcp.ok) {
+    const { error } = mcp;
+    expect(error).toMatch(/^[A-Z`].*\.$/);
+    expect(Object.keys(ABOUT).filter((reason) => ABOUT[reason]!.test(String(error)))).toEqual([mcp.reason]);
+    if (out.error === undefined) delete mcp.error;
+    else mcp.error = out.error;
+  }
+  expect(mcp).toEqual(inToolWords(out));
   expect(run.status).toBe(out.ok ? 0 : 2);
   expect(run.stderr).toBe("");
   expect(out).toMatchObject({ written: false, source_hash: hash });

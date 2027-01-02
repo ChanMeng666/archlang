@@ -6,6 +6,21 @@ import type { Point } from "../ast.js";
 import type { AccessEdge } from "../analyze.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import { maxOf } from "../many.js";
+import { DEFAULT_CLEAR_ALLOWANCE_MM } from "./connectors.js";
+
+/** A door as the widths of its leaf are read here. */
+interface LeafWidths {
+  width: number;
+  leaf?: number;
+  clearOpening?: number;
+}
+
+/** Does the door state a size of its own, so that `width` is not all there is to read? */
+const stated = (d: LeafWidths | undefined): boolean => d?.leaf !== undefined || d?.clearOpening !== undefined;
+
+/** The clear width of one hinged leaf: as written, or less the allowance. */
+const ownClear = (d: LeafWidths): number =>
+  d.clearOpening ?? Math.max(0, (d.leaf ?? d.width) - DEFAULT_CLEAR_ALLOWANCE_MM);
 
 /**
  * The connector an edge is measured at: the element itself, or, for a pair of leaves, its first leaf
@@ -33,9 +48,15 @@ export function edgeConnector<C extends { at: Point; width: number }>(
  */
 export function pairSpan(
   e: Pick<AccessEdge, "doorId" | "leaves" | "nominalWidth" | "estimatedClearWidth">,
-  byId: { get(id: string): { width: number } | undefined },
+  byId: { get(id: string): LeafWidths | undefined },
 ): number | undefined {
   if (!e.leaves) return undefined;
+  const [a, b] = e.leaves.map((id) => byId.get(id));
+  // Both leaves as they are, less what the one that gives up more does.
+  if (a && b && (stated(a) || stated(b))) {
+    const [la, lb] = [a.leaf ?? a.width, b.leaf ?? b.width];
+    return la + lb - Math.max(la - ownClear(a), lb - ownClear(b));
+  }
   const wider = maxOf(e.leaves.map((id) => byId.get(id)?.width ?? 0));
   return e.nominalWidth - (wider - e.estimatedClearWidth);
 }
@@ -46,10 +67,13 @@ export function pairSpan(
  * `undefined` for any other door: only one panel of a `sliding` or `glazed_sliding` door is open at a time.
  */
 export function doubleSpan(
-  e: Pick<AccessEdge, "doorId" | "leaves" | "nominalWidth" | "estimatedClearWidth" | "on">,
-  byId: { get(id: string): { width: number; doorKind?: string } | undefined },
+  e: Pick<AccessEdge, "doorId" | "leaves" | "nominalWidth" | "estimatedClearWidth" | "clearOpening" | "on">,
+  byId: { get(id: string): (LeafWidths & { doorKind?: string }) | undefined },
 ): number | undefined {
-  if (e.leaves || e.on || byId.get(e.doorId)?.doorKind !== "double") return undefined;
+  const d = byId.get(e.doorId);
+  if (e.leaves || e.on || d?.doorKind !== "double") return undefined;
+  if (d.leaf !== undefined || e.clearOpening !== undefined)
+    return (d.leaf ?? e.nominalWidth / 2) + (e.clearOpening ?? e.estimatedClearWidth);
   return e.nominalWidth - (e.nominalWidth / 2 - e.estimatedClearWidth);
 }
 
@@ -83,15 +107,18 @@ export interface NarrowerLeaf {
  */
 export function narrowerLeaf(
   e: Pick<AccessEdge, "doorId" | "leaves" | "estimatedClearWidth">,
-  byId: { get(id: string): { at: Point; width: number } | undefined },
+  byId: { get(id: string): (LeafWidths & { at: Point }) | undefined },
 ): NarrowerLeaf | undefined {
   const [a, b] = (e.leaves ?? []).map((id) => byId.get(id));
-  if (!a || !b || a.width === b.width) return undefined;
-  const [wide, narrow] = a.width > b.width ? [a, b] : [b, a];
+  if (!a || !b) return undefined;
+  const sized = stated(a) || stated(b);
+  const size = (d: LeafWidths): number => (sized ? ownClear(d) : d.width);
+  if (size(a) === size(b)) return undefined;
+  const [wide, narrow] = size(a) > size(b) ? [a, b] : [b, a];
   const dx = wide.at.x - narrow.at.x;
   const dy = wide.at.y - narrow.at.y;
   const len = Math.hypot(dx, dy);
-  const clear = Math.max(0, narrow.width - (wide.width - e.estimatedClearWidth));
+  const clear = sized ? ownClear(narrow) : Math.max(0, narrow.width - (wide.width - e.estimatedClearWidth));
   // Millimetres from the jamb the leaves share into the wider leaf; the narrower one is below zero.
   const into = (p: Point): number => ((p.x - narrow.at.x) * dx + (p.y - narrow.at.y) * dy) / len - narrow.width / 2;
   return {

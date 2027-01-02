@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**216 errors** · **154 warnings**
+**218 errors** · **155 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -54,6 +54,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_DOOR_KIND_CLAUSE`](#e_door_kind_clause) | error | That clause is not available on this kind of door. |
 | [`E_DOOR_KIND_CURVED`](#e_door_kind_curved) | error | A sliding-family or garage door cannot sit on a curved wall. |
 | [`E_DOOR_LANDING`](#e_door_landing) | error | A door's `on <stair>.landing` names no landing it can stand on. |
+| [`E_DOOR_LEAF`](#e_door_leaf) | error | A door's `leaf` or `clear opening` does not fit. |
 | [`E_DOOR_LIFT`](#e_door_lift) | error | Garage doors with `lift standard` or `lift high` need a `head`, and `lift high` a length below it. `lift vertical` needs neither. |
 | [`E_DOOR_OPEN_RANGE`](#e_door_open_range) | error | `open` must be between 0 and 1. |
 | [`E_DOOR_WIDTH`](#e_door_width) | error | Door must have a positive width. |
@@ -73,6 +74,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_FLOOR_BOARDS`](#e_floor_boards) | error | Floor boards need a positive size, a joint of zero or more, a finite direction and a pitch the drawing can hold. |
 | [`E_FURN_AGAINST`](#e_furn_against) | error | Invalid `against wall` or `against <room>.<edge>` fixture placement. |
 | [`E_FURN_AGAINST_DEMOLISHED_WALL`](#e_furn_against_demolished_wall) | error | A piece of furniture backs onto a wall marked `status demolish`. |
+| [`E_FURN_BACK`](#e_furn_back) | error | A piece cannot be drawn from its `back` line. |
 | [`E_FURN_CLEAR`](#e_furn_clear) | error | Invalid furniture `clear` clause. |
 | [`E_FURN_FLUSH`](#e_furn_flush) | error | `flush` on a placement that touches no edge. |
 | [`E_FURN_POLYGON`](#e_furn_polygon) | error | Furniture needs a simple polygon footprint with positive area. |
@@ -263,6 +265,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`W_CIRCUITOUS_PATH`](#w_circuitous_path) | warning | A room is reached by a very roundabout path. |
 | [`W_CJK_FONT_MISSING`](#w_cjk_font_missing) | warning | PDF or PNG text needs glyphs from the missing optional CJK font package. |
 | [`W_CLEAR_HEIGHT_MISMATCH`](#w_clear_height_mismatch) | warning | A storey's written clear height disagrees with the one its heights give. |
+| [`W_COMPILE_OPTION`](#w_compile_option) | warning | `compile()` was given an option it cannot use. |
 | [`W_CONNECTOR_AMBIGUOUS`](#w_connector_ambiguous) | warning | A door or cased opening does not join two rooms cleanly. |
 | [`W_CORRIDOR_DRAWN_INSIDE`](#w_corridor_drawn_inside) | warning | The only way in reads as the balcony: a corridor, hall or entry with no door out opens only into the dwelling. |
 | [`W_DATUM_LOWEST_STOREY`](#w_datum_lowest_storey) | warning | A terrain, an absolute datum or a ground level is measured from a basement's floor. |
@@ -779,7 +782,7 @@ let x = sqrt(4)   # fixed: within the domain
 
 *error* — That clause is not available on this kind of door.
 
-**Cause.** A `door` statement carries a clause its kind has no meaning for: `hinge` on any of the sliding family (`sliding`/`glazed_sliding`/`barn`/`bifold`/`pocket` — nothing is hinged to a jamb) or on a `double` door (a leaf hangs on each jamb, so there is no side to choose), `swing` on a `sliding`, `glazed_sliding` or `pocket` door (the panel stays in the plane of the wall, or inside it), or `slide`/`open` on a `hinged` or `double` door (nothing travels along the wall). `lift` (where the open panel goes) belongs to `garage` only, and a `garage` door takes nothing else. `slide both` (two leaves that part from the middle) belongs to `barn`, `pocket` and `glazed_sliding` only: `sliding` and `bifold` do not take it, so there it is this error at the word `both`, with no machine fix (the kind is the author's choice). ArchLang refuses rather than draws the statement as if the clause were absent — silently ignoring a written clause is the silent-error design this project rules out (the v1.23 precedent: rectangle-only clauses REFUSE a polygon room rather than approximate it).
+**Cause.** A `door` statement carries a clause its kind has no meaning for: `hinge` on any of the sliding family (`sliding`/`glazed_sliding`/`barn`/`bifold`/`pocket` — nothing is hinged to a jamb) or on a `double` door (a leaf hangs on each jamb, so there is no side to choose), `swing` on a `sliding`, `glazed_sliding` or `pocket` door (the panel stays in the plane of the wall, or inside it), or `slide`/`open` on a `hinged` or `double` door (nothing travels along the wall). `lift` (where the open panel goes) belongs to `garage` only, and a `garage` door takes nothing else. `leaf` and `clear opening` (the sizes of a swinging leaf) belong to `hinged` and `double` only. `slide both` (two leaves that part from the middle) belongs to `barn`, `pocket` and `glazed_sliding` only: `sliding` and `bifold` do not take it, so there it is this error at the word `both`, with no machine fix (the kind is the author's choice). ArchLang refuses rather than draws the statement as if the clause were absent — silently ignoring a written clause is the silent-error design this project rules out (the v1.23 precedent: rectangle-only clauses REFUSE a polygon room rather than approximate it).
 
 **Fix.** Delete the clause (the machine-applicable fix does exactly that), or change the door's kind to one the clause belongs to. `swing` on a `barn` or `bifold` door is legal and means which FACE of the wall the panel hangs on or folds toward — it is not a leaf arc.
 
@@ -834,6 +837,26 @@ door on n at 1800 width 900 on st1.landing   # error: half of the doorway is pas
 stair id=st1 dir up width 1000 { flight at (0,1100) size 1000x1300 landing at (0,100) size 2000x1000 flight at (1000,1100) size 1000x1300 }
 wall id=n exterior thickness 200 { (0,0) (4000,0) }
 door on n at 1000 width 900 on st1.landing   # fixed: the whole doorway is against it
+```
+
+## E_DOOR_LEAF
+
+*error* — A door's `leaf` or `clear opening` does not fit.
+
+**Cause.** `width` is the hole in the wall. `leaf <mm>` is the door that hangs in it, centred, and `clear opening <mm>` is what it leaves to walk through. So the leaf can be no wider than the hole, and the clear opening no wider than the leaf (or than the hole, with no `leaf` written). On a `double` door `leaf` is one leaf, and two together can be no wider than the hole; `clear opening` is the width with both open, no wider than the two leaves. Each must be more than 0.
+
+**Fix.** Write the sizes so that `width` ≥ `leaf` ≥ `clear opening` (on a `double` door, `width` ≥ twice the `leaf` ≥ `clear opening`), or leave out the one you do not know: without `leaf` the door fills the hole, and without `clear opening` the clear width is estimated.
+
+```arch static
+wall id=w1 exterior thickness 200 { (0,0) (4000,0) }
+door on w1 at 50% width 900 leaf 926   # error: wider than the hole
+```
+
+**Fixed.**
+
+```arch static
+wall id=w1 exterior thickness 200 { (0,0) (4000,0) }
+door on w1 at 50% width 1000 leaf 926 clear opening 865   # fixed: each fits in the one before
 ```
 
 ## E_DOOR_LIFT
@@ -1196,11 +1219,29 @@ wall id=p partition thickness 100 { (4000,0) (4000,5000) }
   furniture wardrobe against wall p side left size 1200x600   # fixed: the wall stays
 ```
 
+## E_FURN_BACK
+
+*error* — A piece cannot be drawn from its `back` line.
+
+**Cause.** `furniture <kind> back (x,y) (x,y)… depth <mm> [side left|right]` draws a piece from the line its back runs on. It works for `worktop` and `counter`, and for a word that is not a catalogued kind, which draws a plain outline. A sofa is refused for now: `sofa_l` is an L by itself. The line has two to six points and one to five segments. Each segment runs straight across or straight down the page, and the next one turns a right angle. A bend inward takes one `depth` off the front on each side of it: an end segment with one has to be longer than the `depth`, and a segment with one at both ends longer than twice the `depth`. A bend outward gives that back. No two parts of the piece may meet away from a shared corner. The points, `depth` and `side` say where the piece stands, how big it is and which way it faces, so `at`, `polygon`, `against`, `in … centered` or `anchor`, `size`, `rotate`, `facing`, `mirror` and `seating` are refused beside them.
+
+**Fix.** Follow the message: write the points it gives, make the short segment longer or the `depth` smaller, delete the clause it names, or draw the piece with `polygon`.
+
+```arch static
+furniture worktop back (100,2500) (100,100) (1300,100) (1300,2500) depth 600   # error: no floor between the arms
+```
+
+**Fixed.**
+
+```arch static
+furniture worktop back (100,2500) (100,100) (2300,100) (2300,2500) depth 600   # fixed: 1000 mm between the arms
+```
+
 ## E_FURN_CLEAR
 
 *error* — Invalid furniture `clear` clause.
 
-**Cause.** `clear front|sides|left|right <mm>` declares a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. `clear sides` is both sides, so it cannot stand beside `clear left` or `clear right`. `clear corners` takes no depth: it asks for the rectangle where `clear front` meets each side written, so it needs both. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone. Name each kind once (an alias is the same kind). Use a positive `within`, and never on `front` or after `clear corners`. `allow any`, `allow door`, `allow wall` and `allow column` are refused. Door swings, walls and columns always count.
+**Cause.** `clear front|sides|left|right <mm>` declares a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. `clear sides` is both sides, so it cannot stand beside `clear left` or `clear right`. `clear corners` takes no depth: it asks for the rectangle where `clear front` meets each side written, so it needs both. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone. Name each kind once (an alias is the same kind). Use a positive `within`, and never on `front` or after `clear corners`. `allow any`, `allow door`, `allow wall` and `allow column` are refused. Door swings, walls and columns always count. A piece drawn from its `back` line takes `clear front` alone, which applies to every front: its open ends have no zone yet.
 
 **Fix.** Write one positive depth per zone, e.g. `clear front 600`, keep either `clear sides` or the sides one by one, write `clear front` and a side beside `clear corners`, name a furniture kind after `allow`, or drop the clause.
 
@@ -4625,7 +4666,7 @@ window on w at 1500 width 1200   # fixed: a window on its wall
 
 **Expect.** Write `expect W_BED_HEAD_AT_WINDOW reason "Explain why"` before the flagged standalone furniture.
 
-**Cause.** The headboard of a `bed` or `double_bed` runs along a window opening on an exterior wall. The head is the pillow edge after turning the symbol. It must lie within 30 mm of the wall face and overlap the opening by more than 100 mm. ArchLang sets this allowance and the default sill threshold (`bedHeadSillMm`, 1500 mm). At or above the threshold the check is silent. An omitted `sill` means 900 mm.
+**Cause.** The headboard of a `bed` or `double_bed` runs along a window opening on an exterior wall. The head is the pillow edge after turning the symbol. It must lie within 30 mm of the wall face and overlap the opening by more than 100 mm. ArchLang sets this allowance and the default sill threshold (`bedHeadSillMm`, 1500 mm). At or above the threshold the check is silent. An omitted `sill` means 900 mm. The sill counts from the floor the bed stands on (`floor_offset`).
 
 **Fix.** Move the bed so the whole headboard rests against solid wall.
 
@@ -4764,6 +4805,27 @@ level 1 height 3000 clear 2400 { }
 ```arch static
 level 1 height 3000 clear 2700 { }
   level 2 slab 300 { }   # fixed: 3000 - 300 = 2700
+```
+
+## W_COMPILE_OPTION
+
+*warning* — `compile()` was given an option it cannot use.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** The options object of `compile(source, options)` has a name `compile()` does not know, or a value of the wrong kind: `theme` is an object of colours and sizes and not a theme's name, `overlays` is an array, `onError` is `"svg"` or left out. The plan is still drawn. The report stands at source offset 0, since the fault is the option and not the source, and names at most ten options. TypeScript refuses these while you write; this warning is for a program in plain JavaScript. A value of `null` or `undefined` counts as left out. A wrong `plugins` is `E_PLUGIN_SHAPE`. Only the library gives this warning: the command line checks its flags itself.
+
+**Fix.** Correct the name or the value as the message says. For a built-in theme pass `theme: THEMES.blueprint` (import `THEMES` from the same package), or write `theme blueprint` in the plan.
+
+```arch static
+room id=a at (0,0) size 4000x3000   # compile(source, { "theme": "blueprint" }) — warning: `theme` is an object
+```
+
+**Fixed.**
+
+```arch static
+theme blueprint
+room id=a at (0,0) size 4000x3000   # compile(source)
 ```
 
 ## W_CONNECTOR_AMBIGUOUS
@@ -5452,7 +5514,7 @@ door on w at 3000 width 900 swing inward
 
 **Expect.** Write `expect W_FIXTURE_BACK_TO_ROOM reason "Explain why"` before the flagged standalone furniture.
 
-**Cause.** A fixture whose symbol has a distinct back — a plumbed one (a WC's cistern, a basin's tap, a counter's nosing) or a piece of furniture that simply has a front (a bed's headboard, a wardrobe's door line, a bookshelf's open face) — is touching a wall, but its back is turned to the room instead of to that wall: the drawing shows the WC's tank, or the headboard, sticking into the floor space. Position right, quarter-turn wrong: fixture symbols are drawn with their back on the TOP edge, so `rotate` is what aims them (0 = back to the north, 90 = east, 180 = south, 270 = west). A rotation-symmetric symbol (a shower tray, a round stool) never trips this, nor does arranged seating whose back to the room is a legitimate layout. A fixture that touches no wall at all is `W_FIXTURE_FLOATING` instead — and only where the piece genuinely needs one for services, which furniture does not. A piece that touches a wall only with a side or an end its catalogued footprint rules out as a back, its drawn front off the wall too (a bed lengthwise along a wall, a wardrobe end-on to one), is a layout, not a back to the room, and is not judged; a piece whose front is on a wall is, and so is a plumbed or vented fixture or a wall-mounted one (the catalogue's `wallMounted` families: `ev_charger`, `fireplace`, `radiator`, `tv`, `towel_rail`, `whiteboard` and `climber`), because its back must reach any wall it touches. A `reception_desk` is read the other way round: its symbol draws the side visitors come to along its back, so it warns when that side is at a wall, and not when the staff side is. Its turn is the opposite of the one the fix gives for a back: 180 at a north wall, 270 at an east one, 0 at a south one, 90 at a west one. A desk drawn across its size warns too, with a fix when one long side is at the wall and none when only an end is; one drawn along its size with only an end at a wall does not. Nor does one that serves people through the wall: over a wall up to 1200 mm high, or through a cased opening or an inside window with its sill up to 1200 mm (ArchLang's own figure for what a person can be served over). In front of an outside window it warns with no fix, because a plan does not say whether people are served there (a kiosk): write `expect` if they are. A desk with a `clear` zone gets no fix either, since its zones turn with it. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
+**Cause.** A fixture whose symbol has a distinct back — a plumbed one (a WC's cistern, a basin's tap, a counter's nosing) or a piece of furniture that simply has a front (a bed's headboard, a wardrobe's door line, a bookshelf's open face) — is touching a wall, but its back is turned to the room instead of to that wall: the drawing shows the WC's tank, or the headboard, sticking into the floor space. Position right, quarter-turn wrong: fixture symbols are drawn with their back on the TOP edge, so `rotate` is what aims them (0 = back to the north, 90 = east, 180 = south, 270 = west). A rotation-symmetric symbol (a shower tray, a round stool) never trips this, nor does arranged seating whose back to the room is a legitimate layout. A fixture that touches no wall at all is `W_FIXTURE_FLOATING` instead — and only where the piece genuinely needs one for services, which furniture does not. A piece that touches a wall only with a side or an end its catalogued footprint rules out as a back, its drawn front off the wall too (a bed lengthwise along a wall, a wardrobe end-on to one), is a layout, not a back to the room, and is not judged; a piece whose front is on a wall is, and so is a plumbed or vented fixture or a wall-mounted one (the catalogue's `wallMounted` families: `ev_charger`, `fireplace`, `radiator`, `tv`, `towel_rail`, `whiteboard` and `climber`), because its back must reach any wall it touches. A `reception_desk` is read the other way round: its symbol draws the side visitors come to along its back, so it warns when that side is at a wall, and not when the staff side is. Its turn is the opposite of the one the fix gives for a back: 180 at a north wall, 270 at an east one, 0 at a south one, 90 at a west one. A desk drawn across its size warns too, with a fix when one long side is at the wall and none when only an end is; one drawn along its size with only an end at a wall does not. Nor does one that serves people through the wall: over a wall up to 1200 mm high, or through a cased opening or an inside window with its sill up to 1200 mm (ArchLang's own figure for what a person can be served over). In front of an outside window it warns with no fix, because a plan does not say whether people are served there (a kiosk): write `expect` if they are. A desk with a `clear` zone gets no fix either, since its zones turn with it. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit. A piece drawn from its `back` line has no `rotate`. It warns when a front is at a wall and no segment has its back on one, and the hint writes the same floor from its other side.
 
 **Fix.** Get the plan `size` right first, then the `rotate`. `size` is W×H in plan axes, and a fixture's catalogued depth runs AWAY from the wall it backs onto, so the size decides which walls it can back onto: a WC (400 along × 700 deep) is `size 400x700` against a north or south wall and `size 700x400` against an east or west one. With the size right, add the `rotate` that puts the back on the walled edge (0 = back to the north, 90 = east, 180 = south, 270 = west); the machine-applicable fix inserts it when exactly one walled edge fits the size. Or let it be derived: `in <room> anchor <edge>` derives the rotation once the size fits that edge, and `against wall <id>` takes `size` as along×depth and derives both. A `rotate` on a size the wrong way round silences this warning but draws the symbol squashed. A square size, or a family whose catalogued footprint is square (`counter`, `stove`), can back onto any edge.
 
@@ -5639,7 +5701,7 @@ furniture bed  at (2600,500) size 1500x2000   # fixed: beside the sofa
 | `measured_mm` | mm | the length of window it covers |
 | `other` | element | the window |
 
-**Cause.** A tall unit (the catalogue's `tall` families: `fridge`, `wardrobe`, `bookshelf`, `locker`, `pantry`, `server_rack` and `display_cabinet`) has a footprint that overlaps a window's span on its straight host wall, within the ruleset's `fixtureWallTolMm` (300 mm) of the wall's centreline on either side: it stands against the wall, across the glass, blocking the window's light and view. Measured from the drawn footprint and the window's span, never from bounding boxes. A window whose sill is at or above 2100 mm (a door head) is a high window over full-height storage and is not judged; a window on a curved wall is not measured (a `curved-window-host` coverage skip). A window with `sill 0` has no sill to stand a low unit under, so any other piece at the cut plane warns too when it overlaps that span and stands on the wall's face (not a rug or an overhead piece, and not a cooking surface, which is `W_HOB_UNDER_WINDOW`'s; a long `island` is read here by its whole outline, and when its drawn hob plate is under the same window `W_HOB_UNDER_WINDOW` reports the plate as well). A window with no `sill` clause takes the 900 mm default and is not read this way.
+**Cause.** A tall unit (the catalogue's `tall` families: `fridge`, `wardrobe`, `bookshelf`, `locker`, `pantry`, `server_rack` and `display_cabinet`) has a footprint that overlaps a window's span on its straight host wall, within the ruleset's `fixtureWallTolMm` (300 mm) of the wall's centreline on either side: it stands against the wall, across the glass, blocking the window's light and view. Measured from the drawn footprint and the window's span, never from bounding boxes. A window whose sill is at or above 2100 mm (a door head) is a high window over full-height storage and is not judged; a window on a curved wall is not measured (a `curved-window-host` coverage skip). A window with `sill 0` has no sill to stand a low unit under, so any other piece at the cut plane warns too when it overlaps that span and stands on the wall's face (not a rug or an overhead piece, and not a cooking surface, which is `W_HOB_UNDER_WINDOW`'s; a long `island` is read here by its whole outline, and when its drawn hob plate is under the same window `W_HOB_UNDER_WINDOW` reports the plate as well). A window with no `sill` clause takes the 900 mm default and is not read this way. The sill counts from the floor the piece stands on (`floor_offset`).
 
 **Fix.** Slide the unit along the wall clear of the window's span (the hint gives the shorter slide that fits, when one does), move the window, or stand a unit no higher than the sill there instead: a worktop, a chest of drawers or a washer goes under a window, a fridge or a wardrobe beside it.
 
@@ -5691,7 +5753,7 @@ furniture sofa at (350,2300) size 2000x900   # lint: crosses the partition at y3
 | `residual_mm` | mm | how far `measured_mm` falls short of `limit_mm` |
 | `other` | element | the piece or column in front |
 
-**Cause.** Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin, WC or squat WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction, unless walls hide it completely. Another sanitary fixture (a WC, squat WC, basin, bidet, urinal, shower, bath or sink), a worktop or a `column` counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between (a column, with no walls that hide its whole width). Pieces and columns that touch are read as one. At a WC or squat WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, a fixed piece behind it is not judged, nor an appliance or a column whose whole width it could hide, and the coverage report files `curved-front-wall`; a column a plugin draws with no size files `unsized-column`. The warning gives the depth asked (the catalogue's, or the one the caller's ruleset sets for the category in `frontClearanceByCategoryMm`; past the catalogue's depth, walls that hide a piece completely take it out of the front), the space left and the shortfall. For a column the hints offer to turn or move the fixture, or to move a piece that closes the front only together with the column; never to move the column, since a plan does not say whether it can.
+**Cause.** Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin, WC or squat WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction, unless walls hide it completely. Another sanitary fixture (a WC, squat WC, basin, bidet, urinal, shower, bath or sink), a worktop or a `column` counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between (a column, with no walls that hide its whole width). Pieces and columns that touch are read as one. At a WC or squat WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, a fixed piece behind it is not judged, nor an appliance or a column whose whole width it could hide, and the coverage report files `curved-front-wall`; a column a plugin draws with no size files `unsized-column`. The warning gives the depth asked (the catalogue's, or the one the caller's ruleset sets for the category in `frontClearanceByCategoryMm`; past the catalogue's depth, walls that hide a piece completely take it out of the front), the space left and the shortfall. For a column the hints offer to turn or move the fixture, or to move a piece that closes the front only together with the column; never to move the column, since a plan does not say whether it can. A piece drawn from its `back` line is measured in front of each segment, and gets one warning, for the front with the least space. Its own opposite arm is not reported here: a written `clear front` measures it.
 
 **Fix.** Move the obstructing furniture by the shortfall the warning quotes, or shrink it where what is left is still a usable size (the hint offers that only then, with the new `at` where the piece must move too, and never for a bed or a fixture its maker sizes; a counter may only be shorter), turn the fixture so its front faces clear floor (its back must stay on a wall), or move the fixture to a wall run with the clearance free in front of it.
 
@@ -5725,7 +5787,7 @@ furniture sofa at (0,1500) size 2000x900   # fixed: the stove front is clear
 | `residual_mm` | mm, optional | how far `measured_mm` falls short of `limit_mm`; absent for an island's stools, whose sentence gives none |
 | `other` | element | what stands in the zone |
 
-**Cause.** The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured. A piece of a kind the zone names with `allow <kind>` does not count; a `clear front` with an `allow` leaves `W_FURN_CLEARANCE` running at any depth. An island's `seating … clear behind <mm>` is judged the same way, from the outer face of each stool straight out across that side, and the warning gives the least depth behind any stool.
+**Cause.** The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured. A piece of a kind the zone names with `allow <kind>` does not count; a `clear front` with an `allow` leaves `W_FURN_CLEARANCE` running at any depth. An island's `seating … clear behind <mm>` is judged the same way, from the outer face of each stool straight out across that side, and the warning gives the least depth behind any stool. A piece drawn from its `back` line is measured in front of each segment, its own opposite arm included. It gets one warning, for the least depth, and a hint names the front.
 
 **Fix.** Move the obstruction or the piece apart by the shortfall the warning quotes, or lower the declared depth if less will do.
 
@@ -6023,7 +6085,7 @@ furniture counter at (2200,100) size 400x600   # fixed: 400 mm of worktop each s
 | `measured_mm` | mm | the length of window it stands under |
 | `other` | element | the window |
 
-**Cause.** A cooking surface (`stove`, `hob`, `cooktop`) stands against a window's wall across part of its span, on either side of the wall: its footprint overlaps, with positive area, the window's span within `fixtureWallTolMm` (300 mm) of the wall's centreline, the band `W_FURNITURE_OVER_WINDOW` reads for a tall unit, and its nearest side stands no more than 30 mm off the wall's face. One farther off, or on a return wall with only a corner in the band, is beside the window and not under it. A long `island` draws a hob plate into itself and is read as one: the span covered is the drawn plate's, where the symbol draws it (turn and mirror included), and the side against the wall is the island's. A curtain or blind then hangs over the flames, and opening the window means reaching across the burners: the NKBA Kitchen Planning Guidelines (guideline 20, cooking surface safety) say not to locate the cooking surface under an operable window. Every window is judged, whatever its kind, because a curtain hangs in front of a pane that does not open too; one whose sill is at or above 2100 mm is out of reach and is not, and one on a curved wall is not measured. Every plan is read, a café's kitchen as a dwelling's.
+**Cause.** A cooking surface (`stove`, `hob`, `cooktop`) stands against a window's wall across part of its span, on either side of the wall: its footprint overlaps, with positive area, the window's span within `fixtureWallTolMm` (300 mm) of the wall's centreline, the band `W_FURNITURE_OVER_WINDOW` reads for a tall unit, and its nearest side stands no more than 30 mm off the wall's face. One farther off, or on a return wall with only a corner in the band, is beside the window and not under it. A long `island` draws a hob plate into itself and is read as one: the span covered is the drawn plate's, where the symbol draws it (turn and mirror included), and the side against the wall is the island's. A curtain or blind then hangs over the flames, and opening the window means reaching across the burners: the NKBA Kitchen Planning Guidelines (guideline 20, cooking surface safety) say not to locate the cooking surface under an operable window. Every window is judged, whatever its kind, because a curtain hangs in front of a pane that does not open too; one whose sill is at or above 2100 mm is out of reach and is not, and one on a curved wall is not measured. The sill counts from the floor the piece stands on (`floor_offset`). Every plan is read, a café's kitchen as a dwelling's.
 
 **Fix.** Slide the hob along its wall past the window (the hint gives the distance when a slide fits), or stand it on another wall, and stand the sink or a worktop under the window, or move the window. There is no machine-applicable fix: which one moves is the author's choice.
 
@@ -6298,7 +6360,7 @@ door double at (4000,0) width 2400 wall w   # fixed: two leaves of 1200
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** Lengths are millimetres. A rectangle room whose `size` has both sides under 100 mm (`size 4x3`), or a wall thickness under 10 mm (`thickness 0.2`), or a furniture `size` with both sides under 10 mm (`size 1.8x0.9`) or one such side that is not a whole number (`size 1800x0.9`; a side with its unit, `6.4mm`, does not count), or a door, window or opening `width` under 10 mm (`width 0.9`), or a `polygon` room with every coordinate under 100 mm (`polygon (0,0) (4,0) (4,3)`), was almost certainly written in metres. A width or a coordinate with its unit (`8mm`, `0.9m`) does not count. The plan draws the value as written. In a plan that wrote `units ft` or `units in` (an error of its own), the hint gives the clause in feet or inches (`size 12ftx10ft`, `width 3ft`, `thickness 6in`) instead, or is left out where the length already carries a unit or is not a plain number.
+**Cause.** Lengths are millimetres. A rectangle room whose `size` has both sides under 100 mm (`size 4x3`), or a wall thickness under 10 mm (`thickness 0.2`), or a furniture `size` with both sides under 10 mm (`size 1.8x0.9`) or one such side that is not a whole number (`size 1800x0.9`; a side with its unit, `6.4mm`, does not count), or a door, window or opening `width` under 10 mm (`width 0.9`), or a door's `leaf` or `clear opening` under 10 mm (`leaf 0.8`), or the `depth` of a piece drawn from its `back` line under 10 mm (`depth 0.6`), or a `polygon` room with every coordinate under 100 mm (`polygon (0,0) (4,0) (4,3)`), was almost certainly written in metres. A width, a depth or a coordinate with its unit (`8mm`, `0.9m`) does not count. The plan draws the value as written. In a plan that wrote `units ft` or `units in` (an error of its own), the hint gives the clause in feet or inches (`size 12ftx10ft`, `width 3ft`, `thickness 6in`) instead, or is left out where the length already carries a unit or is not a plain number.
 
 **Fix.** Write the length in millimetres, or with its unit (`4m`, `12ft6in`); where the hint can tell what was meant, it gives the clause.
 

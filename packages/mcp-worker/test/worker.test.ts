@@ -49,6 +49,7 @@ import {
   WHILE_PROOF_WORK,
 } from "../src/limits.js";
 import { PNG_HOSTED, VIEWER_URI } from "../src/server.js";
+import { inToolWords } from "../../mcp/test/tool-words.js";
 
 // Every call `fix` makes to the core's `while` prover, with the budget it had before and after it.
 const proofCalls = vi.hoisted(() => [] as { before?: number; after?: number; proven: number }[]);
@@ -175,8 +176,8 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(report).toMatchObject({ ok: false, parsed: false, changed: false, formatted: source, refusal });
     const params = { name: "fmt", arguments: { source } };
     const stdio = await connect();
-    expect(toolText(await stdio.callTool(params))).toEqual(report);
-    expect(toolText(await rpc("tools/call", params))).toEqual(report);
+    expect(toolText(await stdio.callTool(params))).toEqual(inToolWords(report));
+    expect(toolText(await rpc("tools/call", params))).toEqual(inToolWords(report));
   });
 
   it("compile links the viewer: on its definition and on every result", async () => {
@@ -1742,7 +1743,7 @@ describe("the hosted wording of the shell fixes: no npx where there is no shell"
   it("explain words all shell fixes for the hosted surface and returns every other entry as catalogued", async () => {
     for (const [code, row] of Object.entries(HOSTED_REFUSAL_FIXES)) {
       const out = toolText(await rpc("tools/call", { name: "explain", arguments: { code } }));
-      expect(out.entry).toEqual({ ...ERROR_CATALOG[code], fix: row.hosted });
+      expect(out.entry).toEqual(inToolWords({ ...ERROR_CATALOG[code], fix: row.hosted }));
       expect(out.entry.fix).not.toMatch(/`npm\b|--install|--import-root/);
       expect(JSON.stringify(out)).not.toMatch(NPX);
     }
@@ -1750,7 +1751,7 @@ describe("the hosted wording of the shell fixes: no npx where there is no shell"
     for (const code of Object.keys(ERROR_CATALOG)) {
       if (Object.hasOwn(HOSTED_REFUSAL_FIXES, code)) continue;
       const out = toolText(await rpc("tools/call", { name: "explain", arguments: { code } }));
-      expect(out.entry, code).toEqual(ERROR_CATALOG[code]);
+      expect(out.entry, code).toEqual(inToolWords(ERROR_CATALOG[code]));
       expect(JSON.stringify(out.entry), code).not.toMatch(NPX);
     }
   }, 60_000);

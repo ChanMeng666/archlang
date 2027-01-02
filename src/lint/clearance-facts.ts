@@ -17,9 +17,10 @@
  * as the messages round them ({@link mm}). Reads only; `lint()` never sees it.
  */
 
+import { leafClearOpening } from "../door-sizes.js";
 import { outlinesUnread, takeOutline, partsAlong } from "./outline-steps.js";
-import { DEFAULT_CLEAR_ALLOWANCE_MM } from "../analyze.js";
-import { connectorClearWidth } from "../analyze/access-graph.js";
+import { estimatedClear } from "../analyze/access-graph.js";
+import { clearOf } from "../analyze/clear-width.js";
 import { openPart } from "../analyze/door-pair-spans.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { fixtureSits, type FixtureSits } from "../fixture-sits.js";
@@ -45,6 +46,8 @@ import {
   hobNearHost,
   hobRect,
   hobSideGap,
+  bandsByFloor,
+  floorLengthFor,
   isFloorLength,
   isLowUnit,
   isServiceCounter,
@@ -54,7 +57,6 @@ import {
   pieceHobCover,
   roomOf,
   wcWorld,
-  windowBands,
   windowCover,
 } from "./clearance-measure.js";
 import { buildLintContext, type LintContext, type LintRule } from "./context.js";
@@ -286,7 +288,7 @@ function wcFacts(ctx: LintContext): WcFact[] {
 
 function furnitureFacts(ctx: LintContext): FurnitureFact[] {
   return ctx.furniture.map((f) => {
-    const front = f.poly ? 0 : frontClearanceMm(f.category);
+    const front = f.poly && !f._back ? 0 : frontClearanceMm(f.category);
     const sits = fixtureSits(f.category);
     return {
       id: f.id,
@@ -305,13 +307,13 @@ function coverFact(w: { id: string; width: number }, c: { covered: number; acros
 function tallUnitFacts(ctx: LintContext): TallUnitFact[] {
   const tall = ctx.furniture.filter((f) => isTallUnit(f.category));
   if (tall.length === 0) return [];
-  const bands = windowBands(ctx.windows);
+  const bandsFor = bandsByFloor(ctx);
   const tol = ctx.rules.fixtureWallTolMm;
   return tall.map((f) => ({
     id: f.id,
     category: f.category,
     ...roomKey(f, ctx),
-    windows: bands.flatMap((b) => {
+    windows: bandsFor(f).flatMap((b) => {
       const c = windowCover(b, footprintOf(f), tol, takeOutline(ctx));
       return c === null ? [] : [coverFact(b.w, c)];
     }),
@@ -319,12 +321,13 @@ function tallUnitFacts(ctx: LintContext): TallUnitFact[] {
 }
 
 function lowUnitFacts(ctx: LintContext): LowUnitFact[] {
-  const bands = windowBands(ctx.windows.filter(isFloorLength));
-  if (bands.length === 0) return [];
+  const reached = floorLengthFor(ctx);
+  const bandsFor = bandsByFloor(ctx);
   const tol = ctx.rules.fixtureWallTolMm;
   return ctx.furniture.flatMap((f) => {
-    if (!isLowUnit(f.category)) return [];
-    const windows = bands.flatMap((b) => {
+    if (!isLowUnit(f.category) || !reached(f)) return [];
+    const windows = bandsFor(f).flatMap((b) => {
+      if (!isFloorLength(b)) return [];
       const c = lowUnitCover(b, footprintOf(f), tol, takeOutline(ctx));
       return c === null ? [] : [coverFact(b.w, c)];
     });
@@ -335,7 +338,7 @@ function lowUnitFacts(ctx: LintContext): LowUnitFact[] {
 function hobFacts(ctx: LintContext): HobFact[] {
   const hobs = ctx.furniture.filter(cooksOn);
   if (hobs.length === 0) return [];
-  const bands = windowBands(ctx.windows);
+  const bandsFor = bandsByFloor(ctx);
   const tol = ctx.rules.fixtureWallTolMm;
   const landing = ctx.rules.hobLandingMm;
   const tall = ctx.furniture.filter((f) => isTallUnit(f.category));
@@ -347,7 +350,7 @@ function hobFacts(ctx: LintContext): HobFact[] {
       id: f.id,
       category: f.category,
       ...roomKey(f, ctx),
-      windows: bands.flatMap((b) => {
+      windows: bandsFor(f).flatMap((b) => {
         const c = windowCover(b, r, tol, takeOutline(ctx), "hob");
         if (c === null) return [];
         const near = "w" in body ? hobNearHost(b, body) : c.nearest!;
@@ -369,13 +372,13 @@ function hobFacts(ctx: LintContext): HobFact[] {
 
 function doorwayFacts(ctx: LintContext): DoorwayFact[] {
   const depth = ctx.rules.doorwayLandingMm;
-  const clear = new Map(ctx.access().edges.map((e) => [e.doorId, e.estimatedClearWidth] as const));
+  const clear = new Map(ctx.access().edges.map((e) => [e.doorId, clearOf(e)] as const));
   // Each leaf of a pair has a row of its own, so its own clear width, not the doorway's.
-  const widths = new Map(ctx.doors.map((d) => [d.id, d.width]));
+  const widths = new Map(ctx.doors.map((d) => [d.id, leafClearOpening(d) ?? estimatedClear(d)]));
   for (const e of ctx.access().edges)
     for (const id of e.leaves ?? []) {
       const w = widths.get(id);
-      if (w !== undefined) clear.set(id, connectorClearWidth("door", w, DEFAULT_CLEAR_ALLOWANCE_MM));
+      if (w !== undefined) clear.set(id, w);
     }
   const unread = () => (approachColumns(ctx).unread() ? { columns_unread: true as const } : {});
   const one = (c: RDoor | ROpening): DoorwayFact => {

@@ -146,6 +146,16 @@ describe.skipIf(!available && !process.env.CI)("the Python entry point", { timeo
     expect(r.seen).toEqual({ args: [...NPX, "compile", "-", "-o", "-"], stdin: PLAN });
   });
 
+  it("compile() refuses a source that is no text, in words, before it starts anything (RM9.1068)", () => {
+    const r = run(["-c", 'import archlang; archlang.compile(b"plan")']);
+    expect(r.stderr).toContain(
+      'TypeError: source must be a str, not bytes; decode it first, for example source.decode("utf-8")',
+    );
+    expect(r.seen).toBeNull();
+    const none = run(["-c", "import archlang; archlang.compile(None)"]).stderr;
+    expect(none.replaceAll("\r\n", "\n")).toContain("must be a str, not NoneType\n");
+  });
+
   it("compile(level=) names the storey", () => {
     const r = run(["-c", 'import archlang; archlang.compile("x", level=2)']);
     expect(r.seen?.args, r.stderr).toEqual([...NPX, "compile", "-", "-o", "-", "--level=2"]);

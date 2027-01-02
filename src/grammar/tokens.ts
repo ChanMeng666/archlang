@@ -99,6 +99,8 @@ export const ATTRIBUTE_KEYWORDS = [
   // `door garage … lift standard`: read as a clause only on the door's own line.
   "lift",
   ...REVEAL_CLAUSE_WORDS,
+  // `door … leaf <mm>`: one leaf's own width, read on the door's own line.
+  "leaf",
   "offset",
   "text",
   "close",
@@ -189,6 +191,8 @@ export const ATTRIBUTE_KEYWORDS = [
   "seating",
   "stools",
   "behind",
+  // `furniture … back (x,y) (x,y)… depth <mm>`: contextual too, read only after the kind and before `(`.
+  "back",
   // `furniture tall_cabinet … sections height <mm> { … }`: contextual like them. The kinds of section are
   // furniture words, read as kinds only inside the block.
   "sections",
@@ -589,7 +593,7 @@ export const DOOR_KINDS = [
 ] as const;
 
 /** The optional door clauses whose legality depends on the kind. */
-export type DoorClauseName = "hinge" | "swing" | "slide" | "open" | "lift";
+export type DoorClauseName = "hinge" | "swing" | "slide" | "open" | "lift" | "leaf" | "clear opening";
 
 /**
  * Which clauses each kind accepts. Beside the value sets because it is the same kind
@@ -610,11 +614,11 @@ export type DoorClauseName = "hinge" | "swing" | "slide" | "open" | "lift";
  * catalog, in `spec.llm.md`'s door line and in `docs/language-reference.md`.
  */
 export const DOOR_KIND_CLAUSES: Readonly<Record<DoorKind, Readonly<Record<DoorClauseName, boolean>>>> = {
-  hinged: { hinge: true, swing: true, slide: false, open: false, lift: false },
-  sliding: { hinge: false, swing: false, slide: true, open: true, lift: false },
-  barn: { hinge: false, swing: true, slide: true, open: true, lift: false },
-  bifold: { hinge: false, swing: true, slide: true, open: true, lift: false },
-  pocket: { hinge: false, swing: false, slide: true, open: true, lift: false },
+  hinged: { hinge: true, swing: true, slide: false, open: false, lift: false, leaf: true, "clear opening": true },
+  sliding: { hinge: false, swing: false, slide: true, open: true, lift: false, leaf: false, "clear opening": false },
+  barn: { hinge: false, swing: true, slide: true, open: true, lift: false, leaf: false, "clear opening": false },
+  bifold: { hinge: false, swing: true, slide: true, open: true, lift: false, leaf: false, "clear opening": false },
+  pocket: { hinge: false, swing: false, slide: true, open: true, lift: false, leaf: false, "clear opening": false },
   // A sectional or roller garage door takes `lift` (where the open panel goes) and nothing else,
   // and each refusal is its own argument rather than a blanket one.
   //
@@ -632,14 +636,22 @@ export const DOOR_KIND_CLAUSES: Readonly<Record<DoorKind, Readonly<Record<DoorCl
   // leaf is neither in the reveal nor visible. The dashed overhead projection already says
   // where it goes, and it says the same thing at every position. Accepting a clause that
   // changed nothing would be silent-error design, which is what this table exists to refuse.
-  garage: { hinge: false, swing: false, slide: false, open: false, lift: true },
+  garage: { hinge: false, swing: false, slide: false, open: false, lift: true, leaf: false, "clear opening": false },
   // Two hinged leaves, one on each jamb: `swing` says which side both sweep, as a hinged
   // door's does. No `hinge` (each jamb carries a leaf, so there is no side to choose) and no
   // `slide`/`open` (nothing slides; a leaf is drawn open, as a hinged one is).
-  double: { hinge: false, swing: true, slide: false, open: false, lift: false },
+  double: { hinge: false, swing: true, slide: false, open: false, lift: false, leaf: true, "clear opening": true },
   // The sliding family's clauses: a glass panel runs on a track in the plane of the wall, as a
   // `sliding` panel does. Lifting, if the hardware lifts, is not a plan fact.
-  glazed_sliding: { hinge: false, swing: false, slide: true, open: true, lift: false },
+  glazed_sliding: {
+    hinge: false,
+    swing: false,
+    slide: true,
+    open: true,
+    lift: false,
+    leaf: false,
+    "clear opening": false,
+  },
 };
 
 /**
@@ -765,14 +777,17 @@ export const TOKEN_TEXT = {
  * Nor are a window's {@link REVEAL_CLAUSE_WORDS}.
  *
  * Nor is `corners`, read only after a furniture `clear` (ADR 0029 §4), nor the words of an island's `seating` clause,
- * nor a tall cabinet's `sections`, which is never offered for a misspelt word either.
+ * nor `back`, read only after a furniture kind and before `(`, nor a tall cabinet's `sections`, which is never offered
+ * for a misspelt word either.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
   ...REVEAL_CLAUSE_WORDS,
+  "leaf",
   "corners",
   "seating",
   "stools",
   "behind",
+  "back",
   "sections",
   "section",
   "slab",

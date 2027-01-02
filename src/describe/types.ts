@@ -129,6 +129,12 @@ export interface DoorSummary {
    *  (`AccessEdge.straddles`). */
   straddles?: string[];
   width: number;
+  /** One leaf's own width in mm, present only on a door that writes `leaf`; `width` is then the hole alone. */
+  leaf?: number;
+  /** What the door leaves to walk through in mm, as written (`clear opening`), with both leaves open on a `double` door
+   *  (`access` has one leaf's).
+   *  Absent otherwise: `access` then has the estimate alone. */
+  clear_opening?: number;
   /**
    * How a relational opening was placed, as written (ADR 0028 §5): `between a and b at 800
    * from end`, `on r.top`. Never the internal name of a derived host. Present only on a
@@ -477,10 +483,24 @@ export interface FurnitureSummary {
   /** With `seating`: the outline of the cabinets under the worktop, short of it by the overhang on the seated side.
    *  The piece's own outline is the worktop's. */
   cabinet?: Point[];
+  /** The line the piece is drawn from (`back`), with no point in the middle of a straight run. Present only when written. */
+  back?: { points: Point[]; depth: number; side: "left" | "right" };
+  /** With `back`: each edge opposite the line, in the order of the line. */
+  fronts?: FrontFact[];
   /** With `sections`: the height of the cabinet, in mm over the local finished floor. */
   height_mm?: number;
   /** What a tall cabinet holds (`sections`), from the floor up. Present only when written. */
   sections?: SectionFact[];
+}
+
+/** One front of a piece drawn from its back line, in plan coordinates. */
+export interface FrontFact {
+  from: Point;
+  to: Point;
+  /** The way it faces, as a unit vector. */
+  facing: Point;
+  /** With `clear front`: the depth free ahead of this front, at most the depth declared. */
+  measured?: number;
 }
 
 /** One section of a tall cabinet. */

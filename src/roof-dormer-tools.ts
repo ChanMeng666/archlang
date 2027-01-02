@@ -20,9 +20,12 @@ export { runPicks } from "./room-tiling.js";
 export { openBoundaryPhraseOf } from "./wall-phrase.js";
 export { DOORWAY_WIDTH_MM } from "./geometry/rect.js";
 export { an } from "./article.js";
+export { sizesToMatch } from "./door-sizes.js";
 // And what the checks read of `src/elements/seating.ts`, in that same built file.
 export { STOOL_MM } from "./stool-limits.js";
 export { FAMILY_OF } from "./elements/fixtures-glyphs.js";
+// And what `src/elements/back-line.ts` reads.
+export { rotateForBackEdge } from "./fixture-orientation.js";
 // And what Plan JSON reads beside `src/elements/cabinet-sections.ts`, in that file too.
 export { MAX_SECTIONS } from "./cabinet-limits.js";
 // And what `src/written-reading.ts` and the file it is loaded with read.

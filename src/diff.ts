@@ -46,6 +46,7 @@ import { indexStatements } from "./analyze/depends.js";
 import { PlacementRules, type RuleChange, ruleDetail, type RuleSide } from "./analyze/placement-rule.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { type DiffFabric, diffFabricOf } from "./describe/fabric.js";
+import { ownSizes, sizesChange } from "./door-sizes.js";
 import { REVEAL_FACES, revealChange, revealText } from "./elements/reveal.js";
 import {
   diffRoofs,
@@ -101,8 +102,8 @@ export interface RoomChange {
 export interface OpeningChange {
   id: string;
   kind: "door" | "window" | "opening";
-  /** With unchanged width, `rehosted` means another wall or joined spaces, `changed` another placement rule, or
-   *  another `reveal` or `frame`. */
+  /** With unchanged width, `rehosted` means another wall or joined spaces, `changed` another placement rule,
+   *  another `reveal` or `frame`, or another `leaf` or `clear opening`. */
   change: "added" | "removed" | "resized" | "rehosted" | "changed";
   /** The placement rule changed on the same wall and between the same spaces, also on a resize. */
   placementChanged?: true;
@@ -125,6 +126,9 @@ export interface OpeningChange {
    *  on each side (`reveal outside 100 frame 70`), or `none`. */
   revealBefore?: string;
   revealAfter?: string;
+  /** The same of a door's own sizes (`leaf 826 clear opening 765`), or `none`. */
+  sizesBefore?: string;
+  sizesAfter?: string;
   /** Appended (RM9.575), as on a row of `impact`: no `id=` is written and nothing else tells it apart, so only
    *  the order written pairs it, and the row may compare two different openings. */
   by_number?: true;
@@ -750,7 +754,11 @@ interface OpeningLike {
   between?: string[];
   room?: string | null;
   reveal?: WindowSummary["reveal"];
+  leaf?: number;
+  clear_opening?: number;
 }
+
+const sizesOf = (o: OpeningLike): string => ownSizes({ leaf: o.leaf, clearOpening: o.clear_opening });
 
 /** A window's `reveal` and `frame` as its statement writes them, each number as it prints; `none` with neither. */
 function framePlace(r: WindowSummary["reveal"], room: (id: string) => string): string {
@@ -823,6 +831,8 @@ function diffOpenings(
     const [wasPlaced, isPlaced] = placementChanged && !written ? [rule.before, rule.after] : relations;
     const now = framePlace(b.reveal, (id) => id);
     const revealMoved = framePlace(a.reveal, hosts.roomAfter) !== now;
+    const sizes = [sizesOf(a), sizesOf(b)] as const;
+    const resized = sizes[0] !== sizes[1];
     const extra: Partial<OpeningChange> = {
       ...(placementChanged ? { placementChanged: true as const } : {}),
       ...(wallMoved || placementChanged || written
@@ -835,6 +845,7 @@ function diffOpenings(
         : {}),
       ...(spacesMoved ? { betweenBefore: sa } : {}),
       ...(revealMoved ? { revealBefore: framePlace(a.reveal, (id) => id), revealAfter: now } : {}),
+      ...(resized ? { sizesBefore: sizes[0], sizesAfter: sizes[1] } : {}),
     };
     if (a.width !== b.width)
       out.push({
@@ -846,7 +857,7 @@ function diffOpenings(
         between: b.between ? sb : undefined,
         ...extra,
       });
-    else if (wallMoved || placementChanged || spacesMoved || revealMoved)
+    else if (wallMoved || placementChanged || spacesMoved || revealMoved || resized)
       out.push({
         id,
         kind,
@@ -1291,6 +1302,7 @@ export function diffSides(
       if (o.betweenBefore !== undefined)
         base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between)}`);
       if (o.revealBefore !== undefined) base.summary.push(`${who} ${revealChange(o.revealBefore, o.revealAfter!)}`);
+      if (o.sizesBefore !== undefined) base.summary.push(`${who} ${sizesChange(o.sizesBefore, o.sizesAfter!)}`);
       // Only diffPlans publishes these arrays. Added and removed rows already have the wire spelling.
       if (!areas) {
         if (o.betweenBefore) o.betweenBefore = reportedSpaces(o.betweenBefore);

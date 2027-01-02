@@ -324,13 +324,15 @@ export function statementText(s: LeafStatement): Doc {
     case "furniture": {
       const pos = s.polygon
         ? `polygon ${s.polygon.map(ptStr).join(" ")}`
-        : s.againstEdge
-          ? `against ${s.againstEdge.edge}${s.againstEdge.offset !== undefined ? ` offset ${exprStr(s.againstEdge.offset)}` : ""}`
-          : s.against
-            ? againstStr(s.against)
-            : s.place
-              ? placeStr(s.place, s.room!)
-              : `at ${ptStr(s.at!)}`;
+        : s.back
+          ? `back ${s.back.points.map(ptStr).join(" ")} depth ${exprStr(s.back.depth)}${s.back.side ? ` side ${s.back.side}` : ""}`
+          : s.againstEdge
+            ? `against ${s.againstEdge.edge}${s.againstEdge.offset !== undefined ? ` offset ${exprStr(s.againstEdge.offset)}` : ""}`
+            : s.against
+              ? againstStr(s.against)
+              : s.place
+                ? placeStr(s.place, s.room!)
+                : `at ${ptStr(s.at!)}`;
       const roomTail = s.place ? "" : s.room ? ` in ${s.room}` : "";
       // ADR 0029: `rotate` before `facing` (the pair parses so that resolve can refuse it), then
       // the `clear` zones in their canonical order, then the trailing `in`.

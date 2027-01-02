@@ -88,7 +88,7 @@ function swingsCollideAs(a: DoorSwing, b: DoorSwing, clearance: number, pairsExe
  * the moment the jambs part.
  */
 export function isDoubleDoorPair(a: DoorSwing, b: DoorSwing): boolean {
-  if (distanceBetween(a.farJamb, b.farJamb) > VERTEX_EPS) return false;
+  if (distanceBetween(a.latchJamb ?? a.farJamb, b.latchJamb ?? b.farJamb) > VERTEX_EPS) return false;
   const ua = sub(a.hinge, a.farJamb);
   const ub = sub(b.hinge, b.farJamb);
   if (innerProduct(ua, ub) >= 0) return false; // hinges on opposite sides of the jamb

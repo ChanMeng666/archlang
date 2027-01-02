@@ -11,6 +11,7 @@
 
 import type { AttachPos, OpeningAttach, OpeningBetween, Point } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
+import type { DoorSizes } from "./door-sizes.js";
 import { exprChildren } from "./cursor.js";
 import { chargeSteps } from "./expr.js";
 import type { Expr } from "./expr.js";
@@ -77,6 +78,8 @@ export interface RelationCtx {
   diagWithOpenings?: ResolveCtx["diagWithOpenings"];
   /** The opening's door kind and slide, as written; absent: hinged, or no door. */
   leaf?: Pick<Standing, "doorKind" | "slide">;
+  /** The sizes a door writes of its own; absent: none. */
+  doorSizes?: DoorSizes;
 }
 
 export type Cause = NonNullable<Diagnostic["cause"]>;

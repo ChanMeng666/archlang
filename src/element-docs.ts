@@ -105,7 +105,7 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
     doc: "A door: an opening in its host wall with a leaf and swing arc.",
     params: [
       { name: "at", type: "point", doc: "Hinge/center position (x, y) in mm." },
-      { name: "width", type: "number", doc: "Door width (leaf length) in mm." },
+      { name: "width", type: "number", doc: "Width of the hole in mm, which the leaf fills unless `leaf` is written." },
       { name: "wall", type: "name", optional: true, doc: "Host wall by id or category (else nearest)." },
       {
         name: "hinge",
@@ -136,6 +136,18 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         type: "standard|high <mm>|vertical",
         optional: true,
         doc: "Where a garage door's open panel goes: level at the head, up the wall first, or straight up.",
+      },
+      {
+        name: "leaf",
+        type: "number",
+        optional: true,
+        doc: "One leaf's own width in mm (hinged and double only), centred in `width`.",
+      },
+      {
+        name: "clear",
+        type: "opening <mm>",
+        optional: true,
+        doc: "What the door leaves to walk through, all leaves open (hinged and double only). The checks then read it, half of it on a `double` door.",
       },
       {
         name: "on",
@@ -189,6 +201,12 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         type: "WxH",
         optional: true,
         doc: "Width × height in mm; a catalogued category has a default footprint.",
+      },
+      {
+        name: "back",
+        type: "(x,y) (x,y) … depth <mm> [side left|right], instead of at and size",
+        optional: true,
+        doc: "In place of `at` and `size`: the line its back runs on, 2 to 6 points at right angles, then `depth <mm> [side left|right]`.",
       },
       { name: "label", type: "string", optional: true, doc: "Label (supports {interpolation})." },
       {

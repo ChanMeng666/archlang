@@ -276,8 +276,17 @@ import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLoc
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
 import { roomAsRewritten } from "./room-rewriting.js";
 import { hasClosingSegment } from "./geometry.js";
+import { sizesChange } from "./door-sizes.js";
 import { revealChange } from "./elements/reveal.js";
-import { asideDetail, geometryChange, mm, offsetPhrase, revealDetail, wallDetail } from "./impact-geometry.js";
+import {
+  asideDetail,
+  geometryChange,
+  mm,
+  offsetPhrase,
+  revealDetail,
+  sizesDetail,
+  wallDetail,
+} from "./impact-geometry.js";
 import { opensInMiddle } from "./analyze/door-pair-spans.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmt6, fmtMessage, fmtHalfLattice, plainDigits, roundArea } from "./num-format.js";
@@ -1123,7 +1132,11 @@ const unlabeled = (side: Side, id: string, floorSaid = false): string => {
 /** `fits` false leaves out the walls and rooms it would name. */
 function openingDetail(o: OpeningChange, fits: boolean, move: string): string {
   const own = hostDetail(o, fits, move);
-  return o.revealBefore === undefined ? own : `${own}; ${revealChange(o.revealBefore, o.revealAfter!)}`;
+  return [
+    own,
+    ...(o.revealBefore === undefined ? [] : [revealChange(o.revealBefore, o.revealAfter!)]),
+    ...(o.sizesBefore === undefined ? [] : [sizesChange(o.sizesBefore, o.sizesAfter!)]),
+  ].join("; ");
 }
 
 /** Its width, the wall it stands in, the rule that places it and the spaces it joins. */
@@ -1850,12 +1863,14 @@ const ASIDE_KINDS: ReadonlySet<string> = new Set([
   "route",
 ]);
 
-/** What changed, when it is only what {@link writtenAside} adds; an id that was renumbered is no change. */
+/** What changed, when it is only a door's own sizes or what {@link writtenAside} adds; an id that was renumbered is no change. */
 function asideOnly(a: ResolvedElement | undefined, b: ResolvedElement | undefined): string | undefined {
   if (!a || !b) return undefined;
   // The host segment is no part of an opening's own row, as in its fingerprint; `sections` is compared as it prints.
   // Nor is the face a door with no `swing` clause is drawn on, which has words of its own.
-  const rest = (e: ResolvedElement) => keyOf({ ...asDrawn(e), id: undefined, host: undefined, sections: undefined });
+  const told = { id: undefined, host: undefined, sections: undefined };
+  const sizes = { leaf: undefined, clearOpening: undefined };
+  const rest = (e: ResolvedElement) => keyOf({ ...asDrawn(e), ...told, ...(e.kind === "door" ? sizes : {}) });
   return sameFingerprint(rest(a), rest(b)) ? asideDetail(a, b) || undefined : undefined;
 }
 
@@ -2278,7 +2293,11 @@ function buildChanges(
     else if (kind !== "room" && move)
       set(
         "moved",
-        [move, ...(kind === "window" ? revealDetail(A.aside.get(id), B.aside.get(id)) : [])].join("; "),
+        [
+          move,
+          ...(kind === "window" ? revealDetail(A.aside.get(id), B.aside.get(id)) : []),
+          ...(kind === "door" ? sizesDetail(A.aside.get(id), B.aside.get(id)) : []),
+        ].join("; "),
         move,
       );
     else if (kind === "room") {
@@ -2287,7 +2306,11 @@ function buildChanges(
       const plugin = A.pluginKinds.has(kind) || B.pluginKinds.has(kind);
       const rest = floor && !sameFingerprint(unlabeled(A, id, true), unlabeled(B, id, true), plugin);
       set("changed", floor ? `${floorDetail(floor)}${rest ? "; its other fields changed" : ""}` : "changed", "changed");
-    } else set("changed", asideOnly(A.aside.get(id), B.aside.get(id)) ?? "changed", "changed");
+    } else {
+      const [a, b] = [A.aside.get(id), B.aside.get(id)];
+      const sizes = kind === "door" ? sizesDetail(a, b).map((d) => `${d}; its other fields changed`) : [];
+      set("changed", asideOnly(a, b) ?? sizes[0] ?? "changed", "changed");
+    }
     if (kind === "furniture" && A.calls) {
       const piece = A.bodies.get(id);
       if (piece?.kind === "furniture" && A.calls.has(piece) && piece.id !== B.traced.get(id)) {

@@ -106,7 +106,7 @@ suite("W_HOB_UNDER_WINDOW (PS2.46)", () => {
     const src = returnWall(5475);
     const ctx = buildLintContext(resolvePlan(src, {}).ir!, DEFAULT_RULESET, LINT_RULES);
     const fr = { x: 5175, y: 100, w: 600, h: 600 };
-    expect(windowBands(ctx.windows).some((b) => windowCover(b, fr, DEFAULT_RULESET.fixtureWallTolMm))).toBe(true);
+    expect(windowBands(ctx.windows, 0).some((b) => windowCover(b, fr, DEFAULT_RULESET.fixtureWallTolMm))).toBe(true);
     expect(of(src, HU)).toEqual([]);
     // The placement check reads the same measure: where it stands is clear.
     expect(clearancesClear(ctx, fr, "stove", 0)).toBe(true);
