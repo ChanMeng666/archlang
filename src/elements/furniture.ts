@@ -809,7 +809,7 @@ export const furniture: ElementDef = {
     // and the room furniture alike, since the glyph layer landed. An uncatalogued word
     // (`furniture hammock …`) falls back to the labelled rectangle below, which is now the
     // ONLY path that renders a furniture `label` at all.
-    let nodes = fixtureGlyph(f.category, rect, theme, sizes, symbolCabinet(f, rect));
+    let nodes = fixtureGlyph(f.category, rect, theme, sizes, f._seating && symbolCabinet(f._seating, rect));
     // A REFLECTED piece (its own `mirror`, or `place … mirror`) draws the symbol's mirror image,
     // about the footprint's own vertical centre line and BEFORE the quarter-turn — the two together
     // are the exact factorisation of the frame (`elements/glyph-chirality.ts`). A symbol

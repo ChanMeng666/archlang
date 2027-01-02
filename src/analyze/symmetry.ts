@@ -852,7 +852,7 @@ function handed(f: RFurniture): boolean {
   const cx = f.at.x + f.size.w / 2;
   const cy = f.at.y + f.size.h / 2;
   const r = { x: cx - pw / 2, y: cy - ph / 2, w: pw, h: ph };
-  const nodes = fixtureGlyph(f.category, r, DEFAULT_THEME, HAND_SIZES, symbolCabinet(f, r));
+  const nodes = fixtureGlyph(f.category, r, DEFAULT_THEME, HAND_SIZES, f._seating && symbolCabinet(f._seating, r));
   if (!nodes) return false;
   return !marksEqual(
     nodes,

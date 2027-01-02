@@ -42,7 +42,7 @@ export function drawnHobPlate(
 ): BBox | null {
   if (f.poly) return null;
   const r = symbolRect(f);
-  const plate = familyHobPlate(f.category, r, symbolCabinet(f, r));
+  const plate = familyHobPlate(f.category, r, f._seating && symbolCabinet(f._seating, r));
   return plate === null ? null : frameBoxToPlan(f, plate);
 }
 

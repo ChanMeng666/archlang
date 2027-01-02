@@ -103,11 +103,11 @@ function measure(f: RFurniture, s: NonNullable<RFurniture["_seating"]>): SeatedE
 }
 
 /** The cabinets of a seated rectangle inside `r`, the frame its symbol is drawn in: the clause's side is read before
- *  `mirror` and `rotate`, as the symbol is. `undefined` with no clause, and for an outline, which draws no symbol. */
-export function symbolCabinet(f: Pick<RFurniture, "_seating">, r: Rect): Rect | undefined {
-  const s = f._seating;
-  if (!s || typeof s.edge === "number") return undefined;
+ *  `mirror` and `rotate`, as the symbol is. `undefined` for an outline, which draws no symbol. Asked only of a piece with the clause: the playground loads
+ *  this file for a plan that has one. */
+export function symbolCabinet(s: NonNullable<RFurniture["_seating"]>, r: Rect): Rect | undefined {
   const { overhang: cut, edge } = s;
+  if (typeof edge === "number") return undefined;
   const across = edge === "left" || edge === "right";
   return {
     x: edge === "left" ? r.x + cut : r.x,

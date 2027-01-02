@@ -152,6 +152,6 @@ export const servedBy = (category: string): string[] => {
  */
 export const servedByPiece = (f: Pick<RFurniture, "category" | "size" | "rotate" | "poly" | "_seating">): string[] => {
   if (f.poly) return servedBy(f.category);
-  const drawn = drawnFittings(f.category, symbolFrame(f), f).map(familyOf);
+  const drawn = drawnFittings(f.category, symbolFrame(f), f._seating).map(familyOf);
   return drawn.length === 0 ? servedBy(f.category) : [...servedBy(f.category), ...drawn];
 };

@@ -49,11 +49,11 @@ const DRAWN_FITTINGS: Partial<Record<CanonicalFamily, (r: Rect, cabinet?: Rect) 
 export function drawnFittings(
   category: string,
   frame: { w: number; h: number },
-  seated: Pick<RFurniture, "_seating"> = {},
+  seating?: RFurniture["_seating"],
 ): readonly string[] {
   const r = { x: 0, y: 0, ...frame };
   const family = FAMILY_OF.get(category);
-  return family === undefined ? [] : (DRAWN_FITTINGS[family]?.(r, symbolCabinet(seated, r)) ?? []);
+  return family === undefined ? [] : (DRAWN_FITTINGS[family]?.(r, seating && symbolCabinet(seating, r)) ?? []);
 }
 
 /**
