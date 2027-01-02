@@ -1032,30 +1032,38 @@ function planDoor(
         ]
       : []
     : [[-half, half]];
+  // What the row says is what was built: no head where the sides leave no room for one (card RM9.1058).
+  let headBuilt = false;
+  const headOf = (shell: Shell | null): Shell | null => {
+    if (shell) headBuilt = true;
+    return shell;
+  };
+  const headed = withHead && f.w > 2 * l;
+  const perBand = stands.filter(Boolean).length;
   const lining: Array<Shell | null> =
     o.jambForm === "parallel"
       ? [
           ...(stands[0] ? [prism(liningStrip(o, 0, l), z0, zh)] : []),
           ...(stands[1] ? [prism(liningStrip(o, f.w - l, f.w), z0, zh)] : []),
-          ...(withHead && f.w > 2 * l ? [prism(liningStrip(o, l, f.w - l), zh - l, zh)] : []),
+          ...(headed ? [headOf(prism(liningStrip(o, l, f.w - l), zh - l, zh))] : []),
         ]
       : sector
-        ? curvedLining(sector, l, bands, z0, zh, withHead, prism, stands)
+        ? // One band, a cased opening's: the sides that stand, then the head.
+          curvedLining(sector, l, bands, z0, zh, withHead, prism, stands).map((s, i) => (i < perBand ? s : headOf(s)))
         : bands.flatMap(([v0, v1]) => [
             ...(stands[0] ? [prism(f.quad(0, l, v0, v1), z0, zh)] : []),
             ...(stands[1] ? [prism(f.quad(f.w - l, f.w, v0, v1), z0, zh)] : []),
-            ...(withHead && f.w > 2 * l ? [prism(f.quad(l, f.w - l, v0, v1), zh - l, zh)] : []),
+            ...(headed ? [headOf(prism(f.quad(l, f.w - l, v0, v1), zh - l, zh))] : []),
           ]);
   if (lining.length) parts.push({ part: "lining", shells: lining });
+  const built = lining.some((s) => s !== null);
   ledger.push({
     kind,
     id: o.id,
     field: "lining_mm",
-    value: bands.length
-      ? { thickness: l / MM, ...(door ? { slot: OPENING_DETAIL.slot } : {}), head: withHead }
-      : "omitted",
+    value: built ? { thickness: l / MM, ...(door ? { slot: OPENING_DETAIL.slot } : {}), head: headBuilt } : "omitted",
     provenance: "default",
-    rule: bands.length ? "door-lining-default" : "door-lining-omitted",
+    rule: built ? "door-lining-default" : "door-lining-omitted",
   });
   // The casing, on each face the kind takes it on.
   const why = o.doorKind === "garage" ? "garage" : sector || o.jambForm === "parallel" ? "curved" : null;

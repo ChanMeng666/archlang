@@ -63,11 +63,17 @@ suite("the card's plan", () => {
     }
   });
 
-  it("leaves a wall with no written id, and any other position on a named wall, as they were", () => {
+  it("leaves a wall with no written id as it was, and says so; any other position is written as it stands (RM9.995)", () => {
     const point = { kind: "door", id: "d", x: 1350, y: 0, width: 900, wall: "exterior", hinge: "left", swing: "in" };
-    expect(row(exported(src(900).replace("id=p ", "").replace("on p", "on exterior")).json, "d")).toEqual(point);
+    const bare = exported(src(900).replace("id=p ", "").replace("on p", "on exterior"));
+    expect(row(bare.json, "d")).toEqual(point);
+    // RM9.1024: the wall's id comes back unwritten (`defaults`), so it is not reported.
+    expect(bare.dropped).toEqual(["opening on"]);
     for (const at of ["1350", "27%", "1350 from start", "3650 from end"])
-      expect(row(exported(src(900).replace("900 from start to jamb", at)).json, "d")).toEqual(point);
+      expect(row(exported(src(900).replace("900 from start to jamb", at)).json, "d")).toEqual({
+        ...point,
+        on: { wall: "p", at },
+      });
   });
 });
 
@@ -118,8 +124,8 @@ suite("a measure from another opening", () => {
         `${WALL}\nwindow id=sky on p at 2000 width 1200\nwindow id=w on p at 200 from sky.${mark} to jamb width 800`,
       );
       const { json } = exported(src);
-      // The anchor writes no measure of its own, so it goes as its point.
-      expect(row(json, "sky").on).toBeUndefined();
+      // The anchor writes no measure of its own: its `on` is the position as written (RM9.995).
+      expect(row(json, "sky").on).toEqual({ wall: "p", at: "2000" });
       expect(row(json, "w").on).toEqual({ wall: "p", at: `200 from sky.${mark} to jamb` });
       expect(stands(back(json), "w")[0]).toBe(mark === "end" ? 3200 : 800);
       expect(stands(back(widened(json, "w", 400), 1), "w")[0]).toBe(mark === "end" ? 3000 : 1000);
@@ -127,7 +133,9 @@ suite("a measure from another opening", () => {
     }
   });
 
-  it("goes as a point when its anchor comes back on another wall, and says so only for the anchor", () => {
+  // Before RM9.995 the anchor went as its point, which the first wall of two on one line took over,
+  // and the measure went as a point with it. Written `on p`, the anchor stays, and so does the measure.
+  it("keeps the measure where its anchor's point alone would come back on another wall", () => {
     const other = "wall id=x exterior thickness 200 { (0,0) (1800,0) }";
     const cuts = "window id=sky on p at 900 width 800\nwindow id=w on p at 900 from sky.end to jamb width 800";
     for (const lost of [true, false]) {
@@ -136,10 +144,14 @@ suite("a measure from another opening", () => {
         const src = plan(placed ? `component c() {\n${body}\n}\nplace c() as i at (0,0)` : body);
         const { json } = exported(src);
         const rows = (placed ? json.components![0]!.body : json).openings;
-        expect(rows[1]!.on).toEqual(lost ? undefined : { wall: "p", at: "900 from sky.end to jamb" });
+        expect(rows[0]!.on).toEqual({ wall: "p", at: "900" });
+        expect(rows[1]!.on).toEqual({ wall: "p", at: "900 from sky.end to jamb" });
         expect(rows[1]!.wall).toBe("exterior");
         const row = planToJson(src).dropped?.find((d) => d.clause === "opening host");
-        expect(row?.ids).toEqual(lost ? [placed ? "i.sky" : "sky"] : undefined);
+        expect(row?.ids).toBeUndefined();
+        const hosts = (s: string) =>
+          resolveAll(parse(s).plan!).ir.elements.flatMap((e) => (e.kind === "window" ? [e.host?.wallId] : []));
+        expect(hosts(back(json))).toEqual(hosts(src));
         expect(planToJson(back(json)).json!.openings.map((o) => o.x)).toEqual([900, 2600]);
       }
     }
@@ -217,7 +229,8 @@ suite("names `on` cannot use alone", () => {
           [1350, "exterior"],
           [2600, "exterior"],
         ]);
-        expect(dropped).toEqual([]);
+        // A measure on a demolished wall goes as its point, and the report says so (RM9.995).
+        expect(dropped).toEqual(named ? [] : ["opening on"]);
         // `back` compiles what it reads: naming `p` there was E_OPENING_ON_DEMOLISHED_WALL.
         const again = back(json);
         expect(compile(again).svg).toBe(compile(src).svg);
@@ -297,11 +310,10 @@ suite("reading the document", () => {
     expect(codes(json)).toEqual([]);
     expect(codes(edit({ wall: "partition" }))).toEqual(["/openings/0/wall"]);
     expect(codes(edit({ y: undefined }))).toEqual(["/openings/0/wall", "/openings/0/x"]);
-    expect(codes(edit({ on: { wall: "p", at: "1350" } }))).toEqual([
-      "/openings/0/wall",
-      "/openings/0/x",
-      "/openings/0/y",
-    ]);
+    // Any `on` travels beside the point it came to (RM9.995): one that agrees says nothing, and one that
+    // does not is named once, with both ways out.
+    expect(codes(edit({ on: { wall: "p", at: "1350" } }))).toEqual([]);
+    expect(codes(edit({ on: { wall: "p", at: "2000" } }))).toEqual(["/openings/0/x"]);
   });
 
   it("follows the point again once `on` is taken out", () => {

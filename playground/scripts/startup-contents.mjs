@@ -44,6 +44,7 @@ export const SENTINELS = [
   ["src/elements/roof-dormers.ts", "and no wall for its front to stand on", "opening", "bootAndEmbed"],
   ["src/elements/roof-body.ts", "needs at least 3 points — `roof polygon", "opening", "bootAndEmbed"],
   ["src/elements/seating.ts", "needs an island placed", "opening", "bootAndEmbed"],
+  ["src/elements/cabinet-sections.ts", "A cabinet needs at least one section", "opening", "bootAndEmbed"],
   ["src/roof-circuit.ts", "a standing open exterior wall", "opening", "bootAndEmbed"],
   // RM9.945: what compares the readings of a plan in feet and inches.
   ["src/analyze/written-contacts.ts", "half-rounded", "opening", "bootAndEmbed"],

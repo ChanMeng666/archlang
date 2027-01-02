@@ -34,6 +34,7 @@ import { roundArea, roundAway, roundHundredths } from "./num-format.js";
 import type { RRoom } from "./ir.js";
 import type { DescribeOptions, DiffHostFact, DiffWallFact, RoomSummary, SceneSummary } from "./describe.js";
 import { diffRoomsOf, describeWithAutoIds } from "./describe/diff-summary.js";
+import { checkedOptions } from "./plugin-input.js";
 import { indexStatements } from "./analyze/depends.js";
 import { PlacementRules, type RuleChange, ruleDetail, type RuleSide } from "./analyze/placement-rule.js";
 import type { Diagnostic } from "./diagnostics.js";
@@ -1086,6 +1087,7 @@ function diffStorey(
 type Resolved = ReturnType<typeof describeWithAutoIds> & Pick<StoreySide, "rule">;
 
 function resolvedSide(source: string, opts: DescribeOptions): Resolved {
+  opts = checkedOptions(opts);
   const side = describeWithAutoIds(source, opts);
   const { plan, ir } = side.resolved;
   return { ...side, rule: { plan, ir, index: plan && indexStatements(plan, opts.plugins) } };
@@ -1124,6 +1126,9 @@ export function diffSides(
   optsB: DescribeOptions,
   areas?: DiffAreas,
 ): PlanDiff {
+  const same = optsA === optsB;
+  optsA = checkedOptions(optsA);
+  optsB = same ? optsA : checkedOptions(optsB);
   const sideA = resolvedSide(sourceA, optsA);
   const sideB = resolvedSide(sourceB, optsB);
   const { summary: before, fabric: fabricBefore } = sideA;

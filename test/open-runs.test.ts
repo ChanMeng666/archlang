@@ -768,9 +768,10 @@ describe("a wall that stays is read to the faces it is drawn with (RM9.1005)", (
     }
   });
 
-  it("three ends on one point, and a curve that runs on from it, keep the cap", () => {
+  it("three ends on one point stop the wall at the other two's face, and a curve that runs on from it keeps the cap", () => {
     const arms = ["(8000,800)", "(0,800)"].map((to, i) => `wall id=q${i} partition thickness 100 { (4000,800) ${to} }`);
-    expect(width(inLine(arms.join("\n  ")))).toEqual([300]);
+    // The 800 mm wall stands 50 past the point, half of the two in line, and no longer 400 (RM9.994).
+    expect(width(inLine(arms.join("\n  ")))).toEqual([650]);
     expect(width(inLine("wall id=q partition thickness 100 { (4000,800) arc (6000,2800) radius 2000 cw }"))).toEqual([
       300,
     ]);

@@ -117,7 +117,8 @@ function orientedRect(c: Point, along: Point, halfLen: number, halfThick: number
  */
 export const BARN_LAP = 0.05;
 
-/** The two leaves of a `slide both` pair, each as a one-leaf door: half the width, sliding off the centre. */
+/** The two leaves of a `slide both` pair, each as a one-leaf door: half the width, sliding off the centre.
+ *  A `glazed_sliding` half is a fixed panel at the jamb and a moving one that closes on the centre. */
 const slidingPair = (dr: RDoor, d: Point): RDoor[] =>
   ([-1, 1] as const).map((s) => ({
     ...dr,
@@ -125,6 +126,15 @@ const slidingPair = (dr: RDoor, d: Point): RDoor[] =>
     width: dr.width / 2,
     slide: s < 0 ? "left" : "right",
   }));
+
+/** The side of the wall line a bypass door's fixed panel stands on, along the left normal: 1 or -1. */
+function fixedTrack(dr: RDoor, paired: boolean): 1 | -1 {
+  // Both moving panels of a `slide both` pair share the track on the `swing` face, the side towards
+  // the inside of the building, so the pair has no hand along the wall.
+  if (paired) return dr.swing === "in" ? -1 : 1;
+  // A reflection reverses the left normal against the carried traversal but not slide.
+  return (dr.slide === "right") !== (dr._mirror === true) ? 1 : -1;
+}
 
 /** Which face a hung or folded panel sits on. `swing in` is the wall's +normal side, matching
  *  `doorSwing`'s own leaf direction, so the two words never disagree. */
@@ -191,8 +201,9 @@ function pocketLeaf(dr: RDoor, d: Point, t: number) {
 }
 
 /** Two overlapping panels. The moving one travels behind the fixed one. Only
- *  the opaque door draws full tracks. The glass door draws a slide arrow instead. */
-function bypass(dr: RDoor, d: Point, t: number) {
+ *  the opaque door draws full tracks. The glass door draws a slide arrow instead.
+ *  `paired`: one half of a `slide both` pair. */
+function bypass(dr: RDoor, d: Point, t: number, paired: boolean) {
   const glazed = dr.doorKind === "glazed_sliding";
   const w = dr.width;
   const hw = w / 2;
@@ -202,8 +213,7 @@ function bypass(dr: RDoor, d: Point, t: number) {
   const pl = hw + 0.05 * w; // panel length — the 0.1w overlap when closed
   const off = pt / 2 + 0.05 * t; // each track's offset from the centreline (0.1t clear between)
   const travel = w - pl;
-  // A reflection reverses the left normal against the carried traversal but not slide.
-  const track = dr._mirror ? -sd : sd;
+  const track = fixedTrack(dr, paired);
   const fixedC = translated(add(dr.at, mul(d, sd * (hw - pl / 2))), n, off * track);
   const movingRest = translated(add(dr.at, mul(d, -sd * (hw - pl / 2))), n, -off * track);
   const movingC = translated(movingRest, d, sd * travel * openOf(dr));
@@ -233,13 +243,18 @@ function garageTicks(dr: RDoor, d: Point, t: number) {
 }
 
 /** The points the range check needs, using the drawing's geometry at the settled centre.
- *  At most two leaves. A garage with a lift already reports its open panel through bounds(). */
+ *  At most two leaves, or a glazed pair's four panels and two arrows. A garage with a lift
+ *  already reports its open panel through bounds(). */
 export function panelReach(dr: RDoor, d: Point, t: number): Point[] {
+  const pair = dr.slide === "both";
+  const leaves = pair ? slidingPair(dr, d) : [dr];
   if (dr.doorKind === "sliding" || dr.doorKind === "glazed_sliding") {
-    const { fixed, moving, tracks, arrow } = bypass(dr, d, t);
-    return tracks
-      ? [...fixed, ...moving, ...tracks[0], ...tracks[1]]
-      : [...fixed, ...moving, arrow.start, arrow.tip, ...arrow.head];
+    return leaves.flatMap((leaf) => {
+      const { fixed, moving, tracks, arrow } = bypass(leaf, d, t, pair);
+      return tracks
+        ? [...fixed, ...moving, ...tracks[0], ...tracks[1]]
+        : [...fixed, ...moving, arrow.start, arrow.tip, ...arrow.head];
+    });
   }
   if (dr.doorKind === "garage") {
     const [a, b] = garageTicks(dr, d, t);
@@ -256,8 +271,7 @@ export function panelReach(dr: RDoor, d: Point, t: number): Point[] {
     ];
   }
   if (dr.doorKind !== "barn" && dr.doorKind !== "pocket") return [];
-  const pair = dr.slide === "both";
-  return (pair ? slidingPair(dr, d) : [dr]).flatMap((leaf) => {
+  return leaves.flatMap((leaf) => {
     if (dr.doorKind === "pocket") {
       const { left, right, panel } = pocketLeaf(leaf, d, t);
       return [...left, ...right, ...panel];
@@ -274,20 +288,22 @@ export function panelReach(dr: RDoor, d: Point, t: number): Point[] {
  * always emits first, for every kind — the ASCII backend locates the doorway by it, so
  * dropping it for any kind would break `-f txt` with no diagnostic). Returns `[]` for a hinged door: that path stays exactly where it was.
  *
- * `lap`: how far a `barn` panel is shifted toward its parking side, set only for a `slide both` pair.
+ * `paired`: `dr` is one half of a `slide both` pair.
  */
-export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[] {
+export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, paired = false): SceneNode[] {
   const kind = dr.doorKind;
   if (kind === undefined) return [];
   const { theme, sizes, dir: d, thickness: t } = ctx;
   const hw = dr.width / 2;
-  // `slide both` (card RM9.144) on a `barn` or `pocket` door: each leaf is the kind's one-leaf drawing
+  // `slide both` (card RM9.144): on a `barn` or `pocket` door, each leaf is the kind's one-leaf drawing
   // for a door `w/2` wide centred `w/4` off the centre, sliding away from it. A barn pair's two tracks
   // meet at the centre and run one leaf past each jamb; a pocket pair's cavities run `w/2` past each.
   // A barn panel is 10 % longer than its leaf: the pair keeps that overlap at the jambs (`lap`), so the
   // closed panels meet at the centre. Were they to overlap there, the one painted last would hide the
   // other's end and the pair would have a hand.
-  if (dr.slide === "both") return slidingPair(dr, d).flatMap((one) => renderDoorPanels(one, ctx, BARN_LAP * hw));
+  // A glazed pair is a `glazed_sliding` door of `w/2` either side of the centre, both moving
+  // panels on the inner track (`fixedTrack`). They too meet at the centre and never cross it.
+  if (dr.slide === "both") return slidingPair(dr, d).flatMap((one) => renderDoorPanels(one, ctx, true));
 
   // A panel is a leaf, so it takes the hinged leaf's pen (`door.render`'s slab).
   const leaf = (pts: Point[]): SceneNode => ({
@@ -321,7 +337,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
   switch (kind) {
     case "sliding":
     case "glazed_sliding": {
-      const { fixed, moving, tracks, arrow } = bypass(dr, d, t);
+      const { fixed, moving, tracks, arrow } = bypass(dr, d, t, paired);
       if (tracks) {
         const [a, b] = tracks;
         return [guide(a[0], a[1]), guide(b[0], b[1]), leaf(fixed), leaf(moving)];
@@ -353,7 +369,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     // doorway, and a dashed head line across it (this kind once drew one at each face)
     // re-closed the gap — the reason a cased `opening` dropped its own.
     case "barn": {
-      const { track, panel } = barnLeaf(dr, d, t, lap);
+      const { track, panel } = barnLeaf(dr, d, t, paired ? BARN_LAP * dr.width : 0);
       return [unseen(track[0], track[1]), leaf(panel)];
     }
     // Two folding leaves pivoting off the jamb on the slide side. Exact kinematics:

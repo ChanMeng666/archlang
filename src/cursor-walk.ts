@@ -10,7 +10,7 @@ import { exprSpan } from "./expr.js";
 import { siteBlock } from "./site-block.js";
 import { exprChildren } from "./cursor.js";
 import { statementReads } from "./cursor-reads.js";
-import { isPluginStatement } from "./parser.js";
+import { isPluginStatement } from "./while-deprecation.js";
 
 /** Inclusive containment: `offset` lies within `[span.start, span.end]`. */
 function inSpan(span: Span | undefined, offset: number): boolean {

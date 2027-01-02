@@ -8,6 +8,7 @@
  */
 
 import { MODEL_RANGE_MM } from "../num-format.js";
+import { MAX_SECTIONS } from "../cabinet-limits.js";
 import { MAX_STOOLS } from "../stool-limits.js";
 import { an } from "../article.js";
 import {
@@ -18,6 +19,7 @@ import {
   FENCE_STYLES,
   FURNITURE_ANCHORS,
   SEATING_SIDES,
+  SECTION_KINDS,
   HEMISPHERES,
   NORTH_DIRS,
   OUTDOOR_KINDS,
@@ -398,11 +400,29 @@ export function validatePlanJson(json: unknown, val: Validator): PlanJson | null
   if (json.storey_height !== undefined && !(isNum(json.storey_height) && isDrawableHeight(json.storey_height)))
     val.err("/storey_height", `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
 
+  validateDefaults(json.defaults, "/defaults", ["storey_height"], val);
+
   const names = validateInstances(json, val);
   validateRows(json, "", names, val);
 
   if (val.hasError()) return null;
   return (fit ? { ...json, scale: undefined } : json) as unknown as PlanJson;
+}
+
+/** `defaults`: the names of the row's fields that its plan did not write, each the one `field` a row of
+ *  this kind can have so (RM9.995). */
+function validateDefaults(v: unknown, path: string, fields: readonly string[], val: Validator): void {
+  if (v === undefined) return;
+  const list = fields.map((f) => `"${f}"`).join(" or ");
+  if (!Array.isArray(v)) val.err(path, `expected an array of field names: [${fields.map((f) => `"${f}"`).join(", ")}]`);
+  else
+    v.forEach((name, i) => {
+      if (!fields.includes(name as string))
+        val.err(
+          `${path}/${i}`,
+          `expected ${list}, ${fields.length === 1 ? "the one field" : "the fields"} of this row that can be a default`,
+        );
+    });
 }
 
 /** A declaration is one undotted word, including the compounds the lexer reads as one token. */
@@ -627,9 +647,26 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
     val.err(path, "expected an object");
     return;
   }
-  // A polygon room carries its ring instead of a rectangle; a rect room still needs all
-  // four numbers. Exactly one of the two forms must be usable.
-  if (r.polygon !== undefined) {
+  validateDefaults(r.defaults, `${path}/defaults`, ["id"], val);
+  // A circle is the room (RM9.989): its centre and a radius above 0, as `room circle` reads them.
+  // The polygon and the box beside it are then only reported, and still held to their types.
+  if (r.circle !== undefined) {
+    const c = r.circle;
+    if (!isObj(c)) val.err(`${path}/circle`, "expected an object with x, y and radius");
+    else {
+      for (const k of ["x", "y"] as const) if (!isNum(c[k])) val.err(`${path}/circle/${k}`, "expected a number");
+      if (!(isNum(c.radius) && c.radius > 0)) val.err(`${path}/circle/radius`, "expected a number above 0");
+      for (const k of Object.keys(c)) if (k !== "x" && k !== "y" && k !== "radius") val.unknown(`${path}/circle`, k);
+    }
+    if (r.arcs !== undefined) val.err(`${path}/arcs`, "a `circle` room has no `arcs`: remove one of the two");
+    if (r.polygon !== undefined && !Array.isArray(r.polygon)) val.err(`${path}/polygon`, "expected an array of points");
+    else if (Array.isArray(r.polygon))
+      r.polygon.forEach((p, i) => {
+        reqPoint(p, `${path}/polygon/${i}`, val);
+      });
+    for (const key of ["x", "y", "width", "height"])
+      if (r[key] !== undefined && !isNum(r[key])) val.err(`${path}/${key}`, "expected a number");
+  } else if (r.polygon !== undefined) {
     if (!Array.isArray(r.polygon)) val.err(`${path}/polygon`, "expected an array of points");
     else {
       // A ring with an `arcs` entry (card ARC2) needs two vertices: one arc and its closing chord.
@@ -712,6 +749,7 @@ function validateOutdoor(o: unknown, path: string, val: Validator): void {
   }
   if (!(isStr(o.kind) && (OUTDOOR_KINDS as readonly string[]).includes(o.kind)))
     val.err(`${path}/kind`, `expected ${enumList(OUTDOOR_KINDS)}`);
+  validateDefaults(o.defaults, `${path}/defaults`, ["id"], val);
   if (o.polygon !== undefined) {
     if (!Array.isArray(o.polygon)) val.err(`${path}/polygon`, "expected an array of points");
     else {
@@ -796,6 +834,7 @@ function validateWall(w: unknown, path: string, val: Validator, inComponent: boo
   // A VERTICAL height, not a plan extent — see `WallJson.height`.
   if (w.height !== undefined && !(isNum(w.height) && isDrawableHeight(w.height)))
     val.err(`${path}/height`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
+  validateDefaults(w.defaults, `${path}/defaults`, ["height", "id"], val);
   validateWallStatus(w.status, `${path}/status`, val);
   const { face } = w;
   if (face === undefined) return;
@@ -1043,13 +1082,17 @@ function validateOpening(
   if (!hasXY && !hasOn && !hasRel)
     val.err(path, "needs either numeric x and y, an `on` { wall, at } attachment, or a `relation`");
   if (hasRel && hasOn) val.ignore(`${path}/on`, "on");
-  // A relation, and an `on` measured `to jamb`, travel with the complete point they resolved to,
-  // that `on` beside its wall's category too (RM9.867). Any other `on` is input-only.
-  const exported = hasRel || (hasOn && / to jamb$/.test((o.on as { at: string }).at));
-  if (
-    isStr(o.wall) &&
-    (hasRel || (hasOn && o.wall !== onWall && !(exported && hasXY && o.wall === categoryOf(onWall))))
-  )
+  // A relation and an `on` travel with the complete point they resolved to, the `on` beside its
+  // wall's category too (RM9.867, RM9.995). Where the point differs from what the clause gives,
+  // `unreadEdits` says so.
+  const exported = hasRel || hasOn;
+  // A dotted `on.wall` names a wall of a placed instance, which this frame has no row for (one derived
+  // by the component's `walls from rooms` has no row at all): nothing here says `wall` disagrees with it.
+  const agrees = (wall: string, host: string): boolean => {
+    const category = categoryOf(host);
+    return category === undefined ? host.includes(".") : wall === category;
+  };
+  if (isStr(o.wall) && (hasRel || (hasOn && o.wall !== onWall && !(exported && hasXY && agrees(o.wall, onWall)))))
     val.ignore(`${path}/wall`, "wall");
   if ((hasOn || hasRel) && !(exported && hasXY)) {
     if (isNum(o.x)) val.ignore(`${path}/x`, "x");
@@ -1127,6 +1170,7 @@ function validateOpening(
     val.err(`${path}/sill`, "only a window has a sill — a door and a cased opening start at the floor");
   if (o.head !== undefined && !(isNum(o.head) && isDrawableHeight(o.head)))
     val.err(`${path}/head`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
+  validateDefaults(o.defaults, `${path}/defaults`, ["head", "id"], val);
 }
 
 /** `seating`: printed as the clause, so its one row names a side of a rectangle or both ends of a polygon's edge. */
@@ -1160,11 +1204,41 @@ function validateSeating(f: Record<string, unknown>, path: string, val: Validato
     val.err(`${at}/clear_behind`, `expected a positive number, at most ${MODEL_RANGE_MM}`);
 }
 
+/** `sections`: printed as the block, so each row names a kind and a height. Whether they add up is the compiler's. */
+function validateSections(s: unknown, path: string, val: Validator): void {
+  if (s === undefined) return;
+  if (!isObj(s)) {
+    val.err(path, "expected an object");
+    return;
+  }
+  const high = (v: unknown, at: string): void => {
+    if (!(isNum(v) && isDrawableHeight(v)))
+      val.err(at, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
+  };
+  high(s.height, `${path}/height`);
+  const { items } = s;
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_SECTIONS) {
+    val.err(`${path}/items`, `expected an array of 1 to ${MAX_SECTIONS} sections`);
+    return;
+  }
+  items.forEach((item: unknown, i) => {
+    const at = `${path}/items/${i}`;
+    if (!isObj(item)) {
+      val.err(at, "expected an object");
+      return;
+    }
+    if (!(isStr(item.kind) && (SECTION_KINDS as readonly string[]).includes(item.kind)))
+      val.err(`${at}/kind`, `expected ${enumList(SECTION_KINDS)}`);
+    high(item.height, `${at}/height`);
+  });
+}
+
 function validateFurniture(f: unknown, path: string, val: Validator, inComponent: boolean): void {
   if (!isObj(f)) {
     val.err(path, "expected an object");
     return;
   }
+  validateDefaults(f.defaults, `${path}/defaults`, ["id"], val);
   if (f.category === undefined) val.err(`${path}/category`, "expected a fixture category");
   else category(f, `${path}/category`, "a fixture category", val, inComponent);
   // A reflected dotted piece is refused below with its own, more specific `E_JSON_MIRROR`.
@@ -1198,6 +1272,7 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
       "clear_right",
       "clear_corners",
       "clear_allow",
+      "sections",
     ])
       if (f[key] !== undefined) val.err(`${path}/${key}`, "cannot be combined with a furniture polygon");
     validateSeating(f, path, val);
@@ -1242,6 +1317,7 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
     val.err(`${path}/clear_corners`, "needs `clear_front` and `clear_sides`, `clear_left` or `clear_right`");
   clearAllow(f, path, val);
   validateSeating(f, path, val);
+  validateSections(f.sections, `${path}/sections`, val);
   if (f.rotate !== undefined) {
     const at = `${path}/rotate`;
     if (!isNum(f.rotate)) val.err(at, "expected a number");
@@ -1316,6 +1392,9 @@ function validateDim(d: unknown, path: string, val: Validator): void {
   refuseMirror(d.mirror, path, "a dimension reflected by a `place` frame", "per-dimension", val);
   if (d.statement !== undefined && !(Number.isSafeInteger(d.statement) && (d.statement as number) >= 1))
     val.err(`${path}/statement`, "expected a whole number of 1 or more");
+  // Written into the source as a name, so one undotted word.
+  if (d.diameter !== undefined && !isName(d.diameter))
+    val.err(`${path}/diameter`, "expected the id of a circular room: one undotted word");
   const m = d.measure;
   if (m === undefined) return;
   if (!isObj(m)) {

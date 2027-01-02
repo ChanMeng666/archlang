@@ -14,7 +14,8 @@ const FIELDS = ["level", "id", "nominal_mm", "angle_deg", "datum", ...POINTS, "s
 const NO_SECTION = "no section supplied for this door";
 const NO_LEAF = "no leaf to open, and the finished width between linings is not in describe()";
 
-// Panels drawn per kind (docs/language-reference.md, door kinds). `slide both` makes two of a barn or pocket door.
+// Panels drawn per kind (docs/language-reference.md, door kinds). `slide both` makes two of a barn or pocket door
+// and four of a glazed_sliding one.
 const PANELS = { hinged: 1, barn: 1, pocket: 1, garage: 1, double: 2, sliding: 2, bifold: 2, glazed_sliding: 2 };
 // Documented for `edges[].estimatedClearWidth`: these are measured on one of their two equal leaves.
 const ONE_LEAF = ["double", "sliding", "glazed_sliding"];
@@ -195,7 +196,9 @@ function readStorey(s, level, sections, single, warnings) {
     const leaves = ids.map((id) => doors.get(id));
     const kind = leaves[0].kind ?? "hinged";
     const pair = leaves.length === 2;
-    const count = pair || leaves[0].slide === "both" ? 2 : (PANELS[kind] ?? null);
+    const both = leaves[0].slide === "both";
+    const four = both && kind === "glazed_sliding";
+    const count = four ? 4 : pair || both ? 2 : (PANELS[kind] ?? null);
     if (count === null) missing.leaves = `this script does not know the kind ${kind}`;
     let leafMm = count === 1 ? edge.nominalWidth : null;
     if (pair) leafMm = Math.max(...leaves.map((d) => d.width));

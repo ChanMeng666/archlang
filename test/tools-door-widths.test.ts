@@ -188,13 +188,15 @@ it("reads a whole doorway for folding and parting doors, and one panel of a slid
     shell(`door bifold id=f on p at 1000 width 900.25
   door barn id=s on p at 2800 width 1600 slide both
   door garage id=g at (10000,4000) width 2400
-  door sliding id=y on q at 2000 width 1500`).replace("grid 1\n", "grid 0\n"),
+  door sliding id=y on q at 2000 width 1500
+  door glazed_sliding id=z at (10000,0) width 1500 slide both`).replace("grid 1\n", "grid 0\n"),
   );
   expect(row("f")).toMatchObject({ kind: "bifold", leaves: 2, leaf_mm: null, estimated_over_mm: 900.25 });
   expect(row("f")).toMatchObject({ estimate_mm: 840.25, deduction_mm: 60, deductions: 1 });
   expect(row("s")).toMatchObject({ kind: "barn", leaves: 2, leaf_mm: null, estimate_mm: 1540, deductions: 1 });
   expect(row("g")).toMatchObject({ kind: "garage", leaves: 1, estimate_mm: 2340, deductions: 1 });
   expect(row("y")).toMatchObject({ kind: "sliding", leaves: 2, leaf_mm: 750, estimated_over_mm: 750 });
+  expect(row("z")).toMatchObject({ kind: "glazed_sliding", leaves: 4, leaf_mm: 750, estimated_over_mm: 750 });
 });
 
 it("accepts one section for a pair under either leaf, at that leaf's width", () => {

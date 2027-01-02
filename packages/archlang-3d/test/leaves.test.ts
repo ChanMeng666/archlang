@@ -93,6 +93,13 @@ describe("door and sash mechanics", () => {
     controls.update({ position: [3000, 1600, 4000], pitch: 0, yaw: 0, level: node.level }, false, true, 500);
     for (const p of parts) expect(p.position.length()).toBe(0);
   });
+  it("leaves the four panels of a `glazed_sliding … slide both` door closed, and slides a one-way one", () => {
+    // Glass and frame are one object each, so an index names no panel.
+    const four: Opening = { ...door, doorKind: "glazed_sliding", leaves: undefined, slide: "both" };
+    for (const index of [0, 1]) for (const t of [0.5, 1]) expect(leafMotion(four, index)(t).slide.length()).toBe(0);
+    for (const slide of ["left", "right"] as const)
+      expect(leafMotion({ ...four, slide }, 0)(1).slide.length()).toBeCloseTo(900);
+  });
   it("runs a one-leaf door its whole width to its own side", () => {
     const [p, q] = door.jambs;
     const run = new Vector3((q[0] - p[0]) / 1000, 0, (q[1] - p[1]) / 1000);

@@ -51,7 +51,8 @@
  *   core's leaves for a swinging door, two of half the width for a `slide both` pair (card RM9.431),
  *   one panel across the jambs for every other kind. `doors: "plan"` (`--doors plan`)
  *   swings each of the core's leaves to the pose the plan draws (`openLeaf`) and stands a door that
- *   slides at its `open` (`door-slide.ts`, card RM9.145); a `bifold` or `garage` door (or an older
+ *   slides at its `open` (`door-slide.ts`, card RM9.145); a `bifold` or `garage` door,
+ *   or a `glazed_sliding` one with `slide both` (or an older
  *   Scene3D without the leaf's open tip or the door's `open`) keeps its closed panel, ledgered. The
  *   panel of a garage door that writes `lift` is in sections (`door-lift.ts`, card RM9.340). The 3D
  *   leaf is a fixed 40 mm (at most half the leaf) where the core draws max(40 mm, 2 pens) capped at
@@ -3354,6 +3355,8 @@ function levelNodes(
       const floor = FLOOR_FINISH_MM * MM + pieceOn(f).down;
       const reach = t0Reach(f);
       if (reach) return [floor + reach[0], floor + reach[1]];
+      // A cabinet of `sections` keeps the height written at any turn.
+      if (f.sections) return [floor, floor + f.sections.height];
       // A T0 piece at a turn that is not a quarter turn is built as a grey box (below), at its
       // category's grey-box height.
       return [floor, floor + (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM) * MM];
@@ -3491,7 +3494,7 @@ function levelNodes(
           );
           return;
         }
-        // No pose to draw (a bifold or garage door; or an older Scene3D, without the leaf's open tip or
+        // No pose to draw (a bifold or garage door; four glass panels; or an older Scene3D, without the leaf's open tip or
         // the door's `open`): it stays closed, and the ledger says so.
         ledger.push({
           kind: "door",
@@ -3563,7 +3566,7 @@ function levelNodes(
           kind: "door",
           id: o.id,
           field: "glazed_mm",
-          value: { frame: [GLAZED_FRAME_MM, LEAF_MM], glass: GLASS_MM, panels: 2 },
+          value: { frame: [GLAZED_FRAME_MM, LEAF_MM], glass: GLASS_MM, panels: 2 * leaves.length },
           provenance: "default",
           rule: "door-glazed-frame-default",
         });
@@ -3689,13 +3692,20 @@ function levelNodes(
         rule: "furniture-on-ground",
       });
     const family = parts ? f.asset.slice("t0:".length) : undefined;
-    const h = family ? (T0_HEIGHT_MM[family] ?? 0) : (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM);
+    // What `sections` build takes nothing of its family's: the height is written and the rest has rows of its own.
+    const h = f.sections
+      ? f.sections.height / MM
+      : family
+        ? (T0_HEIGHT_MM[family] ?? 0)
+        : (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM);
+    // Two storeys can each hold a cabinet of one id, so each row names its storey.
+    for (const row of parts?.assumptions ?? []) ledger.push({ ...row, field: `${row.field}(L${lv.level})` });
     // A wall follows its lowest ground. Measure each hung piece at its own centre instead.
     const localTop =
       outside && ground && family && isHung(family) && ground.at(f.centre)
         ? ground.zAt(f.centre) + FLOOR_FINISH_MM * MM
         : floorTop + down;
-    const first = !defaulted.has(f.category);
+    const first = !f.sections && !defaulted.has(f.category);
     if (first) {
       defaulted.add(f.category);
       ledger.push({
@@ -3817,7 +3827,7 @@ function levelNodes(
         id: f.id,
         field: "top_mm",
         value: h,
-        provenance: "default",
+        provenance: f.sections ? "authored" : "default",
         rule: "furniture-above-walls",
       });
     }
@@ -3838,7 +3848,7 @@ function levelNodes(
         id: f.id,
         field: "top_mm",
         value: { top: h, roof: overFoot(lowRoof) },
-        provenance: "default",
+        provenance: f.sections ? "authored" : "default",
         rule: "furniture-through-roof",
       });
     const behind =

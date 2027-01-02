@@ -710,6 +710,29 @@
             "stools": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/pt" } }
           },
           "description": "Stools along one side of an island: the outline of the worktop and of the cabinets under it, the ends of the seated side, and the middle of each stool."
+        },
+        "sections": {
+          "type": "object",
+          "required": ["height", "items"],
+          "additionalProperties": false,
+          "properties": {
+            "height": { "type": "integer", "minimum": 1 },
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 24,
+              "items": {
+                "type": "object",
+                "required": ["kind", "height"],
+                "additionalProperties": false,
+                "properties": {
+                  "kind": { "enum": ["drawer", "oven", "microwave", "cabinet"] },
+                  "height": { "type": "integer", "minimum": 1 }
+                }
+              }
+            }
+          },
+          "description": "What a tall cabinet holds, from the floor up: the cabinet's height over the finished floor in micrometres, and each section's own. The sections add up to it."
         }
       }
     },

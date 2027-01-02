@@ -181,6 +181,9 @@ export const ATTRIBUTE_KEYWORDS = [
   "seating",
   "stools",
   "behind",
+  // `furniture tall_cabinet … sections height <mm> { … }`: contextual like them. The kinds of section are
+  // furniture words, read as kinds only inside the block.
+  "sections",
   // `segment containing <room>.<edge>` (plan card PS3.5): a segment selector. The compass
   // selector words (`segment north`) are already here or in `enum`.
   "containing",
@@ -324,7 +327,7 @@ export const KEYWORDS = {
     "right",
     "in",
     "out",
-    // `slide both` (DOOR_ENUMS.slide): two leaves, one past each jamb.
+    // `slide both` (DOOR_ENUMS.slide): two leaves that part from the middle.
     "both",
     // `lift standard|high <mm>|vertical` (DOOR_LIFTS): where a `garage` panel goes.
     "standard",
@@ -518,12 +521,13 @@ export const DOOR_ENUMS = {
 } as const;
 
 /**
- * The kinds that take `slide both` (card RM9.144, ruling RM-D246): two leaves of `width/2`, one
- * parking past each jamb. A `barn` pair hangs on its `swing` face, a `pocket` pair runs into the
- * wall. A `sliding` or `glazed_sliding` door's bypass panels never leave the reveal, and `bifold`
- * does not take it for now, so on those it is `E_DOOR_KIND_CLAUSE` at the word `both`.
+ * The kinds that take `slide both` (card RM9.144, ruling RM-D246): two leaves that part from the
+ * middle. A `barn` pair hangs on its `swing` face and a `pocket` pair runs into the wall, each leaf
+ * `width/2` and parking past its own jamb. A `glazed_sliding` door has four panels in
+ * the reveal: the outer two are fixed and the middle two slide over them. `sliding` and `bifold` do
+ * not take it, so on those it is `E_DOOR_KIND_CLAUSE` at the word `both`.
  */
-export const DOOR_SLIDE_BOTH_KINDS = ["barn", "pocket"] as const;
+export const DOOR_SLIDE_BOTH_KINDS = ["barn", "pocket", "glazed_sliding"] as const;
 
 /**
  * `hinge near start|end` — the same clause addressed by wall VERTEX instead of by
@@ -750,13 +754,15 @@ export const TOKEN_TEXT = {
  * Nor is `turn`, read only after a `landing` in a block `stair` and before `left` or `right`: it is never offered
  * for a misspelt word outside one.
  *
- * Nor is `corners`, read only after a furniture `clear` (ADR 0029 §4), nor the words of an island's `seating` clause.
+ * Nor is `corners`, read only after a furniture `clear` (ADR 0029 §4), nor the words of an island's `seating` clause,
+ * nor a tall cabinet's `sections`, which is never offered for a misspelt word either.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
   "corners",
   "seating",
   "stools",
   "behind",
+  "sections",
   "section",
   "slab",
   "look",
