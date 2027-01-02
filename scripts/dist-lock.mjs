@@ -136,11 +136,18 @@ export function heldMessage(name, held, file, now = Date.now()) {
 /** Run a command to its end, `onPid` told its process id first. Resolves to its exit code (1 for a signal or a failed start). */
 function runCommand(cmd, args, opts, onPid) {
   return new Promise((done) => {
-    const p = spawn(cmd, args, opts);
-    p.on("error", (e) => {
-      console.error(`${cmd}: ${e.message}`);
+    const failedStart = (e) => {
+      console.error(`${cmd} did not start: ${e.message}`);
       done(1);
-    });
+    };
+    let p;
+    try {
+      p = spawn(cmd, args, opts);
+    } catch (e) {
+      failedStart(e);
+      return;
+    }
+    p.on("error", failedStart);
     p.on("close", (code) => done(code ?? 1));
     if (p.pid !== undefined) onPid(p.pid);
   });

@@ -117,6 +117,63 @@ describe("the command", () => {
     expect(readRun(join(dir, "r1"))).toEqual({ "test/a.test.ts": 10, "test/b.test.ts": 4 });
   });
 
+  it.each(["windows", "node18"])(
+    "refreshes the %s table from complete runs of that platform",
+    (platform) => {
+      const out = `test/.ci.durations.${platform}.json`;
+      const runs = [`${platform}-1`, `${platform}-2`, `${platform}-3`];
+      const part = (run: string, n: number) => {
+        const name = `${platform}-test-durations-${n}`;
+        return `${run}/${name}/${name}.json`;
+      };
+      for (const [i, run] of runs.entries()) {
+        for (let n = 1; n <= 7; n++) write(part(run, n), { [`test/${n}.test.ts`]: [10, 90, 20][i]! + n });
+      }
+      const result = run("-o", out, "--median", ...runs);
+      expect(result.code, result.out).toBe(0);
+      expect(result.out).not.toContain("budget check:");
+      const table = JSON.parse(readFileSync(join(dir, out), "utf8"));
+      expect(Object.keys(table)).toHaveLength(7);
+      for (let n = 1; n <= 7; n++) expect(table[`test/${n}.test.ts`]).toBe(20 + n);
+
+      const partial = `${platform}-partial`;
+      for (let n = 1; n < 7; n++) write(part(partial, n), {});
+      expect(() => readRun(join(dir, partial))).toThrow(/shard map 7 of 7 is missing/);
+      expect(() => readRun(join(dir, runs[0]!), "test/.ci.durations.json")).toThrow(/platform/);
+      const mixed = run("-o", out, "--median", runs[0]!, "r1");
+      expect(mixed).toMatchObject({ code: 2, out: expect.stringMatching(/platform/) });
+      expect(JSON.parse(readFileSync(join(dir, out), "utf8"))).toEqual(table);
+      write(shard(partial, 7), {});
+      expect(() => readRun(join(dir, partial))).toThrow(/platform/);
+    },
+    30_000,
+  );
+
+  it("only accepts Node 22 artifacts for the quick table", () => {
+    const quick = "test/.durations.json";
+    const old = { "test/c.test.ts": 1 };
+    write(quick, old);
+    expect(readRun(join(dir, "r1"), quick)).toEqual({ "test/a.test.ts": 10, "test/b.test.ts": 4 });
+    const windows = "windows-test-durations-1.json";
+    const node18 = "node18-test-durations-1.json";
+    write(windows, { "test/a.test.ts": 5 });
+    write(node18, { "test/b.test.ts": 6 });
+    for (const file of [windows, node18, "r3.json"]) {
+      expect(() => readRun(join(dir, file), quick)).toThrow(/node22/);
+    }
+    expect(run("-o", quick, windows)).toMatchObject({ code: 2, out: expect.stringMatching(/node22/) });
+    expect(JSON.parse(readFileSync(join(dir, quick), "utf8"))).toEqual(old);
+  }, 30_000);
+
+  it("rejects mixed platforms across --median runs even when the output has no platform", () => {
+    const windows = "w/windows-test-durations-1.json";
+    const node18 = "n/node18-test-durations-1.json";
+    write(windows, { "test/a.test.ts": 3 });
+    write(node18, { "test/a.test.ts": 7 });
+    refused(/platform/, "--median", windows, node18);
+    refused(/platform/, "--median", "r1", windows);
+  }, 30_000);
+
   it("requires -o: the old `<report> <out>` form is a usage error that leaves the table alone", () => {
     write("t.json", { "test/c.test.ts": 1 });
     const r = run("r3.json", "t.json");

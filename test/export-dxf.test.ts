@@ -5,6 +5,7 @@ import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { sheetMarks } from "../src/export/dxf-sheet-marks.js";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-plain.js";
@@ -920,7 +921,8 @@ describe("DXF text placement and encoding", () => {
   it("writes a text's cap height, not its em size, as the DXF height", () => {
     const { scene } = compile(src, { noCache: true });
     const sizes = new Set<number>();
-    for (const n of scene!.nodes) if (n.prim.t === "text") sizes.add(n.prim.size);
+    // RM9.941: the words of the north arrow and the title block follow the same rule (was the nodes alone).
+    for (const n of [...scene!.nodes, ...sheetMarks(scene!)]) if (n.prim.t === "text") sizes.add(n.prim.size);
     const heights = new Set(texts(toDxf(scene!)).map((t) => Number(t.get("40"))));
     for (const h of heights) expect([...sizes].some((s) => Math.abs(h - s * 0.716) < 0.001)).toBe(true);
   });
@@ -1191,11 +1193,16 @@ describe("DXF layer lineweights (group 370)", () => {
     // Every layer the examples stroke on is declared.
     for (const layer of drawn.keys()) if (layer !== "A-WALL") expect(declared.has(layer), layer).toBe(true);
     // Exactly these are checked. No example strokes A-ANNO-TEXT (text alone) or A-FLOR (the floor
-    // is filled, not outlined); a layer dropping out of this list has lost the examples that hold
-    // it to the drawing.
-    const UNSTROKED = ["A-ANNO-TEXT", "A-FLOR"];
+    // is filled, not outlined), and the north arrow (A-ANNO-NRTH) and the title block (A-ANNO-TTLB)
+    // are the sheet's, not nodes of the Scene read above; a layer dropping out of this list has lost
+    // the examples that hold it to the drawing.
+    // RM9.941: the DXF holds those two marks (was `["A-ANNO-TEXT", "A-FLOR"]`).
+    const UNSTROKED = ["A-ANNO-NRTH", "A-ANNO-TEXT", "A-ANNO-TTLB", "A-FLOR"];
     expect([...declared.keys()].filter((n) => !checked.includes(n)).sort()).toEqual(UNSTROKED);
     expect(Object.fromEntries(declared)).toEqual({
+      // RM9.941: the two marks' layers, at the thin pen (was no such rows).
+      "A-ANNO-NRTH": 18,
+      "A-ANNO-TTLB": 18,
       "A-WALL-EXTR": 50,
       "A-WALL-INTR": 50,
       "A-WALL-NEWW": 50,
@@ -1497,7 +1504,8 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
     expect(strokes.map((e) => e.type)).toEqual(Array(4).fill(arc ? "ARC" : "LINE"));
     const readings = strokes.map((e) => groupNum(e, arc ? 40 : 20)).sort((a, b) => a - b);
     expect(readings).toEqual(arc ? [2400, 2475, 2525, 2600] : [-100, -25, 25, 100]);
-    const expected = arc ? [-80, -60, 4080, 1100] : [0, -100, 4000, 100];
+    // RM9.941: the extents hold the north arrow (was 1100 curved, 100 straight).
+    const expected = arc ? [-80, -60, 4080, 1816.768] : [0, -100, 4000, 789.2];
     expect(extents(dxf)).toEqual(expected);
     const model = dxfRecords(dxfSection(dxf, "OBJECTS")).find((r) => r.type === "LAYOUT" && groupOf(r, 70) !== "0")!;
     expect([14, 24, 15, 25].map((c) => value(model, c))).toEqual(expected);
@@ -1613,12 +1621,14 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
     ] as const) {
       const dxf = toDxf(at(x, y));
       const [minX, minY, maxX, maxY] = extents(dxf)!;
-      expect([minX, minY, maxX, maxY]).toEqual([x - 100, -y - 4100, x + 9100, -y + 100]);
+      // RM9.941: the extents hold the north arrow (was `-y + 100`).
+      expect([minX, minY, maxX, maxY]).toEqual([x - 100, -y - 4100, x + 9100, -y + 1685.16]);
       // The Model layout says the same.
       const model = dxfRecords(dxfSection(dxf, "OBJECTS")).find((r) => r.type === "LAYOUT" && groupOf(r, 70) !== "0")!;
       expect([14, 24, 15, 25].map((c) => value(model, c))).toEqual([minX, minY, maxX, maxY]);
       const v = view(dxf);
-      expect([v.x, v.y]).toEqual([x + 4500, -y - 2000]);
+      // RM9.941: the middle of those extents (was `-y - 2000`).
+      expect([v.x, v.y]).toEqual([x + 4500, -y - 1207.42]);
       expect(v.w).toBeGreaterThan(9200);
       expect(v.h).toBeGreaterThan(4200);
     }
@@ -1629,7 +1639,8 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
     const [minX, minY, maxX, maxY] = extents(toDxf(scene!))!;
     // Centre 1500 from the chord, so the axis bulges 1000 and the outer face 50 more; each end
     // stops on the radius, 50 mm along it either side of the axis: 40 mm in x and 30 in y.
-    expect([minX, minY, maxX, maxY]).toEqual([-40, -1050, 4040, 30]);
+    // RM9.941: the extents hold the north arrow (was 30).
+    expect([minX, minY, maxX, maxY]).toEqual([-40, -1050, 4040, 732.984]);
   });
 
   it("an empty plan states no extents and opens as a new drawing does", () => {

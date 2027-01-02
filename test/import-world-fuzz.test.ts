@@ -7,7 +7,7 @@ import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
-import { runs } from "./setup/fast-check.js";
+import { fuzzOptions, runs } from "./setup/fast-check.js";
 
 /**
  * S-FZ-2: hostile `import` specs against the CLI's file-system World (EH1.12, EH-D7).
@@ -76,7 +76,7 @@ const spec = fc.oneof(
 const world = makeNodeWorld(join(ROOT, "plans"), ROOT);
 
 describe("S-FZ-2 — hostile import specs against a rooted Node World", () => {
-  it("world.read never throws and never returns the canary", () => {
+  it("world.read never throws and never returns the canary", fuzzOptions(), () => {
     fc.assert(
       fc.property(spec, (s) => {
         const got = world.read(s);
@@ -91,7 +91,7 @@ describe("S-FZ-2 — hostile import specs against a rooted Node World", () => {
     );
   });
 
-  it("compile() with the spec as an import never throws and never quotes the canary", () => {
+  it("compile() with the spec as an import never throws and never quotes the canary", fuzzOptions(), () => {
     fc.assert(
       fc.property(spec, (s) => {
         const lit = JSON.stringify(s).slice(1, -1);
