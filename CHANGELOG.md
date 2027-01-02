@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plans that may export the same files and lists, for each one, what a Plan JSON round trip and a tracing of the
   sheet still say about it. A window that only stands at the right coordinate is never called centred, and
   a height nobody wrote is never called checked. Both sides of the room are moved to test it.
+- In the repository only: [tools/quantity-review](tools/quantity-review/README.md) also takes a list of what
+  each drawing states and where. When a detail is reissued it names the objects that rely on it, keeps the
+  confirmations that still hold, and lists each open question with the values, their places and what would
+  settle it. Which revision replaces which comes from the host, never from the sheet number.
 
 ### Changed
 

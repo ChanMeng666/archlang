@@ -6,6 +6,7 @@ grows. This offline example reads the reason from each record and leaves it pend
 record gives none.
 
 A second example lists [the walls to check again when the plan did not change](#the-plan-is-the-same-what-about-the-walls).
+A third finds [which objects a reissued detail reaches](#a-detail-was-reissued-who-relied-on-it).
 
 From the repository root with workspace dependencies installed, run
 
@@ -162,3 +163,70 @@ Each draft is one file of up to 65,536 characters, 1000 walls and 4000 wall poin
 `import`. A name may have 128 characters. Past a limit the whole draft is unread. The
 [tests](../../test/tools-quantity-review-wall-changes.test.ts) also compare every pair with the
 drafts exchanged.
+
+## A detail was reissued. Who relied on it?
+
+Three beams carry the same mark. Two point to detail 5 and one to detail 6, all on sheet D-5. Revision B
+changes detail 5 from one layer to two and repeats detail 6 as it was. An estimator had confirmed one
+layer for each beam.
+
+```sh
+node tools/quantity-review/evidence.mjs tools/quantity-review/reissue.json
+```
+
+The command prints JSON and writes no files. It exits 1 with a reason for a record it cannot read.
+
+| Beam | Detail | `status` | Value | Earlier confirmation |
+| --- | --- | --- | --- | --- |
+| `beam-1`, `beam-2` | 5 | `changed` | 2 layers | No longer holds |
+| `beam-3` | 6 | `confirmed` | 1 layer | Still holds |
+
+### What the host supplies
+
+The script reads no drawing. [reissue.json](reissue.json) lists, in the host's own words and units,
+
+- `expected`, the sheets that should be there, and `issues`, each revision with what it replaces. A later
+  letter or a higher number on its own proves nothing.
+- `objects` with a storey, and `drawn`, each place where one is shown. `beam-1` is on the plan and on the
+  structural sheet and counts once. `beam-2` has the same mark and is a second beam.
+- `references`, the callouts from a place to a detail. A detail can point to another.
+- `statements`, each with a place, a property, a value, a unit, a kind and a scope. The scope is a list of
+  objects, or whatever is `referring` to that place, with an optional `except`.
+- `moves`, a place that kept its content under a new number. It counts once somebody `checkedBy` has looked.
+- `confirmations`, with the exact revisions and places that were looked at in `saw`.
+
+The kind is `drawn`, `note`, `schedule`, `inferred` or `host default`. A `note` text on a statement is
+printed and never interpreted.
+
+### What comes back
+
+| `status` | Meaning |
+| --- | --- |
+| `stated` | The current drawings state one value |
+| `confirmed` | The same, and a confirmation covers every current source. It can also settle a conflict, an inference or a default |
+| `changed` | A reissue gave another value and nobody has confirmed it |
+| `withdrawn` | The sheet was replaced and the current one does not state it |
+| `conflict` | Two current sources or two confirmations disagree |
+| `inferred`, `default` | No drawing states it |
+| `pending` | The scope, a callout or the current revision is not settled |
+
+`value` is null unless the status is `stated`, `confirmed` or `changed`. A withdrawn statement is not a
+conflict. It stays under `withdrawn` beside the current one.
+
+`toClarify` holds the questions. Each has the values as written with their places, the objects affected
+and `settledBy`, what would end it. `gaps` lists sheets that were not received or have no clear latest
+revision. `settled` is true only when both are empty.
+
+A confirmation is judged by the revision it looked at, not by when it arrived. One that looked at
+revision A does not confirm B, even if its value is right. It carries over when B repeats the same value
+in the same place for the same objects, or when a checked move leads there. If only the page number
+changed, the value stays and `carriedTo` gives the new place.
+
+`count.total` is null while a sheet is missing, a drawn object has no name or an object appears on no
+current sheet. `atLeast` is what has been seen so far.
+
+No sheet takes precedence over another. Lengths and areas are compared after conversion and shown as
+written. A count is never compared with a length. The [tests](../../test/tools-quantity-review-evidence.test.ts)
+also cover callouts in a circle, one page out of three and a detail number that was used again. A record is
+limited to 262,144 characters, 500 objects, 1000 statements, 5000 facts and 50 statements about one
+property of one object. Longer lists of values are cut at 20 and say how many were left out.
