@@ -96,8 +96,9 @@ export function mergeTables({ old = {}, runs, useMedian = false, exists, drop = 
 /**
  * One run's map: a map file, or every `.json` map under a directory, joined. Throws on a refused input: a
  * directory that holds `out` (the table being written), two maps that time one file, or part of a run's shards.
+ * Check the target platform here and collect the run platforms for --median across directories.
  */
-export function readRun(path, out) {
+export function readRun(path, out, platforms) {
   const isDir = statSync(path).isDirectory();
   const files = isDir
     ? (function walk(d) {
@@ -112,12 +113,14 @@ export function readRun(path, out) {
   if (out !== undefined && files.some((f) => real(f) === real(out)))
     throw new Error(`${path} holds the output ${out}; pass the table only as -o`);
   const target = out && /^\.ci\.durations(?:\.(windows|node18))?\.json$/.exec(basename(out));
-  let platform = target ? (target[1] ?? "node22") : undefined;
+  const quick = out && (basename(out) === ".durations.json" || basename(real(out)) === ".durations.json");
+  let platform = quick ? "node22" : target ? (target[1] ?? "node22") : undefined;
   const have = new Set();
   const run = {};
   const from = new Map();
   for (const f of files) {
     const map = /^(?:(windows|node18)-)?test-durations(?:-(\d+))?\.json$/.exec(basename(f));
+    if (quick && !map) throw new Error(`${f}: the quick table requires a node22 duration artifact`);
     if (map) {
       const source = map[1] ?? "node22";
       if (platform && platform !== source) throw new Error(`${f}: expected ${platform} platform, got ${source}`);
@@ -140,6 +143,8 @@ export function readRun(path, out) {
     if (missing.length > 0)
       throw new Error(`${path}: shard map ${missing.join(", ")} of ${count} is missing; download the whole run`);
   }
+  // Legacy unprefixed maps belong to the original Node 22 run format.
+  platforms?.add(platform ?? "node22");
   return run;
 }
 
@@ -213,7 +218,10 @@ function main(argv) {
   }
   let runs;
   try {
-    runs = inputs.map((p) => readRun(p, out));
+    const platforms = new Set();
+    runs = inputs.map((p) => readRun(p, out, platforms));
+    if (useMedian && platforms.size > 1)
+      throw new Error(`--median requires one platform across runs, got ${[...platforms].join(", ")}`);
   } catch (e) {
     console.error(e.message);
     return 2;

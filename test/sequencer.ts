@@ -34,7 +34,8 @@
  * its cache).
  */
 import { readFileSync } from "node:fs";
-import { relative } from "node:path";
+import { basename, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { BaseSequencer, type Vitest } from "vitest/node";
 
 export type Durations = Record<string, number>;
@@ -103,14 +104,35 @@ export function startOrder(paths: string[], durations: Durations): string[] {
   return [...new Set(paths)].sort((a, b) => secs(b) - secs(a) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
-export function readDurations(file: string | URL, fallback?: string | URL): Durations {
+function readTable(file: string | URL): Durations | undefined {
+  let text: string;
   try {
-    const table = JSON.parse(readFileSync(file, "utf8"));
-    if (table && typeof table === "object" && !Array.isArray(table) && Object.values(table).some(usable)) return table;
-  } catch {
-    // A missing or malformed table still permits a deterministic partition.
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
   }
-  return fallback === undefined ? {} : readDurations(fallback);
+  try {
+    const table = JSON.parse(text);
+    if (table && typeof table === "object" && !Array.isArray(table) && Object.values(table).some(usable)) return table;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  return undefined;
+}
+
+export function readDurations(
+  file: string | URL,
+  fallback?: string | URL,
+  shard?: { index: number; count: number },
+): Durations {
+  const table = readTable(file);
+  if (!table && fallback !== undefined) return readDurations(fallback, undefined, shard);
+  if (shard) {
+    const name = table ? basename(typeof file === "string" ? file : fileURLToPath(file)) : "no timing table";
+    console.log(`Shard ${shard.index}/${shard.count} uses ${name} (${Object.keys(table ?? {}).length} rows)`);
+  }
+  return table ?? {};
 }
 
 const CI_TIMINGS = new URL("./.ci.durations.json", import.meta.url);
@@ -123,14 +145,16 @@ const relOf = (root: string) => (f: Specs[number]) => relative(root, f.moduleId)
 export default class DurationSequencer extends BaseSequencer {
   private readonly durations: Durations = {};
 
-  // Every shard on a platform makes the same choice. Keep it for sort(), even if the file changes.
+  // Shards read independently. A local I/O failure must stop this shard or its partition may
+  // disagree with the others. Reuse the selected table for both assignment and start order.
   constructor(ctx: Vitest, platform = process.platform, node = process.versions.node) {
     super(ctx);
-    if (!ctx.config.shard) return;
+    const { shard } = ctx.config;
+    if (!shard) return;
     const suffix = platform === "win32" ? "windows" : node.startsWith("18.") ? "node18" : undefined;
     this.durations = suffix
-      ? readDurations(new URL(`./.ci.durations.${suffix}.json`, import.meta.url), CI_TIMINGS)
-      : readDurations(CI_TIMINGS);
+      ? readDurations(new URL(`./.ci.durations.${suffix}.json`, import.meta.url), CI_TIMINGS, shard)
+      : readDurations(CI_TIMINGS, undefined, shard);
   }
 
   override async shard(files: Specs) {

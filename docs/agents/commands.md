@@ -91,8 +91,8 @@ job map is in the `ci.yml` comments. See [which tests pin each part](ci-pins.md)
   the step guards to `ci.yml`.
 - **E2E shards** run explicit spec lists balanced by measured seconds (`test/e2e-shards.test.ts`: each
   spec in exactly one list); rebalance from a run's log when a shard drifts.
-- **Vitest shard balance.** Refresh `test/.ci.durations.json` from three green PR runs about monthly
-  or when the same shard is slowest three times (see [instructions](../../test/.durations.README.md)).
+- **Vitest shards.** [Refresh](../../test/.durations.README.md) each CI table (Node 22, Node 18,
+  Windows) from three green runs monthly or after the same shard finishes last three times.
   Leave `test/.durations.json` for `check:quick` and `digest:preview`.
 - **A break on a main-only leg** shows in the red push run of the code push that caused it (a records
   push skips those legs, so a platform break a record causes shows first in nightly), in nightly's

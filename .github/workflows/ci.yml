@@ -282,9 +282,8 @@ jobs:
   # (about 0.6 min), so it is the leg's pole by about that much: test/sequencer.ts balances only
   # the tests, by ESTIMATED cost (recorded seconds, a file the table lacks at its median), to
   # within one file's estimate. test/sequencer.test.ts pins the extra steps to the last shard.
-  # `node-20-tests` is the same job
-  # on Node 20; two job ids, not one matrix, so each `Node <n>` aggregator below reads only
-  # its own shards' result (a matrix job's result combines every leg).
+  # Node 18 uploads its own timings. Node 20 uses the Node 22 table.
+  # Separate job ids let each `Node <n>` aggregator read only its own shards' result.
   node-18-tests:
     name: Node ${{ matrix.node }} tests ${{ matrix.shard }}/7
     runs-on: ubuntu-latest

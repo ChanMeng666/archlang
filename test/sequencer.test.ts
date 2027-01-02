@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — zero-dependency .mjs scripts without type declarations.
 import { failures } from "../scripts/nightly-matrix.mjs";
 // @ts-expect-error — zero-dependency .mjs script without type declarations.
@@ -23,6 +23,11 @@ import DurationSequencer, {
   shardCosts,
   startOrder,
 } from "./sequencer.js";
+
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+  return { ...fs, readFileSync: vi.fn(fs.readFileSync) };
+});
 
 const ROOT = resolve(__dirname, "..");
 const TABLE = readDurations(new URL("./.ci.durations.json", import.meta.url));
@@ -590,7 +595,18 @@ describe("test/durations-reporter.ts", () => {
   });
 });
 
+// Keep simulated shards out of the real runner's startup log.
+function captureShardLogs() {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  return () => {
+    log.mockRestore();
+    vi.mocked(readFileSync).mockReset();
+  };
+}
+
 describe("DurationSequencer.shard()", () => {
+  beforeEach(captureShardLogs);
+
   it("gives every collected file to exactly one shard index, N=3, 4, 5, 6 and 7", async () => {
     const files = SUITE.map((p) => ({ moduleId: resolve(ROOT, p) }));
     for (const count of [3, 4, 5, 6, 7]) {
@@ -607,6 +623,8 @@ describe("DurationSequencer.shard()", () => {
 });
 
 describe("startOrder and DurationSequencer.sort()", () => {
+  beforeEach(captureShardLogs);
+
   it("starts the longest recorded file first, a file the table lacks at its median, ties by path", () => {
     const table: Durations = { "a.test.ts": 1, "b.test.ts": 9, "c.test.ts": 3, "d.test.ts": 3, "e.test.ts": 5 };
     // Median 3: the unrecorded `z` ties with c and d and sorts after them by path.
@@ -647,6 +665,10 @@ describe("startOrder and DurationSequencer.sort()", () => {
     async (platform, node, suffix) => {
       const table = JSON.parse(readFileSync(resolve(ROOT, `test/.ci.durations${suffix}.json`), "utf8"));
       await checkShards(table, platform, node);
+      const rows = Object.keys(table).length;
+      expect(vi.mocked(console.log).mock.calls).toEqual(
+        Array.from({ length: 7 }, (_, i) => [`Shard ${i + 1}/7 uses .ci.durations${suffix}.json (${rows} rows)`]),
+      );
     },
   );
 
@@ -670,6 +692,38 @@ describe("startOrder and DurationSequencer.sort()", () => {
     });
   });
 
+  it("fails the shard on a busy timing file, including a busy fallback", () => {
+    const ctx = { config: { root: ROOT, shard: { index: 1, count: 7 } } };
+    const construct = () => new DurationSequencer(ctx as never, "win32", "22.0.0");
+    const busy = Object.assign(new Error("timing file is busy"), { code: "EBUSY" });
+    const fail = () => {
+      throw busy;
+    };
+    vi.mocked(readFileSync).mockImplementationOnce(fail);
+    expect(construct).toThrow(busy);
+    vi.mocked(readFileSync)
+      .mockImplementationOnce(() => {
+        throw Object.assign(new Error("missing"), { code: "ENOENT" });
+      })
+      .mockImplementationOnce(fail);
+    expect(construct).toThrow(busy);
+  });
+
+  it("uses and reports the default table when the platform file is missing at construction", async () => {
+    const ctx = { config: { root: ROOT, shard: { index: 1, count: 7 } } };
+    const files = SUITE.map((p) => ({ moduleId: resolve(ROOT, p) }));
+    vi.mocked(readFileSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error("missing"), { code: "ENOENT" });
+    });
+    const sequencer = new DurationSequencer(ctx as never, "win32", "22.0.0");
+    const sorted = await sequencer.sort(await sequencer.shard(files as never));
+    const expected = startOrder(assignShards(SUITE, TABLE, 7)[0]!, TABLE);
+    expect(sorted.map((f) => f.moduleId)).toEqual(expected.map((p) => resolve(ROOT, p)));
+    expect(vi.mocked(console.log).mock.calls).toEqual([
+      [`Shard 1/7 uses .ci.durations.json (${Object.keys(TABLE).length} rows)`],
+    ]);
+  });
+
   it("without --shard leaves the order to vitest's default", async () => {
     const files = ["test/b.test.ts", "test/a.test.ts"].map((p) => ({
       moduleId: resolve(ROOT, p),
@@ -681,5 +735,6 @@ describe("startOrder and DurationSequencer.sort()", () => {
     expect(await sequencer.shard(files as never)).toEqual(files);
     const got = await sequencer.sort(files as never);
     expect(got.map((f) => f.moduleId)).toEqual(files.map((f) => f.moduleId));
+    expect(console.log).not.toHaveBeenCalled();
   });
 });

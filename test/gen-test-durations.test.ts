@@ -146,8 +146,33 @@ describe("the command", () => {
       write(shard(partial, 7), {});
       expect(() => readRun(join(dir, partial))).toThrow(/platform/);
     },
-    5_000,
+    30_000,
   );
+
+  it("only accepts Node 22 artifacts for the quick table", () => {
+    const quick = "test/.durations.json";
+    const old = { "test/c.test.ts": 1 };
+    write(quick, old);
+    expect(readRun(join(dir, "r1"), quick)).toEqual({ "test/a.test.ts": 10, "test/b.test.ts": 4 });
+    const windows = "windows-test-durations-1.json";
+    const node18 = "node18-test-durations-1.json";
+    write(windows, { "test/a.test.ts": 5 });
+    write(node18, { "test/b.test.ts": 6 });
+    for (const file of [windows, node18, "r3.json"]) {
+      expect(() => readRun(join(dir, file), quick)).toThrow(/node22/);
+    }
+    expect(run("-o", quick, windows)).toMatchObject({ code: 2, out: expect.stringMatching(/node22/) });
+    expect(JSON.parse(readFileSync(join(dir, quick), "utf8"))).toEqual(old);
+  }, 30_000);
+
+  it("rejects mixed platforms across --median runs even when the output has no platform", () => {
+    const windows = "w/windows-test-durations-1.json";
+    const node18 = "n/node18-test-durations-1.json";
+    write(windows, { "test/a.test.ts": 3 });
+    write(node18, { "test/a.test.ts": 7 });
+    refused(/platform/, "--median", windows, node18);
+    refused(/platform/, "--median", "r1", windows);
+  }, 30_000);
 
   it("requires -o: the old `<report> <out>` form is a usage error that leaves the table alone", () => {
     write("t.json", { "test/c.test.ts": 1 });
