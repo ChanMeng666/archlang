@@ -41,7 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A Python package, [`archlang` on PyPI](https://pypi.org/project/archlang/): `pip install archlang` gives the `archlang`
   command and a `compile()` function. Both run the npm package, so Node.js is needed too.
 - Two shorter names on npm, [`archlang-mcp`](https://www.npmjs.com/package/archlang-mcp) and
-  [`archlang-3d`](https://www.npmjs.com/package/archlang-3d). Each installs and starts the `@chanmeng666/` package of that name.
+  [`archlang-3d`](https://www.npmjs.com/package/archlang-3d). With `npx`, each starts the
+  `@chanmeng666/` package of that name.
 - New kinds of `overprint` in `lint --json`, `dim-text` and `opening-tag` (`OverprintKind`), for the two texts
   `W_ANNOTATION_OVERLAP` now reports too. New exports for the seats: `SEATING_SIDES`, `SeatingSide`,
   `FurnitureSeating` and `SeatingFact`.
