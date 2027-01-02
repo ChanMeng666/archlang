@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as ciProven from "../scripts/ci-proven.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -12,7 +12,7 @@ import * as ciPushRange from "../scripts/ci-push-range.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { collectedFiles, uncollected } from "../scripts/docs-leg.mjs";
 
-const { main, MAX_CHAIN, pushRange, recheck, recheckMain, RECORDS_JOB, RECORDS_STEP } = ciPushRange;
+const { main, MAX_CHAIN, pushRange, recheck, RECHECK_MS, recheckMain, RECORDS_JOB, RECORDS_STEP } = ciPushRange;
 const { FULL_LEG_PREFIXES, FULL_RUN_JOBS, fullRun, isTrainRun, NOTHING_TO_RUN_STEPS } = ciProven;
 
 type Verdict = { range: boolean; reason: string };
@@ -44,6 +44,7 @@ const compare = (over: Json = {}): Json => ({
 });
 const run = (over: Json = {}): Json => ({
   id: 41,
+  run_number: 7,
   head_sha: BEFORE,
   event: "push",
   head_branch: "main",
@@ -149,7 +150,7 @@ describe("ci-push-range: every doubt fails open (the push runs in full)", () => 
       };
       const out = join(dir, "output");
       await main({ ...env, GITHUB_OUTPUT: out }, () => api());
-      expect(readFileSync(out, "utf8")).toBe("range=true\n");
+      expect(readFileSync(out, "utf8")).toBe("range=true\nanchor=41:7\n");
       const out2 = join(dir, "output2");
       await main({ ...env, PUSH_FORCED: "true", GITHUB_OUTPUT: out2 }, () => api());
       expect(readFileSync(out2, "utf8")).toBe("range=false\n");
@@ -192,12 +193,13 @@ describe("ci-push-range: a chain of records runs is read back to its anchor, at 
     [commitOf(MID)]: { sha: MID, parents: [{ sha: INNER }] },
     [runsOf(INNER)]: runs(),
     [commitOf(INNER)]: { sha: INNER, parents: [{ sha: FULL }] },
-    [runsOf(FULL)]: runs(run({ id: 39, head_sha: FULL })),
+    [runsOf(FULL)]: runs(run({ id: 39, run_number: 5, head_sha: FULL })),
     [jobsOf(39)]: jobs("skipped"),
     ...over,
   });
   const env = { GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: "t", PUSH_BEFORE: BEFORE };
-  const end = (table: Json) => quiet(() => recheckMain(env, () => api(table)));
+  const end = (table: Json, anchor: string | undefined = "39:5") =>
+    quiet(() => recheckMain({ ...env, PUSH_ANCHOR: anchor }, () => api(table)));
 
   it("is usable, and stays so at the end, while every run back to the anchor is green; nothing past it is read", async () => {
     expect((await decide(chain())).range).toBe(true);
@@ -239,6 +241,51 @@ describe("ci-push-range: a chain of records runs is read back to its anchor, at 
     expect((await end(chain(over))).code).toBe(1);
   });
 
+  it("the start names the anchor; the end wants it or a newer full run", async () => {
+    expect(await decide(chain())).toMatchObject({ anchor: "39:5" });
+    // The newest full run of the anchor's commit, when it has two.
+    const two = runs(run({ id: 39, run_number: 5, head_sha: FULL }), run({ id: 38, run_number: 6, head_sha: FULL }));
+    expect(await decide(chain({ [runsOf(FULL)]: two, [jobsOf(38)]: jobs("skipped") }))).toMatchObject({
+      anchor: "38:6",
+    });
+    // MID re-run as a whole while this run went on, and its start ran every leg: a newer anchor, whatever its id.
+    const newer = runs(run({ id: 40, run_number: 6, head_sha: MID }));
+    for (const was of ["39:5", "50:5"])
+      expect((await end(chain({ [runsOf(MID)]: newer, [jobsOf(40)]: jobs("skipped") }), was)).code).toBe(0);
+  });
+
+  it("the anchor gone at the end is not walked past to an older full run", async () => {
+    const OLD = h("6");
+    const table = chain({
+      [runsOf(FULL)]: runs(),
+      [commitOf(FULL)]: { sha: FULL, parents: [{ sha: OLD }] },
+      [runsOf(OLD)]: runs(run({ id: 90, run_number: 4, head_sha: OLD })),
+      [jobsOf(90)]: jobs("skipped"),
+    });
+    const { code, text } = await end(table);
+    expect(code).toBe(1);
+    expect(text).toContain("the last full run is now 90, not 39 as at the start");
+    expect(text).toContain("Re-run the whole run (all jobs)");
+  });
+
+  it("asks for the whole run where re-running one job cannot help", async () => {
+    const cases: [Json, string?][] = [
+      [{ [runsPath]: runs() }],
+      [{ [runsPath]: runs(run({ head_branch: "next" })) }],
+      [{ [jobsOf(40)]: jobs(null) }],
+      [{ [jobsOf(41)]: { total_count: 0, jobs: [] } }],
+      [{}, ""],
+      [{}, "39"],
+    ];
+    for (const [over, anchor] of cases) {
+      const { code, text } = await end(chain(over), anchor);
+      expect(code, text).toBe(1);
+      expect(text).toMatch(
+        /^::error::Cannot tell which full run .*Re-run the whole run \(all jobs\), not only this job/,
+      );
+    }
+  });
+
   it("stops after MAX_CHAIN commits: the anchor at the last one counts, one further does not", async () => {
     const sha = (n: number) => (n === 0 ? BEFORE : (n + 16).toString(16).padStart(40, "a"));
     const long = (anchor: number) => {
@@ -266,10 +313,72 @@ describe("ci-push-range: a chain of records runs is read back to its anchor, at 
 });
 
 describe("ci-push-range --recheck: the end-of-run read fails closed", () => {
-  const env = { GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: "t", PUSH_BEFORE: BEFORE };
+  const env = { GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: "t", PUSH_BEFORE: BEFORE, PUSH_ANCHOR: "41:7" };
+
+  it("tries a 5xx or a timeout twice more, and nothing else", async () => {
+    const http = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status });
+    const slow = Object.assign(new Error("slow"), { name: "TimeoutError" });
+    const connect = Object.assign(new TypeError("fetch failed"), { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } });
+    /** The end over an API whose every path fails `times` times first: its code, its calls per path, its waits. */
+    const flaky = async (error: Error, times: number) => {
+      const calls: Record<string, number> = {};
+      const waits: number[] = [];
+      const get = async (path: string) => {
+        calls[path] = (calls[path] ?? 0) + 1;
+        if (calls[path] <= times) throw error;
+        return api()(path);
+      };
+      const wait = async (ms: number) => void waits.push(ms);
+      const { code, text } = await quiet(() => recheckMain(env, () => get, RECHECK_MS, wait));
+      return { code, text, calls: calls[runsPath], waits };
+    };
+    for (const e of [http(502), http(599), slow, connect]) {
+      expect(await flaky(e, 2), e.message).toMatchObject({ code: 0, calls: 3, waits: [2000, 4000, 2000, 4000] });
+      const failed = await flaky(e, 3);
+      expect(failed, e.message).toMatchObject({ code: 1, calls: 3 });
+      expect(failed.text).toContain("Re-run this job when GitHub answers.");
+    }
+    for (const e of [http(404), http(403), http(600), new Error("x")])
+      expect(await flaky(e, 1), e.message).toMatchObject({ code: 1, calls: 1, waits: [] });
+  });
+
+  it("sees the status of a real answer: ci-proven.mjs's `restGet` puts it on its error", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => {
+      calls++;
+      return new Response("", { status: 503 });
+    });
+    try {
+      const { code } = await quiet(() => recheckMain(env, undefined, RECHECK_MS, async () => {}));
+      expect({ code, calls }).toEqual({ code: 1, calls: 3 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("makes no request once its time is over, and that time fits the step's", async () => {
+    let calls = 0;
+    let resume = () => {};
+    const get = async () => {
+      calls++;
+      throw Object.assign(new Error("HTTP 502"), { status: 502 });
+    };
+    const wait = () => new Promise<void>((resolve) => (resume = resolve));
+    expect((await quiet(() => recheckMain(env, () => get, 20, wait))).code).toBe(1);
+    resume();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toBe(1);
+    const yml = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+    const step = yml.slice(yml.indexOf(`- name: ${RECORDS_STEP}`));
+    const minutes = Number(/timeout-minutes: (\d+)/.exec(step)?.[1]);
+    expect(RECHECK_MS + 15_000).toBeLessThan(minutes * 60_000);
+    const gh = (body: string) => ["$", "{{ ", body, " }}"].join("");
+    expect(step.slice(0, step.indexOf("run:"))).toContain(`PUSH_ANCHOR: ${gh("needs.changes.outputs.anchor")}`);
+    expect(yml).toContain(`\n      anchor: ${gh("steps.range.outputs.anchor")}\n`);
+  });
 
   it("passes only while before's run, newest attempt, is still green", async () => {
-    expect((await recheck(api(), { repo: REPO, before: BEFORE })).ok).toBe(true);
+    expect((await recheck(api(), { repo: REPO, before: BEFORE, anchor: "41:7" })).ok).toBe(true);
     expect((await quiet(() => recheckMain(env, () => api()))).code).toBe(0);
   });
 
@@ -293,7 +402,6 @@ describe("ci-push-range --recheck: the end-of-run read fails closed", () => {
       [env, failing, 60_000],
       [env, hanging, 20],
       [env, () => api({ [runsPath]: { workflow_runs: "nope" } }), 60_000],
-      [env, () => api({ [runsPath]: runs() }), 60_000],
       [{ ...env, GITHUB_TOKEN: "" }, () => api(), 60_000],
       [{ ...env, PUSH_BEFORE: h("0") }, () => api(), 60_000],
     ] as [Json, () => unknown, number][]) {
