@@ -12,7 +12,7 @@ import * as ciPushRange from "../scripts/ci-push-range.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { collectedFiles, uncollected } from "../scripts/docs-leg.mjs";
 
-const { main, pushRange, recheck, recheckMain } = ciPushRange;
+const { main, MAX_CHAIN, pushRange, recheck, recheckMain, RECORDS_JOB, RECORDS_STEP } = ciPushRange;
 const { FULL_LEG_PREFIXES, FULL_RUN_JOBS, fullRun, isTrainRun, NOTHING_TO_RUN_STEPS } = ciProven;
 
 type Verdict = { range: boolean; reason: string };
@@ -23,7 +23,16 @@ const h = (c: string) => c.repeat(40);
 const SHA = h("1");
 const BEFORE = h("2");
 const comparePath = `/repos/${REPO}/compare/${BEFORE}...${SHA}?per_page=1`;
-const runsPath = `/repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${BEFORE}&event=push&branch=main&per_page=100`;
+const runsOf = (sha: string) =>
+  `/repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=push&branch=main&per_page=100`;
+const runsPath = runsOf(BEFORE);
+const jobsOf = (id: number) => `/repos/${REPO}/actions/runs/${id}/jobs?filter=latest&per_page=100`;
+const commitOf = (sha: string) => `/repos/${REPO}/git/commits/${sha}`;
+/** A run's jobs; `step` is what the step only a records push runs did: "success" (records) or "skipped" (full, proven). */
+const jobs = (step: string | null): Json => ({
+  total_count: 2,
+  jobs: [{ name: "Node 18" }, { name: RECORDS_JOB, steps: [{ name: RECORDS_STEP, conclusion: step }] }],
+});
 
 const compare = (over: Json = {}): Json => ({
   status: "ahead",
@@ -47,7 +56,12 @@ const runs = (...workflow_runs: Json[]) => ({ total_count: workflow_runs.length,
 
 /** A `get` over a path → response table; a path the table lacks throws, as an HTTP 404 does. */
 const api = (over: Record<string, unknown> = {}) => {
-  const table: Record<string, unknown> = { [comparePath]: compare(), [runsPath]: runs(run()), ...over };
+  const table: Record<string, unknown> = {
+    [comparePath]: compare(),
+    [runsPath]: runs(run()),
+    [jobsOf(41)]: jobs("skipped"),
+    ...over,
+  };
   return async (path: string) => {
     if (!(path in table)) throw new Error(`GET ${path}: HTTP 404`);
     return table[path];
@@ -154,18 +168,105 @@ describe("ci-push-range: every doubt fails open (the push runs in full)", () => 
   });
 });
 
+const quiet = async (f: () => Promise<number>) => {
+  const log = console.log;
+  const lines: string[] = [];
+  console.log = (s: string) => lines.push(s);
+  try {
+    return { code: await f(), text: lines.join("\n") };
+  } finally {
+    console.log = log;
+  }
+};
+
+describe("ci-push-range: a chain of records runs is read back to its anchor, at the start and the end (TR26)", () => {
+  const MID = h("3");
+  const INNER = h("4");
+  const FULL = h("5");
+  /** `before` and MID are records pushes, INNER a commit inside MID's push, FULL the anchor. */
+  const chain = (over: Json = {}): Json => ({
+    [jobsOf(41)]: jobs("success"),
+    [commitOf(BEFORE)]: { sha: BEFORE, parents: [{ sha: MID }, { sha: h("9") }] },
+    [runsOf(MID)]: runs(run({ id: 40, head_sha: MID })),
+    [jobsOf(40)]: jobs("success"),
+    [commitOf(MID)]: { sha: MID, parents: [{ sha: INNER }] },
+    [runsOf(INNER)]: runs(),
+    [commitOf(INNER)]: { sha: INNER, parents: [{ sha: FULL }] },
+    [runsOf(FULL)]: runs(run({ id: 39, head_sha: FULL })),
+    [jobsOf(39)]: jobs("skipped"),
+    ...over,
+  });
+  const env = { GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: "t", PUSH_BEFORE: BEFORE };
+  const end = (table: Json) => quiet(() => recheckMain(env, () => api(table)));
+
+  it("is usable, and stays so at the end, while every run back to the anchor is green; nothing past it is read", async () => {
+    expect((await decide(chain())).range).toBe(true);
+    expect((await end(chain())).code).toBe(0);
+  });
+
+  const again = { run_attempt: 2, html_url: "https://x/runs/r" };
+  it.each([
+    ["the anchor re-run to red", runsOf(FULL), run({ id: 39, head_sha: FULL, conclusion: "failure", ...again })],
+    [
+      "the anchor being re-run",
+      runsOf(FULL),
+      run({ id: 39, head_sha: FULL, status: "in_progress", conclusion: null, ...again }),
+    ],
+    [
+      "a records run between re-run to red",
+      runsOf(MID),
+      run({ id: 40, head_sha: MID, conclusion: "failure", ...again }),
+    ],
+  ])("%s: the start runs in full, the end fails and names the run", async (_, path, r) => {
+    const table = chain({ [path]: runs(r) });
+    expect((await decide(table)).range).toBe(false);
+    const { code, text } = await end(table);
+    expect(code).toBe(1);
+    expect(text).toMatch(/^::error::An earlier push run that before leans on, https:\/\/x\/runs\/r is no longer green/);
+  });
+
+  it.each([
+    ["jobs that cannot be read", { [jobsOf(40)]: undefined }],
+    ["a run with no such step", { [jobsOf(40)]: { total_count: 1, jobs: [{ name: RECORDS_JOB, steps: [] }] } }],
+    ["a step with another conclusion", { [jobsOf(40)]: jobs(null) }],
+    ["a jobs list on more than one page", { [jobsOf(40)]: { ...jobs("success"), total_count: 101 } }],
+    ["a commit with no parent", { [commitOf(MID)]: { sha: MID, parents: [] } }],
+    ["an unexpected commit response", { [commitOf(MID)]: null }],
+    ["an unexpected runs response further back", { [runsOf(FULL)]: {} }],
+    ["only a run that is not main's further back", { [runsOf(FULL)]: runs(run({ head_sha: FULL, head_branch: "x" })) }],
+  ])("%s: the start runs in full, the end fails", async (_, over) => {
+    expect((await decide(chain(over))).range).toBe(false);
+    expect((await end(chain(over))).code).toBe(1);
+  });
+
+  it("stops after MAX_CHAIN commits: the anchor at the last one counts, one further does not", async () => {
+    const sha = (n: number) => (n === 0 ? BEFORE : (n + 16).toString(16).padStart(40, "a"));
+    const long = (anchor: number) => {
+      const table: Json = {};
+      for (let n = 0; n <= anchor; n++) {
+        table[runsOf(sha(n))] = runs(run({ id: 100 + n, head_sha: sha(n) }));
+        table[jobsOf(100 + n)] = jobs(n === anchor ? "skipped" : "success");
+        table[commitOf(sha(n))] = { sha: sha(n), parents: [{ sha: sha(n + 1) }] };
+      }
+      return table;
+    };
+    expect((await decide(long(MAX_CHAIN - 1))).range).toBe(true);
+    const over = await decide(long(MAX_CHAIN));
+    expect(over).toEqual({ range: false, reason: `no full run among the ${MAX_CHAIN} commits up to ${BEFORE}` });
+  });
+
+  it("the job and step it reads are ci.yml's", () => {
+    const yml = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+    const job = yml.slice(yml.indexOf("\n  node-22:\n"), yml.indexOf("\n  builds:\n"));
+    expect(job).toContain(`\n    name: ${RECORDS_JOB}\n`);
+    expect(job).toContain(
+      `\n      - name: ${RECORDS_STEP}\n        if: needs.changes.outputs.records_push == 'true'\n`,
+    );
+  });
+});
+
 describe("ci-push-range --recheck: the end-of-run read fails closed", () => {
   const env = { GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: "t", PUSH_BEFORE: BEFORE };
-  const quiet = async (f: () => Promise<number>) => {
-    const log = console.log;
-    const lines: string[] = [];
-    console.log = (s: string) => lines.push(s);
-    try {
-      return { code: await f(), text: lines.join("\n") };
-    } finally {
-      console.log = log;
-    }
-  };
 
   it("passes only while before's run, newest attempt, is still green", async () => {
     expect((await recheck(api(), { repo: REPO, before: BEFORE })).ok).toBe(true);

@@ -148,6 +148,9 @@ export function beforeCoversAndExtents(
 ): string {
   const covered: Scene = Object.create(Object.getPrototypeOf(scene), Object.getOwnPropertyDescriptors(scene));
   carryDrawnAutoDims(scene, covered, (layout) => layout);
+  // Nor did a DXF hold the north arrow or the title block before card RM9.941.
+  covered.northHidden = true;
+  if (scene.chrome) covered.chrome = { ...scene.chrome, titleBlock: null };
   if (!keep.openingBlocks) withoutOpeningBlocks(scene, covered);
   covered.nodes = scene.nodes.map((n) =>
     (n.layer === "doors" || n.layer === "openings") && n.paint.stroke === undefined && n.paint.fill === "none"
