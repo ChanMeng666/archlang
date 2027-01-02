@@ -6,6 +6,7 @@
 import { compile, resolvePlan } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, buildScene3D, validateScene3D } from "../src/index.js";
+import { openEdges, signedVolume } from "../src/node.js";
 
 const POSES = ["", "rotate 90", "rotate 180", "rotate 270", "mirror x", "mirror y", "rotate 90 mirror x"];
 const posed = (body: string, pose = ""): string =>
@@ -99,30 +100,57 @@ describe("a window's boards in 3D and its sill on the plan", () => {
 });
 
 describe("a window over half a circle", () => {
+  const r = 3000;
+  /** Builds the window on a host turned by `turn`, and holds every piece to the wall's curve. */
+  const along = (degrees: number, thickness: number, turn: number, reversed = false, outside = false) => {
+    const p = (a: number, radius = r) =>
+      `(${5000 + radius * Math.cos(turn + a)},${5000 + radius * Math.sin(turn + a)})`;
+    const run = reversed
+      ? `${p(2.8)} arc ${p(-2.8)} radius ${r} ccw major`
+      : `${p(-2.8)} arc ${p(2.8)} radius ${r} cw major`;
+    const [near, far] = [r + thickness / 2, r + 3000];
+    const room = outside
+      ? `polygon ${p(-1, near)} arc ${p(1, near)} radius ${near} cw ${p(1, far)} arc ${p(-1, far)} radius ${far} ccw`
+      : `circle at (5000,5000) radius ${r - thickness / 2}`;
+    const src = posed(`wall id=w exterior thickness ${thickness} { ${run} }
+      room id=a ${room}
+      window id=x on w at 50% width ${(Math.PI * r * degrees) / 180}`);
+    expect(drawn(src)).toBe(true);
+    const { nodes } = built(src);
+    expect(nodes.map((n) => n.part)).toEqual(["board", "frame", "glass", "reveal", "sill"]);
+    const middle = [r * Math.cos(turn), r * Math.sin(turn)];
+    for (const n of nodes) {
+      for (const s of n.shells) {
+        expect(openEdges(s), n.key).toBe(0);
+        expect(signedVolume(s), n.key).toBeGreaterThan(0);
+      }
+      const at = n.shells.flatMap((s) =>
+        Array.from({ length: s.positions.length / 3 }, (_, i) => [
+          s.positions[3 * i]! / 1000 - 5000,
+          s.positions[3 * i + 2]! / 1000 - 5000,
+        ]),
+      );
+      // Within the wall, and by no more off it than a chord of the curve is. The boards are on
+      // their own sides of it: the board and the reveal the room's, the sill the other.
+      const side = { board: 1, reveal: 1, sill: -1 }[n.part as string] ?? 0;
+      for (const [x, y] of at) {
+        const off = Math.hypot(x!, y!) - r;
+        expect(Math.abs(off)).toBeLessThan(thickness / 2 + 0.1);
+        if (side) expect(off * side * (outside ? 1 : -1)).toBeGreaterThan(0);
+      }
+      // A piece on the chord between the jambs never comes near the middle of the run.
+      expect(Math.min(...at.map(([x, y]) => Math.hypot(x! - middle[0]!, y! - middle[1]!)))).toBeLessThan(400);
+    }
+  };
+
   // Turned hosts: on an axis the two jambs round alike and the error cancels.
   it.each([180, 179.999, 179.9, 180.1])("of %f degrees is built along its curve", (degrees) => {
-    for (const thickness of [100, 300])
-      for (const turn of [0, 0.37, 2.9]) {
-        const r = 3000;
-        const p = (a: number) => `(${5000 + r * Math.cos(turn + a)},${5000 + r * Math.sin(turn + a)})`;
-        const body = `wall id=w exterior thickness ${thickness} { ${p(-2.8)} arc ${p(2.8)} radius ${r} cw major }
-          room id=a circle at (5000,5000) radius ${r - thickness / 2}
-          window id=x on w at 50% width ${(Math.PI * r * degrees) / 180}`;
-        const { nodes } = built(posed(body));
-        expect(nodes.map((n) => n.part)).toEqual(["board", "frame", "glass", "reveal", "sill"]);
-        for (const n of nodes) {
-          const at = n.shells.flatMap((s) =>
-            Array.from({ length: s.positions.length / 3 }, (_, i) => [
-              s.positions[3 * i]! / 1000 - 5000,
-              s.positions[3 * i + 2]! / 1000 - 5000,
-            ]),
-          );
-          // Within the wall, and by no more off it than a chord of the curve is.
-          for (const [x, y] of at) expect(Math.abs(Math.hypot(x!, y!) - r)).toBeLessThan(thickness / 2 + 0.1);
-          // A piece on the chord between the jambs never comes near the middle of the run.
-          const middle = [r * Math.cos(turn), r * Math.sin(turn)];
-          expect(Math.min(...at.map(([x, y]) => Math.hypot(x! - middle[0]!, y! - middle[1]!)))).toBeLessThan(400);
-        }
-      }
+    for (const thickness of [100, 300]) for (const turn of [0, 0.37, 2.9]) along(degrees, thickness, turn);
+  });
+
+  it("is built along it on a run written backwards", () => along(180, 300, 0.37, true));
+  it("is built along it with the room outside the curve", () => along(180, 300, 0.37, false, true));
+  it("is built along it in a wall of 400 mm and more", () => {
+    for (const thickness of [400, 720]) along(180, thickness, 0.37);
   });
 });

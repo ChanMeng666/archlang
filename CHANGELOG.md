@@ -24,7 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `windowFloorSide(elements)` now gives the side the drawing uses for a plan in feet and inches too. For a thick wall
   whose room meets its face only by the written lengths, it could name a side where the plan draws no sill.
-  `toScene(resolvePlan(src).ir)` draws such a window as `compile()` does. The 3D preview now
+  `toScene(resolvePlan(src).ir)` draws such a window as `compile()` does. The opening tags and wall-thickness figures
+  in that drawing can move too, to where `compile()` puts them. The 3D preview now
   decides a window's inside the same way, and a window over half a circle follows its curve there.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides

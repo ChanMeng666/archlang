@@ -998,6 +998,8 @@ function levelOf(
   // The plan's own answer decides which side of a window the floor is on. The mesh has it only
   // from the floors' chords, rounded to whole micrometres, so write the plan's down where the
   // two differ: it then lasts through a Scene3D round trip. An older peer has only the polygon reading.
+  // Each window asks over the storey's rooms and voids; the core's limit on a plan's elements
+  // (`E_ELEMENT_LIMIT`) bounds both counts, and so their product.
   const read = (core as Partial<typeof core>).windowFloorSide;
   if (read) {
     const meshSide = windowSides(result);
