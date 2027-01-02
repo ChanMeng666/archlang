@@ -694,7 +694,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "2039eb2d3896cfcbfb46952538225579ff9d7b84fb8202c3126a7e0632cec8ea",
+          "frameSha256": "4ffb5abe5b129198c1c6bfd269483226e59e7c850d62d19bba8b7822ebbbfe3c",
           "webpQuality": 0.9,
           "environment": {
             "platform": "linux",
@@ -720,8 +720,8 @@
         }
       ],
       "glb": {
-        "sha256": "edb91ffea959ccd8b00750371e57187267f67aecf90874f95e4cb8aa9cd6d384",
-        "contentSha256": "012854d837f8661926bf70c8d5589c6edd4f4b684b0fa94a976de14e3039e095",
+        "sha256": "2806dbfc82ce43cc5aac36cff2ca1f075ee4c19e7c4df0d5b17b3f76e67ce4d5",
+        "contentSha256": "de538827ecd535cc1e93629bd881a38cdfcb7d934ef774bd59112e5adf43d63b",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -733,21 +733,21 @@
         "height": 1130,
         "level": 1,
         "sheet": true,
-        "sha256": "68beab8692e3f7e143fb1471ade63f7c7265338c8707283c80b3cb99e2da2494",
-        "pixelsSha256": "23a6663e3a653191317a502a1e5d60438a2da927ccdba57a0829b9ccf66ec943"
+        "sha256": "27ba20fb9c202c69894d9cc3c57f0047b5ac27a92bb223a6b8f955b90f033301",
+        "pixelsSha256": "71d70d75fd89753abe85ef2691a336fe1796e19863785bae79c520889dcaa230"
       },
       "files": [
         {
           "path": "hillside-villa.poster.webp",
-          "bytes": 55464,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 55450,
+          "archlang": "1.92.0",
+          "archlang3d": "0.24.1"
         },
         {
           "path": "hillside-villa.poster.png",
-          "bytes": 209159,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 208980,
+          "archlang": "1.92.0",
+          "archlang3d": "0.24.1"
         },
         {
           "path": "hillside-villa.poster-full.webp",
@@ -763,15 +763,15 @@
         },
         {
           "path": "hillside-villa.glb",
-          "bytes": 1167300,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 1167636,
+          "archlang": "1.92.0",
+          "archlang3d": "0.24.1"
         },
         {
           "path": "hillside-villa.plan.png",
-          "bytes": 117530,
-          "archlang": "1.79.0",
-          "archlang3d": "0.17.0"
+          "bytes": 117515,
+          "archlang": "1.92.0",
+          "archlang3d": "0.24.1"
         }
       ]
     },
@@ -1256,7 +1256,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "ea234a85c395b45f2c06fce2d609a0ce034bc03bdc6366f1f4f7ddcab19a4635",
+          "frameSha256": "347468f12285d8e3a61c871a43ac560a3a19502ce7697260ea113704dd1fbb1c",
           "webpQuality": 0.9,
           "environment": {
             "platform": "linux",
@@ -1266,8 +1266,8 @@
         }
       ],
       "glb": {
-        "sha256": "28b31cfcf16d613cdcf6d7d743b248b4acfff7fb9721783ff99899cc19b0429a",
-        "contentSha256": "7383728f1ccb1da54cb4cba3f24ef87bba8c45596a8db94d7037ae6a0199b4a4",
+        "sha256": "9ad26fee11367983d060f47e1cef7301f287628c999c54315e0bd19ccc38f93e",
+        "contentSha256": "bed0dfae06b2948e030e3c92c61a0479579e416bf9936bd8a2164bb7f4dca165",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1279,33 +1279,33 @@
         "height": 1096,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "796329cf6b5d5564237d7971cb4e1624c2ff608221a33b6fa17388c6eae0e06a",
-        "pixelsSha256": "d4427c88f0281f5666110875d3fdf2e2fa4023e6306a7ba2c8714be60d6ec435"
+        "sha256": "c289c8effd89bdad1c48f6c34b852bda874b4e0ac9d1bea47f68b92414dab0cc",
+        "pixelsSha256": "e27047116f8e4c100607922d29d85c5c5fdaecc50f1e8cf9bf6eb3e11700a1e8"
       },
       "files": [
         {
           "path": "studio-office.poster.webp",
-          "bytes": 80908,
-          "archlang": "1.90.0",
-          "archlang3d": "0.23.0"
+          "bytes": 80852,
+          "archlang": "1.92.0",
+          "archlang3d": "0.24.1"
         },
         {
           "path": "studio-office.poster.png",
-          "bytes": 278528,
-          "archlang": "1.90.0",
-          "archlang3d": "0.23.0"
+          "bytes": 278814,
+          "archlang": "1.92.0",
+          "archlang3d": "0.24.1"
         },
         {
           "path": "studio-office.glb",
-          "bytes": 986316,
-          "archlang": "1.90.0",
-          "archlang3d": "0.23.0"
+          "bytes": 987856,
+          "archlang": "1.92.0",
+          "archlang3d": "0.24.1"
         },
         {
           "path": "studio-office.plan.png",
-          "bytes": 408152,
-          "archlang": "1.90.0",
-          "archlang3d": "0.23.0"
+          "bytes": 408162,
+          "archlang": "1.92.0",
+          "archlang3d": "0.24.1"
         }
       ]
     },
