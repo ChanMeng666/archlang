@@ -373,6 +373,13 @@ export function cmdDescribe(args: Args, io: CliIo): number {
             : [],
         ),
         ...(summary.levels ?? [summary]).flatMap((s) =>
+          s.circulation?.sides_omitted
+            ? [
+                `circulation${"level" in s ? ` on level ${s.level}` : ""}: the walls and columns beside the halls were too many to read, so a walk may be narrower (budget)`,
+              ]
+            : [],
+        ),
+        ...(summary.levels ?? [summary]).flatMap((s) =>
           s.circulation?.ways_around_omitted
             ? [
                 `circulation${"level" in s ? ` on level ${s.level}` : ""}: no wider way around the passages demolished walls leave was looked for, too many cells to read (budget)`,

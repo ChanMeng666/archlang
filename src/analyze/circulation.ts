@@ -21,10 +21,11 @@
  *     by the space a person occupies, so a path is one a body actually fits through.
  *     An **underlay** (a rug) is not one of those footprints: you walk on it, so
  *     `solidFurniture` drops it before anything is inflated.
- *   - CLEARANCE IS DISTANCE TO FURNITURE, NOT WALLS. Inside a room you walk freely, so
+ *   - CLEARANCE IS DISTANCE TO FURNITURE, NOT WALLS, except in a passage. Inside a room you walk freely, so
  *     a cell's clear width comes from a distance transform seeded on the furniture-
  *     eroded cells; a doorway cell instead reads its connector's modeled clear width.
- *     Only doors and furniture pinches ever narrow the way — never a room wall. The
+ *     Only doors and furniture pinches narrow the way there, never a room wall. In a hall, a circulation
+ *     space or an entry the walls and columns do too, by exact lines across it (`passage-sides.ts`, RM9.984). The
  *     transform measures how far a BODY'S CENTRE may move, because the cells it is
  *     seeded from are already inflated by the body radius, so the width a body actually
  *     passes through is that freedom **plus the body's own diameter** — see
@@ -56,7 +57,9 @@ import { accessDigraph } from "./access-graph.js";
 import { isBedroom, isKitchen, isWetRoom } from "./room-uses.js";
 import { reachFrom } from "./reach-from.js";
 import type { Gap } from "./entrance-left.js";
-import type { NavCache, Nav, NavStats, WidthStarts } from "./nav-grid.js";
+import type { PassagePinch } from "./passage-sides.js";
+import type { Point } from "../ast.js";
+import type { NavCache, Nav, NavGrid, NavStats, WidthStarts } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
   isLivingOrDining,
@@ -154,6 +157,11 @@ export interface CirculationModel {
    *  drawn beside a passage is wider (`runHold`, `./open-run-widths.ts`). */
   ways_around_omitted?: "budget";
   /**
+   * Set when the walls and columns beside the storey's halls, circulation spaces and entries were too many to read
+   * (`MAX_PASSAGE_READS`): a walk here may be narrower than its `bottleneckClearWidthMm`.
+   */
+  sides_omitted?: "plan-budget";
+  /**
    * Rooms with no `rooms[]` entry that {@link CirculationModel.blocked} does NOT claim —
    * each with the reason the model could not measure a walk to it. Source order;
    * **present only when non-empty**, so a plan whose every room measures keeps the
@@ -244,6 +252,32 @@ export interface WayIn {
   gap?: Gap;
 }
 
+/** The two sides of a passage that hold a walk to its width, in the plan's own coordinates. */
+export interface PassageHold extends PassagePinch {
+  /** The passage. */
+  roomId: string;
+}
+
+/** Of a widest search, the line between two sides of a passage ({@link NavGrid.pinches}) that holds the best cell of
+ *  `cells` to its width: the first one met on the way back. */
+function pinchOn(
+  g: NavGrid,
+  widest: Float64Array,
+  pred: Int32Array,
+  cells: readonly number[],
+): { line: PassagePinch; room: number } | undefined {
+  if (!g.pinches) return undefined;
+  let at = -1;
+  for (const k of cells) if (widest[k]! > (at < 0 ? 0 : widest[at]!)) at = k;
+  if (at < 0) return undefined;
+  const width = widest[at]!;
+  for (; at >= 0; at = pred[at]!) {
+    const line = g.pinches.get(at);
+    if (line?.width === width) return { line, room: g.roomIdx[at]! };
+  }
+  return undefined;
+}
+
 const WIDEST_START = new WeakMap<WidthStarts, Map<number, number>>();
 
 /** By cell, the widest of the starts there, the first of equals. */
@@ -281,6 +315,9 @@ function wayTo(
     ? { doors: [over.id], width: over.gap.width, gap: over.gap }
     : { doors: [starts.ids[best]!], width: starts.clear[best]!, gap: starts.gaps[best] };
 }
+
+/** A key route in {@link computeCirculation}'s `passages`. */
+export const routeKey = (from: string, to: string): string => `${from}\u0000${to}`;
 
 const radiusStep = (cell: number): number => Math.max(1, Math.round(cell / 2));
 
@@ -339,6 +376,8 @@ export function computeCirculation(
    * Append-only: omitting it builds the grid and walks the routes as before. `stats` counts the
    * cells of every grid the model builds ({@link NavStats}); an out-parameter only.
    * `ways`: filled with the entrance that holds each room's width ({@link WayIn}).
+   * `passages`: filled with the two sides of a passage that hold a walk's width, by room, and a key route's, by
+   * {@link routeKey}, in the plan's own coordinates.
    * `deadEnds`: rooms, by id, that the walk from the entrance enters and never crosses ({@link NavGrid.deadEnd}).
    */
   share: {
@@ -347,6 +386,7 @@ export function computeCirculation(
     stats?: NavStats;
     deadEnds?: ReadonlySet<string>;
     ways?: Map<string, WayIn>;
+    passages?: Map<string, PassageHold>;
   } = {},
   /** The storey's open runs (`openRunsOf`), in the order `access` was built from. Append-only. */
   openRuns: readonly AccessConnector[] = [],
@@ -373,6 +413,12 @@ export function computeCirculation(
     voids,
   }));
   const shafts = shaftsInFrame(origin, landed);
+  const noteSides = (key: string, held: ReturnType<typeof pinchOn>): void => {
+    if (!held || !share.passages) return;
+    const back = (p: Point): Point => ({ x: p.x + origin.x, y: p.y + origin.y });
+    const { line, room } = held;
+    share.passages.set(key, { ...line, from: back(line.from), to: back(line.to), roomId: rooms[room]!.id });
+  };
   const nav = buildNav(
     rooms,
     walls,
@@ -625,7 +671,11 @@ export function computeCirculation(
         for (const k of nv.roomCells[ri]!) best = Math.max(best, widest[k]!);
         if (best <= 0) continue;
         const cap = caps?.get(id) ?? Infinity;
-        const width = Math.max(found.get(id) ?? 0, Math.min(2 * r || 1, best, cap));
+        // The bodies tried are two cells apart at most; the sides of a passage are measured.
+        const line = pinchOn(nv.g, widest, pred, nv.roomCells[ri]!);
+        const sides = line && best <= Math.min(cap, 2 * (r + step)) ? best : 0;
+        const width = Math.max(found.get(id) ?? 0, Math.min(2 * r || 1, best, cap), sides);
+        if (line && width === best) noteSides(id, line);
         found.set(id, width);
         const way = wayTo(widest, pred, nv.starts, nv.roomCells[ri]!);
         if (way && !past.has(id)) at.set(id, way);
@@ -713,7 +763,7 @@ export function computeCirculation(
   // One multi-source walk: every room is measured from its NEAREST entrance.
   const { dist, from } = bfsNearest(g, sources);
   // Widest route from ANY entrance, each seeded at its own clear width.
-  const pred = share.ways && new Int32Array(g.free.length).fill(-1);
+  const pred = (share.ways || share.passages) && new Int32Array(g.free.length).fill(-1);
   const widest = widestBottleneck(g, starts.cells, starts.clear, undefined, pred);
   const roomWidest = perRoomMax(roomCells, widest); // widest route *into* each room's floor
   // Where a demolished wall stood the grid sees no doorway: the access graph's width holds (RM9.543).
@@ -761,6 +811,7 @@ export function computeCirculation(
     const walkExact = dist[a]! * g.cell;
     const way = pred && wayTo(widest, pred, starts, roomCells[ri]!);
     if (way && way.width === roomWidest[ri]) share.ways?.set(rooms[ri]!.id, way);
+    if (pred) noteSides(rooms[ri]!.id, pinchOn(g, widest, pred, roomCells[ri]!));
     // Walk & straight-line share the threshold origin: this room's own entrance (the
     // nearest of its seed cells, when it seeds both sides of a lattice line).
     const straight = aim.straight(a, from[a]!);
@@ -790,7 +841,10 @@ export function computeCirculation(
     // +Infinity they stepped the route past every cell its door stamped (14000 through a
     // 740 mm door, or 740, by which room was written first). Not seeded, they are the way out,
     // and the door caps the route.
-    const wide = perRoomMax(roomCells, widestBottleneck(g, roomCells[fromIdx]!, Number.POSITIVE_INFINITY));
+    const back = share.passages && g.pinches && new Int32Array(g.free.length).fill(-1);
+    const into = widestBottleneck(g, roomCells[fromIdx]!, Number.POSITIVE_INFINITY, undefined, back);
+    const wide = perRoomMax(roomCells, into);
+    if (back) noteSides(routeKey(rooms[fromIdx]!.id, rooms[best]!.id), pinchOn(g, into, back, roomCells[best]!));
     const straight = route.straight;
     readings.push({
       index: best,
@@ -833,6 +887,7 @@ export function computeCirculation(
     ...(blocked.length > 0 ? { blocked } : {}),
     // Same rule, same reason: a plan whose every room measures emits no key at all.
     ...(unmeasured.length > 0 ? { unmeasured } : {}),
+    ...(g.sidesUnread ? { sides_omitted: "plan-budget" as const } : {}),
     ...(unsearched ? { ways_around_omitted: "budget" as const } : {}),
   };
 }

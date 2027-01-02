@@ -1,7 +1,11 @@
 # The clear width of a passage (RM9.984)
 
-Card RM9.984: a corridor narrower than the rule asks goes unreported. A decision page only: it changes
-no source, ADR, rule or golden. "Today" was run on `main` at `92e5dd90`. "Proposed" widths come from a
+**Status: decided, option A** (by the coordinator under delegation, 2027-01-02), and implemented; the rule is in the
+[2027-01-02 addendum of ADR 0008](../../../adr/0008-circulation-as-facts.md). A+ is the second step of RM9.984, after
+the examples it reports are corrected. B is not done.
+
+Card RM9.984: a corridor narrower than the rule asks goes unreported. This page is the case as it was put before the
+decision. "Today" was run on `main` at `92e5dd90`. "Proposed" widths come from a
 throwaway model that is not committed.
 
 **In short.** `W_PATH_TOO_NARROW` and `circulation.rooms[].bottleneckClearWidthMm` never measure the
@@ -75,7 +79,7 @@ width can read up to about 25 mm low. Counts are of rooms with at least two door
 These are the model's readings, not the final list. The implementation lists every warning and every stored
 value that moves, line by line, before any golden changes.
 
-## 4. NEED-DECISION
+## 4. The decision asked for
 
 **Question: may `W_PATH_TOO_NARROW` and `bottleneckClearWidthMm` count the walls of a passage?**
 

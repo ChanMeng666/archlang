@@ -54,6 +54,8 @@ import {
   leftAt,
   whatStands,
 } from "./entrance-left.js";
+import { MAX_PASSAGE_MM, type PassagePinch, type PassageWork, passagePay, passagePinches } from "./passage-sides.js";
+import { isCirculation } from "./room-kind-checks.js";
 import { roomUses } from "./room-uses.js";
 import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";
@@ -205,7 +207,7 @@ export interface NavCache {
  * `navCells` (lint's per-run `LintWork`, `src/lint/work.ts`). A probe may refuse a grid
  * before allocation. Cache hits neither reserve nor increment the count.
  */
-export interface NavStats extends DoorwayWork {
+export interface NavStats extends DoorwayWork, PassageWork {
   navCells: number;
   reserveNavCells?: (cells: number) => void;
   /** Optional smaller allowance for the entrance scan on each grid. */
@@ -250,6 +252,11 @@ export interface NavGrid {
   /** 1 for a room, by its index, that is walked into and never through: no search from the entrance steps from
    *  its floor onto a cell outside it ({@link leavesDeadEnd}). Absent where every room may be crossed. */
   deadEnd?: Uint8Array;
+  /** On a cell of a passage that a line between two of its sides runs over, the shortest such line
+   *  ({@link passagePinches}): no walk is wider there. */
+  pinches?: Map<number, PassagePinch>;
+  /** The sides of the storey's passages were too many to read: `pinches` is not there, and a walk may be narrower. */
+  sidesUnread?: true;
 }
 
 /** `g` with the rooms of `ids` walked into and never through; `g` itself with none. */
@@ -1480,6 +1487,8 @@ function buildGrid(
   /** The sides each lift is entered on ({@link liftSidesAmong}). */
   lifts?: ReadonlyMap<string, RectEdge[]>,
   reserveNavCells?: NavStats["reserveNavCells"],
+  /** The storey's passages, each with the lines across it; `null` where they were too many to read. */
+  passages: readonly PassageLines[] | null = [],
 ): NavGrid | null {
   const rects = rooms.map((r) => roomBox(r));
   const ex = navExtent(rooms);
@@ -1492,8 +1501,13 @@ function buildGrid(
   // Obstacles: furniture footprints (halo on every side) plus each vertical run's
   // footprint, whose halo is suppressed outside its entry edge(s) — you have to be able
   // to stand at the foot of a flight to use it (see `src/vertical.ts`).
-  const obstacles: VerticalObstacle[] = [
-    ...solidFurniture(furniture).map((f) => ({ rect: rectOf(f), poly: f.poly, open: [] as VerticalObstacle["open"] })),
+  const obstacles: Array<VerticalObstacle & { column?: boolean }> = [
+    ...solidFurniture(furniture).map((f) => ({
+      rect: rectOf(f),
+      poly: f.poly,
+      open: [] as VerticalObstacle["open"],
+      column: WALK_COLUMN in f,
+    })),
     ...withArrivalEdges(verticalObstacles(verticals, lifts), arrivals),
     // A floor void blocks the cells inside it — you cannot walk across a hole — with the
     // body-radius halo suppressed on EVERY edge: you can stand at the railing. Same
@@ -1505,6 +1519,7 @@ function buildGrid(
   const eroded = new Uint8Array(nx * ny); // in-room cell blocked by furniture (never carved)
   const carved = new Set<number>();
   const g: NavGrid = { minX, minY, cell, nx, ny, free, roomIdx, clearMm: new Float64Array(nx * ny), carved };
+  if (passages === null) g.sidesUnread = true;
   const furnObstacle: number[] = []; // in-room cells eroded by furniture (clearance seeds)
 
   /** Cell-index window covering an mm range, widened by one so a boundary cell centre
@@ -1540,6 +1555,9 @@ function buildGrid(
   // Clearance erosion, scanned per furniture piece over its body-radius-inflated bbox
   // rather than per cell over every piece — the same predicate on the same cells.
   let footprintSteps = 0;
+  /** The cells something other than a column closes. */
+  const other = furniture.some((f) => WALK_COLUMN in f) ? new Uint8Array(nx * ny) : undefined;
+  const onlyPosts = (k: number): boolean => other !== undefined && !other[k];
   for (const ob of obstacles) {
     const fr = ob.rect;
     const entryRoom = ob.run ? entranceStairs.get(ob.run) : undefined;
@@ -1554,7 +1572,7 @@ function buildGrid(
       const cy = minY + (iy + 0.5) * cell;
       for (let ix = ix0; ix <= ix1; ix++) {
         const k = iy * nx + ix;
-        if (roomIdx[k]! < 0 || eroded[k]) continue; // outside every room, or already eroded
+        if (roomIdx[k]! < 0 || (eroded[k] && (ob.column || !onlyPosts(k)))) continue; // outside every room, or already eroded
         const cx = minX + (ix + 0.5) * cell;
         // The halo (but never the footprint itself) is lifted on an entry side.
         if (ob.open.length > 0 && outsideOpenEdge(cx, cy, fr, ob.open)) continue;
@@ -1583,6 +1601,7 @@ function buildGrid(
         if (footprintDistance(cx, cy, ob) <= bodyRadius) {
           eroded[k] = 1;
           free[k] = 0;
+          if (other && !ob.column) other[k] = 1;
         }
       }
     }
@@ -1609,11 +1628,52 @@ function buildGrid(
   // 4-connected distance transform from the furniture-eroded cells; the hop count is a
   // body CENTRE's freedom and `centreFreedomToClearWidth` adds back the body diameter
   // the erosion took out. A cell with no furniture in reach reads BIG (an open room),
-  // so it never sets the bottleneck — only doors and furniture gaps do.
+  // so it never sets the bottleneck — only doors and furniture gaps do, and the lines across a passage
+  // (`passage-sides.ts`), stamped once the doorways are carved.
   const BIG = W + H;
   const D = distanceTransform4(nx, ny, furnObstacle);
+  // In a passage the lines across it measure what a column leaves, as they do for a wall: away from furniture a
+  // column closes only the floor it stands on there, and the field keeps what furniture holds.
+  const posts = furniture.filter((f) => WALK_COLUMN in f).map((f) => rectOf(f));
+  const inPassage = new Map((posts.length > 0 ? (passages ?? []) : []).map((p) => [p.room, p.widest]));
+  const loose =
+    inPassage.size > 0
+      ? distanceTransform4(
+          nx,
+          ny,
+          furnObstacle.filter((k) => !onlyPosts(k)),
+        )
+      : D;
+  const widthAt = (d: number): number => (d >= 0 ? centreFreedomToClearWidth(d, cell, bodyRadius) : BIG);
+  /** In a passage, with no furniture near enough to hold the walk. */
+  const byLines = (k: number): boolean => {
+    const widest = loose === D ? undefined : inPassage.get(roomIdx[k]!);
+    return widest !== undefined && widthAt(loose[k]!) >= widest;
+  };
+  if (loose !== D) {
+    for (const k of furnObstacle) {
+      if (wallCell[k] || !onlyPosts(k) || !byLines(k)) continue;
+      free[k] = 1;
+      eroded[k] = 0;
+      floorEroded[k] = 0;
+    }
+    for (const at of posts) {
+      const mid = cellsAt(g, { x: at.x + at.w / 2, y: at.y + at.h / 2 });
+      const [ix0, ix1] = window(at.x, at.x + at.w, minX, nx);
+      const [iy0, iy1] = window(at.y, at.y + at.h, minY, ny);
+      for (let iy = iy0; iy <= iy1; iy++)
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const k = iy * nx + ix;
+          const c = cellCentre(g, k);
+          if (roomIdx[k]! < 0 || !(pointInRect(c.x, c.y, at) || mid.includes(k))) continue;
+          free[k] = 0;
+          eroded[k] = 1;
+          floorEroded[k] = wallCell[k] ? 0 : 1;
+        }
+    }
+  }
   /** The clearance of a cell the furniture leaves free. */
-  const clearanceOf = (k: number): number => (D[k]! >= 0 ? centreFreedomToClearWidth(D[k]!, cell, bodyRadius) : BIG);
+  const clearanceOf = (k: number): number => (byLines(k) ? BIG : widthAt(D[k]!));
 
   // Stitch: carve a threshold through the wall band at each internal connector,
   // recording the connector's clear width at the (grid-degenerate) carved cells.
@@ -1741,7 +1801,71 @@ function buildGrid(
   g.openedBy = openedBy;
   g.floorEroded = floorEroded;
 
+  for (const { room, lines } of passages ?? [])
+    for (const line of lines)
+      for (const k of cellsAlong(g, ...line.ends)) {
+        if (roomIdx[k] !== room || opened[k]) continue;
+        g.pinches ??= new Map();
+        const was = g.pinches.get(k);
+        if (!was || line.width < was.width) g.pinches.set(k, line);
+      }
+  holdPinches(g);
+
   return g;
+}
+
+/** Hold the cells of the passages to the lines across them: done again once the entrances are stamped over them. */
+function holdPinches(g: NavGrid): void {
+  for (const [k, { width }] of g.pinches ?? []) g.clearMm[k] = Math.min(g.clearMm[k]!, width);
+}
+
+/** A hall, a circulation space or an entry, by its index, with the lines across it ({@link passagePinches}) and the
+ *  width of the widest doorway of the storey, {@link MAX_PASSAGE_MM} at most, past which no line is read. */
+interface PassageLines {
+  room: number;
+  widest: number;
+  lines: readonly PassagePinch[];
+}
+
+/** By the run that pays, and the storey, the lines read: every grid of one storey has the same. */
+const LINES = new WeakMap<PassageWork, WeakMap<AccessGraph, { columns: string; read: PassageLines[] | null }>>();
+
+/** The storey's passages with the lines across them, read once a run; `null` where the work is refused. */
+function passagesOf(
+  access: AccessGraph,
+  rooms: readonly RRoom[],
+  walls: readonly RWall[],
+  doorways: readonly (RDoor | ROpening)[],
+  furniture: readonly RFurniture[],
+  shafts: readonly ShaftArrival[],
+  work: PassageWork,
+): PassageLines[] | null {
+  const halls = rooms.flatMap((r, room) => (isCirculation(r) ? [room] : []));
+  if (halls.length === 0) return [];
+  const posts = furniture.filter((f) => WALK_COLUMN in f).map((f) => rectOf(f));
+  const columns = JSON.stringify(posts);
+  const storeys = LINES.get(work) ?? new WeakMap();
+  LINES.set(work, storeys);
+  const known = storeys.get(access);
+  if (known?.columns === columns) return known.read;
+  const widest = Math.min(
+    MAX_PASSAGE_MM,
+    maxOf([
+      0,
+      ...access.edges.map((e) => e.estimatedClearWidth),
+      ...shafts.map((a) => runWidth(a.flight, a.edges[0]!)),
+    ]),
+  );
+  const lines = passagePinches(
+    halls.map((room) => ({ box: roomBox(rooms[room]!), widest })),
+    walls,
+    doorways,
+    posts,
+    passagePay(work),
+  );
+  const read = lines && halls.map((room, i) => ({ room, widest, lines: lines[i]! }));
+  storeys.set(access, { columns, read });
+  return read;
 }
 
 /** The dyadic lattice (mm) {@link toExtentFrame} snaps relative coordinates to: 2⁻¹⁰. */
@@ -2049,6 +2173,7 @@ export function buildNav(
       viaShaft ? arrivals : [],
       lifts,
       stats?.reserveNavCells,
+      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, stats ?? {}),
     );
     if (cache) cache.grid = built;
     if (stats && built) stats.navCells += built.nx * built.ny;
@@ -2303,6 +2428,7 @@ export function buildNav(
   }
 
   for (const [k, { gap }] of starts.over) g.clearMm[k] = Math.min(g.clearMm[k]!, gap.width);
+  holdPinches(g);
 
   // Sealed front doors are not "no information": the grid still has something to say
   // about which rooms can be walked into at all.

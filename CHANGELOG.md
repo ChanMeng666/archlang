@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Behaviour change:** in a room used as `hall`, `circulation` or `entry`, the walk is now held to the clear width
+  between the walls and columns, so a corridor narrower than its doors is no longer silent. `describe()` reports that
+  width in `circulation` (`bottleneckClearWidthMm`), and `W_PATH_TOO_NARROW` names the passage and the two faces. The
+  limits are the same (700 mm, or 900 mm with `--profile accessibility-advisory`), and a width equal to the limit is
+  not reported. A plan that was clean may now show this warning. Furniture that narrows a corridor against its wall,
+  and the walls of other rooms, are still not measured. Where there are too many walls to read,
+  `circulation.sides_omitted` says so.
 - What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.
   The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
   embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that

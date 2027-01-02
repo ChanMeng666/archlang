@@ -354,3 +354,37 @@ pinched-doorway and route-escape families (500 each); `min-bedroom-flat`'s route
 crosses `d_bath`'s opened column); on a 500-draw family of the phantom plan two studies move,
 each to what the same plan reads without the unused door; the overlay moves 90 pinch markers
 at the same `clearMm` on 27 files, onto the door's opened cells.
+
+## Addendum (2027-01-02): in a passage, the walls and columns count
+
+Decided by the coordinator under delegation, 2027-01-02 (card RM9.984; option A of
+[the clear width of a passage](../plans/product-roadmap/design/passage-clear-width.md)).
+
+The decision above takes clearance from furniture and never from a room's walls, because inside a room a person
+walks where they please. A corridor is the room that reason does not hold for: its two walls are the way. A corridor
+500 mm between its faces, with 1000 mm doors in them, read 940 mm and raised nothing.
+
+So in a **passage**, a room read as `hall`, `circulation` or `entry`, a walk is no wider than the widest circle that
+can move from one doorway of it to the next without touching a wall or a column.
+
+- **The width is exact; the grid only says which way the walk goes.** For every two faces that stand closer than the
+  storey's widest doorway (3 m at most), the shortest line between them is found in closed form, straight or curved,
+  and stamped with its length on the passage's cells it runs over. Whoever crosses the line passes between its ends,
+  so no walk over it is wider; and a passage that lets no wider circle through is closed off by a chain of such lines
+  from side to side. The existing widest-path search then reads the narrowest line the walk cannot avoid. A niche, or
+  a narrow end nobody crosses, holds nothing, and the number does not depend on how the plan lies on the grid.
+- **A doorway is still the doorway's.** What runs from jamb to jamb is left out, so a door cut short by a crossing wall
+  stays `W_OPENING_AT_JUNCTION`'s and is not said twice.
+- **A column in a passage is read as a wall is.** Away from furniture it closes the floor it stands on, and the lines
+  measure what it leaves. Near furniture, and in every other room, it keeps its reading on the grid.
+- **No new code, and no changed threshold.** `W_PATH_TOO_NARROW` names the passage and the two faces. A width equal
+  to the minimum is not reported.
+- **The work is counted.** All the grids of a run share 2,000,000 reads, paid for before they are made. Past them the
+  storey's lines are left out whole, `circulation.sides_omitted` says so, and `lint` files `plan-budget`.
+
+Not included: furniture in a passage against a wall (the second step of RM9.984, after the examples it would report are
+corrected), and the walls of every other room, where many of the reports would be false.
+
+Measured on the repository's plans: one moves, `examples/showcase/library-pavilion.arch`. The way from its lending hall
+to the children's library passes between the round drum and a door jamb, 555 mm apart, so the widest walk there goes
+through the cafe instead and reads 840 mm where it read 940.

@@ -103,7 +103,8 @@ export function roomBottlenecks(
     deadEnds,
     solids,
   );
-  if (nav.kind !== "ok") return out;
+  // Read for what a wider door would clear, a walk whose passages were too many to read proves nothing.
+  if (nav.kind !== "ok" || (avoiding && nav.g.sidesUnread)) return out;
   const doorReachable = access.hasEntrance
     ? new Set(access.rooms.filter((n) => n.reachable).map((n) => n.id))
     : new Set(
