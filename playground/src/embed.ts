@@ -22,6 +22,7 @@ import {
   keepsUnchecked,
   sheetRenderersNow,
   drawingPending,
+  needsSheetRenderers,
   pendingMeasures,
 } from "./keep-measures-page.js";
 import { siteKeepsNow, soon, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
@@ -109,18 +110,20 @@ function render(source: string, refit: boolean, retry?: () => undefined): void {
     if (!result) return;
   } catch (error) {
     if (!drawingPending(error)) throw error;
+    const tell = () => {
+      showLastGood();
+      errEl.hidden = false;
+      errEl.textContent = error.message + (shownPlan ? " Showing the previous plan." : "");
+    };
     // No word of the source shows that a long name needs the chunk (RM9.950): load it now, and draw again.
-    if (error !== OPENING_FAILED) {
-      keepMeasuresFor(source, true)?.then(
-        () => {
-          if (renders.current(at)) renderWhenReady(source, refit);
-        },
-        () => {},
-      );
-    }
-    showLastGood();
-    errEl.hidden = false;
-    errEl.textContent = error.message + (shownPlan ? " Showing the previous plan." : "");
+    const load = error === OPENING_FAILED || needsSheetRenderers(source) ? undefined : keepMeasuresFor(source, true);
+    if (!load) tell();
+    else
+      void soon<unknown>(load).then((loaded) => {
+        if (!renders.current(at)) return;
+        if (loaded) renderWhenReady(source, refit);
+        else tell();
+      });
     return;
   }
   const { svg, errors, diagnostics, ast, windowsUnchecked } = result;
