@@ -129,9 +129,12 @@ import {
 import type { KeepNode } from "./ast.js";
 import { keepFormText } from "./statement-print-placed.js";
 import type {
+  RDoor,
   RInstance,
+  ROpening,
   RRoofWindow,
   RWall,
+  RWindow,
   RRoom,
   ROutdoor,
   ResolvedElement,
@@ -203,7 +206,8 @@ import {
   checkRoomOverlaps,
   checkFurnitureRooms,
 } from "./ir/checks.js";
-import { standingPoint } from "./geometry/band.js";
+import { openingOnLine, standingPoint } from "./geometry/band.js";
+import type { CornerOpening } from "./geometry/corners.js";
 import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
 import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
@@ -2806,13 +2810,33 @@ function resolveBody(
         activeEntry = undefined;
       });
   }
+  // Where an opening hosted by a demolished wall goes on standing (3d): the standing wall that hosts it at its
+  // point, or nothing when it goes with its wall or its statement names that wall.
+  const standingWalls = walls.filter((w) => w.status !== "demolish");
+  const standsOn = (el: RDoor | RWindow | ROpening, host: RWall): WallSegment | undefined => {
+    if (el.kind === "opening" && el._derived) return undefined;
+    const node = entryOf.get(el)?.node as { attach?: { wall?: string }; wall?: string } | undefined;
+    const ref = node?.attach?.wall ?? node?.wall;
+    if (ref !== undefined && (ref === host.id || host.id.endsWith(`.${ref}`))) return undefined;
+    const { host: seg, onWall } = hostInfoForWalls(standingWalls, el._written ?? el.at, ref);
+    return seg && onWall ? seg : undefined;
+  };
   // The walls hold their openings only from 3c on, and a junction of three asks whether one reaches it: each
-  // where it will stand by then.
-  const cutBy = elements.flatMap((e) =>
-    (e.kind === "door" || e.kind === "window" || e.kind === "opening") && e.host
-      ? [{ at: standingPoint(e), width: e.width }]
-      : [],
-  );
+  // where it will stand by then, in the walls that stay and in those that go.
+  const cutStanding: CornerOpening[] = [];
+  const cutDemolished: CornerOpening[] = [];
+  for (const e of elements) {
+    if ((e.kind !== "door" && e.kind !== "window" && e.kind !== "opening") || !e.host) continue;
+    const own = { at: standingPoint(e), width: e.width };
+    const gone = standingWalls.length < walls.length ? hostWallOf(e.host, walls) : undefined;
+    if (gone?.status !== "demolish") {
+      cutStanding.push(own);
+      continue;
+    }
+    cutDemolished.push(own);
+    const seg = standsOn(e, gone);
+    if (seg) cutStanding.push({ at: openingOnLine(e.at, seg) ?? e.at, width: e.width });
+  }
   for (const demolished of [false, true]) {
     const set = walls.filter((w) => (w.status === "demolish") === demolished);
     if (set.length > 0) elementSite(set[0]!);
@@ -2821,7 +2845,7 @@ function resolveBody(
       (w) => w.category === "exterior" && !w._derived?.open && (demolished || w.status !== "demolish"),
     );
     const beside = demolished ? walls.filter((w) => w.status !== "demolish") : [];
-    const faces = wallEndFaces(set, { below, beside, openings: cutBy });
+    const faces = wallEndFaces(set, { below, beside, openings: demolished ? cutDemolished : cutStanding });
     for (const [i, w] of set.entries()) wallEndsOfPoints.set(w.points, faces?.[i] ?? null);
     survey?.check(set);
   }
@@ -2843,36 +2867,30 @@ function resolveBody(
   //     Only a plan that marks a wall `demolish` reaches the loop.
   const rehosted = new Map<ResolvedElement, WallSegment>();
   if (walls.some((w) => w.status === "demolish")) {
-    const standingWalls = walls.filter((w) => w.status !== "demolish");
     for (const el of elements) {
       if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
       if (el.kind === "opening" && el._derived) continue;
       const host = hostWallOf(el.host, walls);
       if (host?.status !== "demolish") continue;
       const entry = entryOf.get(el);
-      const node = entry?.node as { attach?: { wall?: string }; wall?: string } | undefined;
-      const ref = node?.attach?.wall ?? node?.wall;
-      const namesIt = ref !== undefined && (ref === host.id || host.id.endsWith(`.${ref}`));
-      if (!namesIt) {
-        const { host: seg, onWall } = hostInfoForWalls(standingWalls, el._written ?? el.at, ref);
-        if (seg && onWall) {
-          if (entry && seg.arc && el.kind !== "window") {
-            doorwayJambs(
-              seg,
-              el.width,
-              {
-                ...ctx,
-                id: el.id,
-                walls: standingWalls,
-                sharedStatement: () => true,
-                diag: (d) => diagnostics.push(stampProvenance(d, entry.frame, entry.file)),
-              },
-              entry.node as import("./ast.js").DoorNode | import("./ast.js").OpeningNode,
-            );
-          }
-          rehosted.set(el, seg);
-          continue;
+      const seg = standsOn(el, host);
+      if (seg) {
+        if (entry && seg.arc && el.kind !== "window") {
+          doorwayJambs(
+            seg,
+            el.width,
+            {
+              ...ctx,
+              id: el.id,
+              walls: standingWalls,
+              sharedStatement: () => true,
+              diag: (d) => diagnostics.push(stampProvenance(d, entry.frame, entry.file)),
+            },
+            entry.node as import("./ast.js").DoorNode | import("./ast.js").OpeningNode,
+          );
         }
+        rehosted.set(el, seg);
+        continue;
       }
       const d = demolishedHostDiagnostic(el, host);
       diagnostics.push(entry ? stampProvenance(d, entry.frame, entry.file) : d);

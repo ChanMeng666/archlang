@@ -350,12 +350,17 @@ describe("every reader has the same junction", () => {
   });
 
   /** The DXF's entities on the wall layers, without the handles the rest of the file numbers. */
-  const wallEntities = (dxf: string): string[] =>
-    dxf
-      .slice(dxf.indexOf("\nENTITIES\n"))
-      .split(/\n {0,2}0\n/)
-      .filter((e) => /\n {0,2}8\nA-WALL/.test(e))
-      .map((e) => e.replace(/\n {0,2}(5|330)\n[0-9A-F]+(?=\n)/g, ""));
+  const wallEntities = (dxf: string): string[] => {
+    // A file is pairs of lines, a code and its value, and code 0 starts an entity: read as pairs, since a value can be 0.
+    const lines = dxf.slice(dxf.indexOf("\nENTITIES\n") + "\nENTITIES\n".length).split("\n");
+    const entities: string[][] = [];
+    for (let i = 0; i + 1 < lines.length; i += 2) {
+      const code = lines[i]!.trim();
+      if (code === "0") entities.push([]);
+      if (code !== "5" && code !== "330") entities.at(-1)?.push(code, lines[i + 1]!);
+    }
+    return entities.map((e) => e.join("\n")).filter((e) => /\n8\nA-WALL/.test(e));
+  };
   /** Draws a plan, and checks that a copy of its scene gives the same walls on the same layers. */
   const copyAgrees = (source: string): string => {
     const { scene, svg, diagnostics } = compile(source);
@@ -417,6 +422,23 @@ describe("every reader has the same junction", () => {
     );
     // Cut into the new wall where the old one stood, so it reaches the junction there too.
     expect(svg).toContain("-150,-150");
+  });
+
+  it("a door written on a wall to be demolished counts where it goes on to stand", () => {
+    const remodel = (gone: string, door: string) =>
+      walls(
+        `wall id=gone exterior thickness 100 status demolish { ${gone} }`,
+        "wall id=right exterior thickness 300 status new { (0,0) (5000,0) }",
+        "wall id=on exterior thickness 100 { (-3000,0) (0,0) }",
+        "wall id=down exterior thickness 100 { (0,0) (0,4000) }",
+        door,
+      );
+    // Written 461 mm from the point, on a wall 100 mm off: in the new wall it starts at the junction.
+    const beside = copyAgrees(remodel("(0,-100) (5000,-100)", "door id=d at (450,-100) width 900"));
+    expect(beside).toContain("-150,-150");
+    // Further along, it reaches the junction on neither wall.
+    const clear = copyAgrees(remodel("(0,-100) (5000,-100)", "door id=d at (1450,-100) width 900"));
+    expect(clear).not.toContain("-150,-150");
   });
 
   it("a point written along a wall's line hides no door that reaches the junction", () => {
