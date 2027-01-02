@@ -84,7 +84,7 @@ export const FAMILIES = digestTable("FAMILIES", [
   // RM9.820 (was 1c8addc6): overall size rounded to 0.01 mm.
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was dd250c54). RM9.299: dishwasher, dryer, fridge redrawn (was e06f4a10). net room stamps and basis note (was e8ebc133); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 3b2840c1); SR7.73: lounger drawn along its length (was af9a8542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 61f4a6be); SR7.1 (was 41e2159a; chains stand off the building, not the ground); SR7.37 (was 4494e993; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a62b8b0e).
-  ["962b53c6e7b0288044bf7fa5fbf15cf003eab707ad0c9950820ced44725e4a0e", "examples/hillside-villa.arch"],
+  ["2c7ab6bdfaf1bc7c949cbe1684d8638ebe248867d062fba229fb49c7eea37f17", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 23e22d18); CV11-examples (was b3ed32c9): example source edited (hob landings added)
   ["df8fa2a6703d5e6ae27282ba1c4d350049b14f44848d97f70eb1adde03e5a68a", "examples/imports.arch"],

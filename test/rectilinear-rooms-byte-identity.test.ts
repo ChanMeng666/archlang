@@ -209,8 +209,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   ["test/fixtures/axes-grid.arch", "c6a555c0b2cb560d58fefcce57c621f41c9c3427b4ad5b9c0aaaf1c01cb1029a"],
 
   // net room stamps and basis note (was 5336af35); #367, see test/byte-identity-baseline.ts
-  // RM9.923 F6, a narrow door is named once (was ff98b8c5).
-  ["test/fixtures/chain30.arch", "40ad0904e0c6c8792e012da7c5feffd6778f630c76adc2ef5c0b5badcf1643f9"],
+  ["test/fixtures/chain30.arch", "ff98b8c5af05b29859f0f115caf5f2a4b262832c679d70403edd133d8f84482a"],
 
   // RM1.5b: a printed negative half rounds away from zero (was e5ebd069). net room stamps and basis note (was cbfb99f4)
   // RM9.718 (was 2a30b39f). W_HABITABLE_NO_WINDOW hint only.

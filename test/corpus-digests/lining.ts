@@ -82,7 +82,7 @@ export const LINING = digestTable("LINING", [
   // RM9.820 (was 0a661fe0): overall size rounded to 0.01 mm.
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a32c0df). RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was be43ad72).
-  ["7902b083687e2723cad47b155c79df3341f0b15bdca460e0f4349106304e5110", "examples/hillside-villa.arch"],
+  ["a0614f21cab0b8cd6b3ab8c0faef6a3d1bf602d1fa19dd3e076aa5f3bb880890", "examples/hillside-villa.arch"],
 
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 

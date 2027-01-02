@@ -87,7 +87,7 @@ const BASELINE: [string, string][] = [
   // RM9.820 (was 060f3eaa): overall size rounded to 0.01 mm.
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 93cf6747). RM9.299: dishwasher, dryer, fridge redrawn (was e1f15f29)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was b7d4af66).
-  ["2677cdc6c984ee60b1e5a1db63160f0977d19edfff8cfbd5d397ea93e12a9795", "examples/hillside-villa.arch"],
+  ["82c31bff9a1400bc157dd9209c1af70152059efcff74e5e8ea3bc5707c2d99b3", "examples/hillside-villa.arch"],
 
   ["0fec015f7527bfe4366243eb66712399c6253f90f258689dfe24e85fbaf04ceb", "examples/imports.arch"],
 

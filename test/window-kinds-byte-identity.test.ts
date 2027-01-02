@@ -251,8 +251,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   // RM1.5b: a printed negative half rounds away from zero (was 21b494e0). net room stamps and basis note (was e17bbe82)
   // RM9.718 (was f2e5ea1c). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was cd6c6e87). W_HABITABLE_NO_WINDOW hint only.
-  // RM9.923 F6, a narrow door is named once; RM-D488: `detourRatio` counts from the door's inner wall face (was cd6c6e87).
-  ["inline:door-narrow-and-double", "d47cc9123a28f24a19658b2f5bd09f392f0a1b6e62d45c35fd38c90b54ff7318"], // RM9.949 (was cd6c6e87): a sliding door is read by its one moving panel, or the example door changed
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was cd6c6e87).
+  ["inline:door-narrow-and-double", "c677cfe73b594790fbd9c9d442b5bc2466e47ffb24a63a8add685ebe68c58bd3"], // RM9.949 (was cd6c6e87): a sliding door is read by its one moving panel, or the example door changed
   // RM9.637b (was f795d756). No window edit at (8000,5000). Both straight runs stop at the proposed centre.
   // RM9.675 (was a709231b). Hint only for the window at the (8000,5000) turn.
   ["inline:window-refusals", "0d622f7dc0659ae7996b9a691cb5df5e506745fe1117ce24f689807a6f3d4692"],

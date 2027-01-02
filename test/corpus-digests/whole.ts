@@ -88,7 +88,7 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.820 (was 6c495a0c): overall size rounded to 0.01 mm.
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96602d89). RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 3779f8e0).
-  ["59752d6be44f311060f72ff2d7299fb373567969e7ae3bd496d963a409867f05", "examples/hillside-villa.arch"],
+  ["026ae71f6f3f04e222de2d32eb38572160b7f639ef4021b61877d75d94df517d", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -368,8 +368,7 @@ export const WHOLE = digestTable("WHOLE", [
   ["9f5f7112ff0c7859e3193a7a912d388af46e5f7719772806066833a36f8fd1c5", "test/fixtures/axes-grid.arch"],
 
   // new fixture, see the header of test/import-module-lets.test.ts; #367, see test/byte-identity-baseline.ts; new fixture, see the header of test/while-byte-identity-baseline.ts; #367, see test/byte-identity-baseline.ts; net room stamps and basis note (was ce81264e); #367, see test/byte-identity-baseline.ts
-  // RM9.923 F6, a narrow door is named once (was 1fcb35a6).
-  ["821cf6657507258164377109447fccfea66364966ef859dfb57d76152df13538", "test/fixtures/chain30.arch"],
+  ["1fcb35a67ad17035f6b2f02b2fe4508af217fde6dcc08bc04a9d5bfd69bc94f5", "test/fixtures/chain30.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8c3c7fa9). RM9.516: a default sill is marked `sill_default` (was 134a5edb). net room stamps and basis note (was b6b2c4f4); SR7.37 (was 8318594d; tag fill)
   [
@@ -2032,9 +2031,9 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.718 (was f80c0df7). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 65ec1357). W_HABITABLE_NO_WINDOW hint only.
   // RM9.949 (was 65ec1357): a sliding door is read by its one moving panel, or the example door changed.
-  // RM9.923 F6, a narrow door is named once; RM-D488: `detourRatio` counts from the door's inner wall face (was 65ec1357).
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 65ec1357).
   [
-    "177f1167c968a355dc9214cc4417f6dcd6c329bc5280b26861df1fd5f969dbfa",
+    "511bd94cde233f800055f3d37697325559d74a05960408c101b83a6c7d5231c1",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-narrow-and-double]",
   ],
 

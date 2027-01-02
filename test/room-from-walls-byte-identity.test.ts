@@ -36,9 +36,9 @@ const subdirectories: [string, string][] = [
   ["examples/lib/fixtures.arch", "22665aaea8187ba5e08b1b0e7bf641db864c3c4da8dcff95ce1f9ef85d356952"],
   ["examples/lib/furniture.arch", "3d0bb5b94d7cd48ce925aaf3819d5094221e7dfe614774e57d456eccc5be6ac3"],
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 3a844229).
-  ["examples/showcase/cafe-bakery.arch", "3a844229d1e0550b90d6528e2f7e7c0f2dfd312fe2914c4114a0239e4b77ccdd"],
+  ["examples/showcase/cafe-bakery.arch", "3d356dd160692cb5bcb6d224decbc5d2942f6716a337da9af70c6c8c36843061"],
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 6207c9e5).
-  ["examples/showcase/city-apartment.arch", "8632c738d53215c164f0589b201a261a5944e8d22d114410d5e315fd244d7551"], // RM9.949 (was 6207c9e5): a sliding door is read by its one moving panel, or the example door changed
+  ["examples/showcase/city-apartment.arch", "444572d097007f97380e866d761c741d4dab1a7933f937bef3d4b4fe28eb08c1"], // RM9.949 (was 6207c9e5): a sliding door is read by its one moving panel, or the example door changed
   // RM9.820: overall size rounded to 0.01 mm (was 54b6ba7a).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 54b6ba7a).
   ["examples/showcase/courtyard-home.arch", "3ee920b7ff1c490d74d494e09344640dfae8fe81ba77095162e84f8fd7194de5"],
@@ -79,33 +79,33 @@ const subdirectories: [string, string][] = [
     "9c845eb1af66b25bd1e5dcbe51339a7c14b0b6d52a96cbf4efaf220b39d598ac",
   ],
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 8ad6818c).
-  ["examples/showcase/ferry-terminal.arch", "71faf3563dedb79ddc2757e5a8a5e7d0ae5d05f2fe5bcd619c787153eba54c79"], // RM9.949 (was 8ad6818c)
+  ["examples/showcase/ferry-terminal.arch", "2205b0332e9c637d6545148722c10ea79f020e6533b12455ea79c486c99759bb"], // RM9.949 (was 8ad6818c)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was c40ed6c2).
-  ["examples/showcase/first-room.arch", "c40ed6c26ab5ecdd53481ba1ce3a0861eb43bd0fa0231fd958145daa186b744f"],
+  ["examples/showcase/first-room.arch", "bf9db92c3dc967b981ed21a7cc100b24e0ed076ab577400ea0bfc13535965038"],
   // RM-D488: `detourRatio` counts from the door's inner wall face (was e81ba305).
-  ["examples/showcase/garden-cottage.arch", "e81ba305fbf00ebd946e63551204c346865ca3084b739aba9979c1b42244fd21"],
+  ["examples/showcase/garden-cottage.arch", "0716a702a88be2dc3b0bd968ae5c11bed74550f79e153b9320a9f3d03f06d711"],
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 46676283).
-  ["examples/showcase/garden-courtyard.arch", "dca35fdaae186c69c572b2d37e059083c81a1381e67968b3112393e730638ec7"], // RM9.949 (was 46676283)
+  ["examples/showcase/garden-courtyard.arch", "0c25bbd8e0b022bc82be266dae1b706720844480ea4114045457984b50e5759f"], // RM9.949 (was 46676283)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was efbc2e62).
-  ["examples/showcase/health-centre.arch", "30457140816ac6837e4ea03a86318c6e46e69cb9accca84d2078d2ccf440b8be"], // RM9.949 (was efbc2e62)
+  ["examples/showcase/health-centre.arch", "5b8ba884a127609f6f511b00a9a35a6b72ef54bbb76012894c90879f420dc4ca"], // RM9.949 (was efbc2e62)
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was c0d6e21c).
-  ["examples/showcase/kit-of-parts.arch", "c0d6e21c8d5837f776122e9d98d46ea9206b3415e2543c82b17fc0a3a6abaaf1"],
+  ["examples/showcase/kit-of-parts.arch", "8f54429caacc809d9c1d88fde66079a92f6a6727373a84612396d360ab8ede2c"],
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 6d11f60c).
-  ["examples/showcase/kit-of-parts.inline.arch", "6d11f60c8f66bbae71ce6d966be418b40a5edf19c0fb141e42679e6cae36ffe8"],
+  ["examples/showcase/kit-of-parts.inline.arch", "1db69dad750046b68d327b7db00907d035e719d0ca844180fafaea2aba701c15"],
   ["examples/showcase/lib/bathrooms.arch", "17944eb0f4846ef63979bb26c57a040f4b92235c6814caf8ae8c587ee6ae8edb"],
   ["examples/showcase/lib/furniture-sets.arch", "5ee07a40c5b0963a7e5da0a337b908c13038b766b9f5c7bf10dccda62b246983"],
   ["examples/showcase/lib/kitchens.arch", "da465eae9f0c9c19ecac6d3219d97971d26f90ba5eea0527fd8b0ad8c72fa14d"],
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 74b0331b).
   // RM9.984: the walk from the lending hall to the children's library is held to the 555 mm between the drum and a door jamb, so its widest way is the cafe's and reads 840 (was 940); describe() only (was 74b0331b).
-  ["examples/showcase/library-pavilion.arch", "74b0331bcbe310f342fa4a44b1a12661061f02fdc92a9d09132085490139e773"],
+  ["examples/showcase/library-pavilion.arch", "0408bcfe32452cde7bc08bad120ae0ea41318786026b1027d16fb878dd5288dd"],
   // RM-D488: `detourRatio` counts from the door's inner wall face (was bd0627e9).
-  ["examples/showcase/renovation.arch", "ba42ffd0a45f6bba21a1b9edce7547bfe157e6b1f5499ef8b210d4d7e2c0b94a"], // RM9.949 (was bd0627e9)
+  ["examples/showcase/renovation.arch", "0a74a07ed0d4ac4803b4590bdc02bb8548fd148f2794540db60bb6e5bf86153d"], // RM9.949 (was bd0627e9)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5530f616).
-  ["examples/showcase/riverside-house.arch", "6474ac66c15c34da470f7b5793311f539a9ca777a0f1789eb39493d542106d0b"], // RM9.949 (was 5530f616)
+  ["examples/showcase/riverside-house.arch", "034f453d1af55bbf93294741788092c06978b23c1b804887bf8f4d1372f664b6"], // RM9.949 (was 5530f616)
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 455d3204).
-  ["examples/showcase/row-houses.arch", "455d3204b88365cb11b4a72b5f73e5e46e390c689593815902c6103c76e5596a"],
+  ["examples/showcase/row-houses.arch", "87e214fb32a5ca6301fbea8c26eb930eeef6db0667769d5e733783171c7fc33e"],
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 8150b7f3).
-  ["examples/showcase/studio-office.arch", "2e29f99c69edf2d5dea5e19e8750db19b415984c66b4f9725e88a4e307e644bb"], // RM9.949 (was 8150b7f3)
+  ["examples/showcase/studio-office.arch", "9c42fc00b4996e46b7f5e53fcbd9ec00ede05d85c1fefe5c478d24bc89772455"], // RM9.949 (was 8150b7f3)
 ];
 
 it("covers the entire examples tree together with the clear-room law", () => {
