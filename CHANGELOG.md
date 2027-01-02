@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   alpha value. They used to come out black, white or in the colour of the shape before, with no
   message. `transparent` and `none` draw nothing, and a floor or ground pattern takes a named colour. The new warning
   `W_PDF_COLOR_UNSUPPORTED` names a colour a PDF cannot draw, such as `oklch()`, and draws it in grey.
+- PDF export now writes each colour, line width and dash before the path it is for. They used to stand between the path
+  and its paint, where the PDF standard allows none. A drawing looks the same, but the file's bytes change.
+- **Behaviour change.** Furniture, fixtures and stairs drawn with a colour that has alpha digits, such as
+  `style furniture { stroke: "#33669980" }`, or beside walls that do, now get their darker outline as opaque ones do,
+  with the furniture colour's own alpha. The outline used to be as light as the detail lines.
 - **Behaviour change.** PDF text now sits at the same height as in the PNG, in every font and at every angle. It was
   about 0.16 em too low in Latin letters and 0.27 em in Chinese, Japanese and Korean, enough for a
   Chinese dimension text to touch its line.
