@@ -74,7 +74,8 @@ export const STAIR = digestTable("STAIR", [
   // RM9.949 (was f99799a3): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was f99799a3): overall size rounded to 0.01 mm.
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was ef320bbc).
-  ["6e67a928e393a110f8c1b2a931cadc00246847dafd3388666352581dbf20e752", "examples/hillside-villa.arch"],
+  // RM9.1069: the opening over a stair is drawn over it (was 6e67a928).
+  ["989dd47c506076d2c25436b87ebacfb2c61475f673043f5ed2458067e763d40f", "examples/hillside-villa.arch"],
 
   // RM9.552: door hints offer only what fits (was d6ba2984); RM9.496: swing gap wording (was 1b98f00a). net room stamps and basis note (was 8fa9d598); CV11-examples (was 943cb8db): example source edited (hob landings added)
   ["05aa1792db585e01cbde151ead44eb38cf055893c8d15a4dbdf0bf64f0a5e524", "examples/imports.arch"],

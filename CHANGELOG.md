@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The SVG and the PNG now stack what is drawn in the same order as the PDF. A `void` over a stair lost its dashed
+  outline and cross behind the stair's fill when another `void` was written earlier in the plan, because the SVG
+  draws each CAD layer as one group. An element of any layer that belongs over something in a later group now goes in
+  a further group of its layer, such as `A-FLOR-OVHD-2` with the `inkscape:label` `A-FLOR-OVHD`, as ground surfaces
+  already did. A ground surface and its label stand where they stood, whatever is drawn over them.
+  A drawing with no such overlap is byte-identical, and the work is bounded. Of the examples, the upper floors of
+  `hillside-villa` and `showcase/library-pavilion` change.
 - `from walls at (x,y)` may start on a new line after `room id=…`, as every other placement may, and a line can break
   between its words too. It stopped with `E_PARSE` unless all of it stood on the room's own line. Editor completion now
   offers it on that new line. (#2613)

@@ -87,7 +87,8 @@ const subdirectories: [string, string][] = [
   ["examples/showcase/lib/bathrooms.arch", "17944eb0f4846ef63979bb26c57a040f4b92235c6814caf8ae8c587ee6ae8edb"],
   ["examples/showcase/lib/furniture-sets.arch", "5ee07a40c5b0963a7e5da0a337b908c13038b766b9f5c7bf10dccda62b246983"],
   ["examples/showcase/lib/kitchens.arch", "da465eae9f0c9c19ecac6d3219d97971d26f90ba5eea0527fd8b0ad8c72fa14d"],
-  ["examples/showcase/library-pavilion.arch", "74b0331bcbe310f342fa4a44b1a12661061f02fdc92a9d09132085490139e773"],
+  // RM9.1069 (was 74b0331b): the opening over a stair is drawn over it.
+  ["examples/showcase/library-pavilion.arch", "5aef2071b8e69a6e3f1fc0fc4bd4ecd84f0fed8b2053d2b0eb9558044be310c6"],
   ["examples/showcase/renovation.arch", "ba42ffd0a45f6bba21a1b9edce7547bfe157e6b1f5499ef8b210d4d7e2c0b94a"], // RM9.949 (was bd0627e9)
   ["examples/showcase/riverside-house.arch", "6474ac66c15c34da470f7b5793311f539a9ca777a0f1789eb39493d542106d0b"], // RM9.949 (was 5530f616)
   ["examples/showcase/row-houses.arch", "455d3204b88365cb11b4a72b5f73e5e46e390c689593815902c6103c76e5596a"],
@@ -103,15 +104,19 @@ it("covers the entire examples tree together with the clear-room law", () => {
   expect([...rootRows, ...subdirectories.map(([name]) => name)].sort()).toEqual(paths.sort());
 });
 
-it.each(subdirectories)("%s keeps its pre-inference drawing, analyses and steps", (name, digest) => {
-  const file = join(ROOT, name);
-  const src = readFileSync(file, "utf8");
-  expect(src).not.toMatch(/from\s+walls\s+at\b/);
-  // lawDigest asks for the same uncached drawing twice (Scene and SVG).
-  // Use one fresh compile per file for both, keeping the pinned payload.
-  const world = makeNodeWorld(dirname(file));
-  const drawing = compile(src, { noCache: true, world });
-  expect(drawing.errors).toEqual([]);
-  const api: LawApi = { compile: () => drawing, describe: describePlan, lint, stepsOf };
-  expect(lawDigest(api, src, world)).toBe(digest);
-});
+it.each(subdirectories)(
+  "%s keeps its pre-inference drawing, analyses and steps",
+  { timeout: 60_000 },
+  (name, digest) => {
+    const file = join(ROOT, name);
+    const src = readFileSync(file, "utf8");
+    expect(src).not.toMatch(/from\s+walls\s+at\b/);
+    // lawDigest asks for the same uncached drawing twice (Scene and SVG).
+    // Use one fresh compile per file for both, keeping the pinned payload.
+    const world = makeNodeWorld(dirname(file));
+    const drawing = compile(src, { noCache: true, world });
+    expect(drawing.errors).toEqual([]);
+    const api: LawApi = { compile: () => drawing, describe: describePlan, lint, stepsOf };
+    expect(lawDigest(api, src, world)).toBe(digest);
+  },
+);

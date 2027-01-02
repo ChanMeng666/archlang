@@ -72,7 +72,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   // RM9.949 (was 1c8addc6): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 1c8addc6): overall size rounded to 0.01 mm.
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 962b53c6).
-  ["4be82ae1430b8638b159ef1329921804536a5b55bd3c2a76a34efb5a8f34d642", "examples/hillside-villa.arch"],
+  // RM9.1069: the opening over a stair is drawn over it (was 4be82ae1).
+  ["b985b2238c87bbc854b4b75fa1c291f7ec6162106243d7701b16d52824910254", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 23e22d18); CV11-examples (was b3ed32c9): example source edited (hob landings added)
   ["df8fa2a6703d5e6ae27282ba1c4d350049b14f44848d97f70eb1adde03e5a68a", "examples/imports.arch"],

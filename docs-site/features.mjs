@@ -32,6 +32,7 @@ import {
   emphasise,
   emphasisCss,
   FORMAT_WORDS,
+  layerLeaves,
   layers,
   MAX_SENTENCE_WORDS,
   SHAPES,
@@ -440,7 +441,7 @@ export function featuresPage(repo, core, table = FEATURES) {
     if (show.layer) {
       card.show = "part";
       const svg = drawing(read(show.plan), show.plan);
-      const picked = leavesOf(svg, show.plan).groups.find((g) => g.id === show.layer)?.leaves ?? [];
+      const picked = layerLeaves(leavesOf(svg, show.plan).groups, show.layer);
       if (picked.length === 0) fail(`${key}: ${show.plan}'s drawing has no shape in a layer ${show.layer}`);
       add(faded(svg, picked), show.plan);
     } else if (show.levels) {
@@ -449,7 +450,7 @@ export function featuresPage(repo, core, table = FEATURES) {
       if (!pages || pages.length < 2) fail(`${key}: ${show.levels} draws ${pages?.length ?? 0} storeys, not several`);
       for (const p of pages ?? []) {
         const what = `${show.levels} level ${p.level}`;
-        const picked = leavesOf(p.svg, what).groups.find((g) => g.id === show.stairs)?.leaves ?? [];
+        const picked = layerLeaves(leavesOf(p.svg, what).groups, show.stairs);
         if (picked.length === 0) fail(`${key}: ${what} has no shape in a layer ${show.stairs}`);
         add(
           marked(p.svg, picked, plum, plumDeep),

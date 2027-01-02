@@ -40,17 +40,29 @@ type Core = {
   lint: typeof lint;
   EXPORT_FORMATS: typeof EXPORT_FORMATS;
 };
-const { EMPHASIS, FORMAT_WORDS, MAX_SENTENCE_WORDS, PICTURE_ROUTE, WORDS, WORDS_PLAN, wordCount, wordsPage } =
-  wordsModule as unknown as {
-    EMPHASIS: string;
-    FORMAT_WORDS: Record<string, string>;
-    MAX_SENTENCE_WORDS: number;
-    PICTURE_ROUTE: string;
-    WORDS: Array<{ key: string; show: unknown }>;
-    WORDS_PLAN: string;
-    wordCount: (s: string) => number;
-    wordsPage: (repo: string, core: Core) => { source: string; files: Record<string, string>; cards: Card[] };
-  };
+const {
+  EMPHASIS,
+  FORMAT_WORDS,
+  MAX_SENTENCE_WORDS,
+  PICTURE_ROUTE,
+  WORDS,
+  WORDS_PLAN,
+  wordCount,
+  wordsPage,
+  layerLeaves,
+  layers,
+} = wordsModule as unknown as {
+  EMPHASIS: string;
+  FORMAT_WORDS: Record<string, string>;
+  MAX_SENTENCE_WORDS: number;
+  PICTURE_ROUTE: string;
+  WORDS: Array<{ key: string; show: unknown }>;
+  WORDS_PLAN: string;
+  wordCount: (s: string) => number;
+  layers: (svg: string) => Array<{ id: string; name: string; leaves: string[] }>;
+  layerLeaves: (groups: Array<{ name: string; leaves: string[] }>, name: string) => string[];
+  wordsPage: (repo: string, core: Core) => { source: string; files: Record<string, string>; cards: Card[] };
+};
 
 const core: Core = { compile, describe, lint, EXPORT_FORMATS };
 const page = wordsPage(process.cwd(), core);
@@ -262,6 +274,17 @@ suite("the /words page", () => {
     for (const key of ["source-text", "compile"]) {
       expect(page.cards.find((c) => c.key === key)!.source).toBe(page.source.trimEnd());
     }
+  });
+
+  it("takes every group of a layer for that layer, by its label", () => {
+    const g = (id: string, label: string, n: number) =>
+      `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${label}"><line x1="${n}"/></g>`;
+    const groups = layers(
+      `<svg>${g("A-WALL", "A-WALL", 1)}${g("A-DOOR", "A-DOOR", 2)}${g("A-WALL-2", "A-WALL", 3)}</svg>`,
+    );
+    expect(groups.map((x) => x.id)).toEqual(["A-WALL", "A-DOOR", "A-WALL-2"]);
+    expect(layerLeaves(groups, "A-WALL")).toEqual(['<line x1="1"/>', '<line x1="3"/>']);
+    expect(layerLeaves(groups, "A-WALL-2")).toEqual([]);
   });
 
   it("is linked once from the docs home's steps and once from /start", () => {

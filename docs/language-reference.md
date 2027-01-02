@@ -4500,7 +4500,8 @@ over a flat tint** (a `balcony`: tint and railing, no hatch).
 Three CAD layers, not one, because a CAD user freezes by trade: planting is the landscape
 architect's, hard landscape is the site's, and a balcony is part of the building's floor
 plate rather than of the site at all. In SVG, one layer can span several groups such
-as `L-SITE` and `L-SITE-2`, all with the same `inkscape:label` (`L-SITE`).
+as `L-SITE` and `L-SITE-2`, all with the same `inkscape:label` (`L-SITE`). Other layers
+do the same where an element stands over something in a later group, such as a `void` over a stair.
 
 **The hatches are scale-aware.** Every pattern dimension steps off the drawing's reference
 dimension, so a pattern is the same size *on the sheet* at 1:50 and at 1:200 — which is

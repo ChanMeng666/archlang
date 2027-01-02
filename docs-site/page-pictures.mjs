@@ -30,7 +30,18 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { outlinePoints, reframe } from "./features.mjs";
-import { EMPHASIS, emphasise, emphasisCss, emphasisPaints, layers, SHAPES, STYLE, token, viewBoxOf } from "./words.mjs";
+import {
+  EMPHASIS,
+  emphasise,
+  emphasisCss,
+  emphasisPaints,
+  layerLeaves,
+  layers,
+  SHAPES,
+  STYLE,
+  token,
+  viewBoxOf,
+} from "./words.mjs";
 
 /** Where the pictures are served (`docs-site/public/page-pictures/`). */
 export const PICTURE_ROUTE = "/page-pictures";
@@ -1188,7 +1199,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
     if (show.layer && show.plan && !show.overlay) {
       const source = read(show.plan);
       const svg = drawing(source, show.plan);
-      const picked = leavesOf(svg, show.plan).groups.find((g) => g.id === show.layer)?.leaves ?? [];
+      const picked = layerLeaves(leavesOf(svg, show.plan).groups, show.layer);
       if (picked.length === 0) fail(`${id}: ${show.plan}'s drawing has no shape in a layer ${show.layer}`);
       add(marked(svg, picked, plum, plumDeep), show.plan);
       if (show.kinds) {
@@ -1330,7 +1341,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
       const svg = drawing(right, `${what}, right`);
       const { groups, all } = leavesOf(svg, id);
       let picked;
-      if (show.mark) picked = groups.find((g) => g.id === show.mark)?.leaves ?? [];
+      if (show.mark) picked = layerLeaves(groups, show.mark);
       else {
         const starts = asWritten
           .split("\n")
@@ -1364,10 +1375,10 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
     } else if (show.overlay) {
       const source = read(show.plan);
       const plain = drawing(source, show.plan);
-      if (layers(plain).some((g) => g.id === show.layer))
+      if (layers(plain).some((g) => g.name === show.layer))
         fail(`${id}: ${show.plan} draws ${show.layer} without the overlay`);
       const svg = drawing(source, show.plan, { overlays: [show.overlay] });
-      const picked = leavesOf(svg, show.plan).groups.find((g) => g.id === show.layer)?.leaves ?? [];
+      const picked = layerLeaves(leavesOf(svg, show.plan).groups, show.layer);
       if (picked.length === 0) fail(`${id}: the ${show.overlay} overlay draws nothing in ${show.layer}`);
       add(faded(svg, picked), show.plan);
     } else if (show.strip) {
@@ -1473,7 +1484,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
       for (const t of show.texts ?? [])
         if (!svg.includes(`>${html(t)}</text>`)) fail(`${id}: the drawing has no text "${t}"`);
       const { groups, all } = leavesOf(svg, id);
-      const layer = (name) => groups.find((g) => g.id === name)?.leaves ?? [];
+      const layer = (name) => layerLeaves(groups, name);
       // A remodel: the walls `describe()` says come down and go up are drawn as many times in their
       // pens (a dashed outline; a fill in the wall pen with no hatch), and the standing ones hatched.
       if (show.walls) {
@@ -1599,7 +1610,7 @@ export function pagePictures(repo, core, features, table = PAGE_PICTURES) {
       for (const [i, k] of show.legend.entries()) {
         const hit = k.kind
           ? all.filter((l) => l.includes(` data-arch-kind="${k.kind}"`))
-          : (groups.find((g) => g.id === k.layer)?.leaves ?? []);
+          : layerLeaves(groups, k.layer);
         if (hit.length === 0)
           fail(`${id}: ${show.example}'s drawing has no ${k.kind ?? `shape in a layer ${k.layer}`}`);
         else if (!hit.some((l) => paints(l))) fail(`${id}: the mark for ${k.word} puts no ink on anything it picks`);

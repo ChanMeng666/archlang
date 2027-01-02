@@ -18,14 +18,15 @@ import type { CompileOptions, CompileResult } from "./types.js";
 const cache = new Map<string, CompileResult>();
 const CACHE_MAX = 64;
 
-// Only an unannotated indoor drawing with no table and no `dims auto`, and no text past its page's edge, can omit
-// the renderers. A missing dependency must not turn a partial drawing into a result or a memo hit.
+// Only an unannotated indoor drawing with no table and no `dims auto`, no text past its page's edge, and no layer
+// drawn over one that opened after it, can omit the renderers. A missing dependency must not turn a partial drawing into a result or a memo hit.
 function unavailable(): never {
   throw new Error("compileDrawing requires the sheet renderers for this plan");
 }
 const indoor: SheetRenderers = {
   sheetTableNodes: unavailable,
   startGroundOrder: unavailable,
+  paintOrder: unavailable,
   annotateScene: unavailable,
   annotateSvg: unavailable,
   accessibleSvg: unavailable,
@@ -45,7 +46,8 @@ const indoor: SheetRenderers = {
  * A result with no measures has a memo key of its own. Pass the sheet renderers for
  * any annotated or accessible drawing, and any plan that may draw a table or an outdoor layer, that writes
  * `dims auto`, whose numbers `place` clears off one another, or that holds a name or a `dim … text` too long for its
- * page, which `keepOnPage` moves or wraps. No word of the source shows that last one: it is found as the plan is drawn.
+ * page, which `keepOnPage` moves or wraps, or with a part that may stand over one in a later layer, which
+ * `paintOrder` places. No word of the source shows those last two: they are found as the plan is drawn.
  * The embed displays only messages, and omits `advice`. Every caller showing
  * edits supplies EDIT_ADVICE, or WALL_ADVICE (`src/wall-advice.ts`). These choices are part of the memo key.
  *

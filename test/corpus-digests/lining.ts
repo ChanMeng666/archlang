@@ -70,7 +70,8 @@ export const LINING = digestTable("LINING", [
   // RM9.949 (was 0a661fe0): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 0a661fe0): overall size rounded to 0.01 mm.
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7902b083).
-  ["a07a235a061d2019d005d26c9e61aecbcce0acce234989bcd1c709489480b4bc", "examples/hillside-villa.arch"],
+  // RM9.1069: the opening over a stair is drawn over it (was a07a235a).
+  ["6be91de867606a54f9b9e441104b48537d98f34eaf0a1e701bdd90b0f7f00c2b", "examples/hillside-villa.arch"],
 
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 

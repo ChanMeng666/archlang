@@ -36,9 +36,10 @@ const pt = (p: Point): string => `${fmt(p.x)},${fmt(p.y)}`;
  *  error-card backend and `sanitizeTheme` so every escaping site behaves alike. */
 export { xmlText as xml } from "../text-safe.js";
 import { xmlText as xml } from "../text-safe.js";
-import { emptyBox, grow, lineGaps, textLines } from "../text-layout.js";
+import { type Box, boxesMeet, emptyBox, grow, inkExtent, lineGaps, textBox, textLines } from "../text-layout.js";
 import { type DrawRoom, MAX_DRAW_UNITS } from "../draw-budget.js";
 import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
+import { unionBBox } from "../geometry/band.js";
 import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
 import { fnv1aStream } from "../hash.js";
 import { inkWidth } from "../text-metrics.js";
@@ -427,6 +428,80 @@ function groundOrder(start: StartGroundOrder, scene: Scene, room: DrawRoom) {
   }
 }
 
+/** A box round all the ink of `node`, from the fields its shape has: one a plugin adds is not read. */
+export function nodeBox(node: SceneNode, sizes: RenderSizes): Box {
+  const { prim } = node;
+  const box = emptyBox();
+  const pad = (p: Point, r: number) => {
+    grow(box, pointAt(p.x - r, p.y - r));
+    grow(box, pointAt(p.x + r, p.y + r));
+  };
+  const half = effWidth(node, sizes) / 2;
+  // An arc of half a turn at most stays within the circle on its chord.
+  const arc = (a: Point, b: Point) =>
+    pad(pointAt((a.x + b.x) / 2, (a.y + b.y) / 2), half + Math.hypot(a.x - b.x, a.y - b.y) / 2);
+  const all = (pts: readonly Point[]) => {
+    for (const p of pts) pad(p, half);
+  };
+  switch (prim.t) {
+    case "polygon":
+      all(prim.pts);
+      break;
+    case "line":
+      all([prim.a, prim.b]);
+      break;
+    case "region":
+      prim.loops.forEach(all);
+      break;
+    case "hatch":
+      prim.region.forEach(all);
+      break;
+    case "circle":
+      pad(prim.center, prim.r + half);
+      break;
+    case "arc":
+      arc(prim.start, prim.end);
+      break;
+    case "path":
+      for (const { start, edges } of prim.loops) {
+        let from = start;
+        pad(from, half);
+        for (const e of edges) {
+          if (e.t === "arc") arc(from, e.to);
+          pad(e.to, half);
+          from = e.to;
+        }
+      }
+      break;
+    case "text":
+      all(textBox(prim, inkExtent(prim).w).rect);
+  }
+  return box;
+}
+
+/**
+ * Whether any node may be painted over something in a layer that opened after its own: if not, one group a layer
+ * is already in the order the nodes are painted, and `paintOrder` (`paint-order.ts`) has nothing to do.
+ */
+function mayReorder({ nodes, sizes }: Scene): boolean {
+  const layers = new Map<string, Box>();
+  for (const pass of RENDER_PASSES) {
+    for (const node of nodes) {
+      if (node.layer !== pass) continue;
+      const box = nodeBox(node, sizes);
+      const layer = layerOf(node);
+      let later = false;
+      for (const [name, other] of layers) {
+        // Past 64 layers it asks, so each node is held against few.
+        if (layers.size > 64 || (later && boxesMeet(other, box))) return true;
+        later ||= name === layer;
+      }
+      layers.set(layer, unionBBox([box, layers.get(layer) ?? box]));
+    }
+  }
+  return false;
+}
+
 // PNG serializes the compiled Scene again without a DrawRoom. Preserve a
 // budget fallback without adding a field to public Scenes or keeping them alive.
 const originalGroundOrder = new WeakSet<Scene>();
@@ -437,7 +512,11 @@ export function renderSvgWith(
     startGroundOrder: start,
     annotateSvg,
     accessibleSvg,
-  }: Pick<import("../sheet-renderers.js").SheetRenderers, "startGroundOrder" | "annotateSvg" | "accessibleSvg">,
+    paintOrder,
+  }: Pick<
+    import("../sheet-renderers.js").SheetRenderers,
+    "startGroundOrder" | "annotateSvg" | "accessibleSvg" | "paintOrder"
+  >,
   scene: Scene,
   opts: CompileOptions = {},
   room?: DrawRoom,
@@ -516,6 +595,7 @@ export function renderSvgWith(
   // An axonometric's node order IS a painter's algorithm, far to near, so it goes into
   // ONE flat bucket instead — see the guard below.
   const flat: string[] = [];
+  const inOrder = !scene.view && (order || mayReorder(scene)) ? paintOrder(scene, groups, order) : undefined;
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes) {
       if (node.layer !== pass) continue;
@@ -527,9 +607,8 @@ export function renderSvgWith(
           group = { layer: lyr, elements: [] };
           groups.push(group);
           original.set(lyr, group);
-          if (lyr === order?.lastOutdoor) for (const part of order.extra) groups.push(part);
         }
-        bucket = (order?.moved.get(node) ?? group).elements;
+        bucket = (inOrder?.groupOf(node, group) ?? group).elements;
       }
       let el = serialize(node, sizes);
       const mask = knockout?.maskOf.get(node);
@@ -553,6 +632,7 @@ export function renderSvgWith(
     for (const el of flat) out.push(el); // a loop: spreading a whole layer overflows the stack
     out.push("</g>");
   } else {
+    inOrder?.sort();
     const parts = new Map<string, number>();
     for (const { layer, elements } of groups) {
       let part = (parts.get(layer) ?? 0) + 1;
