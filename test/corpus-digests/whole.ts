@@ -1783,8 +1783,10 @@ export const WHOLE = digestTable("WHOLE", [
   // RM1.5b: a printed negative half rounds away from zero (was 8447853a). net room stamps and basis note (was 2b099428); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 05373d68). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was bdc4f3da). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.994: the 150 mm partition no longer shows 25 mm past the far face of the 100 mm walls it meets; describe()
+  // and lint() are the same (was 4bf59c4a).
   [
-    "4bf59c4a1ca2ed1a07e3d9730bdf62b76965422e681eb17517226bca7af40bdd",
+    "66e05a45df7c5a69cd11012612cd082bec39f93e40fc66a13997d95651d43563",
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[1][1]",
   ],
 
