@@ -428,4 +428,5 @@ export const GRID_ON_MAIN: Readonly<Record<string, "all" | "none" | readonly str
   bamboo: "none",
   potted_tree: "none",
   stepping_stones: "none",
+  squat_wc: "none",
 };

@@ -224,7 +224,7 @@ furniture wardrobe against bed.right clear front 600
 
 ## The symbol catalogue
 
-A hundred and nineteen families, two hundred and two names with the aliases, and **every one
+A hundred and twenty families, two hundred and four names with the aliases, and **every one
 of them draws**.
 The tables below are grouped by the room the pieces belong to.
 
@@ -268,6 +268,7 @@ Four columns need a word of explanation:
 | `shower` | <img src="../docs-site/public/catalogue/shower.png" width="240" height="90" loading="lazy" alt="shower: its plan symbol, and the 3D preview of the same source"> | a rounded tray with its floor let into the rim, four falls running from the corners to the waste, and the waste — a ring with a disc in it | 900 × 900 | symmetric | ✓ |
 | `bathtub` · `tub` · `bath` | <img src="../docs-site/public/catalogue/bathtub.png" width="240" height="90" loading="lazy" alt="bathtub: its plan symbol, and the 3D preview of the same source"> | a rounded rim and an inset well whose **foot end is a near half-circle** and whose head end is nearly square, two taps on the head deck and the waste beside them | 1700 × 700 | derived | ✓ |
 | `bidet` | <img src="../docs-site/public/catalogue/bidet.png" width="240" height="90" loading="lazy" alt="bidet: its plan symbol, and the 3D preview of the same source"> | one body, **flat at the back** with rounded corners and **round at the front**, a four-centre oval bowl let into it, two valves and the spout between them at the back, the jet from the spout into the bowl, and the waste — a `wc` with no cistern | 400 × 700 | derived | ✓ |
+| `squat_wc` · `squat_toilet` | <img src="../docs-site/public/catalogue/squat_wc.png" width="240" height="90" loading="lazy" alt="squat_wc: its plan symbol, and the 3D preview of the same source"> | the slab set in the floor, a **pan** in the middle that narrows from the wall end to a round front, its waste near the wall, and a grooved **footrest** either side | 450 × 600 | derived | ✓ |
 | `urinal` | <img src="../docs-site/public/catalogue/urinal.png" width="240" height="90" loading="lazy" alt="urinal: its plan symbol, and the 3D preview of the same source"> | a **U** bowl run to the wall face — square at the back, a semicircle at the front — with its rim, the flush plate across its back and the waste | 400 × 350 | derived | ✓ |
 | `mirror` | <img src="../docs-site/public/catalogue/mirror.png" width="240" height="90" loading="lazy" alt="mirror: its plan symbol, and the 3D preview of the same source"> | the glass, with a run of 45° reflection ticks across it — one per four depths of length, three to twelve | 900 × 50 | derived | ✓ |
 | `towel_rail` · `towel_radiator` | <img src="../docs-site/public/catalogue/towel_rail.png" width="240" height="90" loading="lazy" alt="towel_rail: its plan symbol, and the 3D preview of the same source"> | the rail seen from above as one tube between a **stile** at each end, the two wall brackets, and a **towel** hung over the middle | 500 × 120 | derived | |
@@ -283,6 +284,12 @@ does.
 the honest plan of it: a wall-hung urinal has no back — the wall is its back — so the top of the
 bowl *is* the wall face, with square back corners, and its bowl runs to the very back edge of
 its footprint, where every other bath fixture's bowl stands clear of it.
+
+A `squat_wc` is the WC of its room wherever a check asks whether the room has one, and its front is judged as
+a `wc`'s is. The side figures ([`W_WC_SIDE_CLEARANCE`](error-codes.md) and `W_ACCESSIBLE_WC_SIDE_WALL`) were read for a
+seated WC, so they do not judge it, and lint coverage says so (`squat-pan`). In a room labelled
+accessible, a squat WC with no seated one beside it raises [`W_ACCESSIBLE_WC_NO_SEAT`](error-codes.md). The symbol
+says which end stands at the wall, not which way a person faces. `finish` still writes `wc`.
 
 `mirror` and `bidet` are both `requiresWall`, for the two different reasons that flag
 covers. A bidet is plumbed. A mirror hangs off the wall by definition — the
@@ -454,7 +461,7 @@ twin. So a reflecting instance frame hands the glyph its own chirality instead, 
 mirror image. Turn it with `rotate` where a quarter-turn is what you want; reach for
 `place … mirror` when you want the mirror-image piece.
 
-**Handedness is DERIVED from the drawing, not declared per family.** Sixteen of the 119
+**Handedness is DERIVED from the drawing, not declared per family.** Sixteen of the 120
 shipped families have no vertical mirror axis (`bed`, `desk`, `bathtub`, `island`, `washer`,
 `microwave`, `mirror`, `chaise`, `reception_desk`, `piano`, `sofa_l`,
 `bicycle`, `motorcycle`, `mailbox`, `ev_charger`, `double_bed`) at their catalogued
@@ -755,7 +762,7 @@ shower(6000, 5000)
 Imports need a filesystem, so they work from the CLI and the library but not in the
 browser playground — the flagship `examples/studio.arch` uses inline `furniture` for
 exactly this reason. `examples/furnished-flat.arch` is the worked example: a two-bedroom
-flat furnished with thirty-eight of the hundred and nineteen families across all five domains,
+flat furnished with thirty-eight of the hundred and twenty families across all five domains,
 `archlang validate --strict` clean.
 
 ## Furnishing empty rooms — `archlang finish`
@@ -828,7 +835,7 @@ otherwise leaves the first layout as it was.
   `W_FIXTURE_WRONG_ROOM` allows at a wall. Nothing authored is moved, resized or deleted.
   - A room that holds some pieces but lacks one its use requires (a living room with a lamp
     and no sofa) is named in `unresolved` with the missing pieces, and is not filled. A piece
-    that does the job counts: a `double_bed` for a `bed`, and a `urinal` for a `wc` in any
+    that does the job counts: a `double_bed` for a `bed`, and a `urinal` or a `squat_wc` for a `wc` in any
     wet room, a dwelling bathroom included.
   - `finish` and `lint` ask for different pieces, both read from the table above. `finish` names
     each piece the table does not mark optional. `W_ROOM_MISSING_DEFINING` warns only where the
@@ -909,14 +916,15 @@ furniture and fixture rules (each documented in the [error catalog](error-codes.
 | `W_FIXTURE_BACK_TO_ROOM` | a piece that *is* against a wall but faces the wrong way — its back (cistern, tap, nosing, headboard, wardrobe door line, bookshelf's open face) turned to the room. Carries a `rotate` fix when one edge is unambiguously the back. Arranged seating never trips it, nor does a piece standing side-on or end-on: one that touches the wall only with a side or an end its footprint rules out as a back, its front off the wall too (a bed lengthwise along it, a wardrobe end-on), unless it is a services or wall-mounted piece (radiator, fireplace, TV, EV charger). Write that layout `at` or `in <room> anchor <edge> flush` with a `rotate`, since `against` always backs a piece onto the wall. A `reception_desk` is read the other way round: it warns when the side visitors come to is at a wall, unless people are served through that wall, over a low one (up to 1200 mm) or through a cased opening or an inside window |
 | `W_FIXTURE_WRONG_ROOM` | a piece declared `in <room>` whose **footprint** does not sit on that room's floor (100 mm of overhang is allowed — a room edge is a wall centreline) |
 | `W_FURNITURE_OVERLAP` | two pieces overlapping by more than 1 mm on both axes — **except** pieces at different heights, which is the arrangement: an underlay and a piece standing on it (a sofa on a rug), a piece that hangs on the wall above the cut plane (`upper_cabinet`, `mirror`, `range_hood`, `wall_ac`, `wall_art`) and what stands under it (a hood over a hob), and a wall-hung `tv` over a low unit (a sideboard, a chest of drawers). A `tv` over anything else still warns, a fireplace or a `tv_unit` (whose standard symbol draws its own TV) included. A roofed garden piece (a `pergola`, `gazebo`, `umbrella`, `greenhouse` or `shed`) counts as standing on the ground, so a table under one warns: write `expect W_FURNITURE_OVERLAP reason "…"` before the later of the two when that is meant. Also a piece, other than an underlay, drawn 1 mm or more into the part of a `column` that stands clear of the walls, whatever height it hangs at. `repair` moves no piece off a column: it names it in `unresolved` |
-| `W_FURN_CLEARANCE` | furniture blocks the space in front of a fixture. A kitchen sink, basin or WC also needs clearance from a washer, dryer, dishwasher, fridge or stove, unless walls hide it completely. Another sanitary fixture, a worktop or a `column` counts only when it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`), so a compact bathroom or a galley kitchen stays quiet. Pieces and columns that touch are read as one. At a WC an edge on the centreline counts; at a sink or basin the piece must pass the middle. Where a curved wall crosses the middle of the space, no other sanitary fixture or worktop there is judged; an appliance or a `column` is not judged where a curved wall could hide the whole of it (`curved-front-wall` in the coverage report). Underlays and overhead pieces are exempt. If the sink, basin or WC overlaps the blocker, that pair gets only `W_FURNITURE_OVERLAP` |
+| `W_FURN_CLEARANCE` | furniture blocks the space in front of a fixture. A kitchen sink, basin, WC or squat WC also needs clearance from a washer, dryer, dishwasher, fridge or stove, unless walls hide it completely. Another sanitary fixture, a worktop or a `column` counts only when it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`), so a compact bathroom or a galley kitchen stays quiet. Pieces and columns that touch are read as one. At a WC or squat WC an edge on the centreline counts; at a sink or basin the piece must pass the middle. Where a curved wall crosses the middle of the space, no other sanitary fixture or worktop there is judged; an appliance or a `column` is not judged where a curved wall could hide the whole of it (`curved-front-wall` in the coverage report). Underlays and overhead pieces are exempt. If the sink, basin or WC overlaps the blocker, that pair gets only `W_FURNITURE_OVERLAP` |
 | `W_ROOM_NO_FIXTURE` | a bath / WC / kitchen room with none of the relevant fixtures |
 | `W_SWING_OBSTRUCTED` | a door leaf or swing arc sweeping onto a fixture or into a `column` |
 | `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` depth / a declared `clear sides`, `clear left` or `clear right` depth, or a `clear corners` area, with a solid piece, a wall body, a door swing or a column inside it. `W_FURN_CLEAR_FRONT` also judges the `clear behind` of an island's stools |
 | `W_FURNITURE_ON_VOID` | a piece, a rug as much as a wardrobe, standing on a `void` of its own storey, a lift shaft or an escalator: there is no floor there |
+| `W_ACCESSIBLE_WC_NO_SEAT` | a room whose label says accessible, holding a `squat_wc` and no `wc` |
 | `W_SEAT_SPACING` | the stools of an island's `seating` with less than 600 mm of its side each (`seatPlaceWidthMm`) |
 | `W_SEAT_FACING_AWAY` | a chair, office chair or outdoor chair within 600 mm of a table or desk whose front faces away from every one of them (`seatTableReachMm`) |
-| `W_FOOTPRINT_TRANSPOSED` | a piece of a family that comes in one shape (`wc`, `bathtub`, `bed`, `sofa_l`, `bidet`, `mirror`, `bar_counter`, `bunk_bed`, `crib`, `loveseat`, `tv`, `treadmill`, `console_table`, `towel_rail`, `slide`, `whiteboard`, `hospital_bed`, `wall_ac`, `wall_art`) whose symbol frame has its long side where the catalogue footprint has its short one, by at least 5:4, so it draws turned a quarter: `sofa_l … size 900x2400` with no `rotate`. A family sold in both shapes (wardrobe, filing cabinet, locker, sink) is not judged |
+| `W_FOOTPRINT_TRANSPOSED` | a piece of a family that comes in one shape (`wc`, `bathtub`, `bed`, `sofa_l`, `bidet`, `mirror`, `bar_counter`, `bunk_bed`, `crib`, `loveseat`, `tv`, `treadmill`, `console_table`, `towel_rail`, `slide`, `whiteboard`, `hospital_bed`, `wall_ac`, `wall_art`, `squat_wc`) whose symbol frame has its long side where the catalogue footprint has its short one, by at least 5:4, so it draws turned a quarter: `sofa_l … size 900x2400` with no `rotate`. A family sold in both shapes (wardrobe, filing cabinet, locker, sink) is not judged |
 
 These are **advisory** — facts and warnings, never an auto-arranger (see
 [ADR 0005](adr/0005-no-invisible-architect.md)). See

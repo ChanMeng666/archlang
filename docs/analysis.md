@@ -2901,7 +2901,7 @@ plan. It has `hints` and a `fix` but no position or edits. Warnings never block 
 | Wet rooms | `W_ROOM_NOT_ENCLOSED`, `W_ROOM_NO_FIXTURE` |
 | Garage | `W_GARAGE_TOO_NARROW` |
 | Stairs | `W_STAIR_DIR_MISMATCH`, `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH`, `W_STAIR_NO_LANDING`, `W_STAIR_NO_VOID`, `W_STAIR_PAST_ROOF`, `W_STAIR_HEADROOM_LOW`, `W_SWING_OVER_STAIR` |
-| Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_BED_HEAD_AT_WINDOW`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE`, `W_SEAT_SPACING` |
+| Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_ACCESSIBLE_WC_NO_SEAT`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_BED_HEAD_AT_WINDOW`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE`, `W_SEAT_SPACING` |
 | Circulation quality | `W_ROOM_NO_CLEAR_PATH`, `W_PATH_TOO_NARROW`, `W_CIRCUITOUS_PATH` |
 | Circulation and privacy | `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR`, `W_ENTRANCE_INTO_PRIVATE`, `W_CORRIDOR_DRAWN_INSIDE` |
 | Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOF_CONFLICT`, `W_ROOM_OUTSIDE_SHELL`, `W_ROOM_PAST_ROOF`, `W_WALL_OUTSIDE_SHELL` |
@@ -3263,11 +3263,15 @@ hint gives the distance and direction. Correct a `W_FOOTPRINT_TRANSPOSED` bed fi
 Lint coverage records curved and oblique hosts that the check cannot measure. A floor-length window can also raise `W_FURNITURE_OVER_WINDOW`.
 
 `W_ACCESSIBLE_WC_SIDE_WALL` reads the other end of the same band, in a room whose label says
-"accessible", "wheelchair" or "disabled" (not "Non-accessible"): it fires when the pan's centreline stands farther than
+"accessible", "wheelchair", "disabled" or 「无障碍」 (not "Non-accessible", "not wheelchair accessible" or 「非无障碍」): it fires when the pan's centreline stands farther than
 `wcAccessibleSideWallMaxMm` (500 mm) from the face of the wall on either side, so no grab rail can
 be fixed within reach (Approved Document M4(2) Diagram 2.5 and M4(3) Diagrams 3.11, 3.16: 400–500
 mm; the ADA 2010 Standards 604.2's 16–18 in lies inside it). Only a straight wall counts; a basin
 beside the pan holds no rail. Measured as the side-clearance rule measures, hint only.
+
+`W_ACCESSIBLE_WC_NO_SEAT` reads the same labels: it fires once for a room that holds a `squat_wc` and no `wc`, since
+there is no seat to transfer onto. It measures nothing. Neither WC figure above was read for a squat pan, so neither rule
+judges one; lint coverage files `squat-pan` where one stands.
 
 Three more read a cooking surface (`stove`, `hob`, `cooktop`; the first two also the hob plate a
 long `island` draws, measured where it is drawn). `W_HOB_UNDER_WINDOW` fires when one
@@ -3518,6 +3522,7 @@ label, as in every lint message. The reasons:
 | `chain-line-budget` | annotation checks | the lines and ticks of the `dims auto` chains are too many to read against the symbols, section marks and ground labels: `W_ANNOTATION_OVERLAP` reports none of those lines. Its other reports stand |
 | `curved-wc-wall` | furniture checks | a curved wall stands beside a WC: `W_WC_SIDE_CLEARANCE` and `W_ACCESSIBLE_WC_SIDE_WALL` do not judge that WC |
 | `wide-wc-pan` | furniture checks | a WC in a room whose label says it is accessible is so wide that no side wall can stand within the profile's distance of its centreline: `W_ACCESSIBLE_WC_SIDE_WALL` does not judge it |
+| `squat-pan` | furniture checks | a squat WC stands on the storey: the figure of `W_WC_SIDE_CLEARANCE` was read for a seated WC, so its sides are not measured |
 | `block-stair` | stair checks, furniture checks | a turning stair is read in part: the head of the flight from below is not read where that stair and the one on this storey differ, or `W_STAIR_TOO_STEEP` has more riser counts to try than it tries |
 | `curved-landing-wall` | stair checks | a curved wall stands near a stair's landing: `W_STAIR_NO_LANDING` does not judge that landing |
 | `non-rectangular-room` | room and furniture checks | a polygon room: the garage-width and garage-depth checks decline a `uses garage` one (the depth check a circle one too), the fixture-orientation check (`W_FIXTURE_BACK_TO_ROOM`) any one, and under a residential-advisory profile `W_ROOM_TOO_NARROW` a polygon or circle room it would ask a width |

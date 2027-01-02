@@ -75,6 +75,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which reads as the opposite side on a page where y points down. The help of `W_DIM_INSIDE` and the
   [language reference](https://archlang.uk/language-reference) now say the same.
   The spec is also about 500 characters shorter, with no rule removed.
+- **Behaviour change.** `W_ACCESSIBLE_WC_SIDE_WALL` reads a negated label whole: "WC (not wheelchair accessible)",
+  "No wheelchair access" and "WC without wheelchair access" are no longer taken for an accessible room. It now also reads
+  「无障碍」 (and 「無障礙」), but not 「非无障碍」 or 「无无障碍」, so a plan labelled in Chinese can gain this
+  warning and fail `lint --strict`. A hint that places a WC reads the label the same way.
 
 ### Added
 
@@ -97,6 +101,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [cad-cases.md](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/cad-cases.md)
   reads four walls and the named window blocks of a plan DXF into a draft, lists what the file leaves open, and shows how to
   check a surveyor's mesh.
+- `squat_wc` (also `squat_toilet`) is a catalogued fixture with a symbol of its own, 450 × 600 mm where no `size` is
+  written, and a 3D model. It counts as the WC of its room, and its front is judged as a `wc`'s is. The side clearance
+  of a seated WC is not asked of it; lint coverage says so (`squat-pan`). `finish` still writes `wc`. The words are also
+  read in a room's label: "WC (squat toilet)" over a room that holds no squat WC now raises `W_LABEL_PIECE_MISSING`. A
+  plan that uses neither word, as a piece or in a label, is unchanged. The symbol is adapted from
+  [a branch by huqiaohaoufo](https://github.com/huqiaohaoufo/archlang/tree/feat/squat-wc-fixture).
+- `W_ACCESSIBLE_WC_NO_SEAT`: a room labelled accessible holds a squat WC and no seated one. Where a seated one fits, the
+  hint quotes a statement checked against the room.
 
 ## [1.92.0] - 2027-01-02
 

@@ -53,6 +53,9 @@ export type LintSkipReason =
   | "no-uses"
   /** The calling program left the codes out (`skip`, `LintOptions`): a choice of the caller's, not of the plan's. */
   | "caller-skipped"
+  /** A `squat_wc`, whose sides `W_WC_SIDE_CLEARANCE` does not measure: its figure was read for a
+   *  seated WC (RM9.1031). */
+  | "squat-pan"
   /** The plan declares no `site`, so no window has a compass facing. */
   | "no-site"
   /** The plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary` or a
@@ -353,6 +356,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "the step limit stopped the transfer search, so routes from stairs, lifts and escalators were not fully checked",
   "opening-budget": "the step limit stopped the opening-overlap check on this storey",
   "caller-skipped": "the calling program left them out",
+  "squat-pan": "a squat WC's sides are not measured, since the figure was read for a seated WC",
 };
 
 /**

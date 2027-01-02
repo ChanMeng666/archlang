@@ -5,13 +5,13 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**211 errors** · **150 warnings**
+**211 errors** · **151 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
 - **correctness** (5): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
-- **suspicious** (76): very likely a mistake, though a deliberate plan can look like this.
+- **suspicious** (77): very likely a mistake, though a deliberate plan can look like this.
 - **style** (7): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
 
@@ -242,6 +242,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_WINDOW_KIND_CLAUSE`](#e_window_kind_clause) | error | That clause is not available on this kind of window. |
 | [`E_WINDOW_WIDTH`](#e_window_width) | error | Window must have a positive width. |
 | [`E_ZONE_FILL_CONFLICT`](#e_zone_fill_conflict) | error | One zone path is given two different `fill` colours. |
+| [`W_ACCESSIBLE_WC_NO_SEAT`](#w_accessible_wc_no_seat) | warning | An accessible room's only WC is a squat WC. |
 | [`W_ACCESSIBLE_WC_SIDE_WALL`](#w_accessible_wc_side_wall) | warning | An accessible WC's pan stands too far from every side wall. |
 | [`W_ALIAS_MATCH`](#w_alias_match) | warning | A room's use was inferred from an indirect alias, not stated. |
 | [`W_ANNOTATION_OVERLAP`](#w_annotation_overlap) | warning | A label, a `dims auto` number or an opening tag is printed over a symbol, a wall, a door swing, a section mark or another text, or a label runs off its room. |
@@ -4266,6 +4267,32 @@ zone u8 "Unit 8" fill "#b9d9fa" { outdoor paving at (0,0) size 2500x5000 }
 zone u8 { outdoor lawn at (0,5000) size 2500x1000 }   # fixed: one colour for the whole zone
 ```
 
+## W_ACCESSIBLE_WC_NO_SEAT
+
+*warning* — An accessible room's only WC is a squat WC.
+
+**Category.** suspicious
+
+**Expect.** Write `expect W_ACCESSIBLE_WC_NO_SEAT reason "Explain why"` before the flagged standalone furniture.
+
+**Cause.** A room whose label says "accessible", "wheelchair", "disabled" or 「无障碍」 (read as `W_ACCESSIBLE_WC_SIDE_WALL` reads it) holds a `squat_wc` and no `wc` or `toilet`. A person who uses a wheelchair moves across onto a seat, and a squat pan has none. The check reads which pieces the room holds and no distance. One warning per room. Advice, never compliance (ADR 0005).
+
+**Fix.** Add a seated `wc`, or put one in place of the squat pan. Its footprint differs, so changing the word alone is not enough: paste the statement the hint quotes, which was checked against the room.
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (2400,0) (2400,2200) (0,2200) close }
+room id=r at (0,0) size 2400x2200 label "Accessible WC" uses wc
+furniture squat_wc at (325,100)   # lint: no seat to transfer onto
+```
+
+**Fixed.**
+
+```arch static
+wall id=w exterior thickness 200 { (0,0) (2400,0) (2400,2200) (0,2200) close }
+room id=r at (0,0) size 2400x2200 label "Accessible WC" uses wc
+furniture wc at (350,100)
+```
+
 ## W_ACCESSIBLE_WC_SIDE_WALL
 
 *warning* — An accessible WC's pan stands too far from every side wall.
@@ -4284,7 +4311,7 @@ zone u8 { outdoor lawn at (0,5000) size 2500x1000 }   # fixed: one colour for th
 | `residual_mm` | mm, optional | how far `measured_mm` is over `limit_mm` |
 | `other` | element, optional | the nearer side wall |
 
-**Cause.** A `wc` (or `toilet`) in a room whose label says "accessible", "wheelchair" or "disabled" (as a whole word, not negated: "Non-accessible" and "Inaccessible" are not) has its centreline farther than the ruleset's `wcAccessibleSideWallMaxMm` (500 mm) from the face of the straight wall on either side of it, so no grab rail can be fixed within reach of the pan and there is no wall to transfer against. Its sides are the two edges beside its back (its `rotate`), measured as `W_WC_SIDE_CLEARANCE` measures, square to the centreline over the pan's depth, from the drawn footprint to the drawn wall body; a fixture beside the pan does not count, and a doorway is a gap measured to its jamb. A WC beside a curved wall is not judged (a `curved-wc-wall` coverage skip), nor is one more than twice the figure wide (`wide-wc-pan`). The figure is the high end of the 400–500 mm WC centreline to the adjacent wall of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5 and of the 450–500 mm of its M4(3) Diagrams 3.11 and 3.16; the ADA 2010 Standards 604.2's 16–18 in (406–457 mm) lies inside it. Advice, never compliance (ADR 0005). Set `wcAccessibleSideWallMaxMm: null` to turn it off.
+**Cause.** A `wc` (or `toilet`) in a room whose label says "accessible", "wheelchair", "disabled" or 「无障碍」 (as a whole word, not negated: "Non-accessible", "not wheelchair accessible" and "Inaccessible" are not) has its centreline farther than the ruleset's `wcAccessibleSideWallMaxMm` (500 mm) from the face of the straight wall on either side of it, so no grab rail can be fixed within reach of the pan and there is no wall to transfer against. Its sides are the two edges beside its back (its `rotate`), measured as `W_WC_SIDE_CLEARANCE` measures, square to the centreline over the pan's depth, from the drawn footprint to the drawn wall body; a fixture beside the pan does not count, and a doorway is a gap measured to its jamb. A WC beside a curved wall is not judged (a `curved-wc-wall` coverage skip), nor is one more than twice the figure wide (`wide-wc-pan`). The figure is the high end of the 400–500 mm WC centreline to the adjacent wall of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5 and of the 450–500 mm of its M4(3) Diagrams 3.11 and 3.16; the ADA 2010 Standards 604.2's 16–18 in (406–457 mm) lies inside it. Advice, never compliance (ADR 0005). Set `wcAccessibleSideWallMaxMm: null` to turn it off.
 
 **Fix.** Slide the pan along its back wall toward the nearer side wall until its centreline stands 400–500 mm from that wall's face (the hint gives the slide), or move it into a corner. There is no machine fix: the edit depends on how the pan was placed.
 
@@ -5382,7 +5409,7 @@ room at (0,0) size 3800x2400 label "Snug" uses living   # fixed: the room fills 
 
 **Expect.** Write `expect W_FOOTPRINT_TRANSPOSED reason "Explain why"` before the flagged standalone furniture.
 
-**Cause.** A piece's symbol is drawn back-on-top in a frame `size` gives (its two sides swapped under `rotate 90` or `270`; along × depth for `against`), and this frame has its long side where the catalogue footprint has its short one, by at least 5:4 (`4 × long ≥ 5 × short`, exact). A `sofa_l` (2600 × 1600, wider than deep) written `size 900x2400` with no `rotate` draws a thin L one seat deep, its long side become its depth; a `bed` (1500 × 2000, deeper than wide) written `size 1900x700` draws a bed lying across its own length, its long side along its back. Judged only for the families that come in one shape, which the catalogue marks `fixedAspect`: `wc`, `bathtub`, `bed`, `sofa_l`, `bidet`, `mirror`, `bar_counter`, `bunk_bed`, `crib`, `loveseat`, `tv`, `treadmill`, `console_table`, `towel_rail`, `slide`, `whiteboard`, `hospital_bed`, `wall_ac` and `wall_art`. A chaise longue is not: its back is at a short end or along a long side, by model. A family sold in both shapes (a wardrobe, a filing cabinet, a locker, a shed, a sink, a desk) is never judged, nor is a piece with no catalogued footprint (a plain `sofa`). A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
+**Cause.** A piece's symbol is drawn back-on-top in a frame `size` gives (its two sides swapped under `rotate 90` or `270`; along × depth for `against`), and this frame has its long side where the catalogue footprint has its short one, by at least 5:4 (`4 × long ≥ 5 × short`, exact). A `sofa_l` (2600 × 1600, wider than deep) written `size 900x2400` with no `rotate` draws a thin L one seat deep, its long side become its depth; a `bed` (1500 × 2000, deeper than wide) written `size 1900x700` draws a bed lying across its own length, its long side along its back. Judged only for the families that come in one shape, which the catalogue marks `fixedAspect`: `wc`, `bathtub`, `bed`, `sofa_l`, `bidet`, `mirror`, `bar_counter`, `bunk_bed`, `crib`, `loveseat`, `tv`, `treadmill`, `console_table`, `towel_rail`, `slide`, `whiteboard`, `hospital_bed`, `wall_ac`, `wall_art` and `squat_wc`. A chaise longue is not: its back is at a short end or along a long side, by model. A family sold in both shapes (a wardrobe, a filing cabinet, a locker, a shed, a sink, a desk) is never judged, nor is a piece with no catalogued footprint (a plain `sofa`). A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.
 
 **Fix.** Swap the two sides of `size`, or keep it and turn the symbol a quarter (add 90 to `rotate` or take 90 from it, whichever puts its back where it belongs; an `against` piece takes its turn from the wall, so only the swap applies there, and a piece meant side-on to a wall, a crib or a treadmill with its long side along it, is placed `at (x,y)` or `in <room> anchor <edge> flush` with a `rotate` instead; the hint gives the numbers). When `size` is one literal (`900x2400`) and the swapped size, as drawn on the plan's grid, is exactly the catalogue footprint, a fix swaps it; it is `maybe-incorrect` (`archlang fix --unsafe`), because the swap changes which floor the piece covers.
 
@@ -5542,7 +5569,7 @@ furniture sofa at (350,2300) size 2000x900   # lint: crosses the partition at y3
 | `residual_mm` | mm | how far `measured_mm` falls short of `limit_mm` |
 | `other` | element | the piece or column in front |
 
-**Cause.** Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin or WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction, unless walls hide it completely. Another sanitary fixture (a WC, basin, bidet, urinal, shower, bath or sink), a worktop or a `column` counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between (a column, with no walls that hide its whole width). Pieces and columns that touch are read as one. At a WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, a fixed piece behind it is not judged, nor an appliance or a column whose whole width it could hide, and the coverage report files `curved-front-wall`; a column a plugin draws with no size files `unsized-column`. The warning gives the depth asked (the catalogue's, or the one the caller's ruleset sets for the category in `frontClearanceByCategoryMm`; past the catalogue's depth, walls that hide a piece completely take it out of the front), the space left and the shortfall. For a column the hints offer to turn or move the fixture, or to move a piece that closes the front only together with the column; never to move the column, since a plan does not say whether it can.
+**Cause.** Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin, WC or squat WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction, unless walls hide it completely. Another sanitary fixture (a WC, squat WC, basin, bidet, urinal, shower, bath or sink), a worktop or a `column` counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between (a column, with no walls that hide its whole width). Pieces and columns that touch are read as one. At a WC or squat WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, a fixed piece behind it is not judged, nor an appliance or a column whose whole width it could hide, and the coverage report files `curved-front-wall`; a column a plugin draws with no size files `unsized-column`. The warning gives the depth asked (the catalogue's, or the one the caller's ruleset sets for the category in `frontClearanceByCategoryMm`; past the catalogue's depth, walls that hide a piece completely take it out of the front), the space left and the shortfall. For a column the hints offer to turn or move the fixture, or to move a piece that closes the front only together with the column; never to move the column, since a plan does not say whether it can.
 
 **Fix.** Move the obstructing furniture by the shortfall the warning quotes, or shrink it where what is left is still a usable size (the hint offers that only then, with the new `at` where the piece must move too, and never for a bed or a fixture its maker sizes; a counter may only be shorter), turn the fixture so its front faces clear floor (its back must stay on a wall), or move the fixture to a wall run with the clearance free in front of it.
 

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `squat_wc` and `squat_toilet` are built with a model of their own: a slab 20 mm high with the pan let into it, and
+  footrests to 30 mm. Nothing is built below the floor (card RM9.1031).
+
 ## [0.24.1] - 2027-01-02
 
 ### Fixed

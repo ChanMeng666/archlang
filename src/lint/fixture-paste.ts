@@ -77,6 +77,7 @@ import {
   clearancesClear,
   curvedNear,
   frontNeedMm,
+  isSquatWc,
   isWc,
   labelSaysAccessible,
   nearerSideWall,
@@ -211,10 +212,10 @@ const EDGE_ANCHORS: Readonly<Record<RectEdge, readonly FurnitureAnchor[]>> = {
   right: ["right", "top-right", "bottom-right"],
 };
 
-/** Only these three families check wall-backed pieces as well as free-standing pieces. */
+/** Only these four families check wall-backed pieces as well as free-standing pieces. */
 export function checksAppliances(category: string): boolean {
   const family = canonicalFixture(category);
-  return family === "kitchen_sink" || family === "basin" || family === "wc";
+  return family === "kitchen_sink" || family === "basin" || isWc(category) || isSquatWc(category);
 }
 
 const WALL_APPLIANCES = new Set(["washer", "dryer", "dishwasher", "fridge", "stove"]);
@@ -223,6 +224,7 @@ const WALL_APPLIANCES = new Set(["washer", "dryer", "dishwasher", "fridge", "sto
  *  ({@link LintRuleset.frontBodyDepthMm}). A water heater or boiler may hang on the wall, so neither is here. */
 const FIXED_PIECES = new Set([
   "wc",
+  "squat_wc",
   "basin",
   "bidet",
   "urinal",
@@ -666,12 +668,12 @@ function facesUpright(f: FrontOf): boolean {
 
 /**
  * The middle of the front of `f`, and the least a stretch must reach on each side to cover it. A
- * person on a WC cannot move aside, so a stretch that ends on the pan's centreline counts. At a sink
+ * person on a WC, seated or squat, cannot move aside, so a stretch that ends on the pan's centreline counts. At a sink
  * or basin it must pass the middle: up to there, half the front is free to stand at.
  */
 function middleOf(f: FrontOf): { mid: number; from: number; to: number } {
   const mid = facesUpright(f) ? f.at.x + f.size.w / 2 : f.at.y + f.size.h / 2;
-  const touch = isWc(f.category) ? VERTEX_EPS : -VERTEX_EPS;
+  const touch = isWc(f.category) || isSquatWc(f.category) ? VERTEX_EPS : -VERTEX_EPS;
   return { mid, from: mid + touch, to: mid - touch };
 }
 
