@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 843 exports (275 values, 568 types), 496 flagged (64 values).
+Totals: 844 exports (275 values, 569 types), 497 flagged (64 values).
 
 ## `src/algebra/d4.ts`
 
@@ -691,6 +691,12 @@ Totals: 843 exports (275 values, 568 types), 496 flagged (64 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `FixtureScheduleRow` | type | `test` |
+
+## `src/fixture-sits.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `FixtureSits` | type | none |
 
 ## `src/fixture-sizes.ts`
 
