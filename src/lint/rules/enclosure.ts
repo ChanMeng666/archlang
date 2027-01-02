@@ -359,8 +359,8 @@ function runBox(run: SharedRun, pad: number): GridBox {
  * does not split the run and hide a gap across it.
  */
 export function sharedRuns(ctx: LintContext, a: RRoom, b: RRoom): SharedRun[] {
-  const ba = ctx.roomRects.get(a.id)!;
-  const bb = ctx.roomRects.get(b.id)!;
+  const ba = ctx.drawnRects.get(a.id)!;
+  const bb = ctx.drawnRects.get(b.id)!;
   const tol = ctx.rules.tolMm;
   const ringA = roomRing(ba);
   const ringB = roomRing(bb);
@@ -832,7 +832,7 @@ export function boundaryNoWallPairs(
     Number.POSITIVE_INFINITY,
   );
   // Per room, once: its box, and whether its uses make it one half of an open-plan pair.
-  const rects = rooms.map((r) => ctx.roomRects.get(r.id)!);
+  const rects = rooms.map((r) => ctx.drawnRects.get(r.id)!);
   // Keep the bounds of a rejected prefix, in the same coordinates and addition
   // order as boxesNear. A row can pass that prefix once. If the rooms turn back
   // towards it, restart the paid scan in source order.

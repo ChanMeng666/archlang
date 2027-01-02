@@ -11,7 +11,17 @@
 import { writtenDecimal } from "./decimal-reading.js";
 import type { Diagnostic } from "./diagnostics.js";
 import type { Expr, Value } from "./expr.js";
-import { acceptsArity, asNum, asStr, hasLength, setBuiltinDispatch, typeName, typeSpan, variadic } from "./expr.js";
+import {
+  acceptsArity,
+  asNum,
+  asStr,
+  chosen,
+  hasLength,
+  setBuiltinDispatch,
+  typeName,
+  typeSpan,
+  variadic,
+} from "./expr.js";
 import { type Dim, DIM_COUNT, dimSqrt, dimSum } from "./dimension.js";
 
 /** A number result, carrying its proven dimension when it has one (`src/dimension.ts`). */
@@ -56,7 +66,7 @@ function dispatch(
   const first = args[0]!;
   if (name === "str") return { t: "str", v: asStr(first) };
   if (name === "len") {
-    if (hasLength(first)) return num(first.v.length, DIM_COUNT);
+    if (hasLength(first)) return num(chosen(first.v.length), DIM_COUNT);
     onError({
       severity: "error",
       message: `"len" expects an array or string but got ${typeName(first)}`,
@@ -73,7 +83,10 @@ function dispatch(
     return num(m, dimOfAll(args));
   }
   const x = asNum(first, onError, call.args[0], span);
-  if (name !== "sqrt") return num(Math[name as (typeof unary)[number]](x), dimOf(first));
+  if (name !== "sqrt") {
+    const v = Math[name as (typeof unary)[number]](x);
+    return num(name === "abs" ? v : chosen(v), dimOf(first));
+  }
   if (x < 0) {
     onError({ severity: "error", message: '"sqrt" of a negative number', code: "E_DOMAIN", span });
     return num(0);

@@ -50,8 +50,9 @@ import { uncheckedRoofWindows, zoneFillHints } from "./ir/side-tables.js";
 import { capDiagnostics, MAX_DIAGNOSTICS, offsetToLineCol } from "./diagnostics.js";
 import { createRegistry, BUILTIN_REGISTRY } from "./registry.js";
 import type { Runtime } from "./registry.js";
+import { resolvedBy, resolveWritten } from "./written-resolve.js";
 import { NULL_WORLD } from "./world.js";
-import { coversComment, link } from "./import.js";
+import { coversComment } from "./import.js";
 import type { EditAdvice } from "./publish-fixes.js";
 import type { Scene } from "./scene.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
@@ -184,15 +185,17 @@ export function compileUncachedWithoutErrorCard(
   const runtime: Runtime = { registry, backend: opts.backend, themes: opts.themes };
   const world = opts.world ?? NULL_WORLD;
 
-  const { plan, diagnostics: parseDiags } = parse(source, registry);
+  const parsed = parse(source, registry);
+  const { plan, diagnostics: parseDiags } = parsed;
 
   // parse → link (resolve `import`s through the World — the one I/O phase) →
   // resolve (AST→IR, the single place semantics live) → render. `resolveAll` is the
   // level-aware resolve: one ResolvedPlan per `level` block (none → one plan, as before).
-  const linked = plan ? link(plan, world, registry) : null;
-  const resolved = linked
-    ? resolveAllWith(site, linked.plan, registry, world, advice?.attachPosFix, keeps, checks)
-    : null;
+  const { linked, resolved } = resolveWritten(
+    source,
+    parsed,
+    resolvedBy(registry, world, (a, r, w) => resolveAllWith(site, a, r, w, advice?.attachPosFix, keeps, checks)),
+  );
   // A terrain no wall stands on yields to an error the stages report (parse, import, resolve; RM9.112,
   // RM9.124 (1)): any of them may have dropped the wall that stands on it, and they are the errors
   // `resolvePlan()` sees too. The errors only `compile()` adds below, from its options and budgets (a

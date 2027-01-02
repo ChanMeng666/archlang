@@ -1164,7 +1164,7 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
         const items: Value[] = [];
         let n = 0;
         // Fractional bounds depend on rounding after each step, including the last one.
-        for (let v = lo; v < hi; v += 1) {
+        for (let v = lo; chosen(v < hi); v += 1) {
           chargeSteps(1);
           if (n++ >= MAX_RANGE) {
             onError({
@@ -1200,7 +1200,7 @@ export function evalExpr(e: Expr, env: Env, onError: EvalReport, depth = 0, want
           });
           return POISON; // error value: E_TYPE
         }
-        const k = Math.trunc(i);
+        const k = chosen(Math.trunc(i));
         // Written as the negation of "in range" so a NaN index (every comparison false) is
         // diagnosed as E_INDEX rather than reaching `base.v[NaN]`.
         if (!(k >= 0 && k < base.v.length)) {
@@ -1329,6 +1329,44 @@ function evalCall(
   return POISON; // error value: E_UNKNOWN_FN
 }
 
+/**
+ * Every choice an evaluation makes of its numbers, in order: what a comparison says, where a rounding
+ * lands, how many items a range has. Replayed, another evaluation of the same source takes the same
+ * ones, so what it yields differs by its lengths alone (`src/written-reading.ts`, RM9.945).
+ */
+export interface Choices {
+  log: (number | boolean)[];
+  at: number;
+  replay: boolean;
+  /** The replay came to a choice the log does not hold: the two evaluations are not one path. */
+  lost: boolean;
+}
+let choices: Choices | undefined;
+
+export function withChoices<T>(c: Choices, fn: () => T): T {
+  const outer = choices;
+  choices = c;
+  try {
+    return fn();
+  } finally {
+    choices = outer;
+  }
+}
+
+/** `v`, or the choice made in its place. Each is part of an evaluation the step meter has counted. */
+export function chosen<T extends number | boolean>(v: T): T {
+  const c = choices;
+  if (!c) return v;
+  if (!c.replay) {
+    c.log.push(v);
+    return v;
+  }
+  const was = c.log[c.at++];
+  if (typeof was === typeof v) return was as T;
+  c.lost = true;
+  return v;
+}
+
 /** Structural equality across Value kinds (cross-type compares unequal;
  *  functions compare by identity). Walked with an explicit stack in the order the
  *  recursive form visited (each array's items left to right, stopping at the first
@@ -1396,7 +1434,7 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
     const lv = evalExpr(e.l, env, onError, depth);
     const rv = evalExpr(e.r, env, onError, depth);
     if (containsError(lv) || containsError(rv)) return POISON; // error value: passed on
-    const eq = valueEq(lv, rv);
+    const eq = chosen(valueEq(lv, rv));
     return { t: "bool", v: op === "==" ? eq : !eq };
   }
   // Remaining operators are numeric (comparisons and arithmetic).
@@ -1408,13 +1446,13 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
   if (lv === POISON || rv === POISON || lv.t !== "num" || rv.t !== "num") return POISON;
   switch (op) {
     case "<":
-      return { t: "bool", v: l < r };
+      return { t: "bool", v: chosen(l < r) };
     case ">":
-      return { t: "bool", v: l > r };
+      return { t: "bool", v: chosen(l > r) };
     case "<=":
-      return { t: "bool", v: l <= r };
+      return { t: "bool", v: chosen(l <= r) };
     case ">=":
-      return { t: "bool", v: l >= r };
+      return { t: "bool", v: chosen(l >= r) };
     case "+":
       return finiteNum(decimalOp(op, l, r, l + r), e, onError, dimSum(lv.d, rv.d));
     case "-":
@@ -1427,7 +1465,7 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
         return finiteNum(decimalOp(op, l, r, l * r), e, onError, dimProduct(lv.d, rv.d, 1), e.l.name, lv);
       return finiteNum(decimalOp(op, l, r, l * r), e, onError, dimProduct(lv.d, rv.d, 1));
     case "/":
-    case "%":
+    case "%": {
       if (r === 0) {
         onError({
           severity: "error",
@@ -1437,12 +1475,17 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
         });
         return POISON; // error value: E_DIV_ZERO
       }
+      // A remainder is its whole quotient's choice: where that differs, it is as far off.
+      const whole = op === "%" ? Math.trunc(l / r) : 0;
+      const taken = op === "%" ? chosen(whole) : whole;
+      const exact = decimalOp(op, l, r, op === "/" ? l / r : l % r);
       return finiteNum(
-        decimalOp(op, l, r, op === "/" ? l / r : l % r),
+        taken === whole ? exact : exact + (whole - taken) * r,
         e,
         onError,
         op === "/" ? dimProduct(lv.d, rv.d, -1) : dimSum(lv.d, rv.d),
       );
+    }
     default:
       return NUM0; // unreachable: logical/equality ops returned above
   }
