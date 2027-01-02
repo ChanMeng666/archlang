@@ -48,6 +48,7 @@ import {
   facingTurn,
   frontOf,
   frontRayHit,
+  outlineRaySteps,
   measureClear,
   ownSideEdge,
 } from "../../furniture-relation.js";
@@ -619,8 +620,10 @@ export const seatFacingAway: LintRule = {
       }
       if (!nearest) continue;
       if (!seatWarning(ctx, pairs)) break;
-      const res = facingTurn(rect, rectOf(nearest));
-      // A turn toward the box can still point along a notch or fall short of the table.
+      // The turn `facing` itself would derive: off the outline, never its box (HUNT-59, item 2).
+      if (nearest.poly && !pairs.take(outlineRaySteps(nearest.poly.length))) break;
+      const res = facingTurn(rect, nearest.poly ?? rectOf(nearest));
+      // A turn toward the table can still fall short of it.
       let aim = res.kind === "turn" ? res.turn : null;
       if (nearest.poly && aim !== null) {
         if (!pairs.take(clipSteps(nearest.poly))) break;

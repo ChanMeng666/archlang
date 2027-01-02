@@ -73,7 +73,7 @@ import { COMPASS_DATUM_ALIASES, edgeOfRoom, splitDatum } from "../room-datums.js
 import { rectilinear, rectInRing, runRect } from "../room-tiling.js";
 import { parseSegmentSelect, segmentSelectText, selectSegment } from "../segment-select.js";
 import { fmt3, fmtMessage, MODEL_RANGE_MM } from "../num-format.js";
-import { facingTurn, openingBody, TURNS } from "../furniture-facing.js";
+import { facingTurn, openingBody, outlineRaySteps, TURNS } from "../furniture-facing.js";
 import {
   ANCHOR_BACK_EDGES,
   anchoredAt,
@@ -165,13 +165,37 @@ function seated(n: FurnitureNode, f: RFurniture, ctx: ResolveCtx): RFurniture {
   return f;
 }
 
+/**
+ * The outline of the kind's own symbol, when that symbol is drawn as something hung above the cut
+ * plane: dashed and unfilled (a hood, a wall cabinet). An outline of such a kind takes the same
+ * pen, so it does not paint over the hob beneath it (RM-D482). Read off the symbol itself, never
+ * a second list of kinds; `null` for every kind that draws a solid edge or no symbol. Which kinds
+ * hang is asked once a kind (it does not depend on the sheet); the pen is the sheet's own.
+ */
+function hungOutline(f: RFurniture, theme: RenderCtx["theme"], sizes: RenderCtx["sizes"]): SceneNode | null {
+  const box = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
+  let hangs = HANGS.get(f.category);
+  if (hangs === undefined) {
+    hangs = isHung(fixtureGlyph(f.category, box, DEFAULT_THEME, COUNT_SIZES)?.[0]);
+    HANGS.set(f.category, hangs);
+  }
+  const head = hangs ? fixtureGlyph(f.category, box, theme, sizes)?.[0] : undefined;
+  return head && isHung(head) ? head : null;
+}
+
+const HANGS = new Map<string, boolean>();
+const isHung = (head: SceneNode | undefined): boolean => head?.lineType === "dashed" && head.paint.fill === "none";
+
 function renderFootprint(f: RFurniture, points: Point[], centre: Point, { theme, sizes }: RenderCtx): SceneNode[] {
+  const hung = f.poly ? hungOutline(f, theme, sizes) : null;
   const nodes: SceneNode[] = [
-    {
-      layer: "furniture",
-      prim: { t: "polygon", pts: points },
-      paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
-    },
+    hung
+      ? { ...hung, prim: { t: "polygon", pts: points } }
+      : {
+          layer: "furniture",
+          prim: { t: "polygon", pts: points },
+          paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
+        },
   ];
   const label = f.label ? furnitureLabelPrim(f.label, centre, f.size, sizes.furnFont, f.poly) : null;
   if (label) nodes.push({ layer: "furniture", prim: label, paint: { fill: theme.furnitureLabel } });
@@ -509,7 +533,11 @@ export const furniture: ElementDef = {
     if (backed !== undefined)
       noteIdUse("room", backed.slice(0, Math.max(0, backed.lastIndexOf("."))), n, "againstEdge");
     const id = ctx.id;
-    if (n.polygon) return seated(n, resolveFootprint(n, n.polygon, ctx), ctx);
+    if (n.polygon) {
+      // The word still decides which checks read an outline, so a slip in it is said (HUNT-59, item 12).
+      if (n.label === undefined) noteUnknownCategory(ctx, id, n);
+      return seated(n, resolveFootprint(n, n.polygon, ctx), ctx);
+    }
     // Authored dims: plan w×h for `at`/`in`, wall-relative along×depth for `against`. When
     // `size` is omitted, a fixture with a catalogued footprint takes it under every placement
     // (closed-form, never a guess); a kind with none is the E_FURN_SIZE error. `against` reads
@@ -1774,9 +1802,11 @@ function placeAgainstEdge(
 }
 
 /** What the rectangle of a `facing` target is, or why it has none (ADR 0029 §3). */
-function facingTarget(t: ResolvedElement): BBox | string {
+function facingTarget(t: ResolvedElement): BBox | readonly Point[] | string {
   switch (t.kind) {
     case "furniture":
+      // An outline is its own shape: the empty corner of an L is not the piece (HUNT-59, item 2).
+      if (t.poly) return t.poly;
       return { x: t.at.x, y: t.at.y, w: t.size.w, h: t.size.h };
     case "room":
       if (t._unplaced) return "could not be placed (see its own error)";
@@ -1813,10 +1843,13 @@ function settleFacing(f: RFurniture, own: readonly ResolvedElement[], diag: (d: 
     return;
   }
   const self = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
+  const ring = "x" in rect ? null : rect;
+  if (ring) chargeSteps(outlineRaySteps(ring.length));
   const res = facingTurn(self, rect);
   if (res.kind === "miss") {
+    const box = ring ? polygonBounds(ring) : (rect as BBox);
     const inLine =
-      (self.x < rect.x + rect.w && rect.x < self.x + self.w) || (self.y < rect.y + rect.h && rect.y < self.y + self.h);
+      (self.x < box.x + box.w && box.x < self.x + self.w) || (self.y < box.y + box.h && box.y < self.y + self.h);
     diag({
       severity: "error",
       code: "E_FACING_MISS",
@@ -1831,10 +1864,14 @@ function settleFacing(f: RFurniture, own: readonly ResolvedElement[], diag: (d: 
     return;
   }
   if (res.kind === "tie") {
+    // Two arms of an outline can be equally near a piece that stands clear of both.
+    const apart = ring !== null && res.distance > 0;
     diag({
       severity: "error",
       code: "E_FACING_TIE",
-      message: `Furniture "${f.id}" overlaps "${target}", so ${res.turns.length} of its fronts point at it equally near; move it off its target`,
+      message: apart
+        ? `${res.turns.length} fronts of furniture "${f.id}" point at "${target}" equally near, ${fmt3(res.distance)} mm away; move it nearer one side of its target, or write \`rotate\` in place of \`facing\``
+        : `Furniture "${f.id}" overlaps "${target}", so ${res.turns.length} of its fronts point at it equally near; move it off its target`,
       span,
     });
     return;
@@ -2072,9 +2109,13 @@ function noteUnknownCategory(ctx: ResolveCtx, id: string, n: FurnitureNode): voi
   ctx.diag({
     severity: "warning",
     code: "W_UNKNOWN_FURNITURE",
-    message: `Furniture "${id}" is ${an(`"${category}"`)}, which is not a catalogued kind, so it draws as a blank rectangle — did you mean "${near}"?`,
+    message: n.polygon
+      ? `Furniture "${id}" is ${an(`"${category}"`)}, which is not a catalogued kind, so the checks that go by kind leave its outline out — did you mean "${near}"?`
+      : `Furniture "${id}" is ${an(`"${category}"`)}, which is not a catalogued kind, so it draws as a blank rectangle — did you mean "${near}"?`,
     hints: [
-      `Write \`furniture ${near} …\` for the catalogued symbol, or add a \`label\` if "${category}" is a piece of your own.`,
+      n.polygon
+        ? `Write \`furniture ${near} polygon …\` so the checks for ${an(near)} read it, or add a \`label\` if "${category}" is a piece of your own.`
+        : `Write \`furniture ${near} …\` for the catalogued symbol, or add a \`label\` if "${category}" is a piece of your own.`,
     ],
     ...(span ? { span } : {}),
     ...fixesFrom(categoryFix(ctx, n, near)),

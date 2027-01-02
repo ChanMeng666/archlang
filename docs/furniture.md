@@ -135,13 +135,16 @@ plan "Island" {
 ```
 
 The plan draws a filled footprint and uses it as an obstacle in furniture overlap,
-clearance, and walking checks. A polygon draws without built-in fittings, so use four
+clearance, and walking checks. A kind whose own symbol is a dashed outline hung above the cut
+plane (`range_hood`, `wall_cabinet`, `upper_cabinet`, `wall_art`) keeps that pen: dashed and unfilled, so
+the hob under a hood stays visible. A polygon draws without built-in fittings, so use four
 corners to draw a rectangular island without a sink or hob. A polygon can take an
 optional `label` and `in <room>`. Set orientation and placement in the vertices.
 
 Lint reads the shape you drew, so a doorway, a window or a `clear` zone in the empty corner of an L is clear.
 For a thin diagonal strip of overlap, lint measures its horizontal and vertical extents, even when the
 strip is narrower than 1 mm across its slope.
+`facing <id>` reads the shape of a target drawn this way: a chair in the empty corner of an L turns to the nearer arm.
 A piece drawn this way has no front, back or sides. The checks that need one leave it out: the space in front of
 a fixture, a fixture's back to the room, the sides of a WC, the worktop beside a hob, and the way a seat faces.
 `in <room>` allows it the same 100 mm past the room's edge as a rectangle. A U-shaped worktop in front of a sink, basin or
@@ -172,7 +175,8 @@ furniture wardrobe against bed.right clear front 600
 
 - **`facing <id>`** takes the quarter-turn whose front ray, from the middle of the front edge,
   enters the target nearest. It refuses rather than guesses: no turn hits (`E_FACING_MISS`), two
-  hit equally near (`E_FACING_TIE`, the piece overlaps its target), the piece already states a
+  hit equally near (`E_FACING_TIE`: the piece overlaps its target, or stands equally far from two arms of
+  a target drawn with `polygon`), the piece already states a
   turn (`E_FACING_CONFLICT`), it has no front (`E_FACING_SYMMETRIC`), or the turn would put a
   catalogued piece's back on the wrong side of its footprint (`E_FACING_TRANSPOSED`, swap the `size`).
 - **`against <room>.<edge>`** backs the piece onto that edge: on the face of the one wall standing
