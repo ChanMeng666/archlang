@@ -111,7 +111,7 @@ jobs:
 
             // The records run `wr` leans on the push runs before it, back to its anchor: the newest that is no
             // records run. What keeps it from closing an issue, or undefined once all of them are green. An
-            // empty list names no run, so the runs the issue lists decide alone. 20 is ci-push-range.mjs's MAX_CHAIN.
+            // empty list shows no anchor, so it blocks too. 20 is ci-push-range.mjs's MAX_CHAIN (a test pins it).
             const leansOnRed = async () => {
               const result = await read('push runs', () => github.rest.actions.listWorkflowRuns({
                 owner, repo, workflow_id: 'ci.yml', branch: 'main', event: 'push', per_page: 100,
@@ -123,7 +123,7 @@ jobs:
                 if (r.conclusion !== 'success') return `run ${r.id}, which it leans on, is ${r.status}/${r.conclusion}`;
                 if (!(await isRecords(r.id))) return undefined;
               }
-              return older.length > 0 ? `no full run among the ${older.length} before it` : undefined;
+              return `no full run is among the ${older.length} before it`;
             };
 
             if (green) {
