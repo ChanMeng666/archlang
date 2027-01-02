@@ -14,7 +14,7 @@ const CLIPPER = "clipper2-wasm";
 /**
  * The error of an export whose package did not load. Only Node's own "no such package" asks for an install. In a web
  * page or a Worker the import fails though the package is installed, and under Node a broken install does too: there
- * the message says where the export runs, and gives the loader's own words (RM9.1068).
+ * the message gives the loader's own words, and what each case means, since nothing here tells them apart (RM9.1068).
  */
 export function optionalDepError(format: "PDF" | "PNG", cause: unknown): Error {
   const name = format === "PDF" ? PDFKIT : RESVG;
@@ -23,7 +23,7 @@ export function optionalDepError(format: "PDF" | "PNG", cause: unknown): Error {
   if (e?.code === "ERR_MODULE_NOT_FOUND" && said.includes(`'${name}'`))
     return new Error(`${format} export needs the optional dependency '${name}'. Install it: npm install ${name}`);
   return new Error(
-    `${format} export runs in Node.js only, not in a web page or a Worker: the optional dependency '${name}' could not be loaded here (${said.slice(0, 300)}).`,
+    `${format} export could not load its optional dependency '${name}' here (${said.slice(0, 300)}). The export runs in Node.js, not in a web page or a Worker. Under Node.js, the installed package is incomplete or does not fit this system.`,
   );
 }
 

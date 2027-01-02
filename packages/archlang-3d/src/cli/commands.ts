@@ -158,7 +158,7 @@ const readInput = (input: string): Buffer => readFileSync(input === "-" ? 0 : in
 
 /**
  * A refusal as stderr says it. The plan's own errors give the file with the line, and the core's command that lists
- * them all: this package brings no such command of its own, and `npx` finds it with nothing installed.
+ * them all, by the package's full name: the short `archlang` on npm is not this project's.
  */
 export function refusalText(
   refusal: { code: string; message: string; diagnostics?: LocatedDiagnostic[] },
@@ -169,10 +169,10 @@ export function refusalText(
   const message = planErrorsMessage(errors, input === "-" ? undefined : input);
   // A name a shell would read as more than one word, or as anything but text, goes in quotes; one that quotes do not
   // hold in every shell is left to the reader.
-  const plain = /^(?!-)[\p{L}\p{N}_@%+=:,./\\-]+$/u.test(input);
+  const plain = /^(?![-~])[\p{L}\p{N}_@%+=:,./\\~-]+$/u.test(input);
   const file =
-    plain || input === "-" ? input : /^(?!-)[^"$`!%\p{C}]+(?<!\\)$/u.test(input) ? `"${input}"` : "<plan.arch>";
-  return `${refusal.code}: ${message} For every error with its fix, run \`npx archlang validate ${file}\`.`;
+    plain || input === "-" ? input : /^(?![-~])[^"$`!%\p{C}]+(?<!\\)$/u.test(input) ? `"${input}"` : "<plan.arch>";
+  return `${refusal.code}: ${message} For every error with its fix, run \`npx -y @chanmeng666/archlang validate ${file}\`.`;
 }
 
 type Built =

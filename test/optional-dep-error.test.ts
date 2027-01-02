@@ -38,7 +38,7 @@ it("asks for an install where Node finds no such package, in the words it always
   }
 });
 
-it("says the export needs Node.js where the package is installed and does not load", async () => {
+it("gives the loader's words and where the export runs, where the package is installed and does not load", async () => {
   for (const [format, name, run] of EXPORTS)
     for (const cause of [
       new TypeError(`Failed to resolve module specifier '${name}'`), // a browser
@@ -49,9 +49,12 @@ it("says the export needs Node.js where the package is installed and does not lo
     ]) {
       fail.with = cause;
       const e = await message(run);
-      expect(e.message).toContain(`${format} export runs in Node.js only, not in a web page or a Worker`);
+      expect(e.message).toContain(`${format} export could not load its optional dependency '${name}' here (`);
+      expect(e.message).toContain(
+        "runs in Node.js, not in a web page or a Worker. Under Node.js, the installed package is",
+      );
       expect(e.message).not.toMatch(/install it|npm /i);
-      expect(e.message.length).toBeLessThan(500);
+      expect(e.message.length).toBeLessThan(600);
       expect(isOptionalDepError(e)).toBe(true);
     }
 });

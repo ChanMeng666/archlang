@@ -196,12 +196,13 @@ export function readCompileOptions(given: CompileOptions): { opts: CompileOption
     const rule = Object.hasOwn(COMPILE_OPTIONS, name)
       ? COMPILE_OPTIONS[name as keyof typeof COMPILE_OPTIONS]
       : undefined;
-    const value = given[name as keyof CompileOptions] as unknown;
-    if (nil(value) || rule?.ok(value)) continue;
     if (!rule) {
+      // By its name alone: reading the value of an option nobody reads could throw.
       const near = closest(name, [...Object.keys(COMPILE_OPTIONS), "plugins"]);
       warn(`\`compile()\` has no option \`${echoName(name, 80)}\`.`, near ? `Did you mean \`${near}\`?` : undefined);
     } else {
+      const value = given[name as keyof CompileOptions] as unknown;
+      if (nil(value) || rule.ok(value)) continue;
       warn(`The option \`${name}\` must be ${rule.wants}, not ${shown(value, rule.among)}.`, rule.hint);
       if (rule.drop) dropped.add(name);
     }

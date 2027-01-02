@@ -72,6 +72,16 @@ it("says nothing of a right option, one left empty, or an inherited one", () => 
   expect(given(Object.assign(Object.create({ width: 900 }), { theme: "x" })).svg).toBe(given({ width: 900 }).svg);
 });
 
+it("does not read the value of an option it does not know", () => {
+  const opts = Object.defineProperty({}, "nope", {
+    enumerable: true,
+    get: () => {
+      throw new Error("read");
+    },
+  });
+  expect(said(opts)).toEqual(["`compile()` has no option `nope`."]);
+});
+
 it("keeps the report out of the memo, and names at most ten options", () => {
   const source = PLAN.replace("{", "{ # another source\n");
   expect(compile(source, { nope: 1 } as CompileOptions).diagnostics[0]!.code).toBe("W_COMPILE_OPTION");

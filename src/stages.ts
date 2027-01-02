@@ -75,9 +75,9 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_IMPORT_SECTION: "brief",
   // `arch import`'s report of what a foreign plan held that ArchLang has no form for.
   W_IMPORT_DROPPED: "brief",
-  // A key of a Plan JSON document nothing reads, raised before there is a plan.
   // An option of the `compile()` call, read before the plan is.
   W_COMPILE_OPTION: "brief",
+  // A key of a Plan JSON document nothing reads, raised before there is a plan.
   W_JSON_UNKNOWN_KEY: "brief",
   W_JSON_IGNORED_FIELD: "brief",
   // What reading a Plan JSON document settled for it: a repeated id, a `swing` that is not read.

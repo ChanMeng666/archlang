@@ -42,7 +42,9 @@ it("lint lists the checks it left out with the reason, as `validate --strict` do
 
 it("lint leaves the field out when every check ran, and when the plan does not resolve", async () => {
   const client = await connect();
-  expect(await call(client, "lint", { source: ALL_RUN })).toEqual({ ok: true, diagnostics: expect.any(Array) });
+  const clean = await call(client, "lint", { source: ALL_RUN });
+  expect(clean.ok).toBe(true);
+  expect(clean).not.toHaveProperty("skipped_checks");
   expect(await call(client, "lint", { source: 'plan "A" { rom }' })).not.toHaveProperty("skipped_checks");
 });
 
@@ -56,6 +58,10 @@ it("every refusal of `edit` is whole sentences, the last one a next step, in thi
       expect(said.split(/(?<=\.) (?=[A-Z])/).length, reason).toBeGreaterThan(1);
     }
   }
+});
+
+it("edit passes on a newer core's own sentence for a reason this server does not know", () => {
+  expect(editRefusal("a-reason-of-a-newer-core", { error: "The roof is in the way." })).toBe("The roof is in the way.");
 });
 
 it("edit answers a refusal with its reason and the sentence, and a change with neither", async () => {

@@ -46,7 +46,7 @@ it.each([
   const r = await cli([command, input, ...flags, "--json"]);
   expect(r.code).toBe(2);
   expect(r.err).toBe(
-    `archlang3d: E3D_PLAN_ERRORS: The plan does not resolve. ${input}:2:3: Room "a" must have a positive size (E_ROOM_SIZE). For every error with its fix, run \`npx archlang validate ${input}\`.\n`,
+    `archlang3d: E3D_PLAN_ERRORS: The plan does not resolve. ${input}:2:3: Room "a" must have a positive size (E_ROOM_SIZE). For every error with its fix, run \`npx -y @chanmeng666/archlang validate ${input}\`.\n`,
   );
   const { refusal } = JSON.parse(r.out);
   expect(refusal.code).toBe("E3D_PLAN_ERRORS");
@@ -69,11 +69,14 @@ it("gives a command that can be pasted, whatever the file is called", () => {
   const r = adaptPlan(PLAN);
   if (r.ok) throw new Error("adapted");
   const command = (input: string) => /run `(.*)`\.$/.exec(refusalText(r.refusal, input))![1];
-  expect(command("b.arch")).toBe("npx archlang validate b.arch");
-  expect(command("C:\\plans\\家.arch")).toBe("npx archlang validate C:\\plans\\家.arch");
-  expect(command("my plan.arch")).toBe('npx archlang validate "my plan.arch"');
-  expect(command("-")).toBe("npx archlang validate -");
-  for (const odd of ["$(x).arch", "a`b.arch", 'a"b.arch', "-x.arch", "a\nb.arch", "%PATH%.arch x"])
-    expect(command(odd)).toBe("npx archlang validate <plan.arch>");
+  expect(command("b.arch")).toBe("npx -y @chanmeng666/archlang validate b.arch");
+  expect(command("C:\\plans\\家.arch")).toBe("npx -y @chanmeng666/archlang validate C:\\plans\\家.arch");
+  // A short Windows name, as a temporary folder there has.
+  const short = "C:\\Users\\RUNNER~1\\b.arch";
+  expect(command(short)).toBe(`npx -y @chanmeng666/archlang validate ${short}`);
+  expect(command("my plan.arch")).toBe('npx -y @chanmeng666/archlang validate "my plan.arch"');
+  expect(command("-")).toBe("npx -y @chanmeng666/archlang validate -");
+  for (const odd of ["$(x).arch", "a`b.arch", 'a"b.arch', "-x.arch", "~x.arch", "a\nb.arch", "%PATH%.arch x"])
+    expect(command(odd)).toBe("npx -y @chanmeng666/archlang validate <plan.arch>");
   expect(refusalText(r.refusal, "-")).toContain("resolve. 2:3: Room");
 });

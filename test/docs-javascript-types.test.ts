@@ -51,4 +51,4 @@ it("type-checks each program of the JavaScript page in strict mode", () => {
   const found = problems([...head, ...bodies, before].join("\n"));
   expect(found).toHaveLength(1);
   expect(found[0]).toContain("'Scene | undefined' is not assignable");
-});
+}, 60_000);

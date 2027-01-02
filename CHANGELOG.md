@@ -20,11 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kind, such as `theme: "blueprint"` where it takes `THEMES.blueprint`. The report is the new warning
   `W_COMPILE_OPTION`, and the plan is still drawn. It used to say nothing, so a program in plain JavaScript can now
   see a warning it did not have; TypeScript already refused these calls.
-- A source that is no string is refused in words, with the fix for a file read as bytes:
-  `The source must be a string, not bytes`. It is a `TypeError`, as before. `archlang.compile()` in Python does the same
-  from its next release.
+- Input validation of the `source` argument: a wrong call now gets a sentence that names what was passed and what to
+  pass instead. `archlang.compile()` in Python does the same from its next release.
 - `toPdf` and `renderPng` ask for `pdfkit` or `@resvg/resvg-js` to be installed only where Node.js does not find it. In
-  a web page or a Worker, and where the installed package does not load, they say that the export runs in Node.js only.
+  a web page or a Worker, and where the installed package does not load, they give the reason and say where the export
+  runs.
 - [Embed a floor plan](https://archlang.uk/embed) says what a Cloudflare Worker needs, and no longer gives an outdated
   size for the standalone element. The programs on
   [the JavaScript page](https://archlang.uk/javascript) also check in a strict `.ts` file, and a plan with a mistake

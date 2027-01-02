@@ -102,20 +102,32 @@ const RULES: readonly (readonly [RegExp, string])[] = [
 /** May `text` hold a command? A reply that cannot is written once. */
 const MAY_NAME_A_COMMAND = /--[a-z]|`[^`]* -[a-z]\b|\barchlang [a-z]|\bnp[mx] /;
 
-/** One sentence of the core's, for a caller with tools and no shell. */
+/** What a sentence quotes, from its first quotation mark to its last, since a label may hold one itself. */
+const QUOTED = /"[\s\S]*"/;
+const HOLE = "\uE000";
+
+/** One sentence of the core's, for a caller with tools and no shell. A name or label it quotes stays as written. */
 export function toolWords(text: string): string {
   if (!MAY_NAME_A_COMMAND.test(text)) return text;
-  return RULES.reduce((said, [from, to]) => said.replace(from, to), text);
+  const quoted = text.includes(HOLE) ? undefined : QUOTED.exec(text)?.[0];
+  const own = quoted === undefined ? text : text.replace(quoted, () => HOLE);
+  const said = RULES.reduce((t, [from, to]) => t.replace(from, to), own);
+  return quoted === undefined ? said : said.replace(HOLE, () => quoted);
 }
 
-const reword = (key: string, value: unknown): unknown => {
-  if (!SENTENCES.has(key)) return value;
-  if (typeof value === "string") return toolWords(value);
-  return Array.isArray(value) ? value.map((v) => (typeof v === "string" ? toolWords(v) : v)) : value;
-};
+/** The reply fields that hold the plan's own text throughout: its tree, and the reason an `expect` gives. */
+const AUTHORED: ReadonlySet<string> = new Set(["ast", "expectation"]);
+
+/** `value`, its sentences reworded. `key` is the field it stands in, or the list it is in does. */
+function reword(value: unknown, key = ""): unknown {
+  if (typeof value === "string") return SENTENCES.has(key) ? toolWords(value) : value;
+  if (value === null || typeof value !== "object" || AUTHORED.has(key)) return value;
+  if (Array.isArray(value)) return value.map((v) => reword(v, key));
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, reword(v, k)]));
+}
 
 /** `JSON.stringify(reply)`, with its sentences in this server's words. */
 export function replyText(reply: unknown, indent?: number): string {
   const text = JSON.stringify(reply, null, indent);
-  return MAY_NAME_A_COMMAND.test(text) ? JSON.stringify(reply, reword, indent) : text;
+  return MAY_NAME_A_COMMAND.test(text) ? JSON.stringify(reword(JSON.parse(text)), null, indent) : text;
 }

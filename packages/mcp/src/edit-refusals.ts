@@ -64,12 +64,15 @@ export const EDIT_REFUSALS: Record<Refusal["reason"], string | ((r: Said) => str
   "step-limit": `The plan is too large for this check. ${TEXT_EDIT}`,
 };
 
-/** The sentence for a refusal. A newer core may refuse for a reason this server does not know. */
+/** The sentence for a refusal. A newer core may refuse for a reason this server does not know: its own
+ *  sentence stands then, when it has one. */
 export function editRefusal(reason: string | undefined, r: object): string {
   const said =
     reason !== undefined && Object.hasOwn(EDIT_REFUSALS, reason)
       ? EDIT_REFUSALS[reason as Refusal["reason"]]
       : undefined;
+  const own = (r as { error?: unknown }).error;
+  if (said === undefined && typeof own === "string" && own) return own;
   if (said === undefined) return `The change was refused (\`${reason ?? "unknown"}\`). ${TEXT_EDIT}`;
   return typeof said === "string" ? said : said(r as Said);
 }

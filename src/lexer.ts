@@ -147,7 +147,6 @@ export const BOM = "\uFEFF";
 const lexCache = new Map<string, { src: string; out: LexResult }>();
 const LEX_CACHE_MAX = 32;
 
-/** Lex a whole source; `fragment` reads a piece of one (a `{…}` interpolation), where a leading {@link BOM} is no mark. */
 /** A caller's source that is no text is refused in words, before anything reads it (RM9.1068). Usually it is a file
  *  read as bytes. It is the caller's mistake and not the plan's, so it throws, as it always has. */
 export function requireText(src: unknown): asserts src is string {
@@ -163,6 +162,7 @@ export function requireText(src: unknown): asserts src is string {
   );
 }
 
+/** Lex a whole source; `fragment` reads a piece of one (a `{…}` interpolation), where a leading {@link BOM} is no mark. */
 export function lex(src: string, fragment = false): LexResult {
   requireText(src);
   const key = fragment ? `${fnv1a(src)}|fragment` : fnv1a(src);
