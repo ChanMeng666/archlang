@@ -35,6 +35,7 @@ import { boxesMeet } from "./geometry/grid-index.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
 import { maxOf, minOf } from "./many.js";
+import { arcKey, type BayLines, bayLines, baySide } from "./facade-bays.js";
 
 /** The four facades a dimension chain can run along. */
 export type Side = "bottom" | "left" | "top" | "right";
@@ -476,8 +477,9 @@ function wallCorners(ir: ResolvedPlan): Bounds {
 export function measureExtent(ir: ResolvedPlan): Bounds | null {
   const rooms = roomsOf(ir);
   const b = rooms.length ? emptyBounds() : wallCorners(ir);
+  const bays = bayLines(ir, rooms);
   for (const r of rooms) {
-    const s = arcRoomSides(r);
+    const s = arcRoomSides(r, bays);
     extendBounds(b, s.minX, s.minY);
     extendBounds(b, s.maxX, s.maxY);
   }
@@ -499,11 +501,29 @@ export function measureExtent(ir: ResolvedPlan): Bounds | null {
  * a half disc), and a vertex there would understate it. An axis whose written vertices are
  * collinear on it (a half disc on its diameter, a lens) has no corner box and takes the true
  * extent on both sides.
+ *
+ * A curve that is a bay on a straight facade ({@link bayLines}) ends its room at that facade,
+ * so the house reads the same with the bay a room of its own and without one.
  */
-function arcRoomSides(r: RRoom): Bounds {
+function arcRoomSides(r: RRoom, bays: BayLines): Bounds {
   const { at, size, edges } = r;
   const s = roomExtent({ at, size });
   if (!edges) return s;
+  if (bays.size)
+    for (const [side, far] of [
+      ["minX", minOf],
+      ["minY", minOf],
+      ["maxX", maxOf],
+      ["maxY", maxOf],
+    ] as const)
+      if (edges.some((e) => e.t === "arc" && bays.get(arcKey(e.arc))?.[side] !== undefined))
+        s[side] = far(
+          edges.flatMap((e) =>
+            e.t === "arc"
+              ? arcExtremes(e.arc).map((p) => baySide(p, side, bays.get(arcKey(e.arc))))
+              : [e.a, e.b].map((p) => baySide(p, side, bays.get(pointKey(p)))),
+          ),
+        );
   const c = emptyBounds();
   for (const p of roomCorners(r)) extendBounds(c, p.x, p.y);
   // A straight edge along the line axis = v must have length across it.
