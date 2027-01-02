@@ -203,6 +203,44 @@ it("shares cuts across both support tolerances and reserves them before probing"
   expect(charges).toEqual([15]);
 });
 
+it("keeps distinct shared ends within bounded work and signals a refused floor", () => {
+  const center = { x: 0, y: 0 };
+  const major = (r: number, sign: number) =>
+    arcCurve({
+      center,
+      r,
+      start: sign === 1 ? 0 : Math.PI,
+      sweep: (3 * Math.PI) / 2,
+      a: { x: sign * r, y: 0 },
+      b: { x: 0, y: -sign * r },
+    });
+  // The two major arcs cover each other's ends. All four are distinct.
+  const curves = [major(2900, 1), major(2900.0000005, -1)];
+  const charges: number[] = [];
+  let refused = false;
+  const area = floorBoundary(
+    curves,
+    () => {
+      throw new Error("unexpected probe");
+    },
+    center,
+    undefined,
+    undefined,
+    (work) => {
+      charges.push(work);
+      return true;
+    },
+    {
+      refuse() {
+        refused = true;
+      },
+    },
+  );
+  expect(area).toBeNaN();
+  expect(refused).toBe(true);
+  expect(charges).toEqual([12]);
+});
+
 it("measures unassigned floor when a round room touches the inside of a circular hall", () => {
   const body = `wall exterior thickness 200 { (900.03,2000) arc (6900.63,2000) radius 3000.3 cw arc (900.03,2000) radius 3000.3 cw }
 room id=r circle at (2000.03,2000) radius 1000`;

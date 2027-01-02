@@ -629,6 +629,35 @@ interface ArcCuts {
 
 type SplitRows = readonly (readonly Split[])[] & { shared?: Map<number, ArcCuts> };
 
+/** Compact the original rows once per shared circle, before projection.
+ * Equal coordinates have the same parameter on every sweep. Keep distinct
+ * points even at shallow crossings, and leave the paid split intact. */
+export function compactArcCuts(splits: SplitRows): SplitRows {
+  if (!splits.shared) return splits;
+  const shared = new Map<number, ArcCuts>();
+  const compact = new Map<ArcCuts, ArcCuts>();
+  for (const [i, group] of splits.shared) {
+    if (!group.displaced) continue;
+    let copy = compact.get(group);
+    if (!copy) {
+      const seen = new Set<string>();
+      const row: Split[] = [];
+      for (const cuts of group.rows) {
+        for (const cut of cuts) {
+          const key = keyOf(cut.p);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          row.push(cut);
+        }
+      }
+      copy = { displaced: true, rows: row.length ? [row] : [], count: row.length };
+      compact.set(group, copy);
+    }
+    shared.set(i, copy);
+  }
+  return Object.assign([...splits], { shared });
+}
+
 /** Include every candidate before reserving the walk, even cuts outside this sweep. */
 export function cutCount(splits: SplitRows, i: number): number {
   const group = splits.shared?.get(i);
