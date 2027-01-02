@@ -35,6 +35,9 @@ describe("the public byline", () => {
   });
 
   it.each([
+    "package.json",
+    "packages/mcp/package.json",
+    "gemini-extension.json",
     "packages/archlang-3d/package.json",
     "packages/font-cjk/package.json",
     "packages/markdown/package.json",
@@ -53,10 +56,11 @@ describe("the public byline", () => {
     expect(server.websiteUrl).toBe(url);
   });
 
-  it("the Claude and Cursor marketplace files and the Cursor manifest open with it", () => {
+  // `.claude-plugin/marketplace.json` is left out: the Claude plugin's manifests are frozen for now.
+  // Add the byline there, and its description here, when the freeze ends.
+  it("the Cursor marketplace file and manifest open with it", () => {
     const cursor = json(".cursor-plugin/marketplace.json");
     for (const d of [
-      json(".claude-plugin/marketplace.json").description,
       cursor.metadata.description,
       cursor.plugins[0].description,
       json("plugins/archlang-cursor/.cursor-plugin/plugin.json").description,

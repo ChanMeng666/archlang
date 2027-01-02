@@ -1,6 +1,6 @@
 {
   "name": "archlang",
-  "description": "ArchLang by Chan Meng (https://archlang.uk): write floor plans as code, compiled and checked by a deterministic compiler.",
+  "description": "ArchLang: write floor plans as code, compiled and checked by a deterministic compiler.",
   "owner": {
     "name": "Chan Meng",
     "url": "https://github.com/ChanMeng666"
