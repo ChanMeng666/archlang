@@ -43,26 +43,32 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
     "2f3e73ca88d82b868703f942d8f68235c0818588969c5c8eabd28defdee6a5eb",
   ],
 ]);
+// RM9.995, RM9.989, RM9.1024 (owner-approved re-pin): nine rows moved because the export gained the
+// optional keys `defaults`, `on` and `circle`, and its `dropped` report, which this digest covers, no
+// longer lists an unwritten id as `auto id` or a travelling `on` as `opening host`. With the new keys
+// stripped every example's document keeps its earlier digest (`test/plan-json-footprints.test.ts`).
+// Were d513a50a, fda6d90c, 775629a8, acc4c9eb, 9e74b6aa, 46e16964, 3a8998f0, 682a9a2d and 756a6dc9;
+// `ids seating, stools, behind and edge` did not move.
 const PLAN_JSON: [digest: string, row: string][] = [
-  ["d513a50a2f5fbb78f048bfb2fbbc44caaf6e29689073908c39e4695fbcc504de", "examples/furnished-flat.arch"],
+  ["d8f3713f87264aeffc95deb1e8ee50dee9e9b9cd95c034c2a4cc13699b6415f0", "examples/furnished-flat.arch"],
   // RM9.936 (RM-D487, was ba0b88d4): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-  ["fda6d90c867799d36191398b66de642ec2a6c83c59eb4ccd5302652b87db7d3d", "examples/hillside-villa.arch"],
+  ["eb25b5b5d68d1c73da0162eb945d07f9c31abe0ca80b06db3e7b60172111d2d8", "examples/hillside-villa.arch"],
   // RM9.949 (was 2fcca709): a sliding door is read by its one moving panel, or the example door changed.
-  ["775629a83562a9e59f3ca35ac290848c5ed66e731d0ffaa6fbbb2b39270215fe", "examples/showcase/riverside-house.arch"],
+  ["c171828fd0f37c6654ebd639223423a8a52a40957ebb329d92c1d9176736e070", "examples/showcase/riverside-house.arch"],
   ["bdb55bfaca560fdaa4d8606780dcbb7c8749ca914161da6ba2443c8c2135bb8e", "ids seating, stools, behind and edge"],
-  ["acc4c9eb26f50c13ce1694b148590ae7849311a8f187b6782ae680a18dc9c095", "component seating called after an island"],
-  ["9e74b6aac78ba732c33ef6776bb1b87b389fc4cc98d648d90623cc69a7c2309a", "binding seating set after an island"],
+  ["6e51d6b40d592937a051b8e3c4aaa1774fff5b7d17b253503db5a6fab5b6fa03", "component seating called after an island"],
+  ["d65c4ed146bbf133432ee59de81f33941dfe2bea9b476702547280f163a05af9", "binding seating set after an island"],
   [
-    "46e16964cdd84c7ef68d0267e0402e88b29a1f06df7e6022ca62256934d46122",
+    "501789fdf9a660f2092b17f70e98ca2a2f100fea55a940b22a97b9a07cbf05ba",
     "bindings stools and behind in an island's clauses",
   ],
   [
-    "3a8998f0343e4670fb0c28543199893bd11cccda0f9d7a4bb88408460b32eac2",
+    "b558af3a2892ef421b7faa49da6151042e9c823076cceb17944b65023a1a1b83",
     "two sideboards with no id, a narrow way between them",
   ],
-  ["682a9a2d75c64a154942530363141ac52be818040c51ed91e62b9be04c6f20bb", "the kind seating after `allow`"],
+  ["a91e18307523c840a5007e17e5be63c70a0939acb2a34ff7b2ebf94ba6e806b8", "the kind seating after `allow`"],
   [
-    "756a6dc95aaadca540f465d21e68d4d32f6cea0755a0894135958f37e46a4c79",
+    "88881c06a23ebd12c469c385dd06197dc52b1d228fb3c95c796f1614732ec640",
     "the kinds top, bottom, edge, from, to, stools, overhang and behind after `allow`",
   ],
 ];
