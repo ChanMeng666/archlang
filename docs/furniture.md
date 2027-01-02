@@ -758,13 +758,14 @@ In JavaScript, `fixtureSizes()` returns the same object. Both are read from the 
 use. There is one row a word, in `fixtures`:
 
 ```json
-{ "category": "toilet", "alias_of": "wc", "default_size": { "along": 400, "depth": 700 }, "front_clear": 450, "long_side": "depth" }
+{ "category": "toilet", "alias_of": "wc", "default_size": { "along": 400, "depth": 700 }, "front_clear": 450, "sits": "floor", "long_side": "depth" }
 ```
 
 | Field | Meaning |
 |---|---|
 | `default_size` | the footprint used when `size` is left out: `along` the back, `depth` out from it, in mm. `null` when the kind has none and `size` must be written |
 | `front_clear` | the clear floor [`W_FURN_CLEARANCE`](error-codes.md) asks in front by default, on the side opposite the back. `null` when it asks none. A lint profile can set another figure |
+| `sits` | where the piece is in height: an `underlay`, which other pieces stand on (a rug); `hung` on the wall at the height the plan is cut at, with room for a low unit under it (a `tv`); `overhead`, above that height (a wall cabinet, an extract hood); or `floor`, for every other word: it is not marked as off the floor, and the overlap check takes it as standing there. That is no claim that it does: a `urinal`, a `whiteboard` and a `towel_rail` hang on a wall and read `floor`. Pieces with different values can share a place where [`W_FURNITURE_OVERLAP`](error-codes.md) allows it. It is no height in mm, and says nothing of whether the piece is fixed |
 | `long_side` | the side that is the longer one in every model. A size with the other side longer by 5 to 4 or more is [`W_FOOTPRINT_TRANSPOSED`](error-codes.md). Absent for a kind sold in both shapes |
 | `smallest` | the least `length` and `width` before [`W_BED_UNDERSIZED`](error-codes.md). Only some beds have it: the catalogue sets no other least or greatest size |
 | `alias_of` | the first name of the family, when this word is another name for it |

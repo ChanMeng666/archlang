@@ -117,6 +117,38 @@ suite("fixtureSizes", () => {
     expect(n.small).toBeGreaterThan(0);
   }, 30_000);
 
+  it("`sits` is how `lint` lets two pieces share a place, for every word", () => {
+    // What is under or over a piece never collides with a `desk`; a hung one clears a `sideboard` and not a `desk`.
+    const SITS = { floor: [true, true], hung: [true, false], underlay: [false, false], overhead: [false, false] };
+    const n = { floor: 0, hung: 0, underlay: 0, overhead: 0 };
+    const over = (category: string, other: string) =>
+      codesOf(`${category} at (5000,5000) size 900x900 furniture id=o ${other} at (5000,5000) size 900x900`).includes(
+        "W_FURNITURE_OVERLAP",
+      );
+    for (const { category, sits } of sizes.fixtures) {
+      n[sits]++;
+      expect([over(category, "desk"), over(category, "sideboard")], `${category} ${sits}`).toEqual(SITS[sits]);
+      // Two in one layer meet, and a rug and a wall cabinet do not.
+      expect(over(category, "rug"), category).toBe(sits === "underlay");
+      expect(over(category, "wall_cabinet"), category).toBe(sits === "overhead");
+    }
+    expect(n.floor).toBeGreaterThan(100);
+    expect(
+      [n.hung, n.underlay, n.overhead].every((k) => k > 0),
+      JSON.stringify(n),
+    ).toBe(true);
+    const of = (category: string) => sizes.fixtures.find((f) => f.category === category)!.sits;
+    expect(["sofa", "rug", "wall_cabinet", "range_hood", "tv"].map(of)).toEqual([
+      "floor",
+      "underlay",
+      "overhead",
+      "overhead",
+      "hung",
+    ]);
+    // Hung on a wall, but not marked so: the overlap check takes them as standing, and the docs say what `floor` means.
+    expect(["urinal", "whiteboard", "towel_rail"].map(of)).toEqual(["floor", "floor", "floor"]);
+  }, 30_000);
+
   it("hands out its own objects, so a caller cannot change the catalogue", () => {
     fixtureSizes().fixtures[0]!.default_size!.along = 1;
     expect(fixtureSizes()).toEqual(sizes);
@@ -131,6 +163,12 @@ suite("manifest --fixtures", () => {
     const text = (await runArch(["manifest", "--fixtures"])).stdout.trimEnd().split("\n");
     expect(text).toHaveLength(sizes.fixtures.length + 1);
     expect(text.find((l) => l.startsWith("wc "))).toMatch(/400x700, 450 clear in front/);
+    expect(text.find((l) => l.startsWith("rug "))).toMatch(/, lies under other pieces/);
+    expect(text.find((l) => l.startsWith("range_hood "))).toMatch(/, hangs above/);
+    expect(text.find((l) => l.startsWith("tv "))).toMatch(/, hangs clear of the floor/);
+    expect(text.filter((l) => /, (lies|hangs) /.test(l))).toHaveLength(
+      sizes.fixtures.filter((f) => f.sits !== "floor").length,
+    );
     expect(JSON.parse((await runArch(["manifest", "--json"])).stdout)).not.toHaveProperty("fixtures");
   });
 });

@@ -72,6 +72,7 @@ import { clippedFootprintBounds } from "../../furniture-relation.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { MAX_STEP_RISERS } from "../../elements/outdoor-steps.js";
 import { overlapsArea } from "../../elements/stair.js";
+import { headAboveStorey } from "../../opening-floor.js";
 import { echoName } from "../../element-name.js";
 import type { RDoor, REscalator, ROpening, ROutdoor, RStair } from "../../ir.js";
 import { lowByRisers, lowEnd, STAIR_HEADROOM_MM } from "../../stair-low.js";
@@ -323,7 +324,7 @@ export function leavesSweepStair(
   return (storeyStairs(ctx)?.stairs ?? []).some((sf) => {
     if (on && sf.v.id !== on.stair) return false;
     const over = (s: DoorSwing): boolean =>
-      (on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx)) !== null;
+      (on ? landingHit(s, sf.v, on.landing) : swingHit(s, headAboveStorey(d), sf, ctx)) !== null;
     return leaves.some(over) && !old.some(over);
   });
 }
@@ -369,7 +370,7 @@ export const swingOverStair: LintRule = {
       const double = d.doorKind === "double";
       const { on } = d;
       const hitOf = (s: DoorSwing, sf: StairFacts): SwingHit | null =>
-        on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx);
+        on ? landingHit(s, sf.v, on.landing) : swingHit(s, headAboveStorey(d), sf, ctx);
       if (on && f.stairs.length > 1) ctx.skip("landing-door");
       for (const sf of f.stairs) {
         const v = sf.v;

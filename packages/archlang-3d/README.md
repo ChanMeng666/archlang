@@ -134,6 +134,9 @@ because a roof can extend from one storey into another.
 A GLB draws every wall in one material: a `wall … material brick` is not in the file, and `build --json` has a
 `wall-material-not-in-glb` row under `assumptions` for each such word.
 
+A room's `floor_offset` is not drawn yet: the room, its doors and its windows stand on the storey floor, and
+`assumptions` has a `room-floor-offset-omitted` row for each such room.
+
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double
 door at its swing, a sliding, barn or pocket door at its `open`. Bifold and garage doors stay closed.

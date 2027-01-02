@@ -529,6 +529,7 @@ place c() as k at (${x},0) ${frame}
       "bed-head-at-window",
       "seat-spacing",
       "accessible-wc-no-seat",
+      "overall-not-dimensioned",
       "expect-unfulfilled",
     ]);
     expect(LINT_RULES[at]!.codes).toEqual([CODE]);
