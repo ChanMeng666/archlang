@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** `W_PATH_TOO_NARROW` now names every room that one narrow door, demolished-wall passage
+  or stair across a door holds: "The walk to "Bath", "Bed" and "Study" meets the same bottleneck." Past four it
+  names three and counts the rest. It used to name only the room written first, so moving a `room` line changed
+  the warning. The warning is now on the room fewest doors in from the entrance, whatever the order, and the same
+  on a turned or mirrored page. Where a room further in was written first and its warning named two doors, the
+  nearer room behind only the first door now has its own warning as well. An `expect` on a room the warning has
+  left is then unused. A plan without this warning does not gain it.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
