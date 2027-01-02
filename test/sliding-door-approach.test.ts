@@ -204,14 +204,31 @@ it("a door that writes no `slide` is told so, and offered `slide right` only whe
   expect(offered).toBeGreaterThan(4);
   expect(kept).toBeGreaterThan(4);
 
-  // One statement that draws two doors: a word right for one may be wrong for the other, so none is offered.
-  const loop = `plan "P" {
+  // One statement that draws two doors is offered the word only where it clears them both.
+  const loop = (second: string) => `plan "P" {
     wall id=w exterior thickness 200 { (0,0) (12000,0) (12000,6000) (0,6000) close }
     room id=r at (0,0) size 12000x6000 label "Hall" uses entry
     for i in 0..2 { door sliding at (3000 + i * 6000,0) width 3000 wall w }
     furniture sofa at (3100,200) size 1200x800
+    ${second}
   }`;
-  expect(warnings(loop).flatMap(slides)).toEqual([NOTE]);
+  expect(warnings(loop("")).flatMap(slides)).toEqual([OFFER]);
+  expect(warnings(loop("furniture sofa at (9100,200) size 1200x800")).flatMap(slides)).toEqual([OFFER, OFFER]);
+  expect(warnings(loop("furniture sofa at (7600,200) size 1200x800")).flatMap(slides)).toEqual([NOTE]);
+  // A door onto a balcony is no exit: the deeper floor of one is not asked of it.
+  const sofas = "furniture sofa at (4600,200) size 1200x800\n    furniture sofa at (3050,600) size 1200x800";
+  const balcony = (out: string) => `plan "P" {
+    wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+    room id=r at (0,0) size 9000x6000 label "Hall" uses entry
+    door at (1500,6000) width 900 wall w
+    door sliding at (4500,0) width 3000 wall w
+    ${sofas}
+    ${out}
+  }`;
+  expect(warnings(balcony("")).flatMap(slides)).toEqual([NOTE]);
+  const onto = balcony("outdoor balcony at (2500,-1600) size 4000x1500 rail top left right");
+  expect(warnings(onto).flatMap(slides)).toEqual([OFFER]);
+  expect(warnings(onto.replace("door sliding at (4500,0) width 3000 wall w", "$& slide right"))).toEqual([]);
   // And behind a column.
   const [column] = warnings(hall("sliding at (4500,0) width 1800 wall w", "column at (4600,101) size 700x300"));
   expect(slides(column!)).toEqual([OFFER]);
