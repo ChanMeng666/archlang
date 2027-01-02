@@ -381,16 +381,24 @@ class DxfBuilder {
    * own, and bit 128, the number stands where the drawing put it, so a reader that shows the block
    * and a reader that lays the dimension out again agree on where the number is. `block` holds what
    * the drawing drew. With no `text`, group 1 stays absent and a reader shows its own measure; an
-   * empty text is a single space, the format's way to say no number, since "" means the measure.
+   * empty text is a single space, the format's way to say no number, since "" means the measure. A text drawn in `lines` has a
+   * break (`\\P`) between each two, so a reader that lays it out again keeps them apart.
    */
-  dimension(layer: string, block: string, part: Dimension, textAt: Point, style: string): void {
+  dimension(
+    layer: string,
+    block: string,
+    part: Dimension,
+    textAt: Point,
+    style: string,
+    lines?: readonly string[],
+  ): void {
     this.begin("DIMENSION", layer);
     this.pair(100, "AcDbDimension");
     this.pair(2, block);
     this.point(10, part.line);
     this.point(11, textAt);
     this.pair(70, 160);
-    if (part.text !== undefined) this.pair(1, cadText(part.text, true) || " ");
+    if (part.text !== undefined) this.pair(1, (lines ?? [part.text]).map((l) => cadText(l, true)).join("\\P") || " ");
     this.pair(3, style);
     this.pair(100, "AcDbAlignedDimension");
     this.point(13, part.a);
@@ -1533,7 +1541,8 @@ function writePart(b: DxfBuilder, blocks: BlockTable, part: ScenePart, nodes: re
   // that lays the dimension out again would show 12346 where the drawing prints 12345.68.
   const fractional = part.text === undefined && number?.t === "text" && !/^\d+$/.test(number.value);
   const said = fractional ? { ...part, text: number.value } : part;
-  b.dimension(layer, blocks.dimension(layer, body.toString()), said, textAt, DIM_STYLE);
+  const lines = number?.t === "text" ? number.block?.lines : undefined;
+  b.dimension(layer, blocks.dimension(layer, body.toString()), said, textAt, DIM_STYLE, lines);
 }
 
 /** A `path` loop (or an open run) edge by edge, from its start: a LINE or a native ARC each. */
@@ -1794,7 +1803,7 @@ function emit(b: DxfBuilder, node: SceneNode): void {
       break;
     case "text":
       // A TEXT entity is one line, so a wrapped name is one entity per line, at the
-      // positions every backend reads from `textLines`.
+      // positions every backend reads from `placedLines`.
       for (const line of placedLines(prim)) {
         b.text(layer, line.at, prim.size, line.value, prim, lt);
       }

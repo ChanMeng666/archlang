@@ -4,18 +4,24 @@
  * text all fits draws as before. The oracle reads each drawn line at the width Roboto's own file gives its glyphs
  * (a full-width character is one em), turned with its text, and tests boxes by their separating axes.
  */
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compileDrawing } from "../src/compile-drawing.js";
+import { northBearingDeg } from "../src/algebra/d4.js";
+import { historicalNorth, northArrowInk } from "../src/chrome-layout.js";
 import { compile, describe as summary, lint } from "../src/index.js";
 import { KEEP_MEASURES } from "../src/keep-measure.js";
 import type { Scene, SceneNode } from "../src/scene.js";
+import { drawnLeaders } from "../src/scene-drawn.js";
 import { type keepOnPage, MAX_EDGE_WORK, wrapped } from "../src/sheet-edge.js";
 import { SHEET_RENDERERS } from "../src/sheet-renderers.js";
 import { toDxf } from "../src/export/dxf.js";
+import { toPdf } from "../src/export/pdf.js";
 import { placedLines } from "../src/export/text-lines.js";
 import { drawnDigest } from "./byte-identity-baseline.js";
-import { exampleNames } from "./helpers/corpus.js";
+import { exampleNames, walkFiles } from "./helpers/corpus.js";
 import { allStoreysDigestWith } from "./helpers/byte-identity-digest.js";
 import { dxfEntities, type DxfEntity } from "./helpers/dxf.js";
 import { robotoWidth } from "./helpers/roboto.js";
@@ -72,7 +78,25 @@ function cut(s: Scene): string[] {
   const inside = ({ x, y }: Pt) => x >= p.x - 1 && x <= p.x + p.w + 1 && y >= p.y - 1 && y <= p.y + p.h + 1;
   return textsOf(s).flatMap((t) => boxes(t).flatMap(({ line, box }) => (box.every(inside) ? [] : [line])));
 }
-/** What the text printing `value` is drawn over: another text, a wall, a ground's edge or the title block. */
+/** What the page draws beside the plan: the title block, scale bar, tables and north arrow. */
+function chromeBoxes(s: Scene): [string, { x: number; y: number; w: number; h: number }][] {
+  const { titleBlock: t, scaleBar: b, tables, north } = s.chrome!;
+  const n = north ?? historicalNorth(s.bounds, s.sizes.margin, s.sizes.refDim);
+  return [
+    ...(t ? [["title block", { x: t.x0, y: t.y0, w: t.w, h: t.h }] as const] : []),
+    ["scale bar", { x: b.x0, y: b.y0, w: b.barLen, h: b.hgt }] as const,
+    ...(tables
+      ? [
+          [
+            "tables",
+            { x: tables.left, y: tables.top, w: tables.right - tables.left, h: tables.bottom - tables.top },
+          ] as const,
+        ]
+      : []),
+    ["north arrow", northArrowInk(n.cx, n.cy, n.r, n.fs, northBearingDeg(s.north), "N")] as const,
+  ].map(([name, box]) => [name, box]);
+}
+/** What the text printing `value` is drawn over: another text, a line, a wall, a ground's edge or the page's own marks. */
 function over(s: Scene, value: string): string[] {
   const i = s.nodes.findIndex(({ prim }) => prim.t === "text" && prim.value === value);
   const mine = boxes(s.nodes[i]!.prim as Text).map((b) => b.box);
@@ -82,22 +106,27 @@ function over(s: Scene, value: string): string[] {
   s.nodes.forEach(({ prim, layer, paint }, k) => {
     if (k === i) return;
     if (prim.t === "text" && boxes(prim).some((b) => hits(b.box))) out.push(`text ${prim.value}`);
+    if (
+      prim.t === "line" &&
+      layer !== "dims" &&
+      layer !== "floor" &&
+      s.nodes[i]!.layer === "labels" &&
+      hits([prim.a, prim.b])
+    )
+      out.push("line");
     if (layer === "wallFace" && prim.t === "region" && prim.loops.some(edges)) out.push("wall");
     if (layer === "floor" && paint.stroke && prim.t === "polygon" && edges(prim.pts)) out.push("ground edge");
   });
-  const t = s.chrome!.titleBlock;
-  if (t) {
-    const [x, y] = [t.x0 + t.w, t.y0 + t.h];
+  for (const [name, { x, y, w, h }] of chromeBoxes(s))
     if (
       hits([
-        { x: t.x0, y: t.y0 },
-        { x, y: t.y0 },
         { x, y },
-        { x: t.x0, y },
+        { x: x + w, y },
+        { x: x + w, y: y + h },
+        { x, y: y + h },
       ])
     )
-      out.push("title block");
-  }
+      out.push(name);
   return out;
 }
 const text = (s: Scene, value: string): Text => textsOf(s).find((t) => t.value === value)!;
@@ -195,6 +224,103 @@ describe("a text the page's edge would cut", () => {
   });
 });
 
+describe("a name moved off its own floor", () => {
+  const within = (s: Scene, value: string, x: number, y: number, w: number, h: number): boolean =>
+    boxes(text(s, value)).some((b) =>
+      [
+        { x, y },
+        { x: x + w, y },
+        { x: x + w, y: y + h },
+        { x, y: y + h },
+      ].reduce((hit, _, i, ring) => hit || (i === 0 && !apart(b.box, ring)), false),
+    );
+  it.each([
+    ["the north arrow", ""],
+    ["an arrow that points down", "north down"],
+    ["a legend", "legend"],
+    ["a title block", 'title { project "Harbour House" drawn_by "CM" date "2026-01-01" }'],
+  ])("keeps off the page's own marks: %s", (_, more) => {
+    for (let n = 76; n <= 130; n += 2) {
+      const name = `${ZH}${ZH}`.slice(0, n);
+      const { scene } = draw(
+        a4(
+          `room at (0,1500) size 17000x3000 label "大厅"
+  outdoor deck at (15500,0) size 1500x1500 label "${name}"`,
+          `paper A4\n  scale 1:100\n  ${more}`,
+        ),
+      );
+      expect(cut(scene)).toEqual([]);
+      expect(over(scene, name), `${n} characters`).toEqual([]);
+    }
+  });
+
+  const STORE = `${ZH}${ZH}`.slice(0, 130);
+  const master = a4(
+    `room id=master at (0,0) size 9000x6000 label "主卧"
+  room id=store at (600,600) size 900x900 label "${STORE}"
+  wall exterior thickness 200 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+  wall partition thickness 100 { (600,600) (1500,600) (1500,1500) (600,1500) close }`,
+    "paper A4\n  scale 1:50",
+  );
+  it("stands on open paper, never on the room round it, and is led from its own floor", () => {
+    const { scene } = draw(master);
+    expect(cut(scene)).toEqual([]);
+    expect(over(scene, STORE)).toEqual([]);
+    expect(within(scene, STORE, 0, 0, 9000, 6000)).toBe(false);
+    const [led, ...rest] = drawnLeaders(scene)!;
+    expect(rest).toEqual([]);
+    expect(led!.room).toBe("store");
+    expect(led!.b.x > 600 && led!.b.x < 1500 && led!.b.y > 600 && led!.b.y < 1500).toBe(true);
+    expect(scene.nodes.some(({ prim }) => prim.t === "line" && prim.a.x === led!.a.x && prim.b.x === led!.b.x)).toBe(
+      true,
+    );
+  });
+
+  const lawn = a4(`outdoor lawn at (0,0) size 18000x12000 label "Lawn"
+  room id=store at (200,4000) size 1500x1500 label "${ZH}"
+  walls from rooms exterior 200 partition 100`);
+  it("is led when it stands on the lawn round its room, and is not then reported off its floor", () => {
+    const { scene } = draw(lawn);
+    expect(within(scene, ZH, 0, 0, 18000, 12000)).toBe(true);
+    expect(over(scene, ZH)).toEqual([]);
+    expect(drawnLeaders(scene)!.map((l) => l.room)).toEqual(["store"]);
+    for (const src of [lawn, master]) expect(lint(src).filter((d) => d.code === "W_ANNOTATION_OVERLAP")).toEqual([]);
+  });
+
+  it("needs no leader on open paper beside its own room", () => {
+    expect(drawnLeaders(draw(store(ZH)).scene)).toEqual([]);
+  });
+});
+
+describe("a dimension's text moved", () => {
+  const SAID = LONG.slice(0, 200).trim();
+  const two = (at: number, other: number) =>
+    a4(`room at (0,0) size 6000x3000 label "Hall"
+  dim (0,3000)->(0,0) offset ${at} text "${SAID}"
+  dim (0,8000)->(0,-5000) offset ${other} text "13000"`);
+  it.each([
+    [0, -900],
+    [0, 900],
+    [-800, -1700],
+    [-800, -200],
+    [800, 1400],
+    [800, 200],
+  ])("never stands between its own line at %i and another at %i, nor nearer that one", (own, other) => {
+    const { scene, warned } = draw(two(own, other));
+    expect(cut(scene)).toEqual([]);
+    const t = text(scene, SAID);
+    const near = boxes(t).reduce((m, { at }) => Math.min(m, Math.abs(at.x - own)), Infinity);
+    // Where no such place is found it stays on its line, and is quoted.
+    if (warned.length)
+      expect(t.at.x).toBe(text(draw(two(own, other).replace("paper A4", "paper A1")).scene, SAID).at.x);
+    else
+      for (const { at } of boxes(t)) {
+        expect((at.x - own) * (at.x - other)).toBeGreaterThan(0);
+        expect(near).toBeLessThan(Math.abs(at.x - other));
+      }
+  });
+});
+
 describe("a text with no clear place", () => {
   const word = (label: string, head?: string) => a4(`outdoor lawn at (0,0) size 4000x3000 label "${label}"`, head);
 
@@ -203,8 +329,8 @@ describe("a text with no clear place", () => {
     expect(cut(scene)).toEqual([]);
     expect(scene.sheet!.grown).toBe(true);
     expect(warned.map((d) => d.message)).toEqual([
-      `The page grew past its paper to hold "${WORD.slice(0, 60)}…": no clear place for that text was found on the ` +
-        "sheet at its size. Shorten it, or use a larger sheet.",
+      `The page is larger than its paper, and no clear place was found on the sheet for "${WORD.slice(0, 60)}…" ` +
+        "at its size. Shorten that text, or use a larger sheet.",
     ]);
     expect(word(WORD).slice(warned[0]!.span!.start, warned[0]!.span!.end)).toContain("paper A4");
   });
@@ -220,10 +346,23 @@ describe("a text with no clear place", () => {
     expect(cut(scene)).toEqual([]);
   });
 
+  it("is quoted where the drawing was past its paper already, and read against the paper", () => {
+    const src = a4(
+      `room id=hall at (0,0) size 3000x40000 label "${WORD.slice(0, 64)}" at (8000,1500)`,
+      "paper A4 portrait\n  scale 1:100",
+    );
+    const { scene, warned } = draw(src);
+    // The text made it no wider than the paper: the building is what is past it.
+    expect(scene.sheet!.page.w).toBe(21000);
+    expect(scene.sheet!.grown).toBe(true);
+    expect(warned.map((d) => d.message)).toEqual([expect.stringContaining(`for "${WORD.slice(0, 60)}`)]);
+    expect(compile(src).diagnostics.map((d) => d.code)).toContain("W_SCALE_OVERFLOW");
+  });
+
   it("names three of many, and the storey", () => {
     const dims = [0, 1, 2, 3, 4].map((i) => `dim (0,${i * 900})->(900,${i * 900}) text "${i}${WORD}"`).join("\n  ");
     expect(draw(a4(dims)).warned.map((d) => d.message)).toEqual([
-      expect.stringMatching(/"0Pneu.*"1Pneu.*"2Pneu.* and 2 more: /),
+      expect.stringMatching(/"0Pneu.*"1Pneu.*"2Pneu.* and 2 more at its size/),
     ]);
     const two = draw(
       `plan "L" {\n  paper A4\n  scale 1:100\n  level 1 { room at (0,0) size 6000x3000 label "Hall" }\n  level 2 {\n    room at (0,0) size 6000x3000 label "Hall"\n    dim (0,0)->(900,0) offset -900 text "${WORD}"\n  }\n}`,
@@ -241,6 +380,40 @@ it("breaks beside a full-width character, never before closing punctuation or af
   }
   expect(wrapped("Plant room", 2)).toEqual(["Plant", "room"]);
   expect(wrapped(WORD, 2)).toBeNull();
+});
+
+it.each([
+  ["设备间（A区）", /（$/m],
+  ["设备间(备用)", /\($/m],
+  ["储藏「B」【C】室", /[「【]$/m],
+])("keeps the opening bracket of %s with what it opens", (name, bad) => {
+  let broke = 0;
+  for (let n = 2; n < 9; n++) {
+    const lines = wrapped(name, n);
+    if (!lines) continue;
+    broke++;
+    expect(lines.join("")).toBe(name);
+    expect(lines.join("\n")).not.toMatch(bad);
+    expect(lines.join("\n")).not.toMatch(/^[）)」】]/m);
+  }
+  expect(broke).toBeGreaterThan(2);
+});
+
+it("never parts a syllable written in its letters, nor a mark from its character", () => {
+  for (const name of ["기계환기설비실과소방펌프실".normalize("NFD"), "がぎぐげござじずぜぞ".normalize("NFD")]) {
+    const whole = new Set(name.normalize("NFC"));
+    for (let n = 2; n < 9; n++) {
+      const lines = wrapped(name, n)!;
+      expect(lines.join("")).toBe(name);
+      for (const l of lines) for (const c of l.normalize("NFC")) expect(whole.has(c), l).toBe(true);
+    }
+  }
+});
+
+it("writes a wrapped text's lines in the DIMENSION entity too", () => {
+  const { scene } = draw(upright(LONG));
+  const [dim] = dxfEntities(toDxf(scene), "ENTITIES").filter((e) => e.type === "DIMENSION");
+  expect(dim!.body.find(([c]) => c === 1)![1]).toBe(text(scene, LONG).block!.lines.join("\\P"));
 });
 
 it("places each line of a turned text in the DXF and the PDF where the SVG does", () => {
@@ -283,6 +456,21 @@ describe("a plan whose text all fits", () => {
     const drawn = compileDrawing(src, { noCache: true, world }, undefined, undefined, KEEP_MEASURES, closed);
     expect(drawn.errors).toEqual([]);
   });
+  const fixtures = walkFiles("test/fixtures", (f) => f.endsWith(".arch"));
+  it("has fixtures to read", () => expect(fixtures.length).toBeGreaterThan(30));
+  it.each(fixtures)("%s never reaches the pass", { timeout: 60_000 }, (name) => {
+    const src = readFileSync(name, "utf8");
+    const from = worldFor(dirname(name));
+    const drawn = compileDrawing(src, { noCache: true, world: from }, undefined, undefined, KEEP_MEASURES, closed);
+    expect(drawn.svg).toBe(compile(src, { noCache: true, world: from }).svg);
+  });
+  // Measured on `main` before this card.
+  it("writes the PDF and the DXF it wrote", { timeout: 60_000 }, async () => {
+    const { scene } = compile(readFileSync("examples/studio.arch", "utf8"), { noCache: true, world });
+    const sha = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
+    expect(sha(toDxf(scene!))).toBe("1a9afa7ce95197ec6f9497fb1be3a311dd816d36021b908c851078acb80a5ef9");
+    expect(sha(await toPdf(scene!))).toBe("1c0461d96935f1ea87dc60784b9b5224cd2a4d5a90cec029f8440905734be851");
+  });
   // Rows measured before this card. `test/iso-byte-identity.test.ts` holds every example's drawing, describe() and
   // lint() to its own; these five print much text.
   it.each(["studio", "knob-flat", "furnished-flat", "bungalow", "sheet-notes"])(
@@ -296,6 +484,31 @@ describe("a plan whose text all fits", () => {
     const drawn = (src: string) => compileDrawing(src, { noCache: true }, undefined, undefined, KEEP_MEASURES, closed);
     expect(() => drawn(upright(LONG))).toThrow("the page cut a text");
     expect(drawn(upright("Hall")).errors).toEqual([]);
+  });
+});
+
+describe("the count", () => {
+  // Each has a clear place beside it, which the small plan finds and the large one's count does not reach.
+  const fences = (n: number) =>
+    store(ZH).replace(
+      /\n\}\n$/,
+      `\n${Array.from({ length: n }, (_, i) => `  fence { (${5000 + i * 2},9000) (${16000 + i * 2},4500) }`).join("\n")}\n}\n`,
+    );
+  const curve = (n: number) => {
+    const at = (i: number) => {
+      const t = (2 * Math.PI * i) / n;
+      return `(${Math.round(3000 + 3000 * Math.cos(t))},${Math.round(3000 + 3000 * Math.sin(t))})`;
+    };
+    return a4(`outdoor lawn polygon ${Array.from({ length: n }, (_, i) => at(i)).join(" ")} label "${ZH}${ZH}"`);
+  };
+  it.each([
+    ["the index of what is drawn, a long sloping line by the cells it crosses", fences, 800, 3200],
+    ["a text's sides times those of each shape it is read against", curve, 48, 400],
+  ])("holds %s", { timeout: 60_000 }, (_, plan, few, many) => {
+    expect(draw(plan(few)).warned).toEqual([]);
+    const { scene, warned } = draw(plan(many));
+    expect(warned.length).toBe(1);
+    expect(cut(scene)).toEqual([]);
   });
 });
 

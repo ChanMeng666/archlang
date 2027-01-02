@@ -171,6 +171,17 @@ test.describe("opening measurements", () => {
     await expect(page.locator(".pz-stage svg")).toContainText("West jamb");
   });
 
+  test("a long name is drawn cut off while the code that places it is late, then whole (RM9.950)", async ({ page }) => {
+    const release = await holdChunk(page, KEEP_CHUNK);
+    await page.goto(`/embed.html${await shareHash(SIMPLE_PLAN.replace('"Main"', `"${"Long words ".repeat(40)}"`))}`);
+    await expect(page.locator("#embedErr")).toContainText("may be cut off", { timeout: 12000 });
+    await expect(page.locator(".pz-stage svg")).toContainText("Long words");
+    await expect(page.locator(".pz-stage svg tspan")).toHaveCount(0);
+    release();
+    await expect(page.locator(".pz-stage svg tspan").first()).toContainText("Long words");
+    await expect(page.locator("#embedErr")).toBeHidden();
+  });
+
   test("an edit waiting for a real measurement survives reload in the draft and link", async ({ page }) => {
     await page.route(OPENINGS, (route) => route.abort());
     await gotoEdit(page, await shareHash(SIMPLE_PLAN));

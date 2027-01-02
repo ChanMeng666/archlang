@@ -66,6 +66,7 @@ import {
 } from "./facade.js";
 import {
   anchorChromeToSheet,
+  type ChromeLayout,
   dimReach,
   historicalNorth,
   layoutChrome,
@@ -1780,10 +1781,46 @@ export function drawScene(
     return { chrome, content, page: paper ? pageFor(content, paper) : content, below: chrome.scaleBar.y0 };
   };
   let laid = lay();
+  /** The chrome as `page` holds it: on a sheet the bottom chrome belongs in the sheet's corners, not beside the
+   *  plan, but only when the corner band is provably clear of the drawing (see the helper). */
+  const anchored = ({ chrome, content, page }: typeof laid): ChromeLayout =>
+    ir.sheet && paper ? anchorChromeToSheet(chrome, page, sizes.margin, content.y + content.h, refDim) : chrome;
+  let texts: readonly ScenePrim[] = [];
+  const arrowOn = (chrome: ChromeLayout, page: BBox, margin: PageMargins) =>
+    northArrowBox({
+      bounds: b,
+      refDim,
+      baseMargin: sizes.margin,
+      nodes,
+      texts,
+      deg: northBearingDeg(ir.north),
+      word: wording.has("north") ? wording.word("north") : "N",
+      page,
+      margin,
+      sheet: !!(ir.sheet && paper),
+      chrome,
+    });
   // A text that page's edge would cut moves or wraps (card RM9.950).
   let past: string | undefined;
   if (nodes.some((n) => textLeaves(n.prim, laid.page)))
-    ({ laid, warning: past } = keepOnPage(ir, nodes, drawnElements, leaders, laid, lay));
+    ({
+      laid,
+      texts,
+      warning: past,
+    } = keepOnPage({
+      ir,
+      nodes,
+      drawn: drawnElements,
+      autoDims,
+      leaders,
+      first: laid,
+      lay,
+      arrow(now, kept) {
+        texts = kept;
+        return ir.hide?.north ? undefined : arrowOn(anchored(now), now.page, now.chrome.margin).north.box;
+      },
+      thin: sizes.thin,
+    }));
   let { chrome, content } = laid;
   let m = chrome.margin;
 
@@ -1797,9 +1834,7 @@ export function drawScene(
     const { page } = laid;
     const grown = page.w > paper.w || page.h > paper.h;
     sheet = { ...ir.sheet, page, grown };
-    // On a sheet the bottom chrome belongs in the sheet's corners, not beside the plan —
-    // but only when the corner band is provably clear of the drawing (see the helper).
-    chrome = anchorChromeToSheet(chrome, page, sizes.margin, content.y + content.h, refDim);
+    chrome = anchored(laid);
   }
 
   // The sheet tables are ordinary `annotations`-pass primitives, so every backend that
@@ -1823,18 +1858,7 @@ export function drawScene(
   // overlay never moves it. Off a sheet, and only when no spot has room, the top and right
   // margins grow for it, so the content box is re-taken; a sheet's page never grows.
   if (!ir.hide?.north) {
-    const placed = northArrowBox({
-      bounds: b,
-      refDim,
-      baseMargin: sizes.margin,
-      nodes,
-      deg: northBearingDeg(ir.north),
-      word: wording.has("north") ? wording.word("north") : "N",
-      page: sheet ? sheet.page : content,
-      margin: m,
-      sheet: sheet !== undefined,
-      chrome,
-    });
+    const placed = arrowOn(chrome, sheet ? sheet.page : content, m);
     // Recorded only when the arrow stands somewhere else than it always stood: one left there
     // (its spot clear, or a sheet with no room elsewhere) keeps its Scene's bytes too, and the
     // backends draw an absent `north` at `historicalNorth`.

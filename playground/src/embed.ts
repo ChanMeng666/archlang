@@ -16,6 +16,7 @@ import { embedCompileOptions, embedRenders, hashParam, isEditable, renderDecisio
 import { createPanZoom } from "./pan-zoom.js";
 import { libFilesFor, libFilesNow } from "./libs.js";
 import {
+  drawWhenLoaded,
   KEEPS_NOT_CHECKED,
   keepMeasuresFor,
   keepMeasuresNow,
@@ -24,6 +25,7 @@ import {
   drawingPending,
   needsSheetRenderers,
   pendingMeasures,
+  TEXT_CUT,
 } from "./keep-measures-page.js";
 import { siteKeepsNow, soon, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
 import { OPENING_FAILED, withOpeningRetry } from "./opening-reader.js";
@@ -83,7 +85,7 @@ function showLastGood(): void {
  */
 const renders = embedRenders(() => import("./error-card.js"));
 
-function render(source: string, refit: boolean, retry?: () => undefined): void {
+function render(source: string, refit: boolean, retry?: () => undefined, cut = false): void {
   const at = renders.begin();
   // A plan that imports reads the playground's bundled library modules (libs.ts, card SR8.2).
   // A plan that writes `keep site`, a terrain or a roof window is compiled with the reader of it, once that has loaded
@@ -104,30 +106,29 @@ function render(source: string, refit: boolean, retry?: () => undefined): void {
         site,
         undefined,
         keepMeasuresNow() ?? pendingMeasures,
-        sheetRenderersNow(),
+        sheetRenderersNow(cut),
       );
     result = retry ? withOpeningRetry<typeof result>(read, retry) : read();
     if (!result) return;
   } catch (error) {
     if (!drawingPending(error)) throw error;
-    const tell = () => {
-      showLastGood();
-      errEl.hidden = false;
-      errEl.textContent = error.message + (shownPlan ? " Showing the previous plan." : "");
-    };
     // No word of the source shows that a long name needs the chunk (RM9.950): load it now, and draw again.
-    const load = error === OPENING_FAILED || needsSheetRenderers(source) ? undefined : keepMeasuresFor(source, true);
-    if (!load) tell();
-    else
-      void soon<unknown>(load).then((loaded) => {
-        if (!renders.current(at)) return;
-        if (loaded) renderWhenReady(source, refit);
-        else tell();
+    const load =
+      cut || error === OPENING_FAILED || needsSheetRenderers(source) ? undefined : keepMeasuresFor(source, true);
+    if (load) {
+      const mine = asked;
+      drawWhenLoaded(load, (still, again) => {
+        if (mine === asked) render(source, refit && !again, retry, still);
       });
+      return;
+    }
+    showLastGood();
+    errEl.hidden = false;
+    errEl.textContent = error.message + (shownPlan ? " Showing the previous plan." : "");
     return;
   }
   const { svg, errors, diagnostics, ast, windowsUnchecked } = result;
-  let notice = keepsUnchecked(source) ? KEEPS_NOT_CHECKED : "";
+  let notice = cut ? TEXT_CUT : keepsUnchecked(source) ? KEEPS_NOT_CHECKED : "";
   const terrain = terrainUnchecked(ast, site);
   if (terrain || windowsUnchecked) notice = (notice ? notice + " " : "") + uncheckedNotice(terrain, windowsUnchecked);
   const decision = renderDecision(hasGoodRender, errors, notice || null);

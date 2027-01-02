@@ -9,6 +9,7 @@ import { worldFor } from "../../test/helpers/world.js";
 import { compile } from "../src/compiler.js";
 import {
   DRAWING_PENDING,
+  drawWhenLoaded,
   keepMeasuresFor,
   keepMeasuresNow,
   needsSheetRenderers,
@@ -33,6 +34,41 @@ it("recognises the plan settings that can draw a table, even against a number", 
     expect(needsSheetRenderers("50" + setting)).toBe(true);
   }
   expect(needsSheetRenderers(plan(""))).toBe(false);
+});
+
+it("draws a long text cut off until the chunk comes, and again once it has, however late", async () => {
+  const words = plan(`room id=b at (4000,0) size 900x900 label "${"Long words ".repeat(30)}"`);
+  const draw = (cut: boolean) =>
+    compile(words, { noCache: true }, undefined, undefined, keepMeasuresNow(), sheetRenderersNow(cut));
+  expect(() => draw(false)).toThrow(DRAWING_PENDING);
+  const first = draw(true);
+  expect(first.errors).toEqual([]);
+  expect(first.svg).toContain("Long words");
+  // Only that text: a drawing short of anything else still stops.
+  expect(() => compile(plan("legend"), {}, undefined, undefined, undefined, sheetRenderersNow(true))).toThrow(
+    DRAWING_PENDING,
+  );
+
+  const run = (load: Promise<unknown>, ms: number) => {
+    const calls: [boolean, boolean][] = [];
+    drawWhenLoaded(load, (cut, again) => calls.push([cut, again]), ms);
+    return calls;
+  };
+  const after = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  let arrive!: (v: unknown) => void;
+  const late = run(new Promise((resolve) => (arrive = resolve)), 1);
+  const prompt = run(Promise.resolve({}), 1000);
+  const failed = run(Promise.reject(new Error("offline")), 1000);
+  await after(30);
+  expect(late).toEqual([[true, false]]);
+  expect(prompt).toEqual([[false, false]]);
+  expect(failed).toEqual([[true, false]]);
+  arrive({});
+  await after(5);
+  expect(late).toEqual([
+    [true, false],
+    [false, true],
+  ]);
 });
 
 it("shares a single load and never caches a sheet missing a table or ground layer", async () => {

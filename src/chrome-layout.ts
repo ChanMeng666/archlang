@@ -719,6 +719,8 @@ export interface NorthPlacementInput {
   baseMargin: number;
   /** Everything drawn so far: the dimension and axis bands, and every other node the arrow must keep off. */
   nodes: readonly SceneNode[];
+  /** Texts of other layers it keeps off as it does the dimensions: those the page's edge moved (card RM9.950). */
+  texts?: readonly SceneNode["prim"][];
   /** The page bearing the arrow points along, in degrees clockwise from the page top. */
   deg: number;
   /** The label at its pointing end. */
@@ -781,7 +783,7 @@ export function northArrowBox(input: NorthPlacementInput): { north: NorthArrowBo
       if (layers && !layers.includes(n.layer) && !n.sizedTagFrame) continue;
       if (primInkInside(n.prim, box)) return false;
     }
-    return true;
+    return !input.texts?.some((p) => primInkInside(p, box));
   };
   // Moved down onto the drawing, it looks for another place.
   if (historical.box.y + historical.box.h <= b.minY && clearOf(historical.box, REACH_LAYERS))

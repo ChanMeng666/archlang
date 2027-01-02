@@ -193,7 +193,7 @@ const stampDrop = (area: TextPrim): number => (area.block?.pitch ?? 0) / 2;
 
 /** Chords per curved path edge or circle quarter: enough that a WC bowl's area is within a
  *  percent of the true curve, which is far inside the 2 % trigger. */
-const ARC_STEPS = 8;
+export const ARC_STEPS = 8;
 
 /** Steps from the room-name size down to the furniture-label size. */
 const HEIGHT_STEPS = 3;
@@ -223,7 +223,7 @@ const LEADER_MARGIN = 2;
 export const LEADER_REACH = 16;
 
 /** The leader's dot: its radius as a fraction of the room-name size. */
-const LEADER_DOT = 0.1;
+export const LEADER_DOT = 0.1;
 
 /**
  * How much of a dot's box, as a share of it, may read as off its floor, over a wall's or a text's box,
@@ -241,8 +241,9 @@ const DOT_SLACK = 1e-9;
 export interface DrawnLeader {
   /** The id of the room whose label was led. */
   room: string;
-  /** The id of the room whose floor the label now stands on. */
-  host: string;
+  /** The id of the room whose floor the label now stands on; none when it stands outside every room
+   *  (`src/sheet-edge.ts`, card RM9.950). */
+  host?: string;
   /** The line: from the edge of the label's box (`a`) to the dot on the room's own floor (`b`). */
   a: Point;
   b: Point;
@@ -1146,17 +1147,7 @@ export function fitLabels(
       if (best.host.gi === gi) continue;
       const hostRoom = roomOf.get(groups[best.host.gi]!.from);
       if (!hostRoom) continue;
-      // The line and its dot, on the labels' pass in the name's ink, carrying the room's metadata.
-      const { prim: _p, paint, layer: _l, lineWeight: _w, elementPrimary: _e, ...meta } = nameNode;
-      const ink = paint.fill ?? "none";
-      nodes.push({
-        ...meta,
-        layer: "labels",
-        prim: { t: "line", a: best.a, b: dot },
-        paint: { stroke: ink, width: sizes.thin },
-        lineWeight: "thin",
-      });
-      nodes.push({ ...meta, layer: "labels", prim: { t: "circle", center: dot, r }, paint: { fill: ink } });
+      nodes.push(...leaderNodes(nameNode, best.a, dot, r, sizes.thin));
       drawnLines.push({ a: best.a, b: dot });
       leaders?.push({ room: room.id, host: hostRoom.id, a: best.a, b: dot });
     }
@@ -1270,6 +1261,16 @@ function placeOrder(a: Misfit, b: Misfit, groups: readonly LabelGroup[]): number
 }
 
 const text = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A leader's line from `a` and its dot, on the labels' pass in the name's ink, carrying the room's metadata. */
+export function leaderNodes(name: SceneNode, a: Point, dot: Point, r: number, width: number): SceneNode[] {
+  const { prim: _p, paint, layer: _l, lineWeight: _w, elementPrimary: _e, marginInk: _m, ...meta } = name;
+  const ink = paint.fill ?? "none";
+  return [
+    { ...meta, layer: "labels", prim: { t: "line", a, b: dot }, paint: { stroke: ink, width }, lineWeight: "thin" },
+    { ...meta, layer: "labels", prim: { t: "circle", center: dot, r }, paint: { fill: ink } },
+  ];
+}
 
 /** Where the ray from the centre of `r` toward `t` leaves `r`; null when `t` is inside `r`. */
 function exitPoint(r: BBox, t: Point): Point | null {
