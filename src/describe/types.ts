@@ -16,6 +16,7 @@ import type { AccessGraph, BBox } from "../analyze.js";
 import type { PaperOrientation, PaperSize } from "../sheet.js";
 import type { CirculationModel } from "../analyze/circulation.js";
 import type { EgressFacts } from "../analyze/egress.js";
+import type { ElementSources } from "../analyze/element-sources.js";
 import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
@@ -398,6 +399,18 @@ export interface HeightFacts {
      *  key at all), `arc` (a curved edge: `ground_at` only) or `interior` (a room on both faces along
      *  the whole wall, and no `retaining` mark: no ground key at all). */
     ground_omitted?: import("../terrain.js").GroundOmitted;
+  }[];
+  /**
+   * Every room of this storey, in source order, when one of them wrote `floor_offset`.
+   * `floor_offset` is the signed millimetres relative to the storey floor (0 when omitted);
+   * `elevation` is the storey's elevation plus that offset; `clear_height` is the storey's own
+   * {@link HeightFacts.clear_height} less the offset, present only where the storey reports one.
+   */
+  rooms?: {
+    id: string;
+    floor_offset: number;
+    elevation: number;
+    clear_height?: number;
   }[];
 }
 
@@ -1297,6 +1310,11 @@ export interface SceneSummary {
    * (`facts: ["egress"]`). See {@link EgressFacts}.
    */
   egress?: EgressFacts;
+  /**
+   * Where each element of the storey is written: a UTF-16 span, and the imported file it is in.
+   * Present **only when requested** (`sources: true`). See {@link ElementSources}.
+   */
+  sources?: ElementSources;
   /**
    * What each element is derived from: the ids it reads (`on`) and the bound names its
    * expressions read (`params`), sorted by element id; the derived walls in their own list.

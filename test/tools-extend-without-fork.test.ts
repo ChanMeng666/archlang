@@ -388,6 +388,22 @@ suite("the README's facts table for a layout engine", () => {
     expect(rows.length).toBeGreaterThanOrEqual(15);
   });
 
+  it("says `describe --facts walls` is there, and what it gives (RM9.1035)", () => {
+    expect(section).not.toContain("until it lands");
+    expect(section).toContain('facts: ["walls"]');
+    const source = `plan "W" {
+      room id=a at (0,0) size 3000x3000
+      room id=b at (3000,0) size 3000x3000
+      walls from rooms exterior 200 partition 100
+    }`;
+    const walls = describe(source, { facts: ["walls"] }).walls!;
+    expect(walls.map((w) => [w.category, w.thickness])).toEqual([
+      ["exterior", 200],
+      ["partition", 100],
+    ]);
+    for (const w of walls) expect(w.points.length).toBeGreaterThan(1);
+  });
+
   it("every row names a read path, or says no output has it and is a gap", () => {
     for (const row of rows) {
       const [, fact, where, status] = row.split(/(?<!\\)\|/).map((c) => c.trim());

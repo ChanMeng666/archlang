@@ -519,6 +519,7 @@
   "test/impact-roofs.test.ts": 1,
   "test/impact.test.ts": 4.4,
   "test/imperial-input.test.ts": 1.6,
+  "test/import-closure.test.ts": 3,
   "test/import-module-lets.test.ts": 12.5,
   "test/import-openplan3d.test.ts": 3.8,
   "test/import-rooted.test.ts": 1,

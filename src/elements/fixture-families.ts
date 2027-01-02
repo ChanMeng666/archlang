@@ -9,6 +9,8 @@ import { diningChairs } from "./glyphs-living.js";
 import { meetingChairs, receptionChair, workstationChairs } from "./glyphs-misc.js";
 import { FAMILY_OF, FIXTURE_FAMILIES, FIXTURE_FAMILY_MATERIALS } from "./fixtures-glyphs.js";
 import type { CanonicalFamily, FamilyMaterials } from "./fixtures-glyphs.js";
+import type { RFurniture } from "../ir.js";
+import { symbolCabinet } from "./seating.js";
 
 /** The canonical name of `category`'s family, or `undefined` if it is not catalogued. */
 export function canonicalFixture(category: string): string | undefined {
@@ -34,16 +36,24 @@ export function symbolFrame(f: { size: { w: number; h: number }; rotate?: number
 /**
  * The catalogue families whose fitting a family's symbol draws into itself, at a footprint of
  * `frame` ({@link symbolFrame}). An `island` draws a sink or a hob by its aspect, on the predicate
- * the drawing reads ({@link islandFitting}), so `W_ROOM_MISSING_DEFINING` credits that one.
+ * the drawing reads ({@link islandFitting}), and none where the `cabinet` of a seated one is too small, so `W_ROOM_MISSING_DEFINING` credits that one.
  */
-const DRAWN_FITTINGS: Partial<Record<CanonicalFamily, (frame: { w: number; h: number }) => readonly string[]>> = {
-  island: (frame) => [islandFitting(frame)],
+const DRAWN_FITTINGS: Partial<Record<CanonicalFamily, (r: Rect, cabinet?: Rect) => readonly string[]>> = {
+  island: (r, cabinet) => {
+    const drawn = islandFitting(r, cabinet);
+    return drawn ? [drawn] : [];
+  },
 };
 
 /** The fittings {@link DRAWN_FITTINGS} says `category`'s symbol draws at `frame`; none for any other. */
-export function drawnFittings(category: string, frame: { w: number; h: number }): readonly string[] {
+export function drawnFittings(
+  category: string,
+  frame: { w: number; h: number },
+  seating?: RFurniture["_seating"],
+): readonly string[] {
+  const r = { x: 0, y: 0, ...frame };
   const family = FAMILY_OF.get(category);
-  return family === undefined ? [] : (DRAWN_FITTINGS[family]?.(frame) ?? []);
+  return family === undefined ? [] : (DRAWN_FITTINGS[family]?.(r, seating && symbolCabinet(seating, r)) ?? []);
 }
 
 /**
@@ -52,14 +62,14 @@ export function drawnFittings(category: string, frame: { w: number; h: number })
  * island and for every other family. The kitchen rules read it as that piece's cooking surface (the
  * lint never runs a drawer: the `islandFitting` pattern).
  */
-const HOB_PLATES: Partial<Record<CanonicalFamily, (r: Rect) => Rect | null>> = {
+const HOB_PLATES: Partial<Record<CanonicalFamily, (r: Rect, cabinet?: Rect) => Rect | null>> = {
   island: islandHobPlate,
 };
 
-/** The hob plate {@link HOB_PLATES} says `category`'s symbol draws inside `r`; none for any other. */
-export function familyHobPlate(category: string, r: Rect): Rect | null {
+/** The hob plate {@link HOB_PLATES} says `category`'s symbol draws inside `r`, on `cabinet` if it is seated; none for any other. */
+export function familyHobPlate(category: string, r: Rect, cabinet?: Rect): Rect | null {
   const family = FAMILY_OF.get(category);
-  return family === undefined ? null : (HOB_PLATES[family]?.(r) ?? null);
+  return family === undefined ? null : (HOB_PLATES[family]?.(r, cabinet) ?? null);
 }
 
 /**

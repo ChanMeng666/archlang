@@ -14,6 +14,7 @@ import {
   VERSION,
   allowedFlags,
   displayName,
+  fromPythonCompile,
   parseArgs,
   parseOverlays,
   setImportRoot,
@@ -98,6 +99,7 @@ async function dispatch(argv: readonly string[], io: CliIo): Promise<CommandResu
   // Parsed against the RESOLVED command, so a flag it does not declare is rejected below
   // instead of being swallowed as an input filename.
   const args = parseArgs(rest, command);
+  if (fromPythonCompile(argv, io)) args.python = true;
 
   // 5. `archlang <cmd> --help`, handled before the command runs — so it works with no input file.
   if (args.help) {

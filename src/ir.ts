@@ -203,8 +203,11 @@ import {
   lineWeightOutOfRange,
   checkPlanDrawable,
   checkRoomOverlaps,
+  MAX_OVERLAP_PAIRS_LISTED,
   checkFurnitureRooms,
 } from "./ir/checks.js";
+import { checkFloorOffsetOverlaps } from "./floor-offset.js";
+import { settleOpeningFloors } from "./opening-floor.js";
 import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
 import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
@@ -1921,6 +1924,15 @@ function resolveBody(
   /** Where the written lengths of an imperial plan meet and its drawn ones do not, once known. */
   const onFaces = ast.imperial ? writtenAnswers(world, extras.level?.level) : undefined;
   let askedWritten = false;
+  let varied: boolean | undefined;
+  /** Does a room statement of this storey write `floor_offset`? Asked only about a head above its wall. */
+  const floorsVary = (): boolean => {
+    if (varied === undefined) {
+      chargeSteps(entries.length);
+      varied = entries.some((e) => e.node.kind === "room" && e.node.floorOffset !== undefined);
+    }
+    return varied;
+  };
   const resolveGroup = (
     grp: ResolveGroup,
     grpWalls: RWall[],
@@ -1953,6 +1965,7 @@ function resolveBody(
     ctx.roofWallIndex = () => (roofWalls ??= indexRoofWalls(grpWalls));
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
     ctx.rooms = grpRooms;
+    ctx.floorsVary = floorsVary;
     if (ast.imperial)
       setWrittenGap(grpRooms, (room, seg) => {
         askedWritten = true;
@@ -2888,6 +2901,21 @@ function resolveBody(
     const e = entryOf.get(from);
     if (e) entryOf.set(to, e);
   });
+  // Before the walls copy their openings' heights: the floor each one measures its own from.
+  settleOpeningFloors(
+    elements,
+    walls,
+    storeyHeight,
+    (from, to) => {
+      const e = entryOf.get(from);
+      if (e) entryOf.set(to, e);
+    },
+    (el, d) => {
+      const e = entryOf.get(el);
+      diagnostics.push(e ? stampProvenance(d, e.frame, e.file) : d);
+    },
+    varied,
+  );
   registerOpenings(elements, walls);
   for (const publish of afterHosting) publish();
   // 3d. A demolished wall hosts nothing (B3a). An authored door, window or opening the hosting
@@ -2953,6 +2981,11 @@ function resolveBody(
     ast.grid,
   );
   stepSite(siteBeforeOverlaps?.span, siteBeforeOverlaps?.file, siteBeforeOverlaps?.frame);
+  checkFloorOffsetOverlaps(
+    elements.filter((e): e is RRoom => e.kind === "room"),
+    diagnostics,
+    MAX_OVERLAP_PAIRS_LISTED,
+  );
   checkFurnitureRooms(resolvedElements, diagnostics, refusedIds);
   extras.keepMeasures?.near?.()?.rooms(diagnostics, resolvedElements, entries);
 

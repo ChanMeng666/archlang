@@ -135,7 +135,7 @@ request for it is on record here, so it is not proposed as a card.
 
 ## 7. Cards ready to dispatch
 
-The coordinator assigns the ids.
+Card A is RM9.1031 and card B is RM9.1032 (parked).
 
 ### Card A · `squat_wc`: a catalogue fixture with its own symbol — P2 · M · depends on nothing
 
@@ -148,8 +148,10 @@ The coordinator assigns the ids.
 - Catalogue: `requiresWall`, `fixedAspect`, `zones: ["wet"]`, `serves: "wc"`, `clearanceMm: 450` (the
   convention `wc` and `urinal` carry) and footprint 450 × 600. The footprint is a rounded convention near the
   Indian pan sizes of § 5; the comment says so and cites no standard.
-- `isWc` stays as it is. Where a `squat_wc` stands, `W_WC_SIDE_CLEARANCE` and
-  `W_ACCESSIBLE_WC_SIDE_WALL` report a coverage skip with a reason of its own, so silence is not read as a pass.
+- `isWc` stays as it is. Where a `squat_wc` stands, `W_WC_SIDE_CLEARANCE` reports a coverage skip with a reason of its
+  own, so silence is not read as a pass.
+- A room labelled accessible that holds a squat pan and no seated WC is reported, in a code of its own with no figure
+  (decided by the coordinator when the card was dispatched).
 - 3D: a generator nearly flush with the floor.
 
 **Tests.**
@@ -160,7 +162,8 @@ The coordinator assigns the ids.
   The control, a basin alone, still gives the first.
 - A bookshelf 100 mm in front gives `W_FURN_CLEARANCE`; 450 mm away gives nothing.
 - `frontClearanceByCategoryMm: { squat_wc: 600 }` is accepted, and an entry for `wc` does not move `squat_wc`.
-- Beside a wall, and in a room labelled "Accessible WC": no seated-WC warning, and the coverage skip is present.
+- Beside a wall: no seated-WC warning, and the coverage skip is present. A room labelled "Accessible WC" gives the new
+  code; with a `wc` in it too, or labelled "Non-accessible", it does not.
 - `finish` on an empty WC still writes `wc`; on a room holding `squat_wc` it adds no second pan.
 - An intent that counts `wc` does not count `squat_wc` (`src/intent.ts` counts by family, as for a
   `urinal`); one that counts `squat_wc` does.
