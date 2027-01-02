@@ -486,19 +486,52 @@ function flagStr(f: ManifestFlag): string {
   return `\`${names}${arg}\` ${f.description}`;
 }
 
+/** A flag text this long (characters), under this many commands, is printed once. */
+const SHARED_FLAG_LENGTH = 200;
+const SHARED_FLAG_COMMANDS = 4;
+
+/**
+ * The long flag texts several commands repeat word for word, by flag name, in manifest order. The
+ * reference prints each once and a command names the flag alone. A command whose text for that flag
+ * differs still prints its own, so nothing a command says is lost; short texts stay where they are
+ * read. Throws when one flag name has two such texts, since a bare name could then mean either.
+ */
+export function sharedFlags(commands: readonly ManifestCommand[]): ReadonlyMap<string, string> {
+  const counts = new Map<string, { flag: string; commands: number }>();
+  for (const c of commands) {
+    for (const f of c.flags) {
+      const text = flagStr(f);
+      const seen = counts.get(text);
+      if (seen) seen.commands++;
+      else counts.set(text, { flag: f.flag, commands: 1 });
+    }
+  }
+  const shared = new Map<string, string>();
+  for (const [text, { flag, commands: n }] of counts) {
+    if (text.length < SHARED_FLAG_LENGTH || n < SHARED_FLAG_COMMANDS) continue;
+    if (shared.has(flag)) throw new Error(`\`${flag}\` has two shared texts: reword one in the manifest`);
+    shared.set(flag, text);
+  }
+  return shared;
+}
+
 /**
  * One command as a compact block: name, summary, input/output, key flags, and ONE
  * worked invocation. Only the first example ships: the bundle is already large
  * (`src/context-size.ts`) and goes into a system prompt, so it buys the "what does a real call look like" signal
  * without paying for the full example set (that lives in `docs/cli-reference.md`).
  */
-function commandBlock(c: ManifestCommand): string {
+function commandBlock(c: ManifestCommand, shared: ReadonlyMap<string, string>): string {
+  const flag = (f: ManifestFlag): string => {
+    const text = flagStr(f);
+    return shared.get(f.flag) === text ? `\`${f.flag}\`` : text;
+  };
   const aliases = c.aliases?.length ? ` (aliases: ${c.aliases.map((a) => `\`${a}\``).join(", ")})` : "";
   const lines = [
     `**\`${CLI_NAME} ${c.name}\`**${aliases} — ${c.summary}`,
     `  - input: ${c.input} → output: ${c.output}`,
   ];
-  if (c.flags.length) lines.push(`  - flags: ${c.flags.map(flagStr).join(" · ")}`);
+  if (c.flags.length) lines.push(`  - flags: ${c.flags.map(flag).join(" · ")}`);
   const [first] = c.examples;
   if (!first) throw new Error(`command "${c.name}" has no example — every command must carry at least one`);
   lines.push(`  - example: \`${first.cmd}\` — ${first.note}`);
@@ -510,6 +543,7 @@ function cliReference(m: Manifest): string {
   const exit = Object.entries(m.exitCodes)
     .map(([code, desc]) => `\`${code}\` ${desc}`)
     .join(" · ");
+  const shared = sharedFlags(m.commands);
   const formats = m.formats.map((f) => `\`${f.id}\`${f.zeroDep ? "" : ` (needs \`${f.optionalDep}\`)`}`).join(" · ");
   return [
     `The \`${CLI_NAME}\` CLI is the agent interface. ${m.description}`,
@@ -527,9 +561,13 @@ function cliReference(m: Manifest): string {
     "",
     `**Output formats (\`-f\`):** ${formats}`,
     "",
+    "**Shared flags**, described once here; a command below that takes one names it alone:",
+    "",
+    ...[...shared.values()].map((text) => `- ${text}`),
+    "",
     "### Commands",
     "",
-    m.commands.map(commandBlock).join("\n\n"),
+    m.commands.map((c) => commandBlock(c, shared)).join("\n\n"),
   ].join("\n");
 }
 
