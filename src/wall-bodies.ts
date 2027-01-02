@@ -324,3 +324,11 @@ function curveIn(arc: Arc, here: (p: Point) => Point, u: Point, half: number): C
   const c = here(arc.center);
   return { x: c.x, y: c.y, r: arc.r, start: arc.start - Math.atan2(u.y, u.x), sweep: arc.sweep, half };
 }
+
+/** One segment of one wall, as a key. */
+export const segKey = (s: WallSegment): string => `${s.wallId}#${s.index}`;
+
+/** The key a junction goes by, where a run's are read beside those of one of its segments: its wall's segment, and on one of a
+ *  curve's two feet the end it stands at. The feet can stand on two segments of the run. One {@link wallBodySpans} adds goes by its place. */
+export const junctionWallKey = ({ wall, meets, foot }: JunctionSpan): string =>
+  foot !== undefined ? `${segKey(wall)}~${foot}` : meets ? `${segKey(wall)}@${meets.x},${meets.y}` : segKey(wall);

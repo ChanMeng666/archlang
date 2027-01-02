@@ -50,7 +50,15 @@ import { pairReads } from "./lint/pair-steps.js";
 import { sortSteps } from "./room-tiling.js";
 import { type EditAdvice, publishFixes } from "./publish-fixes.js";
 import { resolveAllUnmemoisedWith } from "./resolve-unmemoised.js";
-import { bodyReads, DOORWAY_LANDING_MM, ringIn, type WallBody, wallBodies, wallBodySpans } from "./wall-bodies.js";
+import {
+  bodyReads,
+  DOORWAY_LANDING_MM,
+  junctionWallKey,
+  ringIn,
+  type WallBody,
+  wallBodies,
+  wallBodySpans,
+} from "./wall-bodies.js";
 
 /** A read of `n` plain comparisons, as `lint` counts it. A small one is covered by the diagnostic's fixed charge. */
 const pay = (n: number): boolean => pairReads(n) <= DIAGNOSTIC_STEPS || tryChargeAdvice(pairReads(n));
@@ -269,10 +277,10 @@ const obstacles: NonNullable<PositionFix["obstacles"]> = {
     const out = spans.map(mine).filter(near);
     if (run !== host) {
       if (!pay(14 * all.length)) return null;
-      // The refusal reads the walls that touch the host itself.
-      const read = new Set(standingJunctionSpans(host, all, voided).map((j) => `${j.wall.wallId}#${j.wall.index}`));
+      // The refusal reads the walls that touch the host itself, and of a curve only the foot it stands there on.
+      const read = new Set(standingJunctionSpans(host, all, voided).map(junctionWallKey));
       for (const j of standingJunctionSpans(run, all, voided).map(mine))
-        if (near(j) && !owns(j.wall) && !read.has(`${j.wall.wallId}#${j.wall.index}`)) out.push(j);
+        if (near(j) && !owns(j.wall) && !read.has(junctionWallKey(j))) out.push(j);
     }
     return out;
   },

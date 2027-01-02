@@ -194,8 +194,8 @@ describe("what the review of RM9.951 found", () => {
   });
 
   it.each([0, 50])("a position whose half width is off the grid of %i", (grid) => {
-    const body = `grid ${grid || 1}\n${PAIR}column at (4100,300) size 300x300\ndoor between a and b at 100 from start width 875`;
-    expect(hintsOf(body)[0]).toContain(`at ${grid ? 1050 : 1038} from start`);
+    const body = `${grid ? `grid ${grid}\n` : ""}${PAIR}column at (4100,300) size 300x300\ndoor between a and b at 100 from start width 875`;
+    expect(hintsOf(body)[0]).toContain(`at ${grid ? 1050 : 1037.5} from start`);
   });
 
   it("walls count once, with a column somewhere on the plan", () => {
@@ -278,6 +278,13 @@ describe("what the review of RM9.951 found", () => {
     const beside = src("column at (4100,1950) size 300x50");
     expect(errors(beside)[0]!.hints![0]).toBe("The widest fit here is `width 700`.");
     expect(watched(paste(beside, errors(beside)[0]!.fixes![0]!))).toEqual([]);
+    // A wide opening that no doorway's width of is clear: the widest clear one is a doorway or less.
+    const wide = framed(
+      `${PAIR}wall partition thickness 100 { (4000,100) (7000,100) }\nwall partition thickness 100 { (4000,2000) (7000,2000) }\ncolumn at (4100,1250) size 300x300\nopening between a and b at 1050 from start width 1900`,
+      "",
+    );
+    expect(errors(wide)[0]!.hints![0]).toBe("The widest fit here is `width 400`.");
+    expect(watched(paste(wide, errors(wide)[0]!.fixes![0]!))).toEqual([]);
   });
 
   it("two components that each draw the wall: the nearest place, with the column before it named", () => {
@@ -289,6 +296,34 @@ describe("what the review of RM9.951 found", () => {
     const all = [0, 700, 1400, 2100, 2700].map((y) => `column at (4100,${y}) size 300x300`).join("\n");
     expect(hint(all)).toContain("at (4000,1500)");
     expect(hint(all)).toContain(NOTE.trim());
+  });
+
+  it.each([
+    ["the same way", "(0,0) (0,3000)"],
+    ["opposite ways", "(0,3000) (0,0)"],
+  ])("a wide opening in a wall two components draw %s: past a column that leaves a doorway clear", (_, east) => {
+    const party = (at: number, width: number) =>
+      errors(
+        `plan "P" {\ncomponent west() {\nroom id=r at (0,0) size 4000x3000\nwall id=p exterior thickness 200 { (4000,0) (4000,3000) }\n}\ncomponent east() {\nroom id=r at (0,0) size 3000x3000\nwall id=p exterior thickness 200 { ${east} }\n}\nplace west() as w at (0,0)\nplace east() as e at (4000,0)\ncolumn at (4100,300) size 300x300\nopening between w.r and e.r at ${at} from start width ${width}\n}`,
+      )[0]!.hints![0]!;
+    for (const width of [1800, 2000]) {
+      expect(party(1000, width), `${width}`).toContain("at (4000,1000)");
+      expect(party(1000, width), `${width}`).not.toContain(NOTE.trim());
+    }
+    // A doorway's width or less is blocked by any of it: 600 + 450.
+    expect(party(700, 900)).toContain("at (4000,1050)");
+  });
+
+  it("a curved wall with a foot on either side of a joint: both feet are read", () => {
+    const src = framed(
+      "room id=a at (0,0) size 6000x4000\nwall exterior thickness 100 { (0,0) (3000,0) (6000,0) }\nwall partition thickness 100 { (1500,0) arc (3120,0) radius 810 cw }\nwindow on a.top at 3000 from start width 800",
+      "",
+    );
+    const d = errors(src)[0]!;
+    // The foot's near edge is 3068 at the wall's face, and the nib is 100.
+    expect(d.hints![0]).toContain("at 2568 from start");
+    expect(d.fixes).toHaveLength(2);
+    for (const f of d.fixes!) expect(watched(paste(src, f)), f.title).toEqual([]);
   });
 
   it("more walls than half the 32, and a column: the nearest clear place still", () => {

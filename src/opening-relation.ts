@@ -73,6 +73,7 @@ import {
   type Standing,
   type Stretch,
 } from "./host-spot.js";
+import { DOORWAY_WIDTH_MM } from "./geometry/rect.js";
 import type { ResolveCtx } from "./registry.js";
 import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
 import { fmt3 as numStr, fmtSource, plainDigits } from "./num-format.js";
@@ -1477,11 +1478,14 @@ function placeOnRun(
             );
             return { opening, note: !more ? COLUMNS_UNREAD_HINT : column ? COLUMN_HINT : "" };
           };
-          /** The width that keeps off the columns too, where one does, else `wide` with its note. */
+          /** A width that keeps off the columns too, where one does, else `wide` with its note. The columns are read as
+           *  they stand in the way of `wide`: a narrower leaf swings less far, so a wider clear one may exist. Of a
+           *  cased opening that `wide` leaves no doorway's width of, only a doorway's width or less can be clear. */
           const widest = (s: number, wide: number) => {
             const first = candidate(pointOn(run, s), wide);
             if (!first?.note) return first && { ...first, width: wide };
-            const clear = clearFit(s, fit, host, run, kind, width, met, ctx, true);
+            const read = kind === "opening" ? Math.min(wide, DOORWAY_WIDTH_MM) : wide;
+            const clear = clearFit(s, fit, host, run, kind, read, met, ctx, true);
             const less = clear ? fittingWidth(checkNibs(s, width, clear, flushOk, run), ctx.grid) : 0;
             const second = less > 0 && less < wide ? candidate(pointOn(run, s), less) : undefined;
             return second && !second.note ? { ...second, width: less } : { ...first, width: wide };
@@ -1998,7 +2002,8 @@ function reportParty(
           if (o.s === s) return own[i]!;
           const [a, b] = [alongHost(s, o.s.a)!, alongHost(s, o.s.b)!];
           const on = (t: number): number => a + (b > a ? 1 : -1) * Math.min(Math.max(t, 0), Math.abs(b - a));
-          return own[i]!.map((k) => ({ lo: Math.min(on(k.lo), on(k.hi)), hi: Math.max(on(k.lo), on(k.hi)) }));
+          // A stretch whose ends are crossed bars less than its own length, so its ends are never put in order.
+          return own[i]!.map((k) => (b > a ? { lo: on(k.lo), hi: on(k.hi) } : { lo: on(k.hi), hi: on(k.lo) }));
         });
         // The run may be shorter than the wall: stay on the edge the two rooms share.
         const ends = [run.r0, run.r1].map((t) => alongHost(s, pointOn(run, t))!).sort((x, y) => x - y);
