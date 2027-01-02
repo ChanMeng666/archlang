@@ -82,7 +82,8 @@ const BASELINE: [string, string][] = WHOLE.digestFirst([
   ["inline:older-floor-words", "f37d57ccf9626384bf4c96aa4b407b70904c26074e6cce220a41f5410ea312e3"],
   ["inline:bare-boards-word", "a23bc33cffc4a97ada56a9487bf85009a013c5b080ae322b22fb8ab80016e711"],
   // RM9.718 (was 61b27526). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:strip-and-component", "d84626e623aa3a4cf71fba3d509b804c2fa9a0417fd6e3bc4d2437548224e42c"],
+  // RM9.905 (was d84626e6). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:strip-and-component", "d5143922a181ec0f84ca11ac5c1a8246a130f0f939c4776dfb87d56fb8e51df2"],
 ]);
 
 /** Does any room of the plan, at any depth, write `floor boards <w>x<l> …`? */
