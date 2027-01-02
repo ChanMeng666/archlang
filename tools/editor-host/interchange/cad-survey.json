@@ -1,0 +1,293 @@
+{
+  "evidence": {
+    "project": "Studio",
+    "expected": ["A-1"],
+    "issues": [
+      {
+        "sheet": "A-1",
+        "revision": "P1",
+        "received": true
+      }
+    ],
+    "objects": [
+      {
+        "id": "north",
+        "level": 1
+      },
+      {
+        "id": "east",
+        "level": 1
+      },
+      {
+        "id": "south",
+        "level": 1
+      },
+      {
+        "id": "west",
+        "level": 1
+      },
+      {
+        "id": "W1",
+        "level": 1
+      }
+    ],
+    "drawn": [
+      {
+        "object": "north",
+        "in": {
+          "sheet": "A-1",
+          "revision": "P1",
+          "at": "north side"
+        }
+      },
+      {
+        "object": "east",
+        "in": {
+          "sheet": "A-1",
+          "revision": "P1",
+          "at": "east side"
+        }
+      },
+      {
+        "object": "south",
+        "in": {
+          "sheet": "A-1",
+          "revision": "P1",
+          "at": "south side"
+        }
+      },
+      {
+        "object": "west",
+        "in": {
+          "sheet": "A-1",
+          "revision": "P1",
+          "at": "west side"
+        }
+      },
+      {
+        "object": "W1",
+        "in": {
+          "sheet": "A-1",
+          "revision": "P1",
+          "at": "north wall"
+        }
+      }
+    ],
+    "references": [],
+    "moves": [],
+    "statements": [],
+    "confirmations": []
+  },
+  "checklist": {
+    "from": "originals",
+    "by": "Mei, with a ruler on the printed A-1",
+    "levels": [1],
+    "kinds": ["wall", "window"],
+    "total": 5,
+    "toleranceMm": 5,
+    "objects": [
+      {
+        "object": "north",
+        "level": 1,
+        "kind": "wall",
+        "properties": ["line", "thickness"]
+      },
+      {
+        "object": "east",
+        "level": 1,
+        "kind": "wall",
+        "properties": ["line", "thickness"]
+      },
+      {
+        "object": "south",
+        "level": 1,
+        "kind": "wall",
+        "properties": ["line", "thickness"]
+      },
+      {
+        "object": "west",
+        "level": 1,
+        "kind": "wall",
+        "properties": ["line", "thickness"]
+      },
+      {
+        "object": "W1",
+        "level": 1,
+        "kind": "window",
+        "properties": ["centre", "width"]
+      }
+    ]
+  },
+  "views": [
+    {
+      "id": "plan",
+      "sheet": "A-1",
+      "revision": "P1",
+      "kind": "plan",
+      "level": 1,
+      "unit": "mm",
+      "y": "down",
+      "scale": 50,
+      "readTo": 0.05,
+      "lengths": "mm",
+      "layers": [
+        {
+          "name": "A-WALL",
+          "read": true
+        },
+        {
+          "name": "A-GLAZ",
+          "read": true
+        }
+      ],
+      "anchors": [
+        {
+          "at": [2, 18],
+          "is": [-900, -5100],
+          "from": "grid"
+        },
+        {
+          "at": [162, 18],
+          "is": [7100, -5100],
+          "from": "grid"
+        }
+      ],
+      "checks": [
+        {
+          "at": [162, 138],
+          "is": [7100, 900],
+          "from": "grid"
+        }
+      ]
+    }
+  ],
+  "readings": [
+    {
+      "id": "north-line",
+      "view": "plan",
+      "layer": "A-WALL",
+      "at": "north side",
+      "object": "north",
+      "property": "line",
+      "by": "measured",
+      "points": [[22, 38], [142, 38]]
+    },
+    {
+      "id": "east-line",
+      "view": "plan",
+      "layer": "A-WALL",
+      "at": "east side",
+      "object": "east",
+      "property": "line",
+      "by": "measured",
+      "points": [[142, 38], [142, 118]]
+    },
+    {
+      "id": "south-line",
+      "view": "plan",
+      "layer": "A-WALL",
+      "at": "south side",
+      "object": "south",
+      "property": "line",
+      "by": "measured",
+      "points": [[142, 118], [22, 118]]
+    },
+    {
+      "id": "west-line",
+      "view": "plan",
+      "layer": "A-WALL",
+      "at": "west side",
+      "object": "west",
+      "property": "line",
+      "by": "measured",
+      "points": [[22, 118], [22, 38]]
+    },
+    {
+      "id": "north-thick",
+      "view": "plan",
+      "layer": "A-WALL",
+      "at": "north side",
+      "object": "north",
+      "property": "thickness",
+      "by": "measured",
+      "points": [[100, 36], [100, 40]]
+    },
+    {
+      "id": "east-thick",
+      "view": "plan",
+      "layer": "A-WALL",
+      "at": "east side",
+      "object": "east",
+      "property": "thickness",
+      "by": "measured",
+      "points": [[140, 80], [144, 80]]
+    },
+    {
+      "id": "south-thick",
+      "view": "plan",
+      "layer": "A-WALL",
+      "at": "south side",
+      "object": "south",
+      "property": "thickness",
+      "by": "measured",
+      "points": [[100, 116], [100, 120]]
+    },
+    {
+      "id": "west-thick",
+      "view": "plan",
+      "layer": "A-WALL",
+      "at": "west side",
+      "object": "west",
+      "property": "thickness",
+      "by": "measured",
+      "points": [[20, 80], [24, 80]]
+    },
+    {
+      "id": "W1-centre",
+      "view": "plan",
+      "layer": "A-GLAZ",
+      "at": "north wall",
+      "object": "W1",
+      "property": "centre",
+      "by": "measured",
+      "points": [[66, 38]]
+    },
+    {
+      "id": "W1-jambs",
+      "view": "plan",
+      "layer": "A-GLAZ",
+      "at": "north wall",
+      "object": "W1",
+      "property": "width",
+      "by": "measured",
+      "points": [[54, 38], [78, 38]]
+    }
+  ],
+  "matches": [
+    {
+      "object": "north",
+      "level": null,
+      "element": "side_1"
+    },
+    {
+      "object": "east",
+      "level": null,
+      "element": "side_2"
+    },
+    {
+      "object": "south",
+      "level": null,
+      "element": "side_3"
+    },
+    {
+      "object": "west",
+      "level": null,
+      "element": "side_4"
+    },
+    {
+      "object": "W1",
+      "level": null,
+      "element": "glass_1"
+    }
+  ]
+}

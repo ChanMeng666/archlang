@@ -61,12 +61,16 @@ export interface CheckPassed {
   storeys: number;
   /** Elements compared. */
   compared: number;
-  /** The farthest any compared coordinate is from the old one times the factor, in mm. */
+  /** The farthest any compared coordinate is from the old one times the factor, in mm, but for those
+   *  {@link wider} counts. */
   max_error_mm: number;
   /** What was allowed: half the plan's `grid`, or 0.5 mm without one. */
   tolerance_mm: number;
   /** What was allowed of a thing placed by a written coordinate that was off the grid. */
   off_grid_tolerance_mm: number;
+  /** The elements with a coordinate farther off than `tolerance_mm`, allowed because a size that stays sets how far
+   *  it stands from what scales: how many, the farthest and the most that was allowed of one. */
+  wider: Array<{ what: string; why: string; count: number; max_error_mm: number; tolerance_mm: number }>;
   /** What this plan holds that was not compared, each with the reason. */
   not_compared: Array<{ what: string; why: string; count: number }>;
 }
@@ -122,6 +126,23 @@ export const NOT_COMPARED = [
     why: "fields named `_…` and source spans say how a statement was written, not what is drawn",
   },
 ] as const;
+
+/** What is compared with a wider allowance than the tolerance, and why. Named in the command's help, and printed with
+ *  every answer in which something needed it. */
+export const WIDER = {
+  dim: {
+    what: "a dimension placed by what it measures",
+    why: "an end on a wall's face is half the wall's thickness from the line that scales, and a wall's thickness stays",
+  },
+  roof: {
+    what: "a roof's outline",
+    why: "it stands as far outside the walls as it did, and that distance stays",
+  },
+  roof_window: {
+    what: "a roof window's outline",
+    why: "its width and its length stay",
+  },
+} as const;
 
 const skipOf = (what: (typeof NOT_COMPARED)[number]["what"]): { skip: number } => ({
   skip: NOT_COMPARED.findIndex((n) => n.what === what),
@@ -406,12 +427,34 @@ function cross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
   return apart(d1, d2) && apart(d3, d4);
 }
 
-/** Whether two outlines share floor: edges that cross, a corner of one inside the other, or one inside the other whole. */
+/** Twice the signed area: its sign is the side of its edges a ring's floor is on. */
+function turn(ring: readonly Pt[]): number {
+  const o = ring[0]!;
+  let area = 0;
+  for (let i = 1; i + 1 < ring.length; i++) {
+    const [a, b] = [ring[i]!, ring[i + 1]!];
+    area += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
+  }
+  return area;
+}
+
+const middle = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+/** Whether two outlines share floor: edges that cross, a corner or an edge's middle of one inside the other, one
+ *  inside the other whole, or a stretch of edge they share with the floor of both on one side of it (two rooms of
+ *  one depth, one a little way into the other: no edge crosses, and no corner is inside). */
 function overlap(p: readonly Pt[], q: readonly Pt[]): boolean {
+  const turns = turn(p) * turn(q);
   for (let i = 0; i < p.length; i++)
-    for (let j = 0; j < q.length; j++)
-      if (cross(p[i]!, p[(i + 1) % p.length]!, q[j]!, q[(j + 1) % q.length]!)) return true;
-  if (p.some((c) => strictlyInside(c, q)) || q.some((c) => strictlyInside(c, p))) return true;
+    for (let j = 0; j < q.length; j++) {
+      const [a, b, c, d] = [p[i]!, p[(i + 1) % p.length]!, q[j]!, q[(j + 1) % q.length]!];
+      if (cross(a, b, c, d)) return true;
+      const along = (b.x - a.x) * (d.x - c.x) + (b.y - a.y) * (d.y - c.y);
+      if (along * turns > 0 && sharedStretch(a, b, c, d) > TOUCH) return true;
+    }
+  const reaches = (ring: readonly Pt[], other: readonly Pt[]): boolean =>
+    ring.some((c, i) => strictlyInside(c, other) || strictlyInside(middle(c, ring[(i + 1) % ring.length]!), other));
+  if (reaches(p, q) || reaches(q, p)) return true;
   return strictlyInside(polygonLabelPoint(p), q) || strictlyInside(polygonLabelPoint(q), p);
 }
 
@@ -465,6 +508,7 @@ export function compareScaled(
     skipped[skipOf(what).skip]!++;
   };
   let worst = 0;
+  const wider = new Map<keyof typeof WIDER, { count: number; off: number; allowed: number }>();
   let compared = 0;
   let sourceTokens: readonly Token[] | undefined;
   const points = new Map<number, Partial<Pt>>();
@@ -556,6 +600,7 @@ export function compareScaled(
 
       /** The comparisons of one thing, named `who`. */
       const comparer = (who: string, id: string | undefined) => {
+        let counted = false;
         const refuse = (reason: CheckRefusalReason, error: string, off?: number): Refused =>
           fail(reason, id, error, off);
         const axisName = (axis: 0 | 1): string => (axis === 0 ? "x" : "y");
@@ -567,6 +612,7 @@ export function compareScaled(
           what: string,
           aligned: boolean,
           allowed = tolerance,
+          loose?: keyof typeof WIDER,
         ): void => {
           const off = Math.abs(d - c * k);
           if (off > allowed + SAME)
@@ -575,7 +621,16 @@ export function compareScaled(
               `${who} would have ${what} at ${axisName(axis)} = ${mm(d)} mm, ${mm(off)} mm from ${mm(c * k)} mm (the old ${mm(c)} mm × ${k}); at most ${mm(allowed)} mm is allowed`,
               off,
             );
-          if (allowed <= offGridTolerance + SAME) worst = Math.max(worst, off);
+          if (loose === undefined || off <= tolerance + SAME) worst = Math.max(worst, off);
+          else {
+            const had = wider.get(loose) ?? { count: 0, off: 0, allowed: 0 };
+            wider.set(loose, {
+              count: had.count + (counted ? 0 : 1),
+              off: Math.max(had.off, off),
+              allowed: Math.max(had.allowed, allowed),
+            });
+            counted = true;
+          }
           if (!aligned) return;
           const key = Math.round(c / SAME);
           const met = lines[axis].get(key);
@@ -595,7 +650,7 @@ export function compareScaled(
               `${who} would have ${what} ${mm(d)} mm, ${mm(off)} mm from ${mm(c * k)} mm (the old ${mm(c)} mm × ${k}); at most ${mm(allowed)} mm is allowed`,
               off,
             );
-          if (allowed <= offGridTolerance + SAME) worst = Math.max(worst, off);
+          worst = Math.max(worst, off);
         };
         const stays = (c: unknown, d: unknown, what: string): void => {
           if (c === d) return;
@@ -796,13 +851,9 @@ export function compareScaled(
             placed(el.labelAt.y, to.labelAt.y, 1, "its label", written);
           }
         } else if (el.kind === "dim" && to.kind === "dim") {
-          // `dim faces` measures to the faces of the walls, half a thickness from their lines, which stays;
+          // `dim faces` and `dim clear` measure to the faces of the walls, half a thickness from their lines, which stays;
           // a `dim` of a curve or of an instance is placed by what it measures. Any other is held to the tolerance.
-          const loose =
-            el._curve !== undefined ||
-            el._instance !== undefined ||
-            !el.span ||
-            /^dim\s+faces\b/.test(before.slice(el.span.start, el.span.end));
+          const loose = el._curve !== undefined || el._instance !== undefined || !el.span || el._measure !== undefined;
           const slack = tolerance + (loose ? Math.abs(1 - k) * halfWall() : 0);
           const ends: Array<[Pt | undefined, Pt | undefined, string]> = [
             [el.from, to.from, "its start"],
@@ -815,8 +866,8 @@ export function compareScaled(
               c.stays(p === undefined, q === undefined, "witness line");
               continue;
             }
-            c.scales(p.x, q.x, 0, what, false, slack);
-            c.scales(p.y, q.y, 1, what, false, slack);
+            c.scales(p.x, q.x, 0, what, false, slack, "dim");
+            c.scales(p.y, q.y, 1, what, false, slack, "dim");
           }
           if (el._curve) count("the text of a radius or diameter dimension");
           else c.stays(el.text, to.text, "text");
@@ -1033,7 +1084,7 @@ export function compareScaled(
                   roofWalk(`${path}.${key}`, (p as Record<string, unknown>)[key], (q as Record<string, unknown>)[key]);
             } else if (typeof p === "number" && typeof q === "number") {
               if (path.endsWith(".x") || path.endsWith(".y"))
-                c.scales(p, q, path.endsWith(".y") ? 1 : 0, `its ${path}`, false, slack);
+                c.scales(p, q, path.endsWith(".y") ? 1 : 0, `its ${path}`, false, slack, "roof");
               else count("a roof's heights");
             } else c.stays(p, q, path);
           };
@@ -1044,8 +1095,8 @@ export function compareScaled(
           if (el.footprint.length !== to.footprint.length)
             throw c.refuse("not-uniform", `${who} would not have the same outline`);
           el.footprint.forEach((p, j) => {
-            c.scales(p.x, to.footprint[j]!.x, 0, "its outline", false, slack);
-            c.scales(p.y, to.footprint[j]!.y, 1, "its outline", false, slack);
+            c.scales(p.x, to.footprint[j]!.x, 0, "its outline", false, slack, "roof_window");
+            c.scales(p.y, to.footprint[j]!.y, 1, "its outline", false, slack, "roof_window");
           });
         }
         c.walk(rules, "", el, to);
@@ -1083,6 +1134,12 @@ export function compareScaled(
     max_error_mm: Number(mm(worst)),
     tolerance_mm: tolerance,
     off_grid_tolerance_mm: Number(mm(offGridTolerance)),
+    wider: [...wider].map(([key, { count, off, allowed }]) => ({
+      ...WIDER[key],
+      count,
+      max_error_mm: Number(mm(off)),
+      tolerance_mm: Number(mm(allowed)),
+    })),
     not_compared: NOT_COMPARED.map((n, i) => ({ ...n, count: skipped[i]! })).filter((n) => n.count > 0),
   };
 }

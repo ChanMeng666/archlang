@@ -485,6 +485,25 @@
     {"id":"RM-D482","question":"多边形的抽油烟机怎样画（HUNT-59 第 14 条）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d482","supersedes":[],"supersededBy":[]},
     {"id":"RM-D483","question":"几个改图命令接连跑时的三个问题（HUNT-60 Q1 至 Q3）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d483","supersedes":[],"supersededBy":[]},
     {"id":"RM-D484","question":"`sheet text { decimal }` 管不管剖面、立面和屋顶平面（HUNT-62 第 4 条）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d484","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D485","question":"通道的净宽算不算两侧的墙（RM9.984）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d485","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D485","question":"通道的净宽算不算两侧的墙（RM9.984）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d485","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D486","question":"两扇的 `sliding` 净宽按多少算（RM9.949）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d486","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D487","question":"车库净宽和朝向提示改正后，存值怎么办（RM9.936、RM9.937）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d487","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D488","question":"过道变窄的检查改变了存值（RM9.923）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d488","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D489","question":"平面、3D 和漫游的本地查看器放在哪里（#2834）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d489","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D490","question":"家具画成普通方框，并写明要留的空（#2836）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d490","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D491","question":"门的洞口、门扇和净宽怎样分开写（#2839）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d491","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D492","question":"`glazed_sliding` 能不能写 `slide both`（#2842，RM9.1020）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d492","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D493","question":"高柜的 `sections` 会碰到“加新词不改存值”的测试（RM9.958）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d493","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D494","question":"只写了场地、路线或注释的图，还算不算空图（RM9.1047）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d494","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D495","question":"多边形的床要不要查方角（RM9.913）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d495","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D496","question":"房间地面高低差第一步里的五个决定（RM9.975，#2693）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d496","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D497","question":"墙的端头正好停在边界线上算不算围合（RM9.1053）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d497","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D498","question":"找标签位置的工作要不要计入步数（RM9.184）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d498","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D499","question":"改了 Plan JSON 里的坐标，却和放置子句矛盾（RM9.953）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d499","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D500","question":"厚墙旁的空隙从哪里量（RM9.909）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d500","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D501","question":"接待台隔着矮墙算不算面向来客（RM9.985）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d501","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D502","question":"两块屋面共用一道墙，墙跟哪一块（RM9.969）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d502","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D503","question":"没人用的短包名要不要占（RM9.972）","ruling":"所有者决定（2027-01-02）：","section":"§6.169","anchor":"rm-d503","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D504","question":"组件里的门，怎样找到组件外的墙（RM9.996）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d504","supersedes":[],"supersededBy":[]}
   ]
 }

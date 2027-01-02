@@ -55,7 +55,7 @@ const INDIRECT: Record<string, string[]> = {
   "src/lint/coverage.ts": ["prints"],
   "src/opening-schedule.ts": ["prints"],
   "src/overlays/woflv-table.ts": ["prints"],
-  "src/repair.ts": ["prints"],
+  "src/repair.ts": ["prints", "prints"],
   "src/sheet-tables.ts": ["prints", "prints", "prints"],
   "src/suggest.ts": ["prints", "prints", "prints"],
 };

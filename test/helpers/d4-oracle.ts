@@ -520,6 +520,7 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   "seat-drawn-twice": "invariant",
   // RM9.957: the length of an island's seated side over its stools.
   "seat-spacing": "invariant",
+  "accessible-wc-no-seat": "invariant",
   // RM9.6 (CV11): a hob's side landings, counters abutting its side faces read off the footprints and
   // the straight wall bodies turned or mirrored together; no compass, no sheet.
   "hob-no-landing": "invariant",

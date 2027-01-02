@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "plan": "Studio as recognised",
+  "units": "mm",
+  "rooms": [],
+  "walls": [
+    {
+      "id": "north",
+      "category": "exterior",
+      "points": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 6000,
+          "y": 0
+        }
+      ],
+      "thickness": 200
+    },
+    {
+      "id": "east",
+      "category": "exterior",
+      "points": [
+        {
+          "x": 6000,
+          "y": 0
+        },
+        {
+          "x": 6000,
+          "y": 4000
+        }
+      ],
+      "thickness": 200
+    },
+    {
+      "id": "south",
+      "category": "exterior",
+      "points": [
+        {
+          "x": 6000,
+          "y": 4000
+        },
+        {
+          "x": 0,
+          "y": 4000
+        }
+      ],
+      "thickness": 200
+    },
+    {
+      "id": "west",
+      "category": "exterior",
+      "points": [
+        {
+          "x": 0,
+          "y": 4000
+        },
+        {
+          "x": 0,
+          "y": 0
+        }
+      ],
+      "thickness": 200
+    }
+  ],
+  "openings": [
+    {
+      "kind": "window",
+      "id": "W1",
+      "x": 3300,
+      "y": 0,
+      "width": 1200
+    }
+  ],
+  "furniture": []
+}

@@ -190,6 +190,8 @@ const KNOWN_GAPS: Record<string, string> = {
   "element:route": "RM9.79: add to a showcase plan",
   // RM9.146 likewise: a roof window in a showcase plan re-measures that plan in every corpus law.
   "element:roof_window": "RM9.146: add to a showcase plan",
+  // RM9.1031 likewise: a squat WC in a showcase plan re-measures that plan in every corpus law.
+  "family:squat_wc": "RM9.1031: add to a showcase plan",
 };
 
 const missing = (category: string): string[] => {

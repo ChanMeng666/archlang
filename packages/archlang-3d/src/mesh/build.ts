@@ -113,7 +113,7 @@
  * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
  * ledger says so.
  */
-import { standsOn, WORKTOP_UNDERSIDE_MM } from "./island.js";
+import { fillsItsBox, standsOn, WORKTOP_UNDERSIDE_MM } from "./island.js";
 import { SLAB_MM, slabBottom, slabTooThick } from "../scene3d/slab-height.js";
 import { fromBelow, threshold } from "../scene3d/landing-doors.js";
 import { outdoorReach } from "../scene3d/steps.js";
@@ -155,6 +155,7 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
+import { pastParts } from "./parts-budget.js";
 import { type OpenAir, openAir, outerRings, voidsToSky } from "./open-air.js";
 import {
   besidePlanes,
@@ -249,7 +250,7 @@ import {
   T0_HUNG_FROM_TOP,
   T0_MATERIALS,
   T0_MOUNT_MM,
-  t0Shells,
+  t0Reach,
 } from "./t0.js";
 import { type Proud, proudOf, type Stand } from "./proud.js";
 import {
@@ -1578,6 +1579,7 @@ function levelNodes(
   place?: StepsPlace,
   moves: ReadonlyArray<ReadonlyMap<Wall, WallMove>> = [],
   off?: OffRooms,
+  boxed = false,
 ): MeshNode[] {
   const laid = (slabs[at] as () => LaidSlab)();
   const below = levels[at - 1];
@@ -3350,20 +3352,11 @@ function levelNodes(
     (poly, a, b) => prism(poly, a, b),
     (f) => {
       const floor = FLOOR_FINISH_MM * MM + pieceOn(f).down;
-      const family = f.asset.startsWith("t0:") ? f.asset.slice(3) : undefined;
-      const turn = (((-f.yawDeg % 360) + 360) % 360) % 90 === 0;
+      const reach = t0Reach(f);
+      if (reach) return [floor + reach[0], floor + reach[1]];
       // A T0 piece at a turn that is not a quarter turn is built as a grey box (below), at its
       // category's grey-box height.
-      if (!family || !turn) return [floor, floor + (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM) * MM];
-      const h = (T0_HEIGHT_MM[family] ?? 0) * MM;
-      if (T0_HUNG_FROM_TOP.has(family)) {
-        // Hung by its top: its underside is its own size's (a television's 16:9 panel).
-        const ys = (t0Shells(f, floor)?.shells ?? []).flatMap((sh) =>
-          sh ? sh.positions.filter((_, k) => k % 3 === 1) : [],
-        );
-        return [ys.length ? minOf(ys) : floor, floor + h];
-      }
-      return [floor + (T0_MOUNT_MM[family] ?? 0) * MM, floor + h];
+      return [floor, floor + (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM) * MM];
     },
     (id) => downs.get(id) ?? 0,
     () => capsTooLarge,
@@ -3389,7 +3382,7 @@ function levelNodes(
         // The colour each part is built in, once per Mesh3D (card RM8.6, review m1): a drafting
         // default like every other, ledgered.
         const slot = `${o.kind}:${t.part}`;
-        if (!defaulted.has(`trim:${slot}`)) {
+        if (!defaulted.has(`trim:${slot}`) && t.shells.some((sh) => sh !== null)) {
           defaulted.add(`trim:${slot}`);
           ledger.push({
             kind: o.kind,
@@ -3678,7 +3671,7 @@ function levelNodes(
   const floorTop = e + FLOOR_FINISH_MM * MM;
   // The line a piece is checked against, so the ledger's "above walls" means above what is drawn.
   const tallestBuilt = lv.walls.reduce((m, w) => Math.max(m, builtTop(w)), 0) || lv.storeyHeight;
-  const fitted = fittedFurniture(lv.furniture, floorTop);
+  const fitted = fittedFurniture(lv.furniture, floorTop, boxed);
   const overPieces = field && lv.furniture.length ? localRoofProbes(covering, chimneys.atPieces) : undefined;
   let untoldPieces = false;
   lv.furniture.forEach((f, i) => {
@@ -3732,7 +3725,9 @@ function levelNodes(
         rule: "furniture-mount-default",
       });
     }
-    if (first) {
+    // A box past the limit on the parts keeps its family's height and mount, and has no detail to tell of.
+    const whole = parts?.boxed ? undefined : parts;
+    if (first && !parts?.boxed) {
       // A further default the family is built with (`T0_DEFAULTS`: a pool's water at grade, RM8.9).
       for (const d of family ? (T0_DEFAULTS[family] ?? []) : []) {
         ledger.push({
@@ -3756,7 +3751,7 @@ function levelNodes(
       }
     }
     // The stools beside an island, and the worktop's underside: what its own family does not say.
-    if (f.seating)
+    if (f.seating && !parts?.boxed)
       for (const [field, value, rule] of [
         ["height_mm(stool)", T0_HEIGHT_MM.stool!, "furniture-height-t0"],
         ["material(stool)", [...T0_MATERIALS.stool!], "furniture-material-default"],
@@ -3767,8 +3762,17 @@ function levelNodes(
         defaulted.add(family);
         ledger.push({ kind: "furniture", field, value: value as number | string[], provenance: "default", rule });
       }
-    const asset = parts ? f.asset : "greybox";
-    if (f.asset !== asset) {
+    const asset = whole ? f.asset : "greybox";
+    if (parts?.boxed && f.seating && !fillsItsBox(f.seating, f.size))
+      ledger.push({
+        kind: "furniture",
+        id: f.id,
+        field: "asset",
+        value: "greybox",
+        provenance: "default",
+        rule: "furniture-polygon-as-bounding-block",
+      });
+    if (!parts && f.asset !== asset) {
       // A T0 family at a turn that is not a quarter turn: the grey box stands, never silently.
       ledger.push({
         kind: "furniture",
@@ -3824,7 +3828,8 @@ function levelNodes(
     const shells = parts ? parts.shells : [prism(box, floorTop + down, floorTop + down + h * MM)];
     // Drawn whole where a pitched roof comes down into it, or where the wall it hangs on ends under its top, and said
     // so (card RM9.982). A wall that follows a roof ends at that roof.
-    const lowRoof = field && (overPieces ? throughRoof(shells, standsOn(f), e, overPieces) : null);
+    const lowRoof =
+      field && (overPieces ? throughRoof(shells, parts?.boxed ? [box] : standsOn(f), e, overPieces) : null);
     // Both rows measure from the floor the piece stands on, and a roof or a wall that ends under it is at 0.
     const overFoot = (z: number): number => Math.max(0, e + z - floorTop - down) / MM;
     if (typeof lowRoof === "number")
@@ -3866,7 +3871,7 @@ function levelNodes(
       yaw_deg: f.yawDeg,
       asset,
       ...(f.room ? { room: f.room } : {}),
-      ...(parts && f.mirror ? { mirror: true } : {}),
+      ...(whole && f.mirror ? { mirror: true } : {}),
       // Hung on the wall, not standing (`isHung`): a fact of the piece as built, written with it
       // (the GLB's `extras.archlang`), so a reader needs neither the T0 tables nor the ledger, whose
       // per-piece rows name no storey. Absent on a standing piece.
@@ -5005,6 +5010,7 @@ export function movedTops(scene: Scene3D): ReadonlyMap<Wall, number> {
 }
 
 function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
+  const boxed = pastParts(given);
   const {
     scene,
     moves,
@@ -5130,6 +5136,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       provenance: "default",
       rule: "ground-plane-viewer-only",
     },
+    ...(boxed ? [boxed] : []),
     ...settled.ledger,
     ...besideRows,
     ...overFloor,
@@ -5200,6 +5207,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       place,
       moves,
       off[i],
+      boxed !== undefined,
     );
     sink?.endStorey(lv, over);
     return made;

@@ -650,7 +650,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           },
           offset: {
             type: "number",
-            description: "Distance (mm) along the segment (for against_wall) or the room edge (for against_edge).",
+            description:
+              "Distance (mm) to the piece's centre, never negative. For against_wall, from the segment's first point towards its second. For against_edge, from the edge's left end (top, bottom; positive to the right) or top end (left, right; positive down). Absent: the middle.",
           },
           side: { enum: ["left", "right"], description: "Which wall face to back onto (for against_wall)." },
           against_edge: {
@@ -736,7 +737,11 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           instance: INSTANCE_MARKER,
           from: { ...POINT_SCHEMA, description: "Start point." },
           to: { ...POINT_SCHEMA, description: "End point." },
-          offset: { type: "number", description: "Perpendicular offset of the dimension line in millimetres." },
+          offset: {
+            type: "number",
+            description:
+              "Distance (mm) of the dimension line from the line through `from` and `to`, at right angles to it. With y down, positive is below a dimension that runs left to right and to the left of one that runs down; swapping `from` and `to`, or a negative value, gives the other side.",
+          },
           text: { type: "string", description: "Override text; defaults to the measured length." },
           mirror: {
             type: "boolean",

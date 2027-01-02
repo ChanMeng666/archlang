@@ -8,6 +8,7 @@ import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkTmp } from "../../../test/helpers/tmp.js";
 import { isEntry } from "../src/entry.js";
+import { printedAnswer } from "../src/server.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const windows = process.platform === "win32";
@@ -103,6 +104,19 @@ describe("the MCP server's entry check, in real processes", { timeout: 60_000 },
     const target = "%~dp0lib\\node_modules\\archlang-mcp\\cli.js";
     const cmd = write(join(prefix, "archlang-mcp.cmd"), `@ECHO off\r\n"${process.execPath}"  "${target}" %*\r\n`);
     answers(await ask(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `""${cmd}""`], true));
+  });
+
+  it("answers --help, -h, --version and -V and ends, as its own command and as the short name's", async () => {
+    // Their standard input stays open: `ask` closes it at a first line, and by then the answer is out.
+    for (const script of [server, join(short, "cli.js")]) {
+      const [help, h, version, v] = await Promise.all(
+        ["--help", "-h", "--version", "-V"].map((flag) => ask(process.execPath, [script, flag])),
+      );
+      expect(help).toEqual({ out: printedAnswer(["--help"])?.replace(/ \d.*/, " 0.0.1"), err: "", code: 0 });
+      expect(h).toEqual(help);
+      expect(version).toEqual({ out: "0.0.1\n", err: "", code: 0 });
+      expect(v).toEqual(version);
+    }
   });
 
   it("still starts as its own command", async () => {
