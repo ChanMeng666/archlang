@@ -167,12 +167,25 @@ describe("fast-check run policy", () => {
 
   it("no property with a written limit runs the nightly's whole count under it (TR62)", () => {
     // A limit that does not grow with the count is for one share of it.
-    const FIXED = /\b(?:120|300)_000,?\s*\)$/;
-    const text = read("test/fuzz.test.ts");
-    const calls = [...text.matchAll(/\bit\(/g)].map((m) => callText(text, m.index + 2));
-    const limited = calls.filter((c) => FIXED.test(c));
-    expect(limited.length).toBeGreaterThanOrEqual(5);
-    expect(limited.filter((c) => /numRuns:\s*runs\(/.test(c)).map((c) => c.slice(0, 80))).toEqual([]);
+    const FIXED = /\b\d+_000,?\s*\)$|^\([^{]*\{\s*timeout: \d+_000,?\s*\}/;
+    const nightly = read(".github/workflows/nightly.yml");
+    const step = nightly.slice(nightly.indexOf('FC_SCALE: "10"'));
+    const deep = [...step.slice(0, step.indexOf("- name:")).matchAll(/\btest\/[\w-]+\.test\.ts\b/g)].map((m) => m[0]);
+    expect(deep).toContain("test/fuzz.test.ts");
+    expect(deep.length).toBeGreaterThanOrEqual(8);
+    const limited = deep.flatMap((f) => {
+      const text = read(f);
+      const calls = [...text.matchAll(/\bit\(/g)].map((m) => callText(text, m.index + 2));
+      return calls.filter((c) => FIXED.test(c)).map((c) => ({ f, c }));
+    });
+    const shared = limited.filter(({ c }) => c.includes("numRuns: part.runs"));
+    expect([...new Set(shared.map(({ f }) => f))]).toEqual([
+      "test/fuzz.test.ts",
+      "test/equivariance-fuzz.test.ts",
+      "test/reroll-findrun-oracle.test.ts",
+    ]);
+    const whole = limited.filter(({ c }) => /numRuns:\s*runs\(/.test(c));
+    expect(whole.map(({ f, c }) => `${f} ${c.slice(0, 80)}`)).toEqual([]);
   });
 
   it("the detector reads a call's whole body (red on an unseeded claim)", () => {

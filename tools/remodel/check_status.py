@@ -432,12 +432,14 @@ def part_of(args):
 
 
 def check(part=1, parts=1):
-    share = CASES[part - 1::parts]
+    share = [*enumerate(CASES, 1)][part - 1::parts]
     with tempfile.TemporaryDirectory() as name, ThreadPoolExecutor(4) as pool:
         folder = Path(name)
-        jobs = [pool.submit(verify, entry, folder / str(n)) for n, entry in enumerate(share)]
-        for job in jobs:
+        jobs = [(n, entry[0], pool.submit(verify, entry, folder / str(n))) for n, entry in share]
+        for n, title, job in jobs:
             job.result()
+            if parts > 1:
+                print(f"case {n}: {title}")
         for n, (given, edit, reason) in enumerate([] if part > 1 else [
             ("wall=9", None, "10 or more"), ("walls=60", None, "is not one of"), ("wall=nan", None, "millimetres"),
             ("wall=60 wall=70", None, "a kind twice"), ("wall=60", "d = [];", "not of the shape"),

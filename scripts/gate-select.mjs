@@ -1860,7 +1860,7 @@ function integrationChecks(touched, related, files, gone, selected, durations, r
  * Offline checks use spare named and sample budgets. `tools` reports the selected, skipped and cut suites.
  * `diff` is the unified diff of `src/` against the same base: `lineTests` reads the subjects of its lines. Those
  * tests and the ones of a changed folder (`folderTests`) come after every other rule, each within its own seconds;
- * the ones that do not fit join `unrun`.
+ * `unrunSubjects` holds the ones that do not fit.
  * Before them add the public entry's own test and spend remaining hand-written seconds on the integration
  * regressions. `unrunRegressions` lists the ones still left to CI for the gate's last line.
  * Each extra is `{ file, why, rule }`. The cheap guards in `first` run before the rest.
@@ -2035,11 +2035,13 @@ export function planTests({
   const reported = new Set([...picked, ...unrun3d.map((g) => g.file), ...tools.cut.map((g) => g.file)]);
   const unrunSamples = samples.cut.filter((g) => !reported.has(g.file));
   for (const g of unrunSamples) reported.add(g.file);
-  const left = [];
-  for (const g of [...unrun, ...subjectCut]) {
+  const left = unrun.filter((g) => !reported.has(g.file));
+  for (const g of left) reported.add(g.file);
+  const unrunSubjects = [];
+  for (const g of subjectCut) {
     if (reported.has(g.file)) continue;
     reported.add(g.file);
-    left.push(g);
+    unrunSubjects.push(g);
   }
   return {
     own,
@@ -2052,6 +2054,7 @@ export function planTests({
     first,
     total,
     unrun: left,
+    unrunSubjects,
     unrunRegressions,
     unrun3d,
     unrunSamples,

@@ -77,7 +77,9 @@
  *      overrun and warns under 500 bytes of headroom.
  *      It reuses a `dist/` recorded as built from this source: 7 s, else 36 s (2026-12, four cores; RM9.602).
  *      On a Node the playground's Vite cannot run on (18) it is left to CI, said in the plan and at the end, no failure.
- * A step that never came up (a command line cmd.exe refuses) is said to have not started, not to have failed (card TR62).
+ * A step that never came up is said to have not started, not to have failed (card TR62): any step whose process could not
+ * be made, and a vitest step whose reporter never spoke, as when cmd.exe refuses the command line. Another step that
+ * cmd.exe refuses reads as failed, since its shell did come up; cmd.exe's own message is above it.
  * Every step runs whatever the ones before it did, and the end names each that failed: a moved pin in the first
  * test run no longer hides the related tests in the last (RM9.573). The exit code is the first failing step's.
  *
@@ -586,6 +588,7 @@ if (!flag("--no-tests")) {
     pinSecs: PIN_SECS,
   });
   const { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d, unrunSamples } = plan;
+  const { unrunSubjects } = plan;
   unrunRegressions = plan.unrunRegressions;
   const { run, skipped, cut } = plan.tools;
   guardNotes.push(
@@ -610,6 +613,13 @@ if (!flag("--no-tests")) {
       `NOT run, ${unrun.length} more test${unrun.length === 1 ? "" : "s"} with hand-written expectations that this change reaches (${HAND_SECS}s budget). ` +
         "CI runs them; `npm run check:quick -- --only <file>...` runs the ones you may have moved:\n" +
         unrun.map((g) => `    - ${g.file}${g.pinned ? " (npm run digest:preview runs it too)" : ""}`).join("\n"),
+    );
+  }
+  if (unrunSubjects.length > 0) {
+    unrunNotes.push(
+      `NOT run, ${unrunSubjects.length} more test${unrunSubjects.length === 1 ? "" : "s"} named after a changed folder (${FOLDER_SECS}s budget each) or after what the changed lines speak of (${LINE_SECS}s budget). ` +
+        "CI runs them; `npm run check:quick -- --only <file>...` runs the ones you may have moved:\n" +
+        unrunSubjects.map((g) => `    - ${g.file} (${g.why})`).join("\n"),
     );
   }
   if (unrun3d.length > 0) {

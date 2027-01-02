@@ -115,9 +115,24 @@ function* relativeLinks(text) {
   }
 }
 
+/** A reader of consecutive lines that says of each whether it is part of a fenced code block, its fences included. */
+function codeBlocks() {
+  let fence;
+  return (text) => {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text);
+    if (fence) {
+      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = undefined;
+      return true;
+    }
+    if (!marker || (marker[1][0] === "`" && marker[2].includes("`"))) return false;
+    fence = marker[1];
+    return true;
+  };
+}
+
 /** Context can open or close a code block. Only added prose can produce a finding. */
 function checkLinks(rows, file, violations) {
-  let fence;
+  const inCode = codeBlocks();
   let paragraph = [];
   const flush = () => {
     const added = [];
@@ -151,14 +166,8 @@ function checkLinks(rows, file, violations) {
   };
   for (const row of rows) {
     const { text } = row;
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text);
-    if (fence) {
-      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = undefined;
-      continue;
-    }
-    if (marker && (marker[1][0] === "~" || !marker[2].includes("`"))) {
+    if (inCode(text)) {
       flush();
-      fence = marker[1];
       continue;
     }
     if (!text.trim() || /^ {0,3}(?:#{1,6}|[-+*])\s/.test(text)) flush();
@@ -189,6 +198,11 @@ function inspectChangelogDiff(diff, file) {
   let newLine = 0;
   let oldLine = 0;
   let inHunk = false;
+  const newCode = codeBlocks();
+  const oldCode = codeBlocks();
+  // A `## ` inside a code block is no heading. A release's heading that the diff leaves in place stays one, so a
+  // block left open under `[Unreleased]` does not unlock the history below it.
+  const isHeading = (text, code, moved) => text.startsWith("## ") && (!code || (!moved && RELEASE_HEADING.test(text)));
   const where = (h) => (h === null ? "above the first heading" : `under "${h}"`);
   for (const line of diff.replace(/\r\n/g, "\n").split("\n")) {
     const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
@@ -207,7 +221,7 @@ function inspectChangelogDiff(diff, file) {
       rows.push({ number: newLine + 1, text, added: mark === "+" });
     if (mark === "+") {
       newLine++;
-      if (text.startsWith("## ")) {
+      if (isHeading(text, newCode(text), true)) {
         newHeading = text;
         newHeadingAdded = true;
         if (RELEASE_HEADING.test(text)) release = true;
@@ -219,18 +233,18 @@ function inspectChangelogDiff(diff, file) {
       }
     } else if (mark === "-") {
       oldLine++;
-      if (text.startsWith("## ")) oldHeading = text;
+      if (isHeading(text, oldCode(text), true)) oldHeading = text;
       if (oldHeading === null || !UNRELEASED.test(oldHeading)) {
         violations.push(`${file} (base):${oldLine}: deleted ${where(oldHeading)}: ${text}`);
       }
     } else if (mark === " ") {
       newLine++;
       oldLine++;
-      if (text.startsWith("## ")) {
+      if (isHeading(text, newCode(text), false)) {
         newHeading = text;
         newHeadingAdded = false;
-        oldHeading = text;
       }
+      if (isHeading(text, oldCode(text), false)) oldHeading = text;
     }
   }
   const placements = violations.length;
@@ -245,8 +259,9 @@ function inspectChangelogDiff(diff, file) {
 export function newestSectionLinks(text, file = "CHANGELOG.md") {
   let rows = [];
   let inside = false;
+  const inCode = codeBlocks();
   for (const [i, line] of text.replaceAll("\r\n", "\n").split("\n").entries()) {
-    if (line.startsWith("## ")) {
+    if (!inCode(line) && line.startsWith("## ")) {
       if (rows.some((r) => r.text.trim() !== "" && !r.text.startsWith("#"))) break;
       rows = [];
       inside = UNRELEASED.test(line) || RELEASE_HEADING.test(line);

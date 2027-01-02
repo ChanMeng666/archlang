@@ -4023,6 +4023,7 @@ describe("tests named after the subject of a change (TR62)", () => {
       picked: string[];
       extras: Pick[];
       unrun: Pick[];
+      unrunSubjects: Pick[];
       unrunSamples: Pick[];
       unrun3d: Pick[];
       unrunRegressions: string[];
@@ -4097,7 +4098,15 @@ describe("tests named after the subject of a change (TR62)", () => {
     const rules = p.extras.map((e) => ["folderTests", "lineTests"].includes(e.rule ?? ""));
     expect(rules.lastIndexOf(false)).toBeLessThan(rules.indexOf(true));
     const none = plan(changed, diff, { ...scaled(1), ...Object.fromEntries([...added].map((f) => [f, 999])) });
-    const said = [...none.unrun, ...none.unrunSamples, ...none.unrun3d, ...none.tools.cut].map((g) => g.file);
+    const said = [...none.unrun, ...none.unrunSubjects, ...none.unrunSamples, ...none.unrun3d, ...none.tools.cut].map(
+      (g) => g.file,
+    );
+    // Under their own heading, not among the hand-written expectations.
+    const own = new Set(none.unrunSubjects.map((g) => g.file));
+    expect(own.size).toBeGreaterThan(0);
+    expect(
+      none.unrun.filter((g) => own.has(g.file) || /^(?:named after the folder|the changed lines)/.test(g.why ?? "")),
+    ).toEqual([]);
     for (const f of added) expect([...none.picked, ...said, ...none.unrunRegressions], f).toContain(f);
   }, 60_000);
 
@@ -4160,19 +4169,34 @@ describe("tests named after the subject of a change (TR62)", () => {
   });
 
   it("the four rows recorded in TR62 take no check out of the gate", () => {
-    const table = JSON.parse(readFileSync(join(ROOT, "test/.durations.json"), "utf8")) as Record<string, number>;
-    const before = { ...table };
-    for (const [file, { table: recorded, charge }] of Object.entries(
+    // What the table said before them. When a refresh moves one of the four, this compares the picks at its new time:
+    // a red names the checks the gate would lose, which is the owner's to decide.
+    const before = JSON.parse(readFileSync(join(ROOT, "test/.durations.json"), "utf8")) as Record<string, number>;
+    for (const name of ["keep-measures-handed", "keep-site-entries", "merge-train", "no-argument-spread"]) {
+      expect(before[T(name)], name).toBeGreaterThan(0);
+      delete before[T(name)];
+    }
+    before[T("merge-train")] = 12.5;
+    for (const changed of [
+      ["src/lint.ts"],
+      ["src/ir.ts"],
+      ["src/keep-measure.ts"],
+      ["src/index.ts", "packages/mcp/src/server.ts"],
+      ["src/lint.ts", "scripts/gen-module-map.ts", "eval/l2-run.ts", ".claude/hooks/local-gate.mjs"],
+    ]) {
+      expect(changed.filter((f) => !files.includes(f))).toEqual([]);
+      const now = new Set(plan(changed, "", readDurations(ROOT, inputs)).picked);
+      const lost = plan(changed, "", before).picked.filter((f) => !now.has(f));
+      expect(lost, changed.join(", ")).toEqual([]);
+    }
+  }, 60_000);
+
+  it("a held price applies only while the table says the time it was held for", () => {
+    for (const [file, { table, charge }] of Object.entries(
       HELD_PRICES as Record<string, { table: number; charge?: number }>,
     )) {
-      expect(table[file], file).toBeGreaterThan(0);
-      if (table[file] !== recorded) continue;
-      if (charge === undefined) delete before[file];
-      else before[file] = charge;
+      expect(chargedTable({ [file]: table })).toEqual(charge === undefined ? {} : { [file]: charge });
+      expect(chargedTable({ [file]: table + 1 })).toEqual({ [file]: table + 1 });
     }
-    expect(chargedTable(table)).toEqual(before);
-    // A refreshed time counts in full.
-    const file = Object.keys(HELD_PRICES)[0] as string;
-    expect(chargedTable({ [file]: 3 })).toEqual({ [file]: 3 });
   });
 });

@@ -151,6 +151,40 @@ describe("check-changelog-unreleased", () => {
     }
   });
 
+  it("a `## ` inside a code block is no heading (TR62)", () => {
+    for (const [open, close] of [
+      ["```md", "```"],
+      ["~~~", "~~~"],
+    ] as const) {
+      const block = [open, "## [1.2.3]", "## Sample", "[code](a.md)", close];
+      const text = [
+        "## [Unreleased]",
+        "",
+        ...block,
+        "",
+        "- [guide](docs/testing.md)",
+        "",
+        "## [1.58.0]",
+        "- [x](x.md)",
+      ];
+      const said = newestSectionLinks(text.join("\n"));
+      expect(said).toHaveLength(1);
+      expect(said[0]).toMatch(/^CHANGELOG\.md:9: /);
+      // In a diff too: what follows the block is still under [Unreleased], and the sample makes no release.
+      const added = [...block, "- after the block"].map((t): [string, string] => ["+", t]);
+      const tail: [string, string][] = [
+        [" ", "## [1.57.0] - 2026-11-06"],
+        [" ", "- shipped"],
+      ];
+      expect(checkChangelogDiff(diff([...HEAD, ...added, ...tail]))).toEqual({ release: false, violations: [] });
+      const gone = added.map(([, t]): [string, string] => ["-", t]);
+      expect(checkChangelogDiff(diff([...HEAD, ...gone, ...tail])).violations).toEqual([]);
+      // A block left open does not unlock the released sections below it.
+      const late: [string, string][] = [["+", open], ...tail, ["+", "- late"], ["-", "- lost"]];
+      expect(checkChangelogDiff(diff([...HEAD, ...late])).violations).toHaveLength(2);
+    }
+  });
+
   it("`--links` reads the working tree and fails on a link (TR62)", async () => {
     await withTmpDir((cwd) => {
       const run = (link: string) => {
