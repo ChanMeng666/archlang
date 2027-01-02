@@ -7,18 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A kitchen island can have stools along one side: `furniture island at (1200,1500) size 2400x1000 seating bottom
+  stools 3 overhang 300 clear behind 900`. An island drawn with `polygon` names the two corners of one edge,
+  `seating edge from (x,y) to (x,y)`. The size or outline you write is the finished worktop: the cabinets under it stop
+  `overhang` short of that side. The plan draws the stools and a dashed line at the cabinets, and `describe()` and
+  Plan JSON carry them. Lint and `repair` read each stool like any other piece, by its own outline.
+  `W_SEAT_SPACING` is new: it warns when each stool has less than 600 mm of the side (`seatPlaceWidthMm` in the
+  ruleset). `clear behind` asks for free floor behind the stools, which `W_FURN_CLEAR_FRONT` judges, and
+  `W_SEAT_DRAWN_TWICE` names a stool written on top of one of these. One island takes one seated side for now; a second
+  is `E_FURN_SEATING`. An island without the clause is unchanged. The outline must have no corner that turns inward.
+- A page on [what a passed check says, and what it does not](https://github.com/ChanMeng666/archlang/blob/main/docs/passed-check.md): what each family of checks looks
+  for, a numbered list of what `lint` leaves unchecked by design, what can make a pass misleading and how the
+  checks were tested. A small plan behind each limit, where one plan can show it, is run as a test.
+- Clearance and opening warnings carry the figures of their sentence as data (card AF125). `lint --json`,
+  `validate --json`, `lintReport` and the MCP `lint` and `validate` tools add a `values` key after `rule` and
+  `overprint` to 17 codes, `W_WC_SIDE_CLEARANCE`, `W_FURN_CLEARANCE` and `W_OPENING_AT_JUNCTION` among them. It holds
+  `subject` and, where the sentence states them, `measured_mm`, `limit_mm`, `residual_mm`, `overlap_mm`, `side`,
+  `other` and a `readings` list. Each number is the one the sentence prints, rounded, so a measured figure can equal
+  its limit. An element is `{ kind, id, authored }`, but an `open between` boundary (`open-boundary`) has no `id`, and
+  `authored: false` marks an id the compiler assigned, which is
+  not one to edit by. Each code declares its fields in
+  `ERROR_CATALOG[code].values`, listed in [error codes](https://github.com/ChanMeng666/archlang/blob/main/docs/error-codes.md) and by `explain --json`. The messages and
+  what `lint()` returns are unchanged.
+- In the library, `diagnosticToJson(source, d, { values: diagnosticValues })` adds the same key. It is read where
+  `lint()` ran, as `rule` is, since a copy of a diagnostic has none. `codeActions` takes the same options as a fourth
+  argument. New types: `CatalogValueField`, `DiagnosticObjectJson`, `DiagnosticReadingJson`, `DiagnosticValuesJson`.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md)
+  lists what is known of each door, part by part: opening, frame, leaf, hinge, handle and floor level. Each
+  figure carries its unit, method, revision and the file and line it comes from. What nobody supplied stays unknown.
+  It also lists net floor areas, the floor laid through doorways, doors, windows and panes, with the unrounded
+  change since the parent revision, and checks such a table when one is sent back. Both read your own plan from a
+  file. The tables are for checking, not for ordering.
+- In the repository only: the source of a Python package, `archlang`, whose command and `compile()` function
+  run the npm package, and a workflow, started by hand, that publishes it to PyPI. It is not published yet.
+- In the repository only: [tools/editor-host/interchange](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md) takes two
+  plans that may export the same files and lists, for each one, what a Plan JSON round trip and a tracing of the
+  sheet still say about it. A window that only stands at the right coordinate is never called centred, and
+  a height nobody wrote is never called checked. Both sides of the room are moved to test it.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md) also takes a list of what
+  each drawing states and where. When a detail is reissued it names the objects that rely on it, keeps the
+  confirmations that still hold, and lists each open question with the values, their places and what would
+  settle it. Which revision replaces which comes from the host, never from the sheet number.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#how-much-of-this-wall-face) also measures one
+  face of one straight wall between two stated ends, with the gross area, each opening and the net area. Where an end, the height, the top or an
+  opening is left open it gives the reason and no net area.
+- In the repository only: [a check to copy into your own project](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/example/projects/README.md)
+  that says whether a changed plan makes the agreed wall move and nothing else. It needs the npm package and four files.
+  One call gives an exit status, the differences in words and a JSON answer, and a check that did not run is
+  never a refusal. Another project changes the data, not the code. `tools/editor-host/wall-move.mjs` now also
+  takes a position written with a unit, such as `4.5m`.
+- In the repository only: `compat-check` holds the field names and types as a surface that only grows, and the
+  [door width example](https://github.com/ChanMeng666/archlang/blob/main/tools/door-widths/README.md) lists the
+  warnings about each doorway with these figures.
+
 ### Changed
 
 - What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.
   The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
   embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that
   code and it does not load, the page says so and does not draw the plan without it.
-- In the repository only: Windows and Node 18 CI shards assign and start test files using their
-  own recorded durations. Each shard uploads a timing map for future refreshes.
-- In the repository only: the merge train, gate selection and main sync tests now copy shared Git
-  fixtures into private directories to avoid rebuilding the same history for each case.
-- In the repository only: a test reads the lockfile and fails when a package under the core's optional
-  dependencies leaves out the oldest Node the core supports, or the npm that Node came with. npm skips such a dependency without an error.
 - The playground's embed page no longer downloads the code that checks suggested edits, which it never shows, when a
   plan writes a `keep` or a table.
 - `suggest` can judge by the rules you lint with. `archlang suggest --profile <name>`, the MCP tool's `profile`
@@ -26,6 +75,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
   `accessibility-advisory`) and walls and rooms are matched at their `tolMm`. The playground uses the profile
   chosen in Lint. With no profile or ruleset the suggestions are unchanged.
+- **Behaviour change.** Automatic overall dimensions now include shallow wall ends and the
+  outside corners of sloping steps. A snapped inner face can meet a short run on a fractional
+  grid. A coarse grid no longer joins a separate run across a gap wider than the host's half thickness.
+- **Behaviour change.** Where there is no parallel straight facade, automatic overall and wall
+  chains reach the outer curved face, including through a window. A door or open passage at
+  the tip leaves just the affected span off the drawing. In a plan without rooms, a bay
+  projecting from a straight facade now measures to that facade (4481.97 becomes 4200 mm).
+- **Behaviour change.** A counter that only touches part of a shared room edge can now
+  leave enough of it open for `W_BOUNDARY_NO_WALL`. Only the stretches that cross the edge count.
+  Wide openings can lose `W_DOORWAY_BLOCKED` where a return just grazes the approach.
+  `W_EXIT_APPROACH_BLOCKED` measures the nearest part of the named piece within the exit strip,
+  so the suggested move can change. At a wide exterior door the warning can disappear
+  when a full doorway's width remains clear. For an outlined low unit or hob, only contact
+  within the window span counts. `W_FURNITURE_OVER_WINDOW` and `W_HOB_UNDER_WINDOW` can report
+  a shorter length or disappear.
+- **Behaviour change.** Where two circular wall faces touch, `describe` can now give the full net
+  perimeter, wall face length and closed floor outlines. The net perimeter of a round room can
+  also change where its edge touches a circular wall face. A shared arc could be missed or counted twice.
+  Where a round room touches the inside of a circular hall, `lint` can now report the remaining
+  floor with `W_FLOOR_UNASSIGNED`.
+- **Behaviour change.** For furniture drawn with `polygon`, `allow … within` measures only the part
+  inside the side strip. A corner move hint checks the outline at the proposed position. A chair
+  facing along a table edge can now get `W_SEAT_FACING_AWAY`, and a table exactly at the reach
+  counts, just as for a rectangular table.
+- In the repository only: Windows and Node 18 CI shards assign and start test files using their
+  own recorded durations. Each shard uploads a timing map for future refreshes.
+- In the repository only: the merge train, gate selection and main sync tests now copy shared Git
+  fixtures into private directories to avoid rebuilding the same history for each case.
+- In the repository only: a test reads the lockfile and fails when a package under the core's optional
+  dependencies leaves out the oldest Node the core supports, or the npm that Node came with. npm skips such a dependency without an error.
 
 ### Fixed
 
@@ -57,10 +136,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
-- In the repository only: `check:quick` splits long Vitest commands into batches and reports
-  launch failures. Deep fuzz tests below the standard timeout cap get more time for extra
-  draws, up to that cap. The root changelog check flags relative Markdown links that touch
-  added prose and suggests absolute URLs for GitHub Releases.
 - **Behaviour change.** PDF theme and `style` colours written as `rgb()` or `hsl()` now match the SVG, with or without an
   alpha value. They used to come out black, white or in the colour of the shape before, with no
   message. `transparent` and `none` draw nothing, and a floor or ground pattern takes a named colour. The new warning
@@ -72,16 +147,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PDF draw it and on a layer of its own, `A-ANNO-NRTH` and `A-ANNO-TTLB`. The file's extents hold them.
   `north hidden` and `title hidden` leave them out, and the file is then the one written before. The
   scale bar is still not written, because a DXF is at true size.
-- In the repository only: a push to `main` that changes only records now reads the CI runs behind it back to the
-  last full one, when it starts and when it ends. If one of them was run again and is not green, the push runs
-  every leg or fails, and it no longer closes the issue that says `main` is red.
-- In the repository only: `check:quick` now selects the argument spread guard for TypeScript changes
-  under `packages/archlang-3d/src/` as it does under `src/`. It also finds source scans that use a
-  directory constant or a filtered file walk.
-- In the repository only: the DXF door-move example leaves ambiguous door parts unassigned,
-  recognises wall faces shared with neighbouring openings and checks curved walls at the opening.
-  A confirmed missing part gives `failed` even when its displacement is unknown, while ambiguous
-  evidence at the required position gives `undetermined` if no error is proven.
 - PDF export now writes each colour, line width and dash before the path it is for. They used to stand between the path
   and its paint, where the PDF standard allows none. A drawing looks the same, but the file's bytes change.
 - **Behaviour change.** Furniture, fixtures, stairs, elevators and escalators drawn with a colour that has alpha
@@ -195,85 +260,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   On multi-storey plans, `repair` names the floor in the log for changes and unresolved pieces.
   When `fix` reaches its pass limit with another automatic edit available, it suggests running
   again on the result and adds `canContinue: true` to the JSON report.
-
-### Added
-
-- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md)
-  lists what is known of each door, part by part: opening, frame, leaf, hinge, handle and floor level. Each
-  figure carries its unit, method, revision and the file and line it comes from. What nobody supplied stays unknown.
-  It also lists net floor areas, the floor laid through doorways, doors, windows and panes, with the unrounded
-  change since the parent revision, and checks such a table when one is sent back. Both read your own plan from a
-  file. The tables are for checking, not for ordering.
-- In the repository only: the source of a Python package, `archlang`, whose command and `compile()` function
-  run the npm package, and a workflow, started by hand, that publishes it to PyPI. It is not published yet.
-- In the repository only: [tools/editor-host/interchange](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md) takes two
-  plans that may export the same files and lists, for each one, what a Plan JSON round trip and a tracing of the
-  sheet still say about it. A window that only stands at the right coordinate is never called centred, and
-  a height nobody wrote is never called checked. Both sides of the room are moved to test it.
-- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md) also takes a list of what
-  each drawing states and where. When a detail is reissued it names the objects that rely on it, keeps the
-  confirmations that still hold, and lists each open question with the values, their places and what would
-  settle it. Which revision replaces which comes from the host, never from the sheet number.
-- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#how-much-of-this-wall-face) also measures one
-  face of one straight wall between two stated ends, with the gross area, each opening and the net area. Where an end, the height, the top or an
-  opening is left open it gives the reason and no net area.
-- A page on [what a passed check says, and what it does not](https://github.com/ChanMeng666/archlang/blob/main/docs/passed-check.md): what each family of checks looks
-  for, a numbered list of what `lint` leaves unchecked by design, what can make a pass misleading and how the
-  checks were tested. A small plan behind each limit, where one plan can show it, is run as a test.
-- A kitchen island can have stools along one side: `furniture island at (1200,1500) size 2400x1000 seating bottom
-  stools 3 overhang 300 clear behind 900`. An island drawn with `polygon` names the two corners of one edge,
-  `seating edge from (x,y) to (x,y)`. The size or outline you write is the finished worktop: the cabinets under it stop
-  `overhang` short of that side. The plan draws the stools and a dashed line at the cabinets, and `describe()` and
-  Plan JSON carry them. Lint and `repair` read each stool like any other piece, by its own outline.
-  `W_SEAT_SPACING` is new: it warns when each stool has less than 600 mm of the side (`seatPlaceWidthMm` in the
-  ruleset). `clear behind` asks for free floor behind the stools, which `W_FURN_CLEAR_FRONT` judges, and
-  `W_SEAT_DRAWN_TWICE` names a stool written on top of one of these. One island takes one seated side for now; a second
-  is `E_FURN_SEATING`. An island without the clause is unchanged. The outline must have no corner that turns inward.
-- **Behaviour change.** Automatic overall dimensions now include shallow wall ends and the
-  outside corners of sloping steps. A snapped inner face can meet a short run on a fractional
-  grid. A coarse grid no longer joins a separate run across a gap wider than the host's half thickness.
-- **Behaviour change.** Where there is no parallel straight facade, automatic overall and wall
-  chains reach the outer curved face, including through a window. A door or open passage at
-  the tip leaves just the affected span off the drawing. In a plan without rooms, a bay
-  projecting from a straight facade now measures to that facade (4481.97 becomes 4200 mm).
-- **Behaviour change.** A counter that only touches part of a shared room edge can now
-  leave enough of it open for `W_BOUNDARY_NO_WALL`. Only the stretches that cross the edge count.
-  Wide openings can lose `W_DOORWAY_BLOCKED` where a return just grazes the approach.
-  `W_EXIT_APPROACH_BLOCKED` measures the nearest part of the named piece within the exit strip,
-  so the suggested move can change. At a wide exterior door the warning can disappear
-  when a full doorway's width remains clear. For an outlined low unit or hob, only contact
-  within the window span counts. `W_FURNITURE_OVER_WINDOW` and `W_HOB_UNDER_WINDOW` can report
-  a shorter length or disappear.
-- **Behaviour change.** Where two circular wall faces touch, `describe` can now give the full net
-  perimeter, wall face length and closed floor outlines. The net perimeter of a round room can
-  also change where its edge touches a circular wall face. A shared arc could be missed or counted twice.
-  Where a round room touches the inside of a circular hall, `lint` can now report the remaining
-  floor with `W_FLOOR_UNASSIGNED`.
-- In the repository only: [a check to copy into your own project](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/example/projects/README.md)
-  that says whether a changed plan makes the agreed wall move and nothing else. It needs the npm package and four files.
-  One call gives an exit status, the differences in words and a JSON answer, and a check that did not run is
-  never a refusal. Another project changes the data, not the code. `tools/editor-host/wall-move.mjs` now also
-  takes a position written with a unit, such as `4.5m`.
-- Clearance and opening warnings carry the figures of their sentence as data (card AF125). `lint --json`,
-  `validate --json`, `lintReport` and the MCP `lint` and `validate` tools add a `values` key after `rule` and
-  `overprint` to 17 codes, `W_WC_SIDE_CLEARANCE`, `W_FURN_CLEARANCE` and `W_OPENING_AT_JUNCTION` among them. It holds
-  `subject` and, where the sentence states them, `measured_mm`, `limit_mm`, `residual_mm`, `overlap_mm`, `side`,
-  `other` and a `readings` list. Each number is the one the sentence prints, rounded, so a measured figure can equal
-  its limit. An element is `{ kind, id, authored }`, but an `open between` boundary (`open-boundary`) has no `id`, and
-  `authored: false` marks an id the compiler assigned, which is
-  not one to edit by. Each code declares its fields in
-  `ERROR_CATALOG[code].values`, listed in [error codes](https://github.com/ChanMeng666/archlang/blob/main/docs/error-codes.md) and by `explain --json`. The messages and
-  what `lint()` returns are unchanged.
-- In the library, `diagnosticToJson(source, d, { values: diagnosticValues })` adds the same key. It is read where
-  `lint()` ran, as `rule` is, since a copy of a diagnostic has none. `codeActions` takes the same options as a fourth
-  argument. New types: `CatalogValueField`, `DiagnosticObjectJson`, `DiagnosticReadingJson`, `DiagnosticValuesJson`.
-- In the repository only: `compat-check` holds the field names and types as a surface that only grows, and the
-  [door width example](https://github.com/ChanMeng666/archlang/blob/main/tools/door-widths/README.md) lists the
-  warnings about each doorway with these figures.
-- **Behaviour change.** For furniture drawn with `polygon`, `allow … within` measures only the part
-  inside the side strip. A corner move hint checks the outline at the proposed position. A chair
-  facing along a table edge can now get `W_SEAT_FACING_AWAY`, and a table exactly at the reach
-  counts, just as for a rectangular table.
+- In the repository only: `check:quick` splits long Vitest commands into batches and reports
+  launch failures. Deep fuzz tests below the standard timeout cap get more time for extra
+  draws, up to that cap. The root changelog check flags relative Markdown links that touch
+  added prose and suggests absolute URLs for GitHub Releases.
+- In the repository only: a push to `main` that changes only records now reads the CI runs behind it back to the
+  last full one, when it starts and when it ends. If one of them was run again and is not green, the push runs
+  every leg or fails, and it no longer closes the issue that says `main` is red.
+- In the repository only: `check:quick` now selects the argument spread guard for TypeScript changes
+  under `packages/archlang-3d/src/` as it does under `src/`. It also finds source scans that use a
+  directory constant or a filtered file walk.
+- In the repository only: the DXF door-move example leaves ambiguous door parts unassigned,
+  recognises wall faces shared with neighbouring openings and checks curved walls at the opening.
+  A confirmed missing part gives `failed` even when its displacement is unknown, while ambiguous
+  evidence at the required position gives `undetermined` if no error is proven.
 
 ## [1.90.0] - 2027-01-01
 
