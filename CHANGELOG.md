@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dependencies leaves out the oldest Node the core supports, or the npm that Node came with. npm skips such a dependency without an error.
 - The playground's embed page no longer downloads the code that checks suggested edits, which it never shows, when a
   plan writes a `keep` or a table.
+- `suggest` can judge by the rules you lint with. `archlang suggest --profile <name>`, the MCP tool's `profile`
+  and `suggestTopology(source, { profile, ruleset })` take what `lint` takes. Openings are then tried and
+  ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
+  `accessibility-advisory`) and walls and rooms are matched at their `tolMm`. The playground uses the profile
+  chosen in Lint. With no profile or ruleset the suggestions are unchanged.
 
 ### Fixed
 
@@ -29,6 +34,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the tail could change when the same plan was moved. Coordinates keep their full precision. A
   length in `takeoff` that ends in exactly half a millimetre no longer changes by 1 mm when the plan
   is moved.
+- `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
+  wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
+  approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
+  doorway, across the wall or along it: the shortest that puts the piece in no wall it is not in already, or the
+  shortest of all where each way does. It says which way, unless the piece is past one face of the wall and moves
+  straight off it. It no longer offers `archlang repair`, which never moves such a piece.
+  Within the work limit, which doorways are reported does not change, and pieces with a `size` read as before.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across
@@ -184,6 +196,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `W_HABITABLE_NO_WINDOW` hint says that a `glazed_sliding` door onto a light well or a courtyard counts. It no
   longer says to accept the warning for a room lit by a light well, and it says when a wall close in front of the door
   makes it not count.
+- **Behaviour change.** A component imported by name now calls the components of its own file.
+  `import "m.arch": s1` used to fail with `E_UNKNOWN_COMPONENT` when `s1` called a component that
+  only `m.arch` has, or silently drew one of the same name from the importing plan. A plan that
+  relied on its own component replacing the library's of the same name now draws the library's.
+  To keep yours, write the component that calls it in your plan too.
+  A call looks in the file its component is written in, then in the file of the component that
+  called that one, and so on up to your plan; a file imported whole (`import … as`) looks only in itself.
+  `describe()` now lists the heights of a plan whose only `height`, `sill` or `head` is written in a
+  component that an imported component calls, as it does when all of it is in one file.
+  Plan JSON, the quantities and the lint read those heights too. `W_STAIR_TOO_STEEP` and
+  `W_STAIR_RISER_TOO_HIGH` used to skip the storey height of such a plan and can now appear.
+  `impact`, `describe --facts depends`, `refactor` and the lint read the same component, whatever
+  the order of the imports.
+- `suggest` no longer reads as "nothing to add" where it did not look. A plan too large to draw, and one
+  whose closed yards or ground were too much to read, now give `incomplete: true`.
+  A door onto ground that could not be read is left out, since it may open into a closed yard.
+- Running `suggest` first no longer changes what `describe()` and `lint()` then say of the same plan: both could
+  gain the note that the street or path check reached its limit, for ground none of the plan's doors open onto.
+- `windowFloorSide(elements)` now gives the side the drawing uses for a plan in feet and inches too. For a thick wall
+  whose room meets its face only by the written lengths, it could name a side where the plan draws no sill.
+  `toScene(resolvePlan(src).ir)` draws such a window as `compile()` does. The opening tags and wall-thickness figures
+  in that drawing can move too, to where `compile()` puts them. The 3D preview now
+  decides a window's inside the same way, and a window over half a circle follows its curve there.
+- A position offered for a refused opening no longer runs into something `lint` then reports there. For
+  `E_OPENING_NIB` and `E_OPENING_HOST_AMBIGUOUS` the nearest position, the widest fit and the two ends to
+  measure from overlooked a wall that reaches the host by its square end only and a curved wall that passes it
+  part-way along. They now keep off both, and off a column before a door or a cased opening. Where only
+  places with a column before them are left, the nearest is still offered and says so: for `to jamb`, the
+  widest fit and a wall two components each draw as well. A cased opening wider than 1200 mm keeps off a
+  column only where less than 1200 mm of it would stay clear, as `lint` reads it. The edits for an opening
+  off its wall or past the wall's end now see a column that a placed component draws, and wait for a person.
+  No plan that compiled is refused: a position you wrote is reported by `lint`, as before.
+- `finish` keeps consecutive comment lines with the `scale` they precede when adding `paper`.
+  The title's insertion offset now accounts for spaces and tabs before the closing brace.
+  On multi-storey plans, `repair` names the floor in the log for changes and unresolved pieces.
+  When `fix` reaches its pass limit with another automatic edit available, it suggests running
+  again on the result and adds `canContinue: true` to the JSON report.
+- **Behaviour change.** `W_GARAGE_TOO_NARROW` now measures a garage's width between the inner
+  faces of its walls, as it already measured the depth. It used to compare the drawn size,
+  which runs to the wall centrelines, with the 2700 mm of clear width a parked car needs.
+  A garage drawn 2800 mm wide in 200 mm walls is 2600 mm clear and is now reported.
+  An existing plan can gain this warning and fail `lint --strict`.
+  `examples/hillside-villa.arch` is such a plan, and now says `expect` with the reason.
+- The GBNF grammar (`grammars/archlang.gbnf`) now accepts `expect <CODE> reason "…"` before an element.
+  A model held to it could not write an expected warning.
+- **Behaviour change.** A window between two rooms indoors no longer counts as daylight, as a
+  `door glazed_sliding` there never did. `W_BEDROOM_NO_WINDOW` and `W_HABITABLE_NO_WINDOW` can
+  appear on a plan whose only window looks into another room, and name that window.
+  `W_ROOM_NOT_EQUATOR_FACING`, `suggest`, a design brief's `windows` and taste's R7 leave it out too.
+  A window onto a courtyard, terrace or balcony counts as before, and so does one that faces undrawn
+  ground for part of its clear width. `describe().windows[].room`
+  does not change. An existing plan can gain a warning and fail `lint --strict`.
+- The message and the help of `E_FACING_TRANSPOSED` say that the piece's back would be on the wrong side
+  of its footprint. They said "its short side", which is where a WC's back belongs.
+- The language reference, the analysis page, `describe --help` and the help of several codes now match
+  the program: automatic wall ids, the order of a placement's words, how a room's name wraps, which
+  roof words `W_ROOF_WORD_PLACED` covers, when `finish` adds `schedule rooms`, what `--level` and
+  `--select` return, and the 1 mm a piece may enter a doorway's clear floor.
+- **Behaviour change.** A wall marked `status demolish` can still leave a passage between rooms,
+  but its corner no longer hides a gap beside that passage. A wet room with such a gap can now
+  raise `W_ROOM_NOT_ENCLOSED` and fail `lint --strict`.
+- **Behaviour change.** `W_BOUNDARY_NO_WALL` and `W_ROOM_NOT_ENCLOSED` measure a gap to the
+  face of an end wall, including at a joined corner or a curved end. A vertex on a straight
+  wall no longer hides its thickness. The suggested partition still reaches the centreline.
+  A gap of 240 mm beside a 1400 mm wall used to read as 940 mm and trigger a warning. It now
+  passes both checks at their default settings.
 
 ### Added
 
@@ -243,6 +321,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   One call gives an exit status, the differences in words and a JSON answer, and a check that did not run is
   never a refusal. Another project changes the data, not the code. `tools/editor-host/wall-move.mjs` now also
   takes a position written with a unit, such as `4.5m`.
+- Clearance and opening warnings carry the figures of their sentence as data (card AF125). `lint --json`,
+  `validate --json`, `lintReport` and the MCP `lint` and `validate` tools add a `values` key after `rule` and
+  `overprint` to 17 codes, `W_WC_SIDE_CLEARANCE`, `W_FURN_CLEARANCE` and `W_OPENING_AT_JUNCTION` among them. It holds
+  `subject` and, where the sentence states them, `measured_mm`, `limit_mm`, `residual_mm`, `overlap_mm`, `side`,
+  `other` and a `readings` list. Each number is the one the sentence prints, rounded, so a measured figure can equal
+  its limit. An element is `{ kind, id, authored }`, but an `open between` boundary (`open-boundary`) has no `id`, and
+  `authored: false` marks an id the compiler assigned, which is
+  not one to edit by. Each code declares its fields in
+  `ERROR_CATALOG[code].values`, listed in [error codes](https://github.com/ChanMeng666/archlang/blob/main/docs/error-codes.md) and by `explain --json`. The messages and
+  what `lint()` returns are unchanged.
+- In the library, `diagnosticToJson(source, d, { values: diagnosticValues })` adds the same key. It is read where
+  `lint()` ran, as `rule` is, since a copy of a diagnostic has none. `codeActions` takes the same options as a fourth
+  argument. New types: `CatalogValueField`, `DiagnosticObjectJson`, `DiagnosticReadingJson`, `DiagnosticValuesJson`.
+- In the repository only: `compat-check` holds the field names and types as a surface that only grows, and the
+  [door width example](https://github.com/ChanMeng666/archlang/blob/main/tools/door-widths/README.md) lists the
+  warnings about each doorway with these figures.
+- **Behaviour change.** For furniture drawn with `polygon`, `allow … within` measures only the part
+  inside the side strip. A corner move hint checks the outline at the proposed position. A chair
+  facing along a table edge can now get `W_SEAT_FACING_AWAY`, and a table exactly at the reach
+  counts, just as for a rectangular table.
+- `fix` now rolls back a pass that breaks one hard keep even if it heals another. It skips
+  a correction that would introduce `W_DRAWING_OVERFLOW` on a sheet that fit a
+  successfully compiled plan and reports why in `skipped`. Other corrections can
+  still apply. The playground's Apply fix button also checks the sheet.
+  `transform --scale` refuses a new hard failure even in a newly active branch and
+  allows an existing failure to change its residual. With stdin and only JSON
+  output, it now reports `wrote: false`.
 
 ## [1.90.0] - 2027-01-01
 

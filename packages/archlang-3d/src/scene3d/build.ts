@@ -50,7 +50,7 @@ import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormersOmitted, NO_PLANES } from "./dormers.js";
 import { freeWalls } from "./free-walls.js";
 import { groundLevelsOf, groundZOf, zeroOf } from "./ground.js";
-import { carryPolygons, type WrittenRoofs } from "./polygon-carry.js";
+import { carryPolygons, shareWalls, type WrittenRoofs } from "./polygon-carry.js";
 import { terrainOf } from "./terrain.js";
 import { planesUnder, roofOf, withoutDormers } from "./roof.js";
 import type { Dormered, RoofValleys } from "./roof-valleys.js";
@@ -1012,18 +1012,21 @@ function levelOf(
     // The axes the plan declares, in the core's label order (DS12); none declared, none written.
     ...(ir.axes?.length ? { axes: ir.axes.map((a): Axis => ({ axis: a.axis, pos: um(a.pos), label: a.label })) } : {}),
   };
-  // Between two chord vertices the point just inside a thick face can
-  // miss a curved floor. Keep the plan's answer through a Scene3D round trip.
-  // An older peer has only the polygon reading.
+  // The plan's own answer decides which side of a window the floor is on. The mesh has it only
+  // from the floors' chords, rounded to whole micrometres, so write the plan's down where the
+  // two differ: it then lasts through a Scene3D round trip. An older peer has only the polygon reading.
+  // Each window asks over the storey's rooms and voids; the core's limit on a plan's elements
+  // (`E_ELEMENT_LIMIT`) bounds both counts, and so their product.
   const read = (core as Partial<typeof core>).windowFloorSide;
-  if (read && els.some((r) => r.kind === "room" && (r.circle || r.edges))) {
+  if (read) {
     const meshSide = windowSides(result);
     let sideOf: ReturnType<typeof read> | undefined;
     for (const o of openings) {
       if (o.kind !== "window") continue;
       const w = byId.get(o.id);
-      if (w?.kind !== "window" || !w.host || w.host.thickness < 2 * core.DEFAULT_RULESET.tolMm) continue;
-      sideOf ??= read(els);
+      if (w?.kind !== "window" || !w.host) continue;
+      // As drawn: 1.89 and 1.90 read `_contact`, the faces an imperial length would meet unrounded, here.
+      sideOf ??= read(els.map((r) => (r.kind === "room" ? { ...r, _contact: undefined } : r)));
       const side = sideOf(w);
       if (side !== meshSide(o, um(w.host.thickness))) o.floorSide = side ?? "neither";
     }
@@ -1243,6 +1246,7 @@ export function assembleScene(
     if (found && wings.some((w) => !beside.includes(w)))
       record.planes = planesUnder(c.roof, found, beside, withDormers.has(c.roof) ? opts.dormered : undefined);
   }
+  shareWalls(levels, standing, opts.writtenRoofs, ledger);
   const jointCuts = new SlabCuts(tol);
   levels.forEach((lv, i) => {
     const walls = (storeys[i] as Storey).ir.walls;

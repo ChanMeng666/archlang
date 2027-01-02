@@ -1400,7 +1400,7 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // Like the 3D preview, the takeoff follows the editor and the storey only while its tab is open.
   if (takeoff && factsView.classList.contains("active")) void takeoff.then((p) => p?.update(source, activeLevel));
   // The diagnostics drawer, its phone count and a live Intent verdict are edit mode's.
-  edit?.afterCompile(source, diagnostics);
+  edit?.afterCompile(source, diagnostics, result.fittedSheet);
   // Counted once the editor is still (telemetry.ts debounces); a knob mid-drag is not a compile yet.
   if (!knobMoving)
     track((t) =>

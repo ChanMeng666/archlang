@@ -29,6 +29,7 @@ export const ANSWERS_AT_LEAST: Readonly<Record<string, number>> = {
   diagnosticToJson: 17,
   diagnosticOverprint: 2,
   diagnosticRule: 1,
+  diagnosticValues: 1,
   diagnosticStage: 17,
   strictDiagnostics: 17,
   nextDiagnostic: 17,

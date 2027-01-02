@@ -439,7 +439,8 @@ const BASELINE: [string, string][] = [
   ["examples/hexagon-pavilion.arch", "d1c5fca808cd70c307fcc14208da88dd66a6bae6bb1d86f7cda5bd1562008a83"], // RM9.949 (was 061a1c19); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b00f94c8).
-  ["examples/hillside-villa.arch", "4db3044804bdbfd58e3ae39089cdc8723f54ea3f7d355ec3d87c9c814f57d767"], // RM9.949 (was 5be35231): a sliding door is read by its one moving panel, or the example door changed; RM9.820: overall size rounded to 0.01 mm (was 5be35231). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
+  // RM9.936 (RM-D487, was 5be35231): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  ["examples/hillside-villa.arch", "58a66527bb41ef4a4f0ff795ebe7641ed5bedaecfa55b305a867623e1489706c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
@@ -777,7 +778,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 22711bde, main's value at 92e5dd90c).
   // RM9.952 (was af3597da): `W_BOUNDARY_NO_WALL` first hint only.
-  ["test/fixtures/zones-wings.arch", "2c5b83d9c9c37c9a800cda813d0fc3ddad76a5d5d0a61444a7c890f88cea884d"],
+  // RM9.909 (was 2c5b83d9). W_BOUNDARY_NO_WALL measures to the wall faces.
+  ["test/fixtures/zones-wings.arch", "6a17bf35c5dbe617629b4b0259029ddb890675f4571abc5b702135378798e09a"],
 
   // RM9.667: round deducted stamps once (was 3c6ec179).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6c17a5af).

@@ -148,11 +148,12 @@ export function doorHand(d: RDoor): "left" | "right" | null {
   return innerProduct(h, right) > 0 ? "right" : "left";
 }
 
-/** The rooms (and voids) whose floors the probes test, in element order. */
+/** The rooms (and voids) whose floors the probes test, in element order, as drawn: what the analysis
+ *  reads off the written lengths (`RRoom._contact`) is never drawn, and `compile()` has none of it. */
 export function floorBoxes(elements: readonly ResolvedElement[], includeVoids = true): RoomBox[] {
   return elements
     .filter((e): e is RRoom | RVoid => e.kind === "room" || (includeVoids && e.kind === "void"))
-    .map(roomBox);
+    .map((e) => roomBox("_contact" in e ? { ...e, _contact: undefined } : e));
 }
 
 /** One-based floor order, with zero for no floor. */

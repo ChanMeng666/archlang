@@ -143,8 +143,8 @@ so the comparison is exact (ADR 0022). There is no ordering among the turns and 
 - **Transposed footprint:** when the category has a catalogued non-square footprint, the piece is
   non-square, and the derived back edge is not one of `backCandidateEdges(size, footprint)` (the
   rule that already keeps a 400x700 WC from backing onto a vertical edge), the piece is
-  `E_FACING_TRANSPOSED`: the turn that faces the target would draw the symbol stretched across its
-  short side. The hint gives the swapped `size`. Nothing is turned.
+  `E_FACING_TRANSPOSED`: the turn that faces the target would put the piece's back on the wrong
+  side of its footprint. The hint gives the swapped `size`. Nothing is turned.
 - On a piece placed `in <room> anchor …`, a stated `facing` replaces the anchor's derived turn
   (that derivation runs only when no turn was stated, as with `rotate`).
 
@@ -333,7 +333,7 @@ is explained one by one and a real defect is fixed, never blessed.
 | `E_FACING_TIE` | `Furniture "<id>" overlaps "<t>", so two of its fronts point at it equally near; move it off its target` |
 | `E_FACING_CONFLICT` | `Furniture "<id>" states its turn twice, by facing and by rotate (or by against); keep one` |
 | `E_FACING_SYMMETRIC` | `A <category> has no front, so it cannot face anything; drop facing` |
-| `E_FACING_TRANSPOSED` | `Facing "<t>" puts the back of <category> "<id>" on its short side; write size <h>x<w>` |
+| `E_FACING_TRANSPOSED` | `Facing "<t>" puts the back of <category> "<id>" on the wrong side of its footprint; write size <h>x<w>` |
 | `E_FURN_CLEAR` | `clear <zone> needs a positive depth in mm, or is written twice`; `clear sides` stands beside `clear left` or `clear right`; `clear corners` stands without `clear front` and a side; an `allow` names a kind twice, or `any`, `door`, `wall` or `column`, or its `within` is not positive, is too large or is on `clear front` |
 | `E_FURN_AGAINST` (reused) | the §2 cases, each naming the room edge |
 

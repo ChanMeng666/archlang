@@ -1,12 +1,13 @@
 // AF106. One row per doorway from describe(), with the estimate and a supplied section kept apart.
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe } from "@chanmeng666/archlang";
+import { describe, diagnosticValues, lint } from "@chanmeng666/archlang";
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_ROWS = 5000;
 const MAX_TEXT = 256;
 const MAX_SAME = 16;
+const MAX_CHECKS = 16;
 const POINTS = ["leaf_face", "stop", "handle"];
 const FIELDS = ["level", "id", "nominal_mm", "angle_deg", "datum", ...POINTS, "source"];
 
@@ -148,12 +149,33 @@ function status(edge) {
   return edge.closedGround === undefined ? "joins" : "closed ground";
 }
 
-function readStorey(s, level, sections, single) {
+/** The lint warnings about each door and opening, by level and id. What they measured comes from their fields
+ *  (`diagnosticValues`), and the sentence is never read. */
+function readWarnings(source) {
+  const byDoor = new Map();
+  for (const d of lint(source)) {
+    const values = diagnosticValues(d);
+    if (!values) continue;
+    for (const role of ["subject", "other"]) {
+      const named = values[role];
+      if (named?.id === undefined || (named.kind !== "door" && named.kind !== "opening")) continue;
+      const key = `${d.level ?? 1} ${named.id}`;
+      if (!byDoor.has(key)) byDoor.set(key, []);
+      byDoor.get(key).push({ code: d.code, role, values });
+    }
+  }
+  return byDoor;
+}
+
+function readStorey(s, level, sections, single, warnings) {
   if (s.access.edges.length > MAX_ROWS || s.rooms.length > MAX_ROWS) fail(`Level ${level} has over ${MAX_ROWS} rows`);
+  const warned = warnings();
   const doors = new Map(s.doors.map((d) => [d.id, d]));
   const openings = new Map(s.openings.map((o) => [o.id, o]));
   const rows = s.access.edges.map((edge) => {
     const missing = {};
+    const about = (edge.leaves ?? [edge.doorId]).flatMap((id) => warned.get(`${level} ${id}`) ?? []);
+    const checks = { checks: about.slice(0, MAX_CHECKS), checks_count: about.length };
     const row = { level, id: edge.doorId, between: edge.between, exterior: edge.exterior, status: status(edge) };
     for (const id of [edge.doorId, ...edge.between]) {
       if (id.length > MAX_TEXT) fail(`An id on level ${level} is over ${MAX_TEXT} characters`);
@@ -167,7 +189,7 @@ function readStorey(s, level, sections, single) {
       for (const key of ["angle_deg", "datum", ...POINTS, "at_stop_mm", "at_handle_mm", "source"]) {
         missing[key] = NO_LEAF;
       }
-      return { ...row, kind, ...width, ...read, section: measure(null, 0, missing), missing };
+      return { ...row, kind, ...width, ...read, section: measure(null, 0, missing), ...checks, missing };
     }
     const ids = edge.leaves ?? [edge.doorId];
     const leaves = ids.map((id) => doors.get(id));
@@ -195,6 +217,7 @@ function readStorey(s, level, sections, single) {
       nominal_mm: edge.nominalWidth,
       ...read,
       section: measure(section, section && doors.get(section.id).width, missing, SWINGS.includes(kind)),
+      ...checks,
       missing,
     };
   });
@@ -258,16 +281,27 @@ export function doorWidths(source, supplied) {
     }
   }
   const floors = s.levels ?? [{ ...s, level: 1 }];
+  let warned;
+  const warnings = () => (warned ??= readWarnings(source));
   const storeys = floors.map((floor) => {
     const sections = byLevel.get(floor.level) ?? new Map();
     byLevel.delete(floor.level);
-    return readStorey(floor, floor.level, sections, !s.levels);
+    return readStorey(floor, floor.level, sections, !s.levels, warnings);
   });
   if (byLevel.size) fail(`The plan has no level ${byLevel.keys().next().value}`);
   return { ok: true, has_levels: Boolean(s.levels), storeys };
 }
 
 const mm = (value) => (value === null ? "unknown" : `${value} mm`);
+
+/** One warning's own figures, each under the name of its field. A warning with none gives its code alone. */
+function checkText({ code, values }) {
+  const names = { measured_mm: "measured", limit_mm: "limit", residual_mm: "off by", overlap_mm: "overlap" };
+  const parts = Object.entries(names).flatMap(([key, name]) =>
+    values[key] === undefined ? [] : [`${name} ${values[key]} mm`],
+  );
+  return parts.length ? `${code}, ${parts.join(", ")}` : code;
+}
 
 /** The same readings for a person. Every unknown carries its reason. */
 export function toText({ has_levels, storeys }) {
@@ -296,6 +330,10 @@ export function toText({ has_levels, storeys }) {
       lines.push(`    at the stop     ${reading("at_stop_mm", section.leaf_face)}`);
       lines.push(`    at the handle   ${reading("at_handle_mm", section.handle)}`);
       if (section.at_stop_mm !== null) lines.push(`    section         ${section.source}, from ${section.datum}`);
+      for (const check of row.checks) lines.push(`    lint            ${checkText(check)}`);
+      if (row.checks_count > row.checks.length) {
+        lines.push(`    lint            ${row.checks_count - row.checks.length} more`);
+      }
     }
     const partly = omitted.some((key) => key.startsWith("circulation.")) ? ", not fully read" : "";
     for (const room of rooms) {

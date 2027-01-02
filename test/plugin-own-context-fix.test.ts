@@ -113,6 +113,33 @@ describe.each(Object.entries(CONTEXTS))("a door resolved in a plugin's own conte
     expect(past(wrapped)[0]!.fixes!.map((f) => f.applicability)).toEqual(["maybe-incorrect"]);
   });
 
+  it("with a column a placed component draws in front of the place, a person decides", () => {
+    const post = "component post() { column id=c at (0,0) size 300x300 }";
+    const { wrapped, plain } = both(plan(post, WALL, "place post() as p at (600,400)", DOOR));
+    expect(past(wrapped)).toEqual(past(plain));
+    expect(past(wrapped)[0]!.fixes!.map((f) => f.applicability)).toEqual(["maybe-incorrect"]);
+    // Away from the place, it stands in no one's way.
+    const away = both(plan(post, WALL, "place post() as p at (2000,1500)", DOOR));
+    expect(past(away.wrapped)[0]!.fixes!.map((f) => f.applicability)).toEqual(["machine-applicable"]);
+  });
+
+  // As `ResolveCtx.diagWithOpenings` says: what only `lint` reads is not looked for there.
+  it("a refused opening between two rooms: its places are not checked for a column, and wait for a person", () => {
+    const { wrapped, plain } = both(
+      plan(
+        "room id=a at (0,0) size 4000x3000",
+        "room id=b at (4000,0) size 3000x3000",
+        "walls from rooms exterior 300 partition 100",
+        "column at (4100,300) size 300x300",
+        "door between a and b at 100 from start width 800",
+      ),
+    );
+    const nib = (ds: readonly Diagnostic[]) => ds.find((d) => d.code === "E_OPENING_NIB")!;
+    expect(nib(plain).hints![0]).toContain("at 1000 from start");
+    expect(nib(wrapped).hints![0]).toContain("at 650 from start");
+    for (const ds of [wrapped, plain]) for (const f of nib(ds).fixes!) expect(f.applicability).toBe("maybe-incorrect");
+  });
+
   it.each([
     ["a loop that draws several", [WALL, `for i in 0..3 { ${DOOR} }`], 3],
     ["a placed component", [`component c() { ${WALL}\n${DOOR} }`, "place c() as c1 at (0,0) rotate 90 mirror x"], 1],

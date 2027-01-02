@@ -69,9 +69,8 @@ export const STAIR = digestTable("STAIR", [
   ["e667015bda824ece3ebf52f1e23c6058ef9913a92ba0e29de2c43271e3de5dad", "examples/hexagon-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 85976218). RM9.594: `W_DOORWAY_BLOCKED` names the second piece in the approach, `sun_lounger`, under the accessibility profile (was 025065cf); RM9.551: lint hints name a change that was tried (was 1df930f9); RM9.552: door hints offer only what fits (was 2237773d); RM9.520: window_10 moves 28.3 mm onto its arc (was 7b093921); RM9.496: swing gap wording (was 282174c2); RM9.299: dishwasher, dryer, fridge redrawn (was d9ba5869). net room stamps and basis note (was 9a79dc59); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 0bade3f4); SR7.73: lounger drawn along its length (was 02886ed9); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f7b5023); SR7.1 (was 17c592eb; chains stand off the building, not the ground); SR7.37 (was b82eb6d4; label mask); H10: +32 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; RM1.3b, see test/byte-identity-baseline.ts; RM1.3b overlay, see test/byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header of test/block-stair-byte-identity.test.ts (was 6a0a3529); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c9f89e9a); CV11-examples (was 2ddd96e7): example source edited (hob landings added); see the header of test/corner-window-byte-identity.test.ts (was 6a0a3529); see the header of test/gaps-byte-identity.test.ts (was 6a0a3529); see the header of test/shared-grid-byte-identity.test.ts (was 6a0a3529); see the header of test/sheet-text-byte-identity.test.ts (was 6a0a3529); see the header of test/void-rail-byte-identity.test.ts (was 6a0a3529); see the header of test/window-kinds-byte-identity.test.ts (was 6a0a3529); see the header of test/floor-materials-byte-identity.test.ts (was 6a0a3529); see the header of test/slab-clear-byte-identity.test.ts (was 6a0a3529)
-  // RM9.820: overall size rounded to 0.01 mm (was 8fa6dc6e).
-  // RM9.949 (was 8fa6dc6e): a sliding door is read by its one moving panel, or the example door changed.
-  ["b957aa542b24029f802ff1d224347139cebf001a32afe3d0f443f5f9bd721a05", "examples/hillside-villa.arch"],
+  // RM9.936 (RM-D487, was 8fa6dc6e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  ["f99799a30de914cce6bb85851bafb6f8058656a96dc351ab0cc0d9bab99898e9", "examples/hillside-villa.arch"],
 
   // RM9.552: door hints offer only what fits (was d6ba2984); RM9.496: swing gap wording (was 1b98f00a). net room stamps and basis note (was 8fa9d598); CV11-examples (was 943cb8db): example source edited (hob landings added)
   ["05aa1792db585e01cbde151ead44eb38cf055893c8d15a4dbdf0bf64f0a5e524", "examples/imports.arch"],
@@ -350,7 +349,8 @@ export const STAIR = digestTable("STAIR", [
 
   // net room stamps and basis note (was ee9f057b)
   // RM9.952 (was 644b6767): `W_BOUNDARY_NO_WALL` first hint only.
-  ["451137c5acca1641a982f9e1537f41f616d84446158650226682f72cb92eeb23", "test/fixtures/zones-wings.arch"],
+  // RM9.909 (was 451137c5). W_BOUNDARY_NO_WALL measures to the wall faces.
+  ["f5e15258fc1374b7a74da0a36fbc68aa25a43f928a97474ad8e7cdb22de5b58e", "test/fixtures/zones-wings.arch"],
 
   // RM9.551: lint hints name a change that was tried (was a2f304e2); RM9.299: fridge redrawn (was 21acf53f). net room stamps and basis note (was f4434d35); AF9 (was edc62a57): under `accessibility-advisory` (a 450 mm landing) `W_DOORWAY_BLOCKED` gains a maybe-incorrect move of the door; SVG, describe(), the diagnostics, the default lint() and the steps are unchanged, and with that fix taken out the old digest returns; CV11-examples (was 61565f38): example source edited (hob landings added)
   ["1ca9cf0446ace1aed8382710b873ae988e806abd546afc0ab3fcbe7821ddb871", "test/walls-from-rooms/relational.arch"],
@@ -420,7 +420,8 @@ export const STAIR = digestTable("STAIR", [
   ["ca2f11f54cbe3911ae422771a72a7267daf4824a02af4f35f41547a04a951915", "inline:floor-macro"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 83010434). net room stamps and basis note (was 3b98a4cd)
-  ["73224087b18e623c3fa6378a04ad1f819e2325fdde1e53c581fad327b8e85f56", "inline:floor-on-the-next-line"],
+  // RM9.909 (was 73224087). The 900 mm clear opening no longer raises W_BOUNDARY_NO_WALL.
+  ["098a68cb61d7fd60e10a9a06b9970c94f7c362c22ce0d78c37f8ee147a5f5daf", "inline:floor-on-the-next-line"],
 
   // RM1.5b: a printed negative half rounds away from zero (was e39d2a28). net room stamps and basis note (was b635ccc8)
   ["24b0e503f9ab2bf6987a00bd07f6f640aee8cb49900f2dc497095f602059a4a2", "inline:floor-word-as-names"],

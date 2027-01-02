@@ -42,7 +42,7 @@ import {
   tokenFrom,
   unread,
 } from "./lsp-scope.js";
-import { diagnosticToJson, type DiagnosticJson } from "./diagnostic-json.js";
+import { diagnosticToJson, type DiagnosticJson, type DiagnosticJsonOptions } from "./diagnostic-json.js";
 import { rankFixes } from "./fix-apply.js";
 import { BODY_CLAUSES } from "./elements/walls-from-rooms.js";
 import { FIXTURE_CATEGORIES, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
@@ -1733,8 +1733,15 @@ const spansTouch = (a: Span, b: Span): boolean => a.start <= b.end && a.end >= b
  * action is produced, so the editor never auto-elevates an ambiguous choice.
  * Editors can include trusted lint diagnostics for this exact source. Both sets
  * then participate in the same range, file, and preferred-action decisions.
+ * `options` is passed to `diagnosticToJson` for each action's `diagnostic`, so an editor that wants
+ * a lint warning's `rule` or `values` asks for it there.
  */
-export function codeActions(source: string, range: Span, lintDiagnostics: readonly Diagnostic[] = []): CodeAction[] {
+export function codeActions(
+  source: string,
+  range: Span,
+  lintDiagnostics: readonly Diagnostic[] = [],
+  options?: DiagnosticJsonOptions,
+): CodeAction[] {
   const { diagnostics } = resolvePlan(source);
   // Build each action, remembering its applicability so a lone machine-applicable
   // one can be marked preferred afterward.
@@ -1751,7 +1758,7 @@ export function codeActions(source: string, range: Span, lintDiagnostics: readon
       )
     )
       return;
-    const dj = diagnosticToJson(source, d);
+    const dj = diagnosticToJson(source, d, options);
     // Present a diagnostic's mutually-exclusive alternatives in one canonical
     // order (identity on today's singleton arrays).
     for (const fix of rankFixes(d.fixes)) {

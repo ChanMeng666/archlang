@@ -63,7 +63,8 @@ import { PIN_TOOL } from "./pins.js";
 
 const BEFORE: Readonly<Record<string, string>> = {
   "examples/garden-house.arch": "7a26d68cd9995872de2751cf415b0db1989c0648d8eb90a7282fa945a05eec2d",
-  "examples/hillside-villa.arch": "fb6e82842cfa6c627e1d548a4728e9385885fd3ac5580929e22366e2d691b24d", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
+  // RM9.936 (RM-D487, was fb6e8284): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  "examples/hillside-villa.arch": "f62137478803a4178b9f90690596c31cb6915984fa8ff371dc85cec4fc384370", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
   "examples/showcase/ferry-terminal.arch": "3ca751269db1a6de8376362dcf7b4d03c2e90e6881798ce24e3f73ef7685a082",
   // RM9.557: lawn_1, lawn_2, lawn_3 and planting_6 stop at the outer face of the walls (was faaa0b0c).
   // RM9.630: parallel jambs on curved doorways (was bb8ae4ce).

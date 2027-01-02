@@ -46,7 +46,8 @@ const PINNED: [string, string][] = [
 
   ["examples/hexagon-pavilion.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
 
-  ["examples/hillside-villa.arch", "b1ceaa4e02244c7941d80618e4fb78c0432d438a4cbbfb286ff2f2f9c6602e45"],
+  // RM9.936 (RM-D487, was b1ceaa4e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  ["examples/hillside-villa.arch", "4401200aed28d1654c0a682327473c18d3ed1099ff015beac297a68d94dd3ce1"],
 
   ["examples/imports.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
 

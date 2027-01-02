@@ -43,6 +43,7 @@ its estimate stays at 989 mm.
 | `estimated_over_mm` | The width the estimate starts from, `leaf_mm` if there is one and otherwise `nominal_mm` |
 | `deduction_mm`, `deductions` | What the estimate took off, and how often (0 or 1). A `double`, `sliding` or `glazed_sliding` door or a pair loses it once, from one leaf |
 | `section` | Your section, with `at_stop_mm` and `at_handle_mm` worked out from its positions |
+| `checks`, `checks_count` | The `lint()` warnings about this door that carry figures, at most 16, and how many there are. Each has its `code`, the door's `role` in it (`subject` or `other`) and its `values`, read with `diagnosticValues` and never from the sentence. [Error codes](../../docs/error-codes.md) lists the fields of each code |
 | `missing` | The reason for every `null` in the row |
 | `rooms[].route_narrowest_mm` | The narrowest figure on the widest route through the door graph. It belongs to a doorway, or on a plan with levels possibly to a stair flight. The text says **narrowest doorway** only on a plan without levels |
 | `rooms[].set_by` | The one doorway that can have set that figure. `null` when several share the estimate (`same_estimate` lists up to 16) or the plan has levels, where a stair can set it |
@@ -75,7 +76,7 @@ A plan that does not compile gives its error code and exit 1. The plan has to fi
 
 ## What `describe()` does not say
 
-The script reads `describe()` alone and works none of these out for itself.
+The widths come from `describe()` alone, and the script works none of these out for itself.
 
 | Not in the public result | Smallest plan that shows it | In the row |
 |---|---|---|

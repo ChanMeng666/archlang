@@ -7,12 +7,14 @@ import { MAX_EVAL_STEPS } from "./expr.js";
 import { spellingCandidates, spellingFix } from "./fix-producers.js";
 import { coversComment, link, modulesOf } from "./import.js";
 import type { PlanResolution } from "./ir.js";
+import type { KeepResult } from "./keep.js";
+import { keepResultsOf } from "./ir/side-table-reads.js";
 import { evaluationSteps } from "./ir/evaluation-steps.js";
 import { lexUnmemoised } from "./lexer.js";
 import { parseUnmemoised } from "./parser.js";
 import type { Registry } from "./registry.js";
 import { resolveAllUnmemoisedWith } from "./resolve-unmemoised.js";
-import type { World } from "./world.js";
+import { NULL_WORLD, type World } from "./world.js";
 
 /** Reason for withholding a machine edit, shared by the compiler and fix clients. */
 export const COMMENT_LOSS = "The automatic edit would remove a comment.";
@@ -30,6 +32,10 @@ export const EDIT_ADVICE: EditAdvice = { attachPosFix: POSITION_ADVICE, publishF
 /** Resolves an edited plan as the report's own was resolved, in no memo, on the steps already spent. */
 type Trial = (ast: PlanNode, stepsBefore: number) => PlanResolution;
 
+/** The failures alone cannot identify a loop iteration. Keep its measured rows beside
+ * the report, including those beyond the diagnostic cutoff, without changing its bytes. */
+export const keepsByReport = new WeakMap<readonly Diagnostic[], readonly KeepResult[]>();
+
 /** `resolved`: the resolution the report was made from. Without it and a `trial` no fix is tried. */
 export function publishFixes(
   source: string,
@@ -40,9 +46,16 @@ export function publishFixes(
   resolved?: PlanResolution | null,
   trial?: Trial,
 ): void {
+  if (resolved?.diagnostics.some((d) => d.code === "W_KEEP_VIOLATED")) {
+    const rows = keepResultsOf(resolved.ir, resolved.levels);
+    if (rows) keepsByReport.set(diagnostics, rows);
+  }
   reconcileArcFixes(diagnostics);
   if (resolved && trial) proveSpelling(source, plan, diagnostics, registry, world, trial, evaluationSteps(resolved));
-  protectFixes(source, plan, diagnostics);
+  // A partial resolution can omit whole statements or the axes. Only a
+  // successful compile establishes that the original drawing fits.
+  const fitted = resolved?.ir.sheet?.drawingFits && !diagnostics.some((d) => d.severity === "error");
+  protectFixes(source, plan, diagnostics, undefined, fitted);
 }
 
 const isCapped = (d: Diagnostic): boolean => d.code === "E_DIAGNOSTIC_LIMIT";
@@ -153,6 +166,19 @@ function separate(text: string, edit: FixEdit): FixEdit {
   return value === edit.newText ? edit : { ...edit, newText: value };
 }
 
+/** Only edits offered for a drawing that fits need a sheet check. Retain the
+ * already-read module texts, never a live reader, for a pure replay by applyFixes. */
+export const fittedSheetOf = new WeakMap<FixSuggestion, World>();
+
+/** Worker replies carry the fit verdict but lose weak keys. Pair the selected
+ * copy with the editor's in-memory library without changing the posted row. */
+export function onFittedSheet(fix: FixSuggestion, library: World = NULL_WORLD): FixSuggestion {
+  if (fittedSheetOf.has(fix)) return fix;
+  const local = { ...fix };
+  fittedSheetOf.set(local, library);
+  return local;
+}
+
 /** Use each alternative's own module offsets. Never change a memoised
  * diagnostic or drop the other suggestions when a replacement erases a comment. */
 export function protectFixes(
@@ -160,8 +186,10 @@ export function protectFixes(
   plan: PlanNode | undefined,
   diagnostics: Diagnostic[],
   carry?: (from: Diagnostic, to: Diagnostic) => Diagnostic,
+  fitted = false,
 ): void {
   const modules = plan && modulesOf.get(plan);
+  const sheet: World | undefined = fitted ? { read: (path) => modules?.get(path)?.src ?? null } : undefined;
   // A loop shares one list of suggestions across its iterations. Preserve
   // that sharing even when a long statement needs a separator.
   // The linker forwards no fixes. The resolver and lint stamp each fix with its own file.
@@ -182,6 +210,7 @@ export function protectFixes(
       const text = file === undefined ? source : mod?.src;
       return text === undefined ? f : { ...f, edits: f.edits.map((e) => separate(text, e)) };
     });
+    if (sheet) for (const fix of safe) fittedSheetOf.set(fix, sheet);
     memo.set(original, safe);
     return safe;
   };

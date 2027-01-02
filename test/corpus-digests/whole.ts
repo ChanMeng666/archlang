@@ -72,9 +72,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["a42766087c59faac9836be0140bd624a78482bba8e95ef2101c00001d979b6c6", "examples/hexagon-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96602d89). RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
-  // RM9.820: overall size rounded to 0.01 mm (was 3779f8e0).
-  // RM9.949 (was 3779f8e0): a sliding door is read by its one moving panel, or the example door changed.
-  ["1c762d74234e4c6c61d570f9101d62d1a64ae69c3f7ca21f2ec14413044d41fc", "examples/hillside-villa.arch"],
+  // RM9.936 (RM-D487, was 3779f8e0): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  ["6c495a0cf9a75c4f30c43d50f8f45433bffa43adb7f2d0e1426dee3bbfaf6535", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -444,7 +443,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was 392675a2); re-measured for PS2.4, see the header of test/import-module-lets.test.ts; re-measured for PS2.4, see the header of test/while-byte-identity-baseline.ts
   // RM9.952 (was 52d00f96): `W_BOUNDARY_NO_WALL` first hint only.
-  ["b58eb32593b8095f7359776e0837a2300311f3bd82876e8897cab9e900ca4a4b", "test/fixtures/zones-wings.arch"],
+  // RM9.909 (was b58eb325). W_BOUNDARY_NO_WALL measures to the wall faces.
+  ["9cc903ee3d287872891255041eb0e4da1d810170ac1687d1e09965bce5c77355", "test/fixtures/zones-wings.arch"],
 
   // net room stamps and basis note (was 07995653)
   ["d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d", "test/recovery-corpus/attached.arch"],
@@ -483,7 +483,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["ffd6838397e46cf3c96b41cb00a4fc55f9d3839b9f962646bb3e41b219b5e799", "inline:datum-and-theme-from-once"],
 
   // RM1.5b: a printed negative half rounds away from zero (was d205d049). net room stamps and basis note (was a8af51b7)
-  ["61fa01b7ed0b34ea69f69cf8e6721d6db04d0ae2cfff6e57ab78022e7e827eca", "inline:datum-ground-words-as-names"],
+  // RM9.909 (was 61fa01b7). W_BOUNDARY_NO_WALL measures to end-wall faces.
+  ["da25a94f2f5800155d4ec8fcfe8cfe83161abcb6391ae691dd4b376a4added10", "inline:datum-ground-words-as-names"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 6bb5f5cf). net room stamps and basis note (was 66c3434b)
   ["228066bbc3822382b9a5cb3449650faa0ebc87507d75fae8c943a69cb61afdee", "inline:datum-words-in-storeys"],
@@ -509,7 +510,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   ["9e75af4cd194f7b490ecc719cfe578cc3be3237ee82451cbdda7aa46f1682624", "inline:site-datum-no-street"],
 
-  ["44a1da9d0dfec716b79a4f2261b0a893a43a6ebd4f62cb757cf024633f92f2e1", "inline:site-datum-words-as-names"],
+  // RM9.909 (was 44a1da9d). W_BOUNDARY_NO_WALL measures to end-wall faces.
+  ["f2c0257c78096b8cb7e80edd56654dddf44590d41fcc6e75ee27028d1f036bd2", "inline:site-datum-words-as-names"],
 
   // RM9.516: a default sill is marked `sill_default` (was 20a89a29). net room stamps and basis note (was 76952cfe)
   ["02fb42580a3499e5c26752155e81bfb663ce2cadcee401b1c9c3a0e0dd9fff3f", "inline:site-every-field-storeys"],
@@ -844,9 +846,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.718 (was 2a4f7f04). W_HABITABLE_NO_WINDOW hint only. RM9.893 (was 719bed5e): a gap of ~2800 mm, was ~3000.
-  // RM9.905 (was b72f5818). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.909 (was b72f5818). W_BOUNDARY_NO_WALL measures to end-wall faces.
   [
-    "3b4481e49fe5f5db758e3448fc06dc0ad7db8575a89824e3b81055ba0d3270b9",
+    "3f4d5725a4e5e77b7c15038a195823b8a1e573fa8af729db2784cf511ad1d806",
     "table:floor-materials-plans#FLOOR_MATERIALS_INLINE_ROWS[inline:floor-old-words-rendered]",
   ],
 
@@ -888,8 +890,9 @@ export const WHOLE = digestTable("WHOLE", [
     "table:furniture-relations-plans#FURNITURE_RELATION_PLANS[2][1]",
   ],
 
+  // RM9.937 (RM-D487, was 77a135b3): `E_FACING_TRANSPOSED` says "on the wrong side of its footprint".
   [
-    "77a135b355d61ee48ed2f265c7dbb99da75edcb9ab381ead6c615e4cf8facd39",
+    "dd169769b5519a1bccd4e1792ff9bf137a679317531e0f58ce69f4bc6fbcd8b1",
     "table:furniture-relations-plans#FURNITURE_RELATION_PLANS[3][1]",
   ],
 
@@ -904,8 +907,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 34066543)
+  // RM9.909 (was 6ab2ec5b). The 900 mm clear opening no longer raises W_BOUNDARY_NO_WALL.
   [
-    "6ab2ec5b3d4d4f1c8d86e0e318526fdd1eb07b68dee0447aab54a72b253fcaab",
+    "4a85c09a3c8d677355fab5b46ca8f2434527e1fa31daacf8c6dc5953d46d5b32",
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:floor-on-the-next-line]",
   ],
 
@@ -1423,9 +1427,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was b0e71529); PS2.29: message text only, same code, same span
   // RM9.718 (was f9511d53). W_HABITABLE_NO_WINDOW hint only.
-  // RM9.905 (was 70d627e6). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.909 (was 70d627e6). W_BOUNDARY_NO_WALL measures to the end faces.
   [
-    "5af1cc3f9277d1bad6982c6e283c1c4f28672beceb21cc26d5f97e7cd1086542",
+    "d7082c66610e92af0f26b5b14e89270127ee541cbfb7e1c95af2d7b288416370",
     "table:segment-select-plans#SEGMENT_SELECT_PLANS[0][1]",
   ],
 
@@ -1652,8 +1656,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 3889d762)
+  // RM9.909 (was bf86abda). W_BOUNDARY_NO_WALL measures to end-wall faces.
   [
-    "bf86abda2519a03a52593de4e505b0e41b449a96d66639420bd0075666ed820e",
+    "9efa5aecaba922a4eb98f55035646b709fbe26f9da28a3fe3c15111b187c6c2f",
     "table:slab-clear-plans#SLAB_CLEAR_INLINE_ROWS[inline:slab-clear-words-as-names]",
   ],
 
@@ -1739,8 +1744,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 48878edb)
+  // RM9.909 (was b1891472). W_BOUNDARY_NO_WALL measures to end-wall faces.
   [
-    "b189147259943d83fa34402f3cea1187c6b9d06ac7dc5d311d78565e64c003a4",
+    "661b87f9ec98ae9a61a1b3dd1b09183cdc1fe48a58c55e1ce03ab403033f39ce",
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-words-as-names]",
   ],
 

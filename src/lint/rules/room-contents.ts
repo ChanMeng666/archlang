@@ -30,7 +30,7 @@ import {
 import { ARC_STEP_DEG, arcAngleOffset, arcPointAt } from "../../geometry/arc.js";
 import { charge } from "../../analyze/ring-charge.js";
 import { meterStorey } from "../storey-steps.js";
-import { roomHasWindow, windowRoomsOf } from "../window-rooms.js";
+import { lackedWindow, roomHasWindow, windowRoomsOf } from "../window-rooms.js";
 import { dot2, lineLineParams } from "../../geometry/intersect.js";
 import type { RFurniture, RRoom } from "../../ir.js";
 import { fmt2, snapToGrid } from "../../num-format.js";
@@ -373,7 +373,7 @@ export const habitableNoWindow: LintRule = {
         severity: "warning",
         code: "W_HABITABLE_NO_WINDOW",
         ...ctx.at(r),
-        message: `${withArea(capFirst(ctx.nameOf(r, kind[1].toLowerCase())), `${fmt2(areaM2(r))} m²`)} has no window on any of its walls; a room people live in needs daylight.`,
+        message: `${withArea(capFirst(ctx.nameOf(r, kind[1].toLowerCase())), `${fmt2(areaM2(r))} m²`)} has ${lackedWindow(ctx, r.id, "no window on any of its walls")}; a room people live in needs daylight.`,
         hints: [
           where,
           "A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace, to a balcony or to a light well or courtyard; plain `sliding` is a solid panel. It does not count where another wall stands within 300 mm of it with an indoor room behind. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light in a flat roof lights the room.",
