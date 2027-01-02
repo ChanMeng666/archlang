@@ -1,0 +1,179 @@
+{
+  "evidence": {
+    "project": "Studio",
+    "expected": ["scan-1"],
+    "issues": [
+      {
+        "sheet": "scan-1",
+        "revision": "as received",
+        "received": true
+      }
+    ],
+    "objects": [
+      {
+        "id": "north",
+        "level": 1
+      },
+      {
+        "id": "east",
+        "level": 1
+      },
+      {
+        "id": "south",
+        "level": 1
+      },
+      {
+        "id": "west",
+        "level": 1
+      },
+      {
+        "id": "W1",
+        "level": 1
+      },
+      {
+        "id": "W2",
+        "level": 1
+      }
+    ],
+    "drawn": [
+      {
+        "object": "north",
+        "in": {
+          "sheet": "scan-1",
+          "revision": "as received",
+          "at": "north side"
+        }
+      },
+      {
+        "object": "east",
+        "in": {
+          "sheet": "scan-1",
+          "revision": "as received",
+          "at": "east side"
+        }
+      },
+      {
+        "object": "south",
+        "in": {
+          "sheet": "scan-1",
+          "revision": "as received",
+          "at": "south side"
+        }
+      },
+      {
+        "object": "west",
+        "in": {
+          "sheet": "scan-1",
+          "revision": "as received",
+          "at": "west side"
+        }
+      },
+      {
+        "object": "W1",
+        "in": {
+          "sheet": "scan-1",
+          "revision": "as received",
+          "at": "north wall"
+        }
+      },
+      {
+        "object": "W2",
+        "in": {
+          "sheet": "scan-1",
+          "revision": "as received",
+          "at": "south wall"
+        }
+      }
+    ],
+    "references": [],
+    "moves": [],
+    "statements": [],
+    "confirmations": []
+  },
+  "checklist": {
+    "from": "originals",
+    "by": "Mei, from the scan alone",
+    "levels": [1],
+    "kinds": ["wall", "window"],
+    "total": null,
+    "toleranceMm": 5,
+    "objects": [
+      {
+        "object": "north",
+        "level": 1,
+        "kind": "wall",
+        "properties": ["line", "thickness", "height"]
+      },
+      {
+        "object": "east",
+        "level": 1,
+        "kind": "wall",
+        "properties": ["line", "thickness"]
+      },
+      {
+        "object": "south",
+        "level": 1,
+        "kind": "wall",
+        "properties": ["line", "thickness"]
+      },
+      {
+        "object": "west",
+        "level": 1,
+        "kind": "wall",
+        "properties": ["line", "thickness"]
+      },
+      {
+        "object": "W1",
+        "level": 1,
+        "kind": "window",
+        "properties": ["centre", "width"]
+      },
+      {
+        "object": "W2",
+        "level": 1,
+        "kind": "window",
+        "properties": ["centre", "width"]
+      }
+    ]
+  },
+  "views": [
+    {
+      "id": "scan",
+      "sheet": "scan-1",
+      "revision": "as received",
+      "kind": "plan",
+      "level": 1,
+      "unit": "px",
+      "y": "down",
+      "scale": null,
+      "readTo": 1,
+      "lengths": "mm",
+      "layers": [],
+      "anchors": [],
+      "checks": []
+    }
+  ],
+  "readings": [
+    {
+      "id": "W1-centre",
+      "view": "scan",
+      "layer": null,
+      "at": "north wall",
+      "object": "W1",
+      "property": "centre",
+      "by": "measured",
+      "points": [[510, 90]]
+    },
+    {
+      "id": "W1-jambs",
+      "view": "scan",
+      "layer": null,
+      "at": "north wall",
+      "object": "W1",
+      "property": "width",
+      "by": "measured",
+      "points": [[432, 90], [588, 90]]
+    }
+  ],
+  "matches": []
+}

@@ -541,6 +541,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/intent-scope.test.ts` — AF31: `scope` reports what a brief's check covered apart from how it scored: the denominator, what is unmet (advisory too), what was never measured, that the original brief's coverage is unknown, and what each area ba... Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/intent-verdicts.test.ts` — RM9.671: count assigned rooms, judge the building and keep decisions separate from display rounding. Imports `src/expr.ts`, `src/index.ts`.
 - `test/intent.test.ts` — validateIntent — corpus round-trip (goldens satisfy their own intent); validateIntent — determinism; validateIntent — per-kind gating; validateIntent — window f… Imports `src/index.ts`.
+- `test/interchange-compare-input.test.ts` — A draft made from a sheet, held against the sheet (AF147): every way the comparison could report all right when it is not. Imports `src/index.ts`.
 - `test/interchange-next-edit.test.ts` — Plans that export the same files can part at the next edit (AF146): what a source, a Plan JSON round trip and a tracing can each still tell. Imports `src/index.ts`.
 - `test/interner-oracle.test.ts` — `PointInterner` against a brute-force reference of its documented contract. Imports `src/ast.ts`, `src/geometry/band.ts`, `test/setup/fast-check.ts`.
 - `test/intersect.test.ts` — `src/geometry/intersect.ts` — the closed-form meeting and ray-crossing primitives the wall-joinery layer is built on. Imports `src/geometry/arc.ts`, `src/geometry/intersect.ts`.
