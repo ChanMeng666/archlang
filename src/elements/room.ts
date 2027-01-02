@@ -474,7 +474,7 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
 }
 
 /**
- * `floor <pattern>`, a clause of a room line. The word and its value stand on one line, so a
+ * `floor <pattern>`, a clause of a room. The word may start a line, but its value stands on the word's line, so a
  * statement that starts with the word (`floor = 2`, `floor()`, `floor` alone) stays that statement.
  */
 export function floorClause(ctx: ParseCtx, rank: number, node: { floor?: FloorClause }): TailClause {
@@ -492,15 +492,19 @@ export function floorClause(ctx: ParseCtx, rank: number, node: { floor?: FloorCl
   };
 }
 
+/** What joins a name to the rest of a size (`BW*2 x 7000`): no statement begins with a name and one of these. */
+const SIZE_GOES_ON: ReadonlySet<string> = new Set(["star", "slash", "percent", "plus", "minus"]);
+
 /**
- * `floor boards` goes on with a board size on its own line: a number, a `WxL` literal, a
+ * `floor boards` goes on with a board size, on its own line: a number, a `WxL` literal, a
  * parenthesised or negated expression, or a name that is no clause word, no statement keyword and
  * not the start of an assignment. Anything else leaves `boards` the bare word it always was (an
- * unknown floor, `W_UNKNOWN_MATERIAL`), so `… floor boards room id=b …` still reads two rooms.
+ * unknown floor, `W_UNKNOWN_MATERIAL`), so `… floor boards room id=b …` still reads two rooms. The size may
+ * also start the next line, where a name is one only with an `x` or an operator after it: any other
+ * name there begins a statement.
  */
 function boardsSizeAt(ctx: ParseCtx, line: number): boolean {
   const t = ctx.peek();
-  if (t.line !== line) return false;
   if (t.type === "number" || t.type === "dimension" || t.type === "lparen" || t.type === "minus") return true;
   // The room's own `clear <W>x<D>` and `faces <edge> <class>` (neither could follow as a board size:
   // a name there goes on with `x`), so a binding of either name is still a board's width.
@@ -511,6 +515,8 @@ function boardsSizeAt(ctx: ParseCtx, line: number): boolean {
   )
     return false;
   if (t.value === "faces" && (ROOM_EDGES as readonly string[]).includes(ctx.peek(1).value)) return false;
+  if (t.line !== line && !(after.type === "ident" && after.value === "x") && !SIZE_GOES_ON.has(after.type))
+    return false;
   return (
     t.type === "ident" &&
     !BOARDS_SIZE_STOP_WORDS.has(t.value) &&

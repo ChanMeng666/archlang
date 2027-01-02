@@ -605,7 +605,7 @@ function rules(): [string, string][] {
     // `floor boards <w>x<l>` and its clauses in any order, beside the pattern words.
     [
       "room-floor",
-      `"floor" rws ( ${FLOOR_MATERIALS.map((m) => `"${m}"`).join(" | ")} | "boards" rws dims ( rws boards-clause )* )`,
+      `"floor" blank ( ${FLOOR_MATERIALS.map((m) => `"${m}"`).join(" | ")} | "boards" rws dims ( rws boards-clause )* )`,
     ],
     ["boards-clause", BOARDS_CLAUSE_WORDS.map((w) => `"${w}" ${BOARDS_CLAUSE_VALUES[w]}`).join(" | ")],
     ["use-kind", useKind],
@@ -771,7 +771,7 @@ function rules(): [string, string][] {
     ["stair-rail", `"rail" blank rail-edge ( ( sp "," sp | blank ) rail-edge )*`],
     [
       "stair-piece",
-      `"flight" rws "at" ws point ws "size" ws dims ( ws "risers" ws expr )? | "landing" rws "at" ws point ws "size" ws dims ( ws "winders" ws expr ( blank "turn" blank ( "left" | "right" ) )? )?`,
+      `"flight" rws "at" ws point ws "size" ws dims ( ws "risers" ws expr )? | "landing" rws "at" ws point ws "size" ws dims ( ws "winders" ws expr ( rws "turn" rws ( "left" | "right" ) )? )?`,
     ],
     ["elevator-stmt", `"elevator" rws id-opt "at" ws point ws "size" ws dims`],
     ["escalator-stmt", `"escalator" rws id-opt "at" ws point ws "size" ws dims ws "dir" rws vert-dir`],
