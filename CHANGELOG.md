@@ -63,6 +63,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
   documentation is, and `--version` (or `-V`) prints its version. It used to print nothing and wait for a client. Started any
   other way, the server is unchanged.
+- In the repository only: [tools/editor-host/interchange](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md#is-this-draft-really-that-sheet)
+  also compares a draft made from a sheet with a separate list of what should be there and points measured on
+  that sheet. It lists what is off, missing, extra or not checked.
 
 ## [1.92.0] - 2027-01-02
 

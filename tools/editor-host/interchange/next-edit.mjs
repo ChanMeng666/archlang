@@ -26,11 +26,11 @@ const POSITION = 1;
 const near = (a, b, mm = 0.001) => Math.abs(a - b) <= mm;
 const round = (mm) => Math.round(mm * 1000) / 1000 || 0;
 
-const KEPT = "kept";
-const NUMBER = "number only";
-const MISSING = "not expressed";
-const UNKNOWN = "cannot tell";
-const CHANGED = "changed";
+export const KEPT = "kept";
+export const NUMBER = "number only";
+export const MISSING = "not expressed";
+export const UNKNOWN = "cannot tell";
+export const CHANGED = "changed";
 const COORDINATE = "written as a coordinate";
 
 // ---- What a plan says ----
