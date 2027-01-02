@@ -160,6 +160,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and which checks passed, failed, never ran or are unknown. Changes that cancel out in a total are still listed one by
   one, and a line that changes more than was asked is named with the words. Lines that change nothing drawn, such as a
   `keep`, are given by number only. It also checks such a sheet when one is sent back.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/SHEETS.md)
+  also puts the plan, the detail of one door, the quantities and the revision sheet into one four-page PDF. Each
+  door, room, window and row refers to its place on the other sheets, where it has one, and back, as a link and in print.
+  The table of quantities now names the doors or windows that a count lost, and the row each went to.
 - In the repository only: [cad-cases.md](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/cad-cases.md)
   reads four walls and the named window blocks of a plan DXF into a draft, lists what the file leaves open, and shows how to
   check a surveyor's mesh.

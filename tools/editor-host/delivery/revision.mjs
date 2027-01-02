@@ -1399,7 +1399,7 @@ const OPTIONS = {
 };
 
 /** One JSON object over any number of lines, read as a record is: a key written twice is refused. */
-function briefOf(file, body) {
+export function briefOf(file, body) {
   // A line break inside a JSON string is not valid JSON, so joining the lines changes nothing it says.
   const { records } = readRecords([{ file, version: "1", text: body.replace(/[\r\n]+/g, " ") }]);
   return { file, value: records[0]?.value ?? fail(`${file} is empty`) };
