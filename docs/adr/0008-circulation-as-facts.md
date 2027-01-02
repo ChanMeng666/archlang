@@ -375,7 +375,8 @@ can move from one doorway of it to the next without touching a wall or a column.
   a narrow end nobody crosses, holds nothing, and the number does not depend on how the plan lies on the grid.
   A line that ends at a doorway's jamb is held over the doorway's own cells too, and at the cell a walk from outside
   starts on, so what stands in front of a door is read as well. Grid cells over 100 mm (a storey of more than about
-  2,500 m²) can take two lines close together for one, and then the number may be too low.
+  2,500 m²) can take two lines close together for one, and then the number may be too low and
+  the warning itself wrong.
 - **A doorway is still the doorway's.** What runs from jamb to jamb is left out, so a door cut short by a crossing wall
   stays `W_OPENING_AT_JUNCTION`'s and is not said twice.
 - **A column's gap is measured too.** Away from furniture, the lines measure what a column in a passage leaves. A body
@@ -387,7 +388,7 @@ can move from one doorway of it to the next without touching a wall or a column.
 - **No new code, and no changed threshold.** `W_PATH_TOO_NARROW` names the passage and the two faces. A width equal
   to the minimum is not reported.
 - **One warning for each narrow place.** Two places between the same two walls are both reported; one stretch of even
-  width is reported once, for the first room past it.
+  width is reported once, for the first room past it, also where its walls are drawn in several pieces end to end.
 - **The work is counted.** All the grids of a run, over all its storeys, share 3,000,000 reads, paid for before they are made. Past them the
   storey's lines are left out whole, `circulation.sides_omitted` says so, and `lint` files `plan-budget`.
 

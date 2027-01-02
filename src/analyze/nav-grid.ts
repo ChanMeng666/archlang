@@ -1857,18 +1857,22 @@ function buildGrid(
   // In a slanted wall a doorway's cells stand partly in the wall beside it. Who walks over those comes round the
   // jamb: the narrowest line to it holds them too.
   const byDoor = new Map<string, number[]>();
-  if (jambs.size > 0)
+  if (jambs.size > 0) {
+    chargeSteps(openedBy.size);
     for (const [k, ids] of openedBy)
       for (const id of ids) {
         const cells = byDoor.get(id);
         if (cells) cells.push(k);
         else byDoor.set(id, [k]);
       }
+  }
   for (const { door, end, line } of jambs.values()) {
     const at = end === 0 ? line.from : line.to;
     const into = sub2(line.ends[end], at);
     const side = cross2(into, sub2(door.middle, at));
-    for (const k of byDoor.get(door.id) ?? []) if (cross2(into, sub2(cellCentre(g, k), at)) * side < 0) hold(k, line);
+    const cells = byDoor.get(door.id) ?? [];
+    chargeSteps(cells.length);
+    for (const k of cells) if (cross2(into, sub2(cellCentre(g, k), at)) * side < 0) hold(k, line);
   }
   holdPinches(g);
 

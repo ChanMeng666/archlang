@@ -660,8 +660,14 @@ suite("RM9.984: what the lint says of it", () => {
 
 suite("RM9.984: a wall or column that stands in front of a door", () => {
   /** A short wall down from the outer wall towards the bedroom's door, its end at (7000 ± 50, 1100). */
-  const facing = (thickness: number): Plan => {
-    const plan = house(1500, nib([7000, 0], [7000, 1100]));
+  const facing = (thickness: number, moved = 0): Plan => {
+    const plan = house(1500, {
+      ...nib([7000 + moved, 0], [7000 + moved, 1100]),
+      doors: [
+        ["ext", 1000],
+        ["p", 7000 + moved],
+      ],
+    });
     plan.walls[1] = { ...plan.walls[1]!, thickness };
     return plan;
   };
@@ -675,21 +681,18 @@ suite("RM9.984: a wall or column that stands in front of a door", () => {
 
   it("holds the walk to the jamb, in every lie and however the grid falls", { timeout: 60_000 }, () => {
     for (const [thickness, width] of WIDTHS) {
+      // The grid lies by the rooms, so the door and the short wall are moved along them together.
+      for (const moved of [0, 10, 25, 40]) {
+        const plan = facing(thickness, moved);
+        for (const [lie, turn] of EIGHT)
+          expect([thickness, moved, lie, clear(source(plan, turn))]).toEqual([
+            thickness,
+            moved,
+            lie,
+            Math.round(width),
+          ]);
+      }
       const plan = facing(thickness);
-      for (const [lie, turn] of EIGHT)
-        for (const [dx, dy] of [
-          [0, 0],
-          [50, 0],
-          [0, 50],
-          [-50, 50],
-          [25, -75],
-        ] as const) {
-          const src = source(plan, (p) => {
-            const [x, y] = turn(p);
-            return [x + dx, y + dy];
-          });
-          expect([thickness, lie, dx, dy, clear(src)]).toEqual([thickness, lie, dx, dy, Math.round(width)]);
-        }
       for (const degrees of [17, 45, 71.5])
         expect([thickness, degrees, clear(source(plan, by(degrees)))]).toEqual([thickness, degrees, Math.round(width)]);
     }
@@ -744,11 +747,11 @@ suite("RM9.984: several narrow places in one passage", () => {
     expect(narrow(arms(600, 700))).toHaveLength(1);
   });
 
-  it("says one stretch once, whichever of its doors a room is past", () => {
-    const said = narrow(`plan "Row" {
+  it("says one stretch once, whichever of its doors a room is past, and however its wall is drawn", () => {
+    const row = (partition: string, doors: readonly [string, number][]): string => `plan "Row" {
       units mm
       wall id=ext exterior thickness 200 { (0,0) (9000,0) (9000,4750) (0,4750) close }
-      wall id=p partition thickness 100 { (0,750) (9000,750) }
+      ${partition}
       wall partition thickness 100 { (3000,750) (3000,4750) }
       wall partition thickness 100 { (6000,750) (6000,4750) }
       room id=corr at (0,0) size 9000x750 uses hall
@@ -756,10 +759,63 @@ suite("RM9.984: several narrow places in one passage", () => {
       room id=b at (3000,750) size 3000x4000 uses bedroom
       room id=c at (6000,750) size 3000x4000 uses bedroom
       door on ext at 600 width 1000
-      door on p at 2200 width 1000
-      door on p at 4500 width 1000
-      door on p at 8000 width 1000
-    }`);
-    expect(said).toHaveLength(1);
+      ${doors.map(([wall, at]) => `door on ${wall} at ${at} width 1000`).join("\n")}
+    }`;
+    const along: [string, number][] = [
+      ["p", 2200],
+      ["p", 4500],
+      ["p", 8000],
+    ];
+    const wall = (id: string, ...points: string[]): string =>
+      `wall id=${id} partition thickness 100 { ${points.join(" ")} }`;
+    const drawn = {
+      "one run": row(wall("p", "(0,750)", "(9000,750)"), along),
+      "a point at every room": row(wall("p", "(0,750)", "(3000,750)", "(6000,750)", "(9000,750)"), along),
+      "a wall for every room, one of them drawn the other way": row(
+        [
+          wall("p1", "(0,750)", "(3000,750)"),
+          wall("p2", "(6000,750)", "(3000,750)"),
+          wall("p3", "(6000,750)", "(9000,750)"),
+        ].join("\n"),
+        [
+          ["p1", 2200],
+          ["p2", 1500],
+          ["p3", 2000],
+        ],
+      ),
+    };
+    for (const [how, src] of Object.entries(drawn)) expect([how, narrow(src).length]).toEqual([how, 1]);
+  });
+
+  it("says a curved stretch once too, its wall drawn in one piece or in three", () => {
+    const p = (r: number, degrees: number): string => {
+      const a = (degrees * Math.PI) / 180;
+      return `(${num(6000 + r * Math.cos(a))},${num(6000 - r * Math.sin(a))})`;
+    };
+    const sector = (outer: number, inner: number, from: number, to: number): string => {
+      const at = Array.from({ length: (to - from) / 5 + 1 }, (_, i) => from + 5 * i);
+      return [...at.map((d) => p(outer, d)), ...at.reverse().map((d) => p(inner, d))].join(" ");
+    };
+    const arc = (id: string, from: number, to: number): string =>
+      `wall id=${id} partition thickness 100 { ${p(5250, from)} arc ${p(5250, to)} radius 5250 ccw }`;
+    // The two walls round one centre, 6000 and 5250 out: 750 less half of 200 and half of 100.
+    const ring = (walls: string[], [a, b, c]: [string, string, string]): string => `plan "Ring" {
+      units mm
+      wall id=o exterior thickness 200 { ${p(6000, 0)} arc ${p(6000, 180)} radius 6000 ccw ${p(1500, 180)} ${p(1500, 0)} close }
+      ${walls.join("\n")}
+      wall partition thickness 100 { ${p(5225, 60)} ${p(1500, 60)} }
+      wall partition thickness 100 { ${p(5225, 120)} ${p(1500, 120)} }
+      room id=corr polygon ${sector(6000, 5250, 0, 180)} uses hall
+      room id=a polygon ${sector(5250, 1500, 0, 60)} uses bedroom
+      room id=b polygon ${sector(5250, 1500, 60, 120)} uses bedroom
+      room id=c polygon ${sector(5250, 1500, 120, 180)} uses bedroom
+      opening at ${p(6000, 90)} width 1000 wall o
+      door at ${p(5250, 35)} width 1000 wall ${a}
+      door at ${p(5250, 90)} width 1000 wall ${b}
+      door at ${p(5250, 145)} width 1000 wall ${c}
+    }`;
+    expect(narrow(ring([arc("i", 0, 180)], ["i", "i", "i"]))).toEqual([expect.stringContaining("600 mm clear")]);
+    const three = [arc("i0", 0, 60), arc("i1", 60, 120), arc("i2", 120, 180)];
+    expect(narrow(ring(three, ["i0", "i1", "i2"]))).toEqual([expect.stringContaining("600 mm clear")]);
   });
 });
