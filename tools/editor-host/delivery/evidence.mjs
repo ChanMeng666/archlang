@@ -160,17 +160,24 @@ export const recordFiles = (paths) =>
     return { file: basename(path), version: digest(body).slice(0, 12), text: body };
   });
 
-/** Split a command line into files and options. `known` gives how each option is read: flag, one value or many. */
+/** Split a command line into files and options. `known` gives how each option is read: flag, one value or many.
+ *  An option of many is written again for each value, so a file straight after one is refused, not read elsewhere. */
 export function commandLine(args, known, usage) {
   const files = [];
   const options = {};
+  let last;
   for (let i = 0; i < args.length; i++) {
     const name = args[i];
     if (!name.startsWith("--")) {
+      if (known[last] === "many")
+        fail(
+          `${basename(name)} follows the value of ${last}, which takes one file. Write ${last} before each of its files, and put the other files first`,
+        );
       files.push(name);
       continue;
     }
     const kind = Object.hasOwn(known, name) ? known[name] : fail(usage);
+    last = name;
     if (kind !== "many" && options[name] !== undefined) fail(usage);
     if (kind === "flag") options[name] = true;
     else {

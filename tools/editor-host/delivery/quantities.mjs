@@ -322,6 +322,9 @@ function measure(revision, evidence) {
       raw: null,
     };
 
+    // The plan after the work has no such wall any more. The plan as drawn still does, with its line and its id.
+    for (const wall of ir.drawn?.walls ?? [])
+      if (wall.status === "demolish" && passages.has(wall.id)) elements.set(`wall ${wall.id}`, wall);
     const gone = [...passages].map(([id, edges]) => {
       const { record } = take("paving", level, [id]);
       if (record?.laid) problem("no-doorway", level, [id], "a demolished wall is no doorway", [record]);
@@ -634,9 +637,13 @@ export function toText(report) {
   for (const r of unmatched) lines.push(`  ${r.no}  ${r.shown ?? "unknown"}, of ${names(r.objects)}`);
   if (report.agreements.length) lines.push("", "Agreed outside the plan");
   for (const a of report.agreements) lines.push(`  ${a.id} ${a.object} [${a.basis}] ${a.method}. ${cite(a.source)}`);
-  if (report.problems.length) lines.push("", "To settle first");
-  for (const p of report.problems)
-    lines.push(`  ${p.code}: ${p.detail}${p.lines.length ? ` (${names(p.lines)})` : ""}`);
+  for (const [problems, where] of [
+    [report.problems, ""],
+    [report.parent?.problems ?? [], ` in ${earlier?.id}`],
+  ]) {
+    if (problems.length) lines.push("", `To settle first${where}`);
+    for (const p of problems) lines.push(`  ${p.code}: ${p.detail}${p.lines.length ? ` (${names(p.lines)})` : ""}`);
+  }
   if (report.to_check.length) lines.push("", "Still to check");
   for (const c of report.to_check) lines.push(`  ${c.no}: ${c.needs}`);
   return lines.join("\n");
@@ -654,7 +661,7 @@ export function exampleTable(id) {
 
 const USAGE = `Usage: node quantities.mjs [A|B|C] [--json]
        node quantities.mjs plan.arch [records.jsonl ...] [--revision name] [--json | --check table.json]
-         [--parent old.arch [--parent-revision name] [--parent-records records.jsonl ...]]`;
+         [--parent old.arch [--parent-revision name] [--parent-records old.jsonl]...]`;
 const OPTIONS = {
   "--json": "flag",
   "--check": "one",
@@ -665,7 +672,7 @@ const OPTIONS = {
 };
 
 /** The example by its letter, or a plan of your own. The records serve the parent too unless it has its own.
- *  Code 1 means there is something to settle, or that the table sent back differs. */
+ *  Code 1 means there is something to settle in either plan, or that the table sent back differs. */
 export function main(args) {
   const { files, options } = commandLine(args, OPTIONS, USAGE);
   const [name = "C", ...rest] = files;
@@ -706,7 +713,7 @@ export function main(args) {
   }
   const report = inputs ? quantityTable(...inputs) : exampleTable(name);
   const output = options["--json"] ? JSON.stringify(report, null, 2) : toText(report);
-  return { output, code: report.problems.length ? 1 : 0 };
+  return { output, code: report.problems.length || report.parent?.problems.length ? 1 : 0 };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) runCommand(main);

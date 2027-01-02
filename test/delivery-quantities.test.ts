@@ -355,6 +355,19 @@ it.each([
   settled(table, plan, [], parent);
 });
 
+it.each([
+  ["with an id", "wall id=old partition", "old", true, 0],
+  ["without one", "wall partition", "partition_2", false, null],
+])("names the line of a demolished wall %s", (_, wall, id, id_written, change) => {
+  const plan = named(removed("  room id=bed at (4000,0) size 4000x4000").replace("wall id=old partition", wall));
+  const parent = { revision: plan, evidence: [] };
+  const table = quantityTable(plan, [], parent);
+  // The plan's name, its units and its grid stand on the first three lines, the outside wall on the fourth.
+  const sources = [{ file: "n.arch", version: "1", line: 5 }];
+  expect(row(table, `1.doorway.${id}`)).toMatchObject({ raw: 0, sources, id_written, change });
+  settled(table, plan, [], parent);
+});
+
 it("does not take one unnamed room for another", () => {
   const parent = {
     revision: named("  room at (0,0) size 3000x3000\n  room at (3000,0) size 2000x3000", "A"),
@@ -514,5 +527,54 @@ it("reads plans and records from files, and checks a table that comes back", asy
     ])
       expect(() => main(args), args.join(" ")).toThrow("Usage");
     expect(() => main([now, put("broken.jsonl", "{")])).toThrow("broken.jsonl:1 is not JSON");
+  });
+});
+
+it("keeps every file of the earlier records apart from the current ones", async () => {
+  await withTmpDir((dir: string) => {
+    const put = (name: string, text: string) => {
+      writeFileSync(join(dir, name), text);
+      return join(dir, name);
+    };
+    const was = put("old.arch", revisions.A.source);
+    const now = put("new.arch", revisions.B.source);
+    const [floor, glass] = agreements.map((d: Row) => d.text);
+    const current = put("glazing.jsonl", glass);
+    const old = [put("glazing-old.jsonl", glass), put("paving-old.jsonl", floor)];
+    const start = [now, current, "--parent", was];
+    const each = main([...start, ...old.flatMap((file) => ["--parent-records", file]), "--json"]);
+    expect(each.code).toBe(0);
+    const table = JSON.parse(each.output);
+    const files = (r: Row) => r.evidence.map((d: Row) => d.file);
+    expect(files(table)).toEqual(["glazing.jsonl"]);
+    expect(files(table.parent)).toEqual(["glazing-old.jsonl", "paving-old.jsonl"]);
+    // Nobody agreed on the doorway for the current plan. In the earlier one it was 900 × 100.
+    expect(row(table, "1.doorway.inside")).toMatchObject({ raw: null, status: "pending", before: { raw: 90_000 } });
+    // A second name straight after the option would have counted for the current plan.
+    expect(() => main([...start, "--parent-records", ...old])).toThrow(
+      "paving-old.jsonl follows the value of --parent-records, which takes one file. Write --parent-records before each of its files, and put the other files first",
+    );
+    expect(() => main([now, "--parent", was, "--parent-records", old[0]!, current])).toThrow("glazing.jsonl follows");
+    expect(() => main([now, "--jsn"])).toThrow("[--parent-records old.jsonl]...");
+  });
+});
+
+it("says what is to settle in the earlier plan, and ends with code 1 for it", async () => {
+  await withTmpDir((dir: string) => {
+    const put = (name: string, text: string) => {
+      writeFileSync(join(dir, name), text);
+      return join(dir, name);
+    };
+    const was = put("old.arch", revisions.A.source);
+    const now = put("new.arch", revisions.B.source);
+    const files = agreements.map((d: Row) => put(d.file, d.text));
+    const stray = put("stray.jsonl", JSON.stringify({ ...paving, id: "P-09", door: "gone" }));
+    const args = [now, ...files, "--parent", was, ...[...files, stray].flatMap((file) => ["--parent-records", file])];
+    const { code, output } = main(args);
+    expect(code).toBe(1);
+    expect(output).toContain("To settle first in old\n  no-such-object: revision old has no such doorway on level 1");
+    expect(output).not.toContain("To settle first\n");
+    const json = main([...args, "--json"]);
+    expect([json.code, codes(JSON.parse(json.output))]).toEqual([1, []]);
   });
 });

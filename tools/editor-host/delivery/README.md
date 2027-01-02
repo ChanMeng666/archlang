@@ -27,11 +27,15 @@ node tools/editor-host/delivery/quantities.mjs flat.arch paving.jsonl --check ta
 
 - `--revision` names the revision. Without it, the plan's file name is used.
 - `--parent` compares with an earlier plan, and `--parent-revision` names that one. Both plans use the same records
-  unless you add `--parent-records` with a file, once for each file.
+  unless you give the earlier one its own. Write `--parent-records` before each of its files, after the current ones:
+  `quantities.mjs flat.arch glazing.jsonl --parent older.arch --parent-records glazing-old.jsonl --parent-records paving-old.jsonl`
 - `--check` compares a table somebody sent back. Give the same plan, records, parent and names it was made with.
 - A record file has no version of its own here, so the rows show the first 12 characters of its digest.
-- Exit code 1 means there is something to settle, or the table differs. Exit code 2 means a wrong command, or a
-  file or record that cannot be read.
+- Exit code 1 means there is a problem under `To settle first`, in your plan or in the earlier one, or that the
+  table differs. What is only missing stands under `Still to check` and does not change the code. Exit code 2
+  means a wrong command, or a file, plan or record that cannot be read.
+- Windows PowerShell 5.1 saves what `>` catches as UTF-16, which `--check` refuses. Let `cmd` save the file:
+  `cmd /c "node tools/editor-host/delivery/quantities.mjs flat.arch paving.jsonl --json > table.json"`
 
 ## The parts of each door
 
@@ -142,11 +146,13 @@ The table of B is compared with A, and that of C with B. Widening the inner door
 - `raw` is the unrounded figure in mm² and `shown` the rounded one. `change` is taken from the two `raw`
   figures, never from the rounded ones. A row that only one revision has gets its own reason.
 - `takeoff` gives the matching line of `archlang takeoff --format csv` and its value.
-- A row number is the storey, the section and the object. It stays the same from one revision to the next
-  for an object with an id written in the plan.
-- The compiler numbers a room, door or window without one, and the number can pass to another object when
-  something is removed. Such a row (`id_written` is false) is never compared: its change is unknown, it stands in
-  `to_check`, and `parent.unmatched` lists what the earlier plan had. Write ids to get the changes.
+- A row number is the storey, the section and the object: a room, doorway or window by its id, `floor` for a total,
+  and the kind and width for a count of doors or windows. An id written in the plan keeps its number from one
+  revision to the next.
+- The compiler numbers a room, door, opening, window or demolished wall without one, and the number can pass to
+  another object when something is removed. A row for one such object has `id_written` false and is never compared:
+  its change is unknown, and `parent.unmatched` lists what the earlier plan had. If the row is counted, `to_check`
+  names it too. Totals and the counts of doors and windows are still compared. Write ids to get the other changes.
 
 ### What the plan does not say
 
@@ -177,7 +183,9 @@ It finds a table that does not belong to your plan. It does not check the plan i
 
 - Net floor leaves out walls only. Columns and furniture are not taken off, as in `describe()`.
 - Where rooms overlap, their sum is not the floor of the storey, so the total has no unrounded figure and `covered` is unknown.
-  An overlap too small to change the second decimal is not noticed.
+  This is read from rounded figures, so a small overlap can go unnoticed, and with more rooms more of it can: twelve
+  rooms in a row, each 4 mm over the next, hide 0.044 m². `archlang compile` warns of overlapping rooms with
+  `W_ROOM_OVERLAP`, from just over 1 mm. Settle those first.
 - A doorway in a curved wall, or a door made by a component, has no depth here and stays unknown. So does one whose
   rooms `describe()` cannot settle, such as a door with a wall end in the middle of it.
 - Up to 1000 rooms, doorways, doors and windows, 50 storeys and 64 panes in a record.
