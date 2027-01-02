@@ -85,9 +85,9 @@ vi.stubGlobal(
 );
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 // Loaded here, they spend no test's time.
-document.body.innerHTML = /<body[^>]*>([\s\S]*)<\/body>/
-  .exec(readFileSync("playground/index.html", "utf8"))![1]!
-  .replace(/<script[\s\S]*?<\/script>/g, "");
+const page = new DOMParser().parseFromString(readFileSync("playground/index.html", "utf8"), "text/html");
+for (const script of page.querySelectorAll("script")) script.remove();
+document.body.innerHTML = page.body.innerHTML;
 const { compile: wholeCompile } = await vi.importActual<typeof import("archlang")>("archlang");
 const { OPENING_FAILED } = await import("../src/opening-reader.js");
 const { mountActions } = await import("../src/actions.js");
@@ -155,7 +155,7 @@ describe("the editor's suggestions", () => {
     const at = source.indexOf("|");
     const view = new EditorView({
       parent: document.body,
-      doc: source.replace("|", ""),
+      doc: source.slice(0, at) + source.slice(at + 1),
       selection: { anchor: at },
       extensions: [archCompletion(), EditorView.exceptionSink.of((err) => thrown.push(err))],
     });
@@ -183,7 +183,8 @@ describe("the editor's suggestions", () => {
   });
 
   it("the marks in the gutter: read again once it is in, and compile()'s", async () => {
-    const source = A.replace("}", "  window on a.top at 9000 from start width 800\n}");
+    const end = A.indexOf("}");
+    const source = `${A.slice(0, end)}  window on a.top at 9000 from start width 800\n${A.slice(end)}`;
     net.missing = 1;
     const marks = await compileDiagnostics(source);
     expect(marks.map((d) => d.code)).toEqual(wholeCompile(source).diagnostics.map((d) => d.code));

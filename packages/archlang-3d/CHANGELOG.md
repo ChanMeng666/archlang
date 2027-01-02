@@ -17,16 +17,6 @@
   left out "for lack of space".
 - The top of a parapet that runs up the sheet is written on the roof plan, past the wall where the figure has no
   place beside it and none outside it either. At 1:50 a wall 200 mm thick or more had none.
-
-### Added
-
-- `check <model.glb> --json` lists what it did not look at, and why, under `verify.notRun`, and the command prints it.
-  `./node` exports `checkGlbFile`, which returns the checks with that list (card RM9.983).
-- `build --json` says under `assumptions` that a wall's `material` (`brick`, `concrete`, …) is not in the GLB, one
-  `wall-material-not-in-glb` row for each word. The file itself is unchanged (card RM9.983).
-
-### Fixed
-
 - `check <model.glb>` passed a broken or emptied model. It now reads the shells back from the file (`V-GEO-02`, after
   the two checks it had) and fails one that is open, inside out or flat, and a node with no closed shell. It also
   fails a file without exactly one scene, the default one; a storey that is moved, turned or scaled; a node with no
@@ -40,6 +30,10 @@
 
 ### Added
 
+- `check <model.glb> --json` lists what it did not look at, and why, under `verify.notRun`, and the command prints it.
+  `./node` exports `checkGlbFile`, which returns the checks with that list (card RM9.983).
+- `build --json` says under `assumptions` that a wall's `material` (`brick`, `concrete`, …) is not in the GLB, one
+  `wall-material-not-in-glb` row for each word. The file itself is unchanged (card RM9.983).
 - An island with stools along one side (`seating`) is built from its own outlines: the worktop, the cabinets recessed
   under it, and a stool at each place the plan draws one. The island is 900 mm high with the worktop's underside at 870 mm
   and a stool is 650 mm high; `assumptions` lists the three. An outlined island with `seating` no longer stands as a

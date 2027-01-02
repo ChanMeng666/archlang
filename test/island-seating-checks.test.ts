@@ -665,7 +665,7 @@ suite("repair", () => {
   it("says so, and moves nothing, when only a stool is in the wrong", () => {
     for (const thing of [
       isl(2000, 5600), // its stools run into the wall below
-      `${isl(2000, 1500).replace("isl ", "isl ")}\n  column id=c at (2300,2650) size 200x200`,
+      `${isl(2000, 1500)}\n  column id=c at (2300,2650) size 200x200`,
     ]) {
       const out = repair(roomed(thing));
       expect(out.changed).toBe(false);
