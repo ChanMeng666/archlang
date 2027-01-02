@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.
+  The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
+  embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that
+  code and it does not load, the page says so and does not draw the plan without it.
+
 ### Fixed
 
 - **Behaviour change.** `W_GARAGE_TOO_NARROW` now measures a garage's width between the inner
@@ -22,6 +29,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A window onto a courtyard, terrace or balcony counts as before, and so does one that faces undrawn
   ground for part of its clear width. `describe().windows[].room`
   does not change. An existing plan can gain a warning and fail `lint --strict`.
+- Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
+  while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
+  within its own span, and stays nearest its own line; a thickness figure moves along its wall, across
+  it or to the nearest wall of its thickness, never onto a dimension line; and a tag from
+  `schedule openings` moves to the clear place nearest its opening, and never nearer another of its
+  kind, off numbers, room names and other tags. The number of a `dim` you wrote never moves. Where the
+  search ends with no clear place the text stays, and `W_ANNOTATION_OVERLAP` now reports it with a way
+  out; `expect` accepts that warning on a door, a window or a wall too. A drawing where none of them
+  touched is unchanged.
+- **Behaviour change.** A door from outside that furniture or a stair partly covers is now measured
+  between its jambs and the pieces. A 1000 mm front door with a cabinet over all but 550 mm of it read
+  940 mm clear, and `lint` said nothing. It now reads 550 mm, and `W_PATH_TOO_NARROW` names the
+  cabinet. Existing plans can gain this warning and fail `lint --strict`, and the widths in
+  `describe().circulation` can go down. Where no one fits through, `blocked[].widestWayInMm` is now the
+  width left at that door, which can be more or less than before. The part of a stair with headroom
+  to walk beneath does not count, read from the height the stair really climbs. Where the widest gap
+  leads into a dead end, the walk past it reads the gaps it goes through. A piece drawn with `polygon` is
+  measured by its outline. A hint to widen such a door is given only where the wider door would
+  clear the furniture too. The work is bounded: a plan past the limit gets `circulation: null` on the storeys
+  not measured, and `lint` reports `plan-budget`.
+- **Behaviour change.** A stair, lift or escalator that closes the door from outside is now named.
+  `W_PATH_TOO_NARROW` says which one stands there, and `describe().circulation.blocked[]` lists its id in
+  the new `runs` field, for each room only those at its own door. Before, the rooms were only listed in `unmeasured` with `no_threshold`.
+- **Behaviour change.** Furniture written `mat` or `doormat` is now stepped on, as a `rug` is. It no
+  longer narrows a walk or takes up free floor.
+- **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
+  said its rooms could be reached while `egress` found no way out. Existing plans can gain
+  `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
 
 ## [1.90.0] - 2027-01-01
 

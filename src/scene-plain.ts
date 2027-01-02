@@ -2,6 +2,7 @@
  * `toScene` with no caption's words, for what reads a Scene and never prints one.
  * Apart because the playground takes whole files (`src/compile-path.ts`), and `compile()` draws by `drawScene`.
  */
+import { settleAnnotations } from "./annotation-settle.js";
 import { SCENE_RENDERERS } from "./sheet-table-nodes.js";
 import type { CompileOptions } from "./types.js";
 import type { ResolvedPlan } from "./ir.js";
@@ -11,6 +12,7 @@ import type { CirculationWalks } from "./overlays/circulation.js";
 import { drawScene } from "./scene-build.js";
 import { captionsIn } from "./describe/caption.js";
 
+const RENDERERS = { ...SCENE_RENDERERS, place: settleAnnotations };
 const WITH_IDS = captionsIn();
 
 /**
@@ -40,5 +42,5 @@ export function toScene(
   runtime: Runtime = BUILTIN_RUNTIME,
   walks?: CirculationWalks,
 ): Scene {
-  return drawScene(plan, opts, runtime, undefined, SCENE_RENDERERS, undefined, undefined, walks, WITH_IDS);
+  return drawScene(plan, opts, runtime, undefined, RENDERERS, undefined, undefined, walks, WITH_IDS);
 }
