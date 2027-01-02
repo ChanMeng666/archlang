@@ -219,8 +219,10 @@ takes `world`, or it gives `E_IMPORT_NOT_FOUND`; the `node engine_facts.mjs` com
 
 The two field gaps (the clear ring, and each fixture's catalogued front clearance) were core work
 that only added fields: roadmap cards RM9.192 and RM9.193. The shafts row would
-need a new language form, which is a decision for the project's owner, not a field. `describe
---facts walls` (#681) is a separate, older card; until it lands, `ir.walls` is the wall geometry.
+need a new language form, which is a decision for the project's owner, not a field. Since 1.78.0
+`describe(src, { facts: ["walls"] })` (`describe --facts walls --json`) also lists, in `walls`, every wall a
+storey draws, the walls `walls from rooms` derives among them. Each row has its centreline, thickness and
+category. `engine_facts.mjs` reads `ir.walls`.
 
 **Suggestions back, without new syntax.** An engine can return what it proposes the way `reroll()`
 does: a UTF-16 span and the replacement text (`{ span, replacement }`), which the user applies or

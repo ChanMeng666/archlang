@@ -448,6 +448,26 @@ export const T0_UTILITY: Readonly<Record<string, T0Family>> = {
       ];
     },
   },
+  squat_wc: {
+    names: ["squat_wc", "squat_toilet"],
+    heightMm: 30,
+    materials: ["ceramic", "metal"],
+    gen(W, D) {
+      const [hw, hd] = [W / 2, D / 2];
+      // `drawSquatWc`: a slab at the floor with the pan let into it, a footrest either side. The pan is a
+      // shallow recess (nothing is built below the floor), its waste near the back.
+      const half = Math.min(W * 0.21, D * 0.2);
+      const hole = { x0: -half, x1: half, z0: -hd + D * 0.14, z1: hd - D * 0.09, radius: half * 0.75 };
+      const r = half * 0.28;
+      const cz = -hd + D * 0.28;
+      return [
+        P("ceramic", -hw, hw, -hd, hd, 0, 4, { radius: Math.min(W, D) * 0.06 }),
+        P("metal", -r, r, cz - r, cz + r, 4, 6, { round: true }),
+        P("ceramic", -hw, hw, -hd, hd, 4, 20, { radius: Math.min(W, D) * 0.06, holes: [hole] }),
+        ...pair(P("ceramic", -W * 0.44, -W * 0.27, -hd + D * 0.34, -hd + D * 0.74, 20, 30, { radius: W * 0.04 })),
+      ];
+    },
+  },
   laundry_sink: {
     names: ["laundry_sink", "laundry_tub"],
     heightMm: 1150,

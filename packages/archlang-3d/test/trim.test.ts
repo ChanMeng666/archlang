@@ -799,6 +799,9 @@ describe("the sill and the board on a thin curved wall (card RM9.1011)", () => {
     );
     expect(node(m, "L1/window:x:reveal")?.shells.length ?? 0).toBe(built);
     expect(rows(m, "x")).toContainEqual(["window-reveal-lining", value]);
+    // No part, no colour of one, and nothing said to be dropped from it.
+    expect(m.assumptions.some((a) => a.field === "material(reveal)")).toBe(built > 0);
+    if (built === 0) expect(rows(m, "x").map(([rule]) => rule)).not.toContain("shell-degenerate-or-touching-hole");
   });
 
   it("any thicker, both stay inside the cut as before", () => {

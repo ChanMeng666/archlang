@@ -316,6 +316,10 @@ export const NOT_READERS: readonly { why: string; names: readonly string[] }[] =
     ],
   },
   {
+    why: "takes no argument, so there is no input to give it; `test/fixture-sizes.test.ts` reads every row it returns",
+    names: ["fixtureSizes"],
+  },
+  {
     why: "builds or changes process state (a registry, a theme, a backend, the cache, a virtual file system, the manifest): calling it between two readers would break the 'same twice' law for them, not test it",
     names: [
       "clearCache",
@@ -427,6 +431,7 @@ export function factReaders(): Record<string, Reader> {
   readers["describe facts=all"] = (s) => core.describe(s, { facts: [...core.DESCRIBE_FACTS] });
   readers["describe facts=quantities waste rings"] = (s) =>
     core.describe(s, { facts: ["quantities"], wastePct: 10, netFloorRings: true });
+  readers["describe sources"] = (s) => core.describe(s, { sources: true });
   for (const profile of core.LINT_PROFILE_NAMES) readers[`lint profile=${profile}`] = (s) => core.lint(s, { profile });
   return readers;
 }

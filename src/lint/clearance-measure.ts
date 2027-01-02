@@ -209,8 +209,12 @@ export function frontNeedMm(rules: LintRuleset, category: string): number {
   return entry === undefined ? frontClearanceMm(category) : rules.frontClearanceByCategoryMm[entry]!;
 }
 
-/** Is this category a WC (the `wc` family: `wc`, `toilet`)? */
+/** Is this category a seated WC (the `wc` family: `wc`, `toilet`)? Not a `squat_wc`: the figures the WC
+ *  rules hold a pan to were read for a seated one. */
 export const isWc = (category: string): boolean => canonicalFixture(category) === "wc";
+
+/** Is this category a squat WC (the `squat_wc` family)? */
+export const isSquatWc = (category: string): boolean => canonicalFixture(category) === "squat_wc";
 
 /** A counter, worktop, bar counter or reception desk: standing across a cased opening, it is a servery hatch, which
  *  `W_DOORWAY_BLOCKED` does not read as blocking the opening (PS2.11e). */
@@ -222,8 +226,8 @@ export const isServiceCounter = (category: string): boolean => {
 /** Is this category a cooking surface (the `stove` family: `stove`, `hob`, `cooktop`)? */
 export const isCookingSurface = (category: string): boolean => canonicalFixture(category) === "stove";
 
-/** What {@link hobRect} reads off a piece: its word, footprint, turn and reflection. */
-export type HobSource = Pick<RFurniture, "category" | "at" | "size" | "rotate" | "_mirror" | "poly">;
+/** What {@link hobRect} reads off a piece: its word, footprint, turn and reflection, and a seated island's clause. */
+export type HobSource = Pick<RFurniture, "category" | "at" | "size" | "rotate" | "_mirror" | "poly" | "_seating">;
 
 /**
  * The rectangle piece `f` cooks on, which the kitchen rules measure (`W_HOB_UNDER_WINDOW`,
@@ -488,21 +492,26 @@ export function measureWcSides(
   };
 }
 
-/** The words that say a room is accessible: "Accessible WC", "Wheelchair WC", "Disabled toilet". */
-const ACCESSIBLE_RE = /\b(?:accessible|wheelchair|disabled)\b/gi;
-
-/** A word that negates the one after it: "Non-accessible", "non accessible", "Not accessible". */
-const NEGATED_RE = /\b(?:non|not)[\s-]*$/i;
+/** A word that says a room is accessible: "Accessible WC", "Wheelchair WC", "Disabled toilet", 「无障碍卫生间」. */
+const ACCESSIBLE = String.raw`(?:\b(?:accessible|wheelchair|disabled)\b|[无無]障[碍礙])`;
+const ACCESSIBLE_RE = new RegExp(ACCESSIBLE, "i");
 
 /**
- * Does a room's label say it is accessible? One of {@link ACCESSIBLE_RE}'s words, as a whole word
- * (so "Inaccessible" is not one) and not negated ({@link NEGATED_RE}: "Non-accessible store"). The
- * language has no `uses` word for it, so the label is what says it.
+ * A negation and every accessible word that follows it with nothing between but a space, a hyphen or an "or":
+ * "Non-accessible", "not wheelchair accessible", "No disabled or wheelchair access", 「非无障碍」, 「无无障碍」.
+ */
+const NEGATED_RE = new RegExp(
+  String.raw`(?:\b(?:non|not|no|without)\b|非|不是?|[无無]|[没沒]有?)(?:[\s\-\u2010\u2011]*(?:\bn?or\b\s*)?${ACCESSIBLE})+`,
+  "gi",
+);
+
+/**
+ * Does a room's label say it is accessible? One of {@link ACCESSIBLE}'s words, as a whole word (so
+ * "Inaccessible" is not one) and outside every negated run ({@link NEGATED_RE}): "Non-accessible store /
+ * Wheelchair WC" is one. The language has no `uses` word for it, so the label is what says it.
  */
 export function labelSaysAccessible(label: string | undefined): boolean {
-  if (label === undefined) return false;
-  for (const m of label.matchAll(ACCESSIBLE_RE)) if (!NEGATED_RE.test(label.slice(0, m.index))) return true;
-  return false;
+  return label !== undefined && ACCESSIBLE_RE.test(label.replace(NEGATED_RE, " "));
 }
 
 /** How far each side is looked along for a wall: past the figure, so the message can say how
@@ -794,13 +803,14 @@ export function clearancesClear(
   const need = ctx.rules.wcSideClearanceMm;
   pay?.(ctx.furniture.length);
   const others = ctx.furniture.filter((f) => f !== self);
-  // The piece as it would stand: a moved piece keeps its reflection, which places an island's plate.
+  // The piece as it would stand: a moved piece keeps its reflection and its seats, which place an island's plate.
   const probe = {
     at: { x: fr.x, y: fr.y },
     size: { w: fr.w, h: fr.h },
     rotate,
     category,
     ...(self?._mirror ? { _mirror: true as const } : {}),
+    ...(self?._seating ? { _seating: self._seating } : {}),
   } as RFurniture;
   const hob = hobRect(probe);
   if (need !== null) {

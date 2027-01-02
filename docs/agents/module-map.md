@@ -485,6 +485,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `fixture-layers.ts` | The furniture a walk goes round. Apart because the playground takes whole files (`src/compile-path.ts`), and only a drawing with an overlay reads this. | none |
 | `fixture-orientation.ts` | Which way does a fixture face, and which of a rectangle's edges have a wall behind them. | none |
 | `fixture-schedule.ts` | The per-storey FIXTURE SCHEDULE. Read the three furniture facts that describe() reports, before drawing or measuring the sheet. No spatial search or clearance measurements. The step meter charges both scans, the expanded key lengths and… | charges the step meter |
+| `fixture-sizes.ts` | The fixture catalogue's figures as data (card RM9.1034): for each word `furniture` draws a symbol for, the size it takes when none is written, the limits a written size is held to, and the clear floor asked in front of it. For a program… | none |
 | `fixtures-catalog-facts.ts` | What the checks and the furnisher ask of the fixture catalogue. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `fixtures-catalog.ts` | Frozen fixture catalog — tacit architectural knowledge about furniture/fixtures as pure, deterministic data. Today it records which fixtures conventionally sit **against a wall** (plumbing fixtures and kitchen runs need a wall behind them… | none |
 | `format.ts` | `arch fmt` — a deterministic, comment-preserving source formatter. | charges the step meter |
@@ -723,6 +724,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `edge-ids.ts` | The doors one access edge stands for. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads them. | none |
 | `egress-walk.ts` | The way out of a storey (`describe({ facts: ["egress"] })`, card RM1.2b), and where a new door on a room's edge would open onto closed ground. Neither a drawing nor the default summary reads either, so they stay out of `analyze.ts`, which… | charges the step meter |
 | `egress.ts` | EGRESS FACTS: `describe(src, { facts: ["egress"] })`. Opt-in (card RM1.2b, backlog M.16). | charges the step meter |
+| `element-sources.ts` | `describe(src, { sources: true })`, `describe --sources` (card RM9.1033): where each element is written. Opt-in; a summary that does not ask for it is unchanged by a byte. | none |
 | `entrance-left.ts` | How wide a door from outside is left by what stands just inside it (RM9.777): furniture, columns, flights and lifts. Read by the walk (`./nav-grid.ts`) for entrances alone. | charges the step meter |
 | `entrance.ts` | A storey's ways in from outside, and its MAIN entrance (plan-soundness PS0.10). | none |
 | `exterior-tree.ts` | **The exterior walls as a tree of loops**: one storey's `exterior` walls joined as the drawing joins them, before any opening is cut, and the joined outline's loops nested. Three readers: the gross internal area and the open-shell reading… | none |
@@ -870,7 +872,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `dim.ts` | `dim [faces\|clear] (x,y)->(x,y) [offset N] [text "…"]` — dimension line with ticks + length, or `dim radius <wallId> [segment <n>]` / `dim diameter <roomId>` — a GB/T curve call-out whose geometry and text are DERIVED from the referenced… | charges the step meter |
 | `door-landing.ts` | `door … on <stair>.landing [<n>]`: the door stands on a landing of a turning stair, not on the storey's floor (card RM9.478). | charges the step meter |
 | `door-panels.ts` | How each NON-HINGED door kind is drawn in its reveal. | none |
-| `door.ts` | `door [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [swing <dir>] [slide <dir>] [open <0..1>] [lift standard\|high <mm>\|vertical] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged kind)… | none |
+| `door.ts` | `door [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [swing <dir>] [slide <dir>] [open <0..1>] [lift standard\|high <mm>\|vertical] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged kind)… | charges the step meter |
 | `drawing-facets.ts` | The part of the element table used on the drawing path. | none |
 | `elevator.ts` | `elevator [id=] at (x,y) size WxH` — a lift shaft, drawn as the car rectangle with the conventional crossed diagonals. | none |
 | `escalator.ts` | `escalator [id=] at (x,y) size WxH dir up\|down` — a moving stair, drawn as parallel chevrons along the run plus the UP/DN direction arrow. | none |
@@ -976,6 +978,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `joinery.ts` | **Wall joinery** — one boundary for a whole set of walls, with no line drawn inside another wall's solid. | none |
 | `min-rect.ts` | The exact minimum-area enclosing rectangle of a point set on the 0.001 mm lattice (plan-soundness PS5.1b; taste criteria R9 and R18). | none |
 | `opening-jambs.ts` | Measure to the nearer jamb along one resolved horizontal or vertical run. Stations are x or y in the run's frame, even when a wall was drawn backwards. | charges the step meter; Two body scans, one standing-segment scan, one junction scan and one step per contributing ID. |
+| `outline-point.ts` | The one point a furniture outline is known by: the room that holds it is the piece's room, and the piece's label stands there. It is the SHAPE's point: turning or mirroring the outline by any of the eight symmetries of the square… | none |
 | `polygon-extra.ts` | Ring readings no drawing takes. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `polygon.ts` | Simple-polygon math for **polygonal rooms**. | charges the step meter |
 | `rect.ts` | Shared axis-aligned rectangle math for the analysis/repair layer. | none |
@@ -1089,6 +1092,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `storeys.ts` | The storeys `lint()` reads and the building fact each is read with: the per-storey {@link BuildingContext} of a multi-storey plan ({@link buildingContexts}) and the plan's dwelling reading (PS2.18). Stated once here so every reader of a… | none |
 | `unchained-openings.ts` | Which exterior openings `dims auto all` leaves off every chain (`W_OPENING_NOT_DIMENSIONED`), asked of the same facade model the chains are drawn from (`src/facade.ts`). Apart from it (card RM9.500), so a compile, which draws the chains… | none |
 | `values-ref.ts` | The figures a lint warning's sentence states, as data (card AF125): what was measured, the limit, by how much it misses, and which elements it is about. Kept BESIDE the diagnostic in a `WeakMap`, never on it, as the ruleset reference… | none |
+| `walls-in-line.ts` | Two standing walls written end to end on one line are one wall to the enclosure rules (`W_BOUNDARY_NO_WALL`, `W_ROOM_NOT_ENCLOSED`; card RM9.1015). A room edge through the joint, square to them, only touches the end of each, as it does a… | none |
 | `wc-front-zone.ts` | The WC access zone of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5, key "a. WC access zone" [V]: 1100 mm deep in front of the pan, and the 350 mm to the wall side of its centreline, read to both sides (a plan does not say which side… | none |
 | `widened-stair.ts` | The floor a turning stair takes once its flights are widened, for the walk `W_PATH_TOO_NARROW` measures again before it says a wider stair lets the walk clear (card RM9.491). | none |
 | `window-rooms.ts` | Which rooms each of a storey's windows and glazed doors lights, read once per lint context under the storey's step meter and the plan's total (`./plan-steps.ts`). Every rule that asks about a room's daylight, or names a window by its… | none |

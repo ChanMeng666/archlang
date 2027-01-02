@@ -16,6 +16,7 @@ import {
   FAULTS,
   loose,
   moved,
+  NOT_FINITE,
   NOT_READ,
   ORDER,
   type SecondReader,
@@ -432,6 +433,42 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
     for (const layer of ["A-DOOR", "A-WALL-INTR", "A-GLAZ"]) {
       expect(brief(receive(MAIN, circle(layer)))).toEqual(["open cannot read DXF"]);
     }
+  });
+
+  it("names an entity whose coordinate is no finite number and compares the rest (RM9.998)", () => {
+    const report = (c: Parameters<typeof receive>[1]) => receive(MAIN, c);
+    for (const bad of ["nan", "NaN", "1e999", "x"]) {
+      const broken = ["A-DOOR", "A-WALL-INTR", "TEMP"].flatMap((layer, i) =>
+        line(`FF1${i}`, layer, [7777, 0], [100, 0]).map((v) => (v === "7777" ? bad : v)),
+      );
+      const got = report((dxf) => appended(dxf, broken));
+      expect(got.verdict, bad).toBe("undetermined");
+      expect(
+        got.findings.map((f) => f.detail),
+        bad,
+      ).toEqual(["A-DOOR", "A-WALL-INTR", "TEMP"].map((l, i) => `LINE FF1${i} on ${l}: ${NOT_FINITE}`));
+      // Every part is still measured where the same file without those lines has it.
+      expect(got.storeys[0]!.moves, bad).toEqual(receive().storeys[0]!.moves);
+    }
+    // A mistake elsewhere in the file is still found.
+    const both = report((now, was) =>
+      appended(FAULTS["only the old swing arc"]!(now, was), line("FF10", "TEMP", [Number.NaN, 0], [1, 0])),
+    );
+    expect(brief(both)).toContain("open cannot read DXF");
+    expect(both.findings.find((f) => f.what === "arc")?.off_mm).toEqual([-500, 0]);
+  });
+
+  it("names a number that is finite in the file and not in millimetres (RM9.998)", () => {
+    const got = receive(MAIN, (dxf) => appended(resized(dxf, 1 / 1000, 6), line("FF10", "A-DOOR", [1e306, 0], [1, 0])));
+    expect(got.findings.map((f) => f.detail)).toEqual([`LINE FF10 on A-DOOR: ${NOT_FINITE}`]);
+  });
+
+  it("does not take a dimension with no finite span as proof of the scale (RM9.998)", () => {
+    const dimension = ["0", "DIMENSION", "5", "FF20", "8", "TEMP", "70", "1", "1", "9000"];
+    const at = ["13", "x", "23", "0", "14", "9000", "24", "0"];
+    const mine = draw(appended(after!.dxf, [...dimension, ...at]));
+    expect(mine.problems).toEqual([`DIMENSION FF20: ${NOT_FINITE}`]);
+    expect(mine.dimensions).toEqual(draw(after!.dxf).dimensions);
   });
 
   it("uses the same reader batch for the corresponding bad deliveries (RM9.948)", () => {

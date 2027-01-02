@@ -14,10 +14,10 @@ import {
   type Scene3D,
   T0_FAMILIES,
   t0Shells,
-  validateScene3D,
 } from "../src/index.js";
-import { MAX_FURNITURE_PARTS, withinParts } from "../src/mesh/parts-budget.js";
-import { t0PartCount } from "../src/mesh/t0.js";
+import { MAX_FURNITURE_PARTS, pastParts } from "../src/mesh/parts-budget.js";
+import { t0PartCount, t0Reach } from "../src/mesh/t0.js";
+import { walkBuilding } from "../src/replay/walk.js";
 import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
 
 const RULE = "furniture-parts-over-limit";
@@ -32,6 +32,12 @@ const builtOf = (s: Scene3D): number => pieces(s).reduce((n, f) => n + (t0Shells
 const said = (m: Mesh3D): Assumption[] => m.assumptions.filter((a) => a.rule === RULE);
 const others = (m: Mesh3D) => m.nodes.filter((n) => n.kind !== "furniture");
 const furniture = (m: Mesh3D) => m.nodes.filter((n) => n.kind === "furniture");
+
+/** The underside and the top (µm over the floor) of shells. */
+function heights(shells: ReadonlyArray<{ positions: number[] } | null>, over = 0): [number, number] {
+  const ys = shells.flatMap((s) => s?.positions.filter((_, k) => k % 3 === 1) ?? []);
+  return [Math.min(...ys) - over, Math.max(...ys) - over];
+}
 
 /** Two storeys: an ordinary piece, a reflected one, a hung one, a turned one, an unknown word and a seated island. */
 const HOUSE = `plan "t" { units mm grid 0
@@ -55,7 +61,7 @@ const HOUSE = `plan "t" { units mm grid 0
 
 describe("the count made before building", () => {
   const HALF = Math.ceil(EXAMPLES_LIST.length / 2);
-  it("is the number of shells, for every family and size", () => {
+  it("is the number of shells, and the reach theirs, for every family and size", () => {
     let counted = 0;
     for (const family of Object.keys(T0_FAMILIES))
       for (const [w, d] of [
@@ -75,9 +81,11 @@ describe("the count made before building", () => {
             yawDeg,
             asset: `t0:${family}`,
           };
-          const shells = t0Shells(f, 0)?.shells.length;
-          expect(t0PartCount(f), `${family} ${w}x${d} ${yawDeg}`).toBe(shells ?? null);
-          if (shells !== undefined) counted++;
+          const shells = t0Shells(f, 0)?.shells;
+          expect(t0PartCount(f), `${family} ${w}x${d} ${yawDeg}`).toBe(shells?.length ?? null);
+          // And its plain box is as high as the piece, a hung one's from its own underside. (A miniature is built lower.)
+          if (w > 40) expect(t0Reach(f), `${family} ${w}x${d} ${yawDeg}`).toEqual(shells ? heights(shells) : null);
+          if (shells) counted++;
         }
     expect(counted).toBeGreaterThan(900);
   });
@@ -98,11 +106,12 @@ describe("the count made before building", () => {
       read++;
       let built = 0;
       for (const f of pieces(s)) {
-        const shells = t0Shells(f, 0)?.shells.length;
-        expect(t0PartCount(f), `${name} ${f.id}`).toBe(shells ?? null);
-        built += shells ?? 1;
+        const shells = t0Shells(f, 0)?.shells;
+        expect(t0PartCount(f), `${name} ${f.id}`).toBe(shells?.length ?? null);
+        expect(t0Reach(f), `${name} ${f.id}`).toEqual(shells ? heights(shells) : null);
+        built += shells?.length ?? 1;
       }
-      expect(withinParts(s).scene, name).toBe(s);
+      expect(pastParts(s), name).toBeUndefined();
       top = Math.max(top, built);
     }
     expect(read).toBeGreaterThan(atLeast);
@@ -116,41 +125,127 @@ describe("past the bound", () => {
   const house = scene(HOUSE);
   for (const f of pieces(house)) if (f.id === "turned") f.yawDeg = -30;
 
+  /** `s` past the bound, by long runs of cabinets far from everything it holds. */
+  const crowded = (s: Scene3D): Scene3D => {
+    const run = pieces(scene(rows(1)))[0]!;
+    const far = Array.from({ length: 900 }, (_, i) => ({
+      ...run,
+      id: `far${i}`,
+      centre: [900_000_000, i * 1_000_000] as [number, number],
+    }));
+    const [first, ...rest] = s.levels;
+    return { ...s, levels: [{ ...first!, furniture: [...first!.furniture, ...far] }, ...rest] };
+  };
+  const own = (m: Mesh3D) => furniture(m).filter((n) => !n.id.startsWith("far"));
+
   it("counts all storeys together, and the bound itself is still inside", () => {
     const all = builtOf(house);
-    expect(withinParts(house, all).scene).toBe(house);
-    const past = withinParts(house, all - 1);
-    expect(past.scene).not.toBe(house);
+    expect(pastParts(house, all)).toBeUndefined();
+    // Five have a generator. The turned chair and the unknown word are boxes either way.
+    expect(pastParts(house, all - 1)?.value).toMatchObject({ built: "greybox", pieces: 5 });
     // Each storey alone is inside it.
-    for (const level of house.levels) {
-      const one = { ...house, levels: [level] };
-      expect(withinParts(one, all - 1).scene).toBe(one);
-    }
+    for (const level of house.levels) expect(pastParts({ ...house, levels: [level] }, all - 1)).toBeUndefined();
   });
 
-  it("every piece is a box, and the walls, slabs, doors, windows and roofs are as they were", () => {
-    const { scene: boxed, ledger } = withinParts(house, 20);
-    expect(validateScene3D(boxed)).toEqual([]);
+  it("every piece is one box, and a piece that was one keeps its reason", () => {
     const before = buildMesh(house);
-    const after = buildMesh(boxed);
+    const after = buildMesh(crowded(house));
     expect(others(after)).toEqual(others(before));
     expect(others(after).length).toBeGreaterThan(5);
-    expect(furniture(after).map((n) => n.key)).toEqual(furniture(before).map((n) => n.key));
-    for (const n of furniture(after)) {
+    expect(own(after).map((n) => n.key)).toEqual(furniture(before).map((n) => n.key));
+    for (const n of own(after)) {
       expect(n.shells, n.key).toHaveLength(1);
       expect(n.extras.asset, n.key).toBe("greybox");
+      expect(n.extras.mirror, n.key).toBeUndefined();
     }
-    // Five have a generator. The turned chair and the unknown word are boxes either way.
-    expect(ledger.map((a) => a.value)).toMatchObject([{ built: "greybox", pieces: 5 }]);
-    const turned = (m: Mesh3D) => m.assumptions.filter((a) => a.rule === "furniture-t0-not-quarter-turn");
-    expect(turned(after)).toEqual(turned(before));
-    expect(turned(after)).toHaveLength(1);
+    const of = (m: Mesh3D, rule: string) => m.assumptions.filter((a) => a.rule === rule);
+    expect(of(after, "furniture-t0-not-quarter-turn")).toEqual(of(before, "furniture-t0-not-quarter-turn"));
+    expect(of(after, "furniture-t0-not-quarter-turn")).toHaveLength(1);
+    // A box has no materials and no stools to tell of.
+    expect(of(before, "furniture-material-default").length).toBeGreaterThan(3);
+    expect(of(after, "furniture-material-default")).toEqual([]);
+    expect(of(after, "island-worktop-underside-default")).toEqual([]);
+    expect(of(after, "furniture-polygon-as-bounding-block")).toEqual([]);
+  });
+
+  /** Pieces that lie flat, hang and stand high, some of them in the way of a door's casing or a window's board. */
+  const ROOM = scene(`plan "t" { units mm grid 0
+    wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    wall id=p partition thickness 100 { (5000,0) (5000,7000) }
+    room id=a at (0,0) size 5000x7000
+    room id=b at (5000,0) size 4000x7000
+    door id=d on p at 50% width 900
+    door id=d2 on p at 20% width 900
+    window id=x on w at 8% width 1200 sill 1300 head 2000
+    furniture carpet id=carpet at (4000,2500) size 950x2000
+    furniture chair id=chair at (4200,3300) size 500x500
+    furniture rug id=rug at (5050,2500) size 1500x2000
+    furniture counter id=counter at (100,100) size 1500x600
+    furniture wall_cabinet id=cab at (100,100) size 1500x350
+    furniture upper_cabinet id=up at (4600,1860) size 350x800
+    furniture tv id=tv at (6000,100) size 1200x80
+    furniture pool id=pool at (6000,4500) size 2500x2000
+    furniture tree id=tree at (2000,5000) size 1500x1500 }`);
+
+  it.each([
+    ["an alias of a rug, flat", "carpet", 0, 12],
+    ["a rug", "rug", 0, 12],
+    ["a pool, flat", "pool", 0, 50],
+    ["a hung cabinet's alias", "cab", 1400, 2100],
+    ["a hung cabinet", "up", 1400, 2100],
+    ["a television, hung by its top", "tv", 1025, 1700],
+    ["a tree", "tree", 0, 4500],
+    ["a counter", "counter", 0, 900],
+  ])("%s: its box goes from its own underside to its own top", (_, id, low, high) => {
+    const at = (m: Mesh3D) => heights(furniture(m).find((n) => n.id === id)!.shells, 5000);
+    const m = buildMesh(crowded(ROOM));
+    expect(furniture(m).find((n) => n.id === id)!.shells).toHaveLength(1);
+    expect(at(m)).toEqual([low * 1000, high * 1000]);
+    expect(at(m)).toEqual(at(buildMesh(ROOM)));
+  });
+
+  it("walls, slabs, doors, windows and every piece of trim are as they were, beside a rug and a hung cabinet too", () => {
+    const [before, after] = [buildMesh(ROOM), buildMesh(crowded(ROOM))];
+    expect(others(after)).toEqual(others(before));
+    const casing = (m: Mesh3D, id: string) => m.nodes.find((n) => n.id === id && n.part === "casing")!.shells;
+    // Both faces' two legs and heads: the door stands on the carpet and the rug.
+    expect(casing(after, "d")).toHaveLength(6);
+    // The cabinet hung over the other door's casing does take from it, here and there alike.
+    const trim = (m: Mesh3D) => m.assumptions.filter((a) => /^(door|window)-/.test(a.rule));
+    expect(trim(after)).toEqual(trim(before));
+    expect(trim(after).some((a) => JSON.stringify(a).includes("furniture up"))).toBe(true);
+  });
+
+  it("an island whose outline is no rectangle says it is the box round it, and the walk has no stools in its way", () => {
+    const s = scene(`plan "t" { units mm grid 0
+      wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+      room id=r at (0,0) size 9000x7000
+      furniture island id=isl polygon (2000,2000) (5000,2000) (5000,2600) (3000,4500) (2000,4500) seating edge from (2000,2000) to (5000,2000) stools 3 overhang 300 }`);
+    const m = buildMesh(crowded(s));
+    expect(m.assumptions.filter((a) => a.rule === "furniture-polygon-as-bounding-block")).toEqual([
+      {
+        kind: "furniture",
+        id: "isl",
+        field: "asset",
+        value: "greybox",
+        provenance: "default",
+        rule: "furniture-polygon-as-bounding-block",
+      },
+    ]);
+    expect(heights(own(m)[0]!.shells, 5000)).toEqual([0, 900_000]);
+    const stool = pieces(s)[0]!.seating!.stools[0]!.map((v) => v / 1000) as [number, number];
+    const stands = (mesh: Mesh3D, [x, y]: readonly [number, number]) =>
+      walkBuilding(s.levels, 1600, mesh)[0]!.place(x, y, 0, 0) !== undefined;
+    const clear = [stool[0], stool[1] - 200] as const;
+    expect([stands(buildMesh(s), clear), stands(m, clear)]).toEqual([false, true]);
+    // The corner cut off the outline is filled by the box.
+    expect([stands(buildMesh(s), [4700, 4200]), stands(m, [4700, 4200])]).toEqual([true, false]);
   });
 
   it("a plan of boxes alone is left as it is, with nothing to say", () => {
     const s = scene(`plan "t" { units mm grid 0 wall exterior thickness 200 { (0,2000) (6000,2000) }
       for i in 0..4 { furniture gizmo at (i*1000,0) size 500x500 } }`);
-    expect(withinParts(s, 2)).toEqual({ scene: s, ledger: [] });
+    expect(pastParts(s, 2)).toBeUndefined();
   });
 
   // Few pieces of many parts each, so that the plan is small and only the count is long.

@@ -11,6 +11,8 @@ tables are for checking. Do not order from them: they hold no site measurement, 
 | B | The inner door `inside` is widened to 1049 mm |
 | C | The partition goes back to x = 4500 mm and the door goes with it |
 
+[The revision sheet](REVISIONS.md) says what changed from one revision to the next, what stayed and what nobody checked.
+
 The scripts live in this repository only. They read files, print, and write nothing. Run them from the
 repository root after `npm run build`.
 

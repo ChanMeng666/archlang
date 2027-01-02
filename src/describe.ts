@@ -176,6 +176,7 @@ export type {
   ProvenanceHint,
   ProvenanceHow,
 } from "./analyze/placement-written.js";
+export type { ElementSource, ElementSources, SourceRange } from "./analyze/element-sources.js";
 export type {
   ApproachFact,
   ClearanceFacts,
@@ -306,6 +307,9 @@ export interface DescribeOptions extends AnalyzeOptions {
   wastePct?: number;
   /** With the quantities fact, include the closed net floor rings of each room in mm. */
   netFloorRings?: boolean;
+  /** Say where each element is written, as {@link SceneSummary.sources}: a UTF-16 span and its file. Absent or false
+   *  (the default), the summary is byte-identical to one written before the option existed. */
+  sources?: boolean;
 }
 
 /** The largest waste percentage {@link DescribeOptions.wastePct} accepts. */
@@ -337,7 +341,7 @@ const HANDED_IN_FACTS = DESCRIBE_FACTS;
 type HandedInFact = (typeof HANDED_IN_FACTS)[number];
 
 /** The opt-in facts of one storey's own rows, which follow its other facts on it. */
-export type StoreyOptInFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends" | "provenance">;
+export type StoreyOptInFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends" | "provenance" | "sources">;
 
 /** The summary {@link OptInRun.finish} adds the other opt-in facts to: the top level, the storeys, and what they were read from. */
 export interface OptInTarget {
@@ -374,12 +378,15 @@ export interface OptInRun {
 export type OptInFacts = (opts: DescribeOptions, plan: PlanNode | undefined, source?: string) => OptInRun;
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
- * {@link HANDED_IN_FACTS} and the net floor rings. */
-export interface DescribeWithoutClearHeightsOptions extends Omit<DescribeOptions, "facts" | "netFloorRings"> {
+ * {@link HANDED_IN_FACTS}, the net floor rings and the element sources. */
+export interface DescribeWithoutClearHeightsOptions
+  extends Omit<DescribeOptions, "facts" | "netFloorRings" | "sources"> {
   /** {@link DescribeOptions.facts}, but never one of the {@link HANDED_IN_FACTS}. */
   facts?: readonly Exclude<DescribeFact, HandedInFact>[];
   /** Never asked for here. */
   netFloorRings?: never;
+  /** Never asked for here. */
+  sources?: never;
 }
 
 /** {@link HeightFacts}' `slab` and clear-height keys, from one storey's resolved facts. */
@@ -1216,6 +1223,7 @@ export function describeWithoutClearHeights(
   const missing = HANDED_IN_FACTS.find((f) => asked.includes(f));
   if (missing) throw new RangeError(`describe: this build has no reader of the "${missing}" fact`);
   if (opts.netFloorRings) throw new RangeError("describe: this build has no reader of netFloorRings");
+  if (opts.sources) throw new RangeError("describe: this build has no reader of sources");
   return describeSource(source, opts, undefined, site, advice);
 }
 

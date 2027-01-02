@@ -439,7 +439,7 @@ export interface LintRuleset {
    * checklist [V]). A tall unit inside the lesser figure, 12 in (305 mm), fails it whichever side
    * it stands on. The figure is the cited one: a lint threshold is a length in mm, and no grid
    * module enters it. It is `HOB_LANDING_MM` (`src/fixtures-catalog.ts`), the landing the `island`
-   * symbol leaves between its hob and its end.
+   * symbol leaves between its hob and its end, unless it is short or `seating` moves the hob.
    *
    * `W_HOB_NO_LANDING` (product roadmap RM9.6, coverage class CV11) reads it too, as the least
    * worktop the hob's shorter side lands on; {@link hobLandingLongMm} is the other side's.

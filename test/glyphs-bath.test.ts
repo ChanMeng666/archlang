@@ -41,6 +41,7 @@ import {
   drawBidet,
   drawMirror,
   drawShower,
+  drawSquatWc,
   drawUrinal,
   drawWc,
 } from "../src/elements/glyphs-bath.js";
@@ -59,6 +60,7 @@ const GLYPHS: readonly (readonly [string, Draw])[] = [
   // -- kitchen & bath additions --
   ["bidet", drawBidet],
   ["urinal", drawUrinal],
+  ["squat_wc", drawSquatWc],
   ["mirror", drawMirror],
 ];
 
@@ -98,6 +100,7 @@ const FOOTPRINTS: Record<string, Rect> = {
   bathtub: { x: 1000, y: 2000, w: 1700, h: 700 },
   bidet: { x: 1000, y: 2000, w: 400, h: 700 },
   urinal: { x: 1000, y: 2000, w: 400, h: 350 },
+  squat_wc: { x: 1000, y: 2000, w: 450, h: 600 },
   // 900 x 50 is the catalogued footprint, and it is the point: a mirror has no depth, so
   // this is the one glyph in the file whose ordinary case is an 18:1 sliver.
   mirror: { x: 1000, y: 2000, w: 900, h: 50 },
@@ -112,6 +115,7 @@ describe("glyphs-bath — the drawn content of each symbol", () => {
     bathtub: 6, // rim · well · 2 taps · drain ring · waste
     bidet: 7, // body · bowl · 2 valves · spout ring · jet · waste
     urinal: 4, // bowl · rim · flush plate · waste
+    squat_wc: 13, // slab · pan · floor · waste ring · waste · 2 × (footrest · 3 grooves)
     mirror: 6, // glass · 5 reflection ticks
   };
 
@@ -191,7 +195,7 @@ describe("glyphs-bath — mirror symmetry", () => {
     );
   };
 
-  it("the wc, basin, shower, bidet and urinal have a vertical mirror axis", () => {
+  it("the wc, squat_wc, basin, shower, bidet and urinal have a vertical mirror axis", () => {
     for (const [name, f] of GLYPHS) {
       if (name === "bathtub" || name === "mirror") continue;
       expect(mirrorSymmetric(name, f), `${name} must stay mirror-symmetric`).toBe(true);
@@ -347,6 +351,7 @@ describe("glyphs-bath — through the compiler, at all four rotations", () => {
     bathtub: "1700x700",
     bidet: "400x700",
     urinal: "400x350",
+    squat_wc: "450x600",
     mirror: "900x50",
   };
 
@@ -464,6 +469,30 @@ describe("glyphs-bath — the three symbols added in v1.32", () => {
     expect(waste.center.y - waste.r, "the waste lies inside the bowl").toBeGreaterThan(Math.max(bowlTop, to.y));
     expect(waste.center.y + waste.r).toBeLessThan(bowlBottom);
     expect(waste.r).toBeLessThan(bowlHalf);
+  });
+
+  it("a squat WC's pan narrows from the back to a round front, its waste is at the back, its footrests clear the pan", () => {
+    for (const r of [FOOTPRINTS.squat_wc!, { x: 0, y: 0, w: 900, h: 400 }, { x: 0, y: 0, w: 300, h: 900 }]) {
+      const nodes = draw(drawSquatWc, r);
+      const [slab, pan, , ring] = nodes as [SceneNode, SceneNode, SceneNode, SceneNode];
+      expect(Math.min(...pointsOf(slab).map((p) => p.y)), "the slab reaches the wall").toBeCloseTo(r.y, 9);
+      const loop = (pan.prim as Extract<SceneNode["prim"], { t: "path" }>).loops[0]!;
+      const ends = [loop.start, ...loop.edges.map((e) => e.to)];
+      const width = (y: number) => {
+        const xs = ends.filter((p) => Math.abs(p.y - y) < 1e-9).map((p) => p.x);
+        return Math.max(...xs) - Math.min(...xs);
+      };
+      expect(width(r.y + r.h * 0.76) / width(r.y + r.h * 0.14)).toBeCloseTo(0.75, 9);
+      const waste = ring.prim as Extract<SceneNode["prim"], { t: "circle" }>;
+      expect(waste.center.y).toBeLessThan(r.y + r.h / 2);
+      const panX = pointsOf(pan).map((p) => p.x);
+      const rests = nodes.filter((n, i) => i > 2 && n.prim.t === "path");
+      expect(rests).toHaveLength(2);
+      for (const rest of rests) {
+        const xs = pointsOf(rest).map((p) => p.x);
+        expect(Math.max(...xs) < Math.min(...panX) || Math.min(...xs) > Math.max(...panX)).toBe(true);
+      }
+    }
   });
 
   it("a urinal's bowl is a U closed on the wall face — square back corners, a rounded front", () => {

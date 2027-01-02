@@ -1287,12 +1287,14 @@ function planWindow(
       }
     }
     // The reveal comes first among the window's parts and rows.
-    if (shells.length) parts.unshift({ part: "reveal", shells });
+    // One of which nothing is left is no part, unless its caps were too large: that has a row of its own.
+    const some = shells.some((s) => s !== null);
+    if (some || (shells.length && result.tooLarge)) parts.unshift({ part: "reveal", shells });
     ledger.splice(1, 0, {
       kind: "window",
       id: o.id,
       field: "reveal_mm",
-      value: shells.some((s) => s !== null) ? { thickness: rl / MM, head: headBuilt } : "omitted",
+      value: some ? { thickness: rl / MM, head: headBuilt } : "omitted",
       provenance: "default",
       rule: "window-reveal-lining",
     });

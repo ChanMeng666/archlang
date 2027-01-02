@@ -19,17 +19,21 @@
 
 协调者按所有者不在场推进（[RM-D437](rulings.md#rm-d437)）。派工前核主线、开放 PR 与 `codex/` 分支排重。行内按序，行间并行（RM-D194）。合并见 `cloud.md` § Merging。
 
-**现状：** 1.90.0 已发布；之后合了 #2824、#2829，#2831 待合。下次发布把 `packages/archlang-3d` 的核心包 peer 最低版本提到 1.90.0（RM9.934）。markdown-it 14.5.0 满七天再进锁文件。
+**现状：** 1.92.0 之后合入的在 #2851，还没发布。先收完 `doing` 再派新的。还欠：`packages/archlang-3d` 的核心包 peer 仍是 `^1.76.0`，要提到 1.90.0 以上（RM9.934）；markdown-it 14.5.0 进锁文件。
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | 外部用户在先：[RM9.957](cards.md#rm9-957)，再 [RM9.958](cards.md#rm9-958) 第 2 步；[RM9.994](cards.md#rm9-994) 先等 #2822 的答复。已派出的收完后取 [RM9.962](cards.md#rm9-962)、[964](cards.md#rm9-964)、[987](cards.md#rm9-987)，再 [RM9.989](cards.md#rm9-989) 至 999；然后 RM9.820 起余下的 `todo`；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
-| 3D | [RM9.968](cards.md#rm9-968)、[969](cards.md#rm9-969)、[982](cards.md#rm9-982)、[983](cards.md#rm9-983)、[967](cards.md#rm9-967)；[RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后（连 [RM9.838](cards.md#rm9-838)） | `packages/archlang-3d/`、`src/geometry/` |
-| 演练场、MCP 与导出 | [RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
-| 公共页面 | [RM9.877](cards.md#rm9-877) | `docs-site/` |
-| 测试 | [TR58](cards.md#tr58)、[TR59](cards.md#tr59)；[RM9.993](cards.md#rm9-993)；[RM9.698](cards.md#rm9-698)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| 外部用户 | #2693：[RM9.975](cards.md#rm9-975) 第一步合入后，做第二、三步。#2836：先答草图，[RM9.1064](cards.md#rm9-1064)。#2837：[RM9.994](cards.md#rm9-994)，再 [RM9.1018](cards.md#rm9-1018)、[RM9.976](cards.md#rm9-976)。#2780：[RM9.890](cards.md#rm9-890) 第二步。#2842：[RM9.1020](cards.md#rm9-1020)。#2782：[RM9.958](cards.md#rm9-958) 第 2 步。#2839：对方先做 | 各卡 |
+| 核心：结果不对的 | [RM9.1073](cards.md#rm9-1073) 最先；RM9.1072、1038、1014、1057、1066。`src/repair.ts` 一次一张：RM9.1044、1074、1002（连 1076）、RM9.997、888、1051。等 RM9.984：RM9.1000、1054、1041、RM9.1075 一半 | `src/` |
+| 核心：其余 | RM9.991、1050、1040、1077、1078、935、937、822、333；等 RM9.995：RM9.1025、1026、1027、1059；RM9.586（先定卡文与 ADR 0037 的矛盾） | `src/` |
+| 3D | [RM9.1062](cards.md#rm9-1062)；RM4.1 最后（连 RM9.838） | `packages/archlang-3d/` |
+| 演练场、MCP 与导出 | [RM9.180](cards.md#rm9-180) 余下；RM4.2 余下 | `playground/`、`packages/mcp-worker/` |
+| 公共页面 | [RM9.877](cards.md#rm9-877)；RM9.973 等所有者登录 | `docs-site/` |
+| 测试 | [TR65](cards.md#tr65)；RM9.1061；RM9.698；RM9.599（随 2.0，[RM-D453](rulings.md#rm-d453)）；RM9.490、TR14、TR49 | `.github/`、`test/` |
 
-[量具与声明](v3.md#borrow-rattle)（[范围](design/borrow-rattle.md)）后取 TR5、[四页 AF128–AF136](v3.md#four-sheets)、[收图与算量 AF137–AF153](v3.md#quantity-review)。
+**会动同一批存值的按序合：** RM9.994 → RM9.984（含 923）→ RM9.1046、1000、1041、1054。
+
+[量具与声明](v3.md#borrow-rattle)（[范围](design/borrow-rattle.md)）后取 TR5、[四页，从 AF132 起](v3.md#four-sheets)、[收图与算量，从 AF144、AF151 起](v3.md#quantity-review)。
 
 外联只余 [RM9.721](cards.md#rm9-721)，722 停放。
 
@@ -37,11 +41,11 @@
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
-**核心车道（云端）**　先看开着的 PR。依次：上表各卡 → 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）。已到期：growth 需求读数、测量、插件申诉。评审余项见 v3 的分组表。`spec.llm.md` 余量很小，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。原归所有者的小事已定，见各卡“已定”行。RM9.94 (1) 另余。等所有者：[RM9.305](cards.md#rm9-305) 第四点。
+**核心车道（云端）**　先看开着的 PR。依次：上表各卡 → 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）。已到期：growth 需求读数、测量、插件申诉。评审余项见 v3 的分组表。`spec.llm.md` 余量很小，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。原归所有者的小事已定，见各卡“已定”行。RM9.94 (1) 另余。
 
 **剖面车道（云端）**　BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。
 
-**演练场**　依次 RM9.240 (4)–(11)、RM9.270，懒加载，不抬上限（RM-D373；余量见基线文件，嵌入页最紧）。
+**演练场**　RM9.240 (7) 先出方案；RM9.270；懒加载，不抬上限（RM-D373；余量见基线文件，嵌入页最紧）。
 
 **查看器（独占 `packages/mcp-worker/src/viewer/`）：** 先 EMB.8，EMB.13 只按触发；合并即部署托管 worker。
 
