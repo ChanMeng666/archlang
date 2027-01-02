@@ -121,6 +121,8 @@ function settings(constraints, grant, { changeOk, lengthOf, LIMITS: most }) {
   }
   if (entrance !== null && !Object.hasOwn(openings, entrance))
     stop(code, `constraints.entrance ${quote(entrance)} has no row in constraints.openings`);
+  if (entrance !== null && !openings[entrance].rooms.includes("exterior"))
+    stop(code, `constraints.entrance ${quote(entrance)} does not lead to "exterior" in constraints.openings`);
 
   fields("bad-grant", "grant", grant, {
     current: [
@@ -282,6 +284,9 @@ function decide(files, core, tool) {
         code: "opening-changed",
         message: `${id}: ${differences.map((d) => `${d.field} ${quote(d.before)} to ${quote(d.after)}`).join(", ")}`,
       });
+
+  if (row.entrance === "changed")
+    reasons.push({ code: "entrance", message: `${order.entrance} is no longer a way in from outside` });
 
   // "Not checked" alone is no refusal. Something has to be known to be wrong.
   const unknown = ["wall-not-found", "several-storeys"];

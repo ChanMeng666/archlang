@@ -141,11 +141,12 @@ describe.skipIf(!existsSync("dist/index.js"))("the copied check, beside the pack
 
   it("refuses a rolled back width, a lost opening and any other extra change", async () => {
     const good = moved(SHOP, 4400);
-    const [oldWidth, narrow, lost, lostInner, comment, crlf, parent] = await Promise.all([
+    const [oldWidth, narrow, lost, lostInner, noDoor, comment, crlf, parent] = await Promise.all([
       check(HOUSE, moved(HOUSE, 4500).replace("width 1049", "width 900"), HOUSE_RULES, 4500),
       check(SHOP, good.replace("width 1600", "width 1400"), SHOP_RULES, 4400),
       check(SHOP, good.replace(/.*id=west.*\n/, ""), SHOP_RULES, 4400),
       check(SHOP, good.replace(/.*id=link.*\n/, ""), SHOP_RULES, 4400),
+      check(SHOP, good.replace(/.*id=north.*\n/, ""), SHOP_RULES, 4400),
       check(SHOP, good.replace("grid 10", "grid 10 # checked"), SHOP_RULES, 4400),
       check(SHOP, good.replaceAll("\n", "\r\n"), SHOP_RULES, 4400),
       check(SHOP, SHOP, SHOP_RULES, 4400),
@@ -160,6 +161,7 @@ describe.skipIf(!existsSync("dist/index.js"))("the copied check, beside the pack
     expect(codes(lost)).toEqual(["outside-grant", "opening-removed"]);
     expect(lost.text).toContain("because: west is gone");
     expect(codes(lostInner)).toContain("opening-removed");
+    expect(codes(noDoor)).toEqual(["outside-grant", "opening-removed", "new-warnings", "entrance"]);
     expect(codes(comment)).toEqual(["outside-grant"]);
     expect(codes(crlf)).toEqual(["outside-grant"]);
     expect(codes(parent)).toEqual(["outside-grant", "wall-off-request"]);
@@ -303,6 +305,16 @@ describe.skipIf(!existsSync("dist/index.js"))("the copied check, beside the pack
           SHOP,
           draft,
           rules((c) => delete c.entrance),
+          4400,
+        ),
+      ),
+      unread(
+        "bad-constraints",
+        "exterior",
+        check(
+          SHOP,
+          draft,
+          rules((c) => (c.entrance = "link")),
           4400,
         ),
       ),
