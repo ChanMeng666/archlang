@@ -32,6 +32,10 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
     "bindings stools and behind in an island's clauses",
     "307ab691890cd79ed804ccbaa32d8a9cdd99d836020c070ec1c5e318f4038131",
   ],
+  [
+    "two sideboards with no id, a narrow way between them",
+    "aadd2f8e95a55d799432ce4450db6d5570ded957c7b2f3aa510bab1e26562e06",
+  ],
   ["the kind seating after `allow`", "70dfcb8238656c57a22f45ca624385395d501e4fee8adf5b539fb7f21fb8e59e"],
   [
     "the kinds top, bottom, edge, from, to, stools, overhang and behind after `allow`",
@@ -48,6 +52,10 @@ const PLAN_JSON: [digest: string, row: string][] = [
   [
     "46e16964cdd84c7ef68d0267e0402e88b29a1f06df7e6022ca62256934d46122",
     "bindings stools and behind in an island's clauses",
+  ],
+  [
+    "3a8998f0343e4670fb0c28543199893bd11cccda0f9d7a4bb88408460b32eac2",
+    "two sideboards with no id, a narrow way between them",
   ],
   ["682a9a2d75c64a154942530363141ac52be818040c51ed91e62b9be04c6f20bb", "the kind seating after `allow`"],
   [
