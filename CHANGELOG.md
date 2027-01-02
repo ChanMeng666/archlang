@@ -262,6 +262,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dimension out because it cannot read where a curved outline ends. It was left out in silence. A `dim` of your own
   across the building ends the warning. A building whose walls are all arcs, which shows its radii instead, is not
   reported. An existing plan can gain it and fail `lint --strict`.
+- `compile(source, { plainFurniture: true })` draws each piece of furniture as its plain box instead of its symbol, for a
+  program that draws its own symbols over the plan. Sizes, places, turns and checks stay as they are, and SVG, DXF
+  and PDF follow. Without the option every drawing is unchanged. See
+  [plain boxes](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#plain-boxes-for-your-own-symbols)
+  (#2836, #2849, thanks to @LB-Mike).
 
 ### Changed
 
