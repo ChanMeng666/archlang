@@ -70,7 +70,7 @@ plan "Studio Office" {
   door id=d_entry double on r_recep.left at center width 1800 swing inward
   door id=d_meet between r_recep and r_meet at 4500 from start width 1000 swing into r_meet
   opening between r_recep and r_corr at center width 1200
-  door id=d_model sliding between r_studio and r_model at center width 1200
+  door id=d_model sliding between r_studio and r_model at center width 2000
   door between r_corr and r_wc_m at 650 from r_wc_m.left width 900 swing into r_wc_m
   door between r_corr and r_wc_w at 650 from r_wc_w.left width 900 swing into r_wc_w
   door between r_corr and r_acc at center width 1000 swing into r_acc

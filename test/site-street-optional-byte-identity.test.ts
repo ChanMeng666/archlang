@@ -135,21 +135,24 @@ const BASELINE: [string, string][] = WHOLE.rows([
   "test/stair-facts-fixtures/haus_winders.arch",
   // net room stamps and basis note (was dd5572de)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was d3001a5a).
-  ["test/main-entrance-fixtures/c1-courtyard.arch", "9a454a88321febf8bceb57200a5260fea84e4a210759aacb03a8cce8c00acb57"],
+  ["test/main-entrance-fixtures/c1-courtyard.arch", "a66fcb9b704709ec93079fef953c594250abf173de810f36f58dbf794ca9c6fc"], // RM9.949 (was d3001a5a)
   // net room stamps and basis note (was 359f45f8)
   [
     "test/main-entrance-fixtures/d1-chamfer-rot.arch",
+    // RM9.820: overall size rounded to 0.01 mm (was 4c42a5d1).
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 4c42a5d1).
-    "43874c2afdafa7a849f0c3c6812ded816f736621c49bcff2aa5a68cf2875df76",
+    "6139b174693ca7059f81700d2ae3bd6e3ecd28ddbf984e2e48e29b7504780465",
   ],
   // net room stamps and basis note (was 583a95fa)
+  // RM9.820: overall size rounded to 0.01 mm (was dfebef00).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was dfebef00).
-  ["test/main-entrance-fixtures/d1-chamfer.arch", "400d60019638cc5be0abbb8098fb8bb0e1886a78a50ca2b6f99ab80808e74ea8"],
+  ["test/main-entrance-fixtures/d1-chamfer.arch", "0a24ac23ff68164d3a91075b9ce69e5604706f1f1d38129611adc2fe1441e9eb"],
   // net room stamps and basis note (was 44a3536b)
   // RM9.718 (was 299e43ef). W_HABITABLE_NO_WINDOW hint only.
   [
     "test/main-entrance-fixtures/n3-street-bedroom.arch",
-    "0ce9bd0ff951b9962fc2f35983482b9fadda22649b9e8cc5776cf38510d48cfa",
+    // RM9.905 (was 0ce9bd0f). W_HABITABLE_NO_WINDOW hint only.
+    "ab1ff11571373513ef05cb5b9d3c52990fe5e02d2f05db65dbe28014e9204359", // RM9.949 (was 0ce9bd0f): a sliding door is read by its one moving panel, or the example door changed
   ],
   // net room stamps and basis note (was b70663aa)
   [
@@ -160,7 +163,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   [
     "test/main-entrance-fixtures/p3-street-slider.arch",
     // RM-D488: `detourRatio` counts from the door's inner wall face (was b1732eb2).
-    "00c5197cb46714e4fc431a7448f53c09465099142172523f729ad1ab65c5bc38",
+    "4d405dd0e62bbb361b46c1de3814e65d5f251a11c7da05605408377d951a303d", // RM9.949 (was b1732eb2)
   ],
   // net room stamps and basis note (was 81b667ab)
   // RM9.551: lint hints name a change that was tried (was 0b4e6819). RM9.552: door hints offer only what fits (was e34c8dd6).

@@ -7,6 +7,7 @@ import { doorWidths } from "../../door-widths/check.mjs";
 import {
   cite,
   commandLine,
+  exact,
   fail,
   length,
   MAX_TEXT,
@@ -166,8 +167,9 @@ function doorTable({ door, level, partner, drawn, place, statement, records, rev
   };
   const unknown = (part, field, reason) =>
     add(part, field, null, { basis: "unknown", assumed: false, method: null, sources: [], reason });
-  const computed = (part, field, value, method, from) =>
+  const computed = (part, field, value, method, from, more = {}) =>
     add(part, field, value, {
+      ...more,
       basis: "computed",
       assumed: from.some((r) => r.basis === "assumed"),
       method,
@@ -279,9 +281,9 @@ function doorTable({ door, level, partner, drawn, place, statement, records, rev
   if (!blocked.outermost_mm && face !== undefined && latch !== undefined && handle) {
     // Square to an open leaf is along the wall at 90 degrees only.
     const square = leaf.values.angle_deg === 90 && out !== undefined;
-    const worked = square ? round(face + Math.sign(latch - face) * out) : undefined;
+    const worked = square ? exact(face + Math.sign(latch - face) * out) : undefined;
     if (given === undefined) [outermost, from] = [worked, [leaf, handle, frame]];
-    else if (worked !== undefined && worked !== round(given)) {
+    else if (worked !== undefined && round(worked) !== round(given)) {
       const detail = `${out} mm from the leaf's face is ${worked} mm and the line gives ${given} mm`;
       claims.set(JSON.stringify([level, door.id, "handle", "outermost_mm"]), [
         { value: given, source: handle.at },
@@ -316,13 +318,16 @@ function doorTable({ door, level, partner, drawn, place, statement, records, rev
             outermost,
             `From the ${leaf.values.zero} edge, the leaf's face and the projection`,
             from,
+            { zero: leaf.values.zero },
           );
       } else if (value === undefined) unknown(part, field, none);
       else {
         const start = AT_ZERO.includes(field) ? `, from the ${record.values.zero} edge` : "";
         const above = field === "height_mm" ? `, above ${record.values.reference}` : "";
         const more = { basis: record.basis, assumed: record.basis === "assumed", sources: [record.at] };
-        add(part, field, value, { ...more, method: `${record.method}${start}${above}` });
+        // The edge a position starts from is also a field of its own, so that nobody has to read it in a sentence.
+        const zero = AT_ZERO.includes(field) ? { zero: record.values.zero } : {};
+        add(part, field, value, { ...more, ...zero, method: `${record.method}${start}${above}` });
       }
     }
   }

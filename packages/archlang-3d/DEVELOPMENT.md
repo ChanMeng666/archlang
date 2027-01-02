@@ -69,7 +69,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `mesh/slab.ts` checks a polygon opening against accepted
   cells with `BoxTree.intersects`. In `mesh/build.ts`, a window shortened by a slab uses the
   same rail sizing as a written short window. Curved frames and glass stay within
-  the host thickness. On a curved host no thicker than the frame is deep, the sill and the board stand proud
+  the host thickness. On a curved host at most 2 mm thicker than the frame is deep, the sill and the board stand proud
   of the faces; reading them against their neighbours has its own allowance (`Chimneys.atTrim`). Furniture placement and trim clearance share the named room's
   lift or the highest finish under the centre. Outdoor wall fixtures move with the
   wall and report their underside above the local finish at each fixture's centre.

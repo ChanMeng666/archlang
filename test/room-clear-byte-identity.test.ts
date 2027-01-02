@@ -70,7 +70,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   "examples/corner-cafe.arch",
   // RM9.347: courtyard-family bedroom window moved along the wall (was 143ac7b5).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 17ecb639).
-  ["examples/courtyard-family.arch", "c17ae27bc90d53f990060f1a00386f70789440422625130395ad51aacf8f8d97"], // RM9.613: a door onto a walled-in court is no entrance (was 4491d901)
+  ["examples/courtyard-family.arch", "85dfe1e6fd54d43f8c738892ee2d2ca67a2692b98766e44c2202ff0d356222f1"], // RM9.949 (was 17ecb639); RM9.613: a door onto a walled-in court is no entrance (was 4491d901)
   "examples/courtyard-house.arch",
   "examples/furnished-flat.arch",
   "examples/gallery-l.arch",
@@ -102,7 +102,8 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   "examples/two-bed.arch",
   "examples/two-storey.arch",
   // RM9.718 (was 7240cab8). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:two-rooms-by-size", "1f9f1e73d10a8ed9a6f9ade1131712547741958d67a2664829ff10d347cd36c4"],
+  // RM9.905 (was 1f9f1e73). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:two-rooms-by-size", "86216f73b7ea164745cb5ce8051b84cd753dee3e4b7233fd04853e88b41509ec"],
   // RM1.5b: a printed negative half rounds away from zero (was d970a356)
   // RM9.15: W_KEEP_VIOLATED suffix (was 40d23d5a).
   ["inline:pair-thickness-and-keep", "b8d00bd6d2fc3c8bfa3e9a9d20f756032a8bc55c07b2a2bc4461ad5d16fb3195"],

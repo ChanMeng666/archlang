@@ -27,8 +27,9 @@ export const WHOLE = digestTable("WHOLE", [
   ["d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d", "examples/attached.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was c83dd3ae). RM9.299: fridge redrawn (was 53c2ffed). net room stamps and basis note (was 852b984b); PS2.11e, see the header of test/import-module-lets.test.ts; CV13 (was 074d5531): example source edited (chairs added); CV11-examples (was 0dd331e2): example source edited (hob landings added); PS2.11e, see the header of test/while-byte-identity-baseline.ts
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was fa29c7c9).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was fa29c7c9).
-  ["cbe71b89dbf29f1a8ebb0e38b27e133a5270dc8f0a1159b92acf217a6977e539", "examples/bungalow.arch"],
+  ["88008d35feb83bcce3c0bcfe4a5a066ae5420c2096342bca739b9f3807aea865", "examples/bungalow.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 53334306). RM9.510: a free wall end stops on its last point (was 178dfe46); RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 99d88f74). net room stamps and basis note (was aea6fc4e); SR7.37 (was 4d558795; tag fill); SR.15 (was cca7c3df); added with the example, re-measured for net area, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; added with the example, re-measured for net area, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 1bfabba0).
@@ -36,8 +37,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f1544fcb). single rounding of room stamps (was f1544fcb); net room stamps and basis note (was 2a9eaea4); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6a8b78ce); RM9.45 round 4: half-up net rounding (was 6b6fb44e)
   // RM9.667: round deducted stamps once (was 0bc5042a).
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 17611092).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 17611092).
-  ["c3757143acd83956cf3ffe9a00984cc2cc622c7c0fb807bba5f5ee5a729663c1", "examples/clinic.arch"],
+  ["0a526c7c56148fa2e1827b3ee3a50e9cb2c15c7946a0ddc446d72de65fd14ccf", "examples/clinic.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was c13be8a5). RM9.299: fridge redrawn (was d740f0f9). net room stamps and basis note (was e9cd9492); added with the example, re-measured for net area, see the header of test/import-module-lets.test.ts; #367, see test/byte-identity-baseline.ts; CV11-examples (was d669e11a): example source edited (hob landings added); added with the example, re-measured for net area, see the header of test/while-byte-identity-baseline.ts; #367, see test/byte-identity-baseline.ts; SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was cc77f230); #367, see test/byte-identity-baseline.ts
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 33d37e97).
@@ -45,12 +47,14 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.299: fridge redrawn (was 651f25bc); RM9.299: bunk_bed and crib redrawn (was 0710ea72); net room stamps and basis note (was 50131370); SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 1bf49ceb); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 78ab9f5f); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was c109a881); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was a9d47a7c); SR7.1 (was 09f3d352; chains stand off the building, not the ground); SR7.37 (was b55fd23f; label mask); new example (RM8.5, the courtyard-family showcase); CV11-examples (was 50c9cc31): example source edited (hob landings added); RM9.613: a door onto a walled-in court is no entrance (was b296d002)
   // RM9.347: courtyard-family bedroom window moved along the wall (was bbd20810).
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 3e5614db).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 3e5614db).
-  ["118773f5b41a07c804782d029f5fc7e191834a0051ce7b4080beb3c486b51b9b", "examples/courtyard-family.arch"],
+  ["d214e0cda86b68157a4ebec8cd3b2c5963eee950764721a86b4c837388aee0b0", "examples/courtyard-family.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was b9ef5206). RM9.299: fridge redrawn (was 889ec701); Net stamp precision (was 889ec701). net room stamps and basis note (was 764dd817); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 127d39a3); re-measured for PS2.4, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; CV13 (was 0f6dddac): example source edited (chairs added); CV11-examples (was 3ce3c72f): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was c4e54189); re-measured for PS2.4, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 9727ed65).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 9727ed65).
-  ["0b188db77a2953c4e6311cd1fd20a3d56bb5c798052ad7c81bf5f4a6f9ee3345", "examples/courtyard-house.arch"],
+  ["dcd815b83b2960c6563c2c958c1f1bcfaf1892b115cf32ee8356d654df696453", "examples/courtyard-house.arch"],
 
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was a6c9de10); RM9.299: vanity redrawn (was 22ab6bd0); PS2.11e, see the header of test/import-module-lets.test.ts; CV11-examples (was cdb42b5c): example source edited (hob landings added); Re-measured 2026-10-20 (PS2.19), `describe()` only: "Utility" reads `utility` (`byte-identity-baseline.ts`).; RM9.299: the bidet redrawn (was 18632c5a). net room stamps and basis note (was 4a8ce457); PS2.11e, see the header of test/while-byte-identity-baseline.ts
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 35fe5e2d).
@@ -58,27 +62,32 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 18a96064). Net stamp precision (was cd26884b). single rounding of room stamps (was 18a96064); net room stamps and basis note (was f3d86da1); PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: partitions written 200
   // RM9.667: round deducted stamps once (was 8b9b1ff0).
+  // RM9.820: overall size rounded to 0.01 mm (was 3e311ec9).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 3e311ec9).
-  ["ba3d85051963084e7c0427f90a1b47bb8b3f1187bd43a028966d1cd55c241a25", "examples/gallery-l.arch"],
+  ["0d1a48266d597cda0a2e54252d4a60445558b8f32893d540a5fc0571589338af", "examples/gallery-l.arch"],
 
   // RM9.299: dryer, fridge redrawn (was 0a246a2e); RM9.299: the bicycle redrawn (was b23e8fb4); RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c); single rounding of room stamps (was d8193e1c); net room stamps and basis note (was 1314f10e); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was f02c8dfe); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was fcb90ae3); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was e1465884); SR7.73: lounger drawn along its length (was 562281bd); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1af2b2ca); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 25228625); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 7681bbd2); SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); re-measured, see the header of test/while-byte-identity-baseline.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was 654b6d96); Re-measured because the EXAMPLE changed (backlog D.1, its doubled chairs removed), and again for the legend's ground swatches (backlog D.3, level 1's SVG only): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; RM1.4: four pieces on the grid
   // RM9.667: round deducted stamps once (was d2e64d73).
   // RM9.735: pool fence over lawn (was 055c1596).
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 5314ed0a).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5314ed0a).
-  ["4f8c9f871fc40a0eb339c1948d8b42ed78d09970c0964d31d5e9f6aa35bdfdd0", "examples/garden-house.arch"],
+  ["69c7b6ad57a73b59a4caaaaf15acf308c287beca0f4b3d9d47ac949a4c549673", "examples/garden-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was c3ad3303). RM9.438: example source edited (was 30e7c6fd); RM9.299: fridge redrawn (was 0e156cc7). net room stamps and basis note (was 3e3be924); PS2.11e, see the header of test/import-module-lets.test.ts; CV13 (was e0ce8a5f): example source edited (chairs added); CV11-examples (was 2814a292): example source edited (hob landings added); PS2.11e, see the header of test/while-byte-identity-baseline.ts
   ["97ea7cc6b0b27df1837aba7174c327c5dc2c25c126328cc37bc02656daba3034", "examples/garden-loft.arch"],
 
   // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 1fdf74a2). RM9.510: a free wall end stops on its last point (was 4e8e51f9); RM9.367: remove duplicate φ6000 (was 5e14cae9). net room stamps and basis note (was 710beb6b); CV13 (was 3078765c): example source edited (chairs added)
   // RM9.630: parallel jambs on curved doorways (was 9bbaecfa).
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 7d5f2ea3).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 7d5f2ea3).
-  ["c8fb3448915fa6a3e3ef6c105f356ca9fd042dc779b5b04a7d19c61e86b11ad1", "examples/hexagon-pavilion.arch"],
+  ["a42766087c59faac9836be0140bd624a78482bba8e95ef2101c00001d979b6c6", "examples/hexagon-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96602d89). RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 3779f8e0).
   // RM9.936 (RM-D487, was 3779f8e0): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-  ["0f6d5a8513e93589046784b4f4f9f3c570503125cc4eb1a3fe734aaffb0392e0", "examples/hillside-villa.arch"],
+  // RM9.949 (was 6c495a0c): a sliding door is read by its one moving panel, or the example door changed.
+  // RM9.820 (was 6c495a0c): overall size rounded to 0.01 mm.
+  ["130588f935d719080d80ed47ede05c6dcbe28e6b3fa36faa50e9fd729a361637", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -92,7 +101,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["bf0fbebfbdf7217f7dc6c17b47625a46c9575fb8febbf39ba9f3c8eec1132ecb", "examples/knob-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was afbaa2dc). RM1.5b: the north arrow's last decimal rounds a half away from zero (was 280a574d); RM9.299: fridge redrawn (was 559e9ffd). net room stamps and basis note (was 967ae840); PS2.11e, see the header of test/import-module-lets.test.ts; CV13 (was 958934b4): example source edited (chairs added); CV11-examples (was 21f4d5bc): example source edited (hob landings added); PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.5b: a printed negative half rounds away from zero (was 280a574d)
-  ["59b9d76507b2a72dd05bbdb8a86172e25131919780f8c9e67babcc49f7d3f22c", "examples/laneway-house.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 59b9d765).
+  ["fb80389fa3ca0bbe57e8779732299121522ea7b27adf85ae5b61777faa336faa", "examples/laneway-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was d14896a6). RM9.367: remove duplicate R8000 and φ16000 (was 505c9984); RM9.299: fridge redrawn (was 9814b7cb). net room stamps and basis note (was 1715ba3d); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 88817f60); SR.15 (was acbc3325); PS2.11e, see the header of test/import-module-lets.test.ts; CV11-examples (was aa107b1b): example source edited (hob landings added); PS2.11e, see the header of test/while-byte-identity-baseline.ts
   // RM9.630: parallel jambs on curved doorways (was 7d163f05).
@@ -100,8 +110,9 @@ export const WHOLE = digestTable("WHOLE", [
   ["2031147c6e23d65061e0db585c647f4d8266f94e12dfdf7c9ccb891cf2cd5299", "examples/library.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f9fc0baa). net room stamps and basis note (was 1c510145); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was b3d62967); RM9.424: the corner of two walls is mitred (was 576019fb); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 84ed2b03)
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 2b21b10c).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 2b21b10c).
-  ["251b89e94e5df20aade9cbcc915a2f619dd6f889e5354ff8dcd1408c9bf52daa", "examples/materials.arch"],
+  ["e7453bc472e232e05f53a488eaea12e5932d4e90fccfa4073fb26d11201357d3", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4533ff6c). net room stamps and basis note (was add9b13a)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 6c161da4).
@@ -138,7 +149,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["b7912b381fdea6d026a5a7ed4acc2da8b73d768f92ad152be4358597135dd062", "examples/remodel.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4b57206d). issued sheet note (was 27e4713c); net room stamps and basis note (was a269821b); SR7.37 (was 708332c1; tag fill); re-measured, see the header of test/while-byte-identity-baseline.ts
-  ["f21978f03cd4e3afd6d354240f320493bb84688843211df6a7275debf4d268bd", "examples/sheet-notes.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was f21978f0).
+  ["570e568953355b17fd738105273b2bb9a68bd77bb71bf12f149b94d41270ddb2", "examples/sheet-notes.arch"],
 
   // RM9.299: fridge redrawn (was 596c87df). net room stamps and basis note (was 92e5f9d0); PS2.11e, see the header of test/import-module-lets.test.ts; CV11-examples (was b64f7234): example source edited (hob landings added); PS2.11e, see the header of test/while-byte-identity-baseline.ts
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a9b58bb6).
@@ -146,8 +158,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 590c3bbd); RM9.299: fridge redrawn (was 84613296); Net stamp precision (was 5d42ac0c). single rounding of room stamps (was 84613296); net room stamps and basis note (was fa5792f3); CV08 (was 6667da00): example source edited (sofa turned to face the room); CV11-examples (was 3e8d6696): example source edited (hob landings added); RM1.5b: a printed negative half rounds away from zero (was 590c3bbd)
   // RM9.667: round deducted stamps once (was bef0c426).
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 41093adf).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 41093adf).
-  ["054231bc67fcd04f3f85ab0422a8aeb4c1d47a360397e6ca2bff0913cd9f7b9a", "examples/terrace-row.arch"],
+  ["6a428adfbc41e0c0ac6514268f78e29b66183f21437e85289642a849e256b49d", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was b560bb35). net room stamps and basis note (was cd70df9b); PS2.11e, see the header of test/import-module-lets.test.ts; Re-measured 2026-10-18 (PS0.7, the label classifier emits living; `describe()` only): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; PS2.11e, see the header of test/while-byte-identity-baseline.ts
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 37de6948).
@@ -158,13 +171,15 @@ export const WHOLE = digestTable("WHOLE", [
   ["e097d7e5bcf78c4b211cb904670d69e24446d8aacb0c445482333b05457144a0", "examples/tiny-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was ce645eaa). RM9.299: fridge redrawn (was a8048bf0). net room stamps and basis note (was 1de04443); SR7.38 (was 15b7dca5; thickness figure outside its unchained wall); PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV13 (was 3657648f): example source edited (chairs added); CV08 (was 3395a3eb): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was e51de067); CV11-examples (was 42be4e4d): example source edited (hob landings added); PS2.11e, see the header of test/while-byte-identity-baseline.ts
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 83fd0ddd).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 83fd0ddd).
-  ["1fafa3a9144b51c5eb429416a10382501fac3a26488ad3d9239415b0f737168e", "examples/townhouse.arch"],
+  ["90840bd2acf5147c446ef2d6c726d158950402c77ce1e4f4ec0a0eb8aa8021e8", "examples/townhouse.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was c806b489). net room stamps and basis note (was 649e39d3); PS2.11e, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts
   // RM9.651: 65.475 m² rounds to 65.48 in the unpaid zone and adds 0.01 to both totals (was c5712390).
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 001d598d).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 001d598d).
-  ["63824cda367290df23f2c645ca68bfbff5ccd30e683baf60e78415b8523ad75b", "examples/transit-hall.arch"],
+  ["689611a43f3bc65a93841efd19a5a23e0e0b5138eb011b721b71d7f5daea2abc", "examples/transit-hall.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 00bd01ae). RM9.516: a default sill is marked `sill_default` (was 96bc8c1a). net room stamps and basis note (was 547f1250); SR7.38 (was 4278a96b; thickness figure outside its unchained wall); new example (S2), see the header of test/double-door-byte-identity.test.ts; `centreline_at`, see test/byte-identity-baseline.ts; RM1.3a, see test/byte-identity-baseline.ts; RM1.2a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 4d2fb9dc); new example (S2), see the header of test/import-module-lets.test.ts; new example (S2), see the header of test/open-crossing.test.ts; new example (S2), see the header of test/while-byte-identity-baseline.ts; RM1.2a, see the header of test/while-byte-identity-baseline.ts
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 391c9b7d).
@@ -188,13 +203,15 @@ export const WHOLE = digestTable("WHOLE", [
   ["f8c35fb01ccac146b0b7edc72581c28e9b639df5cf2ec56f1dd5475927fd4e97", "examples/showcase/cafe-bakery.arch"],
 
   // RM9.516: a default sill is marked `sill_default` (was cb47d9a5); RM9.438: example source edited (was 34ea0345); RM9.299: condenser, dishwasher, fridge redrawn (was 4eed0e3d); RM9.299: vanity redrawn (was 3cb8c464); RM9.299: the bidet redrawn (was ce3110e0); Net stamp precision (was ce3110e0). net room stamps and basis note (was f71e0122); SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 1c8ee8e3); SR7.37 (was c2d865d0; label mask); SR2: new showcase file, measured on this tree; folding_screen footprint was transposed (SR2b review) (was 6875ae3c); CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 23ac1b97); RM9.45 round 4: half-up net rounding (was 91c69802); folding_screen footprint was transposed (SR2b review): `rotate 90` added (was 6875ae3c)
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was d4033d00).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was d4033d00).
-  ["4f25b0adda6b5357c77688a0380f6d138f5d927f4b04a58b3bba982ea9ce5139", "examples/showcase/city-apartment.arch"],
+  ["ec05f1b7a1276fdb7abda62e0c1404b8975ef246cfa61e0f0c3f3ddf18bc4c10", "examples/showcase/city-apartment.arch"],
 
   // RM9.516: a default sill is marked `sill_default` (was c5ad0b54); RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 8c0e12f9); RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99); RM9.438: example source edited (was 330b8458); RM9.299: dishwasher, fridge redrawn (was 008ddfd0); RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
   // RM9.630: parallel jambs on curved doorways (was 7e95cdd5).
+  // RM9.820: overall size rounded to 0.01 mm (was 052a957a).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 052a957a).
-  ["97288fa3982e4640e629e73c5446c0fd6c12f8cb2309ec3320da473a22d860c2", "examples/showcase/courtyard-home.arch"],
+  ["67198c5a75501ffcd991251ede06ca5f360ada763663f063e7ee2a76bb4b7b50", "examples/showcase/courtyard-home.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was e219ae57). RM9.516: a default sill is marked `sill_default` (was b30109ef); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 91c3a002). net room stamps and basis note (was 0a602fe6); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was db65ff0c); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 628a5ef4); SR7.73: lounger drawn along its length (was df64c6e5); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 0912d24a); SR7.37 (was 0dbfd664; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was eeb0c4d8)
   // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 7a7a6dea).
@@ -269,8 +286,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was f78b325e). RM9.516: a default sill is marked `sill_default` (was 7d660985); RM9.299: fridge redrawn (was ae036a3e). net room stamps and basis note (was 4907f8d6); SR7.1a: `dims auto all` replaces the hand dims; two trees smaller and moved clear of the chains (was 8444f5c7); SR2c: new showcase file, measured on this tree; re-measured after review round 1 (quay stair, core doors, balustrade a partition)
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 0a365b81).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 0a365b81).
-  ["0b354e313b2a07dced8e629573790a0460f43f2435f841a164cf965de28639a0", "examples/showcase/ferry-terminal.arch"],
+  ["f84f357153f264d4fb23b76c97fb8ee498a3eda11932d84a0651d0f08bf7faf9", "examples/showcase/ferry-terminal.arch"],
 
   // net room stamps and basis note (was 848f4163); SR7.38 (was c73f0e2b; thickness figure outside its unchained wall); SR2: new showcase file, measured on this tree
   // RM-D488: `detourRatio` counts from the door's inner wall face (was bbf1c984).
@@ -281,12 +299,14 @@ export const WHOLE = digestTable("WHOLE", [
   ["042ae1b2eaf91f527941f64834350da5daf3345248dc8bb546a65fa74ec07f1a", "examples/showcase/garden-cottage.arch"],
 
   // RM9.299: fridge redrawn (was 8a2d4f86). net room stamps and basis note (was 1907b70b); SR7.74a: garden-courtyard's raised bed and slide moved off the overall chain (slide turned) (was 4877f365); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 8598636c); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9a0362f3); SR7.1 (was 2d2ec221; chains stand off the building, not the ground); SR7.37 (was f71aacc2; label mask); CV13 (was 54adc1b8): example source edited (chairs added)
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 5845f0d3).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5845f0d3).
-  ["294f79949674bf21066f1a5025187ea7309ef9541610089bcd218a6c6ca36c9e", "examples/showcase/garden-courtyard.arch"],
+  ["61c64cebcbabafd12c4e62c2b12703211eca7de86fc0f2763ffae6721f5b2e53", "examples/showcase/garden-courtyard.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 067cdd63). RM9.516: a default sill is marked `sill_default` (was 5bcb330a); RM9.299: fridge redrawn (was a334e747). net room stamps and basis note (was 85f34624); SR7.1a: `dims auto all` replaces the hand dims; two west trees smaller and moved clear of the chains (was 16174e47); SR7.37 (was 66eda22a; label mask); SR2: new showcase file, measured on this tree
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 9e90be8c).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 9e90be8c).
-  ["4a2254ea78c0d9de1dfce63c2502f10240c0166ee21636e6b469b683ad09a0e0", "examples/showcase/health-centre.arch"],
+  ["ab9822d4d2858752a1ea86d6f4fa2f4215be17df53a2397cebdb0bdabb3f22c6", "examples/showcase/health-centre.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 50de1864). RM9.516: a default sill is marked `sill_default` (was 4c4b7093); RM9.299: dishwasher, fridge redrawn (was d3cf8af6); RM9.133: balcony rail written out on its three free sides, none along the door (was a84c5015); Net stamp precision (was 6799f296). single rounding of room stamps (was a84c5015); net room stamps and basis note (was 043613a0); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree. RM9.45 round 4: half-up net rounding (was f9989af0)
   // RM9.651: the 4.225 m² net floor rounds to 4.23 and the printed rows add to 90.76 (was 47a05aa8).
@@ -323,12 +343,14 @@ export const WHOLE = digestTable("WHOLE", [
   ["0e438f4540add827ccd58aa79e543a0695b79fa798e7d1b65dad50a99fca53ef", "examples/showcase/library-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2e17a312). RM9.516: a default sill is marked `sill_default` (was 848a7c7d); RM9.438: example source edited (was bb22ad57); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9). net room stamps and basis note (was a907341f); SR7.1a: `dims auto all` replaces the hand dims (was 77bcc192); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 1c774ce9)
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was f7c74932).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was f7c74932).
-  ["43e9f15591309129bbf6809c6f40964d5f9a687293a671e928d99d6cbcb3f379", "examples/showcase/renovation.arch"],
+  ["dfb85b74fb70c298f94a6d97b29bc82c64f3e333c0c81fe6e26a958f7bb870bd", "examples/showcase/renovation.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8568f6eb). RM9.516: a default sill is marked `sill_default` (was 662f3280); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 27899b44). net room stamps and basis note (was fa8e1259); SR7.1a review of the dims auto showcase: the car 150 mm west in its drive, off the site line (was 6da9b624); SR7.1a: `dims auto all` replaces the hand dims; sections A and B lengthened; car, gate, two trees and the dining set moved (was 5d158a8d); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 2b4d62bf); review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was 0e97ba07); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was de50df0b); SR7.2: upper storey drops the lot line and its frame (was d06a82fd); SR7.37 (was 739d0f70; label mask); SR2: new showcase file, measured on this tree
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 29016564).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 29016564).
-  ["d892069348e7590cd2801da1c122b8bc671a37f994f15c479465c8360086635e", "examples/showcase/riverside-house.arch"],
+  ["c83457b7982a7058cf153b8bae52e55dc7b53b677e436c6059f2c645d25548c0", "examples/showcase/riverside-house.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 5f2ba23b). RM9.516: a default sill is marked `sill_default` (was 6d6e8c88); RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c); RM9.299: fridge redrawn (was 6294fee6); RM9.299: the bicycle redrawn (was 70350e50); net room stamps and basis note (was be73bb4f); SR7.1a: `dims auto all` replaces the hand dims; a bicycle 100 mm nearer the street (was 002760cc); SR7.2: upper storey drops the lot line and its frame (was f605e64f); SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree; SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
   // RM9.735: row-house fences over lawns (was a353c9cd).
@@ -336,8 +358,9 @@ export const WHOLE = digestTable("WHOLE", [
   ["8244436ffdf37c7ebb3fa4703754be5f84318d47cc860e6987ed4e4bc734e349", "examples/showcase/row-houses.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 39cb26be). RM9.516: a default sill is marked `sill_default` (was d1c4d7eb); RM9.469: rack, two pods, one WC moved off columns (was 2254dad0); RM9.299: dishwasher, fridge redrawn (was fc7069f8). net room stamps and basis note (was 40aac189); SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was f1c37768); SR7.1e (was ed9d92cb): the sheet fit now reserves the margin its axis bubbles take past the `dims auto` chains, so `describe().sheet.drawing_fits` is false and `W_DRAWING_OVERFLOW` reports 110 mm down, as much as its A3 page grows (it grew with no warning before); SVG and lint() unchanged; SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree; SR7.1h (was 9aefcf06): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first), still 110 mm down
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was abba1288).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was abba1288).
-  ["60fe75b523466eb8ad151896c2047064a7411030cfb17a964a2257c7276cf8f6", "examples/showcase/studio-office.arch"],
+  ["d45475a29bcb87e896cd20dc046fa3fb8b67233fba376a421b103b6456381c84", "examples/showcase/studio-office.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was a5707603). net room stamps and basis note (was 32dad3e2)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 653e8396).
@@ -355,7 +378,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM1.5b: a printed negative half rounds away from zero (was a4a7b007). net room stamps and basis note (was 9f4ad453)
   // RM9.718 (was a480ceb0). W_HABITABLE_NO_WINDOW hint only.
-  ["2854d1fd50df5c52960facb6f8481885d0b715755a0af28e5a998b280becda7b", "test/fixtures/dense-bays.arch"],
+  // RM9.905 (was 2854d1fd). W_HABITABLE_NO_WINDOW hint only.
+  ["ba6ba8395c5d6110ad979612c8ea5075608e8b4ec166cd49f30b299a05be94b9", "test/fixtures/dense-bays.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was e13a79fe). RM9.299: fridge redrawn (was 25edd3ce); Net stamp precision (was 7691c3fa). single rounding of room stamps (was 25edd3ce); net room stamps and basis note (was 1601b5f0); SR.15 (was 344ce7a8); AL6: a new row; E.18 (was 46d130d3), see test/byte-identity-baseline.ts
   // RM9.667: round deducted stamps once (was 97ec2780).
@@ -413,8 +437,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.516: a default sill is marked `sill_default` (was 2d8efdce). net room stamps and basis note (was 0a55c674); CV-F1 (was f3f86bd0): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 41c9abd3). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 2afd098e). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 2afd098e).
-  ["1da5c24a73de8862677e3f4bb8c471f4e17012354493b719e61ee9b4e746f7d6", "test/fixtures/section/marks.arch"],
+  ["cf239c5f371d67cf3b37f7b3bcce1ad5f5f9c8d3c107b0622debed76caf20814", "test/fixtures/section/marks.arch"],
 
   // net room stamps and basis note (was 13b94a1b)
   ["26c58f07943d2a8c94f9bd245d7d6663d7dbd1f419ceeab4830a2c0fac6fc53c", "test/fixtures/shared-grid/shared-grid.arch"],
@@ -425,11 +450,13 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM1.5b: a printed negative half rounds away from zero (was 86961eef). net room stamps and basis note (was 336af332)
   // RM9.718 (was 301bede0). W_HABITABLE_NO_WINDOW hint only.
-  ["43e2b68fd10535bcf9d0d41e430a1c51891b39dd8d29accf5adc5dffa327f884", "test/fixtures/slab-clear/levels.arch"],
+  // RM9.905 (was 43e2b68f). W_HABITABLE_NO_WINDOW hint only.
+  ["254a7a2d37e6c66fcf948399f27f2d9c2616e2262fc99cdeff5a48f415078d2e", "test/fixtures/slab-clear/levels.arch"],
 
   // net room stamps and basis note (was 00da85f6)
   // RM9.718 (was 065fe3fd). W_HABITABLE_NO_WINDOW hint only.
-  ["66cdd6ca30a84d8fe3a41d0c6d0ede9918b93d84cff4f8f809eb08b5ac204ee7", "test/fixtures/slab-clear/single.arch"],
+  // RM9.905 (was 66cdd6ca). W_HABITABLE_NO_WINDOW hint only.
+  ["8982748860f1f647e5b59fcbd5460c90bdaf3a71c9bd5315fcee0a6c70baed90", "test/fixtures/slab-clear/single.arch"],
 
   // net room stamps and basis note (was 13122e9c); new fixture, see the header of test/import-module-lets.test.ts; #367, see test/byte-identity-baseline.ts; new fixture, see the header of test/while-byte-identity-baseline.ts; #367, see test/byte-identity-baseline.ts; SR.15 (was 5104211c); #367, see test/byte-identity-baseline.ts
   // RM-D488: `detourRatio` counts from the door's inner wall face (was e7e9ea55).
@@ -495,12 +522,14 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ec668c04). single rounding of room stamps (was ec668c04); net room stamps and basis note (was 1b10115f); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was db090e0b); SR.15 (was 46e1dfe1); PS2.74: the frozen clinic gains W_ACCESSIBLE_WC_SIDE_WALL, see the header of test/import-module-lets.test.ts. RM9.45 round 4: half-up net rounding (was cb8a5f59)
   // RM9.667: round deducted stamps once (was b2f5e59c).
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 6d2b87e3).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 6d2b87e3).
-  ["5faa2af77ead19a26bb75a87686d5e09578cc248c8ed7ab92629f7aaaf360e41", "test/recovery-corpus/clinic.arch"],
+  ["25f2fe51ba07e96cb6ab5257dfab85efc712aa89b711863813293944c0679da2", "test/recovery-corpus/clinic.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ab47e6b0). net room stamps and basis note (was cd44f311); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was dd084498); RM9.424: the corner of two walls is mitred (was a87f36ff); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 7faad0c0)
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was f85609ba).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was f85609ba).
-  ["603697834fb96a4bc3c498939e2409565e25642dfe22b2fd2428ef0f1e2adcbb", "test/recovery-corpus/materials.arch"],
+  ["2e432719fd97bcbcbc4ca47f3a9dbb42879a38cbec9b2ac8e075f24cab34d372", "test/recovery-corpus/materials.arch"],
 
   // net room stamps and basis note (was 90631722)
   ["d79c84a2c4f12e11aa44d7a8be88a11329d9d5f17bb1175b8eb05b98f874baaf", "test/recovery-corpus/parametric.arch"],
@@ -511,8 +540,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM1.5b: a printed negative half rounds away from zero (was 02ae5307); RM9.299: fridge redrawn (was e675c101); Net stamp precision (was 144ca41c). single rounding of room stamps (was e675c101); net room stamps and basis note (was a6d9d6ac); RM9.6 CV08 (was 776d912f): lint() gains W_SEAT_FACING_WALL x4 (this copy keeps the sofa the example turned); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 2ba32fb8)
   // RM9.667: round deducted stamps once (was 673d162a).
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 2523bd53).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 2523bd53).
-  ["7e4be2cb2bf6f52545434007f47fab0fabbb5162d8fb11c0cfab480113744bf7", "test/recovery-corpus/terrace-row.arch"],
+  ["fa948f590aff8c32db6fbd077f61af99474d17e817eb4898d2e098ac1c6c6cb9", "test/recovery-corpus/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero; RM9.551: lint hints name a change that was tried (was 15fd06ad). net room stamps and basis note (was 03129395); PS2.11e, see the header of test/import-module-lets.test.ts; Re-measured 2026-10-18 (PS0.7): a copy of `examples/themed.arch`, the same cause and value.
   ["4e6e014353cf19e2868d42f7854fbdc127632d532245656cf77117941b91711e", "test/recovery-corpus/themed.arch"],
@@ -522,8 +552,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 28ef220e). RM9.516: a default sill is marked `sill_default` (was 472f0eff). single rounding of room stamps (was c3d281ef); net room stamps and basis note (was dfa69983); CV11 (was a0f32331): W_HOB_NO_LANDING registered; CV11 (was eaf13d29): the Kueche hint now says the landed set's check spent the clearance allowance (landing-unverified), not no run here. RM9.45 round 4: half-up net rounding (was e7e473cb); RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
   // RM9.667: round deducted stamps once (was 6b1b6ba2).
+  // RM9.949 (was 7356d79e): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 7356d79e).
-  ["c6bc1ce7a06f36537ef5e98f6abf1dd16c92350c939b27ba9a2f189ca54762e6", "test/stair-facts-fixtures/haus_winders.arch"],
+  ["7a1bc04fad998dffa3aa6db9c04f6a02987527786340666819c09fbba1c26faa", "test/stair-facts-fixtures/haus_winders.arch"],
 
   ["ffd6838397e46cf3c96b41cb00a4fc55f9d3839b9f962646bb3e41b219b5e799", "inline:datum-and-theme-from-once"],
 
@@ -689,7 +720,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.551: lint hints name a change that was tried (was c8a9da40). net room stamps and basis note (was 03c83efb); SR.15 (was d9b566a0); PS2.11e, see the header of test/import-module-lets.test.ts; RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x2) (was b84aa455); RM1.4: the W_GRID_SNAPPED span points at the written value (was e036e8fc); steps 284 -> 412, +128 = two DIAGNOSTIC_STEPS; CV-F1 (was 5a5529c3): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.651: the 18.705 m² net area rounds to 18.71 (was 1d99d6d0).
-  ["6e272e0549bb7638a055dc91e0b836ed3bcdf6e2faede6a7b1896106ee456cfb", "eval/goldens/core-and-shell.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 6e272e05).
+  ["fe3e2fffb3efb8ade0fcc52b7bd7277501f6adde1864ebcd932aa215f3871150", "eval/goldens/core-and-shell.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was aa24306a). RM9.551: lint hints name a change that was tried (was fc95c51a). net room stamps and basis note (was 5e37da59); PS2.11e, see the header of test/import-module-lets.test.ts; CV11 (was a26077dd): W_HOB_NO_LANDING registered
   ["5031c02a3418262d9aecf142995c2b71057ab57a2dcdc8c414127b4635d85476", "eval/goldens/dims-auto-cottage.arch"],
@@ -700,7 +732,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was f0b3fd0f); #367, see test/byte-identity-baseline.ts; CV11 (was 432dd9f0): W_HOB_NO_LANDING registered
   // RM9.718 (was a7b3ecdc). W_HABITABLE_NO_WINDOW hint only.
-  ["c047e8f9141c665054ba71969cfb6550f2620066307d9a4bc70231f661060140", "eval/goldens/l-shaped-flat.arch"],
+  // RM9.905 (was c047e8f9). W_HABITABLE_NO_WINDOW hint only.
+  ["2ee52d380b0bcecb6d63d96fe70f995b3e7295f4203395e102ff01468e62b3a4", "eval/goldens/l-shaped-flat.arch"],
 
   // net room stamps and basis note (was e7c677f4); CV-F1 (was 1a973564): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns; Re-measured 2026-10-20 for PS2.19 (`describe()` only: "Open Office" reads `office`) and again for PS2.18 (`lint()` only: the kitchenette's daylight warning declines); see the header of test/import-module-lets.test.ts.
   ["f394aabe8b4a39dc550664503f87cb696134bb27f429996408675bfbdb922a70", "eval/goldens/office.arch"],
@@ -716,7 +749,8 @@ export const WHOLE = digestTable("WHOLE", [
   // Net stamp precision (was 2b373eee). single rounding of room stamps (was 77457feb); net room stamps and basis note (was 2533aaeb); CV11 (was e4eec5ae): W_HOB_NO_LANDING registered
   // RM9.667: round deducted stamps once (was 77457feb).
   // RM9.718 (was 2b373eee). W_HABITABLE_NO_WINDOW hint only.
-  ["f60417327d610549d7917b0b22cf55afbe47c9a21787d34604b3c0dea5c1d8e7", "eval/goldens/relational-studio.arch"],
+  // RM9.905 (was f6041732). W_HABITABLE_NO_WINDOW hint only.
+  ["d77272b56b25c3c6d1fcdc7329818a28a1ad82f0fd362ccc8d3dd1129b2ac644", "eval/goldens/relational-studio.arch"],
 
   // net room stamps and basis note (was d60c4a28)
   ["9d273c352fca9afad0b8187f8f09899c7cd36451199bbd2be27f94ba01ba7f0e", "eval/goldens/scripting-units.arch"],
@@ -724,12 +758,14 @@ export const WHOLE = digestTable("WHOLE", [
   // Net stamp precision (was 3ac49247). single rounding of room stamps (was 0d6cb81a); net room stamps and basis note (was 2760820b)
   // RM9.667: round deducted stamps once (was 0d6cb81a).
   // RM9.718 (was 3ac49247). W_HABITABLE_NO_WINDOW hint only.
-  ["129ebbc1b888b67bb1d6abc5e9a9466cf7860e593890fad749c574db204f598e", "eval/goldens/sized-bedrooms.arch"],
+  // RM9.905 (was 129ebbc1). W_HABITABLE_NO_WINDOW hint only.
+  ["7dcaac581def1340d4d316ec2a4132524a61220049e652ce153da2b7db699856", "eval/goldens/sized-bedrooms.arch"],
 
   // RM9.299: fridge redrawn (was b9aec50d); Net stamp precision (was 9a3a5caa). single rounding of room stamps (was b9aec50d); net room stamps and basis note (was 2511975d); PS2.11e, see the header of test/import-module-lets.test.ts; RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 701f4a73)
   // RM9.667: round deducted stamps once (was eaac3d54).
   // RM9.718 (was b9aa4554). W_HABITABLE_NO_WINDOW hint only.
-  ["e863cf8eabc60bb9e880fb012e093285f098647b0d80dc3d8ca0786d56e5f318", "eval/goldens/sized-kitchen-flat.arch"],
+  // RM9.905 (was e863cf8e). W_HABITABLE_NO_WINDOW hint only.
+  ["f425f300f2de985c3b8ba62d05961ac07c0895d93f73b5c92a4cfa4bb0502f9e", "eval/goldens/sized-kitchen-flat.arch"],
 
   // RM9.299: fridge redrawn (was 23e512a1). net room stamps and basis note (was 91dc14b9); RM1.4: snapping is now reported (eval golden, not edited: W_GRID_SNAPPED x1; steps 325 -> 389, +64 = one DIAGNOSTIC_STEPS) (was d129cf5e); CV-F1 (was 8991b392): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["387742a2399f2bd52a51874546e89ad08d23a2013eb65efc277feb0c03c88503", "eval/goldens/sized-office-mix.arch"],
@@ -842,7 +878,8 @@ export const WHOLE = digestTable("WHOLE", [
   // net room stamps and basis note (was 713c5c9e)
   ["2efade350eaad7da85d5bc501ca50ccba4caa5857164205a4f5a3031006f0c1d", "short-axis dir up, no height"],
 
-  ["de5ce4aec8964ac8e0b33ff7707e7a064c6761811ab56d82fbb10b2b861df455", "table:arc-openings-plans#BAY"],
+  // RM9.820: overall size rounded to 0.01 mm (was de5ce4ae).
+  ["d4e3fe48d1ee3a30c5e1deda24876b3b0dd3771e1d6512d014da60a99ae314b5", "table:arc-openings-plans#BAY"],
 
   [
     "99cd4bdf4374d924901c0244458c8bffa6aacc15b6fc97c813bd6e992b933da0",
@@ -857,15 +894,17 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 473d24ba; with the cut back at the opening's own point it returns); RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was bf6fe941)
+  // RM9.820: overall size rounded to 0.01 mm (was a3e10058).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was a3e10058).
   [
-    "abb9b034f62ae8f11da929d8d0236a741c58f5d234665f2550a274fd021be665",
+    "29a73f08357f2c283fe8302ac1b17ba22cd09d8943a3c8d96dd467aabf06ede7",
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:oblique-wall]",
   ],
 
+  // RM9.820: overall size rounded to 0.01 mm (was 7ddbd45b).
   // RM9.923 F2, the walk's cells stand in the middle of the plan (was 7ddbd45b).
   [
-    "2ddb282d22ebe485f25ffc940b0e93745ea481b82c26da7aae2191a67cb01177",
+    "befc88c5177d666fbc0e796838501a375b1dfa22c55b96fe393ab93b15713137",
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:straight-runs-of-a-curved-wall]",
   ],
 
@@ -874,15 +913,17 @@ export const WHOLE = digestTable("WHOLE", [
   ["9bb9b3c1cb2c6e0f93678a623a6315dba2474dd3be6eaf6ab02b328ddc2d89f6", "table:corner-window-plans#CORNER"],
 
   // RM9.718 (was 23cb4be2). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 5b2b6688). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5b2b6688).
   [
-    "3c1a2cc93fc9d1020e79dce528643291699eb8d249acbc1f07ddff978c198bca",
+    "2b319cfbca256dca1464db79a48c7f07929cf485223440a8f071f3c25d37fa66",
     "table:corner-window-plans#CORNER_INLINE_ROWS[inline:open-whole-and-narrow]",
   ],
 
   // RM9.718 (was 2432fad9). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 17f16b45). W_HABITABLE_NO_WINDOW hint only.
   [
-    "17f16b45591f89dcf375edc0c46411e88929fcdd0410578cdd1d9837fc892019",
+    "073dc03e9d8c7b775503f3bf01aba94f4bc26587ea36b0ac015d3a6f9e3c1718",
     "table:corner-window-plans#CORNER_INLINE_ROWS[inline:opening-between]",
   ],
 
@@ -909,15 +950,17 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.718 (was 2a4f7f04). W_HABITABLE_NO_WINDOW hint only. RM9.893 (was 719bed5e): a gap of ~2800 mm, was ~3000.
   // RM9.909 (was b72f5818). W_BOUNDARY_NO_WALL measures to end-wall faces.
+  // RM9.905 (was 3f4d5725): W_HABITABLE_NO_WINDOW hint and JSON fix only.
   [
-    "3f4d5725a4e5e77b7c15038a195823b8a1e573fa8af729db2784cf511ad1d806",
+    "b7ae3ef7de64e7289ef9f2f2ad9238b00d404affad954a4e10e76921ac20397c",
     "table:floor-materials-plans#FLOOR_MATERIALS_INLINE_ROWS[inline:floor-old-words-rendered]",
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was a325f8f5)
   // RM9.718 (was b1b72b0e). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 3dd3fc72). W_HABITABLE_NO_WINDOW hint only.
   [
-    "3dd3fc72aff918549e8bee46e0a7b8b8eb41e58a4e50ce827b69fd405ef793d3",
+    "311c8eb91ed755a533f54e9a9b5a840ee070d595fe657c948b99b809dcb08431",
     "table:floor-materials-plans#FLOOR_MATERIALS_INLINE_ROWS[inline:floor-words-as-names]",
   ],
 
@@ -929,24 +972,27 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.552: door hints offer only what fits (was cfd8b96d). net room stamps and basis note (was 996428ef); `centreline_at`, see test/byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): lint text only; PS2.54: `lint()` gains one `W_DOORWAY_BLOCKED`, its dining table 250 mm off a door's face (300 from the wall's centreline, on the old datum's edge); SVG, `describe()` and diagnostics unchanged. PS2.69: `lint()` gains one `W_EXIT_APPROACH_BLOCKED`, its sofa 400 mm inside the living room's 900 mm exterior door over 250 mm of it (under the 914 mm clear floor); nothing else moved. SR7.8: `lint()` alone gains `W_SEAT_DRAWN_TWICE` on the chairs pulled up to a 900 x 900 `dining_table`, whose symbol draws its own four (relations: one chair; frames: two in each of the eight instances, sixteen). SVG, `describe()` and diagnostics unchanged; with the rule taken out of `LINT_RULES` the branch gives the old rows again (relations dceaf3d1, frames f3805544).
   // RM9.718 (was 8a6fcfe0). W_HABITABLE_NO_WINDOW hint only.
   // RM9.777. What the furniture leaves of the door is 763 mm, not the 840 mm of its leaf. (was 6882e83b7caebb8be08b97572cbb446c97060bf52e569d0b23f266d816028c3b)
+  // RM9.905 (was c2ff7ef3). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was c2ff7ef3).
   [
-    "125ff33996a6127276ca2b17f3919ad7893c42439477b8bd224269a191f62f93",
+    "80d6d50696e1a2deb0a91840720a461db756c7a7059b465b1194126a6b8e7522",
     "table:furniture-relations-plans#FURNITURE_RELATION_PLANS[0][1]",
   ],
 
   // net room stamps and basis note (was 43c846c8); PS2.29: message text only, same code, same span; SR7.8 (was f3805544), see test/furniture-relations-digests.test.ts
   // RM9.718 (was 4e4a06a1). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 1b2df156). W_HABITABLE_NO_WINDOW hint only.
   [
-    "1b2df15607baa03ec5bb9eb82d7bce78de3dbd6d8dbe326ffb7508a40a7f19de",
+    "04eda7fd0dda4d12bbd366d061fbe08a147bb36640c735d2de4438e0da989654",
     "table:furniture-relations-plans#FURNITURE_RELATION_PLANS[1][1]",
   ],
 
   // net room stamps and basis note (was bf2afb0a); seat hint reworded (red team round 1),; `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 71e57f41). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 1e2e8cea). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 1e2e8cea).
   [
-    "f574f5bf22995e9d8b2c2f80543f4902bee1c476c948210d9434a7cf0595ea41",
+    "d89cbf27d73e17a1b26c1575adf3706e71adc04c8f52e2e3072146ec6fe3f6a1",
     "table:furniture-relations-plans#FURNITURE_RELATION_PLANS[2][1]",
   ],
 
@@ -1055,35 +1101,41 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.718 (was 0cac1acc). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was d7636b5f). W_HABITABLE_NO_WINDOW hint only.
   [
-    "d7636b5f4d966f729a550120c7466f35af36dcd327de5d6abe528eacb719fdbf",
+    "7cb247686d45eb811d6d826222ccb4af22d4c56294342227b7ed248c22cd9118",
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:overlap-no-grid]",
   ],
 
   // RM9.718 (was c78cc292). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 77b99be9). W_HABITABLE_NO_WINDOW hint only.
   [
-    "77b99be99f39d194af870b1e5193bb4b92ab36d61ee8b35f1ca4b289f6968059",
+    "de49915e79e4b7faac0fcd345fedbf973128589325e582fc50a11cdedd51e41f",
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:overlap-past-the-grid]",
   ],
 
   // RM9.718 (was 2578deef). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 172af106). W_HABITABLE_NO_WINDOW hint only.
   [
-    "172af10620cc7228e937d64c1171cadc3457b87f86b914cf5aa624c77fd32b8e",
+    "02bee830bddf2594fda626f325fa4bbacf65470dd8d6bf7e9fdfc10a703e550f",
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:clauses]",
   ],
 
   // RM9.718 (was 8e970d70). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 0dc8fd0e). W_HABITABLE_NO_WINDOW hint only.
   [
-    "0dc8fd0e329f8981ab958df587cbe2b4552f822e493fb5ac9c412b329ace12a7",
+    "6dcf8695ea14a27b7c387c501e4cb39ac1207d89bae8d25c75f659e061d23d45",
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:door-beside-excepted-L]",
   ],
 
   // RM9.552: door hints offer only what fits (was eb8270d5)
   // RM9.718 (was 4b213c7d). W_HABITABLE_NO_WINDOW hint only.
   // RM9.952 (was 19cc1f49): `W_OPENING_OVERLAP` also points at the other opening.
+  // RM9.905 (was d77acb32). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.949 (was d77acb32): a sliding door is read by its one moving panel, or the example door changed.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was d77acb32).
   [
-    "3d06f69a852118004ccb074704477e9098021ad15dd2a386c461643045f719a2",
+    "a2c2f8a7b82f1aa21c0c410d7dae5bbc3df6cafa2835eaa84fde55147e626a5b",
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:door-positions]",
   ],
 
@@ -1097,8 +1149,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.718 (was 4f919d38). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was a0435fc7). W_HABITABLE_NO_WINDOW hint only.
   [
-    "a0435fc756605be542dcd3058900d405000fc81dbb84621f34e28fc3a36d2b6f",
+    "f68b4eecb91e4afe8b9b01816262fa108e70a0a5dd3aa8556e1974d7f741325b",
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:except-slanted]",
   ],
 
@@ -1109,73 +1162,87 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.718 (was e824ff96). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was c6572dd0). W_HABITABLE_NO_WINDOW hint only.
   [
-    "c6572dd0d9299849d440d8148f55a6cb1a3a5e942603afe7d6c38748ff37a8ba",
+    "3d078a7e7a14650765b5379ab5b4d867b83e38f1829262e8d83f67b6c064d62b",
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:typed-walls]",
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 14258416). net room stamps and basis note (was 021a86ea); CV-F1 (was d98dae7a): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was bffb2568). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 2c785039). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 2c785039).
-  ["0022c033821aeb98626082ac96b490848f9f921937d8952d8feaaa4f5e42a33a", "table:open-crossing-plans#FLUSH[0][1]"],
+  ["85849e3beb47c1af3384e325a1532be8184175247536551f8d9b9f37c7f7c092", "table:open-crossing-plans#FLUSH[0][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was a820031b). net room stamps and basis note (was a6f1495e); CV-F1 (was 8ffa05c8): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 3eeb04b4). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 584cfb9d). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 584cfb9d).
-  ["601dff3724fb3e48c4437392d98fb16c02b2aeb69795998a740e018a052a01e5", "table:open-crossing-plans#FLUSH[10][1]"],
+  ["6283a60605b98ce901e3a3cdf9c43d0fc4976b79f568459d26d93f374772a7fa", "table:open-crossing-plans#FLUSH[10][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 6896813e). net room stamps and basis note (was 24c51767); CV-F1 (was a4c0f984): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was fef44f61). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was a3c1f86e). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a3c1f86e).
-  ["f999bb40cd26a7f99ed4d90bf2648fde9e2f3b4cc58a7181b8d357a053c50f83", "table:open-crossing-plans#FLUSH[1][1]"],
+  ["1634e832ac731deadc8e7d510c1c014a54d2ca3b572c041311d40d4188aec4c9", "table:open-crossing-plans#FLUSH[1][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 80e13c24). net room stamps and basis note (was 2a501667); CV-F1 (was 83a6e877): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 5eed2bbd). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was bc6059f7). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was bc6059f7).
-  ["e7f27e4d321d9b5251f79f7b89ebebb79db39d8bf33a3b9e04344211dcf8f8ec", "table:open-crossing-plans#FLUSH[2][1]"],
+  ["9399e0f028f5c0b68b6c56bfce4ec5dfdeb2a35c72d06c3d4f5a7bfda2da6aea", "table:open-crossing-plans#FLUSH[2][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 988cb740). net room stamps and basis note (was eeedcaa6); CV-F1 (was 01609ebd): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 35ded6ff). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was b1832b4e). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was b1832b4e).
-  ["e40b31a98829ca71f633c3f16749d541fc3548b6a7ceea8072bbef605d94e972", "table:open-crossing-plans#FLUSH[3][1]"],
+  ["e3ac4c0977e0f28e825ccdab9a795a3e080c951daf48051e5726e86da16067b0", "table:open-crossing-plans#FLUSH[3][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 71950ae5). net room stamps and basis note (was c66350f2); CV-F1 (was 1689fbad): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was b03cbb1f). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 07f68eec). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 07f68eec).
-  ["1ab2147311f031fe6c31cb7c070296e903354dffdd34a98179bd8b0fb5fd3550", "table:open-crossing-plans#FLUSH[4][1]"],
+  ["bcbd698d520ca0f409b8acf841ee4da7f06f82d64bf350db2520edf993af9721", "table:open-crossing-plans#FLUSH[4][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 289fe606). net room stamps and basis note (was 38247ede); CV-F1 (was cd44cfff): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was ef024196). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was f9a17b34). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was f9a17b34).
-  ["91b5ec7bfb96bc308de6bb537c3db90a77972341e0800a701a11716f5899acaa", "table:open-crossing-plans#FLUSH[5][1]"],
+  ["053ec15125bde879d82a813ee582f871f69a9e72eef4a8d2d0beb7222f90d818", "table:open-crossing-plans#FLUSH[5][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 81ad1ea4). net room stamps and basis note (was cdd40b6e); CV-F1 (was 1fe71128): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 6c321468). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was a69ca856). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a69ca856).
-  ["d3234edae24272f28584ae66faad9f2edf51cdeebf8468b741d612d8156bc6bb", "table:open-crossing-plans#FLUSH[6][1]"],
+  ["eef8732842b6f5d0ef49c22d237ccc9bb4d432eccd22493946b8e0f3e82f0372", "table:open-crossing-plans#FLUSH[6][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 42c63bf6). net room stamps and basis note (was 0286333c); CV-F1 (was cc034f7e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was d9333969). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 3e73ad51). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 3e73ad51).
-  ["6906104b7984d0e8c4375192a81425227da954ce97c2eb19e3c956e9d8c013e2", "table:open-crossing-plans#FLUSH[7][1]"],
+  ["ea0a7def95c3559c0411a0a1b352b03f76ecfa58004e222600001c03e8edc214", "table:open-crossing-plans#FLUSH[7][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 6c9d81ac); RM9.528: what lights a room, stair arrivals and slides that fit (was 16bdace7); net room stamps and basis note (was ebcf80e7)
   // RM9.718 (was 00f3924d). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 682e2b7f). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 682e2b7f).
-  ["b78fc27642596f19e838c65fb7d8989e554968890233c0fe6a9028dd213a8d9e", "table:open-crossing-plans#FLUSH[8][1]"],
+  ["ef03fa4c8548d4dbbb24b9a54585e650833192cd23bafe7d67e22c49d46bf7c8", "table:open-crossing-plans#FLUSH[8][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was fc21293c). net room stamps and basis note (was 700af7f1); CV-F1 (was 812e65c5): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was bbc9fb26). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 129cce71). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 129cce71).
-  ["0f04e07c4971d0c473379e01981c54ee6dd8d34890740a7067f3082aa2529ecf", "table:open-crossing-plans#FLUSH[9][1]"],
+  ["065b93cbb90b6b946dcfc917fcbc31d188220e266ee6f2addd379e991b9d15ad", "table:open-crossing-plans#FLUSH[9][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was bc56b344)
   // RM9.718 (was 29cce44e). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 81a03bf4). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 81a03bf4).
-  ["5c39041b79409ea6fecaa5a6b88fb7f777311c579145269c484d024a0cdc4969", "table:open-crossing-plans#FOUR_OPEN"],
+  ["7e5d77885c3c0ccb8d8cc707a9bcd3128f71af21ee7fad65a0e3bc2671e5fbf3", "table:open-crossing-plans#FOUR_OPEN"],
 
   // RM9.718 (was 4c6bb011). W_HABITABLE_NO_WINDOW hint only.
-  ["f1a33eeadd2378190995fb375c0236ab5841d9283956fc90074266713bd88a35", "table:open-crossing-plans#FOUR_OPEN_PLACED"],
+  // RM9.905 (was f1a33eea). W_HABITABLE_NO_WINDOW hint only.
+  ["ac87306b1e40bdb36aa33d29a9ad168e5ae2c0a04939924101c7fec604e5e82a", "table:open-crossing-plans#FOUR_OPEN_PLACED"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 0009c3b5)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was ec609e1d).
@@ -1225,21 +1292,24 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM1.5b: a printed negative half rounds away from zero (was c7ecd874)
   // RM9.718 (was 29aa3449). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 0ed9a246). W_HABITABLE_NO_WINDOW hint only.
   [
-    "0ed9a246b4db91d9e48e8fa0e5fd1467bf367f64db60606362dd5bbc13ca5a61",
+    "43f9aa07f23053ba758bb873390300e9ec945cdd53c170d1199413f5cdfb9e18",
     "table:open-crossing-plans#NIB_HOSTS.stemByPoint",
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was e4ed167e)
   // RM9.718 (was 6902100b). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 902b6d2f). W_HABITABLE_NO_WINDOW hint only.
   [
-    "902b6d2f03d422d9402f4903b3705651bbbf6ec224ac7dfd512008ad742869f9",
+    "ce5321ef44a890c606847a5cb911b7bcf20270ba08895213bb933c35414c655f",
     "table:open-crossing-plans#NIB_HOSTS.stemByPointOver",
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 029f7e27)
   // RM9.718 (was 649772d0). W_HABITABLE_NO_WINDOW hint only.
-  ["278a57f8f41cd79af3e51faee2a00cce48ede2c749abfe7f65176b591bc0855c", "table:open-crossing-plans#NIB_HOSTS.stemClear"],
+  // RM9.905 (was 278a57f8). W_HABITABLE_NO_WINDOW hint only.
+  ["9d7cb0d228412ac16b8465e1ab62cb84e892a399d48952f303230cf9829fa258", "table:open-crossing-plans#NIB_HOSTS.stemClear"],
 
   [
     "b8288503d9379bbec2e0d37c628f4be42b22ec8bbf6df91493db78a435b6c8c1",
@@ -1248,8 +1318,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM1.5b: a printed negative half rounds away from zero (was e00f44de)
   // RM9.718 (was fca6e87a). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was e9193724). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was e9193724).
-  ["d20705a61266964387b1e194157006a2649bc633f21857070b83a42ad79f5cba", "table:open-crossing-plans#NIB_HOSTS.under"],
+  ["77468fd5679708cf41e33b2dcd30ec6d2a8ee8b6a0378f4e06a7a3f7821c8595", "table:open-crossing-plans#NIB_HOSTS.under"],
 
   // still refused, and `W_SWING_ROOM_NOT_ADJACENT` no longer follows the refusal (#401 residue); AF9 (was 67631e9c): the refusal gains a maybe-incorrect move fix, `at 1850 from start`; with it taken out the old digest returns
   [
@@ -1260,44 +1331,53 @@ export const WHOLE = digestTable("WHOLE", [
   ["c44ce562526dca2736f37bfdf6e118e935f648454aac16f6e6307a179c1e69ad", "table:open-crossing-plans#NIB_HOSTS.underOpen"],
 
   // RM9.718 (was 45c78491). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 4ab44bc5). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 4ab44bc5).
-  ["686f38a96b3e51bd0bd1324b0d3dd33f13b40d314df353cbaa79cd82e75ec488", "table:open-crossing-plans#NIB_PLACED"],
+  ["60689aa2346ed1c2969722117c05e5b403b403365c7284e45efde534e6a15088", "table:open-crossing-plans#NIB_PLACED"],
 
   // RM9.718 (was 3dac9f35). W_HABITABLE_NO_WINDOW hint only.
-  ["9033ebbcfee259d45c09b89e21afad2c7c449d64736b3bd2eddd8b58f042f8dc", "table:open-crossing-plans#THREE_OPEN_PLACED"],
+  // RM9.905 (was 9033ebbc). W_HABITABLE_NO_WINDOW hint only.
+  ["659c31e3bf398158c7b985bf8efb127f23823edcff4c9ed5c301b9a3ae8ca7bb", "table:open-crossing-plans#THREE_OPEN_PLACED"],
 
   // RM1.5b: a printed negative half rounds away from zero (was b4146a07). net room stamps and basis note (was c287dad1); CV-F1 (was e89d040b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 07f4e9ce). W_HABITABLE_NO_WINDOW hint only.
-  ["c5ff12494426ee649c04a25be13d70eb1b51215577a24132131198dc7b35721b", "table:open-crossing-plans#UNMOVED[0][1]"],
+  // RM9.905 (was c5ff1249). W_HABITABLE_NO_WINDOW hint only.
+  ["582fa1a3e545c5dd06d7ca3f8aa0789b395e5b0446720f2146082b8db63e0c65", "table:open-crossing-plans#UNMOVED[0][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was a1572b7c). net room stamps and basis note (was b5dee64b); CV-F1 (was 7bbebfa5): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 895e3622). W_HABITABLE_NO_WINDOW hint only.
-  ["6fc6600d6b2d80581a553834d16d7b1be923a4ece84685fc0aa5ff87c1338076", "table:open-crossing-plans#UNMOVED[1][1]"],
+  // RM9.905 (was 6fc6600d). W_HABITABLE_NO_WINDOW hint only.
+  ["8e217a37c82b17d419ae473c3277b7bfe6f255629cb9b58896dbcbea25d1ceea", "table:open-crossing-plans#UNMOVED[1][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 04f029b7). net room stamps and basis note (was 0700e992); CV-F1 (was cbfd782f): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 9192f25e). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 2b9913a0). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 2b9913a0).
-  ["918c33def0793bbafe4faf1fc88c0c7df878c77d4a59e637307815a241557a36", "table:open-crossing-plans#UNMOVED[2][1]"],
+  ["2c3940f7eaa007e997afc85b6eda0553660ceddb2eb760f259e844fae79e554b", "table:open-crossing-plans#UNMOVED[2][1]"],
 
   // RM9.510: a free wall end stops on its last point (was 6c25dec9); RM1.5b: a printed negative half rounds away from zero (was deed2d88). net room stamps and basis note (was 5705e661); CV-F1 (was 45f54c9e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 07748b94). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 0cfcf328). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 0cfcf328).
-  ["31751745cb436523ad9c04011d5f1389908e86916b6f1f9d82d9e5ab53ad3aae", "table:open-crossing-plans#UNMOVED[3][1]"],
+  ["f6e7ecdd82963ec5a8e42a3ccae2a06006a7e590e0aa09d1001af666fdcf2446", "table:open-crossing-plans#UNMOVED[3][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 1522a3c6). net room stamps and basis note (was 13ffcf3d); CV-F1 (was b063a68e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 13e05b86). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was d5852cc2). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was d5852cc2).
-  ["579402bbd1412fa7984af67f2e4aa8db29a8b37d9093b120c56d94cecfcbf29d", "table:open-crossing-plans#UNMOVED[4][1]"],
+  ["c5d52db172349fe4c0c719cf6e564d8008cb1a3840b623dc9f9ac8f50e8193b5", "table:open-crossing-plans#UNMOVED[4][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was c968edb7). net room stamps and basis note (was 61c8f0c1); CV-F1 (was feb4d99b): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was dc8fa7a9). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was f99e1513). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was f99e1513).
-  ["1e39542266f210ec53eee1b89adb4e2bd72ab26a329ac6d6bd5b3ca6e56cd8de", "table:open-crossing-plans#UNMOVED[5][1]"],
+  ["f4db554f26717e89d7bb408f8b9663597bdac00d9d5260156bca92ba95f315b1", "table:open-crossing-plans#UNMOVED[5][1]"],
 
   // RM1.5b: a printed negative half rounds away from zero (was ed94d0de). net room stamps and basis note (was fd9f696d); CV-F1 (was d8516588): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was ac787b2b). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 6adb2f82). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 6adb2f82).
-  ["34507394ff90d0f391e2340d5732434471035064c8aacc225f63113471506c8a", "table:open-crossing-plans#UNMOVED[6][1]"],
+  ["6b8ff452a3d92e470213bddbe1c5651989eee9b924bea28ebfe0d3b11c0d4afb", "table:open-crossing-plans#UNMOVED[6][1]"],
 
   // RM9.516: a default sill is marked `sill_default` (was aaf83a11). net room stamps and basis note (was d7d72933); `centreline_at`, see test/byte-identity-baseline.ts
   [
@@ -1308,31 +1388,35 @@ export const WHOLE = digestTable("WHOLE", [
   // net room stamps and basis note (was ed32136b)
   // RM9.718 (was 41c48aa4). W_HABITABLE_NO_WINDOW hint only.
   // RM9.952 (was a6488b2a): `W_OPENING_OVERLAP` also points at the other opening.
+  // RM9.905 (was af57f3e7). W_HABITABLE_NO_WINDOW hint only.
   [
-    "af57f3e7b098b6e85a4063bdaa2d97e54292de6d9d54c0677801ecdef4e3787a",
+    "15e603950cbaaf61950ae9c23fe504f3c065dea2ab56524a5b6ec79ddd7d549d",
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[1][1]",
   ],
 
   // net room stamps and basis note (was d0465c15); PS2.29: message text only, same code, same span; `centreline_at`, see test/byte-identity-baseline.ts; AL3a: SVG only, see test/byte-identity-baseline.ts
   // RM9.718 (was 4ddd41cf). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was f6cb15d7). W_HABITABLE_NO_WINDOW hint only.
   [
-    "f6cb15d7b6bdb0a2c2c247feb80771931759aca716ce138c7a2137f93005b1af",
+    "1726f16e9f5b9f0a3512800d67ba1eb157acec7780deec6da363eb08cef939a0",
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[2][1]",
   ],
 
   // net room stamps and basis note (was ac27ff05); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was fc34cc55). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was b839947c). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was b839947c).
   [
-    "c12466ed2d2578cd46b62d72cb9e425ffd74e3c0d39dc87ae97d70b348f6b6c7",
+    "48236085e06cf264256d03bcae2312cb3113c2512c69da29e0ec00c5ae2f7208",
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[3][1]",
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 85cfe718). net room stamps and basis note (was a0ad0823); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was e5805a12). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was bcef9cbd). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was bcef9cbd).
   [
-    "c45ad9f1ed2cb11f9d63a3edc6521c3bd068dfa8a7d8d02505841ab8ac4aa84b",
+    "d8321569bfbdbc66da8e1577980eb9846d1df5f78273691feaf09df0070a0c84",
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[4][1]",
   ],
 
@@ -1344,18 +1428,21 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was e8cc696a)
   // RM9.718 (was b3673593). W_HABITABLE_NO_WINDOW hint only.
-  ["b3cac3c2f9817475684fbb58cdfbf5cf2b08301074c53a6a01b8bee1891f2e2e", "table:rectilinear-rooms-plans#COMB_PLAN"],
+  // RM9.905 (was b3cac3c2). W_HABITABLE_NO_WINDOW hint only.
+  ["809aa2fdf234f09c358aa00c5de905e2cd499026d4f9da904ae0ec57b65a46ba", "table:rectilinear-rooms-plans#COMB_PLAN"],
 
   // net room stamps and basis note (was 62946cee)
   // RM9.718 (was b229bafb). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 9826c4f3). W_HABITABLE_NO_WINDOW hint only.
   [
-    "9826c4f3b7a7b956534f0d896cdac67071f689abd6af8a61795d2538d5813c8d",
+    "533fec9cb9a16f4e3bce93f44a200864abdb4aec02ddc034989e9da022ed844f",
     "table:rectilinear-rooms-plans#INTERLOCKED_PLAN",
   ],
 
   // net room stamps and basis note (was 5f2d0bbf)
   // RM9.718 (was b022b210). W_HABITABLE_NO_WINDOW hint only.
-  ["d2cd529a5b017f78e82c15215641588475bd211f79edef7598c0bcd5f8146c42", "table:rectilinear-rooms-plans#ISSUE_PLAN"],
+  // RM9.905 (was d2cd529a). W_HABITABLE_NO_WINDOW hint only.
+  ["49fcc9011cb419ceb3ef0c1e4f6316ad2fa1f8896e7e7cd9f5b0d8bf2d3a294d", "table:rectilinear-rooms-plans#ISSUE_PLAN"],
 
   // net room stamps and basis note (was 8cf9a11a)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was c4771741).
@@ -1366,29 +1453,33 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was 70d9682e)
   // RM9.718 (was 66e6d9ce). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was cfe94fd8). W_HABITABLE_NO_WINDOW hint only.
   [
-    "cfe94fd8bf7ae4bef0237d4a1dc28d6241648ea687a49debf01a809383b6b029",
+    "e9d2fc8675f1167263e388d094dfbc687b107d652622cb55a018f6e1a1e017bd",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[11][1]",
   ],
 
   // net room stamps and basis note (was 0f051e46); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 2d926752). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 8569a3c0). W_HABITABLE_NO_WINDOW hint only.
   [
-    "8569a3c00f17efe885ef12ad3d0529dbe7055c162fc8c78918bd22855f372bcc",
+    "3d5600980b3670d61273303a2f10a22baf44fc4cb50a3501bbb089bf507b3aae",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[12][1]",
   ],
 
   // net room stamps and basis note (was 4fcb697a); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 6b47e528). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 19e90109). W_HABITABLE_NO_WINDOW hint only.
   [
-    "19e901097ab002963084a1c3a93a0dc7262c754a892c767a38e0323a1e213efd",
+    "5a88512e8495937d3d603effa988c7c4ab74c5d7f2d68116e7522e5daa861cf5",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[13][1]",
   ],
 
   // net room stamps and basis note (was 7f8fd6e2); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 019ccebb). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 5ae025f2). W_HABITABLE_NO_WINDOW hint only.
   [
-    "5ae025f2f17aa310c27068d47da4d3d7d4b3f208886cf2d0fbc2f304ad718e39",
+    "e3f8310f8f9b48d7a4b0fecb8c89b64abc1ceee7f30ca0b57ea188cb611ded57",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[14][1]",
   ],
 
@@ -1401,86 +1492,98 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was 8b299f20); RM9.6 CV08 (was 816e177d): lint() gains W_SEAT_FACING_WALL (its sofa, `anchor bottom-left flush` at rotate 0)
   // RM9.718 (was a11a43b6). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 928bc39c). W_HABITABLE_NO_WINDOW hint only.
   [
-    "928bc39c18943a9d052f90774046cdddcc8968a13a96da3d0b4a1aa21056a101",
+    "56078cf286275baa9b09b8652db1b7151359fe65ca2e3eea621c25568abb2901",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[16][1]",
   ],
 
   // net room stamps and basis note (was 46f0683f); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 25f8cf57). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 4d3e115e). W_HABITABLE_NO_WINDOW hint only.
   [
-    "4d3e115ee49b40bfd1f3143d4661ff93fddb2f8e8d8b6c8f30dc5882ebf902a3",
+    "009a91f50226df799d2ec57a060155989c3b477c4bdf4c9a63bb9a076452a4ca",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[17][1]",
   ],
 
   // net room stamps and basis note (was 0e3c48a4)
   // RM9.718 (was d323196b). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 10f2c423). W_HABITABLE_NO_WINDOW hint only.
   [
-    "10f2c423f850c0792c641537a6524360508dbceeadcdaaa77b2b6e00fd36f178",
+    "ccb1b716ab7fded77e009bf29c9546173783e3aef1364f7b8b24d9e9c140569b",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[1][1]",
   ],
 
   // net room stamps and basis note (was 88304076)
   // RM9.718 (was 871ef7c5). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was c15d30d2). W_HABITABLE_NO_WINDOW hint only.
   [
-    "c15d30d2edb0936427a4aea8476f3ebbe4d7f34d528078ff9b30b5ba63ac0005",
+    "4283343ea967bf43182f491fbeb0fee3854c82778a58678d4adc864c7ed42c81",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[2][1]",
   ],
 
   // net room stamps and basis note (was 797dbf8b)
   // RM9.718 (was b623ece8). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 9fd40172). W_HABITABLE_NO_WINDOW hint only.
   [
-    "9fd401722a9c8198c3e20bcd0fd9177d41d236e1f05afdec2d2b850feee478ef",
+    "aa0cc06744524f79b7643a6f65b9fad07419e478d36020078f7d46bffd7decce",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[3][1]",
   ],
 
   // net room stamps and basis note (was 3a73d893)
   // RM9.718 (was 0584db96). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was f1ac882f). W_HABITABLE_NO_WINDOW hint only.
   [
-    "f1ac882fc097cc2d01e419bf46fb0b88335ea7b08e034fd78cb7385650949377",
+    "41d6bd1bc2c7c877a1f795b148280e747e68a2b4e04a337da2ac8901ddd39975",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[6][1]",
   ],
 
   // net room stamps and basis note (was 95511dfd)
   // RM9.718 (was a991e5e3). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 4dfb46a9). W_HABITABLE_NO_WINDOW hint only.
   [
-    "4dfb46a9bf3fde8d134bb60985690efb7f3e8e5657a4e1e3241267ecd62f70ab",
+    "c2da16c405d9ace9708a450caa5cbfb99767ba4b80ed3e5a60767453f4aaf3e7",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[7][1]",
   ],
 
   // net room stamps and basis note (was de0183f0)
   // RM9.718 (was 9fbfaa6b). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 5be7caa1). W_HABITABLE_NO_WINDOW hint only.
   [
-    "5be7caa14853b1be3059e466485cef563fc63266c63769a679648fa95f6a6736",
+    "db9595c00163acd01e38e12664d007c5d361374d8bf0b94ff2b4472b814ad176",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[8][1]",
   ],
 
   // net room stamps and basis note (was 818566c7)
   // RM9.718 (was 1f96bdf0). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 67b9aaa5). W_HABITABLE_NO_WINDOW hint only.
   [
-    "67b9aaa558ec6df348377b625fffb37f07ec6232eb77f68a11f45e5981c6e537",
+    "a0366a4357e9a451e37467d5f3c0d7a415154ded47f3475174180d2e877dceaf",
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[9][1]",
   ],
 
   // net room stamps and basis note (was b0e71529); PS2.29: message text only, same code, same span
   // RM9.718 (was f9511d53). W_HABITABLE_NO_WINDOW hint only.
   // RM9.909 (was 70d627e6). W_BOUNDARY_NO_WALL measures to the end faces.
+  // RM9.905 (was d7082c66): W_HABITABLE_NO_WINDOW hint and JSON fix only.
   [
-    "d7082c66610e92af0f26b5b14e89270127ee541cbfb7e1c95af2d7b288416370",
+    "ea51d0b48934237fc535fe86eaf350a3b5f4ddfa1759cb766cc8f609046dc177",
     "table:segment-select-plans#SEGMENT_SELECT_PLANS[0][1]",
   ],
 
   // RM9.510: a free wall end stops on its last point (was 95bc7ec5); net room stamps and basis note (was 1f3887ca); H1: lint() gains W_EXTERIOR_RING_OPEN, true of this plan (an L on two of the room's four sides closes nothing); take that one diagnostic out and the digest is the old b084b3a9…; SVG, describe() and compile().diagnostics did not move. PS2.29: message text only, same code, same span
   // RM9.718 (was a7c4f03e). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 1bf17eaa). W_HABITABLE_NO_WINDOW hint only.
   [
-    "1bf17eaae6df225df974588e2435a197ceb4100bb33162cb7bce17d5fbe904fa",
+    "5d1a79fc125b784a0f4a7df710e7b4bec022e82bc5078a0e67cf22f6347d5eaf",
     "table:segment-select-plans#SEGMENT_SELECT_PLANS[1][1]",
   ],
 
   // net room stamps and basis note (was 0e9ba98a); PS2.29: message text only, same code, same span
   // RM9.718 (was a71971af). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 661dd461). W_HABITABLE_NO_WINDOW hint only.
   [
-    "661dd4618ad97f560ade9c939ce4bdcc9b8029f4677b8e5f48c4efe64148dc57",
+    "545e55795a6f83f819b51b73d9d1c1d18d43fbccf70e698f87837f4780b581f8",
     "table:segment-select-plans#SEGMENT_SELECT_PLANS[2][1]",
   ],
 
@@ -1591,8 +1694,9 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.737 C1 removes 48 partition spans sampled from a circular room with no written corners.
   // Previous digest dde11a9e239ff895560fff89e5a078e14b0815bac041eac28f5d368a5eeb8f2c
   // RM9.776: the overall span now reaches the outer arc face, 7661.77 mm (was 0f7c7634).
+  // RM9.820: overall size rounded to 0.01 mm (was db2f65e9).
   [
-    "db2f65e9e70f8f8c47d1e235b3c31b980a4bce254702a79ea8b48ed86be1c955",
+    "5dfda1ced90e6b440ebaaabba67b2e2bfa9dfc74053d9cd99b911288f254c120",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:curve-call-outs]",
   ],
 
@@ -1699,37 +1803,42 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was db09ae89); PS2.29: message text only, same code, same span
   // RM9.718 (was 96b2a18d). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was ffa3ff53). W_HABITABLE_NO_WINDOW hint only.
   [
-    "ffa3ff533a88d8bd868aae9b45a28d6752fb3d19f11235dcbc8bc2a592fa41b5",
+    "1a86f3854e6585474d19f1c62aac7e7860b5e9dee8ddf765d6e2b99d866b9fd3",
     "table:swing-building-plans#SWING_BUILDING_PLANS[0][1]",
   ],
 
   // net room stamps and basis note (was a04b7169); PS2.29: message text only, same code, same span
   // RM9.718 (was 068dbff2). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 5c266e4e). W_HABITABLE_NO_WINDOW hint only.
   [
-    "5c266e4ea78c42847408f9be86dc2ec3f22c9267cdcc974d5bcd626fcaf198d9",
+    "4d22c5e3becea71d7350bbf4e92c30f43aa5ba7c1e2a89542aafbf39e6f425db",
     "table:swing-building-plans#SWING_BUILDING_PLANS[1][1]",
   ],
 
   // net room stamps and basis note (was 6a6e5e95); PS2.29: message text only, same code, same span
   // RM9.718 (was 23816bbd). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was c1019b49). W_HABITABLE_NO_WINDOW hint only.
   [
-    "c1019b49e07e75606730400f3e98230834580c9617bd9a33f5f614850242f6c6",
+    "882f5fca649768ba36633b846674480f72193711659d9894e872f71b0091cf65",
     "table:swing-building-plans#SWING_BUILDING_PLANS[2][1]",
   ],
 
   // net room stamps and basis note (was 116b5a92); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was d34aaae1). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 6194e473). W_HABITABLE_NO_WINDOW hint only.
   [
-    "6194e4738ffd03db0cf40a7242fbdaac60bf5b3b19ce6aa968e57b5c540fd71a",
+    "c95fb5d0b8b448c6357499818245460f0ddafdab052eb3774781b4698f3ff39c",
     "table:swing-building-plans#SWING_BUILDING_PLANS[3][1]",
   ],
 
   // net room stamps and basis note (was b48f0f6b); PS2.29: message text only, same code, same span
   // RM9.718 (was a14230c5). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 872b7dab). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 872b7dab).
   [
-    "5ebaf8880586cb02eedff34e6bc6eef8abb6b2ebd6eb250eb1204c5e0dc03c02",
+    "928d490741e6f9a9ed2540b94df7d946c6be8e6610dcc54715617128e1700708",
     "table:swing-building-plans#SWING_BUILDING_PLANS[4][1]",
   ],
 
@@ -1751,8 +1860,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.510: a free wall end stops on its last point (was b9c8c691)
   // RM9.718 (was 103d6469). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 7f29def5). W_HABITABLE_NO_WINDOW hint only.
   [
-    "7f29def55bc8625ba11ee4f05694b26a9965ddeef8e4394b4946814815a59e09",
+    "4e9424ca196e7ec61e80ffd6989f37eeb0934db3925e988db1f6fb364269917b",
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-in-tiling]",
   ],
 
@@ -1782,41 +1892,46 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.516: a default sill is marked `sill_default` (was 46c756a3). net room stamps and basis note (was 40e35506); `centreline_at`, see test/byte-identity-baseline.ts; PS2.69: `lint()` only, in the first three rows of test/wall-between-around-digests.test.ts: kitchen "C"'s `W_ROOM_NO_FIXTURE` hint no longer quotes its fixture set (the counter's placement would stand in front of the exterior door and raise `W_EXIT_APPROACH_BLOCKED`, which the hint's set verification now re-lints, PS2.17), so it names the fixtures and says why; same code, same span, no new code.
   // RM9.718 (was 5e70fe39). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 69ac06e4). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 69ac06e4).
   [
-    "5246b68aba829c7f11b209c1f170e96a5b84003b943c195c0273e043fca3b6d5",
+    "1f91accf75a631b8bd88e7579e805c3a3fe451a416a502c12596afe2ce41dadc",
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[0][1]",
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 8447853a). net room stamps and basis note (was 2b099428); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 05373d68). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was bdc4f3da). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was bdc4f3da).
   [
-    "49b0e4d83733181d7bd50d1f368cb1826c8d71636c4ae486bb017479f223faea",
+    "4bf59c4a1ca2ed1a07e3d9730bdf62b76965422e681eb17517226bca7af40bdd",
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[1][1]",
   ],
 
   // RM9.516: a default sill is marked `sill_default` (was d27f327f). net room stamps and basis note (was 9538cf26); `centreline_at`, see test/byte-identity-baseline.ts; #367, see test/byte-identity-baseline.ts; AL3a: SVG + lint, see test/byte-identity-baseline.ts; CV-F1 (was d9f1e88d): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was d4aa9f0d). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was fa669780). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was fa669780).
   [
-    "ee27c68e1be7127f800882930cd7f9fcc3312295883eddcc63b7a1c6df56901d",
+    "6091f672be64bb53d575e7e07ab7dd69869319b61058ff677f2971d30d625765",
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[2][1]",
   ],
 
   // net room stamps and basis note (was c728d0c5); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was c510a75d). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 53af6bc9). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 53af6bc9).
   [
-    "cb34d15f288cbe09546e01436e62325f971023d9b93d7314e1986c112750b7ea",
+    "97c18a078eedc19f248cd16f6d86588bff3d60f82a5810a4907b2557465e8041",
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[3][1]",
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was ce08de4a). net room stamps and basis note (was 867ccff0); `centreline_at`, see test/byte-identity-baseline.ts
   // RM9.718 (was 19be71b6). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was a1f74d63). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a1f74d63).
   [
-    "a180b9faac8125ef119d43b9e452e97efc970b08b5f10739f21df60acbbacb16",
+    "eb1f0e8cbf0db4ba7bea5271a6ee625e42511dc58144ce4dc25fd1b3fdc64f64",
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[4][1]",
   ],
 
@@ -1828,15 +1943,17 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was 4e933ef4); PS2.29: message text only, same code, same span (round 2: no capital mid-sentence); PS2.11e, see the header of test/walls-from-rooms-digests.test.ts; CV-F1 (was 344521e8): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 5459983f). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was d1734cc7). W_HABITABLE_NO_WINDOW hint only.
   [
-    "d1734cc7b22f39f61e8eb54d41340e7e209f1014fabac7c9a849e0c0ddd5f994",
+    "6a1d0312e9ff100aecbc1dac55464262856d87109ac56af45fd71da2fc294103",
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[10][1]",
   ],
 
   // net room stamps and basis note (was ec35a226); PS2.29: message text only, same code, same span; PS2.11e, see the header of test/walls-from-rooms-digests.test.ts; CV-F1 (was 9cc496c9): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was 75acd488). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 00dcf475). W_HABITABLE_NO_WINDOW hint only.
   [
-    "00dcf4756421c20fd1fba6013b0a866b5fa01a83e6f90de87e98e51d62e2c138",
+    "0aecf26bd9ae2633a844451c680999279cb92405dc78bdb0007e622c2f93044e",
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[11][1]",
   ],
 
@@ -1847,29 +1964,33 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was 27db3b88); PS2.29: message text only, same code, same span; CV-F1 (was ddab5231): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns; RM9.613: a door onto a walled-in court is no entrance (was aeafac70)
   // RM9.718 (was d3e88861). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 57c21dbd). W_HABITABLE_NO_WINDOW hint only.
   [
-    "57c21dbd02b06951185d1646f64b9d0974238200171b96fbe3feec4123757e7e",
+    "ce70c1757a9c033dbdbb55ff8d7415d1f799eba5f4cfd072263f19aed75bec4f",
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[4][1]",
   ],
 
   // RM9.510: a free wall end stops on its last point (was da6c3145); RM1.5b: a printed negative half rounds away from zero (was 74854dc0). net room stamps and basis note (was a69e9566); PS2.29: message text only, same code, same span; CV-F1 (was 1f2cc21d): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was d6a52562). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 4c55ec90). W_HABITABLE_NO_WINDOW hint only.
   [
-    "4c55ec90fee7983a3bd081982426dfe4dcff860f7f09576badba5f7f19fbcc3d",
+    "6710d79bde55870ff6a54a566a8265ff2abd4d26fb577ae9516cbbb116c5b5db",
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[5][1]",
   ],
 
   // net room stamps and basis note (was 9cee7cee); PS2.29: message text only, same code, same span
   // RM9.718 (was 17eedb14). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 86c1fda9). W_HABITABLE_NO_WINDOW hint only.
   [
-    "86c1fda9ef5b32ca0b4b99d1994d6d4a6d1043e219505bb38d9c9fb16ed77a65",
+    "008db5dd33394ad8f7939bf3a2698e1d2c29ce40115b172c32c9da8d12cdea99",
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[6][1]",
   ],
 
   // net room stamps and basis note (was edbb7e71); PS2.29: message text only, same code, same span
   // RM9.718 (was b0b5c7d3). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 4e6065e7). W_HABITABLE_NO_WINDOW hint only.
   [
-    "4e6065e7fb986340f4dbc04031da7613258e324272846d055ee3c6536e78b1cb",
+    "74a95eed3cfb16e932b0e2694958cabc7137e186117c42aa3c64f72c10c5d312",
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[7][1]",
   ],
 
@@ -1881,9 +2002,10 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was b2be562f). net room stamps and basis note (was e5da613f); SR7.1c (was c233f37c; SVG only: the 100 thickness figure leaves the boundary `open between a and b` voids whole, which the drawing does not show, for the drawn b|c wall; with that fix off the old digest returns); SR7.38 (was e3f97cbc; thickness figure outside its unchained wall); SR7.37 (was 6f208a40; tag fill); PS2.29: message text only, same code, same span; PS2.11e, see the header of test/walls-from-rooms-digests.test.ts; CV-F1 (was b867a283): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns; Part C, the pair clauses: pinned after the twins held (`test/walls-from-rooms-clauses.test.ts`). Re-pinned in red team round 1 (S1): the first pin carried a false W_OPENING_AT_JUNCTION (a 25 mm "nib" beside the thinner wall at the a|c (150) / b|c (100) end); with the HEAD rule restored the old digest reproduces exactly, so the rule fix is the only change.
   // RM9.718 (was a6a885f8). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was a5c009e0). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a5c009e0).
   [
-    "ce7e7d32209020f11533c4b4579a344e441c140ea0d4013fd63b3ea7a5b1d5cb",
+    "18842ba11bc1c9dc96f4240756973db8fc96bc98d5392da541f38187f36e2ad5",
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[9][1]",
   ],
 
@@ -1895,24 +2017,30 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM1.5b: a printed negative half rounds away from zero (was ad29ef7a)
   // RM9.718 (was 362a4ed6). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 50a9bbcc). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.949 (was 50a9bbcc): a sliding door is read by its one moving panel, or the example door changed.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 50a9bbcc).
   [
-    "f837ed0b88266940c6d11b444d305c3ae66365c4e0488dd6646b46236caadc92",
+    "cb29cd37bc2d3a6e9d791922707db6d0fd67ea52f89e53b8a1929fc3a2bf8608",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-every-older-kind]",
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 0114fea3)
   // RM9.718 (was f80c0df7). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 65ec1357). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.949 (was 65ec1357): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.923 F6, a narrow door is named once; RM-D488: `detourRatio` counts from the door's inner wall face (was 65ec1357).
   [
-    "daeb4a848fa48f651147bf7c64097058819ac8147cd2002ab827dafc88f28cd8",
+    "6e486d1d4c6ec135a4b28e76c1d930b28ede22573241ec8955b72d533952c53b",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-narrow-and-double]",
   ],
 
   // RM9.718 (was daa4259a). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was 35f4e564). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.949 (was 35f4e564): a sliding door is read by its one moving panel, or the example door changed.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 35f4e564).
   [
-    "f907689fe648c96ab892c0db97f25f7018d9e5a85564c6bae73e42873246f923",
+    "57934923815ad3276cd5c39456c259c27d14f2496ae7068d3509a7b8e37557d0",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-sliding-mirrored]",
   ],
 
@@ -1928,8 +2056,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.510: a free wall end stops on its last point (was acfa7f43)
+  // RM9.820: overall size rounded to 0.01 mm (was 11097bcb).
   [
-    "11097bcba84e628561fabca0fa0f0e0b1503067123fa8d651f5cf3f3f521f5db",
+    "add9e904b9158a045eca09762f258349a756f3ffca4bd79b01e56c2c3faa6047",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-placed-and-curved]",
   ],
 

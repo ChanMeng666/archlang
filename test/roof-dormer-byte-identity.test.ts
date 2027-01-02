@@ -93,7 +93,8 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   ["inline:gable-window", "76610cff25836d74f838b97e879fdbf8f227bcb576ae53b5a1e72da1c1ccaea7"],
   // RM1.5b: a printed negative half rounds away from zero (was ca3e624e)
   // RM9.718 (was e3f9cd5a). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:wing", "1d64ce14f3d7cb74191e92394ee2c838a4ed96521e21dd3f1f2f1c8b4da1b09d"],
+  // RM9.905 (was 1d64ce14). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:wing", "abcf5ee58bf4ebd9470561782d5e9bb1c88bd770c2ce6af6218c8d1b258750e9"],
   // RM1.5b: a printed negative half rounds away from zero (was 3d5f7216)
   // RM9.923 F2, the walk's cells stand in the middle of the plan (was 2c091eda).
   ["inline:attic-above", "965f5493a6c5cbfa474a41fa25572a82c547d1aa02fc8a89aae07bf7d2ed533e"],

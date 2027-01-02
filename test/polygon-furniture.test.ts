@@ -478,21 +478,29 @@ describe("polygonal furniture", () => {
   // Measured on f62f98624, before polygon furniture. Use small batches so the corpus
   // law stays within the local gate's per-test time limit.
   it.each([
+    // RM9.949 (was f826f578): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was f826f578).
-    [0, "dca6e703c51d949354ddac47ac13d722453d5ea6d3edc43511f9a47d2b71995c"],
+    [0, "4f5cc109e9d7c940f3ae1b2af3799ddc28689998570f4b7b3ed13672be3b9468"],
+    // RM9.949 (was 67df1971): a sliding door is read by its one moving panel, or the example door changed.
+    // RM9.820 (was 67df1971): overall size rounded to 0.01 mm.
     // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 67df1971).
-    [6, "cbe0a57d6f13026881fbef69647ac0f2daa2c3542c7f6c3b037296cfe6f9fc1e"],
-    // RM-D488: `detourRatio` counts from the door's inner wall face (was 5ec43720).
+    [6, "ed63c2d8fddf03f3ead438bc3f56bd99ff1ab4674d86015a06699cb8b2a137bb"],
     // RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-    [12, "ddfb3836158a22ecbf78befe3e6241e7f89babdba7137a4d0f1d9d83edc37598"],
+    // RM9.949 (was 0758890c): a sliding door is read by its one moving panel, or the example door changed.
+    // RM9.820 (was 0758890c): overall size rounded to 0.01 mm.
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was 5ec43720).
+    [12, "c434b2ecc9f4b6c8875bdf8c5192e27ff803bfedc47cdf9dcf9c8978c2a551f5"],
+    // RM9.949 (was c4d4112c): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was c4d4112c).
-    [18, "699549ff7158a8a2cf4a3357c4ce3bd465ad1076035ded5c431bb025c46b75c8"],
+    [18, "7ace9037bedf29f0878e7919339a6af7102e9923df89c2e32d0c17b31d36c646"],
+    // RM9.949 (was bc90edc6): a sliding door is read by its one moving panel, or the example door changed.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was bc90edc6).
-    [24, "a913ac5fb76a86661c31fd1cb4402dc9e4cbd3a0f4e5109e49b006f210bde9e0"],
+    [24, "4e2a9780a7a628498832602a090214bd204829d4f4108f20d121e2a956990d0f"],
+    // RM9.949 (was c4d2c3cf): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was c4d2c3cf).
-    [30, "5489814bdd0226e74ded91ab366880fbbcce5ad647adfb36aada91bb4dbdc576"],
+    [30, "d8fc77061a6580d0e9d3c564e4661718c2d18a465d84407e2bb698c24aede726"],
     // RM-D488: `detourRatio` counts from the door's inner wall face (was ce4e4d1c).
-    [36, "7f5a012474da9083a1881dce15fc004261454b972699de012b23257acc0ead72"],
+    [36, "ce4e4d1c6d44964651b9e232ec5ec65ab0f5bdfd189aa56d1b70b706f66d66ea"],
   ] as const)(
     "holds the SVG, describe and lint bytes of the shipped examples from index %i",
     { timeout: 60_000 },

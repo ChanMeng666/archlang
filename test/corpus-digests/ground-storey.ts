@@ -18,11 +18,13 @@ export const GROUND_STOREY = digestTable("GROUND_STOREY", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7c7eaab2). Net stamp precision (was d8a1bac0). single rounding of room stamps (was 7c7eaab2); net room stamps and basis note (was b523d020); PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see the header of test/outdoor-byte-identity.test.ts; PS2.11e, see the header of test/roof-void-byte-identity.test.ts
   // RM9.667: round deducted stamps once (was ebfe663b).
+  // RM9.820: overall size rounded to 0.01 mm (was 979aa9db).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 979aa9db).
-  ["f5c3939c577c20e427ac5bacba6381c6c4c34f55a97800906587e8c4b16a1fbc", "examples/gallery-l.arch"],
+  ["71179656aa16c7ff6a4e38993e45763015cd01752f3e46d7344afa825dbbb1c3", "examples/gallery-l.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 157360bb). RM1.5b: the north arrow's last decimal rounds a half away from zero (was eb509b2d); RM9.299: fridge redrawn (was 843da0f2). net room stamps and basis note (was bf4ed552); PS2.11e, see the header of test/outdoor-byte-identity.test.ts; CV13 (was 230ec0c6): example source edited (chairs added); CV11-examples (was 5fba9a6c): example source edited (hob landings added); Both laneway-house rows re-measured 2026-10-20 (PS2.17): its kitchen gained a worktop; the new compiler on the previous source, the worktop finding removed, reproduces 1e163ea9… and f3afd6b5….; PS2.11e, see the header of test/roof-void-byte-identity.test.ts
-  ["09e86e75e8dc0220d71af44e9b2e38009287e6a26ed62dd174082e415d9544bd", "examples/laneway-house.arch"],
+  // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 09e86e75).
+  ["95d0492e4eeb833cfbc43a6af4f51dc7949c150f737a512e4c38ba3dc23c6efc", "examples/laneway-house.arch"],
 
   // RM9.299: fridge redrawn (was 0dada0d4). net room stamps and basis note (was 4d32ce0a); PS2.11e, see the header of test/outdoor-byte-identity.test.ts; CV11-examples (was 7dac86ce): example source edited (hob landings added); PS2.11e, see the header of test/roof-void-byte-identity.test.ts
   // RM-D488: `detourRatio` counts from the door's inner wall face (was bc4a2c36).

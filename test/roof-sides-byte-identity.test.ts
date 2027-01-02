@@ -91,7 +91,8 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   // RM1.5b: a printed negative half rounds away from zero (was e584eb99)
   // RM9.667: round deducted stamps once (was dea95406).
   // RM9.718 (was b5499751). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:gable-about-origin", "13dc17323c3d802fe2cb37b1e2c9976fad8653e0de22505a12f37d9b0652a4c3"],
+  // RM9.905 (was 13dc1732). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:gable-about-origin", "fe901bf481d5ec3100ab6cc2ff0a2beb3f3a190678c21c00fdb3b75007f0445c"],
   // RM1.5b: a printed negative half rounds away from zero (was 35f0bbb7)
   // RM9.923 F2, the walk's cells stand in the middle of the plan (was 73abf01b).
   ["inline:mono", "85997d5fcea57fb3d0ba826035c10d71a3865f913c95d0d5843c32b55e7f7fbd"],

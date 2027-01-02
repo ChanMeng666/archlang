@@ -164,7 +164,7 @@ suite("a column at a door jamb (RM9.503)", () => {
   });
 
   it.each([
-    ["sliding", 350, 1450],
+    ["sliding", 350, 840],
     ["glazed_sliding", 350, 840],
     ["double", 350, 840],
     ["sliding", 1150, 650],
@@ -172,7 +172,7 @@ suite("a column at a door jamb (RM9.503)", () => {
     ["double", 1150, 650],
     ["garage", 1150, 1740],
   ] as const)("measures %s beside a %i mm post", (kind, w, clear) => {
-    // [2100,3900]. One of two 900 mm leaves clears 840, a single leaf clears 1740.
+    // [2100,3900]. One of two 900 mm leaves or panels clears 840, a single leaf clears 1740.
     const src = one(SHELL, FLOOR, `door id=d ${kind} on n at 3000 width 1800`, post(2100, 100, w));
     expect(widths(src)).toEqual([clear, clear]);
     expect(found(src, "W_PATH_TOO_NARROW")).toHaveLength(clear < 700 ? 1 : 0);

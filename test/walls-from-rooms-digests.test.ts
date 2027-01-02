@@ -36,12 +36,14 @@ const DIGESTS: [string, string][] = WHOLE.rows([
   ["two-bed-twin", "a6fb77a41d2982585540c2ae5f370c1e3642f3c488addaecd695b7f612b24225"],
   // net room stamps and basis note (was caaf25e6)
   // RM9.718 (was db67bc72). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was a2c4046b). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a2c4046b).
-  ["widen-4000", "8cadbd0160be4fa1f6a92a0ac3d38b6c99f2b829f589f1d0006962e3ecb28353"],
+  ["widen-4000", "59a57357d6c6aed71b3c0230b9174e00619ef989fd23c1c38010cff5fcb98dc0"],
   // RM1.5b: a printed negative half rounds away from zero (was 4bcce39a). net room stamps and basis note (was 5756d730)
   // RM9.718 (was da677b03). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.905 (was ecc32eac). W_HABITABLE_NO_WINDOW hint only.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was ecc32eac).
-  ["widen-4500", "b0efddb8e87ee0ce66373e42c7cfa10f331f539c70fd6f1883877a4daf197e6b"],
+  ["widen-4500", "18b9617b1cb9f7598917225edbc5da8f8ebde255db7ed7e7c64b9edd570aac38"],
   ["courtyard", WHOLE.of("table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[4][1]")],
   ["void-hole", WHOLE.of("table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[5][1]")],
   ["instances", WHOLE.of("table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[6][1]")],

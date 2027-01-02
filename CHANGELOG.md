@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Behaviour change:** in a room used as `hall`, `circulation` or `entry`, the walk is now held to the clear width
+  between the walls and columns, so a corridor narrower than its doors is no longer silent. `describe()` reports that
+  width in `circulation` (`bottleneckClearWidthMm`), and `W_PATH_TOO_NARROW` names the passage and the two faces. The
+  limits are the same (700 mm, or 900 mm with `--profile accessibility-advisory`), and a width equal to the limit is
+  not reported. A plan that was clean may now show this warning. Furniture that narrows a corridor against its wall,
+  and the walls of other rooms, are still not measured. Where there are too many walls to read,
+  `circulation.sides_omitted` says so.
+
 ### Fixed
 
 - **Behaviour change.** A room written as a `polygon`, an L-shaped room too, could miss `W_PATH_TOO_NARROW`
@@ -32,6 +42,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   room, and a room that has no other door to add is not reported. Every narrow door is still named. Most plans
   written from the entrance inwards get fewer findings, but a door can now be named under another room, and a
   plan whose order hid a finding can gain one and fail `lint --strict`.
+
+## [1.92.0] - 2027-01-02
+
+### Added
+
+- In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
+  as published, with a test that holds them to those files and runs each one offline.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)
+  also draws a detail of one door to scale. The widths at the stop and at the handle each run between the two
+  faces they are taken from, apart from the plan's estimate. A width the records do not settle is left
+  off, with the reason. A sheet that comes back is measured, and a dimension on the wrong face is named.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#it-was-measured-by-hand-and-now-it-is-drawn) also counts a
+  quantity once when a figure by hand is later drawn. A person confirms which figure stands in for which, every row is kept, and
+  a total with an open item is not given.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
+  measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
+  over, and keeps a withdrawn phase in sight and out of the order.
+
+### Changed
+
+- The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
+  Next.js, a plugin for Rollup and two flags for esbuild.
+  [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
+- The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
+  page `npx -y archlang-3d`.
+- The README, both sites' footers, the MCP registry title and the descriptions of six npm packages, the VS Code
+  extension, the Gemini CLI extension and the Cursor marketplace files now say "ArchLang by Chan Meng" and give
+  <https://archlang.uk>. The README and the [related work page](https://archlang.uk/related-work) say that other
+  projects named ArchLang are not related.
+- In the repository only: two docs-site browser tests wait for the new page itself, not only its address, before
+  they check where it stopped and which sidebar group is open. A digest row whose plan name starts with `access`
+  keeps its comment on the line above, and a test says so, because the nightly secret scan read such a row with a
+  comment after it as a key.
+
+### Fixed
+
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
@@ -71,7 +117,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** Reading an edited Plan JSON document now says when a changed number moved nothing.
   A door placed by `relation`, or a piece placed by `centered`, `anchor`, `against_wall` or
   `against_edge`, also lists the `x` and `y` it came to. Changing those had no effect and nothing said so.
-  `W_JSON_IGNORED_FIELD` now names such rows in one warning, with the point each stands at and the field to edit. It also covers
+  `W_JSON_IGNORED_FIELD` now names such rows, one warning for each kind of ignored field, with the point each stands at and the field
+  to edit. It also covers
   the `rotate` of a piece that a wall, an edge or `facing` turns, the `segment` beside a `segment_select`, and the box of a room with a curved
   edge. The warning can also appear when a room was moved or a door widened and those numbers were left as
   they were, so it also gives the values to set. What is drawn is unchanged, and an unedited document gets no such warning.
@@ -102,8 +149,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   statement, 6678.13 mm in the case we checked. A bay drawn by walls with no `exterior` among them also keeps its
   straight facade when its legs are separate statements. Two splits can still print another figure, or none: an arc
   that curves into the building, split at its ends, and an outline with no `exterior` wall split where a partition meets it.
-- **Behaviour change.** An arc closed by a wall on its chord now ends the overall span at the arc. The
-  chord was taken for the facade: 7200 mm instead of 6200 in the case we checked.
+- **Behaviour change.** An arc and the wall on its chord now end the overall span at the arc when the other walls
+  do not close the building without the arc, or when one statement draws both. The chord was taken for the facade:
+  7200 mm instead of 6200 in the case we checked. An arc added to a house that is already closed still counts as a
+  bay and is left out.
 - Beside a curved wall, `dims auto walls` no longer drops a chain because a wall on decimal coordinates was written from its other end.
 - **Behaviour change.** With rooms drawn to the inner wall faces, automatic overall dimensions now include a
   shallow sloping step in the facade, as they did for rooms drawn to the centrelines: 4733.58 mm instead of 4450 in the case we checked.
@@ -118,29 +167,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   except the wall left between two openings, and a rule that asks for a wider door than the grid draws is given
   the next grid step up. A plan with no furniture and no door is the exception: with or without a `profile` or
   `ruleset`, each opening stays where it was offered before and can still bring one of these warnings. Its door is
-  also still written `width 900` under the default rules, which a coarse grid can draw narrower (700 mm on `grid 700`).
-
-### Added
-
-- In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
-  as published, with a test that holds them to those files and runs each one offline.
-
-### Changed
-
-- The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
-  Next.js, a plugin for Rollup and two flags for esbuild.
-  [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
-- The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
-  page `npx -y archlang-3d`.
-- `suggest` can judge by the rules you lint with. `archlang suggest --profile <name>`, the MCP tool's `profile`
-  and `suggestTopology(source, { profile, ruleset })` take what `lint` takes. Openings are then tried and
-  ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
-  `accessibility-advisory`) and walls and rooms are matched at their `tolMm`. The playground uses the profile
-  chosen in Lint. With no profile or ruleset you get the suggestions the default rules give.
-- The README, both sites' footers, the MCP registry title and the descriptions of six npm packages, the VS Code
-  extension, the Gemini CLI extension and the Cursor marketplace files now say "ArchLang by Chan Meng" and give
-  <https://archlang.uk>. The README and the [related work page](https://archlang.uk/related-work) say that other
-  projects named ArchLang are not related.
+  also still written `width 900` under the default rules, and its window `width 1200`. A coarse grid can draw them
+  narrower (a 700 mm door on `grid 700`, a 1000 mm window on `grid 500`).
+- The overall width and height in `describe()` are now rounded to 0.01 mm, as dimensions are. `bbox`,
+  `bbox_outer` and the `w` and `h` of `lot_bbox` could print a long tail such as `12361.260851889278`,
+  and the tail could change when the same plan was moved. Coordinates keep their full precision. A
+  length in `takeoff` that ends in exactly half a millimetre no longer changes by 1 mm when the plan
+  is moved.
+- **Behaviour change.** A sliding door of two panels (`sliding`) now counts only the width of the one
+  panel that opens, as `glazed_sliding` and `double` already did. A 1500 mm doorway read 1440 mm clear and now reads
+  690: half of it, less the 60 mm allowance. `describe()` and `W_PATH_TOO_NARROW` read that width, and
+  `W_DOOR_CLEARANCE` reads the panel, so existing plans can gain those warnings and fail `lint --strict`. To clear
+  them, draw a `sliding` door at least 1520 mm wide (1920 mm with the `accessibility-advisory` profile), or use a
+  `pocket` door, which still counts its whole width. The hints of `W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY`, `W_LEAF_TOO_WIDE` and
+  `W_SWING_OVER_STAIR` name `sliding` only where half the doorway still passes a person, and
+  `E_OPENING_NIB` no longer suggests a `width` under 1400 mm for a `sliding` door. One under 1520 mm can still
+  bring `W_PATH_TOO_NARROW`. Your drawings do not change. Eleven example plans had
+  such a door and now have a wider one, a `pocket` or a hinged one.
+- **Behaviour change.** A `glazed_sliding` door no longer admits daylight across a narrow cavity. Where a wall
+  as high as the door stands at most 300 mm in front of the door's own wall and an indoor room starts within 300 mm
+  behind it, the door looks at that wall. Existing plans can gain `W_BEDROOM_NO_WINDOW` or `W_HABITABLE_NO_WINDOW`.
+  A wider court, a gap with no wall in it, a low wall and a terrace behind the wall still light the room.
+- **Behaviour change.** On a sloping wall 400 mm thick or more, a room drawn to the wall's face now has the
+  windows and doors in it at every angle. Coordinates rounded to whole millimetres could leave the room up to 1.4 mm
+  away, so turning the same plan could lose its window.
+- **Behaviour change.** A door in a wall now joins a room shallower than that wall is thick, such as a 250 mm
+  deep closet behind a 300 mm wall. `describe` and the door and window schedule gave the outside, or
+  nothing, in its place. Such a door is no longer counted as a way in from outside. Where two such rooms meet at
+  the door's centre, `W_CONNECTOR_AMBIGUOUS` names both.
+- **Behaviour change.** A room named for what it has is read by its own noun: `Bedroom with balcony` is a
+  bedroom for daylight, areas, enclosure and site keeps, as `主卧带阳台` is. `w/` is read as `with`. A name that read as
+  indoors still does, except that an outdoor name that says it has no roof, canopy, cover, ceiling or glazing, such as
+  `Terrace with no roof` or `Terrace without a glass roof`, is now outdoors.
+- The `W_HABITABLE_NO_WINDOW` hint says that a `glazed_sliding` door onto a light well or a courtyard counts. It no
+  longer says to accept the warning for a room lit by a light well, and it says when a wall close in front of the door
+  makes it not count.
 
 ## [1.91.0] - 2027-01-02
 
@@ -209,13 +270,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Behaviour change:** in a room used as `hall`, `circulation` or `entry`, the walk is now held to the clear width
-  between the walls and columns, so a corridor narrower than its doors is no longer silent. `describe()` reports that
-  width in `circulation` (`bottleneckClearWidthMm`), and `W_PATH_TOO_NARROW` names the passage and the two faces. The
-  limits are the same (700 mm, or 900 mm with `--profile accessibility-advisory`), and a width equal to the limit is
-  not reported. A plan that was clean may now show this warning. Furniture that narrows a corridor against its wall,
-  and the walls of other rooms, are still not measured. Where there are too many walls to read,
-  `circulation.sides_omitted` says so.
 - What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.
   The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
   embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that

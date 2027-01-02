@@ -85,7 +85,8 @@ const BASELINE: [string, string][] = WHOLE.digestFirst([
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was a23bc33c).
   ["inline:bare-boards-word", "51ce25706bf82a25846f93b1d739498d476afe8a73fbb579e59c7c0758dcea24"],
   // RM9.718 (was 61b27526). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:strip-and-component", "d84626e623aa3a4cf71fba3d509b804c2fa9a0417fd6e3bc4d2437548224e42c"],
+  // RM9.905 (was d84626e6). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:strip-and-component", "d5143922a181ec0f84ca11ac5c1a8246a130f0f939c4776dfb87d56fb8e51df2"],
 ]);
 
 /** Does any room of the plan, at any depth, write `floor boards <w>x<l> …`? */
