@@ -39,7 +39,7 @@ does: `coverage.families` lists each family as `ran`, `partial` or `skipped`, wi
 | `doors` | Each doorway: its width, the path of the leaf, what stands in front of it, the wall beside it, and a hole in the floor behind it. | 9 |
 | `circulation` | The walk from the entrance to each room: whether furniture leaves a way through, how narrow it gets and how far round it goes. | 3 |
 | `classification` | Whether a room's use had to be guessed from an unusual name. | 1 |
-| `annotation` | What is printed: dimensions, labels and the title block, where they collide, a scale with no paper size, and an `expect` that matches nothing. | 9 |
+| `annotation` | What is printed: dimensions, labels and the title block, where they collide, a scale with no paper size, and an `expect` that matches nothing. | 10 |
 | `vertical` | Whether stairs, lifts and escalators line up, and run the same way, from one storey to the next. | 3 |
 | `orientation` | Whether the rooms people live in have a window on the sunnier side, on a plan that says which way that is. | 1 |
 | `outdoor` | Ground drawn over a room, and a balcony with no door. | 2 |

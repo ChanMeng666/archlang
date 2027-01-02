@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 ### Fixed
 
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
@@ -199,6 +200,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plan JSON leaves `head` out of an `opening` that writes none. It gave the height of the wall, which came back as a
   height the author had written. The plan compiles the same: such an opening ends at the top of its wall.
 >>>>>>> origin/claude/rm9.975-step1
+=======
+### Added
+
+- `W_OVERALL_NOT_DIMENSIONED`, a new lint warning, says when `dims auto overall` or `dims auto all` leaves an overall
+  dimension out because it cannot read where a curved outline ends. It was left out in silence. A `dim` of your own
+  across the building ends the warning. A building whose walls are all arcs, which shows its radii instead, is not
+  reported. An existing plan can gain it and fail `lint --strict`.
+
+### Fixed
+
+- **Behaviour change.** A round bay whose arc springs straight from a straight facade no longer moves or removes the
+  overall figure of `dims auto overall`, `all` and `walls` when the bay is a room of its own. A house 6200 mm wide with
+  such a room lost its overall width, or was given 6600 or 6700 mm, depending on which walls were marked `exterior`.
+  It reads 6200 mm, to the straight facade, as it did without the room. A bay that stands out on straight sides, with
+  a flat or a bowed front, is still measured to its outer edge when it has its own room.
+>>>>>>> origin/claude/rm9.1052
 
 ## [1.92.0] - 2027-01-02
 

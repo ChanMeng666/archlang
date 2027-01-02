@@ -208,6 +208,13 @@ export const DRAFTING_ENTRIES = defineEntries({
     "dims auto all\nwall id=w1 exterior thickness 200 { (0,0) (6000,0) (6000,4000) (2000,6000) (0,4000) close }\nwindow on w1 at 12000 width 1200   # lint: on the angled wall, no chain can measure it",
     "dims auto all\nwall id=w1 exterior thickness 200 { (0,0) (6000,0) (6000,3000) (2000,6000) (0,4000) close }\nwindow on w1 at 11500 width 1200\ndim (4360,4230)->(3640,5190) offset 0   # fixed: a hand dim, jamb to jamb, on the angled wall",
   ),
+  W_OVERALL_NOT_DIMENSIONED: w(
+    "An overall dimension that `dims auto` would draw is missing.",
+    "`dims auto overall` and `dims auto all` draw one overall span along x and one along y. Here the building ends at a curved wall and the drawing could not read the outer edge: the arcs of the outline leave a gap, a door or a cased opening removes the point that would end the span, or nothing tells which wall is the building's. It leaves the span out rather than print a wrong figure. The figure in the other direction is not affected. A building whose walls are all arcs is not reported: its radii and diameters are drawn. A hand-written `dim` along the same axis that spans the building ends the warning.",
+    "State the missing span with a hand-written `dim` from outer face to outer face. Where no wall is marked, marking the walls of the building `exterior` can let the drawing read the edge.",
+    "dims auto overall\nroom at (0,0) size 6000x4000\nwall partition thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nwall partition thickness 200 { (6000,1000) arc (6000,3000) radius 1250 cw }   # lint: no wall says which is the building's",
+    "dims auto overall\nroom at (0,0) size 6000x4000\nwall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nwall exterior thickness 200 { (6000,1000) arc (6000,3000) radius 1250 cw }   # fixed: 6200 is drawn",
+  ),
   W_EXPECT_UNFULFILLED: w(
     "An expected warning did not occur.",
     "No built-in lint ruleset reported the requested warning on this element or dimension group. The hint names the code and the kinds of element that can receive it.",

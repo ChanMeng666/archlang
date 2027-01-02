@@ -116,6 +116,7 @@ export const FAMILY_READS: Readonly<Record<LintFamily, FamilyText>> = {
       "W_ANNOTATION_OVERLAP",
       "W_TITLE_OVERFLOW",
       "W_DIM_THICKNESS_UNPLACED",
+      "W_OVERALL_NOT_DIMENSIONED",
       "W_SCALE_WITHOUT_PAPER",
       "W_EXPECT_UNFULFILLED",
     ],
