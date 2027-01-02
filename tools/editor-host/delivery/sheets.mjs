@@ -692,7 +692,7 @@ async function write(PDFDocument, font, data, graph, choice) {
       (f) => `${f.file} ${(f.digest ?? digest(f.source)).slice(0, 12)}`,
     );
     // D201 has its references to the right of these lines.
-    const room = kinds.get(no) === "detail" ? 185 : 280;
+    const room = kinds.get(no) === "detail" ? 170 : 280;
     const say = (y, body, more = {}) => {
       const all = clean(body);
       const line = p.fit(all.slice(0, 1000), room, more.size ?? 2.4);
@@ -1008,8 +1008,8 @@ async function write(PDFDocument, font, data, graph, choice) {
       const some = (list, count) =>
         `${list.join(", ")}${count > list.length ? ` and ${count - list.length} more` : ""}`;
       const whole = (row, value) => {
-        if (value?.length > 200 && value.endsWith("…"))
-          notes.push({ sheet: no, code: "value-cut", detail: `${row} shows only the first 200 characters of a value` });
+        if (value?.length >= 200 && value.endsWith("…"))
+          notes.push({ sheet: no, code: "value-cut", detail: `${row} shows only the first 200 characters of a text` });
         return value;
       };
       const kept = (k) => {
@@ -1023,7 +1023,7 @@ async function write(PDFDocument, font, data, graph, choice) {
         ...r.changes.map((c) => ({
           no: c.no,
           what: `${whole(c.no, c.before_shown)} to ${whole(c.no, c.after_shown)}${c.change_shown ? ` (${c.change_shown})` : ""}`,
-          why: `${c.cause.how}: ${c.cause.text}${c.cause.cite ? `. ${c.cause.cite}` : ""}`,
+          why: `${c.cause.how}: ${whole(c.no, c.cause.text)}${c.cause.cite ? `. ${c.cause.cite}` : ""}`,
           next: c.next,
         })),
         ...r.unpaired.map((u) => ({ no: u.no, what: count(u), why: u.asked ? "as asked" : "not asked", next: u.next })),
@@ -1049,7 +1049,7 @@ async function write(PDFDocument, font, data, graph, choice) {
         ...r.warnings.map((w) => ({
           no: w.no,
           what: `${w.state}${w.expected ? ", expected in the plan" : ""}`,
-          why: w.message ?? "",
+          why: whole(w.no, w.message) ?? "",
           next: w.next,
         })),
         ...r.checks.map((c) => ({ no: c.no, what: c.status, why: c.why ?? "", next: c.next })),

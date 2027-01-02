@@ -89,11 +89,16 @@ here can tell whether the picture really shows that draft. With or without it, e
 Cells, notes and titles are written to the end. Four things are cut, and each is a problem with exit code 1:
 
 - `foot-cut`: a name too long for its line in the foot of a sheet.
-- `value-cut`: a value of over 200 characters, of which R401 shows the beginning.
+- `value-cut`: a value or a warning's text of over 200 characters, of which R401 shows the beginning.
 - `name-cut`: a long name that `detail.mjs` shortens on D201.
 - `notes-cut`: more notes than D201 holds. `detail.mjs` prints them all.
 
-Where a total is made of more than eight rows, R401 names eight and the number of the others.
+R401 takes some lists and problems from the [revision sheet](REVISIONS.md), which shortens them itself:
+
+- A list of more than eight names, such as the rows a total is made of or the rows a figure follows, gives eight and the
+  number of the others.
+- `asked-not-done` shows the first 60 characters of each of its two values, and `statement-has-more` the first 60 of
+  each change of a word. Both end the command with exit code 1 themselves.
 
 ## Limits
 

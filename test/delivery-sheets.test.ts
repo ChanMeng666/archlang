@@ -710,6 +710,24 @@ ${ids.map((id, i) => `  window id=${id} at (${1500 + Math.floor(i / 2) * 5000},$
       });
     });
 
+    it("says when a warning's text was already cut in the revision sheet", async () => {
+      const inputs: Row = exampleSet("C");
+      for (const draft of [inputs.now, inputs.was])
+        draft.source = draft.source.replace(/}\s*$/, "  furniture id=b bed at (600,600) size 700x1800\n}\n");
+      inputs.brief.value.selected = sha256(inputs.now.source);
+      inputs.brief.value.parent_hash = sha256(inputs.was.source);
+      inputs.record = null;
+      const { pdf, report } = await sheetSet(inputs);
+      expect(said(read(pdf)[3]!).join(" ")).toContain("W_BED_UNDERSIZED");
+      expect(report.problems).toEqual([
+        {
+          sheet: "R401",
+          code: "value-cut",
+          detail: "warning.W_BED_UNDERSIZED.b shows only the first 200 characters of a text",
+        },
+      ]);
+    });
+
     it("says when the detail shortens the door's name", async () => {
       const door = `inside_${"x".repeat(38)}`;
       const named = (text: string) => text.replace(/\binside\b/g, door);
