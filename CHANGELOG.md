@@ -60,9 +60,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written. The version is still 1, and every other document is unchanged.
 - `@chanmeng666/archlang-mcp`: after `npm i -g archlang-mcp`, the command ended at once without starting the server.
   It starts now; install `archlang-mcp` again to get it. `npx archlang-mcp` was not affected.
-
-### Added
-
 - `fix` now rolls back a pass that breaks one hard keep even if it heals another. It skips
   a correction that would introduce `W_DRAWING_OVERFLOW` on a sheet that fit a
   successfully compiled plan and reports why in `skipped`. Other corrections can
@@ -87,6 +84,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Beside a curved wall, `dims auto walls` no longer drops a chain because a wall on decimal coordinates was written from its other end.
 - **Behaviour change.** With rooms drawn to the inner wall faces, automatic overall dimensions now include a
   shallow sloping step in the facade, as they did for rooms drawn to the centrelines: 4733.58 mm instead of 4450 in the case we checked.
+
+### Added
+
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.
 
