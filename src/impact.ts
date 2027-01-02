@@ -280,6 +280,7 @@ import { sizesChange } from "./door-sizes.js";
 import { revealChange } from "./elements/reveal.js";
 import {
   asideDetail,
+  bentDetail,
   geometryChange,
   mm,
   offsetPhrase,
@@ -1870,7 +1871,9 @@ function asideOnly(a: ResolvedElement | undefined, b: ResolvedElement | undefine
   // Nor is the face a door with no `swing` clause is drawn on, which has words of its own.
   const told = { id: undefined, host: undefined, sections: undefined };
   const sizes = { leaf: undefined, clearOpening: undefined };
-  const rest = (e: ResolvedElement) => keyOf({ ...asDrawn(e), ...told, ...(e.kind === "door" ? sizes : {}) });
+  // So is the outline that follows from a back line.
+  const drawn = a.kind === "furniture" && b.kind === "furniture" && a._back && b._back ? { poly: undefined } : {};
+  const rest = (e: ResolvedElement) => keyOf({ ...asDrawn(e), ...told, ...drawn, ...(e.kind === "door" ? sizes : {}) });
   return sameFingerprint(rest(a), rest(b)) ? asideDetail(a, b) || undefined : undefined;
 }
 
@@ -2289,7 +2292,14 @@ function buildChanges(
     const sa = A.size.get(id);
     const sb = B.size.get(id);
     if (kind !== "room" && sa && sb && (sa.w !== sb.w || sa.h !== sb.h))
-      set("resized", `resized (${mm(sa.w)} × ${mm(sa.h)} → ${mm(sb.w)} × ${mm(sb.h)})`, "resized");
+      set(
+        "resized",
+        [
+          `resized (${mm(sa.w)} × ${mm(sa.h)} → ${mm(sb.w)} × ${mm(sb.h)})`,
+          ...bentDetail(A.aside.get(id), B.aside.get(id)),
+        ].join("; "),
+        "resized",
+      );
     else if (kind !== "room" && move)
       set(
         "moved",
@@ -2297,6 +2307,7 @@ function buildChanges(
           move,
           ...(kind === "window" ? revealDetail(A.aside.get(id), B.aside.get(id)) : []),
           ...(kind === "door" ? sizesDetail(A.aside.get(id), B.aside.get(id)) : []),
+          ...bentDetail(A.aside.get(id), B.aside.get(id), { dx: pb!.x - pa!.x, dy: pb!.y - pa!.y }),
         ].join("; "),
         move,
       );
@@ -2308,7 +2319,8 @@ function buildChanges(
       set("changed", floor ? `${floorDetail(floor)}${rest ? "; its other fields changed" : ""}` : "changed", "changed");
     } else {
       const [a, b] = [A.aside.get(id), B.aside.get(id)];
-      const sizes = kind === "door" ? sizesDetail(a, b).map((d) => `${d}; its other fields changed`) : [];
+      const own = kind === "door" ? sizesDetail(a, b) : bentDetail(a, b);
+      const sizes = own.map((d) => `${d}; its other fields changed`);
       set("changed", asideOnly(a, b) ?? sizes[0] ?? "changed", "changed");
     }
     if (kind === "furniture" && A.calls) {

@@ -101,10 +101,14 @@ export interface RoomQuantity {
   net_floor_rings_omitted?: "net-area" | "budget" | "inconsistent";
 }
 
-/** Doors of one kind and one width. */
+/** Doors of one kind and one width, and of one `leaf` and `clear opening` where a door writes them. */
 export interface DoorQuantity {
   kind: string;
   width_mm: number;
+  /** The `leaf` these doors write, whole mm; on a `double` door it is one leaf. Absent where they write none. */
+  leaf_mm?: number;
+  /** The `clear opening` these doors write, whole mm. Absent where they write none. */
+  clear_opening_mm?: number;
   count: number;
 }
 
@@ -128,7 +132,7 @@ export interface QuantityFacts {
   waste_pct?: number;
   /** `floor_area_net_m2 × (1 + waste_pct / 100)`, rounded to 2 dp; only with a waste percentage. */
   floor_area_with_waste_m2?: number;
-  /** Per door kind and width, sorted by kind, then width. */
+  /** Per door kind, width, `leaf` and `clear opening`, sorted in that order; a size that is not written comes first. */
   doors: DoorQuantity[];
   /** Per window width, ascending. */
   windows: WindowQuantity[];
@@ -399,8 +403,12 @@ export function quantityFacts(
       const d = e as RDoor;
       const kind = d.doorKind ?? "hinged";
       const width_mm = mm(d.width);
-      const key = `${kind}|${width_mm}`;
-      const row = doorRows.get(key) ?? { kind, width_mm, count: 0 };
+      const own = {
+        ...(d.leaf !== undefined ? { leaf_mm: mm(d.leaf) } : {}),
+        ...(d.clearOpening !== undefined ? { clear_opening_mm: mm(d.clearOpening) } : {}),
+      };
+      const key = `${kind}|${width_mm}|${own.leaf_mm ?? ""}|${own.clear_opening_mm ?? ""}`;
+      const row = doorRows.get(key) ?? { kind, width_mm, ...own, count: 0 };
       row.count++;
       doorRows.set(key, row);
     } else if (e.kind === "window") {
@@ -410,7 +418,13 @@ export function quantityFacts(
       windowRows.set(width_mm, row);
     }
   }
-  const doors = [...doorRows.values()].sort((a, b) => byText(a.kind, b.kind) || a.width_mm - b.width_mm);
+  const doors = [...doorRows.values()].sort(
+    (a, b) =>
+      byText(a.kind, b.kind) ||
+      a.width_mm - b.width_mm ||
+      (a.leaf_mm ?? -1) - (b.leaf_mm ?? -1) ||
+      (a.clear_opening_mm ?? -1) - (b.clear_opening_mm ?? -1),
+  );
   const windows = [...windowRows.values()].sort((a, b) => a.width_mm - b.width_mm);
 
   return {

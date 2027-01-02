@@ -55,7 +55,7 @@ import { DESCRIBE_KEYS, SOURCES_KEY } from "../describe/select-keys.js";
 import { diffReport } from "../diff-report.js";
 import { keepResultsOf } from "../ir/side-table-reads.js";
 import { withSee } from "../spec-reference.js";
-import { cell, takeoffCsv, takeoffStoreys, takeoffSummary } from "../analyze/takeoff.js";
+import { cell, doorSizeColumns, takeoffCsv, takeoffStoreys, takeoffSummary } from "../analyze/takeoff.js";
 import { MAX_WASTE_PCT } from "../describe.js";
 import { describeForLevel } from "../describe-full.js";
 import type { QuantityFacts } from "../index.js";
@@ -579,7 +579,11 @@ function takeoffMd(plan: string, storeys: ReadonlyArray<{ title?: string; q: Qua
       "",
       `${h}doors`,
       "",
-      ...mdTable(["kind", "width_mm", "count"], q.doors as unknown as Record<string, number>[]),
+      // A size that no door here writes is no column, as in `schedule openings`.
+      ...mdTable(
+        ["kind", "width_mm", ...doorSizeColumns(q.doors), "count"],
+        q.doors as unknown as Record<string, number>[],
+      ),
     ]);
     pushAll(out, [
       "",

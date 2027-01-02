@@ -9,7 +9,13 @@ import { optInFacts } from "../describe/opt-in-facts.js";
 import { fmt2, plainDigits } from "../num-format.js";
 import { WALL_STATUSES, type WallStatus } from "../grammar/tokens.js";
 import type { ResolvedPlan, RWall } from "../ir.js";
-import { type QuantityFacts, quantityFacts, wallQuantities, type WallQuantity } from "./quantities.js";
+import {
+  type DoorQuantity,
+  type QuantityFacts,
+  quantityFacts,
+  wallQuantities,
+  type WallQuantity,
+} from "./quantities.js";
 
 /** Resolve once for both takeoff clients. A status on any storey opts the whole plan into the
  * extra column. Plain describe keeps measuring only the standing solid, grouped by category. */
@@ -51,6 +57,13 @@ function takeoffQuantities(ir: ResolvedPlan, wastePct?: number): QuantityFacts {
   });
 }
 
+/** The sizes a door can write of its own, as its rows name them. */
+const DOOR_SIZES = ["leaf_mm", "clear_opening_mm"] as const;
+
+/** Those of them that some row has: a table gives each a column only then, as `schedule openings` does. */
+export const doorSizeColumns = (rows: readonly Partial<Pick<DoorQuantity, (typeof DOOR_SIZES)[number]>>[]) =>
+  DOOR_SIZES.filter((c) => rows.some((r) => r[c] !== undefined));
+
 /** One figure of a takeoff: the long form both formats are written from. */
 interface TakeoffRow {
   level: number | undefined;
@@ -58,6 +71,8 @@ interface TakeoffRow {
   item: string;
   status?: WallStatus;
   width_mm?: number;
+  leaf_mm?: number;
+  clear_opening_mm?: number;
   field: string;
   value: number | string;
 }
@@ -70,21 +85,21 @@ function takeoffRows(q: QuantityFacts, level: number | undefined): TakeoffRow[] 
     item: string,
     obj: object,
     skip: readonly string[],
-    width?: number,
+    size: Pick<TakeoffRow, "width_mm" | (typeof DOOR_SIZES)[number]> = {},
     status?: WallStatus,
   ) => {
     for (const [field, value] of Object.entries(obj)) {
       if (skip.includes(field) || (typeof value !== "number" && typeof value !== "string")) continue;
-      rows.push({ level, section, item, status, ...(width !== undefined ? { width_mm: width } : {}), field, value });
+      rows.push({ level, section, item, status, ...size, field, value });
     }
   };
-  for (const w of q.walls) add("walls", w.category, w, ["category", "status"], undefined, w.status);
+  for (const w of q.walls) add("walls", w.category, w, ["category", "status"], {}, w.status);
   if (q.faces_omitted) add("walls", "*", { faces_omitted: q.faces_omitted }, []);
   for (const r of q.rooms) add("rooms", r.id, r, ["id"]);
   const { floor_area_net_m2, waste_pct, floor_area_with_waste_m2 } = q;
   add("floor", "storey", { floor_area_net_m2, waste_pct, floor_area_with_waste_m2 }, []);
-  for (const d of q.doors) add("doors", d.kind, { count: d.count }, [], d.width_mm);
-  for (const w of q.windows) add("windows", "window", { count: w.count }, [], w.width_mm);
+  for (const { kind, count, ...size } of q.doors) add("doors", kind, { count }, [], size);
+  for (const { count, ...size } of q.windows) add("windows", "window", { count }, [], size);
   return rows;
 }
 
@@ -133,7 +148,8 @@ export function takeoffCsv(
 ): string {
   const rows = takeoffStoreys(s).flatMap((st) => takeoffRows(st.q, st.level));
   const split = rows.some((r) => r.status !== undefined);
-  const lines = [`level,section,item,width_mm,field,value${split ? ",status" : ""}`];
+  const sizes = doorSizeColumns(rows);
+  const lines = [["level,section,item,width_mm,field,value", ...sizes, ...(split ? ["status"] : [])].join(",")];
   for (const r of rows)
     lines.push(
       [
@@ -143,6 +159,7 @@ export function takeoffCsv(
         cell(r.width_mm),
         r.field,
         cell(r.value, r.field),
+        ...sizes.map((c) => cell(r[c])),
         ...(split ? [cell(r.status)] : []),
       ]
         .map((s) => csvField(s))

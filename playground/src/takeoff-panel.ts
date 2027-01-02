@@ -100,10 +100,18 @@ export function quantitiesHtml(q: Quantities, labelOf: ReadonlyMap<string, strin
         : []),
     ],
   );
+  const leaf = q.doors.some((d) => d.leaf_mm !== undefined);
+  const clear = q.doors.some((d) => d.clear_opening_mm !== undefined);
   const doors = table(
     "Doors",
-    ["Kind", "Width (mm)", "Count"],
-    q.doors.map((d) => [d.kind, num(d.width_mm), num(d.count)]),
+    ["Kind", "Width (mm)", ...(leaf ? ["Leaf (mm)"] : []), ...(clear ? ["Clear opening (mm)"] : []), "Count"],
+    q.doors.map((d) => [
+      d.kind,
+      num(d.width_mm),
+      ...(leaf ? [num(d.leaf_mm)] : []),
+      ...(clear ? [num(d.clear_opening_mm)] : []),
+      num(d.count),
+    ]),
   );
   const windows = table(
     "Windows",
