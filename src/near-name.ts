@@ -16,7 +16,16 @@
  */
 import type { DimNode, DoorNode, FurnitureNode, NodeBase, Point, RoofNode, WallsFromRoomsNode } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { chargeSteps, currentSteps, indelDistance, MAX_EVAL_STEPS, spelling } from "./expr.js";
+import {
+  chargeSteps,
+  currentSteps,
+  indelDistance,
+  MAX_EVAL_STEPS,
+  notOffered,
+  numbered,
+  onlyLike,
+  spelling,
+} from "./expr.js";
 import { hasClosingSegment, wallHasArc } from "./geometry.js";
 import { idSpellingFix } from "./fix-producers.js";
 import { refSpanOf } from "./id-spans.js";
@@ -42,13 +51,15 @@ const TIES = 3;
 /**
  * The names nearest to `name` of those `things` go by, in name order; none past the limit. A dotted name
  * whose start is an instance (`placed`, or one some thing is in) is looked up in that instance alone: the
- * room meant in `flat_a.bath` is not `flat_b`'s.
+ * room meant in `flat_a.bath` is not `flat_b`'s. Where none is given and another of the name's series is there
+ * (`bath1` for `bath2`), that one is put in `like`, for the hint to say why.
  */
 export function nearNames<T>(
   name: string,
   things: Iterable<T> & ({ length: number } | { size: number }),
   namesOf: (t: T) => readonly (string | false | undefined)[],
   placed: ReadonlySet<string> = new Set(),
+  like: string[] = [],
 ): string[] {
   // A third for each pass: the nearest, which names are in the running, and how far each is.
   const steps = (SEARCH_STEPS - currentSteps()) / 3;
@@ -70,7 +81,11 @@ export function nearNames<T>(
   const word = name.slice(own.length);
   if (!searched(word)) return [];
   const near = spelling(word, all, undefined, { steps });
-  if (!near) return [];
+  if (!near) {
+    const other = all.find((id) => numbered(word, id));
+    if (other !== undefined) like.push(own + other);
+    return [];
+  }
   if (near.unique) return [own + near.word];
   const far = (id: string): number => {
     chargeSteps((word.length + 1) * (id.length + 1));
@@ -150,6 +165,7 @@ function nearFixes(
   /** The reference: its name and where it is written. */
   let ref: { id: string; span?: Span | undefined } | undefined;
   let near: string[] = [];
+  const like: string[] = [];
   const among = <T extends ResolvedElement>(
     things: readonly T[],
     names: (t: T) => readonly (string | false | undefined)[],
@@ -158,7 +174,7 @@ function nearFixes(
     if (!searched(ref!.id) || currentSteps() + things.length > SEARCH_STEPS) return;
     chargeSteps(things.length);
     if (!things.some(isIt))
-      near = nearNames(ref!.id, things, names, ref!.id.includes(".") ? instancesOf(lists) : undefined);
+      near = nearNames(ref!.id, things, names, ref!.id.includes(".") ? instancesOf(lists) : undefined, like);
   };
   /** What the statement's own group holds, or nothing once the searches have had their share. */
   const group = (): readonly ResolvedElement[] => {
@@ -220,6 +236,7 @@ function nearFixes(
         piece.rooms,
         (r) => [r.id.startsWith(own) && written(r) && r.id.slice(own.length)],
         own ? undefined : instancesOf(lists),
+        like,
       );
   } else if (d.code === "E_WALL_BETWEEN_ROOM") {
     const left = new Set(n.except?.map((x) => x.id));
@@ -251,10 +268,10 @@ function nearFixes(
         e.kind === "stair" && "landings" in e && e.dir !== "down" && !/^stair_\d+_*$/.test(e.id) && e.id,
       ]);
   }
-  const hint = didYouMean(near);
+  const hint = didYouMean(near) ?? (ref && like.length > 0 ? notOffered(ref.id, onlyLike(like[0]!)) : undefined);
   if (!ref || hint === undefined) return;
   out.hints = [hint, ...(out.hints ?? [])];
-  const fixes = near.length > 1 ? null : idSpellingFix(ref.span, { word: near[0]! });
+  const fixes = near.length !== 1 ? null : idSpellingFix(ref.span, { word: near[0]! });
   if (fixes) out.fixes = out.file === undefined ? fixes : fixes.map((f) => ({ ...f, file: out.file! }));
 }
 

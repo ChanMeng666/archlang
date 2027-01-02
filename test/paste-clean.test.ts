@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { compile, type Diagnostic, lint } from "../src/index.js";
-import { NULL_WORLD } from "../src/world.js";
+import { applyLetOverride } from "../src/impact.js";
+import { makeVirtualWorld, NULL_WORLD } from "../src/world.js";
 import { inventory } from "../scripts/paste-sweep.js";
 
 type Turn = (x: number, y: number) => [number, number];
@@ -70,11 +71,33 @@ describe("W_BOUNDARY_NO_WALL: a partition is quoted through a door that stands o
     const two = plan(t, "door at (4000,1000) width 800\n  opening at (4000,2900) width 800");
     expect(quotedIn(found(two, "W_BOUNDARY_NO_WALL"))).toContain("{ (4000,0) (4000,4000) }");
     clean(two, "W_BOUNDARY_NO_WALL");
-    const crossed = plan(
-      t,
-      "door at (4000,2000) width 900\n  wall partition thickness 100 { (3000,3000) (5000,3000) }",
-    );
-    expect(quotedIn(found(crossed, "W_BOUNDARY_NO_WALL"))).toContain("{ (4000,0) (4000,2950) }");
+  });
+  it("quotes none through a door that would not stand clean in it, and says why", () => {
+    for (const t of TURNS) {
+      const door = (y: number, more = "") => plan(t, `door at ${at(t, 4000, y)} width 900${more}`);
+      const cross = `wall partition thickness 100 { ${at(t, 3000, 3000)} ${at(t, 5000, 3000)} }`;
+      for (const [source, why] of [
+        [door(2000, " wall shell"), "is written for another wall (`shell`)"],
+        [door(500), "less than 100 mm from one"],
+        [door(3500), "less than 100 mm from one"],
+        [door(2000, `\n  ${cross}`), "open in more than one place"],
+        [door(2700, `\n  ${cross}`), "less than 100 mm from one"],
+        [
+          plan(t, `door at ${at(t, 4000, 1000)} width 900\n  door at ${at(t, 4000, 1950)} width 900`),
+          "less than 100 mm apart",
+        ],
+      ] as const) {
+        expect(found(source, "W_BOUNDARY_NO_WALL").hints![0]).toContain(why);
+        expect(pasted(source, "W_BOUNDARY_NO_WALL").rows).toEqual([]);
+      }
+      clean(door(650), "W_BOUNDARY_NO_WALL");
+    }
+  });
+  it("stops short of a wall that meets the line where no second stretch is open", () => {
+    const meets = (y: number) =>
+      plan(TURNS[0]!, `door at (4000,${y}) width 900\n  wall partition thickness 100 { (3000,3300) (5000,3300) }`);
+    expect(found(meets(2760), "W_BOUNDARY_NO_WALL").hints![0]).toContain("less than 100 mm from one");
+    clean(meets(2700), "W_BOUNDARY_NO_WALL");
   });
   it("extends a wall that ends at the far jamb through the door", () => {
     const source = plan(
@@ -131,6 +154,38 @@ describe("W_ROOM_MISSING_DEFINING: a WC for an accessible room has its side wall
         }
       }
   });
+  it("in an L, and a room with its corner cut", () => {
+    for (const t of TURNS)
+      for (const pts of [
+        [
+          [0, 0],
+          [4000, 0],
+          [4000, 2200],
+          [2200, 2200],
+          [2200, 4000],
+          [0, 4000],
+        ],
+        [
+          [0, 0],
+          [3600, 0],
+          [3600, 2400],
+          [2400, 3600],
+          [0, 3600],
+        ],
+      ] as [number, number][][]) {
+        const source = `plan "Ring" {
+  wall id=s exterior thickness 200 { ${ring(t, ...pts)} close }
+  room id=r polygon ${ring(t, ...pts)} label "Accessible WC" uses wc
+  furniture basin at ${box(t, 100, 1500, 400, 500).slice(3)} in r
+  door at ${at(t, 1100, pts.at(-1)![1])} width 900 wall s swing out
+}`;
+        const { rows } = pasted(source, CODE);
+        expect(rows.length, source).toBeGreaterThan(0);
+        expect(rows.filter((r) => r.outcome !== "cleared" || r.gained.length).map((r) => [r.text, r.gained])).toEqual(
+          [],
+        );
+      }
+  });
   it("quotes what it did for a WC that is not accessible", () => {
     const source = plan(TURNS[0]!, 3000, 3000, "WC");
     expect(found(source, CODE).hints![0]).toContain("`furniture wc in r anchor top flush size 400x700`");
@@ -172,6 +227,9 @@ describe("E_UNKNOWN_REF: a name is offered only where it can be the one that was
       ["r_living", "r_dining"],
       ["r_bed1", "r_bed2"],
       ["r_bed1", "r_bed12"],
+      ["bath", "bath2"],
+      ["r_bed", "r_bed2"],
+      ["bed_1", "bed_2"],
       ["a", "b"],
     ] as const) {
       const source = plan(id, ref);
@@ -188,6 +246,8 @@ describe("E_UNKNOWN_REF: a name is offered only where it can be the one that was
       ["r_bed2", "r_bd2"],
       ["hall", "Hall"],
       ["b", "bb"],
+      ["hall1", "hall"],
+      ["bath2", "bath_2"],
     ] as const) {
       const source = plan(id, ref);
       expect(hint(source)).toBe(`did you mean "${id}.cx"?`);
@@ -206,6 +266,94 @@ describe("E_UNKNOWN_REF: a name is offered only where it can be the one that was
     const two = plan("halls", "hall", 'room id=halla at (20000,0) size 3000x3000 label "B" uses storage');
     expect(hint(two)).toContain('"halls" and "halla" are as near to it as each other, so none is offered');
   });
+  it("offers none of several numbered rooms for the name without a number", () => {
+    const two = plan("hall1", "hall", 'room id=hall12 at (20000,0) size 3000x3000 label "B" uses storage');
+    expect(hint(two)).toContain('"hall1" and "hall12" are as near to it as each other, so none is offered');
+  });
+  it("offers no room whose line cannot be read, and says why", () => {
+    for (const [room, why] of [
+      ["circle at (3000,1500) radius 1400", "is a circle room"],
+      ["polygon (0,0) (4000,0) (3000,3000) (0,3000)", "is a polygon room"],
+      ["right-of nowhere size 3000x3000", "could not be placed"],
+    ] as const) {
+      const source = `plan "Shape" {
+  room id=r_living ${room} label "Living" uses storage
+  furniture table at (r_livng.cx,1500) size 800x800
+}`;
+      const d = all(source).filter((x) => x.code === "E_UNKNOWN_REF");
+      expect(d).toHaveLength(1);
+      expect(d[0]!.hints![0]).toContain(`"r_living" is like it in spelling but ${why}`);
+      expect(pasted(source, "E_UNKNOWN_REF").rows).toEqual([]);
+      for (const what of ["wall partition thickness 100", "door"]) {
+        const between = `plan "Shape" {
+  room id=r_living ${room} label "Living" uses storage
+  room id=b at (20000,0) size 3000x3000
+  ${what} between b and r_livng${what === "door" ? " at center width 900" : ""}
+}`;
+        expect(all(between).find((x) => x.code === "E_UNKNOWN_REF")!.hints![0]).toContain(
+          `"r_living" is like it in spelling but ${why}`,
+        );
+      }
+    }
+    const ell = `plan "L" {
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,3000) (3000,3000) (3000,6000) (0,6000) close }
+  room id=r_living polygon (0,0) (6000,0) (6000,3000) (3000,3000) (3000,6000) (0,6000) label "L" uses storage
+  door on w at 2000 width 900
+  furniture table at (r_livng.left + 1000, 1500) size 800x800
+}`;
+    expect(hint(ell)).toBe('did you mean "r_living.left"?');
+    clean(ell, "E_UNKNOWN_REF");
+  });
+  it("offers a wall or a door no room its own clause names", () => {
+    const rooms = `room id=r_hall at (0,0) size 3000x3000
+  room id=r_bath at (3000,0) size 3000x3000
+  room id=r_far at (20000,0) size 3000x3000`;
+    for (const [line, kept] of [
+      ["wall partition thickness 100 between r_hall and r_hal", "r_hall"],
+      ["wall partition thickness 100 between r_hal and r_hall", "r_hall"],
+      ["wall partition thickness 100 around [r_hall r_hal]", "r_hall"],
+      ["door between r_hall and r_hal at center width 900", "r_hall"],
+      ["door between r_hal and r_hall at center width 900", "r_hall"],
+      ["wall partition thickness 100 between r_hall and r_farr", "r_far"],
+      ["door between r_hall and r_farr at center width 900", "r_far"],
+      ["wall partition thickness 100 around [r_hall r_farr]", "r_far"],
+    ] as const) {
+      const source = `plan "Own" {\n  ${rooms}\n  ${line}\n}`;
+      const d = all(source).filter((x) => x.code === "E_UNKNOWN_REF");
+      expect(d, line).toHaveLength(1);
+      expect(d[0]!.hints![0], line).toContain(`"${kept}" is like it in spelling but`);
+      expect(pasted(source, "E_UNKNOWN_REF").rows, line).toEqual([]);
+    }
+    expect(
+      JSON.stringify(all(`plan "Own" {\n  ${rooms}\n  wall partition thickness 100 between r_hall and r_bth\n}`)),
+    ).toContain('did you mean \\"r_bath\\"?');
+  });
+  it("reads a component turned or mirrored, a module, feet and negative places the same way", () => {
+    const body = (ref: string) => `room id=r_living at (0,0) size 12ftx10ft label "L" uses storage
+    furniture table at (${ref}.cx, 5ft) size 800x800`;
+    for (const turn of ["", " rotate 90", " rotate 180", " mirror x", " rotate 270 mirror y"]) {
+      const source = `plan "Placed" {
+  component unit() {
+    ${body("r_livng")}
+  }
+  place unit() as a at (-9000,-8000)${turn}
+}`;
+      const d = all(source).filter((x) => x.code === "E_UNKNOWN_REF");
+      expect(
+        d.map((x) => x.hints),
+        turn,
+      ).toEqual([['did you mean "r_living.cx"?']]);
+      const fixed = all(source.replace("r_livng", "r_living")).map((x) => x.code);
+      expect(fixed.filter((c) => c === "E_UNKNOWN_REF")).toEqual([]);
+    }
+    const unit = `component unit() {\n  ${body("r_bed2")}\n  room id=r_bed1 at (20ft,0) size 3000x3000\n}`;
+    const world = makeVirtualWorld({ "m.arch": unit });
+    const ds = compile('plan "M" {\n  import "m.arch": unit\n  place unit() as a at (-9000,0)\n}', {
+      world,
+    }).diagnostics;
+    const d = ds.find((x) => x.code === "E_UNKNOWN_REF");
+    expect(d?.hints?.[0], JSON.stringify(ds.map((x) => x.message))).toContain("none is offered");
+  });
   it("reads the rooms of a wall between two of them the same way", () => {
     const source = `plan "Between" {
   room id=r_bed1 at (0,0) size 3000x3000
@@ -222,6 +370,34 @@ describe("E_UNKNOWN_REF: a name is offered only where it can be the one that was
 }`);
     expect(d.map((x) => x.code)).toEqual(expect.arrayContaining(["E_LAYOUT_REF"]));
     expect(JSON.stringify(d.map((x) => [x.hints, x.fixes]))).not.toContain("did you mean");
+    for (const code of ["E_LAYOUT_REF", "E_PLACE_REF"])
+      expect(d.find((x) => x.code === code)!.hints![0]).toContain("so none is offered");
+    const tied = all(`plan "Rel" {
+  room id=halls at (0,0) size 3000x3000
+  room id=halla at (9000,0) size 3000x3000
+  room id=x right-of hall size 3000x3000
+}`).find((x) => x.code === "E_LAYOUT_REF")!;
+    expect(tied.hints).toEqual([expect.stringContaining('"halls" and "halla" are as near to it as each other')]);
+    expect(tied.fixes).toBeUndefined();
+  });
+  it("offers no numbered neighbour for an axis, a binding, a component or an override", () => {
+    for (const line of [
+      "furniture table at (axis.3, 1500) size 800x800",
+      "room at (0,0) size bay3 x 3000",
+      "unit3()",
+    ]) {
+      const source = `plan "Names" {
+  axes { x [0, 4000] }
+  let bay1 = 3000
+  component unit1() { room at (0,0) size 3000x3000 }
+  ${line}
+}`;
+      const ds = compile(source).diagnostics;
+      expect(ds.length, line).toBeGreaterThan(0);
+      expect(JSON.stringify(ds), line).not.toMatch(/did you mean/i);
+    }
+    const r = applyLetOverride('plan "P" {\n  let bay1 = 3000\n}', "bay3", "4000");
+    expect(JSON.stringify(r)).not.toContain("Did you mean");
   });
 });
 
@@ -253,6 +429,52 @@ describe("E_KEEP_TARGET: a keep is never offered a name it holds", () => {
     const source = plan("equal depth r_bed2 r_bed3", "z_bed2");
     expect(hint(source)).toContain("`r_bed3` names none either");
     expect(pasted(source, "E_KEEP_TARGET").rows).toEqual([]);
+  });
+  const walls = (keep: string) => `plan "Lines" {
+  wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  wall id=p partition thickness 100 { (3000,0) (3000,3000) }
+  wall id=q_hal partition thickness 100 { (3000,3000) (3000,6000) }
+  wall id=across partition thickness 100 { (3000,3000) (6000,3000) }
+  room id=r_living at (0,0) size 3000x6000 label "A" uses storage
+  room id=b at (3000,0) size 3000x3000 label "B" uses storage
+  room id=c at (3000,3000) size 3000x3000 label "C" uses storage
+  door on s at 1500 width 900
+  door id=d_hall on p at 1500 width 900
+  door on q_hal at 1500 width 900
+  keep ${keep}
+}`;
+  it("offers only what the keep can read there, and holds with", () => {
+    for (const keep of [
+      "align w_hall p",
+      "offset p from w_hall 0",
+      "align p acros",
+      "align r_living.cx r_livng.left",
+    ]) {
+      const source = walls(keep);
+      expect(hint(source), keep).not.toContain("did you mean");
+      expect(pasted(source, "E_KEEP_TARGET").rows, keep).toEqual([]);
+    }
+    for (const [keep, word] of [
+      ["align q_hall p", "q_hal"],
+      ["offset r_living.right from r_livng.left 3000", "r_living"],
+      ["min clear r_livng 2000", "r_living"],
+    ] as const) {
+      const source = walls(keep);
+      expect(hint(source), keep).toContain(`did you mean \`${word}\`?`);
+      const fixed = source.replace(/(keep .*?)\b(q_hall|r_livng)\b/, `$1${word}`);
+      expect(
+        all(fixed).filter((x) => x.severity === "error" || x.code!.includes("KEEP")),
+        keep,
+      ).toEqual([]);
+    }
+  });
+  it("says what is wrong with the other name", () => {
+    const source = walls("align q_hall old").replace(
+      "  keep",
+      "  wall id=old partition thickness 100 status demolish { (1000,0) (1000,3000) }\n  keep",
+    );
+    expect(hint(source)).toContain("`old`, which the keep names too, is marked `status demolish`");
+    expect(hint(source)).not.toContain("names none either");
   });
   it("offers nothing when its own names are all there is", () => {
     for (const [keep, gone] of [

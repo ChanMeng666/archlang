@@ -178,6 +178,8 @@ export const outlined = (room: RRoom): boolean => room.poly !== undefined || roo
 /** How {@link pasteFixture} slides a position along its edge: steps of this many mm, this many each way. */
 const SLIDE_MM = 50;
 const SLIDE_STEPS = 8;
+/** Reads one wall or column is charged where a pan's two sides are measured against it. */
+const WALL_SIDE_READS = 4;
 /**
  * The most slid positions one `lint()` run measures, every room and storey together: each is a pass
  * over the storey's walls, doors and furniture. A count, never a time, charged before the pass.
@@ -976,14 +978,16 @@ export function pasteFixture(
     box !== undefined &&
     rectInRoomBox(fr, box) &&
     backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) !== null &&
-    (by.rules.wcAccessibleSideWallMaxMm === null || besideWall(fr, edge)) &&
     placementClear(by, fr, category, rotateForBackEdge(edge)) &&
+    (by.rules.wcAccessibleSideWallMaxMm === null || besideWall(fr, edge)) &&
     (!zone || zoneClearIn(ctx, room, fr, category, rotateForBackEdge(edge)));
   // A WC in a room labelled accessible also keeps the side wall `W_ACCESSIBLE_WC_SIDE_WALL` asks for (RM9.952).
   const reach = isWc(category) && labelSaysAccessible(room.label) ? ctx.rules.wcAccessibleSideWallMaxMm : null;
   const none: PasteFailure = reach === null ? "no-room" : "side-wall";
   const besideWall = (fr: BBox, edge: RectEdge): boolean => {
     if (reach === null) return true;
+    // The walls and columns are read once for each side, off the same allowance as a front.
+    if (!takeFront(ctx, readSteps(WALL_SIDE_READS * (ctx.wallSegs.length + ctx.columns.length)))) return false;
     const pan = { category, at: fr, size: fr, rotate: rotateForBackEdge(edge) } as unknown as RFurniture;
     const side = nearerSideWall(ctx, wcWorld([], ctx), pan, reach);
     return typeof side === "string" || (side.far !== null && side.half + side.far.measured <= reach + VERTEX_EPS);
@@ -1115,13 +1119,15 @@ export function pasteFixture(
     const span = horizontal ? w : h;
     if (hi - lo < span) continue;
     const back = inward > 0 ? fc : fc - (horizontal ? h : w);
-    for (const c of [mid, lo + (hi - lo) / 4, hi - (hi - lo) / 4]) {
+    // An accessible WC is tried beside the walls at the two ends too, as far from them as it may stand.
+    const sides = reach === null ? [] : [lo + reach, hi - reach];
+    for (const c of [mid, lo + (hi - lo) / 4, hi - (hi - lo) / 4, ...sides]) {
       const start = onGrid(c - span / 2, "near");
       for (const mode of ["near", inward > 0 ? "up" : "down"] as const) {
         const b = onGrid(back, mode);
         const fr = horizontal ? { x: start, y: b, w, h } : { x: b, y: start, w, h };
         if (fits(fr, edge)) return quote(fr, edge);
-        if (fits(fr, edge, loose)) refused.push({ edge, fr, strip });
+        if (fits(fr, edge, reach === null ? loose : corner)) refused.push({ edge, fr, strip });
       }
       // The same run at exact coordinates: if it fits there, the grid is what refused it.
       const exact = horizontal ? { x: c - span / 2, y: back, w, h } : { x: back, y: c - span / 2, w, h };

@@ -327,6 +327,20 @@ export interface TableReaderOpts {
   readonly instanceIds: () => ReadonlySet<string>;
 }
 
+/** Why room `id` of the table has no line `word` to read, in the words of a hint; undefined where it has one. Without
+ *  a `word`, why it is not a rectangle. */
+export function noLine(table: DatumTable, id: string, word?: DatumWord): string | undefined {
+  const why = table.refused.get(id);
+  if (why === undefined) return undefined;
+  const ring = word !== undefined && word !== "cx" && word !== "cy" && table.rings.get(id);
+  if (ring && extremeRuns(ring, word).length === 1) return undefined;
+  return why === "unplaced"
+    ? "could not be placed"
+    : why === "degenerate"
+      ? "has no positive size"
+      : `is a ${why} room, which has no such edge to read`;
+}
+
 /**
  * The reader of one group's frozen table, in force for every statement that resolves after
  * the group's rooms (walls, openings, furniture, dimensions, …). Refusals, each at
@@ -338,7 +352,7 @@ export interface TableReaderOpts {
  * - `E_ROOM_NOT_RECTANGLE` for a circle or slanted polygon, a rectilinear polygon's `cx`/`cy`, and
  *   a side of one that is several runs; `E_DATUM_UNPLACED` for a room that could not be placed or
  *   has no positive size;
- * - `E_UNKNOWN_REF` for a room the group cannot see (the closest room id as a hint).
+ * - `E_UNKNOWN_REF` for a room the group cannot see (a room id as a hint, where one can have been meant).
  *
  * A read is one table lookup, paid by the evaluation step of the name itself.
  */
@@ -421,7 +435,9 @@ export function tableReader(table: DatumTable, opts: TableReaderOpts): DatumRead
     const hint = idHint(
       d.room,
       [...table.rooms.keys(), ...table.refused.keys()],
-      (word) => `did you mean "${word}.${d.word}"?`,
+      (room) => `did you mean "${room}.${d.word}"?`,
+      undefined,
+      (room) => noLine(table, room, word),
     );
     return refuse(
       {

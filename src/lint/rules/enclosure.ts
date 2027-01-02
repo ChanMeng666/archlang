@@ -606,6 +606,58 @@ const FIRST_WALL_HINT =
   "Draw the walls of this storey, this partition among them. It has none yet, and the first one drawn would leave the doors and windows that are not on it off every wall, so none is offered alone.";
 
 /**
+ * Why a wall of thickness `thick` over `s.wall` would not stand clean, or undefined where it would (RM9.952): a door
+ * or cased opening that has no wall now would be left off this one, or stand in or too near a wall that meets it.
+ * Reads each wall and opening near the run once more.
+ */
+function inTheWay(ctx: LintContext, s: OpenStretch, thick: number): string | undefined {
+  const [lo, hi] = s.wall;
+  const { p, q, len } = s.run;
+  const u = { x: (q.x - p.x) / len, y: (q.y - p.y) / len };
+  const along = (x: Point): number => (x.x - p.x) * u.x + (x.y - p.y) * u.y;
+  const across = (x: Point): number => (x.y - p.y) * u.x - (x.x - p.x) * u.y;
+  chargeBoundaryReads(BOUNDARY_LINK_READS * s.links.length);
+  const links = s.links
+    .filter((c) => offEveryWall(c) && along(c.at) + c.width / 2 > lo - EPS && along(c.at) - c.width / 2 < hi + EPS)
+    .map((c) => ({ c, from: along(c.at) - c.width / 2, to: along(c.at) + c.width / 2 }));
+  if (links.length === 0) return undefined;
+  for (const { c } of links) {
+    const what = "kind" in c && c.kind === "opening" ? "cased opening" : "door";
+    if ("_hostNamed" in c && c._hostNamed)
+      return `a ${what} on its line is written for another wall${c.host ? ` (\`${c.host.wallId}\`)` : ""}, and would still stand on none: give it this wall, or leave the \`wall\` out`;
+    if (Math.abs(across(c.at)) > onWallReach(thick)) return `a ${what} beside its line would still stand on no wall`;
+  }
+  const { minJunctionNibMm, junctionNibThicknessRatio, minCornerNibRatio } = ctx.rules;
+  const need = Math.max(minJunctionNibMm, thick * junctionNibThicknessRatio);
+  const close = `a door or opening on its line would stand in a wall that meets it, or less than ${mm(need)} mm from one: move that first`;
+  chargeBoundaryReads(BOUNDARY_SEGMENT_READS * s.segs.length + s.segs.length * links.length + sortReads(links.length));
+  for (const seg of s.segs) {
+    const [d, e] = [along(seg.b) - along(seg.a), across(seg.b) - across(seg.a)];
+    const sl = Math.hypot(d, e);
+    if (sl < EPS || Math.abs(e) / sl <= 1e-9) continue;
+    const h = seg.thickness / 2;
+    const n = [(-e / sl) * h, (d / sl) * h] as const;
+    const quad = [seg.a, seg.b, seg.b, seg.a].map((v, i) => {
+      const side = i < 2 ? 1 : -1;
+      return { x: along(v) + side * n[0], y: across(v) + side * n[1] };
+    });
+    const reach = clipStrip(quad, (v) => v.y, (thick + seg.thickness) / 2);
+    if (reach.length === 0) continue;
+    const xs = reach.map((v) => v.x);
+    const [x0, x1] = [minOf(xs), maxOf(xs)];
+    const mid = (x0 + x1) / 2;
+    for (const { from, to } of links) {
+      if (Math.max(x0 - to, from - x1) < need - EPS) return close;
+      if (Math.max(mid - to, from - mid) < thick * minCornerNibRatio - EPS) return close;
+    }
+  }
+  links.sort((a, b) => a.from - b.from);
+  if (links.some((l, i) => i > 0 && l.from - links[i - 1]!.to < need - EPS))
+    return `two doors or openings on its line would stand less than ${mm(need)} mm apart: move one first`;
+  return undefined;
+}
+
+/**
  * How to close stretch `s` (RM9.551). Where a wall on the line ends at the gap, that wall is extended: a second
  * wall drawn on from it would leave a door placed `between` the two rooms with two walls to stand in
  * (`E_OPENING_HOST_AMBIGUOUS`). Only an authored wall's own first or last point can be moved so: a closed ring,
@@ -864,6 +916,16 @@ export function boundaryNoWallPairs(
           : `The boundary between ${na} and ${nb} is open for ${mm(gapLen)} mm (${runWords(g0, g1).replace(/^on the line /, "")}), wider than ${an(mm(max))} mm doorway: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)}, and that stretch has no wall, door or opening. ${reason("that stretch")}`;
       const thick = run.sep > EPS ? run.sep : Number.isFinite(thinnest) ? thinnest : DEFAULT_PARTITION_MM;
       const stmt = `wall partition thickness ${mm(thick)} { (${mm(w0.x)},${mm(w0.y)}) (${mm(w1.x)},${mm(w1.y)}) }`;
+      // One wall closes one stretch: with a second as wide, the warning would stand.
+      const second = stretches.some(
+        (t) =>
+          t !== worst &&
+          t.hi - t.lo > max + EPS &&
+          !(t.run === run && t.lo >= worst.wall[0] - EPS && t.hi <= worst.wall[1] + EPS),
+      );
+      const why = second
+        ? "the boundary is open in more than one place, and a wall in one would leave the others: draw one in each"
+        : inTheWay(ctx, worst, thick);
       out.push(
         cite(ctx.rules, "maxBoundaryGapMm", {
           severity: "warning",
@@ -871,7 +933,11 @@ export function boundaryNoWallPairs(
           ...ctx.at(b, undefined, a.id),
           message,
           hints: [
-            strands(w0, w1, thick) ? FIRST_WALL_HINT : closingHint(worst, wallsById(), stmt),
+            strands(w0, w1, thick)
+              ? FIRST_WALL_HINT
+              : why !== undefined
+                ? `Draw the missing partition between the two rooms. None is quoted, because ${why}.`
+                : closingHint(worst, wallsById(), stmt),
             `If they are one space by design, draw that wall with a cased \`opening\` across the gap, so the plan says how they join.`,
             `Accept it if the boundary is closed by something the plan does not draw (a fixed screen, a balustrade, a level change).`,
             `The rooms are "${a.id}" and "${b.id}".`,

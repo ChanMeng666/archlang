@@ -50,7 +50,7 @@ import {
   ownStatement,
   type PosEdit,
 } from "./fix-producers.js";
-import { chargeSteps, currentStepSite, tryChargeAdvice } from "./expr.js";
+import { chargeSteps, currentStepSite, idHint, tryChargeAdvice } from "./expr.js";
 import type { Expr } from "./expr.js";
 import {
   add,
@@ -80,7 +80,7 @@ import {
   standingJunctionSpans,
 } from "./opening-junctions.js";
 import type { DatumTable, RoomDatums } from "./room-datums.js";
-import { axisRead, COMPASS_DATUM_ALIASES, edgeOfRoom, splitDatum } from "./room-datums.js";
+import { axisRead, COMPASS_DATUM_ALIASES, edgeOfRoom, noLine, splitDatum } from "./room-datums.js";
 import {
   type EdgeLine,
   pickAt,
@@ -488,7 +488,7 @@ type PairRoom = RoomDatums | { ring: readonly Point[] };
  * A room of the group's table by id, or `undefined` after a diagnostic. A ring the room itself
  * refused adds none: the plan already says why, as it does in `walls from rooms`.
  */
-function pairRoom(room: WallsPairRoom, ctx: RelationCtx, what: string): PairRoom | undefined {
+function pairRoom(room: WallsPairRoom, ctx: RelationCtx, what: string, other: string): PairRoom | undefined {
   noteIdUse("room", room.id, room.span);
   const table = ctx.datums?.table;
   const ring = table?.rings.get(room.id);
@@ -498,12 +498,30 @@ function pairRoom(room: WallsPairRoom, ctx: RelationCtx, what: string): PairRoom
   // through the group's own reader, on the room's name. Each is said in this line's words: the
   // `.top` it reads to get there is no word the author wrote.
   const unseen = `${what} names "${room.id}", which is not a room this plan or component can see`;
+  if (table && !table.rooms.has(room.id) && !table.refused.has(room.id)) {
+    // Never the other room the clause names, nor one that shares no edge with it or has none.
+    const beside = table.rooms.get(other);
+    const hint = idHint(
+      room.id,
+      [...table.rooms.keys(), ...table.refused.keys()],
+      (word) => `did you mean "${word}"?`,
+      (c) => c === other,
+      (c) => {
+        const lines = table.rooms.get(c);
+        if (!lines) return table.rings.get(c) ? undefined : noLine(table, c);
+        return beside && !sharedRun(lines, beside) ? `shares no edge with "${other}"` : undefined;
+      },
+    );
+    ctx.diag({
+      severity: "error",
+      message: unseen,
+      code: "E_UNKNOWN_REF",
+      span: room.span,
+      ...(hint !== undefined ? { hints: [hint] } : {}),
+    });
+    return undefined;
+  }
   const reword = (d: Diagnostic): Diagnostic => {
-    if (d.code === "E_UNKNOWN_REF") {
-      // The reader's near miss, already paid for, as the room it suggests: the `.top` is this read's.
-      const hints = d.hints?.map((h) => h.replace(/\.top"\?$/, '"?'));
-      return { ...d, message: unseen, ...(hints ? { hints } : {}) };
-    }
     if (d.code === "E_DATUM_UNPLACED") {
       const why =
         table?.refused.get(room.id) === "degenerate"
@@ -957,8 +975,8 @@ export function placeBetween(
   ctx: RelationCtx,
   what: string,
 ): Placed | null {
-  const A = pairRoom(b.a, ctx, what);
-  const B = A && pairRoom(b.b, ctx, what);
+  const A = pairRoom(b.a, ctx, what, b.b.id);
+  const B = A && pairRoom(b.b, ctx, what, b.a.id);
   if (!A || !B) return null;
   const runs = b.a.id === b.b.id ? [] : runsBetween(b, A, B, ctx, what);
   if (runs === null) return null;

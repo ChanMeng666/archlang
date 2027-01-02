@@ -27,18 +27,18 @@ after the change, both on the code of commit `92e5dd90` (which prints more texts
 | W_BOUNDARY_NO_WALL | hints | 4, 1, 2, 1 | 2, 2, 0, 0 |
 | W_ROOM_MISSING_DEFINING | hints | 6, 5, 1, 0 | 6, 6, 0, 0 |
 | W_ROOM_MISSING_DEFINING | next | 5, 4, 1, 0 | 5, 5, 0, 0 |
-| E_UNKNOWN_REF | name | 464, 151, 313, 0 | 421, 134, 287, 0 |
+| E_UNKNOWN_REF | name | 464, 151, 313, 0 | 420, 135, 285, 0 |
 | E_KEEP_TARGET | name | 4, 1, 1, 2 | 1, 1, 0, 0 |
 | W_OPENING_OVERLAP | clause | 2, 2, 0, 0, and 2 with no place | 4, 4, 0, 0 |
 | W_SWING_ROOM_NOT_ADJACENT | fixes (maybe) | 18, 17, 0, 1 | 20, 20, 0, 0 |
 | E_FURN_ROOM | fixes (maybe) | 250, 250, 0, 0 | 298, 298, 0, 0 |
 
-All texts: 1,118 before, 1,121 after. Ids offered once per slip: 99 before, 20 of them not the renamed id; 87 after, 6 of
+All texts: 1,118 before, 1,120 after. Ids offered once per slip: 99 before, 20 of them not the renamed id; 88 after, 6 of
 them not the renamed id.
 
 What is left in these codes:
 
-- All but 55 of the 287 `E_UNKNOWN_REF` names show only the next use of the same wrong name. The 55 are names whose plan has
+- All but 53 of the 285 `E_UNKNOWN_REF` names show only the next use of the same wrong name. The 53 are names whose plan has
   other uses of the lost room in clauses the first error was hiding.
 - A deleted room whose name is one letter from another's (`r_corr` beside `r_wcorr`) is still offered: nothing in the source
   tells it from a slip of the pen.
