@@ -44,7 +44,8 @@ export const LINING = digestTable("LINING", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0fbfb78a)
   // RM9.667: round deducted stamps once (was 027e0217).
-  ["53bfd057e27bef9a58fd018582ba581c8a73532cdcc03036525811cf4eda9685", "examples/gallery-l.arch"],
+  // RM9.820: overall size rounded to 0.01 mm (was 53bfd057).
+  ["ede58c8c66eb70debfe886a40c54ef4ae93d93ea4f74c0dacf056cd35d256819", "examples/gallery-l.arch"],
 
   // RM9.299: dryer, fridge redrawn (was 99b22d07); RM9.299: the bicycle redrawn (was a8fffe66)
   // RM9.667: round deducted stamps once (was f3b6080d).
@@ -59,7 +60,8 @@ export const LINING = digestTable("LINING", [
   ["fcdc103ebc5b0a81742aa553a8787b3dbf79f7156cfb6873ab28adef1ec5d214", "examples/hexagon-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a32c0df). RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
-  ["be43ad72870c47c10c985109ca25b471ea27dffef8455bbe77552feb1faa542f", "examples/hillside-villa.arch"],
+  // RM9.820: overall size rounded to 0.01 mm (was be43ad72).
+  ["6672c8bb3d133d942d7a193878622d24939081849f1b459c3078f97d8263cab0", "examples/hillside-villa.arch"],
 
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 

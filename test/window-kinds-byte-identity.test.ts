@@ -230,7 +230,7 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was d88577a9). net room stamps and basis note (was eab67e76); SR7.37 (was d847b604; tag fill)
   ["inline:window-every-path", "7dadf56291fa2c11b801f38f472581f1af12921c4ba4ab525add581111903ee7"],
   // net room stamps and basis note (was 419ec991)
-  ["inline:window-placed-and-curved", "325d96e40576c7a07122578fe079cce6b7d2270a48b4222623ec40b23adf75c3"], // RM9.510: a free wall end stops on its last point (was ec0597f1).
+  ["inline:window-placed-and-curved", "7375f113fc6c64b25ee96505a2b1a151c150b7d1e5b1d6ba074cf083524e0907"], // RM9.820: overall size rounded to 0.01 mm (was 325d96e4). RM9.510: a free wall end stops on its last point (was ec0597f1).
   // RM1.5b: a printed negative half rounds away from zero (was c6ca1598). net room stamps and basis note (was 7eec576f); SR7.37 (was f4212dfd; tag fill)
   // RM9.718 (was 847479f0). W_HABITABLE_NO_WINDOW hint only.
   ["inline:door-every-older-kind", "987125ed86a3ac131da4960ee15c15c50917f3762e08782426f5d0bf3046d1a4"],

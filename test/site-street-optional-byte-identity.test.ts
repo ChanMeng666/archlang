@@ -138,10 +138,12 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // net room stamps and basis note (was 359f45f8)
   [
     "test/main-entrance-fixtures/d1-chamfer-rot.arch",
-    "4c42a5d1dae166a653a623c8ca4dba50762aff6c8f74dcf24910177bc086d1e9",
+    // RM9.820: overall size rounded to 0.01 mm (was 4c42a5d1).
+    "6139b174693ca7059f81700d2ae3bd6e3ecd28ddbf984e2e48e29b7504780465",
   ],
   // net room stamps and basis note (was 583a95fa)
-  ["test/main-entrance-fixtures/d1-chamfer.arch", "dfebef00095f17af45e5ee79d74c72d3fc60812acae35d131280850ba940e0dc"],
+  // RM9.820: overall size rounded to 0.01 mm (was dfebef00).
+  ["test/main-entrance-fixtures/d1-chamfer.arch", "0a24ac23ff68164d3a91075b9ce69e5604706f1f1d38129611adc2fe1441e9eb"],
   // net room stamps and basis note (was 44a3536b)
   // RM9.718 (was 299e43ef). W_HABITABLE_NO_WINDOW hint only.
   [

@@ -50,7 +50,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 18a96064). Net stamp precision (was cd26884b). single rounding of room stamps (was 18a96064); net room stamps and basis note (was f3d86da1); PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: partitions written 200
   // RM9.667: round deducted stamps once (was 8b9b1ff0).
-  ["3e311ec92bfe4e4aa795a6ab0abb9e4006b998a438b2f5990a47ebe499274dd3", "examples/gallery-l.arch"],
+  // RM9.820: overall size rounded to 0.01 mm (was 3e311ec9).
+  ["0d1a48266d597cda0a2e54252d4a60445558b8f32893d540a5fc0571589338af", "examples/gallery-l.arch"],
 
   // RM9.299: dryer, fridge redrawn (was 0a246a2e); RM9.299: the bicycle redrawn (was b23e8fb4); RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c); single rounding of room stamps (was d8193e1c); net room stamps and basis note (was 1314f10e); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was f02c8dfe); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was fcb90ae3); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was e1465884); SR7.73: lounger drawn along its length (was 562281bd); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1af2b2ca); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 25228625); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 7681bbd2); SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); re-measured, see the header of test/while-byte-identity-baseline.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added); RM9.45 round 4: half-up net rounding (was 654b6d96); Re-measured because the EXAMPLE changed (backlog D.1, its doubled chairs removed), and again for the legend's ground swatches (backlog D.3, level 1's SVG only): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; RM1.4: four pieces on the grid
   // RM9.667: round deducted stamps once (was d2e64d73).
@@ -65,7 +66,8 @@ export const WHOLE = digestTable("WHOLE", [
   ["7d5f2ea327c38fee28bc06e0145cd83b0649ababda879dae4cdd52b0f4904823", "examples/hexagon-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96602d89). RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
-  ["3779f8e0c8f48c86907ac7e2f369972203530e64f42593fa3b9922b5e593d90f", "examples/hillside-villa.arch"],
+  // RM9.820: overall size rounded to 0.01 mm (was 3779f8e0).
+  ["08e845172e3b51c6ab0105396672530177df0e3f8c8c215b79eaccbf6e2ce8bc", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -161,7 +163,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.516: a default sill is marked `sill_default` (was c5ad0b54); RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 8c0e12f9); RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99); RM9.438: example source edited (was 330b8458); RM9.299: dishwasher, fridge redrawn (was 008ddfd0); RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
   // RM9.630: parallel jambs on curved doorways (was 7e95cdd5).
-  ["052a957a92faba29d2e241b68c867456eaa1e23212ac936d33d9ae4620b51e60", "examples/showcase/courtyard-home.arch"],
+  // RM9.820: overall size rounded to 0.01 mm (was 052a957a).
+  ["67198c5a75501ffcd991251ede06ca5f360ada763663f063e7ee2a76bb4b7b50", "examples/showcase/courtyard-home.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was e219ae57). RM9.516: a default sill is marked `sill_default` (was b30109ef); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 91c3a002). net room stamps and basis note (was 0a602fe6); SR7.1a review of the dims auto showcase: the sheet note no longer says outer face to outer face, which the room chains are not (was db65ff0c); SR7.1a: `dims auto all` replaces the hand dims; the shed, raised beds and sun lounger moved clear of the chains (was 628a5ef4); SR7.73: lounger drawn along its length (was df64c6e5); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 0912d24a); SR7.37 (was 0dbfd664; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove 100 mm towards the fridge, its counters 400 and 400 mm (were 500 and 300) (was eeb0c4d8)
   // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was 7a7a6dea).
@@ -739,7 +742,8 @@ export const WHOLE = digestTable("WHOLE", [
   // net room stamps and basis note (was 713c5c9e)
   ["2efade350eaad7da85d5bc501ca50ccba4caa5857164205a4f5a3031006f0c1d", "short-axis dir up, no height"],
 
-  ["de5ce4aec8964ac8e0b33ff7707e7a064c6761811ab56d82fbb10b2b861df455", "table:arc-openings-plans#BAY"],
+  // RM9.820: overall size rounded to 0.01 mm (was de5ce4ae).
+  ["d4e3fe48d1ee3a30c5e1deda24876b3b0dd3771e1d6512d014da60a99ae314b5", "table:arc-openings-plans#BAY"],
 
   [
     "99cd4bdf4374d924901c0244458c8bffa6aacc15b6fc97c813bd6e992b933da0",
@@ -753,13 +757,15 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 473d24ba; with the cut back at the opening's own point it returns); RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was bf6fe941)
+  // RM9.820: overall size rounded to 0.01 mm (was a3e10058).
   [
-    "a3e1005888352a5e83bd57258b1995454fcd5c398da7ab1ba2a1a68d14b3418c",
+    "29a73f08357f2c283fe8302ac1b17ba22cd09d8943a3c8d96dd467aabf06ede7",
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:oblique-wall]",
   ],
 
+  // RM9.820: overall size rounded to 0.01 mm (was 7ddbd45b).
   [
-    "7ddbd45baaa9a3e8d779454a4f1c8bcf8c092167aa25e3b618d04485f22210e3",
+    "befc88c5177d666fbc0e796838501a375b1dfa22c55b96fe393ab93b15713137",
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:straight-runs-of-a-curved-wall]",
   ],
 
@@ -1445,8 +1451,9 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.737 C1 removes 48 partition spans sampled from a circular room with no written corners.
   // Previous digest dde11a9e239ff895560fff89e5a078e14b0815bac041eac28f5d368a5eeb8f2c
   // RM9.776: the overall span now reaches the outer arc face, 7661.77 mm (was 0f7c7634).
+  // RM9.820: overall size rounded to 0.01 mm (was db2f65e9).
   [
-    "db2f65e9e70f8f8c47d1e235b3c31b980a4bce254702a79ea8b48ed86be1c955",
+    "5dfda1ced90e6b440ebaaabba67b2e2bfa9dfc74053d9cd99b911288f254c120",
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:curve-call-outs]",
   ],
 
@@ -1769,8 +1776,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.510: a free wall end stops on its last point (was acfa7f43)
+  // RM9.820: overall size rounded to 0.01 mm (was 11097bcb).
   [
-    "11097bcba84e628561fabca0fa0f0e0b1503067123fa8d651f5cf3f3f521f5db",
+    "add9e904b9158a045eca09762f258349a756f3ffca4bd79b01e56c2c3faa6047",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-placed-and-curved]",
   ],
 

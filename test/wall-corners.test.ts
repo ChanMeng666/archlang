@@ -13,6 +13,7 @@ import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { wallCorners } from "../src/geometry/corners.js";
 import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { parse } from "../src/parser.js";
+import { outerFaceBounds } from "../src/geometry.js";
 import { MITER_LIMIT } from "../src/scene.js";
 
 type Pt = readonly [number, number];
@@ -33,6 +34,13 @@ const hand = (w: W) => ({
 });
 const outlineOf = (walls: readonly W[]): EdgeLoop[] => joinWallSet(walls.map(hand), [])!.result.outline;
 const areaOf = (loops: readonly EdgeLoop[]): number => loops.reduce((a, l) => a + loopArea(l), 0);
+/** The building's outer size before `describe()` rounds it to 0.01 mm (RM9.820). */
+const unrounded = (src: string): { w: number; h: number } => {
+  const b = outerFaceBounds(resolvePlan(src).ir!.walls, [], "drawn");
+  return { w: b.maxX - b.minX, h: b.maxY - b.minY };
+};
+/** A hand-worked length as `describe()` prints it. */
+const printed = (mm: number): number => Number(mm.toFixed(2));
 /** The outline's vertices within `r` of a point, rounded to 0.01 mm and sorted. */
 const near = (loops: readonly EdgeLoop[], [x, y]: Pt, r = 400): string[] =>
   loops
@@ -491,27 +499,33 @@ describe("bbox_outer at straight wall ends (RM9.460)", () => {
     const base = ring(pts, [300, 100, 200, 150, 250]);
     const walls = base.map((w, i) => (i % 2 ? { ...w, pts: [...w.pts].reverse() } : w));
     const drawn = loopBBox(outlineOf(walls).flat());
-    const box = size(plan(walls));
+    const box = unrounded(plan(walls));
     expect(box.w).toBeCloseTo(drawn.maxX - drawn.minX, 8);
     expect(box.h).toBeCloseTo(drawn.maxY - drawn.minY, 8);
+    expect(size(plan(walls))).toEqual({
+      w: printed(drawn.maxX - drawn.minX),
+      h: printed(drawn.maxY - drawn.minY),
+    });
   });
 
   it("includes the tip of a 45° mitre and excludes the square end of the diagonal", () => {
-    const box = size(plan(ring(ACUTE, [200])));
+    const mitred = plan(ring(ACUTE, [200]));
     // At y = -100 the diagonal's outer face x + y = 6000 + 100√2 sets the right edge.
-    expect(box.w).toBeCloseTo(6200 + 100 * Math.SQRT2, 8);
-    expect(box.h).toBe(4200);
+    expect(unrounded(mitred).w).toBeCloseTo(6200 + 100 * Math.SQRT2, 8);
+    expect(size(mitred)).toEqual({ w: 6341.42, h: 4200 });
     // A bend of a single wall keeps the two square-capped segment measurements.
-    const bent = size(plan([{ t: 200, pts: ACUTE, closed: true }]));
-    expect(bent.w).toBeCloseTo(6100 + 100 * Math.SQRT2, 8);
-    expect(bent.h).toBeCloseTo(4000 + 200 * Math.SQRT2, 8);
+    const bent = plan([{ t: 200, pts: ACUTE, closed: true }]);
+    expect(unrounded(bent).w).toBeCloseTo(6100 + 100 * Math.SQRT2, 8);
+    expect(unrounded(bent).h).toBeCloseTo(4000 + 200 * Math.SQRT2, 8);
+    expect(size(bent)).toEqual({ w: 6241.42, h: 4282.84 });
   });
 
   it("measures the bevel past the mitre limit, in either wall order", () => {
     const walls = ring(NEEDLE, [200]);
     // The sloping face has unit normal (1,4)/√17. Its tip is flush with the end.
     const box = size(plan(walls));
-    expect(box.w).toBeCloseTo(6100 + 100 / Math.sqrt(17), 8);
+    expect(unrounded(plan(walls)).w).toBeCloseTo(6100 + 100 / Math.sqrt(17), 8);
+    expect(box.w).toBe(6124.25);
     expect(size(plan([...walls].reverse()))).toEqual(box);
   });
 
@@ -616,8 +630,11 @@ describe("every reader has the same corner", () => {
     expect(box(compile(at("", " status demolish")).scene!.walls!)).toBe(4000);
     // `c` leans a little past x 0, square across its own first point.
     const lean = 50 / Math.sqrt(5);
-    expect(describePlan(at("", "")).bbox_outer.w).toBeCloseTo(4050 + lean, 6);
-    expect(describePlan(at("", " status demolish")).bbox_outer.w).toBeCloseTo(4000 + lean, 6);
+    const gable = at("", " status demolish");
+    expect(unrounded(at("", "")).w).toBeCloseTo(4050 + lean, 6);
+    expect(unrounded(gable).w).toBeCloseTo(4000 + lean, 6);
+    expect(describePlan(at("", "")).bbox_outer.w).toBe(4072.36);
+    expect(describePlan(gable).bbox_outer.w).toBe(4022.36);
     // Drawn alone in the demolition outline, the pair still meets face to face.
     const gone = compile(at(" status demolish", " status demolish")).svg!;
     expect(gone).toContain("4050");

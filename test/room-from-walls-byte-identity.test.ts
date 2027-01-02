@@ -37,7 +37,8 @@ const subdirectories: [string, string][] = [
   ["examples/lib/furniture.arch", "d580f515d7820f3c06a1e8828099e15c67248dbf43c9b0b35932b744c2be8d1c"],
   ["examples/showcase/cafe-bakery.arch", "3a844229d1e0550b90d6528e2f7e7c0f2dfd312fe2914c4114a0239e4b77ccdd"],
   ["examples/showcase/city-apartment.arch", "6207c9e5edf5c3c671e58089a28956019e7b53653a1601525fc4b7d3ad26b6e4"],
-  ["examples/showcase/courtyard-home.arch", "54b6ba7a09bdcba4ad90ac70e1d899c0421a1193e6a9558db74be2faaa7031e8"],
+  // RM9.820: overall size rounded to 0.01 mm (was 54b6ba7a).
+  ["examples/showcase/courtyard-home.arch", "e5e87768a201d7b20670bf9acb00e06017f1c266a720a4a3fe8f9295d80e6d23"],
   ["examples/showcase/drafting-sheets.arch", "bd481bc5de3a8c8571d4d3f420084f5a53f819024856d039d1ebb07c62807b08"],
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
