@@ -31,6 +31,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that had `W_DOORWAY_BLOCKED` can now have `W_EXIT_APPROACH_BLOCKED`, for a run that crosses the way out farther in. The
   piece's `size`, its label and the drawing do not change. A door's swing is still checked against the whole rectangle, and
   `suggest` still keeps clear of the whole rectangle.
+- While a statement or an import cannot be read, `fix` no longer moves a door, window or opening that stands off its
+  wall onto another wall. The wall it was written for may be the one that is missing, so the edit now waits for a
+  person (`--unsafe`). A plan that is read whole gets the same edits as before.
+- `transform --scale` reports more accurately. It refuses two rooms of one depth when rounding makes them share a
+  strip of floor (`new-overlap`). It lists what stands farther off than the tolerance because a size stays, such as
+  the ends of `dim faces`, under `geometry.wider` instead of reporting an error of 0 mm. It no longer refuses
+  a plan for its `dim clear`, which ends on the walls' faces too. A comment between `dim` and
+  `faces` no longer makes it refuse. The arguments of a component called in a branch or loop that runs are no longer
+  listed under `unchecked`.
+- A `finish` note about a room of an imported file no longer carries a `span`. Its offsets were of the imported file.
 
 ### Added
 

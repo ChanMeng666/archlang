@@ -566,7 +566,7 @@ Totals: 837 exports (274 values, 563 types), 492 flagged (64 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `BUILTIN_REGISTRY` | value | `test` |
+| `BUILTIN_REGISTRY` | value | `src/cli`, `test` |
 | `createRegistry` | value | `test` |
 
 ## `src/elements/fixture-families.ts`
