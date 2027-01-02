@@ -197,9 +197,9 @@ function treeListings(text, changed) {
   const addDir = (dir, into = roots) => {
     const path = dir.replace(/^(?:\.\.?\/)+/, "").replace(/\/$/, "");
     if (TREE_ROOTS.includes(path)) into.add(path);
-    else if (!path.includes(".") && changed.some((f) => touchesTree(path, f))) {
+    else if (!path.includes(".")) {
       const root = path.split("/")[0];
-      if (BY_SUBFOLDER.includes(root)) into.add(root);
+      if (BY_SUBFOLDER.includes(root) && changed.some((f) => touchesTree(path, f))) into.add(root);
     }
   };
   for (const m of code.matchAll(FILTERED_WALK)) addDir(m[1], inferred);
@@ -1794,7 +1794,11 @@ export function planTests({
   const named = namedTests(changed, candidates, durations);
   addExtras("namedTests", named);
   addExtras("wakeRules", wokenTests(changed, candidates));
-  addExtras("treeGuards", treeGuards(ROOT, touched, files, TREE_MAX_FILES, TREE_MAX_SECS, durations, inputs));
+  const scans = treeGuards(ROOT, touched, files, TREE_MAX_FILES, TREE_MAX_SECS, durations, inputs);
+  addExtras(
+    "treeGuards",
+    scans.filter((g) => !g.inferred),
+  );
   // With no remaining import hits, corpusPins' intersection is empty. Avoid a second
   // scan of the same test folders after discovering the published samples.
   if (nearest.length && changed.some((f) => f.startsWith("src/") && CODE.test(f))) {
@@ -1845,6 +1849,12 @@ export function planTests({
     ? integrationChecks(touched, related, files, goneSet, selected, durations, handSecs - handSpent)
     : { take: [], cut: [] };
   addExtras("wakeRules", regressions.take);
+  // A scan can also be a hand-written reader. Taking it out of that queue early can
+  // admit a costlier test and displace another reader further down the queue.
+  addExtras(
+    "treeGuards",
+    scans.filter((g) => g.inferred),
+  );
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||
     ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);

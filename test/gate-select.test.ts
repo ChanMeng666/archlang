@@ -2965,6 +2965,28 @@ ${added}`.split("\n");
     expect(got.filter((f) => f === "test/no-argument-spread.test.ts")).toHaveLength(1);
   });
 
+  it("keeps a later hand-written reader when an earlier one is also an inferred scan", async () => {
+    await withTmpDir((dir) => {
+      copyGate(dir);
+      const first = "test/first.test.ts";
+      const middle = "test/middle.test.ts";
+      const last = "test/last.test.ts";
+      writeFileSync(join(dir, first), 'const dir = "src"; readdirSync(dir); readFileSync("src/x.ts");');
+      writeFileSync(join(dir, middle), 'readFileSync("src/y.ts");');
+      writeFileSync(join(dir, last), 'readFileSync("src/x.ts");');
+      // The two queues take turns. Skipping the first charge would let the middle test take the last slot.
+      const options = {
+        ROOT: dir,
+        files: [...ALWAYS_GUARDS, first, middle, last],
+        durations: { [first]: 1, [middle]: 3, [last]: 2 },
+        max: 0,
+        handSecs: 3,
+      };
+      expect(plan(["src/x.ts", "src/y.ts"], [], options).picked).toEqual([...ALWAYS_GUARDS, first, last]);
+      expect(plan(["src/other.ts"], [], options).picked).toEqual([...ALWAYS_GUARDS, first]);
+    });
+  });
+
   it("selects the workspace seam guard exactly once for a package change", () => {
     const p = plan(["packages/mcp/src/server.ts"], []);
     expect(p.picked.filter((f) => f === "test/workspace-seams.test.ts")).toHaveLength(1);
