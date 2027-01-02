@@ -16,6 +16,7 @@
  * What it runs, all on the files this branch changed (against the merge base with origin/main,
  * plus uncommitted and untracked files), the cheap checks first:
  *   1. Flag stale 3D source hashes (including edits to comments). Biome on the changed files it can read.
+ *      With `CHANGELOG.md` changed, the links of its newest section: a Release copies it, so each is absolute.
  *   2. `check:drift`, unless every change is a test-folder file no generator reads or writes
  *      (`driftWanted`: gen:test-index and gen:surface scan test code, and gen:workspace-seams
  *      reads test/workspace-seams.allow.ts).
@@ -25,7 +26,7 @@
  *      says to run `npm run build` (only step 5 builds, after everything else has run).
  *      When a file under `src/` changed, the offline golden gate too (`npm run eval:ci`, about 3 s, no network,
  *      nothing written): a new lint rule moves a golden's warning count, which no test here reads (RM9.591).
- *   4. The tests, in up to three vitest runs: the cheap whole-tree and text guards; the test files this branch
+ *   4. The tests, in three groups split as needed for cmd.exe: the cheap whole-tree and text guards; the test files this branch
  *      itself changed, all of them whatever `--max` is; then the rest. When the branch merges another one that
  *      is not in the base (a train head), the files that branch brought are not its own, and the plan names the
  *      `--base` that leaves them out.
@@ -54,6 +55,11 @@
  *      tests whose expectations are written by hand, the snapshots and those named after a changed module that the
  *      rules above left out (`handTests`; within 60 recorded seconds, and besides them each changed module's nearest
  *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
+ *      Last come the tests named after the folder of a changed module (`folderTests`; 80 recorded seconds a folder) and
+ *      those named after what the changed lines speak of (`lineTests`; 50 recorded seconds; card TR62).
+ *      A change to code under `src/` also runs every test of how `src/` is put together that costs up to 8 recorded seconds
+ *      and that no rule above took: it scans the sources, walks their imports or asks the TypeScript checker
+ *      (`structureTests`; no slot, no shared budget; card TR59). A dearer one that nothing runs is named at the end.
  *      `release-compat` runs beyond the cap for changes to .ts files reached from the public core entry or the test itself, including MCP tools.
  *      `public-surface` runs for the core entry graph and its surface map. Tests that check published samples
  *      for warnings run for lint, finish and repair inputs and the sample sources they read. Neither costs a slot.
@@ -74,12 +80,15 @@
  *      overrun and warns under 500 bytes of headroom.
  *      It reuses a `dist/` recorded as built from this source: 7 s, else 36 s (2026-12, four cores; RM9.602).
  *      On a Node the playground's Vite cannot run on (18) it is left to CI, said in the plan and at the end, no failure.
+ * A step that never came up is said to have not started, not to have failed (card TR62): any step whose process could not
+ * be made, and a vitest step whose reporter never spoke, as when cmd.exe refuses the command line. Another step that
+ * cmd.exe refuses reads as failed, since its shell did come up; cmd.exe's own message is above it.
  * Every step runs whatever the ones before it did, and the end names each that failed: a moved pin in the first
  * test run no longer hides the related tests in the last (RM9.573). The exit code is the first failing step's.
  *
  * It also refuses an unfinished merge (MERGE_HEAD or SQUASH_MSG) or missing required guards; every refusal is exit 2.
  *
- * Flags: `--base <ref>` (default origin/main), `--max <n>` (default 20), `--pins <secs>` (default 35),
+ * Flags: `--help` (print the flags, run nothing), `--base <ref>` (default origin/main), `--max <n>` (default 20), `--pins <secs>` (default 35),
  * `--fix` (let Biome write its fixes), `--no-drift`, `--no-tests`, `--digests` (last, also run the optional
  * `npm run digest:preview`: the 64-hex digest pins of the core's and the 3D package's tests, without vitest; snapshot laws
  * are not covered; minutes, not seconds; card TR12), `--list` (print the plan, run nothing). Without
@@ -95,7 +104,7 @@
  * Read that as a failed run.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { biomeSteps } from "./biome-steps.mjs";
+import { BIOME_CHUNK_CHARS, biomeSteps } from "./biome-steps.mjs";
 import { capLine, capsOf } from "./byte-caps.mjs";
 import { branchDigestRows, digestRowReport } from "./digest-rows.mjs";
 import { slowTestsReport } from "./slow-tests-reporter.mjs";
@@ -110,13 +119,16 @@ import {
   assetNote,
   digestTableNote,
   driftWanted,
+  FOLDER_SECS,
   generatedArtifacts,
   HAND_SECS,
+  LINE_SECS,
   linkedModules,
   PINS_3D_SECS,
   missingBuild,
   PIN_SECS as DEFAULT_PIN_SECS,
   SAMPLE_SECS,
+  STRUCTURE_SECS,
   planTests,
   playgroundNodeMissing,
   unseenFiles,
@@ -125,6 +137,27 @@ import {
 import { playgroundInputs } from "./import-closure.mjs";
 import { CODE, gitPaths, isTest, nearestTests as nearestTestsOf, selectionInputs } from "./nearest-tests.mjs";
 import { checkQuickWorkspaces } from "./workspaces.mjs";
+
+// Before anything else, and without the last line a reader takes for the gate's verdict (RM9.1056).
+if (process.argv.includes("--help") || process.argv.includes("-h")) {
+  console.log(`Usage: npm run check:quick -- [flags]
+
+The gate before a push: Biome, drift, typechecks and the tests nearest to what this branch changed.
+
+  --base <ref>           what the branch is compared with (default origin/main)
+  --only <test file>...  run the named test files and nothing else; this is not the gate
+  --list                 print the plan, run nothing
+  --max <n>              cap of the nearest tests (default 20)
+  --pins <secs>          recorded seconds of corpus pins (default ${DEFAULT_PIN_SECS})
+  --fix                  let Biome write its fixes
+  --no-drift             skip the drift check
+  --no-tests             skip the tests
+  --digests              last, run digest:preview too (minutes)
+  --help, -h             print this and run nothing
+
+Exit: 0 passed, 2 refused before any step, else the first failing step's.`);
+  process.exit(0);
+}
 
 // Keep refusals through a later exception (for example, an invalid workspace or tool manifest).
 // Print them once on exit, even if the rest of preflight could not finish.
@@ -165,15 +198,55 @@ const LIST = flag("--list");
 // starved suite times out, and a session may have an editor or a browser beside the gate.
 const FORKS = availableParallelism() >= 4 ? 3 : 2;
 
-/** The vitest run of `list`: a quarter of every property's runs (this is a smoke, CI runs the full counts). */
-const vitestStep = (name, list) => ({
-  name: `vitest: ${name} (${list.length} file${list.length === 1 ? "" : "s"})`,
-  cmd: "npx",
-  args: ["vitest", "run", `--poolOptions.forks.maxForks=${FORKS}`, "--poolOptions.forks.minForks=1", ...list],
-  env: { FC_SCALE: process.env.FC_SCALE ?? "0.25" },
-});
+// Use the same headroom for cmd.exe and the npx wrapper as Biome. Count the whole command,
+// including quotes, both reporters and any exclusions. Keep the unquoted names for --list and --only.
+function vitestSteps(name, list, files, reporters) {
+  const quote = (arg) => (process.platform === "win32" && /[\s^%&|<>()]/.test(arg) ? `"${arg}"` : arg);
+  const cmd = "npx";
+  const flags = ["vitest", "run", `--poolOptions.forks.maxForks=${FORKS}`, "--poolOptions.forks.minForks=1"];
+  const fixed = [cmd, ...flags, ...reporters].join(" ").length;
+  const tests = files.filter(isTest).map((file) => ({ file, lower: file.toLocaleLowerCase() }));
+  const chunks = [];
+  for (const file of list) {
+    // Vitest treats a filter as a case-insensitive substring. Reserve space for the other
+    // matches now, then drop exclusions for files selected in this very batch.
+    const needle = file.toLocaleLowerCase();
+    const over = tests.filter((t) => t.file !== file && t.lower.includes(needle));
+    const arg = quote(file);
+    const cost = arg.length + 1 + over.reduce((n, t) => n + quote(`--exclude=${t.file}`).length + 1, 0);
+    let chunk = chunks.at(-1);
+    if (!chunk || chunk.size + cost > BIOME_CHUNK_CHARS) {
+      chunk = { size: fixed, names: new Set(), args: [], exclude: new Set() };
+      chunks.push(chunk);
+    }
+    chunk.size += cost;
+    chunk.names.add(file);
+    chunk.args.push(arg);
+    for (const t of over) chunk.exclude.add(t.file);
+  }
+  return chunks.map(({ names, args, exclude }, i) => {
+    const part = chunks.length > 1 ? `, batch ${i + 1} of ${chunks.length}` : "";
+    const extras = [...exclude].filter((f) => !names.has(f)).map((f) => quote(`--exclude=${f}`));
+    const argv = [...flags, ...args, ...extras, ...reporters];
+    return {
+      name: `vitest: ${name} (${names.size} file${names.size === 1 ? "" : "s"}${part})`,
+      cmd,
+      args: argv,
+      files: [...names],
+      tooLong: [cmd, ...argv].join(" ").length > BIOME_CHUNK_CHARS,
+      env: { FC_SCALE: process.env.FC_SCALE ?? "0.25" },
+    };
+  });
+}
 
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+/** The unified diff of `src/`, uncommitted edits included. */
+const gitDiff = (base) =>
+  execFileSync("git", ["diff", "--no-color", "--no-ext-diff", "--unified=3", base, "--", "src"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+  });
 const lines = (s) =>
   s
     .split("\n")
@@ -217,14 +290,21 @@ function preflight() {
   return dist;
 }
 
-/** Run one step to its end; its exit code. */
-const runStep = (dist, s) =>
-  dist.run(s.cmd, s.args, {
+/** Run one step to its end; its exit code. `s.onFailedStart` is called when no process came up. */
+function runStep(dist, s) {
+  if (s.tooLong) {
+    console.error(`${s.name} did not start: the command for ${s.files[0]} alone is too long.`);
+    s.onFailedStart?.();
+    return 1;
+  }
+  return dist.run(s.cmd, s.args, {
     cwd: ROOT,
     stdio: "inherit",
     shell: process.platform === "win32",
     env: { ...process.env, ...s.env },
+    onFailedStart: s.onFailedStart,
   });
+}
 
 // ---- 0. `--only`: the named test files, not the gate --------------------------------------------
 if (ONLY) {
@@ -249,31 +329,34 @@ if (ONLY) {
   const want = [...new Set(named)].sort();
   const report = mkdtempSync(join(tmpdir(), "check-quick-only-"));
   const out = join(report, "report.json");
-  const step = vitestStep("only the files you named", want);
-  // vitest runs every file whose path CONTAINS an argument, letter case aside: `test/roof.test.ts` is also in
-  // `packages/archlang-3d/test/roof.test.ts`.
-  const over = gitPaths(ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard").filter(
-    (f) => isTest(f) && !want.includes(f) && want.some((w) => f.toLowerCase().includes(w.toLowerCase())),
-  );
-  step.args.push(...over.map((f) => `--exclude=${f}`), "--reporter=default", "--reporter=json");
-  step.args.push(`--outputFile.json=${process.platform === "win32" ? `"${out}"` : out}`);
-  let status = await runStep(dist, step);
-  let ran = null;
-  try {
-    ran = JSON.parse(readFileSync(out, "utf8"))
-      .testResults.map((r) => relative(ROOT, r.name).replaceAll("\\", "/"))
-      .sort();
-  } catch {}
-  rmSync(report, { recursive: true, force: true });
-  if (ran === null || ran.join() !== want.join()) {
-    const extra = (ran ?? []).filter((f) => !want.includes(f));
-    const missing = want.filter((f) => !ran?.includes(f));
-    console.error(
-      `\n✗ check:quick --only: ${ran === null ? "vitest left no report of what it ran" : "the files that ran are not the files you named"}` +
-        `${extra.length > 0 ? `; ran unasked: ${extra.join(", ")}` : ""}${ran !== null && missing.length > 0 ? `; did not run: ${missing.join(", ")}` : ""}.`,
-    );
-    status = status || 1;
+  const files = gitPaths(ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard");
+  const steps = vitestSteps("only the files you named", want, files, [
+    "--reporter=default",
+    "--reporter=json",
+    `--outputFile.json=${process.platform === "win32" ? `"${out}"` : out}`,
+  ]);
+  let status = 0;
+  for (const step of steps) {
+    const code = await runStep(dist, step);
+    status ||= code;
+    let ran = null;
+    try {
+      ran = JSON.parse(readFileSync(out, "utf8"))
+        .testResults.map((r) => relative(ROOT, r.name).replaceAll("\\", "/"))
+        .sort();
+    } catch {}
+    rmSync(out, { force: true });
+    if (ran === null || JSON.stringify(ran) !== JSON.stringify(step.files)) {
+      const extra = (ran ?? []).filter((f) => !step.files.includes(f));
+      const missing = step.files.filter((f) => !ran?.includes(f));
+      console.error(
+        `\n✗ check:quick --only: ${ran === null ? "vitest left no report of what it ran (it did not start or stopped before reporting)" : "the files that ran are not the files you named"}` +
+          `${extra.length > 0 ? `; ran unasked: ${extra.join(", ")}` : ""}${ran !== null && missing.length > 0 ? `; did not run: ${missing.join(", ")}` : ""}.`,
+      );
+      status ||= 1;
+    }
   }
+  rmSync(report, { recursive: true, force: true });
   console.log(
     `\ncheck:quick --only: ${status === 0 ? "passed" : "FAILED"}. This is NOT the gate: nothing but the named files ran. ` +
       "Run `npm run check:quick` before you push.",
@@ -464,6 +547,17 @@ if (driftDue) {
   });
 }
 
+// The Release copies the newest section of the root CHANGELOG.md, where a relative link has nothing to resolve
+// against. CI's `CHANGELOG under [Unreleased]` job was the first to say so (card TR62).
+if (changed.includes("CHANGELOG.md")) {
+  steps.push({
+    name: "changelog links (the newest section, which a Release copies)",
+    cmd: "node",
+    args: ["scripts/check-changelog-unreleased.mjs", "--links"],
+    onFail: "Write each link it names as the absolute address it gives.",
+  });
+}
+
 steps.push(...typechecks);
 const srcCodeChanged = codeChanged.some((f) => f.startsWith("src/"));
 if (srcCodeChanged) {
@@ -483,12 +577,15 @@ const guardNotes = [];
 const EXTRA_LABELS = {
   alwaysGuards: "cheap whole-tree guards, run for every change",
   treeGuards: "source-tree scanners",
+  structureTests: `tests of how src/ is put together (all that cost up to ${STRUCTURE_SECS}s each)`,
   namedTests: "tests named after a changed module",
   textGuards:
     "text guards woken by their own inputs (catalogue, fix-text modules, .gitleaksignore paths, docs-flags pages)",
   wakeRules: "tests this kind of change has failed in CI",
   publishedSamples: `published samples checked for warnings (${SAMPLE_SECS}s including the public surface)`,
   handTests: "tests whose expectations are written by hand (snapshots, and tests named after a changed module)",
+  folderTests: `tests named after a changed module's folder (within ${FOLDER_SECS}s of recorded time each)`,
+  lineTests: `tests of what the changed lines speak of (within ${LINE_SECS}s of recorded time)`,
   pins3d: `the 3D package's pins this change can move (within ${PINS_3D_SECS}s of recorded time)`,
   corpusPins: `corpus pins reachable from src/ (within ${PIN_SECS}s of recorded time)`,
 };
@@ -510,11 +607,14 @@ if (!flag("--no-tests")) {
     mine,
     files,
     related,
+    // Three context lines: an edit inside a block about plugins need not name one itself.
+    diff: gitDiff(mergeBase),
     gone,
     max: MAX,
     pinSecs: PIN_SECS,
   });
   const { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d, unrunSamples } = plan;
+  const { unrunStructure, unrunSubjects } = plan;
   unrunRegressions = plan.unrunRegressions;
   const { run, skipped, cut } = plan.tools;
   guardNotes.push(
@@ -539,6 +639,20 @@ if (!flag("--no-tests")) {
       `NOT run, ${unrun.length} more test${unrun.length === 1 ? "" : "s"} with hand-written expectations that this change reaches (${HAND_SECS}s budget). ` +
         "CI runs them; `npm run check:quick -- --only <file>...` runs the ones you may have moved:\n" +
         unrun.map((g) => `    - ${g.file}${g.pinned ? " (npm run digest:preview runs it too)" : ""}`).join("\n"),
+    );
+  }
+  if (unrunStructure.length > 0) {
+    unrunNotes.push(
+      `NOT run, ${unrunStructure.length} test${unrunStructure.length === 1 ? "" : "s"} of how src/ is put together, over ${STRUCTURE_SECS}s each. ` +
+        "CI runs them; `npm run check:quick -- --only <file>...` runs them here:\n" +
+        unrunStructure.map((g) => `    - ${g.file} (${g.secs}s recorded)`).join("\n"),
+    );
+  }
+  if (unrunSubjects.length > 0) {
+    unrunNotes.push(
+      `NOT run, ${unrunSubjects.length} more test${unrunSubjects.length === 1 ? "" : "s"} named after a changed folder (${FOLDER_SECS}s budget each) or after what the changed lines speak of (${LINE_SECS}s budget). ` +
+        "CI runs them; `npm run check:quick -- --only <file>...` runs the ones you may have moved:\n" +
+        unrunSubjects.map((g) => `    - ${g.file} (${g.why})`).join("\n"),
     );
   }
   if (unrun3d.length > 0) {
@@ -577,10 +691,8 @@ if (!flag("--no-tests")) {
     ["the test files this branch changed", authored.filter((f) => !first.includes(f))],
     ["the rest", picked.filter((f) => !early.has(f))],
   ]) {
-    if (list.length === 0) continue;
-    const step = vitestStep(what, list);
-    step.args.push("--reporter=default", "--reporter=./scripts/slow-tests-reporter.mjs");
-    steps.push({ ...step, slowTests: true });
+    const reporters = ["--reporter=default", "--reporter=./scripts/slow-tests-reporter.mjs"];
+    for (const step of vitestSteps(what, list, files, reporters)) steps.push({ ...step, slowTests: true });
   }
 }
 
@@ -651,8 +763,7 @@ if (driftDue) {
 if (cutNote) console.log(`  (${cutNote})`);
 for (const note of guardNotes) console.log(`  ${note}`);
 if (LIST) {
-  for (const t of steps.filter((s) => s.name.startsWith("vitest")))
-    for (const f of t.args.filter((a) => a.endsWith(".test.ts"))) console.log(`      ${f}`);
+  for (const t of steps) for (const f of t.files ?? []) console.log(`      ${f}`);
   for (const note of unrunNotes) console.log(`\n${note}`);
   process.exit(0);
 }
@@ -666,10 +777,27 @@ const slow = [];
 for (const s of steps) {
   const t0 = Date.now();
   console.log(`\n▶ ${s.name}`);
-  const status = await runStep(dist, s.slowTests ? { ...s, env: { ...s.env, SLOW_TESTS_OUT: slowOut } } : s);
+  let started = true;
+  const onFailedStart = () => {
+    started = false;
+  };
+  const env = s.slowTests ? { ...s.env, SLOW_TESTS_OUT: slowOut } : s.env;
+  const status = await runStep(dist, { ...s, env, onFailedStart });
+  // On Windows a shell comes up even when it then refuses the command, so a vitest step counts as started only once
+  // its reporter says so (`<report>.started`).
+  if (s.slowTests && status !== 0 && !existsSync(slowOut) && !existsSync(`${slowOut}.started`)) started = false;
+  rmSync(`${slowOut}.started`, { force: true });
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   if (status === 0) console.log(`✓ ${s.name} (${secs}s)`);
-  else {
+  else if (!started) {
+    const why = s.slowTests
+      ? "No test of it ran, so nothing is known about them. Its own message is above"
+      : "Nothing of it ran. Its own message is above";
+    failed.push({ name: s.name, status, why, started });
+    console.error(`\n✗ ${s.name} did not start (${secs}s). ${why}; the steps after it still run`);
+    rmSync(slowOut, { force: true });
+    continue;
+  } else {
     failed.push({ name: s.name, status, why: s.onFail });
     console.error(`\n✗ ${s.name} failed (${secs}s); the steps after it still run`);
   }
@@ -681,7 +809,7 @@ for (const s of steps) {
     failed.push({
       name: `slow tests of ${s.name}`,
       status: 1,
-      why: "vitest left no report of its slow tests, so none was checked; its output above may say why",
+      why: "vitest left no report of its slow tests, so none was checked. It did not start or stopped before reporting",
     });
   }
   rmSync(slowOut, { force: true });
@@ -694,9 +822,16 @@ for (const note of unrunNotes) console.log(`\n${note}`);
 if (tableNote) console.log(`\n! ${tableNote}`);
 if (unsizedNote) console.log(`\n! ${unsizedNote}`);
 if (failed.length > 0) {
+  const unstarted = failed.filter((f) => f.started === false).length;
+  const counts = [
+    ...(failed.length > unstarted ? [`${failed.length - unstarted} of ${steps.length} steps failed`] : []),
+    ...(unstarted > 0 ? [`${unstarted} of ${steps.length} did not start`] : []),
+  ];
   console.error(
-    `\n✗ check:quick: ${failed.length} of ${steps.length} steps failed in ${took}. Fix them before pushing; each one's own output is above.\n` +
-      failed.map((f) => `  ✗ ${f.name}${f.why ? `. ${f.why}` : ""}`).join("\n"),
+    `\n✗ check:quick: ${counts.join(" and ")} in ${took}. Fix them before pushing; each one's own output is above.\n` +
+      failed
+        .map((f) => `  ✗ ${f.name}${f.started === false ? " did not start" : ""}${f.why ? `. ${f.why}` : ""}`)
+        .join("\n"),
   );
   process.exit(failed[0].status);
 }

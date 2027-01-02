@@ -129,8 +129,8 @@
 import { difference, pointAt, rectangle } from "./algebra/coordinates.js";
 import type { Point } from "./ast.js";
 import { type DoorSwing, tangentDoorLeaves } from "./geometry.js";
-import { CELL_WALK_READS, GridIndex } from "./geometry/grid-index.js";
-import { chargeDraw } from "./draw-meter.js";
+import { CELL_WALK_READS, fillReads, GridIndex } from "./geometry/grid-index.js";
+import { chargeDraw, chargeLabelSetup } from "./draw-meter.js";
 import {
   clippedArea,
   distPointToSegment,
@@ -165,7 +165,8 @@ import {
   unionBBox,
   W_DISTANCE,
   WRAP_TRIES,
-  wallBands,
+  labelWalls,
+  type LabelWalls,
 } from "./label-placement.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import {
@@ -193,7 +194,7 @@ const stampDrop = (area: TextPrim): number => (area.block?.pitch ?? 0) / 2;
 
 /** Chords per curved path edge or circle quarter: enough that a WC bowl's area is within a
  *  percent of the true curve, which is far inside the 2 % trigger. */
-const ARC_STEPS = 8;
+export const ARC_STEPS = 8;
 
 /** Steps from the room-name size down to the furniture-label size. */
 const HEIGHT_STEPS = 3;
@@ -223,7 +224,7 @@ const LEADER_MARGIN = 2;
 export const LEADER_REACH = 16;
 
 /** The leader's dot: its radius as a fraction of the room-name size. */
-const LEADER_DOT = 0.1;
+export const LEADER_DOT = 0.1;
 
 /**
  * How much of a dot's box, as a share of it, may read as off its floor, over a wall's or a text's box,
@@ -241,7 +242,8 @@ const DOT_SLACK = 1e-9;
 export interface DrawnLeader {
   /** The id of the room whose label was led. */
   room: string;
-  /** The id of the room whose floor the label now stands on. */
+  /** The id of the room whose floor the label now stands on; empty when it stands outside every room
+   *  (`src/sheet-edge.ts`, card RM9.950). */
   host: string;
   /** The line: from the edge of the label's box (`a`) to the dot on the room's own floor (`b`). */
   a: Point;
@@ -445,6 +447,7 @@ function marksOf(
   groups: readonly LabelGroup[],
   drawn: readonly ElementNodes[],
   plan: ResolvedPlan,
+  walls: LabelWalls,
 ): Mark[] {
   const mark = (kind: Mark["kind"], box: BBox, shapes: Point[][] = [], owner = -1): Mark => ({
     kind,
@@ -454,7 +457,7 @@ function marksOf(
     stale: false,
     seen: 0,
   });
-  const marks = wallBands(plan, 0).map((b) => mark("wall", b));
+  const marks = walls().map((b) => mark("wall", b));
   for (const el of plan.elements) {
     if (el.kind !== "door") continue;
     // Frozen at the tangent leaves on a curve (`tangentDoorLeaves`, card ARC1c), so no label moves.
@@ -564,9 +567,10 @@ export function fitLabels(
   sizes: RenderSizes,
   leaders?: DrawnLeader[],
   counts?: CompileWork,
+  walls: LabelWalls = labelWalls(plan),
 ): number {
   if (!groups.some((g) => g.wrap && !g.fixed)) return 0;
-  const marks = marksOf(nodes, groups, drawn, plan);
+  const marks = marksOf(nodes, groups, drawn, plan, walls);
   const grid = new GridIndex<Mark>(meanExtent(marks.map((m) => m.box)));
   for (const m of marks) grid.insert(gridBox(m.box), m);
 
@@ -1146,17 +1150,7 @@ export function fitLabels(
       if (best.host.gi === gi) continue;
       const hostRoom = roomOf.get(groups[best.host.gi]!.from);
       if (!hostRoom) continue;
-      // The line and its dot, on the labels' pass in the name's ink, carrying the room's metadata.
-      const { prim: _p, paint, layer: _l, lineWeight: _w, elementPrimary: _e, ...meta } = nameNode;
-      const ink = paint.fill ?? "none";
-      nodes.push({
-        ...meta,
-        layer: "labels",
-        prim: { t: "line", a: best.a, b: dot },
-        paint: { stroke: ink, width: sizes.thin },
-        lineWeight: "thin",
-      });
-      nodes.push({ ...meta, layer: "labels", prim: { t: "circle", center: dot, r }, paint: { fill: ink } });
+      pushAll(nodes, leaderNodes(nameNode, best.a, dot, r, sizes.thin));
       drawnLines.push({ a: best.a, b: dot });
       leaders?.push({ room: room.id, host: hostRoom.id, a: best.a, b: dot });
     }
@@ -1270,6 +1264,16 @@ function placeOrder(a: Misfit, b: Misfit, groups: readonly LabelGroup[]): number
 }
 
 const text = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A leader's line from `a` and its dot, on the labels' pass in the name's ink, carrying the room's metadata. */
+export function leaderNodes(name: SceneNode, a: Point, dot: Point, r: number, width: number): SceneNode[] {
+  const { prim: _p, paint, layer: _l, lineWeight: _w, elementPrimary: _e, marginInk: _m, ...meta } = name;
+  const ink = paint.fill ?? "none";
+  return [
+    { ...meta, layer: "labels", prim: { t: "line", a, b: dot }, paint: { stroke: ink, width }, lineWeight: "thin" },
+    { ...meta, layer: "labels", prim: { t: "circle", center: dot, r }, paint: { fill: ink } },
+  ];
+}
 
 /** Where the ray from the centre of `r` toward `t` leaves `r`; null when `t` is inside `r`. */
 function exitPoint(r: BBox, t: Point): Point | null {
@@ -1510,10 +1514,27 @@ export function edgeLines(
  * (`relocateLabels`, `src/label-placement.ts`), so each read is charged to its count on the drawing's
  * meter (`chargeDraw`, count 3; card RM9.152) before it is made: {@link CELL_WALK_READS} a cell the
  * read walks (or what the walk reports on the grid's fallback), and a span's strokes and one more for
- * each span handed to it.
+ * each span handed to it. The grid is built on the first read, inside the relocation, so that it is
+ * charged before it is built and a stop at the cap is the relocation's to catch (`chargeLabelSetup`,
+ * card RM9.184): a read a span to count the strokes, {@link STROKE_SETUP_READS} a stroke, and what each
+ * span's box fills.
  */
 function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLines | undefined {
   if (spans.length === 0) return undefined;
+  let built: ChainLines | undefined;
+  const lines = (): ChainLines => (built ??= indexedLines(spans, work));
+  return { through: (prim, inkW) => lines().through(prim, inkW), near: (b) => lines().near(b) };
+}
+
+/** The reads a stroke costs to box and keep in {@link strokeLines}' index, besides the cells it fills. */
+const STROKE_SETUP_READS = 60;
+
+/** {@link strokeLines}' spans boxed and in their grid, each step charged before it is made. */
+function indexedLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLines {
+  chargeLabelSetup(spans.length);
+  let strokeCount = 0;
+  for (const s of spans) strokeCount += s.length;
+  chargeLabelSetup(strokeCount * STROKE_SETUP_READS);
   const extent = ({ a, b }: DimStroke): BBox =>
     rectangle(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
   const read = spans.map((strokes) => {
@@ -1526,9 +1547,15 @@ function strokeLines(spans: readonly DimStroke[][], work?: CompileWork): ChainLi
     return { strokes, box, near: { line: extents[0]!, strokes: extents } };
   });
   const index = new GridIndex<number>(
-    meanExtent(read.map(({ box: b }) => rectangle(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY))),
+    meanExtent(
+      read.map(({ box: b }) => rectangle(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY)),
+      chargeLabelSetup,
+    ),
   );
-  for (let i = 0; i < read.length; i++) index.insert(read[i]!.box, i);
+  for (let i = 0; i < read.length; i++) {
+    chargeLabelSetup(fillReads(read[i]!.box, index.cellSize));
+    index.insert(read[i]!.box, i);
+  }
   const apart = (a: Box, b: Box): boolean => a.maxX < b.minX || b.maxX < a.minX || a.maxY < b.minY || b.maxY < a.minY;
   const finite = (b: Box): boolean =>
     Number.isFinite(b.minX) && Number.isFinite(b.minY) && Number.isFinite(b.maxX) && Number.isFinite(b.maxY);

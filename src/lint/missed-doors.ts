@@ -4,6 +4,7 @@
  * cut off too): asking for one more door alone would hide it.
  */
 
+import { an } from "../article.js";
 import { openingReach } from "../analyze/connectors.js";
 import { missedRooms } from "../analyze/connector-checks.js";
 import type { WallSegment } from "../geometry.js";
@@ -35,7 +36,7 @@ function readMissed(ctx: LintContext): Map<string, string[]> {
     const host = c.host!;
     const tol = `${mm(openingReach(c, rules.tolMm))} mm`;
     const hint =
-      `Its ${c.kind} "${c.id}" stands in ${wallRef(ir.walls, host)} between ${a} and ${b} but does not join them: a ${c.kind} joins the rooms within ${tol} of its point, and that wall is ${mm(host.thickness)} mm thick.` +
+      `Its ${c.kind} "${c.id}" stands in ${wallRef(ir.walls, host)} between ${a} and ${b} but does not join them: ${an(c.kind)} joins the rooms within ${tol} of its point, and that wall is ${mm(host.thickness)} mm thick.` +
       ` Draw both rooms to within ${tol} of the wall's centreline, and the ${c.kind} on it.`;
     for (const id of of) {
       const own = by.get(id) ?? [];

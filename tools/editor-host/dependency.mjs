@@ -3,9 +3,10 @@
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
 import { compile, impact, lint, parse } from "@chanmeng666/archlang";
+import { netAreaRows, netAreasText } from "./changes.mjs";
 import { digest, installedVersion } from "./handoff.mjs";
 import { combinedDiagnostics } from "./host.mjs";
-import { differences, openGrant, resolved } from "./shared-set.mjs";
+import { cutFor, differences, openGrant, resolved } from "./shared-set.mjs";
 
 const ENTRY = "flat.arch";
 const DOORS = "lib/doors.arch";
@@ -30,7 +31,7 @@ export function exampleFlat() {
   window id=w_a at (1500,5200) width 1200 wall exterior
   window id=w_b at (4500,5200) width 1200 wall exterior
   place room_door(800) as door_a at (1900,1400)
-  place room_door(900) as door_b at (3400,1400)
+  place room_door(900) as door_b at (3600,1400)
   place store_door() as door_s at (7000,1400)
 }
 `,
@@ -242,17 +243,36 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
     const names = retyped(before, after, event.file);
     if (!names) doubt.push({ code: "not-parsed" });
     const owned = changed.map((row) => ({ row, by: owner(row, users) }));
-    const stray = owned.filter(({ by }) => !by || !names?.has(by.component)).map(({ row }) => row);
+    const ofType = ({ by }) => Boolean(by && names?.has(by.component));
+    // A wall whose only change is the openings cut in it for the changed doors goes with those doors.
+    const cuts = new Map();
+    for (const { row } of owned.filter((o) => !ofType(o))) {
+      const doors = cutFor(before, after, row)?.map((id) =>
+        owned.find((o) => ofType(o) && o.row.level === row.level && o.row.id === id),
+      );
+      if (doors?.every(Boolean)) cuts.set(row, new Set(doors.map((o) => o.by)));
+    }
+    const stray = owned.filter((o) => !ofType(o) && !cuts.has(o.row)).map(({ row }) => row);
     if (stray.length) doubt.push({ code: "outside-the-changed-types", rows: stray });
     const deltas = report.id_deltas ?? [];
     if (!Array.isArray(deltas)) doubt.push({ code: "ids-not-compared" });
     else if (deltas.some((d) => d.status === "undecided")) doubt.push({ code: "unattributed" });
 
-    const whole = { changed, broke, healed, fresh, gone, still, ...taken };
+    // Rooms a changed wall took floor from or gave it to. They are no door, so they are listed on their own.
+    const netAreas = netAreaRows(report);
+    const whole = { changed, netAreas, broke, healed, fresh, gone, still, ...taken };
     if (doubt.length) return { ...out("full-check", doubt[0].code), doubt, ...whole, recheck: users, unaffected: [] };
     const at = (u, list) => list.filter((f) => f.level === u.level && f.object !== null && within(f.object, u));
+    // Its own doors first, and then the walls they stand in.
+    const rowsOf = (u) => [
+      ...owned.filter((o) => o.by === u && !cuts.has(o.row)).map(({ row }) => row),
+      ...[...cuts].filter(([, by]) => by.has(u)).map(([row]) => row),
+    ];
     const affected = users
-      .map((u) => ({ ...u, rows: owned.filter(({ by }) => by === u).map(({ row }) => row) }))
+      .map((u) => ({
+        ...u,
+        rows: rowsOf(u),
+      }))
       .filter((u) => u.rows.length)
       .map((u) => ({ ...u, broke: at(u, broke), healed: at(u, healed) }));
     // A finding the change raised at something that did not change itself: listed, never dropped.
@@ -261,7 +281,9 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
       ...out("round", "types-changed", { types: [...names] }),
       ...whole,
       affected,
-      unaffected: users.filter((u) => !affected.some((a) => a.level === u.level && within(a.instance, u))),
+      unaffected: users.filter(
+        (u) => !affected.some((a) => a.level === u.level && within(a.instance, u)) && !owned.some(({ by }) => by === u),
+      ),
       elsewhere: { broke: elsewhere(broke), healed: elsewhere(healed) },
     };
   }
@@ -363,6 +385,7 @@ export function present(round) {
     );
   if (round.elsewhere?.broke.length)
     lines.push(`  new, at something that did not change: ${found(round.elsewhere.broke)}`);
+  if (round.netAreas?.length) lines.push(`  net area changed, outline the same: ${netAreasText(round.netAreas)}`);
   if (round.answer === "full-check") lines.push(`  go over ${names(round.recheck)}; new: ${found(round.broke)}`);
   const reworded = (round.fresh ?? []).filter(
     (f) =>

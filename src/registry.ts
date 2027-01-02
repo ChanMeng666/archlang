@@ -18,7 +18,7 @@ import type { CadPart, RenderPass, RenderSizes, Paint, ScenePrim, SceneNode, Sce
 import type { Frame } from "./frame.js";
 import type { Arc } from "./geometry/arc.js";
 import type { Side } from "./algebra/d4.js";
-import type { DatumAccess } from "./opening-relation.js";
+import type { DatumAccess } from "./opening-run.js";
 import type { Standing } from "./host-spot.js";
 import type { SheetText } from "./sheet-text.js";
 import type { WallsToCome } from "./room-clear.js";
@@ -167,7 +167,11 @@ export interface ResolveCtx {
    * every opening of the group has resolved: a place on a wall is free only of the openings that stand
    * there, and some are written later (RM9.564). `openings` are the group's own, those of the instances
    * it places, and each one an earlier `answer` of the group placed (`stands`); `inInstance`: the group
-   * is a placed component, which sees nothing of the plan round it. Optional (append-only).
+   * is a placed component, which sees nothing of the plan round it. A context of the declared
+   * members alone hands `answer` on as it was given: the compiler passes it more than these two. One
+   * that spreads the compiler's own may pass it only these. In a context of the declared members alone, the places offered for an opening refused
+   * `between` two rooms or `on` a room's edge are not checked for what only `lint` reports there, a column
+   * in front among them. Optional (append-only).
    */
   diagWithOpenings?(
     d: Diagnostic,
@@ -234,6 +238,11 @@ export interface ResolveCtx {
    * (append-only).
    */
   unplacedWall?(ref: string): boolean;
+  /**
+   * Does a room of this storey, in any component of it, write `floor_offset`? Optional (append-only); absent
+   * means no.
+   */
+  floorsVary?(): boolean;
   /**
    * The plan's `north`, for an element that turns a compass word into a page direction (a
    * `section`'s `look`). Optional (append-only); absent means `up`.
@@ -330,6 +339,8 @@ export interface RenderCtx {
    * path (RM9.80b), or undefined for the theme's own tint. Absent on a drawing with none.
    */
   groundFillOf?(zone: string): string | undefined;
+  /** `CompileOptions.plainFurniture`: a piece of furniture draws its box, not its symbol. */
+  plainFurniture?: boolean;
 }
 
 /**

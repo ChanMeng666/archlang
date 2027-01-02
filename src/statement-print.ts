@@ -18,6 +18,9 @@ import type {
   ExprPoint,
   FloorClause,
   FurnitureAllow,
+  FurnitureSeating,
+  FurnitureSection,
+  FurnitureSections,
   FurnitureNode,
   FurniturePlace,
   RoofEdges,
@@ -40,6 +43,22 @@ import { segmentExprText, segmentSelectText } from "./segment-select.js";
 // prints through the same lossless literal printer.
 import { exprToSource as exprStr, numLiteral as numStr } from "./expr-source.js";
 import { ptStr, openingText, dimText, keepFormText } from "./statement-print-placed.js";
+
+/** A `sections` block up to its `{`, shared with the formatter, which weaves comments into the block. */
+export const sectionsHeadStr = (s: FurnitureSections): string => `sections height ${exprStr(s.height)} `;
+
+/** One line of a `sections` block, shared with the formatter. */
+export const sectionStr = (s: FurnitureSection): string => `${s.kind} height ${exprStr(s.height)}`;
+
+/** A piece and its `sections` block on the lines under it. */
+export const sectionedDoc = (own: Doc, block: Doc): Doc => concat([own, indent(concat([hardline, block]))]);
+
+/** An island's `seating` clause, after a space. */
+function seatingStr(s: FurnitureSeating): string {
+  const edge = s.side ?? `edge from ${ptStr(s.from!)} to ${ptStr(s.to!)}`;
+  const behind = s.behind ? ` clear behind ${exprStr(s.behind)}` : "";
+  return ` seating ${edge} stools ${exprStr(s.stools)} overhang ${exprStr(s.overhang)}${behind}`;
+}
 
 /**
  * Every {@link Statement} kind {@link statementText} prints — everything except
@@ -86,6 +105,10 @@ function boardsAlongStr(along: Expr | "x" | "y"): string {
  * A room's `floor` clause with its leading space, or nothing: the word, and for `floor boards` its
  * measures in the canonical order `<w>x<l> joint along origin`.
  */
+function floorOffsetStr(e: Expr | undefined): string {
+  return e === undefined ? "" : ` floor_offset ${exprStr(e)}`;
+}
+
 function floorStr(f: FloorClause | undefined): string {
   if (f === undefined) return "";
   const b = f.boards;
@@ -201,7 +224,7 @@ export function stripRoomStr(r: StripRoomChild): string {
   }
   const label = r.label ? ` label ${exprStr(r.label)}` : "";
   const uses = r.uses?.length ? ` uses ${r.uses.join(" ")}` : "";
-  return `room ${id}size ${size}${label}${uses}${floorStr(r.floor)}`;
+  return `room ${id}size ${size}${label}${uses}${floorStr(r.floor)}${floorOffsetStr(r.floorOffset)}`;
 }
 
 /** A room's relational placement clause: `DIR ref [align E] [gap n]`.
@@ -292,20 +315,22 @@ export function statementText(s: LeafStatement): Doc {
       // `clear` (ADR 0039) stands where `size` does, its `faces` clauses after it.
       const clear = `${s.clear ? ` clear ${sizeStr(s.clear)}` : ""}${(s.faces ?? []).map((f) => ` faces ${f.edge} ${f.as}`).join("")}`;
       const label = s.label ? ` label ${exprStr(s.label)}${s.labelAt ? ` at ${ptStr(s.labelAt)}` : ""}` : "";
-      return `room ${id}${shape}${clear}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${floorStr(s.floor)}`;
+      return `room ${id}${shape}${clear}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${floorStr(s.floor)}${floorOffsetStr(s.floorOffset)}`;
     }
     case "door":
     case "window":
     case "opening":
       return openingText(s);
     case "furniture": {
-      const pos = s.againstEdge
-        ? `against ${s.againstEdge.edge}${s.againstEdge.offset !== undefined ? ` offset ${exprStr(s.againstEdge.offset)}` : ""}`
-        : s.against
-          ? againstStr(s.against)
-          : s.place
-            ? placeStr(s.place, s.room!)
-            : `at ${ptStr(s.at!)}`;
+      const pos = s.polygon
+        ? `polygon ${s.polygon.map(ptStr).join(" ")}`
+        : s.againstEdge
+          ? `against ${s.againstEdge.edge}${s.againstEdge.offset !== undefined ? ` offset ${exprStr(s.againstEdge.offset)}` : ""}`
+          : s.against
+            ? againstStr(s.against)
+            : s.place
+              ? placeStr(s.place, s.room!)
+              : `at ${ptStr(s.at!)}`;
       const roomTail = s.place ? "" : s.room ? ` in ${s.room}` : "";
       // ADR 0029: `rotate` before `facing` (the pair parses so that resolve can refuse it), then
       // the `clear` zones in their canonical order, then the trailing `in`.
@@ -318,7 +343,14 @@ export function statementText(s: LeafStatement): Doc {
         const depth = s.clear?.[zone];
         return depth === undefined ? "" : ` clear ${zone} ${exprStr(depth)}${allowed(s.clear?.[`${zone}Allow`])}`;
       }).join("");
-      return `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${roomTail}`;
+      const corners = s.clear?.corners ? ` clear corners${allowed(s.clear.cornersAllow)}` : "";
+      const own = `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${corners}${s.seating ? seatingStr(s.seating) : ""}${roomTail}`;
+      if (!s.sections) return own;
+      const lines: Doc[] = s.sections.items.map(sectionStr);
+      const block = lines.length
+        ? concat(["{", indent(concat([hardline, join(hardline, lines)])), hardline, "}"])
+        : "{ }";
+      return sectionedDoc(own, concat([sectionsHeadStr(s.sections), block]));
     }
     case "strip": {
       const head = stripHeadStr(s);

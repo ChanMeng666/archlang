@@ -406,7 +406,7 @@ describe("rename", () => {
       'Not renamed: "den" is already declared in the same scope.',
     );
     expect(() => h.rename(IDS, uri, pos(IDS, IDS.indexOf("id=f1") + 4), "f2")).toThrow(
-      "Not renamed: only a room's or a wall's id can be renamed, and this is the id of a `furniture`.",
+      "Not renamed: only the id of a room, of a wall or of an opening that another is measured from can be renamed, and this is the id of a `furniture`.",
     );
   });
 });
@@ -773,7 +773,7 @@ const QUICKFIX_SRC = [
   "  grid 50",
   "  wall id=w1 exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }",
   '  room id=r at (0,0) size 5000x4000 label "Room"',
-  "  door id=d at (2500,9000) width 900",
+  "  door id=d at (2500,9000) width 900 wall w1",
   "}",
 ].join("\n");
 
@@ -1027,7 +1027,7 @@ describe("codeAction", () => {
     expect(edits[0]!.range.start.line).toBe(5);
     const line = QUICKFIX_SRC.split("\n")[5]!;
     expect(line.slice(edits[0]!.range.start.character, edits[0]!.range.end.character)).toBe(
-      "door id=d at (2500,9000) width 900",
+      "door id=d at (2500,9000) width 900 wall w1",
     );
     expect(edits[0]!.newText).toContain("on w1 at");
   });

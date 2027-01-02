@@ -22,7 +22,7 @@ const shell = (opening: string): string => `plan "P" {
 
 describe("codeActions", () => {
   it("offers the off-wall attachment fix as a preferred quickfix at the diagnostic", () => {
-    const src = shell("door id=d at (2500,9000) width 900");
+    const src = shell("door id=d at (2500,9000) width 900 wall w1");
     const at = src.indexOf("door id=d");
     const actions = codeActions(src, { start: at, end: at });
     expect(actions).toHaveLength(1);
@@ -33,7 +33,7 @@ describe("codeActions", () => {
   });
 
   it("returns nothing when the range does not overlap a diagnostic", () => {
-    const src = shell("door id=d at (2500,9000) width 900");
+    const src = shell("door id=d at (2500,9000) width 900 wall w1");
     // Offset 0 is the `plan` keyword — far from the door's span.
     expect(codeActions(src, { start: 0, end: 1 })).toHaveLength(0);
   });
@@ -82,7 +82,7 @@ describe("codeActions with current lint diagnostics", () => {
   });
 
   it("counts compiler and lint fixes together, after filtering to the requested range", () => {
-    const src = shell("door id=d at (2500,9000) width 900").replace('"Room"', '"Powder"');
+    const src = shell("door id=d at (2500,9000) width 900 wall w1").replace('"Room"', '"Powder"');
     const findings = lint(src);
     const both = codeActions(src, { start: 0, end: src.length }, findings);
     expect(both.map((a) => [a.diagnostic.code, a.isPreferred])).toEqual([

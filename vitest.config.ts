@@ -12,6 +12,9 @@ export default defineConfig({
   // runs the suite without `npm run build`) and never see a stale artifact.
   resolve: {
     alias: {
+      // The compiler's rule for cutting a name (dist/text-cuts.js in the playground's build), likewise before the
+      // bare name (card RM9.900).
+      "archlang/text-cuts": resolve(__dirname, "src/text-cuts.ts"),
       // The browser-safe share-link subpath, BEFORE the bare name (an alias also matches `name/…`).
       "archlang/share": resolve(__dirname, "src/share.ts"),
       // The diagnostic catalogue the edit-mode diagnostics panel reads (dist/error-catalog.js in
@@ -22,9 +25,15 @@ export default defineConfig({
       "archlang/compile-path": resolve(__dirname, "src/compile-path.ts"),
       // Its site keeps door's, likewise (ADR 0038).
       "archlang/site-keeps-path": resolve(__dirname, "src/site-keeps-path.ts"),
+      // Its lint door's, likewise (card RM9.704).
+      "archlang/lint-path": resolve(__dirname, "src/lint-path.ts"),
       // Its keep measures door's, likewise (card RM9.627).
       "archlang/keep-measures-path": resolve(__dirname, "src/keep-measures-path.ts"),
+      // What checks the page's edits, likewise (card RM9.822).
+      "archlang/edit-advice-path": resolve(__dirname, "src/edit-advice-path.ts"),
       "archlang/opening-measure": resolve(__dirname, "src/opening-measure.ts"),
+      "archlang/annotation-settle": resolve(__dirname, "src/annotation-settle.ts"),
+      "archlang/scene-annotations": resolve(__dirname, "src/scene-annotations.ts"),
       // Its describe door's, likewise (card RM9.285).
       "archlang/describe-path": resolve(__dirname, "src/describe-path.ts"),
       // Its PDF door's, likewise (backlog U.18).
@@ -41,6 +50,8 @@ export default defineConfig({
       // to the SOURCE entry too so its smoke test runs against src/ with no prior
       // build (CI runs the suite without `npm run build`) — same rationale as above.
       "@chanmeng666/archlang": resolve(__dirname, "src/index.ts"),
+      // Its browser entry, BEFORE the bare name (the 3D tab's tests).
+      "@chanmeng666/archlang-3d/browser": resolve(__dirname, "packages/archlang-3d/src/browser.ts"),
       // The 3D package by name, for the playground modules a playground test reads
       // (`playground/src/plan3d.ts`): its source entry, as the playground's Vite alias does.
       "@chanmeng666/archlang-3d": resolve(__dirname, "packages/archlang-3d/src/index.ts"),

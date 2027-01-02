@@ -130,6 +130,8 @@ export type DoorKind = "hinged" | "sliding" | "barn" | "bifold" | "pocket" | "ga
 
 export interface Opening {
   jambForm?: "parallel" | "radial";
+  /** A window's inside along the jamb normal, only when the plan's answer and the floor polygons' disagree. */
+  floorSide?: 1 | -1 | "both" | "neither";
   /** A window crossing two circles has no single radius recoverable from its cut polygon. */
   hostCircle?: { c: Pt; r: Um };
   id: string;
@@ -199,6 +201,41 @@ export interface Furniture {
    * would change nothing there and is not read. Absent when the piece is not reflected.
    */
   mirror?: true;
+  /** An island's `seating`, as the core's `describe()` gives it. `size` stays the box of the worktop alone. */
+  seating?: FurnitureSeating;
+  /** A tall cabinet's `sections`, as the core resolves them: what it holds, from the floor up. The heights add up to
+   *  `height`, which is the cabinet's own in place of its family's default. */
+  sections?: FurnitureSections;
+}
+
+/** What a tall cabinet can hold, one above another (card RM9.958). */
+export type SectionKind = "drawer" | "oven" | "microwave" | "cabinet";
+
+/** One section of a tall cabinet and its own height. */
+export interface CabinetSection {
+  kind: SectionKind;
+  height: Um;
+}
+
+/** A tall cabinet's height over the local finished floor and its sections from the floor up. */
+export interface FurnitureSections {
+  height: Um;
+  items: CabinetSection[];
+}
+
+/** Stools along one side of an island (card RM9.957), all in plan coordinates. */
+export interface SeatedSide {
+  /** The outline of the cabinets recessed under the worktop. */
+  cabinet: Pt[];
+  /** The ends of the seated side. */
+  edge: [Pt, Pt];
+  /** The middle of each stool. */
+  stools: Pt[];
+}
+
+/** The same with the worktop's outline. */
+export interface FurnitureSeating extends SeatedSide {
+  top: Pt[];
 }
 
 export interface Box {
@@ -407,6 +444,12 @@ export interface Roof {
   top?: Um;
   /** The declared planes; present exactly when `form` is not `flat`. */
   planes?: RoofPlane[];
+  /**
+   * Ids of the pitched roofs of this storey that share a wall with this one, each pair written once, on either of the
+   * two (card RM9.969). Where both lie over a piece of wall, it ends at the higher underside, whichever is written
+   * first. On a storey above, `CarriedRoof.higherWith` says it.
+   */
+  sharesWith?: string[];
   /**
    * Where each stated fact of a pitched roof comes from; present with `planes`. `eaves` is `default` when any
    * plane's are unwritten; each plane's `datum.source` says which.

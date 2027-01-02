@@ -5,6 +5,7 @@
 import { DEFAULT_RULESET } from "@chanmeng666/archlang";
 import type { Mesh3D } from "../mesh/types.js";
 import { where } from "../mesh/extrude.js";
+import { standsOn } from "../mesh/island.js";
 import { rectPolygon } from "../mesh/slab.js";
 import { clearLanding, landingStoreys, slabBottom, slabOutline } from "../scene3d/slab-height.js";
 import { STAIR_DETAIL, stairRisers, winderSlabDepth } from "../mesh/stair.js";
@@ -182,9 +183,15 @@ function floorData(level: Level, extra: Stair[], height: number, rise: (s: Stair
   const support = [...slab, ...level.floors.map((f) => f.polygon.outer)];
   const { left, top, right, bottom } = bounds(support.flat());
   const extent = { x: left / MM, z: top / MM, width: (right - left) / MM, depth: (bottom - top) / MM };
+  // An island built as a plain box (card RM9.1049) has no stools, and fills its outline's box.
+  const boxes = new Set(
+    mesh?.nodes.flatMap((n) =>
+      n.kind === "furniture" && n.level === level.level && n.extras.asset === "greybox" ? [n.id] : [],
+    ),
+  );
   const furniture = level.furniture
     .filter((f) => f.asset !== "t0:rug")
-    .map(({ centre: [x, y], size: { w, d } }) => rectPolygon([x - w / 2, y - d / 2, x + w / 2, y + d / 2]));
+    .flatMap((f) => standsOn(boxes.has(f.id) ? { ...f, seating: undefined } : f));
   const blocks = [...level.walls.flatMap((wall) => wall.body), ...furniture, ...barriers].map((poly) => ({
     ...bounds(poly.outer),
     poly,

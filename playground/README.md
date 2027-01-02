@@ -125,6 +125,15 @@ consumes the built core (`../dist/index.js`). Deployed at
   The fragment stays in the browser, so every storey shares the same server id. From **All**,
   a full link reopens all storeys in 3D and a short link opens the lowest drawing. A draft
   reopened without a readable plan link remembers a pick only for that draft in that history entry.
+- **Live source from a framing page (dev server only):** a page served from this machine
+  (`localhost`, `127.0.0.1` or `[::1]`) that frames `npm run dev` can send it the plan with
+  `postMessage({ type: "archlang-source", source })`, e.g. on every save of a file it follows. The
+  first plan opens fitted to the view; a later one is taken like an edit, so zoom, storey and view
+  stay. Once it listens, the playground sends `{ type: "archlang-ready" }` to its parent page, also
+  after a reload. A message from any other page or host is ignored. The plan replaces the draft
+  saved for that local address. The deployed playground refuses to be framed by another origin
+  (`public/_headers`), so the build leaves this out (`live-source.ts`, loaded behind
+  `import.meta.env.DEV`).
 - **Export (Share & export):** **Download PNG** saves the selected storey's drawing without
   adding a credit line. **Copy PNG** puts it on the clipboard. Exports strip the `data-span`
   annotations, so downloaded files stay clean. **Image to share** previews a PNG
@@ -183,7 +192,8 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `checks-panel.ts` / `checks-overlay.ts` | the Checks layer (lazy): the review rings over the drawing and their findings list, over the drawing in view mode, docked in the Checks tab in edit mode |
 | `level-switcher.ts` / `levels.ts` | the one storey switcher, on the stage under Plan \| 3D |
 | `compiler.ts` / `describe-core.ts` | separate chunks for drawing and describing a plan. The main page loads the drawing code on first use or when idle, and the describing code once a plan is drawn (the facts follow the drawing). The embed loads only the drawing code. |
-| `keep-measures-core.ts` / `keep-measures-page.ts` | what checks a plan's `keep` statements, in a chunk of its own. The main page loads it with the drawing code; the embed loads it for a plan that writes a `keep`, and says the keeps were not checked while it is absent. |
+| `keep-measures-core.ts` / `keep-measures-page.ts` | what checks a plan's `keep` statements and draws its tables, in a chunk of its own. The embed loads it for a plan that needs it, and says so if it does not load. |
+| `tools-core.ts` / `tools-page.ts` | the main page's door to that chunk, and to a second one that checks an edit before it is offered. The embed offers no edits and never loads the second. |
 | `compile-worker.ts` | the compile job (`runCompileJob`: compile, describe, lint for one render request) and its client (`createCompileClient`): a module Web Worker, one request in flight and one waiting, an 8 s watchdog, and the page as fallback (card MP6) |
 | `facts-line.js` | the facts line's words, plain JavaScript so `scripts/gen-static.mjs` writes the same line into the served page from Node |
 | `edit-mode.ts` | edit mode, loaded on first entry: the editor, diagnostics, Describe (the Facts tab), Lint (Repair, Suggest) and Intent (the Checks tab) |
@@ -215,6 +225,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `snapshots.ts` / `storage.ts` | named snapshot history UI + defensive `localStorage` helpers |
 | `gallery.ts` / `plan-label.js` | the header's plan gallery (opens a plan in place, marks the current one, filters, keyboard), and the label → name + tag split it shares with `scripts/gen-static.mjs` |
 | `examples.ts`, `escape.ts` | example plans, HTML-escape helper |
+| `live-source.ts` | dev server only: takes the plan from a local page that frames the playground (`archlang-source` messages) |
 | `styles/*.css` | the shell's styles, split by concern: `tokens.css` (the shared "Compile Boundary" brand tokens, byte-identical with the docs site), `chrome.css` (the cool light source-world header + the compile-seam divider), `editor.css`, `panels.css` (sheet-world output panels), `embed.css` (the chrome-less viewer) |
 
 ## The Worker (`worker/`)

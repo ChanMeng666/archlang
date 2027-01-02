@@ -18,7 +18,7 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/describe/analysis-meter.ts", null],
   ["src/describe/verticals.ts", null],
   ["src/furniture-relation.ts", "src/furniture-facing.ts"],
-  ["src/lint/relational-clause.ts", "src/opening-relation.ts"],
+  ["src/lint/relational-clause.ts", "src/opening-run.ts"],
   ["src/lint/unchained-openings.ts", "src/facade.ts"],
   ["src/site.ts", "src/site-boundary.ts"],
   ["src/steps-height.ts", "src/lower-landings.ts"],
@@ -86,6 +86,8 @@ const FULL_COMPILE_ONLY = [
   ...CIRCULATION_ONLY,
   // The checks of a plugin's results: the playground hands no plugins (RM9.598).
   "src/plugin-shape-check.ts",
+  "src/plugin-input.ts",
+  "src/plugin-context.ts",
   // Only the label column is needed for drawing. The full table feeds the keep reader.
   "src/elements/facets.ts",
   "src/analyze/statement-names.ts",
@@ -201,7 +203,7 @@ const LINT_ONLY: ReadonlyArray<readonly [off: string, on: string]> = [
   ["src/lint/outside-rooms.ts", "src/analyze/open-shell.ts"],
   ["src/lint/pair-steps.ts", "src/lint/plan-steps.ts"],
   ["src/lint/run-standing.ts", "src/vertical-reach.ts"],
-  ["src/lint/stands-on.ts", "src/opening-relation.ts"],
+  ["src/lint/stands-on.ts", "src/opening-run.ts"],
   ["src/num-format-exact.ts", "src/num-format.ts"],
   ["src/plan-json/room-type-uses.ts", "src/plan-json/room-types.ts"],
   ["src/plan-json/segment-select-text.ts", "src/segment-select.ts"],

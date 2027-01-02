@@ -5,12 +5,15 @@
  * Pure; charges nothing to the step meter.
  */
 
+import type { StepStop } from "../lint/plan-steps.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RWindow } from "../ir.js";
-import { relationText } from "../opening-relation.js";
+import { headAboveStorey, sillAboveStorey } from "../opening-floor.js";
+import { relationText } from "../opening-run.js";
 import { connectorConnection, type RoomBox } from "../analyze.js";
 import { reportedSpaces } from "../analyze/access-graph.js";
-import { arcWindowRoom, roomsAtOpening } from "../analyze/connector-facts.js";
+import { roomsOfWindow } from "../analyze/connector-facts.js";
+import { mainRoom } from "../analyze/frontage.js";
 import type { WallSegment } from "../geometry.js";
 import { openingFacing, toCompass } from "../site.js";
 import { atMicron } from "../datum.js";
@@ -62,16 +65,33 @@ export function doorSummaries(
       ...(heights && d.sill !== undefined
         ? { sill: atMicron(d.sill), head: atMicron(d.head), level: atMicron(floor + d.sill) }
         : heights
-          ? { head: d.head }
+          ? { head: headAboveStorey(d) }
           : {}),
       ...centrelineAt(d),
     };
   });
 }
 
+/** The depths of a settled frame, for `describe()`: from the named face, the frame, and what is left behind it. */
+function revealFacts(o: RWindow): WindowSummary["reveal"] {
+  const r = o._reveal;
+  if (!o.host || r?.off === undefined) return undefined;
+  const round = (v: number): number => Math.max(0, atMicron(v));
+  const mm = r.mm ?? (o.host.thickness - r.frame) / 2;
+  return {
+    ...(r.from !== undefined ? { from: r.from } : {}),
+    mm: round(mm),
+    frame_mm: round(r.frame),
+    far_mm: round(o.host.thickness - mm - r.frame),
+    ...(r.drawn ? {} : { frame_default: true as const }),
+  };
+}
+
 /**
  * One summary per window. `segs` is the storey's lazily-built wall segments (read only for a window
- * on an arc edge); `planCenter` and `northTurns` are the facing inputs `summarize` computes once.
+ * on an arc edge); `outdoors` says which rooms are open to the sky; `planCenter` and `northTurns` are
+ * the facing inputs `summarize` computes once. With `omitted`, the count that stopped this very reading,
+ * no window is given a room and the facing is its wall's alone, which takes no metered step.
  */
 export function windowSummaries(
   windowEls: readonly RWindow[],
@@ -81,28 +101,35 @@ export function windowSummaries(
   planCenter: Point,
   northTurns: 0 | 1 | 2 | 3,
   segs: () => WallSegment[],
+  outdoors?: (id: string) => boolean,
+  omitted?: StepStop,
 ): WindowSummary[] {
   return windowEls.map((w) => {
-    const { touching, reached } = roomsAtOpening(w, roomRects, tol);
-    const edgeRoom = touching[0] ?? reached[0] ?? null;
-    // A window on an arc edge no room touches is attributed from the shape (`windowRoom`'s rule
-    // in analyze.ts, PS0.12). Its facing is asked exactly as before, of the edge room only.
-    const room =
-      edgeRoom ??
-      (w.host?.arc ? arcWindowRoom({ at: w.at, width: w.width, host: w.host }, roomRects, tol, segs()) : null);
-    const box = edgeRoom ? (roomRects.get(edgeRoom) ?? null) : null;
+    const { ids, edge } = omitted ? { ids: [], edge: false } : roomsOfWindow(w, roomRects, tol, segs);
+    const room = mainRoom(w, ids, roomRects, tol, outdoors) ?? null;
+    // The facing is asked of a room whose edge the window is on, never of one only the shape of an
+    // arc gives it (PS0.12).
+    const box = edge && room !== null ? roomRects.get(room)! : null;
     const facingPage = openingFacing(w, box, planCenter, roomRects, tol);
     return {
       id: w.id,
       ...(w._instance !== undefined ? { instance: w._instance } : {}),
       room,
+      ...(omitted ? { room_omitted: omitted } : {}),
       width: w.width,
       ...(w._relation ? { relation: relationText(w._relation) } : {}),
       ...(w.windowKind !== undefined ? { kind: w.windowKind } : {}),
       ...(w._corner?.with !== undefined ? { corner_with: w._corner.with } : {}),
       facing: toCompass(facingPage, northTurns),
       ...(northTurns !== 0 ? { facingPage } : {}),
-      ...(heights ? { sill: w.sill, ...(w._sillAuthored ? {} : { sill_default: true as const }), head: w.head } : {}),
+      ...(heights
+        ? {
+            sill: sillAboveStorey(w),
+            ...(w._sillAuthored ? {} : { sill_default: true as const }),
+            head: headAboveStorey(w),
+          }
+        : {}),
+      ...(w._reveal?.off !== undefined ? { reveal: revealFacts(w) } : {}),
     };
   });
 }
@@ -123,7 +150,7 @@ export function openingSummaries(
       ...(straddles ? { straddles } : {}),
       width: o.width,
       ...(o._relation ? { relation: relationText(o._relation) } : {}),
-      ...(heights ? { head: o.head } : {}),
+      ...(heights ? { head: headAboveStorey(o) } : {}),
       ...centrelineAt(o),
     };
   });

@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { FIXTURE_FAMILIES } from "../src/elements/fixtures-glyphs.js";
 import { CATALOG, defaultFootprint, isUnderlay, orientationMatters } from "../src/fixtures-catalog.js";
+import { cutPlaneLayer } from "../src/fixtures-catalog-facts.js";
 import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 import { OPERATORS, RULES } from "../src/grammar/lexical-rules.js";
@@ -130,7 +131,7 @@ import { tags as t } from "@lezer/highlight";
 // The compiler door's compile (card 3.19: compile() without the error card, which the gutter never draws).
 import { compile } from "./compiler.js";
 import { withPlan, worldFor } from "./lib-world.js";
-import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
+import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./tools-core.js";
 import { siteKeepReader } from "./site-keeps-core.js";
 import { proseHtml } from "./prose.js";
 
@@ -425,6 +426,8 @@ function drawingFacts(word: string): string {
   if (spec.symmetric) fields.push("symmetric: true");
   if (orientationMatters(word)) fields.push("oriented: true");
   if (isUnderlay(word)) fields.push("underlay: true");
+  if (cutPlaneLayer(word) === "overhead") fields.push("overhead: true");
+  if (spec.open) fields.push("open: true");
   return fields.length ? `{ ${fields.join(", ")} }` : "{}";
 }
 

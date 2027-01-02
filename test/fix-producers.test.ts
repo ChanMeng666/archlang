@@ -5,6 +5,7 @@ import { sha256 } from "./helpers/digest.js";
 import { WINDOW_INLINE_ROWS } from "./tables/window-kinds-plans.js";
 import { ROOF_EDGES_INLINE_ROWS } from "./tables/roof-edges-plans.js";
 import { ROOF_PLANES_INLINE_ROWS } from "./tables/roof-planes-plans.js";
+import { named } from "./helpers/off-wall.js";
 import { describe, expect, it } from "vitest";
 import { type Diagnostic, applyFixes, compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
 
@@ -69,7 +70,7 @@ describe("off-wall opening fix (W_*_OFF_WALL → attachment form)", () => {
       ["window", "W_WINDOW_OFF_WALL"],
       ["opening", "W_OPENING_OFF_WALL"],
     ] as const) {
-      const src = shell(`${kw} id=x at (2500,9000) width 1000`);
+      const src = shell(`${kw} id=x at (2500,9000) width 1000 wall w1`);
       const diag = compile(src).diagnostics.find((d) => d.code === code)!;
       expect(diag.fixes![0]!.applicability).toBe("machine-applicable");
       const applied = applyFixes(src, diag.fixes!).output;
@@ -115,7 +116,9 @@ describe("off-wall placements (RM9.637)", () => {
     expect(ds.map((d) => d.code)).toEqual([expect.stringMatching(/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/)]);
     return ds[0]!;
   };
-  const paste = (src: string, placement: string, review = false) => {
+  /** `review` false: applied unasked once the statement names its wall, and for review until then (RM9.915). */
+  const paste = (from: string, placement: string, review = false) => {
+    const src = review ? from : named(from, diag(from));
     const warning = diag(src);
     const fixes = warning.fixes!;
     expect(describePlan(src).diagnostics.find((d) => d.code === warning.code)?.fixes).toEqual(fixes);
@@ -248,7 +251,7 @@ describe("off-wall placements (RM9.637)", () => {
     expect(ds[0]!.fixes).toBeUndefined();
     expect(ds[1]!.hints).toBeUndefined();
     expect(ds[1]!.fixes?.[0]?.edits[0]?.newText).toBe("door on w at 50% width 900");
-    refused(applyFixes(src, ds[1]!.fixes!).output, corner);
+    refused(applyFixes(src, ds[1]!.fixes!, { maxApplicability: "maybe-incorrect" }).output, corner);
   });
 
   it("uses a meeting wall's face as the jamb of a cased opening only", () => {
@@ -277,10 +280,10 @@ describe("off-wall placements (RM9.637)", () => {
   });
 
   it("can apply both leaves in one pass in either order", () => {
-    const floating = left.replace("on w at 40%", "at (2000,-800)");
+    const floating = `${left.replace("on w at 40%", "at (2000,-800)")} wall w`;
     for (const pair of [
-      [floating, right],
-      [right, floating],
+      [floating, `${right} wall w`],
+      [`${right} wall w`, floating],
     ]) {
       const src = plan(wall, ...pair);
       const ds = compile(src).diagnostics;
@@ -305,7 +308,7 @@ describe("off-wall placements (RM9.637)", () => {
     const src = plan(
       "component c() {",
       wall.replace("id=w", "id=shell"),
-      "window at (2500,-800) width 900",
+      "window at (2500,-800) width 900 wall shell",
       "}",
       "place c() as west at (0,0)",
       "door at (2500,400) width 900",
@@ -313,9 +316,11 @@ describe("off-wall placements (RM9.637)", () => {
     const ds = compile(src).diagnostics;
     expect(ds.map((d) => d.code)).toEqual(["W_WINDOW_OFF_WALL", "W_DOOR_OFF_WALL"]);
     expect(ds[1]!.fixes).toBeUndefined();
+    // The component holds no room, so its window waits for review (RM9.915).
     const { applied, output } = applyFixes(
       src,
       ds.flatMap((d) => d.fixes ?? []),
+      { maxApplicability: "maybe-incorrect" },
     );
     expect(applied).toHaveLength(1);
     expect(output).toContain("window on shell at 50% width 900");
@@ -372,12 +377,13 @@ describe("off-wall placements (RM9.637)", () => {
 
   it.each([
     ["window", "hinge left", "E_WINDOW_KIND_CLAUSE", "window on w at 50% width 900"],
-    ["door sliding", "hinge left", "E_DOOR_KIND_CLAUSE", "door sliding on w at 50% width 900"],
-    ["door sliding", "open 2", "E_DOOR_OPEN_RANGE", "door sliding on w at 50% width 900 open 1"],
+    ["door sliding", "hinge left", "E_DOOR_KIND_CLAUSE", "door sliding on w at 50% width 1600"],
+    ["door sliding", "open 2", "E_DOOR_OPEN_RANGE", "door sliding on w at 50% width 1600 open 1"],
   ])("keeps comments when fixing %s %s by default", (kind, clause, code, corrected) => {
+    const width = /width \d+/.exec(corrected)![0];
     for (const placement of ["on w at 50%", "at (2500,0)"]) {
       for (const gap of [" ", " # keep me\n  ", " # keep me\r\n  ", "\n  "]) {
-        const src = plan(wall, `${kind} ${placement}${gap}width 900 ${clause}`);
+        const src = plan(wall, `${kind} ${placement}${gap}${width} ${clause}`);
         const ds = compile(src, { noCache: true }).diagnostics;
         expect(ds.map((d) => d.code)).toEqual([code]);
         const fixes = ds[0]!.fixes!;
@@ -433,7 +439,7 @@ describe("off-wall placements (RM9.637)", () => {
   it("only drops the refused clause when reprinting the shared door and window forms", () => {
     for (const [accepted, extra] of [
       ["door pocket on w at 50% width 900", "hinge near start"],
-      ["door sliding on w at 50% width 900", "swing inward"],
+      ["door sliding on w at 50% width 1600", "swing inward"],
       ["door on w at 50% width 900", "lift high 2500"],
       ["window fixed on w at 50% width 900 sill 500 head 1900", "hinge left"],
     ] as const) {
@@ -465,8 +471,8 @@ describe("off-wall placements (RM9.637)", () => {
   it("uses the nearer straight run in preference to the curve's chord, and refuses a slide on the curve", () => {
     const curve = "wall id=w exterior thickness 200 { (0,0) arc (4000,0) radius 2000 cw }";
     const straight = "wall id=y partition thickness 100 { (0,-1000) (4000,-1000) }";
-    const slide = "door sliding at (2000,-400) width 900";
-    paste(plan(curve, straight, slide), "door sliding on y at 50% width 900");
+    const slide = "door sliding at (2000,-400) width 1600";
+    paste(plan(curve, straight, slide), "door sliding on y at 50% width 1600");
     const ds = compile(plan(curve, slide)).diagnostics;
     expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "E_DOOR_KIND_CURVED"]);
     expect(ds[0]!.fixes).toBeUndefined();
@@ -526,7 +532,7 @@ describe("off-wall placements (RM9.637)", () => {
     const src = plan(wall.replace(" {", " status demolish {"), other, door);
     const ds = compile(src).diagnostics;
     expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "E_OPENING_ON_DEMOLISHED_WALL"]);
-    const { output, applied } = applyFixes(src, ds[0]!.fixes!);
+    const { output, applied } = applyFixes(src, ds[0]!.fixes!, { maxApplicability: "maybe-incorrect" });
     expect(applied).toHaveLength(1);
     expect(output).toContain("door on p at 50% width 800");
     expect(compile(output).diagnostics).toEqual([]);
@@ -649,7 +655,7 @@ describe("off-wall placements (RM9.637)", () => {
   });
 
   it("reserves a proposed spot for one edit only", () => {
-    const src = plan(wall, door, "window at (2500,1600) width 800");
+    const src = plan(wall, `${door} wall w`, "window at (2500,1600) width 800 wall w");
     const ds = compile(src).diagnostics;
     expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "W_WINDOW_OFF_WALL"]);
     const applied = applyFixes(
@@ -671,11 +677,19 @@ describe("off-wall edit boundaries (RM9.637b)", () => {
     "inline:window-refusals": "6b797ab684910f8c3aae550abeefbd9b31094cd07d12d877d1a8b5204b012ded",
     // RM9.675 (was ca43ced4). Hint only for the Verge/Edges split between the jambs.
     // RM9.718 (was 7140870e). W_HABITABLE_NO_WINDOW hint only.
-    "inline:edge-words-as-names": "eb58c3533646642e0e79b7c7909c9f4df7e5f119e8caf4faa0787121d6a2b338",
+    // RM9.952 (was eb58c353): `W_BOUNDARY_NO_WALL` first hint only.
+    // RM9.909 (was 7227863f). W_BOUNDARY_NO_WALL measures to the wall faces.
+    // RM9.905 (was e23b1271): W_HABITABLE_NO_WINDOW hint and JSON fix only.
+    "inline:edge-words-as-names": "46bfb71e52cd7bd3a17f21d6d9f2d9963700ec88cb0d34a8b9394e17505be632",
     // RM9.675 (was b34f089a). Hint only for the Flat/Rise split between the jambs.
     // RM9.718 (was 82c32585). W_HABITABLE_NO_WINDOW hint only.
-    "inline:clause-words-as-names": "f04bf7f699208322aa4cd444068cbdf545f0528504eadbfe9ebee56bac9cab98",
-    "test/fixtures/zones-wings.arch": "05e5754b1ef4d845d012e7127061099b84d362ef123ce8fbdada14a137ddd27b",
+    // RM9.952 (was f04bf7f6): `W_BOUNDARY_NO_WALL` first hint only.
+    // RM9.909 (was bdcd8a0b). W_BOUNDARY_NO_WALL measures to the wall faces.
+    // RM9.905 (was 17bb91a8): W_HABITABLE_NO_WINDOW hint and JSON fix only.
+    "inline:clause-words-as-names": "1db60b43f9e30094736cc83f28e10e0a45f28a97d47154f12fe4eb55d6a33d0e",
+    // RM9.952 (was 05e5754b): `W_BOUNDARY_NO_WALL` first hint only.
+    // RM9.909 (was f4f1155d). W_BOUNDARY_NO_WALL measures to the wall faces.
+    "test/fixtures/zones-wings.arch": "a10d589e98ea2627500cec70fd398e497bf5294a08a777a0c6e4c2fbb0317359",
     // RM9.675 (was 1d122d51). Hint only for the door at the w3 turn.
     "test/resolve-order/rooms-and-walls-diagnose.arch":
       "c348814ff02474f34154da99746d57d28fdaa105e5ebbc108eec51eba723addb",

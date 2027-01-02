@@ -8,7 +8,7 @@
  *
  * `W_DIM_INSIDE` — a hand-written dimension line lands inside the building.
  *
- * A `dim`'s line is drawn `offset` away along the LEFT normal of from→to, so the
+ * A `dim`'s line is drawn `offset` away to the RIGHT of from→to as drawn (`normal`, with y down), so the
  * ENDPOINT ORDER is what chooses which side it lands on — reversing a dim mirrors it
  * across the measured segment. The classic mistake is writing the two points in the
  * order they read on screen and getting the line pushed back INTO the plan, where it
@@ -31,22 +31,30 @@
  */
 
 import { openingClauseOf } from "../../wall-ref.js";
-import type { Diagnostic, Span } from "../../diagnostics.js";
-import { pointInRoomBox } from "../../analyze.js";
-import type { Bounds } from "../../geometry.js";
-import { distPointToWallSegment, emptyBounds, extendBounds, length, normal, sub, unit } from "../../geometry.js";
-import { arcExtremes } from "../../geometry/arc.js";
-import { type DimBuilding, dimLineMid, dimReadsInside, dimSwapped } from "../../geometry/dim-side.js";
-import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
+import type { Diagnostic } from "../../diagnostics.js";
+import {
+  type Band,
+  byStatement,
+  crossBand,
+  dimBuilding,
+  dimKey,
+  dimSizes,
+  dot,
+  insideReports,
+  overlapReports,
+  reportKey,
+} from "../../analyze/dim-reports.js";
+import { length, sub } from "../../geometry.js";
+import { dimLineMid, dimReadsInside, dimSwapped } from "../../geometry/dim-side.js";
 import { det } from "../../algebra/d4-ops.js";
 import type { Point } from "../../ast.js";
 import type { RDim, RDoor, ROpening, RWindow } from "../../ir.js";
+import { missingOveralls } from "../missing-overall.js";
 import { unchainedOpenings } from "../unchained-openings.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { dimBumpFix, dimSwapFix, dimTextFix } from "../../lint-fix-producers.js";
-import { CHAIN_STEP, SHEET_MM } from "../../sheet.js";
+import { CHAIN_STEP } from "../../sheet.js";
 import { fmt2, fmt3, fmtMessage, fmtMm, MODEL_RANGE_MM } from "../../num-format.js";
-import { textWidth } from "../../text-metrics.js";
 import type { LintContext, LintRule } from "../context.js";
 import { openingName, wallPhrase } from "../element-phrases.js";
 import { capFirst } from "../../naming.js";
@@ -64,33 +72,13 @@ export const dimInside: LintRule = {
     const dims = ctx.ir.elements.filter((e): e is RDim => e.kind === "dim");
     if (dims.length === 0 || ctx.roomRects.size === 0) return [];
 
-    // Room extents (the building box a dimension should read outside of).
-    const box: Bounds = emptyBounds();
-    for (const r of ctx.roomRects.values()) {
-      extendBounds(box, r.x, r.y);
-      extendBounds(box, r.x + r.w, r.y + r.h);
-    }
-
-    const building: DimBuilding = { box, holds: floorOrWall(ctx) };
+    const building = dimBuilding(ctx);
 
     const out: Diagnostic[] = [];
-    const seen = new Set<string>();
     const swapClears = (dm: RDim): boolean => dimReadsInside(dm, building) && !dimReadsInside(dimSwapped(dm), building);
     const drawnBy = byStatement(dims);
-    for (const dm of dims) {
-      if (!dm.span || dm.offset === 0) continue;
-      // One warning per SOURCE statement: a dim inside a `for` loop resolves many
-      // times over one span, and the fix would otherwise be offered N times. The FILE is
-      // part of that identity — two modules' spans are offsets into different sources, so
-      // an equal `start:end` pair is not the same statement. Per PLACEMENT, though
-      // ({@link reportKey}): each `place`d instance of the statement answers for itself.
+    for (const dm of insideReports(dims, building)) {
       const key = reportKey(dm);
-      if (seen.has(key)) continue;
-      // Asked of the middle, quarter and eighth points of the offset line, not the endpoints: a
-      // dimension legitimately runs corner to corner, so its endpoints sit ON the box edges.
-      // (`dimReadsInside`.)
-      if (!dimReadsInside(dm, building)) continue;
-      seen.add(key);
       // The swap mirrors the line ACROSS the measured segment, so it only reaches the
       // outside when the segment is at the building's edge. A dimension running through
       // the plan is inside either way — the same predicate, asked of the swapped
@@ -118,40 +106,6 @@ export const dimInside: LintRule = {
     return out;
   },
 };
-
-/**
- * Is a point on a room's floor or in a wall's body? Read off the shapes, through an index of their
- * boxes built at the first question: each dimension asks at most fifteen times (five
- * points of its line, of the swapped one for the hint, and of that for the fix), and reads the rooms and
- * walls whose boxes hold its point.
- */
-function floorOrWall(ctx: LintContext): (p: Point) => boolean {
-  let near: { rooms: (q: GridBox) => number[]; walls: (q: GridBox) => number[] } | undefined;
-  const boxes = [...ctx.roomRects.values()];
-  return (p) => {
-    near ??= {
-      rooms: overlapIndex(boxes.map((r) => ({ minX: r.x, minY: r.y, maxX: r.x + r.w, maxY: r.y + r.h }))),
-      walls: overlapIndex(
-        ctx.wallSegs.map((s) => {
-          const b = emptyBounds();
-          for (const q of s.arc ? arcExtremes(s.arc) : [s.a, s.b]) {
-            extendBounds(b, q.x - s.thickness / 2, q.y - s.thickness / 2);
-            extendBounds(b, q.x + s.thickness / 2, q.y + s.thickness / 2);
-          }
-          return b;
-        }),
-      ),
-    };
-    const at = { minX: p.x, minY: p.y, maxX: p.x, maxY: p.y };
-    return (
-      near.rooms(at).some((i) => pointInRoomBox(p, boxes[i]!)) ||
-      near.walls(at).some((i) => {
-        const s = ctx.wallSegs[i]!;
-        return distPointToWallSegment(p, s) <= s.thickness / 2;
-      })
-    );
-  };
-}
 
 /* ---------------------------------------------------------------------------
  * W_DIM_OVERLAP — two hand-written dimensions drawn on top of each other.
@@ -197,37 +151,14 @@ export const dimOverlap: LintRule = {
   check(ctx: LintContext): Diagnostic[] {
     const dims = ctx.ir.elements.filter((e): e is RDim => e.kind === "dim");
     if (dims.length < 2) return [];
-    const { dimFont, tick } = annotationSizes(ctx);
-    // Cross-axis reach of one dim's band, measured from its own drawn line: BACK past the
-    // line is the station tick (a unit 45° slash of length `tick`, so `tick/√2` across),
-    // FORWARD is the text — `dimFont * 0.7` of standoff (elements/dim.ts) plus half a cap
-    // height. Identical for every dim, so it is computed once rather than stored per band.
-    const back = tick * Math.SQRT1_2;
-    const fore = dimFont * 1.2;
-    const step = CHAIN_STEP * dimFont;
-
-    // Rank each file at its first drawn dimension in expansion order. Comparing
-    // individual placements across files can cycle when a component is placed late.
-    const files = new Map<string | undefined, number>();
-    const bands = dims.filter(hasDrawnBand).map((dm) => {
-      const rank = files.get(dm._file) ?? files.size;
-      files.set(dm._file, rank);
-      return band(dm, dimFont, rank);
-    });
-    // The boxes first, as most pairs are far apart: along the line a band ends at `half`, and across it
-    // within `back + fore`.
-    const slack = 2 * (back + fore) + 1;
-    const near = (a: Band, b: Band): boolean =>
-      Math.abs(a.mid.x - b.mid.x) <= a.halfX + b.halfX + slack &&
-      Math.abs(a.mid.y - b.mid.y) <= a.halfY + b.halfY + slack;
-    const meet = (a: Band, b: Band): boolean => near(a, b) && parallel(a, b) && collide(a, b, back, fore);
+    const sizes = dimSizes(ctx);
+    const { bands, meet, over, reports: found } = overlapReports(dims, sizes);
     const out: Diagnostic[] = [];
-    const seen = new Set<string>();
     // A single edit moves every copy, even across placements. Count the zero-offset
     // and degenerate copies too: if one does not need the edit, it cannot be shared.
     const drawnBy = byStatement(dims, dimKey);
     const shared = (b: Band) => drawnBy.get(b.key)!.length > 1 || ctx.building.sharedDims?.has(b.key);
-    const size = { back, fore, step };
+    const size = { back: sizes.back, fore: sizes.fore, step: CHAIN_STEP * sizes.dimFont };
     const reserved: Band[] = [];
     const search = storeyAllowance(ctx.building.planSteps);
     // Check the rounded source edit, both on its own and with the other edits. Each retry
@@ -238,7 +169,7 @@ export const dimOverlap: LintRule = {
       const off = b.dm.offset;
       const dir = Math.sign(off);
       while (search.take(1 + bands.length + reserved.length)) {
-        const offset = Math.round(sign * (off + dir * k * step));
+        const offset = Math.round(sign * (off + dir * k * size.step));
         if (Math.abs(offset) > MODEL_RANGE_MM) return null;
         if (Math.abs(offset) <= Math.abs(off)) {
           k++;
@@ -255,58 +186,45 @@ export const dimOverlap: LintRule = {
       }
       return "budget";
     };
-    /** The first dimension each one is drawn over. */
-    const over = new Map<RDim, Band>();
     /** The reports whose fix may bump several dimensions, held until every pair is read. */
     const bumps = new Map<string, { offset: number | null; reports: Diagnostic[] }>();
-    for (let i = 0; i < bands.length; i++) {
-      for (let j = i + 1; j < bands.length; j++) {
-        const a = bands[i]!;
-        const b = bands[j]!;
-        if (a.key === b.key || !meet(a, b)) continue;
-        // Within each file keep written order, including single-file plans.
-        const later = a.rank > b.rank || (a.rank === b.rank && a.span.start > b.span.start) ? a : b;
-        const other = later === b ? a : b;
-        if (!over.has(later.dm)) over.set(later.dm, other);
-        if (seen.has(later.report)) continue;
-        seen.add(later.report);
-        // Every offset below is quoted or written in its statement's OWN source. A frame
-        // that reflects negated `offset` on the way into plan space (`dim.transform`), so
-        // the source value is the plan value times det(g); a turn leaves it alone. At root
-        // the sign is 1, and `1 * x` is `x` exactly.
-        const sLater = offsetSign(ctx, later.dm);
-        const sOther = offsetSign(ctx, other.dm);
-        const proposed =
-          sLater === null ? null : shared(later) ? retier(later, other, size, sLater) : freeTier(later, other, sLater);
-        const newOffset =
-          typeof proposed === "number" && proposed !== 0 && Math.abs(proposed) <= MODEL_RANGE_MM ? proposed : null;
-        const d: Diagnostic = {
-          severity: "warning",
-          code: "W_DIM_OVERLAP",
-          ...ctx.at(later.dm, undefined, other.dm.id),
-          message: `The dimension from ${pointWords(later.dm.from)} to ${pointWords(later.dm.to)} is drawn over the one from ${pointWords(other.dm.from)} to ${pointWords(other.dm.to)} — both land in the same chain tier (\`offset ${fmt2((sLater ?? 1) * later.dm.offset)}\` and \`offset ${fmt2((sOther ?? 1) * other.dm.offset)}\`), so their lines and texts collide.`,
-          hints: [
-            proposed === "budget"
-              ? cutShort
-              : newOffset === null
-                ? "No free tier was verified. Move the dimension to a clear margin or change its endpoints."
-                : `Move one of them out a tier — \`offset ${fmt2(newOffset)}\` clears the other's line and text.`,
-          ],
-          // Offered only when the colliding dim was written in the diagnostic's own source, and
-          // measured where it was written (`ctx.at` names its `file`, `RelatedSpan.file`).
-          ...(later.dm._file === other.dm._file
-            ? { relatedSpans: [{ ...ctx.at(other.dm), span: other.span, message: "overlaps this dimension" }] }
-            : {}),
-          ...(newOffset === null ? {} : fixesFrom(dimBumpFix(later.dm, newOffset))),
-        };
-        out.push(d);
-        if (d.fixes && shared(later)) {
-          const group = bumps.get(later.key);
-          if (!group) bumps.set(later.key, { offset: newOffset, reports: [d] });
-          else {
-            if (group.offset !== newOffset) group.offset = null;
-            group.reports.push(d);
-          }
+    for (const { later, other } of found) {
+      // Every offset below is quoted or written in its statement's OWN source. A frame
+      // that reflects negated `offset` on the way into plan space (`dim.transform`), so
+      // the source value is the plan value times det(g); a turn leaves it alone. At root
+      // the sign is 1, and `1 * x` is `x` exactly.
+      const sLater = offsetSign(ctx, later.dm);
+      const sOther = offsetSign(ctx, other.dm);
+      const proposed =
+        sLater === null ? null : shared(later) ? retier(later, other, size, sLater) : freeTier(later, other, sLater);
+      const newOffset =
+        typeof proposed === "number" && proposed !== 0 && Math.abs(proposed) <= MODEL_RANGE_MM ? proposed : null;
+      const d: Diagnostic = {
+        severity: "warning",
+        code: "W_DIM_OVERLAP",
+        ...ctx.at(later.dm, undefined, other.dm.id),
+        message: `The dimension from ${pointWords(later.dm.from)} to ${pointWords(later.dm.to)} is drawn over the one from ${pointWords(other.dm.from)} to ${pointWords(other.dm.to)} — both land in the same chain tier (\`offset ${fmt2((sLater ?? 1) * later.dm.offset)}\` and \`offset ${fmt2((sOther ?? 1) * other.dm.offset)}\`), so their lines and texts collide.`,
+        hints: [
+          proposed === "budget"
+            ? cutShort
+            : newOffset === null
+              ? "No free tier was verified. Move the dimension to a clear margin or change its endpoints."
+              : `Move one of them out a tier — \`offset ${fmt2(newOffset)}\` clears the other's line and text.`,
+        ],
+        // Offered only when the colliding dim was written in the diagnostic's own source, and
+        // measured where it was written (`ctx.at` names its `file`, `RelatedSpan.file`).
+        ...(later.dm._file === other.dm._file
+          ? { relatedSpans: [{ ...ctx.at(other.dm), span: other.span, message: "overlaps this dimension" }] }
+          : {}),
+        ...(newOffset === null ? {} : fixesFrom(dimBumpFix(later.dm, newOffset))),
+      };
+      out.push(d);
+      if (d.fixes && shared(later)) {
+        const group = bumps.get(later.key);
+        if (!group) bumps.set(later.key, { offset: newOffset, reports: [d] });
+        else {
+          if (group.offset !== newOffset) group.offset = null;
+          group.reports.push(d);
         }
       }
     }
@@ -418,6 +336,30 @@ export const openingNotDimensioned: LintRule = {
       });
     }
     return out;
+  },
+};
+
+/**
+ * `W_OVERALL_NOT_DIMENSIONED` — `dims auto overall` and `dims auto all` promise an overall span in each
+ * direction. Where the end of the building stands on a curved wall the drawing cannot read, it leaves the
+ * span out rather than print a wrong one, and this says so. It asks the facade model the drawing asks.
+ */
+export const overallNotDimensioned: LintRule = {
+  name: "overall-not-dimensioned",
+  family: "annotation",
+  layer: "drafting",
+  category: "style",
+  stage: "drafting",
+  codes: ["W_OVERALL_NOT_DIMENSIONED"],
+  check(ctx: LintContext): Diagnostic[] {
+    if (ctx.ir.autoDims !== "overall" && ctx.ir.autoDims !== "all") return [];
+    return missingOveralls(ctx.ir).map(({ axis, wall }) => ({
+      severity: "warning",
+      code: "W_OVERALL_NOT_DIMENSIONED",
+      ...ctx.at(wall),
+      message: `The overall dimension along ${axis} is not drawn: the building ends at a curved wall there, and its outer edge could not be read.`,
+      hints: [`State it by hand: one \`dim\` along ${axis}, from outer face to outer face of the building.`],
+    }));
   },
 };
 
@@ -572,13 +514,6 @@ export const dimTextMismatch: LintRule = {
 /** A plan point as the message quotes it: `(x,y)` in whole-hundredth millimetres. */
 const pointWords = (p: Point): string => `(${fmt2(p.x)}, ${fmt2(p.y)})`;
 
-/** A hand-written dim with a drawn band worth testing: it came from source, it is offset
- *  off its measured segment, and that segment has a direction (a failed `dim radius` ref
- *  collapses to a zero-length placeholder). */
-function hasDrawnBand(dm: RDim): boolean {
-  return !!dm.span && dm.offset !== 0 && length(sub(dm.to, dm.from)) > 0;
-}
-
 /** Float noise on how far a dimension moves, mm. */
 const FLOAT_EPS_MM = 1e-6;
 
@@ -590,66 +525,6 @@ interface Moved {
   dy: number;
 }
 
-/** One dim's drawn band: the frame of its measured segment, the midpoint of the drawn
- *  line, and how far the band runs along that line either side of the midpoint. */
-interface Band {
-  dm: RDim;
-  rank: number;
-  /** The dim's own span (non-null by {@link hasDrawnBand}). */
-  span: Span;
-  /** Identity of the SOURCE STATEMENT — file plus span, since a `for` resolves one
-   *  statement many times and two modules' offsets are not comparable. */
-  key: string;
-  /** What the rule reports ONCE per — {@link reportKey}. */
-  report: string;
-  /** Unit direction of from→to. */
-  u: Point;
-  /** Left normal of `u` — the axis `offset` runs along. */
-  n: Point;
-  /** The normal the NUMBER rides off the line along: `n`, reversed for a negative offset —
-   *  the side `dim.render` draws it on (`sign(offset) · n`). */
-  m: Point;
-  /** Midpoint of the DRAWN line (the measured midpoint pushed out by `offset`). */
-  mid: Point;
-  /** Half the along-axis extent about `mid`. */
-  half: number;
-  /** What `half` spans of each plan axis. */
-  halfX: number;
-  halfY: number;
-}
-
-function dimKey(dm: RDim): string {
-  return `${dm._file ?? ""}:${dm.span!.start}:${dm.span!.end}`;
-}
-
-function band(dm: RDim, dimFont: number, rank: number): Band {
-  const span = dm.span!;
-  const u = unit(sub(dm.to, dm.from));
-  const n = normal(u);
-  const m = dm.offset < 0 ? { x: -n.x, y: -n.y } : n;
-  const len = length(sub(dm.to, dm.from));
-  // The same drawn-line midpoint `dimInside` tests — one formula, both rules.
-  const mid = dimLineMid(dm);
-  // Measure the authored text or the same rounded length the sheet draws. A decimal
-  // comma takes the same space as a point in the shared textWidth estimate.
-  const label = dm.text ?? fmtMm(len);
-  const half = Math.max(len, textWidth(label, dimFont)) / 2;
-  return {
-    dm,
-    rank,
-    span,
-    key: dimKey(dm),
-    report: reportKey(dm),
-    u,
-    n,
-    m,
-    mid,
-    half,
-    halfX: half * Math.abs(u.x),
-    halfY: half * Math.abs(u.y),
-  };
-}
-
 /**
  * The codes these rules raise at most ONCE per statement per placement, not once per
  * resolved element: the unit `reconcileSharedFixes` (`src/lint.ts`) counts a shared
@@ -657,61 +532,6 @@ function band(dm: RDim, dimFont: number, rank: number): Band {
  * the rule itself asks that they all need the edit, and files `unfitForAll` when they do not.
  */
 export const ONCE_PER_PLACEMENT_CODES: ReadonlySet<string> = new Set(["W_DIM_INSIDE", "W_DIM_OVERLAP"]);
-
-/**
- * What a dim rule reports once per: its SOURCE statement (file plus span — a `for` resolves
- * one statement many times, and two modules' offsets are not comparable) and, for a dim a
- * `place` carried in, its instance. Each placement then answers for itself, with its own
- * frame's value, so a statement shared by several placements raises once per placement and
- * `reconcileSharedFixes` can see whether they all need the same edit. A root dim has no
- * `_instance`, so its key is exactly the statement key it always was.
- */
-export function reportKey(dm: RDim): string {
-  const stmt = dimKey(dm);
-  return dm._instance === undefined ? stmt : `${stmt}@${dm._instance}`;
-}
-
-/** Dimensions drawn per report (one placement) or per edit (all placements). */
-function byStatement(dims: readonly RDim[], key = reportKey): Map<string, RDim[]> {
-  const out = new Map<string, RDim[]>();
-  for (const dm of dims) {
-    if (!dm.span) continue;
-    const k = key(dm);
-    const g = out.get(k);
-    if (g) g.push(dm);
-    else out.set(k, [dm]);
-  }
-  return out;
-}
-
-/** Are the two measured segments parallel (either direction)? Both vectors are unit, so
- *  the cross product is the sine of the angle between them. */
-function parallel(a: Band, b: Band): boolean {
-  return Math.abs(a.u.x * b.u.y - a.u.y * b.u.x) <= 1e-9;
-}
-
-const dot = (p: Point, q: Point): number => p.x * q.x + p.y * q.y;
-
-/** Strict interval overlap — touching is not colliding (adjacent chain members share a
- *  station tick, and two tiers that just graze read fine on paper). */
-const overlaps = (lo1: number, hi1: number, lo2: number, hi2: number): boolean =>
-  Math.min(hi1, hi2) - Math.max(lo1, lo2) > 1e-6;
-
-/** Do two PARALLEL bands intersect? Tested in `a`'s frame, where `b` projects to a single
- *  along-interval and (being parallel) a single cross-coordinate. */
-function collide(a: Band, b: Band, back: number, fore: number): boolean {
-  const d = sub(b.mid, a.mid);
-  const s = dot(d, a.u);
-  if (!overlaps(-a.half, a.half, s - b.half, s + b.half)) return false;
-  const [lo, hi] = crossBand(dot(d, a.m), dot(b.m, a.m) > 0, back, fore);
-  return overlaps(-back, fore, lo, hi);
-}
-
-/** A band's cross-axis interval about its line at `t`, expressed on a reference normal. A
- *  dim whose own text normal (`Band.m`) points the other way carries its text on the other side. */
-function crossBand(t: number, sameSide: boolean, back: number, fore: number): [number, number] {
-  return sameSide ? [t - back, t + fore] : [t - fore, t + back];
-}
 
 /**
  * The offset that carries `later`'s band clear of `other`'s: the smallest whole number of
@@ -759,51 +579,4 @@ function tiersPast(later: Band, other: Band, size: { back: number; fore: number;
 function offsetSign(ctx: LintContext, dm: RDim): 1 | -1 | null {
   const g = ctx.frameOf(dm);
   return g === null ? null : det(g);
-}
-
-/**
- * The two annotation sizes this rule measures against, in plan millimetres.
- *
- * `lint()` never builds a Scene, so there is no {@link import("../../scene.js").RenderSizes}
- * to read — the rule reconstructs the same two formulas `scene-build.ts` uses. With `paper`
- * the reconstruction is EXACT (every size is a fixed sheet millimetre × the scale
- * denominator). Without it, `refDim` is the drawing's own reference dimension, estimated
- * here from the plan's rooms, wall polylines and dimension endpoints rather than from every
- * element's registry `bounds()` — a few percent out at worst, on an advisory threshold.
- */
-function annotationSizes(ctx: LintContext): { dimFont: number; tick: number } {
-  const denom = ctx.ir.sheet?.denom;
-  const refDim = denom !== undefined ? SHEET_MM.ref * denom : drawingRef(ctx);
-  return {
-    dimFont: denom !== undefined ? SHEET_MM.dimText * denom : refDim * 0.02,
-    // The dimension tick is `refDim * 0.012` in elements/dim.ts — one formula, both modes.
-    tick: refDim * 0.012,
-  };
-}
-
-/** `max(width, height, 1)` of the plan's structural extent — the `refDim` a paperless
- *  drawing scales its annotation from. */
-function drawingRef(ctx: LintContext): number {
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  const put = (p: Point): void => {
-    minX = Math.min(minX, p.x);
-    minY = Math.min(minY, p.y);
-    maxX = Math.max(maxX, p.x);
-    maxY = Math.max(maxY, p.y);
-  };
-  for (const r of ctx.roomRects.values()) {
-    put({ x: r.x, y: r.y });
-    put({ x: r.x + r.w, y: r.y + r.h });
-  }
-  for (const w of ctx.ir.walls) for (const p of w.points) put(p);
-  for (const e of ctx.ir.elements) {
-    if (e.kind !== "dim") continue;
-    put(e.from);
-    put(e.to);
-  }
-  if (!Number.isFinite(minX)) return 1;
-  return Math.max(maxX - minX, maxY - minY, 1);
 }

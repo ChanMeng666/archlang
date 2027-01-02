@@ -69,7 +69,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   "examples/clinic.arch",
   "examples/corner-cafe.arch",
   // RM9.347: courtyard-family bedroom window moved along the wall (was 143ac7b5).
-  ["examples/courtyard-family.arch", "17ecb639a09cac466cbf51df765581e03b7e994982ce59fe58764d2c798657e4"], // RM9.613: a door onto a walled-in court is no entrance (was 4491d901)
+  ["examples/courtyard-family.arch", "85dfe1e6fd54d43f8c738892ee2d2ca67a2692b98766e44c2202ff0d356222f1"], // RM9.949 (was 17ecb639); RM9.613: a door onto a walled-in court is no entrance (was 4491d901)
   "examples/courtyard-house.arch",
   "examples/furnished-flat.arch",
   "examples/gallery-l.arch",
@@ -101,13 +101,16 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   "examples/two-bed.arch",
   "examples/two-storey.arch",
   // RM9.718 (was 7240cab8). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:two-rooms-by-size", "1f9f1e73d10a8ed9a6f9ade1131712547741958d67a2664829ff10d347cd36c4"],
+  // RM9.905 (was 1f9f1e73). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:two-rooms-by-size", "86216f73b7ea164745cb5ce8051b84cd753dee3e4b7233fd04853e88b41509ec"],
   // RM1.5b: a printed negative half rounds away from zero (was d970a356)
   // RM9.15: W_KEEP_VIOLATED suffix (was 40d23d5a).
   ["inline:pair-thickness-and-keep", "b8d00bd6d2fc3c8bfa3e9a9d20f756032a8bc55c07b2a2bc4461ad5d16fb3195"],
   // RM1.5b: a printed negative half rounds away from zero (was 6e0bab74)
   // RM9.737 hint text only (was 02acbfc8).
-  ["inline:the-words-as-they-were", "aedb0f3daa91c039ae310f80303e6ee54593c1c66bd2430c59f9a2e3a0501b21"],
+  // RM9.869: "a exterior wall" reads "an exterior wall", nothing else (was aedb0f3d).
+  // RM9.909 (was a669cea6). W_BOUNDARY_NO_WALL measures to end-wall faces.
+  ["inline:the-words-as-they-were", "2a95dc0d412a572675625f1338c9d6dbf5ced3c1d2c5256d1b846cbf76f4a146"],
   ["inline:the-words-on-a-room-line", "4aa3564cce6d5ced1e1b1e1d9832f464257f4a9abb0cc22dcdfab73af4414562"],
   // RM1.5b: a printed negative half rounds away from zero (was fc46b95c)
   ["inline:component-and-storeys", "fcd55f03540507a62798aa4e4fe41926bbcf9a9d9e289afbe094bd0458a95d84"],

@@ -636,6 +636,8 @@ describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
       "lavatory",
       "shower",
       "sink",
+      "squat_toilet",
+      "squat_wc",
       "toilet",
       "tub",
       "urinal",
@@ -812,6 +814,7 @@ describe("sanitary fixtures and worktops nobody can get past (RM9.438)", () => {
     const hits = (f: string) =>
       [1199, 1200, 1201, 599, 600, 601].map((x) => front(plan(`${f}\n    ${at("urinal", x, 100)}`)).length);
     expect(hits(wc)).toEqual([1, 1, 0, 0, 1, 1]);
+    expect(hits(wc.replace("wc", "squat_wc"))).toEqual([1, 1, 0, 0, 1, 1]);
     expect(hits(basin)).toEqual([1, 0, 0, 0, 0, 1]);
     expect(hits(sink)).toEqual([1, 0, 0, 0, 0, 1]);
   });
@@ -1050,7 +1053,7 @@ describe("sanitary fixtures and worktops nobody can get past (RM9.438)", () => {
         size: { w: 400, h: 600 },
       });
       const furniture = Array.from({ length: n }, () => [piece("wc", 0), piece(blocker, 800)]).flat();
-      const rules = { frontBodyDepthMm: 330, fixtureWallTolMm: 300 };
+      const rules = { frontBodyDepthMm: 330, fixtureWallTolMm: 300, frontClearanceByCategoryMm: {} };
       const storey = { furniture, columns: [], wallSegs, rules, ir: { walls: [] }, building: {}, at: () => ({}) };
       const ds = furnClearance.check(storey as never);
       expect(ds).toHaveLength(n);

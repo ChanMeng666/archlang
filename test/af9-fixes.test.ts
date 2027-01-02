@@ -424,13 +424,15 @@ describe("AF9: the corpus fuzz (§9 item 3), bounded", () => {
 
 /** The bounded run's count, measured with `fuzzRun` (`test/helpers/opening-moves.ts`). */
 const PR_SCALE = {
-  fixes: 89,
+  fixes: 84,
   byCode: {
     E_OPENING_DATUM: 8,
     E_OPENING_HOST_AMBIGUOUS: 1,
     E_OPENING_NIB: 42,
     E_OPENING_NO_SHARED_WALL: 8,
-    W_DOORWAY_BLOCKED: 30,
+    // Five fewer since a corner sofa is read as the L it draws (RM9.1013): the door of gaps.arch, at 1100 and
+    // shifted to 950, 1050, 1150 and 1250, opens past the sofa's 420 mm back run, before its open corner.
+    W_DOORWAY_BLOCKED: 25,
   },
   // One nib move (`examples/remodel.arch`) lands where a swing and a doorway's landing meet furniture.
   wrong: 1,

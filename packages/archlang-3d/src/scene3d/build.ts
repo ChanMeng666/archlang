@@ -32,8 +32,9 @@ import {
   type RWindow,
 } from "@chanmeng666/archlang";
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine, tessellateLoops } from "../curves.js";
+import { windowSides } from "../mesh/openings.js";
 import { SlabCuts } from "../mesh/slab-cuts.js";
-import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
+import { assetFor, handedAt, isHandedAsset, seatingUnread } from "../mesh/t0.js";
 import { um, umPoint, roundUm } from "../units.js";
 import {
   type Beside,
@@ -49,7 +50,7 @@ import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormersOmitted, NO_PLANES } from "./dormers.js";
 import { freeWalls } from "./free-walls.js";
 import { groundLevelsOf, groundZOf, zeroOf } from "./ground.js";
-import { carryPolygons, type WrittenRoofs } from "./polygon-carry.js";
+import { carryPolygons, shareWalls, type WrittenRoofs } from "./polygon-carry.js";
 import { terrainOf } from "./terrain.js";
 import { planesUnder, roofOf, withoutDormers } from "./roof.js";
 import type { Dormered, RoofValleys } from "./roof-valleys.js";
@@ -64,6 +65,7 @@ import type {
   Fence,
   Floor,
   Furniture,
+  SeatedSide,
   Level,
   Opening,
   Outdoor,
@@ -132,6 +134,12 @@ export interface BuildOptions {
    */
   mirroredDoors?: ReadonlyArray<ReadonlySet<string> | null>;
   /**
+   * Per storey (in `storeys` order), the ids of the windows that write `reveal` or `frame`, or `null` where that is
+   * unknown (card RM9.1112): neither clause is built, and `assumptions` says so. Omitted: the plan writes neither.
+   * `adaptPlan` fills it from the core's Plan JSON.
+   */
+  revealed?: ReadonlyArray<ReadonlySet<string> | null>;
+  /**
    * The storey the plan's `datum level <n>` names, whose floor is ±0 for `site { ground }`
    * (`meta.groundZ`). Omitted: ±0 is the lowest storey's floor, as in the core. `adaptPlan` fills
    * it from the core's parsed plan.
@@ -186,6 +194,11 @@ export interface BuildOptions {
    * id (card RM9.432). Omitted: not known, and steps are built flat. `adaptPlan` fills it from `describe()`.
    */
   steps?: ReadonlyArray<ReadonlyMap<string, StepsFact>>;
+  /**
+   * Per storey (in `storeys` order), the seated side of each island that has one, by the island's id (card RM9.957).
+   * Omitted: not known, and an island has no stools. `adaptPlan` fills it from `describe()`.
+   */
+  seated?: ReadonlyArray<ReadonlyMap<string, SeatedSide>>;
   /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
   headroom?: readonly (HeadroomVerdicts | undefined)[];
 }
@@ -256,9 +269,30 @@ function floorOf(r: RRoom, tol: number): Floor {
  * it, and when that fact is unknown (`null`: the core could not project the plan) it stands as a
  * grey box, ledgered, rather than show a hand the drawing may not.
  */
-function furnitureOf(f: RFurniture, mirrored: ReadonlySet<string> | null, ledger: Assumption[]): Furniture {
+function furnitureOf(
+  f: RFurniture,
+  mirrored: ReadonlySet<string> | null,
+  ledger: Assumption[],
+  seating: SeatedSide | undefined,
+): Furniture {
   const rotate = f.rotate ?? 0;
-  let asset = assetFor(f.category);
+  let asset = seating ? "t0:island" : f.poly ? "greybox" : assetFor(f.category);
+  const unread = seating
+    ? false
+    : f.poly
+      ? "furniture-polygon-as-bounding-block"
+      : seatingUnread(asset) && "furniture-seats-not-read";
+  if (unread) {
+    asset = "greybox";
+    ledger.push({
+      kind: "furniture",
+      id: f.id,
+      field: "asset",
+      value: "greybox",
+      provenance: "default",
+      rule: unread,
+    });
+  }
   // Handed at THIS piece's size (its own width and depth: the plan box turned back), so a bicycle
   // stood along its depth, symmetric there, is never greyed for want of its reflection (red-team
   // N3, PR #463).
@@ -286,6 +320,15 @@ function furnitureOf(f: RFurniture, mirrored: ReadonlySet<string> | null, ledger
     yawDeg: rotate === 0 ? 0 : -rotate,
     asset,
     ...(handed && mirrored?.has(f.id) ? { mirror: true as const } : {}),
+    ...(seating ? { seating: { top: (f.poly ?? rectRing(f.at, f.size)).map(umPoint), ...seating } } : {}),
+    ...(f.sections
+      ? {
+          sections: {
+            height: um(f.sections.height),
+            items: f.sections.items.map(({ kind, height }) => ({ kind, height: um(height) })),
+          },
+        }
+      : {}),
   };
 }
 
@@ -793,6 +836,7 @@ function levelOf(
   tol: number,
   mirrored: ReadonlySet<string> | null,
   mirroredDoors: ReadonlySet<string> | null,
+  revealed: ReadonlySet<string> | null | undefined,
   slab: number | undefined,
   heightAuthored: BuildOptions["heightAuthored"],
   valleys: RoofValleys | undefined,
@@ -800,6 +844,7 @@ function levelOf(
   roofWallLists: ReadonlyMap<string, string[]> | undefined,
   dormered: Dormered | undefined,
   steps: ReadonlyMap<string, StepsFact> | undefined,
+  seated: ReadonlyMap<string, SeatedSide> | undefined,
   hasAbove: boolean,
   roofed: boolean,
   outlines: Beside["outlineOf"][],
@@ -858,6 +903,41 @@ function levelOf(
     });
   }
   const rooms = of("room").map((r) => floorOf(r, tol));
+  for (const r of of("room")) {
+    if (!r.floorOffset) continue;
+    ledger.push({
+      kind: "floor",
+      id: r.id,
+      field: "floor_offset",
+      value: `${r.floorOffset} mm, not drawn: the room's floor, doors and windows stand on the storey floor`,
+      provenance: "authored",
+      rule: "room-floor-offset-omitted",
+    });
+  }
+  for (const w of of("window")) {
+    if (revealed === undefined) break;
+    if (revealed === null) {
+      ledger.push({
+        kind: "window",
+        id: w.id,
+        field: "reveal",
+        value:
+          "not known whether the window writes `reveal` or `frame`, which are not built: the frame stands in the middle of its wall, at the default depth",
+        provenance: "default",
+        rule: "window-reveal-unknown",
+      });
+      continue;
+    }
+    if (!revealed.has(w.id)) continue;
+    ledger.push({
+      kind: "window",
+      id: w.id,
+      field: "reveal",
+      value: "`reveal` and `frame` are not built: the frame stands in the middle of its wall, at the default depth",
+      provenance: "authored",
+      rule: "window-reveal-omitted",
+    });
+  }
   const lifts = floorLifts(rooms, floorOverlaps(rooms));
   const floors = rooms.map((f) => {
     const lift = lifts.get(f.id);
@@ -953,7 +1033,7 @@ function levelOf(
     }
   }
   const voidRails = of("void").flatMap((v) => voidRailOf(v) ?? []);
-  return {
+  const result: Level = {
     level: s.level,
     ...(s.name ? { name: s.name } : {}),
     elevation: um(ir.elevation),
@@ -966,7 +1046,7 @@ function levelOf(
     walls,
     ...(demolished.length > 0 ? { demolished } : {}),
     openings,
-    furniture: of("furniture").map((f) => furnitureOf(f, mirrored, ledger)),
+    furniture: of("furniture").map((f) => furnitureOf(f, mirrored, ledger, seated?.get(f.id))),
     stairs: of("stair").map((st) => stairOf(st, ledger)),
     // A core `void … polygon` (an L) carries the rectangles its hole is made of (`parts`): each is
     // one box, ids `<id>#<k>` (unique per collection), `source` still naming the void.
@@ -982,6 +1062,26 @@ function levelOf(
     // The axes the plan declares, in the core's label order (DS12); none declared, none written.
     ...(ir.axes?.length ? { axes: ir.axes.map((a): Axis => ({ axis: a.axis, pos: um(a.pos), label: a.label })) } : {}),
   };
+  // The plan's own answer decides which side of a window the floor is on. The mesh has it only
+  // from the floors' chords, rounded to whole micrometres, so write the plan's down where the
+  // two differ: it then lasts through a Scene3D round trip. An older peer has only the polygon reading.
+  // Each window asks over the storey's rooms and voids; the core's limit on a plan's elements
+  // (`E_ELEMENT_LIMIT`) bounds both counts, and so their product.
+  const read = (core as Partial<typeof core>).windowFloorSide;
+  if (read) {
+    const meshSide = windowSides(result);
+    let sideOf: ReturnType<typeof read> | undefined;
+    for (const o of openings) {
+      if (o.kind !== "window") continue;
+      const w = byId.get(o.id);
+      if (w?.kind !== "window" || !w.host) continue;
+      // As drawn: 1.89 and 1.90 read `_contact`, the faces an imperial length would meet unrounded, here.
+      sideOf ??= read(els.map((r) => (r.kind === "room" ? { ...r, _contact: undefined } : r)));
+      const side = sideOf(w);
+      if (side !== meshSide(o, um(w.host.thickness))) o.floorSide = side ?? "neither";
+    }
+  }
+  return result;
 }
 
 /** Keep the core objects and ids. Carries name the object, windows name its id. */
@@ -1050,6 +1150,7 @@ export function assembleScene(
       tol,
       opts.mirrored?.[i] ?? null,
       opts.mirroredDoors?.[i] ?? null,
+      opts.revealed?.[i],
       opts.slabs?.[i],
       opts.heightAuthored,
       opts.valleys?.[i],
@@ -1057,6 +1158,7 @@ export function assembleScene(
       opts.roofWallLists?.[i],
       allowance?.surfaces,
       opts.steps?.[i],
+      opts.seated?.[i],
       i + 1 < storeys.length,
       standing.some((roofs) => roofs.length > 0),
       outlines,
@@ -1195,6 +1297,7 @@ export function assembleScene(
     if (found && wings.some((w) => !beside.includes(w)))
       record.planes = planesUnder(c.roof, found, beside, withDormers.has(c.roof) ? opts.dormered : undefined);
   }
+  shareWalls(levels, standing, opts.writtenRoofs, ledger);
   const jointCuts = new SlabCuts(tol);
   levels.forEach((lv, i) => {
     const walls = (storeys[i] as Storey).ir.walls;

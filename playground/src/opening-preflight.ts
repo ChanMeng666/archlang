@@ -6,20 +6,49 @@
 export const mentionsJamb = (source: string) =>
   /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?\bjamb\b/.test(source) || /\\[\r\n][^\r\n]*\bjamb\b/.test(source);
 
-// As for jamb, an inch mark can look like the start of a label. After pitch
-// even a number touching the keyword can end the preceding expression. Do
-// not guess where a name ends (h1eaves dormer). Calls and assignments are
-// never clauses, just as in isClause.
-export function mentionsDormer(source: string) {
-  const pitch = source.indexOf("pitch");
-  if (pitch < 0) return false;
-  return (
-    /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)dormer\b(?![ \t]*[=(])/.test(source.slice(pitch)) ||
-    /\\[\r\n][^\r\n]*(?:\b|\d)dormer\b/.test(source)
-  );
-}
+// As for jamb. A number may touch the word (`500roof`), and `roof_window` is the other statement that needs the code.
+// No statement has a full stop after either, where a note's sentence may.
+export const mentionsRoof = (source: string) =>
+  /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)roof(?:_window)?\b(?!\.)/.test(source) ||
+  /\\[\r\n][^\r\n]*(?:\b|\d)roof(?:_window)?\b(?!\.)/.test(source);
 
-const mentionsOpening = (source: string) => mentionsJamb(source) || mentionsDormer(source);
+// As for jamb. An island's `seating` clause and a tall cabinet's `sections`; after `furniture` each is a kind of piece.
+const mentionsHeld = (source: string) => {
+  const rest = source.replace(/furniture[ \t]+(?:seating|sections)\b/g, "");
+  return (
+    /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)(?:seating|sections)\b/.test(rest) ||
+    /\\[\r\n][^\r\n]*\b(?:seating|sections)\b/.test(rest)
+  );
+};
+
+/** What the parser itself needs the reader for, so Format and completion do too. */
+export const mentionsDeferred = (source: string) => mentionsRoof(source) || mentionsHeld(source);
+
+// A length in feet and inches (`16in`, `8ft8in`), which the lexer takes only with its digits touching the unit.
+export const mentionsInches = (source: string) =>
+  /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?\d(?:ft|in)/.test(source) || /\\[\r\n][^\r\n]*\d(?:ft|in)/.test(source);
+
+// A window run to a corner (`at corner living.left`), which src/opening-refusals.ts places.
+const mentionsCorner = (source: string) => /(?:\b|\d)at\s+corner\s+\w+\./.test(source);
+
+// A wall that holds soil (src/elements/soil-band-cuts.ts).
+const mentionsRetaining = (source: string) => /(?:\b|\d)retaining\s+(?:left|right)\b/.test(source);
+
+const mentionsOpening = (source: string) =>
+  mentionsJamb(source) ||
+  mentionsDeferred(source) ||
+  mentionsInches(source) ||
+  mentionsCorner(source) ||
+  mentionsRetaining(source);
 
 export const needsOpenings = (source: string, files?: Readonly<Record<string, string>>) =>
   mentionsOpening(source) || (!!files && Object.values(files).some(mentionsOpening));
+
+/**
+ * Whether drawing `source` may need what keep-measures-core.ts holds: the words of a keep, a table, a ground
+ * layer, a fence or a retaining band, a void, which may stand over a stair in a later layer, or an import, whose
+ * components may draw any of them unseen. A number can touch the word
+ * (`50schedule`). A word in a string or a comment only starts the load early.
+ */
+export const needsSheetRenderers = (source: string): boolean =>
+  /(?:keep|schedule|legend|notes|outdoor|fence|retaining|import|void)\b/.test(source) || mentionsJamb(source);

@@ -42,6 +42,12 @@
  * RM9.609 (coordinator's approval on #2477, 2026-12-26): library-pavilion moves (was ab6590b4). Its round walls and the
  * walls that end in them are cut at the same points; the code without the change still gives the old value.
  *
+ * RM9.934 moves garden-house (was 57cdd473), hillside-villa (was fccedc95), ferry-terminal (was 2ef08b12),
+ * riverside-house (was b4dc6fa4), row-houses (was 33933e27). A symbol that draws its own seats is built on the top
+ * and the seats the plan draws (`symbolSeating`): a `dining_table` was one top over its chairs' places, and the
+ * other seated pieces had their seats beside the drawn places. Only those pieces' nodes and the ledger rows of
+ * `dining_table` (height, material) differ from the old values' code.
+ *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
  * need not be added.
@@ -56,16 +62,18 @@ import { REPO, WORLD } from "./corpus.js";
 import { PIN_TOOL } from "./pins.js";
 
 const BEFORE: Readonly<Record<string, string>> = {
-  "examples/garden-house.arch": "57cdd473c80e04812272541c12dce596b51b2b45f9fc2b307c8c4ece0aa8ba03",
-  "examples/hillside-villa.arch": "fccedc95acbe9e64a522443cff0410ae200e76c2c09c0558274931c117432297", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
-  "examples/showcase/ferry-terminal.arch": "2ef08b1299fa12746f19b202ba8d0a1fc32bb34ad0841ef63e977662f6d4ba5e",
+  "examples/garden-house.arch": "7a26d68cd9995872de2751cf415b0db1989c0648d8eb90a7282fa945a05eec2d",
+  // RM9.936 (RM-D487, was fb6e8284): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was f6213747).
+  "examples/hillside-villa.arch": "0e8cda9850b37e2c2591c3241515533949f9c091840dcff7330fcce1c504850c", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
+  "examples/showcase/ferry-terminal.arch": "3ca751269db1a6de8376362dcf7b4d03c2e90e6881798ce24e3f73ef7685a082",
   // RM9.557: lawn_1, lawn_2, lawn_3 and planting_6 stop at the outer face of the walls (was faaa0b0c).
   // RM9.630: parallel jambs on curved doorways (was bb8ae4ce).
   "examples/showcase/library-pavilion.arch": "c5048498e427f8596ec371441b508ba5fe679f0cb3acc9b67ed95f584b0311be",
-  "examples/showcase/riverside-house.arch": "b4dc6fa47a9b5f81806e4d91a2d63aa3aa8a230bb6da5a93de7585f319cb4188",
+  "examples/showcase/riverside-house.arch": "ee8110fc4b2e1847be4a8e7eb606d8e896187557fc477ed66b9b89be3e3c64ec", // RM9.949 (was 1b1630a0)
   // RM9.557: each house's lawn_2, and lawn_5 of the two end houses, stop at the outer face of the walls (was 6f0ead33).
-  "examples/showcase/row-houses.arch": "33933e27dbfaafe453e896ca8bac35fd86c1fc677ee5c0315e93eab2f2a8dba9",
-  "examples/townhouse.arch": "58f14737ecb4d91a3a24813cd28a13354ea87f49439c6f1041bcd0d073290f90",
+  "examples/showcase/row-houses.arch": "32b6851f79eb3ee605be21890065f586255be394e8b67ed78cede7f51c4e7874",
+  "examples/townhouse.arch": "9fe59dd9ede69bd61d2cb376aad51546a82c1928e8830055e6289e2ca4f0565f", // RM9.949 (was 58f14737)
   "examples/turning-stair.arch": "12414c13edf46870c23cb7f721647d34ff39f94b82cd48f7d313b2b69c8f9c62",
   "examples/two-storey.arch": "968adf6cbbfd69905b5e19f8eb25b1f2520f901a88ec03a80286c740537ae94b",
   "test/check-set/cross-jurisdiction/uk-stair-pitch.arch":
@@ -117,12 +125,14 @@ const BEFORE: Readonly<Record<string, string>> = {
     "ad9bccf803852a163543adafbcd403e54c1b215911fc8618ed30d29e4b3c86be",
   "test/main-entrance-fixtures/q7-basement.arch": "0b701c075103a978a78bed7045e9bee08791bfbac90958e7c08c66f31c850742",
   "test/recovery-corpus/two-storey.arch": "02d1ede204231880a3eaa5d795947a54bcf1d5c641923e6f83c1571a3c53daa2",
-  "test/stair-facts-fixtures/haus_winders.arch": "49d609d645cf262f32ccafd2a939d366184e1e476ab5369c222ddb7e82119e8d",
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 49d609d6).
+  "test/stair-facts-fixtures/haus_winders.arch": "ba68f678eb5ebd4eb89c152d852b1eb3b766679df91823c72ba657d157b081e5",
   "test/taste-corpus/r20-bath-off-the-stack.arch": "0f6acd6c9c6043d608e340c6809d7e8dfbdd88a395e5dd9146cb42e306bbd227",
   "test/taste-corpus/r20-bath-off-the-stack.good.arch":
     "c76cc3c11d453ce2f45cd61a5759a4d8c7246ae3370dbaff17a09da1e6e6ac39",
   // RM8.8d: a window 0.416 mm off its slanted wall's line now cuts it right through (was 65782720; with the cut back at the opening's own point it returns).
-  "test/title-block/h15-215-west-gwinnett.arch": "d7d043c011a8cc083d7e840c75d4d78b41c60c7019c3a0c4adfc48ea0586a10c",
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was d7d043c0).
+  "test/title-block/h15-215-west-gwinnett.arch": "b75f227407c4112ee9dce2b2bcf12794447f4cbd2cbf08fc4eef1430e4b30843",
   // RM9.557: the lawn `under` is left out over the house; pv and tri, lifted over it, lie 0.5 mm lower (was 098e83a7).
   "packages/archlang-3d/test/fixtures/outdoor/site-edges.arch":
     "1dab5fe664620844d3e47299e6c47d38043a001d2607a3c8f16521fae614f073",

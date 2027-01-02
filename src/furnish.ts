@@ -49,7 +49,9 @@
  * It imports nothing from `intent-concepts.ts` or `eval/`.
  */
 
+import { bodiesOf } from "./drawn-runs.js";
 import { resolvePlan } from "./resolve-full.js";
+import { gapOfResolved } from "./written-faces.js";
 import type { FurnitureAnchor, LevelNode, PlanNode, Point, Statement, UseKind, VerticalDir } from "./ast.js";
 import { type AnalyzeOptions, EXTERIOR_NODE, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2 } from "./analyze.js";
 import { computeCirculation, walkedFromShafts, type NavCache } from "./analyze/circulation.js";
@@ -85,7 +87,14 @@ import {
 import { roomRing } from "./geometry/room-ring.js";
 import { wallIntrusionDepth } from "./geometry/wall-intrusion.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
+import {
+  approachAt,
+  DOORWAY_WIDTH_MM,
+  doorLandingRect,
+  narrowsExit,
+  openingBlock,
+  withBow,
+} from "./geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening, ResolvedLevel, ResolvedPlan, RRoom, RWall, RWindow } from "./ir.js";
 import { lex } from "./lexer.js";
 import { ADVISORY_CODE_PROFILES, DEFAULT_RULESET, LINT_CODE_LAYERS, LINT_PROFILES, LINT_RULES } from "./lint.js";
@@ -98,15 +107,17 @@ import {
   type WcWorldSource,
   wcWorld,
 } from "./lint/clearance-measure.js";
-import { type BuildingContext, buildLintContext } from "./lint/context.js";
-import { frontBlockers, inApproach } from "./lint/fixture-paste.js";
+import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
+import { frontBlockers } from "./lint/fixture-paste.js";
 import { pairReads } from "./lint/pair-steps.js";
+import { withRise } from "./lint/climb-rise.js";
 import { floorColumns } from "./lint/standing-columns.js";
 import { pasteFailureWhy } from "./lint/rules/per-room.js";
 import { pairAllowance } from "./lint/storey-allowance.js";
 import { wcZoneClear } from "./lint/wc-front-zone.js";
 import type { ClearWorld } from "./furniture-relation.js";
-import { definingItems, pasteSet, useNoun } from "./lint/defining.js";
+import { definingItems, itemWords, pasteSet, useNoun } from "./lint/defining.js";
+import { definingLacks } from "./lint/rules/room-contents.js";
 import { type ExitApproachStrip, exitApproachStrips } from "./lint/rules/doors.js";
 import { floorGapsOf } from "./lint/rules/floor-gaps.js";
 import { stairZones } from "./lint/rules/stairs.js";
@@ -115,12 +126,12 @@ import { lintStoreys } from "./lint/storeys.js";
 import { fmtSource } from "./num-format.js";
 import { parse } from "./parser.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
-import { sourceConflicts } from "./repair.js";
+import { CONFLICT_CODE, outlinePurse, sourceConflicts } from "./repair.js";
 import { type EdgeLine, extremeRuns, rectilinear, rectInRing, ringParts, runRect } from "./room-tiling.js";
 import { piecesOf, verticalsOf } from "./vertical.js";
 import { kindsWith } from "./elements/facets.js";
 import { maxOf, minOf, pushAll } from "./many.js";
-import { nameOrId } from "./element-name.js";
+import { echoName, nameOrId } from "./element-name.js";
 
 // ---------------------------------------------------------------------------
 // the table
@@ -166,6 +177,13 @@ const DETAIL: Readonly<Record<string, Detail>> = {
   shower: { tall: true },
 };
 
+function pendingWallCheck(body: boolean | undefined, front: boolean | undefined): Placed["unchecked"] {
+  if (body === undefined) return front === undefined ? "its footprint and the space in front" : "its footprint";
+  return front === undefined ? "the space in front" : undefined;
+}
+
+const frontDepth = (category: string): number => Math.max(frontClearanceMm(category), DETAIL[category]?.front ?? 0);
+
 const hasRun = (use: UseKind): boolean => (FURNISH_TABLE[use] ?? []).some((i) => DETAIL[i.category]?.run);
 
 /** Does `item`, tried as `category`, spill ({@link Detail.spill})? Only a required piece does. */
@@ -192,13 +210,12 @@ export const MAX_SET_CHECKS_PER_ROOM = 4;
 /**
  * Compile checks spent on one room's upgrade ({@link upgradeOf}, CV-F1): the first proposal laid
  * out again so that a hob has a worktop either side and no piece stands in a WC's access zone,
- * kept only when it holds every piece the first proposal holds. One check, beside the room's own;
- * in a kitchen whose layout would raise `W_HOB_NO_LANDING` (CV11) each further layout it checks is
- * charged to the room's {@link MAX_PIECE_CHECKS_PER_ROOM}, so {@link MAX_CHECKS_PER_ROOM} holds.
+ * kept only when it holds every piece the first proposal holds. The upgrade has its own slot within
+ * the room allowance. Further layouts draw from the remaining piece checks.
  */
 export const MAX_UPGRADE_CHECKS_PER_ROOM = 1;
-/** Compile checks spent on one room: its pieces, its upgrade, then (a wet room left empty) its sets. */
-export const MAX_CHECKS_PER_ROOM = MAX_PIECE_CHECKS_PER_ROOM + MAX_UPGRADE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM;
+/** ADR 0025 §6. Sets can use only what the pieces and upgrade left in the room allowance. */
+export const MAX_CHECKS_PER_ROOM = MAX_PIECE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM;
 
 /** The most compile checks one run of the stage makes on a plan with `rooms` rooms. */
 export const furnishCheckBound = (rooms: number): number => 1 + rooms * MAX_CHECKS_PER_ROOM;
@@ -216,7 +233,7 @@ export const MAX_ROOM_AREA_M2 = 100;
  * (`settle` in {@link furnishStage}): a use whose defining piece found no position is left
  * out whole, and reported.
  */
-const JUDGED_BY_PIECES = "W_ROOM_MISSING_DEFINING";
+export const JUDGED_BY_PIECES = "W_ROOM_MISSING_DEFINING";
 
 /**
  * The hob code the gate does not count, and names instead (product roadmap RM9.6, coverage class
@@ -283,7 +300,13 @@ export interface FurnishCodes {
    * for another's new warning. A single-storey plan has no such diagnostic, and no entry.
    */
   storeys?: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /** Where lint's {@link JUDGED_BY_PIECES} stands under the default ruleset and is not expected: the {@link siteKey} of each room. */
+  lacking?: ReadonlySet<string>;
 }
+
+/** A statement's place, as a diagnostic and the element it is about both carry it. */
+export const siteKey = ({ span, file, _file }: { span?: Span; file?: string; _file?: string }): string =>
+  `${file ?? _file ?? ""}|${span?.start}`;
 
 /**
  * The codes the never-worse law does not count, in either stage: every DRAFTING-layer lint code
@@ -368,7 +391,7 @@ function walkGrades(source: string, env: AnalyzeOptions): Map<string, Walk> | nu
         walkedFromShafts(access, arrivals, ctx.rooms, st.ir),
         ctx.rules.tolMm,
         undefined,
-        ctx.verticals,
+        withRise(st.ir, ctx.verticals),
         ctx.voids,
         arrivals,
         { navCache, routes: main },
@@ -407,21 +430,13 @@ function walkGrades(source: string, env: AnalyzeOptions): Map<string, Walk> | nu
 }
 
 export interface FurnishStageResult extends FinishResult {
-  /** The compile checks this run made — at most {@link furnishCheckBound}. */
+  /** Candidate checks only. {@link furnishCheckBound} also includes the opening measurement. */
   checks: number;
   /** The rooms looked at, for the bound. */
   rooms: number;
   /** Where the furniture was inserted in `source`: one run per storey that gained any. */
   inserts: Array<{ at: number; text: string }>;
 }
-
-/** The lint code behind each kind of hard conflict `sourceConflicts` keys. */
-const CONFLICT_CODE: Readonly<Record<string, string>> = {
-  overlap: "W_FURNITURE_OVERLAP",
-  wall: "W_FURNITURE_WALL_COLLISION",
-  doorway: "W_DOORWAY_BLOCKED",
-  swing: "W_SWING_OBSTRUCTED",
-};
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -480,7 +495,8 @@ export function furnishStage(
       reason,
       ...(codes && codes.length > 0 ? { codes } : {}),
       ...(scope ? { scope } : {}),
-      ...(room.span ? { span: room.span } : {}),
+      // A span is read in this source: a room of an imported file has none here.
+      ...(room.span && room._file === undefined ? { span: room.span } : {}),
     });
   };
 
@@ -498,13 +514,18 @@ export function furnishStage(
    */
   const partly = (r: Reported): void => {
     const { room } = r;
+    const list = (ms: readonly Lacks[]): string =>
+      `${ms.map((m) => `${m.use}: ${m.words.map((ws) => code(ws).replace(/, /g, " or ")).join(", ")}`).join("; ")} missing`;
     const where = nameOf(room);
     const what =
       "strayed" in r
         ? `holds no piece on its floor — ${code(r.strayed)} ${r.strayed.length === 1 ? "is" : "are"} declared \`in ${room.id}\` but ${r.strayed.length === 1 ? "stands" : "stand"} outside it (\`W_FIXTURE_WRONG_ROOM\`)`
-        : `holds furniture but not every piece its use requires — ${r.missing
-            .map((m) => `${m.use}: ${code(m.categories)}`)
-            .join("; ")} missing`;
+        : [
+            ...(r.missing.length > 0
+              ? [`holds furniture but not every piece its use requires — ${list(r.missing)}`]
+              : ["holds every piece finish asks of its use"]),
+            ...(r.linted.length > 0 ? [`\`lint\` also warns (\`${JUDGED_BY_PIECES}\`) — ${list(r.linted)}`] : []),
+          ].join("; ");
     // A room of a placed component gets the advice for a placed room, whatever its size: the
     // stage writes nothing for one, so that is the advice that applies first.
     const reason =
@@ -513,7 +534,7 @@ export function furnishStage(
         : roomAreaMm2(room) / 1e6 > MAX_ROOM_AREA_M2
           ? `${where} ${what}; it is larger than ${MAX_ROOM_AREA_M2} m², which the furnish table does not cover; finish fills only empty dwelling rooms`
           : `${where} ${what}; finish fills only empty rooms`;
-    note(room, reason);
+    note(room, reason, "linted" in r && r.linted.length > 0 ? [JUDGED_BY_PIECES] : undefined);
   };
 
   /**
@@ -532,14 +553,32 @@ export function furnishStage(
     note(room, reason, undefined, "outside-table");
   };
 
-  const fills = storeys.map((st) => roomsByFill(st.ir));
+  const fills = storeys.map((st) => {
+    let ctx: LintContext | undefined;
+    return roomsByFill(st.ir, (room) => {
+      if (!before.lacking?.has(siteKey(room))) return [];
+      ctx ??= buildLintContext(st.ir, DEFAULT_RULESET, LINT_RULES, st.building);
+      return definingLacks(ctx, room);
+    });
+  });
   const rooms = fills.reduce((n, f) => n + f.empty.length, 0);
   /**
    * Every note of the stage: its own, the partly furnished rooms, then the rooms outside the
    * table, each in storey and room order. Called once, at the return.
    */
-  const reported = (): FinishNote[] => {
-    for (const f of fills) for (const p of f.reported) partly(p);
+  const reported = (inserts: FurnishStageResult["inserts"] = []): FinishNote[] => {
+    // The run may have stood the basin in the next room: ask the lint of the plan it returns, whose codes
+    // are `before` by now (RM9.933). A room of this file moved by what was written before it.
+    const warned = ({ span, _file }: RRoom): boolean => {
+      if (!span) return false;
+      const by = _file ? 0 : inserts.reduce((n, { at, text }) => (at <= span.start ? n + text.length : n), 0);
+      return before.lacking?.has(siteKey({ span: { start: span.start + by, end: span.end }, _file })) === true;
+    };
+    for (const f of fills)
+      for (const p of f.reported) {
+        if ("strayed" in p || p.linted.length === 0 || warned(p.room)) partly(p);
+        else if (p.missing.length > 0) partly({ ...p, linted: [] });
+      }
     for (const f of fills) for (const room of f.unlisted) unlisted(room);
     return unresolved;
   };
@@ -559,7 +598,8 @@ export function furnishStage(
     }
     return data.render();
   };
-  let conflicts = new Set(sourceConflicts(source, env).conflicts.keys());
+  const purse = outlinePurse();
+  let conflicts = new Set(sourceConflicts(source, env, purse)?.conflicts.keys());
   let checks = 0;
   /** The codes the last {@link refusal} measured, for an upgrade to compare with ({@link upgradeOf}). */
   let measured: FurnishCodes = before;
@@ -584,7 +624,10 @@ export function furnishStage(
         if (prior.blocked !== grade.blocked ? grade.blocked : grade.width < prior.width) return [NARROW];
       }
     }
-    for (const k of sourceConflicts(candidate, env).conflicts.keys())
+    const now = sourceConflicts(candidate, env, purse);
+    // Not every outline was compared, so the layout is not known to be clear.
+    if (!now) return ["E_STEP_LIMIT"];
+    for (const k of now.conflicts.keys())
       if (!conflicts.has(k)) return [CONFLICT_CODE[k.split("|")[1] ?? ""] ?? "W_FURNITURE_OVERLAP"];
     return null;
   };
@@ -610,10 +653,18 @@ export function furnishStage(
         `the hob in ${said(room)} lacks the landing worktop NKBA guideline 17 asks on one side or both — no layout furnish tries stands enough counter against each side, so the room keeps its first layout, and \`${NAMED_NOT_GATED}\` says what to add`,
         [NAMED_NOT_GATED],
       );
-    conflicts = new Set(sourceConflicts(out, env).conflicts.keys());
+    conflicts = new Set(sourceConflicts(out, env, purse)?.conflicts.keys());
     pushAll(run.lines, texts);
     const level = levelOf.get(room);
-    for (const text of texts)
+    for (const [index, p] of placed.entries()) {
+      const text = p.text;
+      if (p.unchecked) {
+        const where = level === undefined ? "" : ` on level ${level}`;
+        note(
+          room,
+          `The extra wall check was incomplete for piece ${index + 1} (\`${wordOf(p)}\`) in "${echoName(room.id)}"${where}. Check ${p.unchecked} against the walls before using this layout.`,
+        );
+      }
       changes.push({
         stage: "furnish",
         kind: "added",
@@ -624,6 +675,7 @@ export function furnishStage(
         ...(level !== undefined ? { level } : {}),
         reason: `"${room.id}" (${uses.join(", ")}${level !== undefined ? `, level ${level}` : ""}) held no furniture`,
       });
+    }
   };
 
   /**
@@ -669,8 +721,11 @@ export function furnishStage(
      * a shaft's stop is read with its neighbours (`st.building`), so the head of a flight arriving
      * from below is here. Then the flights of the storeys either side, which pass through this floor.
      */
+    const stairFloor = storeyStairs(lintCtx);
+    // Past its work limit the stair check says nothing of the floor a stair needs: that is not a storey with none.
+    const stairsUnread = stairFloor === null && lintCtx.verticals.some((v) => v.kind === "stair");
     const stairs = [
-      ...stairZones(storeyStairs(lintCtx) ?? { stairs: [], left: 0 }).map((z) => z.rect),
+      ...stairZones(stairFloor ?? { stairs: [], left: 0 }).map((z) => z.rect),
       ...flightsThrough(storeys, i),
     ];
     const gaps = floorGaps(st);
@@ -693,6 +748,13 @@ export function furnishStage(
     for (const e of ir.elements) if (e.kind === "room") ids.set(e.id, (ids.get(e.id) ?? 0) + 1);
 
     const judge = (room: RRoom): void => {
+      if (stairsUnread) {
+        note(
+          room,
+          `${said(room)} was not furnished — the stair check ran out of its work limit on this storey (\`lint\` skips it as \`stair-budget\`), so the floor the stairs need kept clear is not known`,
+        );
+        return;
+      }
       const uses = usesOf(room);
       if (room.circle || (room.poly && !rectilinear(room.poly))) {
         note(
@@ -720,7 +782,15 @@ export function furnishStage(
       // A relational room (`right-of a …`) is furnished as an absolute one is: rooms are placed
       // before any furniture resolves (ADR 0028 §1), so `in <room> anchor` reads its final box.
       const offWalls = wallsFor(room);
-      const clearPiece = (p: Placed): boolean => offWalls(p.rect) && (!p.strip || offWalls(p.strip));
+      const clearPiece = (p: Placed): boolean => {
+        const body = offWalls(p.rect);
+        if (body === false) return false;
+        const front = p.strip ? offWalls(p.strip) : true;
+        if (front === false) return false;
+        const unchecked = pendingWallCheck(body, front);
+        if (unchecked) p.unchecked = unchecked;
+        return true;
+      };
       const reportedUses = new Set<UseKind>();
       const groups = groupsFor(uses, (use, missing) => {
         reportedUses.add(use);
@@ -867,14 +937,23 @@ export function furnishStage(
         // footprint on this floor before accepting its more permissive placement.
         const result = resolvePlan(candidate, env);
         const floor = st.level === undefined ? result.ir : result.levels.find((l) => l.level === st.level)?.ir;
-        if (!floor || floor.elements.some((e) => e.kind === "furniture" && e.room === room.id && !offWalls(footOf(e))))
-          return "the hint did not pass the floor and wall checks";
-        // Only `text` and `use` are read from here on (accept, and the next settle question);
-        // the geometry fields describe no candidate of the stage's own and are left empty.
+        if (!floor) return "the hint did not pass the floor and wall checks";
+        // The room had no declarations. The hint is the last one inserted here.
+        let wall: boolean | undefined;
+        let front = false;
+        for (const e of floor.elements) {
+          if (e.kind !== "furniture" || e.room !== room.id) continue;
+          wall = offWalls(footOf(e));
+          front = segs.length > 0 && frontDepth(e.category) > 0;
+          if (wall === false) return "the hint did not pass the floor and wall checks";
+        }
+        // The hint bypasses Site.fits. Its footprint check says nothing about the front strip.
+        const unchecked = pendingWallCheck(wall, front ? undefined : true);
         return {
           item,
           use,
           text,
+          ...(unchecked ? { unchecked } : {}),
           rect: { x: 0, y: 0, w: 0, h: 0 },
           strip: null,
           edge: null,
@@ -1244,11 +1323,10 @@ export function furnishStage(
    * lines inserted exactly where a second run inserts its own ({@link insertionPoint}: after the last
    * `furniture` statement), so a second run judges each the same way and changes nothing.
    *
-   * ADR 0025 §6 pays for 13 piece checks and four sets per room. A separate
-   * upgrade check also spends one of those 17 slots. Reserve a whole judgement
-   * for every room a round would revisit. The initial measure is outside checks.
+   * Reserve a whole judgement for every room a round would revisit.
+   * The initial measure is outside checks.
    */
-  const perRoom = MAX_PIECE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM;
+  const perRoom = MAX_CHECKS_PER_ROOM;
   const paid = rooms * perRoom;
   for (
     let stale = turns;
@@ -1269,14 +1347,15 @@ export function furnishStage(
 
   const written = runs.filter((r) => r.lines.length > 0);
   if (written.length === 0) return none(reported(), checks, rooms);
+  const inserts = written.map((r) => ({ at: r.at, text: r.wrap(r.lines) }));
   return {
     source: render([]),
     changes,
-    unresolved: reported(),
+    unresolved: reported(inserts),
     changed: true,
     checks,
     rooms,
-    inserts: written.map((r) => ({ at: r.at, text: r.wrap(r.lines) })),
+    inserts,
   };
 }
 
@@ -1340,6 +1419,7 @@ interface Blockers {
   columns?: number;
   walls?: number;
   windows?: number;
+  curves?: number;
   run?: { count: number; followers: string[]; short: boolean };
 }
 
@@ -1348,6 +1428,8 @@ const obstacles = (blocked: Blockers): string => {
   if (blocked.columns) hits.push(`${positions(blocked.columns)} blocked by a column`);
   if (blocked.walls) hits.push(`${positions(blocked.walls)} too close to a wall`);
   if (blocked.windows) hits.push(`${positions(blocked.windows)} at a window`);
+  if (blocked.curves)
+    hits.push(`${positions(blocked.curves)} near a doorway in a curved wall whose clear floor is not measured`);
   return hits.length ? `. The search ruled out candidates including ${hits.join(" and ")}` : "";
 };
 
@@ -1628,15 +1710,24 @@ const footOf = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h:
  * `W_FIXTURE_WRONG_ROOM` (`rectInRoomBox`, which shrinks the same way — a piece smaller
  * than twice the band shrinks to its centre).
  */
-function beyondBand(f: RFurniture): BBox {
-  const m = Math.min(ROOM_CONTAINMENT_SLACK_MM, f.size.w / 2, f.size.h / 2);
-  return { x: f.at.x + m, y: f.at.y + m, w: f.size.w - 2 * m, h: f.size.h - 2 * m };
+function beyondBand({ x, y, w, h }: BBox): BBox {
+  const m = Math.min(ROOM_CONTAINMENT_SLACK_MM, w / 2, h / 2);
+  return { x: x + m, y: y + m, w: w - 2 * m, h: h - 2 * m };
+}
+
+/** {@link footOf} by what the piece's symbol covers of it: the two runs of an L-sofa, not the floor between them. */
+const feetOf = (f: RFurniture): BBox[] => bodiesOf(f).map((b) => b.rect);
+
+/** The pieces a room lacks for one use: for each, the words that would do. */
+interface Lacks {
+  use: UseKind;
+  words: string[][];
 }
 
 /** A room that is not empty, and why it is reported. */
 type Reported =
-  /** It holds furniture, but not every piece its uses require. */
-  | { room: RRoom; missing: Array<{ use: UseKind; categories: string[] }> }
+  /** It holds furniture, but not every piece its uses require, or one more that `lint` warns of (`linted`). */
+  | { room: RRoom; missing: Lacks[]; linted: Lacks[] }
   /** Nothing stands on its floor; the pieces declared `in` it stand outside it. */
   | { room: RRoom; strayed: string[] };
 
@@ -1653,8 +1744,14 @@ type Reported =
  * reaches that floor beyond the band {@link beyondBand} allows. A piece with no `in` (or one
  * naming no room of this storey) stands in every room its footprint reaches. A room a piece
  * is declared `in` is never empty, wherever the piece stands, as before this test existed.
+ *
+ * `lacks` gives the items `lint` warns a held room lacks ({@link definingLacks}). The stage's own list and the
+ * lint's are two readings of {@link FURNISH_TABLE}; an item both name is listed once, as the stage's (RM9.933).
  */
-function roomsByFill(ir: ResolvedPlan): { empty: RRoom[]; reported: Reported[]; unlisted: RRoom[] } {
+function roomsByFill(
+  ir: ResolvedPlan,
+  lacks: (room: RRoom) => { use: UseKind; item: FurnishItem }[],
+): { empty: RRoom[]; reported: Reported[]; unlisted: RRoom[] } {
   const furniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
   const rooms = new Set(ir.elements.filter((e) => e.kind === "room").map((e) => (e as RRoom).id));
   const empty: RRoom[] = [];
@@ -1667,10 +1764,10 @@ function roomsByFill(ir: ResolvedPlan): { empty: RRoom[]; reported: Reported[]; 
     const declaredHere = (f: RFurniture): boolean => f.room === e.id;
     const held = furniture.filter((f) =>
       f.room === undefined || !rooms.has(f.room)
-        ? standsIn(footOf(f), floor)
+        ? feetOf(f).some((r) => standsIn(r, floor))
         : declaredHere(f)
-          ? standsIn(footOf(f), floor)
-          : standsIn(beyondBand(f), floor, 0),
+          ? feetOf(f).some((r) => standsIn(r, floor))
+          : feetOf(f).some((r) => standsIn(beyondBand(r), floor, 0)),
     );
     if (held.length === 0) {
       const strayed = furniture.filter(declaredHere);
@@ -1681,12 +1778,17 @@ function roomsByFill(ir: ResolvedPlan): { empty: RRoom[]; reported: Reported[]; 
     if (uses.length === 0) continue;
     const families = new Set(held.flatMap(servedByPiece));
     const holds = (i: FurnishItem): boolean => [i.category, ...(i.or ?? [])].some((w) => families.has(familyOf(w)));
-    const missing: Array<{ use: UseKind; categories: string[] }> = [];
+    const missing: Lacks[] = [];
+    const own = new Set<FurnishItem>();
     for (const use of uses) {
-      const categories = (FURNISH_TABLE[use] ?? []).filter((i) => i.required && !holds(i)).map((i) => i.category);
-      if (categories.length > 0) missing.push({ use, categories });
+      const items = (FURNISH_TABLE[use] ?? []).filter((i) => i.required && !holds(i));
+      for (const i of items) own.add(i);
+      if (items.length > 0) missing.push({ use, words: items.map((i) => [i.category]) });
     }
-    if (missing.length > 0) reported.push({ room: e, missing });
+    const linted = lacks(e)
+      .filter(({ item }) => !own.has(item))
+      .map(({ use, item }) => ({ use, words: [itemWords(item)] }));
+    if (missing.length + linted.length > 0) reported.push({ room: e, missing, linted });
   }
   return { empty, reported, unlisted };
 }
@@ -1705,6 +1807,8 @@ interface Placed {
   use: UseKind;
   text: string;
   rect: BBox;
+  /** Which part of this candidate still needs a wall check, if it is kept. */
+  unchecked?: "its footprint" | "the space in front" | "its footprint and the space in front";
   /** The floor kept clear in front of it, or null. */
   strip: BBox | null;
   /** The room edge its back is on, or null for a centred piece. */
@@ -1818,7 +1922,10 @@ class Site {
     // A polygon reads what the compiler reads: the walls that stand, along each run of its own.
     const scanned = ring ? walls.filter((w) => w.status !== "demolish") : walls;
     const scannedSegs = ring ? scanned.flatMap((w) => segmentsOfWall(w)) : segs;
-    this.faceOf = (run, edge) => innerFaceOfRoomEdge(runRect(run), edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
+    // An edge drawn off a wall's face that it meets by its written lengths is backed by that wall, as `flush` reads it.
+    const gap = gapOfResolved(room);
+    this.faceOf = (run, edge) =>
+      innerFaceOfRoomEdge(runRect(run), edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs, gap);
     const sides: Readonly<Record<RectEdge, EdgeLine[]>> | null = ring
       ? {
           top: extremeRuns(ring, "top"),
@@ -1838,8 +1945,8 @@ class Site {
     const backing = (edge: RectEdge): { seg: WallSegment; face: number } | null => {
       const scan = scanOf(edge);
       if (scan === null) return null;
-      const seg = backingWallForRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
-      const face = innerFaceOfRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs);
+      const seg = backingWallForRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs, gap);
+      const face = innerFaceOfRoomEdge(scan, edge, scanned, FIXTURE_WALL_TOL_MM, scannedSegs, gap);
       return seg && face !== null ? { seg, face } : null;
     };
     const back = { top: backing("top"), right: backing("right"), bottom: backing("bottom"), left: backing("left") };
@@ -2238,7 +2345,7 @@ class Site {
     along: number,
     depth: number,
   ): Unowned {
-    const clear = Math.max(frontClearanceMm(category), DETAIL[category]?.front ?? 0);
+    const clear = frontDepth(category);
     const strip: BBox | null =
       clear <= 0
         ? null
@@ -2296,7 +2403,13 @@ class Site {
       if (q !== behind && q.strip && rectsOverlap(p.rect, q.strip)) return false;
       if (p.strip && rectsOverlap(p.strip, q.rect)) return false;
     }
-    for (const d of this.passages) if (inApproach(d, p.rect, LANDING_MM) && !this.above(d, p.rect)) return false;
+    let unsure = false;
+    for (const d of this.passages) {
+      const at = approachAt(d, p.rect, LANDING_MM);
+      if (at === "clear" || this.above(d, p.rect)) continue;
+      if (at === "blocked") return false;
+      unsure = true;
+    }
     for (const d of this.doors)
       for (const swing of doorLeaves(d))
         if (sectorIntersectsRect(swing, p.rect, SWING_MM) && !this.above(d, p.rect)) return false;
@@ -2306,7 +2419,15 @@ class Site {
       const block = openingBlock(x.door, x.depth, hit);
       if (block && block.stretch < Math.min(x.door.width, DOORWAY_WIDTH_MM)) return false;
     }
-    return this.zone === null || wcZoneClear(pieceOf(p), placed.map(pieceOf), this.zone);
+    if (this.zone !== null && !wcZoneClear(pieceOf(p), placed.map(pieceOf), this.zone)) return false;
+    // A position where the clear floor before a doorway is not measured is not known to be clear of it.
+    unsure ||= this.exits.some((x) => {
+      if (!x.past || !rectsOverlap(x.past, p.rect)) return false;
+      const rects = [p.rect, ...placed.map((q) => q.rect)];
+      return narrowsExit(x.door, x.horiz ? "x" : "y", withBow(x.strip, x.past), rects);
+    });
+    if (unsure && blocked) blocked.curves = (blocked.curves ?? 0) + 1;
+    return !unsure;
   }
 }
 
@@ -2319,12 +2440,11 @@ class Site {
 function clearOfWalls(
   segs: readonly WallSegment[],
   openings: readonly (RDoor | ROpening)[],
-): (room: RRoom) => (r: BBox) => boolean {
-  // When the allowance runs out, defer to the ordinary compile and lint
-  // checks. They can miss a partition up to 30 mm thick or the solid wall
-  // below a window. An unchecked candidate is not a known wall collision.
-  const defer = () => true;
-  if (!segs.length) return () => defer;
+): (room: RRoom) => (r: BBox) => boolean | undefined {
+  // Undefined defers to the ordinary compile and lint checks. Keep that distinction
+  // until the room accepts a layout, since most proposed pieces are never written.
+  const defer = () => undefined;
+  if (!segs.length) return () => () => true;
   const take = ownAllowance();
   const short = new Error("wall allowance");
   const pay = (n: number): void => {

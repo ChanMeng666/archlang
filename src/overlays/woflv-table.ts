@@ -49,7 +49,18 @@ import { primBBox } from "../label-placement.js";
 import type { Scene, SceneNode } from "../scene.js";
 import { SHEET_WORDS, type SheetText, sheetText } from "../sheet-text.js";
 import { anchorX, BOLD, drawer } from "../sheet-table-nodes.js";
-import { cellOf, charsIn, clip, COL_NAME, COL_NET, FONT, ROW_H, TABLE_GAP, type TableColumn } from "../sheet-tables.js";
+import {
+  cellOf,
+  charsIn,
+  clip,
+  COL_NAME,
+  COL_NET,
+  fitted,
+  FONT,
+  ROW_H,
+  TABLE_GAP,
+  type TableColumn,
+} from "../sheet-tables.js";
 import { inkWidth } from "../text-metrics.js";
 import { maxOf } from "../many.js";
 import { nameOrId } from "../element-name.js";
@@ -63,7 +74,8 @@ export const WOFLV_CAPTION = SHEET_WORDS.woflv_areas;
 export const WOFLV_HEADINGS = BAND_KEYS.map((key) => SHEET_WORDS[key]);
 
 /** Why a cell is withheld, as the table marks it. */
-type Mark = "use" | "deduction" | "coverage" | "curvedWall" | "budgetRoom" | "overlap" | "budget" | "rooms";
+type Mark =
+  "use" | "deduction" | "coverage" | "curvedWall" | "floorOffset" | "budgetRoom" | "overlap" | "budget" | "rooms";
 
 /** The marker each reason prints; the two budget reasons share one. */
 export const WOFLV_MARKERS: Readonly<Record<Mark, string>> = {
@@ -71,6 +83,7 @@ export const WOFLV_MARKERS: Readonly<Record<Mark, string>> = {
   deduction: "(d)",
   coverage: "(c)",
   curvedWall: "(a)",
+  floorOffset: "(f)",
   budgetRoom: "(b)",
   overlap: "(o)",
   budget: "(b)",
@@ -83,6 +96,7 @@ export const WOFLV_NOTES = {
   deduction: "(d) WoFlV §3 may deduct a stair, fireplace, column, lift or escalator on this floor",
   coverage: "(c) floor not all measured under the roof lining",
   curvedWall: "(a) headroom measurement cannot subtract a nearby curved wall from the height bands",
+  floorOffset: "(f) the room's floor is not the storey's, which the heights are measured from",
   budgetRoom: "(b) the step budget ran out before the room was measured",
   budget: "(b) the step budget stopped the overlap test before it could tell whether rooms overlap",
   budgetBoth:
@@ -94,7 +108,7 @@ export const WOFLV_NOTES = {
 /** The footnote lines the markers used call for, in the order the table prints them. */
 function notesFor(used: ReadonlySet<Mark>, enclosure: boolean, objects: boolean): string[] {
   const out: string[] = [];
-  for (const m of ["use", "deduction", "coverage", "curvedWall"] as const)
+  for (const m of ["use", "deduction", "coverage", "curvedWall", "floorOffset"] as const)
     if (used.has(m))
       out.push(
         m === "deduction" && enclosure
@@ -138,7 +152,9 @@ function lined(f: WoflvFacts, measured: readonly HeadroomMeasure[], ir: Resolved
     // An outline over the room is no lining either.
     if (
       r.withheld !== "coverage" ||
-      r.withheld_by?.some((w) => w === "no-lining" || w === "roof-outline" || w === "roof-not-carried")
+      r.withheld_by?.some(
+        (w) => w === "no-lining" || w === "roof-demolished" || w === "roof-outline" || w === "roof-not-carried",
+      )
     )
       return false;
     const room = rooms.get(r.id);
@@ -174,6 +190,7 @@ function cellsOf(
       const reason = r.withheld_by?.[0];
       if (reason === "budget") why = "budgetRoom";
       if (reason === "curved-wall") why = "curvedWall";
+      if (reason === "floor-offset") why = "floorOffset";
     }
     if (why === "deduction") {
       const rings = new Set(measured[i]!.enclosures?.map((e) => e.id));
@@ -335,7 +352,7 @@ function drawTable(c: Cells, scene: Scene): number | undefined {
     cols.forEach((col, ci) => {
       d.text(
         { x: anchorX(left, col.w, pad, col.align), y: rowMid(at) },
-        cells[ci]!,
+        ci ? cells[ci]! : fitted(cells[0]!, col.w, pad, fs),
         fs,
         col.align,
         bold ? { weight: BOLD } : {},

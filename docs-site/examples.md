@@ -192,7 +192,8 @@ eaves on the upper storey; and a `component` authored once — `ensuite() { … 
 bedrooms' ensuites, back to back on one wet wall, the second with `mirror x` so the pair
 face opposite ways.
 
-`archlang lint` raises no warnings and `archlang validate` is clean. Both bedrooms take the garden (equator) side, the
+`archlang lint` raises one warning, which the plan expects and gives its reason for: the garage is
+5200 mm clear between its walls, and two 2700 mm bays ask 5400. `archlang validate` is clean. Both bedrooms take the garden (equator) side, the
 street side upstairs is a study and a studio, the garage's 4800 mm sectional door takes the
 two cars it holds, and every room is reachable through a door at least 800 mm wide.
 
@@ -224,7 +225,7 @@ since ground obstructs nothing, water included — and a `picket` street frontag
 stops short of the path and the drive.
 
 The garage is the other track meeting the first. `room … uses garage` classifies it and
-`W_GARAGE_TOO_NARROW` measures it (5.5 m across, against the 2.7 m one parked `car`
+`W_GARAGE_TOO_NARROW` measures it (5.2 m clear between its walls, against the 2.7 m one parked `car`
 needs), and its door is [`door garage`](/reference#door-kinds-v1-25) — the sixth kind,
 which takes no clause but its own `lift` and puts a **dashed** overhead projection inside the garage.
 Which side that is is derived rather than written: the resolver asks which face has
@@ -359,7 +360,7 @@ door that opens toward a named room (`swing into`), and furniture anchored insid
 _A two-bedroom flat furnished with dozens of drawn fixture symbols._
 
 **7 rooms, 90.72 m², 6 doors, 6 windows** on an 8.4 × 10.8 m footprint — and **41 pieces
-across 38 of the 119 catalogued furniture families**, which is what it is here for. Every
+across 38 of the 120 catalogued furniture families**, which is what it is here for. Every
 other example draws a fixture or two in passing; this one exercises all five *indoor*
 symbol domains at once: a fitted kitchen run with an island and a dashed
 [overhead cabinet](/furniture#how-a-symbol-is-drawn), a plumbed bathroom, two furnished

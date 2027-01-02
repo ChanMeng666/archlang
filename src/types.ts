@@ -89,6 +89,19 @@ export interface CompileOptions {
    */
   drawingOnly?: boolean;
   /**
+   * Draw each piece of furniture as its plain box instead of its symbol: the rectangle (or the written
+   * `polygon`) at its size, place and turn, with its `label` when it has one that fits, as a word the
+   * catalogue does not know is drawn. For a program that draws its own symbols over the plan. What is
+   * above the cut plane is a dashed outline, and a rug and a piece whose symbol leaves
+   * much of its rectangle uncovered (a pergola, a bike rack, an L-sofa) are outlines: none has a fill, so
+   * none hides what it overlaps. An island's stools are boxes too; `legend all` lists no furniture. A rectangle's first two
+   * points are the ends of its back. SVG, DXF and PDF follow, since it changes the Scene.
+   * **Opt-in**: when absent or `false`, every byte is what it was before the option existed; folded
+   * into the compile cache key, and a Scene drawn with it is never shared with `lint()`.
+   * `describe()` and `lint()` take no such option.
+   */
+  plainFurniture?: boolean;
+  /**
    * What to render when the plan has fatal errors. Default (unset): `svg` is
    * left `""` — the historical, byte-identical behavior. `"svg"` opts in to a
    * self-describing **error card** SVG (the card `renderErrorSvg` draws) listing every
@@ -127,8 +140,8 @@ export interface CompileOptions {
    *
    * **Opt-in and total**: when set, `svg` and `scene` carry the view and nothing else —
    * there is no side-by-side. When absent, every byte of every surface is what it was
-   * before this option existed, which `test/iso-byte-identity.test.ts` pins over all
-   * thirty shipped examples. Folded into the compile cache key.
+   * before this option existed, which `test/iso-byte-identity.test.ts` pins over every
+   * shipped example. Folded into the compile cache key.
    *
    * It is a **picture, not a measurement**. `describe()` and `lint()` take no view
    * option and never learn it exists; nothing derived from the view is reported
@@ -150,7 +163,9 @@ export interface CompileOptions {
   /**
    * Third-party element definitions, merged into a **per-call** registry (no
    * global mutation → cache-safe). Each must be a valid `ElementDef`; pass them
-   * through `registerElement` for validation. Plugin identity is folded into the
+   * through `registerElement` for validation. Anything else in the array is an `E_PLUGIN_SHAPE`
+   * error at source offset 0 once the plan needs it (a word nobody defines, or a part the entry lacks);
+   * `null`, an entry that cannot be read, and for `compile()` no array, are one whatever the plan says. Plugin identity is folded into the
    * compile cache key, so reusing the same array hits cache and a different
    * plugin set never bleeds across compiles.
    */

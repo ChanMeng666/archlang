@@ -162,7 +162,7 @@ describe("`W_FURNITURE_OVERLAP` — a wall-hung TV", () => {
 describe("`repair` reads the same pairs as lint", () => {
   /** The overlap keys of `sourceConflicts`, the census `repair`, `finish` and `furnish` compare. */
   const overlapKeys = (body: string): string[] =>
-    [...sourceConflicts(plan(body)).conflicts.keys()].filter((k) => k.split("|")[1] === "overlap");
+    [...sourceConflicts(plan(body))!.conflicts.keys()].filter((k) => k.split("|")[1] === "overlap");
 
   it("the conflict census: a TV over a sideboard is none, a TV over a `tv_unit` is one", () => {
     expect(overlapKeys(under("sideboard"))).toEqual([]);

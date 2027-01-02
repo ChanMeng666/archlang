@@ -437,6 +437,9 @@ it("a floor's CJK word in the LEGEND is held by its column, as a material's is",
   const l = drawn(src('sheet text { floor "無垢材のフローリング仕上げの床" }')).legend!;
   const name = l.entries.find((e) => e.name.includes("無垢材"))!.name;
   expect(l.pad + inkWidth(name, l.fs)).toBeLessThanOrEqual(l.w - l.swatchW);
-  // A Latin word is not measured, as before (backlog N.6).
-  expect(drawn(src('sheet text { floor "Dielenboden aus geoelter Eiche" }')).legend!.w).toBe(drawn(src("")).legend!.w);
+  // A Latin word is held too since card RM9.714 (the table was 1080 wide, and the word left its frame).
+  const latin = drawn(src('sheet text { floor "Dielenboden aus geoelter Eiche" }')).legend!;
+  expect(drawn(src("")).legend!.w).toBe(1080);
+  expect(latin.w).toBeCloseTo(1555.764, 6);
+  for (const e of latin.entries) expect(latin.pad + inkWidth(e.name, latin.fs)).toBeLessThan(latin.w - latin.swatchW);
 });

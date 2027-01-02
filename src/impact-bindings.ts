@@ -17,12 +17,16 @@
  * expressions of the elements that stayed are read on the same count ({@link timesZero}), and past it no
  * name is left out for being multiplied by zero. Reading an element's names goes on counting the trace's own
  * work, so a side can run out here too ({@link BindingChanges.exhausted}): the report is then made again
- * without the bindings.
+ * without the bindings. Looking for a name that is given another way ({@link StoreyBindings.redefined})
+ * counts there as well, and settles each pair once a storey.
  */
+import type { PlacementRules } from "./analyze/placement-rule.js";
 import type { ComponentDef, LetNode, PlanNode, Statement } from "./ast.js";
+import { callReader } from "./analyze/depends.js";
 import { statementBodies } from "./cursor-walk.js";
 import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
 import { keyOf } from "./id-deltas.js";
+import { type Calls, calledIn } from "./import.js";
 import type { ImpactLet } from "./impact.js";
 import {
   type Binding,
@@ -40,6 +44,8 @@ interface Group {
   name: string;
   /** Every expression bound to it there, in source order. */
   key: string;
+  /** Each is a written number. */
+  plain: boolean;
   topText: string;
   anyText: string;
 }
@@ -71,29 +77,42 @@ function letText(source: string, s: LetNode): string {
   return eq < 0 ? text : text.slice(eq + 1).trim();
 }
 
-/** A component's definition in one plan: the map its body's calls resolve in, and its key. */
+/** A component's definition in one plan: where its body's calls are looked up, and its key. */
 interface Defined {
   def: ComponentDef;
-  map: ReadonlyMap<string, ComponentDef>;
+  calls: Calls;
+  /** The components each name its body calls runs, from every place it is called. */
+  runs: Map<string, Set<ComponentDef>>;
   /** Its name, and for one of several of that name also its file and its turn there. */
   key: string;
 }
 
 /** Every component definition two plans can reach, each side's by definition. One of a name that neither
  *  plan defines twice is known by the name alone, so moving it to another file is no change of its own;
- *  two of one name are told apart by their files. */
-export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<ComponentDef, Defined>> {
+ *  two of one name are told apart by their files. Undefined when a plan was not read whole. */
+export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<ComponentDef, Defined>> | undefined {
+  let whole = true;
   const sides = plans.map((plan) => {
+    const namesFrom = callReader();
     const out = new Map<ComponentDef, Defined>();
-    const todo: Array<ReadonlyMap<string, ComponentDef>> = [plan.components];
-    for (const m of todo)
-      for (const [, def] of m) {
-        if (out.has(def)) continue;
-        out.set(def, { def, map: def.scope ?? m, key: def.name });
-        if (def.scope) todo.push(def.scope);
+    const todo: Array<[Calls, ReadonlyMap<string, ComponentDef>]> = [[{ comps: plan.components }, plan.components]];
+    for (const [at, names] of todo)
+      for (const [name, def] of names) {
+        const { calls } = calledIn(name, at)!;
+        const d = out.get(def) ?? { def, calls, runs: new Map(), key: def.name };
+        out.set(def, d);
+        const called = namesFrom(def, calls);
+        if (!called) {
+          whole = false;
+          return out;
+        }
+        if (called.size) todo.push([calls, called]);
+        if (def.scope) continue;
+        for (const [n, c] of called) d.runs.set(n, (d.runs.get(n) ?? new Set()).add(c));
       }
     return out;
   });
+  if (!whole) return undefined;
   // One module body per file on both sides, independent of which alias was declared first.
   // Its lazy fallback uses the very same statements. Only executed calls split by import path.
   const modules = new Map<string, number>();
@@ -120,14 +139,15 @@ export function definitionsOf(...plans: readonly PlanNode[]): Array<Map<Componen
   return sides;
 }
 
-/** Read the bindings a plan writes: each statement once, each component body once. */
+/** Read the bindings a plan writes: each statement once, each component body once. Undefined when the trace
+ *  has no room left for a call that can run more than one component. */
 export function bindingSide(
   source: string,
   plan: PlanNode,
   defs: ReadonlyMap<ComponentDef, Defined>,
   trace: ScopeTrace,
   storeys: Map<number | undefined, TracedStorey>,
-): BindingSide {
+): BindingSide | undefined {
   const side: BindingSide = { groups: new Map(), groupOf: new Map(), texts: new Map(), trace, storeys };
   const bind = (
     file: string | undefined,
@@ -137,12 +157,14 @@ export function bindingSide(
     part: string,
     text: string,
     top: boolean,
+    value?: Expr,
   ): void => {
     const id = `${at}\u0000${name}`;
     const prev = side.groups.get(id);
     side.groups.set(id, {
       name,
       key: prev ? `${prev.key};${part}` : part,
+      plain: value?.t === "num" && prev?.plain !== false,
       topText: prev?.topText || (top ? text : ""),
       anyText: prev?.anyText || text,
     });
@@ -157,22 +179,31 @@ export function bindingSide(
   // `at` is the path of the block a statement stands in; `up` the paths round it, innermost first.
   const walk = (body: readonly Statement[], at: string, up: readonly string[], within?: Defined): void => {
     const file = within?.def.file;
-    const map = within?.map ?? plan.components;
+    const calls = within?.calls ?? { comps: plan.components };
     const count = new Map<string, number>();
     for (const s of body) {
       if (s.kind === "let") {
         const text = file === undefined ? letText(source, s) : "";
         side.texts.set(s, text);
-        bind(file, s, at, s.name, `let:${keyOf(s.value)}`, text, at === "");
+        bind(file, s, at, s.name, `let:${keyOf(s.value)}`, text, at === "", s.value);
       } else if (s.kind === "assign") {
         const owner = up.find((p) => side.groups.has(`${p}\u0000${s.name}`)) ?? at;
-        bind(file, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false);
+        bind(file, s, owner, s.name, `assign:${keyOf(s.value)}`, "", false, s.value);
       } else if (s.kind === "place" || s.kind === "instance") {
-        const def = map.get(s.name);
-        def?.params.forEach((p, k) => {
-          const a = s.args[k];
-          bind(file, s, `args:${defs.get(def)!.key}`, p, `arg:${a ? keyOf(a) : ""}`, "", false);
-        });
+        const one = calledIn(s.name, calls)?.def;
+        const runs = within?.runs.get(s.name) ?? new Set(one ? [one] : []);
+        if (runs.size === 0) continue;
+        // Each argument is written out once. Another component it can go to costs its text once more.
+        const args = s.args.map((a) => `arg:${keyOf(a)}`);
+        let length = 0;
+        for (const a of args) length += a.length;
+        let steps = (runs.size - 1) * length;
+        for (const def of runs) steps += def.params.length;
+        if (!trace.spend(steps)) return;
+        for (const def of runs)
+          def.params.forEach((p, k) => {
+            bind(file, s, `args:${defs.get(def)!.key}`, p, args[k] ?? "arg:", "", false, s.args[k]);
+          });
       }
       // A `zone` opens no scope: its bindings are those of the block it stands in.
       const zone = s.kind === "zone";
@@ -195,7 +226,7 @@ export function bindingSide(
     }
     walk(d.def.body, `component ${d.key}`, [`component ${d.key}`], d);
   }
-  return side;
+  return trace.exhausted ? undefined : side;
 }
 
 /** The bindings of two plans, compared. */
@@ -229,9 +260,32 @@ export class BindingChanges {
     return this.A.trace.exhausted || this.B.trace.exhausted;
   }
 
-  /** The two sides' storeys numbered `level`. */
+  private readonly storeyPairs = new Map<string, StoreyBindings>();
+
+  /** The two sides' storeys numbered `level`, one object for each pair: what it looked up is kept. */
   storeys(a: number | undefined, b: number | undefined): StoreyBindings {
-    return new StoreyBindings(this, this.A, this.B, this.A.storeys.get(a), this.B.storeys.get(b));
+    const key = `${a}:${b}`;
+    let s = this.storeyPairs.get(key);
+    if (!s) {
+      s = new StoreyBindings(this, this.A, this.B, this.A.storeys.get(a), this.B.storeys.get(b));
+      this.storeyPairs.set(key, s);
+    }
+    return s;
+  }
+
+  private anotherWay: boolean | undefined;
+
+  /** Whether any binding may be given another way at all: not when only written numbers changed. */
+  get redefinable(): boolean {
+    this.anotherWay ??= [this.A, this.B].some((side, k) => {
+      const other = (k === 0 ? this.B : this.A).groups;
+      for (const [id, g] of side.groups) {
+        const o = other.get(id);
+        if (o?.key !== g.key && !(o?.plain && g.plain)) return true;
+      }
+      return false;
+    });
+    return this.anotherWay;
   }
 
   private pair(name: string, a: Binding | undefined, b: Binding | undefined): BindingPair {
@@ -659,5 +713,120 @@ export class StoreyBindings {
       this.behind(new Set([...reads].filter((r) => !still?.has(r))), m?.at, n?.at, out);
     }
     return [...out.values()].sort((p, q) => cmp(p.name, q.name) || cmp(p.key, q.key));
+  }
+
+  /**
+   * The first binding behind `names` that is given another way, whatever its value (RM9.917): `2000` and
+   * `W / 2` are one length until `W` changes. Two definitions that read nothing are no other way, and
+   * `rules` says which two writings are one. `names` are the before side's; `at` picks the scope they are
+   * read in on each side.
+   *
+   * Each pair of bindings is looked behind once for the storey, whatever number of elements read it; what a
+   * look copies or walks is paid for first.
+   */
+  redefined(
+    names: ReadonlySet<string>,
+    rules: PlacementRules,
+    at: (s: TracedStorey, side: 0 | 1) => ScopeAt | undefined,
+  ): BindingPair | undefined {
+    if (names.size === 0 || !this.all.redefinable) return undefined;
+    const [x, y] = [this.a && at(this.a, 0), this.b && at(this.b, 1)];
+    if (!this.B.trace.spend(names.size)) return undefined;
+    const now = new Map([...names].map((n) => [n, rules.nameAfter(n)]));
+    const ps = x && this.A.trace.read(x, names);
+    const qs = y && this.B.trace.read(y, new Set(now.values()));
+    for (const [was, is] of now) {
+      const [a, b] = [ps?.get(was)?.binding, qs?.get(is)?.binding];
+      const found = (a || b) && this.lookBehind(this.all.pairOf(is, a, b), rules);
+      if (found) return found;
+    }
+    return undefined;
+  }
+
+  /** What {@link lookBehind} found behind a pair; null for nothing. */
+  private readonly behindPair = new Map<BindingPair, BindingPair | null>();
+
+  private lookBehind(root: BindingPair, rules: PlacementRules): BindingPair | undefined {
+    const known = this.behindPair;
+    const seen = new Set<BindingPair>();
+    const stack: { p: BindingPair; next: Iterator<BindingPair>; open: boolean }[] = [];
+    /** Clean but for a pair still being looked behind: settled with the whole look. */
+    const waiting: BindingPair[] = [];
+    let p: BindingPair | undefined = root;
+    for (;;) {
+      if (p) {
+        let bad = known.get(p);
+        if (bad === undefined && seen.has(p)) stack.at(-1)!.open = true;
+        else if (bad === undefined) {
+          seen.add(p);
+          const behind = this.givenAnotherWay(p, rules) ? p : this.readsOfPair(p, rules);
+          if (!behind) return undefined; // the work ran out, which the trace says
+          if (Array.isArray(behind)) stack.push({ p, next: behind.values(), open: false });
+          else {
+            bad = behind;
+            known.set(p, bad);
+          }
+        }
+        if (bad) {
+          for (const f of stack) known.set(f.p, bad);
+          return bad;
+        }
+      }
+      const top = stack.at(-1);
+      if (!top) break;
+      const step = top.next.next();
+      p = step.done ? undefined : step.value;
+      if (!step.done) continue;
+      stack.pop();
+      if (!top.open) known.set(top.p, null);
+      else {
+        waiting.push(top.p);
+        if (stack.length) stack.at(-1)!.open = true;
+      }
+    }
+    for (const q of waiting) known.set(q, null);
+    return undefined;
+  }
+
+  private givenAnotherWay({ a, b }: BindingPair, rules: PlacementRules): boolean {
+    if (!a || !b) return true;
+    if (!this.B.trace.spend(a.exprs.size + b.exprs.size)) return false;
+    const bs = b.exprs.values();
+    let differs = a.exprs.size !== b.exprs.size;
+    let literal = !differs && a.sources.length + b.sources.length === 0;
+    for (const e of a.exprs) {
+      const was = rules.definition(0, e);
+      const other = bs.next();
+      const is = other.done ? undefined : rules.definition(1, other.value);
+      differs ||= was.key !== is?.key;
+      literal &&= was.literal && is?.literal === true;
+    }
+    return differs && !literal;
+  }
+
+  /** The pairs the definitions of a pair read: by name, each side's in the order met. */
+  private readsOfPair({ a, b }: BindingPair, rules: PlacementRules): BindingPair[] | undefined {
+    const spend = (n: number): boolean => this.B.trace.spend(n);
+    for (const { sources } of [a!, b!]) {
+      if (!spend(1 + sources.length)) return undefined;
+      for (const found of sources) if (!spend(found.length)) return undefined;
+    }
+    const [was, is] = [readsOfBinding(a!), readsOfBinding(b!)];
+    const out: BindingPair[] = [];
+    const pair = (name: string, as: ReadonlySet<Binding> | undefined, bs: ReadonlySet<Binding> | undefined): void => {
+      const [i, j] = [as?.values(), bs?.values()];
+      for (;;) {
+        const [x, y] = [i?.next().value, j?.next().value];
+        if (!x && !y) return;
+        out.push(this.all.pairOf(name, x, y));
+      }
+    };
+    for (const [name, as] of was) {
+      const now = rules.nameAfter(name);
+      pair(now, as, is.get(now));
+      is.delete(now);
+    }
+    for (const [name, bs] of is) pair(name, undefined, bs);
+    return out;
   }
 }

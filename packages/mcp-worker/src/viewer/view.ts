@@ -12,8 +12,9 @@
  * `A-ANNO-DIMS`, `A-ROOF`, the site layers `C-PROP`, `L-SITE`, `L-PLNT`, ...); the sheet's north
  * arrow, scale bar and title block are top-level `<g>` with no id, and its note a bare `<text>`;
  * `A-ANNO` holds the schedules and legend but also the plan's opening tags, section marks and
- * routes. So the plan is the union of the id'd groups except `A-ANNO`, extended by the children of
- * `A-ANNO` that touch it (one pass). A layer that cannot be measured (no `getBBox`, a throw, an
+ * routes. A layer's further groups have ids of their own (`A-ANNO-2`) and its name as `inkscape:label`. So
+ * the plan is the union of the id'd groups except `A-ANNO`'s, extended by the children of those that
+ * touch it (one pass). A layer that cannot be measured (no `getBBox`, a throw, an
  * empty box) is skipped; the drawing is framed whole, as a drawing with no paper always is, only
  * when nothing can be measured.
  */
@@ -83,18 +84,19 @@ function planBox(svg: SVGSVGElement): Box | undefined {
   const unit = unitOf(svg.getAttribute("width") ?? "");
   if (unit === "" || unit === "px") return undefined;
   let plan: Box | undefined;
-  let anno: Element | undefined;
+  const anno: Element[] = [];
   for (const g of Array.from(svg.children)) {
     if (g.tagName !== "g" || !g.id) continue;
-    if (g.id === "A-ANNO") anno = g;
-    else {
+    if ((g.getAttribute("inkscape:label") ?? g.id) === "A-ANNO") {
+      for (const e of Array.from(g.children)) anno.push(e);
+    } else {
       const b = measure(g);
       if (b) plan = union(plan, b);
     }
   }
   if (!plan) return undefined;
   const layers = plan;
-  for (const e of Array.from(anno?.children ?? [])) {
+  for (const e of anno) {
     const b = measure(e);
     if (b && touches(layers, b)) plan = union(plan, b);
   }

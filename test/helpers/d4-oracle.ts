@@ -518,6 +518,9 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   // SR7.8: a separate seat's footprint against the seats another piece's symbol draws, each built in
   // the symbol's frame and carried by the piece's own turn and mirror; no compass, no sheet.
   "seat-drawn-twice": "invariant",
+  // RM9.957: the length of an island's seated side over its stools.
+  "seat-spacing": "invariant",
+  "accessible-wc-no-seat": "invariant",
   // RM9.6 (CV11): a hob's side landings, counters abutting its side faces read off the footprints and
   // the straight wall bodies turned or mirrored together; no compass, no sheet.
   "hob-no-landing": "invariant",
@@ -535,6 +538,8 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   "stair-dir-mismatch": "invariant",
   "door-onto-void": "invariant",
   "bed-head-at-window": "invariant",
+  // RM9.1052: the facade model over shapes turned or mirrored together; a tie goes to the wall written first.
+  "overall-not-dimensioned": "invariant",
   "expect-unfulfilled": "invariant",
 };
 
@@ -999,25 +1004,15 @@ export function overlayOf(ir: ResolvedPlan): CirculationOverlay | null {
 }
 
 /**
- * Does a window's page facing sit on a declared TIE (`windowFacingPage`, `src/site.ts`)?
- * Either it sits on a corner of a rectangular room — equidistant from two perpendicular
- * edges, resolved N/S-first — or its host wall's tangent at the window is at 45°, where
- * the outward probe's `|oy| >= |ox|` is an equality.
+ * Does a window's page facing sit on a declared TIE (`normalFacing`, `src/site.ts`)? Its
+ * host wall's tangent at the window is at 45°, where `|y| >= |x|` of the outward normal is an
+ * equality. A window on a room's corner is no tie: it faces as its own wall does.
  */
 export function windowOnTie(obs: Observation, windowId: string): boolean {
   const ir = obs.ir;
   if (!ir) return false;
   const w = ir.elements.find((e): e is RWindow => e.kind === "window" && e.id === windowId);
   if (!w) return false;
-  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
-  const corner = rooms.some(
-    (r) =>
-      !r.poly &&
-      !r.circle &&
-      [r.at.x, r.at.x + r.size.w].includes(w.at.x) &&
-      [r.at.y, r.at.y + r.size.h].includes(w.at.y),
-  );
-  if (corner) return true;
   const h = w.host;
   if (!h) return false;
   const arc = h.arc;
@@ -1154,8 +1149,8 @@ const rectT = (f: Frame, r: Rect): Rect => {
  * Quantise every number in a geometric fact to the 1e-6 mm comparison quantum (the same
  * one T3 compares primitives at). The frame is an exact integer isometry, but a fact
  * DERIVED after it — an angled wall's outer face, a `sqrt` — is computed in absolute
- * float coordinates, and a translation by 20 m moves its last bit: `gallery-l`'s
- * `bbox_outer.h` reads …889278 at the origin and …889281 twenty metres away. That is
+ * float coordinates, and a translation by 20 m moves its last bit: `gallery-l`'s outer
+ * height came to …889278 at the origin and …889281 twenty metres away. That is
  * float non-associativity, not a group fact, so geometric facts compare at 1e-6; the
  * INVARIANT facts (areas, counts, spans) stay exact.
  */
@@ -1812,11 +1807,20 @@ function t0Normalise(summary: SceneSummary, lint: Observation["lint"], side: T0S
  * T0: is P₀ a faithful proxy for the example P itself? Compared top-level key by key (and
  * rule by rule for lint), after {@link t0View}. A P₀ that fails to resolve where P
  * resolves is reported once, as `ok`, rather than as every fact it then lacks.
+ *
+ * A whole-file import drops the file's `axes`, and `dims auto` stations its chains on them, so P₀ is the
+ * drawing of the example WITHOUT its `axes`: another drawing, whose crowded chain numbers lint then reports.
+ * P is therefore read without them too. The block is blanked, not cut, so every span stays where it was.
  */
 export function t0Violations(rel: string): Violation[] {
   const src = EXAMPLE_FILES[rel];
   if (src === undefined) throw new Error(`no example ${rel}`);
-  const p = observe(src);
+  const axes = astOf(rel).axes?.span;
+  const p = observe(
+    axes
+      ? src.slice(0, axes.start) + src.slice(axes.start, axes.end).replace(/[^\n]/g, " ") + src.slice(axes.end)
+      : src,
+  );
   const p0 = observe(wrapperSource(rel, null));
   if (p.summary.ok !== p0.summary.ok) {
     const codes = (o: Observation) =>

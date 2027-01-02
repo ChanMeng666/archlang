@@ -80,9 +80,9 @@ suite("a WC drawn up to thick walls (#2642)", () => {
       return HAUS.slice(0, start) + HAUS.slice(end + 5);
     };
     expect(gaps(HAUS)).toEqual([]);
-    // Top edge starts at 4720 and the first wall ends at 5416. 2156 - (5416 - 4720) = 1460.
-    expect(gaps(without("w_aussenflur2"))).toEqual(["~1460 mm"]);
-    expect(gaps(without("w_aussenkuecheflur"))).toEqual(["~1250 mm"]);
+    // The first wall ends at x=5416 and the east wall starts at x=6860. The gap is 6860 - 5416 = 1444 mm.
+    expect(gaps(without("w_aussenflur2"))).toEqual(["~1444 mm"]);
+    expect(gaps(without("w_aussenkuecheflur"))).toEqual(["~1240 mm"]);
   });
 
   it.each(["rotate 90", "rotate 270 mirror x"])("measures a face in inches under %s", (turn) => {
@@ -110,8 +110,10 @@ suite("a WC drawn up to thick walls (#2642)", () => {
   wall partition thickness 100 { (0,300) (0,3300) (4000,3300) (4000,300) }
   room at (0,300) size 4000x3000 uses wc
 }`;
-      expect(gaps(src)).toEqual(["~2000 mm"]);
-      expect(gaps(src.replace(top, ""))).toEqual(["~4000 mm"]);
+      // One wall, whether its end is written on the line or 10 mm past it (RM9.1053):
+      // each partition that ends at a top corner covers half its 100 mm.
+      expect(gaps(src)).toEqual(["~1950 mm"]);
+      expect(gaps(src.replace(top, ""))).toEqual(["~3900 mm"]);
     }
   });
 });
@@ -526,7 +528,9 @@ suite("an independently rounded wall face (RM9.809)", () => {
 }`;
     expect(gaps(src)).toEqual([]);
     expect(gaps(src.replace("25in", "635"))).toEqual([]);
-    expect(gaps(src.replace("25in", "634"))).toEqual(["~3318 mm"]);
+    // One wall, whether its end is written on the line or 10 mm past it (RM9.1053):
+    // the 200 mm wall `s` ends at the far corner and covers 100.
+    expect(gaps(src.replace("25in", "634"))).toEqual(["~3218 mm"]);
     const open = src.replace("(0,0) (0,-3000)", "(0,0) }\n  wall partition thickness 25in { (0,-1) (0,-3000)");
     expect(gaps(open)).toEqual(["~319 mm"]);
   });
@@ -546,7 +550,7 @@ suite("an independently rounded wall face (RM9.809)", () => {
     expect(gaps(flush)).toEqual([]);
     expect(describe(flush).windows[0]).toMatchObject({ room: "bad" });
     const apart = flush.replaceAll("6876 +10.5in", "6877 +10.5in");
-    expect(gaps(apart)).toEqual(["~1250 mm"]);
+    expect(gaps(apart)).toEqual(["~1240 mm"]);
     expect(describe(apart).windows[0]!.room).toBeNull();
   });
 
@@ -564,8 +568,11 @@ room id=r at (0,${inset}) size 6000x3000 uses bedroom`,
           pose,
         );
         const text = suggestTopology(src).find((s) => s.code === "W_BEDROOM_NO_WINDOW")?.candidates[0]?.insertText;
-        expect(text).toMatch(/^window on (u\.)?w at 50% width 1200$/);
-        for (const line of [text!, text!.replace("50%", "60%")]) {
+        expect(text).toMatch(/^window on (u\.)?w at 20\.417% width 1200$/);
+        // The entrance door is offered in the middle. 30% is clear of it too.
+        const aside = text!.replace("20.417%", "30%");
+        expect(aside).not.toBe(text);
+        for (const line of [text!, aside]) {
           const fixed = src.slice(0, -1) + line + "\n}";
           expect(diagnostics(fixed).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
           expect(describe(fixed).windows[0]!.room).toBe(pose === "as drawn" ? "r" : "u.r");

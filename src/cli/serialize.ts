@@ -187,6 +187,12 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
     "doors' links to their landings",
   ],
   "opening host": ["wall ids on openings", "opening's own wall", "openings' own walls"],
+  // The point is carried: what is lost is that the opening stands where its wall puts it.
+  "opening on": [
+    "positions along a wall read off an axis, measured to a jamb on a wall with no id, below 0, or on a wall whose name is over 80 characters",
+    "opening's `on <wall> at <pos>`",
+    "openings' `on <wall> at <pos>`",
+  ],
   // The call-out itself is carried: what is lost is that it already measures an arc `dims auto` letters.
   "dim radius": [
     "links from a `dim radius` to its arc",
@@ -326,7 +332,7 @@ export function droppedNotes(rows: PlanJsonDropped[]): string[] {
     // The document does carry the ids; what it cannot say is that the resolver made them.
     if (clause === "auto id")
       return [
-        `note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes ${counted}${named} (the .arch source still leaves ${count === 1 ? "it" : "them"} unwritten)`,
+        `note: Plan JSON writes the id of an element that a flattened \`place\` made, so an id the plan did not write comes back as a written id; this export writes ${counted}${named} (the .arch source still leaves ${count === 1 ? "it" : "them"} unwritten)`,
       ];
     // The document lists these, with the floor they take, but has no way back for them (RM9.12).
     const listed = LISTED_ONLY[clause];

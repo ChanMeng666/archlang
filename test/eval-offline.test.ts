@@ -85,7 +85,7 @@ describe("eval — committed goldens still author correctly", () => {
   });
 
   it("pins the scoring-core and synonym versions", () => {
-    expect(SYNONYMS_VERSION).toBe(1);
+    expect(SYNONYMS_VERSION).toBe(2);
     expect(JUDGE_VERSION).toBe("2");
   });
 

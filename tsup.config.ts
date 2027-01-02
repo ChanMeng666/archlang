@@ -43,6 +43,8 @@ export default defineConfig({
   // loads it with the first source that writes one. Not exported, not in the tarball.
   // `src/keep-measures-path.ts` (card RM9.627) names what measures every other keep, handed in the same way: the
   // embed page loads it with the first source that writes one. Not exported, not in the tarball.
+  // `src/edit-advice-path.ts` (card RM9.822) splits what checks an edit off those measures, since the embed page
+  // offers none. Not exported, not in the tarball.
   // `src/describe-path.ts` (card RM9.285) splits `describe()` off the first: the playground's own page
   // runs it on every render, the embed page never does. Not exported, not in the tarball.
   // Expose the existing resolver as a build boundary so a wall click can use
@@ -64,6 +66,7 @@ export default defineConfig({
     "src/pdf-path.ts",
     "src/site-keeps-path.ts",
     "src/keep-measures-path.ts",
+    "src/edit-advice-path.ts",
     // Isolate the near-jamb calculation for the playground (RM9.845).
     "src/opening-measure.ts",
     // Keep the shared roof helpers apart from the lazy reader (EMBED-SLIM6).
@@ -95,6 +98,37 @@ export default defineConfig({
     await build({
       config: false,
       entry: { "error-catalog": "src/error-catalog.ts" },
+      format: ["esm"],
+      splitting: false,
+      clean: false,
+      dts: false,
+      sourcemap: true,
+      target: TARGET,
+      external: EXTERNAL,
+      outDir: "dist",
+    });
+    // `dist/text-cuts.js`: where a name may be cut (`src/text-cuts.ts`, card RM9.900), for the same reason in a
+    // file of its own: the playground's facts line reads it on every visit, and as an entry of the build above it
+    // would share a chunk with the compiler, which a visit does not load. Not exported, not in the tarball.
+    await build({
+      config: false,
+      entry: { "text-cuts": "src/text-cuts.ts" },
+      format: ["esm"],
+      splitting: false,
+      clean: false,
+      dts: false,
+      sourcemap: true,
+      target: TARGET,
+      external: EXTERNAL,
+      outDir: "dist",
+    });
+    // `dist/scene-annotations.js`: the source spans and names every drawing of the playground's page carries
+    // (`src/scene-annotations.ts`, card RM9.926), in a file of its own again: the page's first use reads it without
+    // the tables and measures the build above keeps beside it. Pure functions, so the second copy is the same.
+    // Not exported, not in the tarball.
+    await build({
+      config: false,
+      entry: { "scene-annotations": "src/scene-annotations.ts" },
       format: ["esm"],
       splitting: false,
       clean: false,

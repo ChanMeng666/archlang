@@ -83,6 +83,7 @@
  * product could pass 2^53); no trig, no clock, no randomness.
  */
 
+import { pieceMid } from "../outline-reads.js";
 import { chargeSteps } from "../expr.js";
 import { sortSteps } from "../room-tiling.js";
 import type { Point } from "../ast.js";
@@ -99,6 +100,7 @@ import { fixtureGlyph } from "../elements/fixtures-glyphs.js";
 import { marksEqual, mirrorNode } from "../elements/glyph-chirality.js";
 import { stepsBox } from "../elements/outdoor-steps.js";
 import type { RenderSizes } from "../scene.js";
+import { seatingOf, symbolCabinet } from "../elements/seating.js";
 import { DEFAULT_THEME } from "../theme.js";
 import { treadCount } from "../elements/vertical-glyphs.js";
 import { flightsOf, isBlockStair, type RVertical, tailEdge, travelVector, verticalsOf } from "../vertical.js";
@@ -600,7 +602,9 @@ export function jambs(at: Point, width: number, host: RDoor["host"], straight = 
  *  - `hinged` — `[hinge jamb, far jamb, open leaf's tip]`, the very points `doorSwing` draws;
  *  - `sliding`, `glazed_sliding` — `[slide-side jamb, other jamb, tip]`, the tip one width off the
  *    slide-side jamb on the FIXED PANEL'S TRACK side: `slide` times the wall's left normal,
- *    reversed by `RDoor._mirror`. `swing` draws nothing here, so it is not read;
+ *    reversed by `RDoor._mirror`. `swing` draws nothing here, so it is not read. The exception is
+ *    `glazed_sliding` with `slide both`: its moving pair runs on the `swing` face, so its record is
+ *    `[tip, jamb, jamb]` with the jambs unordered, as a `double` door's;
  *  - `barn` / `bifold` — `[slide-side jamb, other jamb, tip]`, the tip on the `swing` face
  *    (the face the panel hangs on / folds toward);
  *  - `pocket` — `[slide-side jamb, other jamb]`: the cavity's side; the symbol is symmetric
@@ -639,7 +643,8 @@ function doorRec(d: RDoor): Rec<Point> {
   const off = (from: Point, v: Point): Point => ({ x: from.x + v.x * d.width, y: from.y + v.y * d.width });
   // A `slide both` pair (card RM9.144) is symmetric about the door's centre line: a pocket pair
   // across the wall line too, so its record is the unordered jambs; a barn pair is handed only by
-  // its face, the record a `double` door uses.
+  // its face, and a glazed pair only by its moving panels' track, on that same face:
+  // the record a `double` door uses.
   if (both)
     return kind === "pocket"
       ? { form: "set", label, pts: [p, o] }
@@ -849,7 +854,8 @@ function handed(f: RFurniture): boolean {
   const ph = swap ? f.size.w : f.size.h;
   const cx = f.at.x + f.size.w / 2;
   const cy = f.at.y + f.size.h / 2;
-  const nodes = fixtureGlyph(f.category, { x: cx - pw / 2, y: cy - ph / 2, w: pw, h: ph }, DEFAULT_THEME, HAND_SIZES);
+  const r = { x: cx - pw / 2, y: cy - ph / 2, w: pw, h: ph };
+  const nodes = fixtureGlyph(f.category, r, DEFAULT_THEME, HAND_SIZES, f._seating && symbolCabinet(f._seating, r));
   if (!nodes) return false;
   return !marksEqual(
     nodes,
@@ -858,13 +864,17 @@ function handed(f: RFurniture): boolean {
 }
 
 function furnitureRec(f: RFurniture): Rec<Point> {
+  // An outline draws no symbol, so it has no back and no hand.
+  // The stools along an island's side are drawn whichever way it is, so a reflection must keep them too.
+  const stools = seatingOf(f)?.centres ?? [];
+  if (f.poly) return { form: "set", label: `furniture ${f.category}`, pts: [...f.poly, ...stools] };
   const { x, y } = f.at;
   const { w, h } = f.size;
   const spec = fixtureSpec(f.category);
   return {
     form: "set",
     label: `furniture ${f.category}`,
-    pts: rectRing({ x, y, w, h }),
+    pts: [...rectRing({ x, y, w, h }), ...stools],
     ...(spec && spec.symmetric !== true ? { vec: backVectorOfDeg(f.rotate ?? 0) } : {}),
     ...(handed(f) ? { hand: f._mirror ? -1 : 1 } : {}),
   };
@@ -953,7 +963,8 @@ function repeatsOf(rooms: readonly RRoom[], furniture: readonly RFurniture[]): R
   const boxes = rooms.map((r) => ({ id: r.id, box: roomBox(r) }));
   const owned = new Map<string, RFurniture[]>(rooms.map((r) => [r.id, []]));
   for (const f of furniture) {
-    const c = { x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 };
+    if (f.poly) chargeSteps(f.poly.length);
+    const c = pieceMid(f);
     const owner =
       f.room !== undefined && owned.has(f.room)
         ? f.room

@@ -31,6 +31,7 @@
  * does not carry the tables (card RM9.598, `src/compile-path.ts`). `hasColumnBox` is in `plugin-shape.ts`.
  */
 
+import { an } from "./article.js";
 import { COMPASS_DIRECTIONS, FENCE_STYLES, OUTDOOR_KINDS, ROUTE_KINDS, VERTICAL_DIRS } from "./ast.js";
 import { DOOR_ENUMS } from "./grammar/tokens.js";
 import { KNOWN_MATERIALS } from "./hatches.js";
@@ -39,12 +40,13 @@ import { needsDoorRun } from "./ir/groups.js";
 import { checkedWalls, frozenPluginElements, isPluginElement, stampDerived, thawed } from "./ir/side-tables.js";
 import type { ResolvedElement } from "./ir/types.js";
 import { readsFrom } from "./analyze/statement-names.js";
-import { isPluginStatement } from "./parser.js";
+import { isPluginStatement } from "./while-deprecation.js";
 import { statementReads } from "./cursor-reads.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, currentStepSite, stepSite } from "./expr.js";
 import { type Frame, type TransformRefusal, tryTransformElement } from "./frame.js";
 import { BUILTIN_REGISTRY, pluginDefOf, type ElementDef, type Registry } from "./registry.js";
+import { markCompilerContext } from "./plugin-context.js";
 import { isObject, isPoint, isSize } from "./plugin-shape.js";
 
 type FieldType =
@@ -317,7 +319,7 @@ export function pluginShapeMessage(kind: string, gaps: readonly ShapeGap[]): str
   const each = gaps.map((g) => `\`${g.field}\` (${g.wants})`);
   const list = each.length === 1 ? each[0]! : `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]!}`;
   const verb = each.length === 1 ? "is" : "are";
-  return `A plugin resolved this statement to a \`${kind}\` without the fields the core reads for one: ${list} ${verb} missing or hold${each.length === 1 ? "s" : ""} the wrong kind of value. The element is left out of the plan`;
+  return `A plugin resolved this statement to ${an(`\`${kind}\``)} without the fields the core reads for one: ${list} ${verb} missing or hold${each.length === 1 ? "s" : ""} the wrong kind of value. The element is left out of the plan`;
 }
 
 /** `el` as the core may write on it: a frozen plugin element that `e` gives a field to is copied
@@ -377,6 +379,8 @@ function transformRefusal(f: Frame, kind: string, t: TransformRefusal): Diagnost
 }
 
 interface Resolution {
+  /** The context each plugin resolves in. */
+  ctx: object;
   registry: Registry;
   dropped: Set<Entry>;
   refusedIds: Map<string, string>;
@@ -386,8 +390,26 @@ interface Resolution {
   activate(e: Entry | undefined): void;
 }
 
+/** What each of these kinds is drawn by, which its resolver passes on unread. Only what cannot be drawn
+ *  is refused: a stair's `dir` that is no word of the grammar is drawn as it is written. */
+const DRAWN_BY: Partial<Record<string, readonly [field: string, usable: (v: unknown) => boolean]>> = {
+  stair: ["dir", (v) => typeof v === "string"],
+  escalator: ["dir", (v) => typeof v === "string"],
+  outdoor: ["surface", (v) => OUTDOOR_KINDS.includes(v as never)],
+  section: ["name", (v) => typeof v === "string"],
+  route: ["points", (v) => Array.isArray(v) && !v.includes(undefined)],
+  fence: ["points", (v) => Array.isArray(v) && !v.includes(undefined)],
+};
+
+/** The field the drawing of `s` is made by, where `s` holds nothing usable there. */
+export function undrawable(s: { kind: string }): string | undefined {
+  const [field, usable] = DRAWN_BY[s.kind] ?? [];
+  return field && !usable!((s as Record<string, unknown>)[field]) ? field : undefined;
+}
+
 /** The plugin hooks of one resolution. All storeys and calls keep separate reports. */
-function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, activate }: Resolution) {
+function forPlan({ ctx, registry, dropped, refusedIds, quietIds, planId, report, activate }: Resolution) {
+  markCompilerContext(ctx);
   /** Each plugin result refused, by statement and fault (RM9.311): the one report it has, and how
    *  many more elements of that statement it stands for. */
   const shapeReports = new Map<string, { d: Diagnostic; more: number }>();
@@ -547,6 +569,10 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
     kids: readonly ResolvedElement[],
     poisoned: Set<ResolvedElement>,
   ): boolean {
+    // A built-in statement a plugin built without what its drawing is made by: the plan cannot be
+    // drawn, and `withPluginInput` (`src/plugin-input.ts`) says so at the statement.
+    const field = isPluginStatement(e.node) && !pluginDefOf(registry, e.node.kind) ? undrawable(e.node) : undefined;
+    if (field) throw new TypeError(`no ${field}`);
     if (def?.yieldsElements && def.yieldsElements !== BUILTIN_REGISTRY.byKind.get(el.kind)?.yieldsElements) {
       const saved = currentStepSite();
       stepSite(e.node.span, e.file, e.frame);
@@ -626,3 +652,8 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
 /** Handed in at all entry points that accept plugins (`ResolveExtras.pluginChecks`, `src/ir.ts`). */
 export const PLUGIN_CHECKS = { forPlan };
 export type PluginChecks = typeof PLUGIN_CHECKS;
+
+/** The functions every element definition has, and those checked only when given: what `registerElement`
+ *  (`src/registry-register.ts`) and the reader of the `plugins` option (`src/plugin-input.ts`) ask. */
+export const ELEMENT_METHODS = ["parse", "idPrefix", "resolve", "bounds", "render"] as const;
+export const OPTIONAL_METHODS = ["transform", "measures", "drawCost", "reads"] as const;

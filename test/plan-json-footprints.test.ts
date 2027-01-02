@@ -132,9 +132,32 @@ const EXAMPLES = exampleNames().map((n) => ({ name: n, src: EXAMPLE_FILES[n]! })
 function stripped(src: string): [docs: number, sha: string] {
   // Also less what a `place` adds (RM3.1, coordinator decision B): `components`, `instances` and the
   // `instance` mark on a flattened row. The digests below were taken before those keys.
+  // And less what RM9.995 adds: `defaults` on the document, a wall and an opening, and the `on` of an
+  // opening placed along its wall (one measured `to jamb` was written before it, RM9.867). And less a
+  // room's `circle` (RM9.989).
+  const own = <T extends { defaults?: unknown }>({ defaults: _d, ...row }: T) => row;
   const strip = (d: PlanJson): PlanJson => {
-    const { verticals: _v, voids: _o, ...rest } = flattened(d);
-    return rest as PlanJson;
+    const { verticals: _v, voids: _o, ...rest } = own(flattened(d));
+    const walls = rest.walls.map(own);
+    const openings = rest.openings.map(own).map((o) => {
+      const { on, ...point } = o as typeof o & { on?: { at: string } };
+      return on && !on.at.endsWith(" to jamb") ? point : o;
+    });
+    // And less the `defaults` of a room, a piece and a surface, which name an unwritten `id` (RM9.1024).
+    const rooms = rest.rooms.map(own).map(({ circle: _c, ...room }) => room);
+    const furniture = rest.furniture.map(own);
+    const outdoor = rest.outdoor?.map(own);
+    // And less the `diameter` of a call-out that names its circular room (RM9.989).
+    const dims = rest.dims?.map(({ diameter: _r, ...dim }) => dim);
+    return {
+      ...rest,
+      rooms,
+      walls,
+      openings,
+      furniture,
+      ...(dims ? { dims } : {}),
+      ...(outdoor ? { outdoor } : {}),
+    } as PlanJson;
   };
   const r = exampleJson(src);
   const docs = r.json ? [r.json, ...(r.pages ?? []).map((p) => p.json)] : [];
@@ -154,16 +177,16 @@ const STRIPPED: readonly (readonly [name: string, docs: number, sha: string])[] 
   ["attached.arch", 1, "7bea6f80e9e66d62a1322ef7f895128b7cbc23a212430dd802a13d2f85478c56"],
   ["bungalow.arch", 1, "f52586ba6564615f4b91dfda819540470422024a84ac0ff21597ac35e190acd4"],
   ["classroom-block.arch", 1, "d1f69c15d836699a178e6b66d2986ab5debb39e467f8c9ff65ec1cab9f5f2400"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3ec412f7)
-  ["clinic.arch", 1, "770867aa8666c6ba2935699c00e36fee01fa5048d6fc9e897be12fed0d4dc13e"],
+  ["clinic.arch", 1, "d4ba4b958d8d83fa0db308601afd3527db744ca91f50e4a771e877ede22ef448"], // RM9.949 (was 770867aa)
   ["corner-cafe.arch", 1, "071912aabc230140d9bcfa593e24779168b32b5c0b3647d998f555feba00cd80"],
   // RM9.347: courtyard-family bedroom window moved along the wall (was 8c99b8c7).
-  ["courtyard-family.arch", 1, "f7a9bbe2457872ea9768f708d2398d9de2e6a96c6cde1f5619e27168dd32799c"], // RM9.613: a door onto a walled-in court is no entrance (was 7cac40ba)
+  ["courtyard-family.arch", 1, "1cc570d10b41eb0508f9cfb550b1ed1be405a86e80c5ffb97b2233fb6943135c"], // RM9.949 (was f7a9bbe2); RM9.613: a door onto a walled-in court is no entrance (was 7cac40ba)
   ["courtyard-house.arch", 1, "3021bee45ecc5e0bbced1fcfce07bfb13305e1ff3df6d996f177752350819b9f"],
   ["furnished-flat.arch", 1, "86120c1b80c29a7524e89cd3578bd48f853aa14894696f5d30857bc557f3c029"],
   ["gallery-l.arch", 1, "a48ae40a655a33b7006e471c79134727d4a6ef4a0cb0da59c3ec3a22ac542281"],
   ["garden-house.arch", 3, "60e194ba02da6d8d87f59a46a027937becb2affc65a1eb0e8b958880ba865ed7"],
   ["garden-loft.arch", 1, "ad904bb7e11f51f26553861a7943514a18c9fc8b932de8d5928aaf1d223ce6d5"],
-  ["hexagon-pavilion.arch", 1, "28be45cfa050cd01a8cae304a8fcac4d214112b433c897b8bfa2a3d6cb1684ff"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 352b2dab).
+  ["hexagon-pavilion.arch", 1, "99313b75c9f025eaa49b7932af2df1f4f2e311b1fbf1a98a56401a77cc60fc49"], // RM9.949 (was 28be45cf); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 352b2dab).
   ["hillside-villa.arch", 3, "41023aa47197b57ef80fa0a1166e20b4ce1def8488b10b43172fecc5a16ecf4a"],
   ["imports.arch", 1, "a56fe9d3e618f23c45f2f1f9a5bbbd0434059b2ec610e24053263feadb13aa1a"],
   // RM9.347: knob-flat bedroom window moved to the right wall (was d648e541).
@@ -179,12 +202,12 @@ const STRIPPED: readonly (readonly [name: string, docs: number, sha: string])[] 
   ["practice-office.arch", 1, "ee59ae134acb1d9c561d1c27a70fb01895b85d403167a2d9a26d5f682b71cf61"],
   ["relational.arch", 1, "af8fe503023317ffa41a23780d4c89c5b85c7ae6156e6c38edcc2acc1865d129"],
   ["remodel.arch", 1, "58f217cefd5a797669ef7ce2683cc381e39f1616fec85750185e45cfcc8baf24"],
-  ["sheet-notes.arch", 1, "0f466ac48941a0e113fda87f0183d3fb0ae279dcdcb8312a48755448257411e8"],
+  ["sheet-notes.arch", 1, "c80c0ac5c19b072044e6ee7584caeb2c9b346a9490db1c9c62237d7f8e8e8f77"], // RM9.949 (was 0f466ac4)
   ["studio.arch", 1, "50ed0f7eeffe8a9a8679e4dc05d7b5e9fc2f5766b475d4347d8f859bd3df3eca"],
   ["terrace-row.arch", 1, "0ec23b785fa4bb0299b9900f816b8411c3e15a8a7f90d18437725c696f71f141"],
   ["themed.arch", 1, "61536a3a877c6548404e51ec0597c3c31474ea53475a52f608b13a2407036c37"],
   ["tiny-house.arch", 1, "072a81c70f67a9596e187d1da24daad050041f598c68c81c25ab65c8fa7b74d4"],
-  ["townhouse.arch", 4, "73a7dfd26dda4c97377b4367af97b093f37845a93e083b664bfbfa1aaa97dd4b"],
+  ["townhouse.arch", 4, "70b67352525d3856ac62290738245ac6ea906f8b07d31d2555615c26cc8bfdd9"], // RM9.949 (was 73a7dfd2)
   ["transit-hall.arch", 1, "82bca8fa86577f2ab44a8af5cb952577d12e37f3c791d941bdfba34bb9dc491c"],
   ["turning-stair.arch", 3, "1b69eab933f938722cdec122261a8110086aef184fec97ee36558e032060e069"],
   ["two-bed.arch", 1, "f0dce4fb814bc56949152d5c04b6ca2cf31a543461935b003a1c4cf7c8588e26"],

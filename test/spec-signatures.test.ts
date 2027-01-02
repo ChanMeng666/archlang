@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import { renderSpecSignaturesModule } from "../scripts/gen-llm-spec.js";
 import { codesByStatement } from "../scripts/spec-signature-codes.js";
 import { placementHead, readForm, SIGNATURE_TOPICS, splitTop } from "../scripts/spec-signatures.js";
+import { SEATING_SIDES, SECTION_KINDS } from "../src/ast.js";
 import { compile } from "../src/index.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { REFERENCE_TOPICS, renderSignature, signatureOf, lookupReference } from "../src/spec-reference.js";
@@ -67,6 +68,8 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   "window sill": { "<mm>": "600" },
   "window head": { "<mm>": "2100" },
+  "window reveal": { "(outside|inside|<room>) <mm>": "a 50" },
+  "window frame": { "<mm>": "60" },
   "door head": { "<mm>": "2100" },
   // `standard` and `high` read the door's own head, so their samples write one.
   "door lift": { standard: "standard head 2100", "high <mm>": "high 900 head 2100" },
@@ -86,6 +89,16 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     front: "front 100 allow bench",
     sides: "sides 100",
     left: "left 100",
+    // It needs the two it stands between.
+    "corners [allow <kind>]…": "corners allow bench clear front 500 clear sides 500",
+  },
+  "furniture seating": {
+    [`(${SEATING_SIDES.join("|")}|edge from (x,y) to (x,y)) stools <n> overhang <mm> [clear behind <mm>]`]:
+      "bottom stools 2 overhang 300 clear behind 500",
+  },
+  "furniture sections": {
+    [`height <mm> { ${SECTION_KINDS.join("|")} height <mm> … }`]:
+      "height 2400 { drawer height 300 oven height 600 microwave height 450 cabinet height 1050 }",
   },
   "furniture size": { "<W>x<H>": "1500x2000" },
   "stair body": {
@@ -235,6 +248,9 @@ describe("a statement built from its signature", () => {
             if (q.name === "kind" && p.kinds) return (p.value_kinds?.[v] ?? p.kinds)[0];
             // A door on a landing stands in the wall beside it.
             if (q === placement) return landing ? (["at (21000,0)", "on n at 1000"][i] ?? place) : place;
+            if (p.name === "seating" && q.name === "category") return "island";
+            if (p.name === "sections" && q.name === "category") return "tall_cabinet";
+            if (p.name === "seating" && q.name === "size") return "2000x1400";
             // The bed faces the table with its long side; a straight stair is railed along its run.
             if (q.name === "size" && v.startsWith("facing")) return "2000x1500";
             if (q.name === "size" && /^(top|bottom)$/.test(v)) return "2600x900";
@@ -266,6 +282,7 @@ describe("a statement built from its signature", () => {
       "window wall: at (x,y)",
       "opening wall: at (x,y)",
       "furniture rotate|facing: at (x,y), in <roomId>",
+      "furniture seating: at (x,y)",
       "furniture in: at (x,y), against wall <id|category>, against <room>.<edge>",
       "void rail: at (x,y) size <W>x<H>",
       "void rail: polygon (x,y)…",

@@ -26,6 +26,7 @@ import {
   ROOMS_OVERLAP,
   STUDY_SHUT,
 } from "./keep-short.js";
+import { CUT_GLYPHS, cutRows } from "../../../test/tables/cut-glyphs.js";
 
 // Node 18 has no global `crypto`, which the MCP transport calls (as in worker.test.ts); the scope
 // tests below call `validate` over `/mcp`.
@@ -167,6 +168,9 @@ describe("POST /check refuses as data, before any lint work", () => {
       `unknown lint profile "mars-residential" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
     );
     expect(await bad(checkJson({ source: TINY, profile: "x".repeat(500) }))).toContain(`"${"x".repeat(64)}"`);
+    for (const [, glyph] of CUT_GLYPHS)
+      for (const { text, kept } of cutRows(glyph, 64, (s) => s.split("")))
+        expect(await bad(checkJson({ source: TINY, profile: text }))).toContain(`profile "${kept}" (`);
   });
 
   it("refuses non-string profiles with a fixed message and no coercion", async () => {

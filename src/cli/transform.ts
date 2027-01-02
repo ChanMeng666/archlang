@@ -8,7 +8,7 @@
  * relational `gap`, an opening's or a piece's position along its wall (`at <mm>`, `offset <mm>`), `axes`
  * positions and the `site` boundary. A number stays when it is a manufactured or regulated size, a height,
  * a count, an angle, a ratio or a sheet setting: wall `thickness`, an opening's `width`/`head`/`sill`,
- * a furniture, column, stair, elevator or escalator `size`, risers and goings, every `height`, `grid`,
+ * a furniture, column, stair, elevator or escalator `size` (a furniture `polygon` is points, which scale), risers and goings, every `height`, `grid`,
  * `scale` and `paper`, and an opening placed by `%`. The numbers of a `keep` statement are never
  * rewritten: scaling may break the keep, and then the command refuses. A quoted text is never rewritten:
  * the ones that hold a digit are listed in the answer.
@@ -39,21 +39,25 @@
  * **Checked by compiling.** Nothing here decides that the result is right: the command compiles it and
  * compares it with the plan storey by storey (`./transform-check.ts`), and writes nothing on a difference.
  *
- * Cost: one resolve of the plan for the rooms' places; each token is read once per block it is nested
+ * Cost: one resolve of the plan for the rooms' places, and one more for the statements it runs when it has a block; each token is read once per block it is nested
  * in, with a union-find over one variable per number and name; the sums and products are swept at most
  * {@link MAX_PRODUCT_PASSES} times. Counts only, never time.
  */
 
+import { an } from "../article.js";
 import type { ComponentDef, PlanNode, Statement } from "../ast.js";
 import { exprChildren } from "../cursor.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
 import { measuredRingAreaMm2 } from "../geometry/room-ring.js";
-import { DOOR_LIFTS } from "../grammar/tokens.js";
+import { DOOR_LIFTS, REVEAL_CLAUSE_WORDS } from "../grammar/tokens.js";
+import { collectIdScopes } from "../id-spans.js";
 import { lex, type Token } from "../lexer.js";
 import { pushAll } from "../many.js";
 import { plainDigits } from "../num-format.js";
-import { parse, resolvePlan } from "../index.js";
+import { BUILTIN_REGISTRY, parse, resolvePlan } from "../index.js";
 import type { ResolvedElement } from "../ir/types.js";
+import { resolveAllUnmemoised } from "../resolve-full.js";
+import { NULL_WORLD } from "../world.js";
 
 /** How often the sums and products are swept for a degree that has become known. A plan that needs more is refused. */
 export const MAX_PRODUCT_PASSES = 64;
@@ -218,6 +222,7 @@ const CLAUSES: Readonly<Record<string, Cls>> = {
   swing: "-",
   slide: "-",
   floor: "-",
+  floor_offset: "F",
   dir: "-",
   rail: "-",
   look: "-",
@@ -251,9 +256,19 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
   // Here and not in CLAUSES: `lift` is a clause of a door alone. In a door it may also name a wall or a room
   // (`on lift at …`): the walk takes it for the clause only before `standard`, `high` or `vertical`.
   door: { default: "-", at: "P", lift: "F" },
-  window: { default: "-", at: "P" },
+  // `reveal` and `frame` measure across the wall, whose thickness stays.
+  window: { default: "-", at: "P", reveal: "F", frame: "F" },
   opening: { default: "-", at: "P" },
-  furniture: { default: "-", size: "F", allow: "-", within: "F" },
+  furniture: {
+    default: "-",
+    size: "F",
+    allow: "-",
+    within: "F",
+    seating: "-",
+    stools: "F",
+    behind: "F",
+    sections: "-",
+  },
   dim: { default: "S", offset: "F", radius: "-", diameter: "-" },
   column: { default: "-", size: "F" },
   stair: { default: "-", size: "F" },
@@ -675,8 +690,6 @@ interface Geometry {
   boxes: ReadonlyMap<number, Box>;
   /** By where a void's statement starts: where the stair it lies over starts. */
   over: ReadonlyMap<number, { start: number; end: number }>;
-  /** Where every statement that made an element starts, in order. */
-  live: readonly number[];
 }
 
 /** The names a statement's expressions read. */
@@ -1137,7 +1150,7 @@ class Reader {
       const line = this.line();
       throw new Refuse(
         "unsupported",
-        `line ${line}: a \`${owner.kind}\` statement cannot be scaled by this command`,
+        `line ${line}: ${an(`\`${owner.kind}\``)} statement cannot be scaled by this command`,
         line,
       );
     }
@@ -1206,9 +1219,19 @@ class Reader {
           continue;
         }
         const lifts = owner.kind === "door" && t.value === "lift";
-        const named = lifts && !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "");
+        // `reveal` and `frame` are names after `on` and `wall`, as `lift` is there.
+        const framed = owner.kind === "window" && (REVEAL_CLAUSE_WORDS as readonly string[]).includes(t.value);
+        const named = lifts
+          ? !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "")
+          : framed && (prev?.value === "on" || prev?.value === "wall");
         const clause = named ? undefined : (table[t.value] ?? CLAUSES[t.value]);
         const afterOperator = prev !== undefined && OPENERS.has(prev.type);
+        // `clear corners` takes no number, and its word is no name.
+        if (owner.kind === "furniture" && t.value === "clear" && this.peek(1)?.value === "corners") {
+          cls = "-";
+          this.i += 2;
+          continue;
+        }
         if (clause !== undefined && !afterOperator) {
           // The void over a stair keeps the stair's size.
           cls = owner.follows && t.value === "size" ? "F" : clause;
@@ -1218,8 +1241,8 @@ class Reader {
           if (cls === "X")
             throw new Refuse("unsupported", `line ${t.line}: \`${t.value}\` cannot be scaled by this command`, t.line);
           this.i++;
-          // `standard`, `high` or `vertical`: the word of the clause, whatever is named so.
-          if (lifts) this.i++;
+          // `standard`, `high` or `vertical`: the word of the clause, whatever is named so; and the face after `reveal`.
+          if (lifts || (framed && t.value === "reveal")) this.i++;
           continue;
         }
       }
@@ -1516,14 +1539,11 @@ function geometryOf(source: string): Geometry {
   const resolved = resolvePlan(source);
   const storeys = resolved.levels.length > 0 ? resolved.levels.map((l) => l.ir) : resolved.ir ? [resolved.ir] : [];
   const made = new Map<number, number>();
-  const live: number[] = [];
   for (const ir of storeys)
     for (const el of ir.elements) {
       if (!el.span) continue;
-      live.push(el.span.start);
       if (el._instance === undefined) made.set(el.span.start, (made.get(el.span.start) ?? 0) + 1);
     }
-  live.sort((a, b) => a - b);
   const single = (el: ResolvedElement): boolean =>
     el.span !== undefined && el._instance === undefined && made.get(el.span.start) === 1;
   storeys.forEach((ir, n) => {
@@ -1538,7 +1558,16 @@ function geometryOf(source: string): Geometry {
       if (rect) boxes.set(el.span!.start, { x: el.at.x, y: el.at.y, w: el.size.w, h: el.size.h });
     }
   });
-  return { boxes, over, live };
+  return { boxes, over };
+}
+
+/** Where every statement the plan runs starts, over all storeys: one more resolve, in no memo, so that it is run.
+ *  An element's own place would not do: what a component call makes is written in the component. */
+function statementsRun(plan: PlanNode): ReadonlySet<number> {
+  const run = new Set<number>();
+  for (const storey of collectIdScopes(() => resolveAllUnmemoised(plan, BUILTIN_REGISTRY, NULL_WORLD)).reached)
+    for (const start of storey) run.add(start);
+  return run;
 }
 
 /** Parse `--scale`: a plain decimal in {@link SCALE_RANGE}, not 1. */
@@ -1690,21 +1719,16 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
     }
     out += source.slice(at);
 
-    // The blocks that made nothing: a component's body, a branch, a loop's body with no element of any storey in it.
+    // The blocks no storey runs: a component's body, a branch, a loop's body.
     const dead: Array<[number, number]> = [];
-    const makes = (from: number, to: number): boolean => {
-      let lo = 0;
-      let hi = geometry.live.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (geometry.live[mid]! < from) lo = mid + 1;
-        else hi = mid;
-      }
-      return lo < geometry.live.length && geometry.live[lo]! < to;
+    let run: ReadonlySet<number> | undefined;
+    const runs = (body: readonly Statement[]): boolean => {
+      run ??= statementsRun(plan);
+      return body.some((s) => s.span !== undefined && run!.has(s.span.start));
     };
     const blocks = (body: readonly Statement[], own: boolean): void => {
       const [first, last] = [body[0]?.span, body[body.length - 1]?.span];
-      if (own && first && last && !makes(first.start, last.end)) {
+      if (own && first && last && !runs(body)) {
         dead.push([first.start, last.end]);
         return;
       }

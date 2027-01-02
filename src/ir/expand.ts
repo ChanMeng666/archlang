@@ -21,11 +21,11 @@ import type {
   StripNode,
   ZoneNode,
 } from "../ast.js";
-import { moduleBindings } from "../import.js";
+import { moduleBindings, nearest } from "../import.js";
 import { type Registry, setReads } from "../registry.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
-import { roofClauseOf, wordSpanOf } from "../id-spans.js";
+import { drawsNothing, roofClauseOf, wordSpanOf } from "../id-spans.js";
 import { scopeTrace } from "../scope-trace.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
@@ -159,8 +159,8 @@ interface ExpandCtx {
   /** Where a `keep` met here stands: a component body refuses the plan's own forms (`E_KEEP_PLACEMENT`). */
   keepPlace: KeepPlace;
   /** Set, shared BY REFERENCE, when a `for`, `if` or `while` expanded nothing because its
-   *  iterable or condition was the error value (AF3): what it would have written is missing for
-   *  that root cause alone, so no "nothing to draw" follows it. Absent: not recorded. */
+   *  iterable or condition was the error value (AF3), or when a statement did not parse (U.5): what it
+   *  would have written is missing for that root cause alone, so no "nothing to draw" follows it. Absent: not recorded. */
   errorValue?: { skipped: boolean };
 }
 
@@ -294,12 +294,40 @@ function enterComponent(
       }
       plan = { file, comps: module.comps, scope: from, up: plan };
     }
-  } else if (comp.scope) plan = { file, comps: comp.scope, scope, up: plan };
+    // A whole file calls its own components only.
+  } else if (comp.scope) plan = { file, comps: comp.scope, scope, up: undefined };
   if (from !== global) scope.setParent = from;
   const alias =
     file === undefined ? undefined : file === ectx.file ? ectx.alias : scopeTrace()?.importPath(ectx.alias, call.name);
   return { scope, ctx: { ...ectx, file, alias, plan, keepPlace: "component" } };
 }
+
+/**
+ * The component a call of `name` runs: the nearest one among the imported files being expanded, the file
+ * the call is written in first (RM9.935), else one of `components`, the plan's or the whole file's. The
+ * readers of the source look it up by `calledIn` (`src/import.ts`).
+ */
+function componentOf(
+  name: string,
+  components: ReadonlyMap<string, ComponentDef>,
+  ectx: ExpandCtx,
+): ComponentDef | undefined {
+  return (nearest(name, ectx.plan)?.comps ?? components).get(name);
+}
+
+/** The error of a call of no component: its did-you-mean reads the names of the file it is written in first. */
+const unknownComponent = (
+  { name, span }: InstanceNode | PlaceNode,
+  components: ReadonlyMap<string, ComponentDef>,
+  ectx: ExpandCtx,
+  clause?: string,
+): Diagnostic => ({
+  severity: "error",
+  message: `Unknown component "${name}"`,
+  code: "E_UNKNOWN_COMPONENT",
+  span,
+  hints: nameHints(name, [...(ectx.plan?.comps.keys() ?? []), ...components.keys()]) ?? (clause ? [clause] : undefined),
+});
 
 /** Elements counted so far in one resolution, and whether the cap was hit (sticky: once
  *  set, every loop and statement list stops expanding). */
@@ -646,17 +674,9 @@ function expandScopeFrame(
         break;
       }
       case "instance": {
-        const comp = components.get(stmt.name);
+        const comp = componentOf(stmt.name, components, ectx);
         if (!comp) {
-          const hints = nameHints(stmt.name, [...components.keys()]);
-          const clause = clauseWordCallHint(stmt.name);
-          diag({
-            severity: "error",
-            message: `Unknown component "${stmt.name}"`,
-            code: "E_UNKNOWN_COMPONENT",
-            span: stmt.span,
-            hints: hints ?? (clause ? [clause] : undefined),
-          });
+          diag(unknownComponent(stmt, components, ectx, clauseWordCallHint(stmt.name)));
           break;
         }
         // Once per call written, however often a loop or a component runs it.
@@ -719,7 +739,7 @@ function expandScopeFrame(
         if (!child) break;
         trace?.place(child.prefix, stmt.at.x, stmt.at.y, scope, () => scope.flatten(false));
         const first = out.length;
-        const comp = components.get(stmt.name)!;
+        const comp = componentOf(stmt.name, components, ectx)!;
         const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
         trace?.args(childScope, comp.params, stmt, scope, ectx.file, ctx.alias);
         // **A `place`d instance IS a zone.** `as west` already names an addressable group
@@ -773,13 +793,14 @@ function expandScopeFrame(
           });
           break;
         }
+        let turn = 0;
         for (const item of it.v) {
           if (ectx.budget.capped) break;
           stepSite(stmt.span, ectx.file, ectx.frame);
           chargeSteps(1);
           const child = new Scope(scope);
           child.vars.set(stmt.varName, item);
-          trace?.bind(child, stmt.varName, item, stmt.iter, stmt, scope, ectx.file, ectx.alias);
+          trace?.bind(child, stmt.varName, item, stmt.iter, stmt, scope, ectx.file, ectx.alias, turn++);
           pushAll(out, expandScope(stmt.body, child, global, components, diagnostics, depth, ectx, zone));
         }
         break;
@@ -869,7 +890,9 @@ function expandScopeFrame(
         break;
       case "error":
         // A statement that failed to parse — already reported as a diagnostic at
-        // parse time. It carries no geometry, so there is nothing to expand.
+        // parse time. It carries no geometry, so there is nothing to expand, and a plan left
+        // empty by it is that error's (no `W_EMPTY_PLAN`, U.5).
+        if (ectx.errorValue && !drawsNothing.has(stmt)) ectx.errorValue.skipped = true;
         break;
       case "level":
         // Storeys are partitioned OUT of the body before a level is resolved (see
@@ -969,15 +992,9 @@ function placeFrame(
   ectx: ExpandCtx,
   depth: number,
 ): Frame | null {
-  const comp = components.get(stmt.name);
+  const comp = componentOf(stmt.name, components, ectx);
   if (!comp) {
-    diag({
-      severity: "error",
-      message: `Unknown component "${stmt.name}"`,
-      code: "E_UNKNOWN_COMPONENT",
-      span: stmt.span,
-      hints: nameHints(stmt.name, [...components.keys()]),
-    });
+    diag(unknownComponent(stmt, components, ectx));
     return null;
   }
   if (depth >= MAX_DEPTH) {
@@ -1098,6 +1115,9 @@ function stripRooms(
       ...(child.label !== undefined ? { label: child.label } : {}),
       ...(child.uses ? { uses: child.uses } : {}),
       ...(child.floor ? { floor: child.floor } : {}),
+      ...(child.floorOffset !== undefined
+        ? { floorOffset: child.floorOffset, floorOffsetSpan: child.floorOffsetSpan }
+        : {}),
       line: child.line,
       span: child.span,
     });

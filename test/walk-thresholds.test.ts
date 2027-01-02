@@ -60,19 +60,21 @@ it.each([
   ["left", 3500],
 ] as const)("walks beside the fixed panel of a glazed slider (slide %s)", (slide, x) => {
   const src = plan(
+    // The sofa stands 100 mm inside the wall and leaves 1000 mm of the 3000.
     `${outside}
     room id=a at (0,0) size 8000x6000
     door id=d glazed_sliding at (4000,6000) width 3000 slide ${slide}
     furniture sofa at (${x},5000) size 1900x900`,
     "",
   );
-  expect(describe(src).circulation!.rooms[0]).toMatchObject({ roomId: "u.a", bottleneckClearWidthMm: 1440 });
+  expect(describe(src).circulation!.rooms[0]).toMatchObject({ roomId: "u.a", bottleneckClearWidthMm: 1000 });
   expect(pathWarning(src)).toBeUndefined();
 });
 
 it("keeps the far side when the centre itself opens into a pocket", () => {
   const src = plan(split.replace("(4000,6000) width 4000", "(2700,6000) width 5400"), "");
-  expect(describe(src).circulation!.rooms[0]).toMatchObject({ roomId: "u.b", bottleneckClearWidthMm: 840 });
+  // The side that leads on is the 400 mm from the sofa, at 5000, to the jamb, at 5400.
+  expect(describe(src).circulation!.rooms[0]).toMatchObject({ roomId: "u.b", bottleneckClearWidthMm: 400 });
 });
 
 function entranceWalk(body: string) {

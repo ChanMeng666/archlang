@@ -22,6 +22,8 @@ import type {
   RelAlign,
   RelDir,
   RouteKind,
+  SeatingSide,
+  SectionKind,
   SiteNode,
   SiteNodeWithoutStreet,
   SheetTextNode,
@@ -180,8 +182,16 @@ export interface Opening {
 
 export interface RWall extends RBase {
   kind: "wall";
-  /** Ends paired across a thickness change on one surveyed face, in traversal order. */
-  _step?: { start?: true; end?: true };
+  /** Surveyed thickness changes in traversal order. Older Scenes carry only the flags.
+   *  The optional joint numbers pair the two ends across placement and serialisation,
+   *  positive at the thicker end and negative at its thinner continuation. */
+  _step?: { start?: true; end?: true; joints?: { start?: number; end?: number } };
+  /** On every wall written by its `face`: its end stops on its point where it only lies against another wall. */
+  _measured?: true;
+  /** The measured run as written, snapped, in its own resolution group's frame: on every `face` wall
+   *  of a group that has a {@link _step} or an end that leans on another wall, neither of which
+   *  centrelines alone can state (RM9.928, RM9.1106). */
+  _face?: { side: "left" | "right"; points: readonly Point[] };
   category: string;
   thickness: number;
   /** Resolved hatch material (always a known material; defaults to "poche"). */
@@ -263,7 +273,7 @@ export interface RWall extends RBase {
    * statement's. So a lint fix or
    * hint never quotes it and never edits its span, `arch fix`/`suggest` never emit it, and
    * `roof overhang` counts only the outer ring. Internal (the `_` prefix keeps it out of the
-   * SVG and the exports; the Scene carries `from`, and an empty `open` on an `open between` run,
+   * SVG and the exports; the Scene carries `from` and the `open between` flags needed
    * for the joinery alone, and nothing is promised about it).
    */
   _derived?: {
@@ -323,6 +333,13 @@ export interface OpeningRelation {
    *  component's parameter. Read by Plan JSON alone (RM9.563). */
   _atValue?: string;
 }
+/** `on <wall> at <pos>` as written on an opening its wall hosts by name (RM9.995): the wall's name
+ *  as the statement writes it (an id or a category that names one wall) and the position with its
+ *  number evaluated. Read by Plan JSON alone, which writes it back. */
+export interface OpeningOn {
+  wall: string;
+  at: string;
+}
 export type FurniturePlacement = "anchored" | "against-wall" | "absolute" | "relational";
 
 /**
@@ -376,10 +393,23 @@ export interface RRoom extends RBase {
   kind: "room";
   /** Face-to-face x and y spans in exact decimal millimetres, only for `dims auto rooms clear`. */
   _clearSize?: readonly [string, string];
+  /** The shape the analysis reads where the written lengths put an edge on a wall's face and the
+   *  rounded ones do not (`src/analyze/written-contacts.ts`). Never drawn, never printed. */
+  _contact?: {
+    at: Point;
+    size: { w: number; h: number };
+    poly?: Point[];
+    circle?: { c: Point; r: number };
+    edges?: EdgeLoop;
+  };
+  /** The same shape on a plan `compile()` draws, which only the opening schedule's ROOM(S) cells read there. */
+  _onFaces?: RRoom["_contact"];
   /** `floor <pattern>`, read only by the drawing and the legend. Never reaches `describe()` or `lint()`. */
   floor?: FloorMaterial;
   /** `floor boards …`, read only by the drawing and the legend, as {@link RRoom.floor}. */
   boards?: RBoards;
+  /** `floor_offset <mm>`, signed, relative to this storey's floor. Absent when omitted (reads as 0). */
+  floorOffset?: number;
   /** Top-left of the room. For a {@link RRoom.poly} room this is the ring's BOUNDING
    *  BOX corner, so a rect-shaped consumer still reads a truthful extent. */
   at: Point;
@@ -460,6 +490,14 @@ export interface RDoor extends RBase {
   hinge: DoorHinge;
   swing: DoorSwingDir;
   host: WallSegment | null;
+  /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
+  _hostNamed?: true;
+  /** Written at a point in a `place`d component, on none of the walls it could see: its host is
+   *  left to the plan's walls at its placed point (ADR 0016 §3), of `category` when it wrote
+   *  `wall <category>`. On the component's own element and on the carried one. Internal. */
+  _hostLeft?: { category?: string };
+  /** The `wall <word>` such a statement wrote, on the component's own element, for Plan JSON. Internal. */
+  _wallWord?: string;
   /** The author wrote this door's `id=` (set only then). Read by lint's door–door hint, which
    *  quotes an id only when the author wrote one. Internal. */
   _idAuthored?: true;
@@ -514,6 +552,9 @@ export interface RDoor extends RBase {
    *  r.top at center`), in the frame it is written in: `describe()`, hints and Plan JSON quote
    *  it, never the internal name of its derived host. Internal. */
   _relation?: OpeningRelation;
+  /** The `on <wall> at <pos>` placement as written, in the frame it is written in: a placed instance's
+   *  opening, in the plan's frame, has none (`src/frame.ts`). Internal. */
+  _on?: OpeningOn;
   /** The `at <pos>` clause a `W_DOORWAY_BLOCKED` move rewrites (card AF9), present only when the
    *  position is a literal offset (`from` names the end of a hosted wall it is measured from).
    *  Internal: lint reads it; nothing draws or reports it. */
@@ -571,6 +612,12 @@ export interface RDoor extends RBase {
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */
   _head?: number;
+  /** The floor its heights are measured from, in mm above this storey's floor: the higher `floor_offset` of the
+   *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
+   *  {@link RDoor.head} stays as written. */
+  _floor?: number;
+  /** The `head` clause where the floor decides whether it fits its wall, for that fix (`src/opening-floor.ts`). */
+  _headSpan?: Span;
 }
 /** A window run out to a corner of two walls (`at corner <room>.<edge>`): its span ends on the
  *  other wall's outer face, so with the window on that wall no wall stands at the corner. */
@@ -583,6 +630,15 @@ export interface WindowCorner {
   with?: string;
 }
 export interface RWindow extends RBase {
+  /** Written at a point in a `place`d component, on none of the walls it could see: its host is
+   *  left to the plan's walls at its placed point (ADR 0016 §3), of `category` when it wrote
+   *  `wall <category>`. On the component's own element and on the carried one. Internal. */
+  _hostLeft?: { category?: string };
+  /** The `wall <word>` such a statement wrote, on the component's own element, for Plan JSON. Internal. */
+  _wallWord?: string;
+  /** Where its frame stands in the wall, present ONLY when the statement writes `reveal` or `frame`
+   *  (`src/elements/reveal.ts`). Internal: the drawing and `describe()` read it. */
+  _reveal?: import("../elements/reveal.js").Reveal;
   _jamb?: import("../opening-measure.js").JambReading;
   _jambAnchor?: true;
   jambs?: "radial";
@@ -610,6 +666,8 @@ export interface RWindow extends RBase {
   _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;
+  /** See {@link RDoor._on}. */
+  _on?: OpeningOn;
   /** Present only on a window placed `at corner`. Internal: the drawing, `lint()` and `describe()`
    *  read it, and it never reaches the Scene. */
   _corner?: WindowCorner;
@@ -632,6 +690,12 @@ export interface RWindow extends RBase {
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */
   _head?: number;
+  /** The floor its heights are measured from, in mm above this storey's floor: the higher `floor_offset` of the
+   *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
+   *  {@link RWindow.head} stays as written. */
+  _floor?: number;
+  /** The `head` clause where the floor decides whether it fits its wall, for that fix (`src/opening-floor.ts`). */
+  _headSpan?: Span;
 }
 export interface ROpening extends RBase {
   _jamb?: import("../opening-measure.js").JambReading;
@@ -642,6 +706,14 @@ export interface ROpening extends RBase {
   at: Point;
   width: number;
   host: WallSegment | null;
+  /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
+  _hostNamed?: true;
+  /** Written at a point in a `place`d component, on none of the walls it could see: its host is
+   *  left to the plan's walls at its placed point (ADR 0016 §3), of `category` when it wrote
+   *  `wall <category>`. On the component's own element and on the carried one. Internal. */
+  _hostLeft?: { category?: string };
+  /** The `wall <word>` such a statement wrote, on the component's own element, for Plan JSON. Internal. */
+  _wallWord?: string;
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
   /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
@@ -650,6 +722,8 @@ export interface ROpening extends RBase {
   _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;
+  /** See {@link RDoor._on}. */
+  _on?: OpeningOn;
   /** See {@link RDoor._lead}. */
   _lead?: RDoor["_lead"];
   /**
@@ -677,8 +751,16 @@ export interface ROpening extends RBase {
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */
   _head?: number;
+  /** The floor its heights are measured from, in mm above this storey's floor: the higher `floor_offset` of the
+   *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
+   *  {@link ROpening.head} stays as written. */
+  _floor?: number;
+  /** The `head` clause where the floor decides whether it fits its wall, for that fix (`src/opening-floor.ts`). */
+  _headSpan?: Span;
 }
 export interface RFurniture extends RBase {
+  /** The actual footprint for a polygon placement. Its extent is stored in at/size. */
+  poly?: Point[];
   kind: "furniture";
   category: string;
   at: Point;
@@ -736,12 +818,43 @@ export interface RFurniture extends RBase {
     sidesAllow?: readonly RClearAllow[];
     leftAllow?: readonly RClearAllow[];
     rightAllow?: readonly RClearAllow[];
+    /** `clear corners`; only beside `front` and a side. */
+    corners?: true;
+    cornersAllow?: readonly RClearAllow[];
   };
+  /** The `seating` clause of an island, checked. Present only when written. Every coordinate that follows from it is
+   *  worked out from the piece as it stands ({@link import("../elements/seating.js").seatingOf}), so a moved, turned
+   *  or mirrored piece keeps its stools on the same side. */
+  _seating?: RSeating;
+  /** What a tall cabinet holds (`sections`), checked: the heights add up to the cabinet's. Present only when written.
+   *  Data for `describe()`, Plan JSON and 3D. Nothing in the drawing or the checks reads it. */
+  sections?: RSections;
+  /** Set on a stool that {@link RFurniture._seating} places, never on a written piece: the island it belongs to and
+   *  its place along the side (`src/seating-stools.ts`). Such a stool is in no plan's `elements`. */
+  _seat?: { of: RFurniture; i: number };
   /** The author wrote this piece's `id=` (set only then). Read by lint's seat hint. Internal. */
   _idAuthored?: true;
   /** `against wall <id|category>`: the id of the one wall it resolved to, namespaced by a
    *  `place` frame as the piece's own id is. Read only by `describe --facts depends`. Internal. */
   _againstWall?: string;
+}
+/** The `sections` of a tall cabinet, evaluated, in mm over the local finished floor. */
+export interface RSections {
+  height: number;
+  /** From the floor up; each begins where the one before it ends. */
+  items: readonly { kind: SectionKind; base: number; height: number }[];
+}
+/** One seated side of an island, evaluated. */
+export interface RSeating {
+  /** A rectangle's own side, read before its `mirror` and `rotate`, or the index of an outline's edge: from corner
+   *  `edge` of {@link RFurniture.poly} to the next. */
+  edge: SeatingSide | number;
+  stools: number;
+  overhang: number;
+  /** `clear behind <mm>`. */
+  behind?: number;
+  span: Span;
+  stoolsSpan: Span;
 }
 /** One `allow` of a declared clear zone, evaluated: the kind as written, matched by catalogue family. */
 export interface RClearAllow {
@@ -783,7 +896,7 @@ export interface RDim extends RBase {
    * the wall being pointed at is somewhere else entirely, and a witness line drawn
    * from the endpoint begins over blank page. `dims auto` therefore hands each
    * synthesized chain the facade point every tick should terminate on (see
-   * `facadeAt` in `scene-build.ts`); `from`/`to` stay on the baseline, so the
+   * `witnessAt` in `facade.ts`); `from`/`to` stay on the baseline, so the
    * dimension line, its ticks and its measured text are untouched.
    *
    * Set only by `dims auto` synthesis — a written `dim` statement never carries it
@@ -821,12 +934,21 @@ export interface RDim extends RBase {
    */
   calloutFrom?: boolean;
   /**
+   * Where this dimension's NUMBER is centred, when the place its own arithmetic gives it was taken by
+   * another number (card RM9.713, `src/annotation-settle.ts`). Set only on a `dims auto` chain span the
+   * drawing moved, and read by `dimNumber` there alone; purely a drawing fact, as `stagger` is.
+   */
+  textAt?: Point;
+  /**
    * The whole `dim` statement re-emitted with its two endpoints SWAPPED — the
    * machine-applicable fix text for `W_DIM_INSIDE`. Computed in `dim.resolve`
    * (where the AST expressions still exist) because lint sees only the IR.
    * Internal: never rendered, never part of describe()/Plan JSON.
    */
   _swapText?: string;
+  /** `dim faces|clear` as written, in its own frame, and whether an end found no wall (`W_DIM_NO_WALL`).
+   *  Read by Plan JSON alone, and never on a row a `place` carried out of that frame. */
+  _measure?: { kind: "faces" | "clear"; from: Point; to: Point; open: boolean };
   /**
    * UTF-16 span of the authored `offset` clause, or the zero-width point where one can be
    * inserted — copied from {@link import("./ast.js").DimNode.offsetSpan} so the
@@ -852,6 +974,8 @@ export interface RColumn extends RBase {
   kind: "column";
   at: Point;
   size: { w: number; h: number };
+  /** The author wrote this column's `id=` (set only then). Read by lint's `values`. Internal. */
+  _idWritten?: true;
 }
 
 /** One rectangle of a block stair. */
@@ -905,6 +1029,9 @@ export interface RStair extends RBase {
   /** On one flight of a block stair read as a run of its own (`flightsOf`): its
    *  {@link RStairFlight.risers}. Never on a stair as resolved. Internal. */
   _risers?: number;
+  /** How far it climbs from its storey (mm), on the copies a walk is measured over (`withRise`). Never on a stair as
+   *  resolved. Internal. */
+  _rise?: number;
   /** A block stair's flights, in climbing order. Absent on a straight stair. */
   flights?: RStairFlight[];
   /** A block stair's landings: `landings[i]` stands between `flights[i]` and `flights[i + 1]`. A stair
@@ -1357,6 +1484,8 @@ export interface ResolvedPlan {
   level?: number;
   /** The storey's name (`level 1 "Ground floor"`), when one was given. */
   levelName?: string;
+  /** The `level` statement a {@link levelName} is written in, for a report on it. */
+  _levelSpan?: Span | undefined;
   /**
    * The `zone` blocks this plan declares, in first-declaration order — the wing/department
    * grouping. Absent when the plan declares none, so an existing IR (and therefore

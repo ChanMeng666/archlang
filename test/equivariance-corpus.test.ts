@@ -285,10 +285,11 @@ const DRUM = (r: number): string =>
 const WITNESSES: Record<ClassName, [string, () => void][]> = {
   "facing-tie": [
     [
-      "(DECLARED) STILL resolves a corner window's tie N/S-first, so a quarter-turn changes it",
+      "(DECLARED) STILL resolves the tie of a window on a 45° wall N/S-first, so a quarter-turn changes it",
       () => {
-        const body = `${room(4000, 4000)}
-    window id=wc at (4000,0) width 900 wall shell`;
+        const body = `    wall id=shell exterior thickness 200 { (0,0) (4000,4000) (0,4000) close }
+    room id=r polygon (0,0) (4000,4000) (0,4000) label "Room"
+    window id=wc at (2000,2000) width 900 wall shell`;
         const v = reproduce("facing-tie", body, "r90", "windows[g.wc].facing");
         expect(v.expected).toBe('{"facing":"E"}'); // g · N
         expect(v.actual).toBe('{"facing":"S"}'); // the tie, read N/S-first on the turned plan
@@ -648,6 +649,24 @@ function probeCases(): ProbeCase[] {
 
 /** Closed classes: each former `STILL …` witness, inverted into the law it was waiting for. */
 describe("closed classes — each former witness is now the law", () => {
+  it("facing-tie's corner half: a window on a room's corner faces as its own wall does", () => {
+    for (const [x, y] of [
+      [0, 0],
+      [4000, 0],
+      [4000, 4000],
+      [0, 4000],
+    ])
+      for (const g of D4_TEST_ELEMENTS.filter((e) => e.name !== "e")) {
+        const body = `${room(4000, 4000)}\n    window id=wc at (${x},${y}) width 900 wall shell`;
+        const { vs, ctx } = witnessCase(body, g);
+        expect(ctx.obs0.summary.windows[0]).toMatchObject({ id: "g.wc", room: "g.r" });
+        expect(
+          vs.filter((v) => v.path.startsWith("windows")).map((v) => `${v.key}: ${v.expected} -> ${v.actual}`),
+          `(${x},${y}) ${g.name}`,
+        ).toEqual([]);
+      }
+  });
+
   for (const w of RASTER_WITNESSES) {
     it(`${w.cls} (backlog E.6–E.10): ${w.title} — every circulation fact is exactly equivariant`, () => {
       // Not vacuous: the lattice maps onto itself, so the raster IS compared, and the plan

@@ -17,8 +17,8 @@
  * RM9.285): the embed never runs it, so it has its own door (describe-core.ts) and chunk, and no
  * module on the embed path may import that door.
  *
- * The main page supplies KEEP_MEASURES, SHEET_RENDERERS and EDIT_ADVICE (keep-measures-core.ts), so its
- * results are the ones `compile()` gives. The embed supplies the measures and the sheet renderers once a
+ * The main page supplies KEEP_MEASURES, SHEET_RENDERERS and EDIT_ADVICE (drawing-tools.ts), so its
+ * results are the ones `compile()` gives, or none until the chunk behind them is in. The embed supplies the measures and the sheet renderers once a
  * source that needs them has loaded them (keep-measures-page.ts). It only displays messages and
  * catalogued remedies, so it passes no edit advice. playground/test/keep-measures.test.ts checks every call.
  */

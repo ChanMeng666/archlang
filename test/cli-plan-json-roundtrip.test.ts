@@ -72,8 +72,18 @@ type Outcome = { level?: number } & (
   | { kind: "no-compile"; codes: string[] }
 );
 
+/** Each example's outcome, worked out once: three laws below read it, and it depends on nothing but the file. */
+const roundTrips = new Map<string, Promise<readonly Outcome[]>>();
+function roundTrip(name: string): Promise<readonly Outcome[]> {
+  const held = roundTrips.get(name);
+  if (held) return held;
+  const out = runRoundTrip(name);
+  roundTrips.set(name, out);
+  return out;
+}
+
 /** Run one example through `-f json`, then `--from-json`, page by page, against the direct plan. */
-async function roundTrip(name: string): Promise<Outcome[]> {
+async function runRoundTrip(name: string): Promise<Outcome[]> {
   // The in-process renders can resolve in microtasks. Give worker replies a turn between examples.
   await yieldToEventLoop();
   const src = readFileSync(`examples/${name}`, "utf8");

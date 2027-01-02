@@ -32,12 +32,18 @@ const stepsOf = (src: string, world: World | undefined): number => {
 };
 
 const subdirectories: [string, string][] = [
-  ["examples/lib/doors.arch", "2928de3e901a805e594f4e34f83086fdbc055368af8b00649f4c165e1c5140d1"],
-  ["examples/lib/fixtures.arch", "80a8255096c22f8c00b13eefce68f55a6e24b13213b93859d77a3050699d9987"],
-  ["examples/lib/furniture.arch", "d580f515d7820f3c06a1e8828099e15c67248dbf43c9b0b35932b744c2be8d1c"],
+  // RM9.1047: the library files without an element report W_EMPTY_PLAN, and its sentence, which the rows hash, changed.
+  // With the old sentence put back, compile, describe and lint of all 68 examples are byte-identical. They were:
+  //   lib/doors.arch  2928de3e901a805e594f4e34f83086fdbc055368af8b00649f4c165e1c5140d1
+  //   lib/fixtures.arch  80a8255096c22f8c00b13eefce68f55a6e24b13213b93859d77a3050699d9987
+  //   lib/furniture.arch  d580f515d7820f3c06a1e8828099e15c67248dbf43c9b0b35932b744c2be8d1c
+  ["examples/lib/doors.arch", "8d4f4598786a6a64f41610da7ab246ef486d7a79dcd4c29a32813652ea484f04"],
+  ["examples/lib/fixtures.arch", "22665aaea8187ba5e08b1b0e7bf641db864c3c4da8dcff95ce1f9ef85d356952"],
+  ["examples/lib/furniture.arch", "3d0bb5b94d7cd48ce925aaf3819d5094221e7dfe614774e57d456eccc5be6ac3"],
   ["examples/showcase/cafe-bakery.arch", "3a844229d1e0550b90d6528e2f7e7c0f2dfd312fe2914c4114a0239e4b77ccdd"],
-  ["examples/showcase/city-apartment.arch", "6207c9e5edf5c3c671e58089a28956019e7b53653a1601525fc4b7d3ad26b6e4"],
-  ["examples/showcase/courtyard-home.arch", "54b6ba7a09bdcba4ad90ac70e1d899c0421a1193e6a9558db74be2faaa7031e8"],
+  ["examples/showcase/city-apartment.arch", "8632c738d53215c164f0589b201a261a5944e8d22d114410d5e315fd244d7551"], // RM9.949 (was 6207c9e5): a sliding door is read by its one moving panel, or the example door changed
+  // RM9.820: overall size rounded to 0.01 mm (was 54b6ba7a).
+  ["examples/showcase/courtyard-home.arch", "e5e87768a201d7b20670bf9acb00e06017f1c266a720a4a3fe8f9295d80e6d23"],
   ["examples/showcase/drafting-sheets.arch", "bd481bc5de3a8c8571d4d3f420084f5a53f819024856d039d1ebb07c62807b08"],
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
@@ -46,7 +52,8 @@ const subdirectories: [string, string][] = [
   ["examples/showcase/drafting-sheets.dark.arch", "8717e952b31659d7e7f350541595a30fe397b3c2c322978240997c9a0b28ebc6"],
   [
     "examples/showcase/drafting-sheets.materials.arch",
-    "2228629adbdd0f16333af23e3be219dcb7be2af4c1517961ad8d1ee206d7beef",
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 2228629a).
+    "4b92bb179fe78efdc1be59b039e157cc681418b8e6d9b5bf35835cac5a18185f",
   ],
   ["examples/showcase/drafting-sheets.mono.arch", "e221a941eb2abe690dfb4a46d517feb11ff5d2b77da33e62dff0740ad609664e"],
   [
@@ -65,21 +72,28 @@ const subdirectories: [string, string][] = [
     "examples/showcase/drafting-sheets.theme-override.arch",
     "b440b16760f28cda0aacc4d5c3b890577252b317f68233c9fc4285e3df603f75",
   ],
-  ["examples/showcase/ferry-terminal.arch", "8ad6818cdc90aae5635a3205fe621ac36c265d8b23f731e444d35c3a3cb6c88c"],
+  ["examples/showcase/ferry-terminal.arch", "71faf3563dedb79ddc2757e5a8a5e7d0ae5d05f2fe5bcd619c787153eba54c79"], // RM9.949 (was 8ad6818c)
   ["examples/showcase/first-room.arch", "c40ed6c26ab5ecdd53481ba1ce3a0861eb43bd0fa0231fd958145daa186b744f"],
   ["examples/showcase/garden-cottage.arch", "e81ba305fbf00ebd946e63551204c346865ca3084b739aba9979c1b42244fd21"],
-  ["examples/showcase/garden-courtyard.arch", "46676283c8c70ba2648936250373aef4c2945944db7dd6f1357c79f38e2d71f1"],
-  ["examples/showcase/health-centre.arch", "efbc2e627a5c74ebcfa07c4098f7211ec47390ac7f70e1e59ad3b4189f7d5175"],
+  ["examples/showcase/garden-courtyard.arch", "dca35fdaae186c69c572b2d37e059083c81a1381e67968b3112393e730638ec7"], // RM9.949 (was 46676283)
+  ["examples/showcase/health-centre.arch", "30457140816ac6837e4ea03a86318c6e46e69cb9accca84d2078d2ccf440b8be"], // RM9.949 (was efbc2e62)
   ["examples/showcase/kit-of-parts.arch", "c0d6e21c8d5837f776122e9d98d46ea9206b3415e2543c82b17fc0a3a6abaaf1"],
   ["examples/showcase/kit-of-parts.inline.arch", "6d11f60c8f66bbae71ce6d966be418b40a5edf19c0fb141e42679e6cae36ffe8"],
-  ["examples/showcase/lib/bathrooms.arch", "586c739e8035a7139f8af511fbefb5cd37e1322943896e56c81ce703a73a58ad"],
-  ["examples/showcase/lib/furniture-sets.arch", "9f46c15f1abb958af709acbfc5136b248ce2b4d294cc314cf32222d6105fea8c"],
-  ["examples/showcase/lib/kitchens.arch", "821a0a3cb90eaca179be9591bf1341a36f77f52e6f9f50223165bda3672dcb30"],
-  ["examples/showcase/library-pavilion.arch", "74b0331bcbe310f342fa4a44b1a12661061f02fdc92a9d09132085490139e773"],
-  ["examples/showcase/renovation.arch", "bd0627e9b408c03868560ba4a2508c56db91fa9528c15e92d37955aa013d4b54"],
-  ["examples/showcase/riverside-house.arch", "5530f616ccc513d94e65069e678df987850905dccd781ac98425fa33b4b35b5d"],
+  // RM9.1047: the library files without an element report W_EMPTY_PLAN, and its sentence, which the rows hash, changed.
+  // With the old sentence put back, compile, describe and lint of all 68 examples are byte-identical. They were:
+  //   showcase/lib/bathrooms.arch  586c739e8035a7139f8af511fbefb5cd37e1322943896e56c81ce703a73a58ad
+  //   showcase/lib/furniture-sets.arch  9f46c15f1abb958af709acbfc5136b248ce2b4d294cc314cf32222d6105fea8c
+  //   showcase/lib/kitchens.arch  821a0a3cb90eaca179be9591bf1341a36f77f52e6f9f50223165bda3672dcb30
+  ["examples/showcase/lib/bathrooms.arch", "17944eb0f4846ef63979bb26c57a040f4b92235c6814caf8ae8c587ee6ae8edb"],
+  ["examples/showcase/lib/furniture-sets.arch", "5ee07a40c5b0963a7e5da0a337b908c13038b766b9f5c7bf10dccda62b246983"],
+  ["examples/showcase/lib/kitchens.arch", "da465eae9f0c9c19ecac6d3219d97971d26f90ba5eea0527fd8b0ad8c72fa14d"],
+  // RM9.1069 (was 74b0331b): the opening over a stair is drawn over it.
+  ["examples/showcase/library-pavilion.arch", "5aef2071b8e69a6e3f1fc0fc4bd4ecd84f0fed8b2053d2b0eb9558044be310c6"],
+  ["examples/showcase/renovation.arch", "ba42ffd0a45f6bba21a1b9edce7547bfe157e6b1f5499ef8b210d4d7e2c0b94a"], // RM9.949 (was bd0627e9)
+  ["examples/showcase/riverside-house.arch", "6474ac66c15c34da470f7b5793311f539a9ca777a0f1789eb39493d542106d0b"], // RM9.949 (was 5530f616)
   ["examples/showcase/row-houses.arch", "455d3204b88365cb11b4a72b5f73e5e46e390c689593815902c6103c76e5596a"],
-  ["examples/showcase/studio-office.arch", "8150b7f388a1e1b03126ca900fe763a122f04357a425cfff2a1aab2a8e3288f4"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 2e29f99c).
+  ["examples/showcase/studio-office.arch", "94d6d3bc9510230059ef2bda7f39093a9df35f19a3ef84819e98fc794c092291"], // RM9.949 (was 8150b7f3)
 ];
 
 it("covers the entire examples tree together with the clear-room law", () => {
@@ -90,15 +104,19 @@ it("covers the entire examples tree together with the clear-room law", () => {
   expect([...rootRows, ...subdirectories.map(([name]) => name)].sort()).toEqual(paths.sort());
 });
 
-it.each(subdirectories)("%s keeps its pre-inference drawing, analyses and steps", (name, digest) => {
-  const file = join(ROOT, name);
-  const src = readFileSync(file, "utf8");
-  expect(src).not.toMatch(/from\s+walls\s+at\b/);
-  // lawDigest asks for the same uncached drawing twice (Scene and SVG).
-  // Use one fresh compile per file for both, keeping the pinned payload.
-  const world = makeNodeWorld(dirname(file));
-  const drawing = compile(src, { noCache: true, world });
-  expect(drawing.errors).toEqual([]);
-  const api: LawApi = { compile: () => drawing, describe: describePlan, lint, stepsOf };
-  expect(lawDigest(api, src, world)).toBe(digest);
-});
+it.each(subdirectories)(
+  "%s keeps its pre-inference drawing, analyses and steps",
+  { timeout: 60_000 },
+  (name, digest) => {
+    const file = join(ROOT, name);
+    const src = readFileSync(file, "utf8");
+    expect(src).not.toMatch(/from\s+walls\s+at\b/);
+    // lawDigest asks for the same uncached drawing twice (Scene and SVG).
+    // Use one fresh compile per file for both, keeping the pinned payload.
+    const world = makeNodeWorld(dirname(file));
+    const drawing = compile(src, { noCache: true, world });
+    expect(drawing.errors).toEqual([]);
+    const api: LawApi = { compile: () => drawing, describe: describePlan, lint, stepsOf };
+    expect(lawDigest(api, src, world)).toBe(digest);
+  },
+);

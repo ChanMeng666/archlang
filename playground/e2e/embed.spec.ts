@@ -171,6 +171,19 @@ test.describe("opening measurements", () => {
     await expect(page.locator(".pz-stage svg")).toContainText("West jamb");
   });
 
+  test("a long text is drawn cut off while the code that places it is late, then whole (RM9.950)", async ({ page }) => {
+    const release = await holdChunk(page, KEEP_CHUNK);
+    const long = `dim (0,0)->(900,0) offset -900 text "${"long words ".repeat(30)}"\n}`;
+    await page.goto(`/embed.html${await shareHash(SIMPLE_PLAN.replace(/\}$/, long))}`);
+    await expect(page.locator("#embedErr")).toContainText("may be cut off", { timeout: 12000 });
+    await expect(page.locator(".pz-stage svg")).toContainText("long words");
+    const cut = await page.locator(".pz-stage").innerHTML();
+    release();
+    await expect(page.locator("#embedErr")).toBeHidden();
+    await expect(page.locator(".pz-stage svg")).toContainText("long words");
+    expect(await page.locator(".pz-stage").innerHTML()).not.toBe(cut);
+  });
+
   test("an edit waiting for a real measurement survives reload in the draft and link", async ({ page }) => {
     await page.route(OPENINGS, (route) => route.abort());
     await gotoEdit(page, await shareHash(SIMPLE_PLAN));
@@ -208,6 +221,39 @@ test.describe("opening measurements", () => {
       if (!embed) await expect(page.locator("#errors")).toContainText("E_IMPERIAL_FORM");
     });
   }
+
+  for (const embed of [false, true]) {
+    test(`a cold ${embed ? "embed" : "page"} loads a roof's code, and only for a plan with a roof`, async ({
+      page,
+    }) => {
+      await emulateConnection(page, SAVE_DATA);
+      const requests: string[] = [];
+      page.on("request", (r) => {
+        if (OPENINGS.test(r.url())) requests.push(r.url());
+      });
+      const url = async (source: string) => `/${embed ? "embed.html" : ""}${await shareHash(source)}`;
+      const roof = /^ {2}roof.*$/m;
+      await page.goto(await url(GABLE.replace(roof, "")));
+      await expect(page.locator(".pz-stage svg")).toContainText("Attic");
+      expect(requests).toEqual([]);
+      await page.goto("about:blank");
+      const plain = GABLE.replace(/ dormer.*$/m, "");
+      await page.goto(await url(plain));
+      await expect(page.locator(".pz-stage svg")).toContainText("Attic");
+      // The editor page runs the same file twice, on the page and in its worker; the embed has no worker.
+      expect(new Set(requests).size).toBe(1);
+      if (embed) expect(requests).toHaveLength(1);
+      // The outline of the roof, the drawing's one dashed shape.
+      await expect(page.locator(".pz-stage svg polygon[stroke-dasharray]")).toHaveCount(1);
+    });
+  }
+
+  test("a cold embed says so when a roof's code does not load", async ({ page }) => {
+    await page.route(OPENINGS, (route) => route.abort());
+    await page.goto(`/embed.html${await shareHash(GABLE.replace(/ dormer.*$/m, ""))}`);
+    await expect(page.locator("#embedErr")).toContainText("Part of this drawing did not load");
+    await expect(page.locator(".pz-stage svg")).toHaveCount(0);
+  });
 
   test("Format waits for the first dormer before rewriting the document", async ({ page }) => {
     await emulateConnection(page, SAVE_DATA);
@@ -358,6 +404,29 @@ test.describe("opening measurements", () => {
     await status.expectFlash("Part of this drawing did not load. Reload the page to try again.");
     expect(await page.locator(".cm-content .cm-line").allTextContents()).toEqual(TAPE.split("\n"));
   });
+
+  for (const open of [true, false])
+    test(`the 3D tab drops the plan from before when a dormer does not load, ${open ? "open during the edit" : "opened after it"} (RM9.898)`, async ({
+      page,
+    }) => {
+      await page.route(OPENINGS, (route) => route.abort());
+      await gotoEdit(page, await shareHash(SIMPLE_PLAN));
+      const [tab, canvas, message] = ["#tab-preview3d", ".p3d-canvas", ".p3d-message"].map((s) => page.locator(s));
+      await tab!.click();
+      await expect(canvas!).toBeVisible();
+      if (!open) await page.locator("#tab-preview").click();
+      await typeSource(page, GABLE);
+      await expect(page.locator("#statusText")).toContainText("Part of this drawing did not load");
+      if (!open) await tab!.click();
+      await expect(message!).toHaveText(
+        "No 3D preview: Part of this drawing did not load. Reload the page to try again.",
+      );
+      await expect(canvas!).toBeHidden();
+      // A plan that needs nothing more is drawn again.
+      await typeSource(page, SIMPLE_PLAN);
+      await expect(canvas!).toBeVisible();
+      await expect(message!).toBeHidden();
+    });
 
   test("the reader arriving after the wait redraws the current plan", async ({ page }) => {
     const release = await holdOpenings(page);

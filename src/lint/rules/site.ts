@@ -10,7 +10,7 @@
  * model, no latitude and no date anywhere in ArchLang — "habitable rooms want the
  * equator-facing aspect" is a drafting heuristic, and a heuristic is all this reports.
  *
- * Four conditions, each carrying its reason:
+ * Five conditions, each carrying its reason:
  *
  *  - **Fires only when the plan declares a `site` with a `street` or a `hemisphere`.** No
  *    `site`, or a `site` with only a `boundary`, a `ground` or a `datum` (RM-D144, no
@@ -19,6 +19,8 @@
  *  - **Requires ≥ 1 window.** A zero-window bedroom is already `W_BEDROOM_NO_WINDOW`'s
  *    report; double-reporting one defect under two codes makes a `--code`-filtered read
  *    misleading.
+ *  - **Glass onto an open porch is not judged.** It lets in light, and how far is not worked out. So a room that
+ *    looks to the equator side only across one is filed to the coverage report (RM9.1016).
  *  - **Exact test, no fuzz.** "None faces `equator_side`" — not "none faces it or an
  *    adjacent quarter". A quarter-tolerance would be a threshold with no derivation.
  *  - **No `FixSuggestion`.** The remedy is "move a window to the other facade", which is
@@ -31,17 +33,15 @@
  * disagree about which way a window looks.
  */
 
-import { openingContact } from "../../analyze/connector-facts.js";
 import { roomUses } from "../../analyze/room-uses.js";
-import { windowServesRoom } from "../../analyze/connector-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import type { RRoom } from "../../ir.js";
+import type { RDoor, RRoom, RWindow } from "../../ir.js";
 import { planCenterOfRooms, toCompass, openingFacing } from "../../site.js";
 import { siteOrientation } from "../../site-orientation.js";
-import { otherLightOf } from "./per-room.js";
 import { siteBlock } from "../../site-block.js";
 import { northQuarterTurns } from "../../describe.js";
 import type { LintContext, LintRule } from "../context.js";
+import { windowRoomsOf, windowsLighting } from "../window-rooms.js";
 import { capFirst } from "../../naming.js";
 
 /**
@@ -76,12 +76,17 @@ export const roomNotEquatorFacing: LintRule = {
         return (
           isHabitable(r) &&
           rect &&
-          (ctx.windows.some((w) => openingContact(w, rect, ctx.roomRects, ctx.rules.tolMm)) ||
-            otherLightOf(ctx).glazedDoors.has(r.id))
+          (windowsLighting(ctx, r.id).length > 0 ||
+            windowRoomsOf(ctx).other.glazedDoors.has(r.id) ||
+            windowRoomsOf(ctx).other.ontoPorch.has(r.id))
         );
       });
       // A declared `site` with neither a `street` nor a `hemisphere` is not "no site" (RM-D144).
       if (judgeable) ctx.skip(siteBlock(ctx.ir) ? "no-orientation" : "no-site");
+      else if (ctx.rooms.some(isHabitable)) {
+        const { stop } = windowRoomsOf(ctx);
+        if (stop) ctx.skip(stop === "budget" ? "enclosure-budget" : stop);
+      }
       return [];
     }
 
@@ -95,13 +100,26 @@ export const roomNotEquatorFacing: LintRule = {
       if (!isHabitable(r)) continue;
       const rect = ctx.roomRects.get(r.id);
       if (!rect) continue;
-      const wins = ctx.windows.filter((w) => windowServesRoom(w, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs));
-      const doors = otherLightOf(ctx).glazedDoors.get(r.id) ?? [];
-      if (wins.length + doors.length === 0) continue;
-      const facings = [...wins, ...doors].map((w) =>
-        toCompass(openingFacing(w, rect, planCenter, ctx.roomRects, ctx.rules.tolMm), turns),
-      );
+      const { other, stop } = windowRoomsOf(ctx);
+      if (stop) {
+        ctx.skip(stop === "budget" ? "enclosure-budget" : stop, r);
+        continue;
+      }
+      const wins = windowsLighting(ctx, r.id);
+      const doors = other.glazedDoors.get(r.id) ?? [];
+      const porch = other.ontoPorch.get(r.id) ?? [];
+      if (wins.length + doors.length + porch.length === 0) continue;
+      const facing = (w: RWindow | RDoor) =>
+        toCompass(openingFacing(w, rect, planCenter, ctx.roomRects, ctx.rules.tolMm), turns);
+      const facings = [...wins, ...doors].map(facing);
       if (facings.includes(equator)) continue;
+      // Glass that looks that way across a porch may bring the light in: how far is not worked out.
+      if (porch.some((w) => facing(w) === equator)) {
+        ctx.skip("window-onto-open-porch", r);
+        continue;
+      }
+      // No other glass: the no-window rules file the room.
+      if (facings.length === 0) continue;
       out.push({
         severity: "warning",
         code: "W_ROOM_NOT_EQUATOR_FACING",

@@ -192,6 +192,9 @@ describe("PS0.10 — the main entrance", () => {
     // Lint is main's: the bedroom's own narrow door already sets its walk.
     ["n8a-token600.arch", { door: "d_front", basis: "entry-room", candidates: ["d_front"] }, null],
   ];
+  // The café's 1000 mm sliding WC door: one panel of two moves (RM9.949).
+  const ACCESSIBLE_WC_440 =
+    'W_PATH_TOO_NARROW: The walk from the entrance to "Accessible WC" squeezes to 440 mm (260 mm below the 700 mm minimum) — the bottleneck is the sliding door between "Cafe seating" and "Accessible WC" (one of its two panels), 440 mm clear.';
   it.each(probes)("probe %s: the fact, and lint as before", (name, fact, lintAsBefore) => {
     const src = read(`${FIX}/${name}`);
     expect(describePlan(src).access.mainEntrance).toEqual(fact);
@@ -205,7 +208,7 @@ describe("PS0.10 — the main entrance", () => {
             (m.startsWith("W_PATH_TOO_NARROW") && !name.startsWith("n8a")) ||
             m.includes("From the main entrance"),
         ),
-      ).toEqual([]);
+      ).toEqual(name.startsWith("p4") ? [ACCESSIBLE_WC_440] : []);
   });
 
   // A room blocked from the main entrance but holding its own door from outside is the mask
@@ -252,20 +255,26 @@ describe("PS0.10 — the main entrance", () => {
   it("s2: the studio's front door is named again, and the rooms its bedroom's garden door masked are reported", () => {
     const src = read(`${FIX}/s2-studio-bed-garden-blocked.arch`);
     expect(describePlan(src).access.mainEntrance).toEqual({ door: "d_main", basis: "sole", candidates: ["d_main"] });
-    // The bed starts at y=300. The first floor row at y=150 cannot take a radius
-    // of 150 at the middle, but the garden door extends past the bed's right edge.
+    // The bed's corner is at (5800,300) and the garden door's jamb at (5950,100), on the wall's inside face: 250 mm
+    // apart. Between the bed and the wall there are 200 mm.
     expect(describePlan(src).circulation!.blocked).toEqual([
-      { roomId: "r_bed", widestWayInMm: 300 },
-      { roomId: "r_hall", widestWayInMm: 300 },
-      { roomId: "r_bath", widestWayInMm: 300 },
+      { roomId: "r_bed", widestWayInMm: 250 },
+      { roomId: "r_hall", widestWayInMm: 250 },
+      { roomId: "r_bath", widestWayInMm: 250 },
     ]);
     expect(narrow(src).map((x) => x.message)).toEqual([
-      'The walk from the entrance to "Bedroom" squeezes to 300 mm and stops there — no way in is wider, so no route reaches the room (400 mm below the 700 mm minimum).',
+      'The walk from the entrance to "Bedroom" squeezes to 250 mm and stops there — no way in is wider, so no route reaches the room (450 mm below the 700 mm minimum) — "Bed" leaves 250 mm of the door from outside into "Bedroom" clear.',
       'The walk from the entrance to "Hall" is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).',
       'The walk from the entrance to "Bath" is blocked: furniture and its clearances leave no gap at all (0 mm against the 700 mm minimum).',
     ]);
     // Keep the masking control with an actual full-body approach to the garden door.
-    const clear = src.replace("(4300,300)", "(4300,500)");
+    // At y=800 the bed leaves the garden door more than the minimum; at y=500 it leaves the 427 mm from its corner
+    // to the jamb, and that is what is said.
+    const tight = narrow(src.replace("(4300,300)", "(4300,500)")).map((x) => x.message);
+    expect(tight).toContain(
+      'The walk from the entrance to "Bedroom" squeezes to 427 mm (273 mm below the 700 mm minimum) — "Bed" leaves 427 mm of the door from outside into "Bedroom" clear.',
+    );
+    const clear = src.replace("(4300,300)", "(4300,800)");
     expect(describePlan(clear).circulation!.blocked).toBeUndefined();
     expect(narrow(clear).map((x) => x.message)).toEqual([
       BLOCKED_BEDROOM,

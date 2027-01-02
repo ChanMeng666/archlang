@@ -10,20 +10,18 @@
  * are off, ask for no access graph and file no skip, so default `lint()` is byte-identical.
  */
 
+import { pieceMid } from "../../outline-reads.js";
+import { an } from "../../article.js";
 import { onPerimeter, openingContact } from "../../analyze/connector-facts.js";
 import { EXTERIOR_NODE, pointInRoomBox, roomAreaMm2 } from "../../analyze.js";
-import { largestPerimeterGapEdges } from "../../analyze/edge-cover.js";
-import { rectOf } from "../../analyze/size-rect.js";
+import { largestPerimeterGapEdges, type PerimeterSegment } from "../../analyze/edge-cover.js";
 import { isBedroom, isKitchen, isWetRoom, roomUses } from "../../analyze/room-uses.js";
 import { isCirculation, isGarage } from "../../analyze/room-kind-checks.js";
-import { windowServesRoom } from "../../analyze/connector-checks.js";
 import {
   largestPerimeterGap,
   largestPerimeterGapCircle,
   largestPerimeterGapRing,
 } from "../../analyze/perimeter-gap.js";
-import { litOtherwise, type OtherLight, otherLight } from "../../analyze/daylight.js";
-import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
 import { areaNeedsPrecision, floorMeasureMm2, wholeMm2 } from "../../area-reading.js";
@@ -43,6 +41,7 @@ import { innerFaceOfRoomEdge } from "../../fixture-orientation.js";
 import { RING_READS_PER_STEP } from "../../geometry/polygon.js";
 import { pairAllowance } from "../storey-allowance.js";
 import { payReads } from "../storey-steps.js";
+import { lackedWindow, roomHasWindow } from "../window-rooms.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "../../analyze/net-area-memo.js";
 import { netAreaOmission } from "../../analyze/net-area-omission.js";
 import { itemWords, pasteSet, roomDefiningItems, withClearances } from "../defining.js";
@@ -130,31 +129,6 @@ const GROSS_AREA_HINT =
 const GROSS_AREA_BUDGET_HINT =
   "gross-area: this room's net area was not measured because the net-area work this storey may cost (a count, `MAX_NET_PLAN_WORK`) was spent on the rooms before it, so its drawn area, to the wall centrelines, was read instead; the clause measures net floor.";
 
-const OTHER_LIGHT = new WeakMap<LintContext["roomRects"], OtherLight>();
-/** The storey's {@link otherLight}, read once per lint context. */
-export function otherLightOf(ctx: LintContext): OtherLight {
-  let light = OTHER_LIGHT.get(ctx.roomRects);
-  if (light === undefined) {
-    light = otherLight(ctx.ir, ctx.rooms, ctx.roomRects, ctx.rules.tolMm, ctx.building.roofLit);
-    OTHER_LIGHT.set(ctx.roomRects, light);
-  }
-  return light;
-}
-
-/**
- * Does any window serve the room? The one window-attribution fact the daylight rules read
- * (`W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`): {@link windowServesRoom}, a window centred
- * on the room's own perimeter, or one on an arc edge that the shape attributes to it (PS0.12) —
- * the tests `describe().windows[].room` is built from. A glazed door to the outside and a roof
- * window over the room's floor count as one ({@link otherLight}).
- */
-export function roomHasWindow(ctx: LintContext, r: RRoom): boolean {
-  return (
-    ctx.windows.some((win) => windowServesRoom(win, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs)) ||
-    litOtherwise(otherLightOf(ctx), r.id)
-  );
-}
-
 /**
  * Would `W_ROOM_NO_FIXTURE` report this room: a wet room or kitchen with no fixture of its
  * zone whose footprint centre is on its floor? A wet room is asked for a wet fixture, else a
@@ -166,10 +140,7 @@ export function lacksZoneFixture(ctx: LintContext, r: RRoom): boolean {
   const rect = ctx.roomRects.get(r.id)!;
   const want = isWet ? WET_FIX : KITCHEN_FIX;
   return !ctx.furniture.some((f) => {
-    const fr = rectOf(f);
-    const cx = fr.x + fr.w / 2;
-    const cy = fr.y + fr.h / 2;
-    return want.has(f.category) && pointInRoomBox({ x: cx, y: cy }, rect);
+    return want.has(f.category) && pointInRoomBox(pieceMid(f), rect);
   });
 }
 
@@ -180,9 +151,10 @@ export function lacksZoneFixture(ctx: LintContext, r: RRoom): boolean {
  * door on each side — and 5400 for a double, which is what the residential codes and the
  * trade both land on. It is deliberately NOT the rounder 3000: this field obeys the same
  * calibration rule the fixture catalog's clearances do ("tight enough that a normal layout
- * never trips it"), and a 5500 mm double garage is a normal, buildable layout that 3000 would
- * warn about — `examples/hillside-villa.arch`'s is exactly one. A garage that trips this is
- * genuinely too narrow to park in, not merely snug.
+ * never trips it"), and a double garage 5500 mm clear is a normal, buildable layout that 3000
+ * would warn about. The width is the clear one, between the walls' inner faces (RM9.936):
+ * `examples/hillside-villa.arch`'s garage is 5500 mm to the wall centrelines and 5200 mm clear, so
+ * it is 200 mm short for its two cars, and says so with an `expect`.
  */
 const CAR_BAY_WIDTH_MM = 2700;
 
@@ -202,8 +174,7 @@ const PARKED_CATEGORIES: ReadonlySet<string> = new Set(["car"]);
 /** The parked cars in a garage: `car` fixtures whose centre lies in the room's rectangle. */
 function parkedCars(ctx: LintContext, rect: { x: number; y: number; w: number; h: number }): number {
   return ctx.furniture.filter((f) => {
-    const fr = rectOf(f);
-    return PARKED_CATEGORIES.has(f.category) && pointInRoomBox({ x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 }, rect);
+    return PARKED_CATEGORIES.has(f.category) && pointInRoomBox(pieceMid(f), rect);
   }).length;
 }
 
@@ -231,7 +202,7 @@ function noFixtureHint(ctx: LintContext, r: RRoom): string {
   if ("stmts" in paste)
     return `Place the fixtures that make it a ${noun(r)} (nothing to import) — e.g. ${paste.stmts.map((s) => `\`${s}\``).join(" and ")}.`;
   const fp = paste.footprint;
-  return `Place the fixtures that make it a ${noun(r)} (nothing to import), ${named}: a \`${paste.item.category}\`${fp ? ` (${fmt2(fp.along)} along a wall, ${fmt2(fp.depth)} deep)` : ""} does not fit, because ${pasteFailureWhy(ctx, paste.failure)}.`;
+  return `Place the fixtures that make it a ${noun(r)} (nothing to import), ${named}: ${an(`\`${paste.item.category}\``)}${fp ? ` (${fmt2(fp.along)} along a wall, ${fmt2(fp.depth)} deep)` : ""} ${paste.failure === "approach-unmeasured" ? "has no place the check can vouch for" : "does not fit"}, because ${pasteFailureWhy(ctx, paste.failure)}.`;
 }
 
 /** The `W_ROOM_NO_FIXTURE` hint's {@link pasteSet} of a room, taken once per lint context and
@@ -266,6 +237,10 @@ export function pasteFailureWhy(ctx: LintContext, failure: PasteFailure, categor
     return "no position tried on its walls cleared the doors and furniture while keeping the headboard away from low windows, so place the bed by hand or make room first";
   if (failure === "stove-unverified")
     return "this lint run reached its limit for checking stove placements between worktops, so place the stove by hand";
+  if (failure === "approach-unmeasured")
+    return "the positions found clear of everything else stand near a doorway in a curved wall, whose clear floor is not measured, so place it by hand, clear of that doorway";
+  if (failure === "side-wall")
+    return `no position tried on its walls was clear and had its centreline within ${ctx.rules.wcAccessibleSideWallMaxMm} mm of a side wall, as an accessible WC needs, so place it by hand, or make room first`;
   return failure === "grid"
     ? `the plan's \`grid ${fmt2(ctx.ir.grid)}\` snaps that footprint away, so use a finer grid`
     : failure === "grid-offset"
@@ -330,8 +305,7 @@ export function bedroomBeds(ctx: LintContext, r: RRoom): BedReading {
   const rect = ctx.roomRects.get(r.id)!;
   const beds = ctx.furniture.filter((f) => {
     if (!BED_CATEGORIES.has(f.category)) return false;
-    const fr = rectOf(f);
-    return pointInRoomBox({ x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 }, rect);
+    return pointInRoomBox(pieceMid(f), rect);
   });
   if (beds.length === 0) return "no-bed";
   if (beds.length >= 2) return "double";
@@ -705,12 +679,12 @@ export const perRoomRules: LintRule = {
       }
 
       // A bedroom needs natural light / egress.
-      if (isBedroom(r) && !roomHasWindow(ctx, r)) {
+      if (isBedroom(r) && roomHasWindow(ctx, r, ["W_BEDROOM_NO_WINDOW"]) === false) {
         out.push({
           severity: "warning",
           code: "W_BEDROOM_NO_WINDOW",
           ...at(r),
-          message: `${capFirst(nameOf(r, "bedroom"))} has no window.`,
+          message: `${capFirst(nameOf(r, "bedroom"))} has ${lackedWindow(ctx, r.id, "no window")}.`,
           hints: ["Add a `window` on an exterior wall of this room."],
         });
       }
@@ -730,12 +704,13 @@ export const perRoomRules: LintRule = {
               ctx.work.wetRoomReads = (ctx.work.wetRoomReads ?? 0) + reads;
               if (building) ctx.work.wetRoomIndexes = (ctx.work.wetRoomIndexes ?? 0) + 1;
             };
-            gap = r.circle
-              ? largestPerimeterGapCircle(r.circle.c, r.circle.r, segs, rules.tolMm)
-              : r.edges
-                ? largestPerimeterGapEdges(r.edges, segs, rules.tolMm, "wall", pay)
-                : r.poly
-                  ? largestPerimeterGapRing(r.poly, ir.walls, rules.tolMm, segs, pay)
+            const { circle, poly, edges } = r._contact ?? r;
+            gap = circle
+              ? largestPerimeterGapCircle(circle.c, circle.r, segs, rules.tolMm)
+              : edges
+                ? largestPerimeterGapEdges(edges, segs, rules.tolMm, "wall", pay)
+                : poly
+                  ? largestPerimeterGapRing(poly, ir.walls, rules.tolMm, segs, pay)
                   : largestPerimeterGap(rect, ir.walls, rules.tolMm, segs, pay);
           });
         if (stop) ctx.skip(stop === "budget" ? "enclosure-budget" : stop, r);
@@ -771,7 +746,8 @@ export const perRoomRules: LintRule = {
 
       // A garage too narrow to park in. Appended to the per-room sequence, never inserted.
       //
-      // The measure is the ROOM's short side, and the rule DECLINES a polygon room rather
+      // The measure is the ROOM's short side between its walls' inner faces (RM9.936), as its depth is
+      // below. The rule DECLINES a polygon or round room rather
       // than approximating one: a bounding box's short side is not a concave floor's clear
       // width, and a derived measurement taken from a shape's box instead of the shape is
       // the defect class this repository has already shipped six of. A garage is a rectangle
@@ -783,17 +759,17 @@ export const perRoomRules: LintRule = {
         // could not park in does not become sound by having no car drawn in it.
         const bays = Math.max(1, cars);
         const need = bays * CAR_BAY_WIDTH_MM;
-        const have = drawnMm(Math.min(rect.w, rect.h));
-        if (have < need) {
+        const have = roomClearShortSideMm(ctx, r);
+        if (have !== null && have < need) {
           const d = deficitMm(need, have);
           const drawn = cars === 0 ? "no car drawn, so one bay is assumed" : `${cars} car${cars === 1 ? "" : "s"}`;
           out.push({
             severity: "warning",
             code: "W_GARAGE_TOO_NARROW",
             ...at(r),
-            message: `${capFirst(nameOf(r, "garage"))} is ${d.available} mm across its short side, under the ${d.required} mm ${bays} bay${bays === 1 ? "" : "s"} need (${drawn}) — ${d.short} mm short.`,
+            message: `${capFirst(nameOf(r, "garage"))} is ${d.available} mm across its short side, between its wall faces, under the ${d.required} mm ${bays} bay${bays === 1 ? "" : "s"} need (${drawn}) — ${d.short} mm short.`,
             hints: [
-              `A parking bay wants ${CAR_BAY_WIDTH_MM} mm of clear width — body plus a door opening each side.`,
+              `A parking bay wants ${CAR_BAY_WIDTH_MM} mm of clear width — body plus a door opening each side (the drawn size runs to the wall centrelines, so add half of each wall's thickness).`,
               cars > 1
                 ? "Widen the room, or park fewer cars in it."
                 : "Widen the room, or drop the `uses garage` tag if it is not one.",
@@ -905,15 +881,26 @@ const DOUBLE_HINT = `It reads as a double bedroom from its bed: a \`double_bed\`
 
 /** The open runs of the storey ({@link LintContext.openRuns}, B3a) as wall segments of
  *  their own span: what a perimeter-cover measure counts as closing the edge. */
-function openRunSegs(ctx: LintContext): WallSegment[] {
-  return ctx.openRuns.flatMap((c, index) => {
+function openRunSegs(ctx: LintContext): PerimeterSegment[] {
+  return ctx.openRuns.flatMap<PerimeterSegment>((c, index) => {
     const h = c.host;
     if (!h) return [];
     if (h.arc) {
       const mid = arcParamAt(h.arc, c.at);
       const half = c.width / arcLength(h.arc) / 2;
       const arc = subArc(h.arc, Math.max(0, mid - half), Math.min(1, mid + half));
-      return [{ a: arc.a, b: arc.b, arc, thickness: h.thickness, category: h.category, wallId: h.wallId, index }];
+      return [
+        {
+          openRun: true,
+          a: arc.a,
+          b: arc.b,
+          arc,
+          thickness: h.thickness,
+          category: h.category,
+          wallId: h.wallId,
+          index,
+        },
+      ];
     }
     const dx = h.b.x - h.a.x;
     const dy = h.b.y - h.a.y;
@@ -923,6 +910,7 @@ function openRunSegs(ctx: LintContext): WallSegment[] {
     const uy = (dy / len) * (c.width / 2);
     return [
       {
+        openRun: true,
         a: { x: c.at.x - ux, y: c.at.y - uy },
         b: { x: c.at.x + ux, y: c.at.y + uy },
         thickness: h.thickness,

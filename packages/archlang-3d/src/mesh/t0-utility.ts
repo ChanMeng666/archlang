@@ -9,7 +9,26 @@
  * hand. Three families hang on the wall at a ledgered height (`mountMm`): the wall cabinet, the hood
  * and the urinal.
  */
-import { cabinet, clamp, MAX_DOORS, P, type Part, pair, span, type T0Family } from "./t0-kit.js";
+import { MATERIAL_SLOTS } from "../materials.js";
+import { pushAll } from "../many.js";
+import { MAX_SECTIONS } from "../cabinet-limits.js";
+import type { CabinetSection, SectionKind, Um } from "../scene3d/types.js";
+import {
+  boxOf,
+  cabinet,
+  clamp,
+  clipPart,
+  MAX_DOORS,
+  P,
+  type Part,
+  pair,
+  seated,
+  span,
+  type T0Family,
+} from "./t0-kit.js";
+
+/** A round bar lying across the width. */
+const ROD = { axis: "x", round: true } as const;
 
 /** A bar handle across the front, centred, `half` either side, at height `y`. */
 const bar = (half: number, z0: number, z1: number, y: number): Part =>
@@ -51,6 +70,183 @@ function laundry(W: number, D: number, dryer: boolean): Part[] {
     P("rubber", -R * 0.78, R * 0.78, hd - 10, hd - 6, cy - R * 0.78, cy + R * 0.78, { axis: "z", round: true }),
     P("glass", -R * 0.62, R * 0.62, hd - 6, hd, cy - R * 0.62, cy + R * 0.62, { axis: "z", round: true }),
   ];
+}
+
+/** A detail of a section's front, by the name its ledger row gives it. */
+type Detail = [name: string, ...parts: Part[]];
+
+/**
+ * The front of one section: `x` its half-width, `y0..y1` its height, `zf` the back of its panels, `z` their
+ * face and `hd` the front of the footprint, which the handles reach. Every measure is fixed down to the height
+ * the section is drawn for, and in proportion below it, so nothing leaves a low section.
+ */
+type Front = (x: number, y0: number, y1: number, zf: number, z: number, hd: number) => Detail[];
+
+/** An appliance's window in its door: the dark inside behind a pane. */
+const glazed = (x: number, y0: number, y1: number, z: number, hd: number, k: number): Detail[] => {
+  const e = (hd - z) / 20;
+  const rim = 6 * Math.min(e, k);
+  return [
+    ["window", P("screen", -x, x, z, z + 2 * e, y0, y1, { axis: "z", radius: 12 })],
+    ["glass", P("glass", -x - rim, x + rim, z + 2 * e, z + 5 * e, y0 - rim, y1 + rim, { axis: "z", radius: 14 })],
+  ];
+};
+
+const SECTION_FRONTS: Readonly<Record<SectionKind, { inside: "paint" | "appliance"; front: Front }>> = {
+  drawer: {
+    inside: "paint",
+    front(x, y0, y1, zf, z, hd) {
+      const k = Math.min(1, (y1 - y0) / 200);
+      const y = y1 - 50 * k;
+      return [
+        ["front", P("paint", -x, x, zf, z, y0, y1)],
+        ["pull", P("metal", -Math.min(x * 0.6, 260), Math.min(x * 0.6, 260), z, hd, y - 8 * k, y + 8 * k, ROD)],
+      ];
+    },
+  },
+  oven: {
+    inside: "appliance",
+    // `oven`'s own front (above): the control band over a glazed door with a bar across its top.
+    front(x, y0, y1, zf, z, hd) {
+      const k = Math.min(1, (y1 - y0) / 500);
+      const band = y1 - 106 * k;
+      const door = band - 4 * k;
+      const kx = Math.min(x * 0.16, 70);
+      const at = x * 0.64;
+      const r = Math.min(18 * k, x * 0.08);
+      const c = y1 - 53 * k;
+      return [
+        ["control_band", P("appliance", -x, x, zf, z, band, y1)],
+        ["display", P("screen", -kx, kx, z, z + (hd - z) * 0.2, c - 20 * k, c + 20 * k)],
+        ["knobs", ...pair(P("metal", -at - r, -at + r, z, hd, c - r, c + r, { axis: "z", round: true }))],
+        ["door", P("appliance", -x, x, zf, z, y0, door)],
+        ...glazed(x * 0.76, y0 + 60 * k, door - 100 * k, z, hd, k),
+        ["bar_handle", P("metal", -x * 0.8, x * 0.8, z, hd, door - 55 * k, door - 37 * k, ROD)],
+      ];
+    },
+  },
+  microwave: {
+    inside: "appliance",
+    // The core's keypad is on one side; here the panel is a band over the door, the same left and right, so a
+    // cabinet the plan draws symmetric gains no hand.
+    front(x, y0, y1, zf, z, hd) {
+      const k = Math.min(1, (y1 - y0) / 300);
+      const band = y1 - 80 * k;
+      const c = y1 - 40 * k;
+      const s = Math.min(12 * k, x * 0.04);
+      const face = z + (hd - z) * 0.2;
+      return [
+        ["control_band", P("appliance", -x, x, zf, z, band, y1)],
+        ["display", P("screen", -x * 0.2, x * 0.2, z, face, c - 18 * k, c + 18 * k)],
+        [
+          "keys",
+          ...[0.36, 0.5, 0.64].flatMap((at) => pair(P("metal", -x * at - s, -x * at + s, z, face, c - s, c + s))),
+        ],
+        ["door", P("appliance", -x, x, zf, z, y0, band - 4 * k)],
+        ...glazed(x * 0.8, y0 + 40 * k, band - 44 * k, z, hd, k),
+      ];
+    },
+  },
+  cabinet: {
+    inside: "paint",
+    front(x, y0, y1, zf, z, hd) {
+      const k = Math.min(1, (y1 - y0) / 500);
+      const half = 150 * k;
+      // As near a hand's height as the doors reach: low on the doors over an oven, high on a low pair.
+      const y = clamp(1050, y0 + 60 * k + half, y1 - 60 * k - half);
+      const at = Math.min(40, x * 0.3);
+      const r = Math.min(8, at * 0.4);
+      return [
+        ["doors", ...span(2, x, 4).map(([a, b]) => P("paint", a, b, zf, z, y0, y1))],
+        ["pulls", ...pair(P("metal", -at - r, -at + r, z, hd, y - half, y + half, { round: true }))],
+      ];
+    },
+  },
+};
+
+/** A length in mm to the whole micrometre, as it is built. */
+const round3 = (v: number): number => Math.round(v * 1000) / 1000;
+
+/** Micrometres as a message writes them, in mm. */
+const mm = (v: Um): string => `${v / 1000} mm`;
+
+/**
+ * A tall cabinet `W` × `D` mm, `height` µm to its top, divided into `sections` from the floor up (card
+ * RM9.958, `docs/plans/product-roadmap/design/stacked-appliances.md`): one case, whose two sides, back and top
+ * run on past every section, and in it each section's own body, from exactly its bottom to exactly its top,
+ * behind its own front. A 4 mm gap between two fronts is centred on the height where the sections meet. The
+ * case stands on the floor with no recessed plinth: the lowest section's height starts there.
+ *
+ * The heights are the caller's, never stretched or padded: a list that does not add up to `height` throws.
+ * `defaults` are the details this package assumed, as ledger rows: per section, each detail as built, its
+ * width and height in mm (of one door, knob or key; one that is not drawn for want of room is not named).
+ *
+ * Work and output grow with the number of sections only, at most `MAX_SECTIONS`.
+ */
+export function sectionedCabinet(
+  W: number,
+  D: number,
+  height: Um,
+  sections: readonly CabinetSection[],
+): { parts: Part[]; defaults: Array<{ field: string; value: unknown; rule: string }> } {
+  if (sections.length === 0) throw new RangeError("A cabinet needs at least one section.");
+  if (sections.length > MAX_SECTIONS)
+    throw new RangeError(`A cabinet takes at most ${MAX_SECTIONS} sections. This one has ${sections.length}.`);
+  let total = 0;
+  for (const { kind, height: h } of sections) {
+    if (!Object.hasOwn(SECTION_FRONTS, kind)) throw new RangeError(`A cabinet has no "${kind}" section.`);
+    if (!(Number.isSafeInteger(h) && h > 0))
+      throw new RangeError(`A section's height is a positive whole number of micrometres. This ${kind} is ${mm(h)}.`);
+    total += h;
+  }
+  if (total !== height) throw new RangeError(`Sections total ${mm(total)}. Cabinet height is ${mm(height)}.`);
+
+  const [hw, hd, H] = [W / 2, D / 2, height / 1000];
+  const t = Math.min(18, W / 8);
+  const roof = (height - Math.ceil(Math.min(18_000, height / 8))) / 1000;
+  // The front 40 mm: 20 of panel and 20 of handle, less on a cabinet too shallow for them.
+  const e = Math.min(1, D / 200);
+  const [back, zf, z] = [-hd + 18 * e, hd - 40 * e, hd - 20 * e];
+  // The case and the bodies close the stack, so they skip `clipPart`: none is left out for being under 1 mm thin.
+  // One is missing only where it has no size in whole micrometres, or is a body inside the top board's height.
+  const parts: Part[] = [
+    ...pair(P("paint", -hw, -hw + t, -hd, z, 0, H)),
+    P("paint", -hw + t, hw - t, -hd, back, 0, roof),
+    P("paint", -hw + t, hw - t, -hd, z, roof, H),
+  ];
+  const defaults: Array<{ field: string; value: unknown; rule: string }> = [
+    {
+      field: "case_mm",
+      value: { side: round3(t), top: round3(H - roof), plinth: 0, gap_between_fronts: 4 },
+      rule: "furniture-section-case-default",
+    },
+  ];
+  let at = 0;
+  sections.forEach(({ kind, height: h }, i) => {
+    const { inside, front } = SECTION_FRONTS[kind];
+    const [y0, top] = [at / 1000, (at + h) / 1000];
+    at += h;
+    const y1 = Math.min(top, roof);
+    // A section no higher than the case's top board is that board.
+    if (y1 > y0) parts.push(P(inside, -hw + t, hw - t, back, zf, y0, y1));
+    const built: Record<string, [number, number]> = {};
+    for (const [name, ...ps] of front(hw - t - Math.min(2, t), y0 + 2, y1 - 2, zf, z, hd)) {
+      const kept = y1 - y0 > 4 ? ps.flatMap((p) => clipPart(p, hw, hd, y0 + 2, y1 - 2) ?? []) : [];
+      const one = kept[0];
+      // A pane with no dark inside behind it would stand off the door: on a shallow cabinet neither is drawn.
+      if (!one || (name === "glass" && !built.window)) continue;
+      pushAll(parts, kept);
+      built[name] = [round3(one.x1 - one.x0), round3(one.y1 - one.y0)];
+    }
+    defaults.push({ field: `front_mm(${i + 1}:${kind})`, value: built, rule: "furniture-section-front-default" });
+  });
+  const used = new Set(parts.map((p) => p.mat));
+  defaults.push({
+    field: "material(sections)",
+    value: MATERIAL_SLOTS.filter((m) => used.has(m)),
+    rule: "furniture-material-default",
+  });
+  return { parts, defaults };
 }
 
 export const T0_UTILITY: Readonly<Record<string, T0Family>> = {
@@ -238,6 +434,26 @@ export const T0_UTILITY: Readonly<Record<string, T0Family>> = {
       ];
     },
   },
+  squat_wc: {
+    names: ["squat_wc", "squat_toilet"],
+    heightMm: 30,
+    materials: ["ceramic", "metal"],
+    gen(W, D) {
+      const [hw, hd] = [W / 2, D / 2];
+      // `drawSquatWc`: a slab at the floor with the pan let into it, a footrest either side. The pan is a
+      // shallow recess (nothing is built below the floor), its waste near the back.
+      const half = Math.min(W * 0.21, D * 0.2);
+      const hole = { x0: -half, x1: half, z0: -hd + D * 0.14, z1: hd - D * 0.09, radius: half * 0.75 };
+      const r = half * 0.28;
+      const cz = -hd + D * 0.28;
+      return [
+        P("ceramic", -hw, hw, -hd, hd, 0, 4, { radius: Math.min(W, D) * 0.06 }),
+        P("metal", -r, r, cz - r, cz + r, 4, 6, { round: true }),
+        P("ceramic", -hw, hw, -hd, hd, 4, 20, { radius: Math.min(W, D) * 0.06, holes: [hole] }),
+        ...pair(P("ceramic", -W * 0.44, -W * 0.27, -hd + D * 0.34, -hd + D * 0.74, 20, 30, { radius: W * 0.04 })),
+      ];
+    },
+  },
   laundry_sink: {
     names: ["laundry_sink", "laundry_tub"],
     heightMm: 1150,
@@ -349,28 +565,29 @@ export const T0_UTILITY: Readonly<Record<string, T0Family>> = {
     names: ["bar_counter"],
     heightMm: 1050,
     materials: ["wood", "cushion", "stone", "metal", "rubber"],
-    gen(W, D) {
+    // `drawBarCounter`: the top over the back of the footprint, the overhang, a footrail, and the
+    // stools on the front band.
+    ...seated("bar_counter", (W, D, plan) => {
       const [hw, hd] = [W / 2, D / 2];
-      // `drawBarCounter`: the top over the BACK 62% of the depth, the overhang, a footrail, and
-      // 1.2 stools per counter-depth of run, [1, 8], seated on the front band.
-      const zt = -hd + D * 0.62;
-      const n = clamp(Math.round((W / D) * 1.2), 1, 8);
-      const r = Math.min((0.4 * W) / n, 0.3 * D, 200);
-      const stools = span(n, hw, 0).map(([a, b]) => (a + b) / 2);
+      const zt = boxOf(plan.top).z1;
       return [
         P("rubber", -hw + 40, hw - 40, -hd + 40, zt - 120, 0, 80),
         P("wood", -hw, hw, -hd, zt - 90, 80, 1020),
         P("stone", -hw, hw, -hd, zt, 1020, 1050, { radius: 8 }),
         P("metal", -hw + 40, hw - 40, zt - 70, zt - 40, 180, 210, { axis: "x", round: true }),
-        ...stools.flatMap((c) => [
-          P("cushion", c - r, c + r, hd - 2 * r, hd, 720, 770, { round: true }),
-          P("metal", c - 22, c + 22, hd - r - 22, hd - r + 22, 0, 720, { round: true }),
-          ...(n <= 6
-            ? [P("metal", c - r * 0.75, c + r * 0.75, hd - r * 1.75, hd - r * 0.25, 0, 12, { round: true })]
-            : []),
-        ]),
+        ...plan.seats.flatMap(({ at: { x, y: z }, w, round }) => {
+          const r = w / 2;
+          const post = Math.min(22, r * 0.6);
+          return [
+            P("cushion", x - r, x + r, z - r, z + r, 720, 770, { round }),
+            P("metal", x - post, x + post, z - post, z + post, 0, 720, { round: true }),
+            ...(plan.seats.length <= 6
+              ? [P("metal", x - r * 0.75, x + r * 0.75, z - r * 0.75, z + r * 0.75, 0, 12, { round: true })]
+              : []),
+          ];
+        }),
       ];
-    },
+    }),
   },
   pantry: {
     names: ["pantry", "tall_cabinet", "larder"],

@@ -63,10 +63,14 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `scene3d/build.ts` splits paired window cuts along the corner mitre before building
   sills and lintels. `mesh/openings.ts` follows the same mitre for reveal linings
-  and trim clearance. `mesh/slab.ts` checks a polygon opening against accepted
+  and trim clearance. The core's `windowFloorSide`, asked of the rooms as drawn, decides every window's side.
+  Where the floor polygons give a different answer, `Opening.floorSide` carries the correction
+  through Scene3D to both trim and rail clearance. Older cores and scenes use the polygon.
+  `mesh/slab.ts` checks a polygon opening against accepted
   cells with `BoxTree.intersects`. In `mesh/build.ts`, a window shortened by a slab uses the
   same rail sizing as a written short window. Curved frames and glass stay within
-  the host thickness. Furniture placement and trim clearance share the named room's
+  the host thickness. On a curved host at most 2 mm thicker than the frame is deep, the sill and the board stand proud
+  of the faces; reading them against their neighbours has its own allowance (`Chimneys.atTrim`). Furniture placement and trim clearance share the named room's
   lift or the highest finish under the centre. Outdoor wall fixtures move with the
   wall and report their underside above the local finish at each fixture's centre.
 - `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`, and what of an `outdoor` surface lies over
@@ -74,7 +78,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
   (body + sill + lintel per opening, meeting vertex to vertex; cut along the edge of the slab above,
   `cutUnder`, so the part under it stops at its underside; `plan-index.ts` spares it the points and edges
-  that cannot matter, and `slab-cuts.ts` limits a build's work on it; `box-tree.ts` finds what stands near a box where thousands of
+  that cannot matter, and `slab-cuts.ts` limits a build's work on it; `parts-budget.ts` bounds the parts of a model's furniture, counted by `t0PartCount` before any is built (card RM9.1049); `shared-cuts.ts` parts the openings that overlap along their wall, so each part is filled once (card RM9.968); `box-tree.ts` finds what stands near a box where thousands of
   things stand in one row, and `edge-points.ts` the vertex on a cap triangle's edge, within `MAX_CAP_SPLIT_WORK`, card RM9.570), demolished walls as translucent
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
   `door:<id>:glass`/`:frame`; under `--doors plan` a sliding, barn or pocket door's leaves stand at
@@ -102,7 +106,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,
   `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`, and
   a `roof polygon` that covers a whole room there alone or with others on its source storey joins the same list
-  (`scene3d/polygon-carry.ts` describes the rule; `scene3d/polygon-gaps.ts` ledgers the narrow gap that kept several
+  (`scene3d/polygon-carry.ts` describes the rule, and `shareWalls` there says which roofs trade height over a wall they share, on their own storey too; `scene3d/polygon-gaps.ts` ledgers the narrow gap that kept several
   from it, with an allowance of its own, and moves nothing). The core leaves it out, as it may be a canopy. The preview
   marks it `polygon` so that the assumed flat roof beside it is
   settled area by area, not by the share of the outline (`mesh/roof-beside.ts`; floor with no `room` is found once, in
@@ -258,9 +262,20 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   A split allows two crossings per nearby flue edge, enough to enter and leave a convex part.
   If a cut exceeds the allowance or fails the polygon checks, the complete original roof
   stays in place and the ledger records `roof-chimney-cut-unresolved` for each affected ring.
+  A family whose symbol draws its own seats (`seated`, `t0-kit.ts`: a dining, meeting, patio or picnic table,
+  a workstation, a reception desk, a bar counter, a vanity, a piano) is built on the top and the seats the core's
+  `symbolSeating` gives, so no chair band or seat count is written here; a core without it leaves a grey box,
+  ledgered (`furniture-seats-not-read`).
+  An island with a `seating` clause (`island.ts`) is raised from the outlines and the stool middles `describe()` gives
+  (`Furniture.seating`, read by `seatedIslands` in `adaptPlan`), at any angle; the trim and the walk read the worktop
+  and the square under each stool (`standsOn`), not one box round them.
+  A tall cabinet with a `sections` block (`Furniture.sections`, the core's `RFurniture.sections` in µm) is built as
+  that list from the floor up (`sectionedCabinetShells`, `t0.ts`; fronts and limits in `sectionedCabinet`,
+  `t0-utility.ts`): one case of the written height, in place of the family's default. Its assumed details have ledger
+  rows of their own, by the piece's id (card RM9.958).
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default
-  height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`); a handed one
+  height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`; `mesh/furniture-fit.ts` finds a piece through a pitched roof, `furniture-through-roof`, or over the wall it hangs on, `furniture-hung-above-its-wall`); a handed one
   (`T0_HANDED`: L-sofa, chaise, grand piano, reception desk; a bicycle or a motorcycle laid along
   its width, `handedAt`) is built reflected when the core's Plan JSON says the plan reflects it
   (`Furniture.mirror`, read by `adaptPlan` through `planToJson`).
@@ -384,7 +399,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `level:L<n>` node per storey, under it one node per Mesh3D node named `<kind>:<id>[:<part>]`
   (`nameOf` writes the id's `:`, `/`, `%` and spaces percent-encoded; `extras.archlang.id` has it as it is), its facts in `extras.archlang`; deterministic bytes.
 - `src/check/verify.ts`: V-SCH-01, V-GEO-02, V-GLTF-01 (Khronos glTF-Validator, 0 errors and 0
-  warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6).
+  warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6, and stand as written).
+  For a GLB alone, `checkGlbFile` reads the solids back (`src/check/glb-file.ts`: its own bounded reader, `GLB_LIMITS`)
+  and lists what it did not run. `src/glb/notes.ts`: the ledger rows for what a GLB drops of its Scene3D.
 - A host page's calls (card RM9.14) are the README's "In a page": `mountReplay`'s `onContextLost` /
   `onContextRestored` and `handle.contextLost` (the mount holds the frame while the context is away and
   draws again on its return; `e2e/host-hooks.e2e.ts`), `view.showStoreys`, `view.restore` / `view.state`

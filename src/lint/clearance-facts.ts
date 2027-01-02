@@ -17,17 +17,30 @@
  * as the messages round them ({@link mm}). Reads only; `lint()` never sees it.
  */
 
+import { outlinesUnread, takeOutline, partsAlong } from "./outline-steps.js";
 import { DEFAULT_CLEAR_ALLOWANCE_MM } from "../analyze.js";
 import { connectorClearWidth } from "../analyze/access-graph.js";
+import { openPart } from "../analyze/door-pair-spans.js";
 import { rectOf } from "../analyze/size-rect.js";
+import { fixtureSits, type FixtureSits } from "../fixture-sits.js";
 import { frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
 import type { DeclaredObstacle } from "../furniture-relation.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/door-rects.js";
+import {
+  blockIn,
+  DOORWAY_WIDTH_MM,
+  doorLandingRect,
+  openingBlock,
+  pastBow,
+  spanAxis,
+  withBow,
+} from "../geometry/door-rects.js";
 import type { ResolvedLevel, ResolvedPlan, RDoor, RFurniture, ROpening } from "../ir.js";
 import {
   columnsInApproach,
+  approachUnsure,
   blockedApproach,
   cooksOn,
+  footprintOf,
   curvedNear,
   hobNearHost,
   hobRect,
@@ -104,8 +117,8 @@ export type LowUnitFact = TallUnitFact;
 
 /** A window a cooking surface covers, and whether it stands against that window's host. */
 export interface HobWindowFact extends WindowCoverFact {
-  /** The side nearest the host of the piece the hob is in (an island's footprint, not its plate),
-   *  past the host's face (0 when on or into it). */
+  /** Distance past the host face (0 on or into it). For an outline, measure the nearest
+   *  solid part in this window's band. For an inset plate, measure its supporting island. */
   off_face_mm: number;
   /** Covered and against the host: `W_HOB_UNDER_WINDOW` reads it as under the window. */
   under: boolean;
@@ -147,7 +160,8 @@ export interface DoorwayFact {
   /** `null` when the approach is not measured: a vehicle door (`"garage"`), a door on a stair landing,
    *  above the furniture and with no column in it (`"landing"`), or no usable wall axis (`"host"`).
    *  A straight wall must be horizontal or vertical. An arc's tangent may drift up to 30 mm
-   *  from either axis over the half-width and the approach from the centreline. */
+   *  from either axis over the half-width and the approach from the centreline. `"host"` too where a piece or a
+   *  column stands just past the approach of a wide doorway in a tight curve, whose jambs it may be nearer. */
   approach: ApproachFact | null;
   unmeasured?: "garage" | "landing" | "host";
   /** A cased opening wider than a doorway ({@link DOORWAY_WIDTH_MM}): the longest stretch of its
@@ -191,8 +205,9 @@ export interface StairFact {
   landings: LandingFact[];
 }
 
-/** A piece of furniture and the front clearance the catalogue lists for its category, read through
- *  the `frontClearanceMm` that `W_FURN_CLEARANCE` reads. It is what the catalogue lists: not a
+/** A piece of furniture and the front clearance the catalogue lists for its category
+ *  (`frontClearanceMm`). `W_FURN_CLEARANCE` asks that figure unless the caller's ruleset sets another
+ *  (`frontClearanceByCategoryMm`), which this never shows. It is what the catalogue lists: not a
  *  building standard, and not a finding that the piece fits. A declared `clear front` at least as
  *  deep, with no `allow`, takes its place (`W_FURN_CLEAR_FRONT` judges that piece); it is in
  *  `describe().furniture[].clear`. */
@@ -202,6 +217,11 @@ export interface FurnitureFact {
   room?: string;
   /** The catalogue's front clearance for the category; absent when it lists none. */
   catalogue_front_mm?: number;
+  /** Where the piece sits when the catalogue marks it as under others or off the floor: an `underlay` other pieces
+   *  stand on, `hung` on the wall at the height the plan is cut at, or `overhead`, above it. Absent for every other
+   *  piece, which the overlap check takes as standing on the floor though some hang on a wall (a `urinal`), and for a
+   *  word the catalogue does not have. `fixtureSizes()` gives it for every word, `floor` included. */
+  sits?: Exclude<FixtureSits, "floor">;
 }
 
 /** One storey's clearance measures. `stairs` is `null` past the stair rules' work budget. */
@@ -217,6 +237,9 @@ export interface ClearanceFacts {
   /** Every piece of furniture, with its catalogue front clearance. Present only when there is
    *  one, so a plan with no furniture reads as it always did. */
   furniture?: FurnitureFact[];
+  /** Present when the work limit left a piece drawn by its outline out of some measure above, which then
+   *  says nothing of that piece. */
+  outlines_unread?: true;
 }
 
 /** A length as the messages print it: whole millimetres, rounded ({@link mm}). */
@@ -244,7 +267,7 @@ const roomKey = (f: RFurniture, ctx: LintContext): { room?: string } => {
 function wcFacts(ctx: LintContext): WcFact[] {
   const need = ctx.rules.wcSideClearanceMm;
   if (need === null) return [];
-  const wcs = ctx.furniture.filter((f) => isWc(f.category));
+  const wcs = ctx.furniture.filter((f) => !f.poly && isWc(f.category));
   if (wcs.length === 0) return [];
   const world = wcWorld(ctx.furniture, ctx);
   return wcs.map((f): WcFact => {
@@ -263,12 +286,14 @@ function wcFacts(ctx: LintContext): WcFact[] {
 
 function furnitureFacts(ctx: LintContext): FurnitureFact[] {
   return ctx.furniture.map((f) => {
-    const front = frontClearanceMm(f.category);
+    const front = f.poly ? 0 : frontClearanceMm(f.category);
+    const sits = fixtureSits(f.category);
     return {
       id: f.id,
       category: f.category,
       ...roomKey(f, ctx),
       ...(front > 0 ? { catalogue_front_mm: len(front) } : {}),
+      ...(sits !== undefined && sits !== "floor" ? { sits } : {}),
     };
   });
 }
@@ -287,7 +312,7 @@ function tallUnitFacts(ctx: LintContext): TallUnitFact[] {
     category: f.category,
     ...roomKey(f, ctx),
     windows: bands.flatMap((b) => {
-      const c = windowCover(b, rectOf(f), tol);
+      const c = windowCover(b, footprintOf(f), tol, takeOutline(ctx));
       return c === null ? [] : [coverFact(b.w, c)];
     }),
   }));
@@ -300,7 +325,7 @@ function lowUnitFacts(ctx: LintContext): LowUnitFact[] {
   return ctx.furniture.flatMap((f) => {
     if (!isLowUnit(f.category)) return [];
     const windows = bands.flatMap((b) => {
-      const c = lowUnitCover(b, rectOf(f), tol);
+      const c = lowUnitCover(b, footprintOf(f), tol, takeOutline(ctx));
       return c === null ? [] : [coverFact(b.w, c)];
     });
     return windows.length === 0 ? [] : [{ id: f.id, category: f.category, ...roomKey(f, ctx), windows }];
@@ -315,21 +340,25 @@ function hobFacts(ctx: LintContext): HobFact[] {
   const landing = ctx.rules.hobLandingMm;
   const tall = ctx.furniture.filter((f) => isTallUnit(f.category));
   return hobs.map((f) => {
-    const r = hobRect(f)!;
-    const body = rectOf(f);
+    const body = footprintOf(f);
+    const r = f.poly ?? hobRect(f)!;
     const near = landing === null || tall.length === 0 ? null : hobSideGap(ctx, f, tall, landing);
     return {
       id: f.id,
       category: f.category,
       ...roomKey(f, ctx),
       windows: bands.flatMap((b) => {
-        const c = windowCover(b, r, tol);
+        const c = windowCover(b, r, tol, takeOutline(ctx), "hob");
         if (c === null) return [];
+        const near = "w" in body ? hobNearHost(b, body) : c.nearest!;
+        const under = pieceHobCover(b, f, tol, takeOutline(ctx));
+        // A refused second read leaves contact unknown. Do not publish it as under: false.
+        if (f.poly && outlinesUnread(ctx)) return [];
         return [
           {
-            ...coverFact(b.w, c),
-            off_face_mm: len(Math.max(0, hobNearHost(b, body) - b.w.host!.thickness / 2)),
-            under: pieceHobCover(b, f, tol) !== null,
+            ...coverFact(b.w, under ?? c),
+            off_face_mm: len(Math.max(0, near - b.w.host!.thickness / 2)),
+            under: under !== null,
           },
         ];
       }),
@@ -352,7 +381,7 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
   const one = (c: RDoor | ROpening): DoorwayFact => {
     let cw = clear.get(c.id);
     if (cw !== undefined && c.host && !c.host.arc && (c.kind === "opening" || c.doorKind !== "garage"))
-      cw = Math.min(cw, approachColumns(ctx).gap(c) ?? cw);
+      cw = Math.min(cw, approachColumns(ctx).gap(openPart(c)) ?? cw);
     const base = {
       id: c.id,
       kind: c.kind,
@@ -369,7 +398,20 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
     if (area === null) return { ...base, approach: null, unmeasured: "host" };
     if (c.kind === "opening" && c.width > DOORWAY_WIDTH_MM) {
       const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category) && !storedBehind(ctx, c, rectOf(f)));
-      const block = openingBlock(c, depth, [...pieces.map(rectOf), ...(parts ?? []).map((p) => p.rect)])!;
+      const bodies = partsAlong(ctx, pieces, area, spanAxis(c, depth)!);
+      const block = openingBlock(
+        c,
+        depth,
+        [...bodies, ...(parts ?? [])].map((p) => p.rect),
+      )!;
+      const past = block.blocked ? null : pastBow(c, depth);
+      if (past) {
+        const axis = spanAxis(c, depth)!;
+        const all = withBow(area, past);
+        const near = [...partsAlong(ctx, pieces, all, axis), ...(columnsInApproach(ctx, c, all) ?? [])];
+        const rects = near.map((p) => p.rect);
+        if (blockIn(c, axis, all, rects).blocked) return { ...base, approach: null, unmeasured: "host" };
+      }
       const columns = [...new Set((parts ?? []).map((p) => p.column.id))];
       return {
         ...base,
@@ -377,13 +419,14 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
         stretch: {
           clear_mm: len(block.stretch),
           need_mm: len(DOORWAY_WIDTH_MM),
-          pieces: block.inside.flatMap((i) => pieces[i]?.id ?? []),
+          pieces: [...new Set(block.inside.flatMap((i) => bodies[i]?.piece.id ?? []))],
           ...(columns.length > 0 ? { columns } : {}),
         },
       };
     }
-    const hit =
-      c.kind === "door" ? blockedApproach(c, ctx) : blockedApproach(c, ctx, (f) => !isServiceCounter(f.category));
+    const counts = (f: RFurniture): boolean => c.kind === "door" || !isServiceCounter(f.category);
+    const hit = blockedApproach(c, ctx, counts);
+    if (!hit && approachUnsure(c, ctx, counts)) return { ...base, approach: null, unmeasured: "host" };
     return {
       ...base,
       approach: {
@@ -447,7 +490,7 @@ function stairFacts(ctx: LintContext): StairFact[] | null {
 function storeyClearances(ctx: LintContext): ClearanceFacts {
   const low = lowUnitFacts(ctx);
   const furniture = furnitureFacts(ctx);
-  return {
+  const facts: ClearanceFacts = {
     wcs: wcFacts(ctx),
     tall_units: tallUnitFacts(ctx),
     ...(low.length > 0 ? { low_units: low } : {}),
@@ -456,6 +499,7 @@ function storeyClearances(ctx: LintContext): ClearanceFacts {
     stairs: stairFacts(ctx),
     ...(furniture.length > 0 ? { furniture } : {}),
   };
+  return outlinesUnread(ctx) ? { ...facts, outlines_unread: true } : facts;
 }
 
 /**

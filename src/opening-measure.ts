@@ -4,9 +4,11 @@
  * The step meter pays for wall points, meeting intervals and printed spans.
  * @budget Prepay at most two moves and one width against the run, host and neighbours.
  */
+import type { PositionAdvice } from "./attach-pos-fix.js";
 import type { AttachPos, OpeningAttach, Point } from "./ast.js";
 import { inDecimals, isDecimal, onDecimals } from "./decimal-reading.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
+import { echoName } from "./element-name.js";
 import { chargeSteps, numberSpelling, standingWalls, tryChargeAdvice } from "./expr.js";
 import { ownStatement } from "./fix-producers.js";
 import type { WallSegment } from "./geometry.js";
@@ -16,7 +18,8 @@ import type { OpeningRelation } from "./ir.js";
 import { MODEL_RANGE_MM, plainDigits, snapToGrid } from "./num-format.js";
 import { collectJambNames, onRun, placedCut } from "./opening-anchor.js";
 import { noteIdUse } from "./id-spans.js";
-import { JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
+import { near as suggestions } from "./near-name.js";
+import { doorWideEnough, isBypass, JUNCTION_EPS, sameSeg, standingJunctionSpans } from "./opening-junctions.js";
 import {
   hostedDatumDistance,
   jambProbes,
@@ -27,10 +30,42 @@ import {
   type Run,
   standsAlone,
   wallPoints,
-} from "./opening-relation.js";
+} from "./opening-run.js";
+import { COLUMN_HINT, COLUMNS_UNREAD_HINT, standsBeside } from "./opening-refusals.js";
 
-// The playground preloads one reader for measured jambs and dormer openings.
-export { readDormers, resolveDormers, transformDormer } from "./elements/roof-dormers.js";
+// One lazy reader for the playground: what an error suggests loads with the measurement.
+export { near } from "./near-name.js";
+
+// The playground loads what only a plan with a `roof` runs with the same reader, and puts a forwarder in its
+// place for each name here (`playground/src/opening-reader.ts`): each one other files take from these four.
+export * from "./elements/roof-body.js";
+export * from "./elements/roof-window-body.js";
+// So does what only a plan written in feet and inches runs (RM9.945).
+export * from "./written-reading.js";
+// And what only `dims auto` runs, where an arc joined to a straight wall has to tell a side of the building.
+export { readArcs } from "./facade-arcs.js";
+export { faceOrder } from "./elements/roof-edges.js";
+export { axisRectangle, planeOf, zAt } from "./geometry/roof-plane.js";
+// And why an opening placed by relation is refused (EMBED-SLIM7): what `opening-relation.ts` and `attach.ts` call.
+export {
+  cornerOnWall,
+  pairReadRefusal,
+  edgeChoices,
+  refusePick,
+  placeCorner,
+  refuseApart,
+  refuseAxisLabels,
+  refuseOnRun,
+  refuseOverlap,
+  refusePosition,
+  refuseUnseen,
+} from "./opening-refusals.js";
+// So do the place a refused `against wall` piece is offered, and a retaining wall's soil (EMBED-SLIM7).
+export { besideRoom } from "./elements/furniture-beside.js";
+export { bandsOf } from "./elements/soil-band-cuts.js";
+// And what only an island's `seating` clause or a tall cabinet's `sections` runs.
+export * from "./elements/seating.js";
+export * from "./elements/cabinet-sections.js";
 
 type Offset = Extract<AttachPos, { kind: "from" }>;
 type Kind = "door" | "window" | "opening";
@@ -75,7 +110,7 @@ export function jambText(
 
 export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: RelationCtx, what: string) {
   const emit = ctx.diag;
-  const label = what.length > 80 ? what.slice(0, 80) + "…" : what;
+  const label = echoName(what, 80);
   const named = (d: Diagnostic) => (d.message.startsWith(what) ? d : { ...d, message: `${label} — ${d.message}` });
   const written = pos.jamb!;
   const { gapSpan, span, face, opening } = written;
@@ -89,8 +124,8 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
     gapSpan.end - gapSpan.start <= 80 &&
     ctx.sameFile?.(undefined) !== false &&
     ownStatement(ctx);
-  const error = (message: string, code = "E_OPENING_DATUM", where = span) => {
-    ctx.diag({ severity: "error", code, message, span: where });
+  const error = (message: string, code = "E_OPENING_DATUM", where = span, hints?: string[] | "") => {
+    ctx.diag({ severity: "error", code, message, span: where, ...(hints ? { hints } : {}) });
     return null;
   };
   function place(
@@ -132,8 +167,14 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
       if (probe && ctx.jambs) collectJambNames(probe, ctx.jambs, run, bodies);
       if (!cut) {
         chargeSteps(1);
-        if (opening.includes(".")) return error("Use an opening in this group and storey.");
-        if (entry === undefined) return error(`Unknown opening ${name} in this group and storey.`, "E_UNKNOWN_REF");
+        if (opening.includes(".")) return error(`Use an opening in this group and storey, not ${name}.`);
+        if (entry === undefined) {
+          const near = suggestions()?.hint(opening, ctx.jambs ?? [], ([id, e]) =>
+            // A door is placed before any window, so none of theirs could be written here.
+            e?.idAuthored && placedCut(e) && !(kind === "door" && e.node.kind === "window") ? [id] : [],
+          );
+          return error(`Unknown opening ${name} in this group and storey.`, "E_UNKNOWN_REF", span, near && [near]);
+        }
         if (kind === "door" && entry?.node.kind === "window")
           return error(
             `Doors are placed before windows, so a door cannot measure from window ${name}. Measure the window from the door, or write the door's distance from start or end.`,
@@ -204,6 +245,9 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
           const owner = walls.find((w) => w.id === host.wallId);
           if (!owner || owner._derived?.open || (relation?.edge && host.category !== "exterior")) return;
           const hints: string[] = [];
+          // With a column in front of every place, the place is given all the same, and says so.
+          let columns = true;
+          let unread = false;
           const check = (c: number, width: number, useFace = face) => {
             if (
               !tryChargeAdvice(32 + 16 * points + 4 * others.length + bodies.length) ||
@@ -215,13 +259,15 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
               hi = c + width / 2;
             if (!text || lo < run.r0 - JUNCTION_EPS || hi > run.r1 + JUNCTION_EPS) return;
             const t = alongHost(host, point(c));
+            const more = standsBeside({ ...ctx.leaf, at: point(c), width, host }, kind, segs, ctx, columns);
+            unread ||= !more;
             if (
               t === undefined ||
-              !clearAt(
-                t,
-                width / 2,
-                keepOuts(host, segs, voided, kind === "door", others, panelOf({ ...ctx.leaf, width })),
-              )
+              !more ||
+              !clearAt(t, width / 2, [
+                ...keepOuts(host, segs, voided, kind === "door", others, panelOf({ ...ctx.leaf, width })),
+                ...more,
+              ])
             )
               return;
             if (
@@ -237,35 +283,48 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
               return;
             return `at ${text}`;
           };
+          const note = () => (columns ? "" : unread ? COLUMNS_UNREAD_HINT : COLUMN_HINT);
           const move = (c: number) => {
             const text = check(c, width);
-            if (text) hints.push(`Try \`${text}\`.`);
+            if (text) hints.push(`Try \`${text}\`.${note()}`);
           };
-          if (offerMark) {
-            const text = check(centre, width, false);
-            if (text) hints.push(`From the ${origin} itself, use \`${text}\`.`);
-          } else if (code === "E_ATTACH_POS_RANGE") {
-            move(tick(end - (direction * width) / 2));
-          } else if (grid && snap(centre) !== centre) {
-            move(roundTo(centre));
-            move(roundTo(centre, Math.ceil));
-          } else if (fault) {
-            const { fit, junction: j } = fault;
-            if (!tryChargeAdvice(1 + fit.js.length)) return;
-            move(roundTo((j ? j.lo - fit.need : fit.R1) - width / 2));
-            move(roundTo((j ? j.hi + fit.need : fit.R0) + width / 2, Math.ceil));
-            if (!hints.length) {
-              const near = hook + direction * gap;
-              let cap = direction * ((direction === 1 ? fit.R1 : fit.R0) - near);
-              for (const x of fit.js) {
-                const distance = direction * ((direction === 1 ? x.lo : x.hi) - near);
-                if (distance > 0) cap = Math.min(cap, distance - (flush ? 0 : fit.need));
-              }
-              cap = roundTo(cap);
-              const text = cap > 0 && cap < width && check(tick(near + (direction * cap) / 2), cap);
-              if (text) hints.push(`At \`${text}\` the widest fit is \`width ${plainDigits(cap)}\`.`);
+          const moves = () => {
+            if (offerMark) {
+              const text = check(centre, width, false);
+              if (text) hints.push(`From the ${origin} itself, use \`${text}\`.${note()}`);
+            } else if (code === "E_ATTACH_POS_RANGE") {
+              move(tick(end - (direction * width) / 2));
+            } else if (grid && snap(centre) !== centre) {
+              move(roundTo(centre));
+              move(roundTo(centre, Math.ceil));
+            } else if (fault && tryChargeAdvice(1 + fault.fit.js.length)) {
+              const { fit, junction: j } = fault;
+              move(roundTo((j ? j.lo - fit.need : fit.R1) - width / 2));
+              move(roundTo((j ? j.hi + fit.need : fit.R0) + width / 2, Math.ceil));
             }
-          }
+          };
+          const narrower = () => {
+            if (offerMark || code === "E_ATTACH_POS_RANGE" || (grid && snap(centre) !== centre) || !fault) return;
+            const { fit } = fault;
+            const near = hook + direction * gap;
+            let cap = direction * ((direction === 1 ? fit.R1 : fit.R0) - near);
+            for (const x of fit.js) {
+              const distance = direction * ((direction === 1 ? x.lo : x.hi) - near);
+              if (distance > 0) cap = Math.min(cap, distance - (flush ? 0 : fit.need));
+            }
+            cap = roundTo(cap);
+            const bypass = kind === "door" && isBypass(ctx.leaf?.doorKind);
+            const fits = cap > 0 && cap < width && (!bypass || doorWideEnough({ ...ctx.leaf, width: cap }));
+            const text = fits && check(tick(near + (direction * cap) / 2), cap);
+            if (text) hints.push(`At \`${text}\` the widest fit is \`width ${plainDigits(cap)}\`.${note()}`);
+          };
+          const passes = (ctx as PositionAdvice).hasColumns?.() ? [true, false] : [true];
+          for (const offer of [moves, narrower])
+            for (const pass of passes) {
+              if (hints.length) break;
+              columns = pass;
+              offer();
+            }
           return { hints };
         });
       return null;

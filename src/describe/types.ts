@@ -8,7 +8,16 @@
  */
 
 import type { DerivedWallRow, RoomPlacement, OpeningPlacement, FurniturePlacement } from "../ir.js";
-import type { CompassWord, FenceStyle, OutdoorKind, Point, RailSide, RouteKind, VerticalDir } from "../ast.js";
+import type {
+  CompassWord,
+  FenceStyle,
+  OutdoorKind,
+  Point,
+  RailSide,
+  RouteKind,
+  SectionKind,
+  VerticalDir,
+} from "../ast.js";
 import type { GrossAreaReason } from "../analyze/gross-area.js";
 import type { DoorKind, DoorLift, WallStatus, WindowKind } from "../grammar/tokens.js";
 import type { Diagnostic } from "../diagnostics.js";
@@ -16,6 +25,7 @@ import type { AccessGraph, BBox } from "../analyze.js";
 import type { PaperOrientation, PaperSize } from "../sheet.js";
 import type { CirculationModel } from "../analyze/circulation.js";
 import type { EgressFacts } from "../analyze/egress.js";
+import type { ElementSources } from "../analyze/element-sources.js";
 import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
@@ -138,7 +148,8 @@ export interface DoorSummary {
   kind?: DoorKind;
   /**
    * `"both"` on a `barn` or `pocket` door written `slide both` (card RM9.144): two leaves of
-   * `width/2`, one parking past each jamb. Absent otherwise — a one-leaf `slide left|right` is a
+   * `width/2`, one parking past each jamb; and on a `glazed_sliding` one: four panels,
+   * the middle two sliding over the outer two. Absent otherwise — a one-leaf `slide left|right` is a
    * drafting handedness and stays out, as above; `width` is still the one doorway.
    */
   slide?: "both";
@@ -204,6 +215,10 @@ export interface WindowSummary {
   instance?: string;
   /** The room this window serves, or `null` if it sits on no room edge. */
   room: string | null;
+  /** Present when reading which rooms the storey's windows serve stopped: `budget` for the storey,
+   *  `plan-budget` across storeys. Every window there then has `room: null`, and its `facing` is read
+   *  from its wall alone. */
+  room_omitted?: "budget" | "plan-budget";
   width: number;
   /**
    * How a relational opening was placed, as written (ADR 0028 §5): `between a and b at 800
@@ -261,6 +276,14 @@ export interface WindowSummary {
   sill_default?: true;
   /** Top of the glazing above this storey's floor, in mm. Same gating as `sill`. */
   head?: number;
+  /**
+   * Where the window's frame stands in the thickness of its wall, mm. Present only when the statement writes `reveal`
+   * or `frame`. `mm` is the distance from the face `from` names (`outside`, `inside` or a room's id) to the near side of the
+   * frame, `frame_mm` the frame's depth and `far_mm` what is left behind it: the three add up to the wall's thickness.
+   * No `from`: only `frame` is written, and the frame stands in the middle. `frame_default`: no `frame` is written,
+   * and the depth is the 60 mm a frame is then taken as.
+   */
+  reveal?: { from?: string; mm: number; frame_mm: number; far_mm: number; frame_default?: true };
 }
 
 export interface OpeningSummary {
@@ -395,9 +418,23 @@ export interface HeightFacts {
      *  the whole wall, and no `retaining` mark: no ground key at all). */
     ground_omitted?: import("../terrain.js").GroundOmitted;
   }[];
+  /**
+   * Every room of this storey, in source order, when one of them wrote `floor_offset`.
+   * `floor_offset` is the signed millimetres relative to the storey floor (0 when omitted);
+   * `elevation` is the storey's elevation plus that offset; `clear_height` is the storey's own
+   * {@link HeightFacts.clear_height} less the offset, present only where the storey reports one.
+   */
+  rooms?: {
+    id: string;
+    floor_offset: number;
+    elevation: number;
+    clear_height?: number;
+  }[];
 }
 
 export interface FurnitureSummary {
+  /** The resolved vertices of a polygonal footprint in plan coordinates. */
+  polygon?: Point[];
   id: string;
   category: string;
   label?: string;
@@ -430,7 +467,57 @@ export interface FurnitureSummary {
     sides_omitted?: { declared: number; reason: "budget" | "plan-budget" };
     left_omitted?: { declared: number; reason: "budget" | "plan-budget" };
     right_omitted?: { declared: number; reason: "budget" | "plan-budget" };
+    /** `clear corners`: the rectangle where `front` meets each side written. */
+    corners?: { left?: CornerFact; right?: CornerFact };
+    /** A corner not in `corners` was not measured. */
+    corners_omitted?: { reason: "budget" | "plan-budget" };
   };
+  /** The seated side of an island (`seating`): one row today. Present only when written. */
+  seating?: SeatingFact[];
+  /** With `seating`: the outline of the cabinets under the worktop, short of it by the overhang on the seated side.
+   *  The piece's own outline is the worktop's. */
+  cabinet?: Point[];
+  /** With `sections`: the height of the cabinet, in mm over the local finished floor. */
+  height_mm?: number;
+  /** What a tall cabinet holds (`sections`), from the floor up. Present only when written. */
+  sections?: SectionFact[];
+}
+
+/** One section of a tall cabinet. */
+export interface SectionFact {
+  kind: SectionKind;
+  /** Its bottom over the local finished floor, in mm. */
+  base_mm: number;
+  height_mm: number;
+}
+
+/** One seated side of an island, in plan coordinates. */
+export interface SeatingFact {
+  /** The ends of the worktop's side. */
+  from: Point;
+  to: Point;
+  /** How far the worktop passes the cabinets there. */
+  overhang: number;
+  /** The middle of each stool, in order from `from` to `to`; each takes 400 × 400 mm of floor. */
+  stools: Point[];
+  /** The way a sitter looks, as a unit vector: straight in, across the side. */
+  facing: Point;
+  /** `clear behind <mm>`: the floor asked for behind the stools, and how much of it is free. Omitted with none. */
+  clear?: { declared: number; measured: number };
+  /** The floor behind the stools was not measured: the storey's or the plan's count of steps ended first. */
+  clear_omitted?: { declared: number; reason: "budget" | "plan-budget" };
+}
+
+/** One corner of `clear corners`: its two depths, as `clear` declares them, and how far the worst obstacle
+ *  must move, straight out past `side` or straight ahead past `front`, to leave it (0: clear). */
+export interface CornerFact {
+  side: number;
+  front: number;
+  short: number;
+  /** Pieces that `clear corners allow <kind>` lets stand in this corner, in source order; at most 50. */
+  allowed?: string[];
+  /** How many more there are. */
+  allowed_omitted?: number;
 }
 
 /** One declared clear zone: the depth the author asked for and the depth measured free (capped
@@ -933,19 +1020,21 @@ export interface SceneSummary {
    * Overall drawing extent in mm, measured on wall **centerlines** (the union of raw
    * wall points and room rectangles). This is the coordinate space the source is
    * written in — a room's `at`/`size`, a door's `at`, a wall point — so it is the
-   * number to reason with when placing elements. Normative and unchanged.
+   * number to reason with when placing elements. Normative. Printed to 0.01 mm, as a
+   * dimension is; a room's own `bbox` keeps the model's precision.
    */
   bbox: { w: number; h: number };
   /**
    * Overall extent in mm of room rectangles and **outer wall faces** (a 7000×6000
    * centerline plan inside a 200 shell is 7200×6200 outside). Where two straight
-   * wall ends form a mitre or bevel, it follows the drawn corner. Straight ends
+   * wall ends form a mitre or bevel, or three meet with two in line and the third
+   * square to them, it follows the drawn corner. Straight ends
    * that nothing meets stop at their last point.
    * Oblique bends within a wall and curved ends (measured without caps) can differ
-   * from the drawn outline. At T joints, junctions of three or more ends, in-line
+   * from the drawn outline. At T joints, other junctions of three or more ends, in-line
    * walls and walls too short for a mitre the square caps match the drawing but
    * can differ from `dims auto`.
-   * Use `bbox` for authoring coordinates and `bbox_outer` for the building's size.
+   * Use `bbox` for authoring coordinates and `bbox_outer` for the building's size. Printed to 0.01 mm.
    */
   bbox_outer: { w: number; h: number };
   /**
@@ -1252,6 +1341,11 @@ export interface SceneSummary {
    * (`facts: ["egress"]`). See {@link EgressFacts}.
    */
   egress?: EgressFacts;
+  /**
+   * Where each element of the storey is written: a UTF-16 span, and the imported file it is in.
+   * Present **only when requested** (`sources: true`). See {@link ElementSources}.
+   */
+  sources?: ElementSources;
   /**
    * What each element is derived from: the ids it reads (`on`) and the bound names its
    * expressions read (`params`), sorted by element id; the derived walls in their own list.

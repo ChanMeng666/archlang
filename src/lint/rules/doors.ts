@@ -2,6 +2,9 @@
  * Door rules: obstructed swing arcs, blocked walk-through landings,
  * sub-passable widths, a pocket panel with nowhere to go, and a jamb that leaves
  * too little wall at a corner — in that (pinned) order via `rules/index.ts`.
+ *
+ * Step meter (`MAX_EVAL_STEPS`): checking a move of furniture against the exits charges each door, room, exit and piece
+ * it reads ({@link keepsExits}); the caller holds the meter.
  */
 
 import { isDerivedWall } from "../../wall-ref.js";
@@ -9,10 +12,10 @@ import { openingName, wallNamed, wallPhrase } from "../element-phrases.js";
 import { relationText } from "../../opening-relation.js";
 import { det } from "../../algebra/d4-ops.js";
 import { CLI_NAME } from "../../command-name.js";
-import { type AccessEdge, DEFAULT_CLEAR_ALLOWANCE_MM, EXTERIOR_NODE, pointInRoomBox } from "../../analyze.js";
+import { type AccessEdge, EXTERIOR_NODE, pointInRoomBox } from "../../analyze.js";
 import { onFace, openingSides } from "../../analyze/connectors.js";
-import { connectorClearWidth } from "../../analyze/access-graph.js";
 import { rectOf } from "../../analyze/size-rect.js";
+import { chargeSteps } from "../../expr.js";
 import { activeLeafWidth } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
 import { CLEAR_ZONES } from "../../ast.js";
@@ -21,18 +24,29 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { doorHingeFlipFix, pocketRunFix } from "../../lint-fix-producers.js";
 import { doorLeaves, doorSwing, mixedJambs, type DoorLike, type DoorSwing, wallFaceProbes } from "../../geometry.js";
-import { VERTEX_EPS } from "../../geometry/polygon.js";
+import { distToPolygonEdge, pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
 import {
   sectorIntersectsRect,
+  swingGapToPolygon,
   isDoubleDoorPair,
   swingGap,
   swingsCollide,
   swingsCollideAsIndependent,
+  swingMeetsPolygon,
 } from "../../geometry/swing-overlap.js";
 import { nearby } from "../../analyze/room-index.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import { type BBox, rectsOverlap } from "../../geometry/rect.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "../../geometry/door-rects.js";
+import {
+  bowOf,
+  DOORWAY_WIDTH_MM,
+  doorLandingRect,
+  narrowsExit,
+  onCentreSide,
+  openingBlock,
+  spanAxis,
+  withBow,
+} from "../../geometry/door-rects.js";
 import type { RDoor, ResolvedPlan, RFurniture } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
 import { doorStatement } from "../door-statements.js";
@@ -40,22 +54,27 @@ import { provenForAll } from "../fix-for-all.js";
 import { storeyOf } from "../stair-redraw.js";
 import { entranceInputs, entranceWays } from "../../analyze/entrance.js";
 import { solidFurniture } from "../../fixture-layers.js";
-import { clearWorldOf, measureClear } from "../../furniture-relation.js";
+import { clearCorners, measureCorner } from "../../furniture-corners.js";
+import { clearWorldOf, type DeclaredWorld, measureClear } from "../../furniture-relation.js";
 import { approachGapMm, deficitMm, distPointToRect, mm, shortfall } from "../measure.js";
 import { fmt2, fmt3, fmtMessage, fmtWritten } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../door-nib.js";
+import { passableDoorWidthMm, slidesClear } from "../passable-door.js";
 import { inLineRunOf } from "../in-line-run.js";
-import { POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
+import { opensInMiddle } from "../../analyze/door-pair-spans.js";
+import { isBypass, POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
 import { approachColumns, type ColumnHit, leafColumns } from "../standing-columns.js";
 import { sameStanding } from "../run-standing.js";
 import { pairReads } from "../pair-steps.js";
 import { pairAllowance, type StoreyAllowance } from "../storey-allowance.js";
 import { leavesSweepStair, stairReads } from "./stairs.js";
-import { blockedApproach } from "../clearance-measure.js";
+import { approachUnsure, blockedApproach } from "../clearance-measure.js";
+import { outlinesUnread, partIn, partsAlong } from "../outline-steps.js";
 import { jambsFit } from "../../geometry/arc.js";
 import { junctionLookup, keepouts, moveUnit, type OnRun, onRun, openingsOnRuns } from "./openings.js";
 import { pieceName } from "../../element-name.js";
+import { islandOf, sameIsland } from "../../seating-stools.js";
 
 /** A second cause on the same door shares the first report's remedy. Keep this beside
  *  the diagnostic so it survives lint's copies without changing the public JSON. */
@@ -115,6 +134,7 @@ export const swingObstructed: LintRule = {
     // Read for every leaf before a remedy is tried: the two share one allowance, and a warning comes first.
     const onColumns = swings.map(({ s }) => standing.hits(s));
     const extra = pairAllowance(ctx.building.planSteps);
+    const footprints = pairAllowance(ctx.building.planSteps, 0);
     // The earlier door owns the pair. When its first leaf meets a column, check its other
     // leaf too, since the ordinary first-obstruction pass will not reach that leaf.
     const collision = (i: number, behindColumn: boolean) => {
@@ -141,18 +161,26 @@ export const swingObstructed: LintRule = {
       return null;
     };
     /** What the pieces `hits` and the columns `posts` take from leaf `s`, as prose. */
-    const obstruction = (s: DoorSwing, hits: readonly RFurniture[], posts: readonly ColumnHit[]) => {
+    const obstruction = (
+      s: DoorSwing,
+      hits: readonly { f: RFurniture; gap: number }[],
+      posts: readonly ColumnHit[],
+    ) => {
       let missedPiece = false;
       let missedColumn = false;
       let clearanceOnly = true;
       // Keep the original list verbatim for contact. In a mixed list each
       // entry needs its own datum, since a gap is measured from the leaf.
       const each = [
-        ...hits.map((f) => {
+        ...hits.map(({ f, gap }) => {
           const r = rectOf(f);
-          const gap = clr > 0 ? swingGap(s, r) : 0;
           if (gap > VERTEX_EPS) missedPiece = true;
-          return { name: `"${pieceName(f)}"`, distance: distPointToRect(s.hinge, r), gap };
+          const distance = f.poly
+            ? pointInPolygon(s.hinge.x, s.hinge.y, f.poly)
+              ? 0
+              : distToPolygonEdge(s.hinge, f.poly)
+            : distPointToRect(s.hinge, r);
+          return { name: `"${pieceName(f)}"`, distance, gap };
         }),
         ...posts.map((p, k) => {
           const gap = clr > 0 ? swingGap(s, p.rect) : 0;
@@ -196,7 +224,20 @@ export const swingObstructed: LintRule = {
       // source order): the first is worded exactly as when it is the only one (RM-D332), the rest
       // follow it, so a host can see the problem grow when the leaf meets one more piece.
       const near = d.on ? [] : furniture;
-      const hits = near.filter((f) => sectorIntersectsRect(s, rectOf(f), clr));
+      const meetingGap = (sw: DoorSwing, f: RFurniture, measure = false): number | null => {
+        const box = rectOf(f);
+        if (!f.poly) return sectorIntersectsRect(sw, box, clr) ? (measure && clr > 0 ? swingGap(sw, box) : 0) : null;
+        if (swingGap(sw, box) > clr || !footprints.take(12 * f.poly.length)) return null;
+        const gap = swingGapToPolygon(sw, f.poly);
+        return gap === 0 || gap + VERTEX_EPS < clr ? gap : null;
+      };
+      const hits: Array<{ f: RFurniture; gap: number }> = [];
+      for (const f of near) {
+        if (footprints.stop) break;
+        const gap = meetingGap(s, f, true);
+        if (footprints.stop) break;
+        if (gap !== null) hits.push({ f, gap });
+      }
       const posts = onColumns[i]!;
       const met = hits.length + posts.length > 0 ? obstruction(s, hits, posts) : null;
       const { missedPiece = false, missedColumn = false, clearanceOnly = false } = met ?? {};
@@ -220,7 +261,8 @@ export const swingObstructed: LintRule = {
       const offColumns = standing.clears(d.at, 2 * d.width, 2 + Math.ceil(Math.log2(Math.max(2, d.width))));
       const clears = (sw: DoorSwing | null): boolean =>
         sw !== null &&
-        !near.some((f) => sectorIntersectsRect(sw, rectOf(f), clr)) &&
+        !near.some((f) => footprints.stop || meetingGap(sw, f) !== null) &&
+        !footprints.stop &&
         offColumns(sw) &&
         swings.every((o) => o.d === d || !sameStanding(d, o.d) || !swingsCollideAsIndependent(sw, o.s, clr));
       // Every other change is held to the whole proof ({@link doorChanges}): only one that is clean is named.
@@ -237,12 +279,16 @@ export const swingObstructed: LintRule = {
       const derived = d.host !== null && isDerivedWall(ir.walls, d.host);
       const place = d._relation ? relationText(d._relation) : derived ? "at (x,y)" : "on <wall> at <pos>";
       const placeWidth = d._relation ? fmt3(d.width) : "<mm>";
-      // Repair runs with zero swing clearance. It cannot promise a shift for a near miss.
+      // Repair runs with zero swing clearance. It cannot promise a shift for a near miss, and it never moves an outline.
+      const seats = [...new Set(hits.flatMap(({ f }) => (f._seat ? [`"${f.id}"`] : [])))];
+      const along = seats.length > 0 ? ` (a stool moves with its island, ${seats.join(" or ")})` : "";
       const movePiece = missedPiece
-        ? `, or move the furniture at least ${fmtMessage(clr)} mm from the swing`
+        ? `, or move the furniture at least ${fmtMessage(clr)} mm from the swing${along}`
         : posts.length > 0 && hits.length === 0
           ? ""
-          : `, or the obstruction — \`${CLI_NAME} repair\` computes the smallest clearing shift`;
+          : along || hits.some(({ f }) => f.poly)
+            ? `, or the obstruction${along}`
+            : `, or the obstruction — \`${CLI_NAME} repair\` computes the smallest clearing shift`;
       const hung = hang.hinge || hang.swing || hang.both;
       const unhung = hung ? [] : [noHangingFound("the door", double, hang, bare)];
       // Named by the property that solves THIS warning (a panel that sweeps nothing) and by a statement
@@ -337,6 +383,7 @@ export const swingObstructed: LintRule = {
       }
     }
     if (swings.length > 0) standing.file();
+    for (const stop of footprints.refused) ctx.skip(stop === "budget" ? "furniture-budget" : stop);
     return out;
   },
 };
@@ -360,34 +407,22 @@ function noHangingFound(door: string, double: boolean, hang: HangingRemedies, ba
   const changes = noKind ? sides : double ? "`swing` or kind of door" : "`hinge`, `swing` or kind of door";
   const short = "the check ran out of steps (see the lint coverage report)";
   if (hang.unchecked) return `Not every other ${changes} was checked for ${door}: ${short}.`;
+  // A kind that was not tried is not spoken of.
+  const kinds = bare.pocketOnly ? "A `pocket` door" : "A `pocket` or `sliding` door";
   const clash = hang.clash ?? bare.clash;
   if (clash) {
     // Clean alone: never "none was found".
-    const what = hang.clash ? `Another ${sides}` : "A `pocket` or `sliding` door";
+    const what = hang.clash ? `Another ${sides}` : kinds;
     return `${what} clears this for ${door}, but ${notTogether(clash)}`;
   }
   if (bare.unchecked)
-    return `No other ${sides} for ${door} was found that clears this without a new warning${where}. A \`pocket\` or \`sliding\` door was not checked: ${short}.`;
-  return `No other ${sides} for ${door}${noKind ? "" : ", nor a `sliding` door,"} was found that clears this without a new warning${where}.`;
+    return `No other ${sides} for ${door} was found that clears this without a new warning${where}. ${kinds} was not checked: ${short}.`;
+  return `No other ${sides} for ${door}${noKind || bare.pocketOnly ? "" : ", nor a `sliding` door,"} was found that clears this without a new warning${where}.`;
 }
 
-/**
- * The narrowest whole-mm door width the active ruleset passes: it raises neither
- * `W_DOOR_CLEARANCE` (nominal width under `minDoorWidthMm`) nor, as a route's pinch,
- * `W_PATH_TOO_NARROW` (clear width under `minPathClearWidthMm`). The clear width comes from
- * {@link connectorClearWidth} with the allowance the lint's access graph uses, the one
- * deduction every circulation bottleneck is measured with, so the narrowing hint can never
- * trade `W_SWING_OBSTRUCTED` for either. (Default ruleset: 760 mm; `accessibility-advisory`:
- * 960 mm.) Clear width grows with the nominal one, so the upward scan ends.
- */
-export function passableDoorWidthMm(rules: LintContext["rules"]): number {
-  const passes = (w: number): boolean =>
-    w >= rules.minDoorWidthMm &&
-    connectorClearWidth("door", w, DEFAULT_CLEAR_ALLOWANCE_MM) >= rules.minPathClearWidthMm;
-  let w = Math.max(1, Math.ceil(rules.minDoorWidthMm));
-  while (!passes(w)) w++;
-  return w;
-}
+/** What a bypass door is called in a message. */
+export const bypassName = (kind: string | undefined): string =>
+  kind === "sliding" ? "a sliding door" : "a glazed sliding door";
 
 /**
  * The widest leaf strictly narrower than `d`'s own whose RECOMPUTED swing `clears` proves
@@ -469,6 +504,8 @@ interface HangingRemedies {
  *  wall is not straight and none was tried. */
 interface LeaflessRemedy {
   curved?: true;
+  /** Set when one panel of a sliding door would leave too little to pass, so only `pocket` was tried. */
+  pocketOnly?: true;
   change?: DoorChange;
   unchecked?: true;
   clash?: string;
@@ -821,13 +858,15 @@ function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorCha
       // A panel that slides needs a straight wall (`E_DOOR_KIND_CURVED`).
       if (!d.host || d.host.arc) return { curved: true };
       const { seen, ends } = asking(d, doorway);
+      const slides = slidesClear(d.width, ctx.rules);
       const tries: DoorChange[] = [
         { kind: "pocket", slide: "left" },
         { kind: "pocket", slide: "right" },
-        { kind: "sliding" },
+        // Half of a sliding door stays shut, so a doorway this narrow would only trade one warning for another.
+        ...(slides ? [{ kind: "sliding" } as const] : []),
       ];
       const change = tries.find((c) => ends(c).on !== false);
-      if (!change) return seen;
+      if (!change) return slides ? seen : { ...seen, pocketOnly: true };
       offer(d, change);
       return { change };
     },
@@ -875,6 +914,13 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
   const edgeOf = edgesByDoor(ctx);
   const roomIds = new Set(rooms.map((r) => r.id));
   const rects = furniture.map(rectOf);
+  const besideLeaf = (s: DoorSwing): RFurniture[] =>
+    furniture.filter((_, i) => distPointToRect(s.hinge, rects[i]!) <= s.radius + clr + VERTEX_EPS);
+  /** What {@link leafMeets} costs for these pieces: an outline is read edge by edge. */
+  const leafSteps = (pieces: readonly RFurniture[]): number =>
+    pieces.reduce((n, f) => n + NEAR_STEPS + 12 * (f.poly?.length ?? 0), 0);
+  const leafMeets = (s: DoorSwing, f: RFurniture): boolean =>
+    sectorIntersectsRect(s, rectOf(f), clr) && (!f.poly || swingMeetsPolygon(s, f.poly, clr));
   // The edges read to find a door's exit, where a ruleset asks two depths of one ({@link exitNewlyBlocked}).
   const exits =
     rules.exitApproachMm !== null && (rules.exitApproachPullMm ?? rules.exitApproachMm) !== rules.exitApproachMm
@@ -924,9 +970,9 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
     if (!allowance.take(NEAR_STEPS * own.length + pairReads(8 * own.length * rects.length))) return "budget";
     let met = false;
     for (const s of own) {
-      const beside = d.on ? [] : rects.filter((r) => distPointToRect(s.hinge, r) <= s.radius + clr + VERTEX_EPS);
-      if (!allowance.take(NEAR_STEPS * beside.length)) return "budget";
-      met ||= beside.some((r) => sectorIntersectsRect(s, r, clr));
+      const beside = d.on ? [] : besideLeaf(s);
+      if (!allowance.take(leafSteps(beside))) return "budget";
+      met ||= beside.some((f) => leafMeets(s, f));
       if (met) break;
       if (standing.clears(s.hinge, s.radius, 1)(s)) continue;
       if (standing.short()) return "budget";
@@ -940,22 +986,36 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
   const zones = furniture.flatMap((f) =>
     CLEAR_ZONES.flatMap((zone) => {
       const depthMm = f._clear?.[zone];
-      return depthMm === undefined ? [] : [{ f, zone, depthMm, short: undefined as boolean | undefined }];
+      if (depthMm === undefined) return [];
+      // Short of its depth, in this world; `undefined` when the steps ran out.
+      const read = (world: DeclaredWorld, allowance: StoreyAllowance): boolean | undefined => {
+        const m = measureClear(f, zone, depthMm, world, allowance, allowance);
+        return m && !m.columnsOmitted ? m.measured < depthMm : undefined;
+      };
+      return [{ read, short: undefined as boolean | undefined }];
     }),
   );
+  for (const f of furniture)
+    for (const corner of clearCorners(f))
+      zones.push({
+        read: (world, allowance) => {
+          const m = measureCorner(corner, f, world, allowance);
+          return m ? m.short > 0 : undefined;
+        },
+        short: undefined,
+      });
   let world: ReturnType<typeof clearWorldOf> | undefined;
   /** Do these leaves cut short a declared clear zone that has its depth today? */
   const clearNewlyShort = (door: RDoor, mine: readonly DoorSwing[], allowance: StoreyAllowance): boolean | "budget" => {
     const alone = { furniture: [], segments: [], columns: [], swings: mine.map((swing) => ({ door, swing })) };
     for (const z of zones) {
-      const m = measureClear(z.f, z.zone, z.depthMm, alone, allowance, allowance);
-      if (!m) return "budget";
-      if (m.measured >= z.depthMm) continue;
+      const cut = z.read(alone, allowance);
+      if (cut === undefined) return "budget";
+      if (!cut) continue;
       if (z.short === undefined) {
         world ??= clearWorldOf(furniture, ctx.ir.walls, doors, ctx.columns);
-        const today = measureClear(z.f, z.zone, z.depthMm, world, allowance, allowance);
-        if (!today || today.columnsOmitted) return "budget";
-        z.short = today.measured < z.depthMm;
+        z.short = z.read(world, allowance);
+        if (z.short === undefined) return "budget";
       }
       if (!z.short) return true;
     }
@@ -991,9 +1051,12 @@ function storeyDoors(ctx: LintContext): StoreyDoors {
     }
     const pieces = alt.on
       ? []
-      : rects.filter((r) => mine.some((s) => distPointToRect(s.hinge, r) <= s.radius + clr + VERTEX_EPS));
-    if (!allowance.take(NEAR_STEPS * (mine.length * pieces.length + (2 + mine.length) * theirLeaves))) return "budget";
-    let obstructed = mine.some((s) => pieces.some((r) => sectorIntersectsRect(s, r, clr)));
+      : furniture.filter((_, i) =>
+          mine.some((s) => distPointToRect(s.hinge, rects[i]!) <= s.radius + clr + VERTEX_EPS),
+        );
+    if (!allowance.take(mine.length * leafSteps(pieces) + NEAR_STEPS * (2 + mine.length) * theirLeaves))
+      return "budget";
+    let obstructed = mine.some((s) => pieces.some((f) => leafMeets(s, f)));
     for (const s of mine) {
       if (obstructed) break;
       if (standing.clears(s.hinge, s.radius, 1)(s)) continue;
@@ -1352,17 +1415,20 @@ export const doorClearance: LintRule = {
   check({ doors, rules, at }: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     for (const d of doors) {
-      // A `double` door is passed through one leaf (ADA 2010 404.2.3), so its leaf is judged.
+      // A `double` door is passed through one leaf (ADA 2010 404.2.3), so its leaf is judged; a bypass door, one panel.
       const leaf = activeLeafWidth(d);
       if (leaf >= rules.minDoorWidthMm) continue;
-      if (d.doorKind === "glazed_sliding") {
+      if (isBypass(d.doorKind)) {
+        const four = opensInMiddle(d);
         out.push(
           cite(rules, "minDoorWidthMm", {
             severity: "warning",
             code: "W_DOOR_CLEARANCE",
             ...at(d),
-            message: `Door is a glazed sliding door that leaves ${mm(leaf)} mm to walk through (under the ${rules.minDoorWidthMm} mm minimum nominal width): one panel of two moves.`,
-            hints: [`Widen it to at least ${mm(2 * rules.minDoorWidthMm)} mm, two ${rules.minDoorWidthMm} mm panels.`],
+            message: `Door is ${bypassName(d.doorKind)} that leaves ${mm(leaf)} mm to walk through (under the ${rules.minDoorWidthMm} mm minimum nominal width): ${four ? "the middle two of its four panels move" : "one panel of two moves"}.`,
+            hints: [
+              `Widen it to at least ${mm(2 * rules.minDoorWidthMm)} mm, ${four ? `half of it ${rules.minDoorWidthMm} mm` : `two ${rules.minDoorWidthMm} mm panels`}.`,
+            ],
           }),
         );
         continue;
@@ -1565,10 +1631,20 @@ export const leafAcrossDoorway: LintRule = {
         if (!eb) continue;
         ctx.work.leafDoorPairs++;
         const hit = leafOverApproach(sa, b, depth);
-        if (!hit) continue;
         // Read once: the width limb below, and which key the warning names.
         const minDoor = rules.minDoorWidthMm;
         const need = Math.min(b.width, minDoor);
+        if (!hit) {
+          const past = leafPastBow(sa, b, depth);
+          if (
+            past &&
+            past.free < need &&
+            !leaves[bi]!.some((sb) => swingsCollide(sa, sb, rules.swingClearanceMm)) &&
+            roomParkedIn(ea, eb, past.mid, roomRects, roomById) !== undefined
+          )
+            ctx.skip("curved-approach");
+          continue;
+        }
         if (hit.free >= need) continue;
         // Asked last, of a pair the rule would report: a clash of swings costs many times the clip above
         // (card RM9.521).
@@ -1653,8 +1729,9 @@ export const leafAcrossDoorway: LintRule = {
  */
 export function leafOverApproach(
   s: DoorSwing,
-  b: RDoor,
+  b: Pick<RDoor, "at" | "width" | "host">,
   depth: number,
+  past = 0,
 ): { depth: number; free: number; mid: Point } | null {
   const seg = b.host;
   const axis = spanAxis(b, depth);
@@ -1672,16 +1749,24 @@ export function leafOverApproach(
   let best: { depth: number; free: number; mid: Point } | null = null;
   for (const side of [1, -1] as const) {
     // Distance from the face on this side: v = side·w − half; the zone is v ∈ [0, depth).
-    const clip = clipToBox(p.u, side * p.w - half, q.u, side * q.w - half, u0, u1, 0, depth);
+    const clip = clipToBox(p.u, side * p.w - half, q.u, side * q.w - half, u0, u1, 0, depth + past);
     if (clip === null) continue;
     const [ua, va, ub, vb] = clip;
     const near = Math.min(va, vb);
-    if (near >= depth) continue;
+    if (near >= depth + past) continue;
     const free = Math.max(Math.min(ua, ub) - u0, u1 - Math.max(ua, ub));
     const mid = fromUW((ua + ub) / 2, side * ((va + vb) / 2 + half));
     if (best === null || free < best.free) best = { depth: near, free, mid };
   }
   return best;
+}
+
+/** Where a leaf clear of `b`'s approach stands just past it on the centre's side of a tight curve, whose face is
+ *  nearer at the jambs than at the middle ({@link bowOf}): whether it is in the way is then not measured. */
+function leafPastBow(s: DoorSwing, b: RDoor, depth: number): ReturnType<typeof leafOverApproach> {
+  const bow = bowOf(b);
+  const hit = bow > 0 ? leafOverApproach(s, b, depth, bow) : null;
+  return hit && onCentreSide(b, spanAxis(b, depth)!, hit.mid) ? hit : null;
 }
 
 /**
@@ -1695,7 +1780,7 @@ function approachBox(b: RDoor, depth: number, pad: number): GridBox | null {
   const seg = b.host;
   const axis = spanAxis(b, depth);
   if (!seg || !axis) return null;
-  const reach = seg.thickness / 2 + depth + pad;
+  const reach = seg.thickness / 2 + depth + bowOf(b) + pad;
   const lo = (axis === "x" ? b.at.x : b.at.y) - b.width / 2 - pad;
   const hi = lo + b.width + 2 * pad;
   return axis === "x"
@@ -1799,7 +1884,12 @@ function pairWidths(ctx: LintContext): (d: RDoor) => { width?: number; clash?: s
       if (i < 0) return false;
       const now = met(all[i]!, all);
       if (met(then[i]!, then).some((m, k) => m && !now[k])) return false;
-      return blockedApproach({ ...e, width, doorKind: "double" }, at) === null || blockedApproach(e, at) !== null;
+      return (
+        (blockedApproach({ ...e, width, doorKind: "double" }, at) === null &&
+          !approachUnsure({ ...e, width, doorKind: "double" }, at) &&
+          !outlinesUnread(at)) ||
+        blockedApproach(e, at) !== null
+      );
     });
     // Columns not read there leave an approach unknown, not clear: this storey's are filed by their own rule.
     return at === ctx || !approachColumns(at).unread() ? fit : { on: at.ir, reasons: ["hint-budget"] };
@@ -1866,7 +1956,9 @@ export const leafTooWide: LintRule = {
       if (leaf <= max) continue;
       const name = openingName(ctx, d);
       const ref = d._idAuthored === true ? `door "${d.id}"` : name;
-      const panels = d.host?.arc ? "use " : "make it a `sliding` or `bifold` door, or ";
+      const panels = d.host?.arc
+        ? "use "
+        : `make it a ${slidesClear(d.width, ctx.rules) ? "`sliding` or " : ""}\`bifold\` door, or `;
       const { width: pair = null, clash } = kind === "double" ? {} : pairWidth(d);
       const what =
         kind === "double"
@@ -1902,6 +1994,8 @@ export interface ExitApproachStrip {
   line: number;
   half: number;
   horiz: boolean;
+  /** The floor just past the strip that a tight curve brings within `depth` of the face at the jambs. */
+  past: BBox | null;
 }
 
 /**
@@ -1970,35 +2064,142 @@ function exitStripOf(ctx: LintContext, d: RDoor, roomId: string, push: number, p
   const strip = horiz
     ? { x: d.at.x - d.width / 2, y: lo, w: d.width, h: depth }
     : { x: lo, y: d.at.y - d.width / 2, w: depth, h: d.width };
-  return { door: d, room: roomId, strip, depth, line, half, horiz };
+  const centre = onCentreSide(d, axis, { x: strip.x + strip.w / 2, y: strip.y + strip.h / 2 });
+  const bow = centre ? bowOf(d) : 0;
+  const end = axisSign > 0 ? lo + depth : lo - bow;
+  const past = bow === 0 ? null : horiz ? { ...strip, y: end, h: bow } : { ...strip, x: end, w: bow };
+  return { door: d, room: roomId, strip, depth, line, half, horiz, past };
 }
 
-/** What {@link exitApproachBlocked} reports of a strip: the first piece of `rects` it names, and the stretch left.
- *  `null` for clear, `undefined` when unread columns leave the answer unknown. Furniture alone
+/** What {@link exitApproachBlocked} reports of a strip: the first eligible piece, its nearest gap and the stretch left.
+ *  `null` for clear, `undefined` when unread parts leave the answer unknown. Furniture alone
  *  can prove the strip too narrow even then, with its stretch an upper bound. */
 function exitBlocker(
   ctx: LintContext,
-  { door: d, strip, depth }: ExitApproachStrip,
-  rects: readonly BBox[],
-): { i: number; stretch: number; need: number; column: boolean; unread: boolean } | null | undefined {
-  const inStrip = rects.flatMap((r, i) => (rectsOverlap(strip, r) ? [i] : []));
-  if (inStrip.length === 0) return null;
-  const inside = inStrip.map((k) => rects[k]!);
+  { door: d, strip, depth, horiz, line, half }: ExitApproachStrip,
+  pieces: readonly RFurniture[],
+):
+  | {
+      piece: RFurniture;
+      gap: number;
+      /** Nearest part of the same island that moves with the named piece, if any. */
+      companionGap: number | undefined;
+      stretch: number;
+      need: number;
+      column: boolean;
+      unread: boolean;
+    }
+  | null
+  | undefined {
+  const parts = partsAlong(ctx, pieces, strip, horiz ? "x" : "y").filter((p) => rectsOverlap(strip, p.rect));
+  const missed = outlinesUnread(ctx);
+  if (parts.length === 0) return missed ? undefined : null;
+  const inside = parts.map((p) => p.rect);
   const block = openingBlock(d, depth, inside);
   if (!block) return null;
   const columns = approachColumns(ctx);
-  const gap = columns.gap(d, inside);
-  const unread = columns.unread();
-  if (unread) columns.file();
-  const stretch = Math.min(block.stretch, gap ?? d.width);
+  const columnGap = columns.gap(d, inside);
+  if (columns.unread()) columns.file();
+  const unread = missed || columns.unread();
+  const stretch = Math.min(block.stretch, columnGap ?? d.width);
   // The door's width, up to a doorway's: a wide garden door keeps a way out while a
   // doorway's width of it is clear, as a wide cased opening does (`openingBlock`).
   const need = Math.min(d.width, DOORWAY_WIDTH_MM);
   if (stretch >= need) return unread ? undefined : null;
   // The sibling's landing, on the inside: a piece in it is `W_DOORWAY_BLOCKED`'s.
-  const own = doorLandingRect(d, ctx.rules.doorwayLandingMm);
-  const i = inStrip.find((k) => !own || !rectsOverlap(own, rects[k]!));
-  return i === undefined ? null : { i, stretch, need, column: stretch < block.stretch, unread };
+  const landing = doorLandingRect(d, ctx.rules.doorwayLandingMm);
+  // partsAlong groups the spans of each piece. Check the sibling once per piece.
+  let by: RFurniture | undefined;
+  let sibling: RFurniture | undefined;
+  for (const { piece } of parts) {
+    if (piece === sibling) continue;
+    if (landing && rectsOverlap(landing, rectOf(piece))) {
+      if (partIn(ctx, piece, landing)) {
+        sibling = piece;
+        continue;
+      }
+      if (outlinesUnread(ctx)) return undefined;
+    }
+    by = piece;
+    break;
+  }
+  if (!by) return null;
+
+  // The message measures the named piece. The move also clears its island's other
+  // parts. Stools follow all written furniture, so scan the full strip in either case.
+  let gap = depth;
+  let companionGap: number | undefined;
+  for (const { piece, rect } of parts) {
+    if (piece !== by && !sameIsland(piece, by)) continue;
+    const near = horiz
+      ? approachGapMm(line, half, rect.y, rect.y + rect.h, depth)
+      : approachGapMm(line, half, rect.x, rect.x + rect.w, depth);
+    if (piece === by) gap = Math.min(gap, near);
+    else companionGap = Math.min(companionGap ?? depth, near);
+  }
+  return { piece: by, gap, companionGap, stretch, need, column: stretch < block.stretch, unread };
+}
+
+/** Does a strip read as clear stop being so with the floor past it on a tight curve ({@link ExitApproachStrip.past})? */
+function exitUnsure(
+  ctx: LintContext,
+  { door: d, strip, horiz, past }: ExitApproachStrip,
+  pieces: readonly RFurniture[],
+): boolean {
+  if (!past) return false;
+  const axis = horiz ? "x" : "y";
+  const all = withBow(strip, past);
+  const rects = partsAlong(ctx, pieces, all, axis).map((p) => p.rect);
+  return narrowsExit(d, axis, all, rects);
+}
+
+/** What {@link exitApproachBlocked} makes of a strip: a warning, a `curved-approach` skip or neither; `undefined` when
+ *  a piece or a column went unread. */
+function exitReading(
+  ctx: LintContext,
+  strip: ExitApproachStrip,
+  pieces: readonly RFurniture[],
+): "blocked" | "unsure" | "clear" | undefined {
+  const block = exitBlocker(ctx, strip, pieces);
+  if (block !== null) return block && "blocked";
+  if (exitUnsure(ctx, strip, pieces)) return "unsure";
+  return strip.past && outlinesUnread(ctx) ? undefined : "clear";
+}
+
+/** The exits a storey's moves are checked against, and the context they are read with, which files nothing. */
+const EXITS = new WeakMap<LintContext, { at: LintContext; strips: ExitApproachStrip[] }>();
+
+/** With `group` moved to `there`, does {@link exitApproachBlocked} find no exit blocked that it finds clear now? */
+export function keepsExits(ctx: LintContext, group: readonly RFurniture[], there: readonly RFurniture[]): boolean {
+  const push = ctx.rules.exitApproachMm;
+  if (push === null) return true;
+  let exits = EXITS.get(ctx);
+  if (!exits) {
+    chargeSteps(ctx.doors.length + ctx.openings.length + ctx.rooms.length);
+    const at = { ...ctx, skip: () => {} };
+    exits = { at, strips: exitApproachStrips(at, push, ctx.rules.exitApproachPullMm ?? push) };
+    EXITS.set(ctx, exits);
+  }
+  const { at, strips } = exits;
+  chargeSteps(strips.length * there.length);
+  // The floor a tight curve brings nearer at the jambs is read with the strip: on it an exit goes unmeasured.
+  const near = strips.filter(({ strip, past }) => {
+    const floor = past ? withBow(strip, past) : strip;
+    return there.some((g) => rectsOverlap(floor, rectOf(g)));
+  });
+  if (near.length === 0) return true;
+  const curved = near.filter(({ past }) => past).length;
+  chargeSteps(2 * (1 + near.length + curved) * ctx.furniture.length);
+  const now = solidFurniture(ctx.furniture);
+  const moved = solidFurniture(ctx.furniture.map((f) => there[group.indexOf(f)] ?? f));
+  return near.every((strip) => {
+    const after = exitReading(at, strip, moved);
+    if (after === "clear") return true;
+    const before = after && exitReading(at, strip, now);
+    // What could not be read is not known to be clear.
+    if (before === undefined) ctx.skip("hint-budget");
+    return before === "blocked" || (before === "unsure" && after === "unsure");
+  });
 }
 
 /** Would `alt`, a changed `d`, be reported by {@link exitApproachBlocked} where `d` is not? Only a ruleset whose pull
@@ -2010,10 +2211,10 @@ function exitNewlyBlocked(ctx: LintContext, d: RDoor, alt: RDoor): boolean {
   const way = ctx.access().edges.find((e) => e.between.includes(EXTERIOR_NODE) && edgeIds(e).includes(d.id));
   const room = way?.between.find((id) => id !== EXTERIOR_NODE);
   if (room === undefined) return false;
-  const rects = solidFurniture(ctx.furniture).map(rectOf);
+  const pieces = solidFurniture(ctx.furniture);
   const blocked = (x: RDoor) => {
     const strip = exitStripOf(ctx, x, room, push, pull);
-    return strip && exitBlocker(ctx, strip, rects);
+    return strip && exitBlocker(ctx, strip, pieces);
   };
   const after = blocked(alt);
   if (after === null) return false;
@@ -2067,23 +2268,19 @@ export const exitApproachBlocked: LintRule = {
     const pull = ctx.rules.exitApproachPullMm ?? push;
     // A rug is walked on, not round (the walkability grids' reading): never a blocker.
     const pieces = solidFurniture(ctx.furniture);
-    const rects = pieces.map(rectOf);
     const out: Diagnostic[] = [];
     for (const strip of exitApproachStrips(ctx, push, pull)) {
-      const { door: d, depth, line, half, horiz } = strip;
-      const block = exitBlocker(ctx, strip, rects);
+      const { door: d, depth } = strip;
+      const block = exitBlocker(ctx, strip, pieces);
+      if (block === null && exitUnsure(ctx, strip, pieces)) ctx.skip("curved-approach");
       if (!block) continue;
-      const { i, need } = block;
-      const blocker = pieces[i]!;
-      const br = rects[i]!;
-      const gap = horiz
-        ? approachGapMm(line, half, br.y, br.y + br.h, depth)
-        : approachGapMm(line, half, br.x, br.x + br.w, depth);
+      const { need, piece: blocker, gap, companionGap } = block;
       const gn = pieceName(blocker);
       const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
       const name = openingName(ctx, d);
       const doorRef = d._idAuthored === true ? `door "${d.id}"` : name;
-      const short = shortfall(depth, gap);
+      const short = shortfall(depth, Math.min(gap, companionGap ?? gap));
+      const mover = islandOf(blocker) ?? (companionGap !== undefined ? `island "${blocker.id}" and its stools` : ref);
       // The pull side's own key only where it set a different depth (a strip's depth is one of the two).
       out.push(
         cite(ctx.rules, depth === push ? "exitApproachMm" : "exitApproachPullMm", {
@@ -2092,7 +2289,7 @@ export const exitApproachBlocked: LintRule = {
           ...ctx.at(d),
           message: `"${gn}" stands ${mm(gap)} mm inside ${name} and${block.column ? ", with the column at the threshold," : ""} leaves ${block.unread ? "at most " : ""}${mm(block.stretch)} mm of its ${mm(d.width)} mm width clear: a way out needs ${mm(depth)} mm of clear floor in front of it, ${d.width > need ? `${mm(need)} mm wide` : "the door's full width"}.`,
           hints: [
-            `Move ${ref} ${mm(short)} mm further from the wall, so it stands ${mm(depth)} mm clear of the doorway, or slide it along the wall clear of the door's span.`,
+            `Move ${mover} ${mm(short)} mm further from the wall, so it stands ${mm(depth)} mm clear of the doorway, or slide it along the wall clear of the door's span.`,
             ...(block.column ? ["Check the remaining span between columns at the threshold too."] : []),
             `Or move ${doorRef} along its wall (\`on <wall> at <pos>\`) so the floor in front of it is clear.`,
             `The ${mm(depth)} mm is the clear landing inside an exterior door: the International Residential Code R311.3's 36 in (914 mm) by default; under \`accessibility-advisory\`, the 2010 ADA Standards' Table 404.2.4.1 front approach, 1220 mm on the push side and 1525 mm on the pull side.`,

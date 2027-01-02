@@ -19,12 +19,15 @@ import { resolvePlan } from "./resolve-full.js";
 import { AUTO_DIMS_MODES, CLEAR_ZONES, SCHEDULE_SUBJECTS, type PlanNode, type Statement } from "./ast.js";
 import { ALLOW_KINDS } from "./allow-kinds.js";
 import { type Diagnostic, type FixEdit, sourceLineBreak, type Span } from "./diagnostics.js";
-import { type Expr, exprContinuations, exprSpan } from "./expr.js";
+import { type Expr, exprContinuations, exprSpan, StepLimitSignal, withStepMeter } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
-import { parse, parseUnmemoised } from "./parser.js";
+import { elementOpens, parse, parseUnmemoised } from "./parser.js";
+import { PLAN_SETTING_KEYWORDS } from "./ast.js";
+import { sheetTextKeys } from "./sheet-text.js";
+import { STYLE_KEYS, themeKeys } from "./theme.js";
 import { exprChildren } from "./cursor.js";
 import { statementReads } from "./cursor-reads.js";
 import { eachStatement, nodeAt, statementBodies, statementExprs } from "./cursor-walk.js";
@@ -39,8 +42,9 @@ import {
   tokenFrom,
   unread,
 } from "./lsp-scope.js";
-import { diagnosticToJson, type DiagnosticJson } from "./diagnostic-json.js";
+import { diagnosticToJson, type DiagnosticJson, type DiagnosticJsonOptions } from "./diagnostic-json.js";
 import { rankFixes } from "./fix-apply.js";
+import { BODY_CLAUSES } from "./elements/walls-from-rooms.js";
 import { FIXTURE_CATEGORIES, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
 import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
@@ -50,7 +54,13 @@ import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
 // proving a candidate the request doesn't even overlap would be wasted work
 // on a large plan (library.arch, museum.arch).
 import { rerollInRange, type RerollOptions } from "./reroll.js";
-import { ATTRIBUTE_KEYWORDS, SCHEDULE_MODIFIERS, STATEMENT_STARTS, TITLE_FIELDS } from "./grammar/tokens.js";
+import {
+  ATTRIBUTE_KEYWORDS,
+  SCHEDULE_MODIFIERS,
+  STATEMENT_STARTS,
+  TITLE_FIELDS,
+  TOKEN_TEXT,
+} from "./grammar/tokens.js";
 import { eachIdName, idDefinition, jambNames, renameId, type RenameOutcome } from "./lsp-ids.js";
 
 // ---- keyword catalog (one place; T5.4 will source this from grammar/tokens) ----
@@ -75,6 +85,13 @@ const SETTING_KW: Record<string, string> = {
   let: "Bind a value or define a value-function: `let NAME = …` / `let f(a) = …`.",
   component: "Define a reusable parameterised sub-plan.",
   import: 'Import components from a module: `import "lib.arch": a, b`.',
+  paper: "The sheet the drawing is issued on, e.g. `paper A3 landscape`. Annotations then keep one size on paper.",
+  legend:
+    "Draw a table of the hatches, wall statuses, window kinds, glazed sliding doors and zone colours the plan uses. `legend all` adds the furniture symbols.",
+  site: "The plot: `site { street south boundary (0,0) (20000,0) (20000,15000) (0,15000) }`.",
+  notes: 'General notes, numbered in a table on the sheet: `notes "Check sizes on site"`.',
+  keep: "A relation to hold as the plan changes, e.g. `keep align hall.top bath.top`.",
+  expect: 'Accept one lint warning on the next element: `expect W_ROOM_TOO_SMALL reason "Meter cupboard"`.',
 };
 const CONTROL_KW: Record<string, string> = {
   zone: 'Group statements in `zone wing "Wing" { … }`. Use `fill "#b9d9fa"` before the body for outdoor surfaces.',
@@ -155,6 +172,8 @@ interface Analysis extends Names {
    *  an edit must never reach). A rename whose name is written in it, beyond the uses found there,
    *  is refused (AF27). */
   opaque: Span[];
+  /** The ids plugin statements declare they read (`reads().ids`), each with the first one's kind. */
+  declared: Map<string, string>;
 }
 
 /** Whether every span in `e`, a checked plugin expression (`statementReads`), lies in `sp`,
@@ -174,6 +193,20 @@ const within = (e: Expr, sp: Span, source: string): boolean => {
     exprChildren(e).every((c) => within(c, sp, source))
   );
 };
+
+/** Whether the names a plugin's statement binds or uses stand at the tokens `resolveNames` takes them
+ *  from: an edit at any other would rewrite other text. */
+function namesWritten(s: Statement, tokens: Token[]): boolean {
+  if (s.kind !== "let" && s.kind !== "for" && s.kind !== "assign" && s.kind !== "instance" && s.kind !== "place")
+    return true;
+  const at = s.span ? tokenFrom(tokens, s.span.start) : 0;
+  const is = (i: number, name: string) => tokens[i]?.value === name;
+  if (s.kind === "assign" || s.kind === "instance") return is(at, s.name);
+  return (
+    is(at + 1, s.kind === "for" ? s.varName : s.name) &&
+    (s.kind !== "let" || s.value.t !== "fnlit" || s.value.params.every((p, i) => is(at + 3 + 2 * i, p)))
+  );
+}
 
 /** The errors that leave their statement in the tree, so every name of it is read. */
 const KEPT_WITH_ERROR = new Set(["E_LEVEL_MIX", "E_LEVEL_DUP", "E_CLEAR_SCOPE"]);
@@ -216,23 +249,67 @@ function analyze(source: string, registry: Registry, cursor?: Span, tokens = lex
   const { plan, diagnostics } = parseForEditor(source, registry);
   if (!plan) return undefined;
   const ids = new Set<unknown>();
-  eachStatement(plan, (s) => ids.add((s as { id?: unknown }).id));
-  // Input validation applies to both built-in and declared reads of plugin statements.
-  // An opaque statement's span is refused by `rename`.
-  const plugged = new Map<Statement, readonly Expr[]>();
-  const opaque = dropped(source, tokens, diagnostics);
   eachStatement(plan, (s, pluginSpan) => {
-    const sp = pluginSpan ?? s.span;
-    if (s.kind === "error" && sp) opaque.push(sp);
-    const p = pluginDefOf(registry, s.kind);
-    if (!p && !pluginSpan) return;
-    const r = statementReads(s, p);
-    const ok = r && sp && !r.ids.some((id) => !ids.has(id)) && r.exprs.every((e) => within(e, sp, source));
-    plugged.set(s, ok ? r.exprs : []);
-    if (!ok && sp) opaque.push(sp);
+    try {
+      ids.add((s as { id?: unknown }).id);
+    } catch (e) {
+      if (!pluginSpan) throw e;
+    }
   });
-  const exprsOf = (s: Statement): readonly Expr[] => plugged.get(s) ?? statementExprs(s);
-  return { plan, tokens, opaque, ...resolveNames(plan, tokens, exprsOf, isBuiltin, cursor) };
+  // Input validation applies to both built-in and declared reads of plugin statements.
+  // An opaque statement's span is refused by `rename`. One that fails it (`null`) is not read at
+  // all, the names it binds included.
+  const plugged = new Map<Statement, readonly Expr[] | null>();
+  const declared = new Map<string, string>();
+  const opaque = dropped(source, tokens, diagnostics);
+  // One step budget for the request, not one per statement: past it the rest is opaque.
+  let spent: StepLimitSignal | undefined;
+  withStepMeter(0, () =>
+    eachStatement(plan, (s, pluginSpan) => {
+      const sp = pluginSpan ?? s.span;
+      if (s.kind === "error" && sp) opaque.push(sp);
+      const p = pluginDefOf(registry, s.kind);
+      if (!p && !pluginSpan) return;
+      let read: readonly Expr[] | null = null;
+      let ok = false;
+      try {
+        if (spent) throw spent;
+        const r = statementReads(s, p);
+        if (p) for (const id of r?.ids ?? []) if (!declared.has(id)) declared.set(id, s.kind);
+        if (r !== null && namesWritten(s, tokens)) {
+          ok = !!r && !!sp && !r.ids.some((id) => !ids.has(id)) && r.exprs.every((e) => within(e, sp, source));
+          read = ok ? r!.exprs : [];
+        }
+      } catch (e) {
+        // The budget ran out, and no later statement is asked, or a span threw.
+        if (e instanceof StepLimitSignal) spent = e;
+      }
+      plugged.set(s, read);
+      if (!ok && sp) opaque.push(sp);
+    }),
+  );
+  const names = () =>
+    resolveNames(
+      plan,
+      tokens,
+      (s) => {
+        const read = plugged.get(s);
+        return read === undefined ? statementExprs(s) : read;
+      },
+      isBuiltin,
+      cursor,
+    );
+  try {
+    return { plan, tokens, opaque, declared, ...names() };
+  } catch (e) {
+    if (plugged.size === 0) throw e;
+    // A plugin's value that passed and then threw when it was read again: read none of them.
+    for (const s of plugged.keys()) plugged.set(s, null);
+    eachStatement(plan, (s, sp) => {
+      if (plugged.has(s) && (sp ?? s.span)) opaque.push((sp ?? s.span)!);
+    });
+    return { plan, tokens, opaque, declared, ...names() };
+  }
 }
 
 /** The name written at `offset` and what it means: an id, a label or a keyword spelt like a
@@ -266,6 +343,22 @@ function visible(a: Analysis, i: number, caret: number, offset = caret): boolean
 
 const scopeSize = (b: Binding): number => (b.scope ? b.scope.end - b.scope.start : Infinity);
 
+/** Whether the `x` at token `i` is a size's sign: two values never stand side by side, so an `x` after one
+ *  (`1500x`, `w x`) is no name (RM9.931). */
+function isSizeSign(a: Analysis, i: number): boolean {
+  // In a run of `x`, every second one is a sign: count back to the word before the run.
+  let first = i;
+  while (isIdentTok(a.tokens[first - 1], "x")) first--;
+  const before = a.tokens[first - 1];
+  if (!isIdentTok(a.tokens[i], "x") || !before) return false;
+  const value =
+    ["number", "rparen", "rbracket"].includes(before.type) ||
+    (before.type === "ident" &&
+      !RECOVERY_PREFIXES.has(before.value) &&
+      a.bindings.some((b) => b.name === before.value));
+  return (i - first) % 2 === (value ? 0 : 1);
+}
+
 /** What the word at `offset` means, to show it. In text that was not read (a statement being typed),
  *  the binding of its name in the innermost block around it; an id is still none. */
 function bindingAt(a: Analysis, source: string, offset: number): Occurrence | undefined {
@@ -274,6 +367,7 @@ function bindingAt(a: Analysis, source: string, offset: number): Occurrence | un
   const tok = nameAt(a.tokens, source, offset);
   if (!tok) return undefined;
   const i = tokenFrom(a.tokens, tok.start);
+  if (isSizeSign(a, i)) return undefined;
   if (a.tokens[i - 1]?.type === "equals" && isIdentTok(a.tokens[i - 2], "id")) return undefined;
   let to: Binding | undefined;
   for (const [index, b] of a.bindings.entries())
@@ -373,6 +467,12 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
       return { contents: `**in** — ${doc}`, span };
     }
   }
+  // `legend` and `site` are common names and values too: explain a statement's word only where the parser begins
+  // one. An `if` can also stand in an expression.
+  if (STATEMENTS.has(word) && word !== "if") {
+    const i = tokenFrom(a.tokens, tok.start);
+    if (a.tokens[i + 1]?.type === "equals" || !probe(source.slice(0, tok.start), registry)?.begins) return null;
+  }
   if (Object.hasOwn(SETTING_KW, word)) return { contents: `**${word}** — ${SETTING_KW[word]}`, span };
   if (Object.hasOwn(CONTROL_KW, word)) return { contents: `**${word}** — ${CONTROL_KW[word]}`, span };
   if (isBuiltin(word) && a.tokens[tokenFrom(a.tokens, tok.end)]?.type === "lparen")
@@ -431,7 +531,13 @@ function furniturePrefixes(tokens: Token[], getPlan: () => PlanNode | undefined)
             const t = tokens[i]!;
             if (!isIdentTok(t, "furniture")) continue;
             const prev = tokens[i - 1];
-            if (t.start === s.span.start || !prev || prev.type === "string" || !RECOVERY_PREFIXES.has(prev.value))
+            if (
+              t.start === s.span.start ||
+              !prev ||
+              prev.type === "string" ||
+              !RECOVERY_PREFIXES.has(prev.value) ||
+              (isIdentTok(prev, "in") && !isNamed(tokens, i, NAMING))
+            )
               starts.add(t.start);
           }
         }
@@ -541,7 +647,7 @@ function zoneFillItem(
       // A broken outer header can swallow a whole block. Fall back to the line boundary
       // only if the error contains the opener. Even then, `between` or `and` can name a room.
       if (stmt?.kind !== "error" || !stmt.span || !open || stmt.span.start >= open.start) return;
-      if (before.line === zone.line || (before.type === "ident" && NAMING.has(before.value))) return;
+      if (before.line === zone.line || isNamed(tokens, id - 1, NAMING)) return;
     }
   }
   const clause = 'fill "#b9d9fa"';
@@ -580,7 +686,7 @@ function allowItems(
   const { plan } = parseForEditor(probe, registry);
   const stmt = plan && nodeAt(plan, kw.start).stmt;
   if (stmt?.kind !== "furniture" || !stmt.clear) return;
-  for (const zone of CLEAR_ZONES) {
+  for (const zone of [...CLEAR_ZONES, "corners"] as const) {
     const list = stmt.clear[`${zone}Allow`];
     if (!list?.some((a) => a.span.start === kw.start)) continue;
     const used = new Set<string>();
@@ -590,6 +696,45 @@ function allowItems(
     }
     return { items: fixtureCategoryItems(used, beforeWithin), beforeWithin };
   }
+}
+
+/** What each word after a furniture `clear` asks to keep free. */
+const CLEAR_DOCS = {
+  front: "A depth in mm in front: `clear front 750`.",
+  sides: "A depth in mm at each side: `clear sides 750`.",
+  left: "A depth in mm on the piece's own left: `clear left 750`.",
+  right: "A depth in mm on the piece's own right: `clear right 750`.",
+  corners: "Where `front` meets each side written. It takes no depth of its own.",
+} as const;
+
+/** The words that may follow a furniture's `clear`, less those the statement has. A word that parses stands in for
+ *  the unfinished one, so a binding `clear` or a room's `clear` opens no slot. */
+function clearItems(
+  source: string,
+  tokens: Token[],
+  anchor: number,
+  offset: number,
+  registry: Registry,
+): CompletionItem[] | undefined {
+  const kw = tokens[anchor];
+  const next = tokens[anchor + 1];
+  if (!kw || !isIdentTok(kw, "clear") || next?.type === "equals" || next?.type === "lparen") return;
+  if (/[\r\n]/.test(source.slice(kw.end, offset))) return;
+  const rest = source.slice(next?.type === "ident" && inTok(next, offset) ? next.end : offset);
+  const word = /^[ \t]*[\d(]/.test(rest) ? "front" : "corners";
+  const { plan } = parseForEditor(`${source.slice(0, kw.end)} ${word} ${rest}`, registry);
+  const stmt = plan && nodeAt(plan, kw.start).stmt;
+  const c = stmt?.kind === "furniture" ? stmt.clear : undefined;
+  const mine = (span: Span | undefined): boolean => span?.start === kw.start;
+  if (!c || !(mine(c.dupSpan) || mine(c.corners?.span) || mine(c.frontSpan))) return;
+  const has = (w: keyof typeof CLEAR_DOCS): boolean =>
+    w === "corners" ? c.corners !== undefined && !mine(c.corners.span) : c[w] !== undefined && !mine(c[`${w}Span`]);
+  return ([...CLEAR_ZONES, "corners"] as const)
+    .filter(
+      (w) =>
+        !has(w) && !(w === "sides" ? has("left") || has("right") : w !== "front" && w !== "corners" && has("sides")),
+    )
+    .map((label) => ({ label, kind: "enum", doc: CLEAR_DOCS[label] }));
 }
 
 /**
@@ -616,7 +761,12 @@ function fixtureCategoryItems(used?: ReadonlySet<string>, beforeWithin = false):
     if (alias) facts.push(`another name for \`${alias}\` — one family, one symbol`);
     if (fp) facts.push(`default footprint ${fp}, so any placement may omit \`size\``);
     if (spec?.requiresWall) facts.push("needs a wall behind it (supply / waste / venting)");
-    if (spec?.directional) facts.push("has a back worth turning to a wall");
+    if (spec?.directional)
+      facts.push(
+        spec.servedAtBack
+          ? "drawn with the side visitors come to along its back"
+          : "has a back worth turning to a wall",
+      );
     if (spec?.underlay) facts.push("lies flat and is walked over rather than round");
     if (spec?.overhead) facts.push("hangs above the plan's cut plane, and draws dashed");
     if (spec?.clearanceMm) facts.push(`wants ${spec.clearanceMm} mm of clear floor in front`);
@@ -734,11 +884,28 @@ const OPERATORS = new Set(exprContinuations(true));
 const VALUE_PREFIXES = new Set(["=", "(", ",", "!", ...OPERATORS]);
 const NAME_PREFIXES = new Set(["datum", "let", "for", "if", "while", "in", "on", "against", "place"]);
 
+/** Whether the word at `i` is the name or value the word before it takes: `on <wall>`, `in <room>`. The
+ *  `in` of a door's `swing in` takes none, so what follows it begins a clause or a statement (RM9.931).
+ *  A loop variable, a category and an id can be called `swing` too. */
+function isNamed(tokens: Token[], i: number, prefixes: ReadonlySet<string>): boolean {
+  const before = tokens[i - 1];
+  if (before?.type !== "ident" || !prefixes.has(before.value)) return false;
+  if (before.value !== "in" || !isIdentTok(tokens[i - 2], "swing")) return true;
+  const lead = tokens[i - 3];
+  return (
+    lead?.type === "equals" ||
+    isIdentTok(lead, "for") ||
+    isIdentTok(lead, "furniture") ||
+    isIdentTok(tokens[idAt(tokens, i - 5) - 3], "furniture")
+  );
+}
+
 /** An unfinished declaration can lack its name, number or parameter list.
  * Exclude uses as values, including `if level - 1`, but keep negative storeys. */
 function idHeader(tokens: Token[], i: number): boolean {
   const prev = tokens[i - 1];
-  if (prev && prev.type !== "string" && (VALUE_PREFIXES.has(prev.value) || NAME_PREFIXES.has(prev.value))) return false;
+  if (prev && prev.type !== "string" && (VALUE_PREFIXES.has(prev.value) || isNamed(tokens, i, NAME_PREFIXES)))
+    return false;
   const next = tokens[i + 1]!;
   if (next.type === "minus" && isIdentTok(tokens[i], "level") && tokens[i + 2]?.type === "number") return true;
   return next.type === "string" || (next.type !== "equals" && next.type !== "lparen" && !OPERATORS.has(next.value));
@@ -928,7 +1095,7 @@ function referenceHead(
       before?.type === "equals" ||
       isIdentTok(before, "for") ||
       closesFurniturePrefix(i - 1) ||
-      (before?.type === "ident" && NAMING.has(before.value))
+      isNamed(tokens, i, NAMING)
     )
       continue;
     if (REFERENCE_HEADS.has(t.value)) return { at: i, placed };
@@ -982,6 +1149,15 @@ function referenceSlot(
   }
 }
 
+/** The `around` or `except` whose list of rooms goes on after the token at `anchor`, or undefined. A
+ *  bracket ends the list of `around`; that of `except` ends at the body's next clause or its line. */
+function roomList(tokens: Token[], anchor: number): number | undefined {
+  let i = anchor;
+  while (isIdentTok(tokens[i]) && !(BODY_CLAUSES as readonly string[]).includes(tokens[i]!.value)) i--;
+  if (tokens[i]?.type === "lbracket") return isIdentTok(tokens[i - 1], "around") ? i - 1 : undefined;
+  return i < anchor && isIdentTok(tokens[i], "except") && tokens[i]!.line === tokens[anchor]!.line ? i : undefined;
+}
+
 /**
  * The completion list of a reference slot (see {@link referenceSlot}): the room and wall ids this
  * file declares where the cursor can see them (a `component` or `level` body its own, the plan its
@@ -1004,10 +1180,11 @@ function referenceItems(
   let start = next?.end === offset && (next.type === "comma" || next.type === "lparen") ? anchor + 1 : anchor;
   while (tokens[start]?.type === "comma" && tokens[start - 1]?.type === "ident") start -= 2;
   const list = tokens[start]?.type === "lparen" && isIdentTok(tokens[start - 1], "wall");
-  const selector = list ? start - 1 : anchor;
+  const rooms = list ? undefined : roomList(tokens, anchor);
+  const selector = list ? start - 1 : (rooms ?? anchor);
   const t = tokens[selector];
   if (t?.type !== "ident") return null;
-  const wrapped = !list && /[\r\n]/.test(source.slice(t.end, offset));
+  const wrapped = !list && rooms === undefined && /[\r\n]/.test(source.slice(t.end, offset));
   if (wrapped && !(["against", "on", "and"].includes(t.value) && next?.type === "ident" && inTok(next, offset)))
     return null;
   let head = referenceHead(tokens, selector, closesFurniturePrefix);
@@ -1023,7 +1200,11 @@ function referenceItems(
   const relational = ["right-of", "left-of", "below", "above"].includes(t.value);
   const own = relational ? names.find((d) => d.what === "room" && d.at === head.at)?.name : undefined;
   const exclude = t.value === "and" ? tokens[selector - 1]?.value : own;
-  const visible = names.filter((d) => d.scope === scope && !(d.what === "room" && d.name === exclude));
+  const listed = new Set([
+    exclude,
+    ...tokens.slice(selector + 1, rooms === undefined ? 0 : anchor + 1).map((r) => r.value),
+  ]);
+  const visible = names.filter((d) => d.scope === scope && !(d.what === "room" && listed.has(d.name)));
   const of = (what: Declared["what"]): CompletionItem[] =>
     visible
       .filter((d) => d.what === what)
@@ -1075,6 +1256,105 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
 }
 
 /**
+ * What the parser would read after `before` (RM9.931): two words that are in no list stand there instead,
+ * and the report on the first says. `begins`: a statement begins there. `expected`: the words and tokens that
+ * may stand there, undefined where the report lists none or cuts its list. Null where the first word was
+ * read as a name or a value.
+ */
+function probe(before: string, registry: Registry): { begins: boolean; expected?: string[]; code?: string } | null {
+  const at = before.length + 1;
+  const d = parseUnmemoised(`${before} _ _ `, registry).diagnostics.find((d) => (d.expectedAt ?? d.span?.start) === at);
+  if (!d) return null;
+  return {
+    begins: d.message === 'Unknown statement "_"',
+    ...(d.expected && !d.expectedMore ? { expected: d.expected } : {}),
+    ...(d.code ? { code: d.code } : {}),
+  };
+}
+
+/** Where the word at the caret begins, or the caret itself. */
+function wordStart(tokens: Token[], anchor: number, offset: number): number {
+  const typed = tokens[anchor + 1];
+  return typed?.type === "ident" && inTok(typed, offset) ? typed.start : offset;
+}
+
+/** The words that begin a statement in the block at the caret, a contextual element's (`route`) too: the
+ *  parser lists it nowhere, for its word alone begins nothing. Undefined where no statement begins. */
+function statementsAt(before: string, registry: Registry): ReadonlySet<string> | undefined {
+  const expected = probe(before, registry)?.expected;
+  if (!expected?.includes("room")) return undefined;
+  const starts = new Set(expected);
+  // A strip takes rooms alone.
+  if (!starts.has("let")) return starts;
+  const scope = { block: true, component: !starts.has("roof") };
+  for (const def of registry.order) if (def.contextual && elementOpens(def, scope)) starts.add(def.keyword);
+  return starts;
+}
+
+/** The index of the word that leads the setting whose own braces open at `open` (`title {`, `style room {`,
+ *  `sheet text {`), or -1. The caller has ruled out a block of statements. */
+function settingLead(tokens: Token[], open: number): number {
+  for (let i = open - 1; i >= open - 2; i--)
+    if (isIdentTok(tokens[i]) && SETTING_BLOCKS.has(tokens[i]!.value) && tokens[i - 1]?.type !== "equals") return i;
+  return -1;
+}
+const SETTING_BLOCKS = new Set(PLAN_SETTING_KEYWORDS.map((k) => k.split(" ")[0]!));
+const TOKENS = new Set<string>(Object.values(TOKEN_TEXT));
+
+/** What a setting's own block takes after `before`, its text up to the caret: its fields, or the words of a
+ *  field's closed list; null where a value goes that an expression may give. */
+function fieldsAt(tokens: Token[], lead: number, before: string, registry: Registry): string[] | null {
+  const setting = tokens[lead]!.value;
+  const found = probe(`plan "" { ${before}`, registry);
+  if (!found) return null;
+  // These three report an unknown key, or cut their list, so the keys come from the table the parser reads.
+  if (found.code === "W_UNKNOWN_THEME_KEY") return themeKeys();
+  if (found.code === "W_UNKNOWN_STYLE_KEY") return Object.keys(STYLE_KEYS[tokens[lead + 1]!.value] ?? {});
+  if (setting === "sheet" && !found.expected) return [...sheetTextKeys()];
+  const { expected } = found;
+  const words = expected?.filter((w) => !TOKENS.has(w));
+  if (!expected || !words) return null;
+  const closed =
+    expected.includes(TOKEN_TEXT.rcurly) || expected.every((w) => !TOKENS.has(w) || w === TOKEN_TEXT.string);
+  return closed ? words : null;
+}
+
+/** The parameters of the value function whose body is being typed at `anchor`: until its first value is
+ *  complete the parser keeps no `let` to read them from (RM9.931). Whether the body goes on at the caret is
+ *  asked of the parser, by a name written there: read as a part of the `let`, or as the next statement. */
+function bodyParams(a: Analysis, tokens: Token[], anchor: number, source: string): Binding[] {
+  let i = anchor;
+  const closers: string[] = [];
+  let depth = 0;
+  for (; i >= 0 && !isIdentTok(tokens[i], "let"); i--) {
+    const { type } = tokens[i]!;
+    if (type === "rparen" || type === "rbracket" || type === "rcurly") depth++;
+    else if (type === "lparen" || type === "lbracket" || type === "lcurly") {
+      if (depth > 0) depth--;
+      // An `if` without its `else` is no value.
+      else closers.push(type === "lparen" ? ")" : type === "lbracket" ? "]" : "} else { 0 }");
+    }
+  }
+  const [head, name] = [tokens[i], tokens[i + 1]];
+  if (!head || !isIdentTok(name) || tokens[i + 2]?.type !== "lparen") return [];
+  const { stmt } = nodeAt(a.plan, head.start);
+  if (stmt?.kind === "let" && (stmt.span?.end ?? 0) < tokens[anchor]!.start) return [];
+  const params: Token[] = [];
+  let j = i + 3;
+  for (; isIdentTok(tokens[j]); j += tokens[j + 1]?.type === "comma" ? 2 : 1) params.push(tokens[j]!);
+  if (tokens[j]?.type !== "rparen" || tokens[j + 1]?.type !== "equals" || anchor <= j) return [];
+  const before = `plan "" { ${source.slice(head.start, tokens[anchor]!.end)} `;
+  const body = parseUnmemoised(`${before}_ ${closers.join("")} }`).plan?.body[0];
+  if (body?.kind !== "let" || (body.span?.end ?? 0) <= before.length) return [];
+  return params.map((p) => ({
+    name: p.value,
+    nameSpan: { start: p.start, end: p.end },
+    kind: "param",
+    detail: `parameter ${p.value} of ${name!.value}`,
+  }));
+}
+
+/**
  * Completion items in scope at `offset`: none in a comment or a string's own text, and in its
  * `{…}` the words of an expression alone.
  *
@@ -1083,6 +1363,7 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
  * {@link referenceItems}).
  *
  * A zone header offers `fill` with a quoted colour after the id or label.
+ * A furniture's `clear` offers the zones it has not written yet.
  * A schedule subject offers its optional modifier alongside the next statement. In a `furniture` or `allow` slot it
  * returns the fixture vocabulary and nothing else (see {@link furniturePrefixes}), and in a
  * block `stair` its two pieces, or inside a piece the words of an expression, and no statement
@@ -1120,6 +1401,8 @@ export function completion(
   const scope = typeof place === "object" ? place : null;
   const isSchedule = (i: number) => isIdentTok(tokens[i], "schedule") && tokens[i - 1]?.type !== "equals";
   if (!text) {
+    const clear = clearItems(source, tokens, anchor, offset, registry);
+    if (clear) return clear;
     const fill = zoneFillItem(source, tokens, anchor, offset, registry, scope?.open);
     if (fill) return [fill];
     if (isSchedule(anchor)) return SCHEDULE_SUBJECTS.map((label) => ({ label, kind: "keyword" }));
@@ -1135,12 +1418,8 @@ export function completion(
     isIdentTok(tokens[anchor]) && tokens[anchor - 1]?.type === "equals" && isIdentTok(tokens[anchor - 2], "id")
       ? anchor - 3
       : anchor;
-  if (
-    !text &&
-    isIdentTok(tokens[head], "room") &&
-    tokens[head - 1]?.type !== "equals" &&
-    !source.slice(tokens[anchor]!.end, offset).includes(sourceLineBreak(source))
-  ) {
+  // On the next line too: a room with no shape yet still owes one there.
+  if (!text && isIdentTok(tokens[head], "room") && tokens[head - 1]?.type !== "equals") {
     items.push({
       label: "from walls at",
       insertText: "from walls at (1000, 1000)",
@@ -1175,18 +1454,32 @@ export function completion(
   // statement body has its own scope. Its opener stays in the tree even at an unfinished EOF.
   const block = a && scope && scope.blocks.length > 1 ? nodeAt(a.plan, scope.open.start) : undefined;
   const nested = block && (block.component || block.path.some((s) => statementBodies(s).length > 0));
-  for (const kw of Object.keys(SETTING_KW)) {
-    if ((kw === "height" || kw === "level" || kw === "strip") && nested) continue;
-    items.push({ label: kw, kind: "keyword", doc: SETTING_KW[kw] });
+  const at = wordStart(tokens, anchor, offset);
+  let lead = block && !nested ? settingLead(tokens, scope!.blocks[1]!) : -1;
+  // A setting is no statement of the tree, but for an unfinished one. `strip … height 3000 {` is.
+  if (lead >= 0 && block!.stmt && block!.stmt.span?.start !== tokens[lead]!.start) lead = -1;
+  if (lead >= 0) {
+    const fields = fieldsAt(tokens, lead, source.slice(tokens[lead]!.start, at), registry);
+    if (fields) return [...new Set(fields)].map((label) => ({ label, kind: "keyword" }));
   }
-  for (const kw of Object.keys(CONTROL_KW)) items.push({ label: kw, kind: "keyword", doc: CONTROL_KW[kw] });
+  const asked = nested || block?.stmt?.kind === "strip" || block?.stmt?.kind === "error";
+  const starts = lead >= 0 ? new Set<string>() : asked ? statementsAt(source.slice(0, at), registry) : undefined;
+  // `else` and a loop's `in` begin no statement, and `sheet text` is the plan's alone.
+  // A strip reads `strip` only to refuse it.
+  const begins = (word: string): boolean =>
+    !((nested || starts) && (word === "height" || word === "level" || word === "strip")) &&
+    (!starts || starts.has(word) || (lead < 0 && !STATEMENTS.has(word) && word !== "sheet"));
+  const docs: Record<string, string> = { ...SETTING_KW, ...CONTROL_KW };
+  for (const kw of new Set([...Object.keys(docs), ...STATEMENT_STARTS]))
+    if (begins(kw)) items.push({ label: kw, kind: "keyword", doc: docs[kw] });
   for (const def of registry.order)
-    items.push({
-      label: def.keyword,
-      kind: "element",
-      detail: elementSignature(def.keyword, def.params),
-      doc: def.doc,
-    });
+    if (!starts || starts.has(def.keyword))
+      items.push({
+        label: def.keyword,
+        kind: "element",
+        detail: elementSignature(def.keyword, def.params),
+        doc: def.doc,
+      });
   for (const [name, sig] of Object.entries(BUILTIN_SIGS)) items.push({ label: name, kind: "function", detail: sig });
 
   if (a) {
@@ -1197,6 +1490,7 @@ export function completion(
       const previous = locals.get(b.name);
       if (!previous || scopeSize(b) < scopeSize(previous)) locals.set(b.name, b);
     }
+    for (const b of text ? [] : bodyParams(a, tokens, anchor, source)) locals.set(b.name, b);
     for (const b of locals.values()) {
       const kind: CompletionKind = b.kind === "component" ? "component" : b.kind === "fn" ? "function" : "variable";
       items.push({ label: b.name, kind, detail: b.detail });
@@ -1273,7 +1567,7 @@ export function renameOutcome(
     const id = renameId(source, offset, newName, registry);
     if (id && "edits" in id) {
       const old = source.slice(id.edits[0]!.span.start, id.edits[0]!.span.end);
-      const why = pluginHolds(a, source, registry, old) ?? pluginHolds(a, source, registry, newName);
+      const why = pluginHolds(a, source, old) ?? pluginHolds(a, source, newName);
       if (why !== undefined) return { refused: why };
     }
     if (id) return id;
@@ -1326,12 +1620,8 @@ function* wordStarts(text: string, name: string, unicode = false): Generator<num
  * text whose names are not all known ({@link Analysis.opaque}: a plugin statement whose references
  * are unknown, AF27, and what the parser refused or read past).
  */
-function pluginHolds(a: Analysis, source: string, registry: Registry, name: string): string | undefined {
-  let declared: string | undefined;
-  eachStatement(a.plan, (s) => {
-    const p = pluginDefOf(registry, s.kind);
-    if (p && declared === undefined && statementReads(s, p)?.ids.includes(name)) declared = s.kind;
-  });
+function pluginHolds(a: Analysis, source: string, name: string): string | undefined {
+  const declared = a.declared.get(name);
   if (declared !== undefined)
     return `the plugin statement \`${declared}\` reads the id "${name}", and where it writes it is not known`;
   return a.opaque.some((sp) => !wordStarts(source.slice(sp.start, sp.end), name, true).next().done)
@@ -1439,8 +1729,15 @@ const spansTouch = (a: Span, b: Span): boolean => a.start <= b.end && a.end >= b
  * action is produced, so the editor never auto-elevates an ambiguous choice.
  * Editors can include trusted lint diagnostics for this exact source. Both sets
  * then participate in the same range, file, and preferred-action decisions.
+ * `options` is passed to `diagnosticToJson` for each action's `diagnostic`, so an editor that wants
+ * a lint warning's `rule` or `values` asks for it there.
  */
-export function codeActions(source: string, range: Span, lintDiagnostics: readonly Diagnostic[] = []): CodeAction[] {
+export function codeActions(
+  source: string,
+  range: Span,
+  lintDiagnostics: readonly Diagnostic[] = [],
+  options?: DiagnosticJsonOptions,
+): CodeAction[] {
   const { diagnostics } = resolvePlan(source);
   // Build each action, remembering its applicability so a lone machine-applicable
   // one can be marked preferred afterward.
@@ -1457,7 +1754,7 @@ export function codeActions(source: string, range: Span, lintDiagnostics: readon
       )
     )
       return;
-    const dj = diagnosticToJson(source, d);
+    const dj = diagnosticToJson(source, d, options);
     // Present a diagnostic's mutually-exclusive alternatives in one canonical
     // order (identity on today's singleton arrays).
     for (const fix of rankFixes(d.fixes)) {
@@ -1507,7 +1804,14 @@ export interface RefactorAction {
  * `reroll` takes them. `[]` on a plan that fails to parse or carries any error.
  */
 export function refactorActions(source: string, range: Span, opts: RerollOptions = {}): RefactorAction[] {
-  return rerollInRange(source, range, opts).map((s) => ({
+  let found: ReturnType<typeof rerollInRange> = [];
+  try {
+    found = rerollInRange(source, range, opts);
+  } catch (e) {
+    // A plugin that throws while the plan is compiled leaves nothing to offer.
+    if (!opts.plugins?.length) throw e;
+  }
+  return found.map((s) => ({
     title: `Re-roll ${s.count} statements into a \`for\` loop`,
     kind: "refactor.rewrite",
     edits: [{ span: s.span, newText: s.replacement }],

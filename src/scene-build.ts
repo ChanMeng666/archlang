@@ -42,6 +42,7 @@ import {
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
 import { add, mul, normal, segmentsOfWall, sub, tangentDoorLeaves, unit } from "./geometry.js";
 import type { Point } from "./ast.js";
+import type { settleAnnotations } from "./annotation-settle.js";
 import type { SCENE_RENDERERS } from "./sheet-table-nodes.js";
 import { boardsFieldsUsed, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
@@ -54,17 +55,19 @@ import type { FacadeOpening, Side, SideGeom } from "./facade.js";
 import {
   SIDES,
   TICK_TOL,
+  chainEnds,
   cleanTicks,
-  facadeAt,
   facadeOpenings,
   measureExtent,
   openingsBySide,
   sideGeoms,
+  witnessAt,
   wallChainTicks,
   wallsMeetingFacade,
 } from "./facade.js";
 import {
   anchorChromeToSheet,
+  type ChromeLayout,
   dimReach,
   historicalNorth,
   layoutChrome,
@@ -86,7 +89,16 @@ import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { thicknessRows } from "./thickness-note.js";
-import { type Box, boxesMeet, emptyBox, grow, LABEL_LINE_PITCH, type TextBox, textBox } from "./text-layout.js";
+import {
+  type Box,
+  boxesMeet,
+  emptyBox,
+  grow,
+  LABEL_LINE_PITCH,
+  type TextBox,
+  textBox,
+  textLeaves,
+} from "./text-layout.js";
 import { curveOnSheet, dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
@@ -108,7 +120,8 @@ import {
   placeRouteLabels,
   relocateLabels,
   underLabels,
-  wallBands,
+  labelWalls,
+  type LabelWalls,
   wrapLabels,
 } from "./label-placement.js";
 import { GridIndex } from "./geometry/grid-index.js";
@@ -287,6 +300,9 @@ export function carryDrawnAutoDims(from: object, to: object, copy: (laid: DrawnA
   if (laid) DRAWN_AUTO_DIMS.set(to, copy(laid));
 }
 
+/** The `W_DRAWING_OVERFLOW` message of a page that grew past its paper to hold a text (`keepOnPage`). */
+export const TEXT_PAST_SHEET = new WeakMap<object, string>();
+
 /** {@link drawnLeaders} beside the Scene that drew them: data kept off the Scene, so its bytes are unchanged. */
 export const DRAWN_LEADERS = new WeakMap<object, readonly DrawnLeader[]>();
 
@@ -317,8 +333,10 @@ const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? pointAt(v, s
 
 /** Where the extension (witness) line for a tick at `v` STARTS: on the facade itself,
  *  not on the chain's straight baseline (which is where {@link sidePt} measures). */
-const witnessPt = (s: SideGeom, v: number): Point => {
-  const cross = facadeAt(s.profile, s.out, v) ?? s.outer;
+const witnessPt = (s: SideGeom, v: number, offset: number): Point => {
+  if (v === s.lo && s.low) return s.low;
+  if (v === s.hi && s.high) return s.high;
+  const cross = witnessAt(s, v, offset);
   return s.axis === "h" ? pointAt(v, cross) : pointAt(cross, v);
 };
 
@@ -395,7 +413,7 @@ function emitChain(side: SideGeom, ticks: readonly number[], offset: number, dim
       // The measured endpoints stay on the chain baseline (so the dimension line, its
       // ticks and its text are untouched); only the witness lines reach back to the
       // wall, which on a stepped or angled facade is not under the baseline at all.
-      witness: { from: witnessPt(side, from), to: witnessPt(side, to) },
+      witness: { from: witnessPt(side, from, offset), to: witnessPt(side, to, offset) },
       // Alternate spans put their number on the inner side of the line. Parity runs from
       // the chain's tick order, which `cleanTicks` has already sorted ascending — so the
       // pattern does not depend on which facade this is or which way `side.sign` points.
@@ -501,7 +519,7 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
 
     if (wantOpenings && mine.length > 0) {
       const edges = mine.flatMap((op) => [op.along - op.width / 2, op.along + op.width / 2]);
-      emitChain(g, cleanTicks([g.lo, ...edges, g.hi], g.lo, g.hi), slotAt(0), sizes.dimFont, dims);
+      emitChain(g, cleanTicks(chainEnds(g, edges), g.lo, g.hi), slotAt(0), sizes.dimFont, dims);
     }
     if (wantAxis) {
       // Declared axes on this direction win: the middle chain becomes the true GB/T
@@ -519,7 +537,7 @@ function synthGbChains(ir: ResolvedPlan, sizes: RenderSizes, dims: RDim[]): Set<
       emitChain(g, cleanTicks(ticks, g.lo, g.hi), slotAt(1), sizes.dimFont, dims);
     }
     if (wantOverall && !(arcsOnly && arcBoundsSpan(g, g.axis === "h" ? geoms.left : geoms.bottom, rooms))) {
-      emitChain(g, [g.lo, g.hi], slotAt(2), sizes.dimFont, dims);
+      emitChain(g, chainEnds(g), slotAt(2), sizes.dimFont, dims);
     }
     if (dims.length > before) sides.add(side);
   }
@@ -1033,6 +1051,7 @@ function restationThickness(
   figures: readonly DrawnFigure[],
   budget: number,
   leaders: readonly DrawnLeader[] = [],
+  walls: LabelWalls = labelWalls(drawnView(ir)),
 ): { dims: (RDim | null)[]; changed: boolean; unplaced: UnplacedThickness[] } {
   const out: (RDim | null)[] = figures.map((f) => f.dm);
   const unplaced: UnplacedThickness[] = [];
@@ -1101,7 +1120,7 @@ function restationThickness(
         // Ruling B of #1019; card ARC1c), so no thickness figure moves with card ARC1b.
         for (const leaf of tangentDoorLeaves(el as RDoor)) ink(sectorOf(leaf));
       }
-      for (const b of wallBands(drawnView(ir), 0)) ink(rectRing(b));
+      for (const b of walls()) ink(rectRing(b));
       let vertices = 0;
       for (const ink of all) vertices += ink.ring.length;
       if (!spend(all.length + vertices)) break;
@@ -1243,6 +1262,9 @@ export function planTheme(ir: ResolvedPlan, opts: CompileOptions, runtime: Runti
   const base = themeBaseLookup(ir.themeBase, runtime);
   const themeFromLayer = ir.themeFrom ? derivePoche(ir.themeFrom) : undefined;
   const preStyle = mergeTheme(DEFAULT_THEME, base, themeFromLayer, ir.theme);
+  // `style furniture { fill }` is the one furniture colour `theme { furniture }` is, so it drops the
+  // tints a floor's wash is mixed from too (`mergeTheme` drops them for the furniture alone).
+  if (ir.styles?.furniture?.furnitureFill !== undefined) delete preStyle.materialTints;
   const theme = sanitizeTheme(mergeTheme(preStyle, opts.theme));
   return { preStyle, theme };
 }
@@ -1259,7 +1281,17 @@ export function drawScene(
   opts: CompileOptions,
   runtime: Runtime,
   work: CompileWork | undefined,
-  { sheetTableNodes, openingRows, openingTagNodes, sceneLegend, annotateScene }: typeof SCENE_RENDERERS,
+  {
+    sheetTableNodes,
+    keepOnPage,
+    openingRows,
+    openingTagNodes,
+    sceneLegend,
+    annotateScene,
+    place,
+  }: typeof SCENE_RENDERERS & {
+    place: typeof settleAnnotations;
+  },
   /** How this storey is reached, for the circulation overlay alone (`compile()` reads it off the
    *  whole building when that overlay is asked for; M.4). Nothing else reads it. */
   arrivals: StoreyArrivals | undefined = undefined,
@@ -1369,6 +1401,7 @@ export function drawScene(
     },
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
     ...(ir._zoneFills ? { groundFillOf: (zone: string) => ir._zoneFills!.tints.get(zone) } : {}),
+    plainFurniture: opts.plainFurniture,
   };
   const ctxFor = (kind: string): RenderCtx => {
     const st = styledByKind.get(kind);
@@ -1528,7 +1561,8 @@ export function drawScene(
   const legendData =
     furnished && ir.legend
       ? sceneLegend(
-          ir,
+          // No furniture symbol is drawn with `plainFurniture`, so the legend lists none.
+          opts.plainFurniture ? { ...ir, legendAll: false } : ir,
           hatches,
           drawnRooms,
           wording,
@@ -1695,12 +1729,24 @@ export function drawScene(
   // Then a room's label the two could not clear shrinks (`fitLabels`), which changes the
   // lettering of that label alone, so it is measured after every other label has landed. It
   // reads the storey after the demolition, as `W_ANNOTATION_OVERLAP` does.
-  wrapLabels(nodes, labelGroups, ir, sizes);
-  relocateLabels(nodes, labelGroups, ir, sizes, work, chains);
+  // The passes share one list of the walls' bands; the fit reads its own where a wall is marked for
+  // demolition, which the drawing keeps and the fit's plan does not.
+  const walls = labelWalls(ir);
+  wrapLabels(nodes, labelGroups, ir, sizes, walls);
+  relocateLabels(nodes, labelGroups, ir, sizes, work, chains, walls);
   // A label the fit could not clear may leave its floor, with a leader (card AL3b), on a count of
   // its own; what it led is kept beside the Scene for the rule.
   const leaders: DrawnLeader[] = [];
-  const fitSpent = fitLabels(nodes, labelGroups, drawnElements, plan, sizes, leaders, work);
+  const fitSpent = fitLabels(
+    nodes,
+    labelGroups,
+    drawnElements,
+    plan,
+    sizes,
+    leaders,
+    work,
+    plan.walls === ir.walls ? walls : undefined,
+  );
 
   // A wall-thickness figure `dims auto` wrote over a room's name or area figure, as the labels
   // finally stand, moves to a place clear of everything drawn so far, or is not drawn (card AL5,
@@ -1723,12 +1769,18 @@ export function drawScene(
       figures,
       fitWork(plan) - fitSpent,
       leaders,
+      walls,
     );
     if (placed.changed) {
       redrawFigures(placed.dims);
       unplacedThickness = placed.unplaced;
     }
   }
+
+  // Card RM9.713: a chain number, thickness figure or tag still printed over another moves to clear paper
+  // (`src/annotation-settle.ts`). Node for node, so every range above still holds.
+  if (ir.autoDims || ir.openingSchedule)
+    place(plan, nodes, autoDims, sizes, paper, () => contentOf(chromeOf(nodes).margin));
 
   // A shown route's label moves off the walls and the labels as they finally stand (RM9.114), last,
   // so nothing above reads where it went; a plan with no labelled route shown is untouched.
@@ -1737,7 +1789,53 @@ export function drawScene(
   // Page chrome (scale bar + title block) sits below the dimension band; the page
   // margins grow per-side so neither the chrome nor any dimension clips (shared with
   // the SVG/PDF backends via the one layoutChrome source).
-  let chrome = chromeOf(nodes);
+  const lay = () => {
+    const chrome = chromeOf(nodes);
+    const content = contentOf(chrome.margin);
+    return { chrome, content, page: paper ? pageFor(content, paper) : content, below: chrome.scaleBar.y0 };
+  };
+  let laid = lay();
+  /** The chrome as `page` holds it: on a sheet the bottom chrome belongs in the sheet's corners, not beside the
+   *  plan, but only when the corner band is provably clear of the drawing (see the helper). */
+  const anchored = ({ chrome, content, page }: typeof laid): ChromeLayout =>
+    ir.sheet && paper ? anchorChromeToSheet(chrome, page, sizes.margin, content.y + content.h, refDim) : chrome;
+  let texts: readonly ScenePrim[] = [];
+  const arrowOn = (chrome: ChromeLayout, page: BBox, margin: PageMargins) =>
+    northArrowBox({
+      bounds: b,
+      refDim,
+      baseMargin: sizes.margin,
+      nodes,
+      texts,
+      deg: northBearingDeg(ir.north),
+      word: wording.has("north") ? wording.word("north") : "N",
+      page,
+      margin,
+      sheet: !!(ir.sheet && paper),
+      chrome,
+    });
+  // A text that page's edge would cut moves or wraps (card RM9.950).
+  let past: string | undefined;
+  if (nodes.some((n) => textLeaves(n.prim, laid.page)))
+    ({
+      laid,
+      texts,
+      warning: past,
+    } = keepOnPage({
+      ir,
+      nodes,
+      drawn: drawnElements,
+      autoDims,
+      leaders,
+      first: laid,
+      lay,
+      arrow(now, kept) {
+        texts = kept;
+        return ir.hide?.north ? undefined : arrowOn(anchored(now), now.page, now.chrome.margin).north.box;
+      },
+      thin: sizes.thin,
+    }));
+  let { chrome, content } = laid;
   let m = chrome.margin;
 
   // The page. Without a sheet it is the content box (drawing + grown margins) — the
@@ -1745,22 +1843,12 @@ export function drawScene(
   // denominator) and the content box is centred on it; if the laid-out content is
   // bigger than the sheet (an authored scale we warned about with `W_SCALE_OVERFLOW`)
   // the page grows to contain it, so a drawing is never clipped to make a sheet fit.
-  let content = contentOf(m);
   let sheet: SceneSheet | undefined;
   if (ir.sheet && paper) {
-    const pageW = Math.max(paper.w, content.w);
-    const pageH = Math.max(paper.h, content.h);
-    const page = {
-      x: content.x + (content.w - pageW) / 2,
-      y: content.y + (content.h - pageH) / 2,
-      w: pageW,
-      h: pageH,
-    };
-    const grown = pageW > paper.w || pageH > paper.h;
+    const { page } = laid;
+    const grown = page.w > paper.w || page.h > paper.h;
     sheet = { ...ir.sheet, page, grown };
-    // On a sheet the bottom chrome belongs in the sheet's corners, not beside the plan —
-    // but only when the corner band is provably clear of the drawing (see the helper).
-    chrome = anchorChromeToSheet(chrome, page, sizes.margin, content.y + content.h, refDim);
+    chrome = anchored(laid);
   }
 
   // The sheet tables are ordinary `annotations`-pass primitives, so every backend that
@@ -1770,7 +1858,11 @@ export function drawScene(
   // they are outside the dimension reach and shift nothing.
   if (chrome.tables) {
     // A legend swatch's tint is read with the theme its element is drawn with (`SwatchThemes`).
-    const swatchThemes = { room: ctxFor("room").theme, outdoor: ctxFor("outdoor").theme };
+    const swatchThemes = {
+      room: ctxFor("room").theme,
+      outdoor: ctxFor("outdoor").theme,
+      furniture: ctxFor("furniture").theme,
+    };
     pushAll(nodes, sheetTableNodes(chrome.tables, theme, sizes, wording, swatchThemes));
   }
 
@@ -1780,18 +1872,7 @@ export function drawScene(
   // overlay never moves it. Off a sheet, and only when no spot has room, the top and right
   // margins grow for it, so the content box is re-taken; a sheet's page never grows.
   if (!ir.hide?.north) {
-    const placed = northArrowBox({
-      bounds: b,
-      refDim,
-      baseMargin: sizes.margin,
-      nodes,
-      deg: northBearingDeg(ir.north),
-      word: wording.has("north") ? wording.word("north") : "N",
-      page: sheet ? sheet.page : content,
-      margin: m,
-      sheet: sheet !== undefined,
-      chrome,
-    });
+    const placed = arrowOn(chrome, sheet ? sheet.page : content, m);
     // Recorded only when the arrow stands somewhere else than it always stood: one left there
     // (its spot clear, or a sheet with no room elsewhere) keeps its Scene's bytes too, and the
     // backends draw an absent `north` at `historicalNorth`.
@@ -1875,10 +1956,18 @@ export function drawScene(
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
   if (keptJoins) keepFor(scene, keptJoins);
   if (rooms.length) AREA_ROOMS.set(scene, rooms);
-  attachSceneParts(scene, drawnElements, autoDims, registry);
+  attachSceneParts(scene, drawnElements, autoDims, registry, opts.plainFurniture);
   DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });
   DRAWN_LEADERS.set(scene, leaders);
+  if (sheet?.grown && past) TEXT_PAST_SHEET.set(scene, past);
   return scene;
+}
+
+/** The `paper` centred on the laid-out `content`, grown where that is larger. */
+function pageFor(content: BBox, paper: { w: number; h: number }): BBox {
+  const w = Math.max(paper.w, content.w);
+  const h = Math.max(paper.h, content.h);
+  return { x: content.x + (content.w - w) / 2, y: content.y + (content.h - h) / 2, w, h };
 }
 
 /** A node every annotation pass reads as nothing: on the `floor` pass (under the labels), with no point. */
@@ -1923,6 +2012,7 @@ function attachSceneParts(
   drawn: readonly ElementNodes[],
   autoDims: readonly ElementNodes[],
   registry: Registry,
+  plain: boolean | undefined,
 ): void {
   let parts: ScenePart[] | undefined;
   Object.defineProperty(scene, "parts", {
@@ -1930,7 +2020,10 @@ function attachSceneParts(
     configurable: true,
     get(): ScenePart[] {
       parts ??= [...drawn, ...autoDims].flatMap(({ el, from, to }, index) => {
-        const part = to > from ? registry.byKind.get(el.kind)?.cadPart?.(el) : undefined;
+        // A plain piece that draws its label stays flat, as an uncatalogued word does: a block turned
+        // with the piece would turn the text.
+        const lettered = plain && el.kind === "furniture" && scene.nodes[to - 1]?.prim.t === "text";
+        const part = to > from && !lettered ? registry.byKind.get(el.kind)?.cadPart?.(el) : undefined;
         // Thickness figures carry their formatted text through layout and lint. Only
         // CAD should measure whole millimetres again when the witnesses move. An
         // authored numeric override belongs to drawn, never to autoDims.

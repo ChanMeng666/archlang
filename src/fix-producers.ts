@@ -40,6 +40,7 @@ import { roomCorners } from "./geometry/room-ring.js";
 import { openingOnLine, standingPoint } from "./geometry/band.js";
 import { isCorner } from "./corner-nib.js";
 import { openBoundaryIds } from "./opening-junctions.js";
+import type { PositionAdvice } from "./attach-pos-fix.js";
 import { alongHost, halfOn, keepOuts, clearAt, nearestClear, panelOf, type Standing } from "./host-spot.js";
 import { sortSteps } from "./room-tiling.js";
 import { fmt3 as numStr } from "./num-format.js";
@@ -314,7 +315,7 @@ function offWallTargets(walls: readonly RWall[], at: Point, ref?: string) {
 
 /** A redundant vertex is no free end. Keep the original segment for walking
  * printed positions and extend only the straight run used to test clearance. */
-function continuousHost(host: WallSegment, segs: readonly WallSegment[], closed: boolean): WallSegment {
+export function continuousHost(host: WallSegment, segs: readonly WallSegment[], closed: boolean): WallSegment {
   if (host.arc) return host;
   const d = sub(host.b, host.a);
   const end = (dir: 1 | -1) => {
@@ -537,6 +538,14 @@ export function offWallFix(
           near.unique = false;
         }
         if (tied || wrapped.has(node.width)) near.unique = false;
+        const { attachPosFix, columns, entries } = ctx as PositionAdvice;
+        const meant = near.unique
+          ? { ref: node.wall ?? "", rooms: ctx.rooms, placed: !!entries?.[0]?.frame }
+          : undefined;
+        const front = attachPosFix?.stands(o, landed, half, run, all, walls, columns, meant);
+        if (front === null) continue;
+        // Nearest is not proof. Without the service nobody asked, so a person confirms.
+        if (front !== "") near.unique = false;
         const fixes = reprint(
           ctx,
           node,
@@ -547,7 +556,7 @@ export function offWallFix(
               node,
               { lead: mm ? { wall: wall.id, mm: +text } : { wall: wall.id, pct: +text } },
               {
-                title: `attach the ${kind} to wall "${wall.id}" at ${text}${mm ? "" : "%"}`,
+                title: `attach the ${kind} to wall "${wall.id}" at ${text}${mm ? "" : "%"}${front ?? ""}`,
                 applicability: near.unique ? "machine-applicable" : "maybe-incorrect",
                 fixId: `${kind}-off-wall`,
                 ...(file !== undefined && { file }),
@@ -732,29 +741,33 @@ export function furnitureCategoryFix(word: Span | undefined, near: string): FixS
 /**
  * AF2's did-you-mean fix (TypeScript's spelling codefix) for a word of a closed list (a keyword,
  * a clause word, a room use): write the word {@link import("./expr.js").spelling} found over the
- * misspelt word at `span`, and nothing else. `machine-applicable` only when the caller vouches for
- * the position (`closed`: the misspelt word is no word of the language and stands nowhere else in
- * the source, and the candidates are a closed list of words for that position, never the one word
- * it expected) and no other candidate was as near (`unique`); the source is an error, so nothing
- * downstream measures it yet. A list is not a grammar: its candidate can still be a word that
- * statement does not take (`room … widt` reads `width`), and recompiling says so. Otherwise
- * `maybe-incorrect`.
+ * misspelt word at `span`, and nothing else. A list is not a grammar: its candidate can still be a word
+ * that statement does not take (`column … widt` reads `width`), so the fix is `machine-applicable` only
+ * once the edit was tried (`proven`, by `proveSpelling`, `src/publish-fixes.ts`). Until then it is
+ * `maybe-incorrect`, and one worth trying is kept in {@link spellingCandidates}: the caller vouches for
+ * the position (`closed`: the misspelt word is no word of the language and stands nowhere else in the
+ * source, and the candidates are a closed list of words for that position, never the one word it
+ * expected) and no other candidate was as near (`unique`).
  */
 export function spellingFix(
   span: Span | undefined,
   s: { word: string; unique: boolean } | null,
   closed: boolean,
+  proven = false,
 ): FixSuggestion[] | null {
   if (!span || !s) return null;
-  return [
-    {
-      title: `write \`${s.word}\``,
-      applicability: closed && s.unique ? "machine-applicable" : "maybe-incorrect",
-      fixId: "spelling",
-      edits: [{ span, newText: s.word }],
-    },
-  ];
+  const fix: FixSuggestion = {
+    title: `write \`${s.word}\``,
+    applicability: proven ? "machine-applicable" : "maybe-incorrect",
+    fixId: "spelling",
+    edits: [{ span, newText: s.word }],
+  };
+  if (closed && s.unique) spellingCandidates.add(fix);
+  return [fix];
 }
+
+/** The {@link spellingFix}es to try, by identity: a report shares the parser's own objects. */
+export const spellingCandidates = new WeakSet<FixSuggestion>();
 
 /** One alternative an AF9 producer turns into a fix: the edit and its title. */
 export interface PosEdit {

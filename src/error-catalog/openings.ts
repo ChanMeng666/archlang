@@ -5,13 +5,16 @@
  * Merged into `ERROR_CATALOG` by `mergeFamilies` in `src/error-catalog.ts`; each code is written once, as its key.
  */
 
-import { defineEntries, e, w } from "./entry.js";
+import { defineEntries, e, elementField, mmField, readingFields, sideField, sometimes, w } from "./entry.js";
 
 const cornerHint =
-  "The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id.";
+  "The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches it only to the wall it names, or that divides the two rooms it stands between.";
 
 const onWall =
   "Use `on <wall> at <position>` for a wall with an id. A percentage measures the whole wall, including every side of a closed wall. `wall <id|category>` only filters walls and leaves the point where it is.";
+
+const offered =
+  "Where the warning carries a fix, `archlang fix` applies it only when it is machine-applicable: the statement is on one line and shows which wall it means, and nothing stands in the way. Any other fix needs `--unsafe`.";
 
 export const OPENINGS_ENTRIES = defineEntries({
   E_ARC_DOORWAY_WIDTH: e(
@@ -30,7 +33,7 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   E_DOOR_KIND_CLAUSE: e(
     "That clause is not available on this kind of door.",
-    "A `door` statement carries a clause its kind has no meaning for: `hinge` on any of the sliding family (`sliding`/`glazed_sliding`/`barn`/`bifold`/`pocket` — nothing is hinged to a jamb) or on a `double` door (a leaf hangs on each jamb, so there is no side to choose), `swing` on a `sliding`, `glazed_sliding` or `pocket` door (the panel stays in the plane of the wall, or inside it), or `slide`/`open` on a `hinged` or `double` door (nothing travels along the wall). `lift` (where the open panel goes) belongs to `garage` only, and a `garage` door takes nothing else. `slide both` (two leaves, one past each jamb) belongs to `barn` and `pocket` only: on a `sliding` or `glazed_sliding` door the bypass panels never leave the reveal and `bifold` does not take it, so there it is this error at the word `both`, with no machine fix (the kind is the author's choice). ArchLang refuses rather than draws the statement as if the clause were absent — silently ignoring a written clause is the silent-error design this project rules out (the v1.23 precedent: rectangle-only clauses REFUSE a polygon room rather than approximate it).",
+    "A `door` statement carries a clause its kind has no meaning for: `hinge` on any of the sliding family (`sliding`/`glazed_sliding`/`barn`/`bifold`/`pocket` — nothing is hinged to a jamb) or on a `double` door (a leaf hangs on each jamb, so there is no side to choose), `swing` on a `sliding`, `glazed_sliding` or `pocket` door (the panel stays in the plane of the wall, or inside it), or `slide`/`open` on a `hinged` or `double` door (nothing travels along the wall). `lift` (where the open panel goes) belongs to `garage` only, and a `garage` door takes nothing else. `slide both` (two leaves that part from the middle) belongs to `barn`, `pocket` and `glazed_sliding` only: `sliding` and `bifold` do not take it, so there it is this error at the word `both`, with no machine fix (the kind is the author's choice). ArchLang refuses rather than draws the statement as if the clause were absent — silently ignoring a written clause is the silent-error design this project rules out (the v1.23 precedent: rectangle-only clauses REFUSE a polygon room rather than approximate it).",
     "Delete the clause (the machine-applicable fix does exactly that), or change the door's kind to one the clause belongs to. `swing` on a `barn` or `bifold` door is legal and means which FACE of the wall the panel hangs on or folds toward — it is not a leaf arc.",
     "door pocket on w1 at 50% width 900 hinge left   # error: a pocket door has no hinge",
     "wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\ndoor pocket on w1 at 50% width 900   # fixed: no hinge clause",
@@ -53,8 +56,8 @@ export const OPENINGS_ENTRIES = defineEntries({
     "`open` must be between 0 and 1.",
     "`open <f>` is the fraction of its travel a sliding-family panel is DRAWN at — 0 is closed, 1 fully open — so a value outside `[0,1]` names a position the panel cannot reach. It is a drawing fact only: nothing measured (`lint`, `describe`, the intent channel) reads it, so a half-open door can never silence a clearance warning.",
     "Give `open` a fraction in `[0,1]`; `archlang fix` clamps it to the nearer end for you, unless the statement draws several doors from a computed `open`. Omit it entirely for the default 0.5.",
-    "door sliding on w1 at 50% width 1200 open 1.5   # error: outside [0,1]",
-    "wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\ndoor sliding on w1 at 50% width 1200 open 1   # fixed: within [0,1]",
+    "door sliding on w1 at 50% width 1600 open 1.5   # error: outside [0,1]",
+    "wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\ndoor sliding on w1 at 50% width 1600 open 1   # fixed: within [0,1]",
   ),
   E_DOOR_LIFT: e(
     "Garage doors with `lift standard` or `lift high` need a `head`, and `lift high` a length below it. `lift vertical` needs neither.",
@@ -65,8 +68,8 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   E_HEIGHT_RANGE: e(
     "A height is outside the range a storey can be built at.",
-    "A `height`, `slab`, `clear`, `sill` or `head` clause, or a `roof`'s `eaves`, `ceiling` or `flat`, evaluated to a number no building has: zero or negative, not finite, or above 100 m. A clause value must lie in (0, 100 m]; a roof plane's derived height must lie in [−100 m, 100 m] (the lower bound is a terrain's ground bound): a steep `pitch` over a wide span or a long `overhang` is refused at its `pitch`, and a lining that a `slope` lifts past 100 m at its `slope`. A wall or a head at zero is not a low one, it is a missing one. A window `sill` of exactly 0 is the one exception and is legal — it means a floor-length window. **The range guards the ENDS, not the units:** heights are millimetres like every other number in the language, so `height 3` is three millimetres, is inside the range, and is accepted — the compiler will not guess that three metres was meant, because that would put a number in the datum the author never wrote.",
-    "Write the height in millimetres. Dropping a `height`, `sill` or `head` clause restores its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill. For an opening, the automatic fix can drop a lone height clause if the defaults fit. A storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix. Lower the clause value or the `pitch` or `overhang` that determines it.",
+    "A `height`, `slab`, `clear`, `sill` or `head` clause, a `roof`'s `eaves`, `ceiling` or `flat`, or a `height` in a cabinet's `sections`, evaluated to a number no building has: zero or negative, not finite, or above 100 m. A clause value must lie in (0, 100 m]; a roof plane's derived height must lie in [−100 m, 100 m] (the lower bound is a terrain's ground bound): a steep `pitch` over a wide span or a long `overhang` is refused at its `pitch`, and a lining that a `slope` lifts past 100 m at its `slope`. A wall or a head at zero is not a low one, it is a missing one. A window `sill` of exactly 0 is the one exception and is legal — it means a floor-length window. **The range guards the ENDS, not the units:** heights are millimetres like every other number in the language, so `height 3` is three millimetres, is inside the range, and is accepted — the compiler will not guess that three metres was meant, because that would put a number in the datum the author never wrote.",
+    "Write the height in millimetres. Dropping a `height`, `sill` or `head` clause restores its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill. For an opening, the automatic fix can drop a lone height clause if the defaults fit. A storey without its `slab` or `clear` simply states none. A `height` in a cabinet's `sections` has no default and no automatic fix: write one in range. A roof clause carries no automatic fix. Lower the clause value or the `pitch` or `overhang` that determines it.",
     "wall id=w1 exterior thickness 200 height 0 { (0,0) (4000,0) close }   # error: a wall with no height",
     "wall id=w1 exterior thickness 200 height 2700 { (0,0) (4000,0) close }   # fixed: 2700 mm",
   ),
@@ -107,8 +110,8 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   E_OPENING_ABOVE_WALL: e(
     "An opening's head is above the wall it is cut in.",
-    "A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head.",
-    "Keep the `head` at or below the wall top and above the `sill`, or raise the wall with `wall … height`. The automatic fix can lower a written `head` to the wall top only for a single opening with a valid sill below that height.",
+    "A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head. In a room with a `floor_offset` the head is counted from that room's floor, between two rooms from the higher one, and the wall still from the storey floor.",
+    "Keep the `head` at or below the wall top and above the `sill`, or raise the wall with `wall … height`. The automatic fix can lower a written `head` to the wall top, counted from the floor the opening stands on, only for a single opening with a valid sill below that height.",
     "wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }\n  door id=d on w1 at 50% width 900 head 2400   # error: head above a 2200 wall",
     "wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }\n  door id=d on w1 at 50% width 900 head 2100   # fixed: the head is under the wall top",
   ),
@@ -121,14 +124,28 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   E_WINDOW_CORNER: e(
     "A window placed `at corner` does not stand at a true corner of two walls.",
-    "`window on <room>.<edge> at corner <room>.<edge>` runs a window to the corner the two edges make, with a window on each of the two walls, and no wall left at the corner between them. So it is refused where that is not what the plan says: on a door or a cased opening; on `on <wall>`, since a corner is read from a room's edges; on two edges that do not meet at an end, or belong to different rooms; where either edge has no exterior wall that stays and ends exactly on the corner (a wall running on past it, a partition, a demolished wall); where a third wall or a column stands at the corner; on a window no wider than the other wall is thick; with no window at the corner on the other wall, or more than one; on two windows with different `sill` or `head`; and on a `hinge` naming the corner end, since a hinge needs a jamb and no wall is left there. A polygon's side words name its outermost runs, which meet only at convex corners, so a re-entrant corner cannot be named. Refused, never approximated: taking away the wall at a corner is a statement about the corner.",
+    "`window on <room>.<edge> at corner <room>.<edge>` runs a window to the corner the two edges make, with a window on each of the two walls, and no wall left at the corner between them. So it is refused where that is not what the plan says: on a door or a cased opening; on `on <wall>`, since a corner is read from a room's edges; on two edges that do not meet at an end, or belong to different rooms; where either edge has no exterior wall that stays and ends exactly on the corner (a wall running on past it, a partition, a demolished wall); where a third wall or a column stands at the corner; on a window no wider than the other wall is thick; with no window at the corner on the other wall, or more than one; on two windows with different `sill`, `head`, `reveal` or `frame`; on two measured by `reveal` in walls of different thickness; and on a `hinge` naming the corner end, since a hinge needs a jamb and no wall is left there. A polygon's side words name its outermost runs, which meet only at convex corners, so a re-entrant corner cannot be named. Refused, never approximated: taking away the wall at a corner is a statement about the corner.",
     "Write the other window (the hint quotes it), name two edges of one room that meet at an end, or stand the window clear of the corner with `at <mm> from <room>.<edge>`.",
     "room id=r at (0,0) size 4000x3000\n  walls from rooms exterior 200 partition 100\n  window id=n on r.top at corner r.right width 1500   # error: no window on r.right",
     "room id=r at (0,0) size 4000x3000\n  walls from rooms exterior 200 partition 100\n  window id=n on r.top at corner r.right width 1500\n  window id=e on r.right at corner r.top width 1500   # fixed: the window on r.right",
   ),
+  E_REVEAL_SIDE: e(
+    "`reveal` names a face of the wall that the plan does not single out.",
+    "`window … reveal outside|inside|<room> <mm>` measures the frame's place from one face of its wall. `inside` is the face with floor beside it (a room or a `void`), `outside` the other. Both words need floor on exactly one side: a wall between two rooms, or inside one room, has it on both, and a free-standing wall on neither. A room's id names the face that room is on, so the room must stand beside the wall at the window, on one side only. The sides are read as they are for the window's sill. Refused, never guessed: the window is drawn with its frame in the middle.",
+    "Name the face by the room on that side, as the hint writes it, or leave `reveal` out and keep `frame`, which stands in the middle of the wall.",
+    "room id=a at (0,0) size 3000x3000\n  room id=b at (3000,0) size 3000x3000\n  wall id=w1 partition thickness 300 { (3000,0) (3000,3000) }\n  window on w1 at 50% width 900 reveal outside 50   # error: floor on both faces",
+    "room id=a at (0,0) size 3000x3000\n  room id=b at (3000,0) size 3000x3000\n  wall id=w1 partition thickness 300 { (3000,0) (3000,3000) }\n  window on w1 at 50% width 900 reveal a 50   # fixed: the face in room a",
+  ),
+  E_REVEAL_DEPTH: e(
+    "A window's frame does not fit in the thickness of its wall.",
+    "`reveal … <mm>` is the distance from the named face to the near side of the frame, and `frame <mm>` the frame's depth, 60 mm where `reveal` is written without it. The distance is 0 or more, the depth more than 0, and the two together are at most the wall's thickness: equal is allowed, with the frame flush with the far face. Refused, never clamped.",
+    "Write a distance up to the one the hint gives, or a shallower `frame`. Check that the distance runs from the face to the frame, not to the glass.",
+    "room id=r at (0,0) size 4000x3000\n  walls from rooms exterior 300 partition 100\n  window on r.top at center width 1200 reveal outside 260 frame 70   # error: 330 mm in a 300 mm wall",
+    "room id=r at (0,0) size 4000x3000\n  walls from rooms exterior 300 partition 100\n  window on r.top at center width 1200 reveal outside 230 frame 70   # fixed: flush with the inner face",
+  ),
   E_SWING_SIDE: e(
     "`swing inward` or `swing outward` on a wall with no single inside.",
-    "`swing inward|outward` is relative to the building: `inward` opens the leaf towards the one face of the host wall that has floor (on a wall at least 400 mm thick, check 1 mm past each face first, then one wall thickness from the centreline if both sides agree. On thinner walls use only the latter distance), `outward` away from it. A wall between two rooms (or one free-standing inside a room) has floor on both faces, a garden wall has it on neither, and a door with no host wall has no faces at all, so neither word picks a side, and guessing one would put the leaf where the author did not mean it. The door falls back to its default swing. A door whose placement was refused is not told this as well: the refusal is the report.",
+    "`swing inward|outward` is relative to the building: `inward` opens the leaf towards the one face of the host wall that has floor (on a wall at least 400 mm thick, or beside a `polygon` or `circle` room, check just past each face first, then one wall thickness from the centreline if both sides agree. Beside such a room, floor anywhere between the two counts if neither finds any. On a thinner wall with only rectangular rooms beside the door, use the second distance, and where neither side has floor there, a rectangular room that ends before it), `outward` away from it. A wall between two rooms (or one free-standing inside a room) has floor on both faces, a garden wall has it on neither, and a door with no host wall has no faces at all, so neither word picks a side, and guessing one would put the leaf where the author did not mean it. The door falls back to its default swing. A door whose placement was refused is not told this as well: the refusal is the report.",
     "Name the room the leaf opens into with `swing into <room>`, or write the wall-relative `swing in|out` (`in` is the right-hand side of the wall's drawn direction on the page, `out` the left).",
     "wall id=w1 partition thickness 100 { (3000,0) (3000,3000) }\nroom id=a at (0,0) size 3000x3000\nroom id=b at (3000,0) size 3000x3000\ndoor on w1 at 50% width 800 swing inward   # error: floor on both faces",
     "wall id=w1 partition thickness 100 { (3000,0) (3000,3000) }\nroom id=a at (0,0) size 3000x3000\nroom id=b at (3000,0) size 3000x3000\ndoor on w1 at 50% width 800 swing into a   # fixed: the room the leaf opens into",
@@ -157,13 +174,13 @@ export const OPENINGS_ENTRIES = defineEntries({
   E_OPENING_HOST_AMBIGUOUS: e(
     "A relational opening's run carries more than one wall and its position does not land it on one, its position does not pick one of the edges two rooms share, or an `open between` clause names a pair that shares more than one edge.",
     "`door|opening … between A and B` stands in the one wall body on the pair's shared edge run (ADR 0028 §5). Two authored halves, or an authored span beside a derived remainder (the `~2` pieces coexistence leaves), give more than one, and the compiler does not choose between them (ADR 0005). `… on <room>.<edge>` stands in one exterior wall body on that edge. An edge can carry several, part exterior and part partition, or exterior either side of a narrower neighbouring room: the position, measured along the whole room edge, says where the opening lands, and it stands in an exterior body when its whole span lies on that body and on no other wall. With an exterior body on the edge, a span that crosses from one body to the next, stands on a partition, stands on no body, or lies on two walls at once is refused here; with none it is `E_OPENING_NO_SHARED_WALL`. A `status demolish` wall still takes up the span it lies on, but it is no exterior body. A polygon room wrapped round its neighbour shares several edges with it, and only `at <mm> from <room>.<edge>`, with an edge that meets one of them at an end, picks one: `at center`, `from start|end`, `at axis <label>` or no position would be a choice the author did not write. `open between A and B` derives one opening on one edge, so such a pair has no single answer there either (ADR 0028 §3). The span points at the clause.",
-    "On a room's edge with several walls: write the position the hint quotes for the exterior wall you mean, where it quotes one (a fix, when one is found, writes each; maybe-incorrect). On a run with more than one wall: make it one wall (drop the authored wall lying on the derived line, or join the halves), or place the opening `on <wall> at …` on the wall you mean. Where two placed components each draw a wall on the line, no wall has to go: write the `on <component>.<wall> at …` or `at (x,y)` the hint quotes (clear of the walls that meet it and of other openings; where a leaf swings and what stands before the opening, furniture or a column, are not checked, nor, inside a placed component, the walls outside it). On a pair that shares several edges: write the position the hint quotes, `at <mm> from <room>.<edge>`, or `at (x,y)` where no room edge picks the one you mean. On an `open between` clause: write the two rooms as one room if no boundary should stand between them, or remove the clause and write the statement the hint quotes, `opening id=o between A and B at <mm> from B.<edge> width <mm>`, or `opening at (x,y) width <mm>` where no room edge picks it (a derived wall has no id to name).",
+    "On a room's edge with several walls: write the position the hint quotes for the exterior wall you mean, where it quotes one (a fix, when one is found, writes each; maybe-incorrect). On a run with more than one wall: make it one wall (drop the authored wall lying on the derived line, or join the halves), or place the opening `on <wall> at …` on the wall you mean. Where two placed components each draw a wall on the line, no wall has to go: write the `on <component>.<wall> at …` or `at (x,y)` the hint quotes (clear of the walls that meet it and of other openings; where a leaf swings and furniture before the opening are not checked, nor, inside a placed component, the walls outside it). On a pair that shares several edges: write the position the hint quotes, `at <mm> from <room>.<edge>`, or `at (x,y)` where no room edge picks the one you mean. On an `open between` clause: write the two rooms as one room if no boundary should stand between them, or remove the clause and write the statement the hint quotes, `opening id=o between A and B at <mm> from B.<edge> width <mm>`, or `opening at (x,y) width <mm>` where no room edge picks it (a derived wall has no id to name).",
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwall id=half partition thickness 100 { (4000,0) (4000,1500) }\nwalls from rooms exterior 200 partition 100\ndoor between a and b at 600 from end width 800   # error: the authored half beside the derived remainder",
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100\ndoor between a and b at 600 from end width 800   # fixed: one derived wall on the edge",
   ),
   E_OPENING_NIB: e(
     "A relational opening leaves too short a nib of wall at a junction; it is refused, never moved.",
-    "A relational opening's jamb must stand at least `max(100 mm, host thickness / 2)` from the face of every wall meeting its host, no meeting wall may stand inside its span, and it must lie on its run and on its host wall (ADR 0028 §5). These are the default values and the measure `W_OPENING_AT_JUNCTION` warns with for a hand-placed opening, including its exemption for a cased opening flush (0 mm) with a meeting wall's face; `compile()` reads no lint profile. An `open between` boundary voided over its whole clear span is no meeting wall, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it. The author asked for a derived position, so the compiler refuses rather than slide it (ADR 0004, ADR 0005), and names the nearest legal position in the hint. An opening placed `on <wall> at …` is not refused: it warns, as it always did. The span points at the clause.",
+    "A relational opening's jamb must stand at least `max(100 mm, host thickness / 2)` from the face of every wall meeting its host, no meeting wall may stand inside its span, and it must lie on its run and on its host wall (ADR 0028 §5). These are the default values and the measure `W_OPENING_AT_JUNCTION` warns with for a hand-placed opening, including its exemption for a cased opening flush (0 mm) with a meeting wall's face; `compile()` reads no lint profile. An `open between` boundary voided over its whole clear span is no meeting wall, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it. The author asked for a derived position, so the compiler refuses rather than slide it (ADR 0004, ADR 0005), and names the nearest legal position in the hint. The position named also keeps off what the refusal does not read and `lint` would report there: a wall that reaches the host by its square end only, a curved wall that passes it part-way along, and, where there is another place, a column before a door or a cased opening (on either side of the wall, whichever way a leaf swings). With no other place the hint says that a column stands in front of it. An opening placed `on <wall> at …` is not refused: it warns, as it always did. The span points at the clause.",
     "Use the suggested position or move a meeting wall. If no position fits, check the width at this centre. A fix can move or narrow the opening (maybe-incorrect).",
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100\ndoor between a and b at 500 from start width 800   # error: the jamb is on the ring's face, with no nib",
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100\ndoor between a and b at 1500 from start width 800   # fixed: a nib each side",
@@ -191,31 +208,63 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   W_DOOR_OFF_WALL: w(
     "Door does not lie on any wall.",
-    `A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
-    `Move the door onto a wall. ${onWall}`,
+    `A door's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint} An offered edit stays clear of every wall that meets the run. Where a column stands within a door's width of the doorway, the edit says so and waits for review.`,
+    `Move the door onto a wall. ${onWall} ${offered}`,
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\ndoor at (2000,500) width 900 wall w",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\ndoor on w at center width 900",
   ),
   W_WINDOW_OFF_WALL: w(
     "Window does not lie on any wall.",
     `A window's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
-    `Move the window onto a wall. ${onWall}`,
+    `Move the window onto a wall. ${onWall} ${offered}`,
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,500) width 1200 wall w",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow on w at center width 1200",
   ),
   W_OPENING_OFF_WALL: w(
     "Opening does not lie on any wall.",
     `A cased opening's position is outside the reach of the nearest matching wall, or no wall matches its reference. ${cornerHint}`,
-    `Move the opening onto a wall. ${onWall}`,
+    `Move the opening onto a wall. ${onWall} ${offered}`,
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nopening at (2000,500) width 1000 wall w",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nopening on w at center width 1000",
   ),
+  W_OPENING_HOST_TIE: w(
+    "A component's opening stands equally near two walls outside it.",
+    "A door, window or cased opening written at a point in a `place`d component, on no wall the component draws, is hosted after placement by the nearest standing wall of the plan, where that wall reaches it. Here two different walls are equally near (two walls drawn on one line, or a point on the joint of two walls). The answer does not depend on the order the walls are written in: neither wall is cut and the opening keeps what it had. Two segments of one wall are not a tie, and a wall being demolished is never counted.",
+    "Follow the hint, whose statement compiles. Where the two walls differ in category, add `wall exterior` or `wall partition` to the statement in the component. Otherwise write the opening in the plan that draws the walls, with `wall <id>`, or `between <A> and <B> at center` for a partition derived from rooms. Moving the opening off the joint, or drawing the two walls on different lines, also clears it. A component cannot name a wall outside itself.",
+    "component entry() {\n  door at (2000,0) width 900\n}\nwall id=a exterior thickness 200 { (0,0) (4000,0) }\nwall id=b exterior thickness 200 { (0,0) (4000,0) }\nplace entry() as e at (0,0)   # warning: a and b are equally near",
+    "component entry() {\n  door at (2000,0) width 900\n}\nwall id=a exterior thickness 200 { (0,0) (4000,0) }\nwall id=b exterior thickness 200 { (0,3000) (4000,3000) }\nplace entry() as e at (0,0)   # fixed: only a runs under the door",
+  ),
   W_OPENING_AT_JUNCTION: w(
     "An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb.",
-    "A door, window or cased opening sits on its host run where another wall meets it — a tee, a crossing, a host that itself ends on another wall, or a corner — and either that wall's body stands inside the opening's span, or the nib of wall between a jamb and that wall's FACE is shorter than `max(minJunctionNibMm, host thickness × junctionNibThicknessRatio)` (100 mm and half the thickness by default). The meeting wall's footprint is where its two face lines cross the host's face line, so an angled wall is measured at the face. A curved wall that meets the host at both ends has a footprint at each end and none between them, unless its bow never leaves the host's body. On a curved host only the two ends are measured. The host run is the whole straight run: a wall meeting it past an in-line vertex of the host, or past the joint where another wall of the same thickness carries the line on (within 5 degrees and 1 mm), counts too. **Why:** a jamb needs a return of wall to carry its frame and architrave or its lining (100-150 mm in trade practice), and a wall inside an opening is a pier standing in it, which also leaves the rooms it serves a guess. The thickness limb is `W_DOOR_NEAR_CORNER`'s threshold read at the face instead of the centreline: for two walls of one thickness, a nib of one thickness to the corner point is a nib of half the thickness to the meeting face. **A door `W_DOOR_NEAR_CORNER` reports is not measured here at its host's corners** (one defect, one warning), only against tees and crossings, and every plan's `W_DOOR_NEAR_CORNER` output is unchanged. A door that rule passes is measured at corners too: on a thin wall its one thickness to the corner's centreline point is less than this rule's nib at the face (a 100 mm partition: 50 mm at the face, against 100). A cased opening whose jamb lands flush (0 mm) on a meeting wall's face is not reported for that jamb: the face is its jamb, and there is no sliver of wall left to carry anything (a hall that opens its full width into a room). A door or a window there still is. An `open between` boundary voided over its whole clear span meets nothing, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it.",
+    "A door, window or cased opening sits on its host run where another wall meets it — a tee, a crossing, a host that itself ends on another wall, or a corner — and either that wall's body stands inside the opening's span, or the nib of wall between a jamb and that wall's FACE is shorter than `max(minJunctionNibMm, host thickness × junctionNibThicknessRatio)` (100 mm and half the thickness by default). The meeting wall's footprint is where its two face lines cross the host's face line, so an angled wall is measured at the face. A curved wall that meets the host at both ends has a footprint at each end and none between them, unless its bow never leaves the host's body. A curved wall that crosses the host's centreline part-way along itself counts where it crosses, with or without a vertex there; one that only touches the host's side does not. A wall that stops short of the host's face by less than half its own thickness counts too, because its square end is drawn against the host. On a curved host only the two ends are measured. The host run is the whole straight run: a wall meeting it past an in-line vertex of the host, or past the joint where another wall of the same thickness carries the line on (within 5 degrees and 1 mm), counts too. **Why:** a jamb needs a return of wall to carry its frame and architrave or its lining (100-150 mm in trade practice), and a wall inside an opening is a pier standing in it, which also leaves the rooms it serves a guess. The thickness limb is `W_DOOR_NEAR_CORNER`'s threshold read at the face instead of the centreline: for two walls of one thickness, a nib of one thickness to the corner point is a nib of half the thickness to the meeting face. **A door `W_DOOR_NEAR_CORNER` reports is not measured here at its host's corners** (one defect, one warning), only against tees and crossings, and every plan's `W_DOOR_NEAR_CORNER` output is unchanged. A door that rule passes is measured at corners too: on a thin wall its one thickness to the corner's centreline point is less than this rule's nib at the face (a 100 mm partition: 50 mm at the face, against 100). A cased opening whose jamb lands flush (0 mm) on a meeting wall's face is not reported for that jamb: the face is its jamb, and there is no sliver of wall left to carry anything (a hall that opens its full width into a room). A door or a window there still is. An `open between` boundary voided over its whole clear span meets nothing, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it.",
     "Move the opening along its run. The hints quote each direction that has a clear position: the span it lands on, the nib it leaves and the `on <wall> at <pos>` or `at (x,y)` clause. Every quoted position was checked: on the run, the nib kept to every meeting wall, a mullion kept to every other opening, `W_DOOR_NEAR_CORNER`'s nib kept at a corner, and the same rooms served, which the hint names. The two leaves of a double door move together, with a clause for each. When no direction has one, the hint gives the longest clear stretch of wall and says to use another wall the same rooms share, or to move the meeting wall. Accept it where the plan means it: glazing running past a junction onto a mullion, a screen stopping short of a cased opening's head, a frame fixed into the meeting wall. There is no machine-applicable fix: every remedy moves something the author placed, and there are always at least two.",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nwindow on shell at 4500 width 2000   # lint: the partition stands inside the window's span",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nwindow on shell at 6000 width 2000   # fixed: clear of the partition",
+    {
+      subject: elementField("the opening"),
+      measured_mm: sometimes(
+        mmField(
+          "from its jamb to the other wall; the shorter of two, and absent when a wall stands inside the opening",
+        ),
+      ),
+      limit_mm: sometimes(mmField("the least allowed there; absent when a wall stands inside the opening")),
+      overlap_mm: sometimes(
+        mmField(
+          "how much of the opening the wall inside it takes, the widest of several; absent when none stands inside",
+        ),
+      ),
+      other: elementField("that wall, or the `open between` boundary"),
+      ...readingFields(
+        "each wall or boundary the sentence lists, when it lists several",
+        {
+          measured_mm: sometimes(mmField("from the jamb to that wall")),
+          limit_mm: sometimes(mmField("the least allowed there")),
+          overlap_mm: sometimes(mmField("how much of the opening that wall takes")),
+          other: elementField("that wall, or the `open between` boundary"),
+        },
+        true,
+      ),
+    },
   ),
   W_OPENING_LONGER_THAN_WALL: w(
     "An opening is wider than its host wall run.",
@@ -223,13 +272,26 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Use the maximum width quoted for this centre or choose a longer host. If no positive width fits, move the opening to a clear stretch of wall.",
     "wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }\ndoor on p at 4000 width 20000",
     "wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }\ndoor on p at 4000 width 8000   # both ends are free",
+    {
+      subject: elementField("the opening"),
+      measured_mm: mmField("its width"),
+      limit_mm: mmField(
+        "the whole length of its wall's straight run, in-line segments and walls that carry it on included, or of its arc. Neither the length of the segment it stands on nor the widest opening that fits at its centre, which the message gives",
+      ),
+      other: elementField("the host wall"),
+    },
   ),
   W_OPENING_PAST_WALL_END: w(
     "An opening runs past the end of its wall.",
-    "A door, window or cased opening passes a free end of its straight wall run or host arc. Its centre or even both jambs may lie beyond that end. A span wholly beyond an end where the wall meets another wall is also reported. The message gives how far the outer jamb passes the end. If the opening runs into the junction or leaves too short a nib, `W_OPENING_AT_JUNCTION` reports it instead (for a door at a corner, `W_DOOR_NEAR_CORNER`). A wall meeting the other half of its span is a separate defect, reported beside this warning. An opening centred on its run but wider than it is `W_OPENING_LONGER_THAN_WALL`'s. The run carries on over in-line vertices and along walls of the same thickness. A wall of another thickness carrying the line on past the end still prevents this warning.",
+    "A door, window or cased opening passes a free end of its straight wall run or host arc. Its centre or even both jambs may lie beyond that end. A span wholly beyond an end where the wall meets another wall, turns a corner of its own or stops at an `open between` boundary is also reported, and the message says which. On an arc, a centre beyond such an end is enough. The message gives how far the outer jamb passes the end. If the opening runs into the junction or leaves too short a nib, `W_OPENING_AT_JUNCTION` reports it instead (for a door at a corner, `W_DOOR_NEAR_CORNER`). A wall meeting the other half of its span is a separate defect, reported beside this warning. An opening centred on its run but wider than it is `W_OPENING_LONGER_THAN_WALL`'s. The run carries on over in-line vertices and along walls of the same thickness. A wall of another thickness carrying the line on past the end still prevents this warning.",
     "Move the opening back along its wall. The hints quote checked positions where available. If a narrower width fits at this centre, use the quoted width. At a free end you can also extend the wall where indicated. Every remedy moves something the author placed, so there is no machine-applicable fix.",
     "wall id=p partition thickness 100 { (0,0) (5000,0) }\ndoor on p at 4700 width 900   # lint: 150 mm past the wall's free end",
     "wall id=p partition thickness 100 { (0,0) (5000,0) }\ndoor on p at 4500 width 900   # fixed: on the wall",
+    {
+      subject: elementField("the opening"),
+      residual_mm: sometimes(mmField("how far it runs past the end of its wall; absent when that is less than 1")),
+      other: elementField("the host wall"),
+    },
   ),
   W_OPENING_ABOVE_LINING: w(
     "An opening's head stands above the sloped ceiling over it.",
@@ -237,6 +299,18 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Lower the `head` to the figure quoted, or move the opening to where the ceiling is higher, or raise the roof's `ceiling`. Where the head is above a `flat` collar neither a move nor a higher `ceiling` alone helps: raise `flat`. Where a mono-pitch wing's lining is a little too high to meet the main one and would clear the head if it did, the hint gives the wing's lower `ceiling`. If a dormer or a wing covers the opening, draw that part as its own `roof`. There is no machine-applicable fix: every remedy changes something the author decided.",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000\nwindow at (1500,0) width 1000 head 2100   # lint: the ceiling is 1900 mm high at its left jamb",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000\nwindow at (3000,0) width 1000 head 2100   # fixed: under the ridge",
+    {
+      subject: elementField("the opening"),
+      measured_mm: mmField(
+        "the height of its head above this storey's floor: its `head`, and on a stair landing the height of the landing too",
+      ),
+      limit_mm: sometimes(
+        mmField(
+          "the height of the lining there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: when one can be written, the hint gives the `head` to write",
+        ),
+      ),
+      residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
+    },
   ),
   W_OPENING_ABOVE_ROOF: w(
     "An opening's head stands above the roof plane over it.",
@@ -244,6 +318,18 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Lower the `head` to the figure quoted, or move the opening to where the roof is higher, or raise the roof's `eaves`. A wing raised as high as the ridge of the roof it runs into parts from it, so the hint then says how far to raise that roof too. If a dormer or a wing covers the opening, draw that part as its own `roof`. There is no machine-applicable fix: every remedy changes something the author decided.",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 1200\nwindow at (0,2000) width 1000 head 2100   # lint: the roof is 1200 mm high over this wall",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 2200\nwindow at (0,2000) width 1000 head 2100   # fixed: the eaves clear the head",
+    {
+      subject: elementField("the opening"),
+      measured_mm: mmField(
+        "the height of its head above this storey's floor: its `head`, and on a stair landing the height of the landing too",
+      ),
+      limit_mm: sometimes(
+        mmField(
+          "the height of the roof there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: when one can be written, the hint gives the `head` to write",
+        ),
+      ),
+      residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
+    },
   ),
   W_OPENING_OVERLAP: w(
     "Two openings on one wall run overlap, or leave a pier thinner than a mullion.",
@@ -251,12 +337,33 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Move one of the two along the run. The hints quote, for each opening and each direction, the nearest position that keeps a mullion to every other opening and the junction nib to every meeting wall and still serves the same rooms, with its source clause, or say that none exists. Where the two are deliberately one framed unit (a door with a sidelight, windows meeting on a slim mullion), accept the pier warning. There is no machine-applicable fix.",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\ndoor on shell at 4600 width 900\nwindow on shell at 3800 width 1200   # lint: 250 mm of the window's span is the door's",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\ndoor on shell at 4600 width 900\nwindow on shell at 2500 width 1200   # fixed: clear of the door",
+    {
+      subject: elementField("the later opening"),
+      measured_mm: sometimes(mmField("the pier between the two; absent when they overlap")),
+      limit_mm: sometimes(mmField("the least pier allowed, `minMullionMm`; absent when they overlap")),
+      overlap_mm: sometimes(mmField("the length of wall both take; absent when a pier stands between them")),
+      other: elementField("the earlier opening"),
+    },
   ),
   W_CONNECTOR_AMBIGUOUS: w(
     "A door or cased opening does not join two rooms cleanly.",
-    "The access graph reads which two spaces a connector joins off the faces of its host wall. This one either cannot be read at all (three or more rooms meet at its point and a face probe lands on a room boundary, or in no room behind an interior wall, so the edge is `ambiguous` and joins nothing), or one face of its clear span covers more than one room (`straddles`, typically a partition meeting the host inside the doorway), so the rooms it opens into are a guess. A straddle counts only when at least two rooms each cover `max(minStraddleCoverMm, host thickness × junctionNibThicknessRatio)` of that face (100 mm by default), net of the body of the wall meeting the host there: a smaller sliver is a jamb set against the meeting wall, which `W_OPENING_AT_JUNCTION` reports alone. The message names the rooms on each side by label, with how much of the span each covers; the ids are in the hints. **Why:** a doorway joins exactly two spaces; when one side spans two rooms, `describe()`'s `between`, reachability and the circulation walk all rest on a reading the plan does not support. A connector at a wall junction usually also raises `W_OPENING_AT_JUNCTION`: that warning is about the wall in the opening, this one about which rooms it serves.",
+    "The access graph reads which two spaces a connector joins off the faces of its host wall. This one either cannot be read at all (three or more rooms meet at its point and a face probe lands on a room boundary, or in no room behind an interior wall, so the edge is `ambiguous` and joins nothing), or one face of its clear span covers more than one room (`straddles`, typically a partition meeting the host inside the doorway), so the rooms it opens into are a guess. A straddle counts only when at least two rooms each cover `max(minStraddleCoverMm, host thickness × junctionNibThicknessRatio)` of that face (100 mm by default), measured from 50 mm inside each jamb (a quarter of the width on a doorway under 200 mm) and net of the body of the wall meeting the host there: a smaller sliver is a jamb set against the meeting wall, which `W_OPENING_AT_JUNCTION` reports alone. The message names the rooms on each side by label, with how much of the span each covers; the ids are in the hints. **Why:** a doorway joins exactly two spaces; when one side spans two rooms, `describe()`'s `between`, reachability and the circulation walk all rest on a reading the plan does not support. A connector at a wall junction usually also raises `W_OPENING_AT_JUNCTION`: that warning is about the wall in the opening, this one about which rooms it serves.",
     "Move the connector so each side lies in one room. The hints quote each direction with a checked position (each side in one of the rooms it touches now, no straddle, no room left unreachable, the junction nib and mullions kept), the two spaces it then opens between, and its source clause. Accept it only if the rooms it spans are one open space with no wall between them, so the doorway serves both. There is no machine-applicable fix.",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nroom at (0,0) size 4000x5000\nroom at (4000,0) size 4000x5000\ndoor on shell at 4000 width 900   # lint: its inner side spans both rooms",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nroom at (0,0) size 4000x5000\nroom at (4000,0) size 4000x5000\ndoor on shell at 2000 width 900   # fixed: its inner side is in one room\ndoor at (4000,2500) width 800 wall partition",
+    {
+      subject: elementField("the door or opening"),
+      ...readingFields(
+        "each room a side spans together with another, first one side, then the other",
+        {
+          measured_mm: mmField("how much of that side the room takes"),
+          side: sideField(
+            "the side of the doorway: `inner` of an exterior wall, or `one` and `other` where neither is outside",
+          ),
+          other: elementField("the room"),
+        },
+        true,
+      ),
+    },
   ),
 });

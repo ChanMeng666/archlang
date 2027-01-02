@@ -38,8 +38,9 @@
  * jamb, the other face, then the preferred face one tag-depth further out) and takes the
  * first that is clear — so a tag reaches the outside face of an exterior wall only when that
  * place is clear of the dimension chains and everything else.
- * When none is, two tags must still never overlap: it takes the first candidate clear of every
- * other tag — which may be over other ink — and only when none is, its first choice. So a tag
+ * When none is, two tags should still not overlap: it takes the first candidate clear of every
+ * other tag — which may be over other ink — and only when none is, its first choice, which the last pass of the drawing
+ * (`src/annotation-settle.ts`, card RM9.713) then clears where it can. So a tag
  * moves off ink only to a place free of everything, and off another tag to a place free of
  * tags. The work is bounded (a grid of obstacles, a capped probe per candidate), so it is
  * linear in the tags. The resolver uses the evaluation step meter to prepay each grid
@@ -81,9 +82,10 @@ import { BARN_LAP } from "./elements/door-panels.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { SILL_PROJECTION } from "./elements/window.js";
-import { type fmtMm, fmtWidthCm } from "./num-format.js";
+import { fmtMm, fmtWidthCm, WIDTH_CM_FLOOR } from "./num-format.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
-import { RING_READS_PER_STEP } from "./geometry/polygon.js";
+import { pointInRect } from "./geometry/rect.js";
+import { RING_READS_PER_STEP, VERTEX_EPS } from "./geometry/polygon.js";
 import type { SheetText } from "./sheet-text.js";
 import { nameOrId } from "./element-name.js";
 
@@ -98,7 +100,7 @@ export interface OpeningRow {
   /** The room(s) it opens onto, by name (`label`, else id), joined by ` / `; `exterior`
    *  for the outside; `-` when it sits on no room edge. */
   rooms: string;
-  /** Nominal width in mm, through {@link fmtMm}. */
+  /** Nominal width in mm ({@link openingWidth}). */
   width: string;
   /** A door's kind (`hinged` when none was written); a window's, or `window` when none was. */
   type: string;
@@ -146,11 +148,12 @@ export function doorHand(d: RDoor): "left" | "right" | null {
   return innerProduct(h, right) > 0 ? "right" : "left";
 }
 
-/** The rooms (and voids) whose floors the probes test, in element order. */
+/** The rooms (and voids) whose floors the probes test, in element order, as drawn: what the analysis
+ *  reads off the written lengths (`RRoom._contact`) is never drawn, and `compile()` has none of it. */
 export function floorBoxes(elements: readonly ResolvedElement[], includeVoids = true): RoomBox[] {
   return elements
     .filter((e): e is RRoom | RVoid => e.kind === "room" || (includeVoids && e.kind === "void"))
-    .map(roomBox);
+    .map((e) => roomBox("_contact" in e ? { ...e, _contact: undefined } : e));
 }
 
 /** One-based floor order, with zero for no floor. */
@@ -158,17 +161,24 @@ export function floorSidesAt(host: WallSegment, at: Point, boxes: readonly RoomB
   return openingSides(
     host,
     at,
-    (p, exact) => boxes.findIndex((b) => onFace(p, b, exact)) + 1,
+    (p, exact) => boxes.findIndex((b) => pointInRect(p.x, p.y, b, VERTEX_EPS) && onFace(p, b, exact)) + 1,
     false,
     undefined,
     beyond,
   );
 }
 
+/** The floor on either side of a hosted window, in traversal order. */
+export function windowSide(host: WallSegment, at: Point, boxes: readonly RoomBox[]): 1 | -1 | "both" | null {
+  const { plus, minus } = floorSidesAt(host, at, boxes);
+  return plus ? (minus ? "both" : 1) : minus ? -1 : null;
+}
+
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
 export function cellNamer(elements: readonly ResolvedElement[], text: SheetText) {
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-  const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
+  // A room meets a wall by its written lengths here as it does in `describe()`.
+  const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r._contact ?? r._onFaces ?? r)]));
   const nameOf = new Map(rooms.map((r) => [r.id, nameOrId(r)]));
   const named = (ids: readonly string[]): string =>
     ids.length === 0
@@ -182,9 +192,12 @@ export function openingType(e: RDoor | RWindow): string {
   return e.kind === "door" ? (e.doorKind ?? "hinged") : (e.windowKind ?? "window");
 }
 
+/** A row's WIDTH figure: {@link fmtMm}, or `<0.01` for a width that would round to 0, as a tag prints it. */
+export const openingWidth = (mm: number): string => (fmtMm(mm) === "0" ? WIDTH_CM_FLOOR : fmtMm(mm));
+
 /**
- * The schedule rows with only what the table's WIDTH can read without a probe: each row's TYPE
- * word, which may widen its column (`planTableWidth`, `src/sheet-tables.ts`). The ROOM(S) cells are
+ * The schedule rows with only what the table's WIDTH can read without a probe: each row's width and
+ * TYPE word, either of which may widen its column (`planTableWidth`, `src/sheet-tables.ts`). The ROOM(S) cells are
  * left empty; no room is probed, so no geometry runs. Doors first, then windows, as
  * {@link openingRows} lists them.
  */
@@ -195,7 +208,7 @@ export function openingTypeRows(elements: readonly ResolvedElement[]): OpeningRo
     kind: e.kind,
     id: e.id,
     rooms: "",
-    width: "",
+    width: openingWidth(e.width),
     type: openingType(e),
     hand: "-",
   }));
@@ -209,8 +222,11 @@ export function openingTypeRows(elements: readonly ResolvedElement[]): OpeningRo
  * at the original tolerance, `4e`; on each of the two
  * faces a containment test (`2e`), the ring (`e`) and, on each leg of the face path, `e` crossing
  * tests, a sort of at most `2e + 2` cuts (counted as their square) and a containment test (`2e`)
- * per piece between cuts, at most `2e + 1` of them: `2(16e² + 25e + 8)`; and the face bookkeeping, `4`.
- * Over `r` rooms, a face's holders each look up their cover among the rest, `r²` per face. Quadratic
+ * per piece between cuts, at most `2e + 1` of them: `2(16e² + 25e + 8)`; the face bookkeeping, `4`;
+ * and for a room shallower than the wall, on each face, one more box check and crossing scan, `3e + 1`
+ * (`withShallowRooms`), and its place among the nearest, `2`: `6e + 6`.
+ * Over `r` rooms, a face's holders each look up their cover among the rest, `r²` per face, and each room touched is
+ * looked up in the other face's holders and cover, `2r²` more. Quadratic
  * in a room's points, so a comb-shaped room makes the charge large, as the work is. It is loose: on
  * the plans measured it charged 47 to 6,437 times the reads made, the price of a bound for any ring.
  */
@@ -221,11 +237,11 @@ export function exteriorDoorCellSteps(elements: readonly ResolvedElement[]): num
   for (const e of elements) {
     if (e.kind === "room") {
       const n = e.poly?.length ?? 4;
-      reads += 32 * n * n + 57 * n + 20;
+      reads += 32 * n * n + 63 * n + 26;
       rooms++;
     } else if (e.kind === "door" && e.host?.category === "exterior") doors++;
   }
-  return elements.length + doors * (1 + Math.ceil((reads + 2 * rooms * rooms) / RING_READS_PER_STEP));
+  return elements.length + doors * (1 + Math.ceil((reads + 6 * rooms * rooms) / RING_READS_PER_STEP));
 }
 
 /** The steps a building may spend on {@link exteriorDoorCells}, shared by its storeys. */
@@ -336,8 +352,8 @@ function obstacleBounds(o: Obstacle): { minX: number; minY: number; maxX: number
   return bounds;
 }
 
-/** An opening's obstacle; `floorSide` is the face with floor (`0` for both or neither). */
-function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, gap: number): Obstacle | null {
+/** An opening's obstacle includes a sill only when exactly one face has floor. */
+function openingObstacle(o: RDoor | RWindow | ROpening, boxes: readonly RoomBox[], gap: number): Obstacle | null {
   const seg = o.host;
   if (!seg) return null;
   const dir = segmentDirAt(seg, o.at);
@@ -366,9 +382,12 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
       if (o.slide === "right") lo -= back;
       else hi += back;
     }
-  } else if (o.kind === "window" && floorSide !== 0) {
-    projectsPlus = floorSide === -1;
-    reach = h + seg.thickness * SILL_PROJECTION;
+  } else if (o.kind === "window") {
+    const side = windowSide(seg, o.at, boxes);
+    if (side && side !== "both") {
+      projectsPlus = side === -1;
+      reach = h + seg.thickness * SILL_PROJECTION;
+    }
   }
   const extent = Math.max(passage, reach);
   return obstacle(o.at, lo, hi, projectsPlus ? extent : passage, projectsPlus ? passage : extent, dir);
@@ -630,8 +649,8 @@ function sameReach(a: Point, b: Point, hw: number, hh: number, bounds: Bounds): 
  * Each tag takes its FIRST candidate (see {@link tagCandidates}) when that is clear of every
  * obstacle of the storey — every opening as far as it draws, every straight wall's poché,
  * everything already drawn, every tag already placed — and otherwise the first candidate that
- * is. When none is clear, the first candidate clear of the other TAGS (two tags never overlap,
- * though that place may be over other ink), and only when none is, the first. Tags are placed
+ * is. When none is clear, the first candidate clear of the other TAGS (two tags read as
+ * neither, though that place may be over other ink), and only when none is, the first. Tags are placed
  * doors first, then windows, each in element order.
  */
 export function openingTagFrames(
@@ -674,13 +693,7 @@ export function openingTagFrames(
       continue;
     }
     if (e.kind !== "door" && e.kind !== "window" && e.kind !== "opening") continue;
-    const o = e as RDoor | RWindow | ROpening;
-    let floorSide: 1 | -1 | 0 = 0;
-    if (o.kind === "window" && o.host) {
-      const { plus, minus } = floorSidesAt(o.host, o.at, boxes);
-      floorSide = !!plus === !!minus ? 0 : plus ? 1 : -1;
-    }
-    const z = openingObstacle(o, floorSide, gap);
+    const z = openingObstacle(e, boxes, gap);
     if (z) grid.add(z);
   }
   // Everything already drawn that a tag could print over — furniture, stairs, door leaves and

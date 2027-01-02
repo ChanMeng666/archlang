@@ -24,6 +24,35 @@ export const FC_SCALE = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 /** `n` runs at the current scale, never fewer than 1. */
 export const runs = (n: number): number => Math.max(1, Math.round(n * FC_SCALE));
 
+/** Keep the runner's own default (including coverage) unless the property draws extra cases. */
+export function fuzzOptions(baseMs?: number, scale = FC_SCALE) {
+  if (baseMs === undefined && scale <= 1) return {};
+  return { timeout: Math.min(120_000, Math.round((baseMs ?? 5_000) * Math.max(1, scale))) };
+}
+
+/** One test's share of a property's runs: how many, which share, and what to add to the test's name. */
+export interface FuzzPart {
+  runs: number;
+  index: number;
+  label: string;
+}
+
+/**
+ * The runs of a property shared out over several tests in the deep pass, each under its own limit: at scale 10 one
+ * test reached the 120 s no test may pass without the owner's word (`docs/testing.md`, card TR62). A share is at most
+ * 2.5 times the pinned count, and the shares add up to `runs(n)`: no case is dropped. One share, with no label, at
+ * scale 2.5 and below. A seeded property adds `index` to its seed, or every share would draw the same cases.
+ */
+export function fuzzParts(n: number, scale = FC_SCALE): FuzzPart[] {
+  const total = Math.max(1, Math.round(n * scale));
+  const count = Math.max(1, Math.min(total, Math.ceil(scale / 2.5)));
+  return Array.from({ length: count }, (_, index) => ({
+    runs: Math.floor(total / count) + (index < total % count ? 1 : 0),
+    index,
+    label: count > 1 ? ` — part ${index + 1} of ${count}` : "",
+  }));
+}
+
 /**
  * A non-vacuity floor that counts what the runs produced ("at least 40 of 50 plans had faces")
  * follows the run count down: `floorAt(40)` is 40 at scale 1 and above (a PR, nightly), and below

@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
+Totals: 850 exports (276 values, 574 types), 503 flagged (65 values).
 
 ## `src/algebra/d4.ts`
 
@@ -95,6 +95,14 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `EgressPlaceKind` | type | none |
 | `EgressRoom` | type | `test` |
 | `EgressStep` | type | `test` |
+
+## `src/analyze/element-sources.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `ElementSource` | type | `test` |
+| `ElementSources` | type | none |
+| `SourceRange` | type | none |
 
 ## `src/analyze/gross-area.ts`
 
@@ -180,8 +188,8 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `takeoffCsv` | value | `playground`, `test` |
-| `takeoffSummary` | value | `playground`, `test` |
+| `takeoffCsv` | value | `playground`, `test`, `tools` |
+| `takeoffSummary` | value | `playground`, `test`, `tools` |
 
 ## `src/analyze/woflv.ts`
 
@@ -200,7 +208,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `AXIS_ALIGNS` | value | `playground` |
 | `ArcDirWord` | type | none |
 | `AssignNode` | type | none |
-| `AstElement` | type | none |
+| `AstElement` | type | `test` |
 | `AttachFrom` | type | none |
 | `AttachPos` | type | none |
 | `AutoDimsMode` | type | none |
@@ -236,6 +244,9 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `FurnitureClear` | type | none |
 | `FurnitureNode` | type | none |
 | `FurniturePlace` | type | none |
+| `FurnitureSeating` | type | none |
+| `FurnitureSection` | type | none |
+| `FurnitureSections` | type | none |
 | `HEMISPHERES` | value | none |
 | `Hemisphere` | type | none |
 | `IfNode` | type | none |
@@ -293,9 +304,13 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `RouteKind` | type | none |
 | `RouteNode` | type | none |
 | `SCHEDULE_SUBJECTS` | value | none |
+| `SEATING_SIDES` | value | none |
+| `SECTION_KINDS` | value | none |
 | `SITE_FIELDS` | value | none |
 | `STRIP_DIRS` | value | none |
 | `ScheduleSubject` | type | none |
+| `SeatingSide` | type | none |
+| `SectionKind` | type | none |
 | `SectionNode` | type | none |
 | `SegmentSelect` | type | none |
 | `SetNode` | type | none |
@@ -371,8 +386,8 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `PngOptions` | type | none |
-| `isOptionalDepError` | value | `packages/mcp`, `src/cli` |
-| `renderPng` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test` |
+| `isOptionalDepError` | value | `packages/mcp`, `src/cli`, `tools` |
+| `renderPng` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test`, `tools` |
 | `renderPngFromSvg` | value | `scripts`, `src/cli`, `test` |
 
 ## `src/catalog-fix.ts`
@@ -414,7 +429,6 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `elevationOf` | value | `test` |
 | `isDrawableHeight` | value | `test` |
 | `isPlacedHeight` | value | `test` |
-| `plansAuthorHeights` | value | `test` |
 
 ## `src/describe-full.ts`
 
@@ -459,12 +473,13 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `AxesSummary` | type | none |
 | `AxisSummary` | type | none |
 | `ClearFact` | type | none |
+| `CornerFact` | type | none |
 | `DoorSummary` | type | none |
 | `FenceSummary` | type | none |
 | `FloorArcSummary` | type | none |
 | `FreedomElement` | type | none |
 | `FreedomReport` | type | `test` |
-| `FurnitureSummary` | type | none |
+| `FurnitureSummary` | type | `test` |
 | `HeightFacts` | type | none |
 | `InstanceSummary` | type | none |
 | `LevelSummary` | type | none |
@@ -476,6 +491,8 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `RoomSummary` | type | `eval`, `playground`, `test` |
 | `RouteSummary` | type | none |
 | `SceneSummary` | type | `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
+| `SeatingFact` | type | none |
+| `SectionFact` | type | none |
 | `SectionSummary` | type | `packages/archlang-3d` |
 | `SheetSummary` | type | none |
 | `StairFlightSummary` | type | none |
@@ -495,8 +512,11 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | --- | --- | --- |
 | `DiagnosticJson` | type | `dataset`, `playground`, `src/cli` |
 | `DiagnosticJsonOptions` | type | none |
+| `DiagnosticObjectJson` | type | none |
 | `DiagnosticOverprintJson` | type | `test` |
+| `DiagnosticReadingJson` | type | `test` |
 | `DiagnosticRuleJson` | type | none |
+| `DiagnosticValuesJson` | type | `test` |
 | `FixSuggestionJson` | type | none |
 | `LabelPart` | type | none |
 | `OverprintItemJson` | type | none |
@@ -553,13 +573,13 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | --- | --- | --- |
 | `EditRequest` | type | `src/cli`, `test` |
 | `EditResult` | type | `src/cli`, `test` |
-| `edit` | value | `packages/mcp`, `src/cli`, `test` |
+| `edit` | value | `packages/mcp`, `src/cli`, `test`, `tools` |
 
 ## `src/element-docs.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `BUILTIN_REGISTRY` | value | `test` |
+| `BUILTIN_REGISTRY` | value | `src/cli`, `test` |
 | `createRegistry` | value | `test` |
 
 ## `src/elements/fixture-families.ts`
@@ -577,6 +597,21 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `FamilyMaterials` | type | none |
 | `FixtureMaterial` | type | none |
 
+## `src/elements/glyph-lib.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `SeatBack` | type | none |
+
+## `src/elements/symbol-seating.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `SeatingBox` | type | none |
+| `SymbolSeat` | type | none |
+| `SymbolSeating` | type | none |
+| `symbolSeating` | value | `packages/archlang-3d`, `test` |
+
 ## `src/elements/vertical-glyphs.ts`
 
 | Export | Kind | In-repo consumers |
@@ -588,6 +623,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `CatalogEntry` | type | none |
+| `CatalogValueField` | type | none |
 | `ERROR_CATALOG` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
 | `ERROR_CODES` | value | `src/cli`, `test` |
 | `explain` | value | `src/cli`, `test` |
@@ -604,7 +640,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | --- | --- | --- |
 | `PdfHost` | type | none |
 | `PdfOptions` | type | none |
-| `toPdf` | value | `src/cli`, `test` |
+| `toPdf` | value | `src/cli`, `test`, `tools` |
 
 ## `src/expr.ts`
 
@@ -660,6 +696,20 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `FixtureScheduleRow` | type | `test` |
+
+## `src/fixture-sits.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `FixtureSits` | type | none |
+
+## `src/fixture-sizes.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `FixtureSize` | type | none |
+| `FixtureSizes` | type | none |
+| `fixtureSizes` | value | `src/cli`, `test` |
 
 ## `src/format.ts`
 
@@ -758,6 +808,12 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `hatchKey` | value | `packages/archlang-3d`, `playground`, `test` |
 | `hatchOf` | value | `packages/archlang-3d`, `playground`, `test` |
 
+## `src/heights-authored.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `plansAuthorHeights` | value | `test` |
+
 ## `src/id-deltas.ts`
 
 | Export | Kind | In-repo consumers |
@@ -780,10 +836,11 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `ImpactAreaDelta` | type | none |
 | `ImpactChange` | type | none |
 | `ImpactContact` | type | none |
-| `ImpactDiagnostic` | type | none |
+| `ImpactDiagnostic` | type | `src/cli` |
 | `ImpactHeld` | type | none |
 | `ImpactKeeps` | type | none |
 | `ImpactLet` | type | none |
+| `ImpactNetArea` | type | none |
 | `ImpactOptions` | type | `test` |
 | `ImpactReport` | type | `packages/mcp`, `src/cli`, `test` |
 | `ImpactStep` | type | none |
@@ -820,6 +877,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | --- | --- | --- |
 | `clearCache` | value | `packages/mcp`, `playground`, `scripts`, `test`, `tools` |
 | `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
+| `windowFloorSide` | value | `packages/archlang-3d`, `test` |
 
 ## `src/input-limit.ts`
 
@@ -873,7 +931,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `levelBlocks` | value | `packages/archlang-3d`, `test` |
+| `levelBlocks` | value | `packages/archlang-3d`, `test`, `tools` |
 
 ## `src/ir/types.ts`
 
@@ -891,7 +949,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `RElevator` | type | none |
 | `REscalator` | type | none |
 | `RFence` | type | `packages/archlang-3d` |
-| `RFurniture` | type | `packages/archlang-3d` |
+| `RFurniture` | type | `packages/archlang-3d`, `test` |
 | `ROpening` | type | `packages/archlang-3d` |
 | `ROutdoor` | type | `packages/archlang-3d`, `test` |
 | `ROutdoorSteps` | type | none |
@@ -906,7 +964,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `RStair` | type | `packages/archlang-3d`, `test` |
 | `RStairPiece` | type | `packages/archlang-3d`, `test` |
 | `RVoid` | type | `packages/archlang-3d` |
-| `RWall` | type | `packages/archlang-3d`, `playground` |
+| `RWall` | type | `packages/archlang-3d`, `playground`, `test` |
 | `RWindow` | type | `packages/archlang-3d`, `test` |
 | `RZone` | type | none |
 | `ResolvedElement` | type | `packages/archlang-3d`, `test` |
@@ -974,6 +1032,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `LintFamily` | type | none |
 | `LintSkipReason` | type | none |
 | `LintUnclassifiedRoom` | type | none |
+| `SkippedCheck` | type | none |
 
 ## `src/lint/overprint-ref.ts`
 
@@ -1002,7 +1061,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `DEFAULT_RULESET` | value | `packages/archlang-3d`, `test` |
 | `LINT_PROFILES` | value | `test` |
 | `LINT_PROFILE_NAMES` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
-| `LintOptions` | type | `playground` |
+| `LintOptions` | type | `playground`, `test` |
 | `LintRuleset` | type | `test` |
 
 ## `src/lint/shaft-climbs.ts`
@@ -1020,6 +1079,12 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `StairStepFlight` | type | none |
 | `StairStepLanding` | type | none |
 | `StairUnderRoofFact` | type | `test` |
+
+## `src/lint/values-ref.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `diagnosticValues` | value | `packages/mcp`, `test`, `tools` |
 
 ## `src/lock.ts`
 
@@ -1116,7 +1181,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `planFromJson` | value | `packages/mcp`, `src/cli`, `test` |
+| `planFromJson` | value | `packages/mcp`, `src/cli`, `test`, `tools` |
 | `planJsonToArch` | value | `test`, `tools` |
 
 ## `src/plan-json/input-graph.ts`
@@ -1172,7 +1237,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 | `OutdoorJson` | type | none |
 | `OutdoorStepsJson` | type | none |
 | `PaperJson` | type | none |
-| `PlanJson` | type | `src/cli`, `test` |
+| `PlanJson` | type | `packages/archlang-3d`, `src/cli`, `test` |
 | `PointJson` | type | none |
 | `RoomJson` | type | none |
 | `TitleJson` | type | none |
@@ -1400,7 +1465,7 @@ Totals: 820 exports (270 values, 550 types), 484 flagged (63 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `SuggestOptions` | type | none |
+| `SuggestOptions` | type | `test` |
 | `Suggestion` | type | `playground` |
 | `SuggestionCandidate` | type | none |
 | `suggestTopology` | value | `packages/mcp`, `playground`, `test` |

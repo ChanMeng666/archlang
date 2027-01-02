@@ -44,6 +44,7 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     ["a non-integer length", set((s) => Object.assign(s.levels[0].walls[0], { height: 2999.5 })), true],
     ["a millimetre float in a ring", set((s) => s.levels[0].walls[0].footprint[0].outer[0].splice(0, 1, 0.25)), true],
     ["an unknown key", set((s) => Object.assign(s.levels[0].walls[0], { colour: "red" })), true],
+    ["an unknown floor side", set((s) => Object.assign(s.levels[0].openings[0], { floorSide: 0 })), true],
     ["a two-point ring", set((s) => s.levels[0].openings[0].cut.splice(2)), true],
     [
       "an unknown door kind",
@@ -62,6 +63,37 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     ["a non-boolean mirror", set((s) => Object.assign(s.levels[0].furniture[0], { mirror: "yes" })), true],
     ["a false mirror", set((s) => Object.assign(s.levels[0].furniture[0], { mirror: false })), true],
     // Card DS12: `meta.groundZ` and a level's `axes`.
+    ["no section", set((s) => Object.assign(s.levels[0].furniture[0], { sections: { height: 1, items: [] } })), true],
+    [
+      "a section of no known kind",
+      set((s) =>
+        Object.assign(s.levels[0].furniture[0], { sections: { height: 1, items: [{ kind: "fridge", height: 1 }] } }),
+      ),
+      true,
+    ],
+    [
+      "a section of no height",
+      set((s) =>
+        Object.assign(s.levels[0].furniture[0], { sections: { height: 0, items: [{ kind: "oven", height: 0 }] } }),
+      ),
+      true,
+    ],
+    [
+      "25 sections",
+      set((s) =>
+        Object.assign(s.levels[0].furniture[0], {
+          sections: { height: 25, items: Array(25).fill({ kind: "oven", height: 1 }) },
+        }),
+      ),
+      true,
+    ],
+    [
+      "sections short of the cabinet",
+      set((s) =>
+        Object.assign(s.levels[0].furniture[0], { sections: { height: 2, items: [{ kind: "oven", height: 1 }] } }),
+      ),
+      false,
+    ],
     ["a millimetre float groundZ", set((s) => Object.assign(s.meta, { groundZ: 0.5 })), true],
     // Card RM9.427: `meta.groundLevels`, the storeys at a ground the plan declares.
     ["an empty groundLevels", set((s) => Object.assign(s.meta, { groundLevels: [] })), true],

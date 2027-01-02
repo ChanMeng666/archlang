@@ -154,7 +154,7 @@ suite("expected at each kind of failure", () => {
   it("the branches a statement tried before the one it failed in (the red team's twelve sites)", () => {
     const at = ["at", "id", "hinged", "sliding", "barn", "bifold", "pocket", "garage", "double", "glazed_sliding"];
     expect(expectedOf(plan(WALL, "door width 900"))).toEqual([...at, "on", "between"]);
-    expect(expectedOf(plan("furniture sofa size 10x10"))).toEqual(["at", "id", "against", "in"]);
+    expect(expectedOf(plan("furniture sofa size 10x10"))).toEqual(["at", "id", "polygon", "against", "in"]);
     expect(expectedOf(plan("stair id=s size 10x10"))).toEqual(["at", "dir"]);
     expect(expectedOf(plan("stair id=s dir up 1000 {"))).toEqual(["{", "width", "rail"]);
     expect(expectedOf(plan("scale x"))).toEqual(["<number>", "hidden"]);
@@ -204,7 +204,7 @@ suite("expected at each kind of failure", () => {
 
   it("on a statement's line, the clauses the statement would still have read, and the hinted word", () => {
     const d = parseError(plan('room id=r at (0,0) size 10x10 lable "x"'));
-    expect(d.expected).toEqual([...PLAN_WORDS, "<name>", "}", "size", "label", "floor", "uses"]);
+    expect(d.expected).toEqual([...PLAN_WORDS, "<name>", "}", "size", "label", "floor", "floor_offset", "uses"]);
     expect(d.hints).toEqual(["did you mean `label`?"]);
     // After a `uses` list, any use, on any line.
     const after = parseError(plan("room id=r at (0,0) size 10x10 uses living", ","));

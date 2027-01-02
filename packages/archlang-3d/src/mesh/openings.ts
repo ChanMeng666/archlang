@@ -29,7 +29,9 @@
  *   has neither sill nor board. At a mitred end (a window run to a corner) a sill or a board stops
  *   on the mitre, past no jamb, and an end that would stand in a neighbour's doorway, casing, sill
  *   or board stops at its jamb (`window-sill-horn-omitted`); on a curved host the reveals follow the
- *   arc and the sill and the board stay inside the cut.
+ *   arc and the sill and the board stay inside the cut. Where that would leave them 1 mm deep or less
+ *   (a host up to 62 mm thick, the frame being 60 mm deep) they stand proud of the faces along the arc,
+ *   as far as a straight wall's do, and end at the jambs (cards RM9.1011 and RM9.1021).
  *
  * A storey's trim is decided all at once (`storeyTrim`), never in the order the plan writes its
  * openings: every casing before any sill or board (a casing beats a horn), and two casing legs, or
@@ -44,6 +46,8 @@ import { overlapArea } from "../scene3d/overlap.js";
 import { type CutSector, cutSector, insideCut, sectorBand, where } from "./extrude.js";
 import { BoxTree } from "./box-tree.js";
 import { LEAF_MM } from "./door-leaf.js";
+import { SlabCuts } from "./slab-cuts.js";
+import { standsOn } from "./island.js";
 import type { Shell } from "./types.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 import { roundUm } from "../units.js";
@@ -157,28 +161,40 @@ function inRing(p: Pt, ring: readonly Pt[]): boolean {
   });
 }
 
-/**
- * Whether plan point `p` lies in one of the storey's rooms or voids (the core's `floorAt`), its edge
- * included: the probe of a window centred on the line between two rooms falls on that line (RM8.6c).
- */
-function floorAt(level: Level, p: Pt): boolean {
-  return (
-    level.floors.some((f) => inRing(p, f.polygon.outer)) ||
-    level.voids.some(
-      (v) => p[0] >= v.at[0] && p[0] <= v.at[0] + v.size.w && p[1] >= v.at[1] && p[1] <= v.at[1] + v.size.h,
-    )
-  );
+/** Share the floor bounds across the windows of one storey. */
+export function windowSides(level: Level) {
+  let floors: BoxTree<{ box: ReturnType<typeof boxOf>; ring: Pt[] }> | undefined;
+  function floorAt(p: Pt): boolean {
+    if (!floors) {
+      floors = new BoxTree();
+      for (const { polygon } of level.floors) floors.add({ box: boxOf(polygon), ring: polygon.outer });
+    }
+    // BoxTree tests strict overlap. Include the edge tolerance on the integer lattice.
+    const d = EDGE_UM + 1;
+    const [x, y] = p;
+    return (
+      floors.near([x - d, y - d, x + d, y + d]).some(({ ring }) => inRing(p, ring)) ||
+      level.voids.some((v) => x >= v.at[0] && x <= v.at[0] + v.size.w && y >= v.at[1] && y <= v.at[1] + v.size.h)
+    );
+  }
+  return (o: Opening, t: number) => probeInside(o, t, floorAt);
 }
 
 /**
  * The side of the frame (`+1`: `+v`, `−1`: `−v`) a room or void lies on.
- * Mirror the core's openingSides in micrometres. On a wall at least 400 mm
+ * The resolved floor decides where a chord cuts off a probe. For scenes
+ * without that correction, read the polygons in micrometres. On a wall at least 400 mm
  * thick, each side can find floor 1 mm past its face or one thickness
  * from the centre. The farther point can clear a chord of a curved room.
  */
 export function insideOf(o: Opening, t: number, level: Level): 1 | -1 | "both" | null {
+  return windowSides(level)(o, t);
+}
+
+function probeInside(o: Opening, t: number, floorAt: (p: Pt) => boolean): 1 | -1 | "both" | null {
   const f = jambFrame(o);
   if (!f) return null;
+  if (o.floorSide !== undefined) return o.floorSide === "neither" ? null : o.floorSide;
   const mid = f.w / 2;
   // On a curved host the jambs are the cut's two ends (core card ARC1b), and their chord stands off
   // the opening's centre by its sagitta, which can pass a wall thickness (a 1700 mm window on R1300):
@@ -186,8 +202,7 @@ export function insideOf(o: Opening, t: number, level: Level): 1 | -1 | "both" |
   const [uc, vc] = toFrame(o, o.centre);
   const [u, v] = Math.abs(vc) < MM ? [mid, 0] : [uc, vc];
   const inside = (side: number) =>
-    (t >= 400 * MM && floorAt(level, f.at(u, v + side * (t / 2 + MM)))) ||
-    floorAt(level, f.at(u, v + side * Math.max(t, 1)));
+    (t >= 400 * MM && floorAt(f.at(u, v + side * (t / 2 + MM)))) || floorAt(f.at(u, v + side * Math.max(t, 1)));
   const plus = inside(1);
   const minus = inside(-1);
   return plus && minus ? "both" : plus ? 1 : minus ? -1 : null;
@@ -230,7 +245,12 @@ interface Piece {
   poly: Polygon;
   z0: number;
   z1: number;
+  /** It follows an arc, so it may have very many corners and a box round much of the storey: reading it is charged. */
+  curved?: true;
 }
+
+/** What a slab is said to clash with when the allowance does not reach to read its neighbours. */
+const UNREAD = "check exceeds geometry budget";
 
 /** One obstacle: its plan polygon (and box, to reject fast) and its heights over `e`. */
 interface Obstacle extends Piece {
@@ -250,7 +270,11 @@ class Obstacles {
   private readonly near = new Map<ObstacleClass, BoxTree<Obstacle>>();
 
   /** `down`: how far (µm) the wall an opening is in goes to the ground with its trim (card RM9.557). */
-  constructor(private readonly down: (opening: string) => number) {}
+  constructor(
+    private readonly down: (opening: string) => number,
+    /** Reads a curved piece against another, each reading paid for before it is made. */
+    private readonly paid = new SlabCuts(),
+  ) {}
 
   add(cls: ObstacleClass, name: string, piece: Piece, owner?: string): void {
     const index = this.near.get(cls) ?? new BoxTree<Obstacle>();
@@ -271,7 +295,7 @@ class Obstacles {
   /**
    * What, of `classes`, a piece of `owner`'s trim would stand in, or `null`: of all it meets, the
    * name that sorts first, so the answer never depends on the order the plan writes its openings in
-   * (review of PR #732, B1).
+   * (review of PR #732, B1). {@link UNREAD} where a curved piece is too dear to read.
    */
   clash(owner: string, piece: Piece, classes: readonly ObstacleClass[]): string | null {
     const box = boxOf(piece.poly);
@@ -279,7 +303,9 @@ class Obstacles {
     for (const cls of classes)
       for (const o of this.near.get(cls)?.near(box) ?? []) {
         if (first !== null && o.name >= first) continue;
-        if (this.meets(o, owner, piece)) first = o.name;
+        const meets = this.meets(o, owner, piece);
+        if (meets === undefined) return UNREAD;
+        if (meets) first = o.name;
       }
     return first;
   }
@@ -295,10 +321,14 @@ class Obstacles {
     return one?.piece ?? null;
   }
 
-  private meets(o: Obstacle, owner: string, piece: Piece): boolean {
+  /** `undefined`: a curved piece, and the allowance does not reach. */
+  private meets(o: Obstacle, owner: string, piece: Piece): boolean | undefined {
     if (o.owner === owner) return false;
     const by = this.down(owner);
-    return o.z1 > piece.z0 + by && o.z0 < piece.z1 + by && overlapArea(o.poly, piece.poly) > CLASH_UM2;
+    if (!(o.z1 > piece.z0 + by && o.z0 < piece.z1 + by)) return false;
+    if (!o.curved && !piece.curved) return overlapArea(o.poly, piece.poly) > CLASH_UM2;
+    const shared = this.paid.shared(piece.poly, o.poly);
+    return shared === undefined ? undefined : shared > CLASH_UM2;
   }
 }
 
@@ -331,16 +361,7 @@ function fixedObstacles(
   for (const f of level.furniture) {
     const [z0, z1] = furnitureZ(f);
     if (z1 - z0 < FLAT_MM * MM) continue;
-    site.add("furniture", `furniture ${f.id}`, {
-      poly: boxPoly(
-        f.centre[0] - f.size.w / 2,
-        f.centre[1] - f.size.d / 2,
-        f.centre[0] + f.size.w / 2,
-        f.centre[1] + f.size.d / 2,
-      ),
-      z0,
-      z1,
-    });
+    for (const poly of standsOn(f)) site.add("furniture", `furniture ${f.id}`, { poly, z0, z1 });
   }
   const thick = new Map(level.walls.map((w) => [w.id, w.thickness] as const));
   const reach = OPENING_DETAIL.casingProud(Number.POSITIVE_INFINITY) * MM;
@@ -360,6 +381,28 @@ function fixedObstacles(
     site.add("opening", `opening ${b.id}`, { poly: band, z0: b.sill, z1: b.head }, b.id);
     site.add("doorway", `opening ${b.id}`, { poly: band, z0: -UP, z1: UP }, b.id);
     site.add("jamb", `opening ${b.id}`, { poly: jambBand(fb, -hb, hb, MM, ends), z0: -UP, z1: UP }, b.id);
+  }
+  return site;
+}
+
+/**
+ * Each opening's doorway as a curved sill or board meets it: on a curved host the band of its arc between the jambs'
+ * points on the centreline, its ends radial. A door or a cased opening there has parallel jambs, which leave the
+ * band's ends by a little at the two faces and meet them on the centreline. The `doorway` of `fixedObstacles` lies
+ * along the chord between the jambs, which a wide opening on an arc stands far off.
+ */
+function curvedDoorways(level: Level, down: (opening: string) => number, paid: SlabCuts): Obstacles {
+  const site = new Obstacles(down, paid);
+  const UP = Number.POSITIVE_INFINITY;
+  const thick = new Map(level.walls.map((w) => [w.id, w.thickness] as const));
+  const reach = OPENING_DETAIL.casingProud(Number.POSITIVE_INFINITY) * MM;
+  for (const b of level.openings) {
+    const f = jambFrame(b);
+    if (!f) continue;
+    const h = (thick.get(b.host) ?? 0) / 2 + reach;
+    const arc = cutSector(b.cut, b.jambs, b.centre, b.hostCircle ? "radial" : b.jambForm, b.hostCircle);
+    const poly = arc ? sectorBand(arc, Math.max(-arc.r, -h), h) : jambBand(f, -h, h, 0);
+    site.add("doorway", `opening ${b.id}`, { poly, z0: -UP, z1: UP }, b.id);
   }
   return site;
 }
@@ -715,7 +758,8 @@ interface WindowPlan {
  *
  * The parts are all built here, before any is given a node. `refused`, when given, is how many shells `prism` has
  * refused so far for the size of their caps: each opening's result carries its own count of them (`tooLarge`), so
- * that the reason stays with the opening whose part it was.
+ * that the reason stays with the opening whose part it was. `paid` is what reading a curved sill or board against its
+ * neighbours may spend.
  */
 export function storeyTrim(
   level: Level,
@@ -725,7 +769,9 @@ export function storeyTrim(
   furnitureZ: (f: Level["furniture"][number]) => [number, number],
   down: (opening: string) => number = () => 0,
   refused?: () => number,
+  paid = new SlabCuts(),
 ): Map<string, TrimResult> {
+  const sideOf = windowSides(level);
   const site = fixedObstacles(level, furnitureZ, down);
   const out = new Map<string, TrimResult>();
   /** The opening whose part is being built. */
@@ -749,7 +795,7 @@ export function storeyTrim(
     owner = input.o.id;
     const plan =
       input.o.kind === "window"
-        ? planWindow(input, level, cuts, e, prism, result)
+        ? planWindow(input, sideOf, cuts, e, prism, result)
         : planDoor(input, cuts, walls, e, prism, down(input.o.id), result);
     if (plan.kind === "door") doors.push(plan);
     else if (plan.kind === "window") windows.push(plan);
@@ -822,14 +868,14 @@ export function storeyTrim(
       } else pushAll(d.omitted, heads);
     }
   }
-  const casings = new Obstacles(down);
+  const casings = new Obstacles(down, paid);
   for (const d of doors) {
     owner = d.input.o.id;
     finishDoor(d, casings, e, prism);
   }
   // 3. Sills and boards: a casing beats a horn; two windows' horns or spans that meet are both cut.
-  const plannedSlabs = new Obstacles(down);
-  const plannedCores = new Obstacles(down);
+  const plannedSlabs = new Obstacles(down, paid);
+  const plannedCores = new Obstacles(down, paid);
   for (const w of windows)
     for (const sl of w.slabs) {
       plannedCores.add("trim", `${sl.part} ${w.input.o.id}`, sl.core, w.input.o.id);
@@ -837,6 +883,7 @@ export function storeyTrim(
       for (const h of sl.horns) if (h) plannedSlabs.add("trim", `${sl.part} ${w.input.o.id}`, h, w.input.o.id);
     }
   const NEAR: readonly ObstacleClass[] = ["jamb"];
+  const arcs = windows.some((w) => w.slabs.some((sl) => sl.core.curved)) ? curvedDoorways(level, down, paid) : site;
   for (const w of windows) {
     const id = w.input.o.id;
     const obstruction = (piece: Piece) => {
@@ -855,7 +902,7 @@ export function storeyTrim(
       });
       const what =
         obstruction(sl.core) ??
-        site.clash(id, sl.core, ["doorway"]) ??
+        (sl.core.curved ? arcs : site).clash(id, sl.core, ["doorway"]) ??
         casings.clash(id, sl.core, TRIM) ??
         plannedCores.clash(id, sl.core, TRIM);
       if (what) {
@@ -985,30 +1032,38 @@ function planDoor(
         ]
       : []
     : [[-half, half]];
+  // What the row says is what was built: no head where the sides leave no room for one (card RM9.1058).
+  let headBuilt = false;
+  const headOf = (shell: Shell | null): Shell | null => {
+    if (shell) headBuilt = true;
+    return shell;
+  };
+  const headed = withHead && f.w > 2 * l;
+  const perBand = stands.filter(Boolean).length;
   const lining: Array<Shell | null> =
     o.jambForm === "parallel"
       ? [
           ...(stands[0] ? [prism(liningStrip(o, 0, l), z0, zh)] : []),
           ...(stands[1] ? [prism(liningStrip(o, f.w - l, f.w), z0, zh)] : []),
-          ...(withHead && f.w > 2 * l ? [prism(liningStrip(o, l, f.w - l), zh - l, zh)] : []),
+          ...(headed ? [headOf(prism(liningStrip(o, l, f.w - l), zh - l, zh))] : []),
         ]
       : sector
-        ? curvedLining(sector, l, bands, z0, zh, withHead, prism, stands)
+        ? // One band, a cased opening's: the sides that stand, then the head.
+          curvedLining(sector, l, bands, z0, zh, withHead, prism, stands).map((s, i) => (i < perBand ? s : headOf(s)))
         : bands.flatMap(([v0, v1]) => [
             ...(stands[0] ? [prism(f.quad(0, l, v0, v1), z0, zh)] : []),
             ...(stands[1] ? [prism(f.quad(f.w - l, f.w, v0, v1), z0, zh)] : []),
-            ...(withHead && f.w > 2 * l ? [prism(f.quad(l, f.w - l, v0, v1), zh - l, zh)] : []),
+            ...(headed ? [headOf(prism(f.quad(l, f.w - l, v0, v1), zh - l, zh))] : []),
           ]);
   if (lining.length) parts.push({ part: "lining", shells: lining });
+  const built = lining.some((s) => s !== null);
   ledger.push({
     kind,
     id: o.id,
     field: "lining_mm",
-    value: bands.length
-      ? { thickness: l / MM, ...(door ? { slot: OPENING_DETAIL.slot } : {}), head: withHead }
-      : "omitted",
+    value: built ? { thickness: l / MM, ...(door ? { slot: OPENING_DETAIL.slot } : {}), head: headBuilt } : "omitted",
     provenance: "default",
-    rule: bands.length ? "door-lining-default" : "door-lining-omitted",
+    rule: built ? "door-lining-default" : "door-lining-omitted",
   });
   // The casing, on each face the kind takes it on.
   const why = o.doorKind === "garage" ? "garage" : sector || o.jambForm === "parallel" ? "curved" : null;
@@ -1137,10 +1192,13 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
     });
 }
 
-/** Plans a window's reveal, sill and board: the curved and the unsilled cases are built at once. */
+/**
+ * Plans a window's reveal, sill and board: the unsilled case, and the curved one with room in its cut, are built at
+ * once.
+ */
 function planWindow(
   input: TrimInput,
-  level: Level,
+  sideOf: ReturnType<typeof windowSides>,
   cuts: BoxTree<Cut>,
   e: number,
   prism: Prism,
@@ -1153,7 +1211,7 @@ function planWindow(
   const tm = t / MM;
   const half = t / 2;
   const ff = Math.min(OPENING_DETAIL.frameHalfDepth * MM, half);
-  const inside = insideOf(o, t, level);
+  const inside = sideOf(o, t);
   ledger.push({
     kind: "window",
     id: o.id,
@@ -1176,6 +1234,8 @@ function planWindow(
     return { kind: "none", result };
   }
   const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm, o.hostCircle);
+  // A curved host whose frame fills it from face to face, or all but 1 mm of each half: nothing has room in the cut.
+  const proud = sector !== null && half - ff <= MM;
   const ends = sector ? null : cutEnds(o, f.w);
   const hasSill = o.sill > 0;
   const zs = e + o.sill;
@@ -1190,7 +1250,9 @@ function planWindow(
   // corner and has no jamb.
   const reveal = (boardBuilt: boolean): void => {
     const shells: Array<Shell | null> = [];
-    if (half - ff >= MM) {
+    // What the row says is what was built: no side or head a micrometre deep that rounded away (card RM9.1049).
+    let headBuilt = false;
+    if (half - ff >= MM && !proud) {
       for (const s of sides) {
         const [v0, v1] = s > 0 ? [ff, half] : [-half, -ff];
         const base = boardBuilt ? zs + bt : zs;
@@ -1199,42 +1261,40 @@ function planWindow(
           // would otherwise overlap the frame by a sliver in the plane of its head.
           const k = sectorSign(o, sector);
           const [a, b] = s > 0 ? [ff + MM, half] : [-half, -ff - MM];
-          pushAll(
-            shells,
-            curvedLining(
-              sector,
-              rl,
-              [[a * k, b * k].sort((x, y) => x - y) as [number, number]],
-              base,
-              zh,
-              withHead,
-              prism,
-            ),
-          );
+          const band = [a * k, b * k].sort((x, y) => x - y) as [number, number];
+          // One band: its two sides, then its head.
+          const built = curvedLining(sector, rl, [band], base, zh, withHead, prism);
+          if (built[2]) headBuilt = true;
+          pushAll(shells, built);
           continue;
         }
         const m0 = ends?.mitred[0] ?? false;
         const m1 = ends?.mitred[1] ?? false;
         // Clip both head and free jamb. On a short return even the jamb can reach the mitre.
         const band = m0 || m1 ? jambBand(f, v0, v1, 0, ends) : null;
-        const line = (a: number, b: number, z: number) => {
+        const line = (a: number, b: number, z: number): boolean => {
           const strip = f.quad(a, b, v0, v1);
           const poly = band ? insideCut(strip, band.outer) : strip;
-          if (poly) shells.push(prism(poly, z, zh));
+          if (!poly) return false;
+          const shell = prism(poly, z, zh);
+          shells.push(shell);
+          return shell !== null;
         };
         if (!m0) line(0, rl, base);
         if (!m1) line(f.w - rl, f.w, base);
         const [a, b] = [m0 ? 0 : rl, m1 ? f.w : f.w - rl];
-        if (withHead && b > a) line(a, b, zh - rl);
+        if (withHead && b > a && line(a, b, zh - rl)) headBuilt = true;
       }
     }
     // The reveal comes first among the window's parts and rows.
-    if (shells.length) parts.unshift({ part: "reveal", shells });
+    // One of which nothing is left is no part, unless its caps were too large: that has a row of its own.
+    const some = shells.some((s) => s !== null);
+    if (some || (shells.length && result.tooLarge)) parts.unshift({ part: "reveal", shells });
     ledger.splice(1, 0, {
       kind: "window",
       id: o.id,
       field: "reveal_mm",
-      value: shells.length ? { thickness: rl / MM, head: withHead } : "omitted",
+      value: some ? { thickness: rl / MM, head: headBuilt } : "omitted",
       provenance: "default",
       rule: "window-reveal-lining",
     });
@@ -1253,7 +1313,7 @@ function planWindow(
   }
   const sIn = inside;
   const sOut = -inside as 1 | -1;
-  if (sector) {
+  if (sector && !proud) {
     const k = sectorSign(o, sector);
     const band = (s: 1 | -1): [number, number] =>
       (s > 0 ? [ff * k, half * k] : [-half * k, -ff * k]).sort((a, b) => a - b) as [number, number];
@@ -1280,16 +1340,25 @@ function planWindow(
     const [va, vb] = s > 0 ? [ff, half + reach] : [-half - reach, -ff];
     return bandBetween(f, va, vb, u0, u1);
   };
+  /** The same along the arc of a thin curved host, from jamb to jamb. */
+  const bandAt = (arc: CutSector, s: 1 | -1, reach: number): Polygon => {
+    const k = sectorSign(o, arc);
+    const [a, b] = [ff * s * k, (half + reach) * s * k].sort((x, y) => x - y) as [number, number];
+    return sectorBand(arc, Math.max(-arc.r, a), b);
+  };
   const jamb0 = (v: number): number => (ends?.mitred[0] ? ends.u(0, v) : 0);
   const jamb1 = (v: number): number => (ends?.mitred[1] ? ends.u(1, v) : f.w);
   const slabOf = (part: "sill" | "board", s: 1 | -1, reach: number, past: number, thickness: number): Slab => {
     const z = { z0: o.sill, z1: o.sill + thickness };
+    const core: Piece = sector
+      ? { poly: bandAt(sector, s, reach), ...z, curved: true }
+      : { poly: quadAt(s, reach, jamb0, jamb1), ...z };
     return {
       part,
-      core: { poly: quadAt(s, reach, jamb0, jamb1), ...z },
-      // No horn at a mitred end (a window run to a corner stops on the mitre).
+      core,
+      // No horn at a mitred end (a window run to a corner stops on the mitre), nor on a curved host.
       horns: [
-        ends?.mitred[0]
+        sector || ends?.mitred[0]
           ? null
           : {
               poly: quadAt(
@@ -1300,7 +1369,7 @@ function planWindow(
               ),
               ...z,
             },
-        ends?.mitred[1]
+        sector || ends?.mitred[1]
           ? null
           : {
               poly: quadAt(
@@ -1333,7 +1402,13 @@ function planWindow(
         kind: "window",
         id: o.id,
         field: "sill_mm",
-        value: { thickness: st / MM, projection: proj / MM, horn: horn / MM, mitred: ends?.mitred ?? [false, false] },
+        value: {
+          thickness: st / MM,
+          projection: proj / MM,
+          horn: sector ? 0 : horn / MM,
+          mitred: ends?.mitred ?? [false, false],
+          ...(sector ? { curved: true } : {}),
+        },
         provenance: "default",
         rule: "window-sill-exterior",
       });
@@ -1347,6 +1422,7 @@ function planWindow(
           overhang: over / MM,
           // A mitred end (a window run to a corner) stops on the mitre, the board's as the sill's.
           ...(ends?.mitred.some(Boolean) ? { mitred: ends.mitred } : {}),
+          ...(sector ? { curved: true } : {}),
         },
         provenance: "default",
         rule: "window-board-interior",
@@ -1355,7 +1431,7 @@ function planWindow(
   return {
     kind: "window",
     input,
-    wallBand: trimBand(f, half, Math.max(horn, over), ends),
+    wallBand: sector ? () => ({ outer: o.cut }) : trimBand(f, half, Math.max(horn, over), ends),
     result,
     slabs,
     finish: () => {
@@ -1385,12 +1461,14 @@ function planWindow(
         const s = sl.part === "sill" ? sOut : sIn;
         const reach = sl.part === "sill" ? proj : over;
         const past = sl.part === "sill" ? horn : over;
-        sl.built = quadAt(
-          s,
-          reach,
-          sl.horns[0] && sl.hornKeep[0] ? () => -past : jamb0,
-          sl.horns[1] && sl.hornKeep[1] ? () => f.w + past : jamb1,
-        );
+        sl.built = sector
+          ? sl.core.poly
+          : quadAt(
+              s,
+              reach,
+              sl.horns[0] && sl.hornKeep[0] ? () => -past : jamb0,
+              sl.horns[1] && sl.hornKeep[1] ? () => f.w + past : jamb1,
+            );
       }
       finish((slabs[1] as Slab).built !== null);
     },

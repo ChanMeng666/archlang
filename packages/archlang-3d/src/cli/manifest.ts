@@ -44,7 +44,7 @@ const DOORS: Flag = {
   flag: "--doors",
   arg: "<closed|plan>",
   description:
-    "closed (default): every leaf across its doorway; plan: each leaf as the plan draws it, swung or slid to its open (bifold and garage doors stay closed)",
+    "closed (default): every leaf across its doorway; plan: each leaf as the plan draws it, swung or slid to its open (bifold and garage doors, and a glazed_sliding door with slide both, stay closed)",
 };
 
 const SVG_OUT: Flag = {
@@ -96,7 +96,10 @@ export const COMMANDS: readonly Command[] = [
     output: "a report (stdout with --json); exit 2 when a check fails",
     examples: [
       { cmd: "archlang3d check plan.arch --json", note: "build in memory and check the plan's model" },
-      { cmd: "archlang3d check plan.glb --json", note: "glTF-Validator and the naming rules on a GLB" },
+      {
+        cmd: "archlang3d check plan.glb --json",
+        note: "a GLB by itself: its shells, nodes and names, and glTF-Validator",
+      },
     ],
   },
   {
@@ -266,4 +269,63 @@ export function buildManifest() {
       diagnosticCodes: DIAGNOSTIC_CODES,
     },
   };
+}
+
+const flagOf = (f: Flag): string => `${f.flag}${f.alias ? `, ${f.alias}` : ""}${f.arg ? ` ${f.arg}` : ""}`;
+/** The manifest's exit codes, as the core's help prints its own. */
+const exitCodeLine = (): string =>
+  `exit codes: ${Object.entries(buildManifest().exitCodes)
+    .map(([code, meaning]) => `${code} ${meaning}`)
+    .join(" · ")}`;
+/** The npm package whose command someone without an install types: `npx archlang-3d …` (`short-names/`). */
+const NPX = "npx archlang-3d";
+const operand = (c: Command): string => (c.input === "none" ? "" : ` ${c.input}`);
+
+/** `archlang3d <command> --help`: that command's entry in the manifest as text. */
+export function renderCommandHelp(c: Command): string {
+  return [
+    `archlang3d ${c.name}: ${c.summary}`,
+    "",
+    `usage: archlang3d ${c.name}${operand(c)} [flags]`,
+    `without an install: ${NPX} ${c.name}${operand(c)} [flags]`,
+    "",
+    "flags:",
+    ...c.flags.flatMap((f) => [`  ${flagOf(f)}`, `      ${f.description}`]),
+    "",
+    `output: ${c.output}`,
+    "",
+    "examples:",
+    ...c.examples.flatMap((e) => [`  ${e.cmd}`, `      ${e.note}`]),
+    "",
+    exitCodeLine(),
+    "",
+  ].join("\n");
+}
+
+/** `archlang3d --help`: the manifest as text, so it lists what the commands take. */
+export function renderHelp(): string {
+  const m = buildManifest();
+  const commands = m.commands.flatMap((c) => [
+    `  ${c.name}${operand(c)}`,
+    `      ${c.summary}`,
+    `      flags: ${c.flags.map(flagOf).join(" · ")}`,
+  ]);
+  return [
+    `${m.name} ${m.version}`,
+    m.description,
+    "",
+    `usage: ${m.invoke} <command> [input] [flags]`,
+    `without an install: ${NPX} <command> [input] [flags]`,
+    "",
+    "commands:",
+    ...commands,
+    "",
+    "examples:",
+    ...m.commands.slice(0, 3).map((c) => `  ${c.examples[0]!.cmd}`),
+    "",
+    exitCodeLine(),
+    `${m.invoke} <command> --help says what each flag does; ${m.invoke} --version | -V prints the version.`,
+    "Documentation: https://archlang.uk/3d",
+    "",
+  ].join("\n");
 }

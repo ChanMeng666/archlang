@@ -134,11 +134,9 @@ function checkFloor(src: string, named: boolean, end: number) {
   const warnings = diagnostics.map((d) => d.code);
   expect(warnings).toContain("W_OPENING_AT_JUNCTION");
   expect(warnings.includes("W_ROOM_DISCONNECTED")).toBe(named);
-  // Only the explicit bath has a pending enclosure discrepancy (isolated below).
-  for (const d of diagnostics.filter((d) => d.code === "W_ROOM_NOT_ENCLOSED")) {
-    if (!d.span) throw new Error("Missing enclosure warning span");
-    expect(src.slice(d.span.start, d.span.end)).toContain("room id=bad at ");
-  }
+  expect(warnings).not.toContain("W_ROOM_NOT_ENCLOSED");
+  expect(warnings).not.toContain("W_EXTERIOR_RING_OPEN");
+  expect(warnings).not.toContain("W_BOUNDARY_NO_WALL");
   expect(chains(src)).toEqual({
     top: [720, 3800, 210, 2130, 660],
     bottom: [720, 6140, 660],
@@ -201,30 +199,44 @@ it.each(floors)("preserves Plan JSON geometry (bath named $named, end $end)", ({
   }
 });
 
-// RM9.893: known false positive. Expect zero warnings once it is fixed.
-// For these straight edges, edgeWallCover counts parallel walls and joins at
-// shared endpoints. It misses the part inside a crossing wall at a T.
-// Kitchen–bath leaves 7190 − 6790 = 400 mm (330 mm at 6860). Hall–bath
-// leaves 720 − 360 = 360 mm in both cases. Lint reports the larger gap.
-// The wet-room check skips rooms inferred from points. JSON emits explicit rooms.
+// The north wall covers the first 360 mm of the hall partition's line.
+// The east wall covers the last 330 mm on the kitchen side. The remaining
+// 70 mm at 6790 is below the reporting threshold. JSON makes both rooms explicit.
 const gaps = (src: string) =>
   lint(src)
     .filter((d) => d.code === "W_ROOM_NOT_ENCLOSED")
     .map((d) => d.message);
 for (const { end, axis, face } of floors.filter((floor) => floor.named)) {
-  const expected = [expect.stringContaining(end === 6790 ? "~400 mm" : "~360 mm")];
-  it(`reports the known bath gap only for the explicit room at ${end}`, () => {
+  it(`finds no enclosure warning for either bath at ${end}`, () => {
     expect(gaps(face)).toEqual([]);
-    expect(gaps(axis)).toEqual(expected);
+    expect(gaps(axis)).toEqual([]);
   });
-  it(`reports the same bath gap after Plan JSON import at ${end}`, () => {
+  it(`keeps the bath enclosed after Plan JSON import at ${end}`, () => {
     for (const src of [face, axis]) {
       const back = planFromJson(planToJson(src).json);
       expect(back.diagnostics).toEqual([]);
-      expect(gaps(back.source!)).toEqual(expected);
+      expect(gaps(back.source!)).toEqual([]);
     }
   });
 }
+
+it("keeps real gaps at the bath and distinguishes a missing exterior wall", () => {
+  const src = withBath(groundAxis);
+  // The inside face is at 6860. Moving the partition back by 301 mm opens the bath only.
+  const short = src.replace("6790", "6559");
+  expect(compile(short).errors).toEqual([]);
+  expect(gaps(short)).toEqual([expect.stringContaining("~301 mm")]);
+  expect(lint(short).map((d) => d.code)).not.toContain("W_EXTERIOR_RING_OPEN");
+  const atLimit = short.replace("6559", "6560");
+  expect(compile(atLimit).errors).toEqual([]);
+  expect(gaps(atLimit)).toEqual([]);
+  const missing = src.replace("    wall id=w_aussenkuecheflur", "    # wall id=w_aussenkuecheflur");
+  expect(compile(missing).errors).toEqual([]);
+  // One wall, whether its end is written on the line or 10 mm past it (RM9.1053):
+  // the 720 mm north wall ends at the corner (7190,360) and covers 360 of the 1690.
+  expect(gaps(missing)).toEqual([expect.stringContaining("~1330 mm")]);
+  expect(lint(missing).map((d) => d.code)).toContain("W_EXTERIOR_RING_OPEN");
+});
 
 it("assigns the separate top-window controls to the hall and bath on both plans", () => {
   for (const { offset, room, centre } of windows) {

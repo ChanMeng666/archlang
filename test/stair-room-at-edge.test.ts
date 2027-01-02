@@ -961,10 +961,15 @@ suite("a stair with both its ends in one room is read as it was", () => {
     sha256([compile(src, { noCache: true }).svg, JSON.stringify(describe(src)), JSON.stringify(lint(src))].join(" "));
   const PINNED: ReadonlyArray<[string, string]> = [
     // RM9.667: round deducted stamps once (was e01686a5).
-    ["garden-house.arch", "15134134f994f0098f7d95f32ff7304076f7f0abafc6c83403dd001535ad33b4"], // RM9.735: pool fence over lawn (was 542e5e5b).
-    ["hillside-villa.arch", "fbdde8f5037677f5e506da4cfa48930d0c2f9347fb75d115a1357a3a8c2337dc"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
+    // RM9.949 (was 15134134): a sliding door is read by its one moving panel, or the example door changed.
+    ["garden-house.arch", "c4ca9b9f13756304d3ffc40d512b3f8fff2077039e8c5c0a6e58043dcb85cfb9"], // RM9.735: pool fence over lawn (was 542e5e5b).
+    // RM9.936 (RM-D487, was fbdde8f5): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    // RM9.949 (was 61d123b3): a sliding door is read by its one moving panel, or the example door changed.
+    // RM9.820 (was 61d123b3): overall size rounded to 0.01 mm.
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 4a746c16).
+    ["hillside-villa.arch", "0b18a2cf06281d106f19e969fd87264d60f7720b298c7c215ac83571700a5b22"], // RM9.1013: a `sofa_l` is checked by the L it draws (was 6ee9328f). RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8e4277dc)
-    ["townhouse.arch", "0cfb237de00fc3f1ac71cd55a8401c261f9d57dfea5284da6e2196e855218eef"],
+    ["townhouse.arch", "d83784cac5f5b1d625dae89a1e4300db79004cd69bbac924a3241e4e3253af32"], // RM9.949 (was 0cfb237d)
     ["turning-stair.arch", "8a7dbb755ef79afdd7f531ed979373aa78b1bd8a5429b6245d3f95e57d21bcf7"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9c4345e2). RM9.516: a default sill is marked `sill_default` (was 4e85972b)
     ["two-storey.arch", "f000161f29cf41e5b45d49e07e0a7c43e44cdcf75ddcf1f18fc93ce44f960b35"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 676ef234). RM9.516: a default sill is marked `sill_default` (was 3f2be5c3)
   ];

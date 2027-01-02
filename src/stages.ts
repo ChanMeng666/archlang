@@ -123,12 +123,15 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_DOOR_OFF_WALL: "openings",
   W_WINDOW_OFF_WALL: "openings",
   W_OPENING_OFF_WALL: "openings",
+  W_OPENING_HOST_TIE: "openings",
   W_SWING_ROOM_NOT_ADJACENT: "openings",
   // A furniture word that is close to a catalogued kind (RM1.4, U.3).
   W_UNKNOWN_FURNITURE: "fixtures",
   // The sheet: style, fonts, labels, dimensions, scale, accessibility metadata.
   W_DXF_XDATA_TRUNCATED: "drafting",
   W_PDF_SCALE_REDUCED: "drafting",
+  W_PDF_COLOR_UNSUPPORTED: "drafting",
+  W_PDF_PATTERN_DENSE: "drafting",
   W_CJK_FONT_MISSING: "drafting",
   W_GLYPH_UNSUPPORTED: "drafting",
   W_DUP_ACC_METADATA: "drafting",

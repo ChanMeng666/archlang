@@ -432,8 +432,10 @@ export interface WallEndFace {
   plus: Point;
   minus: Point;
   via?: readonly Point[];
-  /** Present for an end flush on its station. False at a connected face step. */
+  /** Present for an end flush on its station. False at a connected face step, or where three ends meet on it. */
   free?: boolean;
+  /** On a free end of a wall measured by its `face` whose side lies against another wall: it stands loose nowhere. */
+  leans?: boolean;
 }
 
 /**

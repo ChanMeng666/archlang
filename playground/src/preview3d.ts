@@ -63,7 +63,7 @@ import { parse } from "archlang";
 import { catalogue } from "./inspect-data.js";
 import { inspectionDock, type InspectLinks } from "./inspect3d.js";
 import { compile } from "./compiler.js";
-import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
+import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./tools-core.js";
 import { describe, describeLevel } from "./describe-core.js";
 import { meshWarnings, storeysOf, viewMesh } from "@chanmeng666/archlang-3d";
 import {
@@ -135,6 +135,17 @@ export interface Drawn {
   errors: ReadonlyArray<{ message: string }>;
 }
 
+/** The page as the 3D tab reads it, at each call. */
+export interface PlanPage {
+  source: () => string;
+  level: () => number | null;
+  drawn: (source: string) => Drawn | undefined;
+  /** Whether the tab is on screen. */
+  visible: () => boolean;
+  load: () => Promise<{ withPlan: (source: string, read: () => void) => void | Promise<void> }>;
+  flash: (message: string) => void;
+}
+
 export interface Preview3d {
   inspectSource: (text: string, offset: number) => boolean;
   enterAt: (point: Entry) => boolean;
@@ -146,8 +157,19 @@ export interface Preview3d {
    * is the editor's compile of `source` (else this tab compiles it).
    */
   show: (source: string, level: number | null, drawn?: Drawn) => void;
+  /**
+   * `show` `source` once whatever it needs is in (`load` gives lib-world.ts's `withPlan`), unless the page's text or
+   * tab has changed by then. What does not load is said in the status, and on the stage as `failed` does.
+   * Whether the plan was shown.
+   */
+  open: (source: string, page: PlanPage) => Promise<boolean>;
   /** The plan or the storey changed while the tab is open: rebuild and go on from the current t. */
   update: (source: string, level: number | null, drawn?: Drawn) => void;
+  /**
+   * Part of what `source` needs did not load, so `show` could not draw it: the plan from before leaves the stage,
+   * which says `text` instead. The next `show` tries again. Nothing changes when this very view is on the stage.
+   */
+  failed: (source: string, level: number | null, text: string) => void;
   /** The tab was closed: playback stops (no frames are drawn while hidden). */
   hide: () => void;
   /**
@@ -574,6 +596,7 @@ export function mountPreview3d(
     parkedTurn = undefined;
     play?.();
     turn?.();
+    walk.back();
   };
 
   const stop = () => {
@@ -863,6 +886,7 @@ export function mountPreview3d(
     window.__preview3dGl = gl;
     if (gl) watchContext(gl, next);
     clearLost();
+    walk.back();
     host.dataset.view = view;
     top.hidden = false;
     scrub.hidden = false;
@@ -1051,6 +1075,26 @@ export function mountPreview3d(
       if (!build(source, level, key, drawn, sameStorey || walk.active ? handle?.view?.state() : undefined)) return;
       if (wasPlaying) playFrom(t);
       else drawAt(t);
+    },
+    async open(source, page) {
+      const same = () => source === page.source();
+      try {
+        const { withPlan } = await page.load();
+        await withPlan(source, () => {
+          if (same() && page.visible()) this.show(source, page.level(), page.drawn(source));
+        });
+      } catch (err) {
+        const { message } = err as Error;
+        page.flash(message);
+        if (same()) this.failed(source, page.level(), message);
+        return false;
+      }
+      return same() && page.visible();
+    },
+    failed(source, level, text) {
+      if (built === keyOf(source, level)) return;
+      built = undefined;
+      refuse(text);
     },
     hide() {
       present.hide();

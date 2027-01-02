@@ -3,11 +3,20 @@
  * `docs/plans/product-roadmap/design/visual-language.md` §2.1, §2.2): a minimal plan for each kind
  * of detail, its parts and its ledger rows; then, over the corpus, every trim shell closed, square
  * and in whole micrometres, and the side the 3D calls a window's outside the side the core's own
- * drawing puts the sill on (the rule is written again here, so the two are held together).
+ * drawing puts the sill on.
  */
 import { compile, resolvePlan } from "@chanmeng666/archlang";
 import { describe, expect, it, vi } from "vitest";
-import { adaptPlan, buildMesh, insideOf, type Mesh3D, type MeshNode, OPENING_DETAIL } from "../src/index.js";
+import {
+  adaptPlan,
+  buildMesh,
+  insideOf,
+  validateScene3D,
+  type Mesh3D,
+  type MeshNode,
+  OPENING_DETAIL,
+} from "../src/index.js";
+import * as extrude from "../src/mesh/extrude.js";
 import { nameOf } from "../src/mesh/types.js";
 import { checkNaming, readGlbNodes, writeGlb } from "../src/node.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
@@ -467,6 +476,110 @@ describe("a window's reveal, sill and board (§2.2)", () => {
     }
   });
 
+  it("bounds mesh floor reads and includes the polygon edge tolerance", () => {
+    const src = plan(`grid 0 wall id=w exterior thickness 720 { (0,0) (6000,0) }
+      room id=far circle at (3000,6000) radius 1000
+      room id=near at (0,251) size 6000x110
+      window on w at 50% width 800`);
+    const r = adaptPlan(src);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const lv = r.scene.levels[0]!;
+    const o = lv.openings[0]!;
+    const near = lv.floors.find((f) => f.id === "near")!;
+    const calls = vi.spyOn(extrude, "where");
+    try {
+      for (const gap of [0, 2, 3]) {
+        calls.mockClear();
+        const outer = near.polygon.outer.map(([x, y]): [number, number] => [x, y - gap]);
+        const floors = lv.floors.map((f) => (f === near ? { ...f, polygon: { outer } } : f));
+        expect(insideOf(o, 720 * MM, { ...lv, floors })).toBe(gap <= 2 ? 1 : null);
+        expect(calls.mock.calls.map(([, ring]) => ring)).toEqual(gap <= 2 ? [outer] : []);
+      }
+    } finally {
+      calls.mockRestore();
+    }
+  });
+
+  const ring = (outer: number, inner: number) =>
+    `room id=a polygon (${3000 - outer},3000) arc (${3000 + outer},3000) radius ${outer} cw
+      (${3000 + inner},3000) arc (${3000 - inner},3000) radius ${inner} ccw`;
+  const curved = (room: string, reverse = false) =>
+    `wall id=w exterior thickness 720 { ${reverse ? "(0,3000) arc (6000,3000) radius 3000 cw" : "(6000,3000) arc (0,3000) radius 3000 ccw"} }
+    ${room}
+    window id=x on w at ${reverse ? 49 : 51}% width 800`;
+
+  it.each(["", "rotate 90", "mirror x", "rotate 270 mirror x"])(
+    "keeps the sill outside a narrow curved floor between chord vertices (%s)",
+    (pose) => {
+      // The floor occupies radii 2340..2640. The near probe is at 2639,
+      // outside the mesh chord at 51%, and the far one at 2280 misses.
+      const src = plan(`component Wing() {
+        ${curved(ring(2640, 2340))}
+      }
+      place Wing() as k at (9000,9000) ${pose}`);
+      const c = compile(src);
+      expect(c.errors).toEqual([]);
+      expect(
+        c.scene!.nodes.filter((n) => n.layer === "windows" && n.prim.t === "path" && n.paint.fill === "none"),
+      ).toHaveLength(1);
+      const r = adaptPlan(src);
+      if (!r.ok) throw new Error(r.refusal.code);
+      const scene = JSON.parse(JSON.stringify(r.scene));
+      expect(validateScene3D(scene)).toEqual([]);
+      const m = buildMesh(scene);
+      expect(rows(m, "k.x")).toContainEqual(["window-inside-probe", pose.includes("mirror") ? "+normal" : "-normal"]);
+      expect(node(m, "L1/window:k.x:sill")).toBeDefined();
+      expect(node(m, "L1/window:k.x:board")).toBeDefined();
+      expect(node(m, "L1/window:k.x:reveal")!.shells).toHaveLength(3);
+    },
+  );
+
+  it("keeps the exact boundary on either face and the storeys separate", () => {
+    const src = plan(`grid 0
+      level 1 { ${curved(ring(2638, 2340))} }
+      level 2 { ${curved(ring(2639, 2340), true)} }
+      level 3 { ${curved(ring(3660, 3360))} }
+      level 4 { ${curved(ring(2640, 2340) + "\nroom id=b at (0,-800) size 6000x440")} }`);
+    const c = compile(src);
+    expect(c.errors).toEqual([]);
+    expect(
+      c.pages!.map((p) =>
+        p.scene!.nodes.some((n) => n.layer === "windows" && n.prim.t === "path" && n.paint.fill === "none"),
+      ),
+    ).toEqual([false, true, true, false]);
+    const m = mesh(src);
+    expect(m.nodes.filter((n) => n.part === "sill").map((n) => n.key)).toEqual([
+      "L2/window:x:sill",
+      "L3/window:x:sill",
+    ]);
+    expect(node(m, "L4/window:x:reveal")!.shells).toHaveLength(6);
+    // Every sill vertex is on the non-room side of the wall centreline.
+    for (const [level, sign] of [
+      [2, 1],
+      [3, -1],
+    ] as const) {
+      const [shell] = node(m, `L${level}/window:x:sill`)!.shells;
+      for (let i = 0; i < shell!.positions.length; i += 3) {
+        const r = Math.hypot(shell!.positions[i]! - 3000 * MM, shell!.positions[i + 2]! - 3000 * MM);
+        expect((r - 3000 * MM) * sign).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it.each([800, 3000])("keeps the sill on a full semicircle of radius %i", (r) => {
+    const src = plan(`grid 0 wall id=w exterior thickness 720 { (${2 * r},${r}) arc (0,${r}) radius ${r} }
+      room id=a circle at (${r},${r}) radius ${r - 360}
+      window id=x on w at 50% width ${Math.PI * r}`);
+    const c = compile(src);
+    expect(c.errors).toEqual([]);
+    expect(c.scene!.nodes.some((n) => n.layer === "windows" && n.prim.t === "path" && n.paint.fill === "none")).toBe(
+      true,
+    );
+    const m = mesh(src);
+    expect(node(m, "L1/window:x:sill")).toBeDefined();
+    expect(rows(m, "x")).toContainEqual(["window-inside-probe", "-normal"]);
+  });
+
   it.each([350, 3000])("puts the sill outside a 1000 mm wall with %i mm of floor", (depth) => {
     const inset = depth === 350 ? 500 : 510;
     const src = plan(
@@ -549,6 +662,216 @@ describe("a window's reveal, sill and board (§2.2)", () => {
     expect(node(aq, "L1/window:w_arc1:reveal")?.shells.length).toBe(3);
     expect(node(aq, "L1/window:w_arc1:sill")?.shells.length).toBe(1);
     expect(node(aq, "L1/window:w_arc1:board")?.shells.length).toBe(1);
+  });
+});
+
+// On a wall at most 2 mm thicker than the frame is deep, a sill or a board has no room inside the cut.
+describe("a lining's row says what is built (card RM9.1058)", () => {
+  const lined = (m: Mesh3D, key: string) =>
+    (node(m, `L1/${key}:lining`)?.shells ?? []).filter((s) => s !== null).length;
+  const row = (m: Mesh3D) => rows(m, "x").filter(([rule]) => String(rule).startsWith("door-lining"));
+
+  // The lining is 20 mm a side on a 200 mm wall: no head has room between the sides up to 40 mm.
+  it.each([
+    [40, 4, false],
+    [39, 4, false],
+    [41, 6, true],
+    [900, 6, true],
+  ])("a door %s mm wide has %s pieces, head %s", (w, built, head) => {
+    const m = mesh(
+      plan(`wall id=w exterior thickness 200 { (0,0) (4000,0) } room id=r at (0,0) size 4000x3000
+        door id=x on w at 50% width ${w} head 2100`),
+    );
+    expect(lined(m, "door:x")).toBe(built);
+    expect(row(m)).toEqual([["door-lining-default", { thickness: 20, slot: 40, head }]]);
+  });
+
+  it.each([
+    [40, 2, false],
+    [41, 3, true],
+  ])("a cased opening %s mm wide, straight and curved, has %s pieces, head %s", (w, built, head) => {
+    const straight = mesh(
+      plan(`wall id=w exterior thickness 200 { (0,0) (4000,0) } opening id=x on w at 50% width ${w} head 2100`),
+    );
+    expect(lined(straight, "opening:x")).toBe(built);
+    expect(row(straight)).toEqual([["door-lining-default", { thickness: 20, head }]]);
+  });
+
+  it.each([30, 41, 900])("on a curved wall a cased opening %s mm wide says a head only where one is built", (w) => {
+    const m = mesh(
+      plan(`grid 0 wall id=w exterior thickness 200 { (6000,3000) arc (0,3000) radius 3000 }
+        room id=a circle at (3000,3000) radius 3000 opening id=x on w at 50% width ${w} head 2100`),
+    );
+    const built = lined(m, "opening:x");
+    expect([2, 3]).toContain(built);
+    expect(row(m)).toEqual([["door-lining-default", { thickness: 20, head: built === 3 }]]);
+  });
+});
+
+describe("the sill and the board on a thin curved wall (card RM9.1011)", () => {
+  const body = (t: string, more = "", way = "(6000,3000) arc (0,3000) radius 3000") =>
+    `wall id=w exterior thickness ${t} { ${way} }
+    room id=a circle at (3000,3000) radius 3000
+    window id=x on w at 50% width 800 ${more}`;
+  /** [least, greatest] distance (mm) of a part's corners from `c`, and its heights (mm). */
+  const reach = (m: Mesh3D, key: string, [cx, cy] = [3000, 3000]) => {
+    const { shells } = node(m, key)!;
+    expect(shells).toHaveLength(1);
+    const p = shells[0]!.positions;
+    const r = p.flatMap((x, i) => (i % 3 ? [] : [Math.hypot(x / MM - cx, p[i + 2]! / MM - cy)]));
+    return [Math.min(...r), Math.max(...r), ...extent(shells)[1].map((z) => z / MM)].map((n) => Number(n.toFixed(2)));
+  };
+  const drawn = (src: string) => {
+    const c = compile(src);
+    expect(c.errors).toEqual([]);
+    return c.scene!.nodes.filter((n) => n.layer === "windows" && n.prim.t === "path" && n.paint.fill === "none").length;
+  };
+
+  // The sill stands 0.2 t off the outer face, as on the plan; the board 15 mm off the inner one; sill 900 high. 2in is read as 51 mm.
+  it.each([
+    ["60", 30, 12],
+    ["59.5", 29.75, 12],
+    ["40", 20, 8],
+    ["2in", 25.5, 10],
+  ])("%s thick: both stand proud of the faces, as the plan draws the sill", (t, half, out) => {
+    const src = plan(`grid 0 ${body(t)}`);
+    expect(drawn(src)).toBe(1);
+    const m = mesh(src);
+    expect(reach(m, "L1/window:x:sill")).toEqual([3000 + half, 3000 + half + out, 900, 920]);
+    expect(reach(m, "L1/window:x:board")).toEqual([3000 - half - 15, 3000 - half, 900, 918]);
+    expect(rows(m, "x")).toContainEqual([
+      "window-sill-exterior",
+      { thickness: 20, projection: out, horn: 0, mitred: [false, false], curved: true },
+    ]);
+    expect(rows(m, "x")).toContainEqual(["window-board-interior", { thickness: 18, overhang: 15, curved: true }]);
+    expect(rows(m, "x").map(([rule]) => rule)).not.toContain("window-sill-curved-inside-cut");
+    expect(m.assumptions.filter((a) => a.rule === "shell-degenerate-or-touching-hole")).toEqual([]);
+    for (const part of ["sill", "board"])
+      for (const s of node(m, `L1/window:x:${part}`)!.shells) {
+        expect(openEdges(s)).toBe(0);
+        expect(signedVolume(s)).toBeGreaterThan(0);
+      }
+  });
+
+  // The frame is 60 mm deep: in the cut a sill and a board here would be half of what is over that, 1 mm at most.
+  it.each([
+    ["60.002", 30.001, 12],
+    ["61", 30.5, 12],
+    ["61.9", 30.95, 12],
+    ["62", 31, 12],
+  ])("%s thick: both run from the frame's face to as far as on a straight wall", (t, half, out) => {
+    const m = mesh(plan(`grid 0 ${body(t)}`));
+    const mm = (x: number) => Number(x.toFixed(2));
+    expect(reach(m, "L1/window:x:sill")).toEqual([3030, mm(3000 + half + out), 900, 920]);
+    expect(reach(m, "L1/window:x:board")).toEqual([mm(3000 - half - 15), 2970, 900, 918]);
+    expect(rows(m, "x").map(([rule]) => rule)).not.toContain("window-sill-curved-inside-cut");
+    // The reveal is under 1 mm deep too: none, and none said to be there.
+    expect(node(m, "L1/window:x:reveal")).toBeUndefined();
+    expect(rows(m, "x")).toContainEqual(["window-reveal-lining", "omitted"]);
+    expect(m.assumptions.filter((a) => a.rule === "shell-degenerate-or-touching-hole")).toEqual([]);
+    for (const part of ["sill", "board"])
+      for (const s of node(m, `L1/window:x:${part}`)!.shells) {
+        expect(openEdges(s)).toBe(0);
+        expect(signedVolume(s)).toBeGreaterThan(0);
+      }
+  });
+
+  it("just over 62 mm, both stay inside the cut as before", () => {
+    const m = mesh(plan(`grid 0 ${body("62.1")}`));
+    expect(reach(m, "L1/window:x:sill").slice(0, 2)).toEqual([3030, 3031.05]);
+    expect(reach(m, "L1/window:x:board").slice(0, 2)).toEqual([2968.95, 2970]);
+    expect(rows(m, "x").map(([rule]) => rule)).toContain("window-sill-curved-inside-cut");
+  });
+
+  // Half a micrometre of depth is left here: whether a side or the head rounds away turns on where the window is.
+  it.each([
+    [1500, 60, "50%", 0, "omitted"],
+    [3000, 20, "25%", 0, "omitted"],
+    [3000, 100, "50%", 2, { thickness: 10, head: false }],
+    [3000, 800, "50%", 3, { thickness: 10, head: true }],
+    // No room between the sides for a head, at any thickness.
+    [3000, 15, "50%", 2, { thickness: 10, head: false }],
+  ])("62.001 thick, radius %s, width %s at %s: the reveal's row says what is built", (r, w, at, built, value) => {
+    const m = mesh(
+      plan(`grid 0 wall id=w exterior thickness 62.001 { (${2 * r},${r}) arc (0,${r}) radius ${r} }
+        room id=a circle at (${r},${r}) radius ${r}
+        window id=x on w at ${at} width ${w} sill 900 head 2100`),
+    );
+    expect(node(m, "L1/window:x:reveal")?.shells.length ?? 0).toBe(built);
+    expect(rows(m, "x")).toContainEqual(["window-reveal-lining", value]);
+    // No part, no colour of one, and nothing said to be dropped from it.
+    expect(m.assumptions.some((a) => a.field === "material(reveal)")).toBe(built > 0);
+    if (built === 0) expect(rows(m, "x").map(([rule]) => rule)).not.toContain("shell-degenerate-or-touching-hole");
+  });
+
+  it("any thicker, both stay inside the cut as before", () => {
+    const m = mesh(plan(`grid 0 ${body("80")}`));
+    expect(reach(m, "L1/window:x:sill").slice(0, 2)).toEqual([3030, 3040]);
+    expect(reach(m, "L1/window:x:board").slice(0, 2)).toEqual([2960, 2970]);
+    expect(rows(m, "x").map(([rule]) => rule)).toContain("window-sill-curved-inside-cut");
+  });
+
+  it.each(["", "rotate 90", "mirror x", "rotate 270 mirror x"])(
+    "turned, mirrored and written from either end (%s)",
+    (pose) => {
+      for (const way of ["(6000,3000) arc (0,3000) radius 3000", "(0,3000) arc (6000,3000) radius 3000 cw"]) {
+        const src = plan(`grid 0 component C() { ${body("60", "", way)} } place C() as k at (9000,9000) ${pose}`);
+        const r = adaptPlan(src);
+        if (!r.ok) throw new Error(r.refusal.message);
+        const ring = r.scene.levels[0]!.floors[0]!.polygon.outer;
+        const middle = (k: 0 | 1): number => {
+          const at = ring.map((p) => p[k] / MM);
+          return (Math.min(...at) + Math.max(...at)) / 2;
+        };
+        const centre: [number, number] = [middle(0), middle(1)];
+        const m = mesh(src);
+        expect(reach(m, "L1/window:k.x:sill", centre).slice(0, 2)).toEqual([3030, 3042]);
+        expect(reach(m, "L1/window:k.x:board", centre).slice(0, 2)).toEqual([2955, 2970]);
+      }
+    },
+  );
+
+  it("with the room outside the arc, the sill is inside it", () => {
+    const m = mesh(
+      plan(`grid 0 wall id=w exterior thickness 60 { (6000,3000) arc (0,3000) radius 3000 }
+      room id=a polygon (6000,3000) arc (0,3000) radius 3000 (-500,3000) (-500,-500) (6500,-500) (6500,3000)
+      window id=x on w at 50% width 800`),
+    );
+    expect(reach(m, "L1/window:x:sill").slice(0, 2)).toEqual([2958, 2970]);
+    expect(reach(m, "L1/window:x:board").slice(0, 2)).toEqual([3030, 3045]);
+  });
+
+  it("keeps both in front of a wide window on a wider arc, whose chord runs through them", () => {
+    // The outer window's half angle is 1665 / 3400 = 0.49 rad: its chord is 3400 x cos 0.49 = 3000 from the centre.
+    const m = mesh(
+      plan(
+        `grid 0 ${body(
+          "60",
+          `wall id=o exterior thickness 60 { (6400,3000) arc (-400,3000) radius 3400 }
+        window id=y on o at 50% width 3330`,
+        )}`,
+      ),
+    );
+    expect(rows(m, "x").filter(([rule]) => /omitted/.test(rule as string))).toEqual([]);
+    expect(reach(m, "L1/window:x:sill").slice(0, 2)).toEqual([3030, 3042]);
+    expect(reach(m, "L1/window:x:board").slice(0, 2)).toEqual([2955, 2970]);
+  });
+
+  it("is left out, and says so, where a neighbour's doorway or the work allowance stops it", () => {
+    // Under the curved window's inner face, a straight wall's door whose doorway the board would stand in.
+    const near = body("60", "wall id=n partition thickness 60 { (2000,90) (4000,90) } door id=d on n at 50% width 800");
+    const m = mesh(plan(`grid 0 ${near}`));
+    expect(node(m, "L1/window:x:board")).toBeUndefined();
+    expect(rows(m, "x")).toContainEqual(["window-board-omitted", "clash opening d"]);
+    expect(node(m, "L1/window:x:sill")).toBeDefined();
+    const spy = vi.spyOn(SlabCuts.prototype, "shared").mockReturnValue(undefined);
+    try {
+      const none = mesh(plan(`grid 0 ${near}`));
+      expect(rows(none, "x")).toContainEqual(["window-board-omitted", "clash check exceeds geometry budget"]);
+      expect(node(none, "L1/window:x:board")).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

@@ -269,9 +269,9 @@ it("E_PLACE_POLY's fix leads with what every polygon takes", () => {
   expect(errors(plan(room, "furniture bed at (2900,1000) rotate 90"))).toEqual([]);
 });
 
-it("the spec's column line centres a column on its axes", async () => {
-  const spec = readFileSync(new URL("../spec.llm.md", import.meta.url), "utf8");
-  const clause = /^column .*centred on axes, `(at .*?)`/m.exec(spec)![1]!;
+it("the reference's column example centres a column on its axes", async () => {
+  const page = readFileSync(new URL("../docs/language-reference.md", import.meta.url), "utf8");
+  const clause = `${/300x300 column on two axes, take half its size off each:\n`(at .*?)`/.exec(page)![1]!} size 300x300`;
   const src = (at: string) =>
     plan("axes { x at 1200, 4000 y at 1200, 4800 }", `column id=c ${at}`, "keep on axis 1 c", "keep on axis A c");
   expect((await cli(["validate", "-", "--strict"], src("at (axis.1, axis.A) size 300x300"))).code).toBe(2);
@@ -352,15 +352,26 @@ group("W_HABITABLE_NO_WINDOW beside a curved bay (RM9.840)", () => {
         }
     });
 
-  it("is not named when a wall closes its mouth or another room lies behind it", () => {
+  it("is not named when a wall closes its mouth or another room lies behind it, and is past a room in it", () => {
     const id = TURNS[0]![1];
     const closed = "wall partition id=m thickness 100 { (6000,1000) (6000,3000) }";
     const taken = "room id=q at (6000,1400) size 200x1200";
     const wing = "room id=q at (6700,0) size 3000x4000";
     const open = { thickness: 200, radius: 1100 };
     expect(first(draw(open, id, false, false))).toContain("`bay`, which");
-    for (const extra of [closed, taken, wing])
+    const past = { ...open, extra: taken };
+    expect(first(draw(past, id, false, false))).toContain("`bay`, which");
+    const lit = draw({ ...past, extra: `${taken}\n  window on bay at 50% width 900` }, id, false, false);
+    expect(describe(lit).windows[0]!.room).toBe("l");
+    expect(first(lit)).toBeUndefined();
+    const wide = "room id=q at (6400,0) size 3000x4000";
+    for (const extra of [closed, wide])
       expect(first(draw({ ...open, extra }, id, false, false)), extra).toMatch(/^No `exterior` wall/);
+    // The wing touches the curve's middle alone.
+    expect(first(draw({ ...open, extra: wing }, id, false, false))).toContain("`bay` (`at 25%`");
+    const beside = draw({ ...open, extra: `${wing}\n  window on bay at 25% width 600` }, id, false, false);
+    expect(describe(beside).windows[0]!.room).toBe("l");
+    expect(first(beside)).toBeUndefined();
   });
 
   it("says where on the bay, when its middle lights the room next door", () => {
@@ -397,7 +408,7 @@ group("W_HABITABLE_NO_WINDOW beside a curved bay (RM9.840)", () => {
                 : `wall exterior id=bay thickness 200 { ${arc} }`,
               w,
             );
-          const at = /`bay` \(`(at [\d.]+%)`\)/.exec(first(src())!)?.[1];
+          const at = /`bay` \(`(at [\d.]+%)`[,)]/.exec(first(src())!)?.[1];
           expect(at, `${turn} ${back} ${whole}`).toBeDefined();
           expect(describe(src(`window on bay ${at} width 300`)).windows[0]!.room).toBe("l");
           if (whole) continue;
@@ -415,5 +426,213 @@ group("W_HABITABLE_NO_WINDOW beside a curved bay (RM9.840)", () => {
     );
     expect(first(src)).toContain("Add a `window` on wall `bay`");
     expect(first(src.replace(/\n\}$/, "\n  window on bay at 50% width 600\n}"))).toBeUndefined();
+  });
+
+  /**
+   * Plans on which two earlier readings of a bay disagreed. `describe()` settles each. `at`: the place the hint
+   * gives, `""` for the bay with no place, `null` for no wall. `wide`: the widest window the hint says fits there.
+   * `lit`: the room `describe()` gives a window at each place.
+   */
+  group("one reading where two disagreed", () => {
+    const box = (x0: number, y0: number, x1: number, y1: number): Pt[] => [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ];
+    interface Case {
+      name: string;
+      radius?: number;
+      thickness?: number;
+      floor?: Pt[];
+      room?: Pt[];
+      wall?: Pt[];
+      at: number | "" | null;
+      wide?: number;
+      /** The same place from either end: the plan is symmetric and the hint takes the first. */
+      even?: true;
+      lit: { 50: string | null; [k: number]: string | null };
+    }
+    const whole = box(0, 500, 5000, 5600);
+    const split = [...whole.slice(0, 2), [5000, 3300] as Pt, ...whole.slice(2)];
+    const CASES: Case[] = [
+      { name: "a floor drawn to the wall's inner face", floor: box(0, 500, 4900, 5600), at: "", lit: { 50: "l" } },
+      { name: "a floor narrower than the mouth", floor: box(0, 2400, 5000, 3600), at: "", lit: { 50: "l" } },
+      {
+        name: "the middle of the mouth in the next room",
+        floor: box(0, 500, 5000, 2900),
+        room: box(0, 2900, 5000, 5600),
+        at: 40,
+        lit: { 50: "o", 40: "l" },
+      },
+      {
+        name: "half the mouth walled up",
+        wall: [
+          [5000, 2000],
+          [5000, 3050],
+        ],
+        at: 60,
+        lit: { 50: null, 60: "l" },
+      },
+      {
+        name: "a wall standing in the middle of the bay",
+        wall: [
+          [5200, 2100],
+          [5200, 3300],
+        ],
+        at: 75,
+        wide: 1100,
+        lit: { 50: null, 75: "l" },
+      },
+      { name: "a house 300 mm past the wall", room: box(5869, 0, 8000, 5900), at: "", lit: { 50: "l" } },
+      {
+        name: "the mouth walled up, and a corner of the floor in it",
+        radius: 1000,
+        floor: split,
+        wall: [
+          [5000, 2000],
+          [5000, 4000],
+        ],
+        at: null,
+        lit: { 50: null, 25: null, 75: null },
+      },
+      {
+        name: "a room standing in the bay",
+        radius: 1000,
+        room: box(5500, 2850, 5800, 3150),
+        even: true,
+        at: 40,
+        lit: { 50: "o", 40: "l" },
+      },
+      {
+        name: "a house against the wall",
+        radius: 1000,
+        room: box(6150, 0, 8000, 5900),
+        even: true,
+        at: 25,
+        lit: { 50: "o", 25: "l" },
+      },
+      {
+        name: "a closet in the middle of the mouth",
+        room: box(5000, 2900, 5150, 3150),
+        at: 40,
+        lit: { 50: "l", 40: "l" },
+      },
+      {
+        name: "a house wider than the bay behind it",
+        radius: 1000,
+        room: box(5900, 0, 8000, 5900),
+        at: null,
+        lit: { 50: "o" },
+      },
+    ];
+    it.each(CASES.map((c) => [c.name, c] as const))("%s", (_name, c) => {
+      const t = c.thickness ?? 200;
+      for (const [turn, f] of TURNS)
+        for (const back of [false, true]) {
+          const ends = [
+            [5000, 2000],
+            [5000, 4000],
+          ].map((e) => `(${f(e as unknown as Pt).join(",")})`);
+          if (back) ends.reverse();
+          const src = (w = "") =>
+            plan(
+              "grid 0",
+              `room id=l polygon ${ring(c.floor ?? whole, f, back)} uses living`,
+              c.room ? `room id=o polygon ${ring(c.room, f, back)} uses storage` : "",
+              c.wall ? `wall partition id=p thickness 100 { ${ring(c.wall, f, back)} }` : "",
+              `wall exterior id=bay thickness ${t} { ${ends[0]} arc ${ends[1]} radius ${c.radius ?? 1300} ${(turn === "mirrored") !== back ? "ccw" : "cw"} }`,
+              w,
+            );
+          const way = `${turn} ${back}`;
+          const along = (k: number) => (back && !c.even ? 100 - k : k);
+          for (const [k, room] of Object.entries(c.lit)) {
+            const pasted = src(`window on bay at ${along(Number(k))}% width 200`);
+            expect(errors(pasted), way).toEqual([]);
+            expect(describe(pasted).windows[0]!.room, `${way} at ${k}%`).toBe(room);
+          }
+          const said = first(src())!;
+          if (c.at === null) expect(said, way).toMatch(/^No `exterior` wall/);
+          else {
+            const words = [
+              ...(c.at === "" ? [] : [`\`at ${along(c.at)}%\``]),
+              ...(c.wide ? [`up to ${c.wide} mm wide`] : []),
+            ];
+            const place = words.length > 0 ? ` (${words.join(", ")})` : "";
+            expect(said, way).toContain(`Add a \`window\` on wall \`bay\`${place}, which`);
+            for (const width of [300, 600, 900, 1200].filter((w) => w <= (c.wide ?? 1200))) {
+              const fixed = src(`window on bay at ${c.at === "" ? 50 : along(c.at)}% width ${width}`);
+              expect(describe(fixed).windows[0]!.room, `${way} ${width}`).toBe("l");
+              expect(
+                lint(fixed).filter((d) => /^W_(HABITABLE_NO_WINDOW|OPENING_)/.test(d.code!)),
+                `${way} ${width}`,
+              ).toEqual([]);
+            }
+          }
+        }
+    });
+  });
+
+  it("is named where a small room stands in the middle of its mouth", () => {
+    const src = (w = "") =>
+      plan(
+        "grid 0",
+        "room id=l at (0,0) size 4900x8000 uses living",
+        "room id=o at (5000,3800) size 150x400 uses storage",
+        "wall exterior id=bay thickness 200 { (5000,2000) arc (5000,6000) radius 2500 cw }",
+        w,
+      );
+    expect(first(src())).toContain("Add a `window` on wall `bay` (`at 40%`), which");
+    for (const k of [25, 40])
+      for (const width of [300, 900, 1200]) {
+        const fixed = src(`window on bay at ${k}% width ${width}`);
+        expect(describe(fixed).windows[0]!.room).toBe("l");
+        expect(first(fixed)).toBeUndefined();
+      }
+  });
+
+  it("gives a place that still lights the room after the grid has moved the window", () => {
+    const src = (w = "") =>
+      plan(
+        "grid 500",
+        "room id=l at (0,500) size 5000x5000 uses living",
+        "wall partition thickness 100 { (5000,2000) (5000,3000) }",
+        "wall exterior id=bay thickness 200 { (5000,2000) arc (5000,4000) radius 1300 cw }",
+        w,
+      );
+    // 60% is clear of the partition as written, and behind it once on the grid.
+    expect(describe(src("window on bay at 60% width 500")).windows[0]!.room).toBeNull();
+    expect(first(src())).toContain("Add a `window` on wall `bay` (`at 75%`, up to 1000 mm wide), which");
+    const fixed = src("window on bay at 75% width 1000");
+    expect(describe(fixed).windows[0]!.room).toBe("l");
+    expect(lint(fixed).filter((d) => /^W_(HABITABLE_NO_WINDOW|OPENING_)/.test(d.code!))).toEqual([]);
+  });
+
+  it("gives the place as a share of the whole wall when the bay is one run of it", () => {
+    const src = (w = "") =>
+      plan(
+        "grid 0",
+        "room id=l at (0,0) size 6000x3100 uses living",
+        "wall exterior id=bay thickness 200 { (9000,1000) (6000,1000) arc (6000,3000) radius 1500 cw (6000,4000) }",
+        w,
+      );
+    const at = /`bay` \(`at ([\d.]+)%`\), which/.exec(first(src())!)?.[1];
+    expect(at).toBe("66.16");
+    const fixed = src(`window on bay at ${at}% width 1200`);
+    expect(describe(fixed).windows[0]!.room).toBe("l");
+    expect(first(fixed)).toBeUndefined();
+  });
+
+  it("says when a wall leaves no clear width for a window on the bay", () => {
+    const src = (w = "") =>
+      plan(
+        "grid 0",
+        "room id=l at (0,0) size 5000x6000 uses living",
+        "wall partition thickness 400 { (5000,0) (5000,2700) }",
+        "wall partition thickness 400 { (5000,3300) (5000,6000) }",
+        "wall exterior id=bay thickness 400 { (5000,2700) arc (5000,3300) radius 300 cw }",
+        w,
+      );
+    expect(first(src())).toContain("on wall `bay` (up to ");
   });
 });

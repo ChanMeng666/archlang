@@ -7,8 +7,19 @@ import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
 import { type WallSegment, hasClosingSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
+import { revealChange, revealText } from "./elements/reveal.js";
 import type { RClearAllow, RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
-import { allowKey, keyOf, sameCoordinate, sameFingerprint } from "./id-deltas.js";
+import {
+  allowKey,
+  faceDetail,
+  facesFloor,
+  keyOf,
+  sameCoordinate,
+  sameFingerprint,
+  seatedEdge,
+  seatingText,
+  sectionsText,
+} from "./id-deltas.js";
 import { mmNumber } from "./keep-mm.js";
 import { keepHalfOf } from "./keep-summary.js";
 import type { LockViolation } from "./lock.js";
@@ -103,18 +114,40 @@ function clearDetail(a: RFurniture, b: RFurniture): string {
   const said = (v: number | undefined): string => (v === undefined ? "none" : `${fmt3(v)} mm`);
   const allowed = (list: readonly RClearAllow[] | undefined): string =>
     (list ?? []).map((x) => ` allow ${x.kind}${x.within === undefined ? "" : ` within ${fmt3(x.within)} mm`}`).join("");
-  return CLEAR_ZONES.flatMap((side) => {
+  const corners = (f: RFurniture): string => (f._clear?.corners ? `yes${allowed(f._clear.cornersAllow)}` : "none");
+  const parts = CLEAR_ZONES.flatMap((side) => {
     const [was, is] = [said(a._clear?.[side]), said(b._clear?.[side])];
     const [had, has] = [a._clear?.[`${side}Allow`], b._clear?.[`${side}Allow`]];
     return was === is && allowKey(had) === allowKey(has)
       ? []
       : [`clear ${side} ${was}${allowed(had)} → ${is}${allowed(has)}`];
-  }).join(", ");
+  });
+  const key = (f: RFurniture): string | false => f._clear?.corners === true && allowKey(f._clear.cornersAllow);
+  if (key(a) !== key(b)) parts.push(`clear corners ${corners(a)} → ${corners(b)}`);
+  return parts.join(", ");
 }
 
-/** A piece's written `clear` and `facing`, where they changed. */
+/** A piece's `seating`, where it changed. */
+function seatingDetail(a: RFurniture, b: RFurniture): string {
+  const [was, is] = [seatingText(a), seatingText(b)];
+  if (was !== is) return `seating ${was} → ${is}`;
+  return seatedEdge(a) !== seatedEdge(b) ? "seated at another edge" : "";
+}
+
+/** A tall cabinet's `sections`, where they changed. */
+function sectionsDetail(a: RFurniture, b: RFurniture): string {
+  const [was, is] = [sectionsText(a), sectionsText(b)];
+  return was === is ? "" : `sections ${was} → ${is}`;
+}
+
+/** A piece's written `clear`, `seating`, `sections` and `facing`, where they changed. */
 export const pieceDetail = (a: RFurniture, b: RFurniture): string =>
-  [clearDetail(a, b), a._facing === b._facing ? "" : `facing ${a._facing ?? "none"} → ${b._facing ?? "none"}`]
+  [
+    clearDetail(a, b),
+    seatingDetail(a, b),
+    sectionsDetail(a, b),
+    a._facing === b._facing ? "" : `facing ${a._facing ?? "none"} → ${b._facing ?? "none"}`,
+  ]
     .filter((p) => p !== "")
     .join("; ");
 
@@ -129,6 +162,12 @@ function writtenDetail(word: string, a: number | undefined, b: number | undefine
   const [was, is] = [a, b].map((v) => (v === undefined ? undefined : `${fmt3(v)} mm`));
   if (was === is) return [];
   return [is === undefined ? `${word} no longer written` : was ? `${word} ${was} → ${is}` : `${word} written (${is})`];
+}
+
+/** Where a window's frame stands in its wall, where its clauses changed. */
+export function revealDetail(a: ResolvedElement | undefined, b: ResolvedElement | undefined): string[] {
+  const [was, is] = [a, b].map((w) => (w?.kind === "window" && w._reveal ? revealText(w._reveal) : "none"));
+  return was === is ? [] : [revealChange(was!, is!)];
 }
 
 /** What changed of the fields `writtenAside` (`src/id-deltas.ts`) adds to an element's key. */
@@ -146,8 +185,9 @@ export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
       return nowDetail(followsWalls(a), followsWalls(b), "now follows a wall", "no longer follows a wall");
     if (a.kind === "route" && b.kind === "route")
       return nowDetail(!!a._shown, !!b._shown, "now shown", "no longer shown");
-    if ((a.kind === "door" && b.kind === "door") || (a.kind === "opening" && b.kind === "opening"))
-      return writtenDetail("head", a._head, b._head);
+    if (a.kind === "door" && b.kind === "door")
+      return [faceDetail(a, b) ?? "", ...writtenDetail("head", a._head, b._head)];
+    if (a.kind === "opening" && b.kind === "opening") return writtenDetail("head", a._head, b._head);
     if (a.kind === "window" && b.kind === "window") {
       const [p, q] = [a._corner?.at, b._corner?.at];
       const sill = (w: typeof a): number | undefined => (w._sillAuthored ? w.sill : undefined);
@@ -157,6 +197,7 @@ export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
           : nowDetail(!!p, !!q, "runs to a corner", "no longer runs to a corner")),
         ...writtenDetail("sill", sill(a), sill(b)),
         ...writtenDetail("head", a._head, b._head),
+        ...revealDetail(a, b),
       ];
     }
     return [];
@@ -278,11 +319,15 @@ export function geometryChange(a: ResolvedElement, b: ResolvedElement): Change |
       if (!dx && !dy) continue;
       // Reversing the host can swap the order of two stationary jambs.
       if (p.length === 2 && samePoint(p[0]!, q[1]!) && samePoint(p[1]!, q[0]!)) {
-        const detail = reversalDetail(b) ?? reversalDetail(a);
+        const faced = a.kind === "door" && b.kind === "door" && facesFloor(a) && facesFloor(b);
+        const detail = faced ? faceDetail(a, b) : (reversalDetail(b) ?? reversalDetail(a));
         return detail ? changed(detail) : undefined;
       }
       return changed(`jamb moved ${offsetPhrase({ dx: mmNumber(dx), dy: mmNumber(dy) })}`);
     }
+    // The jambs stand, and the floor is on the other side of the wall.
+    const face = a.kind === "door" && b.kind === "door" ? faceDetail(a, b) : undefined;
+    if (face) return changed(face);
   }
   return undefined;
 }

@@ -479,6 +479,14 @@ describe("the gallery's thumbnails are lean drawings cut from compile() (MP-D5)"
     expect(leanSrc, "the build stops on an oversized thumbnail").toMatch(/> THUMB_MAX_BYTES/);
   });
 
+  it("keeps a layer's further groups (`A-FLOR-STRS-2`), by the layer's name and not the group's id", () => {
+    const g = (id: string, label: string) =>
+      `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${label}"><rect x="0" y="0" width="100" height="100" fill="#123456"/></g>`;
+    const svg = `<svg viewBox="0 0 1000 1000" width="100" height="100">${g("A-WALL", "A-WALL")}${g("A-FLOR-STRS", "A-FLOR-STRS")}${g("A-FLOR-OVHD", "A-FLOR-OVHD")}${g("A-FLOR-STRS-2", "A-FLOR-STRS")}${g("A-FLOR-OVHD-2", "A-FLOR-OVHD")}</svg>`;
+    const kept = [...lean.leanThumb(svg).matchAll(/<g id="([^"]+)"/g)].map((k) => k[1]);
+    expect(kept).toEqual(["A-WALL", "A-FLOR-STRS", "A-FLOR-STRS-2"]);
+  });
+
   let onPaper = 0;
   for (const row of rows) {
     it(`${row.name}: at most ${lean.THUMB_MAX_BYTES} bytes, no text, the drawing's box and the same walls`, () => {

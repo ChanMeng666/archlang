@@ -827,6 +827,9 @@ test.describe("the sidebar opens only the current page's group", () => {
     await to.locator(":scope > .item").click();
     await to.locator('a.link[href="/reference"]').click();
     await expect(page).toHaveURL(/\/reference$/);
+    // The address changes first; the sidebar follows the page, which waits for its script. The preview
+    // server compresses that file (the site's second largest) anew on each request, for seconds on a busy machine.
+    await page.locator(".vp-doc._reference h1").waitFor();
     expect(await page.evaluate(() => (window as unknown as { __noReload?: number }).__noReload)).toBe(1);
     const open = page.locator(".VPSidebar .VPSidebarItem.level-0:not(.collapsed)");
     await expect(open).toHaveCount(1);

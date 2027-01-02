@@ -394,6 +394,8 @@ export interface RoomNode extends NodeBase {
   kind: "room";
   /** `floor tile`: a hatch over the room's floor. A drawing fact. */
   floor?: FloorClause;
+  floorOffset?: Expr;
+  floorOffsetSpan?: Span;
   /** One shape per room: at, rel, polygon, circle or seed. The seed is never a corner. */
   seed?: { point: ExprPoint; span: Span; clauseSpan: Span };
   /** Absolute top-left corner. */
@@ -603,6 +605,15 @@ export interface WindowNode extends NodeBase {
   head?: Expr;
   /** UTF-16 span of the `head` clause. */
   headSpan?: Span;
+  /** `reveal outside|inside|<room> <mm>`: from that face of the host wall to the near side of the frame, and the
+   *  clause's span (`E_REVEAL_SIDE`, `E_REVEAL_DEPTH`). Read on the statement's own line only. */
+  reveal?: { from: string; mm: Expr };
+  revealSpan?: Span;
+  /** `frame <mm>`: the frame's depth across the wall, drawn where written. */
+  frame?: Expr;
+  frameSpan?: Span;
+  /** The two clauses as one span, where they stand side by side. */
+  bothSpan?: Span;
 }
 
 /** `opening [id=] (at (x,y) [wall ref] | on <wall> at <pos>) width N` — a leaf-less
@@ -701,6 +712,8 @@ export interface FurnitureNode extends NodeBase {
   kind: "furniture";
   /** Free-form category, e.g. "bed" or "sofa". */
   category: string;
+  /** An absolute, implicitly closed footprint in place of rectangular placement. */
+  polygon?: ExprPoint[];
   /** Absolute top-left corner. Mutually exclusive with {@link FurnitureNode.against}. */
   at?: ExprPoint;
   /** Wall-anchored placement (computes at/size/rotation). Exclusive with `at`. */
@@ -743,6 +756,54 @@ export interface FurnitureNode extends NodeBase {
   /** `clear front|sides|left|right <mm>` (ADR 0029 §4): declared free depths and what may stand
    *  in them, read by lint and `describe()` only. */
   clear?: FurnitureClear;
+  /** `seating <edge> stools <n> overhang <mm> [clear behind <mm>]`: stools along one side of an island. */
+  seating?: FurnitureSeating;
+  /** `sections height <mm> { <kind> height <mm> … }`: what a tall cabinet holds, from the floor up. */
+  sections?: FurnitureSections;
+}
+
+/** What a tall cabinet can hold, one above another: the words a `sections` block takes. */
+export const SECTION_KINDS = Object.freeze(["drawer", "oven", "microwave", "cabinet"] as const);
+/** One of {@link SECTION_KINDS}. */
+export type SectionKind = (typeof SECTION_KINDS)[number];
+
+/** The `sections` block of a tall cabinet, as written. */
+export interface FurnitureSections {
+  height: Expr;
+  /** `sections height <mm>`, for a message about the total. */
+  headSpan: Span;
+  /** From the floor up. */
+  items: FurnitureSection[];
+  span: Span;
+}
+
+/** One line of a `sections` block. */
+export interface FurnitureSection {
+  kind: SectionKind;
+  height: Expr;
+  span: Span;
+}
+
+/** The sides of a rectangle a `seating` clause names, in the order `rectRing` walks them from the top left. */
+export const SEATING_SIDES = Object.freeze(["top", "right", "bottom", "left"] as const);
+/** One of {@link SEATING_SIDES}, the piece's own side: read before `mirror` and `rotate`. */
+export type SeatingSide = (typeof SEATING_SIDES)[number];
+
+/** The `seating` clause of an island, as written: a rectangle's `side`, or the two corners (`from`, `to`) of an
+ *  outline's straight edge, in either order. */
+export interface FurnitureSeating {
+  side?: SeatingSide;
+  from?: ExprPoint;
+  to?: ExprPoint;
+  stools: Expr;
+  /** `stools <n>`, for a message about the count. */
+  stoolsSpan: Span;
+  overhang: Expr;
+  /** `clear behind <mm>`. */
+  behind?: Expr;
+  span: Span;
+  /** The span of a second `seating` clause, refused at resolve. */
+  dupSpan?: Span;
 }
 
 /** `against <room>.<edge> [offset <mm>]`, as written. */
@@ -770,6 +831,9 @@ export interface FurnitureClear {
   sidesAllow?: FurnitureAllow[];
   leftAllow?: FurnitureAllow[];
   rightAllow?: FurnitureAllow[];
+  /** `clear corners`: where `front` meets each written side. Its depths are theirs, so it is no {@link CLEAR_ZONES} word. */
+  corners?: { span: Span };
+  cornersAllow?: FurnitureAllow[];
   /** The span of a repeated `clear` zone, refused at resolve. */
   dupSpan?: Span;
 }
@@ -1278,6 +1342,9 @@ export interface RouteNode extends NodeBase {
 export interface StripRoomChild {
   /** `floor <pattern>`, carried to the room the strip expands to. */
   floor?: FloorClause;
+  /** `floor_offset <mm>`, carried to the room the strip expands to. */
+  floorOffset?: Expr;
+  floorOffsetSpan?: Span;
   id: string;
   /** Main-axis extent (width for a right/left strip, height for a down/up strip). */
   main: Expr;
@@ -1696,6 +1763,7 @@ export const PLAN_SETTING_KEYWORDS = Object.freeze([
   "paper",
   "scale",
   "height",
+  "datum level",
   "north",
   "site",
   "dims",
@@ -1741,7 +1809,7 @@ export interface ComponentDef {
    * The component map this body's calls resolve against, when it is not the importing
    * plan's. Set for the synthetic whole-file component built by `import "x.arch" as N`,
    * so a module that calls its OWN private helpers still expands after being imported by
-   * name alone. Absent = resolve against the instantiating plan's components.
+   * name alone. Absent = its own file's components, then the caller's (`calledIn`, `src/import.ts`).
    */
   scope?: Map<string, ComponentDef>;
   /**

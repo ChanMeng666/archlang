@@ -385,6 +385,13 @@ const P = (body: string): string =>
  * balance is asserted below so the suite cannot pass by being all-positive.
  */
 const AGREEMENT: [string, string][] = [
+  // —— `from walls at`: a line may break before each word (RM9.1104) ————
+  ["room from walls, one line", P(`  room id=a from walls at (1,2) label "A"`)],
+  ["room from walls, no id, next line", P(`  room\n  from walls at (1,2)`)],
+  ["room from walls, broken at each word", P(`  room id=a # c\n from\n walls # d\n\n at\n (1,2)\n label "A"`)],
+  ["room from walls with a size", P(`  room id=a\n from walls at (1,2) size 3x4`)],
+  ["room from walls without at", P(`  room id=a\n from walls (1,2)`)],
+  ["room from, then walls from rooms", P(`  room id=a from\n walls from rooms exterior 2 partition 1`)],
   ["opening tag widths", P("schedule openings sizes")],
   ["net room stamp", P("schedule rooms net")],
   ["sizes on rooms", P("schedule rooms sizes")],
@@ -483,6 +490,35 @@ const AGREEMENT: [string, string][] = [
   ["room uses before label", P(`  room id=r2 at (6000,0) size 1000x1000 uses living label "x"`)],
   ["room size last", P(`  room id=r2 at (6000,0) floor tile label "x" uses living size 1000x1000`)],
   // A rectangle by its clear size (ADR 0039): `clear` stands where `size` does.
+  [
+    "furniture clear corners allow",
+    P(
+      `  furniture bed at (1000,1000) size 1000x2000 clear front 600 clear sides 700 clear corners allow bench allow chair`,
+    ),
+  ],
+  [
+    "furniture clear corners",
+    P(`  furniture id=f bed at (1000,1000) size 1000x2000 clear corners clear front 600 clear left 700 in r1`),
+  ],
+  [
+    "furniture seating",
+    P(`  furniture island at (1000,1000) size 2000x1000 seating bottom stools 3 overhang 300 clear behind 900 in r1`),
+  ],
+  [
+    "furniture polygon seating",
+    P(
+      `  furniture island polygon (0,0) (2000,0) (2000,1000) label "x" seating edge from (0,0) to (2000,0) stools 2 overhang 30cm`,
+    ),
+  ],
+  [
+    "furniture sections",
+    P(
+      `  furniture tall_cabinet at (0,0) size 600x600 clear front 900\n    sections height 2.4m {\n      drawer height 300\n      oven height 600 microwave height 450\n      cabinet height 1050\n    }`,
+    ),
+  ],
+  ["furniture sections, no height", P(`  furniture larder at (0,0) size 600x600 sections { oven height 600 }`)],
+  ["furniture sections, another kind", P(`  furniture larder at (0,0) sections height 600 { fridge height 600 }`)],
+  ["furniture seating, no count", P(`  furniture island at (0,0) size 2000x1000 seating bottom overhang 300`)],
   ["room clear literal", P(`  room id=r2 at (6000,0) clear 1000x1000`)],
   ["room clear with units", P(`  room id=r2 at (6000,0) clear 3m x 2m`)],
   ["room clear + faces", P(`  room id=r2 right-of r1 clear 1000x1000 faces left partition faces top exterior`)],
@@ -711,6 +747,10 @@ const AGREEMENT: [string, string][] = [
     "outdoor steps",
     P(`  outdoor paving at (0,0) size 1200x1500 label "P" steps down left risers 2 going 300 drop 340`),
   ],
+  // `floor_offset (…)` is a call of a component of that name.
+  ["floor_offset, a parenthesis first", P(`  room id=a at (0,0) size 3000x3000 floor_offset (100 + 200)`)],
+  ["floor_offset, a parenthesis later", P(`  room id=a at (0,0) size 3000x3000 floor_offset -(100 + 200) * 2`)],
+  ["floor_offset, a name and a number", P(`  let d = 3\n  room id=a at (0,0) size 3000x3000 floor_offset d * (2 + 1)`)],
   ["outdoor steps, no drop", P(`  outdoor deck at (0,0) size 1200x1500 steps up top risers 5 going 300`)],
   ["outdoor steps before size", P(`  outdoor deck at (0,0) steps up top risers 5 going 300 size 1200x1500 label "P"`)],
   ["outdoor steps, no direction", P(`  outdoor deck at (0,0) size 1200x1500 steps left risers 2 going 300`)],
@@ -869,6 +909,16 @@ describe("gbnf grammar", () => {
     for (const e of rules.values()) collect(e);
     const missing = [...refs].filter((r) => !rules.has(r));
     expect(missing).toEqual([]);
+  });
+
+  it("takes an expected warning before an element, and not before `walls from rooms`", () => {
+    const prefix = 'expect W_ROOM_TOO_SMALL reason "Meter cupboard"';
+    const at = (body: string) => accepts(rules, `plan "P" {\n  ${body}\n}\n`);
+    const room = "room at (0,0) size 900x900";
+    expect(at(`${prefix}\n  ${room}`)).toBe(true);
+    expect(at(`${prefix} ${prefix.replace("SMALL", "NARROW")} ${room}`)).toBe(true);
+    expect(at(`${prefix}\n  walls from rooms exterior 200 partition 100`)).toBe(false);
+    expect(at(`expect W_ROOM_TOO_SMALL ${room}`)).toBe(false);
   });
 
   describe("accepts every example (never rejects valid .arch)", () => {

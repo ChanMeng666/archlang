@@ -81,9 +81,10 @@ import type {
 } from "../ast.js";
 import { hasStatementRow, statementReads } from "../cursor-reads.js";
 import { statementBodies } from "../cursor-walk.js";
+import { type Calls, calledIn, moduleBindings } from "../import.js";
 import type { Span } from "../diagnostics.js";
 
-import { currentSteps, type Expr, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "../expr.js";
+import { chargeSteps, currentSteps, type Expr, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "../expr.js";
 import type {
   DerivedWallRow,
   RFurniture,
@@ -192,6 +193,8 @@ export interface StripRoom {
 
 /** The linked plan's statements, by the span (and file) every resolved element carries. */
 export interface StatementIndex {
+  /** Every component was read; `false` when the walk stopped short, so a row could miss a statement. */
+  whole: boolean;
   statement(span: Span | undefined, file: string | undefined): Statement | undefined;
   clause(span: Span | undefined, file: string | undefined): ClauseHit | undefined;
   /** The `strip` line a room came from. `statement` finds none for it: the strip is the statement. */
@@ -237,27 +240,92 @@ function stripRoomsOf(strip: StripNode): Array<[StripRoomChild, StripRoom]> {
   });
 }
 
-/** Visit each name in linked scope order, including aliases. The visitor owns
- * the seen table and any charge for a definition. Descend only on its first
- * visit, after the charge, with one suspended map cursor per open scope. */
+/** The names a body calls, each once. */
+const calledNames = new WeakMap<ComponentDef, ReadonlySet<string>>();
+function namesCalled(c: ComponentDef): ReadonlySet<string> {
+  let names = calledNames.get(c);
+  if (!names) {
+    const found = new Set<string>();
+    const lists = [c.body];
+    for (const list of lists)
+      for (const s of list) {
+        if (s.kind === "instance" || s.kind === "place") found.add(s.name);
+        for (const children of statementBodies(s)) lists.push(children);
+      }
+    names = found;
+    calledNames.set(c, names);
+  }
+  return names;
+}
+
+/** What reading the calls of one body again, from another place, costs for each name. */
+const REREAD_STEPS = 16;
+
+/**
+ * Which component each call of a body runs, read once for each (component, place its calls are looked up):
+ * a name that the body's own file does not have is its caller's, so two callers can give it two meanings
+ * ({@link calledIn}). `next` gives the names to read from there, empty when that pair was read. Each reading
+ * after a component's first is charged, and `false` once {@link MAX_EVAL_STEPS} are spent on them: files that
+ * each have two ways to the next make a pair for every path.
+ */
+export function callReader(): (c: ComponentDef, calls: Calls) => ReadonlyMap<string, ComponentDef> | false {
+  const read = new Map<ComponentDef, Set<Calls>>();
+  let left = MAX_EVAL_STEPS;
+  return (c, calls) => {
+    const from = read.get(c);
+    if (from?.has(calls)) return NO_CALLS;
+    if (from) from.add(calls);
+    else read.set(c, new Set([calls]));
+    if (c.scope) return c.scope;
+    // One of the compiled source calls the plan's own, which the walk has already.
+    if (!moduleBindings(c)) return NO_CALLS;
+    const names = namesCalled(c);
+    if (from) {
+      const steps = REREAD_STEPS * (1 + names.size);
+      chargeSteps(steps);
+      left -= steps;
+      if (left < 0) return false;
+    }
+    const out = new Map<string, ComponentDef>();
+    for (const name of names) {
+      const def = calledIn(name, calls)?.def;
+      if (def) out.set(name, def);
+    }
+    return out;
+  };
+}
+const NO_CALLS: ReadonlyMap<string, ComponentDef> = new Map();
+
+/** Visit each name in linked scope order, including aliases: the plan's, those of each whole file, and
+ * those each body calls ({@link callReader}), with one suspended map cursor per open scope. `calls` is where
+ * the component's own calls are looked up. A component is visited once for each name and each of those, so the
+ * visitor owns the seen table and any charge for a definition; `"leave"` gives up the rest of a scope.
+ * `false` when the walk stopped short, which only happens where no step meter runs. */
 export function walkComponents(
   root: PlanNode["components"],
-  visit: (c: ComponentDef, name: string, scope: PlanNode["components"], owner: string) => boolean | "leave",
-): void {
-  const frame = (scope: PlanNode["components"], owner = "") => ({ scope, owner, entries: scope.entries() });
-  const stack = [frame(root)];
+  visit: (c: ComponentDef, name: string, calls: Calls, owner: string) => unknown,
+): boolean {
+  const namesFrom = callReader();
+  const frame = (at: Calls, names = at.comps, owner = "") => ({ at, owner, entries: names.entries() });
+  const stack = [frame({ comps: root })];
   while (stack.length) {
-    const { scope, owner, entries } = stack[stack.length - 1]!;
+    const { at, owner, entries } = stack[stack.length - 1]!;
     const item = entries.next();
     if (item.done) {
       stack.pop();
       continue;
     }
     const [name, c] = item.value;
-    const descend = visit(c, name, scope, owner);
-    if (descend === "leave") stack.pop();
-    else if (descend && c.scope) stack.push(frame(c.scope, c.file));
+    const { calls } = calledIn(name, at)!;
+    if (visit(c, name, calls, owner) === "leave") {
+      stack.pop();
+      continue;
+    }
+    const names = namesFrom(c, calls);
+    if (!names) return false;
+    if (names.size) stack.push(frame(calls, names, c.file));
   }
+  return true;
 }
 
 /** Index every statement of the linked plan: its body, its components, their nested scopes.
@@ -271,23 +339,29 @@ export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[])
   const go = (body: readonly Statement[], file: string | undefined): void => {
     for (const s of body) {
       if (s.span && !byKey.has(key(s.span, file))) byKey.set(key(s.span, file), s);
-      if (s.kind === "walls") for (const p of s.pairs ?? []) clauses.set(key(p.span, file), { stmt: s, pair: p });
-      if (s.kind === "strip") for (const [r, at] of stripRoomsOf(s)) if (r.span) stripRooms.set(key(r.span, file), at);
+      try {
+        if (s.kind === "walls") for (const p of s.pairs ?? []) clauses.set(key(p.span, file), { stmt: s, pair: p });
+        if (s.kind === "strip")
+          for (const [r, at] of stripRoomsOf(s)) if (r.span) stripRooms.set(key(r.span, file), at);
+      } catch (e) {
+        // A plugin's statement without its clauses has none to index: `reads` answers for it.
+        if (!pluginStatements.has(s)) throw e;
+      }
       for (const b of statementBodies(s)) go(b, file);
     }
   };
   go(plan.body, undefined);
-  walkComponents(plan.components, (c) => {
-    if (seen.has(c)) return false;
+  const whole = walkComponents(plan.components, (c) => {
+    if (seen.has(c)) return;
     seen.add(c);
     go(c.body, c.file);
-    return true;
   });
   const memo = new Map<Statement, Reads | null | undefined>();
   // The registry's rule (`pluginDefOf`), over the compile's plugins: the last of a kind wins.
   const byKind = new Map(plugins?.map((p) => [p.kind, p]));
   const pluginOf = (kind: string) => pluginDefOf({ byKind }, kind);
   return {
+    whole,
     statement: (span, file) => (span ? byKey.get(key(span, file)) : undefined),
     clause: (span, file) => (span ? clauses.get(key(span, file)) : undefined),
     stripRoom: (span, file) => (span ? stripRooms.get(key(span, file)) : undefined),
@@ -424,11 +498,8 @@ export function dependsFacts(
   index: StatementIndex,
   spent: DependsSpent = { steps: 0 },
 ): DependsFacts {
-  return onDependsBudget(spent, () => readDepends(ir, index), {
-    omitted: "budget",
-    elements: [],
-    derived_walls: [],
-  });
+  const stopped: DependsFacts = { omitted: "budget", elements: [], derived_walls: [] };
+  return index.whole ? onDependsBudget(spent, () => readDepends(ir, index), stopped) : stopped;
 }
 
 /** Run `read` on what is left of the plan's one budget for `depends`. It charges with
@@ -443,6 +514,7 @@ export function onDependsBudget<T>(spent: DependsSpent, read: () => T, stopped: 
 function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
   // A plugin's room is not read as a built-in room (AF27): `kind` is all the core knows of it.
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room" && !index.plugin(e.kind));
+  const roomIds = new Set(rooms.map((r) => r.id));
   const wallsById = new Map(ir.walls.map((w) => [w.id, w]));
   const statements = ir.elements.filter((e): e is RWallsFromRooms => e.kind === "walls");
   const ns = (e: { _instance?: string }) => (id: string) => (e._instance ? `${e._instance}.${id}` : id);
@@ -672,13 +744,15 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
         unlisted();
         continue;
       }
-      for (const id of source.walls) on.add(id);
     }
-    if (hostWallIds) for (const id of hostWallIds) on.add(id);
-    if (hostWallId !== undefined) on.add(hostWallId);
     // A derived wall is never named in `on` (ADR 0028 §3), even where the author could spell
-    // it: it is reached through `hostWallId` and its own `derived_walls[]` row.
-    for (const id of [...on]) if (wallsById.get(id)?._derived) on.delete(id);
+    // it: it is reached through `hostWallId` and its own `derived_walls[]` row. A room can have
+    // the ring's name, and a statement that names an element means the room: only a `dim radius`
+    // names a wall by it (RM9.712).
+    const isDerived = (id: string): boolean => wallsById.get(id)?._derived !== undefined;
+    for (const id of [...on]) if (isDerived(id) && (e.kind === "dim" || !roomIds.has(id))) on.delete(id);
+    for (const id of [...(source ? source.walls : []), ...(hostWallIds ?? []), hostWallId])
+      if (id !== undefined && !isDerived(id)) on.add(id);
     on.delete(e.id);
     const touches =
       core && ((e.kind === "wall" && !(e as RWall)._derived) || e.kind === "furniture")

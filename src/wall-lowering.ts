@@ -41,7 +41,7 @@ import { PointInterner, SNAP_MM, blockCut, loopBBox, loopWinding, openingCut, wa
 import { boxesMeet, costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
 import type { CutLoop, EdgeLoop, WallEndFace, WallEnds } from "./geometry/band.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
-import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
+import { carryWallEnds, wallEndsOf, wallEndsOfPoints } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import type { JoineryCut, JoineryResult, JoineryWall } from "./geometry/joinery.js";
 import { type Around, type KeptJoin, keeping } from "./geometry/joinery-keep.js";
@@ -62,31 +62,31 @@ export type JoinableWall = Pick<
   | "openings"
   | "_derived"
   | "_step"
+  | "_measured"
 > & { id?: string; _capped?: SceneWall["_capped"] };
 
 /** A resolved wall as {@link Scene.walls} carries it: the joinery's inputs plus `category`;
  *  an opening is only the `at`/`width` it cuts (and its segment and jamb form where specified). Arrays are shared with the wall, not copied. */
-function sceneWall(w: RWall): SceneWall {
+function sceneWall(w: RWall, steps: boolean, leans: boolean): SceneWall {
   const capped = wallEndsOf(w)?.kept;
+  const open = w._derived?.open;
   return {
     category: w.category,
-    ...(w.status !== undefined ? { status: w.status } : {}),
-    ...(w.loadBearing ? { loadBearing: true as const } : {}),
-    // The derived facts the joinery reads, with none of the names (`freeCrossingCuts`).
-    ...(w._derived
-      ? {
-          _derived: {
-            from: w._derived.from,
-            ...(w._derived.open ? { open: w._derived.open.freed ? { freed: true } : {} } : {}),
-          },
-        }
-      : {}),
-    // The ends capped for a wall no re-join of this list can see (`geometry/free-ends.ts`).
-    ...(capped ? { _capped: { ...capped } } : {}),
-    ...(w._step ? { _step: w._step } : {}),
+    ...(w.status && { status: w.status }),
+    ...(w.loadBearing && { loadBearing: true }),
+    // The derived facts the joinery reads, with none of the names or spans.
+    ...(w._derived && {
+      _derived: {
+        from: w._derived.from,
+        ...(open && { open: { ...(open.freed && { freed: true }), ...(steps && open.whole && { whole: true }) } }),
+      },
+    }),
+    ...(capped && { _capped: { ...capped } }),
+    ...(w._step && { _step: w._step }),
+    ...(leans && w._measured && { _measured: w._measured }),
     thickness: w.thickness,
     points: w.points,
-    ...(w.arcs ? { arcs: w.arcs } : {}),
+    ...(w.arcs && { arcs: w.arcs }),
     closed: w.closed,
     material: w.material,
     hatchScale: w.hatchScale,
@@ -94,8 +94,8 @@ function sceneWall(w: RWall): SceneWall {
     openings: w.openings.map((o) => ({
       at: o.at,
       width: o.width,
-      ...(o.seg !== undefined ? { seg: o.seg } : {}),
-      ...(o.jambs === "parallel" ? { jambs: o.jambs } : {}),
+      ...(o.seg !== undefined && { seg: o.seg }),
+      ...(o.jambs === "parallel" && { jambs: o.jambs }),
     })),
   };
 }
@@ -132,7 +132,14 @@ export function attachSceneWalls(scene: Scene, walls: readonly RWall[]): void {
     configurable: true,
     get: (): SceneWall[] => {
       if (!projected) {
-        projected = walls.map(sceneWall);
+        // Only step caps need to distinguish a whole opening from a partial cut.
+        const steps = walls.some((w) => w._step);
+        // And an end that only lies against a wall, which walls are measured: the answer reads them all.
+        const leans = walls.some((w) => {
+          const at = wallEndsOf(w);
+          return at?.start?.leans || at?.end?.leans;
+        });
+        projected = walls.map((w) => sceneWall(w, steps, leans));
         keepNote(projected);
       }
       return projected;
@@ -314,6 +321,7 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(
   whole?: (w: W, v: W) => boolean,
 ): readonly W[] {
   if (!walls.some(isNewWork) || walls.every(isNewWork)) return walls;
+  walls = withWallEnds(walls);
   // Every straight segment of every open or closed wall, as a candidate run for a T or an in-line end.
   interface Seg {
     wall: number;
@@ -381,6 +389,20 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(
     out[i] = { ...w, points: pts };
   });
   return out;
+}
+
+/**
+ * `walls`, each knowing its ends: as they are when they were resolved, and read off the set when nothing is known of
+ * them (a cloned Scene's). For a caller about to move an end, past which the ends no longer meet on one point.
+ */
+function withWallEnds<W extends JoinableWall>(walls: readonly W[]): readonly W[] {
+  if (walls.some((w) => wallEndsOf(w) !== undefined)) return walls;
+  const faces = wallEndFaces(walls);
+  return walls.map((w, i) => {
+    const points = [...w.points];
+    wallEndsOfPoints.set(points, faces?.[i] ?? null);
+    return { ...w, points };
+  });
 }
 
 /** |cos| of the angle between two walls under which {@link throughAt} reads them as perpendicular:
@@ -762,7 +784,7 @@ export function lowerWallSet(
       layer: "wallFill",
       // A `hatch` of the solid material, which the DXF re-files per new wall material
       // (`classifyWallSet`'s `materials`); painted in the wall pen itself, never through a
-      // `<pattern>`, so every backend (the PDF too, which has no patterns) draws the one solid ink.
+      // `<pattern>`, so every backend draws the one solid ink.
       prim: {
         t: "hatch",
         region: loopsToPolygons(freshFill.loops),

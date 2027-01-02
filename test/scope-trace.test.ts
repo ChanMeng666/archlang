@@ -267,7 +267,7 @@ suite("a binding is one variable of one scope", () => {
       const { trace, value } = traceScopes(() => resolveAllUnmemoised(ast, BUILTIN_REGISTRY, world));
       expect(value.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
       const storey = trace.storeys.get(value.ir!)!;
-      const s = bindingSide(src, ast, definitionsOf(ast)[0]!, trace, new Map([[undefined, storey]]));
+      const s = bindingSide(src, ast, definitionsOf(ast)![0]!, trace, new Map([[undefined, storey]]))!;
       expect(trace.spend(MAX_TRACE_WORK - trace.work)).toBe(true);
       return s;
     };

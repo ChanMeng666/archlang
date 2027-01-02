@@ -109,6 +109,12 @@ export const LANEWAY_GLB_SHA256 = "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d
  * RM9.617 (coordinator's approval on #2512, 2026-12-26): aquarium moves. A straight wall runs along the rotunda where
  * the door `d_rot_n` stands, and the piece over the door is now cut at the same points as that wall: its outline gains
  * 865 mm², and the straight wall has 100 triangles for 92. The code without the change still gives the old value.
+ * RM9.934 moves corner-cafe (was 91e81f0e), courtyard-family (was 2606f472), furnished-flat (was 1ceff6b5),
+ * garden-house (was c3177cf2), hillside-villa (was c85de94a), practice-office (was 4ceda5de), relational (was
+ * 7e362d0c). A symbol that draws its own seats is built on the top and the seats the plan draws (`symbolSeating`):
+ * a `dining_table` was one top over its chairs' places, and the other seated pieces had their seats beside the
+ * drawn places. Only those pieces' nodes and the ledger rows of `dining_table` (height, material) differ from the
+ * old values' code.
  */
 export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "accessible.arch": "dd40ce66d84b073ea86a0c488c074917fae024829975633d49eafd84a5ed51a3",
@@ -117,39 +123,41 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "attached.arch": "532b189b51b5f3c579a764918ada54a68a5f92114cb6a34d3f41a08b634d894d",
   "bungalow.arch": "826f83457593a69f1e4480eb9eca46c7b9963f85891ae4bf247d761c40af7c2f",
   "classroom-block.arch": "1fadc91d41efe3e3abd97f1567c1ab6a1ba9821abae6f97a97ab3ef98ef8c94f", // RM9.510: a free wall end stops on its last point (was 1d249027). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 2dc8654e)
-  "clinic.arch": "a1a61eda7454e74c416b859e334c5ff1e78e52d05a5012357edd48ee9d0ca108",
-  "corner-cafe.arch": "91e81f0e8f0a5b890e64a53988e9f007e776b8146d899d1e0e877174e1fa5a42",
+  "clinic.arch": "3b6bc52dbf1862c33ebe23a82874aa2347c67682f9f65e847003d784a02573d0", // RM9.949 (was a1a61eda)
+  "corner-cafe.arch": "477824006fcf52c733c09219bac7fbf230f59f9cc31dbc283e39bda631b8ed3d",
   // RM9.347: courtyard-family bedroom window moved along the wall (was 61ea6b60).
-  "courtyard-family.arch": "2606f47235ee198fdfde271deeed1e2c01314f7e00f4c3c33ac9f54c9e876b3f",
+  "courtyard-family.arch": "06571be25d139981781fd2bb173cfd1a0007672f34bd3f56496a35f61a4b2d6e", // RM9.949 (was 7064086f)
   "courtyard-house.arch": "8b326609c7b787bdb0c5639bb1ee503a4b1e11d922f0d0494821936a39cbfffb",
-  "furnished-flat.arch": "1ceff6b5164f3798e4309ffb3c767a2401da7ce26f243677bbb1ea64f3b714b2",
+  "furnished-flat.arch": "89e5381d55ef9d7fad14b2d46d27491b0dee2bbea9b7920fe5c783654f4db0fc",
   "gallery-l.arch": "1e2dd5fb5c4decdf00cb876d91ca8baabc3ead09f0af5622f465e5634bd5c388",
-  "garden-house.arch": "c3177cf21a11a71d27c895a552e0678f27d213d61df2b82a18ae0c97d36e86d6",
+  "garden-house.arch": "8e42c66be9febc4280291e0e8b7efd55f0d7af41d25363d1c60c52888024ef7a",
   "garden-loft.arch": "f6b17aa0c5a8ba04df80051749060ef73f1620e1024c9e9326136df566d087e9", // RM9.438: example source edited (was 35df1af3)
   // RM9.630: parallel jambs on curved doorways (was fee83cab).
-  "hexagon-pavilion.arch": "c00a41ead01d5b3620d6c8b7f93a2ddadfd7a27b67e8c0cbfbe7404a2deab94b", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e9cb58d9). RM9.510: a free wall end stops on its last point (was 20ae57d7).
-  "hillside-villa.arch": "c85de94ae192f1ac1fbb6b7e1b6e6edbae246d1b59512fe34eec327b4a4fe8c7",
+  "hexagon-pavilion.arch": "084cf55807dd9e3670ae6c1b6420522d6807e4e3140a0911a53002334b55c164", // RM9.949 (was c00a41ea); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e9cb58d9). RM9.510: a free wall end stops on its last point (was 20ae57d7).
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was a26c693c).
+  "hillside-villa.arch": "2452165d923647f465a0ffd9691ab11d3a8c6b6c6fbc7e1b05acc0b246eddf3a",
   "imports.arch": "302dd35e4b6f071c1472946eff0272bf2dbe1dba541bb7774f92d0a1b075c7e8",
   // RM9.347: knob-flat bedroom window moved to the right wall (was f8855f0e).
   "knob-flat.arch": "052038a4d92c6a12106add6c1e41960a9b51d7469a459d84a133eb93dcd82d54",
   "laneway-house.arch": "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d",
   // RM9.630: parallel jambs on curved doorways (was db67f3e6).
   "library.arch": "9e097367e90bf49d0c4dae4f0b79df51a118883d3d59123a7b9a782733a158db",
-  "materials.arch": "94ff41ba4130e889f97a3a162020925fdb9306082306cbb13119d60988a16ff1", // RM9.424: the corner of two walls is mitred (was 32608081)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 94ff41ba).
+  "materials.arch": "a766494b3052b344fd585d6ee1d3010f2257c6dcf719676ae651688e0f601ad7", // RM9.424: the corner of two walls is mitred (was 32608081)
   "museum-wing.arch": "a9143e0a7950b7e2fc4fee74c0d7e29ddf2f99ada0f55d4e64802c44d0c9f83c",
   "museum-wings.arch": "895de6b8c64c1783ed8a03ee4a144663bdb9de6c790f0b011b307ad575177c58",
   "museum.arch": "28614f5fd5bd9c86a035eb7f0758fb548cb18e1cc828cf46c9f4ffd0b21e4ee3",
   "one-room.arch": "a179754c8a7e4c39d6b23f35a02a82444a72fa732d7360ac3ca77ee3a024a052",
   "parametric.arch": "9fc9e63fa39fb24101ab2a430201741f36b271515adf65b822d02fd120a78c58",
-  "practice-office.arch": "4ceda5de140c5c2495f6f9bfe8fb8ce34f7c24ae0530bcdad49cf6d1ace848e7",
-  "relational.arch": "7e362d0c2bde8853d98be440524a460321ceca62d4a4eaafee277ba5577f4d6b", // RM8.6c: a passage has its lining and casing (was 1ff31ff0)
+  "practice-office.arch": "4686b4cf71fe0a2949847abc8ea848968a2e24723aea8d4edc546d3486763f94",
+  "relational.arch": "ab4141eeefb11bd1bf152bf673eb21695491ebe14c2e8bd4e70874a6f3bb01aa", // RM8.6c: a passage has its lining and casing (was 1ff31ff0)
   "remodel.arch": "3b06753d01a7a80a7cc81be03bbbb5df4c3179f66ae2ee6ec67aafe9e88a0b5e",
-  "sheet-notes.arch": "8fb5ebf9aca6be8b8dbe9433b64633539026ed11e169ed5eff7132aaefdc1b0d",
+  "sheet-notes.arch": "fd278bf380e40ac22c3d55563b46be5b7d38f9ff4e213ab2a5e980285ea92ff4", // RM9.949 (was 8fb5ebf9)
   "studio.arch": "7a18485af7a7bdd29d138428b5519a8b2b17a4c97ceafc123a822d2f236b1642",
   "terrace-row.arch": "a5112a6c45246c0277e3f973ab62301a143bd0bd1468a6ea04d8393726a8cc1a",
   "themed.arch": "fac44c4b63f2bf89b3cb119d1fe9b481be55a7f3f6fc567e547caa427a3afb80",
   "tiny-house.arch": "38daab5fa05cfa64bed4b554ccbbe4f98445d7b6262cb160334ddeaa68ee99c4", // RM9.438: example source edited (was 5ea8711e)
-  "townhouse.arch": "3ce046e3cd09550fe7246c96dc1d28ea557c9c93385043ff782c0ac913ff7d73",
+  "townhouse.arch": "05dd06a6bbdeaadf29842003b09f145536ec2a88708429d02b5e2153472922fc", // RM9.949 (was 3ce046e3)
   "transit-hall.arch": "ed8dbb96bfd2033bd0890b1c7197d2757e98b9a5de0252b5ffd40adfc24a07a1",
   "turning-stair.arch": "d1bb98f3300230584fbe3d8ba6af358e46211de2d710462d7461e552c1fe3f6f",
   "two-bed.arch": "2ada28ed627f99864f9c068e94e731e5460f5a5df27f9c85e2c65fbea1e61dd8", // RM8.6c: a passage has its lining and casing (was cee1fb23)
@@ -189,6 +197,12 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
  * RM9.617 (coordinator's approval on #2512, 2026-12-26): aquarium moves. A straight wall runs along the rotunda where
  * the door `d_rot_n` stands, and the piece over the door is now cut at the same points as that wall: its outline gains
  * 865 mm², and the straight wall has 100 triangles for 92. The code without the change still gives the old value.
+ * RM9.934 moves corner-cafe (was ca453331), courtyard-family (was 1287abcb), furnished-flat (was ad2ae3c2),
+ * garden-house (was 32123cb0), hillside-villa (was 215e4a91), practice-office (was e1852a30), relational (was
+ * dfb07b55). A symbol that draws its own seats is built on the top and the seats the plan draws (`symbolSeating`):
+ * a `dining_table` was one top over its chairs' places, and the other seated pieces had their seats beside the
+ * drawn places. Only those pieces' nodes and the ledger rows of `dining_table` (height, material) differ from the
+ * old values' code.
  */
 export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "accessible.arch": "53ba297a17834f9c11d05417d4b91bcaf059adbe89903f29b12915db534814b6",
@@ -197,39 +211,41 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "attached.arch": "dfc566ae8baf876afd41f765f51707fbd9f199aa4707e453a50fd23693488e44",
   "bungalow.arch": "e2519e944c27868f458e35f43f9a216f24ca1b4d8b18e96f49803777ad5e2307",
   "classroom-block.arch": "89316767cd8f5425c847349786c262b38f813973f8aab3954b29bb65f743b6fd", // RM9.510: a free wall end stops on its last point (was aebc1f61). RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3b0f7446)
-  "clinic.arch": "a7e56a353857e4d4d6ec1a19140f6b08d4464396d5eeae92d1b3587614191571",
-  "corner-cafe.arch": "ca4533310c2282e53f31606663943dceb3779fbf7e9c979b74da5388b07738a1",
+  "clinic.arch": "7b59433fc361c2f9b79652e78dc59ae68b0140c438fdbda6fd731243c5d765ae", // RM9.949 (was a7e56a35)
+  "corner-cafe.arch": "f40d88235eaccc66c95fb9f8bbaf7f11d26698d19c7ffc470babd03dc33d2a9a",
   // RM9.347: courtyard-family bedroom window moved along the wall (was fbe00635).
-  "courtyard-family.arch": "1287abcbdccd62ac63bfb14bb19474f2c186a1cfbe94140a1696105402141cce",
+  "courtyard-family.arch": "7ce745294c8ec1ab71d594280a79d3a16929ae3717fe6e11c5ed970470b36353", // RM9.949 (was 823dc07b)
   "courtyard-house.arch": "28453e95836c5cccde64b56ed60d17ca624db1dac0862424a35795d950bbab9d",
-  "furnished-flat.arch": "ad2ae3c22d7da5b8b5e1f29895a9fb14a9b3c6ee649e3ae1a30dd6cb54076208",
+  "furnished-flat.arch": "498f23ef58ce05821103e8c02f7a43b320342ecf6223e54f9615cf405bebc67b",
   "gallery-l.arch": "cbbee7b11b6c962918aa35d0d76cfe0a0d386c895930ffc1da4f9ac3b5ad71fa",
-  "garden-house.arch": "32123cb0e70131adc76de3927d40fdc0db94512d81cfec7c09019bc5c1913148",
+  "garden-house.arch": "b9b246d2e3cbf8ad7939d22154e1cc61e174aa3368f1bf7a524619d5042967cf",
   "garden-loft.arch": "84dbab25285d05d779fec2dd8d17f25906a8398a2c6d3367faf30a19d9f79bba",
   // RM9.630: parallel jambs on curved doorways (was 13663035).
-  "hexagon-pavilion.arch": "380eb6d875e4519ddf46ff92a6005d8d3855796b87d36e9554f3962488c6e4dc", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 3a16b4e4). RM9.510: a free wall end stops on its last point (was dd7885d4).
-  "hillside-villa.arch": "215e4a914fb2b6d4d1ee8a5955e0adc198309def38ae4a5ad4a883806757f4bc",
+  "hexagon-pavilion.arch": "1bb9d8c3e60887859ce5c26cd4ffb1c86eadcd8d6973f52d6e40777171713619", // RM9.949 (was 380eb6d8); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 3a16b4e4). RM9.510: a free wall end stops on its last point (was dd7885d4).
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was c53be16e).
+  "hillside-villa.arch": "894511ee91f9d76edd9f98254baf7152193613e6ed8aa8451f29975e63838704",
   "imports.arch": "4f2190f700290bda98d5227f95ee358eb96fb6d3b26ac4126daaabf8ba13dbca",
   // RM9.347: knob-flat bedroom window moved to the right wall (was 8e83d3de).
   "knob-flat.arch": "572ba6e5fb8071da0b95975dd236bc14816470e971863a68d6e5cdc98b5fc2c2", // RM8.6c: a ledger row alone (was b7392222)
   "laneway-house.arch": "e78858b1b5866495f7a0a54ef132c44e3a416768abb0a150f05851c13001e89d",
   // RM9.630: parallel jambs on curved doorways (was 4691e8d5).
   "library.arch": "153d25bc858c9237cda669313e019b34bd069b3185183e46545edd836b4ec43c",
-  "materials.arch": "f6726d3cf0479e35d4b7c78cec08b1188f8699944126d9dc0f9c14a731a94128", // RM9.424: the corner of two walls is mitred (was 7921cee7)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was f6726d3c).
+  "materials.arch": "3582523d534d7560db554962fb5b6343379ec4be6e45621751d8435d5ea36524", // RM9.424: the corner of two walls is mitred (was 7921cee7)
   "museum-wing.arch": "8f34648eacd50c21e9e2152bfb1ca55a3532bdcea15324285c1324f9a603c4ac",
   "museum-wings.arch": "9ccc2f318828ac41ad7cc0db763da44390ae5b893bcb30532ecd9a92c24d4165",
   "museum.arch": "d21a2d5bbfbc67ecf0c48c3061603986f21c61f02d25dc7c1c4d51ba82503fd3",
   "one-room.arch": "d676cbba1460cc52f6b998a8d9234f314f42928f754114d106ed048dc93b5f45",
   "parametric.arch": "5d335059855baab6d8bf5f623e04724892ad5dbb9fdc3c53479644b90def0323",
-  "practice-office.arch": "e1852a3048fa5f992d4c0c5197f326b6394a902269037d6fd72d10f8c80a1f66",
-  "relational.arch": "dfb07b55eb0c9a9245b1b1befde97e5960ce657dfb3c0e8ea68774b3ac84ea91", // RM8.6c: a passage has its lining and casing (was 9d11c6d6)
+  "practice-office.arch": "c61cf8fc6922699584430076a4982f284452e0daf0e9a65de3367c9615130c06",
+  "relational.arch": "2e0517dff7404c644c6028c777ab1c7096b2a696fd368fbdf5b21d8a260ad976", // RM8.6c: a passage has its lining and casing (was 9d11c6d6)
   "remodel.arch": "ed3c657b58919b14e97e0f3c3d77330f976e98ce4ee4af40dfee95626abec83f",
-  "sheet-notes.arch": "5abc4e3d09c8496d45b9d3b5a18acdd20a1f2cb7b19ea20e4c93c4ca6aa28e42",
+  "sheet-notes.arch": "0e9a7b31919a9f639e6c98784662ddbb7abc33cb0ece69f1d7386e9c1376ec71", // RM9.949 (was 5abc4e3d)
   "studio.arch": "4bf7c9c425a909b7fba1d5194103768889c04b4da37b02b0e487a7a11de7da5d",
   "terrace-row.arch": "1f00c95aecaee640d4a2d7e8402842698e0de04089c077025aed70b7f4a0fefd",
   "themed.arch": "3ce4a1ed78d282ba29df63ec76cae5342e2ca06e660b3e5d4f0445f846d9de2e",
   "tiny-house.arch": "0caa06baa51bafd26513ba6fbcd40831400c6b8caa9a7f32415607db4ff9ef02",
-  "townhouse.arch": "f0f46a6c0e59b348e04c95e82fa72f119ee1b3f13ca600e7d11b276ed86968f5",
+  "townhouse.arch": "982fd0cabfcdc06b7b31a507a6ea7347e4b8b0e157bbbd4bd7e29382610420d6", // RM9.949 (was f0f46a6c)
   "transit-hall.arch": "b7f52edd310998acb44c74b318d9bc0306dc8009b6cbd4a0bfdb906cad96fca9",
   "turning-stair.arch": "135321e3a9ab6e0a00090f5b20cb13a16d080dfbff2825f6fccc6faf50d0ac58",
   "two-bed.arch": "1f1265d2fb7f71a4d1c25484e408a458caaa5645dc7343396f1ae60d4aa70ba1", // RM8.6c: a passage has its lining and casing (was 00738913)

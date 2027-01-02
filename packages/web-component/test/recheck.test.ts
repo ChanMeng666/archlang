@@ -990,9 +990,12 @@ group("side changes in one comparison", () => {
     );
     expect(all[1]!.result.goal?.[0]).toMatchObject({ mm: 3750, spareMm: 150 });
     expect(all[2]!.result.original).toEqual({ rewritten: ["entry study-area"] });
-    // The door is the living room's; the new warning is the study's.
+    // The door opens into the living room, and so the new warning is the living room's. It names the study behind it.
     const added = all[3]!.result.fresh?.comparison;
-    expect(added && !("why" in added) && added.added.map((f) => f.message.split(":")[0])).toEqual(["study"]);
+    expect(added && !("why" in added) && added.added.map((f) => f.message.split(":")[0])).toEqual(["lounge"]);
+    expect(added && !("why" in added) && added.added[0]!.message).toMatch(
+      /the door from outside into "Living", 640 mm clear\. The walk to "Study" meets the same bottleneck\.$/,
+    );
   });
 });
 

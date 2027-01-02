@@ -36,4 +36,12 @@ export const FIXED_NUMBERS: Readonly<Record<string, string>> = {
     "`takeoffSummary().quantities.walls[].length_face_mm` of the 16-room chain: both faces of its exterior wall add up to 201 m (and the same cell in `takeoffCsv` and the CLI's and the MCP tool's takeoff)",
   "622857.8601":
     "the height of the DXF's active viewport (group 40 of the `*Active` VPORT record) on the long-argument row: the drawing is as wide as its 15 thousand character label",
+  "793518.055859375":
+    "the same width before it is written, `Scene.width` on the long-argument row (a size, in `src/scene.ts`)",
+  "392159.0279296875":
+    "`Scene.chrome.margin.right` on the long-argument row: how far its 15 thousand character room label reaches past the plan",
+  "395159.0279296875":
+    "`Scene.chrome.margin.left` on the long-argument row: the same label's reach on the other side, past a room 3000 wide",
+  "793518.06":
+    "the width of the SVG's `viewBox` and its background on the long-argument row: the sheet is as wide as its 15 thousand character room label, centred in the room",
 };

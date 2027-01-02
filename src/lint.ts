@@ -16,10 +16,13 @@
  * `lint/ruleset.ts` (re-exported here, so the public surface is unchanged).
  */
 
+import { repeatedOfStools } from "./seating-stools.js";
 import type { NavStats } from "./analyze/nav-grid.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
+import { carryHint } from "./lint/carried.js";
 import { checkExpectations, expectUnfulfilled, type RoomNames } from "./lint/rules/expectations.js";
-import { resolvePlan } from "./resolve-full.js";
+import { checkedOptions, pluginFaultOf } from "./plugin-input.js";
+import { resolutionAsWritten, resolvePlan } from "./resolve-full.js";
 import { protectFixes } from "./publish-fixes.js";
 import { roomUses } from "./analyze/room-uses.js";
 import { createRegistry, type Runtime } from "./registry.js";
@@ -44,6 +47,7 @@ import { additionalSwingFindings } from "./lint/rules/doors.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { carryOverprint } from "./lint/overprint-ref.js";
 import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
+import { carryValues } from "./lint/values-ref.js";
 import { LINT_PROFILES, type LintOptions, type LintRuleset, resolveRuleset } from "./lint/ruleset.js";
 import { validateProfile, validateRuleset, validateSkip } from "./lint/ruleset-values.js";
 import { roofsAbove } from "./lint/roofs-above.js";
@@ -124,6 +128,7 @@ export type {
   LintCoverage,
   LintCoverageFamily,
   LintCoverageSkip,
+  SkippedCheck,
   LintFamily,
   LintSkipReason,
   LintUnclassifiedRoom,
@@ -136,7 +141,8 @@ export { LINT_RULES } from "./lint/rules/index.js";
  * when the plan has fatal errors (resolution failed — there is nothing sound to
  * check; compile/validate surfaces those). A `profile` that is no built-in one, a `skip` that names
  * no lint code, or a `ruleset` number no rule can use, is refused as its own error with no rule run
- * (`E_UNKNOWN_PROFILE`, `E_UNKNOWN_LINT_CODE`, `E_RULESET_VALUE`). Never throws.
+ * (`E_UNKNOWN_PROFILE`, `E_UNKNOWN_LINT_CODE`, `E_RULESET_VALUE`). So is a `plugins` entry that is no element
+ * definition, once the plan needs it (`E_PLUGIN_SHAPE`, at source offset 0). Never throws.
  *
  * With `skip`, every other finding stays, though a hint or a fix may differ ({@link LintOptions.skip}).
  * Silence is not a pass for the codes left out, and nothing here says which they were:
@@ -220,6 +226,26 @@ export function lintWork(source: string, opts: LintOptions = {}): LintWork {
 // result can enter a cache or stand in for an empty walk.
 const gridRefused = Symbol("grid refused");
 
+/**
+ * The ruleset `opts` asks for, and the errors that refuse it. Ruleset cascade: defaults → named
+ * profile → explicit per-call overrides. {@link lint} judges by it and `suggest` searches by it
+ * (`./suggest.ts`), so the two cannot read one set of options differently.
+ */
+export function lintRulesOf(opts: LintOptions): { rules: LintRuleset; refused: Diagnostic[] } {
+  // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
+  const unknown = validateProfile(opts.profile);
+  const profileRules = opts.profile && unknown.length === 0 ? LINT_PROFILES[opts.profile] : {};
+  const rules: LintRuleset = resolveRuleset(profileRules, opts.ruleset);
+  // A non-finite or out-of-range number would reach the rules and their grids: refuse the
+  // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
+  const refused = [
+    ...unknown,
+    ...validateSkip(opts.skip, Object.keys(LINT_CODE_LAYERS)),
+    ...validateRuleset(rules, opts.ruleset),
+  ];
+  return { rules, refused };
+}
+
 /** {@link lintWithCoverage}, counting the rules' work into `work`. */
 function lintRun(
   source: string,
@@ -228,18 +254,38 @@ function lintRun(
   additional?: Map<string, Diagnostic[]>,
   standalone = false,
   resolved?: ReturnType<typeof resolvePlan>,
+  /** Filled with the coverage of each report in `additional` that ran. */
+  coverages?: Map<string, LintCoverage>,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
-  // Ruleset cascade: defaults → named profile → explicit per-call overrides.
-  // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
-  const unknown = validateProfile(opts.profile);
-  const profileRules = opts.profile && unknown.length === 0 ? LINT_PROFILES[opts.profile] : {};
-  const rules: LintRuleset = resolveRuleset(profileRules, opts.ruleset);
-  // A non-finite or out-of-range number would reach the rules and their grids: refuse the
-  // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
-  const bad = [...unknown, ...validateSkip(opts.skip, Object.keys(LINT_CODE_LAYERS)), ...validateRuleset(rules)];
+  try {
+    return lintChecked(source, opts, work, additional, standalone, resolved, coverages);
+  } catch (e) {
+    // A drafting rule draws, and called a part a plugin's definition lacks (RM9.1004).
+    const fault = pluginFaultOf(e);
+    if (!fault) throw e;
+    return { diagnostics: [fault], coverage: null, layers: LINT_CODE_LAYERS };
+  }
+}
+
+function lintChecked(
+  source: string,
+  opts: LintOptions,
+  work: LintWork,
+  additional: Map<string, Diagnostic[]> | undefined,
+  standalone: boolean,
+  resolved: ReturnType<typeof resolvePlan> | undefined,
+  coverages: Map<string, LintCoverage> | undefined,
+): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
+  const { rules, refused: bad } = lintRulesOf(opts);
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
-  const { ir, levels, plan, diagnostics } = resolved ?? resolvePlan(source, opts);
-  if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
+  opts = checkedOptions(opts);
+  const { ir, levels, plan, diagnostics } = resolved
+    ? resolutionAsWritten(source, resolved, opts)
+    : resolvePlan(source, opts);
+  // A wrong `plugins` is the option's fault, as a wrong `skip` is, and lint says so itself. Paired with a
+  // compile, the compile has.
+  const wrongPlugins = (d: Diagnostic) => standalone && d.code === "E_PLUGIN_SHAPE" && d.span?.end === 0;
+  if (!ir) return { diagnostics: diagnostics.filter(wrongPlugins), coverage: null, layers: LINT_CODE_LAYERS };
   // A compile with plugins draws with their registry; so does a drafting rule (AF27).
   const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;
   const notes: SkipNote[] = [];
@@ -257,10 +303,15 @@ function lintRun(
   // A caller override is not itself a built-in profile. It cannot stand in for the
   // unmodified profile if a declaration remains unresolved.
   const reports = new Map<string | undefined, Diagnostic[]>();
+  /** What each additional report skipped, and its unclassified rooms: its own coverage, not the primary's. */
+  const extra: { name: string; notes: SkipNote[]; unclassified: LintUnclassifiedRoom[] }[] = [];
   if (additional) {
     for (const [name, diagnostics] of additional) {
       if (diagnostics.length) continue; // validateProfile rejected it
-      pushAll(diagnostics, lintResolved(ir, levels, builtin(name), work, plan, runtime, notes).diagnostics);
+      const from = notes.length;
+      const run = lintResolved(ir, levels, builtin(name), work, plan, runtime, notes);
+      pushAll(diagnostics, run.diagnostics);
+      extra.push({ name, notes: notes.slice(from), unclassified: run.coverage?.unclassifiedRooms ?? [] });
       stampRuleProfile(diagnostics, name);
       reports.set(name, diagnostics);
     }
@@ -304,17 +355,24 @@ function lintRun(
       }
     },
   );
+  const unjudged: SkipNote[] = unchecked
+    ? [
+        {
+          rule: expectUnfulfilled.name,
+          family: expectUnfulfilled.family,
+          reason: "plan-budget",
+          codes: [...expectUnfulfilled.codes, ...unchecked],
+        },
+      ]
+    : [];
+  for (const e of extra)
+    coverages?.set(e.name, foldCoverage(LINT_RULES, [...e.notes, ...unjudged], e.unclassified, levels.length || 1));
   if (unchecked && out.coverage) {
     notes.length = reported;
-    notes.push({
-      rule: expectUnfulfilled.name,
-      family: expectUnfulfilled.family,
-      reason: "plan-budget",
-      codes: [...expectUnfulfilled.codes, ...unchecked],
-    });
+    pushAll(notes, unjudged);
     out.coverage = foldCoverage(LINT_RULES, notes, out.coverage.unclassifiedRooms, levels.length || 1);
   }
-  for (const ds of reports.values()) protectFixes(source, plan, ds, carry);
+  for (const ds of reports.values()) protectFixes(source, plan, ds, carry, ir.sheet?.drawingFits);
   // RM1.6b: the ruleset numbers the rules cited name the built-in profile they came from.
   stampRuleProfile(
     out.diagnostics,
@@ -422,8 +480,9 @@ function lintResolved(
 export function lintWithProfiles(source: string, opts: Pick<LintOptions, "world">, names: (string | undefined)[]) {
   const profiles = new Map<string, Diagnostic[]>();
   for (const name of names) if (name !== undefined && !profiles.has(name)) profiles.set(name, validateProfile(name));
-  const base = lintRun(source, opts, newLintWork(), profiles);
-  return { ...base, profiles };
+  const coverages = new Map<string, LintCoverage>();
+  const base = lintRun(source, opts, newLintWork(), profiles, false, undefined, coverages);
+  return { ...base, profiles, coverages };
 }
 
 /** {@link lintWithCoverage}'s report alone; `null` when no rule ran: the plan does not resolve, or
@@ -594,7 +653,7 @@ function lintOne(
     rules,
     checks,
     building,
-    (reason, room, cap, host) =>
+    (reason, room, cap, host, inRun, codes) =>
       notes.push({
         rule: current.name,
         family: current.family,
@@ -603,6 +662,8 @@ function lintOne(
         ...(level !== undefined ? { level } : {}),
         ...(cap ? { cap } : {}),
         ...(host && !host.arc ? { straightHost: true } : {}),
+        ...(inRun ? { inRun } : {}),
+        ...(codes ? { codes } : {}),
       }),
     work,
     runtime,
@@ -639,6 +700,8 @@ function lintOne(
         ...(ctx.building.arrivalRooms.length ? [] : ["W_NO_ENTRANCE"]),
       ])
     : undefined;
+  const carried = carryHint(ctx);
+  const repeated = repeatedOfStools(ctx.furniture);
   for (const rule of checks) {
     current = rule;
     const unwanted = pass?.skip?.size ? rule.codes.filter((c) => pass.skip!.has(c)) : [];
@@ -669,8 +732,12 @@ function lintOne(
       });
     if (all) continue;
     try {
-      for (const d of rule.check(ctx))
-        if (!held.includes(d.code ?? "") && !unwanted.includes(d.code ?? "")) out.push(withFixProvenance(d));
+      for (const d of rule.check(ctx)) {
+        if (held.includes(d.code ?? "") || unwanted.includes(d.code ?? "")) continue;
+        if (repeated?.(d)) continue;
+        const hint = carried(d);
+        out.push(withFixProvenance(hint ? carry(d, { ...d, hints: [...d.hints!, hint] }) : d));
+      }
     } catch (err) {
       if (err !== gridRefused) throw err;
       ctx.skip("plan-budget");
@@ -697,11 +764,11 @@ function withFixProvenance(d: Diagnostic): Diagnostic {
 }
 
 /** `to`, a copy of `from`, carrying what is kept beside `from`: its ruleset reference (RM1.6b),
- *  its overprint detail (AL6), whether it is a second swing report and what its rule filed of its fix (`fix-for-all.ts`). Returns `to`. */
+ *  its overprint detail (AL6), its figures (AF125), whether it is a second swing report and what its rule filed of its fix (`fix-for-all.ts`). Returns `to`. */
 function carry<D extends Diagnostic>(from: Diagnostic, to: D): D {
   if (additionalSwingFindings.has(from)) additionalSwingFindings.add(to);
   const unfit = unfitForAll.get(from);
   if (unfit !== undefined) unfitForAll.set(to, unfit);
   if (provenForAll.has(from)) provenForAll.add(to);
-  return carryOverprint(from, carryRule(from, to));
+  return carryValues(from, carryOverprint(from, carryRule(from, to)));
 }

@@ -13,7 +13,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FC_SCALE, runs } from "./setup/fast-check.js";
+import { FC_SCALE, fuzzOptions, fuzzParts, runs } from "./setup/fast-check.js";
 
 const ROOT = resolve(__dirname, "..");
 const TEST_ROOTS = [
@@ -56,6 +56,8 @@ function callText(text: string, open: number): string {
     } else if (c === "/" && text[i + 1] === "*") {
       i = text.indexOf("*/", i + 2);
       if (i < 0) break;
+    } else if (c === "\\") {
+      i++; // an escape in a regular expression: `\(` opens nothing
     } else if (c === "(") depth++;
     else if (c === ")" && --depth === 0) return text.slice(open, i + 1);
   }
@@ -125,6 +127,67 @@ describe("fast-check run policy", () => {
     expect(runs(0)).toBe(1);
   });
 
+  it("retains inherited and explicit limits through PR scale and bounds extra draws", () => {
+    for (const scale of [0.25, 1]) {
+      expect(fuzzOptions(undefined, scale)).toEqual({});
+      expect(fuzzOptions(30_000, scale)).toEqual({ timeout: 30_000 });
+      expect(fuzzOptions(60_000, scale)).toEqual({ timeout: 60_000 });
+    }
+    for (const scale of [0.25, 1, 1.5, 10]) {
+      expect(fuzzOptions(120_000, scale).timeout).toBe(120_000);
+    }
+    expect(fuzzOptions(30_000, 1.25)).toEqual({ timeout: 37_500 });
+    expect(fuzzOptions(undefined, 10)).toEqual({ timeout: 50_000 });
+    expect(fuzzOptions(30_000, 10)).toEqual({ timeout: 120_000 });
+    expect(fuzzOptions(60_000, 1000)).toEqual({ timeout: 120_000 });
+    expect(fuzzOptions(30_000).timeout).toBe(FC_SCALE <= 1 ? 30_000 : Math.min(120_000, Math.round(30_000 * FC_SCALE)));
+  });
+
+  it("fuzzParts() shares out every run, in shares a 120 s test can hold (TR62)", () => {
+    for (const n of [1, 60, 80, 100, 150, 200, 300])
+      for (const scale of [0.25, 1, 2.5, 3, 10, 40]) {
+        const parts = fuzzParts(n, scale);
+        const at = `${n} runs at scale ${scale}`;
+        expect(
+          parts.reduce((sum, p) => sum + p.runs, 0),
+          at,
+        ).toBe(Math.max(1, Math.round(n * scale)));
+        for (const p of parts) expect(p.runs, at).toBeLessThanOrEqual(Math.ceil(2.5 * n));
+        expect(Math.min(...parts.map((p) => p.runs)), at).toBeGreaterThan(0);
+        expect(
+          parts.map((p) => p.index),
+          at,
+        ).toEqual(parts.map((_, i) => i));
+        expect(new Set(parts.map((p) => p.label)).size, at).toBe(parts.length);
+      }
+    for (const scale of [0.25, 1, 2.5])
+      expect(fuzzParts(80, scale)).toEqual([{ runs: 80 * scale, index: 0, label: "" }]);
+    expect(fuzzParts(80, 10).map((p) => p.runs)).toEqual([200, 200, 200, 200]);
+  });
+
+  it("no property with a written limit runs the nightly's whole count under it (TR62)", () => {
+    // A limit that does not grow with the count is for one share of it.
+    const FIXED = /\b\d+_000,?\s*\)$|^\([^{]*\{\s*timeout: \d+_000,?\s*\}/;
+    const nightly = read(".github/workflows/nightly.yml");
+    const step = nightly.slice(nightly.indexOf('FC_SCALE: "10"'));
+    const deep = [...step.slice(0, step.indexOf("- name:")).matchAll(/\btest\/[\w-]+\.test\.ts\b/g)].map((m) => m[0]);
+    expect(deep).toContain("test/fuzz.test.ts");
+    expect(deep.length).toBeGreaterThanOrEqual(8);
+    const limited = deep.flatMap((f) => {
+      const text = read(f);
+      const calls = [...text.matchAll(/\bit\(/g)].map((m) => callText(text, m.index + 2));
+      return calls.filter((c) => FIXED.test(c)).map((c) => ({ f, c }));
+    });
+    const shared = limited.filter(({ c }) => c.includes("numRuns: part.runs"));
+    expect([...new Set(shared.map(({ f }) => f))]).toEqual([
+      "test/fuzz.test.ts",
+      "test/equivariance-fuzz.test.ts",
+      "test/reroll-findrun-oracle.test.ts",
+    ]);
+    const whole = limited.filter(({ c }) => /numRuns:\s*runs\(/.test(c));
+    expect(whole.map(({ f, c }) => `${f} ${c.slice(0, 80)}`)).toEqual([]);
+  });
+
   it("the detector reads a call's whole body (red on an unseeded claim)", () => {
     const src = [
       "fc.assert(fc.property(a, (x) => { expect(seen.some((s) => s === x)).toBe(true); }), { numRuns: 5 });",
@@ -133,6 +196,8 @@ describe("fast-check run policy", () => {
     ].join("\n");
     const after =
       'it("x", () => {\n  fc.assert(fc.property(a, (x) => { n++; }), { numRuns: 5 });\n  expect(n).toBeGreaterThan(0);\n});';
+    const regex = `it("y", () => {\n  /a \\(/;\n});\n${src}\nit("z", () => { expect(n).toBeGreaterThan(0); });`;
+    expect(propertyCalls(regex).map((c) => c.claim)).toEqual([true, false, true]);
     expect(propertyCalls(after).map((c) => [c.claim, c.seeded])).toEqual([[true, false]]);
     expect(propertyCalls(src).map((c) => [c.claim, c.seeded])).toEqual([
       [true, false],

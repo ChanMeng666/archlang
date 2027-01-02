@@ -1,11 +1,12 @@
 /**
  * `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's
  * `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed
- * content is present. Four facts the resolved plan keeps only in underscore fields come from the
+ * content is present. Some facts the resolved plan keeps only in underscore fields come from the
  * core's other public outputs, and only for a plan that needs them: a reflected piece's `mirror`
- * (Plan JSON, `mirroredIds`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
+ * (Plan JSON, `mirroredIds`), which windows write a `reveal` or `frame` (Plan JSON, `revealedWindows`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
  * (`describe()`, `authoredSlabs`) and the wall a flat `roof overhang` or a joined wing's follows (`describe()`, `followedWalls`)
- * and the height of an `outdoor` surface's `steps` (`describe()`, `stepsFacts`). A plan the
+ * and the height of an `outdoor` surface's `steps` (`describe()`, `stepsFacts`). So do the stools of an island
+ * (`describe()`, `seatedIslands`). A plan the
  * core does not resolve, or one with nothing to raise, is refused with a code and the reason;
  * nothing is guessed.
  */
@@ -17,8 +18,8 @@ import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
 import { writtenPolygons } from "../scene3d/polygon-carry.js";
 import { type TerrainIncomplete, type TerrainTooLarge, terrainTooLarge } from "../scene3d/terrain.js";
-import type { Scene3D } from "../scene3d/types.js";
-import { um } from "../units.js";
+import type { Pt, Scene3D, SeatedSide } from "../scene3d/types.js";
+import { um, umPoint } from "../units.js";
 
 /** A warning of the package's own, on one storey. */
 export type Warning3D = (MixedHeightJoint | FloorOverlap | TerrainTooLarge | TerrainIncomplete) & { level: number };
@@ -55,14 +56,12 @@ export interface AdaptOptions {
 }
 
 /**
- * The first core release that carries every export this package reads: the seam (`resolvePlan`,
+ * The supported peer floor. Later optional exports are feature-detected. The seam (`resolvePlan`,
  * ADR 0031) arrived in 1.44.0, `hatchKey`/`hatchOf` (card A0b) in 1.45.0, `treadCount` (the
  * stairs, amendment 2026-11-06 to ADR 0031) in 1.57.0, `winderTreads` (a `winders` landing's
  * treads, amendment 2026-11-14) in 1.61.0, `roofValleys` (card RM9.314) and `dormeredSurfaces` (card
- * RM9.430) in 1.76.0. An older core still builds everything but the stairs
- * (`stair-no-flights`), a `winders` landing's treads (`stair-winders-not-read`), the valleys and the
- * wall dormers; only a core
- * without `resolvePlan` or `hatchKey` is refused, `E3D_CORE_TOO_OLD`. Kept equal to the
+ * RM9.430) in 1.76.0. Without `windowFloorSide`, window trim uses the floor polygons.
+ * Only a core without `resolvePlan` or `hatchKey` is refused, `E3D_CORE_TOO_OLD`. Kept equal to the
  * `peerDependencies` floor (`test/package-meta.test.ts`).
  */
 export const MIN_CORE = "1.76.0";
@@ -79,13 +78,42 @@ const hasHanded = (storeys: readonly Storey[]): boolean =>
  * plan that holds a handed piece, so every other plan is resolved once, as before.
  */
 export function mirroredIds(source: string, world: World | undefined, n: number): Array<ReadonlySet<string> | null> {
+  return idsOfPages(source, world, n, (j) =>
+    j.furniture.flatMap((f) => (f.mirror === true && f.id !== undefined ? [f.id] : [])),
+  );
+}
+
+/**
+ * Per storey, the ids of the windows that write `reveal` or `frame` (card RM9.1112), read from the core's Plan JSON
+ * as {@link mirroredIds} reads a reflection, and `null` (unknown) where that is. Called only for a plan that writes
+ * one of the two ({@link writesReveal}). A core without the clauses writes neither field.
+ */
+export function revealedWindows(
+  source: string,
+  world: World | undefined,
+  n: number,
+): Array<ReadonlySet<string> | null> {
+  return idsOfPages(source, world, n, (j) =>
+    j.openings.flatMap((o) =>
+      o.kind === "window" && o.id !== undefined && ("reveal" in o || "frame" in o) ? [o.id] : [],
+    ),
+  );
+}
+
+/** What `idsOf` finds on each storey's page of the core's Plan JSON; each `null` where the pages are not the storeys'. */
+function idsOfPages(
+  source: string,
+  world: World | undefined,
+  n: number,
+  idsOf: (page: core.PlanJson) => string[],
+): Array<ReadonlySet<string> | null> {
   const unknown = Array.from({ length: n }, (): ReadonlySet<string> | null => null);
   const planToJson = (core as Partial<typeof core>).planToJson;
   if (typeof planToJson !== "function") return unknown;
   const r = planToJson(source, world ? { world } : {});
   const pages = r.pages ? r.pages.map((p) => p.json) : r.json ? [r.json] : [];
   if (pages.length !== n) return unknown;
-  return pages.map((j) => new Set(j.furniture.flatMap((f) => (f.mirror === true && f.id !== undefined ? [f.id] : []))));
+  return pages.map((j) => new Set(idsOf(j)));
 }
 
 /**
@@ -193,6 +221,34 @@ export function stepsFacts(
 }
 
 /**
+ * Per storey of `levels`, the cabinets, the seated side and the stools of each island with a `seating`, by its id (card
+ * RM9.957), from the core's public `describe()`. Called only for a plan that may write one ({@link mayBeSeated}).
+ */
+export function seatedIslands(
+  source: string,
+  world: World | undefined,
+  levels: readonly number[],
+): Array<ReadonlyMap<string, SeatedSide>> {
+  const d = core.describe(source, world ? { world } : {});
+  return levels.map((n) => {
+    const pieces = d.levels ? d.levels.find((l) => l.level === n)?.furniture : d.furniture;
+    return new Map(
+      (pieces ?? []).flatMap(({ id, cabinet, seating }): Array<[string, SeatedSide]> => {
+        const side = seating?.[0];
+        if (!side || !cabinet) return [];
+        const edge: [Pt, Pt] = [umPoint(side.from), umPoint(side.to)];
+        return [[id, { cabinet: cabinet.map(umPoint), edge, stools: side.stools.map(umPoint) }]];
+      }),
+    );
+  });
+}
+
+/** Whether the plan may seat an island: it holds one, and the word is in its text or could be in a file it imports. */
+const mayBeSeated = (source: string, plan: PlanNode | undefined, storeys: readonly Storey[]): boolean =>
+  (source.includes("seating") || !!plan?.imports.length) &&
+  storeys.some((s) => s.ir.elements.some((e) => e.kind === "furniture" && assetFor(e.category) === "t0:island"));
+
+/**
  * Per storey, the ids of the `sliding` and `glazed_sliding` doors a `place` reflects (card RM9.145):
  * their two panels swap tracks. The core's drawing says it (`toScene`, each node under its element's
  * id): it draws the fixed panel first, on the track `slide` times the wall's normal unless the door is
@@ -233,13 +289,29 @@ export function mirroredDoors(storeys: readonly Storey[]): Array<ReadonlySet<str
 
 /** Whether the parsed plan, its components and imports included, writes a `mirror` anywhere. */
 export function writesMirror(plan: PlanNode | undefined): boolean {
+  return writes(plan, (n) => "mirror" in n && n.mirror !== undefined);
+}
+
+/** Whether the parsed plan, its components and imports included, writes a window's `reveal` or `frame` anywhere. */
+export function writesReveal(plan: PlanNode | undefined): boolean {
+  return writes(
+    plan,
+    (n) =>
+      "kind" in n &&
+      n.kind === "window" &&
+      (("reveal" in n && n.reveal !== undefined) || ("frame" in n && n.frame !== undefined)),
+  );
+}
+
+/** Whether `is` holds for any node of the parsed plan. */
+function writes(plan: PlanNode | undefined, is: (node: object) => boolean): boolean {
   const seen = new Set<object>();
   const work: unknown[] = [plan];
   while (work.length > 0) {
     const v = work.pop();
     if (typeof v !== "object" || v === null || seen.has(v)) continue;
     seen.add(v);
-    if ("mirror" in v && v.mirror !== undefined) return true;
+    if (is(v)) return true;
     for (const x of v instanceof Map ? v.values() : Object.values(v)) work.push(x);
   }
   return false;
@@ -381,6 +453,7 @@ export function adaptForDrawing(source: string, opts: AdaptOptions, sheet?: Shee
               : storeys.map(() => new Set<string>()),
           }
         : {}),
+      ...(writesReveal(res.plan ?? undefined) ? { revealed: revealedWindows(source, opts.world, storeys.length) } : {}),
       heightAuthored: writtenHeights(res.plan ?? undefined, sheet?.written),
       sheet,
       // Only a roof with planes below another storey can reach it (card RM9.420).
@@ -400,6 +473,15 @@ export function adaptForDrawing(source: string, opts: AdaptOptions, sheet?: Shee
       ...(storeys.some((s) => s.ir.elements.some((e) => e.kind === "outdoor" && e.steps))
         ? {
             steps: stepsFacts(
+              source,
+              opts.world,
+              storeys.map((s) => s.level),
+            ),
+          }
+        : {}),
+      ...(mayBeSeated(source, res.plan ?? undefined, storeys)
+        ? {
+            seated: seatedIslands(
               source,
               opts.world,
               storeys.map((s) => s.level),

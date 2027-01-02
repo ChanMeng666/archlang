@@ -73,7 +73,7 @@ An independent test by MeltFlex (November 2026) ran the same brief through ArchL
 
 Plan drawings in the core, not permit drawings. It does not read images. Clearances are advisory.
 
-"3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours, and the terrain a plan writes; any other ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM."
+"3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours, and the terrain a plan writes; any other ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM." [Check limits](https://archlang.uk/passed-check).
 
 ## For your agent
 
@@ -83,12 +83,14 @@ To draw plans, give it the whole language in one call, or the one-page [`spec.ll
 npx -y @chanmeng666/archlang context
 ```
 
-To change ArchLang itself, clone the repository and point it at [`AGENTS.md`](AGENTS.md).
+To change ArchLang, clone the repository and point it at [`AGENTS.md`](AGENTS.md).
 
-[MCP clients](https://archlang.uk/mcp) · [Agents](https://archlang.uk/agents) · [Full overview](docs/overview.md) · [Language reference](docs/language-reference.md)
+[MCP clients](https://archlang.uk/mcp) · [Agents](https://archlang.uk/agents) · [Overview](docs/overview.md) · [Language reference](docs/language-reference.md)
 
-[What's new](https://archlang.uk/whats-new) · [Related work and open questions](https://archlang.uk/related-work) · [Pin a version and check its build](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built)
+[What's new](https://archlang.uk/whats-new) · [Related work](https://archlang.uk/related-work) · [Pin a version](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built)
 
 <sub>[Release notes](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md) (installed: `node_modules/@chanmeng666/archlang/CHANGELOG.md`) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)</sub>
 
-<sub>ArchCanvas is a hosted app built on ArchLang. Maintained by [Chan Meng](https://github.com/ChanMeng666), a single maintainer; written with AI coding agents and checked in CI. [Governance](GOVERNANCE.md).</sub>
+[ArchLang by Chan Meng](https://archlang.uk) is not related to `archlang.dev`, `archlang.org` or other projects named ArchLang.
+
+<sub>Written with AI coding agents, checked in CI. [Governance](GOVERNANCE.md). ArchCanvas is a hosted app built on ArchLang.</sub>

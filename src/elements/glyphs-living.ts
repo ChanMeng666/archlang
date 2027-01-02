@@ -40,9 +40,8 @@
  * with the outlines of the pieces standing on it. No fill makes the first true independently
  * of source order; the detail pen throughout makes the third.
  *
- * **The L-sofa leaves a quarter of its footprint empty.** Every furniture rule measures an
- * axis-aligned box, so its empty quadrant is checked as though it were solid;
- * {@link drawSofaL} says why that is the honest choice today and what the real fix would be.
+ * **The L-sofa leaves a quarter of its footprint empty.** The checks read the L it draws and take the
+ * empty quadrant as floor (`../drawn-runs.ts`); see {@link drawSofaL}.
  *
  * **The piano is the only symbol whose footprint was withheld on purpose.** Giving it one
  * would make `against wall` legal, and that form would face the keyboard into the wall.
@@ -79,7 +78,6 @@ import {
   bulgeArc,
   centerOf,
   chairAt,
-  CHAIR_BAND,
   clamp,
   clampCount,
   dashedPoly,
@@ -89,6 +87,7 @@ import {
   ovalPath,
   rectPoly,
   roundedL,
+  seatedTop,
   shortSide,
   tableChairs,
 } from "./glyph-lib.js";
@@ -244,7 +243,7 @@ export function drawTable(r: Rect, g: GlyphCtx): SceneNode[] {
  * Prim count: `2 + 2 × chairs`, i.e. 10 for the square four-seater and 22 at the clamp.
  */
 export function drawDiningTable(r: Rect, g: GlyphCtx): SceneNode[] {
-  drawTable(insetRect(r, CHAIR_BAND), g);
+  drawTable(seatedTop(r), g);
   drawChairs(g, diningChairs(r));
   return g.nodes;
 }
@@ -481,17 +480,14 @@ export function sofaLRunDepth(w: number, h: number): number {
  * the reflex corner where the two seat fronts meet left SHARP — a seam in the real piece, not a
  * radius. The bottom-right quadrant is open floor, which is what makes it read as an L.
  *
- * **The footprint stays the bounding RECTANGLE, deliberately.** Every furniture rule —
- * `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_FURNITURE_WALL_COLLISION`, both walkability
- * grids — measures `RFurniture.size`, an axis-aligned box, and there is no per-category shape
- * hook for any of them. So an L-sofa is checked as though its empty quadrant were solid: a
- * coffee table tucked into the L raises `W_FURNITURE_OVERLAP` even though nothing touches.
- * Teaching one rule about the L and not the other four would be worse than this — the drawing
- * and the lint would disagree in a way nothing tests — so the honest fix is a shape seam
- * shared by all five, which is not this change. One rule reads the drawn L, not the box:
- * `W_SEAT_FACING_WALL` asks where the two seat FRONTS are, the inner edges `D` in from the back
- * edge and the return's back, and takes `D` from {@link sofaLRunDepth}, the function this
- * symbol is drawn with, so the drawing and that rule cannot disagree.
+ * **`size` stays the bounding RECTANGLE; what is checked is the L.** The piece is placed, labelled and
+ * described by its box. `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_FURNITURE_WALL_COLLISION`, both
+ * walkability grids, `repair` and `furnish` all read the drawn L through one seam, `../drawn-runs.ts`,
+ * as they read a furniture `polygon`: teaching one of them and not the others would make them disagree.
+ * It takes `D` from {@link sofaLRunDepth}, the function this symbol is drawn with, as
+ * `W_SEAT_FACING_WALL` does for the two seat FRONTS (the inner edges `D` in from the back edge and the
+ * return's back), so the drawing and the checks cannot disagree. A door's swing
+ * (`W_SWING_OBSTRUCTED`) still reads the box, in lint and in `repair` alike.
  *
  * **It is handed**: the return is on the LEFT. A mirrored `place` draws the mirror image
  * (`glyph-chirality.ts` derives that from the drawing), so a right-hand L is a mirrored one.
@@ -699,8 +695,8 @@ export function drawPiano(r: Rect, g: GlyphCtx): SceneNode[] {
   const x1 = r.x + r.w;
   const y1 = r.y + r.h;
   const w = r.w;
-  const bench = r.h >= w * 1.3;
-  const yc = bench ? r.y + w * 0.3 : r.y;
+  const frame = pianoBench(r);
+  const yc = pianoCase(r).y;
   const L = y1 - yc;
   const s = Math.min(w, L);
   const gc = grandCase(x0, yc, x1, y1);
@@ -724,13 +720,23 @@ export function drawPiano(r: Rect, g: GlyphCtx): SceneNode[] {
     g.vertical(x, kb.y, kb.y + kb.h);
   }
 
-  if (bench) {
-    const frame: Rect = rectangle(x0 + w * 0.25, r.y + w * 0.03, w * 0.5, w * 0.2);
+  if (frame) {
     g.rounded(frame, frame.h * 0.12);
     const pad = insetRect(frame, 0.14);
     g.roundedDetail(pad, pad.h * 0.12, g.basin);
   }
   return g.nodes;
+}
+
+/** The bench {@link drawPiano} draws before the keys at footprint `r`, or `null` where it has no room for one. */
+export function pianoBench({ x, y, w, h }: Rect): Rect | null {
+  return h >= w * 1.3 ? rectangle(x + w * 0.25, y + w * 0.03, w * 0.5, w * 0.2) : null;
+}
+
+/** The box of the case {@link drawPiano} draws at footprint `r`: what the bench's zone leaves. */
+export function pianoCase(r: Rect): Rect {
+  const y = pianoBench(r) ? r.y + r.w * 0.3 : r.y;
+  return rectangle(r.x, y, r.w, r.y + r.h - y);
 }
 
 // ---------------------------------------------------------------------------

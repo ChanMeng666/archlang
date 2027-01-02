@@ -10,7 +10,7 @@ import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry
 import type { CadPart, SceneNode } from "../scene.js";
 import { cadTurnOf } from "../scene.js";
 import type { ROpening } from "../ir.js";
-import { segmentDirAt } from "../geometry.js";
+import { distPointToWallSegment, onWallReach, segmentDirAt } from "../geometry.js";
 import {
   leadOf,
   parseAttachTarget,
@@ -23,7 +23,7 @@ import {
 import { fixesFrom, noteOpeningLines, offWallFix, settleOffWall, openingWidthFix } from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { openingCover, passageCover } from "./glyph-lib.js";
-import { noteSquare } from "../ir/silent-accepts.js";
+import { noteSquare, noteWidth, parseSnapLength } from "../ir/silent-accepts.js";
 import {
   heightsInOrder,
   hostWallHeight,
@@ -77,7 +77,7 @@ export const opening: ElementDef = {
         required: true,
         read(keep) {
           ctx.next();
-          const v = readDoorwayWidth(ctx);
+          const v = readDoorwayWidth(ctx, parseSnapLength);
           if (keep) width = v;
         },
       },
@@ -110,6 +110,7 @@ export const opening: ElementDef = {
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Opening "${id}"`, "an opening's width", n.width, wv, n.span);
     const width = ctx.snap(wv) || wv;
+    noteWidth(ctx, "Opening", n.width, wv, width, n.span);
     if (width <= 0) {
       ctx.diag({
         severity: "error",
@@ -150,10 +151,18 @@ export const opening: ElementDef = {
       at,
       width,
       host,
+      ...(!lead &&
+      n.wall !== undefined &&
+      n.wall !== "partition" &&
+      host &&
+      distPointToWallSegment(at, host) > onWallReach(host.thickness)
+        ? { _hostNamed: true as const }
+        : {}),
       ...doorwayJambs(host, width, ctx, n),
       ...heights(host),
       span: n.span,
       ...lead?.measured,
+      ...lead?.attached,
       ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
       ...(lead && host ? leadOf(n, relation !== undefined) : {}),
     };

@@ -22,15 +22,16 @@
  * helpers to keep parity with the SVG output. This duplicates the chrome geometry
  * (also in `backends/svg.ts`) — a deliberate, bounded cost until chrome itself
  * moves into the Scene in a later phase. A `hatch` is the same multi-loop nonzero path a
- * `region` is, so both share one `case` in {@link drawNode}. Two kinds of hatch draw the very
+ * `region` is, so both share one `case` in {@link drawNode}. Three kinds of hatch draw the very
  * pattern the SVG `<defs>` carries, as a PDF tiling pattern read back from the same builder
  * (`hatchPattern`, `src/hatches.ts`; {@link patternCell}): every hatch on the `floor` pass (an
  * `outdoor` surface's pattern over its tint, a room's `floor` over its fill or wash, card RM9.122
  * (1)), stopped short of the labels in it as the SVG's knock-out stops it ({@link knockoutMasks}),
  * and every legend swatch, re-framed as the SVG frames it (card RM9.114 (2): at 1:500 the flat
- * stand-in made the paving, poché and tarmac swatches one colour). Every other pattern (the walls'
- * poché) keeps a flat stand-in: `fillColor` collapses the `url(#…)` ref to {@link Theme.pocheBase},
- * except where `tintUnderPattern` (`src/sheet-table-nodes.ts`) names a colour underneath, which then
+ * stand-in made the paving, poché and tarmac swatches one colour), and the walls' fills of a page
+ * with a hatched wall whose material, scale or angle is not the default (card RM9.1070,
+ * {@link wallPatterns}). Every other pattern (the walls of any other page) keeps a flat stand-in: `fillColor` collapses
+ * the `url(#…)` ref to {@link Theme.pocheBase}, except where `tintUnderPattern` (`src/sheet-table-nodes.ts`) names a colour underneath, which then
  * shows with no fill over it.
  * The `wallFill` layer is exactly one `hatch` primitive, so a switch with no `hatch`
  * case draws every wall hollow; the `default` below is an exhaustiveness guard so a
@@ -50,12 +51,14 @@
  */
 
 import type { Point } from "../ast.js";
+import type { Bounds } from "../geometry.js";
 import type { Paint, PathLoop, Scene, SceneNode } from "../scene.js";
 import { AREA_BASIS_NOTE, RENDER_PASSES } from "../scene.js";
-import type { Theme } from "../theme.js";
+import { hslToHex, type Theme } from "../theme.js";
 import {
   areaNoteFooter,
   historicalNorth,
+  northWordAt,
   layoutChrome,
   scaleBarLabel,
   type TitleRow,
@@ -65,7 +68,8 @@ import {
   titleRows,
 } from "../chrome-layout.js";
 import { plainText } from "../text-safe.js";
-import { textLines } from "../text-layout.js";
+import { clusterCut } from "../text-metrics.js";
+import { placedLines } from "./text-lines.js";
 import { northBearingDeg } from "../algebra/d4.js";
 import { BUNDLED_FONT_FAMILY, type FontPlan, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
 import { diag } from "../diag.js";
@@ -73,8 +77,17 @@ import { importPdfkit } from "../optional-import.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { tintUnderPattern } from "../sheet-table-nodes.js";
 import { isGroundSurfacePattern } from "./ground-pattern.js";
-import { hatchId, hatchPattern, type HatchSpec } from "../hatches.js";
-import { fmt2, fmt4, outOfRangeDiagnostic } from "../num-format.js";
+import {
+  DEFAULT_MATERIAL,
+  hatchId,
+  hatchPattern,
+  type HatchSpec,
+  hatchTileSize,
+  MAX_HATCH_SEGMENTS,
+  META,
+  patternId,
+} from "../hatches.js";
+import { fmt2, fmt4, fmtMessage, outOfRangeDiagnostic } from "../num-format.js";
 import { effDash, knockoutMasks, renderSvg } from "../backends/svg.js";
 import { SHEET_WORDS } from "../sheet-text.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
@@ -104,13 +117,68 @@ const PDF_EPOCH_MS = 0;
 /** A paint with the dash the node is drawn with (`effDash`: any even number of lengths, where a paint's own is a pair). */
 type DashedPaint = Omit<Paint, "dash"> & { dash?: readonly number[] };
 
+/** Degrees in one unit of a CSS angle; a bare number is degrees. */
+const ANGLES: Record<string, number> = { "": 1, deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+
+const byteHex = (n: number): string =>
+  Math.round(Math.min(255, Math.max(0, n)))
+    .toString(16)
+    .padStart(2, "0");
+
+/** A number and its unit. It can be read in one way only, which keeps the work bounded. */
+const COLOUR_ARG = String.raw`([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)(%|deg|grad|rad|turn)?`;
+/** The two ways CSS writes a colour function: commas throughout, or spaces with the alpha after a `/`. */
+const COLOUR_CALLS = [
+  [String.raw`\s*,\s*`, String.raw`\s*,\s*`],
+  [String.raw`\s+`, String.raw`\s*/\s*`],
+].map(
+  ([gap, alpha]) =>
+    new RegExp(
+      String.raw`^(rgb|hsl)a?\(\s*${[COLOUR_ARG, COLOUR_ARG, COLOUR_ARG].join(gap)}(?:${alpha}${COLOUR_ARG})?\s*\)$`,
+    ),
+);
+
+/**
+ * A CSS colour in a form pdfkit reads, or null where it paints nothing. pdfkit takes hex digits and
+ * names, and skips any other string without a word, leaving the last colour on (or black). So
+ * `rgb()` and `hsl()`, in the comma and the space form, become hex digits, with alpha digits where
+ * they carry an alpha ({@link alphaHex}). What is not one of these, a call CSS would refuse among
+ * them, comes back as written: `reads` ({@link colourReader}) then says whether pdfkit knows it.
+ */
+function ink(colour: string): string | null {
+  colour = colour.trim();
+  const c = colour.toLowerCase();
+  if (c === "none" || c === "transparent") return null;
+  if (c === "currentcolor") return "#000000"; // No element of the SVG sets `color`.
+  if (c === "rebeccapurple") return "#663399"; // The one CSS name pdfkit's table lacks.
+  const call = COLOUR_CALLS[0]!.exec(c) ?? COLOUR_CALLS[1]!.exec(c);
+  if (!call) return colour;
+  const arg = (i: number) => ({ n: Number(call[i]), unit: call[i + 1] ?? "" });
+  const [x, y, z] = [arg(2), arg(4), arg(6)];
+  const a = call[8] === undefined ? undefined : arg(8);
+  // Only a hue is an angle, and a hue is never a percentage. Between commas CSS also wants both of `hsl()`'s
+  // shares in percent, and `rgb()`'s three all percent or none.
+  const turns = call[1] === "hsl" ? ANGLES[x.unit] : undefined;
+  if ((call[1] === "hsl" ? [y, z, a] : [x, y, z, a]).some((v) => v && v.unit !== "" && v.unit !== "%")) return colour;
+  if (c.includes(",") && (y.unit !== z.unit || (call[1] === "hsl" ? y.unit !== "%" : x.unit !== y.unit))) return colour;
+  const share = (v: { n: number; unit: string }, whole: number): number => (v.unit === "%" ? (v.n / 100) * whole : v.n);
+  const unit = (n: number): number => Math.min(1, Math.max(0, n));
+  let hex: string;
+  if (call[1] === "rgb") hex = `#${[x, y, z].map((v) => byteHex(share(v, 255))).join("")}`;
+  else {
+    if (turns === undefined) return colour;
+    const turn = (x.n * turns) / 360;
+    hex = hslToHex(turn - Math.floor(turn), unit(y.n / 100), unit(z.n / 100));
+  }
+  const alpha = a ? unit(share(a, 1)) : 1;
+  return alpha < 1 ? hex + byteHex(alpha * 255) : hex;
+}
+
 /** Resolve a Paint fill to a concrete PDF colour, or null for no fill. */
 function fillColor(paint: DashedPaint, theme: Theme): string | null {
   const f = paint.fill;
-  if (!f || f === "none") return null;
   // SVG hatch pattern refs have no PDF equivalent → fill with the poché base.
-  if (f.startsWith("url(")) return theme.pocheBase;
-  return f;
+  return f ? ink(f.startsWith("url(") ? theme.pocheBase : f) : null;
 }
 
 function regionPath(loops: Point[][]): string {
@@ -137,7 +205,7 @@ function loopsPath(loops: PathLoop[]): string {
 
 // PDF's zero-width pen is a visible device hairline. SVG omits that stroke.
 const strokeColor = (paint: DashedPaint): string | null =>
-  paint.width !== 0 && paint.stroke && paint.stroke !== "none" ? paint.stroke : null;
+  paint.width !== 0 && paint.stroke ? ink(paint.stroke) : null;
 
 /** PDFKit treats the last byte as blue. Split CSS alpha off before it reads the RGB channels. */
 function alphaHex(colour: string | null | undefined): { rgb: string; opacity: number } | undefined {
@@ -149,6 +217,8 @@ function alphaHex(colour: string | null | undefined): { rgb: string; opacity: nu
 
 /** Opacity persists in the PDF graphics state. Keep it local to this path, separately for each paint. */
 function paintPath(doc: any, fill: string | null, stroke: string | null): void {
+  fill &&= ink(fill);
+  stroke &&= ink(stroke);
   const f = alphaHex(fill);
   const s = alphaHex(stroke);
   if (f || s) doc.save();
@@ -165,6 +235,28 @@ function paintPath(doc: any, fill: string | null, stroke: string | null): void {
   else if (stroke !== null) doc.stroke(stroke);
   else doc.addContent("n"); // End the path unpainted. stroke() would draw it in the last pen.
   if (f || s) doc.restore();
+}
+
+/**
+ * Write each path straight before the operator that paints or clips it, after the state set in
+ * between. PDF allows no other operator there (ISO 32000-1, 8.2), but pdfkit writes a colour when
+ * it paints, and the callers here set pens and opacity on a path already begun. State never moves
+ * a path, since no caller changes the matrix between the two.
+ */
+function holdPaths(doc: any): void {
+  const add = doc.addContent;
+  let path: string[] = [];
+  doc.addContent = (op: string): unknown => {
+    if (/ (?:[mlcv]|re)$|^h$/.test(op)) {
+      path.push(op);
+      return doc;
+    }
+    if (/^(?:[fBW]\*?|S|n)(?: n)?$/.test(op)) {
+      for (const p of path) add.call(doc, p);
+      path = [];
+    }
+    return add.call(doc, op);
+  };
 }
 
 /** Apply fill/stroke/width/dash to the path currently built on `doc`. */
@@ -382,8 +474,138 @@ function patternCell(markup: string, unit: number): PatternCell {
   return { w: w * unit, h: h * unit, rotate, base, ink, ops: ops.join("\n") };
 }
 
-/** A colour pdfkit reads as a pattern's paint without a name table: `#rgb` or `#rrggbb`. */
-const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+/** Whether pdfkit knows a colour: `#rgb`, `#rrggbb`, or a name in its own table, asked of the class itself. */
+function colourReader(PDFDocument: any): (colour: string) => boolean {
+  return (c) =>
+    /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c) ||
+    (/^[a-z]+$/i.test(c) && PDFDocument.prototype._normalizeColor.call({ spotColors: {} }, c) !== null);
+}
+
+/** What a colour pdfkit does not know is drawn in: a grey that hides neither lines nor words. */
+const UNREAD_COLOUR = "#808080";
+/** How many such colours the warning lists, and how much of each. */
+const UNREAD_LISTED = 8;
+const UNREAD_CHARS = 40;
+
+/** Draw each colour pdfkit does not know in {@link UNREAD_COLOUR} and note it, where pdfkit would keep the last one. */
+function catchUnread(doc: any, reads: PatternCtx["reads"], unread: Set<string>): void {
+  const set = doc._setColor;
+  doc._setColor = (colour: unknown, stroke: boolean): unknown => {
+    if (typeof colour === "string" && !reads(colour)) {
+      unread.add(colour);
+      colour = UNREAD_COLOUR;
+    }
+    return set.call(doc, colour, stroke);
+  };
+}
+
+/** How many wall materials the density warning lists. */
+const DENSE_LISTED = 8;
+
+/** About how many times a tile of `w` by `h` repeats over a nonzero region: its area over the tile's. */
+function tilesOver(region: readonly Point[][], w: number, h: number): number {
+  // A hole runs against its outer loop, so the signed areas leave the solid. Taken from the loop's
+  // first point, which keeps the figure right far from the origin.
+  let twice = 0;
+  for (const loop of region) {
+    const o = loop[0];
+    for (let i = 1; i + 1 < loop.length; i++) {
+      const [a, b] = [loop[i]!, loop[i + 1]!];
+      twice += (a.x - o!.x) * (b.y - o!.y) - (b.x - o!.x) * (a.y - o!.y);
+    }
+  }
+  return Math.abs(twice) / 2 / w / h;
+}
+
+/** A region's box in the frame its pattern is painted in: moved by `o`, scaled by `1 / z`, turned back by `turn` degrees; times `m`. */
+function turnedBox(region: readonly Point[][], o: Point, z: number, turn: number, m: number): Bounds {
+  const rad = (turn * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (const loop of region) {
+    for (const p of loop) {
+      const u = (p.x - o.x) / z;
+      const v = (p.y - o.y) / z;
+      const x = (u * cos + v * sin) * m;
+      const y = (v * cos - u * sin) * m;
+      box.minX = Math.min(box.minX, x);
+      box.minY = Math.min(box.minY, y);
+      box.maxX = Math.max(box.maxX, x);
+      box.maxY = Math.max(box.maxY, y);
+    }
+  }
+  return box;
+}
+
+/**
+ * The most tiles the boxes {@link drawPatterned} fills for a page's wall materials may hold. The box
+ * spans a material's whole outline, the floor between its walls included, so this is far above
+ * {@link MAX_HATCH_SEGMENTS}, which counts the walls alone. Chosen so that a sheet keeps its patterns:
+ * an A0 filled to its edges with all five at `scale 1` holds 2.6 million at any sheet scale.
+ */
+const MAX_BOX_TILES = 3_000_000;
+
+/** How a wall material's fill is drawn: with its marks or without, and the base they stand on. */
+interface WallPattern {
+  marks: boolean;
+  base: string;
+}
+
+/**
+ * The wall fills drawn with their pattern (card RM9.1070), and their legend swatches with them, so
+ * the legend shows what the walls show. None on a page whose hatched walls all keep the default
+ * material, scale and angle: its walls stay flat, and its bytes are what they always were. Otherwise
+ * every one, the plain poché beside a brick wall too.
+ *
+ * Counted before anything is drawn, by material, the swatches included, against the whole page's
+ * {@link MAX_HATCH_SEGMENTS} (the bound a floor's boards and every DXF hatch are held to) and
+ * {@link MAX_BOX_TILES}. The smallest is served first, so one fine material never takes the room of
+ * the others. One that does not fit is drawn as its plain base and named in `dense`.
+ */
+function wallPatterns(scene: Scene, specs: PatternCtx["specs"]): Pick<PatternCtx, "walls" | "dense"> {
+  const walls = new Map<SceneNode, WallPattern>();
+  const of = new Map<string, { spec: HatchSpec; nodes: SceneNode[]; tiles: number; boxed: number; marks: boolean }>();
+  for (const layer of ["wallFill", "annotations"] as const) {
+    for (const n of scene.nodes) {
+      const fill = n.paint.fill;
+      if (n.layer !== layer || n.prim.t !== "hatch" || !fill?.startsWith("url(#")) continue;
+      const id = fill.slice("url(#".length, -1);
+      const spec = specs.get(id);
+      const meta = spec && META[spec.material];
+      if (!meta) continue;
+      let m = of.get(id);
+      // A swatch of no wall here is a floor's or the ground's.
+      if (!m && layer === "annotations") continue;
+      if (!m) {
+        m = { spec, nodes: [], tiles: 0, boxed: 0, marks: true };
+        of.set(id, m);
+      }
+      m.nodes.push(n);
+      if (spec.material === "none") continue; // Solid: no marks to repeat.
+      const { region } = n.prim;
+      const { w, h } = hatchTileSize(spec, scene.sizes.hatchGap);
+      const box = turnedBox(region, { x: 0, y: 0 }, 1, meta.natural + spec.angle, 1);
+      const pad = 2 * Math.max(w, h);
+      m.tiles += tilesOver(region, w, h);
+      m.boxed += ((box.maxX - box.minX + pad) / w) * ((box.maxY - box.minY + pad) / h);
+    }
+  }
+  if ([...of.keys()].every((id) => id === patternId(DEFAULT_MATERIAL))) return { walls, dense: [] };
+  const share = (m: { tiles: number; boxed: number }): number =>
+    Math.max(m.tiles / MAX_HATCH_SEGMENTS, m.boxed / MAX_BOX_TILES);
+  let [tiles, boxed] = [0, 0];
+  for (const m of [...of.values()].sort((a, b) => share(a) - share(b))) {
+    m.marks = tiles + m.tiles <= MAX_HATCH_SEGMENTS && boxed + m.boxed <= MAX_BOX_TILES;
+    if (m.marks) [tiles, boxed] = [tiles + m.tiles, boxed + m.boxed];
+    const base = m.spec.ink?.base ?? scene.theme.pocheBase;
+    for (const n of m.nodes) walls.set(n, { marks: m.marks, base });
+  }
+  const dense = [...of.values()]
+    .filter((m) => !m.marks)
+    .map(({ spec }) => spec.material + (spec.scale === 1 ? "" : ` scale ${fmtMessage(spec.scale)}`));
+  return { walls, dense };
+}
 
 /** What {@link drawPatterned} reads, built once per {@link toPdf}. */
 interface PatternCtx {
@@ -398,9 +620,17 @@ interface PatternCtx {
   cells: Map<string, { cell: PatternCell | null; pdf?: unknown }>;
   /** A ground surface's or a room floor's knock-out: one clip path per label box, each the mask's frame and that box. */
   holes: Map<SceneNode, string[]>;
+  /** The wall fills and wall swatches drawn with their pattern: see {@link wallPatterns}. */
+  walls: Map<SceneNode, WallPattern>;
+  /** The wall materials drawn plain because they are past the limit. */
+  dense: string[];
+  /** See {@link colourReader}. */
+  reads: (colour: string) => boolean;
+  /** Colours pdfkit does not know, as met: a pattern's here, every other's in {@link catchUnread}. */
+  unread: Set<string>;
 }
 
-function patternCtx(scene: Scene, unit: number): PatternCtx {
+function patternCtx(scene: Scene, unit: number, reads: PatternCtx["reads"]): PatternCtx {
   const specs = new Map<string, HatchSpec>();
   for (const h of scene.hatches) if (!specs.has(hatchId(h))) specs.set(hatchId(h), h);
   const { theme, sizes } = scene;
@@ -416,6 +646,9 @@ function patternCtx(scene: Scene, unit: number): PatternCtx {
     unit,
     cells: new Map(),
     holes: knockouts(scene),
+    ...wallPatterns(scene, specs),
+    reads,
+    unread: new Set(),
   };
 }
 
@@ -489,16 +722,20 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
   }
   const { cell } = entry;
   if (cell === null) return false;
-  // A pattern's colour must be one pdfkit can write, or `fill` throws; a theme colour it cannot
-  // read (`rgb(…)`) keeps the stand-in, as every other fill of that colour does.
-  const ink = alphaHex(cell.ink);
-  if (cell.ink !== null && !ink && !HEX_COLOUR.test(cell.ink)) return false;
+  // A pattern's colour must be one pdfkit can write, or `fill` throws: any other keeps the stand-in
+  // and is reported.
+  const marks = pats.walls.get(node)?.marks === false ? null : cell.ink && ink(cell.ink);
+  const clear = alphaHex(marks);
+  if (marks && !clear && !pats.reads(marks)) {
+    pats.unread.add(marks);
+    return false;
+  }
   const ring = regionPath(prim.region);
   if (cell.base !== null) {
     doc.path(ring);
     applyPaint(doc, { ...paint, fill: cell.base, stroke: "none" }, theme);
   }
-  if (cell.ink !== null) {
+  if (marks) {
     doc.save();
     // The region is clipped in drawing space, less the label knock-out (one clip per hole, see
     // `knockouts`); then a box covering it is filled in the pattern's frame: the SVG's swatch frame
@@ -509,28 +746,13 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
     doc.transform(z, 0, 0, z, o.x, o.y);
     if (cell.rotate !== 0) doc.rotate(cell.rotate);
     doc.transform(1 / m, 0, 0, 1 / m, 0, 0);
-    const rad = (cell.rotate * Math.PI) / 180;
-    const cos = Math.cos(rad);
-    const sin = Math.sin(rad);
-    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const loop of prim.region) {
-      for (const p of loop) {
-        const u = (p.x - o.x) / z;
-        const v = (p.y - o.y) / z;
-        const lx = (u * cos + v * sin) * m;
-        const ly = (v * cos - u * sin) * m;
-        x0 = Math.min(x0, lx);
-        y0 = Math.min(y0, ly);
-        x1 = Math.max(x1, lx);
-        y1 = Math.max(y1, ly);
-      }
-    }
+    const box = turnedBox(prim.region, o, z, cell.rotate, m);
     // A tile of slack: the clip, not this box, is the edge.
     const pad = Math.max(cell.w, cell.h);
-    doc.rect(x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2);
+    doc.rect(box.minX - pad, box.minY - pad, box.maxX - box.minX + pad * 2, box.maxY - box.minY + pad * 2);
     entry.pdf ??= doc.pattern([0, 0, cell.w, cell.h], cell.w, cell.h, cell.ops);
-    if (ink) doc.fillOpacity(ink.opacity);
-    doc.fill([entry.pdf, ink?.rgb ?? cell.ink]);
+    if (clear) doc.fillOpacity(clear.opacity);
+    doc.fill([entry.pdf, clear?.rgb ?? marks]);
     doc.restore();
   }
   if (strokeColor(paint)) {
@@ -544,15 +766,18 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
  * How {@link drawText} chooses a face. `pick` is `null` on every render whose text Roboto
  * fully covers — then no `doc.font` call is made at all, which is what keeps a plan with
  * no CJK byte-identical to the single-font exporter. `record`, when set, turns the whole
- * draw into a dry run that only collects the strings (see {@link collectTexts}).
+ * draw into a dry run that only collects the strings (see {@link survey}).
  */
 interface TextCtx {
   pick: FontPlan["faceFor"] | null;
+  /**
+   * How far under a text's own point its baseline lies, in ems: half of the bundled face's ascent less
+   * its descent, which is what the SVG's `dominant-baseline="central"` means. One figure for every face:
+   * the baseline is the first face's, so the PNG sets Chinese, Latin and mixed lines on the same one.
+   */
+  central: number;
   record?: string[];
 }
-
-/** The ordinary context: everything in Roboto. */
-const ROBOTO_ONLY: TextCtx = { pick: null };
 
 /** Options for {@link toPdf}. */
 export interface PdfOptions {
@@ -582,10 +807,6 @@ export interface PdfHost {
   font: Uint8Array;
 }
 
-// The shipped ArchLang CJK Sans has an ascender of 1160 units per 1000 em.
-// Match pdfkit's top-aligned CJK text even when the line begins in Roboto.
-const CJK_ASCENT_EM = 1160 / 1000;
-
 /** Match SVG's default spacing on each drawn line, including the keys used for font lookup.
  * After plainText blanks unsafe characters, only ordinary spaces collapse. Keep non-breaking spaces. */
 function pdfLine(raw: string): string {
@@ -601,12 +822,14 @@ function drawText(
   size: number,
   anchor: string,
   rotate: number | undefined,
-  color: string,
-  mixedBlock = false,
+  rawColor: string,
 ): void {
+  const color = ink(rawColor);
+  if (color === null) return;
   const value = pdfLine(rawValue);
   if (ctx.record) {
     ctx.record.push(value);
+    if (alphaHex(color)) doc.fillOpacity(); // Seen by the dry run ({@link survey}).
     return;
   }
   const face = ctx.pick?.(value);
@@ -624,39 +847,42 @@ function drawText(
   let x = at.x;
   if (anchor === "middle") x -= w / 2;
   else if (anchor === "end") x -= w;
-  // pdfkit places the text box top at y; nudge up to centre on the baseline point.
-  const y = at.y - size * 0.5;
+  const baseline = at.y + size * ctx.central;
   if (rotate !== undefined || fill) doc.save();
   if (fill) doc.fillOpacity(fill.opacity);
   if (rotate !== undefined) doc.rotate(rotate, { origin: [at.x, at.y] });
-  const baseline = y + size * CJK_ASCENT_EM;
   if (runs) {
     for (const run of runs()) {
       doc.font(run.family).text(run.text, x, baseline, { lineBreak: false, baseline: "alphabetic" });
       x = doc.x; // With wrapping off, pdfkit advances x by this run’s shaped width.
     }
-  } else if (mixedBlock) {
-    doc.text(value, x, baseline, { lineBreak: false, baseline: "alphabetic" });
   } else {
-    doc.text(value, x, y, { lineBreak: false });
+    doc.text(value, x, baseline, { lineBreak: false, baseline: "alphabetic" });
   }
   if (rotate !== undefined || fill) doc.restore();
 }
 
-/** Only floor hatches and legend swatches can use the pattern ink in PDF. */
-function usesPattern(node: SceneNode): boolean {
+/** Only floor hatches, legend swatches and {@link wallPatterns}' walls can use the pattern ink in PDF. */
+function usesPattern(node: SceneNode, pats: PatternCtx): boolean {
   return (
     node.prim.t === "hatch" &&
     node.paint.fill?.startsWith("url(") === true &&
-    (node.layer === "floor" || node.layer === "annotations")
+    (node.layer === "floor" || node.layer === "annotations" || pats.walls.has(node))
   );
 }
 
-function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: PatternCtx | null): void {
+function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: PatternCtx): void {
   const { theme } = scene;
   const { prim } = node;
-  // An opening's cover is there to be read, not seen: neither filled nor stroked, it draws nothing.
-  if (prim.t !== "text" && fillColor(node.paint, theme) === null && strokeColor(node.paint) === null) return;
+  // An opening's cover is there to be read, not seen: neither filled nor stroked, it draws nothing. A
+  // pattern's `url(#…)` reads here as the poché base, which may be `none` under marks that are drawn.
+  if (
+    prim.t !== "text" &&
+    !usesPattern(node, pats) &&
+    fillColor(node.paint, theme) === null &&
+    strokeColor(node.paint) === null
+  )
+    return;
   // Dashed as the SVG is: by the named line type (a demolished wall, an axis), else the paint's own pair.
   const paint: DashedPaint = { ...node.paint, dash: effDash(node, scene.sizes) };
   switch (prim.t) {
@@ -671,8 +897,8 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       applyPaint(doc, paint, theme);
       break;
     // A hatch IS a region — the same closed loops under the same nonzero fill rule. The
-    // only difference is its `paint.fill`, an SVG `url(#pattern)` ref: a `floor`-pass one
-    // and a legend swatch's are drawn as that pattern (`drawPatterned`), and every other
+    // only difference is its `paint.fill`, an SVG `url(#pattern)` ref: a `floor`-pass one,
+    // a legend swatch's and a named wall material's are drawn as that pattern (`drawPatterned`), and every other
     // one falls to the flat stand-in `fillColor` collapses it to (the solid poché base).
     // So they share one path rather than growing a second copy of `regionPath`.
     case "region":
@@ -681,14 +907,14 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       // legend swatch draw the SVG's own pattern (cards RM9.114 (2), RM9.122 (1)). One
       // `drawPatterned` declines (a Scene whose `hatches` lack the id, markup the reader refuses, an
       // ink pdfkit cannot write) falls through to the stand-ins below.
-      if (pats && usesPattern(node) && drawPatterned(doc, node, paint, theme, pats)) break;
-      // The stand-ins: the walls' poché, and any pattern `drawPatterned` declined. A pattern
+      if (usesPattern(node, pats) && drawPatterned(doc, node, paint, theme, pats)) break;
+      // The stand-ins: the default walls' poché, and any pattern `drawPatterned` declined. A pattern
       // whose colour underneath shows instead: an `outdoor` surface's own
       // pattern, always drawn over its tint (`isGroundSurfacePattern`), and `tintUnderPattern`
       // (card RM8.7b: a room's `rendered` wash, a `sand` or `soil` ground's tint, the legend swatch
       // included). The poché-base flat fill would cover it, so the pattern's fill is dropped, its
       // stroke (if any) kept, and with no stroke nothing is drawn. Every other pattern keeps its
-      // poché-base fill.
+      // poché-base fill, or a wall material's the base `style wall` gives it, as in the SVG.
       const shows =
         prim.t === "hatch" &&
         paint.fill?.startsWith("url(") === true &&
@@ -696,7 +922,8 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
           tintUnderPattern(prim.material, { room: theme, outdoor: theme }) !== undefined);
       if (shows && !strokeColor(paint)) break;
       doc.path(regionPath(prim.t === "region" ? prim.loops : prim.region));
-      applyPaint(doc, shows ? { ...paint, fill: "none" } : paint, theme);
+      const base = shows ? "none" : pats.walls.get(node)?.base;
+      applyPaint(doc, base === undefined ? paint : { ...paint, fill: base }, theme);
       break;
     }
     case "path":
@@ -712,23 +939,13 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       applyPaint(doc, paint, theme);
       break;
     case "text": {
-      // Use the same baseline for neighbouring lines in a mixed-face paragraph.
-      // A paragraph with no mixed line retains its original PDF operators.
-      const mixedBlock = !!ctx.pick && prim.block?.lines.some((s) => typeof ctx.pick!(pdfLine(s)) === "function");
-      // One call per drawn line (`textLines`): a wrapped name's lines land where the SVG's
+      // Text with no fill of its own, which only a hand-built Scene has, is black (the SVG writes it
+      // `fill="none"`); one filled `none` is not drawn.
+      const color = paint.fill || "#000000";
+      // One call per drawn line (`placedLines`): a wrapped name's lines land where the SVG's
       // `<tspan>`s and the DXF's TEXT entities do.
-      for (const line of textLines(prim)) {
-        drawText(
-          doc,
-          ctx,
-          line.at,
-          line.value,
-          prim.size,
-          prim.anchor,
-          prim.rotate,
-          fillColor(paint, theme) ?? "#000000",
-          mixedBlock,
-        );
+      for (const line of placedLines(prim)) {
+        drawText(doc, ctx, line.at, line.value, prim.size, prim.anchor, prim.rotate, color);
       }
       break;
     }
@@ -836,33 +1053,24 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   const vbX = page ? page.x : b.minX - m.left;
   const vbY = page ? page.y : b.minY - m.top;
 
-  // PDF transparency needs 1.4. Keep the original header for drawings without alpha paints.
-  const hasAnnotation =
-    !scene.view &&
-    (!scene.northHidden || !chrome.scaleBar.hidden || chrome.titleBlock || scene[AREA_BASIS_NOTE] !== undefined);
-  const usesAlpha =
-    alphaHex(theme.bg) ||
-    (hasAnnotation && alphaHex(theme.annotation)) ||
-    (!scene.view && chrome.titleBlock && alphaHex(theme.annotationMuted)) ||
-    scene.nodes.some(
-      (node) =>
-        alphaHex(fillColor(node.paint, theme)) ||
-        alphaHex(strokeColor(node.paint)) ||
-        (usesPattern(node) && alphaHex(theme.pocheHatch)),
-    );
+  const pats = patternCtx(scene, k, colourReader(PDFDocument));
+  const { texts, translucent } = survey(scene, pats);
 
   // `info.CreationDate` is the ONLY variable input pdfkit has (see the header): it
   // defaults to `new Date()` and the trailer `/ID` is an MD5 over the info dict, so
   // pinning it to the sentinel epoch makes the whole file a pure function of the Scene.
   // A fresh Date per call, so the module never shares a mutable object across renders.
   const doc = new PDFDocument({
-    pdfVersion: usesAlpha ? "1.4" : "1.3",
+    // PDF transparency needs 1.4. A drawing that paints no colour with an alpha digit keeps the original header.
+    pdfVersion: translucent ? "1.4" : "1.3",
     size: [W * k, H * k],
     margin: 0,
     info: { CreationDate: new Date(PDF_EPOCH_MS) },
     // pdfkit's browser build carries no standard face to start on; the bundled one is selected below.
     ...(host ? { font: null } : {}),
   });
+  holdPaths(doc);
+  catchUnread(doc, pats.reads, pats.unread);
 
   // Embed the bundled Unicode font and select it for the whole page, exactly as the
   // PNG backend does. Without this pdfkit draws with its standard-14 Helvetica face
@@ -878,12 +1086,13 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   // render will draw: the optional CJK face is resolved, registered and embedded ONLY when
   // some string needs it, so every other PDF is byte-identical to the single-font one.
   // Whatever no face can draw is reported, never silently lost.
-  const fonts = await planFonts(collectTexts(scene), host?.font);
+  const fonts = await planFonts(texts, host?.font);
   for (const d of glyphDiagnostics(fonts.missing, "PDF")) opts.onDiagnostic?.(d);
-  let ctx = ROBOTO_ONLY;
+  // pdfkit scales a face's metrics to 1000 units an em.
+  const ctx: TextCtx = { pick: null, central: (doc._font.ascender + doc._font.descender) / 2000 };
   if (fonts.cjk) {
     doc.registerFont(fonts.cjk.family, fonts.cjk.path);
-    ctx = { pick: fonts.faceFor };
+    ctx.pick = fonts.faceFor;
   }
   const chunks: Uint8Array[] = [];
   const done = new Promise<void>((resolve, reject) => {
@@ -908,7 +1117,6 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   paintPath(doc, theme.bg, null);
 
   // Element/wall primitives, bucketed by layer (deterministic draw order).
-  const pats = patternCtx(scene, k);
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes) if (node.layer === pass && !isLast(node)) drawNode(doc, node, scene, ctx, pats);
   }
@@ -919,34 +1127,68 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   doc.restore();
   doc.end();
   await done;
+  if (pats.unread.size > 0) {
+    const more = pats.unread.size - UNREAD_LISTED;
+    const list =
+      [...pats.unread]
+        .slice(0, UNREAD_LISTED)
+        .map((c) => `"${c.length > UNREAD_CHARS ? `${c.slice(0, clusterCut(c, UNREAD_CHARS))}…` : c}"`)
+        .join(", ") + (more > 0 ? ` and ${more} more` : "");
+    opts.onDiagnostic?.(
+      diag(
+        "W_PDF_COLOR_UNSUPPORTED",
+        `PDF cannot draw ${pats.unread.size === 1 ? "the colour" : "the colours"} ${list}, so what uses ${pats.unread.size === 1 ? "it" : "them"} is grey, or a plain fill where it is a pattern's lines.`,
+        undefined,
+        { hints: ["Write it as hex digits, rgb(…), hsl(…) or a basic CSS name."] },
+      ),
+    );
+  }
+  if (pats.dense.length > 0) {
+    const more = pats.dense.length - DENSE_LISTED;
+    const list = pats.dense.slice(0, DENSE_LISTED).join(", ") + (more > 0 ? ` and ${more} more` : "");
+    opts.onDiagnostic?.(
+      diag(
+        "W_PDF_PATTERN_DENSE",
+        `The walls of ${list} are drawn plain: the patterns of this page's walls are past the limit for a PDF.`,
+        undefined,
+        { hints: ["Write a larger `scale` after the wall's `material`, or compile to SVG or PNG."] },
+      ),
+    );
+  }
   return concat(chunks);
 }
 
 /**
- * Every string {@link toPdf} will draw, in draw order — found by running the SAME draw
- * code (nodes, then chrome) against a do-nothing document with a recording
- * {@link TextCtx}, so the list cannot drift from what is actually drawn when a new piece
- * of chrome or a new text source appears.
+ * Every string {@link toPdf} will draw, in draw order, and whether any colour it draws with is
+ * written with alpha digits (`#000f` too, though it is opaque). Found by running the SAME draw code (page, nodes, then chrome) against a do-nothing
+ * document with a recording {@link TextCtx}, so neither can drift from what is actually drawn when a
+ * new piece of chrome, a new text source or a new source of colour appears.
  */
-function collectTexts(scene: Scene): string[] {
-  const record: string[] = [];
-  const ctx: TextCtx = { pick: null, record };
+function survey(scene: Scene, pats: PatternCtx): { texts: string[]; translucent: boolean } {
+  const texts: string[] = [];
+  const ctx: TextCtx = { pick: null, central: 0, record: texts };
+  let translucent = false;
   // Every property is a method that returns the recorder itself, so chained pdfkit calls
-  // (`doc.polygon(…).fill(…)`) are absorbed. `drawText` returns before touching it.
+  // (`doc.polygon(…).fill(…)`) are absorbed. `pattern` returns nothing, so `pats` keeps its cells
+  // without a pattern object and the real run makes its own. Opacity is only ever set for a
+  // colour written with alpha digits.
   const recorder: any = new Proxy(
     {},
     {
-      get: () => () => recorder,
+      get: (_, name) => () => {
+        if (name === "fillOpacity" || name === "strokeOpacity") translucent = true;
+        return name === "pattern" ? undefined : recorder;
+      },
     },
   );
-  // No pattern context: a pattern draws no text, so the dry run takes the stand-ins.
+  paintPath(recorder, scene.theme.bg, null);
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes)
-      if (node.layer === pass && !isLast(node)) drawNode(recorder, node, scene, ctx, null);
+      if (node.layer === pass && !isLast(node)) drawNode(recorder, node, scene, ctx, pats);
   }
   drawChrome(recorder, scene, ctx);
-  drawLast(recorder, scene, ctx, null);
-  return record;
+  drawLast(recorder, scene, ctx, pats);
+  return { texts, translucent };
 }
 
 /**
@@ -960,7 +1202,7 @@ const isLast = (node: SceneNode): boolean =>
  * The headroom lines and their labels, after everything else on the page (RM-D241), so turning them
  * on changes no operator drawn before them and their glyphs join the font subset after every other.
  */
-function drawLast(doc: any, scene: Scene, ctx: TextCtx, pats: PatternCtx | null): void {
+function drawLast(doc: any, scene: Scene, ctx: TextCtx, pats: PatternCtx): void {
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes) {
       if (node.layer === pass && isLast(node)) drawNode(doc, node, scene, ctx, pats);
@@ -1003,10 +1245,8 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
     doc.polygon([cx, cy - r], [cx - r * 0.5, cy + r * 0.6], [cx, cy + r * 0.25], [cx + r * 0.5, cy + r * 0.6]);
     paintPath(doc, theme.annotation, null);
     doc.restore();
-    const rad = (deg * Math.PI) / 180;
-    const lx = cx + Math.sin(rad) * (r + fs * 0.8);
-    const ly = cy - Math.cos(rad) * (r + fs * 0.8);
-    drawText(doc, ctx, { x: lx, y: ly }, scene.northLabel ?? "N", fs, "middle", undefined, theme.annotation);
+    const word = scene.northLabel ?? "N";
+    drawText(doc, ctx, northWordAt(cx, cy, r, fs, deg, word), word, fs, "middle", undefined, theme.annotation);
   }
 
   // Scale bar (two-segment alternating bar + end labels).

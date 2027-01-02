@@ -438,7 +438,7 @@ describe("ruler isolation — the refusal protocol never reaches the 26-brief pr
     // The fidelity measure is deterministic and judge-free — pure arithmetic over
     // `describe()` — which is exactly what keeps these two still.
     expect(JUDGE_VERSION).toBe("2");
-    expect(SYNONYMS_VERSION).toBe(1);
+    expect(SYNONYMS_VERSION).toBe(2);
     expect(FIDELITY_VERSION).toBe("1");
   });
 });

@@ -34,9 +34,10 @@ export function closedAlongEdge(
   host: WallSegment,
   tol: number,
   pay?: (n: number) => void,
+  onUnread?: () => void,
 ): Array<{ from: number; to: number; key: string }> {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
-  if (!(len > 0) || !ground.mayClose()) return [];
+  if (!(len > 0) || !ground.mayClose(!!onUnread)) return [];
   const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len];
   const { thickness } = host;
   const off = (host.a.x - a.x) * -uy + (host.a.y - a.y) * ux;
@@ -47,7 +48,12 @@ export function closedAlongEdge(
   // A millimetre in from each end: a fence that runs off the building's corner stands on the end itself.
   const run = len - 2;
   if (!(run > 0)) return [];
-  const spans = ground.closedAlong({ x: a.x + ux + nx, y: a.y + uy + ny }, { x: b.x - ux + nx, y: b.y - uy + ny }, pay);
+  const spans = ground.closedAlong(
+    { x: a.x + ux + nx, y: a.y + uy + ny },
+    { x: b.x - ux + nx, y: b.y - uy + ny },
+    pay,
+    onUnread,
+  );
   pay?.(spans.length);
   return spans.map(({ from, to, key }) => ({
     from: from > 0 ? 1 + from * run : 0,
@@ -92,7 +98,7 @@ const RUN_TOUCH_MM = 0.5;
  *
  * - a door or cased opening onto an `outdoor balcony` leads to that balcony on EVERY storey, one
  *   with a door from the ground included, unless the balcony is joined to the ground as a deck is
- *   ({@link roofDecks}: it writes `steps`, or it or a slab it touches in turn touches ground) or, on
+ *   ({@link roofDecks}: it, or a slab it touches in turn, touches ground, or a deck it touches writes `steps`) or, on
  *   a storey not entered from below, touches a deck (a deck there is ground);
  * - on a storey entered from below (`fromBelow`, `levelsEnteredFromBelow`), a door to the outside is a
  *   way out only where its own storey draws ground outside it: a walkable `outdoor` surface that is

@@ -26,12 +26,15 @@ import { describe as describePlan } from "./describe-full.js";
 import { type Diagnostic, offsetToLineCol, sourceLineAt, sourceLineBreak } from "./diagnostics.js";
 import { chargeSteps } from "./expr.js";
 import { KEYWORDS } from "./grammar/tokens.js";
+import { walkComponents } from "./analyze/depends.js";
 import { link } from "./import.js";
 import { MODULE_CAP_BYTES, utf8ByteLength } from "./input-limit.js";
 import { lex, type Token } from "./lexer.js";
 import { isLexWord } from "./lex-word.js";
 import { lint as lintPlan } from "./lint.js";
+import { checkedOptions } from "./plugin-input.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
+import { clusterCut, clusterEnd, cutBack } from "./text-metrics.js";
 import { NULL_WORLD } from "./world.js";
 
 /** One occurrence of a number in the text, 1-based as an editor shows it. */
@@ -609,7 +612,7 @@ function mover(edits: readonly RefactorEdit[]): Mover {
 
 const shown = (v: unknown): string => {
   const s = v === undefined ? "nothing" : JSON.stringify(v);
-  return s.length > 120 ? `${s.slice(0, 117)}...` : s;
+  return s.length > 120 ? `${s.slice(0, clusterCut(s, 117))}...` : s;
 };
 
 /** The first place two values part, comparing key order too, with `span`s into this file moved by the
@@ -664,15 +667,20 @@ export function firstDifference(
   return undefined;
 }
 
-function svgDifference(before: string, after: string, page: number): RefactorDifference {
+export function svgDifference(before: string, after: string, page: number): RefactorDifference {
   let i = 0;
   while (i < before.length && i < after.length && before[i] === after[i]) i++;
-  const from = Math.max(0, i - 30);
+  // 30 characters each side of the difference, whole letters, the one that differs always shown.
+  const near = (s: string): string => {
+    const from = i > 30 ? cutBack(s, i - 30) : 0;
+    const to = cutBack(s, i + 30, from);
+    return s.slice(from, to > i || to >= s.length ? to : clusterEnd(s, to));
+  };
   return {
     surface: "svg",
     path: `page ${page + 1}, character ${i}`,
-    before: before.slice(from, i + 30),
-    after: after.slice(from, i + 30),
+    before: near(before),
+    after: near(after),
   };
 }
 
@@ -686,6 +694,8 @@ interface ImportedNames {
   spelled: Set<string>;
   /** Every name one assigns. */
   assigned: Set<string>;
+  /** Not every component was read, so one may spell any name. */
+  unread: boolean;
 }
 
 /**
@@ -696,7 +706,7 @@ interface ImportedNames {
 function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
   const spelled = new Set<string>();
   const assigned = new Set<string>();
-  if (plan.imports.length === 0) return { spelled, assigned };
+  if (plan.imports.length === 0) return { spelled, assigned, unread: false };
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
   const linked = link(plan, opts.world ?? NULL_WORLD, registry).plan;
   const spell = (v: unknown): void => {
@@ -704,8 +714,10 @@ function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
   };
   // One `seen` for all of them: two imported names can be one component, or share a `scope`.
   const seen = new Set<object>();
-  for (const [key, def] of linked.components) {
-    if (plan.components.get(key) === def) continue;
+  const read = new Set<object>();
+  const whole = walkComponents(linked.components, (def, key) => {
+    if (read.has(def) || plan.components.get(key) === def) return;
+    read.add(def);
     eachNode(
       def,
       (n) => {
@@ -717,8 +729,8 @@ function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
       },
       seen,
     );
-  }
-  return { spelled, assigned };
+  });
+  return { spelled, assigned, unread: !whole };
 }
 
 /** Keys that say where a node is written, not what it is. */
@@ -832,6 +844,7 @@ const commentTexts = (text: string): string[] => lex(text).comments.map((c) => c
 export function refactor(source: string, request: RefactorRequest, opts: AnalyzeOptions = {}): RefactorResult {
   if (utf8ByteLength(source) > MODULE_CAP_BYTES)
     return refuse("too-large", `the plan is over ${MODULE_CAP_BYTES} bytes, more than a refactoring reads`);
+  opts = checkedOptions(opts);
   const original = compileUncached(source, opts);
   if (!original.ast || errorsOf(original.diagnostics).length > 0)
     return refuse("compile-error", "the plan does not compile, so there is nothing to keep the same", {
@@ -840,6 +853,8 @@ export function refactor(source: string, request: RefactorRequest, opts: Analyze
     });
   const { name } = request;
   const imported = importedNames(original.ast, opts);
+  if (imported.unread)
+    return refuse("too-large", "the imported components call each other in more ways than a refactoring reads");
   if (imported.spelled.has(name))
     return refuse(
       "imported-name",

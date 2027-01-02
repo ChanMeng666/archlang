@@ -183,6 +183,27 @@ describe("lint tool", () => {
     expect(disconnected).not.toHaveProperty("rule");
   });
 
+  it("a clearance warning carries its figures in `values`; a code that declares none has no such key (AF125)", async () => {
+    const source = `plan "P" { units mm
+furniture wc id=pan at (0,0) size 400x700
+furniture basin at (500,0) size 600x450
+room at (4000,0) size 900x900 }`;
+    const client = await connect();
+    for (const tool of ["lint", "validate"]) {
+      const ds = (await call(client, tool, { source })).diagnostics as Array<Record<string, unknown>>;
+      expect(ds.find((d) => d.code === "W_WC_SIDE_CLEARANCE")!.values, tool).toEqual({
+        subject: { kind: "furniture", id: "pan", authored: true },
+        measured_mm: 300,
+        limit_mm: 400,
+        residual_mm: 100,
+        other: { kind: "furniture", id: "basin_2", authored: false },
+      });
+      const rest = ds.filter((d) => d.code === "W_ROOM_TOO_SMALL");
+      expect(rest.length, tool).toBeGreaterThan(0);
+      for (const d of rest) expect(d, tool).not.toHaveProperty("values");
+    }
+  });
+
   it("a `W_ANNOTATION_OVERLAP` warning says what overprints what in `overprint`; others carry none (AL6)", async () => {
     const client = await connect();
     for (const tool of ["lint", "validate"]) {
@@ -475,7 +496,10 @@ describe("finish tool", () => {
     const kept = await call(client, "finish", { source: tight, only: "sheet" });
     expect(kept.changed).toBe(false);
     expect(kept.source).toBe(tight);
-    expect((kept.unresolved as Array<{ reason: string }>).length).toBeGreaterThan(0);
+    const why = (kept.unresolved as Array<{ reason: string }>).map((u) => u.reason).join("\n");
+    // The argument this tool takes, never the CLI's flag (RM9.933).
+    expect(why).toContain("`reissue: true`");
+    expect(why).not.toMatch(/--[a-z]/);
     const reissued = await call(client, "finish", { source: tight, reissue: true });
     expect(reissued.changed).toBe(true);
     expect((reissued.changes as Array<{ kind: string }>).some((c) => c.kind === "replaced")).toBe(true);
@@ -544,12 +568,12 @@ describe("finish tool", () => {
 // fix — all four branches of the bounded fixpoint
 // ---------------------------------------------------------------------------
 
-/** A door declared 1200 mm clear of the shell: one unambiguous nearest wall, so the
+/** A door declared 1200 mm clear of the shell: it names the one wall there is, so the
  *  off-wall fix is `machine-applicable` and the fixpoint converges on it. */
 const OFF_WALL = `plan "Off" {
   wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
   room id=r1 at (0,0) size 5000x4000 label "Living" uses living
-  door id=d1 at (2000,5200) width 900 hinge left swing in
+  door id=d1 at (2000,5200) width 900 wall exterior hinge left swing in
 }
 `;
 
@@ -593,7 +617,7 @@ const NIB_TWO_WAYS = `plan "nib-two-ways" {
 const NUMBERED_CHAIRS = `plan "Roll" {
   wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
   room id=a at (0,0) size 6000x4000 label "Living" uses living
-  door id=d1 at (2000,4700) width 900
+  door id=d1 at (2000,4700) width 900 wall shell
   furniture dining_table at (3500,1000) size 2000x2000
   furniture chair at (4275,1050) size 450x450
   furniture chair at (975,600) size 450x450
@@ -607,7 +631,7 @@ const NUMBERED_CHAIRS = `plan "Roll" {
 const ROLLBACK = `plan "Roll" {
   wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
   room id=a at (0,0) size 6000x4000 label "Living" uses living
-  door id=d1 at (2000,4700) width 900
+  door id=d1 at (2000,4700) width 900 wall shell
   furniture id=b bed at (500,600) size 2000x1500
   furniture tv_unit at (1650,3000) size 1200x400 facing b
 }
@@ -1976,6 +2000,18 @@ describe("impact tool (AF25)", () => {
     expect((out.lock as { ok: boolean; violations: Array<{ id: string }> }).ok).toBe(false);
     expect((out.lock as { violations: Array<{ id: string }> }).violations.map((v) => v.id)).toEqual(["r1"]);
     expect(out.source_hash).toBe(sha256(WIDE));
+  }, 30000);
+
+  it("a lock reads the placement rule as the CLI does, at the same spot", async () => {
+    const door = (pos: string) =>
+      `plan "P" {\nroom id=a at (0,0) size 4000x4000\nroom id=b at (4000,0) size 4000x4000\nwalls from rooms exterior 200 partition 100\ndoor id=k between a and b ${pos} width 900\n}`;
+    const [was, now] = [door("at center"), door("at 2000 from start")];
+    const client = await connect();
+    const out = await call(client, "impact", { source: now, against: was, lock: ["k"] });
+    expect(asCli(out)).toEqual((await cliImpact(now, ["--lock", "k"], was)).out);
+    expect(out).toMatchObject({ ok: false, lock: { ok: false, violations: [{ id: "k", change: "changed" }] } });
+    const back = await call(client, "impact", { source: was, against: was, lock: ["k"] });
+    expect(back).toMatchObject({ ok: true, lock: { ok: true } });
   }, 30000);
 
   it("`against` returns the CLI's report, and an unchanged plan is ok with empty lists", async () => {

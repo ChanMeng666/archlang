@@ -213,6 +213,11 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "room",
+    note: "floor_offset on a rectangle",
+    src: plan(`  room id=k at (0,0) size 3000x3000 floor_offset 300`),
+  },
+  {
+    keyword: "room",
     note: "floor boards with every clause: joint, along by axis and by angle, origin",
     src: plan(
       `  room id=a at (0,0) size 4000x3000 floor boards 240x7000 joint 1 along y origin (1845,0)\n` +
@@ -328,6 +333,11 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "door",
+    note: "glazed_sliding `slide both`: the inner 2 of 4 panels slide",
+    src: plan(`${BOX}\n  door glazed_sliding on w1 at 50% width 2700 slide both open 0.5`),
+  },
+  {
+    keyword: "door",
     note: "a `double` pair takes `swing` (in, out or into a room), never `hinge`",
     src: plan(`${BOX}\n${ROOM}\n  door double on w1 at 70% width 1800 swing into r1`),
   },
@@ -395,6 +405,15 @@ const POSITIVE: Snippet[] = [
     src: plan(
       `${BOX}\n  window id=win1 on w1 at 30% width 1200 sill 600 head 2100\n` +
         `  window on w1 at 70% width 1000 sill 0\n  window at (6000,0) width 1000 wall w1 head 2400`,
+    ),
+  },
+  {
+    keyword: "window",
+    note: "where the frame stands in the wall, from each face that can be named, and a frame alone",
+    src: plan(
+      `${BOX}\n${ROOM}\n  window id=win1 on w1 at 20% width 900 reveal outside 50 frame 70\n` +
+        `  window on w1 at 40% width 900 reveal inside 50\n  window on w1 at 60% width 900 reveal r1 0 frame 60\n` +
+        `  window on w1 at 80% width 900 frame 60`,
     ),
   },
   {
@@ -479,6 +498,35 @@ const POSITIVE: Snippet[] = [
     src: plan(
       `${BOX}\n  room id=r1 at (0,0) size 8000x5000 uses bedroom\n` +
         `  furniture id=b bed against r1.top offset 2000 clear left 700 clear right 500 allow nightstand within 600`,
+    ),
+  },
+  {
+    keyword: "furniture",
+    note: "the corners between the front and the sides: `clear corners`",
+    src: plan(
+      `${BOX}\n  room id=r1 at (0,0) size 8000x5000 uses bedroom\n` +
+        `  furniture id=b bed against r1.top offset 2000 clear front 700 clear sides 600 clear corners allow bench`,
+    ),
+  },
+
+  {
+    keyword: "furniture",
+    note: "stools along one side of an island: `seating`, on a rectangle and on a polygon's edge",
+    src: plan(
+      `${BOX}\n  room id=r1 at (0,0) size 8000x5000 uses kitchen\n` +
+        `  furniture island at (600,600) size 2000x1000\n    seating bottom stools 3 overhang 300 clear behind 900\n` +
+        `  furniture island polygon (4000,1483) (4000,1000) (6007,1000) (6007,2422) (4940,2422)\n` +
+        `    seating edge from (4940,2422) to (4000,1483) stools 2 overhang 300`,
+    ),
+  },
+
+  {
+    keyword: "furniture",
+    note: "what a tall cabinet holds from the floor up: `sections`, one of each kind",
+    src: plan(
+      `${BOX}\n  room id=r1 at (0,0) size 8000x5000 uses kitchen\n` +
+        `  furniture tall_cabinet at (600,600) size 600x600 clear front 900\n    sections height 2400 {\n` +
+        `      drawer height 300\n      oven height 600\n      microwave height 450\n      cabinet height 1050\n    }`,
     ),
   },
 
@@ -1213,7 +1261,7 @@ const NEGATIVE: Negative[] = [
   {
     code: "E_DOOR_KIND_CLAUSE",
     channel: "compile",
-    note: "`slide both` is barn/pocket only: bypass panels never leave the reveal",
+    note: "`slide both` is barn/pocket/glazed_sliding only",
     src: plan(`${BOX}\n  door sliding on w1 at 50% width 1600 slide both`),
   },
   {
@@ -1915,10 +1963,7 @@ describe("spec.llm.md — the gate is not vacuous", () => {
     // The whole point of the coverage case above. Plant a clause on a real grammar line and
     // prove the same computation reports it — if this passes vacuously, so does the gate.
     const keyword = "column";
-    // In the form itself: the line may end in a `#` note, which is not grammar.
-    const line = DOCUMENTED[keyword]!;
-    const form = line.split("#")[0]!.trimEnd();
-    const planted = `${form} [bollard <mm>]${line.slice(form.length)}`;
+    const planted = DOCUMENTED[keyword]!.replace(/(?=\s+#|$)/, " [bollard <mm>]");
     const exercise = POSITIVE.filter((s) => s.keyword === keyword)
       .map((s) => s.src)
       .join("\n");
@@ -1997,6 +2042,31 @@ describe("spec.llm.md — the stair line's entry sentence (issue #370)", () => {
     // south or east, so nothing blocks it and the pressed end is not the entry.
     expect(noLanding(pressed("1000x3300", "2000x4500", "(1900,100)", "x"))).toEqual([]);
     expect(noLanding(pressed("3300x1000", "4500x2000", "(100,1900)", "y"))).toEqual([]);
+  });
+});
+
+describe("spec.llm.md — the dim line's offset sentence (TR64)", () => {
+  it("a positive offset lands right of from→to as drawn, a negative one left, whichever way it runs", () => {
+    const dimLine = specText()
+      .split("\n")
+      .find((l) => l.startsWith("dim "));
+    expect(dimLine).toContain(
+      "A positive offset lands RIGHT of from→to as drawn, a negative one LEFT; inside the building: `W_DIM_INSIDE`.",
+    );
+    const inside = (ends: string, offset: number): boolean =>
+      lint(
+        plan(
+          `  room id=r at (0,0) size 4000x4000\n  walls from rooms exterior 200 partition 100\n` +
+            `  dim ${ends} offset ${offset}`,
+        ),
+      ).some((d) => d.code === "W_DIM_INSIDE");
+    // Each run has the building on its left: north side going west, east going north, and so on.
+    for (const ends of ["(4000,0)->(0,0)", "(4000,4000)->(4000,0)", "(0,4000)->(4000,4000)", "(0,0)->(0,4000)"]) {
+      expect(
+        [600, -600].map((o) => inside(ends, o)),
+        ends,
+      ).toEqual([false, true]);
+    }
   });
 });
 

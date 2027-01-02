@@ -12,10 +12,10 @@ const room = (id: string, x: number, y: number, w: number, h: number): { id: str
   bbox: { x, y, w, h },
 });
 
-function demolitionClicks(source: string) {
+function demolitionClicks(source: string, edit = (svg: string) => svg) {
   const result = compile(source, { annotate: true, accessible: true });
   expect(result.errors).toEqual([]);
-  const { window } = new JSDOM(`<div id="viewport"><div id="stage">${result.svg}</div></div>`);
+  const { window } = new JSDOM(`<div id="viewport"><div id="stage">${edit(result.svg)}</div></div>`);
   vi.stubGlobal("document", window.document);
   onTestFinished(() => {
     vi.unstubAllGlobals();
@@ -31,7 +31,7 @@ function demolitionClicks(source: string) {
     getScreenCTM: () => ({ inverse: () => ({}) }),
     createSVGPoint: () => ({ matrixTransform: () => point }),
   });
-  const outline = stage.querySelector("#A-WALL path[stroke-dasharray]")!;
+  const outline = stage.querySelector("[id^=A-WALL] path[stroke-dasharray]")!;
   Object.assign(outline, { isPointInFill: () => true });
   const click = (selector: string, x: number, y: number) => {
     point.x = x;
@@ -90,6 +90,23 @@ it("checks demolition behind both room fills while labels, doors, windows and fu
     const shape = click(selector, 1700, 3400);
     expect(pick.mock.calls[0][0]).toBe(shape);
   }
+});
+
+it("finds the demolition wall and a room's floor in a further group of their layers", () => {
+  const source = example("showcase/renovation");
+  const further = (svg: string) =>
+    ["A-FLOR", "A-WALL"].reduce((out, id) => {
+      const open = `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${id}">`;
+      expect(out).toContain(open);
+      return out.replace(open, `${open}</g>${open.replace(`id="${id}"`, `id="${id}-2"`)}`);
+    }, svg);
+  const { click, pick, point, outline } = demolitionClicks(source, further);
+  expect(outline.parentElement!.id).toBe("A-WALL-2");
+  const floor = click('polygon[data-arch-id="r_kdl"]', 1700, 3400);
+  const demolitionPen = Number(outline.getAttribute("stroke-width"));
+  expect(pick).toHaveBeenCalledWith({ point, demolitionPen, room: floor });
+  click("#A-WALL-2 path:not([stroke-dasharray])", 0, 0);
+  expect(pick).toHaveBeenCalledWith({ point });
 });
 
 describe("pickSmallestContaining", () => {

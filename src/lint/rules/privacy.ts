@@ -29,15 +29,10 @@
  * rule by cutting a room down to a sliver.
  */
 
+import { takeOutline } from "../outline-steps.js";
+import { pieceMid } from "../../outline-reads.js";
 import type { Point, UseKind } from "../../ast.js";
-import {
-  type AccessEdge,
-  connectorFaces,
-  EXTERIOR_NODE,
-  pointInRoomBox,
-  type RoomBox,
-  roomRing,
-} from "../../analyze.js";
+import { type AccessEdge, connectorFaces, EXTERIOR_NODE, pointInRoomBox, roomRing } from "../../analyze.js";
 import { storeyGroundOf, groundName } from "../../analyze/ground-walk.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { isOutsideNode } from "../../analyze/outside-node.js";
@@ -62,6 +57,7 @@ import {
   polygonEdges,
   polygonSignedArea2,
   rectRing,
+  pointInPolygon,
 } from "../../geometry/polygon.js";
 import type { RDoor, RRoom } from "../../ir.js";
 import { fmt0, fmt2, roundAway } from "../../num-format.js";
@@ -193,7 +189,9 @@ function longestRunMm(
 }
 
 /** The longest single run (mm) of boundary two room floors share, on centrelines. */
-function sharedEdgeMm(a: RoomBox, b: RoomBox, tol: number): number {
+function sharedEdgeMm(ctx: LintContext, h: RRoom, r: RRoom, tol: number): number {
+  const a = ctx.drawnRects.get(h.id)!;
+  const b = ctx.drawnRects.get(r.id)!;
   if (!roomsAdjacent(a, b, tol)) return 0;
   return longestRunMm(roomRing(a), polygonEdges(roomRing(b)), tol);
 }
@@ -344,14 +342,10 @@ function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
  * Exact for a convex rectangle: a crossing or a path point inside is 0, otherwise the nearest
  * pair is an endpoint of one side against a segment of the other.
  */
-function pathToRectMm(path: readonly Point[], r: { x: number; y: number; w: number; h: number }): number {
-  const corners = rectRing(r);
-  const inside = (p: Point): boolean => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
-  if (path.some(inside)) return 0;
+function pathToRingMm(path: readonly Point[], corners: readonly Point[]): number {
+  if (path.some((p) => pointInPolygon(p.x, p.y, corners))) return 0;
   let best = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < 4; i++) {
-    const c = corners[i]!;
-    const d = corners[(i + 1) % 4]!;
+  for (const [c, d] of polygonEdges(corners)) {
     for (const a of path) best = Math.min(best, distPointToSegment(a, c, d));
     for (let k = 0; k + 1 < path.length; k++) {
       const a = path[k]!;
@@ -380,8 +374,7 @@ function kitchenNearDoor(ctx: LintContext, e: AccessEdge, to: RRoom): { mm: numb
   const box = ctx.roomRects.get(to.id)!;
   const pieces = ctx.furniture.filter((p) => {
     if (!KITCHEN_FAMILIES.has(canonicalFixture(p.category) ?? "")) return false;
-    const r = rectOf(p);
-    return pointInRoomBox({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, box);
+    return pointInRoomBox(pieceMid(p), box);
   });
   if (pieces.length === 0) return null;
   const c = edgeConnector(e, connectorsById(ctx));
@@ -396,7 +389,9 @@ function kitchenNearDoor(ctx: LintContext, e: AccessEdge, to: RRoom): { mm: numb
   }
   let best: { mm: number; category: string } | null = null;
   for (const p of pieces) {
-    const d = pathToRectMm(path, rectOf(p));
+    // Past the allowance the outline's box stands for it, and the coverage report says so.
+    const ring = p.poly && takeOutline(ctx)(p.poly.length) ? p.poly : rectRing(rectOf(p));
+    const d = pathToRingMm(path, ring);
     if (!best || d < best.mm) best = { mm: d, category: p.category };
   }
   return best && { mm: Number(fmt0(best.mm)), category: best.category };
@@ -629,14 +624,13 @@ function viaPrivateHints(
 ): string[] {
   const hints: string[] = [];
   const tol = ctx.rules.tolMm;
-  const dBox = ctx.roomRects.get(d.id)!;
   const floor = doorFloorMm(f.uses.get(d.id)!);
   // A room reached without passing any private room, with a public use, sharing an edge
   // long enough for a door of the floor width and its nibs.
   const cands: Array<{ r: RRoom; shared: number; depth: number }> = [];
   for (const h of ctx.rooms) {
     if (h.id === d.id || !f.depthNoPrivate.has(h.id) || !hasAny(f.uses.get(h.id)!, PUBLIC_USES)) continue;
-    const shared = sharedEdgeMm(ctx.roomRects.get(h.id)!, dBox, tol);
+    const shared = sharedEdgeMm(ctx, h, d, tol);
     if (shared < floor + NIBS_MM) continue;
     cands.push({ r: h, shared, depth: f.depthNoPrivate.get(h.id)! + 1 });
   }
@@ -743,7 +737,6 @@ export const wetRoomDoor: LintRule = {
       const mine = edges.filter((e) => e.between[0] === w.id || e.between[1] === w.id);
       const far = (e: AccessEdge): string => (e.between[0] === w.id ? e.between[1] : e.between[0]);
       const room = (id: string): RRoom | undefined => f.byId.get(id);
-      const wBox = ctx.roomRects.get(w.id)!;
       const reported = new Set<string>();
 
       // 1. The only connector is a leaf-less opening onto a habitable room.
@@ -756,7 +749,7 @@ export const wetRoomDoor: LintRule = {
           clause
             ? `Hang a leaf in it: remove ${clause} from \`walls from rooms\` and put a \`door\` on that partition, at least 700 mm wide.`
             : `Hang a leaf in it: write \`door\` in place of \`opening\` for ${only.doorId}, at the same position, at least 700 mm wide.`,
-          ...movesOnto(ctx, f, w, wBox, new Set([onlyTo.id]), order, tol, clause ?? only.doorId),
+          ...movesOnto(ctx, f, w, new Set([onlyTo.id]), order, tol, clause ?? only.doorId),
           f.priv.get(onlyTo.id) === "bedroom"
             ? `Accept if an open en-suite inside the bedroom suite of ${onlyTo.id} is the design intent. The warning is advisory.`
             : "Accept if an open wash area is the design intent and it is screened from view. The warning is advisory.",
@@ -800,7 +793,7 @@ export const wetRoomDoor: LintRule = {
         // A room named by its use already says what it is; a label needs ", a kitchen" after it.
         const useWord = u.has("kitchen") ? "kitchen" : "dining room";
         const toName = quoted(ctx, to, useWord);
-        const moves = movesOnto(ctx, f, w, wBox, new Set([to.id]), order, tol, edgeNames(e));
+        const moves = movesOnto(ctx, f, w, new Set([to.id]), order, tol, edgeNames(e));
         const way = `${e.kind === "door" ? "a door" : "an opening"} ${mm(e.nominalWidth)} mm wide`;
         const diag: Diagnostic = {
           severity: "warning",
@@ -882,13 +875,12 @@ export const wetRoomDoor: LintRule = {
           continue;
         }
         const floor = doorFloorMm(f.uses.get(b.id)!);
-        const bBox = ctx.roomRects.get(b.id)!;
         const cands: Array<{ r: RRoom; shared: number }> = [];
         for (const h of ctx.rooms) {
           if (h.id === w.id || h.id === b.id || !without.has(h.id) || f.priv.has(h.id)) continue;
           const u = f.uses.get(h.id)!;
           if (u.size === 0 || hasAny(u, SUITE_USES)) continue;
-          const shared = sharedEdgeMm(ctx.roomRects.get(h.id)!, bBox, tol);
+          const shared = sharedEdgeMm(ctx, h, b, tol);
           if (shared >= floor + NIBS_MM) cands.push({ r: h, shared });
         }
         const isFar = (r: RRoom): number => (farRooms.includes(r) ? 0 : 1);
@@ -942,7 +934,6 @@ function movesOnto(
   ctx: LintContext,
   f: Facts,
   w: RRoom,
-  wBox: RoomBox,
   except: ReadonlySet<string>,
   order: ReadonlyMap<string, number>,
   tol: number,
@@ -957,7 +948,7 @@ function movesOnto(
         `${hq(ctx, w)} (${w.id}) already opens onto ${hq(ctx, h)} (${h.id}) through ${existing}: remove ` +
           `${connectorId}.`,
       ];
-    const shared = sharedEdgeMm(ctx.roomRects.get(h.id)!, wBox, tol);
+    const shared = sharedEdgeMm(ctx, h, w, tol);
     if (shared >= 700 + NIBS_MM) cands.push({ r: h, shared });
   }
   cands.sort((a, b) => b.shared - a.shared || order.get(a.r.id)! - order.get(b.r.id)!);

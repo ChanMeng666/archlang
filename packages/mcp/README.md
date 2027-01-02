@@ -1,7 +1,7 @@
 # @chanmeng666/archlang-mcp
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server for
-[ArchLang](https://github.com/chanmeng666/archlang) — author, inspect, and repair
+[ArchLang by Chan Meng](https://archlang.uk) — author, inspect, and repair
 architectural floor plans written as code, from any MCP-speaking host.
 
 It is a **thin stdio shim over the `@chanmeng666/archlang` library** (no subprocess,
@@ -114,7 +114,7 @@ says which of these it returns, what an empty answer means, and gives an example
 | `repair` | Explicit corrector: furniture out of walls/doorways/swings → new `.arch` source + change log. Never adds doors/windows. |
 | `finish` | Complete the drawing: furnish the rooms that hold no furniture, then add the missing `paper`, `scale`, `dims auto`, `title`, `schedule rooms` and `legend` → new `.arch` source + change log. Fills only what is missing; `only` runs one stage (`furnish` or `sheet`); `reissue` may replace `paper`/`scale`. |
 | `fix` | Apply the machine-applicable fixes on a plan's diagnostics (syntactic corrector; bounded fixpoint), as `archlang fix` does. A pass that raises the error count, adds an error code on an edited element or breaks a hard `keep` is rolled back with `stopReason`. `while` loops become `for` where the rewrite is proven to draw the same plan. `skipped` lists each declined fix with its reason. `unsafe` widens to `maybe-incorrect`. |
-| `suggest` | Advisory door/window statements (each referencing its wall by a stable ref — an authored id or a unique category — or absolute coordinates, never a re-bindable positional id) to resolve unreachable rooms / windowless bedrooms — data, never applied. |
+| `suggest` | Advisory door/window statements (each referencing its wall by a stable ref — an authored id or a unique category — or absolute coordinates, never a re-bindable positional id) to resolve unreachable rooms / windowless bedrooms — data, never applied. `profile` judges them by the ruleset `lint` uses under that name. |
 | `complete` | LSP completion items in scope at a source offset, counted in UTF-16 units (a JavaScript string index), not bytes. |
 | `explain` | A diagnostic code's catalogue entry: message, cause, fix, an example that raises it and, for most codes, `fixed`, the example corrected (the CLI's `explain --json`). |
 | `reference` | Part of the language spec by topic instead of the whole page: a section (`rules`, `start`, …) or one statement's grammar line by its keyword (`door`, `furniture`, …), at most 8 a call; the CLI's `context --for`. A door, window, opening, furniture, stair, void or level topic also has `signature`: its clauses, its codes and one error corrected. Each topic is also the `archlang://reference/{topic}` resource. An empty, unknown or too long list is `ok:false` with every topic and a suggestion for close matches. |
@@ -135,7 +135,7 @@ On a plan of several storeys it reads the lowest one unless `level` names anothe
 - `ok`, `plan`, `units`, `diagnostics` and `scope` always stay. `diagnostics` is the whole plan's, so a fault in a wall or a neighbouring room is not lost.
 - `scope.omitted` counts the rows `room` left out of each list, and the other storeys.
 - `scope.not_selected` names the fields `select` left out; `scope.absent` names the ones it asked for that this plan or storey does not have.
-- `scope.in_no_room` counts windows and furniture the plan ties to no room (a piece written without `in <room>`), which may still stand in this one.
+- `scope.in_no_room` counts windows and furniture the plan ties to no room (a piece written without `in <room>`), which may still stand in this one. A window whose room was not read stays in `windows`, with `room_omitted`.
 - `scope.also_on_levels` names the other storeys that have a room with the same id.
 - With `room`, `scope.narrowed` names the blocks cut to the room, such as `access`; `scope.not_narrowed` names what still covers the whole storey or plan, such as `totals`, and the parts of a cut block that do, such as `access.hasEntrance`. With `level` or `select` alone neither is given, and facts such as `vertical`, `keeps`, `sections` and `site` are still the whole building's.
 - `scope.unchecked` and `scope.more` say that `lint` was not run, and which call returns the rest.

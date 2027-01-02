@@ -10,23 +10,27 @@
  * (`MAX_ELEMENTS`, `E_ELEMENT_LIMIT`), before anything is derived.
  */
 
+import { an } from "../article.js";
+import type { Reveal } from "../elements/reveal.js";
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
-import { noteDoorway } from "../attach.js";
+import { noteDoorway } from "../wall-clauses.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeTransformCtx, nsId, type TransformRefusal } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
-import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
 import type { Standing } from "../host-spot.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall } from "../geometry.js";
 import { bindDoorRun, ON_LINE_MM, openingOnLine, standingPoint } from "../geometry/band.js";
-import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
+import type { RColumn, RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
+import { hasColumnBox } from "../plugin-shape.js";
 import { carryPrefix, isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
 import { chargeSteps, elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
+import { cutHeights } from "../opening-floor.js";
+import { demolishedWallPhrase } from "../wall-phrase.js";
 import { idSpanOf, type IdDecl } from "../id-spans.js";
 
 /** One resolution group: the entries of a single coordinate frame. */
@@ -227,6 +231,26 @@ export function descendantOpenings(
           ...(o.slide ? { slide: o.slide } : {}),
         });
     }
+  }
+  return out;
+}
+
+/** The columns `grp` can see, its own and those of the instances it reaches, in its own frame, once all have
+ *  resolved. Read for a hint or a fix alone, as {@link descendantOpenings} is: the caller charges for it. */
+export function columnsSeen(
+  grp: ResolveGroup,
+  groups: readonly ResolveGroup[],
+  placed: ReadonlyMap<ResolveGroup, PlacedGroup>,
+): RColumn[] {
+  // A plugin's own counts where it has the built-in's rectangle, as it does for `lint`.
+  const isColumn = (e: ResolvedElement | undefined): e is RColumn => e?.kind === "column" && hasColumnBox(e);
+  const out = grp.entries.flatMap(({ resolved: e }) => (isColumn(e) ? [e] : []));
+  for (const d of groups) {
+    const done = placed.get(d);
+    const rel = d.frame && done && (grp.frame ? relativeFrame(grp.frame, d.frame) : d.frame);
+    if (!rel) continue;
+    const t = makeTransformCtx(rel, "");
+    for (const c of done.local) if (isColumn(c)) out.push({ ...c, ...t.rect(c.at, c.size) });
   }
   return out;
 }
@@ -497,12 +521,14 @@ export function markPlacement(r: ResolvedElement, node: AstElement, fromStrip: b
  * The plan as drawn drops that derived opening too (A8): it goes with its wall, so the sheet draws
  * no opening, tags none and schedules none that `describe()` does not know. The demolished wall
  * keeps the void the opening cut in it: that gap is the wall's own outline as it stands before the
- * works, and the wall is drawn dashed with it.
+ * works, and the wall is drawn dashed with it. A window that writes `reveal` or `frame` (`refitted`) is drawn in the
+ * wall that takes it: its place is a distance from that wall's face.
  */
 export function afterDemolition(
   elements: ResolvedElement[],
   walls: RWall[],
   rehosted: ReadonlyMap<ResolvedElement, WallSegment>,
+  refitted: ReadonlyMap<ResolvedElement, Reveal | undefined>,
 ): Pick<ResolvedPlan, "elements" | "walls" | "drawn"> {
   if (!walls.some((w) => w.status === "demolish")) return { elements, walls };
   const demolished = (e: ResolvedElement): boolean => e.kind === "wall" && (e as RWall).status === "demolish";
@@ -528,13 +554,18 @@ export function afterDemolition(
       | RDoor
       | RWindow
       | ROpening);
+    // Its frame stands in the new wall by that wall's thickness.
+    if (stands.kind === "window" && refitted.has(el)) {
+      const frame = refitted.get(el);
+      if (frame) stands._reveal = frame;
+      else delete stands._reveal;
+    }
     copy.openings.push({
       at: place.at,
       width: o.width,
       kind: o.kind,
       ownerId: o.id,
-      sill: o.kind === "opening" ? 0 : (o.sill ?? 0),
-      head: o.head,
+      ...cutHeights(stands, target),
       ...(stands.jambs ? { jambs: stands.jambs } : {}),
       ...hostedSegment(stands, target),
     });
@@ -546,25 +577,20 @@ export function afterDemolition(
   return {
     elements: elements.filter((e) => !demolished(e) && !onDemolished(e)).map(after),
     walls: standingWalls.map((w) => copies.get(w) ?? w),
-    drawn: { elements: elements.filter((e) => !onDemolished(e)), walls },
+    drawn: {
+      elements: elements.filter((e) => !onDemolished(e)).map((e) => (refitted.has(e) ? after(e) : e)),
+      walls,
+    },
   };
 }
 
 /** `E_OPENING_ON_DEMOLISHED_WALL`: a door, window or opening stands in a `status demolish` wall.
  *  Named as a person would (the kind and the line the wall runs on); the ids are in the hint. */
 export function demolishedHostDiagnostic(el: RDoor | RWindow | ROpening, host: RWall): Diagnostic {
-  const s = el.host!;
-  const line =
-    s.a.x === s.b.x && s.a.y !== s.b.y
-      ? ` at x ${fmt3(s.a.x)}`
-      : s.a.y === s.b.y && s.a.x !== s.b.x
-        ? ` at y ${fmt3(s.a.y)}`
-        : "";
-  const kind = host.category === "partition" ? "partition" : `${host.category} wall`;
   return {
     severity: "error",
     code: "E_OPENING_ON_DEMOLISHED_WALL",
-    message: `A ${el.kind} stands in the ${kind}${line}, which is marked \`status demolish\`: a demolished wall hosts nothing`,
+    message: `${an(el.kind, "A")} stands in the ${demolishedWallPhrase(host.category, el.host!)} hosts nothing`,
     ...(el.span ? { span: el.span } : {}),
     hints: [
       `The ${el.kind} is "${el.id}" and the wall "${host.id}". Remove the ${el.kind} (it goes with the wall), host it on a wall that stays, or keep the wall (\`status existing\`).`,
@@ -667,8 +693,7 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
         width: el.width,
         kind: el.kind,
         ownerId: el.id,
-        sill: el.kind === "opening" ? 0 : (el.sill ?? 0),
-        head: el.head,
+        ...cutHeights(el, wall),
         ...(wall ? hostedSegment(el, wall) : {}),
         ...(el.jambs ? { jambs: el.jambs } : {}),
       });

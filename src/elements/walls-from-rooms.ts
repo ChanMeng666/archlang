@@ -56,10 +56,11 @@ import {
 import { failExpected, refuseClauseExpectation } from "../clause-order.js";
 import { TOKEN_TEXT } from "../grammar/tokens.js";
 import { opening } from "./opening.js";
-import { parseWallStatus, wall } from "./wall.js";
+import { wall } from "./wall.js";
+import { parseWallStatus } from "../wall-clauses.js";
 
-/** The words that lead a clause of the statement's body. */
-const BODY_CLAUSES = ["except", "open", "between"] as const;
+/** The words that lead a clause of the `walls from rooms` body. */
+export const BODY_CLAUSES = ["except", "open", "between"] as const;
 
 export const wallsFromRooms: ElementDef = {
   kind: "walls",

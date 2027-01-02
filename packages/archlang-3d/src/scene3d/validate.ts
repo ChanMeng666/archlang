@@ -6,7 +6,8 @@
  * validator and the schema to the same verdicts on the corpus and on planted faults.
  */
 
-import type { Level, Pt } from "./types.js";
+import { MAX_SECTIONS } from "../cabinet-limits.js";
+import type { FurnitureSections, Level, Pt } from "./types.js";
 
 export interface ValidationIssue {
   path: string;
@@ -102,6 +103,25 @@ const storeysUp: Check = (v, p, out) => {
   if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1");
 };
 const pt = array(integer, 2, 2);
+const positiveUm: Check = (v, p, out) => {
+  if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1 (micrometres)");
+};
+/** A tall cabinet's `sections`, which make up its height exactly: `buildMesh` raises no other list. */
+const cabinetSections: Check = (v, p, out) => {
+  const before = out.length;
+  object({
+    height: positiveUm,
+    items: array(
+      object({ kind: oneOf("drawer", "oven", "microwave", "cabinet"), height: positiveUm }),
+      1,
+      MAX_SECTIONS,
+    ),
+  })(v, p, out);
+  if (out.length > before) return;
+  const { height, items } = v as FurnitureSections;
+  const total = items.reduce((sum, s) => sum + s.height, 0);
+  if (total !== height) fail(out, `${p}/height`, `must be the sum of the sections, ${total}`);
+};
 const ring = array(pt, 3);
 const polygon = object({ outer: ring }, { holes: array(ring) });
 const provenance = oneOf("authored", "derived", "default", "user-param");
@@ -181,6 +201,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
       },
       {
         jambForm: oneOf("parallel", "radial"),
+        floorSide: oneOf(1, -1, "both", "neither"),
         hostCircle: object({ c: pt, r: integer }),
         doorKind: oneOf("hinged", "sliding", "barn", "bifold", "pocket", "garage", "double", "glazed_sliding"),
         on: object(
@@ -200,7 +221,12 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
   furniture: array(
     object(
       { id, source, category: string, centre: pt, size: sized("w", "d"), yawDeg: integer, asset: string },
-      { room: string, mirror: oneOf(true) },
+      {
+        room: string,
+        mirror: oneOf(true),
+        seating: object({ top: array(pt, 3), cabinet: array(pt, 3), edge: array(pt, 2, 2), stools: array(pt, 1) }),
+        sections: cabinetSections,
+      },
     ),
   ),
   stairs: array(
@@ -239,6 +265,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         walls: array(id, 2),
         top: slabUm,
         planes: roofPlanes,
+        sharesWith: array(id, 1),
         fields: object({ form: provenance, eaves: provenance, planes: provenance }),
       },
     ),
@@ -410,6 +437,12 @@ function references(v: Obj, out: ValidationIssue[]): void {
         fail(out, `${at}/wall`, "a pitched roof without a valley has none");
       else if ("wall" in r && !walls.has(String(r.wall)))
         fail(out, `${at}/wall`, `names no wall of this level ("${String(r.wall)}")`);
+      if (Array.isArray(r.sharesWith))
+        r.sharesWith.forEach((k, j) => {
+          const other = (lv.roofs as unknown[]).find((o) => isObj(o) && o.id === k);
+          if (!Array.isArray(r.planes) || !isObj(other) || !Array.isArray(other.planes) || k === r.id)
+            fail(out, `${at}/sharesWith/${j}`, "names no other pitched roof of this level");
+        });
       perVertex(r.planes, at);
     });
     // A carried roof is a pitched roof of a storey below this one (card RM9.77).

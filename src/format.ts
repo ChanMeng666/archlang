@@ -19,6 +19,7 @@ import type {
   AxesNode,
   ComponentDef,
   FurnitureNode,
+  FurnitureSections,
   ImportNode,
   KeepNode,
   PlanNode,
@@ -50,6 +51,9 @@ import { escapeStr, exprToSource as exprStr, numLiteral as numStr } from "./expr
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
 import { ptStr } from "./statement-print-placed.js";
 import {
+  sectionedDoc,
+  sectionsHeadStr,
+  sectionStr,
   stairHeadStr,
   stairPieceStr,
   statementText,
@@ -402,16 +406,21 @@ function slotsOf(s: Statement, comments: Comment[], source: string): Slot[] {
 function slotOf(s: Statement, comments: Comment[], source: string): Slot {
   // The parser retains only a marker for these rejected clauses, not all
   // their operands. Keep the complete statement, including internal comments.
-  if (s.span && ((s.kind === "fence" && s.arcSpan) || (s.kind === "furniture" && s.clear?.dupSpan)))
+  if (
+    s.span &&
+    ((s.kind === "fence" && s.arcSpan) || (s.kind === "furniture" && (s.clear?.dupSpan || s.seating?.dupSpan)))
+  )
     return verbatim(s.span.start, s.span.end, source);
   const woven =
     s.kind === "wall"
       ? wallDoc(s, comments, source)
-      : s.kind === "strip"
-        ? stripDoc(s, comments, source)
-        : BLOCK_KINDS.has(s.kind) || (s.kind === "stair" && s.pieces !== undefined)
-          ? statementDoc(s, comments, source)
-          : undefined;
+      : s.kind === "furniture" && s.sections
+        ? sectionsDoc(s, s.sections, comments, source)
+        : s.kind === "strip"
+          ? stripDoc(s, comments, source)
+          : BLOCK_KINDS.has(s.kind) || (s.kind === "stair" && s.pieces !== undefined)
+            ? statementDoc(s, comments, source)
+            : undefined;
   // A standalone comment can split an expression too. Check the parser's
   // spans before flattening a leaf. Blocks handle their own headers.
   const { start, end } = s.span!;
@@ -462,6 +471,23 @@ function slotsDoc(slots: Slot[], span: Range, comments: Comment[], source: strin
 function stairDoc(s: StairNode, comments: Comment[], source: string): Doc {
   const slots = s.pieces!.map((p) => ({ start: p.span.start, end: p.span.end, block: false, doc: stairPieceStr(p) }));
   return slotsDoc(slots, s.span!, comments, source, stairHeadStr(s) + " ");
+}
+
+/** A piece with a `sections` block, the comments beside its sections kept there. A comment anywhere else in it keeps
+ *  the whole statement as written. */
+function sectionsDoc(s: FurnitureNode, block: FurnitureSections, comments: Comment[], source: string): Doc {
+  const beside = commentsIn(block.span, comments).filter(
+    (c) => !block.items.some((i) => c.span.start > i.span.start && c.span.start < i.span.end),
+  );
+  const open = tokensIn(block.span, comments, source).find((t) => t.start >= block.headSpan.end)!.start;
+  if (beside.length < commentsIn(s.span!, comments).length || (beside[0]?.span.start ?? open) < open)
+    return verbatim(s.span!.start, s.span!.end, source).doc;
+  const { sections: _, ...own } = s;
+  const slots = block.items.map((i) => ({ start: i.span.start, end: i.span.end, block: false, doc: sectionStr(i) }));
+  return sectionedDoc(
+    statementText(own),
+    slotsDoc(slots, { start: open, end: block.span.end }, comments, source, sectionsHeadStr(block)),
+  );
 }
 
 /** Weave a `strip` with comments or a blank between rooms, as for wall points. */

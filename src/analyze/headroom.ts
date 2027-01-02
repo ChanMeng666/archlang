@@ -38,12 +38,14 @@
  *
  * A room is measured or omitted with its reason, never given zeros: `slab-above-too-thick` (the slab above
  * reaches the floor and no clear height was written), `no-lining` (no patch over it),
+ * `roof-demolished` (none, and the one roof of its storey over it is marked `status demolish`),
  * `roof-outline` (no patch over it, and a roof with no planes, of its own storey or one between, keeps a roof
  * below from being carried over it: `src/analyze/carried-roof.ts`, `settledOver`), `roof-not-carried`
  * (a nonrectangular roof patch prevents that carry), `curved-room` (a circle or
  * an arc edge), `curved-wall` (a wall with an arc near it),
  * `overlapping-ceilings` (two roofs' patches over the same floor), `out-of-range` (a figure past
- * `MODEL_RANGE_MM`) or `budget`. Floor no patch covers is `uncovered_m2`, beside the bands: `no-lining`, or
+ * `MODEL_RANGE_MM`), `floor-offset` (measured, but from the storey's floor, and the room writes a `floor_offset`
+ * other than 0) or `budget`. Floor no patch covers is `uncovered_m2`, beside the bands: `no-lining`, or
  * `roof-junction` past a carried roof's line where another roof stands against its eaves.
  *
  * Step meter (`MAX_EVAL_STEPS`, `src/expr.ts`): each storey runs under its own meter
@@ -54,6 +56,7 @@
  * that storey's meter.
  */
 
+import { floorOffsetOf } from "../floor-offset.js";
 import { followsWalls } from "../roof-support.js";
 import type { Point } from "../ast.js";
 import { StepLimitSignal, withStepMeter } from "../expr.js";
@@ -76,6 +79,7 @@ import {
   type Outline,
   type PlanBox,
   type RoofLayers,
+  onlyRemovedOver,
   settledOver,
   underOf,
   underDormerLining,
@@ -95,12 +99,14 @@ export const HEADROOM_THRESHOLDS_MM: readonly number[] = [1000, 2000];
 export type HeadroomOmitted =
   | "slab-above-too-thick"
   | "no-lining"
+  | "roof-demolished"
   | "roof-outline"
   | "roof-not-carried"
   | "curved-room"
   | "curved-wall"
   | "overlapping-ceilings"
   | "out-of-range"
+  | "floor-offset"
   | "budget";
 
 /** One room, unrounded: what the drawing (RM9.74) and the schedule (RM9.75) read. */
@@ -1091,6 +1097,7 @@ export function measureHeadroom(
       let st: Storey | undefined;
       let layers: RoofLayers | undefined;
       let read = i === 0;
+      let onlyRemoved: ReturnType<typeof onlyRemovedOver> | undefined;
       for (const e of ir.elements) {
         if (e.kind !== "room") continue;
         const room = e as RRoom;
@@ -1109,13 +1116,20 @@ export function measureHeadroom(
               st ??= storeyOf(ir, cap ?? Number.POSITIVE_INFINITY, layers);
               m = measureRoom(room, over.length > 0 ? carriedStorey(st, ir, over) : st, over);
             }
+            // The figures are heights above the storey's floor, and this room's floor is not there (RM-D475).
+            if (!m.omitted && floorOffsetOf(room) !== 0) m = { id: room.id, omitted: "floor-offset" };
             // Keep the blocking roof's reason and source notes even when the slab also rules out bands.
             const missing = m.omitted === "no-lining" || m.omitted === "slab-above-too-thick";
             if (notCarried && m.omitted) {
               out.push({ ...m, omitted: missing ? "roof-not-carried" : m.omitted, notCarried });
               continue;
             }
-            const outlined = outlines && missing ? { omitted: "roof-outline" as const, outlines, hidden } : {};
+            const outlined: Partial<HeadroomMeasure> =
+              outlines && missing ? { omitted: "roof-outline", outlines, hidden } : {};
+            if (m.omitted === "no-lining" && !outlined.omitted) {
+              onlyRemoved ??= onlyRemovedOver(ir);
+              if (onlyRemoved(ring ?? roomRing(room))) m = { ...m, omitted: "roof-demolished" };
+            }
             out.push({ ...m, ...outlined, ...carriedAs(over, ring), ...(over.length > 0 ? { under: over } : {}) });
             continue;
           } catch (signal) {

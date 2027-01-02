@@ -145,7 +145,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   {
     form: "wall … face left|right",
     status: "by-result",
-    note: "RM9.700 exports the resolved centreline and imports an ordinary point wall",
+    note: "RM9.700 exports the resolved centreline and imports an ordinary point wall; where runs change thickness on one face, the run as written travels too (`walls[].face`, RM9.928), except in an instance that is only flattened (an import, a nested `place`)",
   },
   {
     form: "wall … between|around (a relational wall)",
@@ -177,8 +177,8 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   {
     form: "door|window|opening on <wall> at <pos> | at (x,y) wall <id>",
     status: "partial",
-    dropped: ["opening host"],
-    note: "The resolved centre (`x`/`y`) and wall category can select another wall on import. The compiler rejects the opening if the category names a demolished wall by id. Both cases are reported even inside a carried instance. A change of form alone goes unreported because hints already quote the placement as `at (x, y)`.",
+    dropped: ["opening host", "opening on"],
+    note: "`on <wall> at <pos>` is written back (`on`, RM9.995), the wall by the name the statement gave it and the position with its number evaluated. One the document cannot say again (a position read off an axis, a `to jamb` measure on a wall with no id, a name over 80 characters, a number below 0) goes as its point and is reported (`opening on`). For a point, the resolved centre (`x`/`y`) and wall category can select another wall on import, and the compiler rejects the opening if the category names a demolished wall by id: both are reported (`opening host`), even inside a carried instance.",
   },
   {
     form: "door|window|opening between A and B | on <room>.<edge>",
@@ -197,12 +197,30 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     note: "`against_wall` (`segment`, `segment_select`, `offset`, `side`) or `against_edge`; `rotate` un-turns the size",
   },
   {
-    form: "furniture … facing <id> | clear front|sides|left|right [allow <kind> [within <mm>]]",
+    form: "furniture … facing <id> | clear front|sides|left|right [allow <kind> [within <mm>]] | clear corners",
     status: "round-trips",
-    note: "`facing` on a piece of the plan itself (inside a `place`, its resolved `rotate`), `clear_front`, `clear_sides`, `clear_left`, `clear_right`, `clear_allow`",
+    note: "`facing` on a piece of the plan itself (inside a `place`, its resolved `rotate`), `clear_front`, `clear_sides`, `clear_left`, `clear_right`, `clear_corners`, `clear_allow`",
   },
-  { form: "dim (x,y)->(x,y)", status: "round-trips", note: "`dims[]`" },
-  { form: "dim faces|clear", status: "by-result", note: "its resolved two ends; the law fixtures hold the bytes" },
+  {
+    form: "furniture island … seating <edge> stools <n> overhang <mm> [clear behind <mm>]",
+    status: "round-trips",
+    note: "`seating[]`: `side` or `from`/`to`, `stools`, `overhang`, `clear_behind`",
+  },
+  {
+    form: "furniture tall_cabinet … sections height <mm> { <section> height <mm> … }",
+    status: "round-trips",
+    note: "`sections`: `height`, and `items` of `kind` and `height` from the floor up",
+  },
+  {
+    form: "dim (x,y)->(x,y)",
+    status: "round-trips",
+    note: "`dims[]`; rows of one looped statement share `statement` where a dimension warning depends on it (RM9.953)",
+  },
+  {
+    form: "dim faces|clear",
+    status: "by-result",
+    note: "its resolved two ends; the law fixtures hold the bytes. Where an end has no wall the run as written travels too (`dims[].measure`, RM9.953)",
+  },
   {
     form: "dim radius",
     status: "partial",
@@ -212,7 +230,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   {
     form: "dim diameter",
     status: "by-result",
-    note: "its resolved two ends and text, drawn once with or without `dims auto`; the room it measures is a `circle`, reported as such",
+    note: "its resolved two ends and text, drawn once with or without `dims auto`. Where the room it measures comes back a polygon that room is reported as `circle`; where the room carries its `circle` (under a `grid` that would move the polygon) the row names it (`diameter`) and the statement is written back, so `dims auto` does not letter the circle a second time",
   },
   {
     form: "column",
@@ -256,6 +274,6 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     form: "a wall, room, door, window, cased opening, piece of furniture or outdoor surface with no `id=` (an auto id)",
     status: "partial",
     dropped: ["auto id"],
-    note: "written as `id=<auto id>`, so it comes back authored: a lint hint that names only an authored id (a window's, a piece's) then names it",
+    note: "the plan's own statement is named in its row's `defaults` and comes back with no id (RM9.1024); an element a `place` made is reported, its row written as `id=<auto id>`",
   },
 ];

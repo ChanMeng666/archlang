@@ -29,6 +29,7 @@ import { backEdgeForRotate } from "../fixture-orientation.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { kindsWith } from "../elements/facets.js";
 import { groundRoute, groundWalkable, outdoorRing } from "../elements/outdoor.js";
+import { chargeSteps } from "../expr.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall, type WallLike } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
 import { pointInPolygon, polygonBounds } from "../geometry/polygon.js";
@@ -47,7 +48,8 @@ export interface StoreyGround {
    *  ({@link walledCourts}), whose keys name a surface or `@<connector>`. No gate is off a fence there, and
    *  {@link shutBy} answers nothing. */
   readonly courts: boolean;
-  /** Only after a probe actually needed the street reading and it exceeded MAX_GROUND_WORK. */
+  /** The street reading was made and exceeded MAX_GROUND_WORK. Whoever asked first made it, so a fact about
+   *  one door or one graph comes from {@link closedAt}'s `onUncertain` instead. */
   readonly closedGroundOmitted?: "budget";
   /** Ask about uncertain courts only when reporting the basis of an entrance. */
   mayClose(includeUncertain?: boolean): boolean;
@@ -56,20 +58,31 @@ export interface StoreyGround {
    * balcony, water, or not read (past the cap). Each closed region has a key of its own: the id of the
    * first of its surfaces in element order, and where one surface gives its name to several regions
    * (a fence cuts a lawn in two), `#1`, `#2` … after it. {@link groundName} is the id for a sentence.
+   * `onUncertain` is called where `p` could lie on closed ground a work limit left unread: with `true` where
+   * that is a court the storey's walls close in, which on a storey with a street only a gate onto water shuts.
    */
-  closedAt(p: Point, onUncertain?: () => void): string | undefined;
+  closedAt(p: Point, onUncertain?: (court: boolean) => void): string | undefined;
   /**
    * Which stretches of the straight line `a`–`b` lie in a closed region: `[from, to]` as parameters on
    * it, and the region's key. For a hint that sites a door nobody drew. Read only where the cap also
    * pays for {@link SITE_LINES} such lines a room edge, so the answer never depends on what was asked
-   * before; else empty.
+   * before; else empty, and `onUnread` is called where a stretch may be missing for it.
    */
-  closedAlong(a: Point, b: Point, pay?: (n: number) => void): ReadonlyArray<{ from: number; to: number; key: string }>;
+  closedAlong(
+    a: Point,
+    b: Point,
+    pay?: (n: number) => void,
+    onUnread?: () => void,
+  ): ReadonlyArray<{ from: number; to: number; key: string }>;
   /** The gates beside the closed ground `key` that open nothing, for they stand off its fence. */
   gatesOff(key: string): readonly GateOff[];
   /** What stands between the closed ground `key` and the ground a street or path reaches; `undefined`
    *  where the cap does not pay for reading it. */
   shutBy(key: string): ShutBy | undefined;
+  /** Does a gate in a garden wall open onto water, so that it opens nothing (RM9.777)? */
+  readonly wetGate?: boolean;
+  /** On a storey that draws a street: is `key` a court its walls close in, whose only gates open onto water? */
+  wetCourt(key: string): boolean;
 }
 
 /** What a hint can open a closed ground through, on the side of the street or path. */
@@ -102,6 +115,7 @@ export const NO_GROUND: StoreyGround = {
   closedAlong: () => [],
   gatesOff: () => [],
   shutBy: () => undefined,
+  wetCourt: () => false,
 };
 
 /** A gap a body does not fit through (mm): twice `DEFAULT_BODY_RADIUS_MM`, the body the circulation
@@ -166,44 +180,105 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       ...NO_GROUND,
       outdoors,
       courts: true,
+      get wetGate() {
+        return read().wetGate;
+      },
       mayClose: (includeUncertain) => read().any || (includeUncertain === true && !!read().uncertainAt),
       closedAt: (p, onUncertain) => {
         const top = topmost(surfaces, p);
         // Onto a balcony or water another rule reads the door, as below.
         if (top !== undefined && !isPlainGround(surfaces[top]!.o)) return undefined;
-        if (onUncertain && read().uncertainAt?.(p)) onUncertain();
+        if (onUncertain && read().uncertainAt?.(p, chargeSteps)) onUncertain(true);
         return read().at(p);
       },
-      closedAlong: (a, b, pay) => read().along(a, b, pay),
+      closedAlong: (a, b, pay, onUnread) => {
+        if (onUnread && read().uncertainAt?.({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pay)) onUnread();
+        return read().along(a, b, pay, onUnread);
+      },
     };
   } else {
     let regions: Regions | undefined;
     const read = (): Regions => (regions ??= closedRegions(ir, surfaces));
-    const known = new Map<string, string | undefined>();
-    const closedAt = (p: Point): string | undefined => {
-      const key = `${p.x},${p.y}`;
-      if (known.has(key)) return known.get(key);
+    // A court whose only gates open onto water is shut, whatever is drawn in it, as `egress` reads it (RM9.777).
+    const anyWater = outdoors.some((o) => !groundWalkable(o.surface));
+    let courts: WalledCourts | undefined;
+    const readCourts = (): WalledCourts | undefined => {
+      if (anyWater) courts ??= walledCourts(ir, outdoors, floorOf(ir), MAX_GROUND_WORK);
+      return courts;
+    };
+    const wetCourts = (): WalledCourts | undefined => (readCourts()?.wetKeys?.size ? courts : undefined);
+    const wetCourt = (key: string): boolean => wetCourts()?.wetKeys?.has(key) === true;
+    const wetAt = (p: Point): string | undefined => {
+      const key = wetCourts()?.at(p);
+      return key !== undefined && wetCourt(key) ? key : undefined;
+    };
+    /** The closed ground at `p`, and whether a walled court may be it there. */
+    const closedOn = (p: Point): { id: string | undefined; court: boolean } => {
       const top = topmost(surfaces, p);
+      const on = top === undefined ? undefined : surfaces[top]!.o;
       // A door onto a route is on the way in; onto a balcony or water, another rule reads it.
-      const id = top !== undefined && isPlainGround(surfaces[top]!.o) ? read().at(p) : undefined;
-      known.set(key, id);
-      return id;
+      const court = !on || isPlainGround(on) || groundRoute(on.surface);
+      return { id: (on && isPlainGround(on) ? read().at(p) : undefined) ?? (court ? wetAt(p) : undefined), court };
+    };
+    const known = new Map<string, { id: string | undefined; court: boolean }>();
+    const closedAt = (p: Point, onUncertain?: (court: boolean) => void): string | undefined => {
+      const key = `${p.x},${p.y}`;
+      if (onUncertain && read() === NO_REGIONS) {
+        const top = topmost(surfaces, p);
+        if (top !== undefined && isPlainGround(surfaces[top]!.o)) onUncertain(false);
+      }
+      const had = known.get(key) ?? closedOn(p);
+      known.set(key, had);
+      // A court left unread may be one a gate onto water shuts (RM9.1017).
+      if (onUncertain && had.court && had.id === undefined && readCourts()?.uncertainAt?.(p, chargeSteps))
+        onUncertain(true);
+      return had.id;
     };
     g = {
       outdoors,
       courts: false,
+      get wetGate() {
+        return read().wetGate || !!wetCourts();
+      },
+      wetCourt,
       get closedGroundOmitted() {
         return regions === NO_REGIONS ? ("budget" as const) : undefined;
       },
       mayClose: () => true,
       closedAt,
-      closedAlong: (a, b, pay) => read().along(a, b, pay),
+      closedAlong: (a, b, pay, onUnread) => {
+        const spans = read().along(a, b, pay, onUnread);
+        if (onUnread && readCourts()?.uncertainAt?.({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pay)) onUnread();
+        const wet = wetCourts();
+        if (!wet) return spans;
+        const more = wet.along(a, b, pay, onUnread).filter((s) => wetCourt(s.key));
+        pay?.(spans.length * more.length);
+        return [...spans, ...more.flatMap((s) => outsideSpans(s, spans))];
+      },
       gatesOff: (key) => read().gatesOff(key),
-      shutBy: (key) => read().shutBy(key),
+      shutBy: (key) => (wetCourt(key) ? { fence: false, wall: true, water: false, behind: false } : read().shutBy(key)),
     };
   }
   memo.set(ir, g);
   return g;
+}
+
+/** What of `s` none of `taken` covers. */
+function outsideSpans<T extends { from: number; to: number }>(
+  s: T,
+  taken: ReadonlyArray<{ from: number; to: number }>,
+): T[] {
+  let left = [s];
+  for (const t of taken)
+    left = left.flatMap((x) =>
+      t.to <= x.from || t.from >= x.to
+        ? [x]
+        : [
+            { ...x, to: t.from },
+            { ...x, from: t.to },
+          ].filter((y) => y.to - y.from > 1e-9),
+    );
+  return left;
 }
 
 /** What {@link closedRegions} read. */
@@ -213,11 +288,15 @@ interface Regions {
   along: StoreyGround["closedAlong"];
   gatesOff: StoreyGround["gatesOff"];
   shutBy: StoreyGround["shutBy"];
+  wetGate?: boolean;
 }
 
 const NO_REGIONS: Regions = {
   at: () => undefined,
-  along: NO_GROUND.closedAlong,
+  along: (_a, _b, _pay, onUnread) => {
+    onUnread?.();
+    return [];
+  },
   gatesOff: NO_GROUND.gatesOff,
   shutBy: NO_GROUND.shutBy,
 };
@@ -253,7 +332,8 @@ const lineOf = (e: ResolvedElement): WallLike => e as unknown as WallLike;
 function barriers(
   ir: ResolvedPlan,
   spend: (n: number) => boolean,
-): { segs: Seg[]; jambs: Set<string>; ways: Array<{ at: Point; r: number }> } | null {
+  onWater: (p: Point) => boolean,
+): { segs: Seg[]; jambs: Set<string>; ways: Array<{ at: Point; r: number }>; wetGate: boolean } | null {
   const lines: Array<{ el: WallLike; thickness: number; wall: boolean }> = ir.walls.map((w) => ({
     el: w,
     thickness: w.thickness,
@@ -292,12 +372,18 @@ function barriers(
   const jambs = new Set<string>();
   const ways: Array<{ at: Point; r: number }> = [];
   const onFloor = floorOf(ir);
+  let wetGate = false;
   for (const e of ir.elements) {
     if (e.kind !== "door" && e.kind !== "opening") continue;
     const c = e as RDoor | ROpening;
     if (!c.host) continue;
-    const { onPlus, onMinus } = doorwaySides(c, onFloor);
+    const { onPlus, onMinus, plus, minus } = doorwaySides(c, onFloor);
     if (onPlus || onMinus) continue;
+    // A gate onto water leads nowhere, so the wall stands shut there, as `egress` reads it (RM9.777).
+    if (onWater(plus) || onWater(minus)) {
+      wetGate = true;
+      continue;
+    }
     if (!spend(segs.length)) return null;
     ways.push({ at: c.at, r: c.width / 2 });
     const host = c.host.wallId;
@@ -306,7 +392,7 @@ function barriers(
       return outsideDisc(s, c.at, c.width / 2, jambs);
     });
   }
-  return { segs, jambs, ways };
+  return { segs, jambs, ways, wetGate };
 }
 
 /** Is a point on the floor of any of the storey's rooms? */
@@ -435,7 +521,8 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   // wall's, which way is out), stair and lift reads, and the surfaces every door does.
   if (!spend(edges + lines + (4 * ways + verticals.length) * corners + 2 * ways * edges)) return none;
 
-  const built = barriers(ir, spend);
+  const isWater = (t: number | undefined): boolean => t !== undefined && !groundWalkable(surfaces[t]!.o.surface);
+  const built = barriers(ir, spend, (p) => isWater(topmost(surfaces, p)));
   if (!built) return none;
   let bars = built.segs;
   const idle: Array<{ gate: RFurniture; offset: number }> = [];
@@ -461,7 +548,6 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   const degree = new Map<string, number>();
   for (const s of bars) for (const p of [s.a, s.b]) degree.set(cornerKey(p), (degree.get(cornerKey(p)) ?? 0) + 1);
   const loose = (p: Point) => degree.get(cornerKey(p)) === 1 && !built.jambs.has(cornerKey(p));
-  const isWater = (t: number | undefined): boolean => t !== undefined && !groundWalkable(surfaces[t]!.o.surface);
   const sides = (a: Point, b: Point) => {
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     const [nx, ny] = [(-(b.y - a.y) / len) * SIDE_MM, ((b.x - a.x) / len) * SIDE_MM];
@@ -704,8 +790,12 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
 
   const known = new Map<string, ReturnType<Regions["along"]>>();
   /** Every piece the line crosses says which face lies past it, so one ray places the line's start. */
-  const along: Regions["along"] = (a, b, pay) => {
-    if (!hints || closed.size === 0) return [];
+  const along: Regions["along"] = (a, b, pay, onUnread) => {
+    if (closed.size === 0) return [];
+    if (!hints) {
+      onUnread?.();
+      return [];
+    }
     // A retry can ask a different line. Pay for both the cuts and the ray.
     pay?.(2 * list.length);
     const key = `${a.x},${a.y},${b.x},${b.y}`;
@@ -787,6 +877,7 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
   return {
     at,
     along,
+    wetGate: built.wetGate,
     gatesOff: (key) => off.filter((g) => g.by.includes(key)),
     shutBy: (key) => {
       if (!hints) return undefined;

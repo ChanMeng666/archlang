@@ -21,7 +21,7 @@ import { widthOf } from "../src/drawing/style.js";
 import { drawRoofPlan, planExtent } from "../src/roofplan/draw.js";
 import { type CountShares, type RoofPlan, roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
 import type { Pt, Scene3D } from "../src/scene3d/types.js";
-import { levelFigure, zeroOf } from "../src/section/draw.js";
+import { AS_PRINTED, levelFigure, zeroOf } from "../src/section/draw.js";
 import { surfacesOf, visibleDetails } from "./roof-plan-oracle.js";
 import { REPO, WORLD } from "./corpus.js";
 import { readSheet, type Sheet, type SvgLine, type SvgText } from "./drawing-oracle.js";
@@ -234,7 +234,7 @@ function faultsOf(svg: string, x: Drawn): Array<[Fault, string]> {
   const figures = s.texts.filter((t) => FIGURE.test(t.text));
   const used = new Set<SvgText>();
   for (const m of rp.marks) {
-    const fig = levelFigure(m.z - x.zero);
+    const fig = levelFigure(m.z - x.zero, AS_PRINTED);
     const text = m.kind === "wall-top" ? `${m.wall?.id} ${fig}` : fig;
     const [px, py] = toSheet(m.at);
     const reach = 1.5 * widthOf(text, 2.5) + 7;
@@ -556,7 +556,7 @@ describe("labels on their own surfaces", () => {
         const marks = rp.marks.filter(
           (m) => m.roof?.level === f.roof.level && m.roof.roof === f.roof.roof && m.plane === f.plane,
         );
-        for (const text of [`${f.pitch}°`, ...marks.map((m) => levelFigure(m.z - zero))]) {
+        for (const text of [`${f.pitch}°`, ...marks.map((m) => levelFigure(m.z - zero, AS_PRINTED))]) {
           const index = labels.findIndex((t) => {
             if (t.text !== text) return false;
             const [x0, y0, x1, y1] = rectOf(t);
@@ -1219,7 +1219,7 @@ describe("the low cellar walls of #1734", () => {
     expect(full.rp.looks).toBeLessThan(MAX_VIEW_LOOKS);
     expect(roofPlanLooks(full.scene)).toBe(full.rp.looks);
     expect(full.rp).toEqual({ ...bare.rp, looks: full.rp.looks });
-    expect(full.rp.marks.map((m) => [m.kind, levelFigure(m.z)])).toEqual([
+    expect(full.rp.marks.map((m) => [m.kind, levelFigure(m.z, AS_PRINTED)])).toEqual([
       ["ridge", "+8.115"],
       ["eaves", "+4.950"],
       ["eaves", "+4.950"],
@@ -1842,7 +1842,7 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["main-and-wing", "b713f389b3791c72b77f4073e3b0fe986c3319c20991b5de8aab6405e37530c1"],
   ["gable-cottage", "7ccdc7c26d7daf4028d566695c743a146dd489b228703373702e227cdf57768b"],
   ["mono-canopy", "807d6555878587a6a4aa16be9e1c996101c2605bd187ef499a45930fb40b0dff"],
-  ["veranda", "4bc3cf589acd130d731b423202b08127b343e710c3949e076031c504e12dce23"],
+  ["veranda", "b1890ca9a5e5c9f14d92618bd2257928ef607e9110dc414902790e113581bf50"], // RM9.1007: its two high sides written `wall` get their level, +2.991 (was 4bc3cf58).
   ["hip-four", "c778c440786fc905422c9105de79769fa99b0dc7cde2655850e7a2c1d6642284"],
   ["hip-point", "ad9253e4b2e0512e8d34039db6ddd59eb72d9822cd5d5eb3b9c180a6802d0092"],
   ["hip-rotated", "80d67c10045a8d46f9ee34fc7b025c81445be8b7a7fdd1e7a2f69ee3de5de21b"],

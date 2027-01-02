@@ -32,7 +32,7 @@ import {
 } from "./helpers/arbitrary-plan.js";
 import { NAMED_ADVICE, unnamedAdviceGains } from "./helpers/finish-furnish-shared.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
-import { runs } from "./setup/fast-check.js";
+import { type FuzzPart, fuzzOptions, fuzzParts, runs } from "./setup/fast-check.js";
 
 /**
  * Property-based guards over `compile()` and the source-to-source transforms.
@@ -85,7 +85,7 @@ import { runs } from "./setup/fast-check.js";
 // ---------------------------------------------------------------------------
 
 describe("compile — hostile input", () => {
-  it("never throws and always returns a well-formed result on arbitrary input", () => {
+  it("never throws and always returns a well-formed result on arbitrary input", fuzzOptions(), () => {
     fc.assert(
       fc.property(fc.string(), (s) => {
         const r = compile(s, { noCache: true });
@@ -101,7 +101,7 @@ describe("compile — hostile input", () => {
     );
   });
 
-  it("is deterministic for arbitrary plan-wrapped bodies", () => {
+  it("is deterministic for arbitrary plan-wrapped bodies", fuzzOptions(), () => {
     // Retained deliberately: the ERROR path has to be deterministic too (an error card,
     // a diagnostic order, a span). What it does NOT establish is determinism of the
     // rendering path — that is the next block's job, and this one cannot reach it.
@@ -128,7 +128,7 @@ const errorsOf = (src: string): Diagnostic[] =>
   compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
 
 describe("the grammar-aware arbitrary is honest about what it emits", () => {
-  it("emits only plans that render — no error diagnostic, real geometry", async () => {
+  it("emits only plans that render — no error diagnostic, real geometry", fuzzOptions(60_000), async () => {
     // THE non-vacuity gate for everything below. If the arbitrary ever starts leaking
     // error cases, every law after this point silently degrades toward the old
     // `fc.string()` behaviour — asserting things about `svg === ""` — so this runs first
@@ -145,9 +145,9 @@ describe("the grammar-aware arbitrary is honest about what it emits", () => {
       }),
       { numRuns: runs(200) },
     );
-  }, 60_000);
+  });
 
-  it("reaches the forms it claims to cover", () => {
+  it("reaches the forms it claims to cover", fuzzOptions(), () => {
     // "Coverage over cleverness": an arbitrary that only ever emits one rectangular room
     // proves nothing, and nothing else in this file would notice if it degenerated into
     // that. A fixed seed keeps the assertion stable — it is a statement about the
@@ -210,7 +210,7 @@ describe("the grammar-aware arbitrary is honest about what it emits", () => {
 // ---------------------------------------------------------------------------
 
 describe("compile — determinism on rendering plans", () => {
-  it("is byte-identical across two calls", async () => {
+  it("is byte-identical across two calls", fuzzOptions(30_000), async () => {
     await fc.assert(
       fc.asyncProperty(archPlan, async (src) => {
         await yieldToEventLoop();
@@ -222,9 +222,9 @@ describe("compile — determinism on rendering plans", () => {
       }),
       { numRuns: runs(200) },
     );
-  }, 30_000);
+  });
 
-  it("is transparent to the memo cache", async () => {
+  it("is transparent to the memo cache", fuzzOptions(30_000), async () => {
     // `cache.test.ts` establishes hit/eviction mechanics by example; nothing asserted
     // the thing that actually matters to a caller — that a cached answer is the SAME
     // answer. A memo keyed on too little would show up here and nowhere else.
@@ -238,7 +238,7 @@ describe("compile — determinism on rendering plans", () => {
       }),
       { numRuns: runs(150) },
     );
-  }, 30_000);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -251,7 +251,7 @@ describe("byte-identity under an unrelated addition", () => {
   // generalisation: the control is a feature-free plan from the arbitrary and the
   // treatment is the same plan plus a form that draws nothing.
 
-  it("a `site` block changes no bytes", async () => {
+  it("a `site` block changes no bytes", fuzzOptions(30_000), async () => {
     await fc.assert(
       fc.asyncProperty(planSpec, siteClause, async (spec, site) => {
         await yieldToEventLoop();
@@ -262,9 +262,9 @@ describe("byte-identity under an unrelated addition", () => {
       }),
       { numRuns: runs(120) },
     );
-  }, 30_000);
+  });
 
-  it("wrapping every drawable statement in a `zone` changes no bytes", async () => {
+  it("wrapping every drawable statement in a `zone` changes no bytes", fuzzOptions(30_000), async () => {
     await fc.assert(
       fc.asyncProperty(planSpec, zoneId, async (spec, zone) => {
         await yieldToEventLoop();
@@ -275,9 +275,9 @@ describe("byte-identity under an unrelated addition", () => {
       }),
       { numRuns: runs(120) },
     );
-  }, 30_000);
+  });
 
-  it("the control really is feature-free (so the law is not comparing two treated plans)", () => {
+  it("the control really is feature-free (so the law is not comparing two treated plans)", fuzzOptions(), () => {
     fc.assert(
       fc.property(featureFreePlan, (src) => {
         expect(src).not.toMatch(/^\s*site\b/m);
@@ -293,7 +293,7 @@ describe("byte-identity under an unrelated addition", () => {
 // ---------------------------------------------------------------------------
 
 describe("format — round-trip", () => {
-  it("is idempotent", () => {
+  it("is idempotent", fuzzOptions(), () => {
     fc.assert(
       fc.property(archPlan, (src) => {
         const once = format(src);
@@ -303,7 +303,7 @@ describe("format — round-trip", () => {
     );
   });
 
-  it("preserves the drawing", async () => {
+  it("preserves the drawing", fuzzOptions(30_000), async () => {
     // ┌─────────────────────────────────────────────────────────────────────────────┐
     // │ THIS PROPERTY FOUND A REAL, SHIPPED BUG ON ITS FIRST RUN. Read before        │
     // │ deleting it as slow.                                                        │
@@ -329,7 +329,7 @@ describe("format — round-trip", () => {
       }),
       { numRuns: runs(120) },
     );
-  }, 30_000);
+  });
 
   it("keeps every door kind and its clauses (the regression that property found)", () => {
     // The property above is the general law; this is the specific defect, named, so a
@@ -362,7 +362,7 @@ describe("repair — round-trip", () => {
   // written `at` the resolver snapped somewhere repair had never evaluated — so the
   // property below is what stands in that comment's place.
 
-  it("is idempotent — a second call changes nothing", async () => {
+  const settled = async (part: FuzzPart) => {
     await settleWorkerRpc();
     await fc.assert(
       fc.asyncProperty(archPlan, async (src) => {
@@ -370,41 +370,51 @@ describe("repair — round-trip", () => {
         const once = repair(src).source;
         expect(repair(once).source, `repair is not idempotent on:\n\n${src}\n\nfirst pass gave:\n\n${once}`).toBe(once);
       }),
-      { numRuns: runs(300) },
+      { numRuns: part.runs },
     );
+  };
+  const settledParts = fuzzParts(300);
+  it("is idempotent — a second call changes nothing", async () => {
+    await settled(settledParts[0]!);
   }, 300_000);
+  for (const part of settledParts.slice(1))
+    it(`is idempotent — a second call changes nothing${part.label}`, () => settled(part), 120_000);
 
-  it("never reports a move its own output does not contain", async () => {
-    // `to` is a promise about the source the caller gets back, so it is checked against
-    // that source rather than against repair's own arithmetic. It was a promise repair
-    // could not keep: a `in <room> centered` piece resolves off-grid (resolver-derived
-    // coordinates are not snapped) and an absolute `at` IS snapped, so re-pointing one
-    // as the other landed it up to half a grid square from where the log said — 37 of
-    // 400 generated plans shipped a change log that disagreed with their own source.
-    await fc.assert(
-      fc.asyncProperty(archPlan, async (src) => {
-        await yieldToEventLoop();
-        const r = repair(src);
-        const { ir } = resolvePlan(r.source);
-        const where = new Map(
-          (ir?.elements ?? []).filter((e) => e.kind === "furniture").map((e) => [e.id, (e as RFurniture).at]),
-        );
-        for (const c of r.changes) {
-          if (c.kind === "rotated") {
-            expect(c.fromRotate).not.toBe(c.toRotate);
-            continue;
+  for (const part of fuzzParts(200)) {
+    it(`never reports a move its own output does not contain${part.label}`, async () => {
+      // `to` is a promise about the source the caller gets back, so it is checked against
+      // that source rather than against repair's own arithmetic. It was a promise repair
+      // could not keep: a `in <room> centered` piece resolves off-grid (resolver-derived
+      // coordinates are not snapped) and an absolute `at` IS snapped, so re-pointing one
+      // as the other landed it up to half a grid square from where the log said — 37 of
+      // 400 generated plans shipped a change log that disagreed with their own source.
+      await fc.assert(
+        fc.asyncProperty(archPlan, async (src) => {
+          await yieldToEventLoop();
+          const r = repair(src);
+          const { ir } = resolvePlan(r.source);
+          const where = new Map(
+            (ir?.elements ?? []).filter((e) => e.kind === "furniture").map((e) => [e.id, (e as RFurniture).at]),
+          );
+          for (const c of r.changes) {
+            if (c.kind === "rotated") {
+              expect(c.fromRotate).not.toBe(c.toRotate);
+              continue;
+            }
+            expect(c.from, "a change log entry reports a move to where the piece started").not.toEqual(c.to);
+            const at = where.get(c.id);
+            if (at)
+              expect({ x: at.x, y: at.y }, `repair reported "${c.id}" at a place its own output does not`).toEqual(
+                c.to,
+              );
           }
-          expect(c.from, "a change log entry reports a move to where the piece started").not.toEqual(c.to);
-          const at = where.get(c.id);
-          if (at)
-            expect({ x: at.x, y: at.y }, `repair reported "${c.id}" at a place its own output does not`).toEqual(c.to);
-        }
-      }),
-      { numRuns: runs(200) },
-    );
-  }, 120_000);
+        }),
+        { numRuns: part.runs },
+      );
+    }, 120_000);
+  }
 
-  it("never breaks a plan it corrects", async () => {
+  it("never breaks a plan it corrects", fuzzOptions(30_000), async () => {
     await fc.assert(
       fc.asyncProperty(archPlan, async (src) => {
         await yieldToEventLoop();
@@ -416,9 +426,9 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(60) },
     );
-  }, 30_000);
+  });
 
-  it("is deterministic and moves no room", async () => {
+  it("is deterministic and moves no room", fuzzOptions(60_000), async () => {
     // `repair` corrects FURNITURE (ADR 0006). A pass that silently moved a wall or a
     // room would be a much larger claim than the transform makes, and the change log
     // would not mention it.
@@ -432,7 +442,7 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(60) },
     );
-  }, 60_000);
+  });
 });
 
 describe("finish — round-trip", () => {
@@ -445,7 +455,7 @@ describe("finish — round-trip", () => {
     return out;
   };
 
-  it("is a fixpoint — finish(finish(s)) === finish(s), with and without reissue", async () => {
+  const fixpoint = async (part: FuzzPart) => {
     await settleWorkerRpc();
     await fc.assert(
       fc.asyncProperty(archPlan, fc.boolean(), async (src, reissue) => {
@@ -459,11 +469,21 @@ describe("finish — round-trip", () => {
         // The law holds by design, not because the settle check papered over a miss.
         expect(once.unresolved.map((u) => u.reason).join("\n")).not.toContain("did not settle");
       }),
-      { numRuns: runs(150) },
+      { numRuns: part.runs },
     );
+  };
+  const fixpointParts = fuzzParts(150);
+  it("is a fixpoint — finish(finish(s)) === finish(s), with and without reissue", async () => {
+    await fixpoint(fixpointParts[0]!);
   }, 300_000);
+  for (const part of fixpointParts.slice(1))
+    it(
+      `is a fixpoint — finish(finish(s)) === finish(s), with and without reissue${part.label}`,
+      () => fixpoint(part),
+      120_000,
+    );
 
-  it("is never worse — no error, no new diagnostic code, no authored byte lost", async () => {
+  const noWorse = async (part: FuzzPart) => {
     await settleWorkerRpc();
     await fc.assert(
       fc.asyncProperty(archPlan, async (src) => {
@@ -493,26 +513,38 @@ describe("finish — round-trip", () => {
         const rolledBack = r.unresolved.some((u) => u.reason.includes("rolled back"));
         if (rolledBack) expect(r.changes.filter((c) => c.stage === "sheet")).toEqual([]);
       }),
-      { numRuns: runs(100) },
+      { numRuns: part.runs },
     );
+  };
+  const noWorseParts = fuzzParts(100);
+  it("is never worse — no error, no new diagnostic code, no authored byte lost", async () => {
+    await noWorse(noWorseParts[0]!);
   }, 300_000);
-
-  it("a sheet it writes holds the drawing, and it writes one for most plans", async () => {
-    let wrote = 0;
-    await fc.assert(
-      fc.asyncProperty(archPlan, async (src) => {
-        await yieldToEventLoop();
-        const r = finish(src);
-        if (!r.changes.some((c) => c.statement === "paper" || c.statement === "scale")) return;
-        wrote++;
-        const after = codesOf(r.source);
-        expect(after.has("W_SCALE_OVERFLOW") || after.has("W_DRAWING_OVERFLOW"), r.source).toBe(false);
-      }),
-      // Seeded: the `wrote > 20` below is a non-vacuity claim (test/fast-check-policy.test.ts).
-      { numRuns: runs(100), seed: 20261109 },
+  for (const part of noWorseParts.slice(1))
+    it(
+      `is never worse — no error, no new diagnostic code, no authored byte lost${part.label}`,
+      () => noWorse(part),
+      120_000,
     );
-    expect(wrote, "the property never reached a plan finish wrote a sheet for").toBeGreaterThan(20);
-  }, 120_000);
+
+  for (const part of fuzzParts(100)) {
+    it(`a sheet it writes holds the drawing, and it writes one for most plans${part.label}`, async () => {
+      let wrote = 0;
+      await fc.assert(
+        fc.asyncProperty(archPlan, async (src) => {
+          await yieldToEventLoop();
+          const r = finish(src);
+          if (!r.changes.some((c) => c.statement === "paper" || c.statement === "scale")) return;
+          wrote++;
+          const after = codesOf(r.source);
+          expect(after.has("W_SCALE_OVERFLOW") || after.has("W_DRAWING_OVERFLOW"), r.source).toBe(false);
+        }),
+        // Seeded: the `wrote > 20` below is a non-vacuity claim (test/fast-check-policy.test.ts).
+        { numRuns: part.runs, seed: 20261109 + part.index },
+      );
+      expect(wrote, "the property never reached a plan finish wrote a sheet for").toBeGreaterThan(20);
+    }, 120_000);
+  }
 });
 
 /** One `arch fix` pass: top-ranked fix per diagnostic, applied together. Mirrors
@@ -532,7 +564,7 @@ function fixPass(src: string): string | null {
 describe("applyFixes — convergence", () => {
   const MAX_PASSES = 8;
 
-  it("reaches a fixpoint, and never introduces an error on the way", async () => {
+  it("reaches a fixpoint, and never introduces an error on the way", fuzzOptions(30_000), async () => {
     // Measured over 400 generated plans: 265 need zero passes, 130 need one, 5 need two.
     // MAX_PASSES 8 is therefore slack, not a threshold tuned to pass.
     //
@@ -564,7 +596,7 @@ describe("applyFixes — convergence", () => {
       }),
       { numRuns: runs(60) },
     );
-  }, 30_000);
+  });
 
   it("settles on the plan whose W_DIM_INSIDE fix used to 2-cycle", () => {
     // The regression pin for the 2-cycle, kept on the EXACT plan that failed. Its
@@ -629,89 +661,135 @@ describe("repair — inside a placed component", () => {
   });
   const at100 = (at: { x: number; y: number }) => ({ x: at.x * 100, y: at.y * 100 });
 
-  it("is idempotent, compiles, and every change is where it says", async () => {
-    await fc.assert(
-      fc.asyncProperty(planSpec, frame, async (spec, f) => {
-        await yieldToEventLoop();
-        const src = withInstance(spec, { ...f, at: at100(f.at) });
-        const r = repair(src);
-        expect(repair(r.source).source, `not idempotent on:\n\n${src}`).toBe(r.source);
-        expect(errorsOf(r.source), `does not compile:\n\n${r.source}`).toEqual([]);
-        const pieces = new Map(
-          resolvePlan(r.source).ir!.elements.flatMap((e) => (e.kind === "furniture" ? [[e.id, e as RFurniture]] : [])),
-        );
-        for (const c of r.changes) {
-          const piece = pieces.get(c.id)!;
-          // A turn's position is not read, as at the root (above): a later round may move the piece on.
-          if (c.kind === "moved")
-            expect({ x: piece.at.x, y: piece.at.y }, `"${c.id}" is elsewhere:\n\n${src}`).toEqual(c.to);
-          else expect(piece.rotate ?? 0).toBe(c.toRotate);
-        }
-      }),
-      { numRuns: runs(100) },
-    );
-  }, 120_000);
+  for (const part of fuzzParts(100)) {
+    it(`is idempotent, compiles, and every change is where it says${part.label}`, async () => {
+      await fc.assert(
+        fc.asyncProperty(planSpec, frame, async (spec, f) => {
+          await yieldToEventLoop();
+          const src = withInstance(spec, { ...f, at: at100(f.at) });
+          const r = repair(src);
+          expect(repair(r.source).source, `not idempotent on:\n\n${src}`).toBe(r.source);
+          expect(errorsOf(r.source), `does not compile:\n\n${r.source}`).toEqual([]);
+          const pieces = new Map(
+            resolvePlan(r.source).ir!.elements.flatMap((e) =>
+              e.kind === "furniture" ? [[e.id, e as RFurniture]] : [],
+            ),
+          );
+          for (const c of r.changes) {
+            const piece = pieces.get(c.id)!;
+            // A turn's position is not read, as at the root (above): a later round may move the piece on.
+            if (c.kind === "moved")
+              expect({ x: piece.at.x, y: piece.at.y }, `"${c.id}" is elsewhere:\n\n${src}`).toEqual(c.to);
+            else expect(piece.rotate ?? 0).toBe(c.toRotate);
+          }
+        }),
+        { numRuns: part.runs },
+      );
+    }, 120_000);
+  }
 
-  it("drawn on two storeys: idempotent, compiles, every move is where it says, and a refused one did not move", async () => {
-    // The storeys place it differently, and one has a wall of its own through it, so they often disagree.
-    const last = "  place body() as g at (0,0)\n}\n";
-    await fc.assert(
-      fc.asyncProperty(planSpec, frame, fc.integer({ min: 1, max: 40 }), async (spec, f, x) => {
-        await yieldToEventLoop();
-        const once = withInstance(spec, { rotate: 0, at: { x: 0, y: 0 } });
-        expect(once.endsWith(last)).toBe(true);
-        const turn = `${f.rotate ? ` rotate ${f.rotate}` : ""}${f.mirror ? ` mirror ${f.mirror}` : ""}`;
-        const src = `${once.slice(0, -last.length)}  level 0 {
+  it("rechecks the same placed seat against each storey's own wall after a refused move", () => {
+    fc.assert(
+      fc.property(fc.array(frame, { minLength: 3, maxLength: 5 }), (frames) => {
+        const levels = frames.map(
+          ({ rotate, mirror, at }, i) =>
+            `level ${i} { place body() as unit at (${at.x},${at.y}) rotate ${rotate}${mirror ? ` mirror ${mirror}` : ""} }`,
+        );
+        const src = `plan "Seats" {
+  component body() {
+    wall id=post partition thickness 100 { (2750,1200) (2750,1850) }
+    wall id=front partition thickness 100 { (2400,2150) (4000,2150) }
+    furniture armchair id=bench at (2600,1500) size 600x600
+    furniture table id=late at (3100+0,1500) size 400x400
+    furniture chair id=reader at (2500,3000) size 400x400 facing bench
+  }
+  ${levels.join("\n  ")}
+}`;
+        expect(errorsOf(src)).toEqual([]);
+        const r = repair(src);
+        expect(r.source).toBe(src);
+        const hits = lint(src)
+          .filter((d) => d.code === "W_SEAT_FACING_WALL")
+          .map((d) => d.level);
+        expect(hits).toEqual(frames.map((_, i) => i));
+        expect(
+          r.unresolved
+            .filter(
+              (u) =>
+                u.id === "unit.bench" &&
+                u.reason.includes('has its front against wall "unit.front" and overlaps "unit.late"'),
+            )
+            .map((u) => u.level),
+        ).toEqual(hits);
+      }),
+      { numRuns: runs(8) },
+    );
+  });
+
+  for (const part of fuzzParts(80)) {
+    it(`drawn on two storeys: idempotent, compiles, every move is where it says, and a refused one did not move${part.label}`, async () => {
+      // The storeys place it differently, and one has a wall of its own through it, so they often disagree.
+      const last = "  place body() as g at (0,0)\n}\n";
+      await fc.assert(
+        fc.asyncProperty(planSpec, frame, fc.integer({ min: 1, max: 40 }), async (spec, f, x) => {
+          await yieldToEventLoop();
+          const once = withInstance(spec, { rotate: 0, at: { x: 0, y: 0 } });
+          expect(once.endsWith(last)).toBe(true);
+          const turn = `${f.rotate ? ` rotate ${f.rotate}` : ""}${f.mirror ? ` mirror ${f.mirror}` : ""}`;
+          const src = `${once.slice(0, -last.length)}  level 0 {
     place body() as g at (0,0)
     wall id=own partition thickness 100 { (${x * 100},0) (${x * 100},4000) }
   }
   level 1 { place body() as h at (${f.at.x * 100},${f.at.y * 100})${turn} }
 }
 `;
-        expect(errorsOf(src), `the plan does not compile:\n\n${src}`).toEqual([]);
-        const r = repair(src);
-        expect(repair(r.source).source, `not idempotent on:\n\n${src}`).toBe(r.source);
-        expect(errorsOf(r.source), `does not compile:\n\n${r.source}`).toEqual([]);
-        const corners = (s: string): Map<string, { x: number; y: number }> =>
-          new Map(
-            resolvePlan(s).levels.flatMap((l) =>
-              l.ir.elements.flatMap((e) =>
-                e.kind === "furniture"
-                  ? [[`${l.level}|${e.id}`, { x: (e as RFurniture).at.x, y: (e as RFurniture).at.y }] as const]
-                  : [],
+          expect(errorsOf(src), `the plan does not compile:\n\n${src}`).toEqual([]);
+          const r = repair(src);
+          expect(repair(r.source).source, `not idempotent on:\n\n${src}`).toBe(r.source);
+          expect(errorsOf(r.source), `does not compile:\n\n${r.source}`).toEqual([]);
+          const corners = (s: string): Map<string, { x: number; y: number }> =>
+            new Map(
+              resolvePlan(s).levels.flatMap((l) =>
+                l.ir.elements.flatMap((e) =>
+                  e.kind === "furniture"
+                    ? [[`${l.level}|${e.id}`, { x: (e as RFurniture).at.x, y: (e as RFurniture).at.y }] as const]
+                    : [],
+                ),
               ),
-            ),
-          );
-        const before = corners(src);
-        const after = corners(r.source);
-        for (const c of r.changes)
-          if (c.kind === "moved") expect(after.get(`${c.level}|${c.id}`), `"${c.id}":\n\n${src}`).toEqual(c.to);
-        for (const u of r.unresolved)
-          if (
-            /left as written$/.test(u.reason) ||
-            u.reason.includes("— left in place;") ||
-            (u.reason.startsWith("left ") && u.reason.includes("in place:"))
-          )
-            expect(after.get(`${u.level}|${u.id}`), `"${u.id}":\n\n${src}`).toEqual(before.get(`${u.level}|${u.id}`));
-      }),
-      { numRuns: runs(80) },
-    );
-  }, 120_000);
+            );
+          const before = corners(src);
+          const after = corners(r.source);
+          for (const c of r.changes)
+            if (c.kind === "moved") expect(after.get(`${c.level}|${c.id}`), `"${c.id}":\n\n${src}`).toEqual(c.to);
+          for (const u of r.unresolved)
+            if (
+              /left as written$/.test(u.reason) ||
+              u.reason.includes("— left in place;") ||
+              (u.reason.startsWith("left ") && u.reason.includes("in place:"))
+            )
+              expect(after.get(`${u.level}|${u.id}`), `"${u.id}":\n\n${src}`).toEqual(before.get(`${u.level}|${u.id}`));
+        }),
+        { numRuns: part.runs },
+      );
+    }, 120_000);
+  }
 
-  it("writes, when the component is only moved, what it writes at the root", async () => {
-    const lines = (s: string): string[] =>
-      s
-        .split("\n")
-        .map((l) => l.trim())
-        .filter((l) => l.startsWith("furniture"));
-    await fc.assert(
-      fc.asyncProperty(planSpec, frame, async (spec, f) => {
-        await yieldToEventLoop();
-        const src = withInstance(spec, { rotate: 0, at: at100(f.at) });
-        const root = repair(format(renderPlan(spec))).source;
-        expect(lines(repair(format(src)).source), src).toEqual(lines(root));
-      }),
-      { numRuns: runs(60) },
-    );
-  }, 120_000);
+  for (const part of fuzzParts(60)) {
+    it(`writes, when the component is only moved, what it writes at the root${part.label}`, async () => {
+      const lines = (s: string): string[] =>
+        s
+          .split("\n")
+          .map((l) => l.trim())
+          .filter((l) => l.startsWith("furniture"));
+      await fc.assert(
+        fc.asyncProperty(planSpec, frame, async (spec, f) => {
+          await yieldToEventLoop();
+          const src = withInstance(spec, { rotate: 0, at: at100(f.at) });
+          const root = repair(format(renderPlan(spec))).source;
+          expect(lines(repair(format(src)).source), src).toEqual(lines(root));
+        }),
+        { numRuns: part.runs },
+      );
+    }, 120_000);
+  }
 });

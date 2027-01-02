@@ -45,17 +45,18 @@
  * `ir/sheet.ts` `sheetExtents`.
  */
 
+import { checkedOptions } from "./plugin-input.js";
 import { resolvePlan } from "./resolve-full.js";
 import type { PlanNode, TitleNode } from "./ast.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { titleRows } from "./chrome-layout.js";
 import { clusterEnd } from "./text-metrics.js";
 import { titleRowFits, titleValueFits } from "./title-fit.js";
-import { sourceLineAt, type Span } from "./diagnostics.js";
+import { lineStartsOf, offsetToLineCol, sourceLineAt, type Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
 import { withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
-import { type FurnishCodes, furnishStage, gainedCodes } from "./furnish.js";
+import { type FurnishCodes, furnishStage, gainedCodes, JUDGED_BY_PIECES, siteKey } from "./furnish.js";
 import {
   axesDrawn,
   drawnView,
@@ -139,13 +140,15 @@ export interface FinishNote {
   /**
    * The room the note is about, when the `furnish` stage left one empty (every such room has a
    * note, one the furnish table has no row for included), or found one that holds furniture but
-   * lacks a piece its use requires (named in `reason`; never topped up).
+   * lacks a piece its use requires, or one `W_ROOM_MISSING_DEFINING` warns of (each named in
+   * `reason`; never topped up).
    */
   room?: string;
   /** The storey of {@link room} on a plan of several: the same id on two levels is two rooms. */
   level?: number;
   /**
    * The diagnostic codes furnishing that room, or writing that sheet statement, would have raised;
+   * or `W_ROOM_MISSING_DEFINING` on a room that holds furniture, where `lint` still warns of it;
    * or, on a `paper` note, `E_STEP_LIMIT` when the step budget stopped the stage choosing the sheet.
    */
   codes?: string[];
@@ -156,7 +159,8 @@ export interface FinishNote {
    */
   scope?: "outside-table";
   reason: string;
-  /** The authored statement the note points at, when there is one. */
+  /** The authored statement the note points at, when there is one in this source. Absent on a room
+   *  whose statement is in an imported file. */
   span?: Span;
 }
 
@@ -219,10 +223,10 @@ export function finish(source: string, opts: FinishOptions = {}): FinishResult {
       ]),
     );
   }
-  const env: AnalyzeOptions = {
+  const env: AnalyzeOptions = checkedOptions({
     ...(opts.world ? { world: opts.world } : {}),
-    ...(opts.plugins ? { plugins: opts.plugins } : {}),
-  };
+    ...(opts.plugins !== undefined ? { plugins: opts.plugins } : {}),
+  });
   const memo: CodesMemo = new Map();
   const stages = opts.only !== undefined ? [opts.only] : FINISH_STAGE_ORDER;
   const last = stages[stages.length - 1]!;
@@ -340,13 +344,15 @@ export function codesOf(source: string, env: AnalyzeOptions, memo: CodesMemo): C
     }
     return m;
   };
-  const codes = count([...compiled.diagnostics, ...lintAfterCompile(source, env)]);
+  const linted = lintAfterCompile(source, env);
+  const codes = count([...compiled.diagnostics, ...linted]);
+  const lacking = new Set(linted.filter((d) => d.code === JUDGED_BY_PIECES && !d.expectation).map(siteKey));
   const errors = compiled.diagnostics.some((d) => d.severity === "error");
   const profiles = new Map<string, Map<string, number>>();
   if (!errors)
     for (const profile of STRICTER_PROFILES)
       profiles.set(profile, count(lintAfterCompile(source, { ...env, profile }), profile));
-  const out: Codes = { errors, codes, profiles, ...(storeys.size > 0 ? { storeys } : {}) };
+  const out: Codes = { errors, codes, profiles, lacking, ...(storeys.size > 0 ? { storeys } : {}) };
   memo.set(source, out);
   return out;
 }
@@ -770,7 +776,9 @@ export function sheetStage(
   let denom: number | undefined; // the scale to WRITE
   let operative: number | undefined = authoredDenom ?? undefined; // the scale `dims` is chosen at
   const noSheet = "no sheet up to A0 holds the drawing at 1:500";
-  const rerun = "rerun with `--reissue` to let finish choose the sheet";
+  // The library's and the MCP tool's word for it. The CLI and the playground put their own in its place
+  // (RM9.933): `src/cli/commands-author.ts`, `playground/src/press-panels.ts`.
+  const rerun = "rerun with `reissue: true` to let finish choose the sheet";
 
   if (plan.scale !== undefined && authoredDenom === null) {
     unresolved.push({
@@ -886,7 +894,12 @@ export function sheetStage(
     if (pick.sheet) {
       if (paper && plan.paper && plan.paperSpan) {
         if (paper.size !== plan.paper.size || paper.orientation !== plan.paper.orientation)
-          edits.replace("paper", plan.paperSpan, paperText, "the drawing does not fit the authored sheet (`reissue`)");
+          edits.replace(
+            "paper",
+            plan.paperSpan,
+            paperText,
+            "the drawing does not fit the authored sheet (`reissue: true`)",
+          );
       } else if (paper)
         edits.addPaper(
           paperText,
@@ -899,7 +912,7 @@ export function sheetStage(
             "scale",
             plan.scaleSpan,
             scaleText,
-            "the drawing does not fit any sheet at the authored scale (`reissue`)",
+            "the drawing does not fit any sheet at the authored scale (`reissue: true`)",
           );
       } else if (denom !== undefined)
         edits.addScale(
@@ -954,8 +967,11 @@ export function sheetStage(
       const wroteSheet = edits.changes.some((c) => c.statement === "paper" || c.statement === "scale");
       if (wroteSheet && (after.codes.has("W_SCALE_OVERFLOW") || after.codes.has("W_DRAWING_OVERFLOW")))
         return { ok: false, why: "the chosen sheet would still overflow", codes: [] };
-      was ??= sourceConflicts(source, env).conflicts;
-      for (const k of sourceConflicts(out, env).conflicts.keys())
+      const now = sourceConflicts(out, env);
+      if (!now)
+        return { ok: false, why: "comparing its furniture outlines reached the work limit", codes: ["E_STEP_LIMIT"] };
+      was ??= sourceConflicts(source, env)?.conflicts ?? new Map();
+      for (const k of now.conflicts.keys())
         if (!was.has(k))
           return {
             ok: false,
@@ -1163,8 +1179,8 @@ class Edits {
    * that line down with its original blanks.
    */
   private readonly header: { at: number; eol: string; beside?: string };
-  /** The closing brace: its offset, and where the blanks before it on its line begin. */
-  private readonly closing: { at: number; blanks: number; alone: boolean } | null;
+  /** The closing brace and the original-source position shared by the title log and renderer. */
+  private readonly closing: { at: number; titleAt: number; alone: boolean; empty: boolean; eol: string } | null;
 
   constructor(
     private readonly source: string,
@@ -1214,11 +1230,16 @@ class Edits {
     } else this.header = { at: brace, eol: opening.before, beside: /^[ \t]*/.exec(rest)![0] };
     if (!close) this.closing = null;
     else {
-      const before = source.slice(sourceLineAt(source, close.start).start, close.start);
+      const line = sourceLineAt(source, close.start);
+      const before = source.slice(line.start, close.start);
+      const empty = BLANK.test(source.slice(brace, close.start));
       this.closing = {
         at: close.start,
-        blanks: close.start - (before.length - before.trimEnd().length),
+        // Empty inline bodies share the settings edit. Otherwise leave all blanks with the brace.
+        titleAt: empty ? this.header.at : line.start + before.trimEnd().length,
         alone: BLANK.test(before),
+        empty,
+        eol: line.before,
       };
     }
   }
@@ -1230,7 +1251,7 @@ class Edits {
     const ops = [...this.spliced];
     const settings = this.settings.map((t) => `${eol}${indent}${t}`).join("");
     const title = this.title;
-    if (closing && this.emptyBody()) {
+    if (closing?.empty) {
       // `{}` / `{ }`: one edit lays the body out — settings, title, then the brace.
       if (settings !== "" || title !== null) {
         const pad = padBefore(outer, this.source.slice(at, closing.at));
@@ -1240,12 +1261,9 @@ class Edits {
       if (settings !== "")
         ops.push([at, at, beside === undefined ? settings : `${settings}${eol}${padBefore(indent, beside)}`]);
       if (title !== null && closing) {
-        const { start, before } = sourceLineAt(this.source, closing.at);
-        if (closing.alone) ops.push([start, start, `${indent}${title}${before}`]);
-        else {
-          const pad = padBefore(outer, this.source.slice(closing.blanks, closing.at));
-          ops.push([closing.blanks, closing.blanks, `${before}${indent}${title}${before}${pad}`]);
-        }
+        const { titleAt, eol, alone } = closing;
+        const pad = alone ? "" : padBefore(outer, this.source.slice(titleAt, closing.at));
+        ops.push([titleAt, titleAt, `${alone ? "" : eol}${indent}${title}${eol}${pad}`]);
       }
     }
     this.ops = ops;
@@ -1255,11 +1273,6 @@ class Edits {
     for (const [start, end, bytes] of ops) if (start === end) data.replaceRange(start, end, bytes);
     for (const [start, end, bytes] of ops) if (start !== end) data.replaceRange(start, end, bytes);
     return data.render();
-  }
-
-  /** Does nothing but blanks stand between the two braces, on one line? */
-  private emptyBody(): boolean {
-    return this.closing !== null && BLANK.test(this.source.slice(this.plan.bodyStart!, this.closing.at));
   }
 
   replace(statement: "paper" | "scale", span: Span, replacement: string, reason: string): void {
@@ -1299,8 +1312,16 @@ class Edits {
     const s = this.plan.scaleSpan;
     const line = s && sourceLineAt(this.source, s.start);
     if (s && line && BLANK.test(this.source.slice(line.start, s.start))) {
-      const at = line.start;
-      this.spliced.push([at, at, `${this.source.slice(at, s.start)}${text}${line.before}`]);
+      // Keep consecutive full-line comments with scale. A blank or trailing comment ends the block.
+      const starts = lineStartsOf(this.source);
+      let at = line.start;
+      for (let i = offsetToLineCol(this.source, at).line - 2; i >= 0; i--) {
+        const previous = starts[i]!;
+        if (!/^[ \t]*#/.test(this.source.slice(previous, at))) break;
+        at = previous;
+      }
+      const indent = this.source.slice(line.start, s.start);
+      this.spliced.push([at, at, `${indent}${text}${sourceLineAt(this.source, at).before}`]);
       this.added("paper", at, text, reason);
       return;
     }
@@ -1334,7 +1355,7 @@ class Edits {
   addTitle(text: string, reason: string): void {
     if (!this.closing) return;
     this.title = text;
-    this.added("title", this.closing.at, text, reason);
+    this.added("title", this.closing.titleAt, text, reason);
   }
 
   private added(statement: FinishStatement, at: number, text: string, reason: string): void {

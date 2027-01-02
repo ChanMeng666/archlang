@@ -55,6 +55,8 @@
  * nothing.
  */
 
+import { drawnRuns, runsIn } from "../../drawn-runs.js";
+import { an } from "../../article.js";
 import type { Point } from "../../ast.js";
 import { onFootprint } from "../../analyze/storey-walk.js";
 import { oppositeSide, type Side } from "../../algebra/d4.js";
@@ -67,12 +69,14 @@ import { edgesOf, pairReads, sideCover, slabBreaks, type SlabEdge } from "../../
 import { doorLeaves, type DoorSwing, hasClosingSegment } from "../../geometry.js";
 import { sectorIntersectsRect } from "../../geometry/swing-overlap.js";
 import { rectRing, VERTEX_EPS } from "../../geometry/polygon.js";
+import { clippedFootprintBounds } from "../../furniture-relation.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { MAX_STEP_RISERS } from "../../elements/outdoor-steps.js";
 import { overlapsArea } from "../../elements/stair.js";
+import { headAboveStorey } from "../../opening-floor.js";
 import { echoName } from "../../element-name.js";
 import type { RDoor, REscalator, ROpening, ROutdoor, RStair } from "../../ir.js";
-import { risersBelow } from "../../stair-rise.js";
+import { lowByRisers, lowEnd, STAIR_HEADROOM_MM } from "../../stair-low.js";
 import { stepsHeight } from "../../steps-height.js";
 import {
   boardedFlight,
@@ -80,7 +84,6 @@ import {
   flightsOf,
   isBlockStair,
   piecesOf,
-  type RBlockStair,
   type RVertical,
   runAxis,
   tailEdge,
@@ -94,6 +97,7 @@ import { openingClauseOf, wallRef } from "../../wall-ref.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingName, wallPhrase, withStorey } from "../element-phrases.js";
 import { deficitMm, mm, pasted } from "../measure.js";
+import { slidesClear } from "../passable-door.js";
 import { climbRise, climbsTo } from "../shaft-neighbours.js";
 import { endsHere } from "../shaft-climbs.js";
 import { surfaceNames } from "./outdoor.js";
@@ -136,7 +140,9 @@ import {
   stairsOf,
   type VoidMove,
 } from "../stair-redraw.js";
+import type { LawnDrop } from "../lawn-ground.js";
 import { pieceName } from "../../element-name.js";
+import { islandOf } from "../../seating-stools.js";
 
 /** The clear depth a door's swing must leave at the foot of a flight in a dwelling: Approved
  *  Document K (2013) 1.24 and Diagram 1.8, "at least 400mm" across the flight's width [V]. */
@@ -145,9 +151,7 @@ export const FOOT_DOOR_CLEAR_MM = 400;
 /** A rectangle shrunk by `by` on every side: a touch is not an overlap. */
 const inset = (r: BBox, by: number): BBox => ({ x: r.x + by, y: r.y + by, w: r.w - 2 * by, h: r.h - 2 * by });
 
-/** The clear headroom over a flight and its landings: Approved Document K (2013) 1.11 and
- *  Diagram 1.3, "at least 2m" [V]. What a person walking beside a rising flight passes under. */
-export const STAIR_HEADROOM_MM = 2000;
+export { STAIR_HEADROOM_MM };
 
 /** How a message names a stair: by the room it stands in, else where it stands; the storey on a
  *  plan of several. Never its id (the id is in the hint). */
@@ -248,37 +252,6 @@ export function lowParts(f: StairFacts, height: number, ctx: LintContext): Array
   return [lowEnd(rectOf(v), tailEdge(v), Math.min(len, (len * height) / rise))];
 }
 
-/** {@link lowParts} of a rising block stair in risers: each flight climbs its own number of them evenly over
- *  its run, and the first `reach` risers of the climb stand in the way, with the landings below that height. */
-function lowByRisers(v: RBlockStair, reach: number): Array<BBox | null> {
-  const pieces = piecesOf(v);
-  const treads = drawnTreads(v);
-  const after = risersBelow(v);
-  const over = landingRisers(v);
-  return flightsOf(v).flatMap((flight, i) => {
-    const run = flightRun(flight);
-    const foot = i === 0 ? 0 : after[i - 1]! + over[i - 1]!;
-    const deep = Math.min(run, (run * (reach - foot)) / (treads[i]! + 1));
-    const low = deep > VERTEX_EPS ? lowEnd(rectOf(flight), tailEdge(flight), deep) : null;
-    if (i === v.landings.length) return [low];
-    return [low, reach - after[i]! > VERTEX_EPS ? pieces[i * 2 + 1]! : null];
-  });
-}
-
-/** The `reach` of `r` nearest edge `tail`, the end a flight rises from. */
-function lowEnd(r: BBox, tail: Side, reach: number): BBox {
-  switch (tail) {
-    case "bottom":
-      return { x: r.x, y: r.y + r.h - reach, w: r.w, h: reach };
-    case "top":
-      return { x: r.x, y: r.y, w: r.w, h: reach };
-    case "right":
-      return { x: r.x + r.w - reach, y: r.y, w: reach, h: r.h };
-    case "left":
-      return { x: r.x, y: r.y, w: reach, h: r.h };
-  }
-}
-
 // ── W_SWING_OVER_STAIR ──────────────────────────────────────────────────────
 
 /** Where a swing meets a stair, worst first. `mid`: a landing between a block stair's flights; `end`:
@@ -352,7 +325,7 @@ export function leavesSweepStair(
   return (storeyStairs(ctx)?.stairs ?? []).some((sf) => {
     if (on && sf.v.id !== on.stair) return false;
     const over = (s: DoorSwing): boolean =>
-      (on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx)) !== null;
+      (on ? landingHit(s, sf.v, on.landing) : swingHit(s, headAboveStorey(d), sf, ctx)) !== null;
     return leaves.some(over) && !old.some(over);
   });
 }
@@ -398,7 +371,7 @@ export const swingOverStair: LintRule = {
       const double = d.doorKind === "double";
       const { on } = d;
       const hitOf = (s: DoorSwing, sf: StairFacts): SwingHit | null =>
-        on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx);
+        on ? landingHit(s, sf.v, on.landing) : swingHit(s, headAboveStorey(d), sf, ctx);
       if (on && f.stairs.length > 1) ctx.skip("landing-door");
       for (const sf of f.stairs) {
         const v = sf.v;
@@ -441,7 +414,7 @@ export const swingOverStair: LintRule = {
             double
               ? `Open ${ref} to the other side of its wall — \`swing ${written === "in" ? "out" : "in"}\`${sideClears ? " (this clears the stair)" : ""}.`
               : `Open ${ref} to the other side of its wall — \`swing ${written === "in" ? "out" : "in"}\`${sideClears ? " (this clears the stair)" : ""} — or hang it on the other jamb (the other \`hinge\`)${hingeClears ? " (this clears the stair)" : ""}.`,
-            `Or move ${ref} along its wall, or the stair \`${v.id}\`, so the swing stays off ${on ? "the flights that meet its landing" : "the flight and its landings"}; a \`sliding\` or \`pocket\` door sweeps nothing.`,
+            `Or move ${ref} along its wall, or the stair \`${v.id}\`, so the swing stays off ${on ? "the flights that meet its landing" : "the flight and its landings"}; ${slidesClear(d.width, ctx.rules) ? "a `sliding` or `pocket` door" : "a `pocket` door"} sweeps nothing.`,
           ],
         });
       }
@@ -451,6 +424,14 @@ export const swingOverStair: LintRule = {
 };
 
 // ── W_STAIR_NO_LANDING ──────────────────────────────────────────────────────
+
+/** Why a lawn over written roofs is no floor, in both heights over the floor the roof is written from (RM9.947). The
+ *  difference is that of the two figures as printed. */
+const lawnNote = (d: LawnDrop | undefined): string => {
+  if (!d) return "";
+  const [lawn, roof] = [mm(d.lawn), mm(d.roof)];
+  return ` (over the floor of level ${d.level} the lawn is at ${lawn} mm and the flat roof under it at ${roof} mm, ${mm(Number(lawn) - Number(roof))} mm lower)`;
+};
 
 export const stairNoLanding: LintRule = {
   name: "stair-no-landing",
@@ -479,9 +460,8 @@ export const stairNoLanding: LintRule = {
         const step = stepPhrase(l);
         const what =
           "noFloor" in b.what
-            ? m.available === "0"
-              ? "there is no floor"
-              : `the floor ends ${m.available} mm ${step}`
+            ? (m.available === "0" ? "there is no floor" : `the floor ends ${m.available} mm ${step}`) +
+              lawnNote(b.what.drop)
             : "void" in b.what
               ? `a void opens ${m.available} mm ${step}`
               : "ownPiece" in b.what
@@ -514,6 +494,7 @@ export const stairNoLanding: LintRule = {
           });
           return;
         }
+        const drop = "noFloor" in b.what ? b.what.drop : undefined;
         // Off the winders a stair ends on, the way is square to the last flight: a shorter flight leaves it as it is.
         out.push({
           severity: "warning",
@@ -526,6 +507,11 @@ export const stairNoLanding: LintRule = {
               : "noFloor" in b.what && b.what.ground
                 ? `Extend the ground beyond the ${l.end} of \`${v.id}\`, or move the stair, so ${m.required} mm of it, ${mm(l.width)} mm wide, stands clear beyond its ${l.end}; a flight is stepped off straight ahead, not into a wall or a turn.`
                 : `${l.end === "head" && isBlockStair(v) && v.landings.at(-1)?.exit ? "Move" : "Move or shorten"} \`${v.id}\`${blocker} so ${m.required} mm of floor, ${mm(l.width)} mm wide, stands clear beyond its ${l.end}; a flight is stepped off straight ahead, not into a wall or a turn.`,
+            ...(drop
+              ? [
+                  `If that roof does come up to the lawn, write its height: \`eaves ${pasted(drop.lawn)}\` on the \`roof\` of level ${drop.level}.`,
+                ]
+              : []),
           ],
         });
       });
@@ -709,12 +695,23 @@ interface Band {
   line: number;
   a: number;
   b: number;
-  /** A machine can include its landings. Credit openings along its run, wherever the incline ends. */
+  /** A machine can include its landings. Credit openings wherever along its run the incline can meet the floor. */
   along?: [number, number];
 }
 
-/** With a known rise fraction the incline crosses a floor there, measured from the low end. */
-function headBand(run: RStair | REscalator, fraction?: number): Band {
+/**
+ * The horizontal run per mm of rise on the steepest escalator, 35° (1 / tan 35°). GB 16899-2011 and EN 115-1
+ * allow 30°, and 35° up to a 6 m rise at 0.5 m/s [S, search quotes of the GB text and of Techniques de l'ingénieur
+ * C3726]; California Title 8 § 3089 stops at 30° [S]. The steepest gives the shortest incline any of them allows.
+ */
+const ESCALATOR_RUN = 1 / Math.tan((35 * Math.PI) / 180);
+
+/**
+ * With the floor `at` mm up a known `rise`, an escalator meets it no nearer either end than the steepest incline
+ * does: the rest of the run may be landing, at either end. The low bound is read 1 mm early, as a stair's line is, so a
+ * floor that starts on it is no cover. A run with no room for a landing crosses at the floor's share of its length.
+ */
+function headBand(run: RStair | REscalator, at?: number, rise = 0): Band {
   const { flight, edge } = flightEnd(run, true);
   const r = rectOf(flight);
   const across = edge === "top" || edge === "bottom";
@@ -725,8 +722,13 @@ function headBand(run: RStair | REscalator, fraction?: number): Band {
   if (run.kind === "escalator") {
     const lo = across ? r.y : r.x;
     const length = across ? r.h : r.w;
-    if (fraction === undefined) band.along = [lo, lo + length];
-    else band.line = lo + length * (edge === "top" || edge === "left" ? 1 - fraction : fraction);
+    const back = edge === "top" || edge === "left";
+    if (at === undefined) band.along = [lo, lo + length];
+    else if (length > rise * ESCALATOR_RUN + 1) {
+      const from = Math.max(0, at * ESCALATOR_RUN - 1);
+      const to = length - (rise - at) * ESCALATOR_RUN;
+      band.along = back ? [lo + length - to, lo + length - from] : [lo + from, lo + to];
+    } else band.line = lo + length * (back ? 1 - at / rise : at / rise);
   }
   return band;
 }
@@ -950,10 +952,11 @@ function coveredEscalator(
   lower: REscalator,
   upper: RVertical,
   pay: (n: number) => boolean,
-  fraction?: number,
+  at?: number,
+  rise?: number,
 ): REscalator | false | undefined {
   if (upper.kind !== "escalator") return false;
-  const under = (run: REscalator) => (pay(ctx.voids.length) ? floorIn(headBand(run, fraction), ctx, pay) : undefined);
+  const under = (run: REscalator) => (pay(ctx.voids.length) ? floorIn(headBand(run, at, rise), ctx, pay) : undefined);
   const flight = escalatorTravel(lower, lower, upper) === "down" ? upper : lower;
   const covered = under(flight);
   if (!covered) return covered;
@@ -997,8 +1000,8 @@ function passedUnderFloor(ctx: LintContext): Diagnostic[] {
       if (from >= level) break;
       if (to.skips.last < level) continue;
       if (run.kind === "escalator") {
-        const fraction = riseWritten && to.rise > 0 ? (ctx.ir.elevation - elevation) / to.rise : undefined;
-        const flight = coveredEscalator(ctx, run, to.run, pay, fraction);
+        const at = riseWritten && to.rise > 0 ? ctx.ir.elevation - elevation : undefined;
+        const flight = coveredEscalator(ctx, run, to.run, pay, at, to.rise);
         if (stopped) break;
         if (flight) out.push(escalatorOpening(ctx, run, flight, from, to.level));
         continue;
@@ -1040,7 +1043,7 @@ function passedUnderFloor(ctx: LintContext): Diagnostic[] {
  *
  * An escalator can include level landings (examples/showcase/ferry-terminal.arch). Without their
  * lengths the incline's end is unknown. Project openings and missing floor along the run. On a
- * storey it passes with a known elevation, read the incline at that share of the rise instead.
+ * storey it passes with a known elevation, do so only where the incline can meet the floor ({@link headBand}).
  *
  * A storey the climb passes, which draws no stop of it, is read the same way where the climb goes through its floor
  * ({@link crossing}; card RM9.608), and reported on that storey at the stair below. In a winder landing, or over the whole
@@ -1214,7 +1217,7 @@ export const stairTooSteep: LintRule = {
         ...ctx.at(v),
         message: isBlockStair(v)
           ? `${capitalise(stairName(v, ctx))} is too steep: its flights' ${mm(run)} mm run must climb the ${climb}, and ${atMost} ${need.risers} risers, ${need.goings} goings and ${landingWords(v, ctx.rules.stairMinGoingMm)}, each ${winding(v)}going at least ${going} mm, so ${m.required} mm of flights (${m.short} mm short).`
-          : `${capitalise(stairName(v, ctx))} is too steep: its ${mm(run)} mm run must climb the ${climb}, and ${atMost} ${need.risers} risers and ${need.goings} goings of at least ${going} mm, a ${m.required} mm run (${m.short} mm short).`,
+          : `${capitalise(stairName(v, ctx))} is too steep: its ${mm(run)} mm run must climb the ${climb}, and ${atMost} ${need.risers} risers and ${need.goings} goings of at least ${going} mm, ${an(`${m.required}`)} mm run (${m.short} mm short).`,
         hints: [
           ...skipped,
           isBlockStair(v)
@@ -1748,7 +1751,7 @@ function noRoom(v: RStair, { redrawn, leavesVoid, many, door, room }: Fitted): s
     return `Replan the flights of \`${v.id}\` so the landings stay clear and each landing door fits its wall and clears the roof and ceiling${room === "unread" ? UNREAD : ""}`;
   const need = isBlockStair(v)
     ? redrawn.map((r) => `${mm(r.run.to)} mm on flight ${r.flight}`).join(" and ")
-    : `a ${mm(redrawn[0]!.run.to)} mm run`;
+    : `${an(mm(redrawn[0]!.run.to))} mm run`;
   if (many > 1)
     return `Make room for all ${many} stairs the statement of \`${v.id}\` draws first: each needs ${need}, and longer at either end one of them would take a landing or the way past it, or meet a wall, a door's swing, the floor above or a roof`;
   return `Make room for \`${v.id}\` first: it needs ${need}, and longer at either end it would take a landing or the way past it, or meet a wall, a door's swing, the floor above or a roof. Move it, or what stands past one of its ends${leavesVoid ? ", or extend the `void` above over its new length" : ""}`;
@@ -2217,16 +2220,34 @@ export const furnitureOnStair: LintRule = {
     }
     if (f.stairs.some((sf) => sf.headUnread)) ctx.skip("block-stair");
     const out: Diagnostic[] = [];
-    for (const piece of ctx.furniture) {
+    pieces: for (const piece of ctx.furniture) {
       const foot = rectOf(piece);
       for (const sf of f.stairs) {
-        const hit = zones.find((z) => z.sf === sf && zoneReads(z, piece.category) && rectsOverlap(foot, z.rect));
+        let footprint: BBox = foot;
+        let hit: StairZone | undefined;
+        for (const z of zones) {
+          if (z.sf !== sf || !zoneReads(z, piece.category) || !rectsOverlap(foot, z.rect)) continue;
+          const { poly } = piece;
+          const runs = drawnRuns(piece);
+          if (poly || runs) {
+            if (!charge(f, poly ? 8 * poly.length : runs!.length)) {
+              ctx.skip("stair-budget");
+              break pieces;
+            }
+            const bounds = runs ? runsIn(runs, z.rect) : clippedFootprintBounds(poly!, z.rect);
+            if (!bounds || !rectsOverlap(bounds, z.rect)) continue;
+            footprint = bounds;
+          }
+          hit = z;
+          break;
+        }
         if (hit === undefined) continue;
         const name = pieceName(piece);
         const r = hit.rect;
         const span = `x ${mm(r.x)}–${mm(r.x + r.w)}, y ${mm(r.y)}–${mm(r.y + r.h)}`;
         const stair = stairName(sf.v, ctx);
-        const { ox, oy } = rectOverlapAmounts(foot, r);
+        const moved = piece._seat ? `Move ${islandOf(piece)} or seat another side of it,` : "Move or resize it";
+        const { ox, oy } = rectOverlapAmounts(footprint, r);
         const covered = `Furniture "${name}" stands on ${stair}: it covers ${mm(ox)} × ${mm(oy)} mm of`;
         out.push({
           severity: "warning",
@@ -2240,10 +2261,10 @@ export const furnitureOnStair: LintRule = {
                 : `Furniture "${name}" stands on the landing at the ${hit.where} of ${stair}: a landing as long as the flight is wide, ${mm(sf.needs[hit.landing!]!)} mm, stays clear of furniture.`,
           hints: [
             hit.where === "flight"
-              ? `Move or resize it so it clears ${sf.well ? `the stairwell of \`${sf.v.id}\`` : `the part of \`${sf.v.id}\` with too little headroom to stand under`} (${span}), or move the stair.`
+              ? `${moved} so it clears ${sf.well ? `the stairwell of \`${sf.v.id}\`` : `the part of \`${sf.v.id}\` with too little headroom to stand under`} (${span}), or move the stair.`
               : hit.where === "mid"
-                ? `Move or resize it so it clears ${sf.well ? "the stairwell" : endsOn(sf.v, hit.piece!) ? "the winders" : "the landing"} of \`${sf.v.id}\` (${span}), or move the stair.`
-                : `Move or resize it so it clears the floor beyond the ${hit.where} of \`${sf.v.id}\` (${span}), or move the stair.`,
+                ? `${moved} so it clears ${sf.well ? "the stairwell" : endsOn(sf.v, hit.piece!) ? "the winders" : "the landing"} of \`${sf.v.id}\` (${span}), or move the stair.`
+                : `${moved} so it clears the floor beyond the ${hit.where} of \`${sf.v.id}\` (${span}), or move the stair.`,
           ],
         });
       }

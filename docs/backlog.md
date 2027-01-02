@@ -394,8 +394,10 @@ ends meet, the corner is the one a bent wall has, and the thicker wall owns what
 300 mm `w_north` no longer stands 50 mm and 35 mm proud of `w_west` and `w_east`.
 
 Unchanged by the same ruling: free ends, T joins (FS.1), thickness changes in line, curved ends and
-junctions of three or more ends. `materials`' `p_spine` (150 mm) at (12000,5800) is one of the last: it
-still pokes 25 mm into `r_wc` past `p_wc_n` and leaves a 25 × 75 mm nib past `p_wc_w` into `r_shop`.
+junctions of three or more ends. Since RM-D479 (2027-01-02, #2822) three straight ends with two in line and
+the third square to them are settled too: the thicker stops on the point (ADR 0027, "Three ends on a point";
+`test/wall-three-ends.test.ts`), so `materials`' `p_spine` (150 mm) at (12000,5800) no longer pokes 25 mm into
+`r_wc`. Other angles and four ends or more are still open.
 
 ### FS.2 · A door casing's inner edge line stipples where it meets the lining — `todo`
 
@@ -862,10 +864,11 @@ Status is `todo` for a defect and `declared` for a convention that is not a grou
 - E.3 · `stair-break-hand` — a mirrored stair keeps its break line's hand — closed by W5b → archived (lab)
 - E.4 · `plugin-throw` — a plugin element inside `place` throws — closed by W2 → archived (lab)
 
-### E.5 · `facing-tie` — a corner or 45° window resolves its tie N/S-first — `declared`
+### E.5 · `facing-tie` — a window on a 45° wall resolves its tie N/S-first — `declared`
 
-`windowFacingPage` (`src/site.ts:191,206`) breaks a tie horizontal-first by stated convention, which
-an axis swap does not commute with. Not a defect; the pin moves only if the convention does.
+`normalFacing` (`src/site.ts`) breaks a tie horizontal-first by stated convention, which an axis
+swap does not commute with. Not a defect; the pin moves only if the convention does. The corner
+half is closed: a window on a room's corner faces as its own wall does (RM9.705).
 
 - E.6–E.10 · the nav grid breaks its ties in page order — closed by circulation v2 (E.9 by W3b) → archived (lab)
 
@@ -1059,14 +1062,12 @@ number per storey (`W01` on each level); a set-unique numbering is an owner call
 
 - N.4 · `fmt` round-trips `project`/`drawn_by`/`date` wrongly for a control character — done by #872 → archived (lab)
 
-### N.6 · Wide glyphs overrun the NOTES column — `todo`
+### N.6 · Letters the width tables do not hold — `todo`
 
-Chinese, Japanese and Korean lines wrap at the width they draw since card RM9.556 (`fitEnd`,
-`src/text-metrics.ts`). What is left is Latin: a line of 57 capital `W` still counts 0.62 em each and
-runs past the table's right rule; the page does not grow. The same estimate leaves a long Latin room
-name uncut in the ROOM SCHEDULE, where it runs into AREA. And a floor row of the LEGEND measures the
-plan's word for the material but not a Latin word for `floor`, so that word can pass the column. Fixing
-any of them moves sheets in Latin letters.
+Card RM9.714 cuts, wraps or holds the sheet tables' text by the ink of its letters (`inkWidth`,
+`src/text-metrics.ts`), Latin included. What is left: a Latin room name in the ROOM SCHEDULE may still
+run over its column rule into the empty half of AREA, and a letter outside the two width tables, such as
+the Cyrillic `Ш`, still counts 0.62 em.
 
 ### N.7 · Sheet tables at extreme sizes — `declared`
 
@@ -1254,9 +1255,8 @@ person arrives by (ADR 0008's addendum). Left out, each re-run unless noted:
   on reaches none of its rooms).
 - `suggestTopology` per storey: done by RM9.10 (each storey walked as
   lint walks it, `level` and `insertAt` on a level plan, no door to the outside on a storey
-  reached only by a shaft nor onto a roof). Still open: it fixes its tolerance at `DEFAULT_TOL` (`src/suggest.ts`), while
-  lint's access graph reads the ruleset's `tolMm`, so under a custom tolerance the two can
-  disagree on what connects (code read).
+  reached only by a shaft nor onto a roof). Its tolerance is the ruleset's `tolMm`, as lint's access
+  graph reads it (RM9.864).
 - `diffPlans` compares the lowest storey only (documented), so upper storeys are never diffed.
 - An ungrounded storey's balcony doors share one exterior node, so a room opening only onto
   balcony B counts as reachable from a room opening onto balcony A, and the room-aware fixpoint
@@ -1771,21 +1771,26 @@ were not re-run when filing. Re-measure before building on one.
 - U.1 · The balcony door is treated as a place a walk arrives from — done by #698 → archived (lab)
 - U.2 · Metres compile silently — done by #704 → archived (lab)
 
-### U.2a · Metres still compile silently outside a room size and a wall thickness — `todo`
+### U.2a · Metres still compile silently outside a room size and a wall thickness (done; to archive) — `note`
 
 **Observed (AF0 probe on `main` at `7fd0c469`, `arch compile --json` then `arch lint --json`).**
-In one plan with a 200 mm wall, these compile with `ok: true` and no `W_LENGTH_IN_METRES`:
+In one plan with a 200 mm wall, these compiled with `ok: true` and no `W_LENGTH_IN_METRES`:
 `door … width 0.9`, `window … width 1.2`, `furniture bed … size 1.6x2`, `room … polygon (0,0) (4,0)
 (4,3) (0,3)`, and the mixed `room … size 4x3000` (one side is not under 100 mm, so the room rule
 stays quiet by design). Only lint reaches any of them, each in its own terms: `W_DOOR_CLEARANCE`
 ("Door is 0.9 mm wide"), `W_BED_UNDERSIZED` ("The bed is 2 mm long"), and `W_ROOM_TOO_SMALL` for
 the two rooms ("only 0.01 m²", "only 0 m²"). The window's 1.2 mm width draws no word at all. None
-of these findings says the cause is the unit. **Gate:** decide per clause which lengths get a
-metres floor (a door or window `width`, a furniture `size` with both sides under its own floor, a
-polygon whose every coordinate is under 100 mm), and record the choice here. Each chosen clause
+of these findings says the cause is the unit. **Decided for furniture (RM9.927):** a
+furniture `size` with both sides under 10 mm, or one such side with a fraction, raises
+`W_LENGTH_IN_METRES`. **Gate:** decide per clause which of the rest get a
+metres floor (a door or window `width`, a polygon whose every coordinate is under 100 mm), and
+record the choice here. Each chosen clause
 then raises `W_LENGTH_IN_METRES` with a clause-times-1000 hint, pinned in
 `test/silent-accepts.test.ts`, and that file's byte-identity law over `examples/` stays green.
-**Size:** S.
+**Decided and built:** a door, window or opening `width` under 10 mm (a wall thickness's limit: one
+number, and every width in metres is below it), and a `polygon` room with every coordinate under
+100 mm (a rectangle's limit). A length with its unit is quiet. A `size` with one small side stays
+quiet by design. **Size:** S.
 
 - U.3 · A misspelt furniture category passes `validate --strict` — done by #848 → archived (lab)
 
@@ -1807,7 +1812,7 @@ a new diagnostic moves `lint()` only for plans that write such a label.
 `describe()`/`lint()` over the examples are byte-identical (verify that no example writes a
 label on a drawn symbol). **Size:** S.
 
-### U.5 · A parse error that drops a plan's only drawable statement adds a `W_EMPTY_PLAN` (narrowed) — `todo`
+### U.5 · A parse error that drops a plan's only drawable statement adds a `W_EMPTY_PLAN` (done; to archive) — `note`
 
 **Narrowed (AF0, re-checked against the code).** The rule-6 half is done by PR #790 (CO-1):
 `id=` may follow the kind word of `furniture`, `door`, `window`, `outdoor` and `wall`
@@ -2744,9 +2749,8 @@ viewport; (2) edit mode's bytes measured with `npm run size:embed`, no budget ra
 
 ### SR.5 · AF2 leftovers (#978) — `todo`
 
-(1) A four-letter transposition is not caught (a swap counts as two edits, over a four-letter
-word's limit of 1). (2) A closed list is not a grammar: `room … widt 900` gets the machine fix
-`width`, and the recompile reports that a room takes no `width`. (3) A relational typo inside an
+(1) Done: a keyword of three or four letters with two neighbouring letters swapped is caught
+(`wlal`). A letter moved further (`droo`) is not, nor a swap in an id of the author's own. (2) Done (RM9.930): a spelling fix is tried before it is a machine fix. (3) A relational typo inside an
 imported module is fixed by hand only (`arch fix` refuses a fix whose `file` is another module).
 (4) `rigth-of` lexes as three tokens, so a misspelt hyphenated direction gets no fix. (5) Other
 unknown-id sites hint through `closest()` with no word-level fix: `wall between|around`,
@@ -3053,7 +3057,7 @@ Each entry is residue the coordinator carded from that session's reviews; split 
 5. `W_PATH_TOO_NARROW` and `W_DOOR_CLEARANCE` should cross-reference each other in their messages.
 6. #1068: the 3D command table has no structured `required` field; the OpenAI ZIP check derives required flags from
    the text `(required` in a description.
-(`north <deg>` in `spec.llm.md` is already in RM9.33.)
+(`north <deg>` in `spec.llm.md` is done: RM9.33.)
 
 ### SR.33 · Stair-landing residue (#1067) — `todo`
 
@@ -3106,8 +3110,12 @@ fault is the second kitchen; the taste budget margin is down to 1,002× (see 3.2
 ### SR.41 · RM9.37 residue (#1078) — `todo`
 
 Witness lines and the stretched page on skewed facades; the rotation step at 0°; curved sides read to the centreline
-bulge; probe-path undercounts on orthogonal plans; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
+bulge; the SVG/PDF chrome fallback differs from stored chrome on 27 plans;
 the near-axis trimmed mitre up to 1.25 mm; a single leaning wall reads h·tanθ short.
+
+~~The midpoint probe misses shallow steps in axis-aligned walls when the room outline follows
+the step~~ (fixed in RM9.706). The overall dimension can still fall short at a shallow projection
+with no room extending into it or at a shallow step in a sloping wall.
 
 ### SR.42 · BND.1 residue (#1081) — `todo`
 

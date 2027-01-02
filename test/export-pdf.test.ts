@@ -85,6 +85,7 @@ import { isGroundSurfacePattern } from "../src/export/ground-pattern.js";
 import { tintUnderPattern } from "../src/sheet-table-nodes.js";
 import { DEFAULT_THEME, mergeTheme, THEMES, type Theme } from "../src/theme.js";
 import { examples } from "./helpers/corpus.js";
+import { readPdf } from "./helpers/pdf-content.js";
 import { curveDimCases } from "./tables/curve-dims.js";
 import { worldFor } from "./helpers/world.js";
 
@@ -873,9 +874,12 @@ describe("PDF export", () => {
     it("recomputes an identical chrome layout for a hand-built Scene that carries none", async () => {
       // `toPdf` and `drawChrome` both fall back to `layoutChrome(...)` when a Scene was
       // assembled by hand rather than by `toScene`. On the historical (no-`paper`) path
-      // that fallback lands in exactly the same place as the stored layout.
-      const s = planOf(RICH);
+      // that fallback lands in exactly the same place as the stored layout, where the north arrow
+      // stands at its usual spot: a layout that holds none says so. RICH's overall dimensions reach
+      // past its curved wall into that spot and move the arrow, so they are left out.
+      const s = planOf(RICH.replace("  dims auto\n", ""));
       expect(s.sheet).toBeUndefined();
+      expect(s.chrome?.north).toBeUndefined();
       expect(pdfBytes(await toPdf({ ...s, chrome: undefined }))).toBe(pdfBytes(await toPdf(s)));
     });
 
@@ -930,9 +934,10 @@ describe("PDF export", () => {
         room id=r at (0,0) size 4000x3000 label ""
       }`);
       const pdf = await toPdf(s);
-      const ops = pageOps(pdf);
-      expect(ops).toContain(`\n${rgbOp(rgb)} SCN\nS\n`);
-      expect(ops).toContain(`\n${rgbOp(rgb)} scn\nf\n`);
+      // Read through the graphics state: the path now stands between a colour and its paint (RM9.899).
+      const { paints } = readPdf(pdf);
+      expect(paints.some((p) => p.op === "S" && p.stroke === rgbOp(rgb))).toBe(true);
+      expect(paints.some((p) => p.op === "f" && p.fill === rgbOp(rgb))).toBe(true);
       if (colour === "#aabbcc88") {
         const text = Buffer.from(pdf).toString("latin1");
         expect(text.startsWith("%PDF-1.4")).toBe(true);
@@ -960,9 +965,11 @@ describe("PDF export", () => {
       expect(text).toContain("/ca 0.533333\n");
       expect(text).toContain("/CA 0\n");
       const ops = pageOps(pdf);
-      const translucent = `${rgbOp("#aabbcc")} scn\n/DeviceRGB CS\n${rgbOp("#112233")} SCN\nB\n`;
+      // The path stands between its colours and the paint, and nothing else does (RM9.899).
+      const path = "0 0 m\n400 0 l\n400 500 l\nh\n";
+      const translucent = `${rgbOp("#aabbcc")} scn\n/DeviceRGB CS\n${rgbOp("#112233")} SCN\n${path}B\n`;
       expect(ops).toContain(`\n${translucent}Q\n`);
-      expect(ops).toContain(`\n${rgbOp("#abcdef")} scn\n/DeviceRGB CS\n${rgbOp("#456789")} SCN\nB\n`);
+      expect(ops).toContain(`\n${rgbOp("#abcdef")} scn\n/DeviceRGB CS\n${rgbOp("#456789")} SCN\n${path}B\n`);
       expect(ops).toMatch(/\nq\n(?:\/Gs\d+ gs\n){2}\/DeviceRGB cs\n/);
       expect(ops.match(/^\/Gs\d+ gs$/gm)).toHaveLength(2);
     });
@@ -973,8 +980,10 @@ describe("PDF export", () => {
         theme { background: "#1234" annotation: "#5678" pocheHatch: "#abCDeF88" }
         wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
       }`);
-      const ops = pageOps(await toPdf(s));
-      expect(ops).toContain(`\n${rgbOp("#112233")} scn\nf\n`);
+      const pdf = await toPdf(s);
+      const ops = pageOps(pdf);
+      const page = readPdf(pdf).paints[0]!;
+      expect([page.op, page.fill]).toEqual(["f", rgbOp("#112233")]);
       expect(ops).toContain(`\n${rgbOp("#556677")} scn\nq\n`);
       expect(ops).toContain(`\n${rgbOp("#556677")} SCN\n`);
       expect(ops).toContain(`\n${rgbOp("#abcdef")} /P1 scn\n`);
@@ -1101,12 +1110,12 @@ describe("PDF export", () => {
       const ops = pageOps(await toPdf(s));
       const poche = `${rgbOp(s.theme.pocheBase)} scn`;
       const at = ops.indexOf(poche);
-      // pdfkit builds the path first, then selects the colour and fills — so the poche
-      // path is everything between the previous fill op and this colour op.
-      const path = ops.slice(ops.lastIndexOf("\nf\n", at) + 3, at);
-      expect((path.match(/ m\n/g) ?? []).length, "one moveto per poche loop").toBe(loops);
+      // The colour is selected, then the whole path, then the fill (RM9.914) — so the poche path
+      // is every path op straight after this colour op.
+      const path = /^\n((?:\S+ \S+ [ml]\n|h\n)+)(.*)\n/.exec(ops.slice(at + poche.length))!;
+      expect((path[1]!.match(/ m\n/g) ?? []).length, "one moveto per poche loop").toBe(loops);
       // `f`, the NONZERO fill — an even-odd `f*` would punch the wall's own outline out.
-      expect(ops.slice(at + poche.length)).toMatch(/^\nf\n/);
+      expect(path[2]).toBe("f");
     });
   });
 
@@ -1173,6 +1182,22 @@ describe("PDF export", () => {
         expect(patternPaints(ops).length - patternPaints(base).length, "the pattern over the tint").toBe(2);
       });
     }
+
+    it("paints a wash written with alpha digits in the SVG's colour and opacity (RM9.999)", async () => {
+      const room = `  room id=a at (0,0) size 8000x5000 label "A" floor timber`;
+      const themed = (c: string) => `  theme rendered\n  style room { fill: "${c}" }\n`;
+      const [clear, solid] = [planOf(sheet(room, themed("#aabbcc88"))), planOf(sheet(room, themed("#aabbcc")))];
+      const fillOf = (s: ReturnType<typeof planOf>) =>
+        s.nodes.find((n) => n.layer === "floor" && n.prim.t === "polygon")!.paint.fill!;
+      const wash = fillOf(solid);
+      expect(wash).not.toBe("#aabbcc");
+      expect(fillOf(clear)).toBe(`${wash}88`);
+      const pdf = await toPdf(clear);
+      // The room and its legend swatch, as the opaque room's sheet paints them.
+      expect(fills(pageOps(pdf), wash)).toBe(2);
+      expect(fills(pageOps(await toPdf(solid)), wash)).toBe(2);
+      expect(Buffer.from(pdf).toString("latin1")).toContain("/ca 0.533333\n");
+    });
 
     it("an older floor word, and a floor-only word with no wash, draw their pattern, never a flat poché fill", async () => {
       const room = `  room id=a at (0,0) size 8000x5000 label "A"`;
@@ -1380,7 +1405,7 @@ describe("PDF export", () => {
             n.layer === pass &&
             n.prim.t === "hatch" &&
             n.paint.fill?.startsWith("url(#") === true &&
-            (n.layer === "floor" || n.layer === "annotations"),
+            (n.layer === "floor" || n.layer === "annotations" || n.layer === "wallFill"),
         ),
       );
 
@@ -1588,11 +1613,13 @@ describe("PDF export", () => {
         `plan "C" {\n  paper A3 landscape\n  scale 1:100\n  legend\n  theme { pocheHatch: "${ink}" }\n` +
         `  wall exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\n` +
         `  outdoor paving at (0,6000) size 4000x3000\n}`;
-      const odd = planOf(src("rgb(10,20,30)"));
-      expect(odd.theme.pocheHatch).toBe("rgb(10,20,30)");
+      const odd = planOf(src("oklch(0.2 0.02 250)"));
+      expect(odd.theme.pocheHatch).toBe("oklch(0.2 0.02 250)");
       expect(patternPaints(pageOps(await toPdf(odd)))).toEqual([]);
-      // The same plan with a hex ink paints the surface and both swatches.
-      expect(patternPaints(pageOps(await toPdf(planOf(src("#0a141e")))))).toHaveLength(3);
+      // RM9.940: `rgb()` paints its pattern as its hex twin does (was `[]`); the unreadable ink is now `oklch()`.
+      // The same plan with an ink it can, hex or `rgb()`, paints the surface and both swatches.
+      for (const ink of ["#0a141e", "rgb(10,20,30)"])
+        expect(patternPaints(pageOps(await toPdf(planOf(src(ink)))))).toEqual(["P1", "P2", "P3"]);
     });
 
     it("every material's cell is its SVG <pattern>: the tile, the turn, one PDF mark per SVG mark", async () => {

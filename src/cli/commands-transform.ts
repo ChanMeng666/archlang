@@ -1,18 +1,20 @@
 /**
  * `transform <file.arch> --scale <k>`: scale a whole plan in one command (card RM9.7).
  * The rewrite is `scaleSource` (`./transform.ts`); this command reads the file under `--expected-hash`,
- * compiles both texts, compares them with `impact()` and writes the result the way `fix` and `finish`
+ * compiles both texts, compares them as `impact()` does and writes the result the way `fix` and `finish`
  * do: in place by default, with a diff on stderr, `--dry-run`, `--backup` and `-o`.
  *
  * It refuses, writing nothing (exit 2), when the plan or the result does not compile, when the result
  * is not the plan times the factor storey by storey (`compareScaled`, `./transform-check.ts`: that
  * check reads the two compiled plans, never which numbers were rewritten), and when a hard `keep`
- * statement that held is broken. The `impact` report is in every answer that got as far as the
+ * newly fails, including one activated by a branch change. The `impact` report is in every answer that got as far as the
  * comparison, a refusal included.
  */
 
-import { compile, diagnosticToJson, impact, unifiedDiff } from "../index.js";
-import type { ImpactReport } from "../index.js";
+import { compile, diagnosticToJson, resolvePlan, unifiedDiff } from "../index.js";
+import { hardKeepChanges } from "../fix-pass.js";
+import { impactOf } from "../impact.js";
+import type { ImpactDiagnostic, ImpactReport } from "../index.js";
 import {
   type Args,
   type CliIo,
@@ -24,12 +26,46 @@ import {
   writeBackWorld,
 } from "./io.js";
 import { readGuarded, sha256Hex } from "./source-hash.js";
-import { pushAll } from "../many.js";
+import { pushAll, spliceAll } from "../many.js";
 import { plural } from "./summary.js";
 import { parseScale, scaleSource, type TransformDraft } from "./transform.js";
 import { type CheckRefusal, type CheckRefusalReason, compareScaled } from "./transform-check.js";
 
 type Refused = "compile-error" | "keep-broken" | CheckRefusalReason;
+
+/** The most rows `broke` and `healed` each list here: a scaled plan parts or meets pairs of elements, and a
+ *  row for each pair outgrows the plan. `impact` and `diff` list them all. */
+const MAX_DIAGNOSTICS_LISTED = 50;
+
+type Listed = Omit<ImpactReport, "diagnostics"> & {
+  diagnostics: ImpactReport["diagnostics"] & { broke_omitted?: number; healed_omitted?: number };
+};
+
+/** The report with at most {@link MAX_DIAGNOSTICS_LISTED} rows under `broke` and `healed`, the errors first
+ *  and otherwise in the report's own order, and how many more there are. The summary's rows follow: each is
+ *  one line under its heading, which keeps the whole count. A list that fits is left as it is. */
+function listed(report: ImpactReport): Listed {
+  const diagnostics: Listed["diagnostics"] = { ...report.diagnostics };
+  const summary = [...report.summary];
+  for (const [key, title] of [
+    ["broke", "Broke"],
+    ["healed", "Healed"],
+  ] as const) {
+    const all = report.diagnostics[key];
+    const more = all.length - MAX_DIAGNOSTICS_LISTED;
+    if (more <= 0) continue;
+    const at = summary.indexOf(`${title} (${all.length}):`) + 1;
+    const rows = all.map((d, i): [ImpactDiagnostic, string] => [d, summary[at + i]!]);
+    const first = [
+      ...rows.filter(([d]) => d.severity === "error"),
+      ...rows.filter(([d]) => d.severity !== "error"),
+    ].slice(0, MAX_DIAGNOSTICS_LISTED);
+    diagnostics[key] = first.map(([d]) => d);
+    diagnostics[`${key}_omitted`] = more;
+    spliceAll(summary, at, all.length, [...first.map(([, line]) => line), `  and ${more} more`]);
+  }
+  return { ...report, diagnostics, summary };
+}
 
 /** `transform <file.arch> --scale <k>`: exit 0 with the scaled source, 2 on a refusal, 3 on bad usage, 4 on a changed file. */
 export function cmdTransform(args: Args, io: CliIo): number {
@@ -54,7 +90,7 @@ export function cmdTransform(args: Args, io: CliIo): number {
     error: string,
     more: {
       line?: number;
-      report?: ImpactReport;
+      report?: Listed;
       lines?: string[];
       where?: { level?: number; id?: string; off_mm?: number };
     } = {},
@@ -83,7 +119,8 @@ export function cmdTransform(args: Args, io: CliIo): number {
   };
 
   const world = writeBackWorld(io, args, input, read);
-  const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
+  const before = compile(source, { noCache: true, world }).diagnostics;
+  const errors = before.filter((d) => d.severity === "error");
   if (errors.length > 0) {
     if (args.json)
       emitJson(io, {
@@ -104,34 +141,49 @@ export function cmdTransform(args: Args, io: CliIo): number {
   const draft = scaleSource(source, factor);
   if (!draft.ok) return refuse(draft.reason, draft.error, draft.line !== undefined ? { line: draft.line } : {});
 
-  const report = impact(source, draft.source, { world });
+  // The two plans, storey by storey: whatever was rewritten, the drawing is the old one times the factor or nothing
+  // is written. Once it says so, every element of the report is the one of its own place in the plan (RM9.897).
+  const compared = compareScaled(source, draft.source, k, { world });
+  const full = impactOf(source, draft.source, { world, numbersOnly: compared.ok });
+  const broke = full.diagnostics.broke;
+  const report = listed(full);
   const summary = report.summary.map((line) => `  ${line}`);
-  const broke = report.diagnostics.broke;
   const newErrors = broke.filter((d) => d.severity === "error");
   if (!report.ok || newErrors.length > 0)
     return refuse(
       "compile-error",
       `the scaled plan does not compile (${plural(newErrors.length, "error")}): a size that stays no longer fits where the plan shrank or grew`,
-      { report, lines: newErrors.map((d) => `  ${d.code}: ${d.message}`) },
+      {
+        report,
+        lines: [
+          ...newErrors.slice(0, MAX_DIAGNOSTICS_LISTED).map((d) => `  ${d.code}: ${d.message}`),
+          ...(newErrors.length > MAX_DIAGNOSTICS_LISTED
+            ? [`  and ${newErrors.length - MAX_DIAGNOSTICS_LISTED} more`]
+            : []),
+        ],
+      },
     );
-  // The two plans, storey by storey: whatever was rewritten, the drawing is the old one times the factor or nothing is written.
-  const compared = compareScaled(source, draft.source, k, { world });
   if (!compared.ok) {
     const { reason, error, ok: _ok, ...where } = compared as CheckRefusal;
     return refuse(reason, error, { report, where });
   }
   const notCompared = compared.not_compared;
-  const brokenKeeps = (report.keeps?.broke ?? []).filter((keepRow) => keepRow.grade === "hard");
-  if (brokenKeeps.length > 0)
+  // A changed residual can put an old failure in broke, and added includes
+  // both successes and failures. Read the verdicts, never guess from the sign.
+  const brokenKeeps =
+    report.keeps?.broke.length || report.keeps?.added.length
+      ? hardKeepChanges(before, resolvePlan(draft.source, { world }).diagnostics, source, []).broken
+      : 0;
+  if (brokenKeeps > 0)
     return refuse(
       "keep-broken",
-      `${plural(brokenKeeps.length, "hard `keep`")} would break: a \`keep\`'s numbers are never rewritten, so change the keep or the factor`,
+      `${plural(brokenKeeps, "hard `keep`")} would break: a \`keep\`'s numbers are never rewritten, so change the keep or the factor`,
       { report, lines: summary },
     );
 
   const target = args.o ?? (input === "-" ? "-" : input);
   const changed = draft.source !== source;
-  const wrote = changed && !args.dryRun;
+  const wrote = changed && !args.dryRun && !(target === "-" && args.json);
   const diff = changed
     ? unifiedDiff(
         source,
@@ -163,6 +215,7 @@ export function cmdTransform(args: Args, io: CliIo): number {
         max_error_mm: compared.max_error_mm,
         tolerance_mm: compared.tolerance_mm,
         off_grid_tolerance_mm: compared.off_grid_tolerance_mm,
+        wider: compared.wider,
         not_compared: notCompared,
       },
       impact: report,
@@ -188,8 +241,12 @@ export function cmdTransform(args: Args, io: CliIo): number {
   if (diff) io.stderr.write(diff);
   const lines = [head];
   lines.push(
-    `  compared with the plan: ${plural(compared.compared, "element")} on ${plural(compared.storeys, "storey")}, every coordinate within ${compared.max_error_mm} mm of the old one × ${factor} (allowed: ${compared.tolerance_mm} mm${compared.off_grid_tolerance_mm === compared.tolerance_mm ? "" : `, ${compared.off_grid_tolerance_mm} mm for a thing written off the grid`})`,
+    `  compared with the plan: ${plural(compared.compared, "element")} on ${plural(compared.storeys, "storey")}, every coordinate${compared.wider.length > 0 ? " but those below" : ""} within ${compared.max_error_mm} mm of the old one × ${factor} (allowed: ${compared.tolerance_mm} mm${compared.off_grid_tolerance_mm === compared.tolerance_mm ? "" : `, ${compared.off_grid_tolerance_mm} mm for a thing written off the grid`})`,
   );
+  for (const n of compared.wider)
+    lines.push(
+      `  farther off: ${n.what} (${n.count}), up to ${n.max_error_mm} mm (allowed: ${n.tolerance_mm} mm): ${n.why}`,
+    );
   for (const n of notCompared) lines.push(`  not compared: ${n.what} (${n.count}): ${n.why}`);
   if (draft.unchecked.length > 0)
     lines.push(

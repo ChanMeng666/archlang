@@ -353,6 +353,12 @@ case("75 a renamed short wall with survey drift keeps both possible matches at w
      plan(wall("p", "(0,0) (200,0)")), plan(wall("q", "(0,0) (200,10)")), [],
      undecided=[("wall p", {"q": 200}), ("wall q", {"p": 200})], tolerance="wall=60")
 
+# A zone and a grid axis have rows in the comparison, and neither is a part of the building.
+GRID = ["axes {{ x at 0, {} }}", "zone {} {{ room id=a at (0,0) size 4000x5000 }}"]
+case("76 a zone is taken away and named anew, and an axis moves and another is added", plan(
+     SHELL, GRID[0].format("4000"), GRID[1].format('west "West"'), 'zone east "East" { }'),
+     plan(SHELL, GRID[0].format("3000, 4000"), GRID[1].format('west "North"')), [(None, "shell", KEPT)])
+
 
 def stand_in(folder, edit):
     path = folder / "cli.mjs"
@@ -415,13 +421,26 @@ def verify(entry, folder):
     require(all(e["evidence"] for e in record["elements"]), f"{title}: a status without evidence")
 
 
-def check():
+def part_of(args):
+    """`--part 2/4`: the second of four shares of the cases, for a runner with a time limit per command."""
+    if not args:
+        return 1, 1
+    given = args[1].split("/") if len(args) == 2 and args[0] == "--part" else []
+    require(len(given) == 2 and all(n.isdecimal() for n in given) and 1 <= int(given[0]) <= int(given[1]) <= len(CASES),
+            "usage: check_status.py [--part <n>/<parts>]")
+    return int(given[0]), int(given[1])
+
+
+def check(part=1, parts=1):
+    share = [*enumerate(CASES, 1)][part - 1::parts]
     with tempfile.TemporaryDirectory() as name, ThreadPoolExecutor(4) as pool:
         folder = Path(name)
-        jobs = [pool.submit(verify, entry, folder / str(n)) for n, entry in enumerate(CASES)]
-        for job in jobs:
+        jobs = [(n, entry[0], pool.submit(verify, entry, folder / str(n))) for n, entry in share]
+        for n, title, job in jobs:
             job.result()
-        for n, (given, edit, reason) in enumerate([
+            if parts > 1:
+                print(f"case {n}: {title}")
+        for n, (given, edit, reason) in enumerate([] if part > 1 else [
             ("wall=9", None, "10 or more"), ("walls=60", None, "is not one of"), ("wall=nan", None, "millimetres"),
             ("wall=60 wall=70", None, "a kind twice"), ("wall=60", "d = [];", "not of the shape"),
             ("wall=60", "d = {}; process.exit(3);", "wrote no JSON")]):
@@ -430,8 +449,10 @@ def check():
             status, out, err = run(place, plan(SHELL), plan(SHELL), given, edit)
             require(status == 1 and not out and reason in err and "Traceback" not in err,
                     f"--tolerance {given} {edit}: exit {status} {err}")
-    print(f"Derived {len(CASES)} pairs of plans as written by hand. Refused four tolerances and two broken answers.")
+    of = f" of {len(CASES)}" if parts > 1 else ""
+    refused = " Refused four tolerances and two broken answers." if part == 1 else ""
+    print(f"Derived {len(share)}{of} pairs of plans as written by hand.{refused}")
 
 
 if __name__ == "__main__":
-    check()
+    check(*part_of(sys.argv[1:]))

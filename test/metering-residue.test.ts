@@ -102,9 +102,18 @@ suite("the split's straight-edge queries (card RM9.135 (2))", () => {
 
 suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))", () => {
   // RM9.347 adds W_BED_HEAD_AT_WINDOW and AF12b adds W_EXPECT_UNFULFILLED.
-  // Each changes only the layer map for these plans. Keep both parents'
+  // RM9.957 adds W_SEAT_SPACING and RM9.1031 W_ACCESSIBLE_WC_NO_SEAT and RM9.1052 W_OVERALL_NOT_DIMENSIONED, taken out first. Each changes only the layer map for these plans. Keep both parents'
   // digests and the original common report, all measured from one lint run.
   const decided = Object.values(DECIDED).flat().sort();
+  /** The report as it was before RM9.957: the layer rows added since checked, and taken out. */
+  function beforeSeats(whole: ReturnType<typeof lintWithCoverage>): typeof whole {
+    expect(Object.keys(whole.layers).sort()).toEqual(decided);
+    const { W_SEAT_SPACING, W_ACCESSIBLE_WC_NO_SEAT, W_OVERALL_NOT_DIMENSIONED, ...layers } = whole.layers;
+    expect(W_SEAT_SPACING).toBe("validity");
+    expect(W_ACCESSIBLE_WC_NO_SEAT).toBe("validity");
+    expect(W_OVERALL_NOT_DIMENSIONED).toBe("drafting");
+    return { ...whole, layers };
+  }
   function expectPreviousReports(
     report: ReturnType<typeof lintWithCoverage>,
     mainDigest: string,
@@ -114,10 +123,16 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
     const { W_EXPECT_UNFULFILLED, W_BED_HEAD_AT_WINDOW, ...common } = report.layers;
     expect(W_EXPECT_UNFULFILLED).toBe("drafting");
     expect(W_BED_HEAD_AT_WINDOW).toBe("validity");
-    expect(Object.keys(report.layers).sort()).toEqual(decided);
     const { W_EXPECT_UNFULFILLED: _expect, ...main } = report.layers;
     const { W_BED_HEAD_AT_WINDOW: _bed, ...branch } = report.layers;
-    expect(Object.keys(main).sort()).toEqual(decided.filter((code) => code !== "W_EXPECT_UNFULFILLED"));
+    expect(Object.keys(main).sort()).toEqual(
+      decided.filter(
+        (code) =>
+          !["W_EXPECT_UNFULFILLED", "W_SEAT_SPACING", "W_ACCESSIBLE_WC_NO_SEAT", "W_OVERALL_NOT_DIMENSIONED"].includes(
+            code,
+          ),
+      ),
+    );
     expect(sha({ ...report, layers: main })).toBe(mainDigest);
     expect(sha({ ...report, layers: branch })).toBe(branchDigest);
     expect(sha({ ...report, layers: common })).toBe(commonDigest);
@@ -186,7 +201,7 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
   for (const [n, step, grid, warnings, digest, mainDigest, branchDigest, commonDigest, runTests] of cases)
     it(`${n} windows ${step} mm apart${grid ? ` on a ${grid} mm grid` : ""} lint to the same bytes`, () => {
       const src = stackedWindows(n, step, grid);
-      const r = lintWithCoverage(src);
+      const r = beforeSeats(lintWithCoverage(src));
       expect(r.diagnostics).toHaveLength(warnings);
       expect(sha(r)).toBe(digest);
       expectPreviousReports(r, mainDigest, branchDigest, commonDigest);
@@ -245,7 +260,7 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
   for (const [n, step, parts, warnings, digest, mainDigest, branchDigest, commonDigest, runTests] of onRuns)
     it(`${n} windows ${step} mm apart on a wall of ${parts} runs in line lint to the same bytes and count`, () => {
       const src = stackedOnRuns(n, step, parts);
-      const r = lintWithCoverage(src);
+      const r = beforeSeats(lintWithCoverage(src));
       expect(r.diagnostics).toHaveLength(warnings);
       expect(sha(r)).toBe(digest);
       expectPreviousReports(r, mainDigest, branchDigest, commonDigest);

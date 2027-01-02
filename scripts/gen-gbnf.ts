@@ -72,6 +72,8 @@ import {
 import { OPERATORS } from "../src/grammar/lexical-rules.js";
 import {
   CLEAR_ZONES,
+  SEATING_SIDES,
+  SECTION_KINDS,
   USE_KINDS,
   FURNITURE_ANCHORS,
   SCHEDULE_SUBJECTS,
@@ -378,8 +380,10 @@ function rules(): [string, string][] {
     ],
     [
       "element",
-      `wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | route-stmt | walls-stmt`,
+      `expected-warning* ( wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | route-stmt ) | walls-stmt`,
     ],
+    // Before one element, never before the `walls from rooms` group.
+    ["expected-warning", `"expect" rws "W_" [A-Z0-9_]+ rws "reason" rws string ws`],
 
     // ---- plan settings ---------------------------------------------------
     [
@@ -513,7 +517,7 @@ function rules(): [string, string][] {
     // `room-label`. Its clauses come in any order, as a `room`'s do, `size` once among them.
     ["strip-room", `"room" rws id-opt ${anyOrder("strip-room-clause", "strip-room-size")}`],
     ["strip-room-size", `"size" ws strip-size`],
-    ["strip-room-clause", `strip-label | room-uses | room-floor`],
+    ["strip-room-clause", `strip-label | room-uses | room-floor | room-floor-offset`],
     ["strip-label", `"label" ws string`],
     ["strip-size", `expr ( ws "x" ws expr )?`],
 
@@ -559,12 +563,9 @@ function rules(): [string, string][] {
     ["wall-arc", `"arc" ws point ws "radius" ws expr ( rws arc-dir )? ( rws "major" )?`],
     ["arc-dir", `"cw" | "ccw"`],
     // Only a rectangle takes a size. A point, polygon and circle share
-    // the remaining tail. Keep the room request on one line through at.
-    [
-      "room-stmt",
-      `"room" ( rws id-opt ( room-rect | room-poly room-tail | room-circle room-tail ) | blank ( "id" ws "=" ws ident blank )? room-seed room-tail )`,
-    ],
-    ["room-seed", `"from" blank "walls" blank "at" ws point`],
+    // the remaining tail.
+    ["room-stmt", `"room" rws id-opt ( room-rect | ( room-poly | room-circle | room-seed ) room-tail )`],
+    ["room-seed", `"from" rws "walls" rws "at" ws point`],
     // A rectangle is written by its centreline `size` or by its clear size (ADR 0039), never both:
     // `size` beside `clear`, `faces` without `clear` and either on a ring parse, and are always
     // `E_ROOM_CLEAR`, so the grammar does not offer them.
@@ -577,7 +578,12 @@ function rules(): [string, string][] {
     ["room-clear-clause", `room-clause | room-faces`],
     ["room-faces", `"faces" rws ( ${litAlt(ROOM_EDGES)} ) rws ( ${litAlt(ROOM_FACE_CLASSES)} )`],
     ["room-tail", anyOrder("room-clause")],
-    ["room-clause", `room-label | room-uses | room-floor`],
+    ["room-clause", `room-label | room-uses | room-floor | room-floor-offset`],
+    // `floor_offset (…)` is the call of a component of that name (`isClause`), so a value never OPENS with a
+    // parenthesis: its first operand is a signed one or an atom without one, and the rest is an expression's.
+    ["room-floor-offset", `"floor_offset" ws offset-first ( ws offset-op ws unary-expr )*`],
+    ["offset-first", `unary-op ws unary-expr | bare-atom ( ws "[" ws expr ws "]" )*`],
+    ["offset-op", `"||" | "&&" | eq-op | cmp-op | ".." | add-op | mul-op`],
     // THREE vertices minimum, not two — `parseRoom` fails outright below three
     // ("A polygon room needs at least three vertices"), and a two-point ring is
     // exactly the degenerate thing a decoder would otherwise be free to emit.
@@ -645,7 +651,10 @@ function rules(): [string, string][] {
       "window-stmt",
       `"window" rws id-opt ( window-kind rws id-after )? ( opening-free-pos ${anyOrder("window-free-clause", "opening-width")} | ( opening-hosted-pos | opening-edge-pos ) ${anyOrder("window-clause", "opening-width")} )`,
     ],
-    ["window-clause", `"hinge" rws window-hinge | "sill" ws expr | "head" ws expr | window-kind`],
+    [
+      "window-clause",
+      `"hinge" rws window-hinge | "sill" ws expr | "head" ws expr | "reveal" rws ident rws expr | "frame" ws expr | window-kind`,
+    ],
     ["window-free-clause", `window-clause | opening-wall`],
     ["window-kind", litAlt(WINDOW_KINDS)],
     ["window-hinge", litAlt(DOOR_ENUMS.hinge)],
@@ -710,7 +719,17 @@ function rules(): [string, string][] {
      * already named the room, it is a repeat the parser reports (`E_DUP_CLAUSE`), as any
      * other repeat. An `id=` may follow the category word.
      */
-    ["furniture-stmt", `"furniture" rws id-opt ident rws id-after ( furn-placed | furn-roomed )`],
+    ["furniture-stmt", `"furniture" rws id-opt ident rws id-after ( furn-placed | furn-roomed | furn-poly )`],
+    ["furn-poly", `outdoor-poly ${anyOrder("furn-poly-clause")}`],
+    ["furn-poly-clause", `"label" ws string | "in" rws ref | furn-seating`],
+    // The parser reads either way to name the side on either shape; resolve refuses the wrong one.
+    [
+      "furn-seating",
+      `"seating" rws ( ${SEATING_SIDES.map((s) => `"${s}"`).join(" | ")} | "edge" rws "from" ws point ws "to" ws point ) rws "stools" ws expr ws "overhang" ws expr ( ws "clear" rws "behind" ws expr )?`,
+    ],
+    // Any piece here, as the parser reads it: resolve keeps the block to the tall cabinets and the heights to their total.
+    ["furn-sections", `"sections" rws "height" ws expr ws "{" ws furn-section ( ws furn-section )* ws "}"`],
+    ["furn-section", `( ${SECTION_KINDS.map((k) => `"${k}"`).join(" | ")} ) rws "height" ws expr`],
     ["furn-placed", `( furn-at | furn-against | furn-against-edge ) ${anyOrder("furniture-clause")}`],
     ["furn-roomed", `"in" rws ref rws in-place ${anyOrder("furniture-clause")}`],
     ["furn-at", `"at" ws point`],
@@ -731,11 +750,11 @@ function rules(): [string, string][] {
     // ADR 0029 §3), a catalogued code, and an order-free run cannot leave one out without the other.
     [
       "furniture-clause",
-      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( ${CLEAR_ZONES.map((z) => `"${z}"`).join(" | ")} ) ws expr furn-allow* | "in" rws ref`,
+      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( ${CLEAR_ZONES.map((z) => `"${z}"`).join(" | ")} ) ws expr furn-allow* | "clear" rws "corners" furn-allow* | furn-seating | "in" rws ref | furn-sections`,
     ],
     // `ident` also takes the furniture clause words the parser refuses (ALLOW_NO_KIND, including
     // `mirror`, `allow` and `within`). The resolver refuses ALLOW_KEPT, a repeated family and
-    // `within` on `front` or outside the positive range. The header gives both word lists.
+    // `within` on `front` or `corners` or outside the positive range. The header gives both word lists.
     ["furn-allow", `blank "allow" blank ident ( blank "within" ws expr )?`],
     [
       "dim-stmt",
@@ -919,7 +938,8 @@ function rules(): [string, string][] {
     // used to be defined a second time here as a bare `ident`, which is a duplicate
     // rule name in the emitted file: one of the two lines is dead in any GBNF engine,
     // and some reject the grammar outright.
-    ["atom", `number | string | array | if-expr | call | ref | "(" ws expr ws ")"`],
+    ["atom", `bare-atom | "(" ws expr ws ")"`],
+    ["bare-atom", `number | string | array | if-expr | call | ref`],
     ["call", `ident ws "(" ws ( expr ( ws "," ws expr )* )? ws ")"`],
     ["array", `"[" ws ( expr ( ws "," ws expr )* )? ws "]"`],
     ["if-expr", `"if" ws expr ws "{" ws expr ws "}" ws "else" ws "{" ws expr ws "}"`],

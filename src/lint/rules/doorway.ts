@@ -4,16 +4,26 @@
  * must not import doorway.ts; both modules read the shared blockedApproach measure from clearance-measure.ts.
  */
 
+import { partsAlong } from "../outline-steps.js";
 import { type AccessEdge, EXTERIOR_NODE } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
 import { CLI_NAME } from "../../command-name.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "../../geometry/door-rects.js";
+import {
+  blockIn,
+  DOORWAY_WIDTH_MM,
+  doorLandingRect,
+  openingBlock,
+  pastBow,
+  spanAxis,
+  withBow,
+} from "../../geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening } from "../../ir.js";
 import {
   type ApproachBlock,
+  approachUnsure,
   blockedApproach,
   columnsInApproach,
   isServiceCounter,
@@ -22,12 +32,15 @@ import {
 import type { LintContext, LintRule } from "../context.js";
 import { doorwayMoveFix, doorwayMoves } from "../doorway-move.js";
 import { openingName } from "../element-phrases.js";
+import { type ClearingMove, clearingMove } from "../outline-move.js";
 import { mm, shortfall } from "../measure.js";
 import { fileClosets, storedBehind } from "../reach-in-closet.js";
 import { cite } from "../rule-ref.js";
 import { shrinkWords } from "../shrink-hint.js";
 import { approachColumns } from "../standing-columns.js";
 import { pieceName } from "../../element-name.js";
+import { maxOf } from "../../many.js";
+import { islandOf, sameIsland } from "../../seating-stools.js";
 
 /**
  * Furniture parked in a doorway's straight approach (the clear landing on each side of the
@@ -45,8 +58,8 @@ import { pieceName } from "../../element-name.js";
  * clear ({@link openingBlock}): a dining table 250 mm off a 3 m join leaves the rest of it to walk
  * through. Its message names the opening by the rooms it joins (never an id); a derived
  * `open between` opening takes its span from the rooms' shared edge, so its hint does not offer
- * to move it. A counter (`counter`, `worktop`, `bar_counter`) is not a blocker
- * there: a counter across a cased opening is the servery hatch a café or a kitchen is served
+ * to move it. A counter (`counter`, `worktop`, `bar_counter`, `reception_desk`) is not a
+ * blocker there: a counter across a cased opening is the servery hatch a café or a kitchen is served
  * across (`examples/corner-cafe.arch`), the opening's purpose; whether a room is still reached is
  * `W_PATH_TOO_NARROW`'s question.
  *
@@ -73,7 +86,10 @@ export const doorwayBlocked: LintRule = {
       // A vehicle door is not a pedestrian doorway: the car in front of it is what it is for.
       if (d.doorKind === "garage") continue;
       const hit = blockedApproach(d, ctx);
-      if (!hit) continue;
+      if (!hit) {
+        if (approachUnsure(d, ctx)) ctx.skip("curved-approach");
+        continue;
+      }
       const { blocker, depth, gap, short } = hit;
       if (blocker.kind === "column") {
         out.push(columnBlocks(ctx, d, blocker, hit, () => true));
@@ -88,8 +104,8 @@ export const doorwayBlocked: LintRule = {
           ...ctx.at(d),
           message: `Doorway is blocked — the approach needs ${mm(depth)} mm clear on each side but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
           hints: [
-            `Move "${gn}" ${mm(short)} mm clear of the opening — \`${CLI_NAME} repair\` computes the smallest clearing shift.`,
-            ...othersToo(others),
+            moveClear(ctx, d, `"${gn}"`, blocker, short, others),
+            ...othersToo(ctx, d, blocker, others),
             ...shrinks(
               ctx,
               d,
@@ -119,7 +135,10 @@ export const doorwayBlocked: LintRule = {
       }
       const counts = (f: RFurniture): boolean => !isServiceCounter(f.category);
       const hit = blockedApproach(o, ctx, counts);
-      if (!hit) continue;
+      if (!hit) {
+        if (approachUnsure(o, ctx, counts)) ctx.skip("curved-approach");
+        continue;
+      }
       const { blocker, depth, gap, short } = hit;
       if (blocker.kind === "column") {
         out.push(columnBlocks(ctx, o, blocker, hit, counts));
@@ -136,8 +155,8 @@ export const doorwayBlocked: LintRule = {
           ...ctx.at(o),
           message: `${name[0]!.toUpperCase()}${name.slice(1)} is blocked — the approach needs ${mm(depth)} mm clear on each side but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
           hints: [
-            `Move ${ref} ${mm(short)} mm clear of the opening — \`${CLI_NAME} repair\` computes the smallest clearing shift.`,
-            ...othersToo(others),
+            moveClear(ctx, o, ref, blocker, short, others),
+            ...othersToo(ctx, o, blocker, others),
             ...shrinks(
               ctx,
               o,
@@ -172,11 +191,53 @@ type PieceShort = ReturnType<typeof piecesInApproach>[number];
 /** How many of the other pieces in an approach a hint names before it counts the rest. */
 const MAX_OTHERS_NAMED = 3;
 
-/** The line that names the pieces in the approach besides the one the warning is about: with that one moved, each of
- *  them would be the next (RM9.594). None where there is no other. */
-function othersToo(others: readonly PieceShort[]): string[] {
+/** The line that moves `f`, which the source calls `ref`, `short` mm clear of the opening. An island and its stools move
+ *  as one, as far as the one of them that is furthest in, and `repair` moves an island by its worktop alone. An outline
+ *  moves by what clears it ({@link clearingMove}), and `repair` never moves one. */
+function moveClear(
+  ctx: LintContext,
+  c: RDoor | ROpening,
+  ref: string,
+  f: RFurniture,
+  short: number,
+  others: readonly PieceShort[],
+): string {
+  const own = others.filter((o) => sameIsland(o.piece, f));
+  const alone = !f._seat && own.length === 0;
+  const island = (): string => islandOf(f) ?? `island "${f.id}" and its stools`;
+  const most = maxOf([short, ...own.map((o) => o.short)]);
+  const move = clearingMove(ctx, c, f, most);
+  if (move !== undefined) {
+    const what = alone && !f._seating ? ref : island();
+    if (move?.along && move.astride)
+      return `Move ${what} ${moveWords(move)}, clear of the opening: it stands on both sides of the wall, so moving it off one face brings it nearer the other.`;
+    const to = move === null ? "until it is" : `${moveWords(move)}${move.way ? "," : ""}`;
+    return `Move ${what} ${to} clear of the opening${alone ? "" : ", or seat another side of it"}.`;
+  }
+  if (alone)
+    return `Move ${ref} ${mm(short)} mm clear of the opening — \`${CLI_NAME} repair\` computes the smallest clearing shift.`;
+  return `Move ${island()} ${mm(most)} mm clear of the opening, or seat another side of it.`;
+}
+
+/** How far and which way, as in "850 mm right along the wall". */
+const moveWords = ({ by, way, along }: ClearingMove): string =>
+  `${mm(by)} mm${way ? ` ${way}` : ""}${along ? " along the wall" : ""}`;
+
+/** The line that names the pieces in the approach besides `f`, the one the warning is about: with that one moved, each of
+ *  them would be the next (RM9.594). None where there is no other. An island is named once for all its stools. */
+function othersToo(ctx: LintContext, c: RDoor | ROpening, f: RFurniture, all: readonly PieceShort[]): string[] {
+  const others: PieceShort[] = [];
+  for (const o of all) {
+    if (sameIsland(o.piece, f)) continue;
+    const k = o.piece._seat || o.piece._seating ? others.findIndex((p) => sameIsland(p.piece, o.piece)) : -1;
+    if (k < 0) others.push(o);
+    else if (o.short > others[k]!.short) others[k] = o;
+  }
   if (others.length === 0) return [];
-  const named = others.slice(0, MAX_OTHERS_NAMED).map(({ piece, short }) => `${pieceRef(piece)} ${mm(short)} mm`);
+  const named = others.slice(0, MAX_OTHERS_NAMED).map(({ piece, short }) => {
+    const move = clearingMove(ctx, c, piece, short);
+    return `${pieceRef(piece)}${move === null ? "" : ` ${move ? moveWords(move) : `${mm(short)} mm`}`}`;
+  });
   const rest = others.length - named.length;
   const list = [...named, ...(rest > 0 ? [`${rest} other piece${rest > 1 ? "s" : ""}`] : [])];
   return [
@@ -194,7 +255,8 @@ function standToo(pieces: readonly PieceShort[]): string[] {
 }
 
 /** A piece as a hint names it, by its id where the author wrote one, since two pieces often share a name. */
-const pieceRef = (f: RFurniture): string => `"${f._idAuthored === true ? f.id : pieceName(f)}"`;
+const pieceRef = (f: RFurniture): string =>
+  f._seat ? `island "${f.id}"` : `"${f._idAuthored === true ? f.id : pieceName(f)}"`;
 
 /** The line that offers to shrink `f`, which stands `short` mm too near `c`'s wall, where one may
  *  ({@link shrinkWords}). Not at a door from outside: the clear floor inside an exit is deeper than a doorway's
@@ -270,8 +332,23 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
     return null;
   }
   const parts = columnsInApproach(ctx, o, landing) ?? [];
-  const block = openingBlock(o, depth, [...pieces.map(rectOf), ...parts.map((p) => p.rect)])!;
-  if (!block.blocked) return null;
+  const bodies = partsAlong(ctx, pieces, landing, spanAxis(o, depth)!);
+  const block = openingBlock(
+    o,
+    depth,
+    [...bodies, ...parts].map((p) => p.rect),
+  )!;
+  if (!block.blocked) {
+    const past = pastBow(o, depth);
+    if (past) {
+      const axis = spanAxis(o, depth)!;
+      const all = withBow(landing, past);
+      const near = [...partsAlong(ctx, pieces, all, axis), ...(columnsInApproach(ctx, o, all) ?? [])];
+      const rects = near.map((p) => p.rect);
+      if (blockIn(o, axis, all, rects).blocked) ctx.skip("curved-approach");
+    }
+    return null;
+  }
   const columns = [...new Set(parts.map((p) => p.column))];
   const stands = openingBlock(
     o,
@@ -279,10 +356,13 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
     parts.map((p) => p.rect),
   )!;
   if (stands.blocked) return wideColumnBlocks(ctx, o, columns, stands.stretch);
-  const blocker = pieces[block.inside[0]!]!;
+  const inside = [...new Set(block.inside.flatMap((i) => bodies[i]?.piece ?? []))];
+  const blocker = inside[0]!;
   const gn = pieceName(blocker);
   const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
-  const others = block.inside.filter((i) => i < pieces.length).length - 1;
+  const others = inside.length - 1;
+  const seated = inside.some((f) => f._seat);
+  const mover = blocker._seat ? `island "${blocker.id}"` : ref;
   const more = [
     ...(others > 0 ? [`${others} other piece${others > 1 ? "s" : ""}`] : []),
     ...(columns.length > 0 ? [columnsPhrase(columns.length)] : []),
@@ -295,10 +375,10 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
     ...ctx.at(o),
     message: `${name[0]!.toUpperCase()}${name.slice(1)} is blocked — "${gn}"${more.length > 1 ? `, ${more[0]} and ${more[1]}` : more.length > 0 ? ` and ${more[0]}` : ""} in its ${mm(depth)} mm approach leave${more.length > 0 ? "" : "s"} ${mm(block.stretch)} mm of its ${mm(o.width)} mm clear, under the ${mm(DOORWAY_WIDTH_MM)} mm a doorway needs (${mm(short)} mm short).`,
     hints: [
-      `Move ${ref} out of the opening's approach (${mm(depth)} mm past each face of the wall) or along it, so ${mm(DOORWAY_WIDTH_MM)} mm of the opening stays clear — \`${CLI_NAME} repair\` clears the whole approach.`,
+      `Move ${islandOf(blocker) ?? ref} out of the opening's approach (${mm(depth)} mm past each face of the wall) or along it, so ${mm(DOORWAY_WIDTH_MM)} mm of the opening stays clear${seated || inside.some((f) => f.poly) ? "" : ` — \`${CLI_NAME} repair\` clears the whole approach`}.`,
       o._derived
         ? "The opening is derived by `open between` and spans the rooms' shared edge, so the pieces are what move."
-        : `Or widen the opening, or move it along its wall (\`on <wall> at <pos>\`), so a ${mm(DOORWAY_WIDTH_MM)} mm stretch of it misses ${ref}.`,
+        : `Or widen the opening, or move it along its wall (\`on <wall> at <pos>\`), so a ${mm(DOORWAY_WIDTH_MM)} mm stretch of it misses ${mover}.`,
     ],
   });
 }

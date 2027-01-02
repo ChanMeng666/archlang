@@ -74,6 +74,7 @@
  * drawn past the surface, so `bounds()`, `measures()` and `drawCost()` add theirs; the area stays the surface's.
  */
 
+import { drawnLabelPoint } from "../label-anchor.js";
 import { pointAt } from "../algebra/coordinates.js";
 import type { ExprPoint, OutdoorKind, OutdoorNode, Point, RailEdge, RailSide } from "../ast.js";
 import { OUTDOOR_KINDS, RAIL_EDGES, RAIL_SIDES } from "../ast.js";
@@ -91,8 +92,8 @@ import type { Theme } from "../theme.js";
 import { distPointToWallSegment, rectCorners, segmentsOfWall } from "../geometry.js";
 import {
   effectiveVertices,
+  pointInPolygon,
   polygonBounds,
-  polygonLabelPoint,
   polygonSelfIntersects,
   rectRing,
 } from "../geometry/polygon.js";
@@ -134,7 +135,7 @@ export const OUTDOOR_LAYERS: readonly string[] = [PLANTING_LAYER, SITE_LAYER, BA
  * apart and move a label by the difference.
  */
 export function outdoorLabelAnchor(o: ROutdoor): Point {
-  return o.poly ? polygonLabelPoint(o.poly) : pointAt(o.at.x + o.size.w / 2, o.at.y + o.size.h / 2);
+  return o.poly ? drawnLabelPoint(o.poly) : pointAt(o.at.x + o.size.w / 2, o.at.y + o.size.h / 2);
 }
 
 /** The ring an `outdoor` label must stay inside — its own polygon, or its rectangle. */
@@ -219,6 +220,13 @@ export function groundTintUnder(theme: Theme, material: string): string | undefi
 /** Can a person walk on this kind of ground? Only `water` says no (backlog 4.5). */
 export function groundWalkable(kind: OutdoorKind): boolean {
   return GROUND[kind].walkable;
+}
+
+/** Does `p` stand on ground nobody walks on? The last-drawn surface that holds it decides, so a deck drawn over
+ *  a pond is a bridge. */
+export function unwalkableAt(p: Point, outdoors: readonly ROutdoor[]): boolean {
+  const top = outdoors.filter((o) => pointInPolygon(p.x, p.y, outdoorRing(o))).at(-1);
+  return top !== undefined && !groundWalkable(top.surface);
 }
 
 /** Is this kind what a street, a drive or a path is drawn with: `paving`, `driveway` or `gravel`
@@ -650,9 +658,9 @@ export const outdoor: ElementDef = {
     //    GROUP for a labelled surface, so this pair really is moved off a fixture, a door
     //    swing or a `dims auto` number drawn over the ground, exactly as a room's is. The
     //    anchor above is the group's candidate zero, which is why it has one owner.
-    const c = outdoorLabelAnchor(o);
-    const areaM2 = roundArea(outdoorAreaMm2(o), 10).toFixed(1);
     if (o.label !== undefined) {
+      const c = outdoorLabelAnchor(o);
+      const areaM2 = roundArea(outdoorAreaMm2(o), 10).toFixed(1);
       nodes.push({
         layer: "labels",
         layerName: spec.layer,

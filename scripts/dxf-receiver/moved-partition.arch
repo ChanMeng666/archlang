@@ -1,0 +1,14 @@
+plan "Keep the latest width" {
+  units mm
+  grid 10
+  paper A3 landscape
+  scale 1:100
+  dims auto all
+  let split = 4500
+  room id=bedroom at (100,100) size (split - 100) x 7800 uses bedroom
+  room id=living at (split,100) size (11900 - split) x 7800 uses living
+  walls from rooms exterior 200 partition 100
+  door id=inside between bedroom and living at center width 900 swing into bedroom
+  door id=entry on living.bottom at 2900 from end width 900 swing into living
+  window id=east on living.right at center width 1800
+}

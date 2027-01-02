@@ -95,8 +95,11 @@ describe("the stage ladder and the per-rule table", () => {
     // openings, as `W_OPENING_LONGER_THAN_WALL`; RM9.76's `W_OPENING_ABOVE_LINING` and `W_OPENING_ABOVE_ROOF` there too;
     // RM9.199's `W_ROOM_PAST_ROOF` at walls, as `W_ROOM_OUTSIDE_SHELL`; RM9.298's `W_STAIR_PAST_ROOF` and
     // `W_STAIR_HEADROOM_LOW` at rooms, as `W_STAIR_TOO_STEEP`.
+    // RM9.957's `W_SEAT_SPACING` at fixtures, as `W_SEAT_FACING_AWAY`.
+    // RM9.1031's `W_ACCESSIBLE_WC_NO_SEAT` at fixtures, as `W_ACCESSIBLE_WC_SIDE_WALL`.
+    // RM9.1052's `W_OVERALL_NOT_DIMENSIONED` at drafting, as `W_OPENING_NOT_DIMENSIONED`.
     // W_ROOF_CONFLICT adds one enclosure check at walls; RM9.226 adds the transfer between flights once the openings are known.
-    expect(counts).toEqual({ brief: 0, rooms: 13, walls: 10, openings: 34, fixtures: 29, drafting: 9 });
+    expect(counts).toEqual({ brief: 0, rooms: 13, walls: 10, openings: 34, fixtures: 31, drafting: 10 });
   });
 
   it("the drafting layer is exactly the drafting stage, and no lint code is a brief finding", () => {
@@ -156,11 +159,14 @@ describe("the stage ladder and the per-rule table", () => {
       W_WALL_FACE_OVERRUN: "walls",
       W_DOOR_OFF_WALL: "openings",
       W_WINDOW_OFF_WALL: "openings",
+      W_OPENING_HOST_TIE: "openings",
       W_OPENING_OFF_WALL: "openings",
       W_SWING_ROOM_NOT_ADJACENT: "openings",
       W_UNKNOWN_FURNITURE: "fixtures",
       W_DXF_XDATA_TRUNCATED: "drafting",
       W_PDF_SCALE_REDUCED: "drafting",
+      W_PDF_COLOR_UNSUPPORTED: "drafting",
+      W_PDF_PATTERN_DENSE: "drafting",
       W_CJK_FONT_MISSING: "drafting",
       W_GLYPH_UNSUPPORTED: "drafting",
       W_DUP_ACC_METADATA: "drafting",

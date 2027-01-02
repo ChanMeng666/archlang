@@ -135,8 +135,9 @@ suite("a door at the face of a thick wall (RM9.141)", () => {
       const edge = describePlan(src).access.edges.find((e) => e.doorId === "d2")!;
       expect([...edge.between].sort(), `${dx}`).toEqual(["a", "b"]);
     }
-    // Past 200 mm from the line it is the rooms that are too far, and the hint says so.
-    expect(hints(slant(168, 126), DISCONNECTED)).toContain("Draw both rooms to within 200 mm");
+    // Past the door's reach it is the rooms that are too far, and the hint says so: half the wall, and on a slope
+    // the whole-millimetre diagonal the points of wall and room can stand apart by (`slopeSlack`), 201.41 mm.
+    expect(hints(slant(168, 126), DISCONNECTED)).toContain("Draw both rooms to within 201 mm");
   });
 
   it("a door on no wall is reported when the plan compiles", () => {

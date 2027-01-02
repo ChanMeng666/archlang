@@ -12,7 +12,9 @@ import {
   unifiedDiff,
 } from "../src/index.js";
 import { compileDrawing } from "../src/compile-path.js";
-import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "../src/keep-measures-path.js";
+import { EDIT_ADVICE } from "../src/edit-advice-path.js";
+import { KEEP_MEASURES, SHEET_RENDERERS } from "../src/keep-measures-path.js";
+import { WALL_ADVICE } from "../src/wall-advice.js";
 import { protectFixes } from "../src/publish-fixes.js";
 import { parse } from "../src/parser.js";
 import type { Diagnostic } from "../src/index.js";
@@ -522,7 +524,7 @@ describe("edit advice in the compiler chunk", () => {
       clearCache();
       const embed = () => compileDrawing(source, {}, undefined, undefined, KEEP_MEASURES);
       const editor = () =>
-        compileDrawing(source, {}, undefined, undefined, KEEP_MEASURES, SHEET_RENDERERS, EDIT_ADVICE);
+        compileDrawing(source, {}, undefined, undefined, KEEP_MEASURES, SHEET_RENDERERS, WALL_ADVICE);
       if (first === "embed") embed();
       else editor();
       const preview = embed();
@@ -538,23 +540,44 @@ describe("edit advice in the compiler chunk", () => {
     }
   });
 
+  it("keeps a page's unchecked edits apart from the editor's, whichever is compiled first", () => {
+    const source = plan(`${wall(4000)}\ndoor on w at 4200 width 800`);
+    const tier = (advice: typeof EDIT_ADVICE) =>
+      compileDrawing(source, {}, undefined, undefined, KEEP_MEASURES, SHEET_RENDERERS, advice).diagnostics.flatMap(
+        (d) => d.fixes?.map((f) => f.applicability) ?? [],
+      );
+    for (const order of [
+      [EDIT_ADVICE, WALL_ADVICE],
+      [WALL_ADVICE, EDIT_ADVICE],
+    ]) {
+      clearCache();
+      for (const advice of [...order, ...order])
+        expect(tier(advice)).toEqual([advice === EDIT_ADVICE ? "maybe-incorrect" : "machine-applicable"]);
+    }
+  });
+
   it("leaves seam repair to the editor and keeps self-contained edits in previews", () => {
     const source = plan(
       `${wall(3000)}\ndoor sliding on w at 1000 slide left hinge left width 800window on w at 3000 width 800`,
     );
     // The 300 mm tolerance still hosts the door. One millimetre farther needs a fix.
-    const at = (y: number) => plan(`${wall(4000)}\ndoor at (2000,${y}) width 800`);
+    const at = (y: number) => plan(`${wall(4000)}\ndoor at (2000,${y}) width 800 wall w`);
     expect(compileDrawing(at(300)).diagnostics).toEqual([]);
     const isolated = at(301);
     const preview = compileDrawing(isolated);
     expect(preview.diagnostics.find((d) => d.code === "W_DOOR_OFF_WALL")?.fixes?.[0]?.edits[0]?.newText).toBe(
       "door on w at 50% width 800",
     );
-    expect(preview.diagnostics).toEqual(compile(isolated).diagnostics);
+    // The embed does not ask whether the wall is the one meant, so there a person confirms (RM9.915).
+    const [full] = compile(isolated).diagnostics;
+    expect(full!.fixes!.map((f) => f.applicability)).toEqual(["machine-applicable"]);
+    expect(preview.diagnostics).toEqual([
+      { ...full, fixes: [{ ...full!.fixes![0]!, applicability: "maybe-incorrect" }] },
+    ]);
     const embed = compileDrawing(source);
     expect(embed.diagnostics.map((d) => d.code)).toContain("E_DOOR_KIND_CLAUSE");
     expect(embed.diagnostics.some((d) => d.fixes)).toBe(false);
-    const editor = compileDrawing(source, {}, undefined, undefined, undefined, SHEET_RENDERERS, EDIT_ADVICE);
+    const editor = compileDrawing(source, {}, undefined, undefined, undefined, SHEET_RENDERERS, WALL_ADVICE);
     expect(editor.diagnostics.find((d) => d.code === "E_DOOR_KIND_CLAUSE")?.fixes?.[0]?.edits[0]?.newText).toMatch(
       /slide left $/,
     );
@@ -566,7 +589,7 @@ describe("edit advice in the compiler chunk", () => {
       undefined,
       KEEP_MEASURES,
       SHEET_RENDERERS,
-      EDIT_ADVICE,
+      WALL_ADVICE,
     ).diagnostics;
     expect(d?.hints?.[0]).toContain("remove a comment");
     expect(d?.fixes).toBeUndefined();

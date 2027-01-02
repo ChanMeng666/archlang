@@ -60,6 +60,7 @@ import {
   separatorRefusal,
   sourceFromJson,
   stdoutJsonConflict,
+  pythonLevelError,
   stdoutMultiPage,
   unknownLevel,
   usageError,
@@ -110,7 +111,9 @@ function emitRenderWarnings(io: CliIo, diagnostics: Diagnostic[], input?: string
       d.code !== "W_GLYPH_UNSUPPORTED" &&
       d.code !== "W_CJK_FONT_MISSING" &&
       d.code !== "W_DXF_XDATA_TRUNCATED" &&
-      d.code !== "W_PDF_SCALE_REDUCED"
+      d.code !== "W_PDF_SCALE_REDUCED" &&
+      d.code !== "W_PDF_COLOR_UNSUPPORTED" &&
+      d.code !== "W_PDF_PATTERN_DENSE"
     )
       continue;
     if (input !== undefined) io.stderr.write(`${input}: `);
@@ -287,6 +290,8 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   const world = outputWorld(baseDirOf(io, input));
   const r = await renderArtifact(source, format, args, world, select, rv.view, io, jsonErrors);
   if (r.badTarget === "tooManyLevels") return tooManyLevels(io, "compile", r.levels);
+  if (args.python && (r.badLevel || r.badTarget === "multiPageStdout"))
+    return pythonLevelError(io, args.level, r.levels);
   if (r.badLevel) return unknownLevel(io, "compile", args.level!, r.levels);
   if (r.badTarget === "multiPageStdout") return stdoutMultiPage(io, "compile", r.levels);
   if (r.badTarget === "singlePageTemplate")

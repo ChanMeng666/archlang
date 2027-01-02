@@ -56,7 +56,7 @@ import { halfWidths } from "../roof-ring.js";
 import { supportOf, type RoofSupport } from "../roof-support.js";
 import type { Point } from "../ast.js";
 import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
-import { offsetSupport } from "../elements/roof.js";
+import { offsetSupport } from "../elements/roof-body.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { dormerTop, exteriorPieces, wayIn } from "../elements/roof-dormer-exterior.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
@@ -1133,14 +1133,17 @@ export function carrier(
  * With `wholeOnly` a wall ring too must cover all of it. Where no roof is over it by itself, those that cover it
  * together are.
  */
-function overOf(ring: readonly Point[], wholeOnly = false): (layer: readonly Standing[]) => Standing[] {
+function overOf(
+  ring: readonly Point[],
+  wholeOnly = false,
+): <R extends Pick<Standing, "ring" | "box"> & { wall?: unknown }>(layer: readonly R[]) => R[] {
   charge(3 * ring.length);
   const b = boxOf(ring);
   const whole = Math.abs(ringArea2(ring)) / 2;
   const noise = 1e-6 * whole;
-  return (layer) => {
+  return <R extends Pick<Standing, "ring" | "box"> & { wall?: unknown }>(layer: readonly R[]) => {
     charge(layer.length);
-    const parts: Standing[] = [];
+    const parts: R[] = [];
     const over = layer.filter((r) => {
       if (!(b[0] < r.box[2] && r.box[0] < b[2] && b[1] < r.box[3] && r.box[1] < b[3])) return false;
       // The floor the ring leaves out; under a millionth of the room's is float noise, as in the measurement.
@@ -1161,6 +1164,31 @@ function overOf(ring: readonly Point[], wholeOnly = false): (layer: readonly Sta
     area(joined, parts.length + 1, b[0], b[2], [], () => 0, left);
     return left[0]! <= (wholeOnly ? SLIVER : noise) ? parts : over;
   };
+}
+
+/**
+ * Of storey `ir`: whether the only roofs over a room's floor `ring` are its own marked `status demolish`, each read as
+ * {@link settledOver} reads one that stays (RM9.333). One that stays over any part of the floor is enough to say no.
+ * An old roof may stand on old walls, which only the drawing keeps.
+ * Charged as {@link carriedOver} is, and nothing on a storey with no such roof.
+ */
+export function onlyRemovedOver(ir: ResolvedPlan): (ring: readonly Point[]) => boolean {
+  const removed = ir.elements.filter(
+    (e): e is RRoof => e.kind === "roof" && (e as RRoof).status === "demolish" && (e as RRoof).ring.length >= 3,
+  );
+  if (removed.length === 0) return () => false;
+  const drawn = ir.drawn?.walls ?? [];
+  charge(ir.walls.length + drawn.length + removed.reduce((n, r) => n + 2 * r.ring.length, 0));
+  const walls = new Map([...ir.walls, ...drawn].map((w) => [w.id, w]));
+  const gone = removed.map((roof) => {
+    const wall = supportOf(roof, walls);
+    const ring = wall ? wall.points : roof.ring;
+    charge(2 * ring.length);
+    return { ...(wall ? { wall } : {}), ring, box: boxOf(ring) };
+  });
+  // `wall` makes any part of the floor count, for a roof drawn by its outline too.
+  const standing = roofsOn(ir, new Map()).map(({ ring, box }) => ({ wall: true, ring, box }));
+  return (ring) => overOf(ring)(standing).length === 0 && overOf(ring)(gone).length > 0;
 }
 
 /** The roofs carried over a room's floor `ring`; none when its own storey, or a nearer one, settles it. */

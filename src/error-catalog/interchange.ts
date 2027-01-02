@@ -31,13 +31,13 @@ export const INTERCHANGE_ENTRIES = defineEntries({
   W_JSON_UNKNOWN_KEY: w(
     "Plan JSON has a key the format does not have; it was ignored.",
     "A document passed to `planFromJson` (`compile --from-json`, the MCP `compile` tool's `plan_json`) has a key its schema does not list at that place, such as `doors` beside `rooms` or a room's `name`. Nothing reads it, so what it says is not in the drawing. Each key is named once for each kind of row, at the first row that has it; after 20 lines one more counts the rest. An output-only key (`area`, `edges`, …) is known and never named. It is a warning, so that a stored document with a key of its own still opens. Raised by `planFromJson()`, never by `compile()`.",
-    "Rename the key to the one the message suggests (doors, windows and cased openings are all rows of `openings`, told apart by `kind`), or delete it. The keys are in `archlang://plan-schema`, also `schemas/plan.schema.json`.",
+    "Rename the key to the one the message suggests (doors, windows and cased openings are all rows of `openings`, told apart by `kind`), or delete it. The keys are in `archlang://schema`, also `schemas/plan.schema.json`.",
     '{ "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000, "name": "Kitchen" } ] }   # warning at /rooms/0/name: did you mean `label`?',
     '{ "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000, "label": "Kitchen" } ] }',
   ),
   W_JSON_IGNORED_FIELD: w(
     "A recognized Plan JSON field has no effect on this row.",
-    "The field has the right type, but the drawing does not use it. A single furniture dimension cannot set a size. A window or cased opening does not use door fields. A placement or facing target can determine a fixture's turn. A zero scale on paper leaves the sheet to fit automatically. Each warning names the first JSON path for that reason and counts further occurrences.",
+    "The field has the right type, but the drawing does not use it. A single furniture dimension cannot set a size. A window or cased opening does not use door fields. A placement or facing target can determine a fixture's turn. The `x` and `y` beside a placement clause report where the clause put the element, and an edit to them alone moves nothing. A zero scale on paper leaves the sheet to fit automatically. Each warning names the first JSON path for that reason and counts further occurrences.",
     "Remove the field at the reported path or follow the message to make it apply. For example, supply both furniture dimensions to override the catalogue size.",
     '{ "furniture": [ { "category": "bed", "x": 0, "y": 0, "width": 1200 } ] }   # warning at /furniture/0/width: missing height',
     '{ "furniture": [ { "category": "bed", "x": 0, "y": 0, "width": 1200, "height": 2000 } ] }',
@@ -71,7 +71,7 @@ export const INTERCHANGE_ENTRIES = defineEntries({
   ),
   E_LOCKED_ELEMENT_CHANGED: e(
     "An element `archlang impact --lock` names changed between the two versions.",
-    "`--lock <id,…>` names elements that must stay as they were. An element is changed when, on the lowest storey, it moved (an opening also when it slid along an unchanged wall), resized, was re-hosted (another wall or different joined spaces), changed its placement rule, was re-thickened, changed its door swing or any other resolved field, vanished or appeared. A relabel is not a change. Each violation carries the element's span on both sides. Raised by `impact()`, never by `compile()`.",
+    "`--lock <id,…>` names elements that must stay as they were. An element is changed when, on the lowest storey, it moved (an opening also when it slid along an unchanged wall), resized, was re-hosted (another wall or different joined spaces), changed its placement rule (at the same spot too: `at center` and `at 2000 from start`, a room `at (4000,0)` and `right-of a`, or a name the rule reads defined another way), was re-thickened, changed its door swing or any other resolved field, vanished or appeared. A relabel is not a change. Each violation carries the element's span on both sides. Raised by `impact()`, never by `compile()`.",
     "Put the locked element back as it was in the older file, or drop it from `--lock` if the change is intended.",
     "window id=w1 on s at 1200 width 1200   # was `at 1100`: archlang impact new.arch --against old.arch --lock w1: error, moved 100 mm",
   ),

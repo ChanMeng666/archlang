@@ -971,7 +971,8 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["aquarium", "7550d1270092e96acfcdfc87600bb07c291c311b70675f80a309d6dbdd209d49"],
   ["gable-cottage", "8d402cd37bada8670d8c434d3dd7c4e21187f4b788940b4bb3c15e50e65cbb36"],
   ["garden-house", "fcf7a3860c25eebb4a4c8d0fc5d187d3b2d1469509c82d8e1ec9b7bf711640c3"],
-  ["haus_winders", "0bcf3e08ffd458688687ada2b8587ac3668acc46b5c34a45f58b7d703a4201a4"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 0bcf3e08).
+  ["haus_winders", "452277913e2e4759b409969561c8e547c7831eeaafaee06bfa8e075ce87542b5"],
   ["hillside-villa", "d9219d9e4527ed0968333fd54b0305d52c097c32d1ac0bbb435f2f0f77ec80ca"],
   ["laneway-house", "32098aa8847ef5eec5b724cfecb29d69e0e077746709a3cf56c607a4ecd4393a"],
   // RM9.630: parallel jambs on curved doorways (was 279b89fd).

@@ -21,7 +21,7 @@ import type { SiteKeepReader } from "./keep.js";
 import type { KeepMeasures } from "./keep-measure.js";
 import type { PluginChecks } from "./plugin-shape-check.js";
 import type { PlanResolution, ResolvedPlan } from "./ir.js";
-import { drawScene, planTheme } from "./scene-build.js";
+import { drawScene, planTheme, TEXT_PAST_SHEET } from "./scene-build.js";
 import type { Captions } from "./describe/caption.js";
 import type { CirculationWalks } from "./overlays/circulation.js";
 import { DEFAULT_TOL } from "./analyze/rooms.js";
@@ -50,8 +50,9 @@ import { uncheckedRoofWindows, zoneFillHints } from "./ir/side-tables.js";
 import { capDiagnostics, MAX_DIAGNOSTICS, offsetToLineCol } from "./diagnostics.js";
 import { createRegistry, BUILTIN_REGISTRY } from "./registry.js";
 import type { Runtime } from "./registry.js";
+import { resolvedBy, resolveWritten } from "./written-resolve.js";
 import { NULL_WORLD } from "./world.js";
-import { coversComment, link } from "./import.js";
+import { coversComment } from "./import.js";
 import type { EditAdvice } from "./publish-fixes.js";
 import type { Scene } from "./scene.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
@@ -153,7 +154,8 @@ export type StoreyLayer = (
  * supplies `advice` for position searches and final edit checks. The read-only embed omits it. `keeps`
  * (`KEEP_MEASURES`, `src/keep-measure.ts`) does the same for every other keep; `checks`
  * (`PLUGIN_CHECKS`, `src/plugin-shape-check.ts`) holds a plugin's results to their shape, and a caller that
- * hands none drops `opts.plugins` first (`chunkOptions`, `src/compile-drawing.ts`). `opts.onError` is not read here: a plan with an error has
+ * hands none drops `opts.plugins` first (`chunkOptions`, `src/compile-drawing.ts`). `opts.refused` is what is wrong with the
+ * `plugins` option itself (`src/plugin-input.ts`), reported first. `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
  * this result with `onError: "svg"`'s card drawn into `svg` (card 3.19: in a module of its own, so
  * a bundle which never asks for the card, the playground's compiler chunk, `src/compile-path.ts`,
@@ -161,7 +163,7 @@ export type StoreyLayer = (
  */
 export function compileUncachedWithoutErrorCard(
   source: string,
-  opts: CompileOptions,
+  opts: CompileOptions & { refused?: readonly Diagnostic[] },
   renderers: SheetRenderers,
   work?: CompileWork,
   // A pre-draw reader can reuse the same resolution for an edit check without adding a layer.
@@ -184,15 +186,21 @@ export function compileUncachedWithoutErrorCard(
   const runtime: Runtime = { registry, backend: opts.backend, themes: opts.themes };
   const world = opts.world ?? NULL_WORLD;
 
-  const { plan, diagnostics: parseDiags } = parse(source, registry);
+  let parsed = parse(source, registry);
+  // The parse is memoised, so it is copied and never added to.
+  if (opts.refused?.length) parsed = { ...parsed, diagnostics: [...opts.refused, ...parsed.diagnostics] };
+  const { plan, diagnostics: parseDiags } = parsed;
 
   // parse → link (resolve `import`s through the World — the one I/O phase) →
   // resolve (AST→IR, the single place semantics live) → render. `resolveAll` is the
   // level-aware resolve: one ResolvedPlan per `level` block (none → one plan, as before).
-  const linked = plan ? link(plan, world, registry) : null;
-  const resolved = linked
-    ? resolveAllWith(site, linked.plan, registry, world, advice?.attachPosFix, keeps, checks)
-    : null;
+  const { linked, resolved } = resolveWritten(
+    source,
+    parsed,
+    resolvedBy(registry, world, (a, r, w, unread) =>
+      resolveAllWith(site, a, r, w, (unread && advice?.attachPosFix.unread) || advice?.attachPosFix, keeps, checks),
+    ),
+  );
   // A terrain no wall stands on yields to an error the stages report (parse, import, resolve; RM9.112,
   // RM9.124 (1)): any of them may have dropped the wall that stands on it, and they are the errors
   // `resolvePlan()` sees too. The errors only `compile()` adds below, from its options and budgets (a
@@ -305,6 +313,15 @@ export function compileUncachedWithoutErrorCard(
         true,
       );
       if (!whole) offerScene(ir, opts, runtime, scene);
+      const past = TEXT_PAST_SHEET.get(scene);
+      if (past)
+        all.push({
+          severity: "warning",
+          code: "W_DRAWING_OVERFLOW",
+          message: past,
+          span: plan?.paperSpan,
+          ...(levels.length ? { level } : {}),
+        });
       if (!layerError)
         draw?.(
           i,
@@ -358,7 +375,7 @@ export function compileUncachedWithoutErrorCard(
     if (work) Object.assign(work, newCompileWork());
   } else if (metered.stops.length > 0) {
     // The room-label relocation stopped at a cap (card RM9.178): the plan is drawn, the labels it had
-    // not moved where they are drawn. Noted at the plan header once for each storey that met a storey's
+    // not moved where they are drawn and the polygon labels it had not placed at their centroids. Noted at the plan header once for each storey that met a storey's
     // cap, and once for the plan's, at the first storey that met it, as `E_DRAWING_LIMIT` words them.
     let planNoted = false;
     for (const { level, whole, prior } of metered.stops) {
@@ -368,8 +385,8 @@ export function compileUncachedWithoutErrorCard(
       all.push({
         severity: "warning",
         message: whole
-          ? `${what} takes the plan past ${MAX_LABEL_WORK_TOTAL} reads, the most one plan may take (the storeys before it took ${prior}); the labels not yet moved stay where they are drawn, as may those of the storeys after it. Draw fewer rooms or storeys`
-          : `${what} takes more than ${MAX_LABEL_WORK} reads, the most one storey may take; the labels not yet moved stay where they are drawn. Draw fewer rooms on the storey, or split it`,
+          ? `${what} takes the plan past ${MAX_LABEL_WORK_TOTAL} reads, the most one plan may take (the storeys before it took ${prior}); the labels not yet moved stay where they are drawn, as may those of the storeys after it; a polygon's label not yet placed stands at its centroid, and a piece's that does not fit there is left out. Draw fewer rooms, labelled polygons or storeys, or give the polygons fewer vertices`
+          : `${what} takes more than ${MAX_LABEL_WORK} reads, the most one storey may take; the labels not yet moved stay where they are drawn; a polygon's label not yet placed stands at its centroid, and a piece's that does not fit there is left out. Draw fewer rooms or labelled polygons on the storey, give the polygons fewer vertices, or split the storey`,
         code: "W_LABEL_LIMIT",
         ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),
         ...(level === undefined ? {} : { level }),
@@ -380,7 +397,9 @@ export function compileUncachedWithoutErrorCard(
   // A truncated error still blocks rendering above and yields E_DIAGNOSTIC_LIMIT here; the layer's own
   // error is always kept.
   const diagnostics = capDiagnostics(all, source.length, false, layerError);
-  advice?.publishFixes(source, linked?.plan, diagnostics);
+  advice?.publishFixes(source, linked?.plan, diagnostics, registry, world, resolved, (ast, spent) =>
+    advice.resolveAllUnmemoisedWith(site, ast, registry, world, spent, advice.attachPosFix, keeps, checks),
+  );
   // Preserve report order, then resolve each file's spans together so they share one line table.
   const errors: CompileError[] = [];
   const warnings: CompileError[] = [];

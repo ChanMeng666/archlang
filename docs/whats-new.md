@@ -452,7 +452,7 @@ plan "A small store" {
 }
 ```
 
-"Abstellraum" comes out at 2 mm, beside the door's swing. Write `Abstell- raum` and it breaks at the space; a word is never split on its own. A pinned `label … at (x,y)` keeps its size. A label that clears at no height is reported by `W_ANNOTATION_OVERLAP`, and no leader line is drawn. 2 mm is the size of furniture labels, the smallest lettering the sheet draws, and it is this drawing's own rule, no standard's minimum. Without `paper`, the steps end at that drawing's furniture-label size.
+"Abstellraum" comes out at 2 mm, beside the door's swing. Write `Abstell- raum` and it breaks at the space; a word is never split on its own. A pinned `label … at (x,y)` keeps its size. Later versions then look for a clear place in the next room and join the label to its own with a [leader](language-reference.md#room); a label with no such place is reported by `W_ANNOTATION_OVERLAP`. 2 mm is the size of furniture labels, the smallest lettering the sheet draws, and it is this drawing's own rule, no standard's minimum. Without `paper`, the steps end at that drawing's furniture-label size.
 
 Widths are now read character by character, in place of one figure for every letter: the wider of Roboto, which the PNG and the PDF draw, and Helvetica Bold, which a browser reaches for an SVG's room name. `WC` reads 0.83 of its size per character and "Utility" 0.4, so `W_ANNOTATION_OVERLAP` can report a name it used to pass, and drop one it used to report. This is an estimate covering those two faces, not a promise for every font.
 
@@ -680,7 +680,7 @@ plan "Winder stair" {
 }
 ```
 
-The winders draw as tread lines, and `describe --json` reports them as `verticals[].landings[].winders`. `W_STAIR_TOO_STEEP` credits a winder landing only with the goings that fit on the quarter arc of radius `width / 2` round its inner corner, never more than it has winders: geometry only, no standard's figure, so writing more winders cannot quieten a steep stair. A landing that is not square, does not turn a quarter, or counts outside 2 to 8 is `E_STAIR_PIECES`. On a shaft, the same block on each storey must carry the same `winders` (`W_SHAFT_FOOTPRINT_MISMATCH`). The 3D preview builds a winder landing as a level landing for now.
+The winders draw as tread lines, and `describe --json` reports them as `verticals[].landings[].winders`. `W_STAIR_TOO_STEEP` credits a winder landing only with the goings that fit on the quarter arc of radius `width / 2` round its inner corner, never more than it has winders: geometry only, no standard's figure, so writing more winders cannot quieten a steep stair. A landing that is not square, does not turn a quarter, or counts outside 2 to 8 is `E_STAIR_PIECES`. On a shaft, the same block on each storey must carry the same `winders` (`W_SHAFT_FOOTPRINT_MISMATCH`). The 3D preview builds one tread for each winder.
 
 ## The import root
 
@@ -744,7 +744,7 @@ A sixth resource, `archlang://capabilities`, lists every tool the two servers se
 
 ## Outdoor in 3D
 
-The 3D preview builds a plan's `outdoor` surfaces and `fence`s: each surface a thin slab at its storey's floor level in a colour from the core's theme, each fence style its own posts, rails and pickets, on a ground plane that is a backdrop and not part of the building. A balcony's railing is not built yet; the limits line under every 3D preview says so. The core's drawings, `describe()` and `lint()` are unchanged.
+The 3D preview builds a plan's `outdoor` surfaces and `fence`s: each surface a thin slab at its storey's floor level in a colour from the core's theme, each fence style its own posts, rails and pickets, on a ground plane that is a backdrop and not part of the building. The preview builds a balcony's railing too. The core's drawings, `describe()` and `lint()` are unchanged.
 
 ## Hob landing space
 

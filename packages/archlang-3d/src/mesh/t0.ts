@@ -1,7 +1,8 @@
 /**
  * T0 parametric furniture (archlang-3d plan §4.4, §5.1–5.3; card A2b; visual-assets V1–V3,
  * V5–V7): pure generators that build a piece from a few parts, fitted EXACTLY to the plan's
- * footprint. The twelve families laneway-house first used are here (its chairs, since RM9.6, are
+ * footprint, or, where the symbol draws its own seats, to the top and the seats the core says it
+ * draws there (`seated`, `t0-kit.ts`; card RM9.934). The twelve families laneway-house first used are here (its chairs, since RM9.6, are
  * `t0-living.ts`'s); the living, bedroom, dining and
  * office batch is `t0-living.ts` (V5), the kitchen, bath and utility batch `t0-utility.ts` (V6),
  * the site (planting, garden, vehicles, terrace, the small standing objects) `t0-outdoor.ts` and
@@ -35,17 +36,21 @@
  * micrometres once placed.
  */
 import type { MaterialSlot } from "../materials.js";
-import type { Furniture, Pt } from "../scene3d/types.js";
+import type { Assumption, CabinetSection, Furniture, Pt, Um } from "../scene3d/types.js";
 import { C16, S16 } from "./c16.js";
-import { degenerateHoles, prism } from "./extrude.js";
+import { islandShells, STOOL_MM } from "./island.js";
+import { degenerateHoles, prism, rect } from "./extrude.js";
 import {
   bevel,
+  canSeat,
   cabinet,
   clamp,
+  clipPart,
   MAX_DOORS,
   P,
   type Part,
   pair,
+  plainTable,
   type SectionShape,
   span,
   type T0Family,
@@ -54,7 +59,7 @@ import {
 import { T0_LIVING } from "./t0-living.js";
 import { T0_OFFICE } from "./t0-office.js";
 import { T0_OUTDOOR } from "./t0-outdoor.js";
-import { T0_UTILITY } from "./t0-utility.js";
+import { sectionedCabinet, T0_UTILITY } from "./t0-utility.js";
 import type { Shell } from "./types.js";
 import { minOf } from "../many.js";
 
@@ -76,14 +81,14 @@ const batchTable = <T>(pick: (f: T0Family) => T | undefined): Record<string, T> 
  * The families with a generator, each with the catalogue names it answers to (plan §5.2): every
  * word of the core's family row (`FIXTURE_FAMILIES`), so no alias of a built family falls back to
  * a grey box (`test/t0.test.ts` reads the core's table). `double_bed` is built by the bed's
- * generator and `dining_table` by the table's, as their catalogue rows are separate families.
+ * generator, though its catalogue row is a family of its own.
  * One row is built as two families: the core draws a stove, a hob and a cooktop alike, but only a
  * `stove` has an oven under it (card RM9.886).
  */
 export const T0_FAMILIES: Readonly<Record<string, readonly string[]>> = {
   bed: ["bed", "double_bed"],
   sofa: ["sofa", "couch"],
-  table: ["table", "dining_table"],
+  table: ["table"],
   rug: ["rug", "carpet"],
   wardrobe: ["wardrobe", "robe", "closet"],
   fridge: ["fridge", "refrigerator"],
@@ -146,6 +151,13 @@ export const T0_DEFAULTS: Readonly<Record<string, NonNullable<T0Family["defaults
 /** Whether a family hangs on the wall (by its underside or by its top) rather than standing. */
 export const isHung = (family: string): boolean => family in T0_MOUNT_MM || T0_HUNG_FROM_TOP.has(family);
 
+/**
+ * Whether an asset is a family built on the seats the core draws (`T0Family.seated`) beside a core that has no
+ * `symbolSeating` to say where they are: the scene then stands the piece as a grey box, ledgered.
+ */
+export const seatingUnread = (asset: string): boolean =>
+  !canSeat && asset.startsWith("t0:") && BATCHES[asset.slice(3)]?.seated === true;
+
 /** The handed families (`T0Family.handed`): built reflected when the plan reflects the piece. */
 export const T0_HANDED: ReadonlySet<string> = new Set(Object.keys(batchTable((f) => f.handed)));
 
@@ -201,7 +213,7 @@ function cookingSurface(W: number, D: number): Part[] {
 }
 
 /** Each generator: the piece's width W and depth D (mm, local frame) → its parts. */
-const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
+const GENERATORS: Readonly<Record<string, T0Family["gen"]>> = {
   bed(W, D) {
     const [hw, hd] = [W / 2, D / 2];
     const hb = clamp(D * 0.035, 30, 70);
@@ -239,31 +251,7 @@ const GENERATORS: Readonly<Record<string, (W: number, D: number) => Part[]>> = {
   },
   // The plan symbol's arms (`drawSofa`): 8% of the width, held to [0.12, 0.22] of the depth.
   sofa: (W, D) => upholstered(W, D, Math.min(clamp(W * 0.08, D * 0.12, D * 0.22), W * 0.25)),
-  table(W, D) {
-    const [hw, hd] = [W / 2, D / 2];
-    const s = Math.min(W, D);
-    const leg = clamp(s * 0.045, 30, 55);
-    const ins = clamp(s * 0.05, 20, 70);
-    const under = 715;
-    const legs = [-hd + ins, hd - ins - leg].flatMap((z) =>
-      pair(P("wood", -hw + ins, -hw + ins + leg, z, z + leg, 0, under, { radius: leg * 0.3, loft: [{ width: 0.72 }] })),
-    );
-    const a = ins + 8;
-    // The apron is a 20 mm frame under the top; a table too small to frame an opening has none.
-    const apron =
-      hw - a - 20 >= 10 && hd - a - 20 >= 10
-        ? [
-            P("wood", -hw + a, hw - a, -hd + a, hd - a, 640, under, {
-              holes: [{ x0: -hw + a + 20, x1: hw - a - 20, z0: -hd + a + 20, z1: hd - a - 20 }],
-            }),
-          ]
-        : [];
-    return [
-      P("wood", -hw, hw, -hd, hd, under, 750, bevel(W, D, 750 - under, clamp(s * 0.02, 4, 20))),
-      ...legs,
-      ...apron,
-    ];
-  },
+  table: plainTable,
   rug(W, D) {
     const [hw, hd] = [W / 2, D / 2];
     const b = clamp(Math.min(W, D) * 0.04, 30, 110);
@@ -627,32 +615,21 @@ function loftShell(p: Part, table: NonNullable<Part["loft"]>): Shell | null {
   return { positions, indices };
 }
 
-/** A part thinner than this (mm) on any axis is left out: a detail the footprint has no room for. */
-const MIN_PART_MM = 1;
-
 /**
  * A family's parts for a piece `W` × `D` mm (local frame), or `null` for a family without a
- * generator. Every part is clipped to the footprint and to the family's ledgered height, so no ink
+ * generator (or a seated one beside a core that does not say where its seats are, `seatingUnread`). Every part is clipped to the footprint and to the family's ledgered height, so no ink
  * leaves either on a small or thin piece, and a part the clip leaves thinner than `MIN_PART_MM`
- * is left out. The clip is symmetric about x = 0, so a mirror-symmetric generator stays so.
+ * is left out (`clipPart`). The clip is symmetric about x = 0, so a mirror-symmetric generator stays so.
  */
 export function t0LocalParts(family: string, W: number, D: number): Part[] | null {
-  const gen = GENERATORS[family];
-  if (!gen) return null;
+  const parts = GENERATORS[family]?.(W, D);
+  if (!parts) return null;
   const [hw, hd, H] = [W / 2, D / 2, T0_HEIGHT_MM[family] ?? 0];
   const mount = T0_MOUNT_MM[family];
   const out: Part[] = [];
-  for (const p of gen(W, D)) {
-    const q: Part = {
-      ...p,
-      x0: Math.max(p.x0, -hw),
-      x1: Math.min(p.x1, hw),
-      z0: Math.max(p.z0, -hd),
-      z1: Math.min(p.z1, hd),
-      y0: Math.max(p.y0, mount ?? 0),
-      y1: Math.min(p.y1, H),
-    };
-    if (q.x1 - q.x0 >= MIN_PART_MM && q.z1 - q.z0 >= MIN_PART_MM && q.y1 - q.y0 >= MIN_PART_MM) out.push(q);
+  for (const p of parts) {
+    const q = clipPart(p, hw, hd, mount ?? 0, H);
+    if (q) out.push(q);
   }
   // A piece always stands on the floor: when the parts that reach it were left out (a plinth with
   // no room), the lowest parts kept are carried down to it. A wall-hung piece hangs instead.
@@ -664,8 +641,65 @@ export function t0LocalParts(family: string, W: number, D: number): Part[] | nul
 /** Where each corner of a triangle comes from once it is turned over. */
 const TURN_OVER = [0, 2, 1] as const;
 
+/** What `f`'s family builds it of, in its own frame: `null` when its asset is not T0 or `cs` is no quarter turn. */
+function partsOf(f: Furniture, cs: [number, number] | null): Part[] | null {
+  if (!cs || !f.asset.startsWith("t0:")) return null;
+  const [w, d] = cs[1] !== 0 ? [f.size.d, f.size.w] : [f.size.w, f.size.d];
+  return t0LocalParts(f.asset.slice(3), w / 1000, d / 1000);
+}
+
+/** `f`'s sections as local parts, its front along the side the turn `cs` puts it on. */
+function sectionsOf(
+  f: Pick<Furniture, "size">,
+  cs: [number, number] | null,
+  height: Um,
+  sections: readonly CabinetSection[],
+): ReturnType<typeof sectionedCabinet> {
+  const [w, d] = cs !== null && cs[1] !== 0 ? [f.size.d, f.size.w] : [f.size.w, f.size.d];
+  return sectionedCabinet(w / 1000, d / 1000, height, sections);
+}
+
+/**
+ * How many shells `t0Shells` gives `f`, `null` ones included, with none of them built; `null` where it gives none and
+ * the grey box stands. An island is its worktop, its cabinets and its stools.
+ */
+export function t0PartCount(f: Furniture): number | null {
+  if (f.sections) {
+    const cs = quarter(-f.yawDeg);
+    return cs && sectionsOf(f, cs, f.sections.height, f.sections.items).parts.length;
+  }
+  if (f.seating) return 2 + f.seating.stools.length * t0LocalParts("stool", STOOL_MM, STOOL_MM)!.length;
+  return partsOf(f, quarter(-f.yawDeg))?.length ?? null;
+}
+
+/**
+ * How high `f` reaches over the floor finish as its generator builds it, its underside and its top (µm); `null` where no
+ * generator does. None of its shells is built. A tall cabinet's `sections` (card RM9.958) reach the height written. A
+ * piece's box and the trim beside it both go by this.
+ */
+export function t0Reach(f: Furniture): [low: Um, high: Um] | null {
+  if (f.sections) return quarter(-f.yawDeg) && [0, f.sections.height];
+  const family = f.seating ? "island" : f.asset.startsWith("t0:") ? f.asset.slice(3) : "";
+  const top = T0_HEIGHT_MM[family];
+  const cs = quarter(-f.yawDeg);
+  if (top === undefined || (!cs && !f.seating)) return null;
+  // Hung by its top: its underside is its own size's (a television's 16:9 panel).
+  const parts = T0_HUNG_FROM_TOP.has(family) ? (partsOf(f, cs) ?? []) : [];
+  return [parts.length ? um(minOf(parts.map((p) => p.y0))) : um(T0_MOUNT_MM[family] ?? 0), um(top)];
+}
+
+/** `f` as one plain box, over its footprint from its own underside to its own top, in place of its parts. */
+function t0Box(f: Furniture, floor: number): FittedPiece | null {
+  const reach = t0Reach(f);
+  if (!reach) return null;
+  const [x, y] = f.centre;
+  const { w, d } = f.size;
+  const box = prism(rect(x - w / 2, y - d / 2, x + w / 2, y + d / 2), floor + reach[0], floor + reach[1]);
+  return { shells: [box], holesDropped: 0, boxed: true };
+}
+
 /** A quarter turn's (cos, sin), exact; `null` for any other angle. */
-function quarter(rotateDeg: number): [number, number] | null {
+export function quarter(rotateDeg: number): [number, number] | null {
   const r = ((rotateDeg % 360) + 360) % 360;
   return r === 0 ? [1, 0] : r === 90 ? [0, 1] : r === 180 ? [-1, 0] : r === 270 ? [0, -1] : null;
 }
@@ -684,16 +718,27 @@ function quarter(rotateDeg: number): [number, number] | null {
  * symbol about its own vertical centre line, then apply the quarter turn): local x → −x on every
  * vertex, each triangle turned back over so the shell stays outward-wound. Exact in integers.
  */
-export function t0Shells(f: Furniture, floor: number): { shells: Array<Shell | null>; holesDropped: number } | null {
-  const family = f.asset.startsWith("t0:") ? f.asset.slice(3) : undefined;
+export function t0Shells(
+  f: Furniture,
+  floor: number,
+): { shells: Array<Shell | null>; holesDropped: number; assumptions?: Assumption[] } | null {
+  if (f.sections) return sectionedCabinetShells(f, floor, f.sections.height, f.sections.items);
+  if (f.seating) {
+    const stool = t0LocalParts("stool", STOOL_MM, STOOL_MM)!.map((p) => partShell(p));
+    return { shells: islandShells(f.seating, floor, T0_HEIGHT_MM.island!, stool), holesDropped: 0 };
+  }
   const cs = quarter(-f.yawDeg);
-  const turned = cs !== null && cs[1] !== 0;
-  const parts =
-    family && cs
-      ? t0LocalParts(family, (turned ? f.size.d : f.size.w) / 1000, (turned ? f.size.w : f.size.d) / 1000)
-      : null;
-  if (!parts || !cs) return null;
-  const [c, s] = cs;
+  const parts = partsOf(f, cs);
+  return parts && cs ? placed(parts, f, cs, floor) : null;
+}
+
+/** Local parts turned by the quarter turn `cs` about `f`'s centre and stood at `floor` (`t0Shells`). */
+function placed(
+  parts: readonly Part[],
+  f: Pick<Furniture, "centre" | "mirror">,
+  [c, s]: [number, number],
+  floor: number,
+): { shells: Array<Shell | null>; holesDropped: number } {
   const [cx, cy] = f.centre;
   const flip = f.mirror === true;
   const dropped = { holes: 0 };
@@ -718,13 +763,52 @@ export function t0Shells(f: Furniture, floor: number): { shells: Array<Shell | n
   return { shells, holesDropped: dropped.holes };
 }
 
+/**
+ * A tall cabinet `f` built as `sections`, listed from the floor up, in one case `height` µm high (card
+ * RM9.958; `sectionedCabinet`). The whole piece turns as `t0Shells` turns it, so every front and handle faces
+ * the cabinet's front. `assumptions` are its ledger rows. `null` at a turn that is not a quarter turn; a list
+ * that does not make up `height` throws a `RangeError`, which no `.arch` text reaches: the core refuses such a
+ * list with a diagnostic. The cabinet is its own mirror image, so a reflecting `place` needs nothing here.
+ */
+export function sectionedCabinetShells(
+  f: Pick<Furniture, "id" | "centre" | "size" | "yawDeg" | "mirror">,
+  floor: number,
+  height: Um,
+  sections: readonly CabinetSection[],
+): { shells: Array<Shell | null>; holesDropped: number; assumptions: Assumption[] } | null {
+  const cs = quarter(-f.yawDeg);
+  const { parts, defaults } = sectionsOf(f, cs, height, sections);
+  if (!cs) return null;
+  return {
+    ...placed(parts, f, cs, floor),
+    assumptions: defaults.map((row) => ({ kind: "furniture", id: f.id, ...row, provenance: "default" })),
+  };
+}
+
 const worktops = new Set(["t0:counter", "t0:kitchen_sink", "t0:stove", "t0:cooktop", "t0:dishwasher"]);
 
 /** A directed edge distinguishes a neighbour across the joint from one on the same side. */
 const edge = (a: Pt, b: Pt) => `${a[0]},${a[1]}:${b[0]},${b[1]}`;
 
-/** Finish the stone at an inside corner before the level emits any furniture (RM9.320). */
-export function fittedFurniture(furniture: readonly Furniture[], floor: number) {
+/** A piece as `t0Shells` builds it, or as one plain box in place of that (`boxed`). */
+export interface FittedPiece {
+  shells: Array<Shell | null>;
+  holesDropped: number;
+  boxed?: true;
+  /** What its generator assumed, for the ledger: a tall cabinet's `sections` have rows of their own. */
+  assumptions?: Assumption[];
+}
+
+/**
+ * Finish the stone at an inside corner before the level emits any furniture (RM9.320). `boxed` gives each piece that
+ * has a generator as its plain box (card RM9.1049).
+ */
+export function fittedFurniture(
+  furniture: readonly Furniture[],
+  floor: number,
+  boxed = false,
+): Array<FittedPiece | null> {
+  if (boxed) return furniture.map((f) => t0Box(f, floor));
   const ends = new Map<string, "left" | "right" | null>();
   // Two overlapping cabinets claiming an end do not define a unique return.
   const add = (key: string, end: "left" | "right") => ends.set(key, ends.has(key) ? null : end);

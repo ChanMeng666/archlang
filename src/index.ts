@@ -40,7 +40,8 @@ import { clearLexCache } from "./lexer.js";
 import { clearLineTableCache } from "./diagnostics.js";
 import { clearParseCache, parseUnmemoised, type ParseResult } from "./parser.js";
 import type { Registry } from "./registry.js";
-import { clearResolveCache } from "./ir.js";
+import { clearResolveCache, type ResolvedElement, type RWindow } from "./ir.js";
+import { floorBoxes, windowSide } from "./opening-schedule.js";
 import { clearSceneMemo } from "./scene-memo.js";
 import { clearKeptJoins } from "./geometry/joinery-keep.js";
 import { resetRerollCache } from "./reroll.js";
@@ -68,8 +69,11 @@ export { diagnosticToJson } from "./diagnostic-json.js";
 export type {
   DiagnosticJson,
   DiagnosticJsonOptions,
+  DiagnosticObjectJson,
   DiagnosticOverprintJson,
+  DiagnosticReadingJson,
   DiagnosticRuleJson,
+  DiagnosticValuesJson,
   FixSuggestionJson,
   LabelPart,
   OverprintItemJson,
@@ -80,6 +84,9 @@ export type {
 // AL6: what a `W_ANNOTATION_OVERLAP` warning says is printed over what, for
 // `diagnosticToJson(source, d, { overprint: diagnosticOverprint })`. Read where `lint()` ran.
 export { diagnosticOverprint } from "./lint/overprint-ref.js";
+// AF125: the figures a lint warning's sentence states, for
+// `diagnosticToJson(source, d, { values: diagnosticValues })`. Read where `lint()` ran.
+export { diagnosticValues } from "./lint/values-ref.js";
 // RM1.6b: the ruleset number a lint warning was raised against, with its provenance, for
 // `diagnosticToJson(source, d, { rule: diagnosticRule })`. Read where `lint()` ran. The table's
 // values are `pure`, so a bundle that never calls it (the playground) drops them.
@@ -128,6 +135,8 @@ export {
   ROOM_FACE_CLASSES,
   ROUTE_KINDS,
   SCHEDULE_SUBJECTS,
+  SEATING_SIDES,
+  SECTION_KINDS,
   SITE_FIELDS,
   STRIP_DIRS,
   TITLE_FIELD_KEY,
@@ -191,8 +200,8 @@ export { describeLevel, PER_STOREY_OPTIONAL_KEYS } from "./describe.js";
 // `describeRooms(summary, ids)` narrows a summary to the named rooms and what touches them, the
 // filter behind `archlang describe --room` and the MCP `describe` tool's `room`.
 export { describeRooms } from "./describe/select-rooms.js";
-// `describeKeys(summary, keys)` keeps the named top-level fields and the envelope, the filter behind
-// `--select` and the tool's `select`; `unknownDescribeKey(keys)` finds a name no summary has.
+// `describeKeys(summary, keys)` keeps the named top-level fields, the envelope and `sources` when it was asked for, the
+// filter behind `--select` and the tool's `select`; `unknownDescribeKey(keys)` finds a name no summary has.
 export { describeKeys, unknownDescribeKey } from "./describe/select-keys.js";
 // The opt-in derived facts `describe(src, { facts })` can add (`symmetry`, `syntax`).
 export { DESCRIBE_FACTS, MAX_WASTE_PCT } from "./describe.js";
@@ -212,11 +221,11 @@ export {
   isDrawableHeight,
   isPlacedHeight,
   MAX_HEIGHT,
-  plansAuthorHeights,
   STOREY_HEIGHT,
   WINDOW_HEAD,
   WINDOW_SILL,
 } from "./datum.js";
+export { plansAuthorHeights } from "./heights-authored.js";
 export { CASED_OPENING_HEAD } from "./datum-heads.js";
 export type {
   SceneSummary,
@@ -256,6 +265,9 @@ export type {
   RetainingSide,
   FurnitureSummary,
   ClearFact,
+  SeatingFact,
+  SectionFact,
+  CornerFact,
   InstanceSummary,
   AccessGraph,
   AccessRoomNode,
@@ -347,7 +359,14 @@ export type {
   EgressPlaceKind,
   EgressRoom,
   EgressStep,
+  ElementSource,
+  ElementSources,
+  SourceRange,
 } from "./describe.js";
+// The fixture catalogue's default sizes, size limits and front clearances, as data (card RM9.1034).
+export { fixtureSizes } from "./fixture-sizes.js";
+export type { FixtureSize, FixtureSizes } from "./fixture-sizes.js";
+export type { FixtureSits } from "./fixture-sits.js";
 // A roof carried up to the storeys above its own, as the surface over them.
 export { carriedRoofs } from "./analyze/carried-roof.js";
 // How far each `dir up` stair climbs, storey by storey (card RM9.576): the figure `lint()` and
@@ -493,6 +512,7 @@ export type {
   ImpactContact,
   ImpactDiagnostic,
   ImpactHeld,
+  ImpactNetArea,
   ImpactKeeps,
   ImpactLet,
   ImpactOptions,
@@ -536,6 +556,7 @@ export type {
   LintCoverage,
   LintCoverageFamily,
   LintCoverageSkip,
+  SkippedCheck,
   LintFamily,
   LintSkipReason,
   LintUnclassifiedRoom,
@@ -671,7 +692,7 @@ export type { Suggestion, SuggestionCandidate, SuggestOptions } from "./suggest.
 // Error catalog: every E_*/W_* code with cause/fix/example. Backs
 // `arch explain <CODE>` and the generated docs/error-codes.md.
 export { explain, ERROR_CATALOG, ERROR_CODES } from "./error-catalog.js";
-export type { CatalogEntry } from "./error-catalog.js";
+export type { CatalogEntry, CatalogValueField } from "./error-catalog.js";
 
 // IR + export backends (for consumers that want resolved geometry or other
 // output formats). `resolve`/`toDxf` are pure & zero-dep; `toPdf` lazily loads
@@ -715,6 +736,17 @@ export type { Arc } from "./geometry/arc.js";
 export { doorLeaves, doorSwing } from "./geometry.js";
 export type { DoorLike, DoorSwing } from "./geometry.js";
 export type { DoorHinge, DoorSwingDir } from "./grammar/tokens.js";
+
+/**
+ * Read the inside of each window on one resolved storey as the drawing does.
+ * Positive is the host's normal in traversal order, negative its opposite.
+ * A void counts as inside. An unhosted window has no known inside.
+ */
+export function windowFloorSide(elements: readonly ResolvedElement[]): (w: RWindow) => 1 | -1 | "both" | null {
+  const boxes = floorBoxes(elements);
+  return (w) => (w.host ? windowSide(w.host, w.at, boxes) : null);
+}
+
 // How many tread divisions the plan draws on a flight of a given run: a stepped solid read from
 // it keeps its treads on the drawing's tread lines (ADR 0031, amendment 2026-11-06).
 export { treadCount } from "./elements/vertical-glyphs.js";
@@ -883,6 +915,11 @@ export type { Theme, StyleMap } from "./theme.js";
 export { FIXTURE_FAMILY_MATERIALS } from "./elements/fixtures-glyphs.js";
 export { FIXTURE_MATERIALS, familyMaterials } from "./elements/fixture-families.js";
 export type { FamilyMaterials, FixtureMaterial } from "./elements/fixtures-glyphs.js";
+// Where a symbol that draws its own seats puts its top and its seats, by the functions its drawer
+// reads, so `@chanmeng666/archlang-3d` builds the piece the plan draws (card RM9.934).
+export { symbolSeating } from "./elements/symbol-seating.js";
+export type { SeatingBox, SymbolSeat, SymbolSeating } from "./elements/symbol-seating.js";
+export type { SeatBack } from "./elements/glyph-lib.js";
 // Config sanitization: denylist for untrusted .arch config; trusted
 // CompileOptions skip it. `fnv1a` keys the per-stage memo caches.
 export { isDisallowedConfigValue } from "./sanitize.js";

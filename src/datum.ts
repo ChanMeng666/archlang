@@ -31,13 +31,13 @@
  *    constant at all but *the host wall's own height*, and the constant here is only the
  *    value that falls out when the wall is the default one.
  *
- * {@link plansAuthorHeights} controls opening heights in `describe()` and vertical height
+ * `plansAuthorHeights` (`src/heights-authored.ts`) controls opening heights in `describe()` and vertical height
  * fields in Plan JSON. A slab, clear height, datum, ground level or terrain can also
  * make `describe()` report the storey's `heights` block with default heights.
  */
 
-import type { DoorNode, LevelNode, OpeningNode, PlanNode, Statement, WallNode, WindowNode } from "./ast.js";
-import { nonElementKind } from "./elements/drawing-facets.js";
+import { an } from "./article.js";
+import type { PlanNode } from "./ast.js";
 import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import type { WallSegment } from "./geometry.js";
@@ -137,7 +137,7 @@ export function heightRangeDiagnostic(
   return {
     severity: "error",
     code: "E_HEIGHT_RANGE",
-    message: `${subject} has a \`${clause}\` of ${fmtMessage(value)} mm — ${bound} and no more than ${MAX_HEIGHT} mm (100 m)`,
+    message: `${subject} has ${an(`\`${clause}\``)} of ${fmtMessage(value)} mm — ${bound} and no more than ${MAX_HEIGHT} mm (100 m)`,
     ...(span ? { span } : {}),
     ...(span && fixable
       ? {
@@ -293,6 +293,15 @@ export interface UnplacedOpening {
   fits?: boolean;
 }
 
+/** `E_OPENING_ABOVE_WALL`'s fix: the written `head` at `height`, which fits. `to` names that height. */
+export function lowerHeadFix(span: Span, height: number, to: string): FixSuggestion {
+  return {
+    title: `lower the head to ${to}`,
+    applicability: "machine-applicable",
+    edits: [{ span, newText: `head ${plainDigits(height)}` }],
+  };
+}
+
 /**
  * Resolve one opening's `sill`/`head` against its defaults and refuse anything impossible.
  *
@@ -302,7 +311,8 @@ export interface UnplacedOpening {
  * opening is cut in. The returned numbers are always usable — a refused value falls back
  * to its default — so a downstream consumer never meets a nonsense datum even on a plan
  * that failed to compile. `_head` is the head as written, before the host wall's height clamps it,
- * and is absent when the statement writes none (or a refused one).
+ * and is absent when the statement writes none (or a refused one). `_headSpan` is its clause, for the fix of a head
+ * that `settleOpeningFloors` has still to hold to the wall.
  *
  * A door `onLanding` starts above the floor, by a height known only once its stair has resolved: its
  * head is not held to the wall here but by `settleLanding` (`src/elements/door-landing.ts`).
@@ -316,7 +326,7 @@ export function resolveOpeningHeights(
   stmtSpan?: Span,
   onLanding = false,
   unplaced?: UnplacedOpening,
-): { sill: number; head: number; _head?: number } {
+): { sill: number; head: number; _head?: number; _headSpan?: Span } {
   const wallHeight = unplaced?.wall?.height ?? hostWallHeight(host, ctx.walls, ctx.storeyHeight);
   const known = !unplaced || !!unplaced.wall;
 
@@ -369,9 +379,13 @@ export function resolveOpeningHeights(
     });
   }
 
+  // Where a room of the storey writes `floor_offset`, the floor this head is measured from is known only once
+  // every room stands, those a component cannot see included: `settleOpeningFloors` (`src/opening-floor.ts`) judges it.
+  const later = known && !unplaced && !onLanding && headValid && head > wallHeight && ctx.floorsVary?.() === true;
+
   // Diagnose both constraints before recovering either height. A default substituted
   // for a refused head must never be reported as the head the author wrote.
-  if (known && !onLanding && headValid && head > wallHeight) {
+  if (known && !onLanding && !later && headValid && head > wallHeight) {
     const span = clauses.headSpan ?? stmtSpan;
     const authoredHere = unplaced?.wall?._heightAuthored ?? hostHeightAuthored(host, ctx.walls);
     const fits = sillValid && sill < wallHeight;
@@ -396,13 +410,7 @@ export function resolveOpeningHeights(
       ...(span ? { span } : {}),
       ...(fits && isDrawableHeight(wallHeight) && written !== undefined && clauses.headSpan && ownStatement(ctx)
         ? {
-            fixes: [
-              {
-                title: `lower the head to the wall's own height (${fmtMessage(wallHeight)} mm)`,
-                applicability: "machine-applicable" as const,
-                edits: [{ span: clauses.headSpan, newText: `head ${plainDigits(wallHeight)}` }],
-              },
-            ],
+            fixes: [lowerHeadFix(clauses.headSpan, wallHeight, `the wall's own height (${fmtMessage(wallHeight)} mm)`)],
           }
         : {}),
     });
@@ -414,12 +422,17 @@ export function resolveOpeningHeights(
     sill = defaults.sill;
     if (sill >= head) head = defaults.head;
   }
-  if (!onLanding && head > wallHeight) {
+  if (!onLanding && !later && head > wallHeight) {
     head = wallHeight;
     if (sill >= head) sill = 0;
   }
 
-  return { sill, head, ...(written !== undefined ? { _head: written } : {}) };
+  return {
+    sill,
+    head,
+    ...(written !== undefined ? { _head: written } : {}),
+    ...(later && written !== undefined && clauses.headSpan && ownStatement(ctx) ? { _headSpan: clauses.headSpan } : {}),
+  };
 }
 
 /**
@@ -461,7 +474,7 @@ export const atMicron = (v: number): number => Number(fmt3(v));
 /** Does the plan write a `slab` or a `clear` anywhere? The gate of the clear-height facts: without
  *  one, nothing about them is evaluated or reported. A synthetic storey plan carries the answer.
  *  It opens `describe()`'s `heights` block and nothing else: it is no part of
- *  {@link plansAuthorHeights}, which lint, Plan JSON and the quantities read. */
+ *  `plansAuthorHeights` (`src/heights-authored.ts`), which lint, Plan JSON and the quantities read. */
 export function plansAuthorCeiling(plan: PlanNode): boolean {
   if (plan.clear !== undefined || plan._storey !== undefined) return true;
   return plan.body.some((s) => s.kind === "level" && (s.slab !== undefined || s.clear !== undefined));
@@ -580,81 +593,4 @@ export function deriveCeilings(storeys: readonly StoreyCeiling[]): { facts: Ceil
     diags.push(mine);
   });
   return { facts, diags };
-}
-
-/**
- * Did this plan author a height anywhere?
- *
- * The predicate behind the `describe()` gating rule. It walks the WHOLE tree — every
- * level, zone, loop, conditional and component body, and (because `import` is linked
- * before resolve) every imported module's statements too — and answers true the moment it
- * meets a vertical clause.
- *
- * **`strip … height <mm>` is deliberately NOT one of them.** That clause shares the
- * keyword and means the strip's cross-axis extent *in plan*: counting it would switch the
- * height block on for four shipped examples that say nothing about the third dimension at
- * all, which is precisely the byte-identity failure this predicate exists to prevent.
- */
-export function plansAuthorHeights(plan: PlanNode): boolean {
-  // A `slab` or a `clear` is not counted (RM6.1 ruling): the storeys' heights stay the defaults
-  // lint, Plan JSON and the quantities judge against, and only `describe()` reports the clauses.
-  if (plan.height !== undefined) return true;
-  for (const def of plan.components.values()) if (bodyAuthorsHeights(def.body)) return true;
-  return bodyAuthorsHeights(plan.body);
-}
-
-/** {@link plansAuthorHeights} over one statement list, recursing into every block form. */
-function bodyAuthorsHeights(body: readonly Statement[]): boolean {
-  for (const s of body) if (statementAuthorsHeights(s)) return true;
-  return false;
-}
-
-/** {@link plansAuthorHeights} for one statement. */
-function statementAuthorsHeights(s: Statement): boolean {
-  switch (s.kind) {
-    case "wall":
-      return (s as WallNode).height !== undefined;
-    case "window": {
-      const w = s as WindowNode;
-      return w.sill !== undefined || w.head !== undefined;
-    }
-    case "door":
-      return (s as DoorNode).head !== undefined;
-    case "opening":
-      return (s as OpeningNode).head !== undefined;
-    case "level": {
-      const l = s as LevelNode;
-      return l.height !== undefined || bodyAuthorsHeights(l.body);
-    }
-    case "zone":
-      return bodyAuthorsHeights(s.body);
-    case "for":
-    case "while":
-      return bodyAuthorsHeights(s.body);
-    case "if":
-      return bodyAuthorsHeights(s.then) || (s.else !== undefined && bodyAuthorsHeights(s.else));
-    default:
-      // These kinds have no height clause. A kind that gains one moves up.
-      // A roof's declared planes (`eaves`, `ceiling`, `flat`) are not counted either, like `slab` and
-      // `clear`: they describe the roof, reported through `resolvePlan`'s `RRoof.surfaces`, and leave
-      // the walls' and openings' heights the defaults every other reader judges against.
-      nonElementKind<
-        | "room"
-        | "furniture"
-        | "dim"
-        | "column"
-        | "stair"
-        | "elevator"
-        | "escalator"
-        | "roof"
-        | "void"
-        | "outdoor"
-        | "fence"
-        | "walls"
-        | "section"
-        | "route"
-        | "roof_window"
-      >(s.kind);
-      return false;
-  }
 }

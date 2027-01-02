@@ -93,6 +93,12 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         optional: true,
         doc: "Explicit label/area anchor — overrides the automatic centroid/pole placement.",
       },
+      {
+        name: "floor_offset",
+        type: "number",
+        optional: true,
+        doc: "Signed floor height in mm relative to this storey (positive up). Not grid-snapped.",
+      },
     ],
   },
   door: {
@@ -119,7 +125,12 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         optional: true,
         doc: "Which way the panel travels to open (sliding family only), along the wall's direction.",
       },
-      { name: "open", type: "number", optional: true, doc: "How far the panel is drawn open, 0–1 (default 0.5)." },
+      {
+        name: "open",
+        type: "number",
+        optional: true,
+        doc: "How far the panel is drawn open, 0–1 (sliding family only; default 0.5).",
+      },
       {
         name: "lift",
         type: "standard|high <mm>|vertical",
@@ -146,6 +157,13 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         optional: true,
         doc: "Hinged jamb of a casement or tilt_turn window, relative to wall direction.",
       },
+      {
+        name: "reveal",
+        type: "outside|inside|name number",
+        optional: true,
+        doc: "Distance in mm from that face of the wall (or the face a room is on) to the near side of the frame.",
+      },
+      { name: "frame", type: "number", optional: true, doc: "The frame's depth across the wall, in mm." },
     ],
   },
   opening: {
@@ -160,9 +178,31 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
     doc: "A furniture item: an outlined rectangle with an optional label.",
     params: [
       { name: "category", type: "name", doc: "Furniture category, e.g. bed or sofa." },
-      { name: "at", type: "point", doc: "Top-left corner (x, y) in mm." },
-      { name: "size", type: "WxH", doc: "Width × height in mm." },
+      {
+        name: "at",
+        type: "point",
+        optional: true,
+        doc: "Top-left corner (x, y) in mm, unless `against`, or `in` with `centered` or `anchor`, places the piece.",
+      },
+      {
+        name: "size",
+        type: "WxH",
+        optional: true,
+        doc: "Width × height in mm; a catalogued category has a default footprint.",
+      },
       { name: "label", type: "string", optional: true, doc: "Label (supports {interpolation})." },
+      {
+        name: "seating",
+        type: "top|right|bottom|left|edge from (x,y) to (x,y)",
+        optional: true,
+        doc: "Stools along one side of an `island`, then `stools <n> overhang <mm> [clear behind <mm>]`.",
+      },
+      {
+        name: "sections",
+        type: "height",
+        optional: true,
+        doc: "What a `tall_cabinet`, `pantry` or `larder` holds, from the floor up: `sections height <mm> { oven height <mm> … }`, of `drawer`, `oven`, `microwave` and `cabinet`. The plan does not change.",
+      },
     ],
   },
   dim: {

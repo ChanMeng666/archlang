@@ -5,7 +5,7 @@ import { describe as suite, expect, it } from "vitest";
 import { CATALOG_CATEGORIES, fixtureSpec } from "../src/fixtures-catalog.js";
 import { finish } from "../src/index.js";
 import { canonicalFixture } from "../src/elements/fixture-families.js";
-import { finishDigest, PARTLY } from "./helpers/finish-digest.js";
+import { finishDigest, partlyLacks } from "./helpers/finish-digest.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import {
   world,
@@ -29,12 +29,21 @@ import {
  * generated row of rooms.
  */
 
+// Share the first pass on a shipped example only, a copy to each reader. The second run of a law, the
+// digest and the independent corpus count below always call afresh.
+const firstPasses = new Map<string, ReturnType<typeof finish>>();
+function firstPass(name: string) {
+  const held = firstPasses.get(name) ?? finish(srcOf(name), { world, only: "furnish" });
+  firstPasses.set(name, held);
+  return structuredClone(held);
+}
+
 suite("furnish law — placement is relative: `against wall`, `against <room>.<edge>` or `in <room> anchor`, never `at (x,y)`", () => {
   const FORM =
     /^furniture \w+ (against wall \w+( segment \d+)? offset \d+ side (left|right) in \w+|against (\w+)\.(top|bottom|left|right) offset \d+( size 400x600)? in \4|in \w+ anchor [a-z-]+( flush)?( inset \d+)? size \d+x\d+ rotate (0|90|180|270))$/;
   for (const name of NAMES)
     it(`${name}: every statement written is one of the three relative forms`, () => {
-      for (const c of finish(srcOf(name), { world, only: "furnish" }).changes) {
+      for (const c of firstPass(name).changes) {
         expect(c.text).toMatch(FORM);
         expect(c).toMatchObject({ stage: "furnish", kind: "added", statement: "furniture" });
       }
@@ -84,7 +93,7 @@ suite("furnish law — fill only: a room that holds furniture is not touched", (
   for (const name of NAMES)
     it(`${name}: authored furniture survives byte for byte, and a second run adds nothing`, () => {
       const src = srcOf(name);
-      const r = finish(src, { world, only: "furnish" });
+      const r = firstPass(name);
       const kept = furnitureLines(r.source).filter((l) => !r.changes.some((c) => l.trim() === c.text));
       expect(kept).toEqual(furnitureLines(src));
       const again = finish(r.source, { world, only: "furnish" });
@@ -94,11 +103,14 @@ suite("furnish law — fill only: a room that holds furniture is not touched", (
 });
 
 suite("furnish law — fill only: a partly furnished room is reported, never topped up", () => {
+  /** What only `lint` still warns of in a bath with neither. */
+  const TUB = "lint: bath: `bathtub` or `shower`";
   /** The partly-furnished notes of a result, as `[room, what it lacks]`. */
   const partly = (r: { unresolved: readonly { room?: string; reason: string }[] }): Array<[string, string]> =>
-    r.unresolved
-      .filter((u) => u.reason.includes(PARTLY))
-      .map((u) => [u.room!, /requires — (.*?) missing/.exec(u.reason)![1]!]);
+    r.unresolved.flatMap((u) => {
+      const lacks = partlyLacks(u.reason);
+      return lacks === null ? [] : [[u.room!, lacks] as [string, string]];
+    });
 
   for (const mode of ["furnish", "full"] as const)
     it(`the agent-UX audit plan reports the missing worktop and sofa and furnishes the bedrooms (${mode})`, () => {
@@ -168,20 +180,21 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       `${pieces.map((p) => `  furniture ${p}\n`).join("")}  door id=d_bed`,
     );
 
-  for (const [use, pieces] of [
+  for (const [use, pieces, lacks] of [
     ["living", ["couch in r_bed anchor center size 2000x900"]], // the `sofa` family
     ["living", ["loveseat in r_bed anchor center size 1500x850"]], // serves `sofa`
     ["bedroom", ["double_bed in r_bed anchor center size 1600x2000"]], // serves `bed`
     ["bedroom", ["bunk_bed in r_bed anchor center size 1000x2000"]],
     ["dining", ["table in r_bed anchor center size 1400x900"]], // serves `dining_table`
     ["office", ["reception_desk in r_bed anchor center size 2400x900"]], // serves `desk`
-    ["bath", ["wc against wall w_bb offset 600 in r_bed", "sink against wall w_bb offset 1600 in r_bed"]],
+    ["bath", ["wc against wall w_bb offset 600 in r_bed", "sink against wall w_bb offset 1600 in r_bed"], TUB],
     ["wc", ["urinal against wall w_bb offset 600 in r_bed", "basin against wall w_bb offset 1600 in r_bed"]],
   ] as const)
     it(`${use} accepts ${pieces.join(" + ")} from the same family or serving the same purpose`, () => {
       const src = holding(use, pieces);
       expect(errorsOf(src), pieces.join(" + ")).toEqual([]);
-      expect(partly(finish(src, { only: "furnish" })), pieces.join(" + ")).toEqual([]);
+      // Every piece `finish` requires is held. A bath with no tub is still one `lint` warns of.
+      expect(partly(finish(src, { only: "furnish" })), pieces.join(" + ")).toEqual(lacks ? [["r_bed", lacks]] : []);
     });
 
   it("a `kitchen_sink` is not a basin: the catalogue zones it for the kitchen only", () => {
@@ -190,7 +203,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
       "kitchen_sink against wall w_bb offset 1600 in r_bed",
     ]);
     expect(errorsOf(src)).toEqual([]);
-    expect(partly(finish(src, { only: "furnish" }))).toEqual([["r_bed", "bath: `basin`"]]);
+    expect(partly(finish(src, { only: "furnish" }))).toEqual([["r_bed", `bath: \`basin\` + ${TUB}`]]);
   });
 
   it("the catalogue's `serves`: a canonical word, the same across a family's words of one zone set, and zoned like what it serves", () => {
@@ -239,7 +252,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
     expect(r.source).toBe(src);
     expect(codes(r.source, undefined)).toEqual(codes(src, undefined));
     // r_bath holds the wc and lacks its basin; r_bed holds nothing on its floor, and says why.
-    expect(partly(r)).toEqual([["r_bath", "bath: `basin`"]]);
+    expect(partly(r)).toEqual([["r_bath", `bath: \`basin\` + ${TUB}`]]);
     expect(r.unresolved.map((u) => u.room)).toEqual(["r_bed", "r_bath", "r_hall"]);
     expect(r.unresolved[0]!.reason).toBe(
       '"r_bed" holds no piece on its floor — `wc` is declared `in r_bed` but stands outside it (`W_FIXTURE_WRONG_ROOM`); finish fills only empty rooms',
@@ -274,7 +287,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
     ]);
     expect(errorsOf(src)).toEqual([]);
     const r = finish(src, { only: "furnish" });
-    expect(partly(r)).toEqual([]);
+    expect(partly(r)).toEqual([["r_bed", TUB]]);
     expect(r.changes.some((c) => c.room === "r_bed")).toBe(false);
   });
 
@@ -324,7 +337,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
     const src = srcOf("terrace-row").replace("uses living kitchen", "uses living dining kitchen");
     expect(src).not.toBe(srcOf("terrace-row"));
     const r = finish(src, { world, only: "furnish" });
-    const notes = r.unresolved.filter((u) => u.reason.includes(PARTLY));
+    const notes = r.unresolved.filter((u) => partlyLacks(u.reason) !== null);
     expect(notes.length).toBeGreaterThan(0);
     for (const n of notes) {
       expect(n.reason).toContain("it belongs to a placed component instance, which finish leaves to you");
@@ -496,10 +509,10 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
         ["17db5b02420d0a03595a8042655365b6bf4ad9b1a66f78d8ebc29066c95a420a", "attached"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 8894023b)
         ["a717f380e9450e90264b09e21fce7c4170e13fba74dd22425127593bbdacfb8f", "bungalow"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 27098e5f); PS2.17 source edit (a worktop), see above; PS2.11e source edit, see above; CV13 (was 30ec95a6): example source edited (chairs added); CV11-examples (was 6a6bd42f): example source edited (hob landings added)
         ["e5add2a334bb908fbde76d13e9b325c572b4c47397fe83bc5fd4001cd0afd79f", "classroom-block"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 4e2bdfeb). SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was f12245a9); first measurement, added with the example; PS2.11e source edit, see above
-        ["2c5940b85eddc82a6f510f90350995bf05471b246982d7cf2f36e70fff0f28ef", "clinic"],
+        ["3d6d1acd882dd614a1dc894e5825fc942f82878c172d4202974c5ba3eb9b2bbc", "clinic"], // RM9.949 (was 2c5940b8)
         ["dee56189f9c75fbdbfa75ed1e1ccc4fe65f8b667900d6d58ece6d3979f8400c4", "corner-cafe"], // SR7.34 review m1 + M2: the example's stale legend comment reworded at the same length (only rows hashing its source move), and the finish legend reason (was d1f918fd); first measurement with the example; PS2.9 source edit; PS2.17 source edit (a worktop), see above; CV11-examples (was 35c8741f): example source edited (hob landings added)
         // RM9.347: courtyard-family bedroom window moved along the wall (was b6678f76).
-        ["72aa5810d18d7d85406cc4fbb26314730c8e5a38cedab4ff055a1955a7a87f31", "courtyard-family"], // SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 0907cb32); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 752582fb); first measurement, added with the example (RM8.5); re-measured after its review's source edit (a deeper garage, a gym with no `uses`); CO.1 source edit (the snapped `against` sizes written out), `finish` echoes the source: main's source still gives the old digest under this compiler, and main's compiler gives this one on the new source (was e252c466); CV11-examples (was 6ede0a00): example source edited (hob landings added)
+        ["1534730fa45f8d7870b5f3d9a48309273687f560ccd43a45d60a4b03aeb6cf10", "courtyard-family"], // RM9.949 (was 72aa5810); SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 0907cb32); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 752582fb); first measurement, added with the example (RM8.5); re-measured after its review's source edit (a deeper garage, a gym with no `uses`); CO.1 source edit (the snapped `against` sizes written out), `finish` echoes the source: main's source still gives the old digest under this compiler, and main's compiler gives this one on the new source (was e252c466); CV11-examples (was 6ede0a00): example source edited (hob landings added)
         // RM9.658: finish returns the revised courtyard-house zone comment (was 854cde2f).
         ["f33c4848b27b7c699c19181e854fad8abd7e2384967f9017832d3f6817e3bcd5", "courtyard-house"], // PS2.4 source edit, see above; PS2.11e source edit, see above; CV13 (was 18fff217): example source edited (chairs added); CV11-examples (was f165a51a): example source edited (hob landings added)
         ["e0c840f0d1138471af7958ad89b7698f8044281bf17160800661e4281ff73b07", "furnished-flat"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 0927147d); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was ce10c9c2); PS2.11e source edit, see above; CV11-examples (was 45ee887c): example source edited (hob landings added)
@@ -510,8 +523,10 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
         ["93a7263536aa6a09c98177a713978a1cba98438c1d1090697d9870cfdfd7bc9d", "garden-house"], // RM9.138: the example's comment on the derived rail corrected at the same length, and this digest reads the source text (was 7acf8af1). RM9.133: balcony rail written out on its three free sides, none along the door (was 7268fb5c); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was 48eadde3); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was d74ab932); SR7.73: lounger drawn along its length (was 3eb02e64); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 561b570a); PS2.17 source edit (a worktop), see above; RM1.4 source edit (snapped values written as drawn), `finish` echoes the source: the old source still gives the old digest (was d0e7d726); CO.1 source edit (the snapped `against` sizes written out), `finish` echoes the source: main's source still gives the old digest under this compiler, and main's compiler gives this one on the new source (was 732aae32); CV14: example source edited (stairwell void added) (was 1b827208); CV11-examples (was 8d59f420): example source edited (hob landings added)
         // RM9.880: the comment that opens examples/garden-loft.arch corrected at the same length, and this digest reads the source text; its SVG, describe() and lint() are byte-identical (was 4a7dc5a6).
         ["a3bed6e94989b28120ec48d7398e52d0fc7b3f9c72138d635d932aabd267d492", "garden-loft"], // RM9.438: example source edited (was 77fc21b0). SR7.1e (was e0affb09): the full run writes `paper A4 landscape` where it wrote `paper A3 landscape`: the sheet fit no longer reserves the sheet margin under the title block and margin tables, so the smaller sheet holds the drawing at 1:50; the furnish run and every other field unchanged; SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was d255f483); PS2.17 source edit (a worktop), see above; PS2.11e source edit, see above; CV13 (was 2e7ccbfc): example source edited (chairs added); CV11-examples (was fa355038): example source edited (hob landings added)
-        ["1b70136646d60590ca6f49987726ec4e5f222374aa091859d05939e09f3a4b2b", "hexagon-pavilion"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 59407a08). SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 7e6e8a09); CV13 (was 57d42378): example source edited (chairs added)
-        ["f043ee45084c2d247df0ff2918f99ef1f3af4a4dcbb30065923ddf2afc501b4e", "hillside-villa"], // RM1.5b: hillside-villa writes its garage door `at 2800`, was 2750: the same place (was b2501530). SR7.73: lounger drawn along its length (was f57ce094); PS2.1–PS2.3 and PS2.9 source edits, see above; PS2.11e source edit, see above; RM1.4 source edit (snapped values written as drawn), `finish` echoes the source: the old source still gives the old digest (was 79df29d0); CO.1 source edit (the snapped `against` sizes written out), `finish` echoes the source: main's source still gives the old digest under this compiler, and main's compiler gives this one on the new source (was 50626c34); CV14: example source edited (stairwell void added) (was 323a92b2); CV11-examples (was 64b4b9a2): example source edited (hob landings added)
+        // RM9.949 (was 1b701366): a sliding door is read by its one moving panel, or the example door changed.
+        ["2059afb33e1647f7852fd97929295fc9627df38c26f861db75f25dc69b74b882", "hexagon-pavilion"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 59407a08). SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 7e6e8a09); CV13 (was 57d42378): example source edited (chairs added)
+        // RM9.936 (RM-D487, was f043ee45): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+        ["fa9308fd6af51fc73e3b07da2f0ac6a58493f32266287f7fa4f4c4a71eeb4976", "hillside-villa"], // RM1.5b: hillside-villa writes its garage door `at 2800`, was 2750: the same place (was b2501530). SR7.73: lounger drawn along its length (was f57ce094); PS2.1–PS2.3 and PS2.9 source edits, see above; PS2.11e source edit, see above; RM1.4 source edit (snapped values written as drawn), `finish` echoes the source: the old source still gives the old digest (was 79df29d0); CO.1 source edit (the snapped `against` sizes written out), `finish` echoes the source: main's source still gives the old digest under this compiler, and main's compiler gives this one on the new source (was 50626c34); CV14: example source edited (stairwell void added) (was 323a92b2); CV11-examples (was 64b4b9a2): example source edited (hob landings added)
         ["4bf69ff2a9d83d82857bd52603650dfab9f20b9bd5df43620c86163dd5c3abe1", "imports"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was f5db8324); CV11-examples (was b43cd18d): example source edited (hob landings added)
         // RM9.347: knob-flat bedroom window moved to the right wall (was d3ad6333).
         ["2f1fb6bcab358f30c08af689a3244db7b38fa94c11848f651359d798e725e711", "knob-flat"], // SR7.1e (was 64e7a1de): the full run writes `paper A4 portrait` where it wrote `paper A3 landscape`: the sheet fit no longer reserves the sheet margin under the title block and margin tables, so the smaller sheet holds the drawing at 1:50; the furnish run and every other field unchanged; SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was a658d12b); first measurement, added with the example (P4); CV11-examples (was 86801700): example source edited (hob landings added)
@@ -521,18 +536,18 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
         ["0d4b125210afc56c2be489a1610d6eb00f0f79c8e8ed8dcfed9775b4c90139aa", "materials"], // RM9.516: the workshop's outer size in materials.arch's comment, 16300 to 16215, same length (was 40b99442). SR7.34 review m1 + M2: the example's stale legend comment reworded at the same length (only rows hashing its source move), and the finish legend reason (was 0a8902f6)
         ["cea63120e2455c30660d6259d1d4a46f2cb29a186180b4793c5b78172ecb9291", "museum"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 618d9567); PS2.11e source edit, see above; PS2.74 source edit, see above; CO.1 source edit (the snapped `against` sizes written out), `finish` echoes the source: main's source still gives the old digest under this compiler, and main's compiler gives this one on the new source (was 536031a0)
         ["12cbdc8adf82e2942d2e014b8b3191698f6fe86bbb39c3d965700db4a93d0ee6", "museum-wing"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was e56adeb8)
-        ["92b3e1bb5f58a83d5ed7ff6466a17eb5c926fcee477efb4c1eaf305f7435ddbd", "museum-wings"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 6b667b58); PS2.11e source edit, see above; a note's wording (#364), see above
+        ["296b5fe700402b54824f9c0fb05008257af6513b7355d1c3892a0142bc01c80a", "museum-wings"], // RM9.964 F5 (was 92b3e1bb): the six notes on imported rooms no longer carry a span of another file; SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 6b667b58); PS2.11e source edit, see above; a note's wording (#364), see above
         ["b6c4cfb4f09fc8e17e81f877dc8038dcc5f2fe55c7caba0002f5ea39a6638820", "one-room"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 323b8b2e); PS2.69, see above
         ["c814e027b6b15db073b891e691db42e3b6a994e21e236408751d41f85abd7f55", "parametric"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 06e0d70a); RM-D228, RM9.124 (4) B (was f431a20a): the example declares `paper A4 landscape` (was fdd30779): the example's comment lines cut
         ["c472ddb2ab5e6762d503922baeb0488c63ad106e301bf50038f5a943e4a32206", "relational"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 63798ac3); PS2.9 and PS2.4 source edits; PS2.17 source edit (a worktop), see above; PS3.6 source rewrite, see ./byte-identity-baseline.ts; PS2.11e source edit, see above; CV11-examples (was a6f645e7): example source edited (hob landings added)
         ["5187bba4e88f8d66013ace0988361ec3bb729de2839d9d6dfe69616093696baf", "remodel"], // SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9c93cc72); SR7.32 (was 03ff7d0a): example header comment reworded, `finish` echoes the source; first measurement, added with the example (B3b); CO.1 source edit (the snapped `against` sizes written out), `finish` echoes the source: main's source still gives the old digest under this compiler, and main's compiler gives this one on the new source (was 07f7be65); CV13 (was f9e4fb3c): example source edited (chairs added); CV11-examples (was 6d1cafa9): example source edited (hob landings added)
-        ["c23c87d99a5768dd4bb8b710a8b6f9d0a444f61c262ef2ac4beacb82ba95be1a", "sheet-notes"], // finish echoes the revised window note (was b3287373); SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was d58bfbf0); first measurement, added with the example
+        ["0e8081f443eeedc24f4a19c5b2ad550ba72b8c0b6617d1c80d44e6629a3084b3", "sheet-notes"], // RM9.949 (was c23c87d9); finish echoes the revised window note (was b3287373); SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was d58bfbf0); first measurement, added with the example
         ["94528882b61100c40776806122e1f2df86c9465af6b331675e17f9792f384b7e", "practice-office"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 1041c242); first measurement with the example; PS2.9 source edit, see above; PS2.11e source edit, see above; PS2.74 source edit, see above; CV11-examples (was 07fdbb00): example source edited (hob landings added)
         ["613bd36d6512226cbe0a22d232013ff5d006b2de164edb0de0d2d86284e075ea", "studio"], // RM9.211 (was cac85b59): header comment corrected, `finish` echoes the source (comment only; owner approved the re-pin, 2026-12-18); SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was c689e7f0); PS2.11e source edit, see above; RM0.2b header comment corrected, `finish` echoes the source: the old comment gives f6a934fc, the row before it; CV11-examples (was cb0407f5): example source edited (hob landings added)
         ["02be5cefd4334518f0923b8f6b471cb7357275406da5dd633273b5f9284b75bf", "terrace-row"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 0f49c788); PS2.1–PS2.3 and PS2.9 source edits; PS2.17 source edit (a worktop), see above; CV08 (was 472248c0): example source edited (sofa turned to face the room); CV11-examples (was 5958437c): example source edited (hob landings added)
         ["c9317e81a42018c307a582733acfc45c818bcf65a65f941c9c33b2bec527820d", "themed"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was ed1c51d6); PS2.11e source edit, see above
         ["fdc1ad14b20905b8b7e8ae9592d07db1a5e79f9eb27ffb7a0a44be22f0538eb0", "tiny-house"], // RM9.438: example source edited (was 00d98be5). SR7.1e (was afd2c25f): the full run's sheet reason quotes the drawn extent at the scale it picks, its three hand dims' line, ticks and number included (8325×4012.5 mm at 1:50, was 8000×3800 mm); the statements written and every other field unchanged; SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was ac035808); PS2.17 source edit (a worktop); PS2.50 comment edit, see above; PS2.11e source edit, see above; CV11-examples (was d9d4e882): example source edited (hob landings added)
-        ["fba610c571fd0cb09bc1634eeb4a008e6dc615faf34025c55da8a3c84472c98d", "townhouse"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was e5f4625c); PS2.17 source edit (a worktop), see above; PS2.11e source edit, see above; CV13 (was f65d780b): example source edited (chairs added); CV08 (was a262b76d): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was 7fed6a05); CV11-examples (was 87cc1f81): example source edited (hob landings added)
+        ["07d62c1d363a76c79a17dde35ff0fba950b3236b04729ff9300a675b89e398b9", "townhouse"], // RM9.949 (was fba610c5); SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was e5f4625c); PS2.17 source edit (a worktop), see above; PS2.11e source edit, see above; CV13 (was f65d780b): example source edited (chairs added); CV08 (was a262b76d): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was 7fed6a05); CV11-examples (was 87cc1f81): example source edited (hob landings added)
         ["ff3b6e6914a76b3c433670d4dd2d9b1d7de1cce713a0ad515d47c70edea9d271", "transit-hall"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was d444146f); PS2.11e source edit, see above
         ["4af4993b613e369ed7a6296baeb535444d54bbe4f6a9c26a7d5b9f65c526046e", "turning-stair"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 4035f303); first measurement, added with the example (S2); furnished storey by storey (#364), see above; RM1.2a, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 25ad7208)
         ["4bedceb783c8f0af2c97c6e5dd0d7ddf04a35a251553ebe248946e3578cef153", "two-bed"], // SR7.34 review M2: finish words the reason for the `legend` it adds by what a plain legend lists (was 6e2c5155); PS2.17 source edit (a worktop), see above; PS3.6 source rewrite, see ./byte-identity-baseline.ts; PS2.11e source edit, see above; RM1.4 source edit (snapped values written as drawn), `finish` echoes the source: the old source still gives the old digest (was 16b598f4); CO.1 source edit (the snapped `against` sizes written out), `finish` echoes the source: main's source still gives the old digest under this compiler, and main's compiler gives this one on the new source (was 707f5a25); CV13 (was c7fdec4b): example source edited (chairs added); CV11-examples (was 0ad1dd52): example source edited (hob landings added)
@@ -549,7 +564,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
   for (const name of NAMES)
     it(`${name}: the partly furnished rooms are named, nothing is written into them, and nothing else moved`, () => {
       const src = srcOf(name);
-      const r = finish(src, { world, only: "furnish" });
+      const r = firstPass(name);
       const named = partly(r);
       expect(named).toEqual(CORPUS_PARTLY[name] ?? []);
       for (const [room] of named) expect(r.changes.some((c) => c.room === room)).toBe(false);

@@ -34,22 +34,27 @@ export interface VectorPdf {
   bytes: Uint8Array;
   undrawn: number;
   note?: string;
+  /** What the warnings say of colours and wall patterns the vector file could not take. A picture of the drawing has them. */
+  greyed?: string;
 }
 
 /** The Scene as a vector PDF, at its paper size when the plan has a sheet. */
 export async function vectorPdf(scene: Scene): Promise<VectorPdf> {
   let undrawn = 0;
   let note: string | undefined;
+  let greyed: string | undefined;
   const bytes = await toPdf(scene, {
     host: { PDFDocument, font: await bundledFace() },
     onDiagnostic: (d) => {
       // Let the download action display the refusal. Rasterising cannot fix the page size.
       if (d.severity === "error") throw new Error(`${d.code}: ${d.message}`);
       if (d.code === "W_PDF_SCALE_REDUCED") note = d.message;
+      else if (d.code === "W_PDF_COLOR_UNSUPPORTED" || d.code === "W_PDF_PATTERN_DENSE")
+        greyed = greyed ? `${greyed} ${d.message}` : d.message;
       else undrawn++;
     },
   });
-  return { bytes, undrawn, note };
+  return { bytes, undrawn, note, greyed };
 }
 
 /** What `picturePdf` uses of pdfkit's document. */
@@ -90,8 +95,8 @@ export function picturePdf(png: string, width: number, height: number): Promise<
 
 /** The PDF to save for the drawing on screen: `scene`, and `svg`, the same drawing's clean SVG. */
 export async function planPdf(scene: Scene, svg: string): Promise<{ bytes: Uint8Array; note?: string }> {
-  const { bytes, undrawn, note } = await vectorPdf(scene);
-  if (undrawn === 0) return { bytes, note };
+  const { bytes, undrawn, note, greyed } = await vectorPdf(scene);
+  if (undrawn === 0) return { bytes, note: [note, greyed].filter(Boolean).join(" ") || undefined };
   // The page carries one face, and some of this text is not in it (a CJK label). Vector, it would be
   // empty boxes: save a picture instead, lettered by the browser's fonts.
   const canvas = await svgToCanvas(pdfPictureSvg(scene, svg));

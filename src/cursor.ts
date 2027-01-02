@@ -98,6 +98,7 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
     if (s.label) out.push(s.label);
     pushPoint(out, s.labelAt);
     pushFloor(out, s.floor);
+    if (s.floorOffset) out.push(s.floorOffset);
   },
   door: (s, out) => {
     openingLead(out, s);
@@ -111,6 +112,8 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
     out.push(s.width);
     if (s.sill !== undefined) out.push(s.sill);
     if (s.head !== undefined) out.push(s.head);
+    if (s.reveal) out.push(s.reveal.mm);
+    if (s.frame !== undefined) out.push(s.frame);
   },
   opening: (s, out) => {
     openingLead(out, s);
@@ -119,6 +122,7 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
   },
   furniture: (s, out) => {
     pushPoint(out, s.at);
+    for (const p of s.polygon ?? []) pushPoint(out, p);
     if (s.against) {
       if (s.against.segment !== undefined) out.push(s.against.segment);
       if (s.against.offset !== undefined) out.push(s.against.offset);
@@ -132,6 +136,18 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
       const depth = s.clear?.[zone];
       if (depth !== undefined) out.push(depth);
       for (const a of s.clear?.[`${zone}Allow`] ?? []) if (a.within !== undefined) out.push(a.within);
+    }
+    for (const a of s.clear?.cornersAllow ?? []) if (a.within !== undefined) out.push(a.within);
+    const row = s.seating;
+    if (row) {
+      pushPoint(out, row.from);
+      pushPoint(out, row.to);
+      out.push(row.stools, row.overhang);
+      if (row.behind) out.push(row.behind);
+    }
+    if (s.sections) {
+      out.push(s.sections.height);
+      for (const item of s.sections.items) out.push(item.height);
     }
   },
   dim: (s, out) => {

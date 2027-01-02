@@ -85,7 +85,8 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
             "value_kinds": {
               "both": [
                 "barn",
-                "pocket"
+                "pocket",
+                "glazed_sliding"
               ]
             }
           },
@@ -162,6 +163,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "W_OPENING_ABOVE_LINING",
       "W_OPENING_ABOVE_ROOF",
       "W_OPENING_AT_JUNCTION",
+      "W_OPENING_HOST_TIE",
       "W_OPENING_LONGER_THAN_WALL",
       "W_OPENING_NOT_DIMENSIONED",
       "W_OPENING_PAST_WALL_END",
@@ -175,7 +177,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "window": {
     "forms": [
       {
-        "usage": "window [id=…] [fixed|casement|tilt|tilt_turn|sliding] (at (x,y) | on <wall|room.edge> at <pos>) width <mm> [wall <id|category>] [hinge left|right] [sill <mm>] [head <mm>]",
+        "usage": "window [id=…] [fixed|casement|tilt|tilt_turn|sliding] (at (x,y) | on <wall|room.edge> at <pos>) width <mm> [wall <id|category>] [hinge left|right] [sill <mm>] [head <mm>] [reveal (outside|inside|<room>) <mm>] [frame <mm>]",
         "params": [
           {
             "name": "id",
@@ -223,6 +225,16 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
             "name": "head",
             "syntax": "<mm>",
             "required": false
+          },
+          {
+            "name": "reveal",
+            "syntax": "(outside|inside|<room>) <mm>",
+            "required": false
+          },
+          {
+            "name": "frame",
+            "syntax": "<mm>",
+            "required": false
           }
         ]
       }
@@ -239,6 +251,8 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_ATTACH_WALL_REF",
       "E_OPENING_ABOVE_WALL",
       "E_OPENING_ON_DEMOLISHED_WALL",
+      "E_REVEAL_DEPTH",
+      "E_REVEAL_SIDE",
       "E_SILL_ABOVE_HEAD",
       "E_WINDOW_CORNER",
       "E_WINDOW_KIND_CLAUSE",
@@ -246,6 +260,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "W_OPENING_ABOVE_LINING",
       "W_OPENING_ABOVE_ROOF",
       "W_OPENING_AT_JUNCTION",
+      "W_OPENING_HOST_TIE",
       "W_OPENING_LONGER_THAN_WALL",
       "W_OPENING_NOT_DIMENSIONED",
       "W_OPENING_OVERLAP",
@@ -315,6 +330,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "W_OPENING_ABOVE_LINING",
       "W_OPENING_ABOVE_ROOF",
       "W_OPENING_AT_JUNCTION",
+      "W_OPENING_HOST_TIE",
       "W_OPENING_LONGER_THAN_WALL",
       "W_OPENING_NOT_DIMENSIONED",
       "W_OPENING_OFF_WALL",
@@ -326,7 +342,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "furniture": {
     "forms": [
       {
-        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate <deg> | facing <id>] [mirror] [clear front|sides|left|right <mm> [allow <kind> [within <mm>]]…] [in <roomId>]",
+        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate <deg> | facing <id>] [mirror] [clear front|sides|left|right <mm> [allow <kind> [within <mm>]]…] [clear corners [allow <kind>]…] [seating (top|right|bottom|left|edge from (x,y) to (x,y)) stools <n> overhang <mm> [clear behind <mm>]] [in <roomId>] [sections height <mm> { drawer|oven|microwave|cabinet height <mm> … }]",
         "params": [
           {
             "name": "id",
@@ -374,6 +390,19 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
             "required": false
           },
           {
+            "name": "clear",
+            "syntax": "corners [allow <kind>]…",
+            "required": false
+          },
+          {
+            "name": "seating",
+            "syntax": "(top|right|bottom|left|edge from (x,y) to (x,y)) stools <n> overhang <mm> [clear behind <mm>]",
+            "required": false,
+            "placements": [
+              "at (x,y)"
+            ]
+          },
+          {
             "name": "in",
             "syntax": "<roomId>",
             "required": false,
@@ -382,6 +411,11 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
               "against wall <id|category>",
               "against <room>.<edge>"
             ]
+          },
+          {
+            "name": "sections",
+            "syntax": "height <mm> { drawer|oven|microwave|cabinet height <mm> … }",
+            "required": false
           }
         ]
       }
@@ -407,12 +441,16 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_FURN_AGAINST_DEMOLISHED_WALL",
       "E_FURN_CLEAR",
       "E_FURN_FLUSH",
+      "E_FURN_POLYGON",
       "E_FURN_ROOM",
       "E_FURN_ROTATE",
+      "E_FURN_SEATING",
+      "E_FURN_SECTIONS",
       "E_FURN_SIZE",
       "E_PLACE_POLY",
       "E_PLACE_REF",
       "E_SEGMENT_SELECT",
+      "W_ACCESSIBLE_WC_NO_SEAT",
       "W_ACCESSIBLE_WC_SIDE_WALL",
       "W_BED_HEAD_AT_WINDOW",
       "W_BED_UNDERSIZED",
@@ -432,6 +470,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "W_SEAT_DRAWN_TWICE",
       "W_SEAT_FACING_AWAY",
       "W_SEAT_FACING_WALL",
+      "W_SEAT_SPACING",
       "W_TABLE_NO_SEAT",
       "W_UNKNOWN_FURNITURE",
       "W_WC_SIDE_CLEARANCE"

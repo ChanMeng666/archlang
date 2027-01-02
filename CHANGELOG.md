@@ -9,6 +9,1146 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** A door, window or opening `width` under 10 mm, such as `width 0.9`, and a `polygon` room with every
+  coordinate under 100 mm now raise `W_LENGTH_IN_METRES`, as a room or furniture size does. They were drawn a few
+  millimetres wide and nothing named the unit as the cause. Where the lengths are written as numbers the hint gives the clause in millimetres (`width 900`).
+  A length written with its unit, such as `0.9m` or `8mm`, is not reported. One worked out from it can be (`width 2 * 4mm`). The
+  drawing doesn't change. A plan with such a length
+  can now fail `lint --strict`. See [`W_LENGTH_IN_METRES`](https://archlang.uk/error-codes#w_length_in_metres).
+- When no position fits a `sliding` or `glazed_sliding` door, `E_OPENING_NIB` no longer suggests a width under 1520 mm.
+  Only half of such a door opens, so a narrower one brought `W_PATH_TOO_NARROW` next. Where the wall has no room for 1520 mm,
+  no width is suggested. See [`E_OPENING_NIB`](https://archlang.uk/error-codes#e_opening_nib).
+- `swing inward` and `swing outward` work beside a rectangular room shallower than its wall is thick. They stopped
+  with `E_SWING_SIDE`, although `swing into <room>` worked. A `garage` door's open panel follows the same side there.
+  Doors beside rooms at least as deep as the wall is thick draw as before. See [`E_SWING_SIDE`](https://archlang.uk/error-codes#e_swing_side).
+- A three- or four-letter statement or clause word with two neighbouring letters swapped, such as `wlal` or `romo`, now gets a
+  "did you mean" hint and a fix. Longer words already did.
+- Where a statement that cannot be read was all a plan would have drawn, its `E_PARSE` no longer brings
+  `W_EMPTY_PLAN` as well. The warning stays where no drawing was lost: an empty plan, a broken setting such as `units cm`, or a
+  broken statement in a component that is never placed. See [`W_EMPTY_PLAN`](https://archlang.uk/error-codes#w_empty_plan).
+- **Behaviour change.** A wall written with `face` that stands against another wall, such as a lining or a
+  boxed-out front, now stops at the points you wrote. It used to run on for half its thickness, into a column
+  beside it in the reported plan (#2858). An end that runs into a third wall still joins it. Walls written by
+  their centreline draw as before. The room beside the wall gains that floor in its net area, and Plan JSON
+  writes `face` for the walls of such a plan. If you moved a point by half the thickness to make up for the extra
+  piece, take that out again, or the wall now stops short. One limit remains: an upstairs lining that stands over a
+  thicker exterior wall of the storey below still runs on.
+- **Behaviour change.** On a house drawn slightly off square, `dims auto` no longer runs its witness lines far past the
+  building: a 4 m square turned by 0.1 degrees came out on a page about 120 m wide. Beside a wall less than about
+  10 degrees off square, each witness line now starts on the wall faces as drawn. Witness lines that ran along such a
+  wall, or through it, to a corner on the far side now start at the near corner where the two corners are almost in
+  line, and otherwise at the corner they measure. No figure changes, and plans that are square or clearly sloped draw
+  as before.
+  [Language reference](https://archlang.uk/language-reference).
+- The SVG and the PNG now stack what is drawn in the same order as the PDF. A `void` over a stair lost its dashed
+  outline and cross behind the stair's fill when another `void` was written earlier in the plan, because the SVG
+  draws each CAD layer as one group. An element of any layer that belongs over something in a later group now goes in
+  a further group of its layer, such as `A-FLOR-OVHD-2` with the `inkscape:label` `A-FLOR-OVHD`, as ground surfaces
+  already did. A ground surface and its label stand where they stood, whatever is drawn over them.
+  A drawing with no such overlap is byte-identical, and the work is bounded. Of the examples, the upper floors of
+  `hillside-villa` and `showcase/library-pavilion` change.
+- `from walls at (x,y)` may start on a new line after `room id=…`, as every other placement may, and a line can break
+  between its words too. It stopped with `E_PARSE` unless all of it stood on the room's own line. Editor completion now
+  offers it on that new line. (#2613)
+- **Behaviour change.** An intent check understands more room labels. `dining-room` is now the same concept as `dining`,
+  so a room labelled just "Dining" meets it, and both are met by a room with `uses dining` beside another use, such as
+  "Cocina-comedor". `reception`, `meeting-room`, `consulting-room`, `private-office`, `suite`,
+  `unit` and `master-bedroom` read Spanish and Portuguese names, with or without accents: "Recepción", "Sala de reuniões",
+  "Apartamento". The name has to come first, so "Quarto de banho principal" is not the main bedroom. A brief that
+  failed on such a room can now pass, and one that sets a maximum can now count it. The least area
+  a brief asks of `dining-room` is now added to those of its other rooms, so a brief whose minimums pass its total now
+  reports `E_INTENT_INFEASIBLE`. `SYNONYMS_VERSION` is 2: never compare
+  scores or evaluation rates from before and after this change. Drawings, `describe` and `lint` are unchanged. See
+  [concept matching](https://github.com/ChanMeng666/archlang/blob/main/docs/intent.md#concept-matching).
+- Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
+  off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
+  is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
+  `W_LABEL_LIMIT`, which now says so: a polygon's label not yet placed stands at its centroid. There a surface's
+  label, or the area figure of a room with no name, may lie off its own outline, and a piece of furniture's
+  label that does not fit is left out.
+- **Behaviour change.** `W_PATH_TOO_NARROW` now names every room that one narrow door, demolished-wall passage
+  or stair across a door holds: "The walk to "Bath", "Bed" and "Study" meets the same bottleneck." Past four it
+  names three and counts the rest. It used to name only the room written first, so moving a `room` line changed
+  the warning. The warning is now on the room fewest doors in from the entrance, whatever the order, and the same
+  on a turned or mirrored page for rooms with a label or an id. Where a room further in was written first and its warning named two doors, the
+  nearer room behind only the first door now has its own warning as well. An `expect` on a room the warning has
+  left is then unused. A plan without this warning does not gain it.
+- **Behaviour change.** A `sofa_l` or `corner_sofa` is now checked as the L it draws, not as its whole rectangle
+  ([#2836](https://github.com/ChanMeng666/archlang/issues/2836)). A coffee table, the end of a partition or a column in its empty
+  corner no longer raises `W_FURNITURE_OVERLAP` or `W_FURNITURE_WALL_COLLISION`, and the corner is floor for the walking checks, for doorway
+  approaches and for the clear space in front of other pieces. `repair` and `furnish` read the same L, turned
+  and mirrored as it is drawn, so `repair` leaves such a table where it is, and its report on
+  a piece it leaves in place names no wall or piece that only the empty corner meets. Each run is measured by itself, so a wall or an
+  approach that both only graze is clear. Existing plans can lose warnings, and the
+  figures in `describe().circulation` can change. A plan can gain one too: where only the box stood in a doorway, the plan
+  that had `W_DOORWAY_BLOCKED` can now have `W_EXIT_APPROACH_BLOCKED`, for a run that crosses the way out farther in. The
+  piece's `size`, its label and the drawing do not change. A door's swing is still checked against the whole rectangle, and
+  `suggest` still keeps clear of the whole rectangle.
+- A plan that draws only the lot line of its `site { boundary … }` or its positioning `axes` is no
+  longer reported as empty (`W_EMPTY_PLAN`). Of several storeys, an empty one is reported
+  unless its page draws the lot line or the axes. On a single-storey plan, a `boundary` that is refused now
+  gives its own error alone. The other fields of a `site` draw nothing, so a plan with only those is still reported.
+- `W_EMPTY_PLAN` no longer says "nothing to draw". A plan with only a shown `route` or `notes` does draw them, and is
+  still reported. The message now says that it draws no element, lot line or axes, and that those two do not count.
+- The hint of `W_DOORWAY_BLOCKED` for a piece drawn with `polygon` gives the shortest distance found that leaves the
+  piece in its room and brings none of the warnings about placing furniture: clear zones, the floor behind an
+  island's stools, the floor inside an exit and the worktop beside a hob included. Where no such move is found, it
+  gives no distance. The walks through the plan are not measured again. The hint of `W_SWING_OBSTRUCTED` no longer
+  says that `archlang repair` moves such a piece, which it never does.
+- When a piece reaches past the `within` of a `clear` zone, the hint to move it back now appears only if it can stand
+  there: inside its room, outside every zone another piece declares and the floor an island asks for with
+  `clear behind`, off the floor inside an exit, and with no hob left without its worktop and no fixture without its
+  wall. It is left out too where the same statement draws another piece, a `facing` or `keep` names the piece, or a
+  chair would end up facing away from its table. Other hints of the warning stay. The hint that moves a piece out of a
+  clear corner now reads all of these too. The walks through the plan are not measured again.
+- A wide doorway in a tightly curved wall is no longer said to be clear when something stands too near
+  one of its jambs. `W_DOORWAY_BLOCKED`, `W_EXIT_APPROACH_BLOCKED` and `W_LEAF_ACROSS_DOORWAY` measure from the
+  wall's face at the middle of the opening, and on the side the wall curves round the face at the
+  jambs is nearer. Lint coverage now reports `curved-approach` there, and `describe --facts clearances` gives
+  the doorway `approach: null` with `unmeasured: "host"`. Which doorways are reported as blocked does not change.
+  [Analysis](https://archlang.uk/analysis).
+- `finish`, `repair` and the positions quoted in furniture hints keep the floor in front of a doorway in a
+  slanting wall clear. They used to put a bed or a dining table there.
+- Where the only free places for a fixture stand near a doorway in a curved wall whose clear floor is not
+  measured, the hint says so. It used to say that no position was clear of the doors.
+- The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
+  above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
+  and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island
+  without `seating` is unchanged. See [stools at an island](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#furniture).
+- `W_SEAT_SPACING`, and `W_FURN_CLEAR_FRONT` for the floor behind stools, name their island by the id you gave it, so two islands
+  with ids can be told apart.
+- `suggest` gives the same first choice whatever order the rooms are written in. Where the way into the building was
+  already too narrow, pasting the right door could move that warning from one room to another, and `suggest` took it for a
+  new one and left the door out. A narrow door or passage is now known by what it is, not by the room its warning
+  names. `impact` no longer lists such a warning as new on one room and gone from the other. A passage that furniture
+  narrows is still compared room by room, so there the order of the rooms can still decide the first choice.
+- The first choices of one `suggest` answer no longer take the same stretch of wall. A bedroom with no door and no window
+  used to get both in the middle of one wall. The later one now goes to another place that is as good, with at least
+  `minMullionMm` of wall between the two, and where that is on another side of the room, the place it had stays in the
+  list. Where no place as good is left, or a work limit stopped the search before one was checked, it is offered as
+  before: the two can then overlap or stand closer than `minMullionMm`, and its `rationale` says so.
+- `archlang.compile()` of the Python package says how to choose a storey in Python. On a plan with `level` blocks the error
+  gives `level=1` beside the command line's `--level 1`. It used to give only `--level <n>` and `-o <file>`. The `archlang`
+  command that the package installs gives the same message when it is run as `archlang compile - -o -` with both outputs
+  redirected, as in a CI step. All other messages of the command line are unchanged. The words come with the compiler, so the
+  package itself needs no update. npm 9 and 10 keep the compiler they downloaded first: delete the `_npx` folder inside
+  the folder that `npm config get cache` prints to get the new one.
+- While a statement or an import cannot be read, `fix` no longer moves a door, window or opening that stands off its
+  wall onto another wall. The wall it was written for may be the one that is missing, so the edit now waits for a
+  person (`--unsafe`). A plan that is read whole gets the same edits as before.
+- `transform --scale` reports more accurately. It refuses two rooms of one depth when rounding makes them share a
+  strip of floor (`new-overlap`). It lists what stands farther off than the tolerance because a size stays, such as
+  the ends of `dim faces`, under `geometry.wider` instead of reporting an error of 0 mm. It no longer refuses
+  a plan for its `dim clear`, which ends on the walls' faces too. A comment between `dim` and
+  `faces` no longer makes it refuse. The arguments of a component called in a branch or loop that runs are no longer
+  listed under `unchecked`.
+- A `finish` note about a room of an imported file no longer carries a `span`. Its offsets were of the imported file.
+- **Behaviour change.** `repair` stops in better places and says why it stopped, so it can give another answer than
+  before for the same plan.
+  - A piece it cannot settle is no longer left in the next room, and stays where you drew it if that is no worse.
+  - A piece moved off a doorway from outside goes past the 914 mm a way out needs, not only past the door's landing.
+  - Two overlapping pieces are parted by the shortest way off, and by another side when that way ends in a wall,
+    outside the room, in front of a fixture or in front of a way out. When two ways are equally short, a stated order
+    picks one and the change log says so; where it cannot tell them apart, the piece stays and the report says so. Far
+    fewer plans get another answer when they are turned or mirrored.
+  - A fixture that needs a wall is slid along the one it has before it is taken off it.
+  - When two moves run into each other, one is still made if the plan is better for it. Before, both were refused.
+  - A walk that is too narrow already is not made narrower, unless a piece has to come out of a wall. The report
+    then gives both widths. Nor is a room sealed off at its own door. Only the piece that would do it stays behind.
+  - The report gives the real reason a piece stopped, such as a walk it would narrow or a doorway in a curved
+    wall, instead of "repair's fixpoint ended". It names a new warning
+    that a move brought: a bath with no free place along its wall, for one, can end away from it.
+  - "Swap W and H" comes with the `at`, `size` and `rotate` to write, where one of the places tried is clear.
+  - A piece that ends where it began keeps your own statement.
+- **Behaviour change.** The passage a wall marked `status demolish` leaves is measured to the faces the walls that
+  stay are drawn with. A wall in line with the one that came out is drawn half its thickness past its last point
+  where another wall touches that end, and this was left out: in the case we checked `describe()` gave 700 mm where
+  300 mm is clear. Such a plan can now raise `W_PATH_TOO_NARROW` and fail `lint --strict`. A gap those ends would
+  close altogether still gives its written width. [Plan facts](https://archlang.uk/analysis).
+- **Behaviour change.** A wall written as two, end to end on one centreline and meeting on the line two rooms share,
+  now counts at its full thickness there, as the same wall written as one does. `W_BOUNDARY_NO_WALL` and `W_ROOM_NOT_ENCLOSED` no longer
+  report a gap of 940 mm where 240 mm is clear beside a 1400 mm wall. [Error codes](https://archlang.uk/error-codes).
+- **Behaviour change.** `W_STAIR_NO_LANDING` no longer says there is no floor under a lawn at a stair's head when a
+  pitched roof, a roof with no `eaves`, or a flat one below a storey that writes no `height` lies under it and no room
+  does. The roof's height there is not known, so nothing is claimed, as was already so over a room. Where the `eaves`
+  and every storey's `height` are written, a flat roof is judged as before.
+  [Error codes](https://archlang.uk/error-codes).
+- The one-page language spec (`archlang spec`, the `archlang://spec` resource) says which side of a `dim` its offset
+  lands on as drawn: a positive one lands right of the direction written, a negative one left. It said "left normal",
+  which reads as the opposite side on a page where y points down. The help of `W_DIM_INSIDE` and the
+  [language reference](https://archlang.uk/language-reference) now say the same.
+  The spec is also shorter.
+- **Behaviour change.** `W_ACCESSIBLE_WC_SIDE_WALL` reads a negated label whole: "WC (not wheelchair accessible)",
+  "No wheelchair access" and "WC without wheelchair access" are no longer taken for an accessible room. It now also reads
+  「无障碍」 (and 「無障礙」), but not 「非无障碍」 or 「无无障碍」, so a plan labelled in Chinese can gain this
+  warning and fail `lint --strict`. A hint that places a WC reads the label the same way.
+- The [playground](https://playground.archlang.uk)'s **Suggest topology** button now appears for a room with no door
+  at all (`W_ROOM_DISCONNECTED`), a building with no way in (`W_NO_ENTRANCE`) and a bathroom reached only through a
+  bedroom (`W_BATH_VIA_BEDROOM`). `suggest` had openings to offer for them, and the button stayed hidden.
+- When the playground picks a lint profile for you, the Lint list follows at once. It showed the default profile's
+  list beside the new name until the next redraw.
+- The [playground](https://playground.archlang.uk) no longer picks `residential-basic` for a kitchen in a building that
+  is not a home, such as one beside a "Staff room" or a "Cafe", and takes its pick back when you open such a plan after
+  a home. It now reads the plan as the default lint rules do, and reads every storey whichever is on screen. A profile
+  you chose yourself stays, `default` included. The note beside the heading of **Suggest topology**'s list is smaller.
+- On a storey that draws a street, a walled yard whose only gate opens onto water counts as closed. Where such a yard
+  was too much to read, nothing said so, and a door into it was listed as an entrance. `describe` now gives
+  `access.walled_courts_omitted`, `lint` lists the check as skipped and `suggest` answers `incomplete: true`.
+  [Analysis](https://archlang.uk/analysis).
+- A door's side is now read from the drawn faces of its wall beside a room drawn with `polygon` or `circle`.
+  A room that went less than half the wall's thickness past the face was missed in a wall under 400 mm:
+  `swing into <room>` warned `W_SWING_ROOM_NOT_ADJACENT` and drew the default swing, and `swing inward` and
+  `swing outward` stopped with `E_SWING_SIDE`. In a thicker wall the same happened to a shallow room drawn a little
+  off the face. Beside such a room, floor at one face now wins over floor that starts off the other face in a
+  thin wall, as it did in a thick one, so a door there can change sides. In a thin wall this reads the plan as
+  drawn, in millimetres or in feet and inches alike. A `garage` door's open panel follows the same side.
+  Doors with only rectangular rooms beside them draw as before, unless the room is shallower than its wall is
+  thick (see above).
+- `W_FURNITURE_WALL_COLLISION` now measures each part of a piece drawn with `polygon` by itself. A C-shaped
+  piece about the end of a wall, with each arm 10 mm into the wall from its own face, was said to be 100 mm into
+  it: the distance from one arm to the other. It is no longer reported, as two rectangles there are not; arms
+  40 mm in are reported at 40 mm. A piece that crosses the wall in one part reads as before.
+- Four more checks read a piece drawn with `polygon` by its shape, not its bounding box.
+  `describe --facts depends` lists a `contacts` entry only for a room edge one of the outline's own edges lies on
+  (an L was said to lie on an edge its empty corner faces). `archlang suggest` offers a door beside the empty
+  corner of an L, as it does beside the same shape laid as rectangles. The hint of `W_STAIR_TOO_STEEP`
+  quotes the longer stair when only the box of an outline, not the piece, is in its way.
+  `W_FURN_CLEARANCE` reads a U-shaped worktop in front of a sink, basin or WC part by part, and the depth it says is
+  left is that of the part across the front: two arms near at the sides of the front leave its middle open.
+- A `room … polygon` with a point written out along an edge and back (`(0,0) (6000,0) (4000,0) …`) now has the
+  bounding box of its floor in `describe` and Plan JSON. The box ran out to the stray point.
+- `facing <id>` now reads the outline of a target drawn with `polygon`. A chair in the empty corner of an
+  L-shaped island was refused with `E_FACING_TIE` as if it stood on the island; it now turns to the nearer arm,
+  as it does beside the same shape laid as rectangles. Equally far from both arms is still `E_FACING_TIE`,
+  and the message gives the distance. The hint of `W_SEAT_FACING_AWAY` names that turn.
+- An unlabelled piece drawn with `polygon` whose kind is a near miss of a catalogued one (`islnd`, `WC`)
+  now raises `W_UNKNOWN_FURNITURE` with the same rewrite of the kind word as a piece with a `size`.
+  An existing plan with such a word can gain this warning and fail `lint --strict`.
+- A `range_hood`, `wall_cabinet`, `upper_cabinet` or `wall_art` drawn with `polygon` is now drawn as the
+  kind's own symbol is: a dashed outline with no fill, in SVG, PDF and DXF. It was filled and solid, and a
+  hood painted over the hob beneath it.
+- `planJsonToArch` and `compile --from-json` now refuse text in the optional `x`, `y`, `width` or `height` of a
+  piece or room given by its `polygon` (`E_JSON_SCHEMA`, at the field). It was read without a word.
+- The MCP `fix` tool says `canContinue: true` when it stops after four passes and another call would apply more, as
+  `archlang fix --json` does. It used to stop without saying so.
+- The `rendered` theme now washes a `timber`, `carpeting` or `stone` floor over a room colour written with
+  alpha digits (`#aabbcc80`), and keeps its transparency, in SVG and PDF. Such a room used to keep the plain colour.
+- The Plan JSON schema says where `offset` is measured from and which way is positive, for a dimension and for
+  a piece placed by `against_wall` or `against_edge`.
+- **Behaviour change.** Which room an L- or U-shaped piece (`furniture <kind> polygon …`) belongs to no longer changes
+  when the plan is turned or mirrored. Where the middle of such a piece is off the piece and it stands across a room line, it
+  could count in one room as drawn and in the next one under `rotate 180`, and `W_ROOM_MISSING_DEFINING` then named the other room.
+  Its `label` stands at the same point of the piece too, unless the text does not fit there. Such a piece can count in the other
+  room than before, and its label can move. The point a room's own label starts from does not change.
+- **Behaviour change.** `W_BOUNDARY_NO_WALL` and `W_ROOM_NOT_ENCLOSED` now count a straight wall that ends exactly on the
+  line they measure, which is how a T-joint is normally written. Before, it counted only if it ran past the line.
+  A 200 mm wall ending in the middle of a 1500 mm opening leaves 650 mm on each side. The first check is now
+  silent there and the second says 1300 mm. A gap that stops at such a wall is given to its face, so a reported
+  length can be shorter by half a wall thickness at each end. A wall that ends on the line at a clear slope
+  counts as before: the part of it that is on the line. Where the two rooms are drawn to a partition's faces,
+  `W_BOUNDARY_NO_WALL` counts a wall that ends on the partition's centreline too.
+  [Analysis](https://archlang.uk/analysis).
+- **Behaviour change.** A round bay whose arc springs straight from a straight facade no longer moves or removes the
+  overall figure of `dims auto overall`, `all` and `walls` when the bay is a room of its own. A house 6200 mm wide with
+  such a room lost its overall width, or was given 6600 or 6700 mm, depending on which walls were marked `exterior`.
+  It reads 6200 mm, to the straight facade, as it did without the room. A bay that stands out on straight sides, with
+  a flat or a bowed front, is still measured to its outer edge when it has its own room.
+- Plan JSON (`compile -f json`, then `compile --from-json`) brings more of a plan back as it was written.
+  The format only gains optional fields, and a document written before them is read as before.
+  - A height the plan did not write is named in `defaults` beside it: `storey_height` on the document,
+    `height` on a wall, `head` on an opening. A wall that wrote no `height` used to come back writing
+    `height 3000`, and a window with no `head` writing `head 2100`. They now come back writing none.
+  - A door, window or opening written `on <wall> at <pos>` on a wall with a written id carries `on` and comes
+    back on that wall. It used to come back as a point. One whose position the document cannot say again is
+    written as its point and reported in `dropped` as `opening on`.
+  - A circular room on a plan with a `grid` carries `circle` (its centre and radius) where the grid would move
+    a vertex of its 48-sided polygon, and comes back the same circle with the same area. It used to come back
+    as a polygon snapped to the grid, with another area. Such a room is no longer reported as `circle`.
+  - An id the plan did not write is named in its row's `defaults` and comes back unwritten, so a `lint` hint
+    names the element the way it did before the export. `dropped` reports `auto id` only for an element of
+    an instance exported flattened.
+  - `W_JSON_IGNORED_FIELD` reports a number changed beside a `defaults`, an `on` or a `circle` that sets it,
+    and says which of the two to edit.
+  See [Plan JSON's `dropped` report](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md).
+- The PDF draws the material of a wall. Brick, concrete, insulation and tile walls have the pattern the SVG gives them, with
+  the same spacing, angle and outline, in the ink of `style wall` where the plan sets it. They were all one plain colour, plain
+  white under `theme mono`, although the legend showed a pattern for each. Plain `poche` walls on the same page have their
+  lines too. On a page with no hatched wall whose material, `scale` or `angle` is not the default, the walls stay one colour
+  and the file is unchanged. A page's wall patterns have a limit. A material past it is drawn plain, on the walls and in the
+  legend, and the new `W_PDF_PATTERN_DENSE` names it. See [walls](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#wall).
+- **Behaviour change.** A `door`, `window` or `opening` written at a point in a `place`d component, on none
+  of that component's walls, is now hosted by the nearest standing wall of the plan, where that wall reaches it. The wall is
+  cut, `describe()` lists the door `between` the rooms on both sides (`exterior` included), and `W_NO_ENTRANCE`
+  no longer appears beside an entrance a component drew. Its heights are read against that wall, so a head above
+  it is `E_OPENING_ABOVE_WALL`, as for the same statement written in the plan. Before, such a door was drawn on
+  no wall and cut nothing. The `W_DOOR_OFF_WALL` (or window, or opening) warning the component raised for it
+  goes when a wall outside hosts it. Where two different walls are equally near, neither is cut and the new
+  warning `W_OPENING_HOST_TIE` names both. A curved wall segment and a wall being demolished do not host this
+  way, and `wall <id>` in a component still names only its own walls. `W_BOUNDARY_NO_WALL` now quotes the
+  missing partition through such a door, since a wall drawn in the plan hosts it, unless it asks for another category. Plan JSON writes the
+  component's row with the `wall` word the statement wrote, never its far wall's category. A plan whose components' openings all stand on their own
+  walls is unchanged.
+  A `garage` door and a `glazed_sliding` door that parts `slide both` ways take the inside of the building from the plan's rooms, as the same door written in the plan does.
+  See [ADR 0016](https://github.com/ChanMeng666/archlang/blob/main/docs/adr/0016-component-instances-and-frames.md).
+- `wall <id>` on a `door`, `window` or `opening` at a point, in a component that draws no wall, names nothing and is now
+  reported as `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` or `W_OPENING_OFF_WALL`. Before, the opening stood on no wall and
+  nothing said so. A category (`exterior`, `partition`, or one that some wall of that storey has) is not a name and is not reported.
+- A `keep` in a component that names a door, window or opening hosted by a wall outside the component now measures it
+  on that wall, and its message names the rooms on the two sides. It read the opening as if it stood on no wall.
+- In a DXF, the note that says how room areas are measured is no longer written across an outward-opening door, or across any
+  other line, arc or hatch. It moves beside what is in its way, to other free space at the sheet's edge, or just
+  below the sheet, and keeps its size. Files where nothing crossed the note are unchanged.
+- `impact` and a `lock` hold a `garage` door in place when its wall is only written the other way round and the door is
+  drawn as before. They reported `swing left in → left out`, though a `garage` door has no `swing`. Where the face it
+  parks on does change, they say `overhead projection changed sides`.
+- A value in `plugins` that is not an element definition is now reported where the plan needs it: the error
+  `E_PLUGIN_SHAPE` at the start of the source names the entry and what it lacks.
+  - A package object, a string or an array inside the array is reported when the plan writes a word nobody defines.
+  - A definition without `kind`, `parse`, `idPrefix` or `resolve` is reported when its word is written, and one without
+    `bounds` or `render` when an element of its own kind is drawn.
+  - `null`, `undefined`, an entry that cannot be read, and for `compile()` a `plugins` that is no array, are reported
+    whatever the plan says.
+  - An optional function of a definition that holds something else (`settle: 5`) is reported when the compiler calls
+    it. An empty value (`settle: false`) counts as none. Two differ: `toDxf()` gives no diagnostics, so for a wrong
+    `cadPart` it throws an error that says the same, and for a wrong `reads` the `depends` fact of `describe()` lists the
+    element under `unknown` as `reads-invalid`.
+  - A plan that was drawn in spite of such an entry is drawn as before, byte for byte, with two exceptions. A list of
+    more than 100,000 entries, and an object that has a length and is no array (a `Uint8Array`), are refused.
+- A plugin that resolves a door, a window or an opening in a context built from the members `ResolveCtx` declares can
+  now place it `from … to jamb`, a frozen context included. It used to get `E_OPENING_DATUM`.
+- **Behaviour change.** Automatic overall dimensions of a house with a round bay now stop at the straight facade
+  beside the bay when the only room behind it is no wider than the bay, or when the bay is part of a room that is
+  no wider. They ran to the tip: 4581.97 mm instead of 4200 in the case we checked. It holds for a bay drawn with
+  several arcs, and with a partition on the line the bay springs from.
+- **Behaviour change.** Where an outline ends in an arc that curves into the building, and the arc is a wall
+  statement of its own, the automatic overall dimension at that end now reaches the corners the sheet draws: 6240 mm
+  instead of 6200 or 6160 in the case we checked. Across it, the dimension still stops at the straight facades,
+  which those corners pass by 40 mm. One statement with the same points has mitred corners and still reads 6438.1.
+- **Behaviour change.** A room whose only window or `door glazed_sliding` looks onto an open porch drawn as a room
+  is now reported as not checked for daylight, and no longer as having none. Light comes in through the porch, and
+  ArchLang has no basis for how deep it reaches. `lint` lists the room in its coverage report as
+  `window-onto-open-porch`. `W_ROOM_NOT_EQUATOR_FACING` leaves out a room that looks to the equator side only across
+  such a porch. `suggest` offers no window for it, a brief's `windows` reports `E_INTENT_UNMEASURED`, and taste
+  leaves it out of R7 and R12. A porch is open when more than 300 mm of one edge has no wall at least as high as a
+  door's head, no other indoor room stands there, and the gap is outside every closed ring of exterior walls. A
+  porch drawn with walls all round still counts as indoors.
+
+### Added
+
+- A window can say where its frame stands in the thickness of its wall
+  ([#2859](https://github.com/ChanMeng666/archlang/issues/2859)). `reveal outside 100` is the distance from that face of
+  the wall to the near side of the frame (`outside`, `inside`, or the room on that side), and `frame 70` the frame's depth:
+  the glass and the mark of the window's kind move with them, and a written `frame` draws its two jambs. `describe()` gives the
+  depths as `windows[].reveal`, and Plan JSON, `diff` and `impact` carry the clauses. A face the plan does not single out is
+  `E_REVEAL_SIDE`, and a distance and a frame deeper than the wall `E_REVEAL_DEPTH`. A plan without the clauses
+  is drawn as before. Doors and cased openings do not take them yet, and the 3D preview does not build them yet.
+- A tall cabinet can list what it holds from the floor up, such as a wall oven with a microwave over it:
+  `furniture tall_cabinet … sections height 2400 { drawer height 300 oven height 600 microwave height 450 cabinet
+  height 1050 }`. A section is a `drawer`, an `oven`, a `microwave` or a `cabinet`, and a `tall_cabinet`, `pantry` or
+  `larder` takes up to 24 of them. Their heights must add up to the cabinet's, or `E_FURN_SECTIONS` gives both totals.
+  The plan draws the same one cabinet, and the checks and the fixture schedule count it once. `describe()` reports
+  `height_mm` and `sections`, and Plan JSON and `arch fmt` keep the block. A plan without it is unchanged (#2782).
+- `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
+  documentation is, and `--version` (or `-V`) prints its version. It used to print nothing and wait for a client. Started any
+  other way, the server is unchanged.
+- In the repository only: [tools/editor-host/interchange](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md#is-this-draft-really-that-sheet)
+  also compares a draft made from a sheet with a separate list of what should be there and points measured on
+  that sheet. It lists what is off, missing, extra or not checked.
+- In the repository only: [send the sources along](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md#send-the-sources-along)
+  puts a drawing and the sources you cleared into a plain folder, and checks such a folder against an order sent
+  another way. It says apart whether the sources came back, whether they draw the same files and whether the next
+  edit goes as agreed. Sources with a comment or a storey you did not clear stay behind, and the drawings still go.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/REVISIONS.md)
+  also makes the revision sheet of two drafts. It lists what changed in the drawing, with the values before and after, who
+  asked for it and the sheets it touches, what was to stay and whether it did, the quantities that moved, the warnings,
+  and which checks passed, failed, never ran or are unknown. Changes that cancel out in a total are still listed one by
+  one, and a line that changes more than was asked is named with the words. Lines that change nothing drawn, such as a
+  `keep`, are given by number only. It also checks such a sheet when one is sent back.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/SHEETS.md)
+  also puts the plan, the detail of one door, the quantities and the revision sheet into one four-page PDF. Each
+  door, room, window and row refers to its place on the other sheets, where it has one, and back, as a link and in print.
+  The table of quantities now names the doors or windows that a count lost, and the row each went to.
+- In the repository only: [cad-cases.md](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/cad-cases.md)
+  reads four walls and the named window blocks of a plan DXF into a draft, lists what the file leaves open, and shows how to
+  check a surveyor's mesh.
+- `squat_wc` (also `squat_toilet`) is a catalogued fixture with a symbol of its own, 450 × 600 mm where no `size` is
+  written, and a 3D model. It counts as the WC of its room, and its front is judged as a `wc`'s is. The side clearance
+  of a seated WC is not asked of it; lint coverage says so (`squat-pan`). `finish` still writes `wc`. The words are also
+  read in a room's label: "WC (squat toilet)" over a room that holds no squat WC now raises `W_LABEL_PIECE_MISSING`. A
+  plan that uses neither word, as a piece or in a label, is unchanged. The symbol is adapted from
+  [a branch by huqiaohaoufo](https://github.com/huqiaohaoufo/archlang/tree/feat/squat-wc-fixture).
+- `W_ACCESSIBLE_WC_NO_SEAT`: a room labelled accessible holds a squat WC and no seated one. Where a seated one fits, the
+  hint quotes a statement checked against the room.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#the-draft-changed-which-checks-still-hold) also goes
+  through the checks somebody made on an earlier draft. For each line it says what can still be referred to, what to
+  look at again and what the files do not settle, with the reason. When it cannot tell how far a change goes, every line goes back.
+- `archlang describe --sources` and `describe(src, { sources: true })` say where each element is written: a span,
+  the imported file it is in, and for an opening or a piece of furniture the clause that places it. An element, a derived
+  wall or a `place` written in a loop or a component says that its statement can make others. Without the option the
+  output does not change. See [Sources](https://github.com/ChanMeng666/archlang/blob/main/docs/analysis.md#sources--where-each-element-is-written).
+- `archlang validate --strict --json` and the MCP `validate` tool with `strict: true` list in `skipped_checks` the rule
+  families that did not fully run, and why, so a pass is not read as more than was checked. With a `profile` the list is that ruleset's.
+  The library's `lintForValidation()` returns the same list as `skippedChecks`, and exports its row type, `SkippedCheck`.
+  [What lint did not check](https://archlang.uk/analysis#coverage-what-lint-did-not-check).
+- `archlang manifest --fixtures` and `fixtureSizes()` give the furniture catalogue's figures as data: each word's
+  default size, the clear floor `lint` asks in front of it, and the limits on a written size. `sits` says whether the
+  catalogue marks it as lying under other pieces (a rug), hung on the wall (a `tv`) or overhead (a wall cabinet). Every other
+  word reads `floor`: the overlap check takes it as standing there, though some, such as `urinal`, hang on a wall.
+  See [the sizes as data](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#the-sizes-as-data).
+- `archlang describe --facts clearances` gives `sits` on a piece of furniture the catalogue marks as `underlay`, `hung`
+  or `overhead`. See [Clearances](https://github.com/ChanMeng666/archlang/blob/main/docs/analysis.md#clearances--what-each-clearance-rule-measured).
+- `room … floor_offset <mm>` raises or lowers the finished floor of one room from its storey's floor, as in a
+  split-level kitchen or a sunken sitting area. Every form of `room` takes it, those of a `strip` and
+  `from walls at` included. `describe()` lists the floors in `heights.rooms[]`, and the `sill` and `head` of a door,
+  window or opening are counted from the higher floor beside it. A head that this puts above its wall is
+  `E_OPENING_ABOVE_WALL`. Headroom and the WoFlV areas leave such a room out and say why. The drawing does not
+  change, a plan that writes no `floor_offset` compiles as before, and the 3D package does not raise a floor yet.
+  How high a door between two floors steps is not checked, and a stair still climbs the storey's height.
+  [The room clause](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#room),
+  asked for and begun by luhtfiimanal in [#2693](https://github.com/ChanMeng666/archlang/issues/2693).
+- `W_OVERALL_NOT_DIMENSIONED`, a new lint warning, says when `dims auto overall` or `dims auto all` leaves an overall
+  dimension out because it cannot read where a curved outline ends. It was left out in silence. A `dim` of your own
+  across the building ends the warning. A building whose walls are all arcs, which shows its radii instead, is not
+  reported. An existing plan can gain it and fail `lint --strict`.
+- `compile(source, { plainFurniture: true })` draws each piece of furniture as its plain box instead of its symbol, for a
+  program that draws its own symbols over the plan. Sizes, places, turns and checks stay as they are, and SVG, DXF
+  and PDF follow. Without the option every drawing is unchanged. See
+  [plain boxes](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#plain-boxes-for-your-own-symbols)
+  (#2836, #2849, thanks to @LB-Mike).
+- A playground run locally takes the plan from a page on the same machine that frames it, sent in an
+  `archlang-source` message, and keeps its zoom, storey and view. A live preview can follow a file on disk this way.
+  [Live source from a framing page](https://github.com/ChanMeng666/archlang/blob/main/playground/README.md#features)
+  (#2853, thanks to @cweiske).
+- `door glazed_sliding … slide both` draws a patio door of four glass panels that opens from the middle
+  ([issue #2842](https://github.com/ChanMeng666/archlang/issues/2842), contributed by
+  [@beijbom](https://github.com/beijbom)): the outer two are fixed and the middle two slide outwards over them, each with
+  its arrow, on the track towards the inside of the building. It is still one door of the full `width`; `describe --json`
+  and Plan JSON say `slide: "both"`, and the checks read half the width as what is left to walk through, in the middle of
+  the doorway. It was `E_DOOR_KIND_CLAUSE`; on `sliding` and `bifold` it still is. The 3D package does not open the four
+  panels yet: with `--doors plan` such a door stays closed, and `assumptions` says so.
+
+### Changed
+
+- The [language reference](https://archlang.uk/reference) and the other pages with editable examples show each
+  example's drawing as soon as the page opens, without scripts too, and when printed. An example becomes an editor
+  as you come near it, and the page no longer moves when it does.
+- Plan JSON leaves `head` out of an `opening` that writes none. It gave the height of the wall, which came back as a
+  height the author had written. The plan compiles the same: such an opening ends at the top of its wall.
+- Where three straight wall ends meet on one point, two in line and the third square to them, the thicker of
+  the two in line now stops on that point instead of half its thickness past it, and the third stands no
+  further out than the thinner one's face (#2822, #2837, ADR 0027, thanks to @LB-Mike). Only square caps nobody wrote go. A room beside
+  such a junction can gain a little net area: in the issue's example 11.64 m² becomes 11.65 m². The drawing,
+  DXF, areas, quantities and 3D have the same shape. Among the examples the drawings of `hillside-villa` and
+  `materials`, and of `studio-office` and the materials sheet in the showcase, change. Other angles, four ends
+  or more, and a junction where a cap touches another wall or an opening reaches the point stay as they were.
+
+## [1.92.0] - 2027-01-02
+
+### Added
+
+- In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
+  as published, with a test that holds them to those files and runs each one offline.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)
+  also draws a detail of one door to scale. The widths at the stop and at the handle each run between the two
+  faces they are taken from, apart from the plan's estimate. A width the records do not settle is left
+  off, with the reason. A sheet that comes back is measured, and a dimension on the wrong face is named.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#it-was-measured-by-hand-and-now-it-is-drawn) also counts a
+  quantity once when a figure by hand is later drawn. A person confirms which figure stands in for which, every row is kept, and
+  a total with an open item is not given.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
+  measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
+  over, and keeps a withdrawn phase in sight and out of the order.
+
+### Changed
+
+- The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
+  Next.js, a plugin for Rollup and two flags for esbuild.
+  [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
+- The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
+  page `npx -y archlang-3d`.
+- The README, both sites' footers, the MCP registry title and the descriptions of six npm packages, the VS Code
+  extension, the Gemini CLI extension and the Cursor marketplace files now say "ArchLang by Chan Meng" and give
+  <https://archlang.uk>. The README and the [related work page](https://archlang.uk/related-work) say that other
+  projects named ArchLang are not related.
+- In the repository only: two docs-site browser tests wait for the new page itself, not only its address, before
+  they check where it stopped and which sidebar group is open. A digest row whose plan name starts with `access`
+  keeps its comment on the line above, and a test says so, because the nightly secret scan read such a row with a
+  comment after it as a key.
+
+### Fixed
+
+- `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
+  wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
+  approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
+  doorway, across the wall or along it: the shortest that puts the piece in no wall it is not in already, or the
+  shortest of all where each way does. It says which way, unless the piece is past one face of the wall and moves
+  straight off it. It no longer offers `archlang repair`, which never moves such a piece.
+  Within the work limit, which doorways are reported does not change, and pieces with a `size` read as before.
+- **Behaviour change.** `W_GARAGE_TOO_NARROW` now measures a garage's width between the inner
+  faces of its walls, as it already measured the depth. It used to compare the drawn size,
+  which runs to the wall centrelines, with the 2700 mm of clear width a parked car needs.
+  A garage drawn 2800 mm wide in 200 mm walls is 2600 mm clear and is now reported.
+  An existing plan can gain this warning and fail `lint --strict`.
+  `examples/hillside-villa.arch` is such a plan, and now says `expect` with the reason.
+- The GBNF grammar (`grammars/archlang.gbnf`) now accepts `expect <CODE> reason "…"` before an element.
+  A model held to it could not write an expected warning.
+- **Behaviour change.** A window between two rooms indoors no longer counts as daylight, as a
+  `door glazed_sliding` there never did. `W_BEDROOM_NO_WINDOW` and `W_HABITABLE_NO_WINDOW` can
+  appear on a plan whose only window looks into another room, and name that window.
+  `W_ROOM_NOT_EQUATOR_FACING`, `suggest`, a design brief's `windows` and taste's R7 leave it out too.
+  A window onto a courtyard, terrace or balcony counts as before, and so does one that faces undrawn
+  ground for part of its clear width. `describe().windows[].room`
+  does not change. An existing plan can gain a warning and fail `lint --strict`.
+- The message and the help of `E_FACING_TRANSPOSED` say that the piece's back would be on the wrong side
+  of its footprint. They said "its short side", which is where a WC's back belongs.
+- The language reference, the analysis page, `describe --help` and the help of several codes now match
+  the program: automatic wall ids, the order of a placement's words, how a room's name wraps, which
+  roof words `W_ROOF_WORD_PLACED` covers, when `finish` adds `schedule rooms`, what `--level` and
+  `--select` return, and the 1 mm a piece may enter a doorway's clear floor.
+- **Behaviour change.** A wall marked `status demolish` can still leave a passage between rooms,
+  but its corner no longer hides a gap beside that passage. A wet room with such a gap can now
+  raise `W_ROOM_NOT_ENCLOSED` and fail `lint --strict`.
+- **Behaviour change.** `W_BOUNDARY_NO_WALL` and `W_ROOM_NOT_ENCLOSED` measure a gap to the
+  face of an end wall, including at a joined corner or a curved end. A vertex on a straight
+  wall no longer hides its thickness. The suggested partition still reaches the centreline.
+  A gap of 240 mm beside a 1400 mm wall used to read as 940 mm and trigger a warning. It now
+  passes both checks at their default settings.
+- **Behaviour change.** Reading an edited Plan JSON document now says when a changed number moved nothing.
+  A door placed by `relation`, or a piece placed by `centered`, `anchor`, `against_wall` or
+  `against_edge`, also lists the `x` and `y` it came to. Changing those had no effect and nothing said so.
+  `W_JSON_IGNORED_FIELD` now names such rows, one warning for each kind of ignored field, with the point each stands at and the field
+  to edit. It also covers
+  the `rotate` of a piece that a wall, an edge or `facing` turns, the `segment` beside a `segment_select`, and the box of a room with a curved
+  edge. The warning can also appear when a room was moved or a door widened and those numbers were left as
+  they were, so it also gives the values to set. What is drawn is unchanged, and an unedited document gets no such warning.
+  [Language reference](https://archlang.uk/language-reference).
+- Two dimension warnings survive Plan JSON as they were. A chain drawn by a `for` loop came back as
+  separate statements, and `W_DIM_OVERLAP` then reported its members against each other. Where that
+  happens the rows now share a number in `statement` and come back as one loop. A `dim faces` or
+  `dim clear` with no wall at one end lost its `W_DIM_NO_WALL`. Such a row now also has `measure`, the two points as
+  written. The version is still 1, and every other document is unchanged.
+- `@chanmeng666/archlang-mcp`: after `npm i -g archlang-mcp`, the command ended at once without starting the server.
+  It starts now; install `archlang-mcp` again to get it. `npx archlang-mcp` was not affected.
+- `fix` now rolls back a pass that breaks one hard keep even if it heals another. It skips
+  a correction that would introduce `W_DRAWING_OVERFLOW` on a sheet that fit a
+  successfully compiled plan and reports why in `skipped`. Other corrections can
+  still apply. The playground's Apply fix button also checks the sheet.
+  `transform --scale` refuses a new hard failure even in a newly active branch and
+  allows an existing failure to change its residual. With stdin and only JSON
+  output, it now reports `wrote: false`.
+- After a proposed furniture move is refused, `repair` now distinguishes what the move would hit
+  from what still blocks the piece in the returned plan. It checks the seat front and pieces written
+  later on the same floor, and names the wall or neighbour.
+- `finish` now names the pieces it added without completing the extra wall check. The note says
+  whether to check the footprint, the space in front, or both.
+- In the repository only: The reported furnish check bound now counts the upgrade within the room
+  allowance, as the placement stage already did.
+- **Behaviour change.** A curved outline with a gap in it, written as a straight run, an arc bulging outwards and a
+  straight run, no longer loses the automatic span that ends at the arc. It prints the figure of the single
+  statement, 6678.13 mm in the case we checked. A bay drawn by walls with no `exterior` among them also keeps its
+  straight facade when its legs are separate statements. Two splits can still print another figure, or none: an arc
+  that curves into the building, split at its ends, and an outline with no `exterior` wall split where a partition meets it.
+- **Behaviour change.** An arc and the wall on its chord now end the overall span at the arc when the other walls
+  do not close the building without the arc, or when one statement draws both. The chord was taken for the facade:
+  7200 mm instead of 6200 in the case we checked. An arc added to a house that is already closed still counts as a
+  bay and is left out.
+- Beside a curved wall, `dims auto walls` no longer drops a chain because a wall on decimal coordinates was written from its other end.
+- **Behaviour change.** With rooms drawn to the inner wall faces, automatic overall dimensions now include a
+  shallow sloping step in the facade, as they did for rooms drawn to the centrelines: 4733.58 mm instead of 4450 in the case we checked.
+- **Behaviour change.** An opening `arch suggest` offers no longer brings one of these warnings:
+  `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_LEAF_ACROSS_DOORWAY`, `W_OPENING_AT_JUNCTION`,
+  `W_DOOR_NEAR_CORNER`, `W_EXIT_APPROACH_BLOCKED` or `W_GRID_SNAPPED`. It can still sweep a stair, open on
+  the side of a flight or put a window behind a tall cabinet. A suggested door clears the furniture on both
+  sides of its wall and the leaves of other doors, and the text says `hinge` and `swing` where the plain
+  leaf would not fit. Its width and its place are written on the `grid`, the width being the first grid step at
+  or above 900 mm (1200 mm for a window), and a turned or mirrored plan is given the same place. Where a wall has
+  no such place, nothing is offered on it. With a `profile` or `ruleset` all of this is measured by its figures,
+  except the wall left between two openings, and a rule that asks for a wider door than the grid draws is given
+  the next grid step up. A plan with no furniture and no door is the exception: with or without a `profile` or
+  `ruleset`, each opening stays where it was offered before and can still bring one of these warnings. Its door is
+  also still written `width 900` under the default rules, and its window `width 1200`. A coarse grid can draw them
+  narrower (a 700 mm door on `grid 700`, a 1000 mm window on `grid 500`).
+- The overall width and height in `describe()` are now rounded to 0.01 mm, as dimensions are. `bbox`,
+  `bbox_outer` and the `w` and `h` of `lot_bbox` could print a long tail such as `12361.260851889278`,
+  and the tail could change when the same plan was moved. Coordinates keep their full precision. A
+  length in `takeoff` that ends in exactly half a millimetre no longer changes by 1 mm when the plan
+  is moved.
+- **Behaviour change.** A sliding door of two panels (`sliding`) now counts only the width of the one
+  panel that opens, as `glazed_sliding` and `double` already did. A 1500 mm doorway read 1440 mm clear and now reads
+  690: half of it, less the 60 mm allowance. `describe()` and `W_PATH_TOO_NARROW` read that width, and
+  `W_DOOR_CLEARANCE` reads the panel, so existing plans can gain those warnings and fail `lint --strict`. To clear
+  them, draw a `sliding` door at least 1520 mm wide (1920 mm with the `accessibility-advisory` profile), or use a
+  `pocket` door, which still counts its whole width. The hints of `W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY`, `W_LEAF_TOO_WIDE` and
+  `W_SWING_OVER_STAIR` name `sliding` only where half the doorway still passes a person, and
+  `E_OPENING_NIB` no longer suggests a `width` under 1400 mm for a `sliding` door. One under 1520 mm can still
+  bring `W_PATH_TOO_NARROW`. Your drawings do not change. Eleven example plans had
+  such a door and now have a wider one, a `pocket` or a hinged one.
+- **Behaviour change.** A `glazed_sliding` door no longer admits daylight across a narrow cavity. Where a wall
+  as high as the door stands at most 300 mm in front of the door's own wall and an indoor room starts within 300 mm
+  behind it, the door looks at that wall. Existing plans can gain `W_BEDROOM_NO_WINDOW` or `W_HABITABLE_NO_WINDOW`.
+  A wider court, a gap with no wall in it, a low wall and a terrace behind the wall still light the room.
+- **Behaviour change.** On a sloping wall 400 mm thick or more, a room drawn to the wall's face now has the
+  windows and doors in it at every angle. Coordinates rounded to whole millimetres could leave the room up to 1.4 mm
+  away, so turning the same plan could lose its window.
+- **Behaviour change.** A door in a wall now joins a room shallower than that wall is thick, such as a 250 mm
+  deep closet behind a 300 mm wall. `describe` and the door and window schedule gave the outside, or
+  nothing, in its place. Such a door is no longer counted as a way in from outside. Where two such rooms meet at
+  the door's centre, `W_CONNECTOR_AMBIGUOUS` names both.
+- **Behaviour change.** A room named for what it has is read by its own noun: `Bedroom with balcony` is a
+  bedroom for daylight, areas, enclosure and site keeps, as `主卧带阳台` is. `w/` is read as `with`. A name that read as
+  indoors still does, except that an outdoor name that says it has no roof, canopy, cover, ceiling or glazing, such as
+  `Terrace with no roof` or `Terrace without a glass roof`, is now outdoors.
+- The `W_HABITABLE_NO_WINDOW` hint says that a `glazed_sliding` door onto a light well or a courtyard counts. It no
+  longer says to accept the warning for a room lit by a light well, and it says when a wall close in front of the door
+  makes it not count.
+
+## [1.91.0] - 2027-01-02
+
+### Added
+
+- A kitchen island can have stools along one side: `furniture island at (1200,1500) size 2400x1000 seating bottom
+  stools 3 overhang 300 clear behind 900`. An island drawn with `polygon` names the two corners of one edge,
+  `seating edge from (x,y) to (x,y)`. The size or outline you write is the finished worktop: the cabinets under it stop
+  `overhang` short of that side. The plan draws the stools and a dashed line at the cabinets, and Plan JSON and
+  `describe()` carry them (`seating` and `cabinet` on the piece). Lint and `repair` read each stool like any other piece, by its own outline.
+  `W_SEAT_SPACING` is new: it warns when each stool has less than 600 mm of the side (`seatPlaceWidthMm` in the
+  ruleset). `clear behind` asks for free floor behind the stools, which `W_FURN_CLEAR_FRONT` judges, and
+  `W_SEAT_DRAWN_TWICE` names a stool written on top of one of these. One island takes one seated side for now; a second
+  is `E_FURN_SEATING`. An island without the clause is unchanged. The outline must have no corner that turns inward.
+- A page on [what a passed check says, and what it does not](https://github.com/ChanMeng666/archlang/blob/main/docs/passed-check.md): what each family of checks looks
+  for, a numbered list of what `lint` leaves unchecked by design, what can make a pass misleading and how the
+  checks were tested. A small plan behind each limit, where one plan can show it, is run as a test.
+- Clearance and opening warnings carry the figures of their sentence as data (card AF125). `lint --json`,
+  `validate --json`, `lintReport` and the MCP `lint` and `validate` tools add a `values` key after `rule` and
+  `overprint` to 17 codes, `W_WC_SIDE_CLEARANCE`, `W_FURN_CLEARANCE` and `W_OPENING_AT_JUNCTION` among them. It holds
+  `subject` and, where the sentence states them, `measured_mm`, `limit_mm`, `residual_mm`, `overlap_mm`, `side`,
+  `other` and a `readings` list. Each number is the one the sentence prints, rounded, so a measured figure can equal
+  its limit. An element is `{ kind, id, authored }`, with `part` (`swing` or `stool`) where only
+  that part is meant. An `open between` boundary (`open-boundary`) has no `id`, and an id over 256 characters is left out
+  (`id_omitted: true`). `readings` holds at most 16; `readings_omitted` counts the rest.
+  `authored: false` marks an id the compiler assigned, which is
+  not one to edit by. Each code declares its fields in
+  `ERROR_CATALOG[code].values`, listed in [error codes](https://github.com/ChanMeng666/archlang/blob/main/docs/error-codes.md) and by `explain --json`. The messages and
+  what `lint()` returns are unchanged.
+- In the library, `diagnosticToJson(source, d, { values: diagnosticValues })` adds the same key. It is read where
+  `lint()` ran, as `rule` is, since a copy of a diagnostic has none. `codeActions` takes the same options as a fourth
+  argument. New types: `CatalogValueField`, `DiagnosticObjectJson`, `DiagnosticReadingJson`, `DiagnosticValuesJson`.
+- A Python package, [`archlang` on PyPI](https://pypi.org/project/archlang/): `pip install archlang` gives the `archlang`
+  command and a `compile()` function. Both run the npm package, so Node.js is needed too.
+- Two shorter names on npm, [`archlang-mcp`](https://www.npmjs.com/package/archlang-mcp) and
+  [`archlang-3d`](https://www.npmjs.com/package/archlang-3d). With `npx`, each starts the
+  `@chanmeng666/` package of that name.
+- New kinds of `overprint` in `lint --json`, `dim-text` and `opening-tag` (`OverprintKind`), for the two texts
+  `W_ANNOTATION_OVERLAP` now reports too. New exports for the seats: `SEATING_SIDES`, `SeatingSide`,
+  `FurnitureSeating` and `SeatingFact`.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md)
+  lists what is known of each door, part by part: opening, frame, leaf, hinge, handle and floor level. Each
+  figure carries its unit, method, revision and the file and line it comes from. What nobody supplied stays unknown.
+  It also lists net floor areas, the floor laid through doorways, doors, windows and panes, with the unrounded
+  change since the parent revision, and checks such a table when one is sent back. Both read your own plan from a
+  file. The tables are for checking, not for ordering.
+- In the repository only: [tools/editor-host/interchange](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md) takes two
+  plans that may export the same files and lists, for each one, what a Plan JSON round trip and a tracing of the
+  sheet still say about it. A window that only stands at the right coordinate is never called centred, and
+  a height nobody wrote is never called checked. Both sides of the room are moved to test it.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md) also takes a list of what
+  each drawing states and where. When a detail is reissued it names the objects that rely on it, keeps the
+  confirmations that still hold, and lists each open question with the values, their places and what would
+  settle it. Which revision replaces which comes from the host, never from the sheet number.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#how-much-of-this-wall-face) also measures one
+  face of one straight wall between two stated ends, with the gross area, each opening and the net area. Where an end, the height, the top or an
+  opening is left open it gives the reason and no net area.
+- In the repository only: [a check to copy into your own project](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/example/projects/README.md)
+  that says whether a changed plan makes the agreed wall move and nothing else. It needs the npm package and four files.
+  One call gives an exit status, the differences in words and a JSON answer, and a check that did not run is
+  never a refusal. Another project changes the data, not the code. `tools/editor-host/wall-move.mjs` now also
+  takes a position written with a unit, such as `4.5m`.
+- In the repository only: `compat-check` holds the field names and types as a surface that only grows, and the
+  [door width example](https://github.com/ChanMeng666/archlang/blob/main/tools/door-widths/README.md) lists the
+  warnings about each doorway with these figures.
+
+### Changed
+
+- What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.
+  The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
+  embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that
+  code and it does not load, the page says so and does not draw the plan without it.
+- The playground's embed page no longer downloads the code that checks suggested edits, which it never shows, when a
+  plan writes a `keep` or a table.
+- `suggest` can judge by the rules you lint with. `archlang suggest --profile <name>`, the MCP tool's `profile`
+  and `suggestTopology(source, { profile, ruleset })` take what `lint` takes. Openings are then tried and
+  ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
+  `accessibility-advisory`) and walls and rooms are matched at their `tolMm`. The playground uses the profile
+  chosen in Lint. With no profile or ruleset the suggestions are unchanged.
+- **Behaviour change.** Automatic overall dimensions now include shallow wall ends and the
+  outside corners of sloping steps. A snapped inner face can meet a short run on a fractional
+  grid. A coarse grid no longer joins a separate run across a gap wider than the host's half thickness.
+- **Behaviour change.** Where there is no parallel straight facade, automatic overall and wall
+  chains reach the outer curved face, including through a window. A door or open passage at
+  the tip leaves just the affected span off the drawing. In a plan without rooms, a bay
+  projecting from a straight facade now measures to that facade (4481.97 becomes 4200 mm).
+- **Behaviour change.** A counter that only touches part of a shared room edge can now
+  leave enough of it open for `W_BOUNDARY_NO_WALL`. Only the stretches that cross the edge count.
+  Wide openings can lose `W_DOORWAY_BLOCKED` where a return just grazes the approach.
+  `W_EXIT_APPROACH_BLOCKED` measures the nearest part of the named piece within the exit strip,
+  so the suggested move can change. At a wide exterior door the warning can disappear
+  when a full doorway's width remains clear. For an outlined low unit or hob, only contact
+  within the window span counts. `W_FURNITURE_OVER_WINDOW` and `W_HOB_UNDER_WINDOW` can report
+  a shorter length or disappear.
+- **Behaviour change.** Where two circular wall faces touch, `describe` can now give the full net
+  perimeter, wall face length and closed floor outlines. The net perimeter of a round room can
+  also change where its edge touches a circular wall face. A shared arc could be missed or counted twice.
+  Where a round room touches the inside of a circular hall, `lint` can now report the remaining
+  floor with `W_FLOOR_UNASSIGNED`.
+- **Behaviour change.** For furniture drawn with `polygon`, `allow … within` measures only the part
+  inside the side strip. A corner move hint checks the outline at the proposed position. A chair
+  facing along a table edge can now get `W_SEAT_FACING_AWAY`, and a table exactly at the reach
+  counts, just as for a rectangular table.
+- In the repository only: Windows and Node 18 CI shards assign and start test files using their
+  own recorded durations. Each shard uploads a timing map for future refreshes.
+- In the repository only: the merge train, gate selection and main sync tests now copy shared Git
+  fixtures into private directories to avoid rebuilding the same history for each case.
+- In the repository only: a test reads the lockfile and fails when a package under the core's optional
+  dependencies leaves out the oldest Node the core supports, or the npm that Node came with. npm skips such a dependency without an error.
+
+### Fixed
+
+- **Behaviour change.** A misspelt name is no longer answered with the same name carrying another number or none
+  (`r_bed1` or `r_bed` for `r_bed2`), in `E_LAYOUT_REF`, `E_PLACE_REF` and `E_UNKNOWN_REF` alike. The hint says why, and
+  the fix that wrote it is gone. `hall1` is still offered for `hall` where it is the only one.
+- **Behaviour change.** Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
+  while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
+  within its own span, and stays nearest its own line; a thickness figure moves along its wall, across
+  it or to the nearest wall of its thickness, never onto a dimension line; and a tag from
+  `schedule openings` moves to the clear place nearest its opening, and never nearer another of its
+  kind, off numbers, room names and other tags. The number of a `dim` you wrote never moves. Where the
+  search ends with no clear place the text stays, and `W_ANNOTATION_OVERLAP` now reports it with a way
+  out. Existing plans can gain this warning and fail `lint --strict`, even where the drawing is the same; `expect` accepts that warning on a door, a window or a wall too. A drawing where none of them
+  touched is unchanged.
+- **Behaviour change.** A door from outside that furniture or a stair partly covers is now measured
+  between its jambs and the pieces. A 1000 mm front door with a cabinet over all but 550 mm of it read
+  940 mm clear, and `lint` said nothing. It now reads 550 mm, and `W_PATH_TOO_NARROW` names the
+  cabinet. Existing plans can gain this warning and fail `lint --strict`, and the widths in
+  `describe().circulation` can go down. Where no one fits through, `blocked[].widestWayInMm` is now the
+  width left at that door, which can be more or less than before. The part of a stair with headroom
+  to walk beneath does not count, read from the height the stair really climbs. Where the widest gap
+  leads into a dead end, the walk past it reads the gaps it goes through. A piece drawn with `polygon` is
+  measured by its outline. A hint to widen such a door is given only where the wider door would
+  clear the furniture too. The work is bounded: a plan past the limit gets `circulation: null` on the storeys
+  not measured, and `lint` reports `plan-budget`.
+- **Behaviour change.** A stair, lift or escalator that closes the door from outside is now named.
+  `W_PATH_TOO_NARROW` says which one stands there, and `describe().circulation.blocked[]` lists its id in
+  the new `runs` field, for each room only those at its own door. Before, the rooms were only listed in `unmeasured` with `no_threshold`.
+- **Behaviour change.** Furniture written `mat` or `doormat` is now stepped on, as a `rug` is. It no
+  longer narrows a walk or takes up free floor.
+- **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
+  said its rooms could be reached while `egress` found no way out. Existing plans can gain
+  `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
+- **Behaviour change.** PDF theme and `style` colours written as `rgb()` or `hsl()` now match the SVG, with or without an
+  alpha value. They used to come out black, white or in the colour of the shape before, with no
+  message. `transparent` and `none` draw nothing, and a floor or ground pattern takes a named colour. The new warning
+  `W_PDF_COLOR_UNSUPPORTED` names a colour a PDF cannot draw, such as `oklch()`, and draws it in grey.
+- **Behaviour change.** PDF text now sits at the same height as in the PNG, in every font and at every angle. It was
+  about 0.16 em too low in Latin letters and 0.27 em in Chinese, Japanese and Korean, enough for a
+  Chinese dimension text to touch its line.
+- **Behaviour change.** A DXF now carries the north arrow and the title block, each where the SVG and
+  PDF draw it and on a layer of its own, `A-ANNO-NRTH` and `A-ANNO-TTLB`. The file's extents hold them.
+  `north hidden` and `title hidden` leave them out, and the file is then the one written before. The
+  scale bar is still not written, because a DXF is at true size.
+- **Behaviour change.** Furniture, fixtures, stairs, elevators and escalators drawn with a colour that has alpha
+  digits, such as `style furniture { stroke: "#33669980" }`, or beside walls that do, now get the same outline colour
+  as with the digits left off, and keep the alpha of their own colour. The outline used to be in the colour of the
+  detail lines. It still is where the walls are wholly transparent.
+- **Behaviour change.** A lawn beside the head of a stair, drawn above flat roofs that are all written lower
+  than it, is no longer taken for a landing. `W_STAIR_NO_LANDING` reports it with both heights and a hint
+  that gives the `eaves` for a roof that does come up to the lawn. Existing plans can gain this warning. It is
+  raised only when each roof there is flat with a written `eaves` and every storey from the roof up to the
+  lawn writes its `height`. A lawn level with a flat roof that has no room under it was wrongly reported, and
+  no longer is.
+- **Behaviour change.** `finish` no longer furnishes a storey as if its stairs needed no clear floor when the stair check has
+  passed its work limit there. It leaves each room it would have filled empty, with the reason in `unresolved`.
+- **Behaviour change.** A room whose only roof on its own storey is marked `status demolish` now says
+  so: `describe --facts headroom` gives `omitted: "roof-demolished"` where it gave `no-lining`, and the `woflv`
+  facts carry the same reason in `withheld_by`. It still has no figures and no headroom lines.
+- **Behaviour change.** A `reception_desk` that stands at a wall and faces its visitors no longer gets
+  `W_FIXTURE_BACK_TO_ROOM` (RM9.985). Its symbol draws the side visitors come to along its back, and the check read it
+  the wrong way round. It now warns when that side is at the wall, and `archlang fix` and `archlang repair`
+  turn the desk. A desk placed with `against` is not turned: the hint gives the `at … rotate …` to write in its place. There is no warning where people are served through the wall: over one up to 1200 mm high, or through a
+  cased opening or an inside window with a sill up to 1200 mm. At an outside window it warns with no fix, and `repair`
+  reports it and does not turn it. A desk drawn across its size warns too, and is turned when one long side is at a
+  wall, not when only an end is. A desk with a `clear` zone is never turned, as its zones would turn with it. Existing plans can gain this warning and fail `lint --strict`: an anchor or
+  `against` with no `rotate` puts the visitor side at the wall. The statement a hint offers for a missing reception
+  desk now puts its staff side at the wall. A reception desk across a cased opening no longer gets
+  `W_DOORWAY_BLOCKED`, as a counter there does not. No drawing changes.
+- **Behaviour change.** Two L-shaped islands sharing a worktop can now raise
+  `W_FURNITURE_OVERLAP` even when their returns only touch. `repair` names both fixed outlines.
+  Rooms sharing floor can likewise gain `W_ROOM_OVERLAP`, and an outdoor area sharing
+  room floor can gain `W_OUTDOOR_OVERLAPS_ROOM`. Two pieces meeting at an inside corner
+  lose the overlap warning when each contact is at most 1 mm deep on either axis. A shallow
+  contact can now raise `W_FURN_CLEARANCE` if the piece still blocks the front of a fixture.
+  Column warnings can show different dimensions. They measure the actual contact across
+  the exposed parts of the column. A piece drawn less than 1 mm into it no longer warns.
+  A TV over a `tv_unit` drawn with `polygon` still warns, with a suggestion to move or resize
+  a piece. The outline has no built-in TV.
+- **Behaviour change.** A long room or ground name, or a long `dim … text`, is no longer cut off at the edge of the page.
+  The page can become larger, and a name can stand outside its room. It
+  moves to clear paper or wraps, at the size it had and never over other text, lines, walls or the north arrow.
+  Chinese and other full-width text wraps without spaces. The name of a room inside another, or on a lawn, is led back to
+  its own floor by a thin line, and a name so led is not reported as off its floor. A name pinned with `at` keeps its point
+  and only wraps. Where no clear
+  place is found the page's margins make room for the text, and if the page is then larger than its `paper`,
+  `W_DRAWING_OVERFLOW` quotes it. A plan whose text all fitted on the page is unchanged. PDF and DXF
+  files place each line of a wrapped, turned text where the SVG does, and a DXF `DIMENSION` keeps the line breaks.
+- **Behaviour change.** On a thick wall drawn in feet and inches, `compile` now goes by the lengths as written,
+  as `describe` and `lint` do. A room that stands on the face of a `16in` wall could be drawn 1 mm off it, and the
+  opening schedule then left the room out of ROOM(S). On a wall thicker than 600 mm, `flush` measured from the
+  room's edge and a fixture was not turned to its wall; both now go by the wall's face, in `repair` and `finish` too.
+  Where sums of inches draw a shallow room several millimetres off the face, a door could open to the other side or
+  stop with `E_SWING_SIDE`; it now opens to the room. The reverse also happens: a plan that compiled because only
+  one of two rooms was drawn on its wall now stops with `E_SWING_SIDE`, for the door has floor on both faces. Name
+  the room, as in `swing into hall`. Room edges with an `arc` and edges partly shared with another room are read this
+  way too, also by `describe` and `lint`. A plan whose `if` chooses a place by the rounded length is read as drawn,
+  also with three branches, where `describe` used to report a contact that was not there. Every further reading
+  counts toward the plan's one evaluation step budget; a plan that leaves too little of it is read as drawn. Plans
+  in millimetres are unchanged. The playground and the embed page load the code that compares the lengths only for a
+  plan in feet and inches. If it does not load, the page says so and does not draw the plan without it.
+- **Behaviour change.** A component imported by name now calls the components of its own file.
+  `import "m.arch": s1` used to fail with `E_UNKNOWN_COMPONENT` when `s1` called a component that
+  only `m.arch` has, or silently drew one of the same name from the importing plan. A plan that
+  relied on its own component replacing the library's of the same name now draws the library's.
+  To keep yours, write the component that calls it in your plan too.
+  A call looks in the file its component is written in, then in the file of the component that
+  called that one, and so on up to your plan; a file imported whole (`import … as`) looks only in itself.
+  `describe()` now lists the heights of a plan whose only `height`, `sill` or `head` is written in a
+  component that an imported component calls, as it does when all of it is in one file.
+  Plan JSON, the quantities and the lint read those heights too. `W_STAIR_TOO_STEEP` and
+  `W_STAIR_RISER_TOO_HIGH` used to skip the storey height of such a plan and can now appear.
+  `impact`, `describe --facts depends`, `refactor` and the lint read the same component, whatever
+  the order of the imports.
+- PDF export now writes each colour, line width and dash before the path it is for. They used to stand between the path
+  and its paint, where the PDF standard allows none. A drawing looks the same, but the file's bytes change.
+- A roof marked `status demolish` can name walls that are marked `status demolish` too, as `wall <id>` or
+  in a list. It was refused with `E_ROOF_WALL`. A roof that stays still needs walls that stay.
+- A plugin that wraps a door, a window or an opening and resolves it in a context of its own, built from the members
+  `ResolveCtx` declares, now gets the edit that moves an opening from past the end of its wall back onto it, as
+  `compile()` gives it. Such a context hands the `answer` of `diagWithOpenings` on as it was given.
+- Text printed to be pasted into a plan now clears its warning without bringing another in five more places.
+  `W_BOUNDARY_NO_WALL` now quotes one partition that runs the whole boundary, past a door that stands on no wall; it
+  used to stop at the door's jamb. It quotes none, and says why, where that door is written for another wall, is in a placed component that draws no such wall, or
+  would stand in or too near a wall that meets this one, where the boundary is open in two places, and on a storey
+  with no wall whose doors and windows a first one would leave off it. The WC that `W_ROOM_MISSING_DEFINING` and
+  `W_ROOM_NO_FIXTURE` place in a room labelled accessible stands beside a side wall, as
+  `W_ACCESSIBLE_WC_SIDE_WALL` asks; where no place tried does, nothing is quoted and the hint says so.
+  `E_UNKNOWN_REF` on a room no longer guesses one that may be another, one the clause names already, or one whose
+  edge cannot be read there: `r_living` is not offered for `r_dining`, and the hint says why. A `keep` is offered only a name it can read and holds
+  with, and none where another name in it is wrong too. `W_OPENING_OVERLAP` now also points at the other
+  opening (`relatedSpans`), which its "Or move" hints are for.
+- `suggest` no longer reads as "nothing to add" where it did not look. A plan too large to draw, and one
+  whose closed yards or ground were too much to read, now give `incomplete: true`.
+  A door onto ground that could not be read is left out, since it may open into a closed yard.
+- Running `suggest` first no longer changes what `describe()` and `lint()` then say of the same plan: both could
+  gain the note that the street or path check reached its limit, for ground none of the plan's doors open onto.
+- `windowFloorSide(elements)` now gives the side the drawing uses for a plan in feet and inches too. For a thick wall
+  whose room meets its face only by the written lengths, it could name a side where the plan draws no sill.
+  `toScene(resolvePlan(src).ir)` draws such a window as `compile()` does. The opening tags and wall-thickness figures
+  in that drawing can move too, to where `compile()` puts them. The 3D preview now
+  decides a window's inside the same way, and a window over half a circle follows its curve there.
+- A position offered for a refused opening no longer runs into something `lint` then reports there. For
+  `E_OPENING_NIB` and `E_OPENING_HOST_AMBIGUOUS` the nearest position, the widest fit and the two ends to
+  measure from overlooked a wall that reaches the host by its square end only and a curved wall that passes it
+  part-way along. They now keep off both, and off a column before a door or a cased opening. Where only
+  places with a column before them are left, the nearest is still offered and says so: for `to jamb`, the
+  widest fit and a wall two components each draw as well. A cased opening wider than 1200 mm keeps off a
+  column only where less than 1200 mm of it would stay clear, as `lint` reads it. The edits for an opening
+  off its wall or past the wall's end now see a column that a placed component draws, and wait for a person.
+  This change refuses no plan that compiled: a position you wrote is reported by `lint`, as before.
+- `finish` keeps consecutive comment lines with the `scale` they precede when adding `paper`.
+  The title's insertion offset now accounts for spaces and tabs before the closing brace.
+  On multi-storey plans, `repair` names the floor in the log for changes and unresolved pieces.
+  When `fix` reaches its pass limit with another automatic edit available, it suggests running
+  again on the result and adds `canContinue: true` to the JSON report.
+- In the repository only: `check:quick` splits long Vitest commands into batches and reports
+  launch failures. Deep fuzz tests below the standard timeout cap get more time for extra
+  draws, up to that cap. The root changelog check flags relative Markdown links that touch
+  added prose and suggests absolute URLs for GitHub Releases.
+- In the repository only: a push to `main` that changes only records now reads the CI runs behind it back to the
+  last full one, when it starts and when it ends. If one of them was run again and is not green, the push runs
+  every leg or fails, and it no longer closes the issue that says `main` is red.
+- In the repository only: `check:quick` now selects the argument spread guard for TypeScript changes
+  under `packages/archlang-3d/src/` as it does under `src/`. It also finds source scans that use a
+  directory constant or a filtered file walk.
+- In the repository only: the DXF door-move example leaves ambiguous door parts unassigned,
+  recognises wall faces shared with neighbouring openings and checks curved walls at the opening.
+  A confirmed missing part gives `failed` even when its displacement is unknown, while ambiguous
+  evidence at the required position gives `undetermined` if no error is proven.
+
+## [1.90.0] - 2027-01-01
+
+### Added
+
+- Draw a furniture footprint with `furniture <kind> polygon (x,y) …`. The outline is used for collision,
+  clearance and walking checks, appears in `describe()` and round-trips through Plan JSON. The 3D preview shows
+  a plain block and records the approximation (#2783, thanks to @bemky).
+  - After its points the form takes only `label` and `in <room>`, no `size`, `rotate` or `against`. An outline with
+    fewer than three corners, crossing edges or no area is `E_FURN_POLYGON`.
+  - Lint reads the outline for overlaps, walls, columns, door swings, doorways, exits, stairs, voids, windows,
+    `clear` zones, walking routes, the worktop beside a hob, the table a seat faces and the room a piece is in. A
+    piece drawn this way has no front, back or sides, so the checks that need one of its own leave it out. A
+    U-shaped worktop in front of a sink, basin or WC can still be reported by `W_FURN_CLEARANCE` when the middle
+    is clear. Where an outline was left out of a measure, `clearances` in `describe()` has `outlines_unread: true`.
+  - `transform --scale` scales the outline with the plan. `repair` does not move such a piece. Where lint flags one
+    for an overlap, a wall, a doorway, a door swing, a stair or the wrong room, `unresolved` names it.
+- `symbolSeating(category, { w, h })` in the library says where a symbol that draws its own seats puts
+  its top and each seat, measured from the centre of the piece: a `dining_table`, `meeting_table`,
+  `outdoor_table`, `workstation`, `reception_desk`, `bar_counter`, `vanity`, `piano` or `picnic_table`,
+  by any of its names. A piano has a bench only where its space is deep enough for one. It gives
+  nothing for other furniture. The 3D preview builds these pieces from it.
+  No drawing, fact or check changes.
+- The editor example `tools/editor-host` names a room that only gains or loses net area when its host did
+  not list it, for a room's width, a shared set, a door type and one door's width. The receipt in
+  `packages/web-component/examples/streamdown` names such rooms too. The example is not part of the npm
+  package.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md) also lists the walls
+  to check again when the plan did not change, by height, remodel status and category. A renamed or
+  split wall is offered as a candidate to confirm, never matched on its own.
+- A program that calls the library can set the clear depth `W_FURN_CLEARANCE` asks in front of a piece, by
+  category: `lint(source, { ruleset: { frontClearanceByCategoryMm: { wc: 533 } } })`. The figure may be deeper or
+  shallower than the catalogue's, and the hints follow it. It is measured to furniture, never to a wall or a
+  door, and under a deeper figure a piece that walls hide completely doesn't count. A shallower `clear front` in the plan still doesn't
+  silence the warning. Only a category with a clearance in the catalogue can be set; any other name, or a
+  figure that is not a number above 0, is `E_RULESET_VALUE`. Unset, nothing changes. `furnish` and
+  `finish` keep the catalogue's figures (#2773).
+- `lint(source, { ruleset })` reports `E_RULESET_VALUE` when `minRoomAreaByUseM2`, `minRoomShortSideByUseMm`,
+  `minPathClearWidthByUseMm` or `frontClearanceByCategoryMm` is not a plain object, such as a number, an
+  array, a `Map` or `null`. The three older tables used to ignore one or read an array's positions as uses.
+
+### Changed
+
+- The playground downloads less code before it first draws. What draws schedules, legends, notes and outdoor
+  areas, measures `keep` rules and checks suggested edits loads before the first drawing only for a plan that
+  needs it or comes from a link or a draft, and otherwise just after it. Every drawing and message is the same as
+  before. If a plan needs that code and it does not load, the page says so and does not draw the plan without it.
+  The next drawing asks for it again; some browsers, Safari among them, may need a reload first.
+
+### Fixed
+
+- With a straight partition inside a circular exterior wall, automatic overall dimensions
+  reach the outer faces even with an inner courtyard or two matching semicircular walls.
+  A room inside a curved end no longer cuts the overall span short when another room
+  is rectangular. If the split arcs leave an end uncertain, that overall span is omitted.
+- **Behaviour change.** At a fully open `open between` boundary, `dim clear` and `dim faces`
+  keep the written endpoint and report `W_DIM_NO_WALL` when only a neighbouring wall end
+  is in reach. Even a point in line with that neighbour's face can now warn. For example,
+  `dim clear (0,2950)->(2940,2950)` still reads 2840 mm with a left face at 100 mm,
+  but warns if the partition at 3000 mm starts at y = 3000 mm beyond the open run.
+- At a change of thickness between two measured walls, a sloping wall paired
+  with the thicker end now keeps its mitre without leaving a notch in the
+  shared face. A return from (5000.2,360) to (6000,3000) beside the step
+  at (5000,0) still leaves a gap without a warning. Its end is 0.2 mm
+  away from the thicker axis endpoint and does not pair.
+  A partition opened over its whole span with `open between` no longer
+  extends either wall past the measured step.
+- `W_WALL_FACE_OVERRUN` now reports a thick end projecting past a crossing wall
+  even when a thinner wall continues in line. The hint identifies the two
+  measured endpoints to move together and leaves the crossing wall in place.
+  For a sloping end on a grid, it gives a point on that grid.
+- **Behaviour change.** Plan JSON keeps a change of thickness between two walls measured on one face. Two `face left`
+  walls, 720 mm and 450 mm, that meet at (5000,0) used to come back as plain centreline walls. The
+  thick one then ran 360 mm past the joint, the room's net area went from 22.78 to 22.68 m², and
+  nothing said so. In such a plan each `face` wall now also has
+  `"face": { "side": "left", "points": [...] }`, the run as written. The version is still 1, and a
+  document without such a step gains no `face`. On input `face` sets the wall and `points` is not
+  read: edit `face.points`, then `points` to match. `W_JSON_IGNORED_FIELD` says when the two differ,
+  and when a wall at such a step has lost its `face`. Version 1.89.0 warns that it does not know
+  the key and reads the centrelines as before.
+- An OpenPlan3D import that succeeds now compiles, unless the plan reaches the compiler's coordinate
+  range or is too large to compile. A door, opening or window taller than its wall
+  stops at the top of the wall: a 210 cm door in a 200 cm wall gets `head 2000`, not `head 2100`,
+  which the compiler refused. A window that starts at or above the top of its wall is left out, and so
+  is a wall, door, window, opening, stair or column with a thickness, width, depth or side that rounds
+  to 0 mm. A door or window whose height rounds to 0 mm stays at the default height, a door no higher than
+  its wall; such a window in a wall lower than 2100 mm is left out. An opening at the very end of a wall no longer lands past it. Each cut
+  and each omission is in the report.
+- **Behaviour change.** An OpenPlan3D wall called `exterior` or `partition` is imported as `w_exterior`
+  or `w_partition`, listed under `ids` and in the command's output. An opening `on partition` matched every partition, not
+  the wall with that id. Drawings do not change.
+- The OpenPlan3D import report lists two fields it used to lose without a word: a wall's `height` when
+  its two end heights replace it, and a room's `details.roomType` that is not text.
+- `planJsonToArch` and `planFromJson` refuse a hole in a list they read (`walls`, a wall's `points`, a
+  room's `uses`) with `E_JSON_SCHEMA`, and stop that list there. A hole in `walls`, `rooms` or `openings` used to throw a
+  `TypeError`; one in a wall's `points` or a room's `uses` was skipped without a word, so the wall lost a corner.
+  A hole in `arcs` still reads as a straight edge, and lists that are output only are still not read. `openPlan3dToArch` does the same with `E_IMPORT_FORMAT` for
+  `stories` and `sections`.
+- **Behaviour change.** Furniture sized in metres now gives a warning in the cases below.
+  `furniture sofa … size 1.8x0.9` draws a sofa under 2 mm long, and now raises
+  `W_LENGTH_IN_METRES`, as a room size and a wall thickness already did. It fires when both
+  sides are under 10 mm, or when one such side is not a whole number (`size 1800x0.9`). When both
+  sides are written numbers, the hint gives the clause in millimetres (`size 1800x900`). A side
+  with its unit (`size 600x6.4mm`) is never taken for metres. One small whole number beside a long
+  side stays quiet, so a 5 mm pane (`size 1200x5`) passes and so does a slip such as `size 1600x2`.
+  The drawing does not change, but a plan with the warning now fails `validate --strict`. For room
+  sizes and wall thicknesses too, the hint is now left out where its clause would be reported again.
+- A room could be refused as crossing itself (`E_ROOM_POLY_SELF_INTERSECT`) where a curve peels off a
+  straight edge, or off another curve, along its tangent. The curve's end is rounded, so it can cross that
+  edge again. The outline is accepted when they part by no more than 0.01 mm before they meet again. It is
+  still refused where the far end of either edge lies within 0.01 mm of the other (#2784, thanks to @LB-Mike).
+- Editor completion keeps the room and wall ids on the statement after a door
+  that ends with `swing in`. It offers a function's parameters until its body
+  ends, and another room inside `around [a …]` and `except a …`. Inside a
+  `component`, `level`, `strip`, loop or condition it offers only statements
+  that can stand there. The braces of `title`, `site`, `axes`, `theme`, `style`
+  and `sheet text` offer their own fields. `paper`, `legend`, `site`, `notes`,
+  `keep` and `expect` now have completion and hover help, and hover explains these words only where a statement begins, not in an id. Hover and Go to
+  definition no longer take the `x` of an unfinished `1500x` for a parameter
+  named `x`. Hover says that only the sliding family of doors takes `open`, and
+  that a piece of furniture may omit `at` and `size`.
+- **Behaviour change.** `archlang fix` and the editor's preferred quick fix correct a misspelt word
+  only after trying that edit alone. The error must go, and no other error may appear
+  except a repeated id that the misspelt statement hid, an imported file that
+  cannot be read, or a later misspelt word with a fix of its own. The trial does not check the drawing size limit. A word it does
+  not try stays a suggestion.
+  `parse()` and the embed try nothing, so there every spelling fix is a
+  suggestion. `heights 2100` at
+  the end of a door's line used to become `height 2100`, which set the storey
+  height of the whole building. It is now a suggestion, as is every correction
+  that would add a plan-wide setting. Use `--unsafe` to apply suggestions.
+- **Behaviour change.** `describe()` now lists a round room and a polygon that follows its curve as
+  adjacent when they stay within the adjacency tolerance, not only when the polygon's corners lie on
+  the curve. A 48-sided room of radius 2100 around a circle of radius 2000 is one example. A short
+  run of facets that leads smoothly into more short edges may need corners written more exactly than
+  whole millimetres. Two
+  circles, one just inside the other, no longer stop being adjacent at the exact distance where they
+  touch. Existing plans can gain entries in `rooms[].adjacent`. Rooms that meet only at a point are
+  still not adjacent.
+- **Behaviour change.** `lint` reports more openings that a wall stands in or that miss their wall, so a plan can gain warnings. `W_OPENING_AT_JUNCTION` counts a wall that reaches a straight host by its square end only, and a curved wall that crosses the host part-way along itself, the same as one drawn with a vertex at the crossing. `W_OPENING_PAST_WALL_END` reports an opening beyond an arc's end where another wall meets it, one wholly beyond its wall's own corner, and says when the wall stops at an `open between` boundary instead of naming another wall. Every plan compiles as before.
+- Automatic off-wall fixes no longer put an opening across such a wall. Where a column stands in front of the doorway, within the reach of a hinged or folded leaf or of a garage door's panel as drawn without `lift`, the fix needs review instead of applying by itself. The same holds for the fix of a position past the wall's end (`E_ATTACH_POS_RANGE`), which also needs review where another wall meets the host between its ends, since the place then chooses which room the opening is in. That fix reads the whole straight run at the wall's end, past a vertex on it.
+- **Behaviour change.** `archlang fix` attaches an opening that stands off every wall only when the plan shows which wall was meant: the statement names it (`wall <id>`, or a category with one wall), or the opening stands on the boundary of the two rooms that wall divides. Either way, every room it stands in or beside must be one it still joins, and in a placed component that holds no room the edit always waits. It used to take the nearest wall, so an interior door whose partition had been moved or deleted could become an exterior door. Any other off-wall edit now waits for review (`--unsafe`), and editors no longer mark it as the preferred fix. Warnings and drawings are unchanged.
+- **Behaviour change.** A lock (`impact --lock`, `impact(…, { lock })` and the MCP `impact` and `edit`
+  tools) now reports an element that stays in place but is placed by another rule. Examples are a door
+  changed from `at center` to `at 2000 from start`, or a room changed from `at (4000,0)` to `right-of a`.
+  It also reports one whose placement reads a name that is defined another way (`let HALF = 2000` →
+  `W / 2`). Such a check used to pass and now exits with status 2. `impact` and `diff` list both
+  as `changed`: the row quotes the two clauses, or names what is defined another way. `diffPlans()` lists
+  only an element whose own clause was rewritten. Its `rooms` can now carry
+  `change: "changed"`, with `placementBefore` and `placementAfter`. Spaces, comments, arithmetic on written numbers,
+  `50%` for `center`, written-out defaults and renaming a top-level `let` are not changes. Renaming a
+  component's parameter or a `for` variable is reported.
+- `impact` and `diff` now list an edited `axes` position and a zone whose label or `fill` changed, or that was
+  added or removed. They used to say that nothing changed. The rows have kind `axis` or `zone` and no `id`.
+- **Behaviour change.** A second `title { … }` block now keeps the earlier block's fields that it does
+  not write, as the documentation said. Before, it dropped them all. A plan with two blocks can gain
+  rows in its title block, in every export and in Plan JSON. `W_SETTING_REPEATED` names the fields
+  that still apply and the fields overridden. A third statement of any setting now names every clause
+  still in force, also one only the first wrote.
+- **Behaviour change.** `style furniture { fill: … }` under `theme rendered` now also drops the pale
+  wash of a `timber`, `carpeting` or `stone` floor, as the documentation said and as
+  `theme rendered { furniture: … }` did. The furniture swatches of a `legend` are now drawn with the
+  plan's `style furniture` block, fill and stroke, under every theme, as the pieces are. Before, they
+  kept the theme's own colours.
+- **Behaviour change.** In a plan with `terrain`, a lining on the outside wall now reports its ground
+  figures in `describe --json` when the room is drawn to the wall's centreline. Before, it reported
+  `ground_omitted: "interior"`. A lining on a partition between rooms stays `interior`, also when the
+  partition is two walls that touch. Where the two walls stand apart round an open cavity, its lining
+  can now report ground figures, as the two walls already did.
+- Hints that did not help when followed: a `strip` beside or inside `level` blocks no longer gets
+  sent from `E_LEVEL_MIX` to `E_STRIP_NEST` and back. Both now say to place each room.
+  `E_ROOF_CEILING` no longer suggests a `flat` for two linings that never meet.
+  `W_SEAT_DRAWN_TWICE` suggests a `table` in place of a `bar_counter`, not a `counter`, which
+  needs a wall and clear floor in front. `E_LEVEL_MIX` lists `datum level` among the settings
+  that stay beside the levels, and so does the exported `PLAN_SETTING_KEYWORDS`.
+- An error about a name that is not in the plan now gives the nearest one that
+  is: a wall, room, stair or other element named by an opening, furniture, a
+  curve dimension, a roof, `walls from rooms`, `facing` or a stair landing, and
+  the room in a door's `swing into`. When one name alone is nearest,
+  `archlang fix --unsafe` can write it. Names equally near are all listed (at most
+  three), in name order. A dotted name is looked up in its own instance only.
+  Nothing is suggested when no name is near. The opening a distance is measured
+  from, `keep stacked`, `impact --lock` and the room refactorings give the hint too.
+  An unknown `theme` or `style` key names one nearest key. No plan compiles
+  differently.
+- Plan JSON keeps a `to jamb` measure on a wall with a written `id`, unless the id is over 80
+  characters or could also name another wall or a room edge, or the wall is `status demolish`.
+  Those openings still export their resolved point alone. `door on p at 900 from start
+  to jamb width 900` used to export only its resolved point, so changing `width` after a round trip
+  moved the measured jamb. The opening's row now adds
+  `"on": { "wall": "p", "at": "900 from start to jamb" }` beside the same `x`, `y` and `wall`. This
+  includes measures from another opening and openings inside a placed component. The version is
+  still 1, and rows for other positions are unchanged. When you read such a document back, `on` sets
+  the position. To move the opening, edit `on.at`, or remove `on` and edit `x` and `y`. A row with
+  such an `on`, both `x` and `y` and its wall's category no longer gets `W_JSON_IGNORED_FIELD` for
+  them, so a changed `x` or `y` there has no effect and no warning. Version
+  1.89.0 reads the same position, but warns that it does not use `x`, `y` and `wall`. The export no
+  longer lists such an opening under `opening host`, because it comes back on its wall.
+- In a placed component, Plan JSON keeps a room relation measured from an opening on a wall that
+  `walls from rooms` derives there. It used to write the resolved point instead.
+- Other long texts are now cut between whole letters and emoji too: an unknown `context --for` or
+  MCP `reference` topic, the two values or drawn texts in a refactoring refusal, words, import paths
+  and long source lines in CLI messages, and the profile name a hosted `/check` refusal quotes.
+  Backspace in the playground's example gallery removes one whole letter or emoji from its filter.
+- **Behaviour change.** Text in the sheet tables no longer covers the value beside it or leaves the
+  frame. Surface, zone and opening cells are cut with `...` at the width their letters draw, so an
+  outdoor surface named with 15 capital `W` is cut before KIND. A room name can still run into the empty
+  half of the AREA column, and is cut there. Notes in wide letters wrap sooner, and ten notes or more
+  keep their numbers inside the frame. The opening schedule's WIDTH column widens for a figure such
+  as `1001.05`, the legend widens for a long `floor` word or zone name, and
+  NOTES widens for a long caption. A zone name past 40 characters is cut in the legend.
+  A width that rounds to `0` prints `<0.01`.
+- **Behaviour change.** The scale bar and the title block are drawn whole and apart. At `scale 1:1`
+  the 500 mm bar ran off the sheet; it is now as short as 0.02 m. Where the two overlapped, on a
+  narrow or tall drawing, they stand at the sheet's margins, or side by side on a wider page when
+  the plan has no `paper`. `--combine-levels` can then choose fewer columns for a very tall plan.
+- **Behaviour change.** `W_TITLE_OVERFLOW` also reports a storey name from `level` that draws wider
+  than its row, a value in wide letters that leaves the title block's frame, the `not_to_scale` words,
+  and on every storey a LEVEL caption from `sheet text` that meets the storey's name.
+- A north arrow pointing sideways no longer runs through its own word from `sheet text`, and the
+  arrow and its word from `sheet text` stay on the page at every bearing.
+- The editor, rename and the dependency report hold what a plugin hands back to one check. A plugin
+  whose statement lacks its fields, whose `reads` carries a span that cannot be read, or whose
+  `resolve` throws no longer makes hover, completion, go to definition, signature help, a refactor
+  action or a rename throw. A name written in such a statement is not renamed. `impact()` reports a
+  plugin value that throws when it is compared as not compared, and accepts an element whose id is
+  not a string. A rename is refused when the plugin cannot resolve the renamed plan.
+- **Behaviour change.** A plugin whose `parse` throws, reads nothing of the source, or returns
+  something that is not a statement, is now the error `E_PARSE` ("Invalid plugin statement") at that
+  statement. `compile()`, `describe()` and the editor used to fail on it. So is a statement of a built-in kind without the fields of that kind, or of a kind
+  nobody registered, when the plan cannot be resolved with it: `compile()`, `describe()`, `lint()`
+  and `impact()` used to throw. The hint names a missing field of the statement, or quotes what the
+  plugin threw. For a value inside a field that is missing or cannot be read it may name the
+  statement alone.
+- **Behaviour change.** A window now belongs to the rooms beside it on its own wall. A window wholly on
+  one side of a partition no longer lights the room on the other side, so that room may gain
+  `W_BEDROOM_NO_WINDOW` or `W_HABITABLE_NO_WINDOW` and fail a brief's `windows: {min: 1}`. Add a window
+  on that room's own stretch of wall. `windows[].room` in `describe` no longer depends on the order the
+  rooms are written in. For a window between an indoor room and a terrace, it names the indoor room.
+  The door and window schedule follows the same rule. It names the room `describe` does and, on a wall
+  between two rooms, the one across it. For a window centred on a gap between two rooms, it
+  names both.
+- Reading which rooms the windows light is bounded work. Where a plan is too large for it,
+  `windows[].room_omitted` gives the reason and `describe --room` keeps those windows, `lint` lists the rooms whose daylight it did not judge, a
+  brief's `windows` reports `E_INTENT_UNMEASURED`, and the schedule prints `-` for each window.
+- **Behaviour change.** A window near a corner now faces the way its own wall does. It could report the
+  side wall's direction, which also affected `W_ROOM_NOT_EQUATOR_FACING`, a brief's `facing` and the
+  taste criterion R12 (dwelling aspect).
+- **Behaviour change.** A `glazed_sliding` door with daylight on one side now lights the same rooms as a
+  window in its place. This covers a door in front of two courts, a court beside part of the glass and a door
+  shared by two rooms. Their no-window warnings disappear. An `expect` on one can then produce
+  `W_EXPECT_UNFULFILLED`, and a brief with `windows: {max: 0}` can report `E_INTENT_NO_WINDOW`.
+- **Behaviour change.** For daylight, a `Glazed` balcony, terrace, veranda, loggia, deck, court or courtyard now
+  counts as indoors, so glass facing it admits no daylight.
+- More Chinese names say whether a place is closed over: `没封阳台`, `没有封阳台` and `无封阳台` are outdoors in every
+  check, and `封 阳台`, `封南阳台`, `封窗阳台` and `封顶露台` are indoors. `绿化带庭院` is a courtyard.
+- `finish` names a piece that `lint` still warns is missing (`W_ROOM_MISSING_DEFINING`) even if its own list
+  does not require it. A bathroom with a WC and a basin but no bathtub or shower used to get an empty
+  `unresolved`. Nothing is added to such a room, as before.
+- `finish` names the option that replaces the sheet as you would type it: `reissue: true` from the library
+  and the MCP tool, `--reissue` from the CLI. The playground names its Reissue sheet button.
+- **Behaviour change.** When a loop over a range makes another number of turns and the value of a name from
+  outside it was edited too, as in `let W = 300` with `wing(i*3000+W)`, `impact` and `diff` now say they
+  cannot determine whether the furniture those calls draw moved. They used to match the turns in order, as they
+  still do for rooms, walls and columns. The name may hold a
+  number, a switch, a word or a list, be assigned more than once, and be read through other names,
+  functions and imports. One edit of one word that changes both, such as `N` in `0..N` and in the pitch
+  `W/N`, is still followed when the imported files read the same. Make the two edits one at a time, or write `place … as` names, to have the furniture followed.
 - Advice that left the problem standing when you followed it:
   - A use the language does not have (`uses shop`) is now the only error for that room. The room is
     kept, so doors, walls and furniture that name it no longer report it as unknown.
@@ -18,17 +1158,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     another room remains. Otherwise it says to replace the statement with a wall.
   - Where rooms enclose a courtyard, the message says to cover the hole to the wall centrelines.
   - The fix for `E_PLACE_POLY` starts with `at (x,y)`, which works for every polygon.
-  - The quick reference says that a column's `at` is its top-left corner and how to centre one on its axes.
-- `W_HABITABLE_NO_WINDOW` names the wall of a curved bay window. It used to say that no `exterior` wall
-  runs along the room's outside edge when the bay stood out farther than the wall tolerance. Where the
-  middle of the bay lights another room, the hint says where on the wall the window goes.
-- `suggest` keeps a door clear of furniture on both sides of the wall. It used to check only the room
-  the door was for. If no stretch fits, it no longer offers a door that hits a piece there.
-- `suggest` says when a choice would add warnings: the choice lists them in `warnings`, with the code and
-  message of each, and any standing warning it would make say more. These come from `lint`'s default
-  profile. Among equally good routes, choices that add none still come first.
-- On a plan with a `grid`, `suggest` prints coordinates and widths that fall on the grid, so pasting a
-  choice no longer adds `W_GRID_SNAPPED`. A door's width is rounded up, never below 900 mm.
+  - The quick reference says that a column's `at` is its top-left corner, and the language reference shows how to
+    centre one on two axes.
+- `W_HABITABLE_NO_WINDOW` names the wall of a curved bay that opens into the room, on thin and thick walls and
+  where the room holds only part of the bay's mouth. It names a place where `describe()` gives the window to the
+  room once the plan's `grid` has moved it. Where the middle of the wall is not such a place, the hint says where
+  the window goes, for example `at 25%`. Where a 1200 mm window does not fit there, it says how wide one can be.
+  A partition across the mouth of a deep bay rules it out, even when its ends are close to the room.
+- `impact` no longer calls a warning healed or broken when one of the two plans does not resolve. That plan
+  was never checked for warnings, so only errors are listed, `unchanged_count` counts only errors, and the
+  text says that warnings were not compared. Breaking a plan with a duplicate id used to "heal" its
+  `W_BEDROOM_NO_WINDOW`, and repairing it "broke" the bedroom again.
+- `impact` compares a plan without `level` blocks with the lowest storey of one that has them. Putting a flat
+  plan inside `level 0 { }`, the first step of adding a storey, used to list every warning as both healed and
+  broken, every `keep` as both removed and added, and every written id as `undecided`. It now reports no change.
+- `impact` gives the reason when `walls from rooms` itself was edited. A new thickness, a changed
+  `open between` clause and an added or deleted statement are `edited`. They used to be `unexplained`.
+  An exterior wall that changed because a room was removed now names that room. A room written `clear`
+  names the derived wall whose new thickness resized it.
+
+## [1.89.0] - 2027-01-01
+
+### Added
+
+- Ask for the corner between a bed's foot and its side with `clear corners`, for example
+  `clear front 750 clear sides 750 clear corners`. It keeps free the rectangle where the front meets each side you
+  wrote, takes no depth of its own, and needs `clear front` and a side. A short corner is `W_FURN_CLEAR_SIDES`,
+  with the shortest move that clears it and the direction. `clear corners allow bench` lets that kind of piece stand there. `describe --json` reports each corner in
+  `furniture[].clear.corners`, and Plan JSON carries `clear_corners` and `clear_allow.corners`. Plans without it are unchanged.
+- Completion after a furniture `clear` offers the zones the statement has not written yet.
+- Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
+  or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
+  for rename and go to definition.
+  Lint hints that suggest moving or resizing `sky` name the openings that go with it.
+  A position quoted by `W_OPENING_AT_JUNCTION`, `W_OPENING_OVERLAP`, `W_OPENING_PAST_WALL_END` or
+  `W_CONNECTOR_AMBIGUOUS`, a narrower width and the `W_DOORWAY_BLOCKED` fix are checked with them
+  where they land, in the same rooms.
+- The playground now loads its compiler in the background after you open it, even if nothing on the
+  page is moving. In Chromium browsers, that load could wait until something on the page was redrawn.
+  With data saving on, or on a 2g connection, it still loads only when you need it.
+- The editor example `tools/editor-host` says why each wall move failed (card AF107). `wall-move.mjs`
+  takes the positions to try and the host's own record. It tells apart rounding by the grid, an
+  opening that does not fit and an entrance that now opens into another room. A check that never ran reads
+  `not checked`, never a pass or a broken lock. Each fix the compiler suggests is applied to the
+  draft and listed with the requirement it gives up. The example is not part of the npm package.
+- An example for a person who receives drawings, run from a checkout of the repository
+  (`scripts/dxf-receiver`). `door-move.ts` measures a moved door's wall opening, leaf and swing arc
+  in the DXF files themselves and checks that all three moved by the ordered distance. It names the entity that
+  stayed behind and how far off it is, and answers `undetermined` when a file does not settle the question.
+  It changes no command and no drawing.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md) reads two traced
+  records that draw the same plan and shows which window follows the wall when the room grows.
+  Coordinates alone stay pending. So does a note with a mismatched scale, end or storey.
+- In the repository only: the [door width example](https://github.com/ChanMeng666/archlang/blob/main/tools/door-widths/README.md) lists each doorway with its
+  drawn width, its leaves, the deduction behind `estimatedClearWidth` and the narrowest figure on the
+  route to each room, a doorway or a stair flight. Supply a section of the real door to add the widths at the stop and at the
+  handle. Without one they read as unknown, with the reason (card AF106).
+- The editor example `tools/editor-host` can widen a room whose width is an expression (card AF105).
+  When `edit` answers `expression`, `parameter-edit.mjs` changes the one number the host allows, lists
+  everything that moved and checks the draft against the host's own record. It stops when the number
+  reaches anything the host did not list. The example is not part of the npm package.
+- The editor example `tools/editor-host` records what became of each tool call (card AF110).
+  `receipts.mjs` tells the next person or program which checks never ran, which are unknown because no
+  reply came back, and which passed or failed. A call cancelled before it was sent is never read as a
+  refused drawing. It keeps the last verified draft apart from the one still open and names the next step.
+  It sends nothing by itself. The example is not part of the npm package.
+- In the playground's 3D walk, the map keeps the rooms you have visited apart from the routes you walked
+  to the end. A jump, a tour or a saved view counts a room as visited and never as a finished route. The
+  map says whether a walk is finding its way, walking, arrived, stopped, blocked or without a route, and
+  keeps the line of the last finished one until another walk starts. Screen readers hear the same
+  states, and Stop, Esc and the movement keys report alike. Editing the drawing clears both records. An
+  arrival does not check clear widths or accessibility.
+- `windowFloorSide(elements)` gives readers of a resolved storey the plan's inside
+  choice for each window, including curved rooms and voids.
+- The missing-window hint for a living room, dining room or kitchen can now name
+  the thin exterior wall of a deep bay that opens into the room. A partition
+  across the mouth rules out that bay even when its ends are close to the room.
+
+### Fixed
+
 - **Behaviour change.** `lint` and design brief checks now use measured floor
   areas for rectangles, polygons, curved rooms and rooms found from walls.
   A room or total that rounds to a minimum or maximum can still miss it.
@@ -53,8 +1261,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Intent feedback now leaves open the possibility of a door where point contact was
   not measured.
 - **Behaviour change.** `W_STAIR_NO_VOID` now warns when a floor covers an escalator without an
-  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On the
-  reported storey, you can draw a `void` over the full length and width of the run. To keep
+  opening across the run. Existing plans can gain a warning and fail `lint --strict`. On a storey
+  the escalator passes, if the heights of the storeys it climbs are written, the check reads only the
+  part of the run where an incline of at most 35° can meet the floor, with landings of any length. A
+  run too short for a landing at 35° is read at one line, the floor's share of the rise. On the
+  reported storey, you can draw a `void` over the full length and width of the run. To accept
   the warning, put `expect W_STAIR_NO_VOID` with a reason on the `escalator` that receives it.
   The `W_NO_ENTRANCE` hint for an escalator tells you which stops to align when changing direction,
   including a mirrored or rotated component.
@@ -64,7 +1275,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   but lies wholly past the end of a straight wall where another wall meets it. A distant
   opening can receive this warning in addition to the compiler's `W_*_OFF_WALL` warning.
   Compilation is unchanged.
-- In the repository only: When the release workflow fails, `release:ship` no longer reports its own
+- In the repository only: when the release workflow fails, `release:ship` no longer reports its own
   cancellation of the store wait as a second error. It cleans up failed OpenAI ZIP downloads and
   replaces the ZIP in `--out` only after a successful download.
 - On a decimal grid, a gap from a wall face that already fits the grid now compiles
@@ -85,15 +1296,117 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outdoors for daylight and now count as indoors. A room whose only daylight came
   through a glazed door to one of them may gain a no-window warning and fail
   `windows: {min: 1}` with `E_INTENT_NO_WINDOW`. R7 and R12 scores may decrease.
+- In a PDF that paints a colour written with alpha digits (`#rgba` or `#rrggbbaa`, including opaque
+  ones such as `#000f`), each path is now written directly before the operator that paints it, as
+  the PDF specification requires. When only the headroom or WoFlV overlay
+  paints such a colour, this covers the overlay alone. The file also declares PDF 1.4 when `style wall { fill }` or `style wall { hatch }`
+  gives a legend swatch such a colour, where it declared 1.3 before. A PDF that paints none declares
+  1.3, even if the theme sets one it never uses. Drawings with no alpha digits in their colours keep
+  the same PDF.
+- The title of a shared plan, the caption of its preview card, the facts line, saved 3D views and
+  the names that MCP errors quote are also shortened between whole letters. An emoji, a flag or a
+  common marked letter at the cut is kept or dropped whole. Latin and Chinese names are cut where
+  they were.
+- When part of a drawing does not load, the playground's 3D tab no longer keeps showing the plan
+  from before. It says what did not load, and draws again once a plan can be drawn.
+- **Behaviour change.** When a room outline follows a shallow step in an axis-aligned exterior wall,
+  `dims auto` now measures to the outer face of the projecting run even when the
+  longer run crosses the middle of the plan. The room boundary at the step stays
+  on the dimension chain.
+- Expression type errors now underline the operand with the wrong type, such as the string
+  in `1 + "2"` or `sqrt("4")`. An unexpected character such as 🏠 is reported
+  once, not as two halves.
+- **Behaviour change.** `W_ROOM_NOT_ENCLOSED` now counts the part of a bathroom or WC edge inside a
+  crossing straight wall. This avoids false warnings where a partition meets a thick wall, including
+  after a Plan JSON round trip (#2613). A demolished curved wall no longer hides a gap
+  where it crosses the room edge, so an existing plan can gain this warning and fail `lint --strict`.
+- **Behaviour change.** A room written in feet and inches up to the face of a wall now counts as
+  touching it in `describe`, `lint`, `suggest` and the access graph, even if rounding each length
+  draws them too far apart to touch. One rounding each is enough on a wall thicker than 400 mm, and
+  a thinner wall needs a sum of them: a `14in` wall at `8ft` and a room from `8ft + 112*0.0625in`
+  changes too. A `16in` wall at `8ft` and a room from `8ft8in` used to report `W_ROOM_DISCONNECTED`, `W_BEDROOM_NO_WINDOW` or `W_ROOM_NOT_ENCLOSED`.
+  Warnings that depend on the new connection can now appear. A gap written in the source
+  is still a gap, and plans in millimetres, drawings and printed sizes are unchanged.
+- Messages now say `a` or `an` to suit the word that follows: `an exterior wall leaves 50 mm`,
+  `An opening has no clear span`, `an 800 mm window`, `A urinal`. Only the wording changes: codes,
+  positions and fixes stay as they were.
+- **Behaviour change.** A room named `庭院`, `天井`, `采光井`, `露台`, `Light well` or `Lightwell`
+  is now open to the sky wherever a `Courtyard` is, not for daylight alone. A `uses`
+  clause still decides first. On plans with such a room:
+  - `keep site coverage` and `keep site far` take out a ring of exterior wall with only that room in it,
+    and list it in `courts_left_out`. On a 600 m² lot, a 124.44 m² house round a 14.44 m² `庭院`
+    measured 0.2074 and now measures 0.183333. A keep that was broken can hold.
+  - `lint` no longer reports `W_EXTERIOR_RING_OPEN` for walls round that room alone, and
+    `gross_internal_area_leaves_out` no longer lists it. Where such a room lies in a gap between
+    other walls, the warning can appear or read differently.
+  - `describe --facts woflv` names the reason it has no counted area: `withheld_by` was `[]` and is now
+    `["open-air"]`. It had no counted area before either.
+  - The headroom overlay no longer reports it for a missing roof lining. Where no roof lining reaches
+    the room, it no longer reports a curved room or a slab too thick for the storey below.
 
-### Added
-
-- Measure from an opening already placed on the same segment with `at 400 from sky.start to jamb`
-  or `at 400 from sky.end to jamb`. The editor offers available jambs and follows their ids
-  for rename and go to definition.
-- The playground now loads its compiler in the background after you open it, even if nothing on the
-  page is moving. In Chromium browsers, that load could wait until something on the page was redrawn.
-  With data saving on, or on a 2g connection, it still loads only when you need it.
+  `Court`, `Porch`, `阳台`, `中庭` and names such as `封闭露台` or `室内天井` keep their
+  areas and enclosure. `未封阳台` and `未封闭阳台` say the balcony is open, so they count as outdoors
+  everywhere. Floor totals do not change: they count every room, a `Courtyard` too. No
+  plan in the examples or the test corpus changes.
+- The new Chinese names are read as a whole. `未封闭阳台`, `未封闭露台`, `2号庭院`, `天井二`, `带泳池的露台`
+  and `热带庭院` count as outdoors for daylight. `封阳台`, `封露台` and `带顶的露台` stay indoors, and
+  `主卧带阳台` and `客厅带庭院` are still the bedroom and the living room.
+- **Behaviour change.** `W_ACCESSIBLE_WC_SIDE_WALL` now judges a pan exactly twice the figure wide (1000 mm
+  at the default 500 mm), as its page says. Lint used to leave it out as too wide, so a plan with such a pan
+  and no wall flush with its side can gain a warning and fail `lint --strict`. A wider pan is still left out.
+- The documentation states limits the checks already had. `W_CONNECTOR_AMBIGUOUS` measures from 50 mm inside
+  each jamb, and `W_BOUNDARY_NO_WALL` to the centreline of the wall that ends the run. `W_HOB_UNDER_WINDOW`
+  needs the hob within 30 mm of the wall's face. `W_DIM_INSIDE` leaves out `offset 0` and a line past the room
+  extents. `W_SWING_OBSTRUCTED` counts furniture that only touches the leaf. `W_ROOM_TOO_NARROW` asks 900 mm of
+  a UK hall. An unknown `rail` edge is `E_PARSE`, not `E_OUTDOOR_RAIL`. Rooms are adjacent across up to
+  200 mm by default, and "Family Laundry" reads as a living room.
+- **Behaviour change.** The soil band of a `retaining` wall keeps its full width up to an inside corner with an arc. It could
+  taper along the whole edge towards such a corner. It now narrows only where the other edge is the
+  nearer one. A band that ends in a point, as on a short arc between two inside corners, can change
+  shape too. Drawings of these walls change.
+- Sentences in the docs that said something the compiler does not do. They cover which furniture may
+  stand over a table, the leader of a room label moved off a narrow room, the pieces
+  `W_FOOTPRINT_TRANSPOSED` judges, when a balcony counts as ground, how the walk grid is sized, when
+  `walls[].height` is present, the conventional entry side of a lift in `symmetry`, rounding in the semantic diff,
+  the options that change the SVG, the values of `data-arch-kind`, the stage of `roof_window`,
+  `section` and `route`, where `source_hash` comes from, and thirteen skip reasons of `lint` that had
+  no row. The `expect` example now raises the warning it marks, and the German sheet example has no
+  English line left. The help of `validate --intent`, the cause of `E_IMPORT_OUTSIDE_ROOT` and the
+  description of the MCP `compile` tool are corrected too. No drawing or finding changes.
+- `impact` and `diff` now list a room whose outline stayed the same but whose net area changed
+  with its walls, such as a neighbour that grew. The new `net_areas` field and the
+  `Net area changed, outline the same` lines give the figures before and after, on every storey
+  compared. Existing rows are unchanged, but a storey with only such a change now gets an
+  entry in `other_storeys`.
+- A room with `id=exterior` is no longer taken for the wall ring of the same name. The rooms, doors
+  and furniture placed from it keep it in `describe --facts depends`, and `impact` names it as the
+  cause of their move instead of `unexplained`.
+- The editor's rename now works on a room called `center`, `start`, `end` or `corner` when an opening
+  on its edge uses that position word, as in `window on center.top at center`.
+- `impact` and `diff` now say where furniture of a repeated component went for more edits that
+  used to end in `cannot determine whether this piece moved`: one number in a sum
+  (`wing(W+300)` to `wing(W+500)`), a shared offset beside `X[i+1]` or `X[i][0]`, and one entry of
+  one list when several loops over lists stand together.
+- The report of `transform --scale` gives the move of every piece of furniture with no `id=`. It used to
+  list many of them as removed and added.
+- **Behaviour change.** The report of `transform --scale` now lists at most 50 diagnostics each under
+  `broke` and `healed`, errors first, and counts the rest in `broke_omitted` and `healed_omitted`. It
+  used to list them all, as the `impact` command still does.
+- **Behaviour change.** When a loop that calls a component makes another number of turns and what places
+  each turn was rewritten in the same edit (a function, a `let` made in the turn, or the component's own
+  furniture statement), `impact` and `diff` now say they cannot determine whether its pieces moved. They used to match the turns in order, though the first one may be the one taken
+  away. Make the two edits one at a time, or write `place … as` names, to have the pieces followed.
+- `lint` no longer reports `W_WALL_END_SHORT` where two `face` walls of different thickness meet
+  flush and a partition stands near the change of thickness. In 1.88.0 the warning appeared close to
+  the step. In earlier versions, and in 1.88.0 where another wall ends or crosses at the step, it
+  appeared further along. A gap that really is open is still reported.
+- A move quoted by `W_OPENING_PAST_WALL_END`, `W_OPENING_AT_JUNCTION` or `W_OPENING_OVERLAP` now
+  clears the opening when you paste it on a slanted or curved wall, or where a coordinate has a
+  fraction. Rounding to whole millimetres could leave the opening a fraction of a millimetre past the
+  end. The two leaves of a double door stay together. `W_OPENING_PAST_WALL_END` now says "less than
+  1 mm" instead of "0 mm". The length it gives for extending the wall is rounded up to a whole
+  millimetre, or to the plan's grid, and is measured from the end as written. For an opening placed
+  with `on <wall> at`, the hint also says when its position has to change with the wall.
 
 ## [1.88.0] - 2027-01-01
 

@@ -284,6 +284,13 @@ export function parseHexColor(c: string): [number, number, number] | null {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+/** A hex colour as its opaque part and its two alpha digits, lowercase; any other string, and no digits. */
+export function splitAlpha(c: string): [rgb: string, alpha: string] {
+  const m = /^\s*#(?:([0-9a-f]{3})([0-9a-f])|([0-9a-f]{6})([0-9a-f]{2}))\s*$/i.exec(c);
+  if (!m) return [c, ""];
+  return [`#${m[1] ?? m[3]}`, (m[2] ? m[2] + m[2] : m[4]!).toLowerCase()];
+}
+
 /**
  * The derived symbol ink: `furnitureStroke` mixed toward `wallStroke` by {@link SYMBOL_INK_MIX},
  * per channel, in integers, as lowercase `#rrggbb`.
@@ -291,19 +298,25 @@ export function parseHexColor(c: string): [number, number, number] | null {
  * Not a theme key on purpose: it follows whatever wall ink a theme has (dark and blueprint walls
  * are LIGHT, so their ink lightens), and a `style furniture { stroke "#c33" }` override stays in
  * the author's hue — mixing toward a neutral wall changes lightness and saturation, never hue.
- * If EITHER colour is not a parseable hex the ink is `furnitureStroke` itself, unchanged: there
+ * A colour with alpha digits (`#rgba`, `#rrggbbaa`) mixes by its red, green and blue, and the ink
+ * keeps the alpha digits of `furnitureStroke`: see-through furniture stays as see-through as it was
+ * written, and see-through walls leave opaque furniture opaque.
+ * If EITHER colour is not hex digits, or the walls' is wholly transparent (`#ffffff00`, which shows no
+ * more colour than `transparent` does), the ink is `furnitureStroke` itself, unchanged: there
  * is nothing to mix, and a guess would put a colour on the page the author never named.
  */
 export function symbolInk(furnitureStroke: string, wallStroke: string): string {
-  const f = parseHexColor(furnitureStroke);
-  const w = parseHexColor(wallStroke);
-  if (!f || !w) return furnitureStroke;
+  const [fRgb, alpha] = splitAlpha(furnitureStroke);
+  const f = parseHexColor(fRgb);
+  const [wRgb, wallAlpha] = splitAlpha(wallStroke);
+  const w = parseHexColor(wRgb);
+  if (!f || !w || wallAlpha === "00") return furnitureStroke;
   const [p, q] = SYMBOL_INK_MIX;
   const hex = (i: 0 | 1 | 2): string =>
     Math.round((f[i] * (q - p) + w[i] * p) / q)
       .toString(16)
       .padStart(2, "0");
-  return `#${hex(0)}${hex(1)}${hex(2)}`;
+  return `#${hex(0)}${hex(1)}${hex(2)}${alpha}`;
 }
 
 /**
@@ -920,52 +933,55 @@ export interface ChairSpot {
 /** The chair-zone band of a seated table, as a fraction of the footprint's short side. */
 export const CHAIR_BAND = 0.22;
 
+/** The top of a dining, meeting or patio table with the footprint `r`: `r` less the chair-zone band on every side. */
+export const seatedTop = (r: Rect): Rect => insetRect(r, CHAIR_BAND);
+
 /** The spacing of a seated table's chairs along a side, in chair-zone bands. */
-const CHAIR_PITCH = 2.2;
+export const CHAIR_PITCH = 2.2;
 
 /**
  * The fraction of a dining chair's depth that is tucked under the table top. Only the part in
  * front of the table edge is drawn, so a seat meets the top instead of floating beside it.
  */
-const CHAIR_TUCK = 0.3;
+export const CHAIR_TUCK = 0.3;
 
-/** Long sides first, then one chair at either end. Only the cap differs between dining and meeting tables. */
-export function tableChairs(r: Rect, maxPerSide: 4 | 6): ChairSpot[] {
-  const band = shortSide(r) * CHAIR_BAND;
-  const top = insetRectXY(r, band, band);
+/** The chairs along the two long sides of `top`, each a `band` deep. Only the cap differs between the callers. */
+export function sideChairs(r: Rect, top: Rect, band: number, maxPerSide: number): ChairSpot[] {
   const horizontal = r.w >= r.h;
   const runLen = horizontal ? top.w : top.h;
   const perSide = clampCount(runLen / (CHAIR_PITCH * band), 1, maxPerSide);
-  const cw = band * 0.9;
-  const vis = band * (1 - CHAIR_TUCK); // a chair is a band deep; this much shows
   // Every chair is placed by its centre's OFFSET from the footprint centre, and counterpart
   // chairs get exactly negated or swapped offsets: `along(n−1−i)` is `−along(i)` exactly (an
   // integer numerator negates), and the two sides of the table share one `±(half + vis/2)`. So
   // a mirror, a half-turn and — on a square — a quarter-turn carry each chair onto a chair
   // built from the very same numbers, not onto one that took a different rounding path.
-  const C = centerOf(r);
-  const out = (half: number): number => half + vis / 2;
-  const along = (i: number): number => (runLen * (2 * i + 1 - perSide)) / (2 * perSide);
   const spots: ChairSpot[] = [];
-  const at = (off: Point, back: SeatBack): void => void spots.push({ c: C, off, back, w: cw, vis, tuck: CHAIR_TUCK });
   for (let i = 0; i < perSide; i++) {
-    const u = along(i);
-    if (horizontal) {
-      at(pointAt(u, -out(top.h / 2)), "top");
-      at(pointAt(u, out(top.h / 2)), "bottom");
-    } else {
-      at(pointAt(-out(top.w / 2), u), "left");
-      at(pointAt(out(top.w / 2), u), "right");
-    }
-  }
-  if (horizontal) {
-    at(pointAt(-out(top.w / 2), 0), "left");
-    at(pointAt(out(top.w / 2), 0), "right");
-  } else {
-    at(pointAt(0, -out(top.h / 2)), "top");
-    at(pointAt(0, out(top.h / 2)), "bottom");
+    pushAll(spots, chairPair(r, top, band, (runLen * (2 * i + 1 - perSide)) / (2 * perSide), horizontal));
   }
   return spots;
+}
+
+/** Two chairs across `top` from each other, `along` from its middle: above and below it, or left and right. */
+export function chairPair(r: Rect, top: Rect, band: number, along: number, vertical: boolean): [ChairSpot, ChairSpot] {
+  const vis = band * (1 - CHAIR_TUCK); // a chair is a band deep; this much shows
+  const out = (vertical ? top.h : top.w) / 2 + vis / 2;
+  const at = (o: number, back: SeatBack): ChairSpot => ({
+    c: centerOf(r),
+    off: vertical ? pointAt(along, o) : pointAt(o, along),
+    back,
+    w: band * 0.9,
+    vis,
+    tuck: CHAIR_TUCK,
+  });
+  return [at(-out, vertical ? "top" : "left"), at(out, vertical ? "bottom" : "right")];
+}
+
+/** A table's chairs: its long sides first, then one chair at either end. */
+export function tableChairs(r: Rect, maxPerSide: number): ChairSpot[] {
+  const band = shortSide(r) * CHAIR_BAND;
+  const top = seatedTop(r);
+  return [...sideChairs(r, top, band, maxPerSide), ...chairPair(r, top, band, 0, r.w < r.h)];
 }
 
 /** Draw each chair of a layout, in its order, with {@link chairAt}. */

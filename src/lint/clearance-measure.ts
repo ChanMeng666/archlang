@@ -7,8 +7,7 @@
  * Metered callers pay the step meter for a wall cut on a cache miss and for the strips
  * they actually measure against the resulting pieces.
  *
- * Shapes, never bounding boxes: a piece's footprint is a quarter-turned rectangle, so its
- * rectangle is its shape; a wall is its straight body; a window is its span on its host.
+ * A piece's footprint is its rectangle or its own outline. A window is its span on its host.
  */
 
 import type { ColumnPart } from "../analyze/column-parts.js";
@@ -18,7 +17,7 @@ import { DOOR_HEAD } from "../datum.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { drawnHobPlate } from "../elements/furniture-frame.js";
-import { cutPlaneLayer, isTallUnit } from "../fixtures-catalog-facts.js";
+import { cutPlaneLayer, frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
 import {
   area2,
   type ClearWorld,
@@ -27,6 +26,7 @@ import {
   stripRect,
   type DeclaredWorld,
   clipToRect,
+  type Obstacle,
   type Strip,
 } from "../furniture-relation.js";
 import { measureStrip, measureStripToColumns } from "../furniture-strips.js";
@@ -34,12 +34,16 @@ import type { WallSegment } from "../geometry.js";
 import { type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
 import { type BBox, rectsOverlap } from "../geometry/rect.js";
-import { doorLandingRect, spanAxis } from "../geometry/door-rects.js";
+import { doorLandingRect, pastBow, spanAxis } from "../geometry/door-rects.js";
 import { pointInRoomBox } from "../analyze.js";
 import { rectOf } from "../analyze/size-rect.js";
+import { outlineSpans, pieceMid } from "../outline-reads.js";
+import { drawnRuns } from "../drawn-runs.js";
+import { outlinesUnread, partsWithin, takeOutline } from "./outline-steps.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } from "../ir.js";
 import { type RVertical, verticalRect } from "../vertical.js";
 import type { LintContext } from "./context.js";
+import type { LintRuleset } from "./ruleset.js";
 import { approachGapMm, distPointToRect, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { pairReads } from "./pair-steps.js";
 import { behindCloset, storedBehind } from "./reach-in-closet.js";
@@ -79,11 +83,66 @@ export function piecesInApproach(
   if (!landing) return [];
   const gapOf = gapInto(d, depth);
   return ctx.furniture.flatMap((piece) => {
-    const r = rectOf(piece);
-    return counts(piece) && rectsOverlap(landing, r) && !storedBehind(ctx, d, r)
-      ? [{ piece, short: shortfall(depth, gapOf(r)) }]
-      : [];
+    const gap = counts(piece) ? approachHit(ctx, d, piece, landing, gapOf) : null;
+    return gap !== null ? [{ piece, short: shortfall(depth, gap) }] : [];
   });
+}
+
+/**
+ * What `piece` leaves of the approach of `d`, or `null` when none of it stands there or it is not read. The box of
+ * an outline's part runs from one arm to the other over the clear floor between them, so an outline on both sides
+ * of the wall's line is read on each side by itself, and the nearer part counts.
+ */
+function approachHit(
+  ctx: LintContext,
+  d: RDoor | ROpening,
+  piece: RFurniture,
+  landing: BBox,
+  gapOf: (r: BBox) => number,
+): number | null {
+  const box = rectOf(piece);
+  if (!rectsOverlap(landing, box) || storedBehind(ctx, d, box)) return null;
+  const runs = drawnRuns(piece);
+  if (runs) {
+    // Each run of a drawn L as a rectangle of its own: the nearer of those in the approach.
+    const inside = runs.filter((run) => rectsOverlap(landing, run));
+    return takeOutline(ctx)(runs.length) && inside.length > 0 ? minOf(inside.map(gapOf)) : null;
+  }
+  if (!piece.poly) return gapOf(box);
+  const part = partsWithin(ctx, piece.poly, landing);
+  const hit = part(landing);
+  if (!hit) return null;
+  const [across, size] =
+    spanAxis(d, ctx.rules.doorwayLandingMm) === "x" ? (["y", "h"] as const) : (["x", "w"] as const);
+  const line = d.at[across];
+  if (hit[across] >= line || hit[across] + hit[size] <= line) return gapOf(hit);
+  const reach = landing[size] / 2;
+  const sides = [landing[across], line].map((from): BBox => ({ ...landing, [across]: from, [size]: reach }));
+  let found = sides.flatMap((side) => part(side) ?? []);
+  // Two arms that each reach in by a touch are in the approach together: each is read as slight as it is.
+  if (found.length === 0) found = sides.flatMap((side) => part(side, true) ?? []);
+  // Refused any of these, the outline is not read, as where the whole approach is refused.
+  if (outlinesUnread(ctx)) return null;
+  return minOf((found.length > 0 ? found : [hit]).map(gapOf));
+}
+
+/**
+ * Is the approach of `d`, which {@link blockedApproach} finds nothing in, left unmeasured? On a tight curve the face
+ * at the jambs is nearer than at the middle, where the landing is taken from: what stands just past the landing
+ * there is not known to be clear of it ({@link pastBow}).
+ */
+export function approachUnsure(
+  d: RDoor | ROpening,
+  ctx: LintContext,
+  counts: (f: RFurniture) => boolean = () => true,
+): boolean {
+  const depth = ctx.rules.doorwayLandingMm;
+  const past = pastBow(d, depth);
+  if (!past) return false;
+  if ((columnsInApproach(ctx, d, past) ?? []).length > 0) return true;
+  if (d.kind === "door" && d.on !== undefined) return false;
+  const gapOf = gapInto(d, depth);
+  return ctx.furniture.some((f) => counts(f) && approachHit(ctx, d, f, past, gapOf) !== null);
 }
 
 /** The parts of columns in `landing`, the approach of `d`, but for one in the room behind a reach-in closet
@@ -121,12 +180,13 @@ export function blockedApproach(
     if (!column || gap < column.gap) column = { blocker: part.column, gap };
   }
   if (column) return { ...column, depth, short: shortfall(depth, column.gap) };
-  const piece = raised
-    ? undefined
-    : furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)) && !storedBehind(ctx, d, rectOf(f)));
-  if (!piece) return null;
-  const gap = gapOf(rectOf(piece));
-  return { blocker: piece, depth, gap, short: shortfall(depth, gap) };
+  if (raised) return null;
+  for (const piece of furniture) {
+    const gap = counts(piece) ? approachHit(ctx, d, piece, landing, gapOf) : null;
+    if (gap === null) continue;
+    return { blocker: piece, depth, gap, short: shortfall(depth, gap) };
+  }
+  return null;
 }
 
 /**
@@ -149,21 +209,51 @@ export function aboveAt(d: RDoor | ROpening, r: BBox, verticals: readonly RVerti
   return l1 > -l0 ? r0 >= -VERTEX_EPS : r1 <= VERTEX_EPS;
 }
 
-/** Is this category a WC (the `wc` family: `wc`, `toilet`)? */
+/**
+ * The entry of {@link LintRuleset.frontClearanceByCategoryMm} a piece of `category` is held to: the one
+ * under its own name, else the deepest of its family's (`toilet` under `wc`; on a tie the first by name,
+ * so the caller's order decides nothing). `undefined` when there is none: the catalogue's figure holds.
+ * A category the catalogue lists no clearance for has none to replace, so it never takes its family's.
+ */
+export function frontEntry({ frontClearanceByCategoryMm: given }: LintRuleset, category: string): string | undefined {
+  if (frontClearanceMm(category) <= 0) return undefined;
+  if (Object.hasOwn(given, category) && given[category] !== undefined) return category;
+  const family = canonicalFixture(category);
+  let best: string | undefined;
+  for (const [name, mm] of Object.entries(given)) {
+    if (mm === undefined || canonicalFixture(name) !== family) continue;
+    const than = best === undefined ? 0 : given[best]!;
+    if (mm > than || (mm === than && name < best!)) best = name;
+  }
+  return best;
+}
+
+/** The clear depth (mm) `rules` ask in front of a piece of `category`: their own figure
+ *  ({@link frontEntry}), else the catalogue's; 0 for none. */
+export function frontNeedMm(rules: LintRuleset, category: string): number {
+  const entry = frontEntry(rules, category);
+  return entry === undefined ? frontClearanceMm(category) : rules.frontClearanceByCategoryMm[entry]!;
+}
+
+/** Is this category a seated WC (the `wc` family: `wc`, `toilet`)? Not a `squat_wc`: the figures the WC
+ *  rules hold a pan to were read for a seated one. */
 export const isWc = (category: string): boolean => canonicalFixture(category) === "wc";
 
-/** A counter, worktop or bar counter: standing across a cased opening, it is a servery hatch, which
+/** Is this category a squat WC (the `squat_wc` family)? */
+export const isSquatWc = (category: string): boolean => canonicalFixture(category) === "squat_wc";
+
+/** A counter, worktop, bar counter or reception desk: standing across a cased opening, it is a servery hatch, which
  *  `W_DOORWAY_BLOCKED` does not read as blocking the opening (PS2.11e). */
 export const isServiceCounter = (category: string): boolean => {
   const family = canonicalFixture(category);
-  return family === "counter" || family === "bar_counter";
+  return family === "counter" || family === "bar_counter" || family === "reception_desk";
 };
 
 /** Is this category a cooking surface (the `stove` family: `stove`, `hob`, `cooktop`)? */
 export const isCookingSurface = (category: string): boolean => canonicalFixture(category) === "stove";
 
-/** What {@link hobRect} reads off a piece: its word, footprint, turn and reflection. */
-export type HobSource = Pick<RFurniture, "category" | "at" | "size" | "rotate" | "_mirror">;
+/** What {@link hobRect} reads off a piece: its word, footprint, turn and reflection, and a seated island's clause. */
+export type HobSource = Pick<RFurniture, "category" | "at" | "size" | "rotate" | "_mirror" | "poly" | "_seating">;
 
 /**
  * The rectangle piece `f` cooks on, which the kitchen rules measure (`W_HOB_UNDER_WINDOW`,
@@ -191,7 +281,7 @@ export function roomOf(f: RFurniture, ctx: Pick<LintContext, "rooms" | "roomRect
     const r = ctx.rooms.find((x) => x.id === f.room);
     if (r) return r;
   }
-  const c = { x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 };
+  const c = pieceMid(f);
   return (
     ctx.rooms.find((r) => {
       const box = ctx.roomRects.get(r.id);
@@ -428,6 +518,60 @@ export function measureWcSides(
   };
 }
 
+/** A word that says a room is accessible: "Accessible WC", "Wheelchair WC", "Disabled toilet", 「无障碍卫生间」. */
+const ACCESSIBLE = String.raw`(?:\b(?:accessible|wheelchair|disabled)\b|[无無]障[碍礙])`;
+const ACCESSIBLE_RE = new RegExp(ACCESSIBLE, "i");
+
+/**
+ * A negation and every accessible word that follows it with nothing between but a space, a hyphen or an "or":
+ * "Non-accessible", "not wheelchair accessible", "No disabled or wheelchair access", 「非无障碍」, 「无无障碍」.
+ */
+const NEGATED_RE = new RegExp(
+  String.raw`(?:\b(?:non|not|no|without)\b|非|不是?|[无無]|[没沒]有?)(?:[\s\-\u2010\u2011]*(?:\bn?or\b\s*)?${ACCESSIBLE})+`,
+  "gi",
+);
+
+/**
+ * Does a room's label say it is accessible? One of {@link ACCESSIBLE}'s words, as a whole word (so
+ * "Inaccessible" is not one) and outside every negated run ({@link NEGATED_RE}): "Non-accessible store /
+ * Wheelchair WC" is one. The language has no `uses` word for it, so the label is what says it.
+ */
+export function labelSaysAccessible(label: string | undefined): boolean {
+  return label !== undefined && ACCESSIBLE_RE.test(label.replace(NEGATED_RE, " "));
+}
+
+/** How far each side is looked along for a wall: past the figure, so the message can say how
+ *  far the nearer wall is. */
+export const SIDE_WALL_REACH_MM = 10_000;
+
+/**
+ * How far past its side the nearer side wall of pan `f` stands (`W_ACCESSIBLE_WC_SIDE_WALL`; `far` is null with
+ * none in reach), against a `world` of walls only, or why it is not measured: the pan is more than twice the
+ * figure `max` wide, or a wall beside it is curved.
+ */
+export function nearerSideWall(
+  ctx: Pick<LintContext, "wallSegs">,
+  world: DeclaredWorld,
+  f: RFurniture,
+  max: number,
+): "wide-wc-pan" | "curved-wc-wall" | { half: number; far: { measured: number; by: Obstacle } | null } {
+  const half = wcHalf(rectOf(f), f.rotate);
+  // A pan more than twice the figure wide: no side wall can stand within the figure.
+  if (half > max + VERTEX_EPS) return "wide-wc-pan";
+  // A pan of exactly twice the figure is judged: a wall flush with its side is at the figure.
+  const strips = wcStrips(rectOf(f), f.rotate, Math.max(0, max - half));
+  if (curvedNear(ctx.wallSegs, strips)) return "curved-wc-wall";
+  // Each side is looked along out to SIDE_WALL_REACH_MM, so a wall exactly at the figure is
+  // found (a strip capped at the figure records nothing at its own depth) and the hint can
+  // say how far the nearer wall is.
+  let far: { measured: number; by: Obstacle } | null = null;
+  for (const strip of strips) {
+    const r = measureStrip({ ...strip, depth: SIDE_WALL_REACH_MM }, world, f);
+    if (r.by !== null && (far === null || r.measured < far.measured)) far = { measured: r.measured, by: r.by };
+  }
+  return { half, far };
+}
+
 /** A side that is short: something stands in it nearer than the figure. */
 export const isShort = (s: WcSide, depth: number): boolean => s.m.by !== null && s.m.measured < depth;
 
@@ -471,30 +615,65 @@ export interface WindowCover {
   lo: number;
   hi: number;
   across: number;
+  /** For an outline, distance to the host centreline within the window span. */
+  nearest?: number;
 }
+
+/** A footprint as the window checks read it: a rectangle, or an outline's own ring. */
+type Footprint = BBox | readonly Point[];
+const ringOf = (f: Footprint): readonly Point[] => ("w" in f ? rectRing(f) : f);
+/** The footprint `f` stands on. */
+export const footprintOf = (f: HobSource): Footprint => f.poly ?? rectOf(f);
 
 /**
  * Does footprint `r` stand in front of the window: overlap, with positive area, the window's span
  * along its host within `tol` of the host's centreline on either side? Exact on an axis-aligned
- * host (a unit direction of 0 or ±1).
+ * host (a unit direction of 0 or ±1). For an outlined unit, "against" counts only the
+ * stretches within the wall allowance. A hob fact also needs the distance when it stands clear.
  */
-export function windowCover(band: WindowBand, r: BBox, tol: number): WindowCover | null {
+export function windowCover(
+  band: WindowBand,
+  r: Footprint,
+  tol: number,
+  take: (steps: number) => boolean = () => true,
+  measure: "front" | "against" | "hob" = "front",
+): WindowCover | null {
   const { w, c, d, n } = band;
-  const local = rectRing(r).map((p) => ({
+  if (!("w" in r) && !take(2 * r.length)) return null;
+  const local = ringOf(r).map((p) => ({
     x: (p.x - c.x) * d.x + (p.y - c.y) * d.y,
     y: (p.x - c.x) * n.x + (p.y - c.y) * n.y,
   }));
-  const clipped = clipToRect(local, { x: -w.width / 2, y: -tol, w: w.width, h: 2 * tol });
+  const front = { x: -w.width / 2, y: -tol, w: w.width, h: 2 * tol };
+  const ls = local.map((p) => p.x);
+  const extent = { lo: minOf(ls), hi: maxOf(ls) };
+  const contact =
+    measure === "front"
+      ? undefined
+      : {
+          reach: measure === "against" ? w.host!.thickness / 2 + WALL_COLLISION_SLACK_MM : Infinity,
+          nearest: Infinity,
+        };
+  const spans = "w" in r ? [] : outlineSpans(local, front, "x", take, contact ?? "full");
+  if (spans === null) return null;
+  if (contact && !("w" in r)) {
+    if (spans.length === 0) return null;
+    let covered = 0;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const s of spans) {
+      covered += s.w;
+      lo = Math.min(lo, s.y);
+      hi = Math.max(hi, s.y + s.h);
+    }
+    return { ...extent, covered, across: hi - lo, nearest: contact.nearest };
+  }
+  const clipped = clipToRect(local, front);
   if (clipped.length < 3 || Math.abs(area2(clipped)) <= 1e-9) return null;
   const xs = clipped.map((p) => p.x);
   const ys = clipped.map((p) => p.y);
-  const ls = local.map((p) => p.x);
-  return {
-    covered: maxOf(xs) - minOf(xs),
-    lo: minOf(ls),
-    hi: maxOf(ls),
-    across: maxOf(ys) - minOf(ys),
-  };
+  const covered = spans.reduce((sum, s) => sum + s.w, 0) || maxOf(xs) - minOf(xs);
+  return { ...extent, covered, across: maxOf(ys) - minOf(ys) };
 }
 
 /**
@@ -511,10 +690,19 @@ export function windowCover(band: WindowBand, r: BBox, tol: number): WindowCover
  * for a cooking surface; for a hob drawn into a piece ({@link pieceHobCover}) the piece's footprint,
  * while the cover is the plate's.
  */
-export function hobWindowCover(band: WindowBand, r: BBox, tol: number, body: BBox = r): WindowCover | null {
-  const cover = windowCover(band, r, tol);
-  if (cover === null) return null;
-  return hobNearHost(band, body) <= band.w.host!.thickness / 2 + WALL_COLLISION_SLACK_MM ? cover : null;
+export function hobWindowCover(
+  band: WindowBand,
+  r: Footprint,
+  tol: number,
+  take?: (steps: number) => boolean,
+  body: Footprint = r,
+): WindowCover | null {
+  // An outlined cooking surface or low unit is its own body. A rectangular
+  // island's inset plate still uses the island itself for wall contact.
+  if ("w" in body && hobNearHost(band, body) > band.w.host!.thickness / 2 + WALL_COLLISION_SLACK_MM) return null;
+  const cover = "w" in body ? windowCover(band, r, tol, take) : windowCover(band, body, tol, take, "against");
+  // A point-like contact must not produce a warning for zero whole millimetres.
+  return cover && cover.covered >= 0.5 ? cover : null;
 }
 
 /**
@@ -524,9 +712,15 @@ export function hobWindowCover(band: WindowBand, r: BBox, tol: number, body: BBo
  * margin in from the wall the worktop stands against. `null` when `f` does not cook. For a stove the
  * two rectangles are one, so this is {@link hobWindowCover} of its footprint.
  */
-export function pieceHobCover(band: WindowBand, f: HobSource, tol: number): WindowCover | null {
-  const hob = hobRect(f);
-  return hob === null ? null : hobWindowCover(band, hob, tol, rectOf(f));
+export function pieceHobCover(
+  band: WindowBand,
+  f: HobSource,
+  tol: number,
+  take?: (steps: number) => boolean,
+): WindowCover | null {
+  const body = footprintOf(f);
+  const hob = f.poly && isCookingSurface(f.category) ? body : hobRect(f);
+  return hob === null ? null : hobWindowCover(band, hob, tol, take, body);
 }
 
 /**
@@ -593,7 +787,7 @@ export const lowUnitCover = hobWindowCover;
  *  (0 when the footprint straddles it): the distance {@link hobWindowCover} judges. */
 export function hobNearHost(band: WindowBand, r: BBox): number {
   const { c, n } = band;
-  const ys = rectRing(r).map((p) => (p.x - c.x) * n.x + (p.y - c.y) * n.y);
+  const ys = ringOf(r).map((p) => (p.x - c.x) * n.x + (p.y - c.y) * n.y);
   return ys.every((y) => y >= 0) || ys.every((y) => y <= 0) ? minOf(ys.map(Math.abs)) : 0;
 }
 
@@ -635,13 +829,14 @@ export function clearancesClear(
   const need = ctx.rules.wcSideClearanceMm;
   pay?.(ctx.furniture.length);
   const others = ctx.furniture.filter((f) => f !== self);
-  // The piece as it would stand: a moved piece keeps its reflection, which places an island's plate.
+  // The piece as it would stand: a moved piece keeps its reflection and its seats, which place an island's plate.
   const probe = {
     at: { x: fr.x, y: fr.y },
     size: { w: fr.w, h: fr.h },
     rotate,
     category,
     ...(self?._mirror ? { _mirror: true as const } : {}),
+    ...(self?._seating ? { _seating: self._seating } : {}),
   } as RFurniture;
   const hob = hobRect(probe);
   if (need !== null) {
@@ -652,7 +847,7 @@ export function clearancesClear(
     if (cutPlaneLayer(category) === "body") {
       const alone: ClearWorld = { furniture: [probe], segments: [], swings: [] };
       for (const wc of others) {
-        if (!isWc(wc.category)) continue;
+        if (!isWc(wc.category) || wc.poly) continue;
         const now = standingWc(ctx, wc, need, pay);
         if (now === null) continue;
         for (const s of now.sides) {
@@ -709,7 +904,7 @@ export type HobWorldSource = WcWorldSource;
  * measure's. Rooms do not enter it: across an `open between` join there is no wall, and a dining
  * room's fridge 100 mm from the kitchen's hob is as close as one in the kitchen. Equal gaps on the
  * two sides keep the unit first in source order (`tall`'s order), so the reading does not depend
- * on which side a turn of the frame lists first.
+ * on which side a turn of the frame lists first. A cooking surface drawn by its outline has no back, so no sides.
  */
 export function hobSideGap(
   src: HobWorldSource,
@@ -720,7 +915,7 @@ export function hobSideGap(
 ): { piece: RFurniture; gap: number } | null {
   const mine = tall.filter((t) => t !== f);
   const rect = hobRect(f);
-  if (mine.length === 0 || rect === null) return null;
+  if (mine.length === 0 || rect === null || f.poly) return null;
   const world: ClearWorld = { furniture: mine, segments: cutSegments(src, pay), swings: [] };
   pay?.(2 * (mine.length + world.segments.length));
   let best: { piece: RFurniture; gap: number } | null = null;

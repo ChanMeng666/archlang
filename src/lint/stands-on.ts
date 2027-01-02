@@ -4,7 +4,7 @@
  */
 
 import type { Point } from "../chrome-layout.js";
-import type { Run } from "../opening-relation.js";
+import type { Run } from "../opening-run.js";
 
 /** Does `p` lie on the run? Exactly: an opening's centre was put on its run's line. */
 export const standsOn = (p: Point, r: Run): boolean => {

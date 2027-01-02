@@ -10,6 +10,10 @@ import { resolve } from "node:path";
 import { withVersion } from "../site-markdown.mjs";
 // An indented code block renders as an untagged fenced block (card SR6.2; the module says why).
 import { indentedCodeAsFence } from "../indented-code.mjs";
+import { compile, describe } from "@chanmeng666/archlang";
+import { fenceDrawings } from "./fence-drawings.js";
+
+const drawings = fenceDrawings({ compile, describe });
 
 // The ArchLang TextMate grammar — generated from the single source of truth
 // (scripts/gen-grammars.ts → editors/archlang.tmLanguage.json, the same grammar
@@ -177,6 +181,11 @@ const PAGE_META = [
     "/says-no",
     "When the compiler says no, and why",
     "Seven small plans the checks flag, with the real lint, validate and impact output, what validate --strict does, and where the numbers in each lint profile come from.",
+  ],
+  [
+    "/passed-check",
+    "What a passed check says",
+    "What it means when ArchLang finds no problems in a floor plan, what each group of checks reads, what no check looks for, and what can make a pass misleading.",
   ],
   [
     "/start",
@@ -880,6 +889,11 @@ export default defineConfig({
   markdown: {
     languages: [{ ...archGrammar, name: "arch", aliases: ["archlang"] }],
     theme: archlangLight,
+    // Every live fence carries the drawing made here, at build time (fence-drawings.ts).
+    preConfig(md) {
+      const render = md.render.bind(md);
+      md.render = (src, env) => drawings.withDrawings(render(src, env));
+    },
     // Auto-live `arch` fences (T3.1). Like mermaid's docs, every plain ```arch
     // fenced block in a page becomes a live, editable <ArchLive> widget rather
     // than a static highlighted block — with the original Shiki-highlighted
@@ -944,6 +958,7 @@ export default defineConfig({
     // route VitePress documents for overriding an internal component, done as a resolveId hook
     // rather than a regex alias so the alias block above stays the plain object the seam test reads.
     plugins: [
+      drawings.plugin,
       {
         name: "archlang-theme-overrides",
         enforce: "pre",
@@ -1012,6 +1027,7 @@ export default defineConfig({
               { text: "Furniture & fixtures", link: "/furniture" },
               { text: "Common mistakes", link: "/common-mistakes" },
               { text: "When the compiler says no", link: "/says-no" },
+              { text: "What a passed check says", link: "/passed-check" },
               { text: "Find and repair a disconnected room", link: "/repair-a-room" },
             ],
           },
@@ -1089,6 +1105,7 @@ export default defineConfig({
           { text: "Check a floor plan", link: "/check-a-floor-plan" },
           { text: "Common mistakes", link: "/common-mistakes" },
           { text: "When the compiler says no", link: "/says-no" },
+          { text: "What a passed check says", link: "/passed-check" },
           { text: "Find and repair a disconnected room", link: "/repair-a-room" },
         ],
       },

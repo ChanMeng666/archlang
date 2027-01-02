@@ -11,14 +11,16 @@
  * What each fact measures, and the standards it reads, is stated at the rules' file head.
  */
 
+import { headAboveStorey } from "../opening-floor.js";
 import type { Point } from "../ast.js";
 import { outdoorsOf } from "../analyze/access-graph.js";
+import { pointInRoomBox, roomBox } from "../analyze/rooms.js";
 import { oppositeSide, type Side } from "../algebra/d4.js";
 import { groundWalkable, outdoorRing } from "../elements/outdoor.js";
 import { normal, rectCorners, sub, unit, type WallSegment } from "../geometry.js";
 import { type Arc, arcContainsRay } from "../geometry/arc.js";
 import { circleCircle, lineCircleParams } from "../geometry/intersect.js";
-import { VERTEX_EPS, polygonEdges, rectRing } from "../geometry/polygon.js";
+import { pointInPolygon, pointOnPolygonEdge, polygonEdges, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import type { ROutdoor, RRoom, RStair, RStairPiece, RVoid } from "../ir.js";
@@ -37,6 +39,7 @@ import { flightRun } from "../vertical-reach.js";
 import { writesRisers } from "./run-standing.js";
 import { rectToArc } from "./clearance-measure.js";
 import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
+import type { LawnDrop } from "./lawn-ground.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import { drawnRisers, drawnTreads, landingRise, landingRisers, risersBelow, winderRisers } from "../stair-rise.js";
 import { sameBlock } from "./block-stair-match.js";
@@ -241,13 +244,13 @@ type IndoorFloor = RRoom | { kind: "threshold"; poly: Point[] };
  *  same block stair, which the walking grid keeps off as it keeps off any other run. `landingEnds`:
  *  a landing between the flights simply stops there. `noFloor` with `ground`: outdoor ground stands near
  *  but covers the landing only `depth` deep (RM9.31); `"soft"` when a surface there supports no landing
- *  (RM9.36), so drawing more of it would not help. */
+ *  (RM9.36), so drawing more of it would not help; then `drop`, when what is wrong is a lawn over roofs written lower. */
 export interface LandingBlock {
   depth: number;
   what:
     | { wall: WallSegment }
     | { void: RVoid }
-    | { noFloor: true; ground?: true | "soft" }
+    | { noFloor: true; ground?: true | "soft"; drop?: LawnDrop }
     | { ownPiece: true }
     | { landingEnds: true };
 }
@@ -436,7 +439,7 @@ function wallBodies(ctx: LintContext): WallSlice {
       const host = o.host;
       if (!host || host.wallId !== seg.wallId || host.index !== seg.index) continue;
       const t = (o.at.x - seg.a.x) * dir.x + (o.at.y - seg.a.y) * dir.y;
-      cuts.push([t - o.width / 2, t + o.width / 2, o.head]);
+      cuts.push([t - o.width / 2, t + o.width / 2, headAboveStorey(o)]);
     }
     cuts.sort((p, q) => p[0] - q[0]);
     slices.push((out, level) => {
@@ -576,11 +579,18 @@ function landingBlock(
       const inside = groundDepth(l, clear, indoors, meter, () => false);
       if (inside === null || inside + VERTEX_EPS >= clear) return blocked;
     }
-    const soft = softGround(near, outFrom(r, l.edge, clear / 2), ctx.building, meter);
+    const { soft, drop } = softGround(near, indoors, outFrom(r, l.edge, clear / 2), ctx.building, meter);
     // Rooms and thresholds supply floor even over a soft outdoor surface. Paint them last.
     const g = groundDepth(l, clear, [...near, ...indoors], meter, soft);
     if (g !== null && g + VERTEX_EPS < clear)
-      return { depth: g, what: { noFloor: true, ...(near.length ? { ground: near.some(soft) ? "soft" : true } : {}) } };
+      return {
+        depth: g,
+        what: {
+          noFloor: true,
+          ...(near.length ? { ground: near.some(soft) ? "soft" : true } : {}),
+          ...(drop ? { drop } : {}),
+        },
+      };
   }
   return blocked;
 }
@@ -617,13 +627,54 @@ function nearBand({ at, size }: RRoom | ROutdoor, b: BBox): boolean {
  */
 function softGround(
   near: readonly ROutdoor[],
+  indoors: readonly IndoorFloor[],
   p: Point,
   building: BuildingContext,
   meter: GroundMeter,
-): (o: ROutdoor) => boolean {
+): { soft: (o: ROutdoor) => boolean; drop?: LawnDrop } {
+  let drop: LawnDrop | undefined;
   const inAir =
-    near.some((o) => o.surface === "lawn") && (building.lawnInAir?.(p, (n: number) => spend(meter, n)) ?? false);
-  return (o) => !groundWalkable(o.surface) || o.surface === "planting" || (o.surface === "lawn" && inAir);
+    near.some((o) => o.surface === "lawn") &&
+    (building.lawnInAir?.(p, (n) => spend(meter, n), {
+      here: () => lawnAt(near, indoors, p, meter),
+      drop: (d) => {
+        drop = d;
+      },
+    }) ??
+      false);
+  return {
+    soft: (o) => !groundWalkable(o.surface) || o.surface === "planting" || (o.surface === "lawn" && inAir),
+    ...(drop ? { drop } : {}),
+  };
+}
+
+/**
+ * Is a lawn what is on top at `p`: the ground drawn last there, with no indoor floor over it? Where `p` is only on a
+ * lawn's edge and other ground holds it too, no lawn is, whichever of the two is written first.
+ */
+function lawnAt(near: readonly ROutdoor[], indoors: readonly IndoorFloor[], p: Point, meter: GroundMeter): boolean {
+  let lawn = false;
+  let other = false;
+  for (const o of near) {
+    // A lawn's ring is read once more, for its edge.
+    if (!spend(meter, (o.surface === "lawn" ? 2 : 1) * ringEdges(o))) return false;
+    const ring = outdoorRing(o);
+    if (!pointInPolygon(p.x, p.y, ring)) continue;
+    if (o.surface !== "lawn") other = true;
+    else {
+      lawn = true;
+      if (!pointOnPolygonEdge(p, ring, VERTEX_EPS)) other = false;
+    }
+  }
+  return (
+    lawn &&
+    !other &&
+    indoors.every(
+      (f) =>
+        spend(meter, ringEdges(f)) &&
+        !(f.kind === "room" ? pointInRoomBox(p, roomBox(f)) : pointInPolygon(p.x, p.y, f.poly)),
+    )
+  );
 }
 
 /** Charge for the actual boundary read, including a circle's single arc. */

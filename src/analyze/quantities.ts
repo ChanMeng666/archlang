@@ -47,6 +47,7 @@ import {
   boxesMeet,
   type Curve,
   curvesOfLoop,
+  cutCount,
   gridLine,
   MAX_NET_CURVES,
   MAX_NET_PROBE_WORK,
@@ -133,8 +134,9 @@ export interface QuantityFacts {
   windows: WindowQuantity[];
 }
 
-/** Whole millimetres, through the one number formatter. */
-const mm = (n: number): number => Number(fmt0(n));
+/** Whole millimetres of a length, through the one number formatter. A half missed by up to 0.000001 mm is
+ * a half, as in `roundHundredths`: 4000.5 mm measured from x = 123.4 is 4000.4999999999995. */
+const mm = (n: number): number => Number(fmt0(n + 1e-6));
 /** Plain code-unit order, never locale-dependent. */
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -184,8 +186,9 @@ function outlineWork(curves: readonly Curve[], policy: ReturnType<typeof outline
   let arcs = policy.arcs;
   if (splits) {
     for (let i = 0; i < curves.length; i++) {
-      pieces += splits[i]!.length;
-      if (curves[i]!.t === "arc") arcs += splits[i]!.length;
+      const cuts = cutCount(splits, i);
+      pieces += cuts;
+      if (curves[i]!.t === "arc") arcs += cuts;
     }
   }
   // Two comparisons per candidate allow a repeated wall to match

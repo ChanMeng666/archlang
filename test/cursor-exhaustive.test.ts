@@ -408,6 +408,20 @@ describe("cursor.ts — statementExprs returns every field the Statement type ca
 /** A parameter `p` read in one clause; `other` is a second valid value. */
 const READS: [name: string, id: string, value: string, other: string, body: string][] = [
   [
+    "a window's reveal",
+    "w",
+    "50",
+    "60",
+    "room id=a at (0,0) size 3000x3000\n  walls from rooms exterior 300 partition 100\n  window id=w on a.top at center width 900 reveal outside p",
+  ],
+  [
+    "a window's frame",
+    "w",
+    "50",
+    "60",
+    "room id=a at (0,0) size 3000x3000\n  walls from rooms exterior 300 partition 100\n  window id=w on a.top at center width 900 frame p",
+  ],
+  [
     "a room polygon's arc radius",
     "a",
     "3000",
@@ -461,6 +475,26 @@ const READS: [name: string, id: string, value: string, other: string, body: stri
     "4",
     "stair id=s dir up width 1000 { flight at (1500,1100) size 1000x1000 landing at (1500,100) size 1000x1000 winders p flight at (100,100) size 1400x1000 }",
   ],
+  ...(
+    [
+      ["the stools of a seated side", "2", "3", "bottom stools p overhang 300"],
+      ["the overhang of a seated side", "300", "200", "bottom stools 2 overhang p"],
+      ["the floor asked for behind the stools", "900", "800", "bottom stools 2 overhang 300 clear behind p"],
+    ] as const
+  ).map(([name, value, other, clause]): [string, string, string, string, string] => [
+    name,
+    "i",
+    value,
+    other,
+    `furniture island id=i at (0,0) size 2000x1000 seating ${clause}`,
+  ]),
+  [
+    "the end of a seated edge",
+    "i",
+    "0",
+    "2000",
+    "furniture island id=i polygon (1000,0) (2000,1000) (1000,2000) (0,1000) seating edge from (1000,0) to (p,1000) stools 2 overhang 300",
+  ],
   [
     "how far a garage door's panel goes up",
     "d",
@@ -468,6 +502,7 @@ const READS: [name: string, id: string, value: string, other: string, body: stri
     "900",
     "height 5000\n  wall id=w exterior thickness 200 { (0,0) (6000,0) }\n  door garage id=d on w at 3000 width 3000 lift high p head 3500",
   ],
+  ["a room's floor offset", "k", "300", "280", "room id=k at (0,0) size 3000x3000 floor_offset p"],
 ];
 const withP = (body: string, value: string): string => `plan "P" {\n  let p = ${value}\n  ${body}\n}\n`;
 
@@ -479,10 +514,28 @@ describe("a parameter read in a clause the table once missed (RM9.338)", () => {
     expect(facts.depends!.elements.find((e) => e.id === id)!.params).toEqual(["p"]);
 
     const row = impact(src, withP(body, other)).changed.find((c) => c.id === id);
-    expect(row?.why?.map((w) => [w.via, w.name])).toEqual([["param", "p"]]);
+    // A clear size follows the wall the thickness is written for, and that wall the parameter (RM9.932).
+    const wall = /^the (exterior|partition|pair) thickness/.test(_name) ? row?.why?.[0] : undefined;
+    if (wall)
+      expect(wall).toMatchObject({
+        via: "on",
+        name: expect.stringMatching(/^the exterior wall derived|^the partition between/),
+      });
+    expect(row?.why?.slice(wall ? 1 : 0).map((w) => [w.via, w.name])).toEqual([["param", "p"]]);
 
     // The binding and its one read: an editor that renames only the first breaks the plan.
     expect(rename(src, src.indexOf("p ="), "q")).toHaveLength(2);
+  });
+
+  it("a tall cabinet's height and a section's: depends, impact and rename see both", () => {
+    // The two change together, or the sections no longer make up the cabinet.
+    const src = withP("furniture larder id=i at (0,0) size 500x500 sections height p { oven height p }", "600");
+    expect(describePlan(src, { facts: ["depends"] }).depends!.elements.find((e) => e.id === "i")!.params).toEqual([
+      "p",
+    ]);
+    const row = impact(src, src.replace("p = 600", "p = 700")).changed.find((c) => c.id === "i");
+    expect(row?.why?.map((w) => [w.via, w.name])).toEqual([["param", "p"]]);
+    expect(rename(src, src.indexOf("p ="), "q")).toHaveLength(3);
   });
 
   it("a strip's room child: rename reaches its boards", () => {

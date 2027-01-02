@@ -329,6 +329,20 @@ describe("viewer framing of a paper sheet", () => {
     expectFramed(r, PLAN);
   });
 
+  it("takes a further group of a layer for that layer: a schedule in A-ANNO-2 does not frame the whole sheet", () => {
+    const further = PAPER.replace("<svg ", '<svg xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" ')
+      .replace('<g id="A-ANNO">', '<g id="A-ANNO" inkscape:groupmode="layer" inkscape:label="A-ANNO">')
+      .replace(
+        /<polygon data-box="-13000/,
+        '</g>\n<g id="A-ANNO-2" data-box="-13000,12500,6150,4400" inkscape:groupmode="layer" inkscape:label="A-ANNO">$&',
+      );
+    const r = rig([760, 420]);
+    measuring(r);
+    r.view.show(r.svg(further));
+    expect(r.stage.querySelector("#A-ANNO-2"), "the group reached the page").not.toBeNull();
+    expectFramed(r, PLAN);
+  });
+
   it("auto framing equals the Fit button on a sheet, and follows the card when it shrinks", () => {
     const r = rig([760, 420]);
     measuring(r);

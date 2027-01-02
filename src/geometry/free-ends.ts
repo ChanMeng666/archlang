@@ -11,8 +11,15 @@
  * a wall stopped on a face, two ends a small gap apart. The cap taken off a free end touched nothing, so
  * taking it off opens no gap, no ring and no slit.
  *
+ * **A lining.** A wall written by its `face` often stands against another: a lining, a boxed-out front. Its cap
+ * then touches that wall too, but only where the wall's own side already lies against it, and closes nothing.
+ * So such a touch does not count (RM9.1106, {@link besideOnly}): the end is free, and marked `leans` for the checks that ask
+ * whether an end stands loose. Anything ahead of the end, or beside it that its side does not lie against, still
+ * keeps the cap. A wall written by its centreline keeps it as before.
+ *
  * Two ends paired at a measured change of thickness already meet flush. Only a transverse
- * axis at the joint can keep the cap. A flush step is connected, so it is never a free end.
+ * axis at the joint can keep the cap. When a mitre cuts the thicker end back, the thinner
+ * cap closes the shared face. A flush step is connected, so it is never a free end.
  *
  * **The storey below.** An end can meet a wall one storey down (RM-D430): a gable written to the eaves wall
  * under it, or one that stops at the knee line on the gable wall that goes on below. So an end whose cap
@@ -48,7 +55,7 @@
 import { distanceBetween, midpointOf, pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
-import { extendBounds, segBox, segmentRectangle, type WallSegment } from "../geometry.js";
+import { extendBounds, isOpenBoundary, segBox, segmentRectangle, type WallSegment } from "../geometry.js";
 import { MITER_LIMIT } from "../scene.js";
 import { type Arc, arcContainsRay, arcOffset, arcTangentAt } from "./arc.js";
 import {
@@ -63,7 +70,7 @@ import {
   type WallEnds,
   wallBand,
 } from "./band.js";
-import { cornerSegments, type CornerWall, wallCorners } from "./corners.js";
+import { collectEnd, type CornerOpening, cornerSegments, type CornerWall, wallCorners } from "./corners.js";
 import { costedBoxTree } from "./box-tree.js";
 import { boxesMeet, type GridBox } from "./grid-index.js";
 import { wallEndsOf } from "../ir/side-tables.js";
@@ -97,10 +104,8 @@ interface End {
   seg: number;
   s: WallSegment;
   step?: boolean;
+  joint?: number;
 }
-
-const at = (p: Point, d: Vec2, along: number, n: Vec2, across: number): Point =>
-  pointAt(p.x + d.x * along + n.x * across, p.y + d.y * along + n.y * across);
 
 /** The unit direction leaving a segment at one of its ends. */
 function leaving(s: WallSegment, which: Which): Vec2 {
@@ -124,12 +129,46 @@ function capOf(s: WallSegment, which: Which, back = 0, on = back, wide = on): Po
   const right = s.arc !== undefined && s.arc.sweep > 0 === (which === "end");
   const plus = (right ? inner : half) + wide;
   const minus = (s.arc && !right ? inner : half) + wide;
-  return [
-    at(p, out, -back, n, -minus),
-    at(p, out, half + on, n, -minus),
-    at(p, out, half + on, n, plus),
-    at(p, out, -back, n, plus),
-  ];
+  const base = translated(p, out, -back);
+  const tip = translated(p, out, half + on);
+  return [translated(base, n, -minus), translated(tip, n, -minus), translated(tip, n, plus), translated(base, n, plus)];
+}
+
+/** The parts of a measured wall's cap, and of the wall just behind it, that {@link besideOnly} tells apart. */
+interface Flank {
+  /** The cap without a sliver along either side: what meets it stands ahead of the end. */
+  core: readonly Point[];
+  /** For either side, the sliver of the cap along it, the one of the wall just behind the end, and the wall's whole side. */
+  sides: ReadonlyArray<{ cap: readonly Point[]; body: readonly Point[]; whole: readonly Point[] }>;
+}
+
+/** How far inside its side line a wall still only lies against what touches it (mm): a gap or an overlap of 0.01 does. */
+const BESIDE_MM = 2 * SNAP_MM;
+
+/** The shortest length (mm) of one wall's side along another's that is more than a touch at a corner. */
+const LIES_MM = 4 * BESIDE_MM;
+
+/** The {@link Flank} of a straight end whose cap is grown by `back` into the wall; none for a wall too thin to have one. */
+function flankOf(s: WallSegment, which: Which, back = SNAP_MM): Flank | undefined {
+  const half = s.thickness / 2;
+  if (s.arc || half <= 2 * BESIDE_MM) return undefined;
+  const p = which === "start" ? s.a : s.b;
+  const out = leaving(s, which);
+  const sliver = (k: 1 | -1, from: number, to: number): Point[] => {
+    const n = perp(out);
+    const near = k * (half - BESIDE_MM);
+    const far = k * (half + SNAP_MM);
+    const [a, b] = [translated(p, out, from), translated(p, out, to)];
+    return [translated(a, n, near), translated(b, n, near), translated(b, n, far), translated(a, n, far)];
+  };
+  return {
+    core: capOf(s, which, back, SNAP_MM, -BESIDE_MM),
+    sides: ([1, -1] as const).map((k) => ({
+      cap: sliver(k, -back, half + SNAP_MM),
+      body: sliver(k, -LIES_MM, -BESIDE_MM),
+      whole: sliver(k, -distanceBetween(s.a, s.b), 0),
+    })),
+  };
 }
 
 const insideConvex = (p: Point, ring: readonly Point[]): boolean => convexMeet([p, p], ring);
@@ -201,12 +240,13 @@ interface First {
 function firstOfEach(walls: readonly EndWall[]): First[] {
   const seen = new Map<string, First>();
   const r = (v: number): number => Math.round(v / SAME_MM);
+  const keyOf = (p: Point) => `${r(p.x)},${r(p.y)}`;
   return walls.map((w, wall) => {
     const n = w.points.length;
-    const points = w.points.map((p) => `${r(p.x)},${r(p.y)}`);
+    const points = w.points.map(keyOf);
     const curve = (k: number, way: 1 | -1): string => {
       const a = w.arcs?.[k];
-      return a ? `${r(a.center.x)},${r(a.center.y)},${r(a.sweep * way)}` : "-";
+      return a ? `${keyOf(a.center)},${r(a.sweep * way)}` : "-";
     };
     const ahead = points.map((p, k) => `${p} ${curve(k, 1)}`).join(" ");
     // Backwards, the segment that leaves a point is the one that arrived at it; the last one stays the last.
@@ -222,16 +262,11 @@ function firstOfEach(walls: readonly EndWall[]): First[] {
 
 /** A wall's ends as the same wall written from its other end names them. */
 function reversedEnds({ start, end, kept }: WallEnds): WallEnds {
-  const turned = (f: WallEndFace): WallEndFace => ({
-    ...f,
-    plus: f.minus,
-    minus: f.plus,
-    ...(f.via ? { via: [...f.via].reverse() } : {}),
-  });
+  const turned = (f?: WallEndFace) => f && { ...f, plus: f.minus, minus: f.plus, via: f.via?.slice().reverse() };
   return {
-    ...(end ? { start: turned(end) } : {}),
-    ...(start ? { end: turned(start) } : {}),
-    ...(kept ? { kept: { ...(kept.end ? { start: true } : {}), ...(kept.start ? { end: true } : {}) } } : {}),
+    start: turned(end),
+    end: turned(start),
+    kept: kept && { start: kept.end, end: kept.start },
   };
 }
 
@@ -257,16 +292,20 @@ function sameCap(p: End, q: End): boolean {
 
 /** Does the end `e` carry on in line from a free end of the wall `w`: from the same point, the opposite way? */
 function carriesOn(e: End, w: EndWall, segs: readonly WallSegment[]): boolean {
-  const [head, last] = [segs[0], segs.at(-1)];
-  if (!head || !last) return false;
+  if (!segs.length) return false;
   const ends = wallEndsOf(w);
-  const [u, sides] = [leaving(e.s, e.which), [["start", head, head.a] as const, ["end", last, last.b] as const]];
-  return sides.some(([which, s, p]) => {
+  const u = leaving(e.s, e.which);
+  const meets = (s: WallSegment, which: Which) => {
+    const p = which === "start" ? s.a : s.b;
     if (!ends?.[which]?.free || distanceBetween(p, e.at) > SNAP_MM) return false;
     const v = leaving(s, which);
     return dot2(u, v) < 0 && Math.abs(cross2(u, v)) < SAME_WAY;
-  });
+  };
+  return meets(segs[0]!, "start") || meets(segs[segs.length - 1]!, "end");
 }
+
+/** What a cap touches: nothing, a wall it closes on, or only walls its own wall already lies against. */
+type Touch = false | "met" | "beside";
 
 /** |sin| under which two ends leave a point the same way, as two ends run in line (`./corners.ts`). */
 const SAME_WAY = 1e-9;
@@ -275,7 +314,8 @@ const SAME_WAY = 1e-9;
  * Asks of one cap after another whether it touches a wall of `walls`. `own`: the ends asked about are these
  * walls' own, and the walls are read as drawn with every cap on but where `endsOf` gives a face. Without it
  * they are another set, whose ends are settled, and each is read as it is drawn; `asking` is then how many
- * segments the walls that ask have, and `skips` tells a wall an end does not look at.
+ * segments the walls that ask have, and `skips` tells a wall an end does not look at. An end that gives its
+ * {@link Flank} is told apart from one that only lies against what it touches.
  */
 function capReader(
   walls: readonly CornerWall[],
@@ -285,7 +325,7 @@ function capReader(
   own: boolean,
   asking = 0,
   skips?: (e: End, wall: number) => boolean,
-): (c: Cap, cap: readonly Point[]) => boolean {
+): (c: Cap, cap: readonly Point[], flank?: Flank) => Touch {
   const all = segs.flatMap((of, wall) => of.map((s, seg) => ({ wall, seg, s })));
   // A segment's band and its caps lie within √2 of half its thickness of its line, and a bend's mitre
   // within the mitre limit. A corner with a thicker wall can reach further: its face says how far.
@@ -301,15 +341,11 @@ function capReader(
     }
     return band;
   });
-  let near: (box: GridBox, hit: (i: number) => boolean) => boolean;
-  let payTouch = (_curved: boolean): void => {};
-  if (Math.max(all.length, asking) <= SCAN_SEGMENTS) {
-    near = (box, hit) => boxes.some((b, i) => boxesMeet(b, box) && hit(i));
-  } else {
-    const pay = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
-    near = costedBoxTree(boxes, pay);
-    payTouch = (curved) => pay(curved ? CURVE_TOUCH_READS : TOUCH_READS);
-  }
+  const indexed = Math.max(all.length, asking) > SCAN_SEGMENTS;
+  const pay = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
+  const near: (box: GridBox, hit: (i: number) => boolean) => boolean = indexed
+    ? costedBoxTree(boxes, pay)
+    : (box, hit) => boxes.some((b, i) => boxesMeet(b, box) && hit(i));
 
   // Each wall's faces as drawn with its caps on, worked out when an end first comes near it.
   const drawn = new Map<number, BandFaces>();
@@ -359,13 +395,14 @@ function capReader(
   };
 
   const touches = ({ e, ends }: Cap, cap: readonly Point[], i: number): boolean => {
-    payTouch(all[i]!.s.arc !== undefined);
-    if (!own) return !skips?.(e, all[i]!.wall) && onDrawn(cap, i);
     const { wall, seg, s } = all[i]!;
+    if (indexed) pay(s.arc ? CURVE_TOUCH_READS : TOUCH_READS);
+    if (!own) return !skips?.(e, wall) && onDrawn(cap, i);
     const half = s.thickness / 2;
     // At a measured step only the transverse axis on the joint can keep the cap.
     // A nearby return can overlap the cap even when its axis is past the station.
     if (e.step) {
+      if (isOpenBoundary(walls[wall]!)) return false;
       if (s.arc) return arcMeets(s.arc, cap);
       const across = e.s.a.x === e.s.b.x ? "x" : "y";
       return s.a[across] !== s.b[across] && convexMeet(cap, [s.a, s.b]);
@@ -388,9 +425,94 @@ function capReader(
     return onDrawn(cap, i);
   };
 
-  return (c, cap) => {
+  const meeting = (cap: readonly Point[], hit: (i: number) => boolean): boolean => {
     const b = polygonBounds(cap);
-    return near({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }, (i) => touches(c, cap, i));
+    return near({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }, hit);
+  };
+  const convex = (a: readonly Point[], b: readonly Point[]): boolean => {
+    if (indexed) pay(8);
+    return convexMeet(a, b);
+  };
+
+  /** The first two walls found ahead of a square end: who stands there, whichever wall asks. */
+  const aheadOf = new Map<string, readonly number[]>();
+  const ahead = (i: number, which: Which): readonly number[] => {
+    const key = `${i}|${which}`;
+    let found = aheadOf.get(key);
+    if (found) return found;
+    const { wall, seg, s } = all[i]!;
+    const e: End = { wall, which, at: which === "start" ? s.a : s.b, seg, s };
+    const on = new Set<number>();
+    const core = flankOf(s, which)?.core;
+    if (core)
+      meeting(core, (j) => touches({ e, ends: new Map([[wall, e]]) }, core, j) && on.add(all[j]!.wall).size > 1);
+    found = [...on];
+    aheadOf.set(key, found);
+    return found;
+  };
+  /** How far two straight runs on parallel lines stand side by side, without their caps (mm). */
+  const sideBySide = (a: WallSegment, b: WallSegment): number => {
+    const d = unit2(sub2(a.b, a.a));
+    if (Math.abs(cross2(d, unit2(sub2(b.b, b.a)))) >= SAME_WAY) return 0;
+    const [p, q] = [dot2(sub2(b.a, a.a), d), dot2(sub2(b.b, a.a), d)];
+    return Math.min(distanceBetween(a.a, a.b), Math.max(p, q)) - Math.max(0, Math.min(p, q));
+  };
+  /**
+   * Does segment `i` lie against a wall's side just behind its end, with its own body? A square cap of its own
+   * counts as body only where it closes on some other wall: two caps never hold each other up. But a run that
+   * stops a little short, so that only its cap reaches the end, lies there all the same if its body lies along
+   * the side further back.
+   */
+  const liesOn = (c: Cap, { body, whole }: Flank["sides"][number], i: number): boolean => {
+    const { wall, seg, s } = all[i]!;
+    if (!touches(c, body, i)) return false;
+    if (!own || s.arc) return true;
+    const run = segs[wall]!;
+    const reach = (which: Which): number => {
+      const outer = seg === (which === "start" ? 0 : run.length - 1);
+      const held = !outer || endsOf(wall)?.[which] || ahead(i, which).some((w) => !c.ends.has(w));
+      // No bend or corner is drawn further out than the mitre limit allows: `touches` has read where it stops.
+      return held ? MITER_LIMIT * s.thickness : 0;
+    };
+    if (convex(body, segmentRectangle(s.a, s.b, s.thickness, [reach("start"), reach("end")]))) return true;
+    return sideBySide(c.e.s, s) > LIES_MM && convex(whole, segmentRectangle(s.a, s.b, s.thickness, [0, 0]));
+  };
+  /** Does one segment carry on from the other: from a shared end, or with its body against the other's? */
+  const carries = (i: number, j: number): boolean => {
+    const [a, b] = [all[i]!.s, all[j]!.s];
+    if ([a.a, a.b].some((p) => distanceBetween(p, b.a) <= SNAP_MM || distanceBetween(p, b.b) <= SNAP_MM)) return true;
+    const body = (s: WallSegment) => segmentRectangle(s.a, s.b, s.thickness, [SNAP_MM, SNAP_MM]);
+    return !a.arc && !b.arc && convex(body(a), body(b));
+  };
+  /**
+   * Of the segments `on` that touch a cap along its sides alone: does the wall lie against every one of them
+   * there already, or against one that it carries on from?
+   */
+  const besideOnly = (c: Cap, flank: Flank, on: readonly number[]): boolean =>
+    flank.sides.every((side) => {
+      const here = on.filter((i) => touches(c, side.cap, i));
+      const met = here.filter((i) => liesOn(c, side, i));
+      let rest = here.filter((i) => !met.includes(i));
+      for (let k = 0; k < met.length && rest.length > 0; k++)
+        rest = rest.filter((i) => {
+          const on = carries(met[k]!, i);
+          if (on) met.push(i);
+          return !on;
+        });
+      return rest.length === 0;
+    });
+
+  return (c, cap, flank) => {
+    const beside: number[] = [];
+    const met = meeting(cap, (i) => {
+      if (!touches(c, cap, i)) return false;
+      if (!flank || touches(c, flank.core, i)) return true;
+      beside.push(i);
+      return false;
+    });
+    if (met) return "met";
+    if (beside.length === 0) return false;
+    return flank && besideOnly(c, flank, beside) ? "beside" : "met";
   };
 }
 
@@ -401,7 +523,7 @@ function capReader(
 function readerOf(others: readonly EndWall[], asking: number, inLine = false): ReturnType<typeof capReader> {
   let reader: ReturnType<typeof capReader> | undefined;
   let segs: WallSegment[][] = [];
-  return (c, cap) => {
+  return (c, cap, flank) => {
     if (others.length === 0) return false;
     if (!reader) segs = bandSegments(others, firstOfEach(others));
     reader ??= capReader(
@@ -413,7 +535,7 @@ function readerOf(others: readonly EndWall[], asking: number, inLine = false): R
       asking,
       inLine ? (e, i) => carriesOn(e, others[i]!, segs[i]!) : undefined,
     );
-    return reader(c, cap);
+    return reader(c, cap, flank);
   };
 }
 
@@ -423,13 +545,13 @@ export interface OtherWalls {
   below?: readonly EndWall[];
   /** The standing walls of its own storey, for a set of demolished ones. */
   beside?: readonly EndWall[];
+  /** The doors, windows and openings of its own storey, while its walls do not hold them yet. */
+  openings?: readonly CornerOpening[];
 }
 
 /** A wall as {@link wallEndFaces} reads it: `_capped` names the ends an earlier reading kept for another set. */
 export type EndWall = CornerWall & {
-  status?: string;
   _capped?: WallEnds["kept"];
-  _step?: WallEnds["kept"];
 };
 
 /**
@@ -440,71 +562,102 @@ export type EndWall = CornerWall & {
  */
 export function wallEndFaces(
   walls: readonly EndWall[],
-  { below = [], beside = [] }: OtherWalls = {},
+  { below = [], beside = [], openings }: OtherWalls = {},
 ): Array<WallEnds | undefined> | null {
   const first = firstOfEach(walls);
   // A copy would be a third end on a corner's point: only the first of each wall makes corners.
   const segs = bandSegments(walls, first);
-  const corners = wallCorners(walls, segs);
+  const corners = wallCorners(walls, segs, openings);
+  // A wall measured on a face in one statement and written by its centreline in another keeps the centreline's ends.
+  const centred = new Set<number>();
+  walls.forEach((w, i) => {
+    if (!w._measured) centred.add(first[i]!.wall);
+  });
   // Ends on one point stand in each other's caps: a corner, or a junction that keeps them. Unless they are one cap.
   const intern = new PointInterner();
   const on = new Map<Point, End[]>();
+  const mitres = new Map<number, number>();
   const take = (e: End): void => {
     // Two stepped axes can be closer than the joinery snap. Keep their caps distinct.
-    e.step = walls[e.wall]!._step?.[e.which];
-    const p = e.step ? e.at : intern.get(e.at);
-    const there = on.get(p);
-    if (there) there.push(e);
-    else on.set(p, [e]);
+    const step = walls[e.wall]!._step;
+    e.step = step?.[e.which];
+    e.joint = step?.joints?.[e.which];
+    // A thick mitre needs the thinner cap to fill the back of the joint.
+    // A mitre at the thin end alone must still stop on the written face.
+    const face = corners?.[e.wall]?.[e.which];
+    if (e.joint && e.joint > 0 && face) {
+      const d = leaving(e.s, e.which);
+      const a = dot2(sub2(e.at, face.plus), d);
+      const b = dot2(sub2(e.at, face.minus), d);
+      if (a !== b || face.via) mitres.set(e.joint, Math.max(a, b));
+    }
+    collectEnd(on, e.step ? e.at : intern.get(e.at), e);
   };
   walls.forEach((w, wall) => {
     const own = segs[wall]!;
-    const head = own[0];
-    const last = own[own.length - 1];
-    if (!head || !last || w._derived?.open) return;
+    if (!own.length || w._derived?.open) return;
+    const head = own[0]!;
+    const last = own[own.length - 1]!;
     // A run that closes on itself has no end.
     if (own.length > 1 && distanceBetween(head.a, last.b) <= SNAP_MM) return;
     take({ wall, which: "start", at: head.a, seg: 0, s: head });
     take({ wall, which: "end", at: last.b, seg: own.length - 1, s: last });
   });
-  const caps: Cap[] = [];
-  for (const ends of on.values()) {
-    const e = ends[0]!;
-    if (ends.every((o) => o === e || sameCap(e, o))) caps.push({ e, ends: new Map(ends.map((o) => [o.wall, o])) });
-  }
-  // Built, and charged, only where an end asks: closed walls and copies have none.
-  const meets = caps.length > 0 ? capReader(walls, segs, (i) => corners?.[i], intern, true) : () => false;
+  // Closed walls and copies never ask for a cap reader.
+  let meets: ReturnType<typeof capReader> | undefined;
   const asking = segs.reduce((n, of) => n + of.length, 0);
   const meetsBelow = readerOf(below, asking);
   const meetsBeside = readerOf(beside, asking, true);
   let out = corners && [...corners];
-  for (const c of caps) {
+  for (const group of on.values()) {
+    const firstEnd = group[0]!;
+    if (group.some((e) => e !== firstEnd && !sameCap(firstEnd, e))) continue;
+    meets ??= capReader(walls, segs, (i) => corners?.[i], intern, true);
+    const c: Cap = { e: firstEnd, ends: new Map(group.map((e) => [e.wall, e])) };
     // At a step test the full end face, with only coordinate tolerance along the run.
     // Grow an ordinary cap by the joinery snap so touching a face counts.
-    const { s, which, step } = c.e;
+    const { s, which, step, joint } = firstEnd;
+    if (joint && mitres.has(joint)) continue;
     const cap = step ? capOf(s, which, SAME_MM, SAME_MM - s.thickness / 2, SNAP_MM) : capOf(s, which, SNAP_MM);
-    if (meets(c, cap)) continue;
+    // Even a cap touching a transverse axis must reach the recessed tip of the thick mitre.
+    const fill = joint && mitres.get(-joint);
+    if (fill !== undefined && fill <= s.thickness / 2) continue;
+    const measured = !step && [...c.ends.keys()].every((i) => !centred.has(i));
+    const touch = !fill && meets(c, cap, measured ? flankOf(s, which) : undefined);
+    if (touch === "met") continue;
     // Shrunk by it, or by what a thin wall can spare: the storey below has to pass under the cap.
     const less = Math.min(SNAP_MM, s.thickness / 8);
     const ends = [...c.ends.values()];
-    const kept =
-      !step &&
-      (ends.some((e) => walls[e.wall]!._capped?.[e.which]) ||
-        meetsBelow(c, capOf(s, which, -less)) ||
-        // Not by a wall that stops on the same line, as a new wall in a demolished one's place does.
-        meetsBeside(c, capOf(s, which, -less, SNAP_MM)));
+    // Not by a wall that stops on the same line, as a new wall in a demolished one's place does.
+    const beside = (): Touch =>
+      meetsBeside(c, capOf(s, which, -less, SNAP_MM), measured ? flankOf(s, which, -less) : undefined);
+    let leans = touch === "beside";
+    let kept =
+      !step && (ends.some((e) => walls[e.wall]!._capped?.[e.which]) || !!meetsBelow(c, capOf(s, which, -less)));
+    if (!step && !kept) {
+      const at = beside();
+      kept = at === "met";
+      leans ||= at === "beside";
+    }
     out ??= walls.map(() => undefined);
     for (const e of ends) {
       const side = (k: 1 | -1): Point => {
         const f = offsetFace(e.s, k, e.s.thickness / 2);
-        return e.which === "start" ? faceStart(f) : faceEnd(f);
+        const tip = e.which === "start" ? faceStart(f) : faceEnd(f);
+        return fill ? translated(tip, leaving(e.s, e.which), fill) : tip;
       };
-      out[e.wall] = {
-        ...out[e.wall],
-        ...(kept
-          ? { kept: { ...out[e.wall]?.kept, [e.which]: true } }
-          : { [e.which]: { plus: side(1), minus: side(-1), free: !step } }),
-      };
+      const faces = { ...out[e.wall] };
+      if (kept) {
+        faces.kept ??= {};
+        faces.kept[e.which] = true;
+      } else
+        faces[e.which] = {
+          plus: side(1),
+          minus: side(-1),
+          free: fill ? undefined : !step,
+          ...(leans && { leans }),
+        };
+      out[e.wall] = faces;
     }
   }
   if (!out) return null;

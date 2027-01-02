@@ -51,7 +51,7 @@ import type {
   NextInput,
   NextItem,
 } from "../index.js";
-import { DESCRIBE_KEYS } from "../describe/select-keys.js";
+import { DESCRIBE_KEYS, SOURCES_KEY } from "../describe/select-keys.js";
 import { diffReport } from "../diff-report.js";
 import { keepResultsOf } from "../ir/side-table-reads.js";
 import { withSee } from "../spec-reference.js";
@@ -77,7 +77,7 @@ import {
 // rendering — validate/lint need only the diagnostics, never the SVG.
 import type { PlanNode } from "../ast.js";
 // Shared by lint and validation when a warning expectation could not be judged.
-import { coverageLine } from "../lint/coverage.js";
+import { coverageLine, type SkippedCheck } from "../lint/coverage.js";
 // Where each ruleset number comes from (internal: only `lint --rules` reads it, never the compile path).
 import { diagnosticRule, type EffectiveRule, effectiveRuleset } from "../lint/provenance.js";
 // What `lint` reports for a source, shared with the hosted `POST /check` (card CR10).
@@ -85,16 +85,17 @@ import { lintFindings, withThemeWord } from "../lint/report.js";
 
 // What a `W_ANNOTATION_OVERLAP` warning says is printed over what (card AL6).
 import { diagnosticOverprint } from "../lint/overprint-ref.js";
+// The figures a warning states (card AF125).
+import { diagnosticValues } from "../lint/values-ref.js";
 
 /**
  * `lint --json` and `validate --json` attach each warning's ruleset number and its provenance
  * (`rule`, card RM1.6b), and to a `W_ANNOTATION_OVERLAP` warning what it says is printed over what
- * (`overprint`, card AL6). `report` and `reportWithChecks` read the diagnostics `lint()` returned in
- * this process, so what it keeps beside each one is still there. A compile diagnostic has neither.
+ * (`overprint`, card AL6), and the figures a warning states (`values`, card AF125). `report` and `reportWithChecks` read the diagnostics `lint()` returned in
+ * this process, so what it keeps beside each one is still there. A compile diagnostic has none.
  */
-const WITH_RULE = { rule: diagnosticRule, overprint: diagnosticOverprint } as const;
+const WITH_RULE = { rule: diagnosticRule, overprint: diagnosticOverprint, values: diagnosticValues } as const;
 // The zero-dep levenshtein behind every "did you mean" hint the CLI prints.
-import { closest } from "../expr.js";
 import { parse } from "../parser.js";
 import { closedGroundNote } from "../../site-shared/closed-ground-note.js";
 import { adjacencyOmittedNote } from "../../site-shared/adjacency-note.js";
@@ -105,6 +106,7 @@ import {
   EXIT,
   baseDirOf,
   displayName,
+  didYouMean,
   echoList,
   emitDiagnosticsHuman,
   emitHiddenExpected,
@@ -134,12 +136,6 @@ const csv = (v: string): string[] =>
     .split(",")
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
-
-/** ` (did you mean "x"?)`, or `""` when nothing is close enough. */
-function didYouMean(name: string, candidates: readonly string[]): string {
-  const c = closest(name, [...candidates]);
-  return c === null ? "" : ` (did you mean "${c}"?)`;
-}
 
 type ZonesAndRooms = Pick<SceneSummary, "rooms" | "zones">;
 
@@ -265,6 +261,9 @@ export function cmdDescribe(args: Args, io: CliIo): number {
     const flag = missingSelection ? "--select" : "--waste";
     return usageError(io, `${flag} requires more facts, ${action} --facts ${[...needed].join(",")}`);
   }
+  // The same for the sources, which a flag of their own asks for.
+  if (selected?.includes(SOURCES_KEY) && !args.sources)
+    return usageError(io, `--select ${SOURCES_KEY} requires --sources, add it`);
   // `--waste` feeds the quantities fact alone; asked for without it, it would silently do nothing.
   if (args.waste !== undefined) {
     const bad = wasteError(args.waste);
@@ -279,6 +278,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
         netFloorRings: args.json && facts.includes("quantities"),
         world: makeNodeWorld(baseDirOf(io, input)),
         ...(facts.length > 0 ? { facts: facts as DescribeFact[] } : {}),
+        ...(args.sources ? { sources: true } : {}),
         ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
       },
       args.level,
@@ -425,6 +425,16 @@ function factLines(s: SceneSummary): string[] {
     const hints = storeys.reduce((n, p) => n + (p.hints?.length ?? 0), 0);
     out.push(
       `provenance: ${rows.length} element(s)${storeys.length > 1 ? ` on ${storeys.length} storeys` : ""}: ${count("literal")} at written numbers, ${count("computed")} computed, ${count("relative")} relative, ${count("derived")} derived${count("unknown") > 0 ? `, ${count("unknown")} unknown` : ""}; ${walls} derived wall(s); ${hints} room(s) a relation would place exactly${storeys.some((p) => p.omitted) ? "; lists omitted on some rows (step budget)" : ""} (--json for the rows)`,
+    );
+  }
+  if (s.sources) {
+    const storeys = s.levels ? s.levels.flatMap((l) => l.sources ?? []) : [s.sources];
+    const rows = storeys.flatMap((p) => p.elements);
+    const repeats = rows.filter((e) => e.repeats).length;
+    const files = new Set(rows.flatMap((e) => e.file ?? [])).size;
+    const unknown = rows.filter((e) => e.written_as === "unknown").length;
+    out.push(
+      `sources: ${rows.length} element(s)${storeys.length > 1 ? ` on ${storeys.length} storeys` : ""}, ${repeats} from a statement in a loop or a component${files > 0 ? `, ${files} imported file(s)` : ""}${unknown > 0 ? `, ${unknown} whose statement is not known` : ""}${storeys.some((p) => p.omitted) ? "; some rows have no span (step budget)" : ""} (--json for the spans)`,
     );
   }
   if (s.clearances) {
@@ -733,6 +743,8 @@ function report(
         diagnostics: shown.map((d) => withStage(diagnosticToJson(source, d, WITH_RULE), staged?.stageOf(d))),
         hidden_expected: hidden,
         ...(coverage ? { coverage } : {}),
+        // RM9.998: a strict pass says which checks it did not make.
+        ...(args.strict && staged?.skippedChecks ? { skipped_checks: staged.skippedChecks } : {}),
         // PS7.1: only under `--stage`, before `keeps` and `next`.
         ...(staged?.at ? { at_stage: atStageJson(staged.at) } : {}),
         // ADR 0033: the plan's keeps, only when it declares one, before `next`.
@@ -774,6 +786,8 @@ function report(
  */
 interface Staged {
   stageOf: (d: Diagnostic) => AuthoringStage;
+  /** The rule families that did not fully run, printed by `--strict --json`; absent when none ran. */
+  skippedChecks?: readonly SkippedCheck[];
   /** `intent`: with `--intent`, the assertions of this stage or an earlier one (satisfied/total). */
   at?: {
     stage: AuthoringStage;
@@ -925,6 +939,7 @@ export function cmdValidate(args: Args, io: CliIo): number {
       profileLint,
       taste: tasteReport,
       coverage,
+      skippedChecks,
     } = lintForValidation(source, {
       world,
       profile: args.profile,
@@ -948,13 +963,17 @@ export function cmdValidate(args: Args, io: CliIo): number {
     if (args.graph !== undefined || args.intent !== undefined)
       return reportWithChecks(io, source, diags, args, world, filter, nextInput, keeps, {
         coverage,
+        skippedChecks,
         stage,
         stageOf,
         kindOf,
         plan: resolved.plan,
       });
     if (stage === undefined)
-      return report(io, source, diags, args, filter, coverage, nextDiagnostic(nextInput), keeps, { stageOf });
+      return report(io, source, diags, args, filter, coverage, nextDiagnostic(nextInput), keeps, {
+        stageOf,
+        skippedChecks,
+      });
     // `--stage`: the report, `next` and `ok` read the stage's view; errors always stay.
     const view = atStage(stage, diags, nextInput, kindOf);
     const unstated = northUnstated(stage, resolved.plan);
@@ -962,6 +981,7 @@ export function cmdValidate(args: Args, io: CliIo): number {
     const at = stageAt(stage, view.held, view.input, unstated);
     return report(io, source, view.diagnostics, args, filter, coverage, next, keeps, {
       stageOf,
+      skippedChecks,
       at,
     });
   });
@@ -1097,6 +1117,7 @@ function reportWithChecks(
   keeps: readonly KeepResult[] | undefined,
   stages: {
     coverage?: Pick<LintCoverage, "families">;
+    skippedChecks?: readonly SkippedCheck[];
     stage?: AuthoringStage;
     stageOf: (d: Diagnostic) => AuthoringStage;
     kindOf: KindOf;
@@ -1165,6 +1186,7 @@ function reportWithChecks(
       diagnostics: shown.map((d) => withStage(diagnosticToJson(source, d, WITH_RULE), stages.stageOf(d))),
       hidden_expected: hidden,
       ...(stages.coverage ? { coverage: stages.coverage } : {}),
+      ...(args.strict && stages.skippedChecks ? { skipped_checks: stages.skippedChecks } : {}),
     };
     if (graph) o.graph = graph;
     if (intentResult) {

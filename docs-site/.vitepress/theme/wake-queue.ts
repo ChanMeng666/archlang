@@ -1,4 +1,4 @@
-// Who wakes when on /examples. Turning a plan's preview into a live editor compiles and describes
+// Who wakes when on /examples, and on a page of fences such as /reference. Turning a plan's preview into a live editor compiles and describes
 // it, up to a second on a slow phone, and the page takes no input meanwhile. So the plan the
 // reader has reached wakes at once and the ones beside it wait here for idle time, one step at a
 // time: input that comes between two steps is handled first. A touched editor holds the queue

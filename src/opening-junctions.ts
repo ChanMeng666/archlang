@@ -1,8 +1,8 @@
 /**
  * Where other walls meet a host wall's run: the measure `W_OPENING_AT_JUNCTION` reports with
  * (`src/lint/rules/openings.ts`) and a relational opening is refused by (`E_OPENING_NIB`,
- * ADR 0028 §5), so the warning and the refusal can never measure two different things.
- * Moved here verbatim from the lint rule; pure, no lint context.
+ * ADR 0028 §5), so a wall both read is measured one way. The lint rule and the positions a refusal
+ * offers also read what `src/wall-bodies.ts` adds, which refuses nothing. Pure, no lint context.
  */
 
 import { determinant, difference, distanceBetween, innerProduct, pointAt, translated } from "./algebra/coordinates.js";
@@ -29,22 +29,38 @@ export const JUNCTION_EPS = 1e-6;
  */
 export const JUNCTION_NIB_DEFAULTS = Object.freeze({ minJunctionNibMm: 100, junctionNibThicknessRatio: 0.5 });
 
-export const requiredOpeningNib = (thickness: number): number =>
-  Math.max(JUNCTION_NIB_DEFAULTS.minJunctionNibMm, thickness * JUNCTION_NIB_DEFAULTS.junctionNibThicknessRatio);
+export const requiredOpeningNib = (
+  thickness: number,
+  rules: { minJunctionNibMm: number; junctionNibThicknessRatio: number } = JUNCTION_NIB_DEFAULTS,
+): number => Math.max(rules.minJunctionNibMm, thickness * rules.junctionNibThicknessRatio);
 
 /** Nominal passage width below which a suggested door would trigger W_DOOR_CLEARANCE. */
 export const MIN_DOOR_WIDTH_MM = 700;
 
+/** The narrowest open half of a bypass door (`sliding`) worth suggesting: the 700 mm route `W_PATH_TOO_NARROW` asks for
+ *  and the 60 mm a doorway's width loses to its frame, so the suggestion never raises that warning. The defaults, as
+ *  above; a test holds it to `passableDoorWidthMm`. */
+export const MIN_BYPASS_HALF_MM = 760;
+
+/** Is a suggested door wide enough? Half of a bypass door stays shut, so it is held to what a route needs. */
+export const doorWideEnough = (d: { width: number; doorKind?: string }): boolean =>
+  activeLeafWidth(d) >= (isBypass(d.doorKind) ? MIN_BYPASS_HALF_MM : MIN_DOOR_WIDTH_MM);
+
 /**
  * The width a person passes through: a `double` door's one active leaf, half its width (the
  * ADA 2010 Standards 404.2.3: "for a pair of doors, at least one of the active leaves" gives the
- * clear width), or the half a `glazed_sliding` door's one moving panel leaves when it parks over
- * the fixed one, else the whole width. Read by `W_DOOR_CLEARANCE` and by every connector's clear
- * width (`connectorClearWidth`), so `W_PATH_TOO_NARROW` reads the leaf too.
+ * clear width), or the half a bypass door (`sliding`, `glazed_sliding`) leaves when its one moving
+ * panel parks over the fixed one, else the whole width. Read by `W_DOOR_CLEARANCE` and by every
+ * connector's clear width (`connectorClearWidth`), so `W_PATH_TOO_NARROW` reads the leaf too.
  */
-export function activeLeafWidth(d: { width: number; doorKind?: string }): number {
-  return d.doorKind === "double" || d.doorKind === "glazed_sliding" ? d.width / 2 : d.width;
-}
+export const activeLeafWidth = (d: { width: number; doorKind?: string }): number => d.width / leavesAcross(d.doorKind);
+
+/** How many leaves share a door's width, of which a person passes one: 2 for a `double` or bypass door.
+ *  A `barn` or `pocket` door parks clear of the doorway (`slide both` too) and keeps its whole width. */
+export const leavesAcross = (kind: string | undefined): 1 | 2 => (kind === "double" || isBypass(kind) ? 2 : 1);
+
+/** Two panels on two tracks inside the doorway: one is fixed and the other slides over it. */
+export const isBypass = (kind: string | undefined): boolean => kind === "sliding" || kind === "glazed_sliding";
 
 /** The end clearance a pocket panel needs beyond its own width: `clearanceMm`, or `ratio` of the leaf where
  *  that is more (`W_POCKET_RUN`; the ruleset reads the length from here). */
@@ -66,6 +82,11 @@ export interface JunctionSpan {
   /** On one of the two footprints of a curved wall that meets the host at both ends: the end of the
    *  curve this one stands at, so a reader asking which host corner it meets asks about this end only. */
   meets?: Point;
+  /** On a footprint `wallBodySpans` (`src/wall-bodies.ts`) adds: which of its wall's it is, counted along the host. */
+  foot?: number;
+  /** The wall a jamb needs beside this one, where it is not the host's nib: none beside a column's.
+   *  With one given, a cased opening's jamb may not stand flush with the span's end instead. */
+  nib?: number;
 }
 
 export const unitOf = (v: Point): Point | null => {

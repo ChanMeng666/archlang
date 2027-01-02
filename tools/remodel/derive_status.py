@@ -28,8 +28,8 @@ UNREPORTED_MM = 10
 UNREPORTED = ("wall", "roof", "roof_window")
 PARTS = ("wall", "door", "window", "opening", "column", "stair", "elevator", "escalator", "furniture", "outdoor",
          "fence", "void", "roof", "roof_window")
-# Spaces, drawing marks, and the `walls from rooms` statement, whose walls have rows of their own.
-NOT_PARTS = ("room", "dim", "route", "section", "walls")
+# Spaces, zones, drawing marks, grid axes, and the `walls from rooms` statement, whose walls have rows of their own.
+NOT_PARTS = ("room", "zone", "dim", "route", "section", "axis", "walls")
 RESIZED = "the piece that comes out or is added has no row of its own"
 
 

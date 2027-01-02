@@ -13,7 +13,7 @@ import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { lint, lintWithCoverage } from "../src/index.js";
-import { labelSaysAccessible } from "../src/lint/rules/clearances.js";
+import { labelSaysAccessible } from "../src/lint/clearance-measure.js";
 
 const CODE = "W_ACCESSIBLE_WC_SIDE_WALL";
 
@@ -166,14 +166,46 @@ describe("W_ACCESSIBLE_WC_SIDE_WALL: which rooms are read", () => {
       expect(of(room(label, wcAt(1400))), label).toEqual([]);
   });
 
+  it("reads a Chinese label and a negated one in the rule itself", () => {
+    expect(of(room("无障碍卫生间", wcAt(900)))).toHaveLength(1);
+    for (const label of ["非无障碍卫生间", "WC (not wheelchair accessible)", "No wheelchair access"])
+      expect(of(room(label, wcAt(900))), label).toEqual([]);
+  });
+
   it("a negated word is not accessible: Non-accessible, non accessible, Not accessible", () => {
-    for (const label of ["Non-accessible WC", "non accessible toilet", "NON-WHEELCHAIR WC", "WC (not accessible)"]) {
+    for (const label of [
+      "Non-accessible WC",
+      "non accessible toilet",
+      "NON-WHEELCHAIR WC",
+      "WC (not accessible)",
+      "WC (not wheelchair accessible)",
+      "Non-wheelchair-accessible WC",
+      "No wheelchair access",
+      "WC without wheelchair access",
+      "No disabled or wheelchair access",
+      "非无障碍卫生间",
+      "卫生间（非无障碍）",
+      "无无障碍卫生间",
+      "没有无障碍设施",
+      "不是无障碍",
+      "無無障礙廁所",
+    ]) {
       expect(labelSaysAccessible(label), label).toBe(false);
       expect(of(room(label, wcAt(1400))), label).toEqual([]);
     }
     // A negation of one word does not hide another, nor does a word that only ends in "non".
     expect(labelSaysAccessible("Non-accessible store / Wheelchair WC")).toBe(true);
     expect(labelSaysAccessible("Canon accessible WC")).toBe(true);
+    for (const label of [
+      "Casino accessible WC",
+      "WC No 2 accessible",
+      "Not accessible store, wheelchair accessible WC",
+      "无障碍卫生间",
+      "有无障碍卫生间",
+      "無障礙廁所",
+      "普通卫生间（非无障碍）/ 无障碍卫生间",
+    ])
+      expect(labelSaysAccessible(label), label).toBe(true);
     expect(labelSaysAccessible(undefined)).toBe(false);
   });
 

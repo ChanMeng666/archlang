@@ -51,6 +51,12 @@ const piece = (id: string, kind: string, x: number, y: number, w = 400, h = 400)
 const WARDROBE = "  furniture id=robe wardrobe at (4350,1000) size 600x1200 rotate 90 in r";
 const SIDES = "clear sides 750 allow bedside_table within 600";
 
+/** The words of `seating … clear behind` that are kinds after `allow`. */
+const SEATING_KINDS = ["behind", "bottom", "edge", "from", "overhang", "seating", "stools", "to", "top"];
+/** A tall cabinet's `sections` and the words of its block, kinds after `allow` before it and after it. */
+const SECTION_WORDS = ["cabinet", "drawer", "height", "microwave", "oven", "sections"];
+const KEPT_KINDS = [...SEATING_KINDS, ...SECTION_WORDS].sort();
+
 const errors = (src: string) => compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
 const clearCodes = (src: string) =>
   lint(src)
@@ -494,9 +500,12 @@ suite("the words", () => {
     // Every word the grammar writes on a furniture line, so a clause added to it has to be answered here.
     const line = SPEC_SIGNATURES.furniture!.forms[0]!.usage;
     const words = new Set(line.replace(/<[^>]*>|"[^"]*"|\([^()]*,[^()]*\)|WxH/g, " ").match(/[a-z_]+/g));
-    for (const w of ["furniture", "front", "sides", "wall", "left", "right", "a", "x", "y", "mm"]) words.delete(w);
-    expect([...words].filter((w) => !ALLOW_NO_KIND.has(w))).toEqual([]);
-    expect(ALLOW_NO_KIND.size).toBeGreaterThanOrEqual(words.size);
+    for (const w of ["furniture", "front", "sides", "corners", "wall", "left", "right", "a", "x", "y", "mm"])
+      words.delete(w);
+    // The one exception: plans used `seating` and its clause's words as kinds before the clause existed, so each stays
+    // one, and `seating` is the clause only with a side after it (the next test). So with `sections` and its `height`.
+    expect([...words].filter((w) => !ALLOW_NO_KIND.has(w)).sort()).toEqual(KEPT_KINDS);
+    expect(ALLOW_NO_KIND.size).toBeGreaterThanOrEqual(words.size - KEPT_KINDS.length);
     for (const w of ALLOW_NO_KIND) expect(errors(room(bed(`clear sides 750 allow ${w}`))).length, w).toBeGreaterThan(0);
     for (const kind of [...ALLOW_NO_KIND, ...ALLOW_KEPT]) {
       const { json } = planToJson(room(bed("clear sides 750")));
@@ -505,6 +514,48 @@ suite("the words", () => {
         planJsonToArch(json).diagnostics.map((d) => d.code),
         kind,
       ).toContain("E_JSON_SCHEMA");
+    }
+  });
+
+  it.each(KEPT_KINDS)("`allow %s` names a kind, in the source and in Plan JSON", (kind) => {
+    const src = room(`${bed(`clear sides 750 allow ${kind}`)}\n${piece("p", kind, 1700, 1000)}`);
+    expect(errors(src)).toEqual([]);
+    expect(describePlan(src).furniture[0]!.clear!.sides!.allowed).toEqual(["p"]);
+    const { json } = planToJson(src);
+    expect(json!.furniture[0]!.clear_allow).toEqual({ sides: [{ kind }] });
+    expect(compile(planJsonToArch(json).source!).svg).toBe(compile(src).svg);
+  });
+
+  it("`allow seating` with a side after it is the clause, and lacks its kind", () => {
+    for (const side of ["top", "right", "bottom", "left", "edge"])
+      expect(
+        errors(room(bed(`clear sides 750 allow seating ${side} stools 2 overhang 300`))).map((d) => d.message),
+      ).toEqual([expect.stringContaining("Expected a kind of furniture after `allow`")]);
+    // On the next line it is a statement of its own, and a clause may still follow the kind.
+    for (const after of ["within 600", 'label "Bed"', "\n  top = 2"])
+      expect(errors(room(`  let top = 1\n${bed(`clear sides 750 allow seating ${after}`)}`)), after).toEqual([]);
+  });
+
+  it("`allow sections` with its height after it is the block, and lacks its kind", () => {
+    const allowed = (after: string) => errors(room(bed(`clear sides 750 allow sections ${after}`)));
+    // What is left of the block is then no statement, and says so after it.
+    expect(allowed("height 600 { oven height 600 }")[0]!.message).toContain(
+      "Expected a kind of furniture after `allow`",
+    );
+    for (const after of ["within 600", 'label "Bed"', ""]) expect(allowed(after), after).toEqual([]);
+  });
+
+  it("`allow sections` and then a storey's `height` stay a kind and a statement", () => {
+    const wide = (rest: string) => room(bed(`clear sides 600 allow sections${rest}`));
+    for (const height of ["3000", "2 * (1000 + 500)", "if true { 3000 } else { 1 }"]) {
+      const src = wide(` height ${height}`);
+      expect(errors(src), height).toEqual([]);
+      const apart = compile(wide(`\n  height ${height}`));
+      expect(compile(src).svg, height).toBe(apart.svg);
+      // The value with a `{` after it is the block, which a list cannot name.
+      expect(errors(wide(` height ${height} { oven height ${height} }`))[0]!.message, height).toContain(
+        "Expected a kind of furniture after `allow`",
+      );
     }
   });
 

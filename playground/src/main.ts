@@ -36,7 +36,7 @@ import type { Diagnostic, PlanNode, SceneSummary } from "archlang";
 import type { ActionsHandle } from "./actions.js";
 import type { CompileClient, CompileRequest, CompileResult, DrawingFrame, PlanFacts } from "./compile-worker.js";
 import type { ChecksPanel } from "./checks-panel.js";
-import type { EditMode } from "./edit-mode.js";
+import type { EditMode, LintedPlan } from "./edit-mode.js";
 import { createPreview } from "./preview.js";
 import {
   type LevelPage,
@@ -53,10 +53,9 @@ import { mountKnobsPanel } from "./knobs-panel.js";
 import { isNarrow, mountMobileViews, VIEW_TAB } from "./mobile-views.js";
 import { LINK_TOO_LARGE_NOTICE, readHash, unreadableLink } from "./share.js";
 import { has3dFlag, hasEditFlag, set3dFlag, setEditFlag, updateHash } from "./share-write.js";
-import { SHARED_PLAN_NOTICE, shouldShowSharedNotice } from "./share-attribution.js";
 import { createSharedNotice } from "./shared-notice.js";
 import { lazyOnce } from "./lazy-once.js";
-import { openingUrlFor, siteKeepsUrlFor } from "./site-keeps-page.js";
+import { openingUrlFor } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -673,6 +672,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
     ([m, c]) => {
       edit = m.mountEditMode({
         doc: currentSource(),
+        facts: analysis?.ok && analysis.source === currentSource() ? analysis.whole : null,
         inspectAt(offset) {
           inspectRequest = { text: currentSource(), offset };
           selectStorey("all");
@@ -933,7 +933,7 @@ const showingAll = () => in3d() && selectedLevel === null && (lastPages?.length 
  * `whole` is null while that drawing's facts are owed: `describe()` had not loaded when it was made.
  */
 let analysis:
-  | { seq: number; source: string; ok: boolean; whole: SceneSummary | null; lint: Diagnostic[] | null }
+  | { seq: number; source: string; ok: boolean; whole: SceneSummary | null; lint: LintedPlan | null }
   | undefined;
 /** The facts of the drawing on screen are still to come, or did not; undefined once they are in. */
 let factsOwed: "pending" | "failed" | undefined;
@@ -1305,6 +1305,9 @@ function renderFailed(req: CompileRequest, err: unknown) {
     );
     checks?.unchecked("compiler");
     edit?.compileFailed();
+    // The 3D tab cannot mark a plan as the last good one, as the drawing can: it says what is missing (RM9.898).
+    if (missingOpening !== undefined && in3d())
+      void preview3d?.then((p) => p?.failed(missingOpening, previewLevel(), jobs!.OPENING_FAILED.message));
   }
   // The drawing that stays may still have been owed its facts, which a newer request ends.
   if (analysis && !analysis.whole && req.seq === renderSeq) {
@@ -1391,14 +1394,15 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
       refit ? p?.show(source, previewLevel(), drawnFor(source)) : p?.update(source, previewLevel(), drawnFor(source)),
     );
   if (analysis?.source !== source || levelWas !== activeLevel) statusDismissed = false;
-  analysis = { seq: req.seq, source, ok, whole: result.whole, lint: result.lint };
+  analysis = { seq: req.seq, source, ok, whole: result.whole, lint: null };
+  if (result.lint) analysis.lint = { diagnostics: result.lint, profile: req.lintProfile! };
   setFactsOwed(result.whole ? undefined : "pending");
   updateAnalysis();
   if (!result.whole) loadFacts(req.seq);
   // Like the 3D preview, the takeoff follows the editor and the storey only while its tab is open.
   if (takeoff && factsView.classList.contains("active")) void takeoff.then((p) => p?.update(source, activeLevel));
   // The diagnostics drawer, its phone count and a live Intent verdict are edit mode's.
-  edit?.afterCompile(source, diagnostics);
+  edit?.afterCompile(source, diagnostics, result.fittedSheet);
   // Counted once the editor is still (telemetry.ts debounces); a knob mid-drag is not a compile yet.
   if (!knobMoving)
     track((t) =>
@@ -1588,6 +1592,14 @@ placeWalk.addEventListener("click", async () => {
 /** The editor's last compile, kept for the 3D tab (`undefined` under a theme override). */
 let lastDrawn: { source: string; drawn: import("./preview3d.js").Drawn } | undefined;
 const drawnFor = (source: string) => (lastDrawn?.source === source ? lastDrawn.drawn : undefined);
+const plan3dPage = {
+  source: currentSource,
+  level: previewLevel,
+  drawn: drawnFor,
+  visible: in3d,
+  load: loadActions,
+  flash,
+};
 document.getElementById("tab-preview3d")?.addEventListener("click", () => {
   preview3d ??= import("./preview3d.js").then(
     (m) =>
@@ -1621,18 +1633,10 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
       inspectRequest = undefined;
       const point = entry;
       entry = undefined;
-      try {
-        await (await loadActions()).withPlan(source, () => {
-          if (source === currentSource() && in3d()) p?.show(source, previewLevel(), drawnFor(source));
-        });
-      } catch (err) {
-        flash((err as Error).message);
-        return;
-      }
-      if (source !== currentSource() || !in3d()) return;
-      if (request && p && in3d() && !p.inspectSource(request.text, request.offset))
+      if (!(await p?.open(source, plan3dPage))) return;
+      if (request && !p!.inspectSource(request.text, request.offset))
         flash("Place the cursor on an element drawn in 3D.");
-      if (point && p && in3d() && !p.enterAt(point)) {
+      if (point && !p!.enterAt(point)) {
         openTab("preview");
         flash("Choose open floor away from walls and furniture.");
       }
@@ -1977,9 +1981,11 @@ function up(): Promise<void> {
 async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   const compilerPending = loadCompiler();
   const jobsPending = loadJobs();
-  // Both imports can reject. Observe them now without making the
+  // The imports can reject. Observe them now without making the
   // gallery wait for the compiler. The awaits below still report a failure to up().
-  void Promise.allSettled([compilerPending, jobsPending]);
+  // A plan from a link or a draft may need the tables, the keeps' measures and the edit checks: they load beside
+  // the compiler, and a render that misses them says so. The built-in plan needs none of them (drawing-tools.ts).
+  void Promise.allSettled([compilerPending, jobsPending, built || import("./tools-core.js")]);
   const examples = await loadExamples();
   const { DEFAULT_EXAMPLE, EXAMPLES } = examples;
   fillGallery(examples);
@@ -2018,28 +2024,30 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
     if (
       !document.querySelector(".shared-notice") &&
       builtIn === undefined &&
-      shouldShowSharedNotice(sharedSrc, [...Object.values(EXAMPLES), ...examples.samples.SAMPLES.map((s) => s.source)])
+      examples.isThirdParty(sharedSrc, examples.samples.SAMPLES)
     ) {
-      stageSwitchRow.before(createSharedNotice(SHARED_PLAN_NOTICE, document, leaveStrip));
+      stageSwitchRow.before(createSharedNotice(examples.SHARED_PLAN_NOTICE, document, leaveStrip));
     }
     doc = initialDoc;
     docChosen();
   }
 
+  // The built-in plan may have been changed, or another picked, since the page opened.
+  examples.warmTools(currentSource(), !built);
   await compilerPending;
   jobs = await jobsPending;
   // Renders compile in the worker from here on; on a browser where it cannot run, on the page. A
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
   compiler ??= jobs.createCompileClient(undefined, {
-    filesFor: examples.libFilesFor,
-    openingsReady: examples.openingsReady,
+    // So does one that writes `keep site` or a terrain for the reader of it, and one with a table, a ground
+    // layer, a keep or an edit to check for what does that (tools-page.ts).
+    ...examples.CLIENT_LOADS,
     async onOpeningReady(seq, source) {
       if (inFlight?.seq === seq) await inFlight.done;
       if (seq !== renderSeq || source !== currentSource()) return;
+      onScreen = undefined; // drawn without the reader: the same request again is no repeat
       await render(source);
     },
-    // A source that writes `keep site` or a terrain waits for the reader of it too (site-keeps-page.ts).
-    siteKeepsFor: siteKeepsUrlFor,
     onSiteReady: siteReady,
     onFrames: framePlan,
     onFacts: factsLanded,
@@ -2157,6 +2165,21 @@ function importWhenIdle() {
   if (document.readyState === "complete") go();
   else window.addEventListener("load", go, { once: true });
 }
+
+// Dev only: a page on this machine that frames the playground may send it the plan (live-source.ts).
+if (import.meta.env.DEV)
+  void import("./live-source.js").then(({ listenForLiveSource }) =>
+    listenForLiveSource(window, {
+      ready: () => up().then(() => isUp),
+      current: currentSource,
+      open: (source) => loadSource(source, true),
+      edit: (source) => {
+        if (edit) edit.setDoc(source);
+        else onDocChanged(source);
+        void render(source);
+      },
+    }),
+  );
 
 // Opening the gallery, Share or ⋯ is a use: the samples, the actions and the theme need the app.
 for (const id of ["gallery", "share", "more"])

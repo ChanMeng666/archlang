@@ -12,6 +12,7 @@
  * reports.
  */
 
+import { drawnRuns, runsIn } from "../../drawn-runs.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { gapOwners } from "../../analyze/room-holding-most.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -23,6 +24,9 @@ import { voidPieces } from "../../elements/void.js";
 import { withStorey } from "../element-phrases.js";
 import { mm } from "../measure.js";
 import { pieceName } from "../../element-name.js";
+import { islandOf } from "../../seating-stools.js";
+import { clippedFootprintBounds } from "../../furniture-relation.js";
+import { pairAllowance } from "../storey-allowance.js";
 
 /** One rectangle of floor no piece stands on, and the element it belongs to. */
 export interface FloorGap {
@@ -73,11 +77,18 @@ export const furnitureOnVoid: LintRule = {
     // Measure each whole gap once however many pieces stand on it.
     const ownerOf = gapOwners(ctx.rooms, ctx.roomRects, ctx.building.planSteps);
     const roomOf = new Map<FloorGap["of"], (typeof ctx.rooms)[number] | undefined>();
-    for (const piece of ctx.furniture) {
+    const pairs = pairAllowance(ctx.building.planSteps);
+    pieces: for (const piece of ctx.furniture) {
       const foot = rectOf(piece);
       const seen = new Set<FloorGap["of"]>();
       for (const g of gaps) {
         if (seen.has(g.of) || !rectsOverlap(foot, g.rect)) continue;
+        const { poly } = piece;
+        const runs = drawnRuns(piece);
+        const steps = poly ? 8 * poly.length : (runs?.length ?? 0);
+        if (steps > 0 && !pairs.take(steps)) break pieces;
+        const hit = runs ? runsIn(runs, g.rect) : poly ? clippedFootprintBounds(poly, g.rect) : foot;
+        if (!hit || !rectsOverlap(hit, g.rect)) continue;
         seen.add(g.of);
         const r = g.rect;
         const centre = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
@@ -107,18 +118,19 @@ export const furnitureOnVoid: LintRule = {
             : `x ${mm(r.x)}–${mm(r.x + r.w)}, y ${mm(r.y)}–${mm(r.y + r.h)}`;
         const where = withStorey(room ? `in ${ctx.nameOf(room)}` : ctx.placeAt(centre), ctx);
         const what = WHAT[g.of.kind];
-        const { ox, oy } = rectOverlapAmounts(foot, r);
+        const { ox, oy } = rectOverlapAmounts(hit, r);
         out.push({
           severity: "warning",
           code: "W_FURNITURE_ON_VOID",
           ...ctx.at(piece),
           message: `Furniture "${pieceName(piece)}" stands on ${what.noun} ${where}: it covers ${mm(ox)} × ${mm(oy)} mm of ${what.of}, and there is no floor there to stand on.`,
           hints: [
-            `Move or resize it so it clears \`${g.of.id}\` (${span}), or move the ${g.of.kind === "void" ? "void" : g.of.kind === "elevator" ? "lift" : "escalator"}.`,
+            `${piece._seat ? `Move ${islandOf(piece)} or seat another side of it,` : "Move or resize it"} so it clears \`${g.of.id}\` (${span}), or move the ${g.of.kind === "void" ? "void" : g.of.kind === "elevator" ? "lift" : "escalator"}.`,
           ],
         });
       }
     }
+    for (const stop of pairs.refused) ctx.skip(stop === "budget" ? "furniture-budget" : stop);
     return out;
   },
 };

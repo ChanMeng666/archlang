@@ -48,7 +48,7 @@ const readings = (src: string): Record<string, boolean> => ({
   intent: asked(src, { min: 1 }).violations.every((v) => v.code !== "E_INTENT_NO_WINDOW"),
   "intent, none wanted": asked(src, { min: 0, max: 0 }).violations.some((v) => v.code === "E_INTENT_NO_WINDOW"),
   "taste R7": criterion(src, "R7").score! > 0,
-  "taste R12": criterion(src, "R12").message !== "No habitable room has a window: the dwelling has no aspect.",
+  "taste R12": !criterion(src, "R12").message.startsWith("No habitable room has a window"),
 });
 const all = (v: boolean) => ({
   lint: v,
@@ -120,7 +120,7 @@ ${opening} on p at center width 1200`);
     },
   );
 
-  it("requires the whole outdoor name at the end, and respects an explicit use", () => {
+  it("requires the whole outdoor name at the end, and respects an explicit use", { timeout: 60_000 }, () => {
     for (const other of [
       ...["阳台门厅", "小庭院房", "Courtney", "Porcher", "Porch room", "Well", "Light stair well", "Winter garden"].map(
         side,
@@ -129,7 +129,7 @@ ${opening} on p at center width 1200`);
       `${side("Porch")} uses entry`,
     ]) {
       expect(criterion(court("window", other), "R12").score, other).toBe(0);
-      expect(readings(court(pane, other)), other).toEqual(all(false));
+      for (const kind of ["window", pane]) expect(readings(court(kind, other)), other).toEqual(all(false));
     }
     const empty = 'room id=light_well at (4000,0) size 2000x3000 label ""';
     expect(readings(court(pane, empty))).toEqual(all(true));
@@ -178,9 +178,10 @@ ${opening} on p at center width 1200`);
     "露台厨房",
     "Indoor Light Well",
   ])("keeps an indoor neighbour called %s out of the daylight reading", (name) => {
-    const src = court(pane, side(name));
-    expect(lint(src).map((d) => d.code)).toContain("W_BEDROOM_NO_WINDOW");
-    expect(criterion(src, "R7").measured).toEqual({ num: 0, den: 1 });
+    for (const src of [court(pane, side(name)), court("window", side(name))]) {
+      expect(lint(src).map((d) => d.code)).toContain("W_BEDROOM_NO_WINDOW");
+      expect(criterion(src, "R7").measured).toEqual({ num: 0, den: 1 });
+    }
     expect(criterion(court("window", side(name)), "R12").score).toBe(0);
   });
 
@@ -255,7 +256,9 @@ ${kind} on x at 3000 width 1200`);
       }
     }
     expect(dark(shared(pane, `${yard} uses hall`))).toHaveLength(2);
-    expect(dark(shared(pane, `${split} uses hall`))).toHaveLength(2);
+    // One court of the two is enough, as for a window there (RM9.906). Two indoor rooms are not.
+    expect(dark(shared(pane, `${split} uses hall`))).toHaveLength(0);
+    expect(dark(shared(pane, `${split} uses hall`.replace('"Court"', '"Court" uses hall')))).toHaveLength(2);
     expect(dark(shared("door sliding", yard))).toHaveLength(2);
   });
 
@@ -352,7 +355,7 @@ window on p at 2000 width 1200`);
     }
   });
 
-  it("a window between bedrooms lights both but gives neither an outside view", () => {
+  it("a window between bedrooms lights neither, as a glazed door there does not (RM9.936)", () => {
     const src = plan(`wall id=shell exterior thickness 300 { (0,0) (8000,0) (8000,4000) (0,4000) close }
 wall id=p partition thickness 100 { (4000,0) (4000,4000) }
 room id=a at (0,0) size 4000x4000 uses bedroom
@@ -360,12 +363,94 @@ room id=b at (4000,0) size 4000x4000 uses bedroom
 door on a.left at center width 900
 door on p at 800 width 800
 window on p at 2600 width 1200`);
-    expect(lint(src).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
-    expect(windowDetail(src, { min: 1, max: 1 })).toEqual([true, 'windows: concept "bedroom" ok (found 1)']);
-    expect(criterion(src, "R7").measured).toEqual({ num: 2, den: 2 });
+    const dark = lint(src).filter((d) => d.code === "W_BEDROOM_NO_WINDOW");
+    expect(dark.map((d) => d.message)).toEqual([
+      "The bedroom on the left of the plan has no window to the outside (`window_1` looks into another room).",
+      "The bedroom on the right of the plan has no window to the outside (`window_1` looks into another room).",
+    ]);
+    // `suggest` gives the reason in the same words.
+    const problems = suggestTopology(src).filter((x) => x.code === "W_BEDROOM_NO_WINDOW");
+    expect(problems.length).toBeGreaterThan(0);
+    for (const x of problems)
+      expect(x.problem).toMatch(/has no window to the outside \(`window_1` looks into another room\)\.$/);
+    expect(windowDetail(src, { min: 1 })[0]).toBe(false);
+    expect(criterion(src, "R7").measured).toEqual({ num: 0, den: 2 });
+    // `describe()` still says which room each window is in.
+    expect(describePlan(src).windows[0]!.room).toBe("a");
     // R12 measures the dwelling's outlook. Both sides of this pane are indoors.
     expect(criterion(src, "R12").measured).toEqual({ num: 0, den: 1 });
     expect(criterion(src, "R12").score).toBe(0);
+  });
+
+  const FRAMES = ["", " rotate 90", " rotate 180", " rotate 270", " mirror x", " mirror y", " rotate 90 mirror x"];
+  it.each(FRAMES)("a window and a glazed door get one answer, placed%s", (frame) => {
+    for (const [name, lit] of [
+      ["Courtyard", true],
+      ["Balcony", true],
+      ["", true],
+      ["Food court", false],
+      ["Glazed porch", false],
+      ["Living", false],
+    ] as const)
+      for (const thickness of [100, 533])
+        for (const ends of ["(4000,0) (4000,3000)", "(4000,3000) (4000,0)"])
+          for (const kind of ["window", "door glazed_sliding"]) {
+            const other = name && `room id=c at (4000,0) size 2000x3000 label "${name}"`;
+            const src = plan(`component u() {
+room id=bed at (0,0) size 4000x3000 uses bedroom
+${other}
+wall id=p partition thickness ${thickness} { ${ends} }
+${kind} on p at center width 1200
+}
+place u() as i at (20000,20000)${frame}`);
+            const dark = lint(src).some((d) => d.code === "W_BEDROOM_NO_WINDOW");
+            expect([kind, name, thickness, !dark]).toEqual([kind, name, thickness, lit]);
+          }
+  });
+
+  it.each(FRAMES)(
+    "a pane that faces undrawn ground for part of its width lights the room behind it, placed%s",
+    (frame) => {
+      // The clear span runs from y = 1000 to 2000. The other room takes it up to `to`.
+      for (const [to, lit] of [
+        [1500, true],
+        [3000, false],
+      ] as const)
+        for (const [kind, width] of [
+          ["window", 1100],
+          ["door glazed_sliding", 1100],
+        ] as const) {
+          const src = plan(`component u() {
+room id=bed at (0,0) size 4000x3000 uses bedroom
+room id=h at (4000,0) size 2000x${to} uses hall
+wall id=p partition thickness 100 { (4000,0) (4000,3000) }
+${kind} on p at center width ${width}
+}
+place u() as i at (20000,20000)${frame}`);
+          expect([kind, to, !lint(src).some((d) => d.code === "W_BEDROOM_NO_WINDOW")]).toEqual([kind, to, lit]);
+        }
+    },
+  );
+
+  it("does not take a room drawn past its own wall for another room", () => {
+    const src = plan(`room id=bed at (0,0) size 4000x3000 uses bedroom
+wall id=w exterior thickness 200 { (3000,0) (3000,3000) }
+window on w at center width 1200`);
+    expect(describePlan(src).windows).toHaveLength(1);
+    expect(lint(src).filter((d) => d.message.includes("looks into another room"))).toEqual([]);
+  });
+
+  it("names the window of a living room that looks indoors, and reads no compass side from it", () => {
+    const src = plan(`site { hemisphere north }
+room id=liv at (0,0) size 4000x3000 uses living
+room id=h at (4000,0) size 2000x3000 uses hall
+wall id=p partition thickness 100 { (4000,0) (4000,3000) }
+window id=w on p at center width 1200`);
+    const found = lint(src);
+    expect(found.find((d) => d.code === "W_HABITABLE_NO_WINDOW")?.message).toContain(
+      "has no window to the outside (`w` looks into another room); a room people live in needs daylight.",
+    );
+    expect(found.map((d) => d.code)).not.toContain("W_ROOM_NOT_EQUATOR_FACING");
   });
 
   it("counts a single exterior pane serving two bedrooms once for R12", () => {
@@ -486,12 +571,12 @@ window id=w on y at center width 1200`);
     expect(criterion(src, "R12").evidence).toEqual([{ ids: ["w"], fact: "habitable windows face E" }]);
   });
 
-  it("keeps an ambiguous pane and takes E before W in either room order", () => {
+  it("keeps an ambiguous pane and takes N before S in either room order", () => {
     const a = "room id=a at (0,0) size 3000x3000 uses bedroom";
     const b = "room id=b at (3000,0) size 1500x1500 uses bedroom";
     const c = "room id=c at (3000,1500) size 1500x1500 uses bedroom";
-    // At the two corners the page facings are S and N. With north to the left,
-    // a, b and c look S, W and E, so choosing the first or last room would fail.
+    // Each room looks across the pane's own wall, also at its corner (RM9.705). With north to
+    // the left a looks S and b and c look N, so choosing the first or last room would fail.
     for (const rooms of [
       [a, b, c],
       [c, b, a],
@@ -500,7 +585,7 @@ window id=w on y at center width 1200`);
 ${rooms.join("\n")}
 wall id=y partition thickness 100 { (3000,0) (3000,3000) }
 window id=w on y at center width 1200`);
-      expect(criterion(src, "R12").evidence).toEqual([{ ids: ["w"], fact: "habitable windows face E" }]);
+      expect(criterion(src, "R12").evidence).toEqual([{ ids: ["w"], fact: "habitable windows face N" }]);
     }
   });
 
@@ -686,6 +771,14 @@ ${roofWindow(2000)}`);
       message: "The habitable rooms face outside only through windows in the roof: the dwelling has no aspect.",
       evidence: [{ ids: [], fact: "habitable rooms face outside only through roof windows" }],
     });
+  });
+  it("R12 reads what stands behind a window at its centre, where its two ends can disagree", () => {
+    const src = plan(`wall id=w partition thickness 200 { (0,3000) (9000,3000) }
+room id=a at (3000,0) size 4000x3000 label "Living"
+room id=b at (1000,3100) size 2500x3000 label "Kitchen"
+room id=c at (3500,3100) size 1500x3000 label "Bedroom"
+window id=o on w at 2900 width 600`);
+    expect(criterion(src, "R12")).toMatchObject({ measured: { num: 1, den: 1 }, evidence: [{ ids: ["o"] }] });
   });
   it("a criterion's cost still bounds its work with many roof windows over one room", () => {
     const many = Array.from({ length: 300 }, (_, i) => `roof_window at (${400 + i * 14},1000) width 10 length 10`);

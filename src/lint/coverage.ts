@@ -53,6 +53,9 @@ export type LintSkipReason =
   | "no-uses"
   /** The calling program left the codes out (`skip`, `LintOptions`): a choice of the caller's, not of the plan's. */
   | "caller-skipped"
+  /** A `squat_wc`, whose sides `W_WC_SIDE_CLEARANCE` does not measure: its figure was read for a
+   *  seated WC (RM9.1031). */
+  | "squat-pan"
   /** The plan declares no `site`, so no window has a compass facing. */
   | "no-site"
   /** The plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary` or a
@@ -62,6 +65,9 @@ export type LintSkipReason =
   | "single-storey"
   /** A window on a curved wall edge of the room is attributed to no room (PS0.12). */
   | "arc-window-unattributed"
+  /** The room's only glass looks onto a room with a side left open, such as a roofed porch. Light comes in
+   *  there, and how far it reaches is not worked out (RM9.1016). */
+  | "window-onto-open-porch"
   /** The rule measures a rectangle and declines a polygon room rather than its bounding box. */
   | "non-rectangular-room"
   /** The storey has no way in (no exterior door, no shaft arrival), so no walk is measured. */
@@ -86,6 +92,7 @@ export type LintSkipReason =
   | "block-stair"
   /** The check needs a usable wall axis at the door or a known inside face. */
   | "unsupported-host-geometry"
+  | "curved-approach"
   /** A room that is a kitchen and also the living room holds no kitchen fixture, so
    *  the rule cannot tell which end of it is the kitchen. */
   | "no-kitchen-fixtures"
@@ -201,7 +208,8 @@ export type LintSkipReason =
   /** The storey's roof pairs still to compare when the step meter ran out. */
   | "roof-conflict-budget"
   /** A curved wall crosses the space in front of a sink, basin or WC, so which side of it a fixed piece
-   *  or an appliance near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): it is not judged. */
+   *  or an appliance near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): it is not judged. Under a ruleset's own
+   *  deeper figure, so it is for any fixture and a free-standing piece (RM9.955). */
   | "curved-front-wall"
   /** A plugin draws a `column` with no `size`, so there is no rectangle to measure a fixture's front, a
    *  declared `clear` zone (RM9.377), a WC's side, a door's swing or a walk to (RM9.469). */
@@ -277,6 +285,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "no-orientation": "the site names no street or hemisphere",
   "single-storey": "the plan has one storey",
   "arc-window-unattributed": "a window on a curved wall is attributed to no room",
+  "window-onto-open-porch":
+    "a window or glazed door looks onto a room with an open side, and how far daylight reaches there is not worked out",
   "non-rectangular-room": "the rule measures rectangles only",
   "no-entrance": "the storey has no way in",
   "arrival-no-floor": "no stair, lift or escalator that reaches the storey has clear floor where a person steps off it",
@@ -286,6 +296,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "no-operable-window-data": "windows carry no operable-sash data",
   "balcony-only-entrance": "the only way in is a balcony or terrace door",
   "unsupported-host-geometry": "the wall at the door has no usable axis or the inside face is unclear",
+  "curved-approach":
+    "something stands near a wide doorway in a tightly curved wall, where the clear floor in front of it is not measured",
   "no-kitchen-fixtures": "the room holds no kitchen fixtures to locate the kitchen",
   "enclosure-budget": "too much wall geometry to measure",
   "open-exterior-run": "an exterior wall with a free end leaves the building shell ambiguous",
@@ -352,6 +364,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "the step limit stopped the transfer search, so routes from stairs, lifts and escalators were not fully checked",
   "opening-budget": "the step limit stopped the opening-overlap check on this storey",
   "caller-skipped": "the calling program left them out",
+  "squat-pan": "a squat WC's sides are not measured, since the figure was read for a seated WC",
 };
 
 /**
@@ -383,6 +396,8 @@ export interface SkipNote {
   reason: LintSkipReason;
   /** Preserve the existing explanation when only slanted straight walls were skipped. */
   straightHost?: boolean;
+  /** The search for walls that stand in a run stopped (`spansOn`, `./in-line-run.ts`), whichever rule asked for it. */
+  inRun?: boolean;
   /** The room the skip is about; absent for a plan-level skip. */
   room?: RRoom;
   /** The storey, on a multi-storey plan. */
@@ -469,12 +484,12 @@ export function foldCoverage(
     const listed = new Set<string>();
     for (const n of mine) {
       // The plan's total can stop several rules of a family, on different storeys: one entry each.
-      const wallEnd = n.reason === "opening-budget" && n.rule === "opening-past-wall-end";
+      const wallEnd = n.reason === "opening-budget" && (!!n.inRun || n.rule !== "opening-overlap");
       const whole = n.reason === "plan-budget" || n.reason === "arrival-budget" || wallEnd;
       const asked = n.reason === "caller-skipped";
       const key = n.room
-        ? `${n.reason}|room|${n.level ?? ""}`
-        : `${n.reason}|plan|${whole ? [n.rule, ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;
+        ? `${n.reason}|room|${n.level ?? ""}|${whole ? codesOf(n).join(" ") : ""}`
+        : `${n.reason}|plan|${whole ? [n.rule, ...(n.inRun ? ["in-run"] : []), ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;
       let g = groups.get(key);
       if (!g) {
         g = {
@@ -496,7 +511,11 @@ export function foldCoverage(
           ...(n.room ? { rooms: [], roomIds: [] } : {}),
           ...(n.room && n.level !== undefined ? { level: n.level } : {}),
         };
-        if (wallEnd) g.why = "the step limit stopped the wall-end check for openings on this storey";
+        if (wallEnd)
+          g.why =
+            n.rule === "opening-past-wall-end" && !n.inRun
+              ? "the step limit stopped the wall-end check for openings on this storey"
+              : "the step limit stopped the search for walls that stand in openings on this storey";
         if (n.straightHost) g.why = "the door's wall is angled or curved";
         groups.set(key, g);
       } else if (n.reason === "unsupported-host-geometry" && !n.straightHost) {
@@ -526,6 +545,26 @@ export function foldCoverage(
     });
   }
   return { families, unclassifiedRooms: [...unclassified] };
+}
+
+/** A family that did not fully run, and why: what `validate --strict --json` says of it. */
+export interface SkippedCheck {
+  family: LintFamily;
+  /** `skipped`: the family judged nothing. `partial`: some rooms, storeys or rules were not judged. */
+  status: "partial" | "skipped";
+  /** Each reason once. The rooms, storeys and codes are in `lint --json`'s `coverage`. */
+  skipped: Pick<LintCoverageSkip, "reason" | "why">[];
+}
+
+/** The families of a report that did not fully run, without their rooms, so its size has a bound. */
+export function skippedChecks(c: Pick<LintCoverage, "families">): SkippedCheck[] {
+  const out: SkippedCheck[] = [];
+  for (const { family, status, skipped = [] } of c.families) {
+    if (status === "ran") continue;
+    const reasons = new Map(skipped.map(({ reason, why }) => [`${reason}|${why}`, { reason, why }]));
+    out.push({ family, status, skipped: [...reasons.values()] });
+  }
+  return out;
 }
 
 /** `A`, `A and B`, `A, B and C`. */

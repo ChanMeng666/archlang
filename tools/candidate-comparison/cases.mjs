@@ -143,8 +143,9 @@ export const minGainM2 = 0.5;
 const minGain = 100 * minGainM2;
 const minClear = 2750;
 
-export function inspectStudio(source) {
-  const { plan, reasons, unknown, facts } = check(studio, source, ["d_front", "w_main"]);
+/** `original` is what the locks compare with: the studio, or the studio with a rewrite that is granted. */
+export function inspectStudio(source, original = studio) {
+  const { plan, reasons, unknown, facts } = check(original, source, ["d_front", "w_main"]);
   if (!plan) return { ...facts, reasons, unknown };
   const gain = area(plan, "r_hall") - hall;
   const loss = bath - area(plan, "r_bath");
@@ -184,7 +185,10 @@ export function entrances() {
     },
     exact({ depth, split, door }) {
       const s = edit(edit(studio, "hall_d", depth), "split", split);
-      return inspectStudio(door === "center" ? s : s.replace("bottom at center", "bottom at 1500 from start"));
+      if (door === "center") return inspectStudio(s);
+      // The same spot in the original, by another rule: a lock reports that, so it is granted first.
+      const fix = (text) => text.replace("bottom at center", "bottom at 1500 from start");
+      return inspectStudio(fix(s), fix(studio));
     },
   };
 }
@@ -288,8 +292,10 @@ function doorDiagnostics(source, drawing = compile(source)) {
 }
 
 // Only a semantic rejection located inside the appended door is evidence
-// against this placement. A recovered syntax tree cannot establish that.
-function rejectedDoor(source, drawing) {
+// against this placement. A recovered syntax tree cannot establish that, nor
+// can E_OPENING_DATUM: the door has no position that could be read, so no
+// position was tried.
+export function rejectedDoor(source, drawing) {
   const prefix = interrupted.slice(0, -1);
   if (!source.startsWith(prefix)) return [];
   const { plan, diagnostics } = parse(source);
@@ -301,6 +307,7 @@ function rejectedDoor(source, drawing) {
       (d) =>
         d.severity === "error" &&
         /^E_(DOOR|OPENING)_/.test(d.code) &&
+        d.code !== "E_OPENING_DATUM" &&
         d.span.start >= door.span.start &&
         d.span.end <= door.span.end,
     )

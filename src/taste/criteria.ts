@@ -19,6 +19,7 @@
  * messages by label; ids go only in `evidence[].ids`.
  */
 
+import { an } from "../article.js";
 import { outsideConnectors } from "../../site-shared/outside-connectors.js";
 import { type AccessEdge, EXTERIOR_NODE } from "../analyze.js";
 import { accessDigraph } from "../analyze/access-graph.js";
@@ -30,6 +31,7 @@ import { roomsByConnector } from "../analyze/room-index.js";
 import type { StoreyLight } from "../analyze/storey-light.js";
 import { DEFAULT_TOL, roomBox, type RoomBox } from "../analyze/rooms.js";
 import { isCirculation, isOpenAirForDaylight } from "../analyze/room-kind-checks.js";
+import { pieceMid } from "../outline-reads.js";
 import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { Point, UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
@@ -198,6 +200,8 @@ export const TASTE_SKIP_WHY: Readonly<Record<TasteSkipReason, string>> = {
   "mixed-bedroom":
     "a room that is a bedroom and a living, dining or kitchen room at once is as large as the largest bedroom, so the main bedroom is not known",
   "open-runs-unread": "too many walls come out to read which rooms they leave joined",
+  "window-onto-open-porch":
+    "a window or glazed door looks onto a room with an open side, and how far daylight reaches there is not worked out",
 };
 
 /** The message of a criterion that cannot judge. */
@@ -358,6 +362,9 @@ interface Glazing {
   defaults: boolean | null;
 }
 
+/** Did reading which rooms some storey's windows light stop at its step count? Nothing is then judged on them. */
+const lightUnread = (storeys: readonly TasteStorey[]): boolean => storeys.some((s) => s.light.stop !== undefined);
+
 /** The glazed doors and roof windows a storey's rooms list: what R7 and R12 walk of them at most. */
 const lightEntries = (s: TasteStorey, doorVisits = 1): number =>
   [...s.light.other.values()].reduce((n, l) => n + doorVisits * l.doors.length + l.roof.length, 0);
@@ -367,7 +374,8 @@ const windowEntries = (s: TasteStorey): number => s.light.windows.reduce((n, w) 
 
 /**
  * The glazing of each room (`src/analyze/storey-light.ts`), built once per storey, one unit per piece
- * and room: the windows in source order, each in every room it serves, then the glazed doors to the
+ * and room: the windows in source order, each in every room it lights (not one it looks from into another
+ * room indoors), then the glazed doors to the
  * outside and the roof windows over the room. A roof window over the edge rooms share lights each of
  * them, by an even share of its pane.
  */
@@ -378,11 +386,11 @@ function glazingByRoom(s: TasteStorey, work: Work): Map<string, Glazing[]> {
     if (list) list.push(g);
     else out.set(room, [g]);
   };
-  for (const { el, rooms } of s.light.windows) {
+  for (const { el, rooms, dark } of s.light.windows) {
     work.n += Math.max(1, rooms.length);
     const area = lattice(el.width) * (lattice(el.head) - lattice(el.sill));
     const defaults = el.sill === WINDOW_SILL && el.head === WINDOW_HEAD;
-    for (const { room } of rooms) add(room, { id: el.id, area, defaults });
+    for (const { room } of rooms) if (!dark.has(room)) add(room, { id: el.id, area, defaults });
   }
   const shares = new Map<RRoofWindow, bigint>();
   for (const { roof } of s.light.other.values())
@@ -423,6 +431,7 @@ const R7: TasteCriterionDef = {
       1,
     ),
   judge(storeys, profile, work) {
+    if (lightUnread(storeys)) return skipped("R7", "taste-budget", [], profile);
     const target = profile.daylightTarget;
     const pct = `${fmtRatio(target.num * 100n, target.den, 2)} %`;
     const items: number[] = [];
@@ -460,9 +469,14 @@ const R7: TasteCriterionDef = {
         }
         // v = G / A with G in mm²·10⁶ and A in m²/100 = mm²·10⁴: v = g / (aC · 10¹⁰).
         const v: Ratio = { num: g, den: aC * 10n ** 10n };
+        const meets = v.num * target.den >= target.num * v.den;
+        // Glass onto a porch lets in light that is not measured, so a figure under the target would be too low.
+        if (!meets && s.light.ontoPorch.has(r.id)) {
+          skips.push({ criterion: "R7", reason: "window-onto-open-porch", room: r.id, ...levelOf(s) });
+          continue;
+        }
         const p = ramp(v, { num: 0n, den: 1n }, target);
         items.push(p);
-        const meets = v.num * target.den >= target.num * v.den;
         if (meets) meeting++;
         if (worst === null || v.num * worst.v.den < worst.v.num * v.den) worst = { names, id: r.id, v };
         evidence.add(
@@ -473,7 +487,8 @@ const R7: TasteCriterionDef = {
         );
       }
     }
-    if (items.length === 0) return skipped("R7", "too-few-items", skips, profile);
+    if (items.length === 0)
+      return skipped("R7", skips.find((x) => x.reason !== "too-small")?.reason ?? "too-few-items", skips, profile);
     const p = meanPermyriad(items.map((x) => ({ p: x, w: 1 })))!;
     const n = items.length;
     const message =
@@ -809,17 +824,24 @@ const R6: TasteCriterionDef = {
   id: "R6",
   weight: 1,
   // the dwelling reading (V) + names (V) + uses (V) + the elements (E) + the rings (Σ ring
-  // vertices) + per piece: one unit, plus a containment test over every ring when the piece names
-  // no room.
+  // vertices) + per piece: one unit, plus its outline's points and a containment test over every ring
+  // when the piece names no room.
   cost: (storeys) =>
     storeys.reduce((n, s) => {
       const rooms = irRoomsOf(s);
       const verts = rooms.reduce((k, r) => k + ringSize(r), 0);
       const pieces = s.ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
       // Only a judged piece that names no room is looked up in the rings.
-      const lookups = pieces.filter((f) => f.room === undefined && r6Judges(f.category)).length;
+      const looked = pieces.filter((f) => f.room === undefined && r6Judges(f.category));
+      const points = looked.reduce((k, f) => k + (f.poly?.length ?? 0), 0);
       return (
-        n + 3 * s.summary.rooms.length + s.ir.elements.length + verts + pieces.length + lookups * (rooms.length + verts)
+        n +
+        3 * s.summary.rooms.length +
+        s.ir.elements.length +
+        verts +
+        pieces.length +
+        points +
+        looked.length * (rooms.length + verts)
       );
     }, 1),
   judge(storeys, _profile, work) {
@@ -844,8 +866,13 @@ const R6: TasteCriterionDef = {
         const zones = r6Zones(f.category);
         let room = f.room;
         if (room === undefined) {
-          // The footprint's centre, doubled so it stays on the lattice; the rings are doubled too.
-          const c = { x: 2n * lattice(f.at.x) + lattice(f.size.w), y: 2n * lattice(f.at.y) + lattice(f.size.h) };
+          // The footprint's centre, doubled so it stays on the lattice; the rings are doubled too. An outline's
+          // middle is a point inside it, which its box's centre need not be.
+          if (f.poly) work.n += f.poly.length;
+          const mid = pieceMid(f);
+          const c = f.poly
+            ? { x: 2n * lattice(mid.x), y: 2n * lattice(mid.y) }
+            : { x: 2n * lattice(f.at.x) + lattice(f.size.w), y: 2n * lattice(f.at.y) + lattice(f.size.h) };
           for (const r of rings) {
             work.n += 1 + r.ring.length;
             if (
@@ -880,7 +907,7 @@ const R6: TasteCriterionDef = {
     const good = pieces - mismatches;
     const p = ramp({ num: BigInt(good), den: BigInt(pieces) }, { num: 0n, den: 1n }, { num: 1n, den: 1n });
     const message = first
-      ? `A ${first.category} stands in ${first.names.get(first.room)}, whose uses do not fit it: ` +
+      ? `${an(first.category, "A")} stands in ${first.names.get(first.room)}, whose uses do not fit it: ` +
         `${mismatches} of ${plural(pieces, "judged piece")} ${mismatches === 1 ? "is" : "are"} in a room of the wrong use.`
       : `Every judged piece (${plural(pieces, "piece")}: plumbing, kitchen fittings, beds) stands in a room of its use.`;
     return {
@@ -1267,11 +1294,13 @@ const R12: TasteCriterionDef = {
     storeys.reduce((n, s) => n + 3 * s.summary.rooms.length + aspectWindowCost(s) + lightEntries(s, 2), 1),
   judge(storeys, _profile, work) {
     if (nonDwelling(storeys, work)) return skipped("R12", "non-dwelling");
+    if (lightUnread(storeys)) return skipped("R12", "taste-budget");
     const evidence = new EvidenceList();
     const all = new Set<CompassLetter>();
     let first: TasteStorey | undefined;
     let indoorWindow: TasteStorey | undefined;
     let roofLit: TasteStorey | undefined;
+    let ontoPorch = false;
     // Read off the IR, not `describe().site`: a `hemisphere` written without a `street` (RM-D144)
     // orients the plan for this criterion too, though `describe()` names no direction for it.
     let site: { equator_side: CompassLetter } | undefined;
@@ -1280,7 +1309,9 @@ const R12: TasteCriterionDef = {
       const habitable = new Set<string>();
       for (const r of s.summary.rooms) {
         work.n++;
-        if (isHabitable(r.uses)) habitable.add(r.id);
+        if (!isHabitable(r.uses)) continue;
+        habitable.add(r.id);
+        ontoPorch ||= s.light.ontoPorch.has(r.id);
       }
       if (!habitable.size) continue;
       first ??= s;
@@ -1340,6 +1371,8 @@ const R12: TasteCriterionDef = {
     if (!first) return skipped("R12", "too-few-items");
     // Score the whole dwelling in compass order, with evidence local to each storey.
     const sorted = FACINGS.filter((f) => all.has(f));
+    // A side seen across a porch could be one more, unless two are known already.
+    if (sorted.length < 2 && ontoPorch) return skipped("R12", "window-onto-open-porch");
     // A site with neither a `street` nor a `hemisphere` (RM-D144) has no equator side, as a plan
     // with no site.
     const pole = site ? oppositeLetter(site.equator_side) : null;

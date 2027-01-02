@@ -12,6 +12,7 @@
  */
 
 import type { ChromeHide, Point, TitleNode } from "./ast.js";
+import type { Span } from "./diagnostics.js";
 import type { Bounds } from "./geometry.js";
 import type { BBox } from "./geometry/rect.js";
 import { primBBox } from "./label-placement.js";
@@ -23,7 +24,7 @@ import type { OutdoorSchedule } from "./sheet-tables.js";
 import type { FixtureSchedule } from "./fixture-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkExtent, textBox } from "./text-layout.js";
-import { inkWidth, textWidth } from "./text-metrics.js";
+import { hasWide, inkWidth, textWidth } from "./text-metrics.js";
 
 /**
  * Chrome geometry as fractions of the drawing's reference dimension. Named (rather
@@ -54,7 +55,8 @@ export function titleBlockMetrics(refDim: number): { w: number; rowH: number; fs
   return { w, rowH: refDim * TITLE_ROW_F, fs: refDim * TITLE_FS_F, pad: w * 0.05 };
 }
 
-/** Standard scale-bar lengths (mm); the bar shows the largest that fits the target. */
+/** Standard scale-bar lengths (mm); the bar shows the largest that fits the target. A sheet the
+ *  shortest of them does not fit takes a shorter one ({@link settleChrome}). */
 const NICE_LENGTHS = [500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
 export function niceBarLength(target: number): number {
   let best = NICE_LENGTHS[0]!;
@@ -226,6 +228,8 @@ export interface ChromeInput {
 export interface LevelStamp {
   level: number;
   name?: string;
+  /** The `level` statement, for a report on its name. */
+  span?: Span;
 }
 
 /**
@@ -442,7 +446,54 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
     bottom: Math.max(baseMargin, footerTop - b.maxY + gap),
     left: Math.max(baseMargin, reach.left + gap),
   };
-  return { margin, scaleBar, titleBlock, ...(tables ? { tables } : {}) };
+  const chrome: ChromeLayout = { margin, scaleBar, titleBlock, ...(tables ? { tables } : {}) };
+  if (input.hasPaper) return chrome;
+  const placed = settleChrome(
+    chrome,
+    { x: b.minX - margin.left, w: b.maxX - b.minX + margin.left + margin.right },
+    refDim,
+  );
+  const t = placed.titleBlock;
+  if (placed !== chrome)
+    margin.right = Math.max(margin.right, (t ? t.x0 + t.w : scaleBarEnd(placed.scaleBar)) - b.maxX + gap);
+  return placed;
+}
+
+/** Shorter scale-bar lengths (mm), for a drawing {@link NICE_LENGTHS} are too long for; the last is 1. */
+const SHORT_LENGTHS = [200, 100, 50, 20, 10, 5, 2];
+
+/** Where the scale bar's ink ends: half its label past the bar. Nowhere when it is hidden. */
+const scaleBarEnd = (s: ScaleBarBox): number =>
+  s.hidden ? -Infinity : s.x0 + s.barLen + inkWidth(scaleBarLabel(s), s.fs) / 2;
+
+/**
+ * The scale bar and the title block where `page` shows both whole and apart: as laid out, when it
+ * does (the same object). Otherwise a bar longer than its target, the shortest of
+ * {@link NICE_LENGTHS} on a small drawing or an enlargement, takes the longest of
+ * {@link SHORT_LENGTHS} within it, and the two stand at the sheet's side margins (`margin`), or off a sheet
+ * the title block moves right of the bar.
+ */
+function settleChrome(
+  chrome: ChromeLayout,
+  page: { x: number; w: number },
+  refDim: number,
+  margin?: number,
+): ChromeLayout {
+  const { scaleBar: s, titleBlock: t } = chrome;
+  const right = page.x + page.w;
+  const end = scaleBarEnd(s);
+  if (!(end > right || (t && (t.x0 < page.x || end > t.x0)))) return chrome;
+  const target = refDim * SCALEBAR_TARGET_F;
+  const barLen = s.barLen > target ? (SHORT_LENGTHS.find((n) => n <= target) ?? 1) : s.barLen;
+  const scaleBar = { ...s, barLen };
+  // The words that hold the plan's decimal mark are those of a 500 mm bar: the mark is their second character.
+  if (s.label) scaleBar.label = `${barLen / 1000} m`.replace(".", s.label[1]!);
+  const titleBlock = t && { ...t };
+  if (margin) {
+    scaleBar.x0 = page.x + margin;
+    if (titleBlock) titleBlock.x0 = right - margin - t.w;
+  } else if (titleBlock) titleBlock.x0 = Math.max(t.x0, s.x0, scaleBarEnd(scaleBar) + refDim * GAP_F);
+  return { ...chrome, scaleBar, titleBlock };
 }
 
 /**
@@ -510,8 +561,7 @@ export function anchorChromeToSheet(
   const t = chrome.tables;
   // The table row sits a gap above the band; its top is what must clear the drawing.
   const tablesTop = t ? bandTop - gap - (t.bottom - t.top) : bandTop;
-  if (Math.min(bandTop, tablesTop) < contentBottom) return chrome;
-  return {
+  const moved = Math.min(bandTop, tablesTop) >= contentBottom && {
     margin: chrome.margin,
     scaleBar: { ...chrome.scaleBar, x0: page.x + margin, y0: bandTop },
     titleBlock: chrome.titleBlock
@@ -519,6 +569,7 @@ export function anchorChromeToSheet(
       : null,
     ...(t ? { tables: translateSheetTables(t, page.x + margin - t.left, tablesTop - t.top) } : {}),
   };
+  return settleChrome(moved || chrome, page, refDim, margin);
 }
 
 // ---------------------------------------------------------------------------
@@ -549,7 +600,7 @@ export interface NorthArrowBox {
   cy: number;
   /** The triangle's radius: its tip is `r` from the centre. */
   r: number;
-  /** The label's font size; the label is centred `r + 0.8 * fs` from the centre, toward north. */
+  /** The label's font size; the label is centred at {@link northWordAt}. */
   fs: number;
   /** The drawn ink's axis-aligned extent: the turned triangle and the upright label. */
   box: BBox;
@@ -579,6 +630,18 @@ export function historicalNorth(
 }
 
 /**
+ * Where the word at the arrow's pointing end is centred: 0.8 of its size past the tip, as it always
+ * was, or as far as a wider word needs to stand wholly past the tip.
+ */
+export function northWordAt(cx: number, cy: number, r: number, fs: number, deg: number, word: string): Point {
+  const rad = (deg * Math.PI) / 180;
+  const s = Math.sin(rad);
+  const c = Math.cos(rad);
+  const off = Math.max(0.8, (inkWidth(word, 1) / 2) * Math.abs(s) + 0.5 * Math.abs(c));
+  return { x: cx + s * (r + fs * off), y: cy - c * (r + fs * off) };
+}
+
+/**
  * The axis-aligned extent of the arrow drawn at (`cx`, `cy`) turned `deg` clockwise: the four
  * triangle points the backends draw, turned about the centre, and the label's box, centred at the
  * pointing end, as wide as the wider of the two width estimates and one font size tall.
@@ -593,8 +656,7 @@ export function northArrowInk(cx: number, cy: number, r: number, fs: number, deg
     [0, r * 0.25],
     [r * 0.5, r * 0.6],
   ];
-  const lx = cx + s * (r + fs * 0.8);
-  const ly = cy - c * (r + fs * 0.8);
+  const { x: lx, y: ly } = northWordAt(cx, cy, r, fs, deg, word);
   const hw = Math.max(textWidth(word, fs), inkWidth(word, fs)) / 2;
   let x0 = lx - hw;
   let x1 = lx + hw;
@@ -657,6 +719,8 @@ export interface NorthPlacementInput {
   baseMargin: number;
   /** Everything drawn so far: the dimension and axis bands, and every other node the arrow must keep off. */
   nodes: readonly SceneNode[];
+  /** Texts of other layers it keeps off as it does the dimensions, and their leaders: those the page's edge moved (card RM9.950). */
+  texts?: readonly SceneNode["prim"][];
   /** The page bearing the arrow points along, in degrees clockwise from the page top. */
   deg: number;
   /** The label at its pointing end. */
@@ -705,15 +769,25 @@ export function northArrowBox(input: NorthPlacementInput): { north: NorthArrowBo
     box: northArrowInk(cx, cy, r, fs, deg, word),
     spot,
   });
-  const historical = at(h.cx, h.cy, "historical");
+  // A wide word can reach past the page, beside the arrow or above it: the arrow moves in by that much.
+  // Above, its letters count, not their line: a capital stands 0.37 of its size over the centre. The plain
+  // `N` keeps its place, though a page with no room to spare cuts its top (as before RM9.715).
+  let historical = at(h.cx, h.cy, "historical");
+  const { x, w } = historical.box;
+  const shift = Math.max(page.x - x, 0) + Math.min(page.x + page.w - x - w, 0);
+  const letters = northWordAt(h.cx, h.cy, r, fs, deg, word).y - fs * (hasWide(word) ? 0.5 : 0.37);
+  const drop = word === "N" ? 0 : Math.max(page.y - letters, 0);
+  if (shift || drop) historical = at(h.cx + shift, h.cy + drop, "top");
   const clearOf = (box: BBox, layers: readonly SceneNode["layer"][] | null): boolean => {
     for (const n of nodes) {
       if (layers && !layers.includes(n.layer) && !n.sizedTagFrame) continue;
       if (primInkInside(n.prim, box)) return false;
     }
-    return true;
+    return !input.texts?.some((p) => primInkInside(p, box));
   };
-  if (clearOf(historical.box, REACH_LAYERS)) return { north: historical, margin };
+  // Moved down onto the drawing, it looks for another place.
+  if (historical.box.y + historical.box.h <= b.minY && clearOf(historical.box, REACH_LAYERS))
+    return { north: historical, margin };
 
   // The ink's offset from the centre, so a box can be placed and its centre read back.
   const rel = northArrowInk(0, 0, r, fs, deg, word);

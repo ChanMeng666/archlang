@@ -4,7 +4,9 @@ import { describe } from "../../src/index.js";
 import { splitLabel } from "../src/plan-label.js";
 import {
   BROKEN_PLAN,
+  countCompiles,
   DEFAULT_PLAN,
+  enterEdit,
   gotoEdit,
   openMore,
   openShare,
@@ -543,6 +545,126 @@ test.describe("output tabs", () => {
     await expect(page.locator("#suggestPanel")).toBeVisible();
     // Advisory, never applied: it proposes statements you choose to insert.
     await expect(page.locator("#suggestPanel")).not.toBeEmpty();
+    // The note beside the heading is no larger than it (RM9.1056).
+    const px = (selector: string) =>
+      page.locator(`#suggestPanel ${selector}`).evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+    expect(await px(".repair-note")).toBeLessThan(await px(".repair-head strong"));
+  });
+
+  const kitchenBeside = (label: string) => `plan "E2E" {
+  walls from rooms exterior 200 partition 100
+  room id=a at (0,0) size 5000x4000 label "Kitchen" uses kitchen
+  room id=b at (5000,0) size 4000x4000 label "${label}"
+  door on a.top at center width 900
+}`;
+  /** No home's plan to the default rules, which leave its kitchen alone; `residential-basic` reports its window. */
+  const CANTEEN = kitchenBeside("Staff room");
+
+  // The default rules read a staff room as no home's, and so does what the editor picks (RM9.1056).
+  test("a kitchen beside a staff room is offered no home's rule set", async ({ page }) => {
+    await gotoEdit(page, await shareHash(CANTEEN));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#lintOutput")).toContainText("W_ROOM_DISCONNECTED");
+    await expect(page.locator("#lintProfile")).toHaveValue("");
+    await expect(page.locator("#lintOutput")).not.toContainText("W_HABITABLE_NO_WINDOW");
+  });
+
+  test("a café written over a home is not left under the home's rule set the editor picked", async ({ page }) => {
+    await gotoEdit(page, await shareHash(kitchenBeside("Store")));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#lintProfile")).toHaveValue("residential-basic");
+    await expect(page.locator("#lintOutput")).toContainText("W_HABITABLE_NO_WINDOW");
+    await setEditorSource(page, kitchenBeside("Cafe"));
+    await expect(page.locator("#lintProfile")).toHaveValue("");
+    // The list that came with the change is the home rules'; the one asked for next is not.
+    await expect(page.locator("#lintOutput")).not.toContainText("W_HABITABLE_NO_WINDOW");
+    await expect(page.locator("#lintOutput")).toContainText("W_ROOM_DISCONNECTED");
+  });
+
+  for (const width of [1280, 390]) {
+    test(`Suggest answers a room with no door at all, and Lint reads the profile the visitor picks, at ${width} px (RM9.1017)`, async ({
+      page,
+    }) => {
+      await gotoEdit(page, await shareHash(CANTEEN));
+      // After the editor is on the page: a narrow page opens on the plan, with the editor hidden.
+      await page.setViewportSize({ width, height: 844 });
+      await page.locator(width < 500 ? '.mview[data-mview="checks"]' : "#tab-checks").click();
+      await expect(page.locator("#lintProfile")).toHaveValue("");
+      await expect(page.locator("#lintOutput")).toContainText("W_ROOM_DISCONNECTED");
+      await expect(page.locator("#lintOutput")).not.toContainText("W_HABITABLE_NO_WINDOW");
+      await page.locator("#lintProfile").selectOption("residential-basic");
+      await expect(page.locator("#lintOutput")).toContainText("W_HABITABLE_NO_WINDOW");
+      await expect(page.locator("#lintOutput")).toContainText("W_ROOM_DISCONNECTED");
+      await page.locator("#suggest").click();
+      const first = page.locator("#suggestPanel .sug-insert").first();
+      await first.click();
+      await expect(page.locator("#lintOutput")).not.toContainText("W_ROOM_DISCONNECTED");
+      await expect(page.locator("#suggest")).toBeHidden();
+    });
+  }
+
+  test("opening the editor on a drawn plan asks for one Lint list, of the profile the visitor picked (RM9.1017)", async ({
+    page,
+  }) => {
+    const compiles = await countCompiles(page);
+    await gotoEdit(page, await shareHash(CANTEEN));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#lintOutput")).not.toContainText("W_HABITABLE_NO_WINDOW");
+    await page.locator("#lintProfile").selectOption("residential-basic");
+    await expect(page.locator("#lintOutput")).toContainText("W_HABITABLE_NO_WINDOW");
+    // A new visit: the same address with another hash would not load the page again.
+    await page.goto("about:blank");
+    await page.goto(`/${await shareHash(CANTEEN)}`);
+    await waitForPlan(page);
+    await compiles.reset();
+    await enterEdit(page);
+    await waitForPlan(page);
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#lintOutput")).toContainText("W_HABITABLE_NO_WINDOW");
+    // One for the editor, and one the Checks tab asks for as it opens.
+    expect(await compiles()).toBeLessThanOrEqual(2);
+  });
+
+  // B and C open into each other, and no door leads to them. `uses` decides whether the plan reads as a home.
+  const noWayIn = (uses: string) => `plan "E2E" {
+  units mm
+  wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  wall id=mid partition thickness 100 { (3000,0) (3000,4000) }
+  room id=a at (0,0) size 3000x4000 label "A" uses ${uses}
+  wall id=cross partition thickness 100 { (3000,2000) (6000,2000) }
+  room id=b at (3000,0) size 3000x2000 label "B" uses office
+  room id=c at (3000,2000) size 3000x2000 label "C" uses office
+  door at (1500,0) width 900
+  door on cross at 50% width 900
+}`;
+  /** Open the suggestions of {@link noWayIn} and mark the list, so that one drawn again is told apart. */
+  const suggestions = async (page: Page) => {
+    await gotoEdit(page, await shareHash(noWayIn("office")));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#lintProfile")).toHaveValue("");
+    await page.locator("#suggest").click();
+    const panel = page.locator("#suggestPanel");
+    await expect(panel).toContainText("width 900");
+    await panel.locator(".sug-group").evaluateAll((els) => {
+      for (const el of els) el.setAttribute("data-old", "");
+    });
+    await expect(panel.locator("[data-old]")).not.toHaveCount(0);
+    return panel;
+  };
+
+  test("Suggest is refreshed when the reader changes the lint profile", async ({ page }) => {
+    const panel = await suggestions(page);
+    await page.locator("#lintProfile").selectOption("accessibility-advisory");
+    await expect(panel.locator("[data-old]")).toHaveCount(0);
+    await expect(panel).toContainText("width 960");
+  });
+
+  test("Suggest is refreshed when the editor picks the lint profile itself", async ({ page }) => {
+    const panel = await suggestions(page);
+    await setEditorSource(page, noWayIn("living"));
+    await expect(page.locator("#lintProfile")).toHaveValue("residential-basic");
+    await expect(panel.locator("[data-old]")).toHaveCount(0);
+    await expect(panel.locator(".sug-group")).not.toHaveCount(0);
   });
 
   test("Intent checks the plan against a brief the panel pre-fills", async ({ page }) => {

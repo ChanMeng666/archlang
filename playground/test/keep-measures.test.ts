@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import * as core from "archlang";
 import { checkDormerPreflight } from "../../test/helpers/dormer-preflight.js";
 import { roofDormerLawRows } from "../../test/helpers/roof-dormer-law.js";
+import { DORMER_CASES, dormerAtWing, dormerCase } from "../../test/tables/dormer-at-wing-plans.js";
 import { parseUnmemoised } from "../../src/parser.js";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it, vi } from "vitest";
@@ -15,6 +16,8 @@ import { withPlan } from "../src/lib-world.js";
 import * as page from "../src/site-keeps-page.js";
 import { type CompileRequest, createCompileClient, OPENING_FAILED, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
+// The worker reads the tools where this publishes them.
+import "../src/tools-core.js";
 import {
   keepMeasuresFor,
   keepMeasuresNow,
@@ -23,8 +26,8 @@ import {
   writesKeep,
 } from "../src/keep-measures-page.js";
 import { siteKeepsNow, soon } from "../src/site-keeps.js";
-import { loadOpenings, jambText, measureOpening } from "../src/opening-reader.js";
-import { needsOpenings, openingsReady } from "../src/openings-page.js";
+import { loadOpenings, jambText, measureOpening, near } from "../src/opening-reader.js";
+import { mentionsJamb, mentionsDeferred, mentionsRoof, needsOpenings, openingsReady } from "../src/openings-page.js";
 import { openingUrlFor, siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
 const SRC = new URL("../src/", import.meta.url);
@@ -63,8 +66,8 @@ suite("the measures of a plan's keeps, in the playground", () => {
       for (const call of found)
         expect(call, f).toMatch(
           f === "embed.ts"
-            ? /keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(\),?\s*\)$/
-            : /KEEP_MEASURES,\s*SHEET_RENDERERS,\s*EDIT_ADVICE,?\s*\)$/,
+            ? /keepMeasuresNow\(\) \?\? pendingMeasures,\s*sheetRenderersNow\(cut\),?\s*\)$/
+            : /KEEP_MEASURES,\s*SHEET_RENDERERS,\s*(?:EDIT_ADVICE|adviceFor\(req\)),?\s*\)$/,
         );
     }
   });
@@ -216,23 +219,52 @@ suite("selecting the opening reader before compilation", () => {
     for (const text of Object.values(BUNDLED_LIBS)) expect(needsOpenings(text)).toBe(false);
   });
 
-  it("skips the reader for every example without a jamb token, including the front page", () => {
+  it("skips the reader for every example with no jamb or roof token, including the front page", () => {
     const root = new URL("../../examples/", import.meta.url);
     const checked: string[] = [];
     const comments: string[] = [];
+    const roofs: string[] = [];
     for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {
       if (!file.endsWith(".arch")) continue;
       const text = readFileSync(new URL(file.replaceAll("\\", "/"), root), "utf8");
-      const hasJamb = lex(text).tokens.some((t) => t.type === "ident" && t.value === "jamb");
-      if (!hasJamb) {
+      const words = new Set(lex(text).tokens.flatMap((t) => (t.type === "ident" ? [t.value] : [])));
+      if (!words.has("jamb")) {
         checked.push(file);
         if (/\bjamb\b/.test(text)) comments.push(file);
-        expect(openingsReady(text), file).toBeUndefined();
+        expect(mentionsJamb(text), file).toBe(false);
       }
+      const roof = words.has("roof") || words.has("roof_window");
+      expect(mentionsRoof(text), file).toBe(roof);
+      if (roof) roofs.push(file);
+      else if (!words.has("jamb")) expect(openingsReady(text), file).toBeUndefined();
     }
+    expect(roofs.length).toBeGreaterThan(5);
+    expect(checked.length - roofs.length).toBeGreaterThan(40);
     expect(checked.length).toBeGreaterThan(40);
     expect(comments).toContain("laneway-house.arch");
     expect(comments.length).toBeGreaterThanOrEqual(15);
+  });
+
+  it("asks for the reader for an island's seating clause, and not for the kind of piece", () => {
+    for (const clause of [
+      "at (0,0) size 2000x900 seating top",
+      "at (0,0) size 2000x900seating top",
+      "at (0,0) seating(",
+    ]) {
+      expect(mentionsDeferred(`furniture island ${clause}`), clause).toBe(true);
+      expect(mentionsDeferred(`room label "#1" furniture island ${clause}`), clause).toBe(true);
+    }
+    expect(mentionsDeferred("furniture seating at (0,0) size 2400x600 # more seating")).toBe(false);
+  });
+
+  it("asks for the reader for a tall cabinet's sections, and not for the kind of piece", () => {
+    for (const clause of [
+      "at (0,0) size 600x600 sections height 2400 {",
+      "size 600x600sections height",
+      "\nsections {",
+    ])
+      expect(mentionsDeferred(`furniture larder ${clause}`), clause).toBe(true);
+    expect(mentionsDeferred("furniture sections at (0,0) size 2400x600 # two sections")).toBe(false);
   });
 
   it("keeps every to then jamb pair the lexer can read beside a hash or line break", () => {
@@ -336,6 +368,17 @@ suite("selecting the opening reader before compilation", () => {
   it("calls the playground stand-in before and after installing the real reader", async () => {
     const args: Parameters<typeof jambText> = [{ hook: 0, direction: 1, word: "start", face: false }, 900, 600];
     expect(() => jambText(...args)).toThrow(OPENING_FAILED);
+    // A suggestion is no part of a drawing: absent, the error is the same without it (RM9.793).
+    const named = [{ id: "shaft" }];
+    const hint = () => near()?.hint("shfat", named, (x) => [x.id]);
+    expect(hint()).toBeUndefined();
+    const stub = vi.spyOn(KEEP_MEASURES, "near").mockImplementation(near);
+    const typo = 'plan "P" { room id=hall at (0,0) size 4000x3000 furniture chair at (9,9) size 500x500 in hal }';
+    const asked = vi.fn<typeof openingsReady>(() => undefined);
+    const client = createCompileClient(undefined, { openingsReady: asked });
+    const plain = await client.run(req(1, typo));
+    expect(plain?.diagnostics.map((d) => [d.code, d.hints])).toEqual([["E_FURN_ROOM", undefined]]);
+    expect(asked.mock.calls.map((call) => call[2])).toEqual([false]);
     // Vitest uses the source core. Supply the same forwarding function as the production build.
     const reader = vi.spyOn(KEEP_MEASURES, "measureOpening").mockImplementation(measureOpening);
     try {
@@ -362,12 +405,49 @@ suite("selecting the opening reader before compilation", () => {
       cold.mockRestore();
     }
     expect(jambText(...args)).toBe("600 from start to jamb");
+    expect(hint()).toBe("did you mean `shaft`?");
+    // The editor draws at once, and asks for the reader when the drawing has an error. Then it has the library's own answer.
+    const asks = vi.fn<typeof openingsReady>((_text, _files, force) => (force ? openingUrlFor() : undefined));
+    const late = vi.fn();
+    const edit = createCompileClient(undefined, { openingsReady: asks, onOpeningReady: late });
+    // The same text, which was resolved above without suggestions: that answer is not kept for this one.
+    const again = typo;
+    const jobOf = (seq: number, source: string) => ({
+      ...req(seq, source),
+      lintProfile: "",
+      lintUrl: new URL("lint-core.ts", SRC).href,
+    });
+    expect((await edit.run(jobOf(3, 'plan "P" { room id=hall at (0,0) size 4000x3000 }')))?.errors).toEqual([]);
+    expect(asks.mock.calls.map((call) => call[2])).toEqual([false]);
+    const first = jobOf(4, again);
+    expect((await edit.run(first))?.errors).toHaveLength(1);
+    expect(first).not.toHaveProperty("openingUrl");
+    await vi.waitFor(() => expect(late).toHaveBeenCalledExactlyOnceWith(4, again));
+    const job = jobOf(5, again);
+    const told = await edit.run(job);
+    expect(job).toHaveProperty("openingUrl", await openingUrlFor());
+    expect(late).toHaveBeenCalledOnce();
+    stub.mockRestore();
+    expect(told?.diagnostics[0]?.hints).toEqual(["did you mean `hall`?"]);
+    expect(JSON.stringify(told?.diagnostics)).toBe(JSON.stringify(core.compile(again).diagnostics));
   });
 
-  checkDormerPreflight();
+  const dormersRead = checkDormerPreflight();
 
-  it("exercises the dormer law corpus and damaged clauses with the real parser", () => {
-    for (const { src } of roofDormerLawRows(fileURLToPath(new URL("../../", import.meta.url)))) parseUnmemoised(src);
+  it("reads a dormer in every dormer plan, and none in the law's plans, which write none", () => {
+    const root = new URL("../../", import.meta.url);
+    const attic = readFileSync(new URL("packages/archlang-3d/test/fixtures/roofs/dormer-attic.arch", root), "utf8");
+    for (const src of [dormerAtWing(), ...Object.values(DORMER_CASES).map(dormerCase), attic]) {
+      expect(parseUnmemoised(src).diagnostics, src).toEqual([]);
+      expect(dormersRead.has(src), src).toBe(true);
+    }
+    for (const { name, src } of roofDormerLawRows(fileURLToPath(root))) {
+      parseUnmemoised(src);
+      expect(dormersRead.has(src), name).toBe(false);
+    }
+  });
+
+  it("exercises damaged dormer clauses with the real parser", () => {
     for (const value of ["h1eaves", "1720", "1720.5", '68"']) {
       for (const clause of ["dormer", "dormer left", "dormer up ;", "dormer up 2000 6000 eaves 2800 pitch"]) {
         const text = `plan "P" { roof overhang 500 ridge x pitch 40 eaves ${value} ${clause} }`;
@@ -391,14 +471,22 @@ suite("selecting the opening reader before compilation", () => {
     expect(needsOpenings(text)).toBe(true);
   });
 
-  it("prepares the first dormer in a drawing or an import without requesting the sheet renderer", async () => {
-    const plain = `plan "阁楼" {
-      wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  it("prepares the first roof in a drawing or an import without requesting the sheet renderer", async () => {
+    const walls = `plan "阁楼" {
+      wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }`;
+    const plain = `${walls}
       roof overhang 500 ridge x pitch 40 eaves 1720`;
-    for (const tail of ["", " # dormer up", "\n dormer = 1", "\n dormer()", " # dormer"]) {
-      expect(openingsReady(plain + tail + "\n}")).toBeUndefined();
+    for (const tail of ["", " # roof overhang 500", "\n dormer = 1", "\n dormer()", " # dormer", "\n roofs = 1"]) {
+      expect(openingsReady(walls + tail + "\n}")).toBeUndefined();
     }
-    expect(openingsReady(plain.replace("阁楼", "dormer") + "\n}")).toBeUndefined();
+    expect(openingsReady(walls.replace("阁楼", "dormer") + "\n}")).toBeUndefined();
+    // `roof` and `roof_window` start statements the compiler reads with the reader's code.
+    for (const text of [
+      plain,
+      plain.replace("\n      roof", " roof"),
+      walls + "\n roof_window at (1,1) width 1 length 1",
+    ])
+      expect(needsOpenings(text + "\n}"), text).toBe(true);
     expect(openingsReady('plan "图" { room id=dormer at (0,0) size 4000x3000 label "" }')).toBeUndefined();
     const named = plain
       .replace("wall id=shell", "let dormer = 470\n wall id=shell")

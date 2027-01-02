@@ -68,7 +68,7 @@ import {
 } from "./helpers/d4-oracle.js";
 import { KNOWN_CLASSES } from "./tables/equivariance-known.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
-import { runs } from "./setup/fast-check.js";
+import { fuzzOptions, fuzzParts, runs } from "./setup/fast-check.js";
 
 /** Every non-identity element (P₀ is the identity). */
 const element: fc.Arbitrary<GroupElement> = fc.constantFrom(...D4_TEST_ELEMENTS.filter((g) => g.name !== "e"));
@@ -93,7 +93,7 @@ const geometryCount = (svg: string): number =>
   (svg.match(/<(path|rect|line|circle|polyline|polygon|text)\b/g) ?? []).length;
 
 describe("the instance variant of the arbitrary", () => {
-  it("emits only plans that render — no error diagnostic, real geometry", () => {
+  it("emits only plans that render — no error diagnostic, real geometry", fuzzOptions(30_000), () => {
     fc.assert(
       fc.property(planSpec, element, (spec, g) => {
         const src = withInstance(spec, placedBy(spec, g));
@@ -107,24 +107,26 @@ describe("the instance variant of the arbitrary", () => {
       }),
       { numRuns: runs(60) },
     );
-  }, 30_000);
+  });
 });
 
 describe("facts(gP) = g · facts(P₀) over random plans, modulo the pinned classes", () => {
-  it("every violation is accounted for by a pinned class", async () => {
-    await fc.assert(
-      fc.asyncProperty(planSpec, element, async (spec, g) => {
-        await yieldToEventLoop();
-        const { vs, ctx } = instanceCase(renderOf(spec), g, spec.grid ?? 0, spec.north ?? "up");
-        const uncovered = vs.filter((v) => !Object.values(KNOWN_CLASSES).some((c) => c.covers(v, ctx)));
-        expect(
-          uncovered.map((v) => v.key),
-          `NEW equivariance violation under ${g.name} — no pinned class accounts for it:\n${explain(uncovered, 4)}\n\n${ctx.src}`,
-        ).toEqual([]);
-      }),
-      { numRuns: runs(60) },
-    );
-  }, 120_000);
+  for (const part of fuzzParts(60)) {
+    it(`every violation is accounted for by a pinned class${part.label}`, async () => {
+      await fc.assert(
+        fc.asyncProperty(planSpec, element, async (spec, g) => {
+          await yieldToEventLoop();
+          const { vs, ctx } = instanceCase(renderOf(spec), g, spec.grid ?? 0, spec.north ?? "up");
+          const uncovered = vs.filter((v) => !Object.values(KNOWN_CLASSES).some((c) => c.covers(v, ctx)));
+          expect(
+            uncovered.map((v) => v.key),
+            `NEW equivariance violation under ${g.name} — no pinned class accounts for it:\n${explain(uncovered, 4)}\n\n${ctx.src}`,
+          ).toEqual([]);
+        }),
+        { numRuns: part.runs },
+      );
+    }, 120_000);
+  }
 });
 
 describe("nested `place` is frame composition", () => {
@@ -168,21 +170,23 @@ describe("nested `place` is frame composition", () => {
     };
   };
 
-  it("place outer() ∘ place body() ≡ place body() with the composed spelling", async () => {
-    await fc.assert(
-      fc.asyncProperty(planSpec, spelling, spelling, async (spec, outer, inner) => {
-        await yieldToEventLoop();
-        const nested = withInstance(spec, { ...outer, at: { x: 0, y: 0 }, inner });
-        const flat = withInstance(spec, { ...composed(outer, inner), at: { x: 0, y: 0 } });
-        const a = view(nested);
-        const b = view(flat);
-        expect(stable(a.summary), `describe() differs:\n${nested}`).toBe(stable(b.summary));
-        expect(stable(a.lint), `lint() differs:\n${nested}`).toBe(stable(b.lint));
-        expect(a.svg === b.svg, `the SVG differs:\n${nested}`).toBe(true);
-      }),
-      { numRuns: runs(30) },
-    );
-  }, 120_000);
+  for (const part of fuzzParts(30)) {
+    it(`place outer() ∘ place body() ≡ place body() with the composed spelling${part.label}`, async () => {
+      await fc.assert(
+        fc.asyncProperty(planSpec, spelling, spelling, async (spec, outer, inner) => {
+          await yieldToEventLoop();
+          const nested = withInstance(spec, { ...outer, at: { x: 0, y: 0 }, inner });
+          const flat = withInstance(spec, { ...composed(outer, inner), at: { x: 0, y: 0 } });
+          const a = view(nested);
+          const b = view(flat);
+          expect(stable(a.summary), `describe() differs:\n${nested}`).toBe(stable(b.summary));
+          expect(stable(a.lint), `lint() differs:\n${nested}`).toBe(stable(b.lint));
+          expect(a.svg === b.svg, `the SVG differs:\n${nested}`).toBe(true);
+        }),
+        { numRuns: part.runs },
+      );
+    }, 120_000);
+  }
 });
 
 /**
@@ -258,8 +262,10 @@ describe("pinned fuzz counterexamples", () => {
       vs.map((v) => v.key),
       `t:\n${explain(vs, 4)}`,
     ).toEqual([]);
-    // Not vacuous: P₀ resolves the window ON the corner, so it is a tie read N/S-first.
-    expect(windowOnTie(ctx.obs0, "g.o0")).toBe(true);
+    // Not vacuous: P₀ resolves the window ON the corner, which has been no tie since a window faces as its own
+    // wall does (RM9.705).
+    expect(ctx.obs0.ir!.elements.find((e) => e.id === "g.o0")).toMatchObject({ at: { x: 2000, y: 3300 } });
+    expect(windowOnTie(ctx.obs0, "g.o0")).toBe(false);
   });
 
   it("PS0.19: every element's violations of the witness are accounted for by a pinned class", () => {

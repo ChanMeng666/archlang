@@ -7,7 +7,7 @@
 
 // The editor loads this catalogue separately. Import only the generated names, never the drawers.
 import { CANONICAL_FIXTURES } from "../grammar/fixture-names.js";
-import { defineEntries, w } from "./entry.js";
+import { defineEntries, elementField, mmField, readingFields, sideField, sometimes, w } from "./entry.js";
 import { pure } from "../pure.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 
@@ -28,11 +28,11 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Two pieces of furniture overlap, or one is drawn into a column.",
     /* @__PURE__ */ pure(
       () =>
-        "Two furniture/fixture rectangles occupy the same floor area, so they would physically collide — usually a coordinate or size mistake. Only pieces at the same height collide: a piece on a rug (below the plane the plan is cut at) or under a wall cabinet, a hood, a mirror or a picture (above it, drawn dashed) is the arrangement, and so is a unit low enough to stand under a piece hung clear of the floor (" +
+        "Two furniture or fixture footprints occupy the same floor area, so they would physically collide — usually a coordinate or size mistake. Only pieces at the same height collide: a piece on a rug (below the plane the plan is cut at) or under a wall cabinet, a hood, a mirror or a picture (above it, drawn dashed) is the arrangement, and so is a unit low enough to stand under a piece hung clear of the floor (" +
         familiesWith("clearOfFloor") +
         "): " +
         familiesWith("low") +
-        ". Two rugs, two overhead pieces or two hung pieces overlapping each other still collide, and so does a hung piece over anything else (a fireplace's mantel, a wardrobe) or over a unit whose symbol already draws it: a `tv_unit` draws its own television, so a `tv` over it draws two (a console under a wall `tv` is a `sideboard`). A piece drawn 1 mm or more into a `column` is reported too, whatever height it hangs at, unless it is a rug; touching the column is clear. There, move or shrink the piece: whether a column can move is not in the plan.",
+        ". Two rugs, two overhead pieces or two hung pieces overlapping each other still collide, and so does a hung piece over anything else (a fireplace's mantel, a wardrobe) or over a `tv_unit`. The standard `tv_unit` symbol draws its own television. A `tv_unit` drawn with `polygon` has no built-in TV. Use a `sideboard` for a console under a wall `tv`. A piece drawn 1 mm or more into a `column` is reported too, whatever height it hangs at, unless it is a rug; touching the column is clear. There, move or shrink the piece: whether a column can move is not in the plan.",
     ),
     "Move or resize one so they no longer intersect; leave a walkway between them.",
     "furniture sofa at (300,300) size 2000x900\nfurniture bed  at (1000,500) size 1500x2000   # lint: overlaps the sofa",
@@ -51,31 +51,62 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
       () =>
         "A fixture whose symbol has a distinct back — a plumbed one (a WC's cistern, a basin's tap, a counter's nosing) or a piece of furniture that simply has a front (a bed's headboard, a wardrobe's door line, a bookshelf's open face) — is touching a wall, but its back is turned to the room instead of to that wall: the drawing shows the WC's tank, or the headboard, sticking into the floor space. Position right, quarter-turn wrong: fixture symbols are drawn with their back on the TOP edge, so `rotate` is what aims them (0 = back to the north, 90 = east, 180 = south, 270 = west). A rotation-symmetric symbol (a shower tray, a round stool) never trips this, nor does arranged seating whose back to the room is a legitimate layout. A fixture that touches no wall at all is `W_FIXTURE_FLOATING` instead — and only where the piece genuinely needs one for services, which furniture does not. A piece that touches a wall only with a side or an end its catalogued footprint rules out as a back, its drawn front off the wall too (a bed lengthwise along a wall, a wardrobe end-on to one), is a layout, not a back to the room, and is not judged; a piece whose front is on a wall is, and so is a plumbed or vented fixture or a wall-mounted one (the catalogue's `wallMounted` families: " +
         familiesWith("wallMounted") +
-        "), because its back must reach any wall it touches. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.",
+        "), because its back must reach any wall it touches. A `reception_desk` is read the other way round: its symbol draws the side visitors come to along its back, so it warns when that side is at a wall, and not when the staff side is. Its turn is the opposite of the one the fix gives for a back: 180 at a north wall, 270 at an east one, 0 at a south one, 90 at a west one. A desk drawn across its size warns too, with a fix when one long side is at the wall and none when only an end is; one drawn along its size with only an end at a wall does not. Nor does one that serves people through the wall: over a wall up to 1200 mm high, or through a cased opening or an inside window with its sill up to 1200 mm (ArchLang's own figure for what a person can be served over). In front of an outside window it warns with no fix, because a plan does not say whether people are served there (a kiosk): write `expect` if they are. A desk with a `clear` zone gets no fix either, since its zones turn with it. A statement that draws several elements (a loop, a component used twice) carries a fix only when they all need the same edit.",
     ),
     "Get the plan `size` right first, then the `rotate`. `size` is W×H in plan axes, and a fixture's catalogued depth runs AWAY from the wall it backs onto, so the size decides which walls it can back onto: a WC (400 along × 700 deep) is `size 400x700` against a north or south wall and `size 700x400` against an east or west one. With the size right, add the `rotate` that puts the back on the walled edge (0 = back to the north, 90 = east, 180 = south, 270 = west); the machine-applicable fix inserts it when exactly one walled edge fits the size. Or let it be derived: `in <room> anchor <edge>` derives the rotation once the size fits that edge, and `against wall <id>` takes `size` as along×depth and derives both. A `rotate` on a size the wrong way round silences this warning but draws the symbol squashed. A square size, or a family whose catalogued footprint is square (`counter`, `stove`), can back onto any edge.",
     "furniture wc at (5200,5200) size 400x700   # warning: south wall behind it, cistern facing north",
   ),
   W_FURN_CLEARANCE: w(
     "A fixture's use-space is blocked.",
-    "Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin or WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction, unless walls hide it completely. Another sanitary fixture (a WC, basin, bidet, urinal, shower, bath or sink), a worktop or a `column` counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between (a column, with no walls that hide its whole width). Pieces and columns that touch are read as one. At a WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, a fixed piece behind it is not judged, nor an appliance or a column whose whole width it could hide, and the coverage report files `curved-front-wall`; a column a plugin draws with no size files `unsized-column`. The warning gives the catalogue depth, the space left and the shortfall. For a column the hints offer to turn or move the fixture, or to move a piece that closes the front only together with the column; never to move the column, since a plan does not say whether it can.",
+    "Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin, WC or squat WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction, unless walls hide it completely. Another sanitary fixture (a WC, squat WC, basin, bidet, urinal, shower, bath or sink), a worktop or a `column` counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between (a column, with no walls that hide its whole width). Pieces and columns that touch are read as one. At a WC or squat WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, a fixed piece behind it is not judged, nor an appliance or a column whose whole width it could hide, and the coverage report files `curved-front-wall`; a column a plugin draws with no size files `unsized-column`. The warning gives the depth asked (the catalogue's, or the one the caller's ruleset sets for the category in `frontClearanceByCategoryMm`; past the catalogue's depth, walls that hide a piece completely take it out of the front), the space left and the shortfall. For a column the hints offer to turn or move the fixture, or to move a piece that closes the front only together with the column; never to move the column, since a plan does not say whether it can.",
     "Move the obstructing furniture by the shortfall the warning quotes, or shrink it where what is left is still a usable size (the hint offers that only then, with the new `at` where the piece must move too, and never for a bed or a fixture its maker sizes; a counter may only be shorter), turn the fixture so its front faces clear floor (its back must stay on a wall), or move the fixture to a wall run with the clearance free in front of it.",
     "furniture stove at (0,0) size 600x600\nfurniture sofa at (0,650) size 2000x900   # lint: sofa blocks the stove front",
     "furniture stove at (0,0) size 600x600\nfurniture sofa at (0,1500) size 2000x900   # fixed: the stove front is clear",
+    {
+      subject: elementField("the fixture"),
+      measured_mm: mmField("the clear depth in front of it"),
+      limit_mm: mmField("the least allowed"),
+      residual_mm: mmField("how far `measured_mm` falls short of `limit_mm`"),
+      other: elementField("the piece or column in front"),
+    },
   ),
   W_FURN_CLEAR_FRONT: w(
     "A declared `clear front` is not free.",
-    "The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured. A piece of a kind the zone names with `allow <kind>` does not count; a `clear front` with an `allow` leaves `W_FURN_CLEARANCE` running at any depth.",
+    "The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured. A piece of a kind the zone names with `allow <kind>` does not count; a `clear front` with an `allow` leaves `W_FURN_CLEARANCE` running at any depth. An island's `seating … clear behind <mm>` is judged the same way, from the outer face of each stool straight out across that side, and the warning gives the least depth behind any stool.",
     "Move the obstruction or the piece apart by the shortfall the warning quotes, or lower the declared depth if less will do.",
     "furniture wardrobe at (0,0) size 1800x600 clear front 600\nfurniture bed at (0,900) size 1500x2000   # lint: the bed leaves 300 mm",
     "furniture wardrobe at (0,0) size 1800x600 clear front 600\nfurniture bed at (0,1200) size 1500x2000   # fixed: the bed leaves 600 mm",
+    {
+      subject: elementField(
+        "the piece that declares `clear front`, or the island whose `seating` declares `clear behind`",
+      ),
+      measured_mm: mmField("the clear depth in front of the piece, or the least behind any stool of the island"),
+      limit_mm: mmField("the depth it declares"),
+      residual_mm: sometimes(
+        mmField(
+          "how far `measured_mm` falls short of `limit_mm`; absent for an island's stools, whose sentence gives none",
+        ),
+      ),
+      other: elementField("what stands in the zone"),
+    },
   ),
   W_FURN_CLEAR_SIDES: w(
-    "A declared `clear sides`, `clear left` or `clear right` is not free.",
-    "The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). `clear left <mm>` or `clear right <mm>` asks for one of them, the piece's own left or right. A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side asked for. The warning names the narrower side's free depth, and for one side of a turned or mirrored piece a hint names its edge on the page. A piece of a kind the zone names with `allow <kind> [within <mm>]` does not count. It counts again if the part beside the declaring piece reaches past `within`, measured from the declaring piece's back edge. In that case the hints give a distance to move it back when possible and the `within` value that includes it.",
-    "Move the obstruction or the piece apart by the shortfall, or declare only the zones the piece needs.",
+    "A declared `clear sides`, `clear left`, `clear right` or `clear corners` is not free.",
+    "The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). `clear left <mm>` or `clear right <mm>` asks for one of them, the piece's own left or right. A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side asked for. The warning names the narrower side's free depth, and for one side of a turned or mirrored piece a hint names its edge on the page. A piece of a kind the zone names with `allow <kind> [within <mm>]` does not count. It counts again if the part beside the declaring piece reaches past `within`, measured from the declaring piece's back edge. In that case the hints give a distance to move it back when possible and the `within` value that includes it. With `clear corners` the rectangle where the front meets each side written must be free too. The warning then gives the shortest straight move that takes the worst obstacle out of it, and the hint the direction. It does not repeat an obstacle that the front or side warning of the piece names.",
+    "Move the obstruction or the piece apart by the shortfall, for a corner in the direction the hint gives, or declare only the zones the piece needs.",
     "furniture bed at (0,0) size 1500x2000 clear sides 500\nfurniture wardrobe at (1700,0) size 600x1800   # lint: 200 mm on the right side",
     "furniture bed at (0,0) size 1500x2000 clear sides 500\nfurniture wardrobe at (2000,0) size 600x1800   # fixed: 500 mm on the right side",
+    {
+      subject: elementField("the piece that declares `clear`"),
+      measured_mm: sometimes(mmField("the clear depth at that side; absent for a `clear corners` corner")),
+      limit_mm: sometimes(mmField("the depth its `clear` declares; absent for a corner")),
+      residual_mm: sometimes(mmField("how far `measured_mm` falls short of `limit_mm`; absent for a corner")),
+      overlap_mm: sometimes(mmField("how far `other` stands inside a `clear corners` corner; absent for a side")),
+      side: sideField(
+        "the piece's own side, `left` or `right` before any turn or mirror; of a corner, the side it lies beside",
+      ),
+      other: elementField("what stands in the zone"),
+    },
   ),
   W_SEAT_FACING_AWAY: w(
     "A chair at a table faces away from it.",
@@ -91,10 +122,22 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "wall id=w partition thickness 100 { (0,0) (3000,0) }\nfurniture loveseat at (750,-900) size 1500x850   # lint: its front on the wall",
     "wall id=w partition thickness 100 { (0,0) (3000,0) }\nfurniture loveseat at (750,-900) size 1500x850 rotate 180   # fixed: its back on the wall",
   ),
+  W_SEAT_SPACING: w(
+    "The stools of an island stand closer than 600 mm a person.",
+    "An island's `seating` gives each stool an equal stretch of its side. Here that is less than 600 mm (`seatPlaceWidthMm`), so people sit elbow to elbow. It is a planning allowance, not a code requirement. Under 400 mm a stool the plan is an error, `E_FURN_SEATING`.",
+    "Write the count the hint gives, or seat a longer side.",
+    "furniture island at (0,0) size 1500x900 seating bottom stools 3 overhang 300   # lint: 500 mm each",
+    "furniture island at (0,0) size 1500x900 seating bottom stools 2 overhang 300   # fixed: 750 mm each",
+    {
+      subject: elementField("the island"),
+      measured_mm: mmField("the length of its side each stool has"),
+      limit_mm: mmField("the least each should have, `seatPlaceWidthMm`"),
+    },
+  ),
   W_SEAT_DRAWN_TWICE: w(
     "A chair or stool stands on a seat another piece already draws.",
-    "Some symbols draw their own seats inside their footprint, which is the whole zone, seats included: a `dining_table`'s and a `meeting_table`'s chairs (one at each end, more along the sides), a `workstation`'s desk chairs along its two long sides, a `reception_desk`'s staff chair inside its L, and a `bar_counter`'s stools along its front. A separate `chair`, `office_chair`, `outdoor_chair` or `stool` (`barstool`) whose footprint overlaps one of those drawn seats, or stands within `seatTableReachMm` (600 mm) behind it where a second seat would be pulled up to the same place, is drawn twice. Which pieces draw seats, and where, is read off the seat layout each one's symbol is drawn by, so a seat at a side the symbol leaves free (a desk pod's end, a bar's back, a visitor's side of the reception desk) is never reported. Seat and piece must stand in the same room (or both in none). `seatTableReachMm: null` turns the rule off.",
-    "Delete the separate seat if safe. The fix is for a single unnamed seat. It is withheld if deleting seats could break a `facing` reference or shift an automatic id onto a later written furniture id. Alternatively, keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table, a `desk` for a workstation, a `counter` for a bar counter. The fix is `maybe-incorrect`: which of the two is meant is the author's call.",
+    "Some symbols draw their own seats inside their footprint, which is the whole zone, seats included: a `dining_table`'s and a `meeting_table`'s chairs (one at each end, more along the sides), a `workstation`'s desk chairs along its two long sides, a `reception_desk`'s staff chair inside its L, and a `bar_counter`'s stools along its front. A separate `chair`, `office_chair`, `outdoor_chair` or `stool` (`barstool`) whose footprint overlaps one of those drawn seats, or stands within `seatTableReachMm` (600 mm) behind it where a second seat would be pulled up to the same place, is drawn twice. Which pieces draw seats, and where, is read off the seat layout each one's symbol is drawn by, so a seat at a side the symbol leaves free (a desk pod's end, a bar's back, a visitor's side of the reception desk) is never reported. A seat that shares floor with a stool an `island`'s `seating` places is drawn twice too, in whichever room it stands. For the others, seat and piece must stand in the same room (or both in none). `seatTableReachMm: null` turns the rule off.",
+    "Delete the separate seat if safe. The fix is for a single unnamed seat. It is withheld if deleting seats could break a `facing` reference or shift an automatic id onto a later written furniture id. Alternatively, keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table or a bar counter, a `desk` for a workstation. For a bar, a `counter` needs a wall behind it and clear floor where the stools stand, and a long `island` draws a hob. The fix is `maybe-incorrect`: which of the two is meant is the author's call.",
     "furniture dining_table at (0,0) size 1800x1000\nfurniture chair at (300,-450) size 450x450   # lint: the table already draws a chair here",
     "furniture table at (0,0) size 1800x1000\nfurniture chair at (300,-450) size 450x450   # fixed: a table that draws no chair of its own",
   ),
@@ -104,13 +147,36 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Slide the pan along its back wall away from the obstacle by the shortfall (the hint says whether its other side then still keeps the figure), move the obstacle, or move the pan to a run wide enough for twice the figure. There is no machine fix: the edit depends on how the pan was placed.",
     "furniture wc at (0,0) size 400x700\nfurniture basin at (500,0) size 600x450   # lint: centreline 300 mm from the basin",
     "furniture wc at (0,0) size 400x700\nfurniture basin at (700,0) size 600x450   # fixed: centreline 500 mm from the basin",
+    {
+      subject: elementField("the WC"),
+      measured_mm: mmField("from its centreline to what stands beside it"),
+      limit_mm: mmField("the least allowed, `wcSideClearanceMm`"),
+      residual_mm: mmField("how far `measured_mm` falls short of `limit_mm`"),
+      other: elementField("what stands beside it"),
+    },
   ),
   W_ACCESSIBLE_WC_SIDE_WALL: w(
     "An accessible WC's pan stands too far from every side wall.",
-    'A `wc` (or `toilet`) in a room whose label says "accessible", "wheelchair" or "disabled" (as a whole word, not negated: "Non-accessible" and "Inaccessible" are not) has its centreline farther than the ruleset\'s `wcAccessibleSideWallMaxMm` (500 mm) from the face of the straight wall on either side of it, so no grab rail can be fixed within reach of the pan and there is no wall to transfer against. Its sides are the two edges beside its back (its `rotate`), measured as `W_WC_SIDE_CLEARANCE` measures, square to the centreline over the pan\'s depth, from the drawn footprint to the drawn wall body; a fixture beside the pan does not count, and a doorway is a gap measured to its jamb. A WC beside a curved wall is not judged (a `curved-wc-wall` coverage skip), nor is one more than twice the figure wide (`wide-wc-pan`). The figure is the high end of the 400–500 mm WC centreline to the adjacent wall of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5 and of the 450–500 mm of its M4(3) Diagrams 3.11 and 3.16; the ADA 2010 Standards 604.2\'s 16–18 in (406–457 mm) lies inside it. Advice, never compliance (ADR 0005). Set `wcAccessibleSideWallMaxMm: null` to turn it off.',
+    'A `wc` (or `toilet`) in a room whose label says "accessible", "wheelchair", "disabled" or 「无障碍」 (as a whole word, not negated: "Non-accessible", "not wheelchair accessible" and "Inaccessible" are not) has its centreline farther than the ruleset\'s `wcAccessibleSideWallMaxMm` (500 mm) from the face of the straight wall on either side of it, so no grab rail can be fixed within reach of the pan and there is no wall to transfer against. Its sides are the two edges beside its back (its `rotate`), measured as `W_WC_SIDE_CLEARANCE` measures, square to the centreline over the pan\'s depth, from the drawn footprint to the drawn wall body; a fixture beside the pan does not count, and a doorway is a gap measured to its jamb. A WC beside a curved wall is not judged (a `curved-wc-wall` coverage skip), nor is one more than twice the figure wide (`wide-wc-pan`). The figure is the high end of the 400–500 mm WC centreline to the adjacent wall of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5 and of the 450–500 mm of its M4(3) Diagrams 3.11 and 3.16; the ADA 2010 Standards 604.2\'s 16–18 in (406–457 mm) lies inside it. Advice, never compliance (ADR 0005). Set `wcAccessibleSideWallMaxMm: null` to turn it off.',
     "Slide the pan along its back wall toward the nearer side wall until its centreline stands 400–500 mm from that wall's face (the hint gives the slide), or move it into a corner. There is no machine fix: the edit depends on how the pan was placed.",
     'wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,2500) (0,2500) close }\nroom id=r at (0,0) size 3000x2500 label "Accessible WC" uses wc\nfurniture wc against wall w segment 0 offset 1500 in r   # lint: centreline 1400 mm from either side wall',
     'wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,2500) (0,2500) close }\nroom id=r at (0,0) size 3000x2500 label "Accessible WC" uses wc\nfurniture wc against wall w segment 0 offset 550 in r   # fixed: centreline 450 mm from the side wall',
+    {
+      subject: elementField("the WC"),
+      measured_mm: sometimes(
+        mmField("from its centreline to the nearer side wall; absent when no side wall is in reach"),
+      ),
+      limit_mm: mmField("the most allowed, `wcAccessibleSideWallMaxMm`"),
+      residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
+      other: sometimes(elementField("the nearer side wall")),
+    },
+  ),
+  W_ACCESSIBLE_WC_NO_SEAT: w(
+    "An accessible room's only WC is a squat WC.",
+    'A room whose label says "accessible", "wheelchair", "disabled" or 「无障碍」 (read as `W_ACCESSIBLE_WC_SIDE_WALL` reads it) holds a `squat_wc` and no `wc` or `toilet`. A person who uses a wheelchair moves across onto a seat, and a squat pan has none. The check reads which pieces the room holds and no distance. One warning per room. Advice, never compliance (ADR 0005).',
+    "Add a seated `wc`, or put one in place of the squat pan. Its footprint differs, so changing the word alone is not enough: paste the statement the hint quotes, which was checked against the room.",
+    'wall id=w exterior thickness 200 { (0,0) (2400,0) (2400,2200) (0,2200) close }\nroom id=r at (0,0) size 2400x2200 label "Accessible WC" uses wc\nfurniture squat_wc at (325,100)   # lint: no seat to transfer onto',
+    'wall id=w exterior thickness 200 { (0,0) (2400,0) (2400,2200) (0,2200) close }\nroom id=r at (0,0) size 2400x2200 label "Accessible WC" uses wc\nfurniture wc at (350,100)',
   ),
   W_BED_HEAD_AT_WINDOW: w(
     "The head of a bed is against a window.",
@@ -130,6 +196,11 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Slide the unit along the wall clear of the window's span (the hint gives the shorter slide that fits, when one does), move the window, or stand a unit no higher than the sill there instead: a worktop, a chest of drawers or a washer goes under a window, a fridge or a wardrobe beside it.",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,0) width 1200 wall w\nfurniture fridge at (1700,100) size 600x650   # lint: in front of 600 mm of the window",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,0) width 1200 wall w\nfurniture fridge at (3000,100) size 600x650   # fixed: beside the window",
+    {
+      subject: elementField("the piece"),
+      measured_mm: mmField("the length of window it covers"),
+      other: elementField("the window"),
+    },
   ),
   W_FIXTURE_WRONG_ROOM: w(
     "Fixture is not inside its declared room.",
@@ -157,10 +228,15 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
   ),
   W_HOB_UNDER_WINDOW: w(
     "A hob stands under a window.",
-    "A cooking surface (`stove`, `hob`, `cooktop`) stands against a window's wall across part of its span, on either side of the wall: its footprint overlaps, with positive area, the window's span within `fixtureWallTolMm` (300 mm) of the wall's centreline, the band `W_FURNITURE_OVER_WINDOW` reads for a tall unit. A long `island` draws a hob plate into itself and is read as one: the span covered is the drawn plate's, where the symbol draws it (turn and mirror included), and the side against the wall is the island's. A curtain or blind then hangs over the flames, and opening the window means reaching across the burners: the NKBA Kitchen Planning Guidelines (guideline 20, cooking surface safety) say not to locate the cooking surface under an operable window. Every window is judged, whatever its kind, because a curtain hangs in front of a pane that does not open too; one whose sill is at or above 2100 mm is out of reach and is not, and one on a curved wall is not measured. Every plan is read, a café's kitchen as a dwelling's.",
+    "A cooking surface (`stove`, `hob`, `cooktop`) stands against a window's wall across part of its span, on either side of the wall: its footprint overlaps, with positive area, the window's span within `fixtureWallTolMm` (300 mm) of the wall's centreline, the band `W_FURNITURE_OVER_WINDOW` reads for a tall unit, and its nearest side stands no more than 30 mm off the wall's face. One farther off, or on a return wall with only a corner in the band, is beside the window and not under it. A long `island` draws a hob plate into itself and is read as one: the span covered is the drawn plate's, where the symbol draws it (turn and mirror included), and the side against the wall is the island's. A curtain or blind then hangs over the flames, and opening the window means reaching across the burners: the NKBA Kitchen Planning Guidelines (guideline 20, cooking surface safety) say not to locate the cooking surface under an operable window. Every window is judged, whatever its kind, because a curtain hangs in front of a pane that does not open too; one whose sill is at or above 2100 mm is out of reach and is not, and one on a curved wall is not measured. Every plan is read, a café's kitchen as a dwelling's.",
     "Slide the hob along its wall past the window (the hint gives the distance when a slide fits), or stand it on another wall, and stand the sink or a worktop under the window, or move the window. There is no machine-applicable fix: which one moves is the author's choice.",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,0) width 1200 wall w\nfurniture stove at (1700,100) size 600x600   # lint: under 600 mm of the window",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,0) width 1200 wall w\nfurniture stove at (3000,100) size 600x600   # fixed: beside the window",
+    {
+      subject: elementField("the hob"),
+      measured_mm: mmField("the length of window it stands under"),
+      other: elementField("the window"),
+    },
   ),
   W_HOB_FRIDGE_GAP: w(
     "A fridge or other tall unit stands too close beside a hob.",
@@ -168,6 +244,13 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Move the hob or the tall unit apart by the shortfall the warning quotes and stand a worktop between them, or stand the tall unit at the far end of the run. There is no machine-applicable fix.",
     'room id=k at (0,0) size 4000x2400 label "Kitchen"\nfurniture stove at (1600,100) size 600x600\nfurniture fridge at (2300,100) size 600x650   # lint: 100 mm from the hob, 200 mm short',
     'room id=k at (0,0) size 4000x2400 label "Kitchen"\nfurniture counter at (1200,100) size 400x600\nfurniture stove at (1600,100) size 600x600\nfurniture counter at (2200,100) size 400x600\nfurniture fridge at (2600,100) size 600x650   # fixed: 400 mm from the hob, a worktop between',
+    {
+      subject: elementField("the hob"),
+      measured_mm: mmField("from the hob to the tall unit"),
+      limit_mm: mmField("the least allowed, `hobLandingMm`"),
+      residual_mm: mmField("how far `measured_mm` falls short of `limit_mm`"),
+      other: elementField("the tall unit"),
+    },
   ),
   W_HOB_NO_LANDING: w(
     "A hob has too little worktop beside it to land a pan on.",
@@ -175,6 +258,19 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Stand a counter against each short side, abutting the hob with no gap (the hint quotes them where they fit), or move the hob along its run. There is no machine-applicable fix.",
     'room id=k at (0,0) size 4000x2400 label "Kitchen" uses kitchen\nfurniture stove at (1600,100) size 600x600   # lint: no worktop either side',
     'room id=k at (0,0) size 4000x2400 label "Kitchen" uses kitchen\nfurniture counter at (1200,100) size 400x600\nfurniture stove at (1600,100) size 600x600\nfurniture counter at (2200,100) size 400x600   # fixed: 400 mm of worktop each side',
+    {
+      subject: elementField("the hob"),
+      measured_mm: mmField("the worktop on the side that decides the warning"),
+      limit_mm: mmField("the least allowed on that side, `hobLandingMm` or `hobLandingLongMm`"),
+      ...readingFields(
+        "each side of the hob",
+        {
+          measured_mm: mmField("the worktop on that side"),
+          limit_mm: sometimes(mmField("the least allowed there; absent when the sentence asks it of one side alone")),
+        },
+        false,
+      ),
+    },
   ),
   W_FURNITURE_ON_STAIR: w(
     "Furniture stands on a stair or on the landing it owes.",

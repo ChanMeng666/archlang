@@ -102,6 +102,7 @@ export const READERS: Readonly<Record<string, Reader>> = {
   diagnosticToJson: (s) => everything(s).map((d) => core.diagnosticToJson(s, d)),
   diagnosticOverprint: (s) => everything(s).map((d) => core.diagnosticOverprint(d) ?? null),
   diagnosticRule: (s) => everything(s).map((d) => core.diagnosticRule(d) ?? null),
+  diagnosticValues: (s) => everything(s).map((d) => core.diagnosticValues(d) ?? null),
   diagnosticStage: (s) => everything(s).map((d) => core.diagnosticStage(d)),
   strictDiagnostics: (s) => core.strictDiagnostics(everything(s), true),
   renderErrorSvg: (s) => core.renderErrorSvg(s, everything(s)),
@@ -209,6 +210,24 @@ export const READERS: Readonly<Record<string, Reader>> = {
     );
   },
   unifiedDiff: (s) => core.unifiedDiff(s, core.format(s)),
+  windowFloorSide: (s) =>
+    eachStorey(s, (ir) => {
+      const read = core.windowFloorSide(ir.elements);
+      const windows = ir.elements.filter((e) => e.kind === "window");
+      if (windows.length) return windows.map(read);
+      // On a storey without a window, try a thick wall along the first room's
+      // north edge. Move the window with the room and read the original floors.
+      const room = ir.elements.find((e) => e.kind === "room");
+      if (!room) return [];
+      const { x, y } = room.at;
+      const [probe] = ofKind(
+        `plan "Probe" { grid 0 wall id=w exterior thickness 400 { (${x},${y}) (${x + room.size.w},${y}) }
+          window on w at 50% width 800 }`,
+        "window",
+      );
+      if (!probe?.host) throw new Error("Could not resolve the window on the north edge");
+      return [read(probe)];
+    }),
 };
 
 /** The public functions that read no plan, by reason. */
@@ -255,6 +274,7 @@ export const NOT_READERS: readonly { why: string; names: readonly string[] }[] =
       "hslToHex",
       "derivePoche",
       "familyMaterials",
+      "symbolSeating",
       "mergeTheme",
       "isDisallowedConfigValue",
       "parseLockList",
@@ -294,6 +314,10 @@ export const NOT_READERS: readonly { why: string; names: readonly string[] }[] =
       "legendEntries",
       "checkLocks",
     ],
+  },
+  {
+    why: "takes no argument, so there is no input to give it; `test/fixture-sizes.test.ts` reads every row it returns",
+    names: ["fixtureSizes"],
   },
   {
     why: "builds or changes process state (a registry, a theme, a backend, the cache, a virtual file system, the manifest): calling it between two readers would break the 'same twice' law for them, not test it",
@@ -407,6 +431,7 @@ export function factReaders(): Record<string, Reader> {
   readers["describe facts=all"] = (s) => core.describe(s, { facts: [...core.DESCRIBE_FACTS] });
   readers["describe facts=quantities waste rings"] = (s) =>
     core.describe(s, { facts: ["quantities"], wastePct: 10, netFloorRings: true });
+  readers["describe sources"] = (s) => core.describe(s, { sources: true });
   for (const profile of core.LINT_PROFILE_NAMES) readers[`lint profile=${profile}`] = (s) => core.lint(s, { profile });
   return readers;
 }

@@ -1,6 +1,7 @@
 /** A bed backed onto a low window (RM9.347). The step meter pays for the room
  * scan before the first slide search. The pair allowance covers the hosts,
  * comparisons, room labels and deferred hints. */
+import { an } from "../../article.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps } from "../../expr.js";
@@ -32,6 +33,7 @@ export const bedHeadAtWindow: LintRule = {
     let roomSteps: number | undefined;
     beds: for (const f of ctx.furniture) {
       if (!pairs.take(1)) break;
+      if (f.poly) continue;
       const head = bedHead(f.category, rectOf(f), f.rotate);
       if (!head || transposedFootprint(f)) continue;
       // Read the hosts once, including those after the first match. File each
@@ -62,7 +64,7 @@ export const bedHeadAtWindow: LintRule = {
             severity: "warning",
             code: "W_BED_HEAD_AT_WINDOW",
             ...ctx.at(f),
-            message: `The head of the bed${where} overlaps ${fmtWritten(covered)} mm of a ${fmtWritten(w.width)} mm window with a sill ${fmtWritten(w.sill)} mm above the floor.`,
+            message: `The head of the bed${where} overlaps ${fmtWritten(covered)} mm of ${an(fmtWritten(w.width))} mm window with a sill ${fmtWritten(w.sill)} mm above the floor.`,
             hints: offer(fallback, () => {
               if (!slide) {
                 chargeSteps(ctx.rooms.length);

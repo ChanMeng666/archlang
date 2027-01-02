@@ -14,6 +14,8 @@ import type {
   CompassWord,
   FenceStyle,
   FurnitureAnchor,
+  SeatingSide,
+  SectionKind,
   Hemisphere,
   KeepGrade,
   OutdoorKind,
@@ -102,6 +104,10 @@ export interface FloorBoardsJson {
 
 export interface RoomJson extends InstanceMark {
   id?: string;
+  /** The fields of this row whose value the plan did not write (RM9.1024): `id` named here is the one
+   *  the plan gave a statement that wrote none. On input it is not written back where the plan would
+   *  give the statement the same id again, so the statement comes back writing none. */
+  defaults?: "id"[];
   label?: string;
   room_type: RoomType;
   uses?: UseKind[];
@@ -123,12 +129,21 @@ export interface RoomJson extends InstanceMark {
    * vertices. A reader that ignores it sees the chords. Honoured on input.
    */
   arcs?: Array<WallArcJson | null>;
+  /**
+   * `circle at (x,y) radius R` (RM9.989): the centre and radius of a circular room. Emitted, beside
+   * the 48-sided `polygon` a reader that ignores it sees, only where the plan's `grid` would move a
+   * vertex of that polygon on the way back, and so change the room's outline and area. On input it
+   * is the room, and `polygon`, `x`, `y`, `width` and `height` are then not read.
+   */
+  circle?: { x: number; y: number; radius: number };
   /** `floor <pattern>` as written (RM3.1): the hatch the room's floor is drawn with. Emitted only
    *  when the source writes one, so every other payload is unchanged; honoured on input. */
   floor?: FloorMaterial;
   /** `floor boards …`: the board field, as resolved (plan frame, the direction in
    *  [0, 180)). Emitted only on a room that writes one; honoured on input. Never beside `floor`. */
   floor_boards?: FloorBoardsJson;
+  /** `floor_offset <mm>`: signed height relative to this storey's floor. Omitted when not written. */
+  floor_offset?: number;
   /** Output-only: floor area in m² (2 dp) — exact (shoelace) for a polygon. Ignored on input. */
   area?: number;
   /** Output-only: the room's floor ring — the rectangle's four corners, or the polygon. */
@@ -177,12 +192,25 @@ export interface WallJson extends InstanceMark {
    */
   height?: number;
   /**
+   * The fields above whose value the plan did not write (RM9.995): `height` named here is the
+   * storey's, which the wall inherits. On input a field named here is not written back, so a wall
+   * that wrote no `height` comes back writing none. Absent when the wall wrote its own.
+   */
+  defaults?: ("height" | "id")[];
+  /**
    * `status existing|demolish|new` (preview-and-remodel B3a): what becomes of the wall in a
    * remodel. Emitted only when the source writes it, and honoured on input; absent is `existing`.
    * A `demolish` wall is listed here (it is drawn) but encloses nothing, hosts nothing and counts
    * in no area, so it is in no `edges`/`input_graph` fact as a wall.
    */
   status?: WallStatus;
+  /**
+   * `face left|right` and the two points measured along that face (RM9.928). Emitted, beside the
+   * centreline in `points`, on the measured walls of a plan or component body where two of them
+   * change thickness on one face, or where the end of one only lies against another wall (RM9.1106): neither
+   * can be read off centrelines. On input it is the run `planJsonToArch` writes back, and `points` is then not read.
+   */
+  face?: { side: "left" | "right"; points: [PointJson, PointJson] };
   /** Whether the polyline closes into a loop. */
   closed?: boolean;
   /** Hatch material (omitted when the default poché). */
@@ -207,10 +235,18 @@ export interface OpeningRelationJson {
 export interface OpeningJson extends InstanceMark {
   kind: "door" | "window" | "opening";
   id?: string;
-  /** The point its statement gives, on the plan's grid; the opening itself stands on its wall's line. */
+  /** The point its statement gives, on the plan's grid; the opening itself stands on its wall's line.
+   *  Not read when `on` or `relation` is present. */
   x?: number;
   y?: number;
-  /** Wall-attached placement (alternative to `x`/`y`). */
+  /**
+   * Wall-attached placement (alternative to `x`/`y`). Emitted, beside the written `x`/`y` and the
+   * host's category in `wall`, for an opening the plan itself (or a component's body) places `on
+   * <wall> at <pos>` (RM9.995): `wall` is the name as written and `at` the position with its number
+   * evaluated. One measured `to jamb` has it on a wall with a written id (RM9.867): `wall` is that
+   * id, and `at` the measure with its gap in millimetres. On input it is the placement
+   * `planJsonToArch` writes back, and `x`/`y` are then not read.
+   */
   on?: OpeningOnJson;
   /**
    * A relational placement as written (ADR 0028 §5): `between` two rooms or `edge`, a room
@@ -261,9 +297,18 @@ export interface OpeningJson extends InstanceMark {
    * somewhere; honoured on input.
    */
   sill?: number;
-  /** Top of the opening above this storey's floor, in mm. Same gating; must sit
+  /** Top of the opening above this storey's floor, in mm; beside a room with `floor_offset`, above the higher floor
+   *  next to it. Same gating, and never on an `opening` that writes none: it ends at the top of its wall. Must sit
    *  above {@link OpeningJson.sill} and no higher than the host wall. */
   head?: number;
+  /** The fields above whose value the plan did not write (RM9.995): `head` named here is the
+   *  default that applied, and on input it is not written back. Absent when the statement wrote it. */
+  defaults?: ("head" | "id")[];
+  /** `window` only: where its frame stands in the thickness of its wall, as written. `mm` is the distance from the face
+   *  `from` names (`outside`, `inside` or a room's id) to the near side of the frame. */
+  reveal?: { from: string; mm: number };
+  /** `window` only: the frame's depth across the wall, in mm, as written. */
+  frame?: number;
 }
 
 /**
@@ -283,9 +328,15 @@ export interface OpeningJson extends InstanceMark {
  * payload that gives `against_wall` without `rotate` is read exactly as before.
  */
 export interface FurnitureJson extends InstanceMark {
+  /** An implicitly closed footprint in place of a rectangular placement. */
+  polygon?: PointJson[];
   category: string;
   id?: string;
   room?: string;
+  /** The fields of this row whose value the plan did not write (RM9.1024): `id` named here is the one
+   *  the plan gave a statement that wrote none. On input it is not written back where the plan would
+   *  give the statement the same id again, so the statement comes back writing none. */
+  defaults?: "id"[];
   x?: number;
   y?: number;
   width?: number;
@@ -325,9 +376,33 @@ export interface FurnitureJson extends InstanceMark {
   clear_sides?: number;
   clear_left?: number;
   clear_right?: number;
+  /** `clear corners` beside `clear_front` and a side. */
+  clear_corners?: boolean;
   /** The `allow <kind> [within <mm>]` clauses of those zones, as declared. */
-  clear_allow?: { [Z in ClearZone]?: ClearAllowJson[] };
+  clear_allow?: { [Z in ClearZone | "corners"]?: ClearAllowJson[] };
+  /** The `seating` clause of an island: one row today. */
+  seating?: SeatingJson[];
+  /** The `sections` block of a tall cabinet. Its `height` is over the floor: the piece's own is a plan size. */
+  sections?: SectionsJson;
   label?: string;
+}
+
+/** `sections height <mm> { <kind> height <mm> … }`, from the floor up. The heights add up to `height`. */
+export interface SectionsJson {
+  height: number;
+  items: { kind: SectionKind; height: number }[];
+}
+
+/** `seating <edge> stools <n> overhang <mm> [clear behind <mm>]`. The stools' places are worked out again on import. */
+export interface SeatingJson {
+  /** A rectangle's own side, read before `mirror` and `rotate`. */
+  side?: SeatingSide;
+  /** The two ends of one straight edge of a `polygon`, in either order. */
+  from?: PointJson;
+  to?: PointJson;
+  stools: number;
+  overhang: number;
+  clear_behind?: number;
 }
 
 /** A kind of piece that may stand in a declared clear zone. */
@@ -346,6 +421,32 @@ export interface DimJson extends InstanceMark {
    *  IR's `_mirror`, which sets the side a zero-offset call-out's number reads on).
    *  Absent otherwise; `planJsonToArch` refuses it (`E_JSON_MIRROR`). */
   mirror?: boolean;
+  /**
+   * Rows with one number were drawn by one `dim` statement (a `for` loop's chain). Emitted only where the
+   * dimension warnings would differ had each row a statement of its own; on input such rows are written back as
+   * one `dim` in a loop, so they are not reported against each other (RM9.953).
+   */
+  statement?: number;
+  /**
+   * `dim faces|clear` with the two points as written, where one of them has no wall to measure to
+   * (`W_DIM_NO_WALL`): `from` and `to` are the points it came to. On input it is the run that is written back,
+   * and `from`/`to` are then not read (RM9.953).
+   */
+  measure?: DimMeasureJson;
+  /**
+   * `dim diameter <room>` (RM9.989): the id of the circular room this call-out measures, where that room
+   * carries its `circle` and the statement writes no `offset` and no `text` but the figure the circle gives. `from`, `to` and `text` are what it came to. On input the statement is written
+   * back where a room of this frame has that id and a `circle`, so `dims auto` letters the circle once;
+   * `from`, `to`, `offset` and `text` are then not read.
+   */
+  diameter?: string;
+}
+
+/** {@link DimJson.measure}. */
+export interface DimMeasureJson {
+  kind: "faces" | "clear";
+  from: PointJson;
+  to: PointJson;
 }
 
 export interface ColumnJson extends InstanceMark {
@@ -364,6 +465,10 @@ export interface ColumnJson extends InstanceMark {
  */
 export interface OutdoorJson extends InstanceMark {
   id?: string;
+  /** The fields of this row whose value the plan did not write (RM9.1024): `id` named here is the one
+   *  the plan gave a statement that wrote none. On input it is not written back where the plan would
+   *  give the statement the same id again, so the statement comes back writing none. */
+  defaults?: "id"[];
   /** The ground surface word (`lawn`, `paving`, `balcony`, …), as `describe().outdoor[].kind`. */
   kind: OutdoorKind;
   x?: number;
@@ -548,6 +653,10 @@ export interface PlanJson {
    * there is no per-level height here and no elevation.
    */
   storey_height?: number;
+  /** The fields above whose value the plan did not write (RM9.995): `storey_height` named here is
+   *  the default, and on input it is written back only where nothing else in the document writes a
+   *  height (the document then still reads as one whose plan states heights). */
+  defaults?: "storey_height"[];
   /** Output-only enrichments (ignored on input). */
   room_count?: number;
   total_area?: number;

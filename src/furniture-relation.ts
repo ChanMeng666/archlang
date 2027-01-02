@@ -6,6 +6,7 @@
  * piece's front, are in `src/furniture-facing.ts`, re-exported from here.
  */
 
+import { footprintOutline } from "./drawn-runs.js";
 import type { ClearZone, Point } from "./ast.js";
 import { backEdgeOfDeg } from "./algebra/d4.js";
 import { doorLeaves, segmentsOfWall, type DoorSwing, type WallSegment } from "./geometry.js";
@@ -14,7 +15,7 @@ import { type ClearEntry, clearByFamily } from "./ir/side-tables.js";
 import { FAMILY_OF } from "./elements/fixtures-glyphs.js";
 import { solidFurniture } from "./fixture-layers.js";
 import type { BBox } from "./geometry/rect.js";
-import { polygonSignedArea2, rectRing, RING_READS_PER_STEP } from "./geometry/polygon.js";
+import { polygonSignedArea2, rectRing, RING_READS_PER_STEP, VERTEX_EPS } from "./geometry/polygon.js";
 import type { StepStop } from "./lint/plan-steps.js";
 import type { StoreyAllowance } from "./lint/storey-allowance.js";
 import type { RectEdge } from "./fixture-orientation.js";
@@ -27,6 +28,7 @@ export {
   type Axis,
   frontOf,
   frontRayHit,
+  outlineRaySteps,
   type FacingResult,
   facingTurn,
   openingBody,
@@ -58,6 +60,9 @@ export function stripOn(rect: BBox, edge: RectEdge, depth: number): Strip {
   }
 }
 
+/** The page edge a strip runs out from. */
+const edgeOf = (u: Axis): RectEdge => (u.y === 0 ? (u.x < 0 ? "left" : "right") : u.y < 0 ? "top" : "bottom");
+
 const OPPOSITE: Readonly<Record<RectEdge, RectEdge>> = { top: "bottom", bottom: "top", left: "right", right: "left" };
 
 /** The page edge that is a piece's own left at each back edge: its symbol's left, carried by the turn. */
@@ -86,28 +91,28 @@ export function clearStrips(rect: BBox, turn: number | undefined, zone: "front" 
 /** Slack, in mm, for a reach that is `within` its distance but for rounding. */
 const WITHIN_EPS_MM = 1e-6;
 
-const familyOf = (word: string): string => FAMILY_OF.get(word) ?? word;
+export const familyOf = (word: string): string => FAMILY_OF.get(word) ?? word;
 
-/** Moving a piece back must also bring in any part beyond the foot. */
-function farEdge(s: Strip, self: RFurniture, piece: RFurniture): number {
+/** Extension from the back along either side of the declaring piece. */
+function farEdge(s: Strip, self: RFurniture, box: BBox): number {
   const back = backEdgeOfDeg(self.rotate);
-  const [from, size] = s.u.x !== 0 ? [piece.at.y, piece.size.h] : [piece.at.x, piece.size.w];
+  const [from, size] = s.u.x !== 0 ? [box.y, box.h] : [box.x, box.w];
   return back === "top" || back === "left" ? from + size - s.lo : s.hi - from;
 }
 
-/** Both side strips run the same distance from the back. Only the part beside the piece counts. */
-function sideReach(s: Strip, self: RFurniture, piece: RFurniture): number {
-  return Math.min(farEdge(s, self, piece), s.hi - s.lo);
-}
-
-/** Whether `allow`, by family, lets `piece` stand in the strip `s` of a zone of `self` (ADR 0029 §4). */
-function letsIn(allow: ReadonlyMap<string, RClearAllow>, s: Strip, self: RFurniture, piece: RFurniture): boolean {
-  const a = allow.get(familyOf(piece.category));
-  return a !== undefined && (a.within === undefined || sideReach(s, self, piece) <= a.within + WITHIN_EPS_MM);
+/** A zone's `allow` by family. `null`: `steps` ran out. */
+export function allowOf(
+  written: readonly RClearAllow[] | undefined,
+  steps: Pick<StoreyAllowance, "take">,
+): ReadonlyMap<string, ClearEntry> | undefined | null {
+  const known = written && clearByFamily.get(written);
+  if (!written || known) return known;
+  // A copy of the IR may have lost its source information.
+  return steps.take(written.length) ? new Map(written.map((a) => [familyOf(a.kind), a])) : null;
 }
 
 /** Standoff of `p` from the strip's face along its normal. */
-const standoff = (s: Strip, p: Point): number => (s.u.x !== 0 ? (p.x - s.face) * s.u.x : (p.y - s.face) * s.u.y);
+export const standoff = (s: Strip, p: Point): number => (s.u.x !== 0 ? (p.x - s.face) * s.u.x : (p.y - s.face) * s.u.y);
 /** The strip as a plan rectangle. */
 export function stripRect(s: Strip): BBox {
   const a = s.face;
@@ -117,8 +122,8 @@ export function stripRect(s: Strip): BBox {
   return s.u.x !== 0 ? { x: n0, y: s.lo, w: n1 - n0, h: s.hi - s.lo } : { x: s.lo, y: n0, w: s.hi - s.lo, h: n1 - n0 };
 }
 
-/** Clip a convex polygon to an axis-aligned rectangle (Sutherland–Hodgman). */
-export function clipToRect(poly: Point[], r: BBox): Point[] {
+/** Clip a simple polygon to a rectangle. The closed walk can bridge disconnected parts along the clip edges. */
+export function clipToRect(poly: readonly Point[], r: BBox): readonly Point[] {
   const edges: Array<[(p: Point) => number, number]> = [
     [(p) => p.x - r.x, 0],
     [(p) => r.x + r.w - p.x, 0],
@@ -129,24 +134,66 @@ export function clipToRect(poly: Point[], r: BBox): Point[] {
   for (const [f] of edges) {
     if (out.length === 0) break;
     const inp = out;
-    out = [];
+    const next: Point[] = [];
     for (let i = 0; i < inp.length; i++) {
       const p = inp[i]!;
       const q = inp[(i + 1) % inp.length]!;
       const fp = f(p);
       const fq = f(q);
-      if (fp >= 0) out.push(p);
+      if (fp >= 0) next.push(p);
       if (fp >= 0 !== fq >= 0) {
         const t = fp / (fp - fq);
-        out.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+        next.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
       }
     }
+    out = next;
   }
   return out;
 }
 
 /** Twice the signed area of a polygon: {@link polygonSignedArea2}, the one shoelace sum. */
 export const area2 = polygonSignedArea2;
+
+/** Extent of the positive-area intersection. A doubled-back clip edge can run beyond its
+ *  floor, so only interior edges and rectangle corners on uncancelled edges set the extent. */
+export function clippedFootprintBounds(poly: readonly Point[], r: BBox, minArea2 = VERTEX_EPS): BBox | null {
+  const clipped = clipToRect(poly, r);
+  if (Math.abs(area2(clipped)) <= minArea2) return null;
+  const right = r.x + r.w;
+  const bottom = r.y + r.h;
+  const on = (a: number, b: number): boolean => Math.abs(a - b) <= VERTEX_EPS;
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  const include = (x: number, y: number): void => {
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  };
+  // A bridge travels in both directions. Its contributions to the interval
+  // immediately beside each corner cancel even when it was split into several edges.
+  const corners = [0, 0, 0, 0];
+  for (let i = 0; i < clipped.length; i++) {
+    const a = clipped[i]!;
+    const b = clipped[(i + 1) % clipped.length]!;
+    const side = on(a.y, r.y) && on(b.y, r.y) ? 0 : on(a.y, bottom) && on(b.y, bottom) ? 2 : -1;
+    if (side >= 0) {
+      const dir = Math.sign(b.x - a.x);
+      if (on(Math.min(a.x, b.x), r.x)) corners[side] = corners[side]! + dir;
+      if (on(Math.max(a.x, b.x), right)) corners[side + 1] = corners[side + 1]! + dir;
+    } else if (!(on(a.x, r.x) && on(b.x, r.x)) && !(on(a.x, right) && on(b.x, right))) {
+      include(a.x, a.y);
+      include(b.x, b.y);
+    }
+  }
+  if (corners[0]) include(r.x, r.y);
+  if (corners[1]) include(right, r.y);
+  if (corners[2]) include(r.x, bottom);
+  if (corners[3]) include(right, bottom);
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
 
 /** The nearest standoff of a convex polygon inside the strip, or `null` when it does not
  *  overlap the strip with positive area. */
@@ -258,7 +305,9 @@ function spansArea(pts: readonly Point[]): boolean {
 
 /** A thing that can stand in a clear zone. */
 export type Obstacle =
-  { kind: "furniture"; piece: RFurniture } | { kind: "wall"; seg: WallSegment } | { kind: "swing"; door: RDoor };
+  | { kind: "furniture"; piece: RFurniture; reach?: number }
+  | { kind: "wall"; seg: WallSegment }
+  | { kind: "swing"; door: RDoor };
 
 /** The measured clear depth of one zone and what set it (`null`: nothing inside it). */
 export interface ClearMeasure {
@@ -317,7 +366,7 @@ interface WallBox {
 
 /** The wall bodies of a list of segments, worked out once: every zone is measured against them all. */
 const WALL_BOXES = new WeakMap<readonly WallSegment[], WallBox[]>();
-function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
+export function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
   let boxes = WALL_BOXES.get(segments);
   if (boxes === undefined) {
     boxes = [];
@@ -336,16 +385,16 @@ function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
 }
 
 /** What measuring one shape in full costs, in steps: a polygon clipped to the strip, a door's swing. */
-const POLYGON_STEPS = 4;
-const SWING_STEPS = 16;
+export const POLYGON_STEPS = 4;
+export const SWING_STEPS = 16;
 
 /** Slack, in mm, for a shape whose nearest point is not a corner of its box (an oblique wall, a door's swing):
  *  more than the tolerances and the rounding of {@link polygonStandoff} and {@link swingStandoff}. */
-const BOX_SLACK_MM = 1e-3;
+export const BOX_SLACK_MM = 1e-3;
 
 /** Only describe needs the nearest standoff of each piece let in. */
 interface LetIn {
-  allows: (piece: RFurniture) => boolean;
+  allow: ReadonlyMap<string, RClearAllow>;
   passed?: Map<number, number>;
 }
 
@@ -390,7 +439,7 @@ export function readStrip(
     Number.isInteger(y1);
   for (let index = 0; index < world.furniture.length; index++) {
     const f = world.furniture[index]!;
-    if (f === self) continue;
+    if (f === self || f._seat?.of === self) continue;
     // Reject only disjoint rectangles before allocating and clipping four points. Leave
     // contact, tiny overlaps and the area tolerance to the same clip as every other polygon.
     const { x, y } = f.at;
@@ -398,13 +447,30 @@ export function readStrip(
     const y1 = y + f.size.h;
     if (x > rx1 || y > ry1 || x1 < r.x || y1 < r.y || least(x, y, x1, y1) >= next) continue;
     if (touches(x, y, x1, y1)) continue;
-    if (pairs && !pairs.take(POLYGON_STEPS)) return null;
-    if (world.tally) world.tally.steps += POLYGON_STEPS;
-    const at = polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h }));
-    if (at !== null && letIn?.allows(f)) {
-      const passed = letIn.passed;
-      if (passed) passed.set(index, Math.min(at, passed.get(index) ?? at));
-    } else take(at, { kind: "furniture", piece: f });
+    const poly = footprintOutline(f);
+    const steps = poly ? 8 * poly.length : POLYGON_STEPS;
+    if (pairs && !pairs.take(steps)) return null;
+    if (world.tally) world.tally.steps += steps;
+    const hit = poly ? clippedFootprintBounds(poly, r, 1e-9) : null;
+    const at = poly
+      ? hit && least(hit.x, hit.y, hit.x + hit.w, hit.y + hit.h)
+      : polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h }));
+    if (at === null) continue;
+    const entry = letIn?.allow.get(familyOf(f.category));
+    if (!entry) {
+      take(at, { kind: "furniture", piece: f });
+      continue;
+    }
+    if (entry.within !== undefined) {
+      // Only the part inside this strip counts. Keep its reach for the suggested edit too.
+      const reach = Math.min(farEdge(s, self, hit ?? { x, y, w: f.size.w, h: f.size.h }), s.hi - s.lo);
+      if (reach > entry.within + WITHIN_EPS_MM) {
+        take(at, { kind: "furniture", piece: f, reach });
+        continue;
+      }
+    }
+    const passed = letIn?.passed;
+    if (passed) passed.set(index, Math.min(at, passed.get(index) ?? at));
   }
   for (const { seg, body, x0, y0, x1, y1, square } of wallBoxes(world.segments)) {
     if (x0 > rx1 || y0 > ry1 || x1 < r.x || y1 < r.y) continue;
@@ -458,7 +524,8 @@ export function nearestColumn(
  *  sides for `sides`, one for the others), and what set it. A piece the zone's `allow` lets in is no obstacle.
  *  When requested, `passed` records candidates for describe to compare with the final depth.
  *  The columns are read only when `allowance` has the steps for
- *  them; when it is short `columnsOmitted` says which count was, and the depth is the one to everything else. */
+ *  them; when it is short `columnsOmitted` says which count was, and the depth is the one to everything else.
+ *  `edge` is the page edge the depth was measured from. */
 export function measureClear(
   f: RFurniture,
   zone: ClearZone,
@@ -470,11 +537,13 @@ export function measureClear(
 ): {
   measured: number;
   by: DeclaredObstacle | null;
-  pastWithin?: ClearEntry & { within: number; reach: number; move: number };
+  edge: RectEdge;
+  pastWithin?: ClearEntry & { within: number; reach: number; move: (charge: (steps: number) => void) => number };
   columnsOmitted?: StepStop;
 } | null {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
   let out: { measured: number; by: DeclaredObstacle | null } | undefined;
+  let from: Strip | undefined;
   const strips =
     zone === "left" || zone === "right"
       ? [stripOn(rect, ownSideEdge(f, zone), depth)]
@@ -484,40 +553,63 @@ export function measureClear(
   if (pairs && (pairs.stop || !pairs.take(Math.ceil((strips.length * obstacles) / RING_READS_PER_STEP)))) return null;
   const reads = strips.length * world.columns.length;
   const readable = reads === 0 || allowance.take(Math.ceil(reads / RING_READS_PER_STEP));
-  const written = world.furniture.length > 0 ? f._clear?.[`${zone}Allow`] : undefined;
-  let allow: ReadonlyMap<string, ClearEntry> | undefined = written && clearByFamily.get(written);
-  if (written && !allow) {
-    // A copy of the IR may have lost its source information.
-    if (!(pairs ?? allowance).take(written.length)) return null;
-    allow = new Map(written.map((a) => [familyOf(a.kind), a]));
-  }
+  const allow = allowOf(world.furniture.length > 0 ? f._clear?.[`${zone}Allow`] : undefined, pairs ?? allowance);
+  if (allow === null) return null;
   for (const s of strips) {
-    const letIn = allow && { allows: (piece: RFurniture) => letsIn(allow, s, f, piece), passed };
+    const letIn = allow && { allow, passed };
     const strip = readStrip(s, world, f, pairs, letIn);
     if (!strip) return null;
     let m: { measured: number; by: DeclaredObstacle | null } = { measured: strip.measured, by: strip.by };
     const nearer = readable ? nearestColumn(s, world.columns, m.measured) : null;
     if (nearer) m = { measured: nearer.measured, by: { kind: "column", column: nearer.column } };
+    // Both sides can catch the same outline. One edit has to admit both arms.
+    if (
+      m.by?.kind === "furniture" &&
+      m.by.reach !== undefined &&
+      out?.by?.kind === "furniture" &&
+      out.by.reach !== undefined &&
+      m.by.piece === out.by.piece
+    ) {
+      const reach = Math.max(m.by.reach, out.by.reach);
+      m.by.reach = reach;
+      out.by.reach = reach;
+    }
     // A column is named only when it stands nearer than everything else, on this side and the other.
     const tie = m.measured === out?.measured && out.by?.kind === "column" && m.by !== null && m.by.kind !== "column";
-    if (out === undefined || m.measured < out.measured || tie) out = m;
+    if (out === undefined || m.measured < out.measured || tie) [out, from] = [m, s];
   }
-  const { measured, by } = out!;
-  const piece = by?.kind === "furniture" ? by.piece : undefined;
-  const entry = piece && allow?.get(familyOf(piece.category));
-  return {
-    measured,
-    by,
-    ...(piece && entry?.within !== undefined
-      ? {
-          pastWithin: {
-            ...entry,
-            within: entry.within,
-            reach: sideReach(strips[0]!, f, piece),
-            move: farEdge(strips[0]!, f, piece) - entry.within,
-          },
+  const result = { ...out!, edge: edgeOf(from!.u), ...(!readable ? { columnsOmitted: allowance.stop! } : {}) };
+  const { by } = result;
+  if (by?.kind === "furniture" && by.reach !== undefined) {
+    const { piece, reach } = by;
+    const entry = allow?.get(familyOf(piece.category));
+    if (entry?.within === undefined) return result;
+    const { within } = entry;
+    // Only lint asks for a move. Material past the foot can enter the strip as the piece
+    // moves back, but only if it lies across the width of that strip.
+    const move = (charge: (steps: number) => void): number => {
+      const side = strips[0]!;
+      const whole = farEdge(side, f, { ...piece.at, ...piece.size });
+      if (whole <= side.hi - side.lo) return reach - within;
+      const outline = footprintOutline(piece);
+      if (!outline) return whole - within;
+      let far = reach;
+      for (const s of strips) {
+        charge(8 * outline.length);
+        const band = stripRect(s);
+        if (s.u.x !== 0) {
+          band.y = piece.at.y;
+          band.h = piece.size.h;
+        } else {
+          band.x = piece.at.x;
+          band.w = piece.size.w;
         }
-      : {}),
-    ...(!readable ? { columnsOmitted: allowance.stop! } : {}),
-  };
+        const part = clippedFootprintBounds(outline, band, 1e-9);
+        if (part) far = Math.max(far, farEdge(s, f, part));
+      }
+      return far - within;
+    };
+    return { ...result, pastWithin: { ...entry, within, reach, move } };
+  }
+  return result;
 }

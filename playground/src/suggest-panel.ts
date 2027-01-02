@@ -10,6 +10,19 @@
 import { escapeHtml } from "./escape.js";
 import type { Suggestion } from "archlang";
 
+/** Lint's words for the faults `suggestTopology` answers. A room with no door at all is `W_ROOM_DISCONNECTED` to lint,
+ *  and `W_ROOM_UNREACHABLE` to the search (RM9.1017). */
+const ANSWERED = new Set<string | undefined>([
+  "W_ROOM_UNREACHABLE",
+  "W_ROOM_DISCONNECTED",
+  "W_BEDROOM_NO_WINDOW",
+  "W_NO_ENTRANCE",
+  "W_BATH_VIA_BEDROOM",
+]);
+/** Whether the Suggest button has anything to answer in a Lint list. */
+export const offersSuggest = (lintDiags: readonly { code?: string }[]): boolean =>
+  lintDiags.some((d) => ANSWERED.has(d.code));
+
 type Results = { suggestions: Suggestion[]; incomplete: boolean };
 
 /** Keep the exact source that produced the buttons. Refresh a stale panel
@@ -51,7 +64,9 @@ export function suggestionActions(
 
 export function renderSuggest(el: HTMLElement, { suggestions, incomplete }: Results): void {
   el.hidden = false;
-  const notice = incomplete ? `<p class="repair-note">Search incomplete. The step budget was reached.</p>` : "";
+  const notice = incomplete
+    ? `<p class="repair-note">Search incomplete. A work limit was reached, so openings not listed may still exist.</p>`
+    : "";
   if (suggestions.length === 0) {
     el.innerHTML = notice || `<p class="repair-none">No suitable opening was found.</p>`;
     return;
@@ -73,12 +88,6 @@ export function renderSuggest(el: HTMLElement, { suggestions, incomplete }: Resu
                 `<li class="sug-cand">` +
                 `<code class="sug-stmt">${escapeHtml(c.insertText)}</code>` +
                 `<span class="sug-why">${escapeHtml(c.rationale)}</span>` +
-                (c.warnings ?? [])
-                  .map((w) => {
-                    const where = w.level !== undefined ? ` (level ${w.level})` : "";
-                    return `<span class="sug-why">Adds <code>${escapeHtml(w.code)}</code>${where}: ${escapeHtml(w.message)}</span>`;
-                  })
-                  .join("") +
                 `<button class="sug-insert" type="button" data-stmt="${escapeHtml(c.insertText)}"${s.level !== undefined ? ` data-level="${s.level}"` : ""}>Insert</button>` +
                 `</li>`,
             )

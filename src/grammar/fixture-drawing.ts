@@ -21,50 +21,50 @@ export const FIXTURE_DRAWING: readonly DrawingFacts[] = [
   { symmetric: true }, // table
   { symmetric: true }, // dining_table
   {}, // chair
-  { symmetric: true }, // stool
+  { symmetric: true, open: true }, // stool
   {}, // bench
   {}, // desk
-  {}, // office_chair
+  { open: true }, // office_chair
   { footprint: { along: 900, depth: 300 }, oriented: true }, // bookshelf
   {}, // oven
   { footprint: { along: 600, depth: 600 }, oriented: true }, // dishwasher
   {}, // island
-  { footprint: { along: 600, depth: 350 }, oriented: true }, // upper_cabinet
+  { footprint: { along: 600, depth: 350 }, oriented: true, overhead: true }, // upper_cabinet
   { footprint: { along: 600, depth: 600 }, oriented: true }, // washer
   { footprint: { along: 600, depth: 600 }, oriented: true }, // dryer
   { symmetric: true }, // plant
   {}, // car
   { symmetric: true, underlay: true }, // rug
-  { footprint: { along: 2600, depth: 1600 } }, // sofa_l
+  { footprint: { along: 2600, depth: 1600 }, open: true }, // sofa_l
   {}, // piano
   {}, // sun_lounger
   { symmetric: true }, // tree
-  { symmetric: true }, // conifer
+  { symmetric: true, open: true }, // conifer
   { symmetric: true }, // shrub
   { footprint: { along: 2000, depth: 600 } }, // hedge
   { footprint: { along: 1200, depth: 600 }, oriented: true }, // bbq
   { symmetric: true }, // outdoor_table
   {}, // outdoor_chair
   { symmetric: true }, // umbrella
-  {}, // bicycle
-  {}, // motorcycle
+  { open: true }, // bicycle
+  { open: true }, // motorcycle
   { symmetric: true }, // hot_tub
-  {}, // swing
+  { open: true }, // swing
   { symmetric: true }, // trampoline
   { footprint: { along: 600, depth: 700 }, oriented: true }, // bin
   { footprint: { along: 400, depth: 300 }, oriented: true }, // mailbox
-  { footprint: { along: 400, depth: 300 }, oriented: true }, // ev_charger
-  { symmetric: true }, // pergola
+  { footprint: { along: 400, depth: 300 }, oriented: true, open: true }, // ev_charger
+  { symmetric: true, open: true }, // pergola
   { symmetric: true }, // sandpit
   { symmetric: true }, // fire_pit
   { footprint: { along: 2400, depth: 1800 }, oriented: true }, // shed
-  {}, // clothesline
+  { open: true }, // clothesline
   { footprint: { along: 400, depth: 700 }, oriented: true }, // bidet
   { footprint: { along: 400, depth: 350 }, oriented: true }, // urinal
   { footprint: { along: 600, depth: 500 }, oriented: true }, // laundry_sink
   { footprint: { along: 600, depth: 600 }, oriented: true }, // water_heater
-  { footprint: { along: 900, depth: 50 }, oriented: true }, // mirror
-  { footprint: { along: 900, depth: 500 }, oriented: true }, // range_hood
+  { footprint: { along: 900, depth: 50 }, oriented: true, overhead: true }, // mirror
+  { footprint: { along: 900, depth: 500 }, oriented: true, overhead: true }, // range_hood
   { footprint: { along: 500, depth: 400 }, oriented: true }, // microwave
   { footprint: { along: 1800, depth: 600 }, oriented: true }, // bar_counter
   { footprint: { along: 1000, depth: 2000 }, oriented: true }, // bunk_bed
@@ -77,10 +77,10 @@ export const FIXTURE_DRAWING: readonly DrawingFacts[] = [
   { footprint: { along: 1500, depth: 850 } }, // loveseat
   { footprint: { along: 1600, depth: 800 } }, // chaise
   { footprint: { along: 1200, depth: 80 }, oriented: true }, // tv
-  { footprint: { along: 400, depth: 400 }, symmetric: true }, // coat_rack
+  { footprint: { along: 400, depth: 400 }, symmetric: true, open: true }, // coat_rack
   { footprint: { along: 800, depth: 300 }, oriented: true }, // shoe_cabinet
   { footprint: { along: 2400, depth: 1200 }, symmetric: true }, // meeting_table
-  { footprint: { along: 2400, depth: 900 }, oriented: true }, // reception_desk
+  { footprint: { along: 2400, depth: 900 }, oriented: true, open: true }, // reception_desk
   { footprint: { along: 450, depth: 600 }, oriented: true }, // filing_cabinet
   { footprint: { along: 1200, depth: 450 }, oriented: true }, // locker
   { footprint: { along: 2500, depth: 1400 }, symmetric: true }, // pool_table
@@ -91,34 +91,35 @@ export const FIXTURE_DRAWING: readonly DrawingFacts[] = [
   { footprint: { along: 600, depth: 600 }, symmetric: true }, // ottoman
   {}, // bean_bag
   { footprint: { along: 600, depth: 600 }, oriented: true }, // pantry
-  { footprint: { along: 500, depth: 120 }, oriented: true }, // towel_rail
-  { symmetric: true }, // palm
+  { footprint: { along: 500, depth: 120 }, oriented: true, open: true }, // towel_rail
+  { symmetric: true, open: true }, // palm
   { footprint: { along: 2000, depth: 800 } }, // flower_bed
   {}, // boulder
   { footprint: { along: 1800, depth: 1500 } }, // picnic_table
   { footprint: { along: 800, depth: 3000 }, oriented: true }, // slide
   { footprint: { along: 200, depth: 200 }, symmetric: true }, // bollard
-  { footprint: { along: 2000, depth: 800 } }, // bike_rack
+  { footprint: { along: 2000, depth: 800 }, open: true }, // bike_rack
   { footprint: { along: 2400, depth: 1200 } }, // raised_bed
   { footprint: { along: 1800, depth: 100 }, oriented: true }, // whiteboard
   { footprint: { along: 600, depth: 650 }, oriented: true }, // printer
   { footprint: { along: 600, depth: 1000 }, oriented: true }, // server_rack
   { footprint: { along: 1000, depth: 2200 }, oriented: true }, // hospital_bed
   {}, // workstation
-  { footprint: { along: 900, depth: 250 }, oriented: true }, // wall_ac
+  { footprint: { along: 900, depth: 250 }, oriented: true, overhead: true }, // wall_ac
   { footprint: { along: 850, depth: 350 }, oriented: true }, // condenser
   { footprint: { along: 1100, depth: 650 }, oriented: true }, // chest_freezer
   { footprint: { along: 600, depth: 600 }, oriented: true }, // wine_fridge
   { footprint: { along: 1000, depth: 400 }, oriented: true }, // display_cabinet
-  {}, // folding_screen
+  { open: true }, // folding_screen
   { footprint: { along: 2000, depth: 900 } }, // daybed
   { symmetric: true }, // pool
-  {}, // garden_gate
-  { symmetric: true }, // gazebo
-  {}, // greenhouse
-  { footprint: { along: 900, depth: 50 }, oriented: true }, // wall_art
+  { open: true }, // garden_gate
+  { symmetric: true, open: true }, // gazebo
+  { open: true }, // greenhouse
+  { footprint: { along: 900, depth: 50 }, oriented: true, overhead: true }, // wall_art
   { footprint: { along: 1200, depth: 300 }, oriented: true }, // climber
   { footprint: { along: 2000, depth: 600 } }, // bamboo
   { symmetric: true }, // potted_tree
-  {}, // stepping_stones
+  { open: true }, // stepping_stones
+  { footprint: { along: 450, depth: 600 }, oriented: true }, // squat_wc
 ];

@@ -1151,6 +1151,32 @@ const meet = (spans: readonly Span[], up: Span | undefined, out: Span[]): boolea
   return any;
 };
 
+/**
+ * How far off level an edge may run, as a part of its plane's fall over the edge's length. A roof set at an angle has
+ * corners in whole millimetres, so its high side is a little off; a short slanting edge is off by far more than this.
+ */
+const LEVEL_PART = 0.02;
+/**
+ * How far (µm, on plan) whole-millimetre corners can set a level edge's two ends apart up the slope: each of the two
+ * distances from the eaves is out by up to 1.42 mm, 2.83 in all. Times the slope, it is the most their heights differ.
+ */
+const CORNER_RUN_UM = 3000;
+/**
+ * Whether the edge `a`→`b` is the high side of its plane: level as far as its corners' rounding or a printed step
+ * allows, with the plane falling away from it inward (`side`, the side of the edge the plane lies on). The low edge of a
+ * notch has the plane above it. No word of an `edges` roof says "high side"; this reads the edges written `verge` (card
+ * RM9.967) and `wall` (card RM9.1007: a lean-to's, against the house). Scene3D and the mesh keep the written word, and
+ * with it the verge board; here the line of a `verge` is called what `rise` calls it, a `wall`'s stays a wall's, and
+ * both get the level. An edge wholly hidden gets none, whatever its word: a lean-to drawn to the centreline of a taller
+ * wall ends inside that wall, and the height there is seen nowhere.
+ */
+function highSide(a: Pt, b: Pt, za: Um, zb: Um, { gx, gy }: Height, side: 1 | -1): boolean {
+  const off = Math.abs(za - zb);
+  const slope = Math.sqrt(gx * gx + gy * gy);
+  if (off > Math.max(LEVEL_STEP_UM, slope * CORNER_RUN_UM) || off >= LEVEL_PART * slope * lengthOf(a, b)) return false;
+  return side * (gy * (b[0] - a[0]) - gx * (b[1] - a[1])) < 0;
+}
+
 /** The parameter along `a`→`b` of a point on it. */
 const paramOf = (a: Pt, b: Pt, p: Pt): number => {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
@@ -1446,15 +1472,48 @@ function earlier(a: Pt, b: Pt, h?: Height): boolean {
   return uphill < 0 || (uphill === 0 && (a[1] < b[1] || (a[1] === b[1] && a[0] < b[0])));
 }
 
-/** The middle of the longest stretch, in whole micrometres; `undefined` when there is none. */
-function middleOfLongest(a: Pt, b: Pt, seen: readonly Span[]): Pt | undefined {
+/** The longest stretch's length and its middle, in whole micrometres; `undefined` when there is none. */
+function longestOf(a: Pt, b: Pt, seen: readonly Span[]): { at: Pt; len: number } | undefined {
   let best: { at: Pt; len: number } | undefined;
   for (const [t0, t1] of seen) {
     const at = pointAt(a, b, (t0 + t1) / 2);
     const len = lengthOf(pointAt(a, b, t0), pointAt(a, b, t1));
     if (!best || len > best.len || (len === best.len && earlier(at, best.at))) best = { at, len };
   }
-  return best?.at;
+  return best;
+}
+const middleOfLongest = (a: Pt, b: Pt, seen: readonly Span[]): Pt | undefined => longestOf(a, b, seen)?.at;
+
+/** One high side of a plane, over however many edges it is written in, and the level it gets. */
+interface HighRun {
+  z: Um;
+  len: number;
+  mark?: LevelMark;
+}
+/**
+ * The high side each edge of a plane belongs to ({@link highSide}, or the word `high`), `undefined` for the others. Two
+ * that share a corner lie on one level line, so they are one side: a point in the middle of it, with or without a change
+ * of word there, adds no second level. The ring's last edge runs on into its first.
+ */
+function highRuns(ring: readonly Pt[], z: readonly Um[], words: readonly RoofEdge[], height: Height, side: 1 | -1) {
+  const n = ring.length;
+  const runs: Array<HighRun | undefined> = [];
+  for (let e = 0; e < n; e++) {
+    const [za, zb] = [z[e] as number, z[(e + 1) % n] as number];
+    const word = words[e];
+    const high =
+      word === "high" ||
+      ((word === "verge" || word === "wall") && highSide(ring[e] as Pt, ring[(e + 1) % n] as Pt, za, zb, height, side));
+    const run = high ? (runs[e - 1] ?? { z: za, len: 0 }) : undefined;
+    if (run) run.z = Math.max(run.z, za, zb);
+    runs.push(run);
+  }
+  const [first, last] = [runs[0], runs[n - 1]];
+  if (first && last && first !== last) {
+    first.z = Math.max(first.z, last.z);
+    for (let e = n - 1; runs[e] === last; e--) runs[e] = first;
+  }
+  return runs;
 }
 
 const zAlong = (za: number, zb: number, t: number): Um => (t === 0 ? za : t === 1 ? zb : roundUm(za + t * (zb - za)));
@@ -1762,6 +1821,7 @@ export function roofPlan(
     let datumSide: -1 | 0 | 1 = 0;
     let eaves: { at: Pt; len: number } | undefined;
     const fronts: Front[] = [];
+    const highs = highRuns(ring, z, words, h.height, side);
     ring.forEach((a, e) => {
       const b = ring[(e + 1) % ring.length] as Pt;
       const [za, zb] = [z[e] as number, z[(e + 1) % ring.length] as number];
@@ -1794,7 +1854,8 @@ export function roofPlan(
       if ((word === "join" || word === "valley") && twinBefore(slot.roof, h.plane as number, a, b)) return;
       // The main roof stops there under the wing's eaves, or a dormer's side, whose line it is.
       if (word === "cheek" || besideDormer(ring, words, e)) return;
-      const kind: RoofLineKind = word === "join" ? joinKind(a, b, za, zb) : word;
+      const high = highs[e];
+      const kind: RoofLineKind = word === "join" ? joinKind(a, b, za, zb) : high && word === "verge" ? "high" : word;
       for (const [t0, t1] of drawn)
         lines.push({
           kind,
@@ -1806,17 +1867,22 @@ export function roofPlan(
           za: zAlong(za, zb, t0),
           zb: zAlong(za, zb, t1),
         });
-      if (kind === "ridge" || kind === "high") {
-        const at = middleOfLongest(a, b, seen);
-        if (at)
-          marks.push({
-            kind,
-            z: kind === "ridge" ? Math.max(za, zb) : za,
-            at,
-            roof: slot.ref,
-            plane: h.plane as number,
-          });
-      }
+      const best = kind === "ridge" || high ? longestOf(a, b, seen) : undefined;
+      if (!best) return;
+      const mark: LevelMark = {
+        kind: high ? "high" : "ridge",
+        z: high ? high.z : Math.max(za, zb),
+        at: best.at,
+        roof: slot.ref,
+        plane: h.plane as number,
+      };
+      if (!high?.mark) marks.push(mark);
+      if (!high) return;
+      // Once for the whole side, on the longest stretch of it that is seen.
+      if (!high.mark) high.mark = mark;
+      else if (best.len > high.len || (best.len === high.len && earlier(best.at, high.mark.at))) high.mark.at = best.at;
+      else return;
+      high.len = best.len;
     });
     if (!planeSeen || !eaves) {
       const more = frontsInside(h, by, hits[k] as Set<Hider>, equalEdges);

@@ -299,6 +299,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "arrival-no-floor",
       "block-stair",
       "unsupported-host-geometry",
+      "curved-approach",
       "enclosure-budget",
       "unmeasured-floor",
       "hint-budget",
@@ -341,6 +342,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "arrival-budget",
       "opening-budget",
       "caller-skipped",
+      "squat-pan",
     ]);
     const withSkip = (reason: string) => ({
       rules: "default",
@@ -406,6 +408,8 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     // The way out past the chair quotes the width of the door, so its text differs as well.
     expect(p.diagnostics!.notes).toEqual([
       { kind: "finding-changed", draft: null, code: "W_EXIT_APPROACH_BLOCKED", ids: ["d_front"], level: null },
+      // What the chair leaves of the door is another width too.
+      { kind: "finding-changed", draft: null, code: "W_PATH_TOO_NARROW", ids: ["hall"], level: null },
       { kind: "finding-changed", draft: null, code: "W_SWING_OBSTRUCTED", ids: ["d_front"], level: null },
     ]);
     expect(p.blocked).toEqual([{ reason: "diagnostics-not-compared", notes: ["finding-changed"] }]);
@@ -437,6 +441,23 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     expect(l.unchanged).toBeNull();
     expect(l.notes).toEqual([
       { kind: "finding-changed", draft: null, code: "W_SWING_OBSTRUCTED", ids: ["d_front"], level: null },
+    ]);
+  }, 60_000);
+
+  it("RM9.932: a plan put in `level 0 { }` has the same findings, and a text that changed is one change", () => {
+    const flat = (w: number) => `plan "P" {\n  room id=r at (0,0) size ${w}x1000 uses bedroom\n}\n`;
+    const wrapped = (w: number) =>
+      `plan "P" {\n  level 0 {\n    room id=r at (0,0) size ${w}x1000 uses bedroom\n  }\n}\n`;
+    for (const [a, b] of [
+      [flat(2000), wrapped(2000)],
+      [wrapped(2000), flat(2000)],
+    ] as const)
+      expect((diagnosticList(a, b) as List).notes.filter((n) => n.kind === "finding-changed")).toEqual([]);
+    const small = (diagnosticList(flat(2000), wrapped(2100)) as List).notes.filter(
+      (n) => n.code === "W_ROOM_TOO_SMALL",
+    );
+    expect(small).toEqual([
+      { kind: "finding-changed", draft: null, code: "W_ROOM_TOO_SMALL", ids: ["r"], level: null },
     ]);
   }, 60_000);
 

@@ -2330,6 +2330,29 @@ test.describe("startup chunks", () => {
     expect(JSON.stringify(built!.describe!(BEDROOM, { noCache: true })), "the built describe is the core's").toBe(
       JSON.stringify((core as unknown as { describe: Facts }).describe(BEDROOM, { noCache: true })),
     );
+    // The drawing tools' chunk, run the same way (RM9.926, RM9.822): under the key drawing-tools.ts reads, its own URL
+    // and the real tools. The lint chunk above has run it, so a query runs it again.
+    const TOOLS = "__archlangTools";
+    const toolsChunk = one(/^edit-advice-[\w-]{8}\.js$/, "one edit-advice chunk");
+    expect(
+      reach([workerChunk]).some((f) => readFileSync(join(DIST, f), "utf8").includes(TOOLS)),
+      "the worker reads the tools under the chunk's key",
+    ).toBe(true);
+    delete published[TOOLS];
+    const toolsUrl = `${pathToFileURL(join(DIST, toolsChunk)).href}?again`;
+    await import(toolsUrl);
+    type Published = Record<"EDIT_ADVICE" | "KEEP_MEASURES" | "SHEET_RENDERERS", Record<string, unknown>>;
+    const tools = published[TOOLS] as (Published & { url: string }) | undefined;
+    expect(tools?.url, "the built edit-advice chunk publishes its own URL").toBe(toolsUrl);
+    for (const [kit, name] of [
+      ["EDIT_ADVICE", "attachPosFix"],
+      ["EDIT_ADVICE", "publishFixes"],
+      ["KEEP_MEASURES", "evaluateKeeps"],
+      ["KEEP_MEASURES", "evaluateStacked"],
+      ["SHEET_RENDERERS", "sheetTableNodes"],
+      ["SHEET_RENDERERS", "startGroundOrder"],
+    ] as const)
+      expect(typeof tools![kit][name], `the built chunk publishes ${kit}.${name}`).toBe("function");
     // The embed (embed.html, the iframe other pages show): it imports the core statically
     // (embed.ts), so it walks into the compiler the way index.html's preload does.
     const embedPath = embedWalk();
@@ -2346,15 +2369,26 @@ test.describe("startup chunks", () => {
     // Card RM9.285: the embed draws and never describes, so describe()'s chunk is not on its path.
     expect(embedPath, "describe() is not on the embed path").not.toContain(describes);
     const cardReach = reach([errorCard]);
-    // Card RM9.627: what measures a plan's keeps is on the first use's path, and the embed loads it
-    // through a dynamic import, for a source that writes a keep.
+    // Cards RM9.627 and RM9.926: what measures a plan's keeps, draws its tables and checks its edits is on neither
+    // the embed's path nor the first use's. Each page loads it through a dynamic import for a source that needs
+    // it, and the worker by its URL.
     const keepMeasures = one(/^keep-measures-[\w-]{8}\.js$/, "one keep-measures chunk");
     expect(imports(embedChunk, DYNAMIC), "the embed imports the keep measures dynamically").toContain(keepMeasures);
     expect(embedPath, "the keep measures are not on the embed path").not.toContain(keepMeasures);
-    expect(firstUsePath, "the keep measures are on the first use's path").toContain(keepMeasures);
+    expect(firstUsePath, "the keep measures are not on the first use's path").not.toContain(keepMeasures);
+    expect(reach([workerChunk]), "the compile worker does not import them").not.toContain(keepMeasures);
+    // What checks an edit is a chunk beside them: the page asks for it, and it imports them (RM9.822).
+    expect(viewDynamic, "a shared plan's visit asks for them beside the compiler").toContain(toolsChunk);
+    expect(siteReach, "the site keeps' reader brings no edit checks").not.toContain(toolsChunk);
+    expect(reach([toolsChunk]), "with the tools come the keep measures").toContain(keepMeasures);
+    expect(reach([keepMeasures]), "the embed's measures bring no edit checks").not.toContain(toolsChunk);
+    expect(imports(embedChunk, DYNAMIC), "the embed asks for no edit checks").not.toContain(toolsChunk);
+    for (const file of viewPath)
+      expect(reach([toolsChunk]), `the worker runs the tools, which import ${file}`).not.toContain(file);
     const consumers: Record<string, string[]> = {
       describe: describeReach,
       keep: [keepMeasures],
+      advice: [toolsChunk],
       opening: [opening],
       card: cardReach,
       fix: reach([fixText]),

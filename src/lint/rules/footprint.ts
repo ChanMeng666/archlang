@@ -15,6 +15,7 @@
  * lateral filing cabinet wider than deep) is never judged, so a standard product never warns.
  */
 
+import { an } from "../../article.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { D4 } from "../../algebra/d4.js";
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
@@ -40,7 +41,7 @@ const oblong = (long: number, short: number): boolean => 4 * long >= 5 * short;
 
 /** The catalogue footprint a transposition is judged against, or `null` for a piece the rule
  *  does not judge (no footprint, or a family sold in more than one shape). */
-function judgedFootprint(category: string): { along: number; depth: number } | null {
+export function judgedFootprint(category: string): { along: number; depth: number } | null {
   const spec = fixtureSpec(category);
   if (spec?.fixedAspect !== true || spec.symmetric === true) return null;
   return defaultFootprint(category);
@@ -111,6 +112,8 @@ export const footprintTransposed: LintRule = {
   check(ctx: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     for (const f of ctx.furniture) {
+      // An outline draws no symbol to turn.
+      if (f.poly) continue;
       const fp = transposedFootprint(f);
       if (fp === null) continue;
       const s = symbolFrame(f);
@@ -124,8 +127,8 @@ export const footprintTransposed: LintRule = {
       const turnable = f._againstWall === undefined && f._relation === undefined;
       const ref = f._idAuthored === true ? `"${f.id}"` : `the ${name}${inRoomPhrase(f, ctx, true)}`;
       const shape = wide
-        ? `a ${f.category} is wider than it is deep (${mm(fp.along)} × ${mm(fp.depth)} mm), so its long side is drawn as its depth`
-        : `a ${f.category} is deeper than it is wide (${mm(fp.along)} × ${mm(fp.depth)} mm), so its long side is drawn along its back`;
+        ? `${an(f.category)} is wider than it is deep (${mm(fp.along)} × ${mm(fp.depth)} mm), so its long side is drawn as its depth`
+        : `${an(f.category)} is deeper than it is wide (${mm(fp.along)} × ${mm(fp.depth)} mm), so its long side is drawn along its back`;
       out.push({
         severity: "warning",
         code: "W_FOOTPRINT_TRANSPOSED",
@@ -159,7 +162,7 @@ export const footprintTransposed: LintRule = {
 
 /** The families `W_BED_UNDERSIZED` judges: a bed someone sleeps in at full length. A `crib` or a
  *  `cot` (700 × 1300) is short by design and is never judged. */
-const ADULT_BEDS: ReadonlySet<string> = new Set(["bed", "double_bed", "bunk_bed"]);
+export const ADULT_BEDS: ReadonlySet<string> = new Set(["bed", "double_bed", "bunk_bed"]);
 
 /**
  * `W_BED_UNDERSIZED` (plan-soundness PS2.67): a `bed`, `double_bed` or `bunk_bed` drawn shorter

@@ -7,18 +7,23 @@
  * a storey's allowance and a total over the storeys, as `lint()` draws them (`src/lint/plan-steps.ts`).
  */
 
-import { CLEAR_ZONES } from "../ast.js";
-import type { RColumn, RDoor, RFurniture, RWall as RWallFact } from "../ir.js";
+import { CLEAR_ZONES, type Point } from "../ast.js";
+import { seatingOf } from "../elements/seating.js";
+import type { RColumn, RDoor, RFurniture, RSeating, RWall as RWallFact } from "../ir.js";
+import { clearCorners, measureCorner } from "../furniture-corners.js";
 import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
+import { roundAway } from "../num-format.js";
 import type { PlanSteps } from "../lint/plan-steps.js";
 import { type StoreyAllowance, pairAllowance, storeyAllowance } from "../lint/storey-allowance.js";
+import { measureBehind } from "../seating-clear.js";
+import { withStools } from "../seating-stools.js";
 import type { ClearFact, FurnitureSummary } from "./types.js";
 import { instanceOf } from "./shared-rows.js";
 
 /** One summary per piece, in element order; `walls`, `doorEls` and `columns` are the obstacles of the `clear` world. */
 export function furnitureSummaries(
-  furnEls: readonly RFurniture[],
+  furnEls: RFurniture[],
   walls: readonly RWallFact[],
   doorEls: readonly RDoor[],
   columns: readonly RColumn[],
@@ -27,13 +32,16 @@ export function furnitureSummaries(
 ): FurnitureSummary[] {
   // The `clear` measure's obstacle world, built only when a piece declares a zone, so a plan
   // without one does no new work.
-  const clearWorld = furnEls.some((f) => f._clear) ? clearWorldOf(furnEls, walls, doorEls, columns) : undefined;
+  const clearWorld = furnEls.some((f) => f._clear || f._seating?.behind !== undefined)
+    ? clearWorldOf(withStools(furnEls), walls, doorEls, columns)
+    : undefined;
   const allowance = storeyAllowance(plan);
   const pairs = pairAllowance(plan);
   const lists = pairAllowance(listPlan);
   const furniture: FurnitureSummary[] = furnEls.map((f) => ({
     id: f.id,
     category: f.category,
+    ...(f.poly ? { polygon: f.poly.map((p) => ({ ...p })) } : {}),
     ...(f.label !== undefined ? { label: f.label } : {}),
     ...(f.room !== undefined ? { room: f.room } : {}),
     ...(f.rotate ? { rotate: f.rotate } : {}),
@@ -41,6 +49,13 @@ export function furnitureSummaries(
     ...(f._relation !== undefined ? { relation: f._relation } : {}),
     ...(f._facing !== undefined ? { facing: f._facing } : {}),
     ...(f._clear && clearWorld ? { clear: clearFacts(f, f._clear, clearWorld, allowance, pairs, lists) } : {}),
+    ...(f._seating ? seatingFacts(f, f._seating, clearWorld, pairs) : {}),
+    ...(f.sections
+      ? {
+          height_mm: f.sections.height,
+          sections: f.sections.items.map(({ kind, base, height }) => ({ kind, base_mm: base, height_mm: height })),
+        }
+      : {}),
   }));
   return furniture;
 }
@@ -48,7 +63,20 @@ export function furnitureSummaries(
 /** The same rows as objects of their own: the top level repeats the lowest storey's. */
 export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureSummary[] {
   return rows.map((row) => {
-    if (!row.clear) return { ...row };
+    const copy = { ...row, ...(row.polygon ? { polygon: row.polygon.map((p) => ({ ...p })) } : {}) };
+    if (row.sections) copy.sections = row.sections.map((s) => ({ ...s }));
+    if (row.cabinet) copy.cabinet = row.cabinet.map((p) => ({ ...p }));
+    if (row.seating)
+      copy.seating = row.seating.map((s) => ({
+        ...s,
+        from: { ...s.from },
+        to: { ...s.to },
+        stools: s.stools.map((p) => ({ ...p })),
+        facing: { ...s.facing },
+        ...(s.clear ? { clear: { ...s.clear } } : {}),
+        ...(s.clear_omitted ? { clear_omitted: { ...s.clear_omitted } } : {}),
+      }));
+    if (!row.clear) return copy;
     const clear: NonNullable<FurnitureSummary["clear"]> = {};
     for (const zone of CLEAR_ZONES) {
       const fact = row.clear[zone];
@@ -58,11 +86,44 @@ export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureS
       const omitted = row.clear[`${zone}_omitted`];
       if (omitted) clear[`${zone}_omitted`] = { ...omitted };
     }
-    return { ...row, clear };
+    const { corners, corners_omitted: missed } = row.clear;
+    if (corners)
+      clear.corners = Object.fromEntries(Object.entries(corners).map(([side, fact]) => [side, copyFact(fact)]));
+    if (missed) clear.corners_omitted = { ...missed };
+    return { ...copy, clear };
   });
 }
 
-const copyFact = (fact: ClearFact): ClearFact => ({
+const thousandths = (v: number): number => roundAway(v * 1000) / 1000 + 0;
+
+/** The seated side of an island, to a thousandth of a millimetre; the direction keeps its digits. */
+function seatingFacts(
+  f: RFurniture,
+  s: RSeating,
+  world: DeclaredWorld | undefined,
+  pairs: StoreyAllowance,
+): Pick<FurnitureSummary, "seating" | "cabinet"> {
+  const declared = s.behind;
+  const free = world && declared !== undefined ? measureBehind(f, world, pairs) : undefined;
+  const { from, to, out, centres, cabinet } = seatingOf(f)!;
+  const at = (p: Point): Point => ({ x: thousandths(p.x), y: thousandths(p.y) });
+  return {
+    seating: [
+      {
+        from: at(from),
+        to: at(to),
+        overhang: s.overhang,
+        stools: centres.map(at),
+        facing: { x: 0 - out.x, y: 0 - out.y },
+        ...(free && declared !== undefined ? { clear: { declared, measured: thousandths(free.measured) } } : {}),
+        ...(free === null && declared !== undefined ? { clear_omitted: { declared, reason: pairs.stop! } } : {}),
+      },
+    ],
+    cabinet: cabinet.map(at),
+  };
+}
+
+const copyFact = <T extends Pick<ClearFact, "allowed">>(fact: T): T => ({
   ...fact,
   ...(fact.allowed ? { allowed: [...fact.allowed] } : {}),
 });
@@ -124,6 +185,23 @@ function clearFacts(
       measured,
       ...(passed ? allowedIds(world.furniture, passed, measured, lists) : {}),
       ...(columnsOmitted ? { columns_omitted: columnsOmitted } : {}),
+    };
+  }
+  for (const corner of clearCorners(f)) {
+    const passed = c.cornersAllow && new Map<number, number>();
+    const m = measureCorner(corner, f, world, pairs, undefined, passed);
+    if (!m) {
+      out.corners_omitted = { reason: pairs.stop! };
+      break;
+    }
+    out.corners = {
+      ...out.corners,
+      [corner.side]: {
+        side: corner.beside.depth,
+        front: corner.ahead.depth,
+        short: m.short,
+        ...(passed ? allowedIds(world.furniture, passed, Number.POSITIVE_INFINITY, lists) : {}),
+      },
     };
   }
   return out;

@@ -10,6 +10,7 @@
  *  carries its exact edges beside its tessellation, whose vertices it charges to the step meter
  *  (one step each) before it builds them. */
 
+import { drawnLabelPoint } from "../label-anchor.js";
 import type {
   ExprPoint,
   FloorBoards,
@@ -46,8 +47,16 @@ import { chargeSteps, closest, MAX_EVAL_STEPS } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { type ClearEdge, type ClearInput, recordClearInput, refuseClear, SHARED_EDGE } from "../room-clear.js";
-import { ARC_STEP_DEG, type Arc, arcExtremes, arcFromChord, minArcRadius } from "../geometry/arc.js";
-import { type EdgeLoop, edgeIsNull, edgeStart, loopAreaFrom, loopBBox } from "../geometry/band.js";
+import {
+  ARC_STEP_DEG,
+  type Arc,
+  arcExtremes,
+  arcFromChord,
+  arcParamAt,
+  distPointToArc,
+  minArcRadius,
+} from "../geometry/arc.js";
+import { type EdgeLoop, edgeEnd, edgeIsNull, edgeStart, loopAreaFrom, loopBBox } from "../geometry/band.js";
 import { toPathLoop } from "../geometry/joinery.js";
 import {
   ringArcMaxChordAngle,
@@ -60,11 +69,12 @@ import { boxesMeet, curveCrossings, curvesOfLoop, netAreaPairWork, ON_MM } from 
 import { onFace } from "../analyze/connectors.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
 import { arcRadiusAdvice, readArcClause } from "./wall.js";
-import { effectiveVertices, polygonBounds, polygonLabelPoint, polygonSelfIntersects } from "../geometry/polygon.js";
+import { distPointToSegment, effectiveVertices, polygonBounds, polygonSelfIntersects } from "../geometry/polygon.js";
 import { roomStamp, type StampContext } from "../room-stamp.js";
 import { fmt3, fmtMessage, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic, plainDigits } from "../num-format.js";
 import {
   noteMetres,
+  noteRingMetres,
   notePointSnap,
   noteSnap,
   noteSnapLength,
@@ -91,9 +101,10 @@ import {
   MIN_BOARDS_PITCH_MM,
 } from "../hatches.js";
 import { LABEL_AREA_DROP, LABEL_LINE_PITCH, LABEL_NAME_RISE } from "../text-layout.js";
+import { floorOffsetClause, resolveFloorOffset } from "../floor-offset.js";
 import type { Theme } from "../theme.js";
 import type { FixtureMaterial } from "./fixtures-glyphs.js";
-import { parseHexColor } from "./glyph-lib.js";
+import { parseHexColor, splitAlpha } from "./glyph-lib.js";
 
 const REL_DIRS: ReadonlySet<string> = new Set<RelDir>(REL_DIR_LIST);
 
@@ -132,8 +143,10 @@ export const FLOOR_TINT_MIX: readonly [number, number] = [1, 3];
 
 /**
  * A room's floor colour: `roomFill`, or under a theme with tints the wash of its `floor` word's
- * material ({@link FLOOR_TINT_MATERIAL}). Either colour unparseable (an author's room colour by
- * name, a tint that is no hex) keeps `roomFill`: nothing to mix, and no guess.
+ * material ({@link FLOOR_TINT_MATERIAL}). A colour with alpha digits (`#rgba`, `#rrggbbaa`) mixes by
+ * its red, green and blue, and the wash keeps the alpha digits of `roomFill`, as `symbolInk` keeps
+ * its stroke's. Either colour unparseable (an author's room colour by name, a tint that is no hex)
+ * or wholly transparent keeps `roomFill`: nothing to mix, and no guess.
  */
 export function roomFloorFill(theme: Theme, floor: FloorMaterial | undefined): string {
   const material = floor === undefined ? undefined : FLOOR_TINT_MATERIAL[floor];
@@ -141,15 +154,17 @@ export function roomFloorFill(theme: Theme, floor: FloorMaterial | undefined): s
   if (material === undefined || typeof raw !== "object" || raw === null || !Object.hasOwn(raw, material))
     return theme.roomFill;
   const tint = (raw as Record<string, unknown>)[material];
-  const t = typeof tint === "string" ? parseHexColor(tint) : null;
-  const f = parseHexColor(theme.roomFill);
-  if (!t || !f) return theme.roomFill;
+  const [tRgb, tintAlpha] = splitAlpha(typeof tint === "string" ? tint : "");
+  const [fRgb, alpha] = splitAlpha(theme.roomFill);
+  const t = parseHexColor(tRgb);
+  const f = parseHexColor(fRgb);
+  if (!t || !f || tintAlpha === "00" || alpha === "00") return theme.roomFill;
   const [p, q] = FLOOR_TINT_MIX;
   const hex = (i: 0 | 1 | 2): string =>
     Math.round((f[i] * (q - p) + t[i] * p) / q)
       .toString(16)
       .padStart(2, "0");
-  return `#${hex(0)}${hex(1)}${hex(2)}`;
+  return `#${hex(0)}${hex(1)}${hex(2)}${alpha}`;
 }
 
 /**
@@ -254,7 +269,8 @@ const axisHint = (dir: RelDir): string => {
  * relocation: the author's `label … at (x,y)` when written (it always wins), else the
  * room centre for a rectangle, the circle's centre, or the area CENTROID for a polygon
  * — via {@link polygonLabelPoint}, which returns the centroid itself whenever the
- * centroid is legal, so a convex ring's bytes are untouched.
+ * centroid is legal, so a convex ring's bytes are untouched. While a storey is drawn the search is
+ * charged to the drawing's meter (`drawnLabelPoint`, `src/label-anchor.ts`).
  *
  * Exported because the label-relocation post-pass (`src/label-placement.ts`) must know
  * the exact incumbent point in order to measure the translation it applies, and a second
@@ -264,11 +280,7 @@ const axisHint = (dir: RelDir): string => {
 export function roomLabelAnchor(r: RRoom): Point {
   return (
     r.labelAt ??
-    (r.circle
-      ? r.circle.c
-      : r.poly
-        ? polygonLabelPoint(r.poly)
-        : { x: r.at.x + r.size.w / 2, y: r.at.y + r.size.h / 2 })
+    (r.circle ? r.circle.c : r.poly ? drawnLabelPoint(r.poly) : { x: r.at.x + r.size.w / 2, y: r.at.y + r.size.h / 2 })
   );
 }
 
@@ -370,6 +382,7 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
       },
     },
     floorClause(ctx, 2, node),
+    floorOffsetClause(ctx, 2, node),
     usesClause(ctx, node),
   ];
   // A word at the cursor that this room cannot take (`clear` beside `size` or on a ring, `faces`
@@ -570,7 +583,8 @@ function noteRoomSize(
   noteSquare(ctx, `Room "${id}"`, "a room's size", exprs.w, written.w, span, true);
   noteSquare(ctx, `Room "${id}"`, "a room's size", exprs.h, written.h, span, true);
   return (
-    roomSizeLooksMetric(written.w, written.h) && noteMetres(ctx, `Room "${id}"`, word, [written.w, written.h], span)
+    roomSizeLooksMetric([written.w, written.h]) &&
+    noteMetres(ctx, `Room "${id}"`, word, [written.w, written.h], span, roomSizeLooksMetric)
   );
 }
 
@@ -666,6 +680,12 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
   if (invalid(centre)) return { size: centre };
   noteSnap(ctx, `Room "${id}"`, "centreline size", written, [centre.w, centre.h], span);
   return { size: centre, clear: { edges, span } };
+}
+
+/** A written `floor_offset`, resolved onto the room; omitted stays absent. */
+export function offsetOf(n: RoomNode, id: string, ctx: ResolveCtx): Pick<RRoom, "floorOffset"> {
+  const v = resolveFloorOffset(n, id, ctx);
+  return v === undefined ? {} : { floorOffset: v };
 }
 
 /** A room's `floor` word held to the patterns; another is `W_UNKNOWN_MATERIAL` and draws none. */
@@ -841,16 +861,10 @@ export const room: ElementDef = {
       parseTail(ctx, node, kw.start);
       return node;
     }
+    // —— `from walls at (x,y)`: a room without a shape is an error, so the three words
+    // together are this clause on whichever lines they stand. ——
     const from = ctx.peek();
-    if (
-      from.type === "ident" &&
-      from.value === "from" &&
-      ctx.peek(-1).line === from.line &&
-      ctx.peek(1).line === from.line &&
-      ctx.peek(2).line === from.line &&
-      ctx.peek(1).value === "walls" &&
-      ctx.peek(2).value === "at"
-    ) {
+    if (from.type === "ident" && from.value === "from" && ctx.peek(1).value === "walls" && ctx.peek(2).value === "at") {
       ctx.next();
       ctx.eatKeyword("walls");
       const clause = ctx.spanFrom(from.start);
@@ -864,6 +878,7 @@ export const room: ElementDef = {
         line: kw.line,
       };
       parseTail(ctx, node, kw.start);
+      // Only an `at` on the same line: on the next one it may call a component of that name.
       if (node.clear || node.faces || (ctx.isKeyword("at") && ctx.peek().line === ctx.peek(-1).line))
         ctx.fail("A room from walls takes only one shape", from);
       return node;
@@ -948,6 +963,7 @@ export const room: ElementDef = {
         label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
         ...(n.uses ? { uses: n.uses } : {}),
         ...floorOf(n, ctx),
+        ...offsetOf(n, id, ctx),
         span: n.span,
       };
       boardsWithinBound(room, n, ctx);
@@ -1026,6 +1042,7 @@ export const room: ElementDef = {
         label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
         ...(n.uses ? { uses: n.uses } : {}),
         ...floorOf(n, ctx),
+        ...offsetOf(n, id, ctx),
         span: n.span,
         _rel: relConstraint(rel, gap, n.span),
       },
@@ -1057,6 +1074,7 @@ export const room: ElementDef = {
       const seam = boardsSeamPoint(r.boards, r.boards.width + r.boards.joint);
       out.push(r.boards.origin.x, r.boards.origin.y, seam.x, seam.y, r.boards.width + r.boards.joint);
     }
+    if (r.floorOffset !== undefined) out.push(r.floorOffset);
     return out;
   },
 
@@ -1251,6 +1269,7 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
       label,
       ...(n.uses ? { uses: n.uses } : {}),
       ...floorOf(n, ctx),
+      ...offsetOf(n, id, ctx),
       span: n.span,
     },
     n,
@@ -1273,14 +1292,16 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   const written: Point[] = [];
   let closes = false;
   const points = n.polygon!;
+  const read = points.map((p) => ctx.evalPt(p));
+  const metres = noteRingMetres(ctx, points, read, !!n.arcs, n.span);
   for (let i = 0; i < points.length; i++) {
     const p = points[i]!;
-    const point = ctx.evalPt(p);
+    const point = read[i]!;
     const at = ctx.snapPt(point);
     // The arc back to the first corner uses that vertex once, in both the ring and its reports.
     if (i >= 2 && i === points.length - 1 && n.arcs?.[i - 1] !== undefined)
       closes = at.x === written[0]!.x && at.y === written[0]!.y;
-    if (!closes) notePointSnap(ctx, "Room", i, point, at, wordSpanOf(p) ?? n.span, snaps);
+    if (!closes && !metres) notePointSnap(ctx, "Room", i, point, at, wordSpanOf(p) ?? n.span, snaps);
     written.push(at);
   }
   noteSnapSummary(ctx, snaps, n.span);
@@ -1323,7 +1344,9 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
     }
   }
   // The extent of the EXACT boundary: a bulge reaches past its chord's vertices.
-  const bbox = curved ? edgeLoopBounds(curved.edges) : polygonBounds(poly);
+  // A straight ring's is that of the floor: a point written out along an edge and back encloses
+  // nothing, and the cleaned ring is the one every area and containment reads (card RM9.990).
+  const bbox = curved ? edgeLoopBounds(curved.edges) : polygonBounds(effective.length >= 3 ? effective : poly);
   const labelAt = n.labelAt ? ctx.snapPt(ctx.evalPt(n.labelAt)) : undefined;
   if (
     labelAt &&
@@ -1345,6 +1368,7 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
       label,
       ...(n.uses ? { uses: n.uses } : {}),
       ...floorOf(n, ctx),
+      ...offsetOf(n, id, ctx),
       span: n.span,
     },
     n,
@@ -1372,8 +1396,41 @@ function validationEdges(edges: EdgeLoop): EdgeLoop {
   return boundary;
 }
 
+/** How far apart two edges on one tangent may come before they meet again and still count as one contact
+ * (mm). An arc through rounded points stands a hair off the tangent it was drawn to, so it can cross that
+ * tangent again a few millimetres on. The two are then far less than a micron apart, and about a hundredth
+ * of a millimetre when every point is a whole millimetre. */
+const TANGENT_GAP_MM = 0.01;
+
+/** How far edge `e`, followed from its joint, bows to one side of the chord from there to `p`: 0 for a line,
+ * negative to the other side, and up to the whole diameter where the arc reaches `p` the long way round. */
+function bowFrom(e: EdgeLoop[number], atStart: boolean, p: Point): number {
+  if (e.t === "line") return 0;
+  const { r, sweep } = e.arc;
+  // The parameter snaps to the nearer end, so a point a hair before the arc's start is not a turn past it.
+  const t = arcParamAt(e.arc, p);
+  const turned = (atStart ? t : 1 - t) * Math.abs(sweep);
+  const bow = 2 * r * Math.sin(turned / 4) ** 2;
+  return sweep > 0 === atStart ? bow : -bow;
+}
+
+const distToEdge = (p: Point, e: EdgeLoop[number]): number =>
+  e.t === "arc" ? distPointToArc(p, e.arc) : distPointToSegment(p, e.a, e.b);
+
+/** Whether the edge `into` a joint and the edge `out` of it meet again at `p` only because the points
+ * were rounded: they come no further apart than {@link TANGENT_GAP_MM} before it, and the far end of
+ * each lies further than that from the other. Where either ends within that limit, or both are lines, the
+ * outline goes back along itself. The limit is all this tells apart: an arc that goes back beside another
+ * for metres passes once its end is more than 0.01 mm off. */
+function sameContact(into: EdgeLoop[number], out: EdgeLoop[number], p: Point): boolean {
+  if (into.t === "line" && out.t === "line") return false;
+  if (Math.abs(bowFrom(into, false, p) - bowFrom(out, true, p)) > TANGENT_GAP_MM) return false;
+  return Math.min(distToEdge(edgeStart(into), out), distToEdge(edgeEnd(out), into)) > TANGENT_GAP_MM;
+}
+
 /** A repeated vertex or any interior contact (including a tangency) makes
- * the ring non-simple. Adjacent edges may meet again away from their joint.
+ * the ring non-simple. Adjacent edges may meet again away from their joint:
+ * a crossing too, unless {@link sameContact} puts it down to rounding.
  * Two edges already share both ends, so only a retrace could cross, ruled
  * out by the zero-area check. */
 function curvedSelfIntersects(edges: EdgeLoop): boolean {
@@ -1421,10 +1478,13 @@ function curvedSelfIntersects(edges: EdgeLoop): boolean {
     chargeSteps(work - planning);
   }
   let joint: Point | undefined;
+  // The two edges at `joint`: the one that ends there, and the one that starts there.
+  let into = edges[0]!;
+  let out = edges[0]!;
   let hit = false;
   const cut = (p: Point) => {
     chargeSteps(1);
-    if (!joint || Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM) hit = true;
+    if (!joint || (Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM && !sameContact(into, out, p))) hit = true;
   };
   for (let k = 0; k < n; k++) {
     const first = order ? order[k]!.i : k;
@@ -1440,6 +1500,7 @@ function curvedSelfIntersects(edges: EdgeLoop): boolean {
       // curveCrossings only records interior cuts, not endpoint-to-endpoint hits.
       if (a.x === b.x && a.y === b.y) return true;
       joint = j === i + 1 ? b : i === 0 && j === n - 1 ? a : undefined;
+      [into, out] = j === i + 1 ? [edges[i]!, edges[j]!] : [edges[j]!, edges[i]!];
       curveCrossings(curves[i]!, curves[j]!, cut, cut, ON_MM, true);
       if (hit) return true;
     }

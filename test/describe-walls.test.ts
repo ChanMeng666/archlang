@@ -79,10 +79,18 @@ it("keeps four authored hosts, measures from the resolved start and imports ordi
       { x: 360, y: 7640 },
     ],
   ]);
-  const again = planJsonToArch(planToJson(src).json!).source!;
+  const json = planToJson(src).json!;
+  const again = planJsonToArch(json).source!;
   expect(again).not.toContain("face ");
-  expect(again).toContain("at (3775,360)");
-  expect(again).toContain("at (360,2360)");
+  // Each opening comes back on the wall it was written on (RM9.995), and stands where it stood.
+  expect(again).toContain("window on w_aussenflur at 50% width 700");
+  expect(again).toContain("door on w_aussenterasse at 2000 width 800");
+  const points = (of: typeof json) => of.openings!.map(({ kind, x, y }) => ({ kind, x, y }));
+  expect(points(json)).toEqual([
+    { kind: "window", x: 3775, y: 360 },
+    { kind: "door", x: 360, y: 2360 },
+  ]);
+  expect(points(planToJson(again).json!)).toEqual(points(json));
   expect(wallsOf(again)).toEqual(walls);
   const lock = impact(src, src.replace("660", "620"), { lock: ["w_aussenflur"] }).lock;
   expect(lock).toMatchObject({ ok: false, violations: [{ id: "w_aussenflur", change: "resized" }] });
@@ -257,6 +265,11 @@ suite("describe --facts walls: the fields", () => {
     );
     expect(tall.map((w) => w.height)).toEqual([2700, 2100]);
     expect("material" in tall[1]!).toBe(false);
+  });
+
+  it("says nothing of `load_bearing`: the word is for the drawing, the legend and the DXF layer (D25)", () => {
+    const src = plan("  wall id=w partition thickness 200 load_bearing { (0,0) (4000,0) }");
+    expect(wallsOf(src)).toEqual(wallsOf(src.replaceAll(" load_bearing", "")));
   });
 
   it("derived pieces: the ring, the partition's rooms, and the spec each is a piece of", () => {

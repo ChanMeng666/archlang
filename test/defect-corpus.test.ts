@@ -211,6 +211,10 @@ const PROFILE_LEDGER: Readonly<Record<string, Readonly<Record<string, string>>>>
     "accessibility-advisory":
       "its walk squeezes to 740 mm through the laundry door: over the default 700, under the profile's 900",
   },
+  "clearances/masked-route-patio-door.clean": {
+    "accessibility-advisory":
+      "one panel of its 1600 mm patio slider leaves 740 mm (RM9.949): over the default 700, under the profile's 900",
+  },
   "clearances/wc-side-clearance.clean": {
     "accessibility-advisory":
       "its WC centreline stands 400 mm from the basin: the default's figure, not the profile's 450",

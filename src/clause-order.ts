@@ -280,7 +280,8 @@ export const ROOF_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
   verge: "verge 500",
 };
 
-/** The words after `allow` that name no kind: the furniture statement's own clauses, and {@link ALLOW_WORDS}.
+/** The words after `allow` that name no kind: the furniture statement's own clauses, and {@link ALLOW_WORDS}. Not
+ *  `seating` and the words of its clause, which plans already used as kinds: `eatAllows` tells the two apart.
  *  `mirror` is a catalogued kind too; it is refused with the others, since it reads as the clause. */
 export const ALLOW_NO_KIND_WORDS = [
   "size",
@@ -314,6 +315,8 @@ export function clauseWordCallHint(name: string): string | undefined {
     return `\`${name}\` is also a roof clause: written with its value in parentheses it reads as a call. Write the value without them (\`${ROOF_CLAUSE_EXAMPLES[name]}\`), on the roof's line`;
   if (name === "within")
     return "`within` also belongs to a furniture `allow`: written with its value in parentheses it reads as a call. Write the value without them (`within 600`), on the line of its `allow`";
+  if (name === "frame" || name === "reveal")
+    return `\`${name}\` is also a clause of \`window\`: written with its value in parentheses it reads as a call. Write the value without them (\`${name === "frame" ? "frame 70" : "reveal outside 100"}\`), on the window's line`;
   if (!Object.hasOwn(EXPRESSION_CLAUSE_EXAMPLES, name)) return undefined;
   return `\`${name}\` is also a clause word: written out of a statement's old clause order with its value in parentheses, it reads as a call. Write the value without them (\`${EXPRESSION_CLAUSE_EXAMPLES[name]}\`)`;
 }

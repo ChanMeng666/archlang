@@ -43,7 +43,7 @@ export function pairSpan(
 /**
  * {@link pairSpan} of a `door … double`, walked only where furniture leaves less than one leaf's
  * width of its middle (card RM9.519).
- * `undefined` for any other door: only one panel of a `glazed_sliding` door is open at a time.
+ * `undefined` for any other door: only one panel of a `sliding` or `glazed_sliding` door is open at a time.
  */
 export function doubleSpan(
   e: Pick<AccessEdge, "doorId" | "leaves" | "nominalWidth" | "estimatedClearWidth" | "on">,
@@ -52,6 +52,15 @@ export function doubleSpan(
   if (e.leaves || e.on || byId.get(e.doorId)?.doorKind !== "double") return undefined;
   return e.nominalWidth - (e.nominalWidth / 2 - e.estimatedClearWidth);
 }
+
+/** Is it a `glazed_sliding` door with `slide both`: four panels, of which the middle two open? */
+export const opensInMiddle = (c: object | undefined): boolean => {
+  const d = c as { doorKind?: string; slide?: string } | undefined;
+  return d?.doorKind === "glazed_sliding" && d.slide === "both";
+};
+
+/** A connector on the part of its doorway that opens: the middle half of a four-panel door, or all of it. */
+export const openPart = <C extends { width: number }>(c: C): C => (opensInMiddle(c) ? { ...c, width: c.width / 2 } : c);
 
 /** The narrower leaf of an unequal pair ({@link narrowerLeaf}). */
 export interface NarrowerLeaf {

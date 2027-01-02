@@ -70,6 +70,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_WET_ROOM_DOOR",
   ],
   fixtures: [
+    "W_ACCESSIBLE_WC_NO_SEAT",
     "W_ACCESSIBLE_WC_SIDE_WALL",
     "W_BED_UNDERSIZED",
     "W_BED_HEAD_AT_WINDOW",
@@ -95,6 +96,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_ROOM_NO_CLEAR_PATH",
     "W_ROOM_NO_FIXTURE",
     "W_SEAT_DRAWN_TWICE",
+    "W_SEAT_SPACING",
     "W_SEAT_FACING_AWAY",
     "W_SEAT_FACING_WALL",
     "W_TABLE_NO_SEAT",
@@ -107,6 +109,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_DIM_TEXT_MISMATCH",
     "W_DIM_THICKNESS_UNPLACED",
     "W_OPENING_NOT_DIMENSIONED",
+    "W_OVERALL_NOT_DIMENSIONED",
     "W_SCALE_WITHOUT_PAPER",
     "W_EXPECT_UNFULFILLED",
     "W_TITLE_OVERFLOW",

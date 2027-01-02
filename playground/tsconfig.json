@@ -37,9 +37,17 @@
       "archlang/compile-path": ["../src/compile-path.ts"],
       // The site keeps' build entry, likewise (ADR 0038).
       "archlang/site-keeps-path": ["../src/site-keeps-path.ts"],
+      // The lint door's build entry, likewise (card RM9.704).
+      "archlang/lint-path": ["../src/lint-path.ts"],
       // The keep measures' build entry, likewise (card RM9.627).
       "archlang/keep-measures-path": ["../src/keep-measures-path.ts"],
+      // The edit advice's build entry, likewise (card RM9.822).
+      "archlang/edit-advice-path": ["../src/edit-advice-path.ts"],
       "archlang/opening-measure": ["../src/opening-measure.ts"],
+      "archlang/annotation-settle": ["../src/annotation-settle.ts"],
+      "archlang/scene-annotations": ["../src/scene-annotations.ts"],
+      // The rule for cutting a name, likewise (card RM9.900).
+      "archlang/text-cuts": ["../src/text-cuts.ts"],
       // The describe door's build entry, likewise (card RM9.285).
       "archlang/describe-path": ["../src/describe-path.ts"],
       // The PDF door's build entry, likewise (backlog U.18).

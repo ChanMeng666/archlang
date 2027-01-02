@@ -10,6 +10,7 @@ import { toScene } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type Opening, type Pt, type Scene3D } from "../src/index.js";
 import { mirroredDoors } from "../src/adapter/adapt.js";
+import { slidLeaves } from "../src/mesh/door-slide.js";
 import { checkScene, checkShells } from "../src/node.js";
 import { EXAMPLE_FILES, EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 
@@ -182,6 +183,20 @@ describe("--doors plan stands a sliding door's leaves where the core draws them"
     );
   });
 
+  it("never opens more of the doorway than the half the core's estimate starts from (RM9.949)", () => {
+    for (const kind of ["sliding", "glazed_sliding"]) {
+      for (const open of [0, 0.5, 1]) {
+        const r = adapted(ring(kind, `slide right open ${open}`));
+        const o = doorOf(r.scene);
+        const spans = (slidLeaves(o, 200_000) ?? []).map(({ a, b }) => inFrame(o, [a, b]));
+        expect(spans).toHaveLength(2);
+        const covered = Math.max(...spans.map((l) => l.u1)) - Math.min(...spans.map((l) => l.u0));
+        expect(2_000_000 - covered, `${kind} ${open}`).toBe(open * 900_000);
+        expect(2_000_000 - covered).toBeLessThanOrEqual(1_000_000);
+      }
+    }
+  });
+
   it("without the reflection a bypass door carries no `open` and stays closed, ledgered", () => {
     const r = adapted(ring("sliding", "slide left"));
     const old = structuredClone(r.scene);
@@ -189,6 +204,24 @@ describe("--doors plan stands a sliding door's leaves where the core draws them"
     const m = buildMesh(old, { doors: "plan" });
     expect(leafNodes(m, "d")).toEqual(leafNodes(buildMesh(r.scene), "d"));
     expect(m.assumptions.filter((a) => a.rule === "door-pose-plan-no-swing").map((a) => a.id)).toEqual(["d"]);
+  });
+});
+
+describe("the four panels of `glazed_sliding … slide both` (card RM9.1063)", () => {
+  it.each([0, 0.5, 1])("are not opened yet: closed under `--doors plan` at `open %s`, and ledgered", (open) => {
+    const { scene } = adapted(ring("glazed_sliding", `slide both open ${open}`));
+    const [plan, closed] = [buildMesh(scene, { doors: "plan" }), buildMesh(scene)];
+    expect(slidLeaves(doorOf(scene), 200_000)).toBeNull();
+    expect(leafNodes(plan, "d").length).toBeGreaterThan(0);
+    expect(leafNodes(plan, "d")).toEqual(leafNodes(closed, "d"));
+    const rule = "door-pose-plan-no-swing";
+    expect(plan.assumptions.filter((a) => a.rule === rule)).toMatchObject([{ id: "d", value: "closed" }]);
+    // Four panels of glass stand in the closed door.
+    expect(leafNodes(closed, "d").find((n) => n.part === "glass")!.shells).toHaveLength(4);
+    for (const m of [plan, closed])
+      expect(m.assumptions.find((a) => a.field === "glazed_mm")).toMatchObject({ id: "d", value: { panels: 4 } });
+    const one = buildMesh(adapted(ring("glazed_sliding", "slide left")).scene);
+    expect(one.assumptions.find((a) => a.field === "glazed_mm")).toMatchObject({ value: { panels: 2 } });
   });
 });
 
