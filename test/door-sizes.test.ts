@@ -380,6 +380,43 @@ suite("a hint names every size that has to change", () => {
     expect(said("leaf 419.5 clear opening 839")).toContain("at most (mm).");
   });
 
+  it("a door told to have no swinging leaf is told to lose its sizes too, and then compiles", () => {
+    /** The bathroom door's open leaf parks before the bedroom door; `clauses` is how the bathroom door is written. */
+    const src = (clauses: string) => `plan "P" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,5000) (0,5000) close }
+  wall id=p partition thickness 100 { (0,2000) (6000,2000) }
+  wall id=q partition thickness 100 { (3000,2000) (3000,5000) }
+  room id=hall at (0,0) size 6000x2000 label "Hall" uses hall
+  room id=bed at (0,2000) size 3000x3000 label "Bedroom" uses bedroom
+  room id=bath at (3000,2000) size 3000x3000 label "Bathroom" uses bath
+  door id=f on w at 800 width 1000 swing inward
+  door ${clauses}
+  door id=b on p at 2300 width 800 hinge left swing out
+}`;
+    for (const [kind, place, hang, words] of [
+      ["", "id=a on q at 600 width 800", "hinge left swing in", "`hinge`, `swing`"],
+      ["double ", "id=a on q at 800 width 1400", "swing in", "`swing`"],
+    ] as const)
+      for (const [sizes, more] of [
+        ["leaf 690", " or `leaf`"],
+        ["clear opening 680", " or `clear opening`"],
+        ["leaf 690 clear opening 680", ", `leaf` or `clear opening`"],
+      ] as const) {
+        const hint = hintOf(src(`${kind}${place} ${hang} ${sizes}`), "W_LEAF_ACROSS_DOORWAY");
+        expect(hint, sizes).toContain(`a \`pocket\` door (with \`slide right\`, without ${words}${more})`);
+        const told = src(`pocket ${place} slide right`);
+        expect(errors(told), sizes).toEqual([]);
+        expect(warned(told, "W_LEAF_ACROSS_DOORWAY"), sizes).toEqual([]);
+        // Left as they were, the sizes are an error of their own.
+        expect(errors(src(`pocket ${place} slide right ${sizes}`))[0]![0]).toBe("E_DOOR_KIND_CLAUSE");
+      }
+    // A door with no size of its own reads as it did.
+    expect(hintOf(src("id=a on q at 600 width 800 hinge left swing in"), "W_LEAF_ACROSS_DOORWAY")).toContain(
+      "without `hinge` or `swing`)",
+    );
+  });
+
   /** Walls meet the partition at 1000, 2000 and 3200. The widest bay, 2050 to 3150, is 1100 clear, less 100 at each side. */
   const bays = (at: string, clauses: string): string =>
     plan(

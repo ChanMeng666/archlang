@@ -475,6 +475,16 @@ export function widestClearingWidth(
 const narrowedSizes = (d: RDoor, to: number): string =>
   sizesToMatch(d, d.leaf === undefined ? { width: to } : { leaf: to });
 
+/** The sizes of a swinging leaf that `d` writes, quoted: no kind without one takes them. */
+const sizeWords = (d: RDoor): string[] => [
+  ...(d.leaf !== undefined ? ["`leaf`"] : []),
+  ...(d.clearOpening !== undefined ? ["`clear opening`"] : []),
+];
+
+/** `a`, `a or b`, `a, b or c`. */
+const orList = (words: readonly string[]): string =>
+  words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`;
+
 /** What a hint says to narrow a door's leaf to: its `width`, or its own `leaf` where it writes one. */
 const narrowTold = (d: RDoor, to: number): string =>
   `Narrow the door${d.leaf === undefined ? "" : "'s `leaf`"} to ${mm(to)} mm or less${narrowedSizes(d, to)}`;
@@ -1720,7 +1730,7 @@ export const leafAcrossDoorway: LintRule = {
         const unhung = noHangingFound(refA, a.doorKind === "double", hang, bare);
         const noLeaf = leafless
           ? [
-              `${turned ? "Or make" : "Make"} ${refA} a \`${leafless.kind}\` door (${leafless.slide === "right" ? "with `slide right`, " : ""}without ${a.doorKind === "double" ? "`swing`" : "`hinge` or `swing`"}), which parks no leaf in the room${leafless.kind === "pocket" ? "; the wall has room for its panel" : ""}.`,
+              `${turned ? "Or make" : "Make"} ${refA} a \`${leafless.kind}\` door (${leafless.slide === "right" ? "with `slide right`, " : ""}without ${orList([...(a.doorKind === "double" ? [] : ["`hinge`"]), "`swing`", ...sizeWords(a)])}), which parks no leaf in the room${leafless.kind === "pocket" ? "; the wall has room for its panel" : ""}.`,
             ]
           : [];
         const diag: Diagnostic = {
@@ -1989,11 +1999,8 @@ export const leafTooWide: LintRule = {
       const name = openingName(ctx, d);
       const ref = d._idAuthored === true ? `door "${d.id}"` : name;
       // No other kind takes the sizes of a swinging leaf.
-      const own = [
-        ...(d.leaf !== undefined ? ["`leaf`"] : []),
-        ...(d.clearOpening !== undefined ? ["`clear opening`"] : []),
-      ];
-      const without = own.length > 0 ? ` with no ${own.join(" or ")}` : "";
+      const own = sizeWords(d);
+      const without = own.length > 0 ? ` with no ${orList(own)}` : "";
       const panels = d.host?.arc
         ? "use "
         : `make it a ${slidesClear(d.width, ctx.rules) ? "`sliding` or " : ""}\`bifold\` door${without}, or `;
