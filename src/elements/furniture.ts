@@ -186,40 +186,35 @@ function hungOutline(f: RFurniture, theme: RenderCtx["theme"], sizes: RenderCtx[
 const HUNG_KINDS: ReadonlySet<string> = new Set(["range_hood", "wall_cabinet", "upper_cabinet", "wall_art"]);
 const isHung = (head: SceneNode | undefined): boolean => head?.lineType === "dashed" && head.paint.fill === "none";
 
-/** An outline in the pens of a piece that draws no symbol. */
-const footprintNode = (pts: Point[], { theme, sizes }: RenderCtx): SceneNode => ({
-  layer: "furniture",
-  prim: { t: "polygon", pts },
-  paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
-});
-
+/**
+ * An outline in the pens of a piece that draws no symbol, and its label. A plain box
+ * (`CompileOptions.plainFurniture`) has no fill where that would hide what stands there: a rug, a piece
+ * above the cut plane (also dashed), and an `open` one (a pergola, an L-sofa). A rectangle's `points`
+ * start with the two ends of the back.
+ */
 function renderFootprint(f: RFurniture, points: Point[], centre: Point, ctx: RenderCtx): SceneNode[] {
   const { theme, sizes } = ctx;
   const hung = f.poly ? hungOutline(f, theme, sizes) : null;
+  const { overhead, underlay, open } = (ctx.plainFurniture && !f.poly && drawingSpec(f.category)) || {};
   const nodes: SceneNode[] = [
-    hung ? { ...hung, prim: { t: "polygon", pts: points } } : footprintNode(points, ctx),
+    hung
+      ? { ...hung, prim: { t: "polygon", pts: points } }
+      : {
+          layer: "furniture",
+          prim: { t: "polygon", pts: points },
+          paint: {
+            fill: overhead || underlay || open ? "none" : theme.furnitureFill,
+            stroke: theme.furnitureStroke,
+            width: sizes.thin,
+            ...(overhead ? { dash: dashedPattern(sizes) } : {}),
+          },
+          ...(overhead ? { lineType: "dashed" as const } : {}),
+        },
   ];
   const labelAt = (at: Point) => (f.label ? furnitureLabelPrim(f.label, at, f.size, sizes.furnFont, f.poly) : null);
   // A label too long for an outline's own point still draws where the sheet's scan finds it room.
   const label = labelAt(centre) ?? (f.poly ? labelAt(polygonLabelPoint(f.poly)) : null);
   if (label) nodes.push({ layer: "furniture", prim: label, paint: { fill: theme.furnitureLabel } });
-  return nodes;
-}
-
-/**
- * A catalogued piece as its plain box (`CompileOptions.plainFurniture`): {@link renderFootprint}'s, but
- * with no fill where the symbol has none to hide what it overlaps. What is above the cut plane is
- * dashed, as its symbol is; a rug is an outline. `points` starts with the two ends of the back.
- */
-function renderPlain(f: RFurniture, points: Point[], centre: Point, ctx: RenderCtx): SceneNode[] {
-  const nodes = renderFootprint(f, points, centre, ctx);
-  const { overhead, underlay } = drawingSpec(f.category) ?? {};
-  if (!overhead && !underlay) return nodes;
-  const box = nodes[0]!;
-  const paint = { ...box.paint, fill: "none" };
-  nodes[0] = overhead
-    ? { ...box, paint: { ...paint, dash: dashedPattern(ctx.sizes) }, lineType: "dashed" }
-    : { ...box, paint };
   return nodes;
 }
 
@@ -841,12 +836,13 @@ export const furniture: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
-    const plain = ctx.plainFurniture === true;
+    const plain = ctx.plainFurniture;
+    // A plain stool takes the pens of the island's own box, which comes first.
     const whole = (own: SceneNode[]): SceneNode[] =>
       !f._seating
         ? own
         : plain
-          ? [...own, ...seatingOf(f)!.stools.map((s) => footprintNode(s, ctx))]
+          ? own.concat(seatingOf(f)!.stools.map((pts) => ({ ...own[0]!, prim: { t: "polygon", pts } })))
           : drawSeating(f, own, theme, sizes);
     if (f.poly) return whole(renderFootprint(f, f.poly, outlinePoint(f.poly), ctx));
     const deg = f.rotate ?? 0;
@@ -876,12 +872,7 @@ export const furniture: ElementDef = {
     // label is no exception: text is never mirrored, so it reads bottom to top on the plain
     // piece and on its reflection alike (`test/glyph-chirality.test.ts` pins both).
     if (nodes && f._mirror) nodes = mirrorGlyph(nodes, cx);
-    nodes ??= (plain ? renderPlain : renderFootprint)(
-      f,
-      rectCorners(rect.x, rect.y, rect.w, rect.h),
-      pointAt(cx, cy),
-      ctx,
-    );
+    nodes ??= renderFootprint(f, rectCorners(rect.x, rect.y, rect.w, rect.h), pointAt(cx, cy), ctx);
     return whole(deg === 0 ? nodes : nodes.map((n) => rotateNode(n, pointAt(cx, cy), deg)));
   },
   /**

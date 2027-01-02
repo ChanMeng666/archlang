@@ -340,7 +340,7 @@ export interface RenderCtx {
    */
   groundFillOf?(zone: string): string | undefined;
   /** `CompileOptions.plainFurniture`: a piece of furniture draws its box, not its symbol. */
-  plainFurniture?: true;
+  plainFurniture?: boolean;
 }
 
 /**

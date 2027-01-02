@@ -427,6 +427,7 @@ function drawingFacts(word: string): string {
   if (orientationMatters(word)) fields.push("oriented: true");
   if (isUnderlay(word)) fields.push("underlay: true");
   if (cutPlaneLayer(word) === "overhead") fields.push("overhead: true");
+  if (spec.open) fields.push("open: true");
   return fields.length ? `{ ${fields.join(", ")} }` : "{}";
 }
 

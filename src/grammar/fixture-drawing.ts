@@ -35,7 +35,7 @@ export const FIXTURE_DRAWING: readonly DrawingFacts[] = [
   { symmetric: true }, // plant
   {}, // car
   { symmetric: true, underlay: true }, // rug
-  { footprint: { along: 2600, depth: 1600 } }, // sofa_l
+  { footprint: { along: 2600, depth: 1600 }, open: true }, // sofa_l
   {}, // piano
   {}, // sun_lounger
   { symmetric: true }, // tree
@@ -54,7 +54,7 @@ export const FIXTURE_DRAWING: readonly DrawingFacts[] = [
   { footprint: { along: 600, depth: 700 }, oriented: true }, // bin
   { footprint: { along: 400, depth: 300 }, oriented: true }, // mailbox
   { footprint: { along: 400, depth: 300 }, oriented: true }, // ev_charger
-  { symmetric: true }, // pergola
+  { symmetric: true, open: true }, // pergola
   { symmetric: true }, // sandpit
   { symmetric: true }, // fire_pit
   { footprint: { along: 2400, depth: 1800 }, oriented: true }, // shed
@@ -114,8 +114,8 @@ export const FIXTURE_DRAWING: readonly DrawingFacts[] = [
   { footprint: { along: 2000, depth: 900 } }, // daybed
   { symmetric: true }, // pool
   {}, // garden_gate
-  { symmetric: true }, // gazebo
-  {}, // greenhouse
+  { symmetric: true, open: true }, // gazebo
+  { open: true }, // greenhouse
   { footprint: { along: 900, depth: 50 }, oriented: true, overhead: true }, // wall_art
   { footprint: { along: 1200, depth: 300 }, oriented: true }, // climber
   { footprint: { along: 2000, depth: 600 } }, // bamboo

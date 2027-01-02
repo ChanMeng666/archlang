@@ -1399,7 +1399,7 @@ export function drawScene(
     },
     ...(wording !== PLAIN_SHEET_TEXT ? { text: wording } : {}),
     ...(ir._zoneFills ? { groundFillOf: (zone: string) => ir._zoneFills!.tints.get(zone) } : {}),
-    ...(opts.plainFurniture ? { plainFurniture: true as const } : {}),
+    plainFurniture: opts.plainFurniture,
   };
   const ctxFor = (kind: string): RenderCtx => {
     const st = styledByKind.get(kind);
@@ -1559,8 +1559,8 @@ export function drawScene(
   const legendData =
     furnished && ir.legend
       ? sceneLegend(
-          // No symbol is drawn with `plainFurniture`, so the legend explains none.
-          opts.plainFurniture ? { ...ir, elements: ir.elements.filter((e) => e.kind !== "furniture") } : ir,
+          // No furniture symbol is drawn with `plainFurniture`, so the legend lists none.
+          opts.plainFurniture ? { ...ir, legendAll: false } : ir,
           hatches,
           drawnRooms,
           wording,
@@ -1941,7 +1941,7 @@ export function drawScene(
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
   if (keptJoins) keepFor(scene, keptJoins);
   if (rooms.length) AREA_ROOMS.set(scene, rooms);
-  attachSceneParts(scene, drawnElements, autoDims, registry, opts.plainFurniture === true);
+  attachSceneParts(scene, drawnElements, autoDims, registry, opts.plainFurniture);
   DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });
   DRAWN_LEADERS.set(scene, leaders);
   if (sheet?.grown && past) TEXT_PAST_SHEET.set(scene, past);
@@ -1997,7 +1997,7 @@ function attachSceneParts(
   drawn: readonly ElementNodes[],
   autoDims: readonly ElementNodes[],
   registry: Registry,
-  plain: boolean,
+  plain: boolean | undefined,
 ): void {
   let parts: ScenePart[] | undefined;
   Object.defineProperty(scene, "parts", {
@@ -2007,8 +2007,7 @@ function attachSceneParts(
       parts ??= [...drawn, ...autoDims].flatMap(({ el, from, to }, index) => {
         // A plain piece that draws its label stays flat, as an uncatalogued word does: a block turned
         // with the piece would turn the text.
-        const lettered =
-          plain && el.kind === "furniture" && scene.nodes.slice(from, to).some((n) => n.prim.t === "text");
+        const lettered = plain && el.kind === "furniture" && scene.nodes[to - 1]?.prim.t === "text";
         const part = to > from && !lettered ? registry.byKind.get(el.kind)?.cadPart?.(el) : undefined;
         // Thickness figures carry their formatted text through layout and lint. Only
         // CAD should measure whole millimetres again when the witnesses move. An

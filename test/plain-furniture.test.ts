@@ -7,6 +7,7 @@
  *   the DXF. The corpus pins (`byte-identity-baseline.ts`) hold that default to its measured digests.
  * - **One box a piece.** A piece draws its outline first, at the corners its size, place and turn give,
  *   and nothing else but its label and its stools.
+ * - **Nothing hidden.** A piece whose symbol is an outline over what stands in it is an outline here too.
  * - **The front can be found.** The outline's first two points are the ends of the piece's back, at
  *   every turn, and `describe()` gives that turn.
  * - **Blind summaries.** `describe()` and `lint()` take no such option, and the Scene memo keeps no
@@ -22,6 +23,7 @@ import { clearCache, compile, describe as describePlan, lint, toDxf } from "../s
 import { resolvePlan } from "../src/resolve-full.js";
 import { sceneMemoStats } from "../src/scene-memo.js";
 import { memoScene } from "../src/scene-memo-read.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { DEFAULT_THEME } from "../src/theme.js";
 import { REPO_ROOT, walkFiles } from "./helpers/corpus.js";
 import { worldFor as worldIn } from "./helpers/world.js";
@@ -50,6 +52,14 @@ const plan = (body: string): string => `plan "p" {
   units mm
   room id=r at (0,0) size 8000x6000 label "Living"
   ${body}
+}`;
+
+/** Every word of the catalogue, one a cell, each with the same clauses. */
+const catalogue = (clauses: string): string => `plan "p" {
+  units mm
+  ${FIXTURE_CATEGORIES.map(
+    (c, i) => `furniture id=p_${c} ${c} at (${(i % 20) * 2500},${Math.floor(i / 20) * 2500}) ${clauses}`,
+  ).join("\n  ")}
 }`;
 
 suite("plainFurniture: each piece as its plain box", () => {
@@ -160,6 +170,13 @@ suite("plainFurniture: each piece as its plain box", () => {
     const src = plan("furniture wardrobe at (1000,1000) size 1600x600\n  legend all");
     expect(compile(src, { noCache: true }).svg).toMatch(/wardrobe/i);
     expect(compile(src, { noCache: true, plainFurniture: true }).svg).not.toMatch(/wardrobe/i);
+    // With nothing else to explain there is no panel; what is not furniture stays in it.
+    expect(compile(src, { noCache: true, plainFurniture: true }).svg).not.toMatch(/legend/i);
+    const tiled = src.replace('label "Living"', 'label "Living" floor tile');
+    const listed = compile(tiled, { noCache: true, plainFurniture: true });
+    expect(listed.errors).toEqual([]);
+    expect(listed.svg).toMatch(/>legend</i);
+    expect(listed.svg).not.toMatch(/wardrobe/i);
   });
 
   it("gives DXF a turned block a piece, and leaves a lettered one flat; the PDF draws it", async () => {
@@ -178,10 +195,71 @@ suite("plainFurniture: each piece as its plain box", () => {
     expect(boxes.length).toBeLessThan(symbols.length);
   });
 
-  it("is within the drawing estimate, which does not know the option", () => {
+  it("has no fill where the symbol's own outline has none, for every word of the catalogue", () => {
+    // The symbol is the other side of the comparison, so a new hollow family is caught here. The mirror and
+    // the L-sofa are filled as symbols: a mirror hangs above the floor, and an L's box has an empty corner.
+    const hollowBox = new Set(["mirror", "sofa_l", "corner_sofa"]);
     const sizes = compile(plan(""), { noCache: true }).scene!.sizes;
-    for (const c of FIXTURE_CATEGORIES)
-      expect(fixtureGlyph(c, { x: 0, y: 0, w: 600, h: 600 }, DEFAULT_THEME, sizes)!.length, c).toBeGreaterThan(1);
+    const by = piecesOf(catalogue("size 900x900"));
+    let hollow = 0;
+    for (const c of FIXTURE_CATEGORIES) {
+      const own = fixtureGlyph(c, { x: 0, y: 0, w: 900, h: 900 }, DEFAULT_THEME, sizes)![0]!;
+      const unfilled = own.paint.fill === "none" || hollowBox.has(c);
+      if (unfilled) hollow++;
+      expect(by.get(`p_${c}`)![0]!.paint.fill, c).toBe(unfilled ? "none" : DEFAULT_THEME.furnitureFill);
+    }
+    expect(hollow).toBeGreaterThanOrEqual(20);
+  });
+
+  for (const [word, size] of [
+    ["pergola", "2800x2000"],
+    ["gazebo", "2800x2800"],
+    ["greenhouse", "2800x2000"],
+    ["sofa_l", "2600x1600"],
+    ["corner_sofa", "2600x1600"],
+  ] as const)
+    it(`a ${word} hides neither what stands in it nor the paving, whichever is written first`, () => {
+      const around = `furniture id=around ${word} at (1000,1000) size ${size}`;
+      const inside = "furniture id=inside coffee_table at (2300,2000) size 500x500";
+      const paving = "outdoor id=deck patio at (500,500) size 4000x4000";
+      for (const lines of [
+        [paving, around, inside],
+        [paving, inside, around],
+      ]) {
+        const nodes = plain(plan(lines.join("\n  "))).scene!.nodes;
+        const isOf = (id: string) => nodes.filter((n) => n.elementId === id);
+        expect(isOf("inside")[0]!.paint.fill).toBe(DEFAULT_THEME.furnitureFill);
+        expect(isOf("deck").length).toBeGreaterThan(0);
+        expect(isOf("around").map((n) => [n.prim.t, n.paint.fill, n.lineType])).toEqual([
+          ["polygon", "none", undefined],
+        ]);
+      }
+    });
+
+  it("stays within the drawing estimate, its label and its stools counted", () => {
+    const def = BUILTIN_REGISTRY.byKind.get("furniture")!;
+    const check = (src: string, pieces: number) => {
+      const by = piecesOf(src);
+      const els = resolvePlan(src).ir!.elements.filter((e) => e.kind === "furniture");
+      expect(els).toHaveLength(pieces);
+      for (const el of els) expect(by.get(el.id)!.length, el.id).toBeLessThanOrEqual(def.drawCost!(el));
+      return [...by.values()];
+    };
+    const count = FIXTURE_CATEGORIES.length;
+    for (const shape of ["size 2000x2000", "size 2200x1400 rotate 90", "size 60x60"]) {
+      const drawn = check(catalogue(`${shape} label "A"`), count);
+      // The label is drawn, so it is counted: every piece but those too small for one.
+      if (!shape.includes("60x60")) expect(drawn.every((n) => n.at(-1)!.prim.t === "text")).toBe(true);
+    }
+    for (const stools of [1, 2, 3])
+      for (const shape of [
+        "at (1200,1500) size 2400x1000 seating bottom",
+        "polygon (1200,1500) (3600,1500) (3600,2500) (1200,2500) seating edge from (3600,2500) to (1200,2500)",
+      ]) {
+        const src = plan(`furniture id=i island ${shape} stools ${stools} overhang 300 label "Bar"`);
+        // Its box, its label and a box a stool.
+        expect(check(src, 1)[0]).toHaveLength(2 + stools);
+      }
   });
 
   it("describe() and lint() are blind to it, and the compile cache keeps the two drawings apart", () => {
