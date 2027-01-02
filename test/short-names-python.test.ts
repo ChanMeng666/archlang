@@ -152,7 +152,8 @@ describe.skipIf(!available && !process.env.CI)("the Python entry point", { timeo
       'TypeError: source must be a str, not bytes; decode it first, for example source.decode("utf-8")',
     );
     expect(r.seen).toBeNull();
-    expect(run(["-c", "import archlang; archlang.compile(None)"]).stderr).toContain("must be a str, not NoneType\n");
+    const none = run(["-c", "import archlang; archlang.compile(None)"]).stderr;
+    expect(none.replaceAll("\r\n", "\n")).toContain("must be a str, not NoneType\n");
   });
 
   it("compile(level=) names the storey", () => {
