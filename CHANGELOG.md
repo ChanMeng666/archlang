@@ -9,6 +9,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
+  off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
+  is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
+  `W_LABEL_LIMIT`, which now says so: a polygon's label not yet placed stands at its centroid. There a surface's
+  label, or the area figure of a room with no name, may lie off its own outline, and a piece of furniture's
+  label that does not fit is left out.
+- **Behaviour change.** `W_PATH_TOO_NARROW` now names every room that one narrow door, demolished-wall passage
+  or stair across a door holds: "The walk to "Bath", "Bed" and "Study" meets the same bottleneck." Past four it
+  names three and counts the rest. It used to name only the room written first, so moving a `room` line changed
+  the warning. The warning is now on the room fewest doors in from the entrance, whatever the order, and the same
+  on a turned or mirrored page for rooms with a label or an id. Where a room further in was written first and its warning named two doors, the
+  nearer room behind only the first door now has its own warning as well. An `expect` on a room the warning has
+  left is then unused. A plan without this warning does not gain it.
+- **Behaviour change.** A `sofa_l` or `corner_sofa` is now checked as the L it draws, not as its whole rectangle
+  ([#2836](https://github.com/ChanMeng666/archlang/issues/2836)). A coffee table, the end of a partition or a column in its empty
+  corner no longer raises `W_FURNITURE_OVERLAP` or `W_FURNITURE_WALL_COLLISION`, and the corner is floor for the walking checks, for doorway
+  approaches and for the clear space in front of other pieces. `repair` and `furnish` read the same L, turned
+  and mirrored as it is drawn, so `repair` leaves such a table where it is, and its report on
+  a piece it leaves in place names no wall or piece that only the empty corner meets. Each run is measured by itself, so a wall or an
+  approach that both only graze is clear. Existing plans can lose warnings, and the
+  figures in `describe().circulation` can change. A plan can gain one too: where only the box stood in a doorway, the plan
+  that had `W_DOORWAY_BLOCKED` can now have `W_EXIT_APPROACH_BLOCKED`, for a run that crosses the way out farther in. The
+  piece's `size`, its label and the drawing do not change. A door's swing is still checked against the whole rectangle, and
+  `suggest` still keeps clear of the whole rectangle.
+- A plan that draws only the lot line of its `site { boundary … }` or its positioning `axes` is no
+  longer reported as empty (`W_EMPTY_PLAN`). Of several storeys, an empty one is reported
+  unless its page draws the lot line or the axes. On a single-storey plan, a `boundary` that is refused now
+  gives its own error alone. The other fields of a `site` draw nothing, so a plan with only those is still reported.
+- `W_EMPTY_PLAN` no longer says "nothing to draw". A plan with only a shown `route` or `notes` does draw them, and is
+  still reported. The message now says that it draws no element, lot line or axes, and that those two do not count.
+- The hint of `W_DOORWAY_BLOCKED` for a piece drawn with `polygon` gives the shortest distance found that leaves the
+  piece in its room and brings none of the warnings about placing furniture: clear zones, the floor behind an
+  island's stools, the floor inside an exit and the worktop beside a hob included. Where no such move is found, it
+  gives no distance. The walks through the plan are not measured again. The hint of `W_SWING_OBSTRUCTED` no longer
+  says that `archlang repair` moves such a piece, which it never does.
+- When a piece reaches past the `within` of a `clear` zone, the hint to move it back now appears only if it can stand
+  there: inside its room, outside every zone another piece declares and the floor an island asks for with
+  `clear behind`, off the floor inside an exit, and with no hob left without its worktop and no fixture without its
+  wall. It is left out too where the same statement draws another piece, a `facing` or `keep` names the piece, or a
+  chair would end up facing away from its table. Other hints of the warning stay. The hint that moves a piece out of a
+  clear corner now reads all of these too. The walks through the plan are not measured again.
+- A wide doorway in a tightly curved wall is no longer said to be clear when something stands too near
+  one of its jambs. `W_DOORWAY_BLOCKED`, `W_EXIT_APPROACH_BLOCKED` and `W_LEAF_ACROSS_DOORWAY` measure from the
+  wall's face at the middle of the opening, and on the side the wall curves round the face at the
+  jambs is nearer. Lint coverage now reports `curved-approach` there, and `describe --facts clearances` gives
+  the doorway `approach: null` with `unmeasured: "host"`. Which doorways are reported as blocked does not change.
+  [Analysis](https://archlang.uk/analysis).
+- `finish`, `repair` and the positions quoted in furniture hints keep the floor in front of a doorway in a
+  slanting wall clear. They used to put a bed or a dining table there.
+- Where the only free places for a fixture stand near a doorway in a curved wall whose clear floor is not
+  measured, the hint says so. It used to say that no position was clear of the doors.
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island
@@ -50,7 +101,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - When two moves run into each other, one is still made if the plan is better for it. Before, both were refused.
   - A walk that is too narrow already is not made narrower, unless a piece has to come out of a wall. The report
     then gives both widths. Nor is a room sealed off at its own door. Only the piece that would do it stays behind.
-  - The report gives the real reason a piece stopped instead of "repair's fixpoint ended". It names a new warning
+  - The report gives the real reason a piece stopped, such as a walk it would narrow or a doorway in a curved
+    wall, instead of "repair's fixpoint ended". It names a new warning
     that a move brought: a bath with no free place along its wall, for one, can end away from it.
   - "Swap W and H" comes with the `at`, `size` and `rotate` to write, where one of the places tried is clear.
   - A piece that ends where it began keeps your own statement.
@@ -81,6 +133,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bedroom (`W_BATH_VIA_BEDROOM`). `suggest` had openings to offer for them, and the button stayed hidden.
 - When the playground picks a lint profile for you, the Lint list follows at once. It showed the default profile's
   list beside the new name until the next redraw.
+- The [playground](https://playground.archlang.uk) no longer picks `residential-basic` for a kitchen in a building that
+  is not a home, such as one beside a "Staff room" or a "Cafe", and takes its pick back when you open such a plan after
+  a home. It now reads the plan as the default lint rules do, and reads every storey whichever is on screen. A profile
+  you chose yourself stays, `default` included. The note beside the heading of **Suggest topology**'s list is smaller.
 - On a storey that draws a street, a walled yard whose only gate opens onto water counts as closed. Where such a yard
   was too much to read, nothing said so, and a door into it was listed as an entrance. `describe` now gives
   `access.walled_courts_omitted`, `lint` lists the check as skipped and `suggest` answers `incomplete: true`.
@@ -161,6 +217,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and which checks passed, failed, never ran or are unknown. Changes that cancel out in a total are still listed one by
   one, and a line that changes more than was asked is named with the words. Lines that change nothing drawn, such as a
   `keep`, are given by number only. It also checks such a sheet when one is sent back.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/SHEETS.md)
+  also puts the plan, the detail of one door, the quantities and the revision sheet into one four-page PDF. Each
+  door, room, window and row refers to its place on the other sheets, where it has one, and back, as a link and in print.
+  The table of quantities now names the doors or windows that a count lost, and the row each went to.
 - In the repository only: [cad-cases.md](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/cad-cases.md)
   reads four walls and the named window blocks of a plan DXF into a draft, lists what the file leaves open, and shows how to
   check a surveyor's mesh.

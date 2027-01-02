@@ -202,7 +202,7 @@ function noFixtureHint(ctx: LintContext, r: RRoom): string {
   if ("stmts" in paste)
     return `Place the fixtures that make it a ${noun(r)} (nothing to import) — e.g. ${paste.stmts.map((s) => `\`${s}\``).join(" and ")}.`;
   const fp = paste.footprint;
-  return `Place the fixtures that make it a ${noun(r)} (nothing to import), ${named}: ${an(`\`${paste.item.category}\``)}${fp ? ` (${fmt2(fp.along)} along a wall, ${fmt2(fp.depth)} deep)` : ""} does not fit, because ${pasteFailureWhy(ctx, paste.failure)}.`;
+  return `Place the fixtures that make it a ${noun(r)} (nothing to import), ${named}: ${an(`\`${paste.item.category}\``)}${fp ? ` (${fmt2(fp.along)} along a wall, ${fmt2(fp.depth)} deep)` : ""} ${paste.failure === "approach-unmeasured" ? "has no place the check can vouch for" : "does not fit"}, because ${pasteFailureWhy(ctx, paste.failure)}.`;
 }
 
 /** The `W_ROOM_NO_FIXTURE` hint's {@link pasteSet} of a room, taken once per lint context and
@@ -237,6 +237,8 @@ export function pasteFailureWhy(ctx: LintContext, failure: PasteFailure, categor
     return "no position tried on its walls cleared the doors and furniture while keeping the headboard away from low windows, so place the bed by hand or make room first";
   if (failure === "stove-unverified")
     return "this lint run reached its limit for checking stove placements between worktops, so place the stove by hand";
+  if (failure === "approach-unmeasured")
+    return "the positions found clear of everything else stand near a doorway in a curved wall, whose clear floor is not measured, so place it by hand, clear of that doorway";
   if (failure === "side-wall")
     return `no position tried on its walls was clear and had its centreline within ${ctx.rules.wcAccessibleSideWallMaxMm} mm of a side wall, as an accessible WC needs, so place it by hand, or make room first`;
   return failure === "grid"

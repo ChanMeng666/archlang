@@ -4,7 +4,7 @@ import { tryChargeAdvice } from "./expr.js";
 import type { Entry } from "./ir/expand.js";
 import type { ResolveGroup } from "./ir/groups.js";
 import type { WallSegment } from "./geometry.js";
-import type { Run } from "./opening-relation.js";
+import type { Run } from "./opening-run.js";
 import { JUNCTION_EPS } from "./opening-junctions.js";
 
 export function placedCut(entry: Entry | null | undefined) {

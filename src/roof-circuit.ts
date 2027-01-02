@@ -7,7 +7,7 @@
 import type { Point, RoofNode } from "./ast.js";
 import type { RWall, RoofWallRing } from "./ir/types.js";
 import type { ResolveCtx, TransformCtx } from "./registry.js";
-import { noteDoorway } from "./attach.js";
+import { noteDoorway } from "./wall-clauses.js";
 import { ringTurns } from "./elements/roof-edges.js";
 import { chargeSteps } from "./expr.js";
 import { wallHasArc } from "./geometry.js";

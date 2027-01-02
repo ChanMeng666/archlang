@@ -120,7 +120,8 @@ import {
   placeRouteLabels,
   relocateLabels,
   underLabels,
-  wallBands,
+  labelWalls,
+  type LabelWalls,
   wrapLabels,
 } from "./label-placement.js";
 import { GridIndex } from "./geometry/grid-index.js";
@@ -1050,6 +1051,7 @@ function restationThickness(
   figures: readonly DrawnFigure[],
   budget: number,
   leaders: readonly DrawnLeader[] = [],
+  walls: LabelWalls = labelWalls(drawnView(ir)),
 ): { dims: (RDim | null)[]; changed: boolean; unplaced: UnplacedThickness[] } {
   const out: (RDim | null)[] = figures.map((f) => f.dm);
   const unplaced: UnplacedThickness[] = [];
@@ -1118,7 +1120,7 @@ function restationThickness(
         // Ruling B of #1019; card ARC1c), so no thickness figure moves with card ARC1b.
         for (const leaf of tangentDoorLeaves(el as RDoor)) ink(sectorOf(leaf));
       }
-      for (const b of wallBands(drawnView(ir), 0)) ink(rectRing(b));
+      for (const b of walls()) ink(rectRing(b));
       let vertices = 0;
       for (const ink of all) vertices += ink.ring.length;
       if (!spend(all.length + vertices)) break;
@@ -1725,12 +1727,24 @@ export function drawScene(
   // Then a room's label the two could not clear shrinks (`fitLabels`), which changes the
   // lettering of that label alone, so it is measured after every other label has landed. It
   // reads the storey after the demolition, as `W_ANNOTATION_OVERLAP` does.
-  wrapLabels(nodes, labelGroups, ir, sizes);
-  relocateLabels(nodes, labelGroups, ir, sizes, work, chains);
+  // The passes share one list of the walls' bands; the fit reads its own where a wall is marked for
+  // demolition, which the drawing keeps and the fit's plan does not.
+  const walls = labelWalls(ir);
+  wrapLabels(nodes, labelGroups, ir, sizes, walls);
+  relocateLabels(nodes, labelGroups, ir, sizes, work, chains, walls);
   // A label the fit could not clear may leave its floor, with a leader (card AL3b), on a count of
   // its own; what it led is kept beside the Scene for the rule.
   const leaders: DrawnLeader[] = [];
-  const fitSpent = fitLabels(nodes, labelGroups, drawnElements, plan, sizes, leaders, work);
+  const fitSpent = fitLabels(
+    nodes,
+    labelGroups,
+    drawnElements,
+    plan,
+    sizes,
+    leaders,
+    work,
+    plan.walls === ir.walls ? walls : undefined,
+  );
 
   // A wall-thickness figure `dims auto` wrote over a room's name or area figure, as the labels
   // finally stand, moves to a place clear of everything drawn so far, or is not drawn (card AL5,
@@ -1753,6 +1767,7 @@ export function drawScene(
       figures,
       fitWork(plan) - fitSpent,
       leaders,
+      walls,
     );
     if (placed.changed) {
       redrawFigures(placed.dims);

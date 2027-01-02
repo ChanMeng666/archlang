@@ -593,7 +593,11 @@ export function doorDetail(revision, evidence = [], options = {}) {
   for (const [i, [key, line]] of body.slice(0, body.length > room ? room - 1 : room).entries())
     p.write(key, [215, 101 + i * 4], line, { bold: !i || key.startsWith(`note.${HANDLE}`) });
   if (body.length > room)
-    p.write("note.more", [215, 101 + (room - 1) * 4], `${body.length - room + 1} more lines stand in the JSON report`);
+    p.write(
+      "note.more",
+      [215, 101 + (room - 1) * 4],
+      `${body.length - room + 1} more lines stand in the text that detail.mjs prints`,
+    );
   p.line("foot", [7, 271], [PAGE.width - 7, 271], 0.35);
   p.write("foot.sheet", [12, 280], SHEET, { size: 6, bold: true });
   p.write("foot.door", [40, 277], `Door ${clip(id, 60)}, level ${level}. See door ${clip(id, 60)} on ${PLAN_SHEET}`, {

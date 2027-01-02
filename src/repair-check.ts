@@ -1,6 +1,7 @@
 /** Check repair trials through resolve and the drawing estimate before accepting a furniture edit. */
 import type { TakeSteps } from "./analyze/column-parts.js";
 import { rectOf } from "./analyze/size-rect.js";
+import { drawnRuns, footprintOutline } from "./drawn-runs.js";
 import { echoName } from "./element-name.js";
 import { collidesInPlan } from "./fixtures-catalog-facts.js";
 import { sameIsland, stoolsOf } from "./seating-stools.js";
@@ -8,7 +9,7 @@ import { segmentsOfWall } from "./geometry.js";
 import { polygonsOverlap, rectRing, VERTEX_EPS } from "./geometry/polygon.js";
 import { polygonsOverlapCost } from "./geometry/polygon-extra.js";
 import { type BBox, rectsOverlap } from "./geometry/rect.js";
-import { wallIntrusionDepth } from "./geometry/wall-intrusion.js";
+import { runsWallIntrusionDepth, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
 import type { ResolvedPlan, RFurniture, RWall } from "./ir.js";
 import { WALL_COLLISION_SLACK_MM } from "./lint/measure.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
@@ -68,8 +69,12 @@ export function repairWall(w: Pick<RWall, "id" | "_derived">): string {
   return wallPhraseOf({ id: w.id, _derived: { ...d, between: [echoName(a), echoName(b)] } });
 }
 
+/** What a piece that is no outline covers: its box, or the two runs of a drawn L. */
+const bodies = (f: RFurniture): readonly BBox[] => drawnRuns(f) ?? [rectOf(f)];
+
 /** The same resolved pair question for a proposed arrangement and the returned one.
- * A trial measures rectangles in the instance frame and can reuse a fixed pair of outlines. */
+ * A trial measures rectangles in the instance frame and can reuse a fixed pair of outlines. A drawn L
+ * is its two runs: a piece in its open corner overlaps neither. */
 export function repairOverlap(
   a: RFurniture,
   b: RFurniture,
@@ -84,12 +89,12 @@ export function repairOverlap(
   const br = rectOf(b);
   if (!inView && !rectsOverlap(rectOf(a), br)) return false;
   if (!collidesInPlan(a.category, b.category) || sameIsland(a, b)) return false;
-  if (inView) return trial.overlapSeen(a, br);
-  if (!a.poly && !b.poly) return true;
+  if (inView) return trial.overlapSeen(a, br) && bodies(b).some((r) => trial.overlapSeen(a, r));
+  if (!a.poly && !b.poly) return bodies(a).some((p) => bodies(b).some((q) => rectsOverlap(p, q)));
   const meet = () => {
-    pay((a.poly?.length ?? 4) + (b.poly?.length ?? 4));
-    const p = a.poly ?? rectRing(rectOf(a));
-    const q = b.poly ?? rectRing(br);
+    const p = footprintOutline(a) ?? rectRing(rectOf(a));
+    const q = footprintOutline(b) ?? rectRing(br);
+    pay(p.length + q.length);
     pay(polygonsOverlapCost(p, q, VERTEX_EPS));
     return polygonsOverlap(p, q, VERTEX_EPS);
   };
@@ -147,7 +152,10 @@ export function finalBlockers(ir: ResolvedPlan, pieces: RFurniture[], take: Take
       floor ??= prepare();
       const { segs, openings, name } = floor;
       const box = rectOf(f);
-      const hit = segs.find((s) => wallIntrusionDepth(box, s, openings, pay) > WALL_COLLISION_SLACK_MM);
+      const runs = drawnRuns(f);
+      const depth = (s: (typeof segs)[number]): number =>
+        runs ? runsWallIntrusionDepth(runs, s, openings, pay) : wallIntrusionDepth(box, s, openings, pay);
+      const hit = segs.find((s) => depth(s) > WALL_COLLISION_SLACK_MM);
       if (hit) faults.push(`penetrates ${name(hit)}`);
       if (isLoungeSeat(f.category) && segs.length) {
         if (!cuts) {

@@ -483,10 +483,10 @@ describe("polygonal furniture", () => {
     // RM9.949 (was 67df1971): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.820 (was 67df1971): overall size rounded to 0.01 mm.
     [6, "ed63c2d8fddf03f3ead438bc3f56bd99ff1ab4674d86015a06699cb8b2a137bb"],
-    // RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was c434b2ec). RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM9.949 (was 0758890c): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.820 (was 0758890c): overall size rounded to 0.01 mm.
-    [12, "c434b2ecc9f4b6c8875bdf8c5192e27ff803bfedc47cdf9dcf9c8978c2a551f5"],
+    [12, "6014ad1061d6a6327e1f90adbb6fd100e43511e1f6b6017de68dffc0e9462bdb"],
     // RM9.949 (was c4d4112c): a sliding door is read by its one moving panel, or the example door changed.
     [18, "7ace9037bedf29f0878e7919339a6af7102e9923df89c2e32d0c17b31d36c646"],
     // RM9.949 (was bc90edc6): a sliding door is read by its one moving panel, or the example door changed.

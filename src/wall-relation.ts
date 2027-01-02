@@ -29,7 +29,7 @@ import type { Diagnostic } from "./diagnostics.js";
 import { chargeSteps, idHint } from "./expr.js";
 import { noLine } from "./room-datums.js";
 import type { WallRelation } from "./ir.js";
-import type { DatumAccess } from "./opening-relation.js";
+import type { DatumAccess } from "./opening-run.js";
 import { deriveAround, deriveBetween, type TileRoom, type TilingRefusal } from "./room-tiling.js";
 
 /** What a pairwise wall resolves to: its points, whether they close, and the relation. */

@@ -83,7 +83,7 @@ export function pdfOrderFaults(ops: readonly PdfOperator[]): string[] {
 }
 
 /** Every indirect object of a PDF: its dictionary text and, where it has one, its inflated stream. */
-function pdfObjects(pdf: Uint8Array): Map<string, { dict: string; stream?: string }> {
+export function pdfObjects(pdf: Uint8Array): Map<string, { dict: string; stream?: string }> {
   const buf = Buffer.from(pdf);
   const text = buf.toString("latin1");
   const xref = Number(

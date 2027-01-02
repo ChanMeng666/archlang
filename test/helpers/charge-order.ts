@@ -28,8 +28,8 @@
  *
  * A piece of work's cost restates the rate its charge in `src/` uses: the cell rates (imported), the
  * priced fallback's 3 a key or comparison, 120 a column and 40 a row (`GridIndex.populated`), the
- * enclosure rule's 140 a pair and 200 a warning, and `BoxSums`' `entryReads` and `hitReads` (local
- * constants, not exported). A retuned rate turns a test red for a reason that is not the order: read the
+ * enclosure rule's 140 a pair and 200 a warning, `BoxSums`' `entryReads` and `hitReads`, and the label
+ * setup's rates a wall point, a band piece and a stroke (local constants, not exported). A retuned rate turns a test red for a reason that is not the order: read the
  * new rate in `src/` and carry it here; never move a number to make a test green.
  */
 
@@ -42,11 +42,13 @@ import {
   type GridBox,
   GridIndex,
 } from "../../src/geometry/grid-index.js";
-import { RING_READS_PER_STEP } from "../../src/geometry/polygon.js";
+import { polygonLabelPoint, RING_READS_PER_STEP } from "../../src/geometry/polygon.js";
 import type { BBox } from "../../src/geometry/rect.js";
 import type { ResolvedPlan, RRoom } from "../../src/ir.js";
-import { drawStorey, meterDraw, storeyDrawn } from "../../src/draw-meter.js";
-import { BoxSums, type LabelGroup, relocateLabels } from "../../src/label-placement.js";
+import { chargeLabelSetup, drawStorey, FREE_LABEL_SETUP, meterDraw, storeyDrawn } from "../../src/draw-meter.js";
+import { arcSteps } from "../../src/geometry/arc.js";
+import { edgeLines } from "../../src/label-fit.js";
+import { BoxSums, type LabelGroup, meanExtent, relocateLabels, wallBands } from "../../src/label-placement.js";
 import type { RenderSizes, SceneNode } from "../../src/scene.js";
 import { buildLintContext } from "../../src/lint/context.js";
 import { BOUNDARY_EDGE_PAIR_READS, boundaryNoWall } from "../../src/lint/rules/enclosure.js";
@@ -528,6 +530,161 @@ export function relocationGroupEntries(): Entry[] {
   meterDraw(() => {
     drawStorey();
     relocateLabels([node], groups, ir, { roomFont: 200 } as RenderSizes);
+  });
+  return ledger.entries;
+}
+
+/** `p`, telling `first` the first time its `x` is read. */
+function watched(p: { x: number; y: number }, first: () => void): { x: number; y: number } {
+  let read = false;
+  return {
+    get x() {
+      if (!read) first();
+      read = true;
+      return p.x;
+    },
+    y: p.y,
+  };
+}
+
+/** What a wall's point and a piece of its band are charged (`wallQuads`, `src/label-placement.ts`). */
+const WALL_POINT_READS = 20;
+const WALL_PIECE_READS = 80;
+
+/**
+ * The relocation's walls (`wallBands`, card RM9.184), its `pay` recorded: a straight wall, then a
+ * curved one. Work: each wall's points read (seen as its thickness is) and the pieces of a segment (seen
+ * as the point it starts at is read, the curved one's off its arc).
+ */
+export function wallBandsEntries(): Entry[] {
+  const ledger = new Ledger();
+  const wall = (points: { x: number; y: number }[], arcs?: unknown[]) => {
+    let asked = false;
+    const w = { id: "w", kind: "wall", category: "partition", points, ...(arcs ? { arcs } : {}) };
+    Object.defineProperty(w, "thickness", {
+      get() {
+        if (!asked) ledger.work("wall points", points.length * WALL_POINT_READS);
+        asked = true;
+        return 100;
+      },
+    });
+    return w;
+  };
+  const arc = { center: { x: 0, y: 0 }, r: 1000, a: { x: 1000, y: 0 }, b: { x: 0, y: 1000 }, sweep: Math.PI / 2 };
+  const pieces = arcSteps({ ...arc, start: 0 });
+  // `arcTessellate` reads the arc's first point once it has its count; `arcSteps` reads none.
+  let turned = false;
+  const curve = {
+    ...arc,
+    start: 0,
+    get a() {
+      if (!turned) ledger.work("curved band pieces", pieces * WALL_PIECE_READS);
+      turned = true;
+      return arc.a;
+    },
+  };
+  const walls = [
+    wall([watched({ x: 0, y: 0 }, () => ledger.work("band piece", WALL_PIECE_READS)), { x: 4000, y: 0 }]),
+    wall([arc.a, arc.b], [curve]),
+  ];
+  wallBands({ walls, elements: walls } as unknown as ResolvedPlan, 30, ledger.pay);
+  return ledger.entries;
+}
+
+/** {@link meanExtent} over 40 boxes, its `pay` recorded (card RM9.184): a read a box, before any. */
+export function meanExtentEntries(): Entry[] {
+  const ledger = new Ledger();
+  const boxes: BBox[] = Array.from({ length: 40 }, (_, i) => ({ x: i * 500, y: 0, w: 400, h: 400 }));
+  Object.defineProperty(boxes, Symbol.iterator, {
+    configurable: true,
+    value(this: BBox[]) {
+      ledger.work("extents", this.length);
+      return Array.prototype[Symbol.iterator].call(this);
+    },
+  });
+  meanExtent(boxes, ledger.pay);
+  return ledger.entries;
+}
+
+/** What a stroke's box is charged (`STROKE_SETUP_READS`, `src/label-fit.ts`). */
+const STROKE_SETUP_READS = 60;
+
+/**
+ * The index of the lines a surface's label keeps off (`edgeLines`, `src/label-fit.ts`, card RM9.184), its
+ * charges read off the drawing's meter once the storey's free setup is spent: three rails, built on the
+ * first read. Work: the strokes boxed (seen as the first is read) and each insert. Nothing is charged, and
+ * nothing built, before the read: `eager` is what was counted by then.
+ */
+export function strokeIndexEntries(): { entries: Entry[]; eager: number } {
+  const ledger = new Ledger(() => storeyDrawn()![3]!);
+  let eager = 0;
+  const rails = 3;
+  const nodes = Array.from({ length: rails }, (_, i) => {
+    const a = { x: i * 1000, y: 0 };
+    return {
+      layer: "furniture",
+      prim: {
+        t: "line",
+        a: i === 0 ? watched(a, () => ledger.work("strokes", rails * STROKE_SETUP_READS)) : a,
+        b: { x: i * 1000, y: 900 },
+      },
+      paint: {},
+    } as unknown as SceneNode;
+  });
+  const restore = observeGridIndex(ledger.work);
+  try {
+    meterDraw(() => {
+      drawStorey();
+      chargeLabelSetup(FREE_LABEL_SETUP);
+      const lines = edgeLines(nodes, 0, nodes.length)!;
+      eager = ledger.entries.length + storeyDrawn()![3]!;
+      lines.near({ x: 0, y: 0, w: 100, h: 100 });
+    });
+  } finally {
+    restore();
+  }
+  return { entries: ledger.entries, eager };
+}
+
+/**
+ * The search for a label's point on a ring whose centroid is off its floor (`polygonLabelPoint`, card
+ * RM9.184), its `pay` recorded. Work, each seen at the first vertex read since the last charge: the ring's
+ * own facts, then each run of edges and each containment test, at what was charged for it. `unpaid` is a
+ * vertex's coordinate read past what the charge before it covers.
+ */
+export function labelPointEntries(): Entry[] {
+  const ledger = new Ledger();
+  const corners = [
+    [0, 0],
+    [9000, 0],
+    [9000, 1000],
+    [1000, 1000],
+    [1000, 8000],
+    [9000, 8000],
+    [9000, 9000],
+    [0, 9000],
+  ] as const;
+  let charged = 0;
+  let reads = 0;
+  let charges = 0;
+  const read = (): void => {
+    reads++;
+    const kind = charges === 1 ? "ring" : charged === 8 * corners.length ? "contains" : "edges";
+    if (reads === 1) ledger.work(kind, charged);
+    else if (reads > charged) ledger.work("unpaid", 1);
+  };
+  const ring = corners.map(([x, y]) => ({
+    get x() {
+      read();
+      return x;
+    },
+    y,
+  }));
+  polygonLabelPoint(ring, (n) => {
+    ledger.pay(n);
+    charges++;
+    charged = n;
+    reads = 0;
   });
   return ledger.entries;
 }
