@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** An intent check understands more room labels. `dining-room` is now the same concept as `dining`,
+  so a room labelled just "Dining" meets it, and both are met by a room with `uses dining` beside another use, such as
+  "Cocina-comedor". `reception`, `meeting-room`, `consulting-room`, `private-office`, `suite`,
+  `unit` and `master-bedroom` read Spanish and Portuguese names, with or without accents: "Recepción", "Sala de reuniões",
+  "Apartamento". The name has to come first, so "Quarto de banho principal" is not the main bedroom. A brief that
+  failed on such a room can now pass, and one that sets a maximum can now count it. The least area
+  a brief asks of `dining-room` is now added to those of its other rooms, so a brief whose minimums pass its total now
+  reports `E_INTENT_INFEASIBLE`. `SYNONYMS_VERSION` is 2: never compare
+  scores or evaluation rates from before and after this change. Drawings, `describe` and `lint` are unchanged. See
+  [concept matching](https://github.com/ChanMeng666/archlang/blob/main/docs/intent.md#concept-matching).
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
