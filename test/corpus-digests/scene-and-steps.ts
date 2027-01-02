@@ -79,7 +79,7 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 32eddc19).
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 76523b52). RM9.520: window_10 moves 28.3 mm onto its arc (was 62c24c44); RM9.299: dishwasher, dryer, fridge redrawn (was 976c30d8). net room stamps and basis note (was 806c5aa4); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was d6162020); SR7.73: lounger drawn along its length (was 1970f822); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 03c7cfac); SR7.1 (was a15ad11d; chains stand off the building, not the ground); SR7.37 (was e9cdb539; label mask); H10: +32 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header of test/rectilinear-rooms-byte-identity.test.ts (was c0385530); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 5522225a); CV11-examples (was 7dce772e): example source edited (hob landings added)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a7b354a2).
-  ["3c80bc87d6cdf716e7e66cae131ac883a5c0a3ed1e8f382f8e1a85c04377f0b2", "examples/hillside-villa.arch"],
+  ["20762361690ab506813de8c7c946560a010a8d3d399bd3f20072152134760ca6", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 761a8a8a); CV11-examples (was 7d331b65): example source edited (hob landings added)
   ["ed45afe8bd1db7f96b216b3cb7fd17808b5b8b6b9d8b10ba4f09c7a813a67eb0", "examples/imports.arch"],
@@ -102,7 +102,7 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 6ed454ed).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 371489cb).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 6ed454ed).
-  ["d4d4ee6bd87480fb0819db178188240d47e46ece4cd1466434da0aa55f6b6c5b", "examples/materials.arch"],
+  ["b474eed6d7cb378575d919878bb4e1d91230181f25b9cb9af6e1e5c7b520603a", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7566d97e). net room stamps and basis note (was e949de01)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was ef04dde0).

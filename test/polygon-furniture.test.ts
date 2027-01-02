@@ -491,11 +491,11 @@ describe("polygonal furniture", () => {
     // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 6014ad10).
     // RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 5ec43720).
-    [12, "99578d38ee422b29028113e3c97f1e43afc301cb90babd0970f55fe985b05059"],
+    [12, "d3792e817b2bc30dcfe9d3e5401457a275c4c7fbaaf26d13aff5fe0c45160779"],
     // RM9.949 (was c4d4112c): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7ace9037).
     // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was c4d4112c).
-    [18, "44897a5535bba5d19c78562e60159fce5160a5e2462c82f104f1d484ebe80b07"],
+    [18, "7cebe6eb91f706b51f7825c6390fe457143df27edd9aa42c1300a335c25b8f46"],
     // RM9.949 (was bc90edc6): a sliding door is read by its one moving panel, or the example door changed.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was bc90edc6).
     [24, "ab0b58cd2c0ea75eb35b005231b0b887b2662bb8362185a2e48d7b716208b94c"],

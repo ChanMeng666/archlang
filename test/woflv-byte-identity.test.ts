@@ -91,7 +91,7 @@ const BASELINE: [string, string][] = [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 96a5525d).
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f9122914). RM9.299: dishwasher, dryer, fridge redrawn (was aa47d59c)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 7350d953).
-  ["12261cefff70a74784d780b48e65f04b2c641293f5634fedbb7b718ef9d06204", "examples/hillside-villa.arch"],
+  ["cef560ee220f48fa49eef228f12bfc08dd90d7fafde20619287aec50708f61ff", "examples/hillside-villa.arch"],
 
   ["a904a0c59a28698c81228b3da7a617202f0130b14b47840781ccea9f1e59c42d", "examples/imports.arch"],
 
@@ -110,7 +110,7 @@ const BASELINE: [string, string][] = [
 
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 99011d92).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was ee5b94ab).
-  ["f58c7634c87602c2ebe41291bb20b96ef5788ccbc30dd5bd7af8fce7b2c649da", "examples/materials.arch"], // RM9.949 (was ee5b94ab); RM9.621: the wall-thickness figures leave the floor for one line of words (was dc9ab6b3). RM9.424: the corner of two walls is mitred (was 6683dfe6); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 8b0d689b)
+  ["742dfe2712ca93736f2b9c372b22a219b2cd9391c7cd366cfa3da6bd98f9176e", "examples/materials.arch"], // RM9.949 (was ee5b94ab); RM9.621: the wall-thickness figures leave the floor for one line of words (was dc9ab6b3). RM9.424: the corner of two walls is mitred (was 6683dfe6); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 8b0d689b)
 
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 2f27edbd).
   ["c7b48d9373ec4431c02f2e761fdb3436512a1f8fbd5ad008f744cb7949f8ab10", "examples/museum-wing.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 71f6e729)

@@ -89,7 +89,7 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 59752d6b).
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96602d89). RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 3779f8e0).
-  ["7e9c174da20760cfd68ec9b8320ecbc537aca8d7109fa6ee83830f387b981c5c", "examples/hillside-villa.arch"],
+  ["a2019af4e0ed037d235d11db3a4402fb224cabb357ae262152fdf4440f1f8388", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -115,7 +115,7 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 2b21b10c).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was e7453bc4).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 2b21b10c).
-  ["70366d97bc1ec031ae239c1012242a2228b085c69151b018b6527ceaec339c93", "examples/materials.arch"],
+  ["75d959ff7e30ef38786566060d34ab87437654b66665dab71bcc939196ba5b36", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4533ff6c). net room stamps and basis note (was add9b13a)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 6c161da4).
@@ -248,7 +248,7 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 1bd59003).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 1bd59003).
   [
-    "65322ee8e838a1f1a6f5aead046fdaa5e7f5f87767c8eddff467f46e63851667",
+    "d07e10e1e14d156dc36e00ed20faec88b346dd8fb0574d985b882b4a54bcabf0",
     "examples/showcase/drafting-sheets.materials.arch",
   ],
 
@@ -375,7 +375,7 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was abba1288).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was d45475a2).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was abba1288).
-  ["6a3ef70676f5e3a36ea93cbdbe321c350bda2b66213f7b2c06e6cc0fc6172cac", "examples/showcase/studio-office.arch"],
+  ["63d1299850df4d3ce2ec0ecc2cd0ab8f1e487f2a9425359c69cbb6d90848fc1d", "examples/showcase/studio-office.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was a5707603). net room stamps and basis note (was 32dad3e2)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 653e8396).
@@ -544,7 +544,7 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was f85609ba).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 2e432719).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was f85609ba).
-  ["c28d7a700660353bf769a8098a62b748031b50d088c4abc9bf3a1e2f75c6cff1", "test/recovery-corpus/materials.arch"],
+  ["b689079f37ea4757eaab0824ee8c857bff1db3b63da2c334b5ba4572403d4fa7", "test/recovery-corpus/materials.arch"],
 
   // net room stamps and basis note (was 90631722)
   ["d79c84a2c4f12e11aa44d7a8be88a11329d9d5f17bb1175b8eb05b98f874baaf", "test/recovery-corpus/parametric.arch"],
@@ -570,7 +570,7 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.949 (was 7356d79e): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7a1bc04f).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 7356d79e).
-  ["51cf0889018531d3f1e9bf8b1c9874c29741427ce7c4639fa6d60579cc47cfc2", "test/stair-facts-fixtures/haus_winders.arch"],
+  ["cfc790b59d44b744a73263eef20eb05243bc0f0fbf7dd34a9accc30a5a662d5e", "test/stair-facts-fixtures/haus_winders.arch"],
 
   ["ffd6838397e46cf3c96b41cb00a4fc55f9d3839b9f962646bb3e41b219b5e799", "inline:datum-and-theme-from-once"],
 
@@ -1924,7 +1924,7 @@ export const WHOLE = digestTable("WHOLE", [
   // and lint() are the same (was 4bf59c4a).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was bdc4f3da).
   [
-    "66e05a45df7c5a69cd11012612cd082bec39f93e40fc66a13997d95651d43563",
+    "4a140f9b477bebffbb8bc73730d962b18ca456a35c271bc53a7e8aee9dc6475e",
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[1][1]",
   ],
 

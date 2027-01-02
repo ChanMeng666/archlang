@@ -83,7 +83,7 @@ export const LINING = digestTable("LINING", [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7902b083).
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a32c0df). RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was be43ad72).
-  ["a07a235a061d2019d005d26c9e61aecbcce0acce234989bcd1c709489480b4bc", "examples/hillside-villa.arch"],
+  ["f8077ecae1b586198272e4240fb8e66bb9f01a13a8440aa27ff728e422c90a95", "examples/hillside-villa.arch"],
 
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 
@@ -105,7 +105,7 @@ export const LINING = digestTable("LINING", [
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was c259ff46).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 496b0d47).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was c259ff46).
-  ["ba4222a076e32e29f194cba1ab6dc8445913affd202abfafab3b5600929758b2", "examples/materials.arch"],
+  ["e83ba5e9007a1bd4e76d2a0fff834a2f6089d763213ef1eedc5aa8d4c41640fd", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 65d55eba)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 60249789).

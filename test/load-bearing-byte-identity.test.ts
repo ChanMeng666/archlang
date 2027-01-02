@@ -461,7 +461,7 @@ const BASELINE: [string, string][] = [
   // RM9.949 (was 58a66527): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 58a66527): overall size rounded to 0.01 mm.
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 0e7e0bf8).
-  ["examples/hillside-villa.arch", "321709ec9c56efa57934dc486c9b0eb1c9ef28d0c66ec77e22d0a80d1d92236d"], // RM9.1013: a `sofa_l` is checked by the L it draws (was fc470eae). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
+  ["examples/hillside-villa.arch", "976ab23bcb693ea93fa397357f46390308e1bd976e5a1d9bf11fbafb9b066103"], // RM9.1013: a `sofa_l` is checked by the L it draws (was fc470eae). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
@@ -492,7 +492,7 @@ const BASELINE: [string, string][] = [
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 40000fd0).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 3b03f933).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was b0ee330b).
-  ["examples/materials.arch", "88cdd66c11f234b118f091451e60bd8d20d66d6f0dbdba04b1b6179bc101554c"], // RM9.949 (was b0ee330b); RM9.621: the wall-thickness figures leave the floor for one line of words (was 1f8b3a84)
+  ["examples/materials.arch", "a68d5504092198d1742bd572d69b7465ae6397e761096ab840f751bf00d8f324"], // RM9.949 (was b0ee330b); RM9.621: the wall-thickness figures leave the floor for one line of words (was 1f8b3a84)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 736c56d1).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a6d11b9b).
@@ -568,7 +568,7 @@ const BASELINE: [string, string][] = [
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6bf865d2).
     // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was d065a4e3).
     // RM-D488: `detourRatio` counts from the door's inner wall face (was d065a4e3).
-    "873e201373f9fc01caf06a098143b4a5603be10cd2ad070124562cb03f74c7d3", // RM9.621: the wall-thickness figures leave the floor for one line of words, and door tag D09 stands where it does with no figure (was 22dea6bb). RM9.516: a default sill is marked `sill_default` (was 8b41fb06)
+    "8362fb69f6a0b76f5051d4a47217160b95a1b246d9de7d1091e9817afd64ffdc", // RM9.621: the wall-thickness figures leave the floor for one line of words, and door tag D09 stands where it does with no figure (was 22dea6bb). RM9.516: a default sill is marked `sill_default` (was 8b41fb06)
   ],
 
   // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was df286a09).
@@ -674,7 +674,7 @@ const BASELINE: [string, string][] = [
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 736dc9fa).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was d744ab7d).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was b7f207a1).
-  ["examples/showcase/studio-office.arch", "f65519f78269f265b10c10717f18074f9fafe5ee77ca8f34334ecd63fa483c6e"], // RM9.949 (was b7f207a1); RM9.621: the wall-thickness figures leave the floor for one line of words (was dc70e2df). RM9.516: a default sill is marked `sill_default` (was 213a1358)
+  ["examples/showcase/studio-office.arch", "62e8c82217a3032fe5b2a0e4b278d4939c78ac88eaafa6a58f5ad9d58bf75a82"], // RM9.949 (was b7f207a1); RM9.621: the wall-thickness figures leave the floor for one line of words (was dc70e2df). RM9.516: a default sill is marked `sill_default` (was 213a1358)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 87d6a33e).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 30dab16c).
@@ -876,7 +876,7 @@ const BASELINE: [string, string][] = [
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6c17a5af).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 0c7844d7).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was ff7be610).
-  ["test/stair-facts-fixtures/haus_winders.arch", "b80782e8d51c4516aa5a6e5299819c7f2e84a9ee92b734ddb609cc728f85cfa2"], // RM9.949 (was ff7be610): a sliding door is read by its one moving panel, or the example door changed; RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c8bba84). RM9.516: a default sill is marked `sill_default` (was 71eaf509)
+  ["test/stair-facts-fixtures/haus_winders.arch", "fb7a1c39b9da16a51159882d1d1e10c37853c9ba2ce043f87db8b3356b865c38"], // RM9.949 (was ff7be610): a sliding door is read by its one moving panel, or the example door changed; RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c8bba84). RM9.516: a default sill is marked `sill_default` (was 71eaf509)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6ce68c5d).
   // RM9.923 F2, the walk's cells stand in the middle of the plan (was 5ffcc4c4).

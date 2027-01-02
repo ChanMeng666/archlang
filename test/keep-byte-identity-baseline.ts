@@ -10,7 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.984 joined with f44b318e7: RM9.1003's findings and RM9.1013's sofa_l beside the walls and columns of a passage
+ * Taken: RM9.984 joined with f0f2b2a58 (integration/batch-0103b): its findings and the walls and columns of a passage
+ * Before that: RM9.984 joined with f44b318e7: RM9.1003's findings and RM9.1013's sofa_l beside the walls and columns of a passage
  * Before that: RM9.984 on main 08305a7d9: the walls and columns beside a passage, and RM9.923's rows with it
  * Before that: RM9.1053 on 75a7ccc03 with main eca7b7aa, original 359 inputs. Two move, by lint() and the lint text validate prints. A wall whose end is written on the boundary line and one 10 mm past it are the same wall, so a gap ends at its face. Every step count stays.
  * test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.arch. Two open runs of 2900 mm are 2850. Previous digest 89db022c.
@@ -532,7 +533,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     // RM9.936 (RM-D487, was bb236a1e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM9.1013: a `sofa_l` is checked by the L it draws (was 5173e6b3).
     // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was a004c015).
-    "027dbf9314aff9a689c5b36dd219ca7f1de729081c30578a9a66b46f1e2759bd",
+    "b1282b70641cd2795a8c011ae907c14f213530ce473a4d5e3c661bca40b4dc53",
     5554,
   ],
   [
@@ -558,7 +559,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "examples/materials.arch",
     // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was c510d6b0).
-    "bf48e98c4c4925415d9f5b2726f54bca808eba80361f1f73b21f57ea68549049",
+    "d9a8aa15511be72d56881f662a5e065b9c06b2eb44946435362b6f8028bec4fa",
     687,
   ],
   [

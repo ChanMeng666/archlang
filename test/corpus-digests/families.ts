@@ -85,7 +85,7 @@ export const FAMILIES = digestTable("FAMILIES", [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 962b53c6).
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was dd250c54). RM9.299: dishwasher, dryer, fridge redrawn (was e06f4a10). net room stamps and basis note (was e8ebc133); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 3b2840c1); SR7.73: lounger drawn along its length (was af9a8542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 61f4a6be); SR7.1 (was 41e2159a; chains stand off the building, not the ground); SR7.37 (was 4494e993; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a62b8b0e).
-  ["4be82ae1430b8638b159ef1329921804536a5b55bd3c2a76a34efb5a8f34d642", "examples/hillside-villa.arch"],
+  ["628f6c1dc4099e30cc6a1bac77f48cab007be07a0e3b56ee97fc5b19f8974f7d", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 23e22d18); CV11-examples (was b3ed32c9): example source edited (hob landings added)
   ["df8fa2a6703d5e6ae27282ba1c4d350049b14f44848d97f70eb1adde03e5a68a", "examples/imports.arch"],
@@ -108,7 +108,7 @@ export const FAMILIES = digestTable("FAMILIES", [
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was a2c03d96).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 284122fd).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a2c03d96).
-  ["94c6cd663c6787228bf6bfd6eac47d5bad8c76e7ea20bee27d408875f419be88", "examples/materials.arch"],
+  ["11e6f083df17f4d79d87d5d0a90432ffd89ff4f28ec85fa0fd4ff92e9d9abc05", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 3a9a9537). net room stamps and basis note (was b82630a3)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 7b8521c5).
