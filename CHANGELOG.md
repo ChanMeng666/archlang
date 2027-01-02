@@ -142,6 +142,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
   measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
   over, and keeps a withdrawn phase in sight and out of the order.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#the-draft-changed-which-checks-still-hold) also goes
+  through the checks somebody made on an earlier draft. For each line it says what can still be referred to, what to
+  look at again and what the files do not settle, with the reason. When it cannot tell how far a change goes, every line goes back.
 - In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/REVISIONS.md)
   also makes the revision sheet of two drafts. It lists each change with its figures before and after, who asked for it
   and the sheets it touches, what was to stay and whether it did, the quantities that moved, the warnings, and which

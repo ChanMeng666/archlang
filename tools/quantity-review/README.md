@@ -10,6 +10,7 @@ A third measures [one face of one wall](#how-much-of-this-wall-face).
 A fourth finds [which objects a reissued detail reaches](#a-detail-was-reissued-who-relied-on-it).
 A fifth counts [a quantity once when a figure by hand is later drawn](#it-was-measured-by-hand-and-now-it-is-drawn).
 A sixth shares [measured lines out by phase or by trade](#now-it-is-wanted-by-phase).
+A seventh says [which earlier checks a new draft leaves standing](#the-draft-changed-which-checks-still-hold).
 
 From the repository root with workspace dependencies installed, run
 
@@ -459,3 +460,81 @@ may run it as a formula.
 
 A record is limited to 262,144 characters, 1000 lines, eight views, 200 groups in six levels and 50 revisions, with 5000 shares in all
 revisions of a view. The [tests](../../test/quantity-review-allocation.test.ts) read the CSV back and add it up again.
+
+## The draft changed. Which checks still hold?
+
+An estimator checked five lines of draft A. Draft B moves the window, draws one detail with two layers in place of one
+and takes the shed out of the order. This script goes through the earlier checks line by line.
+
+```sh
+node tools/quantity-review/recheck.mjs tools/quantity-review/face.arch tools/quantity-review/recheck-before.json tools/quantity-review/recheck-after.arch tools/quantity-review/recheck-after.json tools/quantity-review/recheck-log.json
+```
+
+It prints JSON and writes no files. It exits 1 while any line has to be looked at, or for a record it cannot read.
+
+| Line | `verdict` | Why |
+| --- | --- | --- |
+| `north net` | `check again` | The window moved, `change.1.window.W1.position`. The area is still 14.40 |
+| `north length` | `for reference` | A window does not change the length of its wall |
+| `east gross` | `check again` | Detail 5 says two layers now. The wall itself is as it was, so `geometry` stays `for reference` |
+| `south gross` | `for reference` | Its detail 6 was reissued with the same words |
+| `shed net` | `check again` | Its scope was withdrawn. It is not under `toCheck` or `handOver`, and its row stays in `history` |
+
+`for reference` means that nothing the check looked at has changed. It is not an approval of the new draft.
+`cannot tell` means that the files do not settle it. Treat it like `check again`.
+
+### What to give it
+
+Two drafts, a host file for each, and a log. A host file holds
+
+- `quantities`, a record as for [the count by hand](#it-was-measured-by-hand-and-now-it-is-drawn), and `items`, how many
+  items its list has. If the two differ, the file was cut short.
+- `faces`, for an item the `request` of [one wall face](#how-much-of-this-wall-face) with one basis, and whether its
+  figure is the `length`, `gross` or `net`. An item without one can be referred to only while the plan is the same text.
+- `relies`, for each item the facts it rests on, as an `object` and a `property`. Write `[]` if there are none.
+- `evidence`, a record as for [the reissued detail](#a-detail-was-reissued-who-relied-on-it), or null.
+- `methods`, each with its `revision` and `rule`.
+- `commission`, the `scopes` in force with what each `covers`, and those `withdrawn`.
+
+The log has `checks` and `materials`. A check names its `line`, its `value`, the `parts` somebody looked at and, in `saw`,
+the digests of the plan and the host file. The report prints them under `seen`. To take a check back, add
+`{ "id": "w1", "kind": "withdrawn", "check": "c1", "by": "estimator" }`.
+
+`materials` lists every version of the host file between the two, each `from` one digest `to` the next. Give the `text` of
+any version that is not the last. They are taken as [the editor host](../editor-host/README.md) takes its events. Write
+null if you do not know whether there were others.
+
+### What each part looks at
+
+| Part | Goes back when |
+| --- | --- |
+| `geometry` | The figure, its openings, the wall, a wall an end stops at or the request is different, or the written figure is not the plan's. For an area also when a roof, or a column or anything else that `face.mjs` does not read, changed on that storey |
+| `construction` | A fact is different, is stated in other words, lost its confirmation, or went and came back. So is anything else the sheets now state of the same object |
+| `method` | The rule has another revision or other words |
+| `scope` | The scope covers something else, or was not in force before |
+| `record` | Another row, source or person stands behind the figure, or no check stands |
+
+A part nobody looked at goes back too. So does a check that was withdrawn, whatever the order of the log and however
+often the check is sent again, and a check that looked at another draft or named another value.
+
+### When the whole list goes back
+
+`wholeList` gives the reasons. Then no line is `for reference` and no total is given.
+
+- A plan cannot be read, has another name or has a storey that the other lacks.
+- A draft lies between the two, the later one is not the last, or two plans share one draft name.
+- A version of the host file is missing, out of order or unknown.
+- Nobody said which scopes are in force or which sheets to expect, or a scope is gone without being withdrawn.
+- The list was cut short, or a row is about something that is not on it.
+- A withdrawal names a check that is not in the log.
+
+A missing sheet alone sends back only the lines that rest on a detail.
+
+Both drafts are measured whole each time. `handOver` gives the totals of what is still commissioned, and a total waits
+while one of its lines does. `revision` holds the rows of the [revision sheet](../editor-host/delivery/REVISIONS.md)
+that a line names, and `revisionOthers` counts the rest. Look through that sheet too: a change where no line measures
+sends nothing back.
+
+It does not know whether you listed every detail a line rests on. A host file is limited to 262,144 characters,
+100 faces and 20 versions in between, and the log to 1000 checks. The [tests](../../test/quantity-review-recheck.test.ts)
+work out the same lines by hand.
