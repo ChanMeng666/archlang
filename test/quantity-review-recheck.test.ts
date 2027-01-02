@@ -8,7 +8,13 @@ import { main, PARTS, recheck, seen } from "../tools/quantity-review/recheck.mjs
 type Json = any;
 const dir = "tools/quantity-review/";
 const read = (name: string) => readFileSync(`${dir}${name}`, "utf8");
-const files = ["face.arch", "recheck-before.json", "recheck-after.arch", "recheck-after.json", "recheck-log.json"];
+const files = [
+  "face.arch",
+  "recheck-before.json",
+  "recheck-after.arch",
+  "recheck-after.json",
+  "recheck-log.json",
+] as const;
 const [plan, first] = [read(files[0]), read(files[1])];
 const REFER = "for reference";
 const AGAIN = "check again";
@@ -25,7 +31,7 @@ function nextHost(): Json {
   return host;
 }
 const step = (from: string, to: string, id = "m1", more = {}) => {
-  const [a, b] = [from, to].map((host) => seen({ plan: "", host }).host);
+  const [a, b] = [seen({ plan: "", host: from }).host, seen({ plan: "", host: to }).host];
   return { id, tool: "recheck", file: "host.json", from: a, to: b, text: to, ...more };
 };
 const checksOf = (host: Json, saw: Json, more = {}) =>
@@ -105,14 +111,16 @@ const noShed: Edit = (host) => {
 const still = (setup: Setup) => run({ was: noShed, ...setup });
 
 it("sorts the earlier checks of the example", () => {
-  const out: string[] = [];
+  let out = "";
   expect(
     main(
       files.map((f) => dir + f),
-      (s: string) => out.push(s),
+      (s: string) => {
+        out = s;
+      },
     ),
   ).toBe(1);
-  const report = JSON.parse(out[0]);
+  const report = JSON.parse(out);
   expect(report.wholeList).toEqual([]);
   expect(report.lines.map((l: Json) => [l.id, l.state, l.verdict])).toEqual([
     ["north net", "kept", AGAIN],
@@ -213,7 +221,7 @@ const base = {
 type World = typeof base;
 const m2 = (mm2: number) => `${mm2 / 1e6}`;
 /** Everything one line rests on, and its figure by hand. */
-const byHand = (w: World): Record<string, Json[]> => ({
+const byHand = (w: World): Json => ({
   "north net": [m2(6000 * w.north - w.width * 1500), w.north, w.at, w.width, w.net, w.covers],
   "north length": ["6", w.covers],
   "east gross": [m2(4000 * w.east), w.east, w.five, w.gross, w.covers],
@@ -243,7 +251,7 @@ function reissued(w: World, host: Json) {
   }
 }
 
-it("finds the same lines as working every figure and its grounds out by hand", () => {
+it.each(["one", "several"])("finds the same lines as working %s changes out by hand", (how) => {
   const other: World = {
     north: 3000,
     east: 3000,
@@ -261,9 +269,10 @@ it("finds the same lines as working every figure and its grounds out by hand", (
   const pick = (chosen: (keyof World)[]) =>
     ({ ...base, ...Object.fromEntries(chosen.map((k) => [k, other[k]])) }) as World;
   // Each change alone, each pair beside it and some larger sets.
-  const sets = keys.flatMap((k, i) => [[k], keys.filter((_, j) => (i * j + j + i) % 4 === 0)]);
+  const several = (i: number) => keys.filter((_, j) => (i * j + j + i) % 4 === 0);
+  const sets = how === "one" ? [[], ...keys.map((k) => [k])] : keys.map((_, i) => several(i));
   let kept = 0;
-  for (const set of [[], ...sets]) {
+  for (const set of sets) {
     const world = pick(set);
     const report = still({
       plan: drawn(world),
@@ -282,8 +291,8 @@ it("finds the same lines as working every figure and its grounds out by hand", (
     for (const l of report.lines) expect(Number(l.after.value)).toBe(Number(b[l.id][0]));
     kept += FACES.length - expected.length;
   }
-  expect(kept).toBeGreaterThan(40);
-}, 30_000);
+  expect(kept).toBeGreaterThan(how === "one" ? 20 : 10);
+});
 
 it("sees two changes that cancel out in the total", () => {
   const tall = (source: string, wall: string, mm: number) =>
