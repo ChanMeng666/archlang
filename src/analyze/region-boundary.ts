@@ -25,6 +25,9 @@ export function floorBoundary(
   admit?: NetAreaAdmit,
 ): number {
   const pieces = pieceCount(splits);
+  // Some face readers reserve the pairwise bound up front. Shared cuts
+  // must also fit that allowance before the walk materialises them.
+  if (pieces > piecesBound(curves.length)) return Number.NaN;
   let scan = false;
   if (pieces && !curves.every(gridLine)) {
     const visits = curves.length * pieces;

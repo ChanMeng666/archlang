@@ -1,6 +1,6 @@
 /** Small clearances on curved boundaries, measured independently in the source frame. */
 import { expect, it } from "vitest";
-import { arcCurve, splitCurves } from "../src/analyze/net-area.js";
+import { arcCurve, pieceCount, splitCurves } from "../src/analyze/net-area.js";
 import { wallFaceLengths } from "../src/analyze/quantities.js";
 import { floorBoundary } from "../src/analyze/region-boundary.js";
 import { fullCircleArc } from "../src/geometry/arc.js";
@@ -133,11 +133,88 @@ it("shares one interior contact and both shallow crossings between the arcs", ()
   }
 });
 
+it("keeps the tangency threshold between a gap and two distinct crossings", () => {
+  for (const internal of [true, false]) {
+    for (const sign of [-1, 1]) {
+      for (const shift of [1e-8 - 1e-12, 1e-8 + 1e-12]) {
+        const d = (internal ? 1900 : 3900) + (internal ? sign : -sign) * shift;
+        const a = arcCurve(fullCircleArc({ x: 0, y: 0 }, 2900));
+        const b = arcCurve(fullCircleArc({ x: 0, y: d }, 1000));
+        const count = shift < 1e-8 ? 1 : sign > 0 ? 2 : 0;
+        expect(splitCurves([a, b]).map((row) => row.length)).toEqual([count, count]);
+      }
+    }
+  }
+});
+
+it("shares cuts across both support tolerances and reserves them before probing", () => {
+  const circle = (x: number, r: number) => arcCurve(fullCircleArc({ x, y: 0 }, r));
+  const rim = circle(0, 2900);
+  const tangent = circle(-3900, 1000);
+  // The west point of the inset circle misses the other disk by the
+  // sum of the centre shift and radius change.
+  const near = 1e-6 - 1e-12;
+  const far = 1e-6 + 1e-12;
+  for (const dx of [near, far]) {
+    for (const dr of [near, far]) {
+      const inset = circle(dx, 2900 - dr);
+      for (const curves of [
+        [inset, rim, tangent],
+        [tangent, rim, rim, inset],
+      ]) {
+        const cuts = splitCurves(curves);
+        // Only the rim meets the third disk. Each copy of the rim
+        // contributes a cut at the same point.
+        if (dx > 1e-6 || dr > 1e-6) {
+          expect(pieceCount(cuts)).toBe(curves.length === 3 ? 4 : 6);
+        } else {
+          expect(pieceCount(cuts)).toBe(curves.length === 3 ? 5 : 10);
+          const pieces: number[] = [];
+          const area = floorBoundary(
+            curves,
+            (p) => Math.hypot(p.x, p.y) < 2900,
+            { x: 0, y: 0 },
+            (p) => pieces.push(p.length),
+            cuts,
+          );
+          expect(area).toBeCloseTo(Math.PI * 2900 ** 2, 1);
+          const half = Math.round(2900 * Math.PI);
+          expect(pieces.map(Math.round)).toEqual([half, half]);
+        }
+      }
+    }
+  }
+  const curves = [circle(near, 2900 - near), rim, tangent];
+  const charges: number[] = [];
+  const area = floorBoundary(
+    curves,
+    () => {
+      throw new Error("unexpected probe");
+    },
+    { x: 0, y: 0 },
+    undefined,
+    undefined,
+    (cost) => {
+      charges.push(cost);
+      return false;
+    },
+  );
+  expect(area).toBeNaN();
+  expect(charges).toEqual([15]);
+});
+
 it("measures unassigned floor when a round room touches the inside of a circular hall", () => {
   const body = `wall exterior thickness 200 { (900.03,2000) arc (6900.63,2000) radius 3000.3 cw arc (900.03,2000) radius 3000.3 cw }
 room id=r circle at (2000.03,2000) radius 1000`;
   const empty = Number((Math.PI * (2.9003 ** 2 - 1)).toFixed(2));
-  for (const src of variants(body)) {
+  const plans = variants(body);
+  for (let i = 0; i < 8; i++) {
+    const angle = (i * Math.PI) / 4;
+    const x = (3900.33 + 1900.3 * Math.cos(angle)).toFixed(10);
+    const y = (2000 + 1900.3 * Math.sin(angle)).toFixed(10);
+    plans.push(plan(body.replace("(2000.03,2000)", `(${x},${y})`)));
+  }
+  for (const src of plans) {
     expect(describe(src).ok, src).toBe(true);
     const warnings = lint(src).filter((d) => d.code === "W_FLOOR_UNASSIGNED");
     expect(
@@ -152,15 +229,19 @@ it("keeps both circular wall bands on the net floor when their faces just touch"
     [3000.3, 1000, 1800.3],
     [2800.1, 1000.3, 4000.4],
   ] as const) {
-    const a = `wall partition thickness 200 { (${x},-${small}) arc (${x},${small}) radius ${small} cw arc (${x},-${small}) radius ${small} cw }`;
+    const band = (angle: number) => {
+      const cx = (x * Math.cos(angle)).toFixed(10);
+      const cy = x * Math.sin(angle);
+      const a = `(${cx},${(cy - small).toFixed(10)})`;
+      const b = `(${cx},${(cy + small).toFixed(10)})`;
+      return `wall partition thickness 200 { ${a} arc ${b} radius ${small} cw arc ${a} radius ${small} cw }`;
+    };
     const b = `wall partition thickness 200 { (-${big},0) arc (${big},0) radius ${big} cw arc (-${big},0) radius ${big} cw }`;
     // The two annuli share only a point. Each contributes both circumferences.
     const faces = 4 * Math.PI * (big + small);
     const net = Number((256 - (100 * faces) / 1e6).toFixed(2));
-    for (const [at, transform] of [
-      ["(0,0)", ""],
-      ["(33000000,33000000)", "rotate 90 mirror x"],
-    ] as const) {
+    const placements = Array.from({ length: 8 }, (_, i) => [band((i * Math.PI) / 4), "(0,0)", ""] as const);
+    for (const [a, at, transform] of [...placements, [band(0), "(33000000,33000000)", "rotate 90 mirror x"]] as const) {
       for (const walls of [`${a}\n${b}`, `${b}\n${a}`]) {
         const src = plan(`schedule rooms
           component hall() {

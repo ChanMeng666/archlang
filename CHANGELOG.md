@@ -45,7 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
 - **Behaviour change.** Where two circular wall faces touch, `describe` can now give the full net
-  perimeter, wall face length and closed floor outlines. A missing arc could shorten both lengths.
+  perimeter, wall face length and closed floor outlines. The net perimeter of a round room can
+  also change where its edge touches a circular wall face. A shared arc could be missed or counted twice.
   Where a round room touches the inside of a circular hall, `lint` can now report the remaining
   floor with `W_FLOOR_UNASSIGNED`.
 
