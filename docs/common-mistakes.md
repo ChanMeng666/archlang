@@ -7,6 +7,9 @@ names a code.
 `archlang explain <CODE>` prints the full entry and the [error catalog](error-codes.md) lists
 all of them. Most diagnostics carry a `fix` field in `--json` output, and
 `archlang fix plan.arch --dry-run` previews the machine-applicable ones.
+One run can stop at its pass limit with edits still available, even when it exits successfully.
+In that case the text log suggests running `fix` again on the result and `--json` adds
+`canContinue: true`. Review the diff first. A further run need not resolve every problem.
 
 Never drop or change a requirement to pass a check — if you fall short, report which requirement
 you missed, by how much, and the closest fix that respects the brief.
