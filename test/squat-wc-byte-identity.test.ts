@@ -1,6 +1,6 @@
 /**
- * The byte-identity law for `squat_wc` (card RM9.1031): a plan that names neither new word renders,
- * describes, lints and diagnoses as before. The rows are the 119 earlier families on one legend sheet
+ * The byte-identity law for `squat_wc` (card RM9.1031): a plan that uses neither new word, as a piece or in a
+ * room's label, renders, describes, lints and diagnoses as before (a label: `test/squat-wc.test.ts`). The rows are the 119 earlier families on one legend sheet
  * (a family slotted in rather than appended would move it) and the near words that stay a labelled
  * rectangle, under the default theme and `rendered`. Measured on `main` at `d1e49ed7` by
  * `test/helpers/families-law-rm91031.ts`. The shipped examples are pinned by the earlier batches' laws

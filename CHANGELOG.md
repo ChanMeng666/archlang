@@ -7,17 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- `squat_wc` (also `squat_toilet`) is a catalogued fixture with a symbol of its own, 450 × 600 mm where no `size` is
-  written, and a 3D model. It counts as the WC of its room, and its front is kept clear as a `wc`'s is. The side clearance
-  of a seated WC is not asked of it; lint coverage says so (`squat-pan`). `finish` still writes `wc`. A plan that does not
-  name it is unchanged. The symbol is adapted from
-  [a branch by huqiaohaoufo](https://github.com/huqiaohaoufo/archlang/tree/feat/squat-wc-fixture).
-- `W_ACCESSIBLE_WC_NO_SEAT`: a room labelled accessible holds a squat WC and no seated one.
-
 ### Fixed
 
+- **Behaviour change.** `W_ACCESSIBLE_WC_SIDE_WALL` reads a negated label whole: "WC (not wheelchair accessible)",
+  "No wheelchair access" and "WC without wheelchair access" are no longer taken for an accessible room. It now also reads
+  「无障碍」 (and 「無障礙」), but not 「非无障碍」 or 「无无障碍」, so a plan labelled in Chinese can gain this
+  warning and fail `lint --strict`. A hint that places a WC reads the label the same way.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
@@ -108,6 +103,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `squat_wc` (also `squat_toilet`) is a catalogued fixture with a symbol of its own, 450 × 600 mm where no `size` is
+  written, and a 3D model. It counts as the WC of its room, and its front is judged as a `wc`'s is. The side clearance
+  of a seated WC is not asked of it; lint coverage says so (`squat-pan`). `finish` still writes `wc`. The words are also
+  read in a room's label: "WC (squat toilet)" over a room that holds no squat WC now raises `W_LABEL_PIECE_MISSING`. A
+  plan that uses neither word, as a piece or in a label, is unchanged. The symbol is adapted from
+  [a branch by huqiaohaoufo](https://github.com/huqiaohaoufo/archlang/tree/feat/squat-wc-fixture).
+- `W_ACCESSIBLE_WC_NO_SEAT`: a room labelled accessible holds a squat WC and no seated one. Where a seated one fits, the
+  hint quotes a statement checked against the room.
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.
 

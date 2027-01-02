@@ -93,6 +93,16 @@ suite("squat_wc · the checks that ask whether the room has a WC", () => {
   });
 });
 
+suite("squat_wc · in a room's label", () => {
+  it("names a piece the room should hold, which an earlier plan can gain", () => {
+    const at = "in r anchor top flush";
+    const src = (word: string) => room(`furniture ${word} ${at}`, "WC (squat toilet)");
+    expect(codes(src("wc"))).toContain("W_LABEL_PIECE_MISSING");
+    expect(codes(src("squat_wc"))).not.toContain("W_LABEL_PIECE_MISSING");
+    expect(codes(room(`furniture wc ${at}`, "WC (squat)"))).not.toContain("W_LABEL_PIECE_MISSING");
+  });
+});
+
 suite("squat_wc · its front", () => {
   /** The pan against the north wall, its front at y 700, and a bookshelf `gap` mm ahead. */
   const ahead = (gap: number, piece = "bookshelf") =>
@@ -111,6 +121,22 @@ suite("squat_wc · its front", () => {
       ).filter((d) => d.code === "W_FURN_CLEARANCE");
     expect(facing("washer")).toHaveLength(1);
     expect(facing("basin")).toEqual([]);
+  });
+
+  it("counts a piece that ends on the pan's centreline, as a `wc` does and a basin does not", () => {
+    for (const [word, n] of [
+      ["squat_wc", 1],
+      ["wc", 1],
+      ["basin", 0],
+    ] as const) {
+      const src = room(
+        `furniture ${word} at (1000,100) size 450x600\n  furniture counter at (1225,900) size 600x600 rotate 180`,
+      );
+      expect(
+        codes(src).filter((c) => c === "W_FURN_CLEARANCE"),
+        word,
+      ).toHaveLength(n);
+    }
   });
 
   it("follows its own entry in the ruleset, never the one for `wc`", () => {
