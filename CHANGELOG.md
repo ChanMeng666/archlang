@@ -365,6 +365,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A sink or a hob can stand in a worktop or a counter drawn from its `back` line. Where the whole piece lies on one segment and
+  faces as that segment does, lint reports no overlap between the two, the free floor in front of it is measured from the
+  worktop's front edge, and the worktop is drawn under it whichever line comes first. `archlang repair` leaves it in the
+  worktop. A piece turned another way or reaching past the edge still overlaps, as does any other kind (#2836). See
+  [Drawn from the back line](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#drawn-from-the-back-line).
 - A shower can drain to a channel along one side: `furniture shower at (100,100) size 1000x1400 drain channel top offset
   100`. The plan then shows a level floor, the channel where it lies and the fall to it, in place of a tray with its waste
   in the middle. `length` sets the grate's length; the grate is 70 mm wide. The channel turns and mirrors with the shower,

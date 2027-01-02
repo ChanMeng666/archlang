@@ -163,7 +163,8 @@ At a thick wall beside a narrow curved room, the preview uses the plan's curved
 floor edge to decide which side gets the sill.
 
 A worktop or a counter drawn round a corner from its `back` line is built as the L or U the plan draws, with cabinets, doors, a plinth
-and a worktop along each segment. Any other piece with an outline (`polygon`) is a plain block of that outline at its kind's
+and a worktop along each segment. A sink or a hob set into it is built as a unit of its own in the same place: no hole is cut in the worktop
+yet, and `assumptions` has a `worktop-cutout-omitted` row for it. Any other piece with an outline (`polygon`) is a plain block of that outline at its kind's
 height, and `assumptions` says so (`furniture-polygon-as-outline-block`).
 
 The number of parts one model's furniture is built of is bounded. Past the bound every piece is a plain box, or a block of

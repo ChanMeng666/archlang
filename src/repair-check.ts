@@ -4,6 +4,7 @@ import { rectOf } from "./analyze/size-rect.js";
 import { drawnRuns, footprintOutline } from "./drawn-runs.js";
 import { echoName } from "./element-name.js";
 import { collidesInPlan } from "./fixtures-catalog-facts.js";
+import { setTogether } from "./piece-faces.js";
 import { sameIsland, stoolsOf } from "./seating-stools.js";
 import { segmentsOfWall } from "./geometry.js";
 import { polygonsOverlap, rectRing, VERTEX_EPS } from "./geometry/polygon.js";
@@ -88,7 +89,7 @@ export function repairOverlap(
   const inView = trial && !a.poly && !b.poly;
   const br = rectOf(b);
   if (!inView && !rectsOverlap(rectOf(a), br)) return false;
-  if (!collidesInPlan(a.category, b.category) || sameIsland(a, b)) return false;
+  if (!collidesInPlan(a.category, b.category) || sameIsland(a, b) || setTogether(a, b)) return false;
   if (inView) return trial.overlapSeen(a, br) && bodies(b).some((r) => trial.overlapSeen(a, r));
   if (!a.poly && !b.poly) return bodies(a).some((p) => bodies(b).some((q) => rectsOverlap(p, q)));
   const meet = () => {

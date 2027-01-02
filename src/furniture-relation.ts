@@ -20,6 +20,7 @@ import { polygonSignedArea2, rectRing, RING_READS_PER_STEP, VERTEX_EPS } from ".
 import type { StepStop } from "./lint/plan-steps.js";
 import type { StoreyAllowance } from "./lint/storey-allowance.js";
 import type { RectEdge } from "./fixture-orientation.js";
+import { setIn, worktopsOf } from "./piece-faces.js";
 import { hasColumnBox } from "./plugin-shape.js";
 import type { Axis } from "./furniture-facing.js";
 import { maxOf, minOf } from "./many.js";
@@ -346,6 +347,9 @@ export interface ClearWorld {
   furniture: readonly RFurniture[];
   segments: readonly WallSegment[];
   swings: readonly { door: RDoor; swing: DoorSwing }[];
+  /** The worktops drawn from their back line, where the storey has one: a front measured here may be of a piece set into
+   *  one ({@link setIn}). */
+  tops?: readonly RFurniture[];
   /** Full clips and swing tests, independently of the allowance for reading obstacles. */
   tally?: { steps: number };
 }
@@ -375,7 +379,9 @@ export function clearWorldOf(
   const swings: { door: RDoor; swing: DoorSwing }[] = [];
   // A door on a stair landing swings above what stands on the floor.
   for (const d of doors) if (!d.on) for (const s of doorLeaves(d)) swings.push({ door: d, swing: s });
+  const tops = worktopsOf(furniture);
   return {
+    ...(tops.length > 0 ? { tops } : {}),
     furniture: solidFurniture(furniture),
     segments: walls.flatMap((w) => segmentsOfWall(w)),
     swings,
@@ -435,6 +441,7 @@ export function readStrip(
   self: RFurniture,
   pairs?: StoreyAllowance,
   letIn?: LetIn,
+  host?: RFurniture,
 ): (ClearMeasure & { next: number }) | null {
   let best = s.depth;
   let next = s.depth;
@@ -469,7 +476,7 @@ export function readStrip(
     Number.isInteger(y1);
   for (let index = 0; index < world.furniture.length; index++) {
     const f = world.furniture[index]!;
-    if (f === self || f._seat?.of === self) continue;
+    if (f === self || f === host || f._seat?.of === self) continue;
     // Reject only disjoint rectangles before allocating and clipping four points. Leave
     // contact, tiny overlaps and the area tolerance to the same clip as every other polygon.
     const { x, y } = f.at;
@@ -556,7 +563,8 @@ export function nearestColumn(
  *  The columns are read only when `allowance` has the steps for
  *  them; when it is short `columnsOmitted` says which count was, and the depth is the one to everything else.
  *  `edge` is the page edge the depth was measured from. A piece drawn from its back line is measured ahead of each of
- *  its fronts: `fronts` has the depth of each, and `front` is the one the depth is of. */
+ *  its fronts: `fronts` has the depth of each, and `front` is the one the depth is of. The front of a sink or a hob set
+ *  into such a worktop is measured from the worktop's, which is then no obstacle. */
 export function measureClear(
   f: RFurniture,
   zone: ClearZone,
@@ -577,11 +585,14 @@ export function measureClear(
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
   let out: { measured: number; by: DeclaredObstacle | OwnArm | null } | undefined;
   let from: Strip | undefined;
+  const tops = zone === "front" && world.tops?.length ? world.tops : undefined;
+  if (tops && pairs && (pairs.stop || !pairs.take(Math.ceil(tops.length / RING_READS_PER_STEP)))) return null;
+  const set = setIn(f, tops);
   const strips =
     zone === "left" || zone === "right"
       ? [stripOn(rect, ownSideEdge(f, zone), depth)]
       : zone === "front"
-        ? frontStrips(f, depth)
+        ? frontStrips(set?.face ?? f, depth)
         : clearStrips(rect, f.rotate, zone, depth);
   const arms = zone === "front" && f._back && f.poly ? standingArms(f) : [];
   const fronts: number[] = [];
@@ -594,7 +605,7 @@ export function measureClear(
   if (allow === null) return null;
   for (const s of strips) {
     const letIn = allow && { allow, passed };
-    const strip = readStrip(s, world, f, pairs, letIn);
+    const strip = readStrip(s, world, f, pairs, letIn, set?.top);
     if (!strip) return null;
     let m: { measured: number; by: DeclaredObstacle | OwnArm | null } = { measured: strip.measured, by: strip.by };
     const nearer = readable ? nearestColumn(s, world.columns, m.measured) : null;

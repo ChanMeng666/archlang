@@ -4,10 +4,10 @@
 [LB-Mike's sketch](https://github.com/ChanMeng666/archlang/issues/2836#issuecomment-8302978589).**
 The idea and the four examples are LB-Mike's.
 
-**Where it stands.** Steps 2 and 3 of [section 7](#7-building-it-in-steps) are built: `worktop`, `counter` and words
-the catalogue doesn't know, with their fronts and `clear front`. [docs/furniture.md](../../../furniture.md#drawn-from-the-back-line)
+**Where it stands.** Steps 2, 3 and 4 of [section 7](#7-building-it-in-steps) are built: `worktop`, `counter` and words
+the catalogue doesn't know, with their fronts and `clear front`, and a sink or a hob set into the worktop. [docs/furniture.md](../../../furniture.md#drawn-from-the-back-line)
 describes the form as it works today. In 3D a `worktop` or a `counter` is built along its line, and any other word is a
-block of its outline. A sink or a hob set into the worktop and sofas are still to come.
+block of its outline. Sofas are still to come.
 
 You write where the back of the worktop runs and how deep it is. ArchLang works out the front.
 

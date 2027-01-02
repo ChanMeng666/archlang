@@ -82,6 +82,8 @@ export {
   standingArms,
   standingFronts,
   turnedLine,
+  setInto,
+  worktopsFirst,
 } from "./elements/back-line.js";
 export * from "./elements/cabinet-sections.js";
 

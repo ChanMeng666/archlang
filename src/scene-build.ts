@@ -81,6 +81,7 @@ import { axesNodes } from "./axes.js";
 import { PROPERTY_LAYER, siteBoundaryNodes } from "./site-boundary.js";
 import { drawnLotLine } from "./lot-line.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
+import { worktopsFirst } from "./elements/back-line.js";
 import { roomLabelAnchor } from "./elements/room.js";
 import { isUnderlay } from "./elements/fixtures-glyphs.js";
 import { isVertical } from "./vertical.js";
@@ -168,9 +169,12 @@ const isUnderlayPiece = (el: ResolvedPlan["elements"][number]): boolean =>
  * so it keeps its place; every other element keeps its relative order. Elements on other passes
  * are bucketed by pass in every backend, so only the furniture pass can see the move.
  *
+ * A worktop drawn from its back line goes under the sink or the hob set into it ({@link worktopsFirst}).
+ *
  * A plan with no underlay gets `elements` itself back — the same array, so the same bytes.
  */
 function renderOrder(elements: ResolvedPlan["elements"]): ResolvedPlan["elements"] {
+  if (elements.some((el) => el.kind === "furniture" && el._back)) elements = worktopsFirst(elements);
   if (!elements.some(isUnderlayPiece)) return elements;
   const first = elements.findIndex((el) => el.kind === "furniture");
   const rest = elements.filter((el) => !isUnderlayPiece(el));

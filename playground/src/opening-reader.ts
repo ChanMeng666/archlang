@@ -83,6 +83,8 @@ export const placeBackLine: Reader["placeBackLine"] = (...args) => required().pl
 export const readBackLine: Reader["readBackLine"] = (...args) => required().readBackLine(...args);
 export const resolveBackLine: Reader["resolveBackLine"] = (...args) => required().resolveBackLine(...args);
 export const standingArms: Reader["standingArms"] = (...args) => required().standingArms(...args);
+export const setInto: Reader["setInto"] = (...args) => required().setInto(...args);
+export const worktopsFirst: Reader["worktopsFirst"] = (...args) => required().worktopsFirst(...args);
 export const standingFronts: Reader["standingFronts"] = (...args) => required().standingFronts(...args);
 export const turnedLine: Reader["turnedLine"] = (...args) => required().turnedLine(...args);
 

@@ -48,7 +48,7 @@ import { diag } from "../diag.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";
-import { facesOf } from "../piece-faces.js";
+import { facesOf, setIn, setTogether, worktopsOf } from "../piece-faces.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-catalog.js";
 import { cutPlaneLayer, frontClearanceMm, requiresWall, servedAtBack, wallSideOf } from "../fixtures-catalog-facts.js";
@@ -921,9 +921,11 @@ export function placementClear(
   }
   pay?.(ctx.furniture.length);
   const others = ctx.furniture.filter((f) => f !== self && !liesUnder(category, f.category));
+  const mirror = self?._mirror && { _mirror: self._mirror };
+  const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category, ...mirror };
   if (
     others.some((f) => {
-      if (!rectsOverlap(fr, rectOf(f))) return false;
+      if (!rectsOverlap(fr, rectOf(f)) || setTogether(f, piece)) return false;
       const poly = footprintOutline(f);
       if (!poly) return true;
       if (!takeFront(ctx, readSteps(poly.length))) return true;
@@ -963,18 +965,21 @@ export function placementClear(
   }
   // Check the proposed piece's front, then every existing front it could block.
   const clearance = frontNeedMm(ctx.rules, category);
-  const mirror = self?._mirror && { _mirror: self._mirror };
-  const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category, ...mirror };
+  const tops = worktopsOf(others);
   if (clearance > 0) {
-    pay?.(others.length);
-    if (frontBlockers(ctx, piece, clearance, others).length > 0) return false;
+    pay?.(others.length + tops.length);
+    const set = setIn(piece, tops);
+    const ahead = set ? others.filter((f) => f !== set.top) : others;
+    if (frontBlockers(ctx, set?.face ?? piece, clearance, ahead).length > 0) return false;
   }
   pay?.(others.length);
   for (const f of others) {
     if (f.poly && !f._back) continue;
     const c = frontNeedMm(ctx.rules, f.category);
     if (c <= 0) continue;
-    const faces = facesOf(f);
+    if (tops.length > 0) pay?.(tops.length);
+    const face = setIn(f, tops)?.face;
+    const faces = face ? [face] : facesOf(f);
     if (faces.length > 1) pay?.(faces.length - 1);
     if (faces.some((g) => blocksFrontAt(ctx, g, c, piece, self))) return false;
   }

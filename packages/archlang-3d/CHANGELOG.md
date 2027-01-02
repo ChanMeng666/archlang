@@ -35,6 +35,8 @@
   says which windows these are, each window has a `window-reveal-unknown` row instead (card RM9.1112).
 - A door that writes `leaf` is built that wide. The preview builds no door frame, so the gap beside the leaf stays open, and
   `assumptions` has a `door-leaf-frame-omitted` row for each such door (#2857).
+- `assumptions` has a `worktop-cutout-omitted` row for each sink and hob set into a worktop that turns a corner: the
+  preview builds it as a unit of its own and cuts no hole in the worktop yet (#2836).
 - `assumptions` has a `shower-channel-omitted` row for each shower that writes `drain channel`: the preview does not
   build the channel or the level floor yet, so the shower stands on a tray (#2855).
 

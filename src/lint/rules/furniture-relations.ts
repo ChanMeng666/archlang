@@ -214,7 +214,7 @@ function keepsZones(
 ): boolean {
   chargeSteps(ctx.furniture.length);
   const declares = (g: RFurniture): boolean => g._clear !== undefined || g._seating?.behind !== undefined;
-  const alone = { furniture: solidFurniture(there), segments: [], swings: [], columns: [] };
+  const alone = { tops: world.tops, furniture: solidFurniture(there), segments: [], swings: [], columns: [] };
   return (
     ctx.furniture.every((g) => !declares(g) || group.includes(g) || zonesFree(g, alone)) &&
     (!there.some(declares) ||

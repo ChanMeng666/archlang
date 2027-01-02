@@ -275,6 +275,42 @@ function floorOf(r: RRoom, tol: number): Floor {
   };
 }
 
+/** What is set into a worktop. */
+const IN_WORKTOP = new Set(["t0:kitchen_sink", "t0:stove", "t0:cooktop"]);
+
+/** The rectangles a worktop drawn from its back line covers, its corner squares with each: one a segment. */
+function armsOf({ points, depth, side }: BackLine): Array<[x0: Um, y0: Um, x1: Um, y1: Um]> {
+  const s = side === "left" ? depth : -depth;
+  return points.slice(1).map((b, i) => {
+    const a = points[i] as Pt;
+    const [dx, dy] = [-Math.sign(b[1] - a[1]) * s, Math.sign(b[0] - a[0]) * s];
+    return [
+      Math.min(a[0], b[0], a[0] + dx),
+      Math.min(a[1], b[1], a[1] + dy),
+      Math.max(a[0], b[0], a[0] + dx),
+      Math.max(a[1], b[1], a[1] + dy),
+    ];
+  });
+}
+
+/**
+ * The sinks and hobs that stand wholly in one run of a worktop that turns a corner, each with the first such worktop.
+ * Every one of the first is asked of each segment of the others, five at most; the core's limit on a plan's elements
+ * (`E_ELEMENT_LIMIT`) bounds both counts.
+ */
+function inWorktops(furniture: readonly Furniture[]): Array<[Furniture, Furniture]> {
+  const tops = furniture.flatMap((f) => (f.back ? [[f, armsOf(f.back)] as const] : []));
+  if (tops.length === 0) return [];
+  return furniture.flatMap((f): Array<[Furniture, Furniture]> => {
+    if (!IN_WORKTOP.has(f.asset)) return [];
+    const [x, y, w, d] = [f.centre[0], f.centre[1], f.size.w / 2, f.size.d / 2];
+    const top = tops.find(([, arms]) =>
+      arms.some(([x0, y0, x1, y1]) => x - w >= x0 && x + w <= x1 && y - d >= y0 && y + d <= y1),
+    );
+    return top ? [[f, top[0]]] : [];
+  });
+}
+
 /**
  * A piece of furniture. A handed asset (`T0_HANDED`) needs the plan's reflection of the piece: it
  * carries `mirror` when `mirrored` (this storey's reflected ids, from the core's Plan JSON) holds
@@ -1105,6 +1141,16 @@ function levelOf(
     // The axes the plan declares, in the core's label order (DS12); none declared, none written.
     ...(ir.axes?.length ? { axes: ir.axes.map((a): Axis => ({ axis: a.axis, pos: um(a.pos), label: a.label })) } : {}),
   };
+  for (const [piece, top] of inWorktops(result.furniture)) {
+    ledger.push({
+      kind: "furniture",
+      id: piece.id,
+      field: "asset",
+      value: `built as a unit of its own where it stands in worktop ${top.id}: no hole is cut in that worktop or its cabinets`,
+      provenance: "default",
+      rule: "worktop-cutout-omitted",
+    });
+  }
   // The plan's own answer decides which side of a window the floor is on. The mesh has it only
   // from the floors' chords, rounded to whole micrometres, so write the plan's down where the
   // two differ: it then lasts through a Scene3D round trip. An older peer has only the polygon reading.

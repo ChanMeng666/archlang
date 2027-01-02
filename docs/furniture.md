@@ -191,7 +191,26 @@ refused. Without a written `clear front`, a worktop's catalogue depth is asked o
 One segment along a wall is enough to stand against it, so the free arm of a peninsula is fine. `describe()` gives the row
 its `polygon`, the `back` line, and its `fronts`: both ends, the direction each faces and its measured depth.
 Plan JSON keeps `back`, `depth` and `side`. `archlang transform --scale` scales the points, and `depth` stays as
-written. `archlang repair` leaves the piece where it is and says to rewrite its points. In 3D a worktop or
+written. `archlang repair` leaves the piece where it is and says to rewrite its points. 
+
+**A sink or a hob in the worktop** is a piece of its own. Write it where it stands:
+
+```arch static
+furniture worktop back (100,2500) (100,100) (3700,100) (3700,2500) depth 600 clear front 1000
+furniture kitchen_sink at (1500,100) size 800x600
+furniture hob at (3100,1200) size 600x600 rotate 90
+```
+
+- It is set into the worktop when its whole footprint lies on one segment, corner squares included, and it faces the way that
+  segment's front faces. Lint then reports no overlap between the two, and the worktop is drawn under it whichever line comes first.
+- Its own front starts at the worktop's front edge, so a sink 450 mm deep in a 600 mm worktop needs its free floor in
+  front of the worktop. `clear front` on the sink is measured from there too.
+- This works for a `kitchen_sink` and a `stove`, by any of their names. A hob turned another way, one that reaches past the edge, and
+  a fridge or a dishwasher still overlap. So does a sink on a worktop written with `size` or `polygon`.
+- It keeps its other checks. A hob on an arm that stands free in the room is still "not against a wall", and
+  `archlang repair` leaves it in the worktop and says so.
+
+In 3D a worktop or
 a counter is built as the L or U it is, with cabinets, doors, a plinth and a worktop along each segment. Any other word is a plain block of its
 outline, as a `polygon` is.
 

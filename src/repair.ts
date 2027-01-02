@@ -166,7 +166,7 @@ import { clippedFootprintBounds } from "./furniture-relation.js";
 import { clipSteps, outlineSpans } from "./outline-reads.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
-import { facesOf } from "./piece-faces.js";
+import { facesOf, setTogether } from "./piece-faces.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
 import { stoolsOf, withStools } from "./seating-stools.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
@@ -1151,6 +1151,9 @@ type NextFix = Fix | Ambiguous | null;
 
 /** The two reports on a fixture that stands off its wall. */
 const TOO_FAR = "floats too far from any wall to snap automatically";
+/** The note for a sink or a hob whose worktop stands free: pulled to a wall it would leave the worktop. */
+const IN_WORKTOP =
+  "is set into a worktop and not against a wall — move it along the worktop, or bring the worktop's `back` line to the wall";
 const NOT_AT_WALL = "is not against a wall";
 /** How the report on a piece with two equally short clear ways ends. */
 const TWO_WAYS = "two clear ways out are equally short — move it by hand";
@@ -1169,6 +1172,8 @@ interface FixCtx {
   /** The frame the piece's statement is written in, when a `place` carried it. The piece and every
    *  box and wall here are then measured from that instance's origin ({@link viewsOf}). */
   own?: OwnFrame;
+  /** It is set into a worktop drawn from its back line. */
+  inWorktop?: true;
   earlier: RepairFootprint[];
   walls: RWall[];
   landings: BBox[];
@@ -1332,6 +1337,7 @@ function nextFix(fr: BBox, ctx: FixCtx, checkedWalls = false): NextFix {
     requiresWall(ctx.category) &&
     !isAgainstWall(fr, ctx.walls, DEFAULT_RULESET.fixtureWallTolMm, undefined, ctx.rotate, ctx.pay)
   ) {
+    if (ctx.inWorktop) return stairStuck ?? { ambiguous: IN_WORKTOP, problem: NOT_AT_WALL };
     const snap = computeFloatingSnap(fr, ctx.walls, ctx.grid, ctx.category, ctx.isFreeAt);
     if (snap === "too-far")
       return (
@@ -2774,7 +2780,7 @@ function noteAdded(
   const before = read(source, lint(source, { world }));
   const offWall = new Set(
     result.unresolved
-      .filter((u) => u.reason.includes(TOO_FAR) || u.reason.includes(NOT_AT_WALL))
+      .filter((u) => u.reason.includes(TOO_FAR) || u.reason.includes(IN_WORKTOP) || u.reason.includes(NOT_AT_WALL))
       .map((u) => resolvedKey(book, u.level, u.id)),
   );
   for (const [key, { d, id }] of read(result.source, findings())) {
@@ -3911,13 +3917,26 @@ function placementChecks(
   /** Every occupant, each island's stools beside it where it stands now. */
   const solids = (): Occupant[] =>
     seats.size === 0 ? occupants : occupants.flatMap((o) => [o, ...seatsAt(o, rectOfOccupant(o))]);
+  /** Would one of the piece `ord` at `r`, a rectangle of `view`, and the piece `o` be a sink or a hob set into the other,
+   *  a worktop? Lint reads no overlap in that, so neither has to yield to the other. */
+  const setInAt = (ord: number, r: BBox, o: Occupant, view: OriginView): boolean => {
+    const [f, g] = [standing[ord]!, standing[o.ord]!];
+    if (!f._back && !g._back) return false;
+    const at = (q: RFurniture, { x, y, w, h }: BBox): RFurniture => ({
+      ...q,
+      at: { x, y },
+      size: { w, h },
+      ...(q.poly ? { poly: q.poly.map(view.point) } : {}),
+    });
+    return setTogether(at(f, r), at(g, view.rect(rectOfOccupant(o))));
+  };
   /** Everything placed before `ord` that a piece of `category` can collide with
    *  ({@link collidesInPlan}, the predicate `W_FURNITURE_OVERLAP` reads), at its live position —
    *  what the piece yields to. A sofa does not yield to the rug under it, nor a wall-hung TV to
    *  the sideboard under it: lint reads neither pair as an overlap, so the mover must not either. */
-  const earlierThan = (ord: number, category: string, view: OriginView): RepairFootprint[] =>
+  const earlierThan = (ord: number, category: string, seen: BBox, view: OriginView): RepairFootprint[] =>
     solids()
-      .filter((o) => o.ord < ord && collidesInPlan(category, o.category))
+      .filter((o) => o.ord < ord && collidesInPlan(category, o.category) && !setInAt(ord, seen, o, view))
       .map((o) => {
         const reaches = reachesOf(o, view, pay);
         return { id: o.ref, ord: o.ord, rect: view.rect(rectOfOccupant(o)), ...(reaches ? { reaches } : {}) };
@@ -3938,12 +3957,13 @@ function placementChecks(
       payOutline: pay,
       ...(room ? { room: view.rect(room) } : {}),
       ...(own ? { own } : {}),
-      earlier: ord === 0 ? [] : earlierThan(ord, category, view),
+      earlier: ord === 0 ? [] : earlierThan(ord, category, view.rect(at), view),
       walls: view.walls(walls),
       landings: landingsFor(category, at).map(view.rect),
       swingHits: () => swingHits(at, view),
       takeSwing,
       grid,
+      ...(solids().some((o) => setInAt(ord, view.rect(at), o, view)) ? { inWorktop: true as const } : {}),
       stairs: own ? stairs.map((z) => ({ ...z, rect: view.rect(z.rect) })) : stairs,
     };
   };
@@ -4112,6 +4132,7 @@ function placementChecks(
     occupants,
     occupantOf,
     solids,
+    setInAt,
     seatsAt,
     around,
     payCurves,
@@ -4183,6 +4204,7 @@ function repairStorey(
     occupants,
     occupantOf,
     solids,
+    setInAt,
     seatsAt,
     around,
     payCurves,
@@ -4475,6 +4497,7 @@ function repairStorey(
             (o) =>
               !collidesInPlan(category, o.category) ||
               !rectsOverlap(r, view.rect(rectOfOccupant(o))) ||
+              setInAt(p.ord, r, o, view) ||
               reachesOf(o, view, pay)?.(r) === false,
           ) &&
           (home === undefined || rectInRoomBox(r, home)),
@@ -4493,6 +4516,7 @@ function repairStorey(
         o.ord !== p.ord &&
         collidesInPlan(p.f.category, o.category) &&
         on(view.rect(rectOfOccupant(o))) &&
+        !setInAt(p.ord, r, o, view) &&
         runs.some(reachesOf(o, view, pay) ?? (() => true)),
     ).length;
     const faults =

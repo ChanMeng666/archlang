@@ -21,8 +21,8 @@ import { chargeSteps } from "../expr.js";
 import type { Axis } from "../furniture-facing.js";
 import { rotateForBackEdge } from "../fixture-orientation.js";
 import type { BBox } from "../geometry/rect.js";
-import { polygonBounds, polygonSelfIntersects, VERTEX_EPS } from "../geometry/polygon.js";
-import type { RBackLine, RFurniture } from "../ir.js";
+import { polygonBounds, polygonSelfIntersects, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
+import type { RBackLine, ResolvedPlan, RFurniture } from "../ir.js";
 import { METRE_FURNITURE_SIDE_MM, noteMetres, noteSnap, noteSquare } from "../ir/silent-accepts.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 import { fmt3, fmtMessage } from "../num-format.js";
@@ -134,6 +134,66 @@ export function turnedLine(f: RFurniture): string {
 function armsOfBack(back: RBackLine): BBox[] {
   const { points } = back;
   return frontsOfBack(back).map(({ from, to }, i) => polygonBounds([points[i]!, points[i + 1]!, from, to]));
+}
+
+/** What is set into a worktop: a kitchen sink and a cooking surface, by any of their names. */
+const SET_IN: ReadonlySet<string> = new Set(["kitchen_sink", "stove"]);
+
+/** The part of a piece {@link setInto} reads. */
+export type SetIn = Pick<RFurniture, "category" | "at" | "size" | "rotate" | "poly" | "_back">;
+
+/**
+ * Where `piece` is set into the worktop `top`, drawn from its back line: its box carried forward to the edge of the
+ * worktop, which is where a person stands. `undefined` when it is not set in: another kind of piece, one that reaches
+ * past the segment it stands on (the corner squares are part of both their segments), or one that faces another way.
+ */
+export function setInto(top: SetIn, piece: SetIn): BBox | undefined {
+  if (!top._back || !drawnAlong(top.category) || piece.poly || piece._back) return undefined;
+  if (!SET_IN.has(FAMILY_OF.get(piece.category) ?? "")) return undefined;
+  const { x, y } = piece.at;
+  const { w, h } = piece.size;
+  const turn = (((piece.rotate ?? 0) % 360) + 360) % 360;
+  const line = top.poly && standing(top);
+  const arms = line ? armsOfBack(line) : [{ ...top.at, ...top.size }];
+  const turns = line ? facings(line).map(turnOf) : [(((top.rotate ?? 0) % 360) + 360) % 360];
+  const i = arms.findIndex(
+    (a, k) =>
+      turns[k] === turn &&
+      x >= a.x - VERTEX_EPS &&
+      y >= a.y - VERTEX_EPS &&
+      x + w <= a.x + a.w + VERTEX_EPS &&
+      y + h <= a.y + a.h + VERTEX_EPS,
+  );
+  const a = arms[i];
+  if (!a) return undefined;
+  if (turn === 0) return { x, y, w, h: a.y + a.h - y };
+  if (turn === 90) return { x: a.x, y, w: x + w - a.x, h };
+  return turn === 180 ? { x, y: a.y, w, h: y + h - a.y } : { x, y, w: a.x + a.w - x, h };
+}
+
+/**
+ * `elements` with each worktop a later-drawn one of these would cover moved to just before the first piece set into it,
+ * so that it is drawn under them whichever line comes first. The same array when none has to move.
+ */
+export function worktopsFirst(elements: ResolvedPlan["elements"]): ResolvedPlan["elements"] {
+  const set = elements.flatMap((el, i) =>
+    el.kind === "furniture" && SET_IN.has(FAMILY_OF.get(el.category) ?? "") ? [[el, i] as const] : [],
+  );
+  if (set.length === 0) return elements;
+  const under = new Map<number, ResolvedPlan["elements"]>();
+  const moved = new Set<ResolvedPlan["elements"][number]>();
+  elements.forEach((top, j) => {
+    if (top.kind !== "furniture" || !top._back) return;
+    chargeSteps(Math.ceil(set.length / RING_READS_PER_STEP));
+    const first = set.find(([piece, i]) => i < j && setInto(top, piece));
+    if (!first) return;
+    moved.add(top);
+    const before = under.get(first[1]);
+    if (before) before.push(top);
+    else under.set(first[1], [top]);
+  });
+  if (moved.size === 0) return elements;
+  return elements.flatMap((el, i) => (moved.has(el) ? [] : [...(under.get(i) ?? []), el]));
 }
 
 /** The quarter-turn of a piece that faces `u`. */

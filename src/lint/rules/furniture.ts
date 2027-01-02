@@ -88,7 +88,7 @@ import { maxOf, minOf } from "../../many.js";
 import { pieceName, writtenLabel } from "../../element-name.js";
 import { clippedFootprintBounds } from "../../furniture-relation.js";
 import { frontPhrase, turnedLine } from "../../elements/back-line.js";
-import { backsOf, facesOf } from "../../piece-faces.js";
+import { backsOf, facesOf, setIn, setTogether, worktopsOf } from "../../piece-faces.js";
 import { canonicalFixture } from "../../elements/fixture-families.js";
 import { islandOf, sameIsland } from "../../seating-stools.js";
 
@@ -327,7 +327,9 @@ export const furnitureOverlap: LintRule = {
         if (!rectsOverlap(rects[i]!, rects[j]!)) continue; // before any catalogue lookup: most pairs stand apart
         // Two parts of one island stand where the island puts them, and a seat on a stool an island already places is
         // `W_SEAT_DRAWN_TWICE`'s, named once: neither is measured, so neither costs a step.
-        if (sameIsland(a, b) || (seatOnSeat(a, b) && ctx.rules.seatTableReachMm !== null)) continue;
+        // So do a worktop and the sink or the hob set into it.
+        if (sameIsland(a, b) || setTogether(a, b) || (seatOnSeat(a, b) && ctx.rules.seatTableReachMm !== null))
+          continue;
         const hit = furnitureCollides(a, b, pairs, rects[i]!, rects[j]!);
         if (hit === undefined) break scan;
         if (!hit) continue;
@@ -508,6 +510,7 @@ export const furnClearance: LintRule = {
     const metered = { ...ctx, frontAllowance: allowance };
     const pairs = pairAllowance(ctx.building.planSteps);
     const bodies = furniture.filter((g) => !isUnderlay(g.category)).map((piece) => ({ piece, rect: rectOf(piece) }));
+    const tops = worktopsOf(furniture);
     const drawnInto = (f: RFurniture, c: RColumn): boolean => {
       const { parts, stop } = floorColumns(ctx);
       return (
@@ -527,14 +530,17 @@ export const furnClearance: LintRule = {
       // A back line has a front for each segment, and one warning, of the front with the least depth. Its own opposite
       // arm is no finding here, as two worktops that face each other are none: only a written `clear front` measures it.
       let worst: { gap: number; found: Diagnostic } | undefined;
-      for (const [index, f] of facesOf(own).entries()) {
+      // A sink or a hob set into a worktop is used from the worktop's front, and that worktop is not in its way.
+      if (tops.length > 0 && !pairs.take(pairReads(tops.length))) break;
+      const set = setIn(own, tops);
+      for (const [index, f] of (set ? [set.face] : facesOf(own)).entries()) {
         const zone = frontClearanceRect(f, clear);
         // The pieces that meet the zone at all: no other can block it ({@link frontBlockers}).
         if (!pairs.take(pairReads(bodies.length))) break pieces;
         const others: RFurniture[] = [];
         for (const { piece, rect } of bodies) {
           // An island's own stools are where its front is used from.
-          if (piece === own || piece._seat?.of === own) continue;
+          if (piece === own || piece === set?.top || piece._seat?.of === own) continue;
           const { ox, oy } = rectOverlapAmounts(zone, rect);
           if (ox > 0 && oy > 0) others.push(piece);
         }
