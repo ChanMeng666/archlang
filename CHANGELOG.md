@@ -118,9 +118,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#2836](https://github.com/ChanMeng666/archlang/issues/2836)). A coffee table, the end of a partition or a column in its empty
   corner no longer raises `W_FURNITURE_OVERLAP` or `W_FURNITURE_WALL_COLLISION`, and the corner is floor for the walking checks, for doorway
   approaches and for the clear space in front of other pieces. `repair` and `furnish` read the same L, turned
-  and mirrored as it is drawn, so `repair` leaves such a table where it is. Existing plans can lose warnings, and the
-  figures in `describe().circulation` can change. The piece's `size`, its label and the drawing do not. A
-  door's swing is still checked against the whole rectangle.
+  and mirrored as it is drawn, so `repair` leaves such a table where it is. Each run is measured by itself, so a wall or an
+  approach that both only graze is clear. Existing plans can lose warnings, and the
+  figures in `describe().circulation` can change. A plan can gain one too: where only the box stood in a doorway, the plan
+  that had `W_DOORWAY_BLOCKED` can now have `W_EXIT_APPROACH_BLOCKED`, for a run that crosses the way out farther in. The
+  piece's `size`, its label and the drawing do not change. A door's swing is still checked against the whole rectangle, and
+  `suggest` still keeps clear of the whole rectangle.
 - **Behaviour change.** Two L-shaped islands sharing a worktop can now raise
   `W_FURNITURE_OVERLAP` even when their returns only touch. `repair` names both fixed outlines.
   Rooms sharing floor can likewise gain `W_ROOM_OVERLAP`, and an outdoor area sharing

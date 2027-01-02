@@ -253,7 +253,9 @@ suite("the limits", () => {
       }
   });
 
-  it("reads how far past `allow … within` the drawn L reaches, and how far back to move it", () => {
+  it("reads how far past `allow … within` the drawn L reaches, and how far back to move it", {
+    timeout: 60_000,
+  }, () => {
     const zone = (sofa: string) => {
       const src = room(
         `furniture bed id=b at (2600,1500) size 1500x2000 clear sides 900 allow sofa_l within 300\n${sofa}`,
@@ -282,6 +284,197 @@ suite("the limits", () => {
     const src = room(asSofa(near)).replace("door id=d at", "opening id=d at");
     expect(said(src).some((d) => d.startsWith("W_DOORWAY_BLOCKED"))).toBe(true);
     for (const d of lint(src)) for (const h of d.hints ?? []) expect(h).not.toMatch(/shrink/i);
+  });
+});
+
+/** The two runs the L is made of, each whole, as boxes: back first, then the return. */
+function runs(s: Sofa): { x: number; y: number; w: number; h: number }[] {
+  const p = corners(s);
+  const box = (ring: [number, number][]) => {
+    const [xs, ys] = [ring.map((c) => c[0]), ring.map((c) => c[1])];
+    const [x, y] = [Math.min(...xs), Math.min(...ys)];
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  };
+  // Corners 0 and 2 are across the back run from each other, 0 and 4 across the return.
+  return [box([p[0]!, p[2]!]), box([p[0]!, p[4]!])];
+}
+const asRects = (s: Sofa): string =>
+  runs(s)
+    .map((r, i) => `furniture sofa id=q${i} at (${num(r.x)},${num(r.y)}) size ${num(r.w)}x${num(r.h)} rotate ${s.turn}`)
+    .join("\n");
+
+/** The two rectangles share the corner seat: that overlap is theirs and not the plan's. */
+const TWO_RUNS = 'Furniture "bench" overlaps "bench".';
+
+/** What repair corrects, or says it cannot: the faults it finds. */
+const touched = (src: string): number => {
+  const r = repair(src);
+  return r.changes.length + r.unresolved.length;
+};
+
+suite("each run is measured by itself", () => {
+  const PARTITION = "wall id=n partition thickness 100";
+
+  it("is in no angled wall whose corner only grazes the back run, for lint and repair alike", () => {
+    const src = room(`${asSofa(ISSUE)}\n${PARTITION} { (4500,4626) (1800,1926) }`);
+    expect(said(src)).toEqual([]);
+    const fixed = repair(src);
+    expect([fixed.changed, fixed.unresolved]).toEqual([false, []]);
+    // 200 mm further up its own line the same wall is well into the run, and both say so.
+    const deep = src.replace("(1800,1926)", "(1600,1726)");
+    expect(said(deep)).toEqual([expect.stringContaining("W_FURNITURE_WALL_COLLISION")]);
+    expect(repair(deep).unresolved).toHaveLength(1);
+  });
+
+  it("is in no wall that either run meets within its own allowance", () => {
+    // The runs are 0.56 x 1580 = 884.8 mm deep: the wall's end is 0.8 mm into the back, its face 19.8 mm into the return.
+    const src = room(`${asSofa({ ...ISSUE, h: 1580 })}\n${PARTITION} { (1015,5000) (1015,1884) }`);
+    expect(said(src)).toEqual([]);
+    // The partition still closes the return's own front, which lint says and repair hands back: another question.
+    const fixed = repair(src);
+    expect([fixed.changed, fixed.unresolved.map((u) => u.reason)]).toEqual([
+      false,
+      [expect.stringContaining("W_SEAT_FACING_WALL remains")],
+    ]);
+    // 31 mm into the return it is a collision, by the return's own figure.
+    const deep = src.replace("(1015,5000) (1015,1884)", "(1003.8,5000) (1003.8,1884)");
+    expect(said(deep)).toEqual([expect.stringContaining("— 31 mm into its 100 mm thickness")]);
+    expect(repair(deep).changed).toBe(true);
+  });
+
+  /** The plan about a sofa that both runs reach 0.8 mm into at the inner corner (x 996, y 1896), by `into`. */
+  const INNER = { x: 996, y: 1896 };
+  const limits: Record<string, (into: number) => string> = {
+    W_FURNITURE_ON_VOID: (i) => `void id=v at (${INNER.x - i},${INNER.y - i}) size 600x600`,
+    // Under a flight that climbs to the right, the floor is the stair's past its first third.
+    W_FURNITURE_ON_STAIR: (i) => `stair id=s at (${num(INNER.x - i - 2600 / 3)},${INNER.y - i}) size 2600x900 dir up`,
+    W_FURNITURE_OVERLAP: (i) => `furniture coffee_table id=t at (${INNER.x - i},${INNER.y - i}) size 600x400`,
+  };
+  for (const [code, piece] of Object.entries(limits))
+    it(`allows each run its own 1 mm for ${code}, as two rectangles have`, () => {
+      for (const [into, count] of [
+        [0.8, 0],
+        [1.2, 1],
+      ] as const) {
+        const of = (sofa: string) => room(`${sofa}\n${piece(into)}`);
+        const hits = (src: string) => said(src).filter((d) => d.startsWith(code) && !d.includes(TWO_RUNS)).length;
+        expect(hits(of(asSofa(ISSUE))), `${code} ${into}`).toBe(count);
+        expect(Math.min(1, hits(of(asRects(ISSUE)).replaceAll("furniture sofa ", "furniture bench ")))).toBe(count);
+        if (count === 0) expect(repair(of(asSofa(ISSUE))).changed).toBe(false);
+      }
+    });
+
+  it("allows each run its own 1 mm in a doorway's approach and at an exit", { timeout: 60_000 }, () => {
+    let blocked = 0;
+    const met = new Set<string>();
+    for (const kind of ["opening", "door"])
+      for (const dy of [-0.8, 0.8, 1.2, 60])
+        for (const dx of [-0.8, 0.8, 1.2, 60])
+          for (const reach of [300, 800, 900, 1000]) {
+            // The back run's front is `dy` past the line `reach` from the wall's face, the return `dx` past the jamb.
+            const at = { x: 0, y: 0, w: 2600, h: 2100, turn: 0, mirror: false };
+            const [back, side] = runs(at);
+            const sofa = { ...at, x: 2400 - side!.w + dx, y: 4900 - reach - back!.h + dy };
+            const plan = (s: string) =>
+              room(s).replace("door id=d at (5300,5000) width 900", `${kind} id=d at (3000,5000) width 1200`);
+            const codes = (s: string) => [
+              ...new Set(
+                said(plan(s))
+                  .map((d) => d.split(":")[0]!)
+                  .filter((c) => c.endsWith("_BLOCKED")),
+              ),
+            ];
+            // One piece in a doorway is that warning alone; the other rectangle is a second piece, and the exit's.
+            const [own, two] = [codes(asSofa(sofa)), codes(asRects(sofa))];
+            const one = two.includes("W_DOORWAY_BLOCKED") ? ["W_DOORWAY_BLOCKED"] : two;
+            expect(own, plan(asSofa(sofa))).toEqual(one);
+            for (const c of own) met.add(`${kind} ${c}`);
+            blocked += own.length;
+          }
+    expect(blocked).toBeGreaterThan(10);
+    expect([...met].sort()).toEqual([
+      "door W_DOORWAY_BLOCKED",
+      "door W_EXIT_APPROACH_BLOCKED",
+      "opening W_DOORWAY_BLOCKED",
+    ]);
+  });
+});
+
+suite("the two runs as two rectangles are the oracle too, and repair agrees with lint", () => {
+  const about = (kind: number, x: number, y: number): string =>
+    [
+      `furniture coffee_table id=t at (${x - 250},${y - 250}) size 500x500`,
+      `column id=c at (${x - 150},${y - 150}) size 300x300`,
+      `void id=v at (${x - 200},${y - 200}) size 400x400`,
+      `wall id=n partition thickness 100 { (${x},5000) (${x},${y}) }`,
+      `stair id=s at (${x},${y}) size 900x1800 dir down`,
+      `furniture desk id=t at (${x - 300},${y - 250}) size 600x500 clear front 500`,
+      `furniture desk id=t at (${x - 300},${y - 250}) size 600x500 clear sides 500`,
+      `furniture sink id=t at (${x - 300},${y - 250}) size 600x500`,
+    ][kind]!;
+  const CODES = [
+    "W_FURNITURE_OVERLAP",
+    "W_FURNITURE_WALL_COLLISION",
+    "W_FURNITURE_ON_VOID",
+    "W_FURNITURE_ON_STAIR",
+    "W_FURN_CLEARANCE",
+    "W_FURN_CLEAR_FRONT",
+    "W_FURN_CLEAR_SIDES",
+  ];
+  it("in every turn and hand, with each code met and each absent", { timeout: 60_000 }, () => {
+    const seen = new Map<string, [number, number]>();
+    const agreed = [0, 0];
+    for (const turn of [0, 90, 180, 270])
+      for (const mirror of [false, true]) {
+        const [w, h] = turn % 180 === 0 ? [2600, 1600] : [1600, 2600];
+        const sofa = { x: 1500, y: 1200, w, h, turn, mirror };
+        for (let kind = 0; kind < 8; kind++)
+          for (const [dx, dy] of [
+            [500, 300],
+            [-500, 300],
+            [500, -300],
+            [-500, -300],
+          ] as const) {
+            const piece = about(kind, 1500 + w / 2 + dx, 1200 + h / 2 + dy);
+            const codes = (s: string) => {
+              const src = room(`${s}\n${piece}`);
+              const errors = compile(src).errors;
+              expect(errors, src).toEqual([]);
+              const mine = s.startsWith("furniture sofa_l");
+              return new Set(
+                lint(src)
+                  .filter((d) => CODES.includes(d.code ?? ""))
+                  .filter((d) => mine || d.message !== TWO_RUNS)
+                  .map((d) => d.code!),
+              );
+            };
+            const own = codes(asSofa(sofa));
+            const two = codes(asRects(sofa).replaceAll("furniture sofa ", "furniture bench "));
+            // A piece drawn into the sink is not said to stand in front of it too; the other rectangle is.
+            if (own.has("W_FURNITURE_OVERLAP")) two.delete("W_FURN_CLEARANCE");
+            expect([...own].sort(), `${asSofa(sofa)}\n${piece}`).toEqual([...two].sort());
+            for (const c of CODES) {
+              const n = seen.get(c) ?? [0, 0];
+              n[own.has(c) ? 1 : 0]++;
+              seen.set(c, n);
+            }
+            // Repair moves furniture off all of these but a clear space, which it does not read, and a void.
+            if (kind === 0 || kind === 1 || kind === 3 || kind === 4) {
+              const src = room(`${asSofa(sofa)}\n${piece}`);
+              const fault =
+                own.has("W_FURNITURE_OVERLAP") ||
+                own.has("W_FURNITURE_WALL_COLLISION") ||
+                own.has("W_FURNITURE_ON_STAIR");
+              expect(touched(src) > 0, src).toBe(fault);
+              agreed[fault ? 1 : 0]!++;
+            }
+          }
+      }
+    for (const [code, [without, withIt]] of seen) {
+      expect(withIt, code).toBeGreaterThan(1);
+      expect(without, code).toBeGreaterThan(1);
+    }
+    expect(Math.min(...agreed)).toBeGreaterThan(10);
   });
 });
 

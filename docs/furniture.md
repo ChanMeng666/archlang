@@ -472,7 +472,8 @@ of a partition or a column there raises nothing, and a walk may cross it. Overla
 columns, walls, rooms, stairs, floor openings, doorway approaches, the clear space in front of other pieces
 and both walking checks read the same two runs as the symbol, whichever way it is turned or mirrored, and
 `repair` and `furnish` read them too. A door's swing is still checked against the whole rectangle, and so is a
-position that a hint or `repair` proposes for the sofa itself.
+position that a hint or `repair` proposes for the sofa itself. `suggest` also keeps the doors and
+openings it offers clear of the whole rectangle.
 
 **A `piano` carries no footprint on purpose, so `furniture piano against wall <id>` is
 [`E_FURN_SIZE`](error-codes.md).** That form derives the rotation from the wall under the

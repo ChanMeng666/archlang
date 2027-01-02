@@ -213,6 +213,17 @@ export function polygonWallIntrusionDepth(
   return Math.max(deepest, depth(from, hi));
 }
 
+/**
+ * How deep a drawn L stands in a wall: the deeper of its `runs`, each clipped to the wall by itself and each paid
+ * for first. One outline of the two would join a graze of either into a depth that neither has. Lint and `repair`
+ * both ask this, `repair` with no `openings`, as it asks {@link wallIntrusion} of a rectangle.
+ */
+export function runsWallIntrusionDepth(runs: readonly BBox[], s: WallSegment, openings: Cut[], pay: Pay): number {
+  let deepest = 0;
+  for (const run of runs) deepest = Math.max(deepest, polygonWallIntrusionDepth(rectRing(run), run, s, openings, pay));
+  return deepest;
+}
+
 /** Sample radial sections between vertex and wall-face events, where the ordering of edges is fixed. */
 function polygonArcDepth(poly: readonly Point[], arc: Arc, thickness: number, openings: Cut[], pay: Pay): number {
   const { spans, inner, outer, length, station, radius } = arcIntrusionDepth(arc, thickness, openings, pay);

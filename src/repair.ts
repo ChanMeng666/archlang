@@ -119,7 +119,12 @@ import { verticalsOf } from "./vertical.js";
 import { type ArrivingRun, arrivalRuns } from "./vertical-links.js";
 import { mergedLength, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "./geometry/door-rects.js";
-import { polygonWallIntrusionDepth, wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
+import {
+  polygonWallIntrusionDepth,
+  runsWallIntrusionDepth,
+  wallIntrusion,
+  wallIntrusionDepth,
+} from "./geometry/wall-intrusion.js";
 import {
   distPointToWallSegment,
   onWallReach,
@@ -285,8 +290,9 @@ function computeWallPush(
   fr: BBox,
   walls: RWall[],
   grid: number,
-  /** What the piece covers of `fr`: a wall that only stands in the rest is none it is in. */
-  runs: readonly BBox[] = [fr],
+  /** The runs a drawn L covers of `fr`, where that is not the whole of it: a wall is as deep in the piece as in
+   *  the deeper of them, and the steps of asking are paid first ({@link runsWallIntrusionDepth}). */
+  drawn?: { runs: readonly BBox[]; pay: (steps: number) => void },
 ): { dx: number; dy: number; wallId: string } | { angled: string; curved: boolean } | "ambiguous" | null {
   let best: { depth: number; dx: number; dy: number; wallId: string } | null = null;
   let ambiguous = false;
@@ -297,7 +303,8 @@ function computeWallPush(
     for (const s of segmentsOfWall(w)) {
       const hit = wallIntrusion(fr, s);
       if (!hit || hit.depth <= SLACK_MM) continue;
-      if (runs[0] !== fr && !runs.some((r) => (wallIntrusion(r, s)?.depth ?? 0) > SLACK_MM)) continue;
+      const depth = drawn ? runsWallIntrusionDepth(drawn.runs, s, [], drawn.pay) : hit.depth;
+      if (depth <= SLACK_MM) continue;
       const h2 = s.thickness / 2;
       // An ANGLED wall: clearing it is a move along the wall normal — off-axis and, on
       // any real grid, off-grid. A CURVED one is the same refusal with a different
@@ -313,14 +320,14 @@ function computeWallPush(
           continue;
         }
         const newY = cy > hit.center ? snapOut(hit.center + h2, +1, grid) : snapOut(hit.center - h2 - fr.h, -1, grid);
-        if (!best || hit.depth > best.depth) best = { depth: hit.depth, dx: 0, dy: newY - fr.y, wallId: w.id };
+        if (!best || depth > best.depth) best = { depth, dx: 0, dy: newY - fr.y, wallId: w.id };
       } else {
         if (cx === hit.center) {
           ambiguous = true;
           continue;
         }
         const newX = cx > hit.center ? snapOut(hit.center + h2, +1, grid) : snapOut(hit.center - h2 - fr.w, -1, grid);
-        if (!best || hit.depth > best.depth) best = { depth: hit.depth, dx: newX - fr.x, dy: 0, wallId: w.id };
+        if (!best || depth > best.depth) best = { depth, dx: newX - fr.x, dy: 0, wallId: w.id };
       }
     }
   }
@@ -881,6 +888,8 @@ interface FixCtx {
   rotate: number;
   /** Take the comparisons of the curves near a piece's back ({@link isAgainstWall}). */
   pay: (reads: number) => boolean;
+  /** Pay for the steps of measuring a drawn L ({@link PayOutline}). */
+  payOutline: (steps: number) => void;
   room?: BBox;
   /** The frame the piece's statement is written in, when a `place` carried it. The piece and every
    *  box and wall here are then measured from that instance's origin ({@link viewsOf}). */
@@ -911,7 +920,7 @@ interface FixCtx {
  */
 function nextFix(fr: BBox, ctx: FixCtx): NextFix {
   const runs = ctx.runs ?? [fr];
-  const wall = computeWallPush(fr, ctx.walls, ctx.grid, runs);
+  const wall = computeWallPush(fr, ctx.walls, ctx.grid, ctx.runs && { runs: ctx.runs, pay: ctx.payOutline });
   if (wall === "ambiguous")
     return { ambiguous: "is centred on a wall — move it onto one side, then re-run", problem: "straddles a wall" };
   if (wall && "angled" in wall)
@@ -1749,12 +1758,16 @@ function hardConflictsOf(
       }
       continue;
     }
-    const drawn = f.poly ? undefined : footprintOutline(f);
+    const drawn = drawnRuns(f)?.map(view.rect);
+    const inWall = (runs: readonly BBox[]): boolean => {
+      pay(segs.length);
+      return segs.some((s) => runsWallIntrusionDepth(runs, s, openings, pay) > SLACK_MM);
+    };
     if (
       f.poly
         ? once(`wall|${name(f)}`, outlined(f.poly))
         : drawn
-          ? outlined(drawn)()
+          ? inWall(drawn)
           : segs.some((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM)
     )
       out.set(`wall|${f.id}`, { refs: [f.id], would: intoWall });
@@ -1819,8 +1832,8 @@ function opensClear(
     if (isServiceCounter(f.category)) return [];
     const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
     if (stored(rect)) return [];
-    const outline = rectsOverlap(rect, landing) ? footprintOutline(f) : undefined;
-    const parts = outline ? outlineSpans(outline, landing, along, take)! : [rect];
+    const near = rectsOverlap(rect, landing);
+    const parts = near && f.poly ? outlineSpans(f.poly, landing, along, take)! : (near && drawnRuns(f)) || [rect];
     return parts.map(view.rect);
   });
   return openingBlock(view.hosted(o), DEFAULT_RULESET.doorwayLandingMm, rects)?.blocked === false;
@@ -3224,6 +3237,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     const runs = o.poly ? undefined : drawnRuns(drawnAt(o, view.rect(at)));
     return {
       ...(runs ? { runs } : {}),
+      payOutline: pay,
       ...(room ? { room: view.rect(room) } : {}),
       ...(own ? { own } : {}),
       earlier: earlierThan(ord, category, view),

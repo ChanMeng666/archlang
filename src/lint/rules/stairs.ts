@@ -55,7 +55,7 @@
  * nothing.
  */
 
-import { footprintOutline } from "../../drawn-runs.js";
+import { drawnRuns, runsIn } from "../../drawn-runs.js";
 import { an } from "../../article.js";
 import type { Point } from "../../ast.js";
 import { onFootprint } from "../../analyze/storey-walk.js";
@@ -2225,13 +2225,14 @@ export const furnitureOnStair: LintRule = {
         let hit: StairZone | undefined;
         for (const z of zones) {
           if (z.sf !== sf || !zoneReads(z, piece.category) || !rectsOverlap(foot, z.rect)) continue;
-          const poly = footprintOutline(piece);
-          if (poly) {
-            if (!charge(f, 8 * poly.length)) {
+          const { poly } = piece;
+          const runs = drawnRuns(piece);
+          if (poly || runs) {
+            if (!charge(f, poly ? 8 * poly.length : runs!.length)) {
               ctx.skip("stair-budget");
               break pieces;
             }
-            const bounds = clippedFootprintBounds(poly, z.rect);
+            const bounds = runs ? runsIn(runs, z.rect) : clippedFootprintBounds(poly!, z.rect);
             if (!bounds || !rectsOverlap(bounds, z.rect)) continue;
             footprint = bounds;
           }

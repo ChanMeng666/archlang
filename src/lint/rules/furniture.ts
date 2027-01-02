@@ -8,7 +8,7 @@
  * use what remains for host and obstacle scans, ordering, room and placement checks.
  */
 
-import { footprintOutline } from "../../drawn-runs.js";
+import { drawnRuns, footprintOutline } from "../../drawn-runs.js";
 import type { Point } from "../../ast.js";
 import { an } from "../../article.js";
 import { isDerivedWall, wallRef } from "../../wall-ref.js";
@@ -33,7 +33,11 @@ import { chargeSteps, elementSite } from "../../expr.js";
 import { costedOverlapIndex, type GridBox } from "../../geometry/grid-index.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { doorLandingRect } from "../../geometry/door-rects.js";
-import { polygonWallIntrusionDepth, wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
+import {
+  polygonWallIntrusionDepth,
+  runsWallIntrusionDepth,
+  wallIntrusionDepth,
+} from "../../geometry/wall-intrusion.js";
 import { doorLeaves } from "../../geometry.js";
 import type { WallSegment } from "../../geometry.js";
 import type { RColumn, RFurniture } from "../../ir.js";
@@ -966,7 +970,8 @@ export const furnitureWallCollision: LintRule = {
       elementSite(f);
       chargeSteps(1);
       const fr = rectOf(f);
-      const poly = footprintOutline(f);
+      const { poly } = f;
+      const runs = drawnRuns(f);
       // The FIRST segment it intrudes past the slack, in segment order — the same wall the
       // `.some()` this replaced stopped at, now kept so the message can name it.
       let hit: WallSegment | undefined;
@@ -974,7 +979,9 @@ export const furnitureWallCollision: LintRule = {
       for (const s of wallSegs) {
         const d = poly
           ? polygonWallIntrusionDepth(poly, fr, s, wallOpenings, chargeSteps)
-          : wallIntrusionDepth(fr, s, wallOpenings, chargeSteps);
+          : runs
+            ? runsWallIntrusionDepth(runs, s, wallOpenings, chargeSteps)
+            : wallIntrusionDepth(fr, s, wallOpenings, chargeSteps);
         if (d > WALL_COLLISION_SLACK_MM) {
           hit = s;
           depth = d;

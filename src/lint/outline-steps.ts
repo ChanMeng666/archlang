@@ -1,6 +1,6 @@
 /** The work the lint rules spend on furniture outlines, one allowance a storey, and the reads it pays for. */
 
-import { footprintOutline } from "../drawn-runs.js";
+import { drawnRuns, runsIn } from "../drawn-runs.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { clippedFootprintBounds } from "../furniture-relation.js";
 import { type BBox, rectsOverlap } from "../geometry/rect.js";
@@ -29,17 +29,20 @@ export const takeOutline =
     return false;
   };
 
-/** What of `f` stands in `r`: a rectangle whole, an outline by its part there; `null` when nothing does. */
+/** What of `f` stands in `r`: a rectangle whole, an outline by its part there, a drawn L by its runs' ({@link runsIn}); `null` when nothing does. */
 export function partIn(ctx: LintContext, f: RFurniture, r: BBox): BBox | null {
   const box = rectOf(f);
   if (!rectsOverlap(r, box)) return null;
-  const poly = footprintOutline(f);
+  const runs = drawnRuns(f);
+  if (runs) return takeOutline(ctx)(runs.length) ? runsIn(runs, r) : null;
+  const { poly } = f;
   if (!poly) return box;
   const part = takeOutline(ctx)(clipSteps(poly)) ? clippedFootprintBounds(poly, r) : null;
   return part && rectsOverlap(r, part) ? part : null;
 }
 
-/** The rectangles `pieces` cover in `r`, each with its piece: a rectangle's own, and an outline's stretches along `axis`. */
+/** The rectangles `pieces` cover in `r`, each with its piece: a rectangle's own, a drawn L's
+ *  two runs, and an outline's stretches along `axis`. */
 export const partsAlong = (
   ctx: LintContext,
   pieces: readonly RFurniture[],
@@ -48,7 +51,9 @@ export const partsAlong = (
 ): { piece: RFurniture; rect: BBox }[] =>
   pieces.flatMap((piece) => {
     const box = rectOf(piece);
-    const poly = footprintOutline(piece);
+    const { poly } = piece;
+    const runs = rectsOverlap(r, box) ? drawnRuns(piece) : undefined;
+    if (runs) return takeOutline(ctx)(runs.length) ? runs.map((rect) => ({ piece, rect })) : [];
     const rects = !poly ? [box] : rectsOverlap(r, box) ? (outlineSpans(poly, r, axis, takeOutline(ctx)) ?? []) : [];
     return rects.map((rect) => ({ piece, rect }));
   });

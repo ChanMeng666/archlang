@@ -8,7 +8,7 @@
 import { FAMILY_OF } from "./elements/fixtures-glyphs.js";
 import { sofaLRunDepth } from "./elements/glyphs-living.js";
 import type { Point } from "./ast.js";
-import type { BBox } from "./geometry/rect.js";
+import { type BBox, rectsOverlap } from "./geometry/rect.js";
 import type { RFurniture } from "./ir.js";
 
 /** What the shape is read from. `_mirror` counts: it says which hand the L is drawn in. */
@@ -48,6 +48,23 @@ export function drawnRuns(f: SymbolPiece): readonly [back: BBox, side: BBox] | u
   const across = (far: boolean): BBox => ({ x, y: far ? y + h - l.d : y, w, h: l.d });
   const down = (far: boolean): BBox => ({ x: far ? x + w - l.d : x, y, w: l.d, h });
   return l.upright ? [across(l.backFar), down(l.returnFar)] : [down(l.backFar), across(l.returnFar)];
+}
+
+/** What of a drawn L stands in `r`: the bounds of the runs that do, each asked by itself as a rectangle is, so
+ *  two that only touch `r` within the allowance never add up to one that stands in it. `null` when neither does. */
+export function runsIn(runs: readonly BBox[], r: BBox): BBox | null {
+  let out: BBox | null = null;
+  for (const run of runs) {
+    if (!rectsOverlap(run, r)) continue;
+    let [x0, y0] = [Math.max(run.x, r.x), Math.max(run.y, r.y)];
+    let [x1, y1] = [Math.min(run.x + run.w, r.x + r.w), Math.min(run.y + run.h, r.y + r.h)];
+    if (out) {
+      [x0, y0] = [Math.min(out.x, x0), Math.min(out.y, y0)];
+      [x1, y1] = [Math.max(out.x + out.w, x1), Math.max(out.y + out.h, y1)];
+    }
+    out = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  return out;
 }
 
 /** What a piece covers of the floor as an outline: the one it is written with, or its drawn L's. `undefined`
