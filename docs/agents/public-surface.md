@@ -692,6 +692,12 @@ Totals: 844 exports (275 values, 569 types), 497 flagged (64 values).
 | --- | --- | --- |
 | `FixtureScheduleRow` | type | `test` |
 
+## `src/fixture-sits.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `FixtureSits` | type | none |
+
 ## `src/fixture-sizes.ts`
 
 | Export | Kind | In-repo consumers |

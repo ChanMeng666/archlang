@@ -176,6 +176,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   families that did not fully run, and why, so a pass is not read as more than was checked. With a `profile` the list is that ruleset's.
   The library's `lintForValidation()` returns the same list as `skippedChecks`, and exports its row type, `SkippedCheck`.
   [What lint did not check](https://archlang.uk/analysis#coverage-what-lint-did-not-check).
+- `archlang manifest --fixtures` and `fixtureSizes()` give the furniture catalogue's figures as data: each word's
+  default size, the clear floor `lint` asks in front of it, and the limits on a written size. `sits` says whether the
+  catalogue marks it as lying under other pieces (a rug), hung on the wall (a `tv`) or overhead (a wall cabinet). Every other
+  word reads `floor`: the overlap check takes it as standing there, though some, such as `urinal`, hang on a wall.
+  See [the sizes as data](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#the-sizes-as-data).
+- `archlang describe --facts clearances` gives `sits` on a piece of furniture the catalogue marks as `underlay`, `hung`
+  or `overhead`. See [Clearances](https://github.com/ChanMeng666/archlang/blob/main/docs/analysis.md#clearances--what-each-clearance-rule-measured).
 
 ### Changed
 

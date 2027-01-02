@@ -364,6 +364,7 @@ export type {
 // The fixture catalogue's default sizes, size limits and front clearances, as data (card RM9.1034).
 export { fixtureSizes } from "./fixture-sizes.js";
 export type { FixtureSize, FixtureSizes } from "./fixture-sizes.js";
+export type { FixtureSits } from "./fixture-sits.js";
 // A roof carried up to the storeys above its own, as the surface over them.
 export { carriedRoofs } from "./analyze/carried-roof.js";
 // How far each `dir up` stair climbs, storey by storey (card RM9.576): the figure `lint()` and
