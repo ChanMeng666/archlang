@@ -420,6 +420,12 @@ test.describe("storey switcher", () => {
       ["d_en2_corr on en2.wall at 5300 width 800", "d_en2_corr on en2.wall at 5300 width 700"],
       ["d_enm      on en_m.wall at 7500 width 800", "d_enm      on en_m.wall at 7500 width 700"],
       ["d_enb2     pocket on en_b2.wall at 7500 width 800", "d_enb2     pocket on en_b2.wall at 7500 width 700"],
+      // The villa expects `W_GARAGE_TOO_NARROW` on level 1; as a store the room has nothing to say.
+      ['label "Garage"  uses garage', 'label "Garage"  uses storage'],
+      [
+        'expect W_GARAGE_TOO_NARROW reason "Two 1800 mm cars stand in 5200 mm clear with 550, 700 and 350 mm beside them; two 2700 mm bays ask 200 mm more"',
+        "",
+      ],
     ].reduce(
       (s, [now, before]) => {
         if (s.split(now).length !== 2) throw new Error(`"${now}" is not found exactly once`);

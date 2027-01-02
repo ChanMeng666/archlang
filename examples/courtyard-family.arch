@@ -67,9 +67,9 @@ plan "Courtyard Family House" {
   door id=d_back on hall.right at center width 900 swing into hall
 
   # Onto the courtyard and the garden: sliders, so no leaf sweeps the ground.
-  door id=d_l_court sliding on living.bottom at 1100 from start width 1200 slide right
+  door id=d_l_court sliding on living.bottom at 1100 from start width 1700 slide right
   door id=d_h_court sliding at (9600,9500) width 2400 wall exterior slide right
-  door id=d_garden sliding on bedroom.bottom at 2000 from start width 1800 slide right
+  door id=d_garden sliding on bedroom.bottom at 2000 from start width 2000 slide right
 
   # ---- windows --------------------------------------------------------------
   window on garage.left width 1200
