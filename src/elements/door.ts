@@ -578,7 +578,10 @@ function resolveLeaf(
   ): number | undefined => {
     if (value === undefined || !allowed[clause]) return undefined;
     const v = evaluateIn(ctx, value);
-    if (v > 0 && v <= most + VERTEX_EPS) return Math.min(v, most);
+    if (v > 0 && v <= most + VERTEX_EPS) {
+      noteWidth(ctx, "Door", value, v, v, span, clause);
+      return Math.min(v, most);
+    }
     ctx.diag({
       severity: "error",
       message: `Door "${id}" has \`${clause} ${fmtMessage(v)}\`, ${v > most ? past : "which must be more than 0"}`,
@@ -849,7 +852,7 @@ export const door: ElementDef = {
         at: () => !ctx.isStatementStart("leaf") && isClause(ctx, "leaf"),
         read(keep) {
           const { start } = ctx.next();
-          const v = ctx.parseExpr();
+          const v = parseSnapLength(ctx);
           if (keep) Object.assign(leaf, { leaf: v, leafSpan: { start, end: ctx.peek(-1).end } });
         },
       },
@@ -862,7 +865,7 @@ export const door: ElementDef = {
           if (!ctx.isKeyword("opening"))
             ctx.fail("Expected `opening` after `clear` (`clear opening <mm>`, what the door leaves to walk through)");
           ctx.next();
-          const v = ctx.parseExpr();
+          const v = parseSnapLength(ctx);
           if (keep) Object.assign(clear, { clearOpening: v, clearOpeningSpan: { start, end: ctx.peek(-1).end } });
         },
       },

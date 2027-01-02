@@ -62,8 +62,8 @@ function imperialHint(
   const text = span ? m.src.slice(span.start, span.end) : "";
   // A side already in millimetres (`1800x0.9`) is no count of feet either.
   if (!/^[\d.]+(\s*x\s*[\d.]+)?$/.test(text) || values.some((v) => v >= METRE_ROOM_SIDE_MM)) return [];
-  // A room's `size` or `clear`, and a door's `width`, is in feet after `units ft` whatever its number.
-  const size = what === "size" || what === "clear" || what === "width";
+  // A room's `size` or `clear`, and a door's `width` or size of its own, is in feet after `units ft` whatever its number.
+  const size = ["size", "clear", "width", "leaf", "clear opening"].includes(what);
   const feet = m.unit === "ft" && (size || values[0]! < 1);
   const mm = values.map((v) => v * (feet ? 304.8 : 25.4));
   if (again(mm)) return [];
@@ -257,7 +257,8 @@ export const thicknessLooksMetric: LooksMetric = ([t]) => t! > 0 && t! < METRE_W
  * (`width 0.9`, `W_LENGTH_IN_METRES`), else a width `grid` moved (`W_GRID_SNAPPED`; `snap` is its
  * caller's, an `opening` has none). One number, so the limit is a wall thickness's: every width in metres is under
  * 10 but one of 10 m or more, and no gap a plan draws is (an arrow slit is 50 mm). So a 12 m opening written
- * `width 12` is missed: it is as likely a real 12 mm. A width that says its unit is never metres.
+ * `width 12` is missed: it is as likely a real 12 mm. A width that says its unit is never metres. A door's `leaf` and
+ * `clear opening` (`clause`) are judged by the same rule, and never go to the grid.
  */
 export function noteWidth(
   ctx: ResolveCtx,
@@ -266,17 +267,18 @@ export function noteWidth(
   written: number,
   drawn: number,
   span: Span | undefined,
+  clause: "width" | "leaf" | "clear opening" = "width",
 ): void {
   if (
     thicknessLooksMetric([written]) &&
     ctx.dimOf?.(e) !== DIM_LENGTH &&
-    noteMetres(ctx, `${kind} "${cutName(ctx.id)}"`, "width", [written], wordSpanOf(e) ?? span, thicknessLooksMetric, {
+    noteMetres(ctx, `${kind} "${cutName(ctx.id)}"`, clause, [written], wordSpanOf(e) ?? span, thicknessLooksMetric, {
       metres: () => true,
       literal: e.t === "num",
     })
   )
     return;
-  if (kind !== "Opening") noteSnapLength(ctx, kind, e, written, drawn, span);
+  if (kind !== "Opening" && clause === "width") noteSnapLength(ctx, kind, e, written, drawn, span);
 }
 
 /** The most corners a hint writes out in millimetres: a longer ring is told what to do to each. */

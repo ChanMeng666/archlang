@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A door, window or opening `width` under 10 mm, such as `width 0.9`, and a `polygon` room with every
   coordinate under 100 mm now raise `W_LENGTH_IN_METRES`, as a room or furniture size does. They were drawn a few
   millimetres wide and nothing named the unit as the cause. Where the lengths are written as numbers the hint gives the clause in millimetres (`width 900`).
+  A door's `leaf` and `clear opening` are read by the same rule (`leaf 0.8`).
   A length written with its unit, such as `0.9m` or `8mm`, is not reported. One worked out from it can be (`width 2 * 4mm`). The
   drawing doesn't change. A plan with such a length
   can now fail `lint --strict`. See [`W_LENGTH_IN_METRES`](https://archlang.uk/error-codes#w_length_in_metres).
