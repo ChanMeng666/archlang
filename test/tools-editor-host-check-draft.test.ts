@@ -344,6 +344,89 @@ console.log(JSON.stringify(describe(readFileSync("plan.arch", "utf8"))));`;
     await unread("tool-missing", "wall-check.mjs", call(part, flags(join(project, "case 1"))));
   }, 60_000);
 
+  it("names an old warning it cannot compare, says what else holds and what to do", async () => {
+    // The hall has no window. The warning gives its area, 40.12 m² and then 5500 x 6800 = 37.4 m².
+    const lit = (source: string) => source.replace("size (9900 - divider) x 6800", "$& uses living");
+    const [changed, healed, other, narrowed] = await Promise.all([
+      check(...pair(lit(SHOP)), SHOP_RULES, 4400),
+      // 900 wide is too narrow for a room. At 4400 that warning is gone, but the unnamed uses were skipped.
+      check(...pair(moved(SHOP, 680)), SHOP_RULES, 4400),
+      check(
+        ...pair(
+          lit(SHOP)
+            .replace("living", "storage")
+            .replace(
+              "}\n",
+              "  for i in 0..2 {\n    furniture wardrobe at (9500,1000 + i * 2000) size 1500x900\n  }\n}\n",
+            ),
+        ),
+        SHOP_RULES,
+        4400,
+      ),
+      check(lit(SHOP), moved(lit(SHOP), 4400).replace("1600", "1400"), SHOP_RULES, 4400),
+    ]);
+    expect([changed.status, codes(changed)]).toEqual([3, ["not-all-checked", "warning-not-comparable"]]);
+    expect(changed.json.reasons[1]).toMatchObject({ warning: "W_HABITABLE_NO_WINDOW", on: ["hall"] });
+    expect(changed.json.reasons[1].before).toContain("40.12 m²");
+    expect(changed.json.reasons[1].after).toContain("37.4 m²");
+    for (const text of ["W_HABITABLE_NO_WINDOW on hall", "40.12 m²", "37.4 m²", "decide", "fix the old warning"])
+      expect(changed.text).toContain(text);
+    expect(changed.text).not.toContain("says nothing about the draft");
+    expect(changed.text).toMatch(/^NOT RUN\. .*not a yes/);
+    expect(changed.text).toMatch(/checked and holds: the agreed text, the wall, .*the entrance/);
+
+    const gone = healed.json.reasons.slice(1).map((r: Any) => [r.code, r.warning, r.on]);
+    expect([healed.status, codes(healed)[0]]).toEqual([3, "not-all-checked"]);
+    expect(gone).toContainEqual(["warning-not-comparable", "W_ROOM_TOO_SMALL", ["work"]]);
+    expect(healed.text).toContain("W_ROOM_TOO_SMALL on work");
+    expect(healed.text).toContain("uses");
+
+    expect([other.status, codes(other)[0]]).toEqual([3, "not-all-checked"]);
+    // One line draws both wardrobes: one reason, not one for each copy and each draft.
+    expect(codes(other)).toEqual(["not-all-checked", "warning-not-comparable"]);
+    expect(other.text).toContain("W_FURNITURE_WALL_COLLISION on wardrobe_1, wardrobe_2");
+    expect(other.text).toContain('before: Furniture "wardrobe" penetrates the exterior wall');
+    expect(other.text).toContain("fix the old warning");
+
+    // Each thing it says you can do gives a yes.
+    const sun = (source: string) => source.replace("}\n", "  window id=sun on hall.right at center width 1500\n}\n");
+    const withSun = rules((c) => (c.openings.sun = { rooms: ["hall"], width: 1500, stays: true }));
+    const stored = moved(SHOP, 680).replace("size (divider - 100) x 6800", "$& uses storage");
+    const fixed = await Promise.all([
+      check(...pair(sun(lit(SHOP))), withSun, 4400),
+      check(...pair(stored), SHOP_RULES, 4400),
+    ]);
+    expect(fixed.map((f) => f.status)).toEqual([0, 0]);
+    // Something known to be wrong is still a refusal.
+    expect([narrowed.status, codes(narrowed)]).toEqual([2, ["outside-grant", "lock-changed"]]);
+  }, 60_000);
+
+  it("prints a new warning in full", async () => {
+    const small = await check(...pair(SHOP, 680), SHOP_RULES, 680);
+    expect([small.status, codes(small)]).toEqual([2, ["new-warnings"]]);
+    const rows = small.json.reasons[0].warnings;
+    expect(rows.map((w: Any) => [w.code, w.on])).toContainEqual(["W_ROOM_TOO_SMALL", "work"]);
+    for (const { code, message } of rows) expect(small.text).toContain(`${code} on work: ${message}`);
+  }, 60_000);
+
+  it("gives the width to write when the plan's grid rounds the one in the constraints", async () => {
+    const width = (mm: number | string) => rules((c) => (c.openings.north.width = mm));
+    const plan = (text: string) => SHOP.replace("width 1000", `width ${text}`);
+    const [feet, mms, feetOk, mmsOk, wrong] = await Promise.all([
+      check(...pair(plan("3ft")), width("3ft"), 4400),
+      check(...pair(plan("1049")), width(1049), 4400),
+      check(...pair(plan("3ft")), width(910), 4400),
+      check(...pair(plan("1049")), width(1050), 4400),
+      check(...pair(plan("1049")), width(900), 4400),
+    ]);
+    expect([feet.status, codes(feet)]).toEqual([3, ["constraints-do-not-match"]]);
+    expect(feet.text).toContain("grid 10 rounds 914 to 910. Write 910");
+    expect(mms.text).toContain("grid 10 rounds 1049 to 1050. Write 1050");
+    expect([feetOk.status, mmsOk.status]).toEqual([0, 0]);
+    expect(wrong.text).toContain("is 1050 mm wide in the current plan, not 900");
+    expect(wrong.text).not.toContain("rounds");
+  }, 60_000);
+
   it("keeps the answer short for a long draft, and control characters out of it", async () => {
     const good = moved(SHOP, 4400);
     const doors = Array.from({ length: 60 }, (_, i) => `  door id=x${i}${"y".repeat(300)} at (${i},100) width 900\n`);

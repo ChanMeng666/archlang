@@ -17,7 +17,7 @@ import { isDeepStrictEqual as same, parseArgs } from "node:util";
 const FILES = ["current", "draft", "constraints", "grant"];
 const EXIT = { accepted: 0, refused: 2, "not-run": 3 };
 /** Counts, never time. */
-const LIMITS = { bytes: 262144, shown: 200, changed: 12, diffLines: 12, diffCells: 1e6 };
+const LIMITS = { bytes: 262144, shown: 200, changed: 12, warnings: 5, diffLines: 12, diffCells: 1e6 };
 const USAGE = `usage: node check-draft.mjs ${FILES.map((name) => `--${name} <file>`).join(" ")}`;
 
 /** Nothing was decided about the draft. `code` is for a program and `message` for a person. */
@@ -233,6 +233,97 @@ function openingOf(row, before, after, width) {
   };
 }
 
+/** The draft's new warnings as the compiler and the check wrote them, for the first few. */
+function newWarnings({ broke }) {
+  const rows = broke.map((d) => ({ code: d.code, on: d.element ?? null, message: d.message }));
+  return {
+    warnings: rows.slice(0, LIMITS.warnings),
+    ...(rows.length > LIMITS.warnings ? { warningsOmitted: rows.length - LIMITS.warnings } : {}),
+  };
+}
+
+const ADVICE =
+  "read it and decide for yourself whether to take the draft, or fix the old warning in the current plan first and grant the move again";
+
+/**
+ * Why the two plans' warnings could not be compared, one reason for each warning in doubt. This never
+ * turns into a yes: a text that differs may be a warning that got worse.
+ */
+function incomparable({ notes, raw }, { diagnostics }, before, after, { NOTES, UNPAIRABLE_CAUSES }) {
+  const named = (code, on) => `${code ?? "a warning"}${on.length ? ` on ${on.join(", ")}` : ""}`;
+  // The texts of one warning on one side, without those the other side has word for word.
+  const texts = (side, plan, { code, ids = [] }) => {
+    const all = [...raw[side].compile, ...raw[side].check.diagnostics].filter((d) => d.code === code);
+    const own = plan.ir.elements.filter((e) => ids.includes(e.id) && e.span).map((e) => e.span);
+    const at = all.filter((d) => d.span && own.some((s) => s.start <= d.span.start && s.end >= d.span.end));
+    return new Set((at.length ? at : all).map((d) => d.message));
+  };
+  const reasons = [];
+  const seen = new Set();
+  for (const note of notes) {
+    if (note.kind === "fixed-or-skipped" || note.cause === "no-element") continue;
+    // One warning on several copies gives a note for each copy, each draft and each cause.
+    const { kind, code = null } = note;
+    const alike = notes.filter((n) => n.kind === kind && (n.code ?? null) === code);
+    const key = JSON.stringify(kind === "finding-changed" ? [kind, code, note.ids, note.level] : [kind, code]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (kind === "finding-changed") {
+      const on = note.ids ?? [];
+      const [was, now] = [texts("original", before, note), texts("candidate", after, note)];
+      const only = (a, b) => [...a].filter((text) => !b.has(text)).join(" / ");
+      reasons.push({
+        code: "warning-not-comparable",
+        warning: code,
+        on,
+        message:
+          `${named(code, on)} is an old warning whose words changed with the move, so it may have got worse. ` +
+          "It cannot be compared by a program",
+        before: only(was, now),
+        after: only(now, was),
+        advice: ADVICE,
+      });
+      continue;
+    }
+    const on = [...new Set(alike.flatMap((n) => n.ids ?? []))];
+    const pair = (side, plan) => (code === null ? "" : [...texts(side, plan, { code })].join(" / "));
+    reasons.push({
+      code: "warning-not-comparable",
+      warning: code,
+      on,
+      message:
+        code !== null && kind === "unpairable"
+          ? `${named(code, on)} cannot be tied to one object, because ${alike.some((n) => n.cause === "shared-statement") ? "one line of the plan draws several" : "the plan gives it more than once at one place"}`
+          : `${code ? named(code, on) : "the warnings"} cannot be compared: ${UNPAIRABLE_CAUSES[note.cause] ?? NOTES[kind]}`,
+      before: pair("original", before),
+      after: pair("candidate", after),
+      advice:
+        code === null ? "run `npx archlang lint` on both plans, compare the warnings and decide for yourself" : ADVICE,
+    });
+  }
+  const skips = notes.filter((n) => n.kind === "fixed-or-skipped");
+  if (skips.length) {
+    const rooms = [...new Set(skips.flatMap((n) => n.ids))];
+    const causes = [...new Set(skips.map((n) => n.cause))].join(", ");
+    for (const d of diagnostics.healed.filter((h) => h.channel === "lint"))
+      reasons.push({
+        code: "warning-not-comparable",
+        warning: d.code,
+        on: d.element ? [d.element] : [],
+        message:
+          `${named(d.code, d.element ? [d.element] : [])} is gone, but the check skipped something in ` +
+          `${rooms.join(", ")} (${causes}), so it may be hidden rather than fixed`,
+        before: d.message,
+        after: "",
+        advice: `${ADVICE}. Where the cause is no-uses, writing what the room is for (such as \`uses storage\`) also settles it`,
+      });
+  }
+  const more = reasons.length - LIMITS.warnings;
+  if (more > 0)
+    reasons.splice(LIMITS.warnings, more, { code: "more-warnings", message: `and ${more} more like these` });
+  return reasons;
+}
+
 /** Everything, once the files are read. Throws NotRun when there is no answer to give. */
 function decide(files, core, tool) {
   const grant = json("grant", files.grant);
@@ -252,8 +343,15 @@ function decide(files, core, tool) {
   if (!base) notStarted(refused, order, core.compile(source).errors[0]);
   for (const [id, { width }] of base.plan.openings) {
     if (!widths.has(id)) stop("constraints-do-not-match", `constraints.openings has no row for ${quote(id)}`);
-    if (!tool.near(width, widths.get(id)))
-      stop("constraints-do-not-match", `${quote(id)} is ${width} mm wide in the current plan, not ${widths.get(id)}`);
+    const asked = widths.get(id);
+    if (tool.near(width, asked)) continue;
+    const { grid } = base.plan.ir;
+    const rounded = grid > 0 && tool.near(width, Math.round(asked / grid) * grid);
+    stop(
+      "constraints-do-not-match",
+      `${quote(id)} is ${width} mm wide in the current plan, not ${asked}` +
+        (rounded ? `: its grid ${grid} rounds ${asked} to ${width}. Write ${width} in the constraints` : ""),
+    );
   }
   const wanted = tool.apply(source, order.accept, order.move.parameter);
   if (wanted === null) stop("bad-grant", "the granted change cannot be made in the current file");
@@ -261,7 +359,7 @@ function decide(files, core, tool) {
   // The draft itself is checked, never the text the grant would have made.
   const granted = draft === wanted;
   const whole = { edits: [{ old: source, new: draft }] };
-  const { row, report, after } = tool.check(base, granted ? order.accept : whole, {
+  const { row, report, after, list } = tool.check(base, granted ? order.accept : whole, {
     target: order.accept.to,
     tryFixes: false,
   });
@@ -269,6 +367,7 @@ function decide(files, core, tool) {
   const reasons = row.causes.map((cause) => ({
     code: cause.cause,
     message: cause.cause === "lock-changed" ? `${cause.opening}: ${cause.detail}` : tool.say(cause),
+    ...(cause.cause === "new-warnings" ? newWarnings(report.diagnostics) : {}),
   }));
   const difference = granted ? null : firstDifference(wanted, draft, tool.editWindow(wanted, draft));
   if (difference)
@@ -303,6 +402,7 @@ function decide(files, core, tool) {
       ...(unread(row.warnings.status) ? ["the warnings"] : []),
     ];
     reasons.unshift({ code: "not-all-checked", message: `not checked: ${missing.join(", ") || "the entrance"}` });
+    if (list && !list.compared) reasons.push(...incomparable(list, report, base.plan, after, tool));
   }
   const listed = new Set(openings.map((o) => o.id));
   const others = report.changed?.filter((c) => !listed.has(c.id)) ?? [];
@@ -327,6 +427,21 @@ function decide(files, core, tool) {
 
 // ---- The answer -----------------------------------------------------------------------------
 
+/** What was checked and holds, for an answer that could not check the rest. */
+function holding({ text, wall, openings, entrance, warnings, keeps }) {
+  const all = (key, id = () => true) => openings.filter(id).every((o) => o[key] === "holds");
+  return [
+    [text === "holds", "the agreed text"],
+    [wall.status === "holds", "the wall"],
+    [all("position", (o) => o.stays) && openings.some((o) => o.stays), "the openings that must stay"],
+    [all("rooms") && all("ends"), "the rooms each opening serves"],
+    [all("features"), "the width and kind of each opening"],
+    [entrance === "holds", "the entrance"],
+    [keeps.status === "holds", "any `keep` rules in the plan"],
+    [warnings.status === "holds", "no new warnings"],
+  ].flatMap(([ok, name]) => (ok ? [name] : []));
+}
+
 /** Long text is cut and says so. Control characters cannot reach a terminal. */
 function tidy(value) {
   if (typeof value === "string") {
@@ -343,12 +458,21 @@ const HEADLINES = {
   refused: "REFUSED. The draft was checked and does not pass. Keep the current plan.",
   "not-run": "NOT RUN. This says nothing about the draft. Keep the current plan.",
 };
+const PARTLY = "NOT RUN. Not everything could be checked, so this is not a yes. Keep the current plan for now.";
 const point = (p) => (p ? `(${p.x}, ${p.y})` : null);
 
 function words({ verdict, reasons, checks, alsoChanged = [], alsoChangedOmitted, diff = [] }) {
-  const out = [HEADLINES[verdict]];
-  for (const r of reasons) out.push(`  because: ${r.message}`);
+  const out = [verdict === "not-run" && checks ? PARTLY : HEADLINES[verdict]];
+  for (const r of reasons) {
+    out.push(`  because: ${r.message}`);
+    for (const w of r.warnings ?? []) out.push(`    ${w.code}${w.on ? ` on ${w.on}` : ""}: ${w.message}`);
+    if (r.warningsOmitted) out.push(`    and ${r.warningsOmitted} more`);
+    if (r.before) out.push(`    before: ${r.before}`);
+    if (r.after) out.push(`    now: ${r.after}`);
+  }
+  for (const advice of new Set(reasons.map((r) => r.advice).filter(Boolean))) out.push(`  what you can do: ${advice}.`);
   if (!checks) return out;
+  if (verdict === "not-run") out.push(`  checked and holds: ${holding(checks).join(", ") || "nothing"}`);
   out.push("Changed text:", ...(diff.length ? diff : ["(none)"]).map((line) => `  ${line}`));
   const { wall, warnings } = checks;
   const unread = "not checked";
@@ -387,8 +511,8 @@ async function run(args) {
     } catch (error) {
       stop("tool-missing", `a part of this check does not load (npm install @chanmeng666/archlang): ${error.message}`);
     }
-    const [core, check, { editWindow }, { digest }] = parts;
-    const answer = decide(files, core, { ...check, editWindow, digest });
+    const [core, check, changes, { digest }] = parts;
+    const answer = decide(files, core, { ...check, ...changes, digest });
     if (load("current", paths.current).sha256 !== files.current.sha256)
       stop("stale-current", "the current file changed while the draft was being checked");
     return { ...answer, inputs: inputs() };

@@ -292,8 +292,9 @@ function fixChange(base, draft, to, fix) {
 
 /**
  * Check one change against the host's record. A change that could be applied also gives `report`, what
- * impact() said, and `after`, what the draft draws (`null` when it draws nothing). `target` is the
- * position the wall is wanted at when that is not the one this change asks for.
+ * impact() said, `after`, what the draft draws, and `list`, the diagnosticList() of the two (both
+ * `null` when it draws nothing). `target` is the position the wall is wanted at when that is not the
+ * one this change asks for.
  */
 export function check(base, change, { target = change.to, tryFixes = true } = {}) {
   const to = change.to === undefined ? undefined : lengthOf(change.to);
@@ -460,7 +461,7 @@ export function check(base, change, { target = change.to, tryFixes = true } = {}
       if (!changed || change.edits) return { title: fix.title, status: NOT_CHECKED };
       return { title: fix.title, ...tradeOff(base, changed, wanted) };
     });
-  return { draft, row, report, after };
+  return { draft, row, report, after, list };
 }
 
 /** What a change gives up, what still fails besides, and whether taking it back restores the parent. */

@@ -2,16 +2,17 @@
 
 You agreed to one change in a floor plan: "move this wall to 4400 mm". Someone else makes it, perhaps
 an AI agent or another program, and sends back a new file. It opens, and it looks right. But did a
-window get narrower on the way? Did a door disappear? Did they start from last week's plan?
+window get narrower on the way? Did a door disappear? Did a room become too small? Did they start from
+last week's plan?
 
 This check answers that. You give it the plan you have, the plan you were sent, a list of what must
 stay true, and the one change you agreed to. It gives one of three answers:
 
 | Answer | What it means | What to do |
 |---|---|---|
-| **Accepted** | The new plan makes the agreed change, and everything else on your list still holds | You can use the new plan |
-| **Refused** | The new plan was checked and something is wrong. It says what | Keep the plan you have |
-| **Not run** | The check could not be done. A file is missing, say, or the agreement was for an older plan | Keep the plan you have. This says nothing about the new one |
+| **Accepted** | The new plan makes the agreed change, everything else on your list still holds, and there is no new warning | You can use the new plan |
+| **Refused** | The new plan was checked and something is wrong, or the move brings a new warning, such as a room that is now too small. It says what | Keep the plan you have |
+| **Not run** | The check could not be done. A file is missing, say, or the agreement was for an older plan. Or one part could not be compared, and it says which and what you can do | Keep the plan you have for now. It is not a yes, and not a no either |
 
 It only reads. It never changes your files, and it needs no network once it is installed.
 
@@ -26,8 +27,9 @@ It does not say whether the plan is a good one, safe, or allowed by a building c
 ## Set it up
 
 The plans are [ArchLang](https://github.com/ChanMeng666/archlang) files and you need
-[Node.js](https://nodejs.org) 18.3 or later. From a checkout of this repository, copy four files into your own project and
-install one package:
+[Node.js](https://nodejs.org). Both examples ran on Linux with Node 18.3, 18.20, 20.20, 22.24 and 24.24, and with
+`@chanmeng666/archlang` 1.90.0 from npm. From a checkout of this repository, copy four files into your own
+project and install one package:
 
 ```sh
 mkdir my-check
@@ -39,7 +41,20 @@ npm init -y
 npm install @chanmeng666/archlang
 ```
 
-Then make one call for each new plan:
+On Windows, in PowerShell, `cp` takes a list with commas and a line cannot end in `\`. These lines have not been
+run on Windows yet:
+
+```powershell
+mkdir my-check
+cd tools/editor-host
+Copy-Item check-draft.mjs, wall-check.mjs, changes.mjs, digest.mjs ../../my-check
+Copy-Item -Recurse example/projects/house, example/projects/workshop ../../my-check
+cd ../../my-check
+npm init -y
+npm install "@chanmeng666/archlang"
+```
+
+Then make one call for each new plan. On Windows, write it on one line:
 
 ```sh
 node check-draft.mjs --current workshop/current.arch --draft workshop/draft.arch \
@@ -77,8 +92,10 @@ door on another side and no bedroom. Both use the same four files. Only the data
   left and right, `y` is up and down) and the `let` in the plan that places it. `sense` is `-1` when
   a larger number moves it left or up.
 - `openings` has one row for every door, window and opening in the plan. One without a row stops the
-  check, so none is forgotten. `width` is in mm, or as the plan writes it, such as `"3ft"`. `stays` says whether
-  it must stay where it is. It needs an `id` in the plan if so.
+  check, so none is forgotten. `width` is the width as drawn, in mm or as a length such as `"3ft"`.
+  In a plan with a `grid` that is the width after rounding: with `grid 10`, `1049` is drawn 1050 and `3ft`
+  (914) is drawn 910, so write 1050 or 910. If you write the other, the check stops and tells you the
+  number. `stays` says whether it must stay where it is. It needs an `id` in the plan if so.
 - `entrance` is the way in from outside, or `null`.
 
 Every field is needed, and one it does not know stops the check.
@@ -90,7 +107,7 @@ Every field is needed, and one it does not know stops the check.
 ```
 
 `current` is the SHA-256 of the current file. `sha256sum workshop/current.arch` prints it, and so does
-`shasum -a 256` on a Mac. When you adopt a new plan the old grant stops working by itself. `to` is
+`shasum -a 256` on a Mac. In PowerShell it is `(Get-FileHash workshop/current.arch).Hash.ToLower()`. When you adopt a new plan the old grant stops working by itself. `to` is
 the new number, or a length such as `"14ft6in"`. The file is yours to write. Never take it from whoever
 sent the draft.
 
@@ -102,6 +119,8 @@ sent the draft.
 | Any other change to the text, even a comment or a line ending | Refused (`outside-grant`) |
 | The agreed number, where it makes a door too close to a corner | Refused. Nothing was drawn, so the other checks read `not checked` |
 | The agreed number, which the plan's grid rounds to another | Refused. It says how far the wall and each opening moved |
+| The agreed number, where it brings a warning the plan did not have, such as a room under 4 m² (`W_ROOM_TOO_SMALL`) | Refused (`new-warnings`). Each new warning is printed in full |
+| The agreed number, where an old warning cannot be compared | Not run (`warning-not-comparable`). See [Limits](#limits) |
 | A draft made from the previous plan | Refused. It still has the old text |
 | The previous plan as `--current`, or a grant for it | Not run (`stale-current`) |
 | The other project's constraints | Not run (`current-not-readable` or `constraints-do-not-match`) |
@@ -153,6 +172,13 @@ One storey, no imported files, and one straight wall between two rooms made by `
 position must be one top-level `let` holding one length. At most 32 openings and 65,536 characters in each
 plan. A plan outside these gives not run. It does not approve a wider door or a new window. Make that
 change yourself and write the new width in `constraints.json`.
+
+**Old warnings can keep a correct draft from being accepted.** Some warnings give the area of a room, such as "The living
+room (40.12 m²) has no window". If your plan already has one and the move changes that room's area, the words of the warning change
+too. The check cannot tell whether it got worse, so the answer is never accepted. The same goes for a warning that
+goes away in a room the check partly skips, and for one on a line that draws several things, as in a `for` loop. It prints the warning before and after and lists what was checked and
+holds. Then either read it and decide for yourself, or fix the old warning in the current plan first and grant the
+move again. A new window needs its own row in `constraints.json`.
 
 `reasons` in the JSON lists codes for a program to read. The messages can change. The measuring is the
 same as in [Why a wall move failed](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/README.md#why-a-wall-move-failed).
