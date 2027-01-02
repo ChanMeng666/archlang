@@ -6,12 +6,13 @@ import { collidesInPlan } from "./fixtures-catalog-facts.js";
 import { segmentsOfWall } from "./geometry.js";
 import { polygonsOverlap, rectRing, VERTEX_EPS } from "./geometry/polygon.js";
 import { polygonsOverlapCost } from "./geometry/polygon-extra.js";
-import { rectsOverlap } from "./geometry/rect.js";
+import { type BBox, rectsOverlap } from "./geometry/rect.js";
 import { wallIntrusionDepth } from "./geometry/wall-intrusion.js";
-import type { ResolvedPlan, RFurniture } from "./ir.js";
+import type { ResolvedPlan, RFurniture, RWall } from "./ir.js";
 import { WALL_COLLISION_SLACK_MM } from "./lint/measure.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
-import { wallRef } from "./wall-ref.js";
+import { wallPhraseOf } from "./wall-ref.js";
+import { canonicalFixture } from "./elements/fixture-families.js";
 import { resolveAllUnmemoised } from "./resolve-full.js";
 import { resolveParsed } from "./resolve-plan.js";
 import { capDiagnostics, type Diagnostic } from "./diagnostics.js";
@@ -58,6 +59,43 @@ export function newRepairErrors(baseline: readonly Diagnostic[], trial: ReturnTy
   });
 }
 
+/** Quote bounded names without cutting the punctuation or the relation of a derived wall. */
+export function repairWall(w: Pick<RWall, "id" | "_derived">): string {
+  const d = w._derived;
+  if (!d?.between) return wallPhraseOf({ id: echoName(w.id), _derived: d });
+  const [a, b] = d.between;
+  return wallPhraseOf({ id: w.id, _derived: { ...d, between: [echoName(a), echoName(b)] } });
+}
+
+/** The same resolved pair question for a proposed arrangement and the returned one.
+ * A trial measures rectangles in the instance frame and can reuse a fixed pair of outlines. */
+export function repairOverlap(
+  a: RFurniture,
+  b: RFurniture,
+  pay: (steps: number) => void,
+  trial?: {
+    overlapSeen: (f: RFurniture, box: BBox) => boolean;
+    once: (key: string, ask: () => boolean) => boolean;
+  },
+): boolean {
+  const inView = trial && !a.poly && !b.poly;
+  const br = rectOf(b);
+  if (!inView && !rectsOverlap(rectOf(a), br)) return false;
+  if (!collidesInPlan(a.category, b.category)) return false;
+  if (inView) return trial.overlapSeen(a, br);
+  if (!a.poly && !b.poly) return true;
+  const meet = () => {
+    pay((a.poly?.length ?? 4) + (b.poly?.length ?? 4));
+    const p = a.poly ?? rectRing(rectOf(a));
+    const q = b.poly ?? rectRing(br);
+    pay(polygonsOverlapCost(p, q, VERTEX_EPS));
+    return polygonsOverlap(p, q, VERTEX_EPS);
+  };
+  return trial && a.poly && b.poly ? trial.once(`overlap|${a.id}|${b.id}`, meet) : meet();
+}
+
+export const FINAL_CHECK_LIMIT = "the final placement check reached its work limit";
+
 /** A refusal can outlive the arrangement it describes. Read the solids and both sides of a pair
  * on the returned floor, without proposing a push or spending any of the mover's outline allowance. */
 export function finalBlockers(ir: ResolvedPlan, pieces: RFurniture[], take: TakeSteps) {
@@ -65,53 +103,65 @@ export function finalBlockers(ir: ResolvedPlan, pieces: RFurniture[], take: Take
   const pay = (n: number) => {
     if (!take(n)) throw short;
   };
+  // seatFrontWall asks for cuts only where a solid reaches a drawn front. Pay for
+  // splitting that run before returning its cuts, and for sorting the coverage so far.
+  class FrontCuts extends Map<string, readonly (readonly [number, number])[]> {
+    fragments = 0;
+    override get(key: string) {
+      const spans = super.get(key);
+      const n = spans?.length ?? 0;
+      this.fragments += n + 1;
+      pay((n + 1) * (n + 2 + 2 * Math.ceil(Math.log2(this.fragments + 1))));
+      return spans;
+    }
+  }
   const prepare = () => {
-    pay(ir.elements.length + ir.walls.length);
-    for (const w of ir.walls) pay(w.points.length + w.openings.length);
+    pay(ir.walls.length);
+    const walls = new Map<string, RWall>();
+    for (const w of ir.walls) {
+      pay(w.points.length + w.openings.length);
+      walls.set(w.id, w);
+    }
     const segs = ir.walls.flatMap(segmentsOfWall);
     const openings = ir.walls.flatMap((w) => w.openings);
-    const cuts = wallCutsOf(ir.elements);
-    let most = 0;
-    for (const spans of cuts.values()) most = Math.max(most, spans.length);
-    return { segs, openings, cuts, most };
+    const name = (s: { wallId: string }) => repairWall(walls.get(s.wallId) ?? { id: s.wallId });
+    return { segs, openings, name };
   };
   let floor: ReturnType<typeof prepare> | undefined;
+  let cuts: FrontCuts | undefined;
   return (f: RFurniture): string | null => {
+    const faults: string[] = [];
+    const measured = () => (faults.length ? `at its final position it ${faults.join(" and ")}` : null);
     try {
       pay(1);
       floor ??= prepare();
-      const { segs, openings, cuts, most } = floor;
-      const name = (s: { wallId: string }) => {
-        pay(ir.walls.length);
-        return echoName(wallRef(ir.walls, s));
-      };
+      const { segs, openings, name } = floor;
       const box = rectOf(f);
-      const faults: string[] = [];
       const hit = segs.find((s) => wallIntrusionDepth(box, s, openings, pay) > WALL_COLLISION_SLACK_MM);
       if (hit) faults.push(`penetrates ${name(hit)}`);
-      if (isLoungeSeat(f.category)) {
-        // Reserve both fronts, including the fragments walked after successive cuts and their sort.
-        const fragments = segs.length * (most + 1);
-        pay(2 * fragments * (2 + most + Math.ceil(Math.log2(fragments + 1))));
+      if (isLoungeSeat(f.category) && segs.length) {
+        if (!cuts) {
+          pay(ir.elements.length);
+          const byLine = wallCutsOf(ir.elements);
+          pay(byLine.size);
+          cuts = new FrontCuts(byLine);
+        }
+        pay(segs.length * (canonicalFixture(f.category) === "sofa_l" ? 2 : 1));
+        cuts.fragments = 0;
         const front = seatFrontWall(f, segs, cuts);
         if (front) faults.push(`has its front against ${name(front)}`);
       }
-      pay(pieces.length);
       for (const other of pieces) {
-        if (other === f || !rectsOverlap(box, rectOf(other)) || !collidesInPlan(f.category, other.category)) continue;
-        if (other.poly) {
-          pay(other.poly.length + 4);
-          const ring = rectRing(box);
-          pay(polygonsOverlapCost(ring, other.poly, VERTEX_EPS));
-          if (!polygonsOverlap(ring, other.poly, VERTEX_EPS)) continue;
-        }
+        pay(1);
+        if (other === f || !repairOverlap(f, other, pay)) continue;
         faults.push(`overlaps "${echoName(other.id)}"`);
         break;
       }
-      return faults.length ? `at its final position it ${faults.join(" and ")}` : null;
+      return measured();
     } catch (e) {
       if (e !== short) throw e;
-      return "the final placement check reached its work limit";
+      const known = measured();
+      return `${known ? `${known} — ` : ""}${FINAL_CHECK_LIMIT}`;
     }
   };
 }

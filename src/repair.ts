@@ -80,10 +80,18 @@ import { NULL_WORLD, type World } from "./world.js";
 import { isServiceCounter } from "./lint/clearance-measure.js";
 import { inApproach } from "./lint/fixture-paste.js";
 import { inReachIn, landingFor, reachInRooms, storedBehind } from "./lint/reach-in-closet.js";
-import { wallPhraseOf, wallRef } from "./wall-ref.js";
+import { wallOf, type WallKey } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
 import { parse } from "./parser.js";
-import { finalBlockers, newRepairErrors, repairErrors, resolvedRepairErrors } from "./repair-check.js";
+import {
+  FINAL_CHECK_LIMIT,
+  finalBlockers,
+  newRepairErrors,
+  repairErrors,
+  repairOverlap,
+  repairWall,
+  resolvedRepairErrors,
+} from "./repair-check.js";
 import { checkedPlan } from "./format.js";
 import { fmt3 as numStr, snapToGrid } from "./num-format.js";
 import {
@@ -128,10 +136,9 @@ import {
 import { sectorIntersectsRect, swingMeetsPolygon } from "./geometry/swing-overlap.js";
 import { vecInCone } from "./geometry/swing-pair.js";
 import { costedOverlapIndex } from "./geometry/grid-index.js";
-import { pointInPolygon, polygonsOverlap, rectRing, VERTEX_EPS } from "./geometry/polygon.js";
+import { pointInPolygon } from "./geometry/polygon.js";
 import { clippedFootprintBounds } from "./furniture-relation.js";
 import { clipSteps, outlineSpans } from "./outline-reads.js";
-import { polygonsOverlapCost } from "./geometry/polygon-extra.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
@@ -263,12 +270,14 @@ const snapOut = (v: number, dir: number, grid: number): number =>
 // ---- geometry over the static wall/door layout --------------------------------
 
 /** Does `fr` collide with any wall solid by more than the slack? */
-function hitsWall(fr: BBox, walls: RWall[]): boolean {
-  for (const w of walls)
+function hitsWall(fr: BBox, walls: RWall[], review?: PayOutline): boolean {
+  for (const w of walls) {
+    review?.(w.points.length);
     for (const s of segmentsOfWall(w)) {
       const hit = wallIntrusion(fr, s);
       if (hit && hit.depth > SLACK_MM) return true;
     }
+  }
   return false;
 }
 
@@ -330,6 +339,7 @@ function computeDoorwayPush(
   landings: BBox[],
   walls: RWall[],
   grid: number,
+  review?: PayOutline,
 ): { dx: number; dy: number } | "ambiguous" | null {
   let best: { shift: number; clean: boolean; dx: number; dy: number } | null = null;
   let tie = false;
@@ -344,7 +354,7 @@ function computeDoorwayPush(
     ];
     for (const e of exits) {
       if (e.shift <= 0) continue;
-      const clean = !hitsWall({ x: e.x, y: e.y, w: fr.w, h: fr.h }, walls);
+      const clean = !hitsWall({ x: e.x, y: e.y, w: fr.w, h: fr.h }, walls, review);
       const cand = { shift: e.shift, clean, dx: e.x - fr.x, dy: e.y - fr.y };
       const better =
         (cand.clean && !(best?.clean ?? false)) ||
@@ -376,8 +386,13 @@ function computeZonesPush(
   zones: readonly BBox[],
   walls: RWall[],
   grid: number,
+  review?: PayOutline,
 ): { dx: number; dy: number } | "ambiguous" | "blocked" | null {
-  const on = (r: BBox): BBox | undefined => zones.find((z) => rectsOverlap(r, z));
+  const on = (r: BBox): BBox | undefined =>
+    zones.find((z) => {
+      review?.(1);
+      return rectsOverlap(r, z);
+    });
   if (on(fr) === undefined) return null;
   const dirs: ReadonlyArray<{ ux: number; uy: number; need: (z: BBox) => number }> = [
     { ux: -1, uy: 0, need: (z) => fr.x + fr.w - z.x },
@@ -407,7 +422,7 @@ function computeZonesPush(
       };
     }
     if (shift <= 0 || on({ x: at.x, y: at.y, w: fr.w, h: fr.h }) !== undefined) continue;
-    if (hitsWall({ x: at.x, y: at.y, w: fr.w, h: fr.h }, walls)) continue;
+    if (hitsWall({ x: at.x, y: at.y, w: fr.w, h: fr.h }, walls, review)) continue;
     const cand = { shift: Math.abs(at.x - fr.x) + Math.abs(at.y - fr.y), dx: at.x - fr.x, dy: at.y - fr.y };
     if (!best || cand.shift < best.shift - 1e-6) {
       best = cand;
@@ -518,7 +533,7 @@ function chooseWall<C extends WallChoice>(
   // done something else; a twin run behind the same edge decides nothing.
   const next = sorted.find((c) => !sameMove(c, pick));
   const w = walls.find((x) => x.id === pick.wallId);
-  const name = w ? wallPhraseOf(w) : `wall "${pick.wallId}"`;
+  const name = w ? repairWall(w) : `wall "${echoName(pick.wallId)}"`;
   const words =
     next === undefined
       ? `took ${name}`
@@ -680,6 +695,7 @@ function computeSwingPush(
   walls: RWall[],
   grid: number,
   take: (steps: number) => boolean,
+  review?: PayOutline,
 ): { dx: number; dy: number } | "ambiguous" | "unchecked" | "fine-grid" | null {
   const clr = DEFAULT_RULESET.swingClearanceMm;
   if (!hit) return "unchecked";
@@ -707,7 +723,7 @@ function computeSwingPush(
       if (!(k > 0 && Number.isFinite(k))) continue;
       const cand: BBox = { x: fr.x + ux * k, y: fr.y + uy * k, w: fr.w, h: fr.h };
       if (hit.some((s) => sectorIntersectsRect(s, cand, clr))) continue;
-      const c = { shift: k, clean: !hitsWall(cand, walls), dx: ux * k, dy: uy * k };
+      const c = { shift: k, clean: !hitsWall(cand, walls, review), dx: ux * k, dy: uy * k };
       const better =
         (c.clean && !(best?.clean ?? false)) ||
         (best !== null && c.clean === best.clean && c.shift < best.shift - 1e-6);
@@ -773,8 +789,7 @@ type PayOutline = ((steps: number) => void) & { known: Map<string, boolean> };
 const OUT_OF_STEPS = new Error("outline steps");
 
 /** One allowance, {@link MAX_EVAL_STEPS} deep, for every outline comparison of a run. */
-export function outlinePurse(): PayOutline {
-  const take = ownAllowance();
+export function outlinePurse(take = ownAllowance()): PayOutline {
   const pay = (steps: number): void => {
     if (!take(steps)) throw OUT_OF_STEPS;
   };
@@ -848,6 +863,8 @@ function computeOverlapPush(
 
 // ---- the corrector ------------------------------------------------------------
 
+const wallRef = (walls: readonly RWall[], key: WallKey): string => repairWall(wallOf(walls, key) ?? { id: key.wallId });
+
 interface Fix {
   peer?: string;
   dx: number;
@@ -881,6 +898,7 @@ interface FixCtx {
   landings: BBox[];
   swingHits: () => DoorSwing[] | null;
   takeSwing: TakeSteps;
+  review?: PayOutline;
   grid: number;
   /** The storey's stair floor ({@link onStairZones}); absent on a storey with no stair. */
   stairs?: readonly StairZone[];
@@ -904,9 +922,9 @@ function nextFix(fr: BBox, ctx: FixCtx, checkedWalls = false): NextFix {
   if (wall && "angled" in wall)
     return {
       ambiguous: wall.curved
-        ? `penetrates the curved wall "${wall.angled}" — clearing it is a move along that wall's radius, which is neither plan axis; move it by hand`
-        : `penetrates the angled wall "${wall.angled}" — clearing it is a move along that wall's normal, which is neither plan axis; move it by hand`,
-      problem: `penetrates wall "${wall.angled}"`,
+        ? `penetrates the curved wall "${echoName(wall.angled)}" — clearing it is a move along that wall's radius, which is neither plan axis; move it by hand`
+        : `penetrates the angled wall "${echoName(wall.angled)}" — clearing it is a move along that wall's normal, which is neither plan axis; move it by hand`,
+      problem: `penetrates wall "${echoName(wall.angled)}"`,
     };
   if (wall)
     return {
@@ -938,8 +956,8 @@ function nextFix(fr: BBox, ctx: FixCtx, checkedWalls = false): NextFix {
   const over = computeOverlapPush(fr, ctx.earlier, ctx.grid, ctx.own);
   if (over && "ambiguous" in over)
     return {
-      ambiguous: `sits exactly on "${over.hitId}" — separate them manually`,
-      problem: `overlaps "${over.hitId}"`,
+      ambiguous: `sits exactly on "${echoName(over.hitId)}" — separate them manually`,
+      problem: `overlaps "${echoName(over.hitId)}"`,
       peer: over.hitId,
     };
   if (over)
@@ -947,11 +965,11 @@ function nextFix(fr: BBox, ctx: FixCtx, checkedWalls = false): NextFix {
       dx: over.dx,
       dy: over.dy,
       reason: "separated from an overlapping piece",
-      problem: `overlaps "${over.hitId}"`,
+      problem: `overlaps "${echoName(over.hitId)}"`,
       peer: over.hitId,
     };
 
-  const door = computeDoorwayPush(fr, ctx.landings, ctx.walls, ctx.grid);
+  const door = computeDoorwayPush(fr, ctx.landings, ctx.walls, ctx.grid, ctx.review);
   if (door === "ambiguous")
     return {
       ambiguous: "sits centred in a doorway — move it aside manually",
@@ -965,7 +983,7 @@ function nextFix(fr: BBox, ctx: FixCtx, checkedWalls = false): NextFix {
       problem: "blocks the clear approach through a door",
     };
 
-  const swing = computeSwingPush(fr, ctx.swingHits(), ctx.walls, ctx.grid, ctx.takeSwing);
+  const swing = computeSwingPush(fr, ctx.swingHits(), ctx.walls, ctx.grid, ctx.takeSwing, ctx.review);
   if (swing === "fine-grid")
     return {
       ambiguous: "sits in a door's swing — the grid is too fine to write back exactly. Move the piece manually.",
@@ -989,7 +1007,7 @@ function nextFix(fr: BBox, ctx: FixCtx, checkedWalls = false): NextFix {
   let stairStuck: Ambiguous | null = null;
   if (ctx.stairs && ctx.stairs.length > 0) {
     const zones = ctx.stairs.filter((z) => zoneReads(z, ctx.category)).map((z) => z.rect);
-    const off = computeZonesPush(fr, zones, ctx.walls, ctx.grid);
+    const off = computeZonesPush(fr, zones, ctx.walls, ctx.grid, ctx.review);
     if (off === "ambiguous")
       stairStuck = {
         ambiguous: "stands on a stair with two equally short ways off it — move it aside manually",
@@ -1540,7 +1558,7 @@ const isGarageDoor = (d: RDoor | ROpening): boolean => d.kind === "door" && d.do
 /** Made out here: a conflict is kept between trials, and a callback made beside a view or the openings
  *  read through one would keep them with it (as `inSwing` in {@link hardConflictsOf} is apart too). */
 const intoWall = (walls: RWall[], wallId: string, take: TakeSteps) => () =>
-  take(walls.length) ? `push it into ${echoName(wallRef(walls, { wallId }))}` : "push it into a wall";
+  take(walls.length) ? `push it into ${wallRef(walls, { wallId })}` : "push it into a wall";
 
 /**
  * Every **hard conflict** in one storey's arrangement, keyed by the identities involved —
@@ -1604,24 +1622,14 @@ function hardConflictsOf(
       return swingMeetsPolygon(seen, poly, clearance);
     });
   };
+  const trial = { overlapSeen, once };
   for (let i = 0; i < furniture.length; i++)
     for (let j = i + 1; j < furniture.length; j++) {
       const a = furniture[i]!;
       const b = furniture[j]!;
-      if (!collidesInPlan(a.category, b.category)) continue;
-      if (a.poly || b.poly) {
-        if (!rectsOverlap(rect(a), rect(b))) continue;
-        const meet = (): boolean => {
-          const [p, q] = [a.poly ?? rectRing(rect(a)), b.poly ?? rectRing(rect(b))];
-          // The reckoning reads both rings itself, so each is paid for first.
-          pay(p.length + q.length);
-          pay(polygonsOverlapCost(p, q, VERTEX_EPS));
-          return polygonsOverlap(p, q, VERTEX_EPS);
-        };
-        if (!(a.poly && b.poly ? once(`overlap|${a.id}|${b.id}`, meet) : meet())) continue;
-      } else if (!overlapSeen(a, rect(b))) continue;
+      if (!repairOverlap(a, b, pay, trial)) continue;
       const [p, q] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
-      out.set(`overlap|${p}|${q}`, { refs: [p, q], would: (me) => `overlap "${me === p ? q : p}"` });
+      out.set(`overlap|${p}|${q}`, { refs: [p, q], would: (me) => `overlap "${echoName(me === p ? q : p)}"` });
     }
   // Each comparison and each pair kept is counted: a storey with more pairs than its allowance holds has
   // none of them here, as lint stops at the same count.
@@ -1638,7 +1646,7 @@ function hardConflictsOf(
     for (const c of hit!) drawn.push([f, c.column]);
   }
   for (const [f, c] of short ? [] : drawn)
-    out.set(`column|${c.id}|${f.id}`, { refs: [f.id], would: () => `push it into column "${c.id}"` });
+    out.set(`column|${c.id}|${f.id}`, { refs: [f.id], would: () => `push it into column "${echoName(c.id)}"` });
   let read: { walls: RWall[]; segs: WallSegment[]; openings: RWall["openings"] } | undefined;
   for (const f of furniture) {
     const view = viewOf(f);
@@ -1677,17 +1685,17 @@ function hardConflictsOf(
       )
         out.set(`doorway|${d.id}|${f.id}`, {
           refs: [f.id],
-          would: () => `block the clear approach through ${d.kind} "${d.id}"`,
+          would: () => `block the clear approach through ${d.kind} "${echoName(d.id)}"`,
         });
       if (f.poly ? once(`swing|${d.id}|${f.id}`, () => inSwing(f, leaves)) : inSwing(f, leaves))
-        out.set(`swing|${d.id}|${f.id}`, { refs: [f.id], would: () => `put it in door "${d.id}"'s swing` });
+        out.set(`swing|${d.id}|${f.id}`, { refs: [f.id], would: () => `put it in door "${echoName(d.id)}"'s swing` });
     }
   }
   for (const f of furniture)
     for (const z of stairs)
       if (zoneReads(z, f.category) && overlapSeen(f, z.rect)) {
         const s = z.sf.v.id;
-        out.set(`stair|${s}|${f.id}`, { refs: [f.id], would: () => `put it on stair "${s}"` });
+        out.set(`stair|${s}|${f.id}`, { refs: [f.id], would: () => `put it on stair "${echoName(s)}"` });
       }
   return out;
 }
@@ -2050,7 +2058,7 @@ export function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
         for (const w of st.walls) chargeSteps(2 * w.points.length + w.openings.length);
       }
       const w = wallCrossed(centre(was), centre(is), view.walls(st.walls), st.cuts);
-      return w ? `carry it through ${wallPhraseOf(w)}` : null;
+      return w ? `carry it through ${repairWall(w)}` : null;
     });
     used = result.used;
     const reason = "value" in result ? result.value : undefined;
@@ -2085,7 +2093,13 @@ const MAX_REPAIR_CHECKS_PER_PASS = 16;
  * caller's. Ids survive the re-print (an author's `id=`, or the walk-order counter), so
  * they are what ties a later round's statement back to the one the caller wrote.
  */
-type SpanBook = Map<string, Span>;
+type SpanBook = Map<string, { span: Span; ref: string }>;
+
+/** A report may say table#1 while the same piece is table_2 in the resolved storey. */
+function resolvedKey(book: SpanBook, level: number | undefined, id: string): string {
+  const key = `${level ?? ""}|${id}`;
+  return book.get(key)?.ref ?? key;
+}
 
 /** Every trial and cycle check reads the same modules and reports entry-file spans. */
 interface RepairContext {
@@ -2227,6 +2241,7 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
     else noted.set(at, new Set([reason]));
   };
   const take = ownAllowance();
+  const payFinal = outlinePurse(take);
   const recheck = new Map<string, RepairNote>();
   const held = new Map<string, RepairNote>();
   const neighbours = new Map<string, { note: RepairNote; blocked?: string }>();
@@ -2237,22 +2252,26 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
     const pin = proposals.get(u);
     if (pin && "peer" in pin && pin.recheck) {
       if (take(1)) {
-        neighbours.set(`${u.level ?? ""}|${u.id}`, { note: u, blocked: pin.blocked });
+        neighbours.set(resolvedKey(book, u.level, u.id), { note: u, blocked: pin.blocked });
         return false;
       }
-      u.reason = "the final placement check reached its work limit — check the placement manually";
+      u.reason = `${FINAL_CHECK_LIMIT} — ${pin.blocked ?? "adjust manually"}`;
     }
     if (pin && "refused" in pin) {
       const turn = turned.has(at);
       if (moved.has(at) || (turn && pin.refused === "rotated")) {
         // This note may have been the only reason the postcondition skipped the piece.
-        recheck.set(at, u);
+        if (!take(1)) {
+          u.reason = `${FINAL_CHECK_LIMIT} — adjust manually`;
+          return true;
+        }
+        recheck.set(resolvedKey(book, u.level, u.id), u);
         return false;
       }
       if (turn && pin.afterTurn) u.reason = pin.afterTurn;
       if (pin.refused === "moved") {
-        if (take(1)) held.set(`${u.level ?? ""}|${u.id}`, u);
-        else u.reason = `the final placement check reached its work limit — ${u.reason}`;
+        if (take(1)) held.set(resolvedKey(book, u.level, u.id), u);
+        else u.reason = `${FINAL_CHECK_LIMIT} — ${u.reason}`;
       }
     }
     if (u.reason.startsWith(COLUMN_NOTE)) onColumn.add(at);
@@ -2281,9 +2300,9 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
   let floors: ReturnType<typeof stairFloorsOf> | undefined;
   for (const st of levels.length ? levels : [{ level: undefined, ir }]) {
     const pieces = st.ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
-    const original = (f: RFurniture) => book.get(`${st.level ?? ""}|${f.id}`);
+    const original = (f: RFurniture) => book.get(`${st.level ?? ""}|${f.id}`)?.span;
     const movedIds = new Set(pieces.filter((f) => moved.has(key(st.level, original(f)))).map((f) => f.id));
-    let checks: ReturnType<typeof placementChecks> | undefined;
+    let checks: ReturnType<typeof placementChecks> | null | undefined;
     let blockers: ReturnType<typeof finalBlockers> | undefined;
     const faultAt = (f: RFurniture) => {
       blockers ??= finalBlockers(st.ir, pieces, take);
@@ -2316,45 +2335,49 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
           });
         continue;
       }
-      const neighbour = neighbours.get(`${st.level ?? ""}|${f.id}`);
-      if (neighbour) {
-        const fault = faultAt(f);
-        if (fault) {
-          const reason = `${fault} — ${neighbour.blocked ?? "adjust manually"}`;
-          result.unresolved.push({ ...neighbour.note, reason });
-          remember(key(st.level, span), reason);
+      const ref = `${st.level ?? ""}|${f.id}`;
+      const neighbour = neighbours.get(ref);
+      const withdrawn = neighbour?.note ?? recheck.get(ref);
+      const kept = held.get(ref);
+      const at = key(st.level, span);
+      // The proposal explains a refusal. Only the returned placement can explain a withdrawn note.
+      const actual = withdrawn || kept ? faultAt(f) : null;
+      if (kept && actual) kept.reason = `${actual} — ${kept.reason}`;
+      if (withdrawn) {
+        const report = (reason: string) => {
+          if (span && noted.get(at)?.has(reason)) return;
+          result.unresolved.push({ ...withdrawn, reason });
+          if (span) remember(at, reason);
+        };
+        const blocked = neighbour?.blocked;
+        const advice = blocked ?? "adjust manually";
+        if (actual) report(`${actual} — ${advice}`);
+        // Even a neighbour that no longer overlaps can still obstruct an approach or need a wall.
+        if (checks === undefined) {
+          checks = withinSteps(() => {
+            payFinal(pieces.length + st.ir.elements.length);
+            if (!floors) {
+              if (levels.length) for (const level of levels) payFinal(level.ir.elements.length);
+              else payFinal(ir.elements.length);
+              floors = stairFloorsOf(ir, levels);
+            }
+            const read = placementChecks(st.ir, pieces, floors.get(st.level) ?? [], payFinal, true);
+            for (const [i, piece] of pieces.entries()) read.occupants.push(read.occupantOf(piece, i));
+            return read;
+          });
         }
+        const read = checks;
+        const done =
+          read &&
+          withinSteps(() => {
+            const occupant = read.occupants[ord]!;
+            const other = read.problem(blocked ? { ...occupant, blocked } : occupant, true);
+            if (other) report(typeof other === "string" ? other : other.reason);
+            return true;
+          });
+        if (!done && !actual?.endsWith(FINAL_CHECK_LIMIT)) report(`${FINAL_CHECK_LIMIT} — ${advice}`);
       }
       if (!span) continue;
-      const at = key(st.level, span);
-      const removed = recheck.get(at);
-      const kept = held.get(`${st.level ?? ""}|${f.id}`);
-      // A surviving refusal explains the trial. A withdrawn one must leave only the final fault.
-      const actual = removed || kept ? faultAt(f) : null;
-      if (kept && actual) kept.reason = `${actual} — ${kept.reason}`;
-      if (removed) {
-        // Only affected storeys need a second reading. Populate all the occupants
-        // once, with their actual positions and turns, never the discarded trial's.
-        floors ??= stairFloorsOf(ir, levels);
-        const stairs = floors.get(st.level) ?? [];
-        const report = (reason: string) => {
-          if (noted.get(at)?.has(reason)) return;
-          result.unresolved.push({ ...removed, reason });
-          remember(at, reason);
-        };
-        // A later neighbour can overlap a fixture that also stands too far from a wall.
-        if (actual) report(`${actual} — adjust manually`);
-        // Reserve the storey's occupant list once and the obstacle lists per check.
-        if (take((checks ? 0 : pieces.length) + st.ir.elements.length + stairs.length)) {
-          if (!checks) {
-            checks = placementChecks(st.ir, pieces, stairs, pay);
-            for (const [i, piece] of pieces.entries()) checks.occupants.push(checks.occupantOf(piece, i));
-          }
-          const other = checks.problem(checks.occupants[ord]!, true);
-          if (other) report(typeof other === "string" ? other : other.reason);
-        } else report("the final placement check reached its work limit — adjust manually");
-        recheck.delete(at);
-      }
       if (movedIds.has(f.id)) continue;
       const note = (reason: string) =>
         result.unresolved.push({ id: f.id, span, reason, ...(st.level !== undefined ? { level: st.level } : {}) });
@@ -2578,7 +2601,7 @@ function cycleNotes(members: string[], { book, world }: RepairContext): RepairNo
   const out: RepairNote[] = [];
   for (const [key, rec] of byPiece) {
     if (rec.where.length < 2) continue;
-    const span = book.get(key);
+    const span = book.get(key)?.span;
     out.push({
       id: rec.id,
       reason:
@@ -2744,16 +2767,17 @@ function repairPass(
     // A combined edit lists its move first. The proposed turn above is independent.
     const pieces = edit.changes.filter((c, i) => i === 0 || c.level !== edit.changes[i - 1]!.level);
     for (const { id, span, level, kind } of pieces) {
-      refused.add(`${level ?? ""}|${id}`);
+      refused.add(resolvedKey(book, level, id));
       const decline = (reason: string) => note(id, { reason, refused: kind }, span, level);
       if (!errors) {
         const limit = budget ? ` within the ${MAX_REPAIR_CHECKS_PER_PASS}-check limit` : "";
-        decline(`left ${id} in place: its edit could not be written back safely${limit}`);
+        decline(`left ${echoName(id)} in place: its edit could not be written back safely${limit}`);
       } else if (budget)
         decline(
           `left in place: the batch produced ${errors[0]!.code} and reached the ${MAX_REPAIR_CHECKS_PER_PASS}-check limit`,
         );
-      else for (const d of errors) decline(`left in place: moving ${id} would produce ${d.code} — ${d.message}`);
+      else
+        for (const d of errors) decline(`left in place: moving ${echoName(id)} would produce ${d.code} — ${d.message}`);
     }
   }
 
@@ -2812,7 +2836,7 @@ function repairPass(
   // fault, but make clear that position belonged to the discarded arrangement.
   for (const u of unresolved.slice(0, trialNoteCount)) {
     const detail = proposals.get(u);
-    if (refused.has(`${u.level ?? ""}|${u.id}`)) u.reason = `during the proposed edit: ${u.reason}`;
+    if (refused.has(resolvedKey(book, u.level, u.id))) u.reason = `during the proposed edit: ${u.reason}`;
     else if (detail && "peer" in detail && refused.has(`${u.level ?? ""}|${detail.peer}`)) detail.recheck = true;
   }
   return { source: accepted, changes, unresolved, changed: accepted !== source };
@@ -3021,7 +3045,13 @@ function editAttribution(plan: PlanNode, storeys: { level?: number; ir: Resolved
 
 /** The mover and both postcondition checks use the same obstacles, priority
  * order and instance frames. A final check reads only the resolved draft. */
-function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: readonly StairZone[], pay: PayOutline) {
+function placementChecks(
+  ir: ResolvedPlan,
+  standing: RFurniture[],
+  stairs: readonly StairZone[],
+  pay: PayOutline,
+  review = false,
+) {
   const grid = ir.grid;
   const walls = ir.walls;
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -3050,10 +3080,11 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
   const viewOf = viewsOf(ir);
   const openingLandings = ir.elements
     .filter((e): e is ROpening => e.kind === "opening")
-    .filter(
-      (o) =>
-        o.width <= DOORWAY_WIDTH_MM || !opensClear(o, standing, (r) => storedBehind(lintCtx, o, r), viewOf(o), pay),
-    )
+    .filter((o) => {
+      if (o.width <= DOORWAY_WIDTH_MM) return true;
+      if (review) pay(standing.length);
+      return !opensClear(o, standing, (r) => storedBehind(lintCtx, o, r), viewOf(o), pay);
+    })
     .flatMap(landingOf);
   // What a reach-in closet holds, where it stands at `r`, is kept out of the approach on the other side of the wall
   // alone, as lint reads it.
@@ -3062,7 +3093,12 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
       landingFor(lintCtx, l.c, l.at, r),
     );
   const swings: DoorSwing[] = floorDoors.flatMap((d) => doorLeaves(d));
-  const takeSwing = ownAllowance();
+  const takeSwing: TakeSteps = review
+    ? (n) => {
+        pay(n);
+        return true;
+      }
+    : ownAllowance();
   const swingHits = swingQuery(swings, takeSwing);
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const polyRoomEls = roomEls.filter((r) => r.poly !== undefined);
@@ -3124,6 +3160,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
 
   // Shared by every pass: past it, a piece among many curves is left where it stands.
   const payCurves = (reads: number): boolean => {
+    if (review) pay(reads);
     if (reads > curveReads) return false;
     curveReads -= reads;
     return true;
@@ -3141,11 +3178,16 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
         ? (v.ambiguous ?? `${v.problem} — repair's fixpoint ended before it could be placed; adjust manually`)
         : `${v.problem} — ${why}`;
     const view = viewFor(own);
+    if (review) {
+      pay(doorLandings.length + (isServiceCounter(o.category) ? 0 : openingLandings.length) + stairs.length);
+      for (const w of walls) pay(w.points.length);
+    }
     // finalBlockers has already read the wall solids and both sides of each pair.
     const fix = nextFix(
       view.rect(fr),
       {
         ...around(own, fr, final ? 0 : o.ord, o.category, o.room),
+        review: review ? pay : undefined,
         category: o.category,
         rotate: o.rotate,
         pay: payCurves,
@@ -3156,6 +3198,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
       const reason = say(fix);
       return fix.peer ? { reason, peer: fix.peer, blocked: why } : reason;
     }
+    if (review) for (const room of polyRoomEls) pay(room.poly!.length);
     const verdict = orientationVerdict(
       view.rect(fr),
       o.category,
@@ -3221,7 +3264,7 @@ function repairStorey(
    *  span; a later round is parsing a re-printed source, so it reads the book rather
    *  than its own offsets ({@link SpanBook}). */
   const spanOf = (id: string, own: Span | undefined): Span | undefined =>
-    record ? own : (book.get(spanKeyFor(id)) ?? own);
+    record ? own : (book.get(spanKeyFor(id))?.span ?? own);
   const grid = plan.grid;
 
   // ---- statements ⇄ resolved instances ----
@@ -3289,8 +3332,9 @@ function repairStorey(
     // Every statement's ORIGINAL span, under both names a report can use for it: the
     // resolved id (a piece repair may not rewrite) and the statement id (one it can).
     if (record && rf.span && !rf._file) {
-      book.set(spanKeyFor(rf.id), rf.span);
-      if (pieceId !== undefined) book.set(spanKeyFor(pieceId), rf.span);
+      const entry = { span: rf.span, ref: spanKeyFor(rf.id) };
+      book.set(entry.ref, entry);
+      if (pieceId !== undefined && pieceId !== rf.id) book.set(spanKeyFor(pieceId), entry);
     }
     const blocked = ((): Blocked => {
       if (rf._file) return "it is imported — adjust the placement in its own file";

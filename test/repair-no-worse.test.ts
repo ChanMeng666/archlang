@@ -201,6 +201,11 @@ describe("repair — order dependence, stated rather than hidden", () => {
     expect(newConflicts(plan(A, B), r.source)).toEqual([]);
   });
 
+  it("shortens a named obstacle in the refused move", () => {
+    const src = plan(A, B).replace("id=c ", `id=${"c".repeat(250)} `);
+    expect(repair(src).unresolved.find((n) => n.id === "b")?.reason).toContain(`would overlap "${"c".repeat(200)}…",`);
+  });
+
   it("clears the overlap when `b` comes first", () => {
     const r = repair(plan(B, A));
     expect(r.changes.map((c) => [c.id, c.to])).toEqual([["a", { x: 800, y: 1000 }]]);
