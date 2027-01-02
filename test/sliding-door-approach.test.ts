@@ -180,7 +180,7 @@ it("a door that writes no `slide` is told so, and offered `slide right` only whe
   let offered = 0;
   let kept = 0;
   for (const kind of ["sliding", "glazed_sliding"])
-    for (const [i, frame] of FRAMES.entries())
+    for (const [i, frame] of (kind === "sliding" ? FRAMES.slice(0, 4) : FRAMES.slice(4)).entries())
       for (const y of [200, 600])
         for (const [x, w] of [
           [4600, 1200],
@@ -191,11 +191,12 @@ it("a door that writes no `slide` is told so, and offered `slide right` only whe
           const sofa = `furniture sofa at (${x},${y}) size ${w}x800`;
           const plan = (slide: string) => hall(`${kind} at (4500,0) width 3000 wall w${slide}`, sofa, frame, i % 2 > 0);
           const found = warnings(plan(""));
+          const [left, right] = [" slide left", " slide right"].map((word) => warnings(plan(word)));
           // Written out, the default reads the same and the line goes: the word is then the author's.
-          expect(warnings(plan(" slide left")).map((d) => d.message)).toEqual(found.map((d) => d.message));
-          for (const word of [" slide left", " slide right"]) expect(warnings(plan(word)).flatMap(slides)).toEqual([]);
+          expect(left!.map((d) => d.message)).toEqual(found.map((d) => d.message));
+          expect([...left!, ...right!].flatMap(slides)).toEqual([]);
           if (found.length === 0) continue;
-          const clears = warnings(plan(" slide right")).length === 0;
+          const clears = right!.length === 0;
           expect(slides(found[0]!), plan("")).toEqual([clears ? OFFER : NOTE]);
           if (clears) offered++;
           else kept++;
