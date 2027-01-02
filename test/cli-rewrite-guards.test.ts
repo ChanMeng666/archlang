@@ -118,3 +118,17 @@ it("transform allows an already failing hard keep when its residual changes", as
   expect(readFileSync(file)).toEqual(Buffer.from(src.replace("4000x3000", "1600x1200")));
   expect(await holds()).toEqual([false]);
 });
+
+it("transform distinguishes a JSON stdin preview from writing the scaled source", async () => {
+  const input = 'plan "P" { room at (0,0) size 4000x3000 }';
+  const source = 'plan "P" { room at (0,0) size 8000x6000 }';
+  const args = ["transform", "-", "--scale", "2"];
+  const preview = await json(args, 0, input);
+  expect(preview).toMatchObject({ changed: true, wrote: false, target: "-", source });
+  expect(preview.written_hash).toBeUndefined();
+  expect(await runArch(args, { cwd, input })).toMatchObject({ status: 0, stdout: source });
+  expect(existsSync(file)).toBe(false);
+  const write = await json([...args, "-o", file], 0, input);
+  expect(write).toMatchObject({ changed: true, wrote: true, target: file, written_hash: preview.output_hash });
+  expect(readFileSync(file)).toEqual(Buffer.from(source));
+});

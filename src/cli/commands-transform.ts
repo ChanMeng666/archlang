@@ -183,7 +183,7 @@ export function cmdTransform(args: Args, io: CliIo): number {
 
   const target = args.o ?? (input === "-" ? "-" : input);
   const changed = draft.source !== source;
-  const wrote = changed && !args.dryRun;
+  const wrote = changed && !args.dryRun && !(target === "-" && args.json);
   const diff = changed
     ? unifiedDiff(
         source,
