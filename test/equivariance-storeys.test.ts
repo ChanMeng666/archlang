@@ -94,7 +94,12 @@ describe("the per-storey oracle's own construction", () => {
           const b = observeBuilding(src);
           expect(b.storeys.size, c.name).toBe(parse(src).plan!.body.filter((s) => s.kind === "level").length);
           const fold = [...b.storeys.values()].flatMap((o) => o.lint.flatMap((r) => r.diags));
-          expect(fold, c.name).toEqual(lint(src));
+          // `expect` marks a warning after the rules ran, so no rule's own output carries the mark.
+          const linted = lint(src);
+          expect(fold, c.name).toEqual(linted.map(({ expectation: _, ...d }) => d));
+          for (const { code, expectation } of linted)
+            if (expectation)
+              expect(src.slice(expectation.span.start, expectation.span.end)).toMatch(new RegExp(`^expect ${code} `));
         }
       }
     },

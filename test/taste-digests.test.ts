@@ -5184,11 +5184,16 @@ describe("taste digests", () => {
       const g = taste(s.src, { world: TASTE_WORLD });
       const u = taste(s.src, { world: TASTE_WORLD, profile: UK_INHERITS });
       expect({ ...u, profile: g.profile, advisory: g.advisory }, s.name).toEqual(g);
-      const base = lint(s.src, { world: TASTE_WORLD });
+      // Each default warning cancels one: a profile can judge one garage twice, for width and for depth.
+      const left = lint(s.src, { world: TASTE_WORLD });
       const extra = lint(s.src, {
         world: TASTE_WORLD,
         profile: UK_INHERITS,
-      }).filter((d) => d.severity === "warning" && !base.some((b) => same(b, d)));
+      }).filter((d) => {
+        const at = left.findIndex((b) => same(b, d));
+        if (at >= 0) left.splice(at, 1);
+        return d.severity === "warning" && at < 0;
+      });
       const counts: Array<{ code: string; warnings: number }> = [];
       for (const d of extra) {
         const row = counts.find((c) => c.code === d.code);

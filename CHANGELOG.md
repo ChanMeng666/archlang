@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A garage drawn 2800 mm wide in 200 mm walls is 2600 mm clear and is now reported.
   An existing plan can gain this warning and fail `lint --strict`.
   `examples/hillside-villa.arch` is such a plan, and now says `expect` with the reason.
+- The GBNF grammar (`grammars/archlang.gbnf`) now accepts `expect <CODE> reason "…"` before an element.
+  A model held to it could not write an expected warning.
 - **Behaviour change.** A window between two rooms indoors no longer counts as daylight, as a
   `door glazed_sliding` there never did. `W_BEDROOM_NO_WINDOW` and `W_HABITABLE_NO_WINDOW` can
   appear on a plan whose only window looks into another room, and name that window.

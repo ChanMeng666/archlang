@@ -19,7 +19,8 @@
 root ::= ws "plan" rws string ws "{" ws ( plan-stmt ws )* "}" ws
 plan-stmt ::= setting | show-route-stmt | title-stmt | axes-stmt | acc-stmt | theme-stmt | style-stmt | component-stmt | import-stmt | strip-stmt | level-stmt | section-stmt | block-stmt
 block-stmt ::= element | let-stmt | for-stmt | if-stmt | while-stmt | set-stmt | keep-stmt | zone-stmt | place-stmt | instance-stmt | assign-stmt
-element ::= wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | route-stmt | walls-stmt
+element ::= expected-warning* ( wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | route-stmt ) | walls-stmt
+expected-warning ::= "expect" rws "W_" [A-Z0-9_]+ rws "reason" rws string ws
 setting ::= units-stmt | grid-stmt | paper-stmt | scale-stmt | height-stmt | datum-stmt | north-stmt | site-stmt | dims-stmt | schedule-stmt | legend-stmt | notes-stmt | sheet-text-stmt
 units-stmt ::= "units" rws "mm"
 grid-stmt ::= "grid" rws number
