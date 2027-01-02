@@ -292,3 +292,5 @@ be14306cad314032282f970f1595a51c16f75d79:test/while-byte-identity-baseline.ts:ge
 44da85adff4f3321e4257c09abe7dffd56019a35:test/analysis-meter-byte-identity.test.ts:generic-api-key:254
 44da85adff4f3321e4257c09abe7dffd56019a35:test/import-module-lets.test.ts:generic-api-key:627
 44da85adff4f3321e4257c09abe7dffd56019a35:test/roof-storeys-byte-identity.test.ts:generic-api-key:210
+# One row keyed by `accessible` in the corpus table (`BASELINE` in test/byte-identity-baseline.ts), re-pinned by 09f4779f (on a branch, not yet on `main` when flagged) with a trailing comment, which puts it outside `.gitleaks.toml`'s one-row-alone exception: the SHA-256 of a public example's drawing, recomputable, grants access to nothing; flagged by the nightly gitleaks run 53254463149 on 2027-01-02 (issue #2846). The comment now sits on the line above, and test/opaque-literal-guard.test.ts keeps it there.
+09f4779f3a0aaf2b17b8091587f11bd541410c46:test/byte-identity-baseline.ts:generic-api-key:113

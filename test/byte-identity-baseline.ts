@@ -109,7 +109,8 @@
 
 /** SHA-256 over every storey's SVG + `describe()` + `lint()`, measured on `f4548db`. */
 export const BASELINE: [string, string][] = [
-  ["accessible", "63dc593f76e635558b755bcc4f3506ac237c4dca1d82ef39c5c1316c38ab79ea"], // net room stamps and basis note (was 697c1111)
+  // net room stamps and basis note (was 697c1111)
+  ["accessible", "63dc593f76e635558b755bcc4f3506ac237c4dca1d82ef39c5c1316c38ab79ea"],
 
   // RM9.630: parallel jambs on curved doorways (was 380f9678).
   ["aquarium", "44ea2cd834bf6916690e93e19400016f5800d2e0c6803df5cab1f686eb3251fe"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was b650cf83). Net stamp precision (was b650cf83). net room stamps and basis note (was e16a3e69); re-measured for PS2.4, see header; PS2.10 dims fixed, see header; PS2.11e, see header; ARC-W1, see header. RM9.45 round 4: half-up net rounding (was 5be2a96e)

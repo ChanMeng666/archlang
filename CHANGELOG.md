@@ -113,6 +113,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extension, the Gemini CLI extension and the Cursor marketplace files now say "ArchLang by Chan Meng" and give
   <https://archlang.uk>. The README and the [related work page](https://archlang.uk/related-work) say that other
   projects named ArchLang are not related.
+- In the repository only: two docs-site browser tests wait for the new page itself, not only its address, before
+  they check where it stopped and which sidebar group is open. A digest row whose plan name starts with `access`
+  keeps its comment on the line above, and a test says so, because the nightly secret scan read such a row with a
+  comment after it as a key.
 
 ## [1.91.0] - 2027-01-02
 
