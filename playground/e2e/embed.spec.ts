@@ -209,6 +209,39 @@ test.describe("opening measurements", () => {
     });
   }
 
+  for (const embed of [false, true]) {
+    test(`a cold ${embed ? "embed" : "page"} loads a roof's code, and only for a plan with a roof`, async ({
+      page,
+    }) => {
+      await emulateConnection(page, SAVE_DATA);
+      const requests: string[] = [];
+      page.on("request", (r) => {
+        if (OPENINGS.test(r.url())) requests.push(r.url());
+      });
+      const url = async (source: string) => `/${embed ? "embed.html" : ""}${await shareHash(source)}`;
+      const roof = /^ {2}roof.*$/m;
+      await page.goto(await url(GABLE.replace(roof, "")));
+      await expect(page.locator(".pz-stage svg")).toContainText("Attic");
+      expect(requests).toEqual([]);
+      await page.goto("about:blank");
+      const plain = GABLE.replace(/ dormer.*$/m, "");
+      await page.goto(await url(plain));
+      await expect(page.locator(".pz-stage svg")).toContainText("Attic");
+      // The editor page runs the same file twice, on the page and in its worker; the embed has no worker.
+      expect(new Set(requests).size).toBe(1);
+      if (embed) expect(requests).toHaveLength(1);
+      // The outline of the roof, the drawing's one dashed shape.
+      await expect(page.locator(".pz-stage svg polygon[stroke-dasharray]")).toHaveCount(1);
+    });
+  }
+
+  test("a cold embed says so when a roof's code does not load", async ({ page }) => {
+    await page.route(OPENINGS, (route) => route.abort());
+    await page.goto(`/embed.html${await shareHash(GABLE.replace(/ dormer.*$/m, ""))}`);
+    await expect(page.locator("#embedErr")).toContainText("Part of this drawing did not load");
+    await expect(page.locator(".pz-stage svg")).toHaveCount(0);
+  });
+
   test("Format waits for the first dormer before rewriting the document", async ({ page }) => {
     await emulateConnection(page, SAVE_DATA);
     const release = await holdOpenings(page);

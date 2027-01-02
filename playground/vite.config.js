@@ -7,7 +7,10 @@ import {
   firstUseFiles,
   keepMeasuresFiles,
   lintFiles,
+  OPENING_ENTRY,
+  openingFiles,
   resolverFiles,
+  settleFile,
   siteKeepsFiles,
 } from "./scripts/core-files.mjs";
 
@@ -28,22 +31,13 @@ const CORE_FILES = coreFiles(
   (rel) => existsSync(CORE_DIST + rel),
 );
 const isCompiler = (id) => id === CORE_DOOR || (id.startsWith(CORE_DIST) && CORE_FILES.has(id.slice(CORE_DIST.length)));
-// Only the playground defers measured jambs and dormers. All consumers of the
+// Only the playground defers measured jambs and roofs. All consumers of the
 // built core (including describe, lint and both workers) see the same synchronous
 // forwarders. Only the private entry reaches their implementations.
-const OPENING_ENTRY = "opening-measure.js";
-function openingChunks() {
-  if (!existsSync(CORE_DIST + "index.js")) return new Set();
-  const entry = readFileSync(CORE_DIST + OPENING_ENTRY, "utf8");
-  const jamb = /^import \{\s*jambText,\s*measureOpening,\s*near\s*\} from "\.\/([\w-]+\.js)";/m.exec(entry)?.[1];
-  const dormer = /^import \{\s*readDormers,\s*resolveDormers,\s*transformDormer\s*\} from "\.\/([\w-]+\.js)";/m.exec(
-    entry,
-  )?.[1];
-  if (!jamb || !dormer)
-    throw new Error("Expected separate jamb and dormer chunks. Rebuild the core and check its imports.");
-  return new Set([jamb, dormer]);
-}
-const OPENING_CHUNKS = openingChunks();
+const OPENING_CHUNKS = openingFiles(
+  (rel) => readFileSync(CORE_DIST + rel, "utf8"),
+  (rel) => existsSync(CORE_DIST + rel),
+);
 for (const file of OPENING_CHUNKS) CORE_FILES.delete(file);
 const OPENING_READER = resolve(__dirname, "src/opening-reader.ts").replaceAll("\\", "/");
 const OPENING_DOOR = resolve(__dirname, "src/opening-core.ts").replaceAll("\\", "/");
@@ -68,6 +62,14 @@ const KEEP_MEASURES_FILES = keepMeasuresFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
   CORE_FILES,
+);
+// What clears a drawing's printed numbers off one another (src/annotation-settle.ts, card RM9.713), in a chunk of its
+// own: the page's first drawing runs it, and the keep measures, which it does not need, import it.
+const SETTLE_FILE = settleFile(
+  (rel) => readFileSync(CORE_DIST + rel, "utf8"),
+  (rel) => existsSync(CORE_DIST + rel),
+  CORE_FILES,
+  KEEP_MEASURES_FILES,
 );
 const KEEP_MEASURES_DOOR = resolve(__dirname, "src/keep-measures-core.ts").replace(/\\/g, "/");
 const isKeepMeasures = (id) =>
@@ -264,6 +266,8 @@ export default defineConfig({
       // What measures the other keeps (src/keep-measures-path.ts, card RM9.627), likewise.
       "archlang/keep-measures-path": resolve(__dirname, "../dist/keep-measures-path.js"),
       "archlang/opening-measure": resolve(__dirname, "../dist/opening-measure.js"),
+      // What clears the printed numbers off one another (src/annotation-settle.ts, card RM9.713): see SETTLE_FILE.
+      "archlang/annotation-settle": resolve(__dirname, `../dist/${SETTLE_FILE}`),
       // The annotations every drawing of the page carries (src/scene-annotations.ts, card RM9.926): a built
       // file of its own, so the first use loads them without the tables and measures beside them.
       "archlang/scene-annotations": resolve(__dirname, "../dist/scene-annotations.js"),
@@ -371,6 +375,8 @@ export default defineConfig({
                 );
               },
             },
+            // Ahead of the keep measures, whose files hold this one too.
+            { name: "settle", test: (id) => id.replaceAll("\\", "/") === CORE_DIST + SETTLE_FILE },
             {
               name: "keep-measures",
               test: (id) => isKeepMeasures(id.replaceAll("\\", "/")),

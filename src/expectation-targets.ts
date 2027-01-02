@@ -21,7 +21,7 @@ function buildTargets(): ReadonlyMap<string, readonly string[]> {
   add(["door"], "W_SWING_OBSTRUCTED W_DOOR_CLEARANCE W_POCKET_RUN W_DOOR_NEAR_CORNER W_LEAF_ACROSS_DOORWAY W_SWING_OVER_STAIR W_LEAF_TOO_WIDE W_EXIT_APPROACH_BLOCKED W_CORRIDOR_DRAWN_INSIDE W_ENTRANCE_INTO_PRIVATE");
   add(["door","opening"], "W_DOORWAY_BLOCKED W_CONNECTOR_AMBIGUOUS W_STAIR_SIDE_ENTRY W_EXTERIOR_DOOR_ONTO_ROOF W_DOOR_ONTO_VOID");
   add(["door","opening","window"], "W_OPENING_NOT_DIMENSIONED W_OPENING_AT_JUNCTION W_OPENING_OVERLAP W_OPENING_LONGER_THAN_WALL W_OPENING_PAST_WALL_END W_OPENING_ABOVE_LINING W_OPENING_ABOVE_ROOF");
-  add(["room","furniture","stair","elevator","escalator","section","outdoor"], "W_ANNOTATION_OVERLAP");
+  add(["room","furniture","stair","elevator","escalator","section","outdoor","door","window","wall"], "W_ANNOTATION_OVERLAP");
   return index;
 }
 const targets = buildTargets();

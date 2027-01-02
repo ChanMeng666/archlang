@@ -66,6 +66,11 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "playground/tsconfig.json",
+    specifier: "paths archlang/annotation-settle",
+    why: "every drawing of the playground's page clears its printed numbers, which its first use loads without the tables beside them (RM9.713)",
+  },
+  {
+    file: "playground/tsconfig.json",
     specifier: "paths archlang/scene-annotations",
     why: "every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926)",
   },
@@ -98,6 +103,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/tsconfig.json",
     specifier: "paths @chanmeng666/archlang-3d/browser",
     why: "the browser entry is a second exports subpath of archlang-3d whose dist/ may not be built; without this mapping tsc cannot resolve what the Vite alias serves",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/annotation-settle",
+    why: "every drawing of the playground's page clears its printed numbers, which its first use loads without the tables beside them (RM9.713)",
   },
   {
     file: "playground/vite.config.js",
@@ -425,6 +435,11 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias archlang/opening-measure",
     why: "the playground loads the near-jamb calculation from its own build entry (RM9.845)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias archlang/annotation-settle",
+    why: "every drawing of the playground's page clears its printed numbers, which its first use loads without the tables beside them (RM9.713)",
   },
   {
     file: "vitest.config.ts",
