@@ -413,6 +413,14 @@ const POSITIVE: Snippet[] = [
     ),
   },
   {
+    keyword: "door",
+    note: "where the frame stands in the wall, from each face that can be named, and a frame alone",
+    src: plan(
+      `${BOX}\n${ROOM}\n  door id=d1 on w1 at 20% width 900 reveal outside 50 frame 70\n` +
+        `  door sliding on w1 at 50% width 1600 reveal inside 50\n  door double on w1 at 80% width 900 reveal r1 0 frame 60`,
+    ),
+  },
+  {
     keyword: "window",
     note: "where the frame stands in the wall, from each face that can be named, and a frame alone",
     src: plan(

@@ -68,6 +68,8 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   "window sill": { "<mm>": "600" },
   "window head": { "<mm>": "2100" },
+  "door reveal": { "(outside|inside|<room>) <mm>": "a 0" },
+  "door frame": { "<mm>": "60" },
   "window reveal": { "(outside|inside|<room>) <mm>": "a 50" },
   "window frame": { "<mm>": "60" },
   "door head": { "<mm>": "2100" },
@@ -350,7 +352,7 @@ describe("a statement built from its signature", () => {
     const plain = form.params.find((p) => p.name === "kind")!.default;
     expect(plain).toBe(topic === "door" ? "hinged" : undefined);
     expect(limited.map((p) => p.name)).toEqual(
-      topic === "door" ? ["hinge", "swing", "slide", "open", "lift", "leaf", "clear"] : ["hinge"],
+      topic === "door" ? ["hinge", "swing", "slide", "open", "lift", "leaf", "clear", "reveal", "frame"] : ["hinge"],
     );
     for (const p of limited)
       for (const kind of [undefined, ...kinds])

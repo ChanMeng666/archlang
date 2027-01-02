@@ -465,13 +465,12 @@ suite("what is refused", () => {
   it("on another statement, or with its value in parentheses, the hint says where it goes", () => {
     for (const word of ["reveal outside 100", "frame 70"])
       for (const other of [
-        "door id=d on a.top at 1000 from start width 900",
         "opening id=o on a.top at center width 900",
         "roof_window id=r at (2000,2000) width 780 length 1180",
       ]) {
         const [e] = errors(plan(`${ROOM}\n  ${other} ${word}`));
         expect(e!.code).toBe("E_PARSE");
-        expect(e!.hints!.join()).toContain("Only a window takes it for now");
+        expect(e!.hints!.join()).toContain("a cased opening and a roof window take none");
       }
     expect(
       errors(top("frame (70)"))
@@ -607,7 +606,7 @@ suite("the readers", () => {
     );
   });
 
-  it("Plan JSON carries them both ways, and refuses them on a door", () => {
+  it("Plan JSON carries them both ways, and refuses them on a cased opening", () => {
     const json = planToJson(SRC).json!;
     expect(json.openings[0]).toMatchObject({ reveal: { from: "outside", mm: 100 }, frame: 70 });
     const back = planFromJson(json);
@@ -623,13 +622,13 @@ suite("the readers", () => {
     const again = planFromJson(planToJson(placed).json!);
     expect(codes(again.source!)).toEqual([]);
     expect(fact(again.source!, "u.x")).toEqual(fact(placed, "u.x"));
-    const door = structuredClone(json) as typeof json;
-    Object.assign(door.openings[0]!, { kind: "door", x: 2500, y: 0 });
+    const cased = structuredClone(json) as typeof json;
+    Object.assign(cased.openings[0]!, { kind: "opening", x: 2500, y: 0 });
     expect(
-      planFromJson(door)
+      planFromJson(cased)
         .diagnostics.map((d) => d.message)
         .join(),
-    ).toContain("only a window takes `reveal`");
+    ).toContain("only a window, or a door other than a barn or a garage one, takes `reveal`");
     const bad = structuredClone(json) as typeof json;
     Object.assign(bad.openings[0]!, { reveal: { from: "outside 1 frame", mm: -4 } });
     expect(planFromJson(bad).diagnostics.filter((d) => d.severity === "error")).toHaveLength(2);

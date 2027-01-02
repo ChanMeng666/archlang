@@ -650,7 +650,8 @@ function wallsAndOpenings(
     if (op.jambs === "parallel") wallPoint = chordPoint;
     const jambs = jambsOf(at, op.width, hosted?.host ?? null, op.jambs);
     const leaves = door
-      ? doorLeaves(at === op.at ? door : { ...door, at }).map(
+      ? // Hung in the middle of the wall, where the door's lining is built: its `reveal` is not built yet.
+        doorLeaves({ ...door, at, _reveal: undefined } as RDoor).map(
           (l) => [point(l.hinge), point(l.farJamb), point(l.leafEnd)] as [Pt, Pt, Pt],
         )
       : [];

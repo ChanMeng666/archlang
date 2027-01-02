@@ -11,7 +11,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "door": {
     "forms": [
       {
-        "usage": "door [id=…] [hinged|sliding|barn|bifold|pocket|garage|double|glazed_sliding] (at (x,y) | on <wall|room.edge> at <pos> | between <A> and <B> at <pos>) width <mm> [wall <id|category>] [hinge left|right|near start|near end] [swing in|out|inward|outward|into <roomId>] [slide left|right|both] [open <0..1>] [lift standard|high <mm>|vertical] [leaf <mm>] [clear opening <mm>] [head <mm>] [reveal …] [frame …] [on <stair>.landing [<n>]]",
+        "usage": "door [id=…] [hinged|sliding|barn|bifold|pocket|garage|double|glazed_sliding] (at (x,y) | on <wall|room.edge> at <pos> | between <A> and <B> at <pos>) width <mm> [wall <id|category>] [hinge left|right|near start|near end] [swing in|out|inward|outward|into <roomId>] [slide left|right|both] [open <0..1>] [lift standard|high <mm>|vertical] [leaf <mm>] [clear opening <mm>] [head <mm>] [reveal (outside|inside|<room>) <mm>] [frame <mm>] [on <stair>.landing [<n>]]",
         "params": [
           {
             "name": "id",
@@ -135,7 +135,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           },
           {
             "name": "reveal",
-            "syntax": "…",
+            "syntax": "(outside|inside|<room>) <mm>",
             "required": false,
             "kinds": [
               "hinged",
@@ -148,7 +148,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           },
           {
             "name": "frame",
-            "syntax": "…",
+            "syntax": "<mm>",
             "required": false,
             "kinds": [
               "hinged",

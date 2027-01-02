@@ -1,5 +1,5 @@
 /**
- * `window … reveal <face> <mm> frame <mm>` (card RM9.1112, design `docs/plans/product-roadmap/design/opening-depth.md`):
+ * `window|door … reveal <face> <mm> frame <mm>` (cards RM9.1112 and RM9.1113, design `docs/plans/product-roadmap/design/opening-depth.md`):
  * the byte-identity law. A plan that writes neither clause renders, describes, lints, diagnoses, exports and formats
  * exactly as before the clauses existed.
  *
@@ -8,7 +8,9 @@
  * words as names of their own. The inline rows were measured against `src/` at `dc4a7fdf` (`main` without the clauses,
  * extracted by `git archive`) by these very bodies and rows.
  *
- * One thing moves on purpose: where a window's line is followed by a syntax error on that line, the parser's `expected`
+ * The rows named for a door's own line, loop, clauses or wall were measured at `d171459a`, before doors read the words.
+ *
+ * One thing moves on purpose: where a window's or a door's line is followed by a syntax error on that line, the parser's `expected`
  * list now offers the two words. No row here holds such an error.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
@@ -169,6 +171,66 @@ const INLINE: readonly (readonly [surface: string, texts: string, row: string])[
     "468839835ec4349352d10887736958a838b58bb358e5399aa782504f6eb7cfd8",
     "rooms outside and inside, either side of a partition",
   ],
+  [
+    "88e6018bb05185adc8b2f3b2a86b4e8ffc584c85c45d00b86355d20b4dce42d8",
+    "7b31b4eca27c873b8f0b1a2d98e9ac331ce47e1913fe3115c0b1ccb8a43769de",
+    "component reveal called on the door's own line",
+  ],
+  [
+    "eabc213719250163257e2fc3bcfe9cc2dbc970c6e6e989049a74c186231ebb2c",
+    "6e6a6c40714d1e3ef8447376a58a5e473133b0a9c36cac001a057fec3435e23d",
+    "component reveal called on the line of a door that writes every clause",
+  ],
+  [
+    "e65e3d94077acee47ad7fc113194e2715d7d0598d34f9aa0c30356d8d299c23f",
+    "1d225e61a9cf61ccfeeea6013da1aa07761ec2d4419a686342553376cfbda4ec",
+    "component reveal called after a door in a one-line loop",
+  ],
+  [
+    "82fa71a4382fba61f5f1a6a926141a3ee8378dbefd70361fbdfdeb18deb36044",
+    "ee928f3ed09e52317dbe527aec99967d14c9e5a2cfb3771545f822d0aef37ffc",
+    "binding reveal set on the door's own line",
+  ],
+  [
+    "b425376c0df3ee9a914b66b9935d0e1a19dca9adf385855a23752c5ef5623e1c",
+    "34d7483e7ada501fdda36e3f5deddd27e812ed54d7dbfd1763355fecb1d570e8",
+    "binding reveal read by a door's clauses",
+  ],
+  [
+    "c8e444949d2ee8afcd3570b0b3ae7ef559220a957b176fdb6b6b41f8a1725b11",
+    "1e3eac5ea5f4c4aee225b858e593435cb8401b8d85af1162004f95043c212c44",
+    "door id reveal on a wall of that name",
+  ],
+  [
+    "03d61c64f8148750eaa41afae54ee675b5b1f0a19e3ff4bf28e0f5ca4e0aa687",
+    "b7e9c431f765ba9c28383fbddf9e5b502644d192aca3f7d044cc327b80c6d262",
+    "component frame called on the door's own line",
+  ],
+  [
+    "e73a31007eeb91fee7fac05aedf736d2de396dbe781a7d8b063e493faa571698",
+    "c7a36e421dd5e9227f97ce27cdb836f8a2d43a0806d0cc2d6a34b976b3a916a7",
+    "component frame called on the line of a door that writes every clause",
+  ],
+  [
+    "f31bdc235bd06a7de5f589d3efbfe77824fe697a6e799232bc438d08e2be4d07",
+    "6235b021f5ff42c258243ddb5204a30e55a597f955ffd8c5b973b0eb4f00c125",
+    "component frame called after a door in a one-line loop",
+  ],
+  [
+    "dc46de5457fd8a5d8732908732923f7229aae5dce2f38736db5de267089d409c",
+    "ec2904a6069273769e1673cf40506d41d3fcc2ff145a7df0ef763f2b421052b4",
+    "binding frame set on the door's own line",
+  ],
+  [
+    "6a854b24695f82ecd9ec14186aeb987138c15e56f66d6b6015c53138bae69e2f",
+    "f86c33b0c549e19ccaaa2e4f369848f8b0d5edd36057b5bce787207626526b91",
+    "binding frame read by a door's clauses",
+  ],
+  [
+    "dec5de3168bf789aa28e57d2c39b3a3f1eaa4a3c3baa62b446eff6e0fa6823b4",
+    "ea3123946aa50610f056eab3c5755e0cb957337d5ec168756e9a5cef3dddeb3c",
+    "door id frame on a wall of that name",
+  ],
 ];
 
 suite("`window … reveal … frame …`: the byte-identity law", () => {
@@ -192,7 +254,9 @@ suite("`window … reveal … frame …`: the byte-identity law", () => {
   it("reads the whole corpus, and no plan of it writes a clause", () => {
     expect(PLAN_JSON_FMT.map(([, f]) => f).sort()).toEqual([...corpus].sort());
     for (const f of corpus)
-      expect(readFileSync(join(REPO_ROOT, f), "utf8"), f).not.toMatch(/^[^#\n]*\bwindow\b[^#\n]*\b(reveal|frame)\s/m);
+      expect(readFileSync(join(REPO_ROOT, f), "utf8"), f).not.toMatch(
+        /^[^#\n]*\b(window|door)\b[^#\n]*\b(reveal|frame)\s/m,
+      );
   });
 
   it.each(PLAN_JSON_FMT)(
