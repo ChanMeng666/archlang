@@ -21,7 +21,7 @@ import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, P
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr, ParseExprOpts } from "./expr.js";
 import { standingWalls } from "./expr.js";
-import { compilerContextOf, evaluateIn } from "./evaluator.js";
+import { evaluateIn, pluginContext } from "./evaluator.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
 import type { TailClause } from "./clause-order.js";
 import { failExpected } from "./clause-order.js";
@@ -584,9 +584,6 @@ export function leadOf(
   return { _lead: { span } };
 }
 
-/** What the measuring of a jamb reads of the context. */
-const MEASURED = ["diag", "diagWithOpenings", "sameFile", "grid", "snapPt", "datums"] as const;
-
 /**
  * Resolve an opening's hosted lead — `between <A> and <B> …`, `on <room>.<edge> …` (both
  * relational, ADR 0028 §5) or `on <wall> at …` — to its point and host. `undefined` for the
@@ -618,7 +615,7 @@ export function resolveOpeningLead(
   if (!n.between && !n.attach) return undefined;
   // Delegate reads to the resolve context, including members inherited by plugin
   // wrappers. Keep this group's walls for advice deferred past the next group.
-  const rel: RelationCtx = Object.create(ctx, {
+  const rel: RelationCtx & PositionAdvice = Object.create(ctx, {
     walls: { value: ctx.walls },
     evaluate: { value: (e: Expr) => evaluateIn(ctx, e) },
     widthSpan: { value: refSpanOf(n, "width") },
@@ -627,10 +624,9 @@ export function resolveOpeningLead(
   const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
   const pos = (n.between ?? n.attach!).pos;
   if (pos.kind === "from" && pos.jamb) {
-    // A plugin's own context holds the declared members alone: the reader and the group's openings it
-    // measures from are then the compiler's (RM9.1004).
-    const own = ctx.measureOpening ? ctx : (compilerContextOf(ctx) as (ResolveCtx & PositionAdvice) | undefined);
-    if (!own?.measureOpening) {
+    // A context a plugin built lacks what measures, and may be frozen (RM9.1004).
+    pluginContext.ready?.(ctx, rel);
+    if (!rel.measureOpening) {
       ctx.diag({
         severity: "error",
         code: "E_OPENING_DATUM",
@@ -639,15 +635,8 @@ export function resolveOpeningLead(
       });
       return none;
     }
-    // Defined, never assigned: a plugin's context may be frozen, or hold `diag` as a getter.
-    const set = (k: keyof RelationCtx | "jambs" | "tape", value: unknown) =>
-      Object.defineProperty(rel, k, { value, writable: true, configurable: true });
-    // Read on `ctx` itself, since a getter over a private field works on nothing that inherits it.
-    if (own !== ctx) for (const k of MEASURED) set(k, ctx[k]);
-    set("jambs", own.jambs);
-    const tape = own.measureOpening(pos, kind, rawWidth, rel, what);
-    set("tape", tape);
-    set("diag", tape.diag);
+    rel.tape = rel.measureOpening(pos, kind, rawWidth, rel, what);
+    rel.diag = rel.tape.diag;
   }
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
   const attach = n.attach!;

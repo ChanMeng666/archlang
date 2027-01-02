@@ -46,6 +46,7 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, currentStepSite, stepSite } from "./expr.js";
 import { type Frame, type TransformRefusal, tryTransformElement } from "./frame.js";
 import { BUILTIN_REGISTRY, pluginDefOf, type ElementDef, type Registry } from "./registry.js";
+import { markCompilerContext } from "./plugin-context.js";
 import { isObject, isPoint, isSize } from "./plugin-shape.js";
 
 type FieldType =
@@ -378,6 +379,8 @@ function transformRefusal(f: Frame, kind: string, t: TransformRefusal): Diagnost
 }
 
 interface Resolution {
+  /** The context each plugin resolves in. */
+  ctx: object;
   registry: Registry;
   dropped: Set<Entry>;
   refusedIds: Map<string, string>;
@@ -405,7 +408,8 @@ export function undrawable(s: { kind: string }): string | undefined {
 }
 
 /** The plugin hooks of one resolution. All storeys and calls keep separate reports. */
-function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, activate }: Resolution) {
+function forPlan({ ctx, registry, dropped, refusedIds, quietIds, planId, report, activate }: Resolution) {
+  markCompilerContext(ctx);
   /** Each plugin result refused, by statement and fault (RM9.311): the one report it has, and how
    *  many more elements of that statement it stands for. */
   const shapeReports = new Map<string, { d: Diagnostic; more: number }>();

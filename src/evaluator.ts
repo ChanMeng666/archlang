@@ -24,9 +24,6 @@
  * survives however a wrapper copies the context (a spread, `Object.create`, member by member).
  * It is set on the function the compiler made for this resolve; nothing here holds state.
  *
- * {@link compilerContextOf} finds the compiler's own context behind a wrapper's (RM9.1004), by the
- * functions the wrapper handed on.
- *
  * Leaf module: the element modules import it, and `src/registry.ts` imports the element modules,
  * so it cannot live there without an import cycle (`test/no-value-cycles.test.ts`).
  */
@@ -73,46 +70,9 @@ export function evaluateIn(ctx: EvaluatorHost, e: Expr): number {
   return evaluatorOf(ctx).call(ctx, e);
 }
 
-/** The compiler's context by each function it made for it: a wrapper hands on at least one of them. */
-const madeFor = new WeakMap<object, object>();
-const MADE = [
-  "diag",
-  "rootDiag",
-  "diagWithOpenings",
-  "diagAfterHosting",
-  "hostSegment",
-  "isOnWall",
-  "sameFile",
-  "sharedStatement",
-  "evaluate",
-  "eval",
-  "evalStr",
-  "evalPt",
-  "snap",
-  "snapPt",
-  "elementBudget",
-  "derivationRefused",
-  "refusedDerivation",
-  "squaredName",
-  "dimOf",
-] as const;
-type Made = { readonly [K in (typeof MADE)[number]]?: unknown };
-
-/** Note `ctx` as the compiler's own (`src/ir.ts`, once per storey), and return it. */
-export function markCompilerContext<C extends Made>(ctx: C): C {
-  for (const k of MADE) madeFor.set(ctx[k] as object, ctx);
-  return ctx;
-}
-
 /**
- * The compiler's context that `ctx` was built from: `ctx` itself, or, for one a plugin built from the
- * members `ResolveCtx` declares, the one whose functions it holds. What the compiler keeps on its context
- * and does not declare is read there. Undefined when the plugin replaced every one of them.
+ * Readies the context a plugin handed a built-in opening to measure a jamb (RM9.1004). Set by the plugin checks
+ * (`src/plugin-context.ts`) once a plan is resolved with a plugin: the playground's compiler takes none and carries
+ * none of it.
  */
-export function compilerContextOf(ctx: Made): object | undefined {
-  for (const k of MADE) {
-    const own = typeof ctx[k] === "function" ? madeFor.get(ctx[k] as object) : undefined;
-    if (own) return own;
-  }
-  return undefined;
-}
+export const pluginContext: { ready?: (ctx: object, rel: object) => void } = {};

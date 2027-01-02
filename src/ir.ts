@@ -74,7 +74,7 @@ import {
   withDatumReader,
   withStepMeter,
 } from "./expr.js";
-import { markCompilerContext, markNativeEvaluator } from "./evaluator.js";
+import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./registry.js";
 import type { indexedRooms, StoreyRooms } from "./keep-naming.js";
@@ -1714,7 +1714,7 @@ function resolveBody(
    *  when a refusal first asks. */
   let anyColumn: boolean | undefined;
   const hasColumns = (): boolean => (anyColumn ??= !!plugins || entries.some((e) => e.node.kind === "column"));
-  const ctx: ResolveCtx & PositionAdvice = markCompilerContext({
+  const ctx: ResolveCtx & PositionAdvice = {
     hasColumns,
     attachPosFix: extras.attachPosFix,
     measureOpening: extras.keepMeasures?.measureOpening,
@@ -1791,7 +1791,7 @@ function resolveBody(
     dimOf: (e) => dimsRead.get(e),
     ...(ast.imperial ? { imperial: ast.imperial } : {}),
     ...(ast.unitMeant ? { unitMeant: ast.unitMeant } : {}),
-  });
+  };
   /** A wall went for the error value (AF3: an authored wall that read it, or a `walls from
    *  rooms` that read it or derived nothing for a room that did), or for a refused plugin result
    *  (`E_PLUGIN_SHAPE`): from then on the wall list is short of it, so a statement that reads the
@@ -1816,6 +1816,7 @@ function resolveBody(
       ? undefined
       : extras.pluginChecks?.forPlan({
           registry,
+          ctx,
           dropped,
           refusedIds,
           quietIds,
