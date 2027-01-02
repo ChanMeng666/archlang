@@ -94,6 +94,8 @@ import {
   hatchDensityStep,
   printedHatchSegments,
 } from "./dxf-patterns.js";
+import { pointInPolygon } from "../geometry/polygon.js";
+import { segmentMeetsRect } from "../label-fit.js";
 import { areaRooms } from "../scene-drawn.js";
 import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
@@ -1811,10 +1813,74 @@ function emit(b: DxfBuilder, node: SceneNode): void {
   }
 }
 
+/** Does the arc of `center` and `r` from `a0` degrees, `span` degrees round, pass through `box`? */
+function arcMeets(box: Box, center: Point, r: number, a0: number, span: number): boolean {
+  const on = (x: number, y: number): boolean => {
+    const deg = (Math.atan2(center.y - y, x - center.x) * 180) / Math.PI;
+    return (((deg - a0) % 360) + 360) % 360 <= span;
+  };
+  // It starts inside the box, or it crosses one of the box's sides.
+  const a = (a0 * Math.PI) / 180;
+  const from: Point = { x: center.x + r * Math.cos(a), y: center.y - r * Math.sin(a) };
+  if (from.x > box.minX && from.x < box.maxX && from.y > box.minY && from.y < box.maxY) return true;
+  for (const s of [-1, 1]) {
+    for (const x of [box.minX, box.maxX]) {
+      const y = center.y + s * Math.sqrt(r * r - (x - center.x) ** 2); // NaN where the side is out of reach
+      if (y > box.minY && y < box.maxY && on(x, y)) return true;
+    }
+    for (const y of [box.minY, box.maxY]) {
+      const x = center.x + s * Math.sqrt(r * r - (y - center.y) ** 2);
+      if (x > box.minX && x < box.maxX && on(x, y)) return true;
+    }
+  }
+  return false;
+}
+
+/** Does a line, an arc or a hatch of this node pass through `box`? A text is read by its own box. */
+function lineworkMeets(box: Box, { prim }: SceneNode): boolean {
+  const rect = { x: box.minX, y: box.minY, w: box.maxX - box.minX, h: box.maxY - box.minY };
+  const minorArc = (center: Point, r: number, from: Point, to: Point): boolean => {
+    const [a0, a1] = minorArcDegrees(center, from, to);
+    return arcMeets(box, center, r, a0, (((a1 - a0) % 360) + 360) % 360);
+  };
+  const ring = (pts: readonly Point[]): boolean =>
+    pts.some((p, i) => segmentMeetsRect(p, pts[(i + 1) % pts.length]!, rect));
+  switch (prim.t) {
+    case "line":
+      return segmentMeetsRect(prim.a, prim.b, rect);
+    case "polygon":
+      return ring(prim.pts);
+    case "region":
+      return prim.loops.some(ring);
+    case "hatch":
+      // The pattern fills the region, so a box wholly inside it is written over too (odd parity).
+      return (
+        prim.region.some(ring) || prim.region.filter((lp) => pointInPolygon(box.minX, box.minY, lp)).length % 2 === 1
+      );
+    case "path":
+      return prim.loops.some((lp) => {
+        let from = lp.start;
+        return lp.edges.some((e) => {
+          const a = from;
+          from = e.to;
+          return e.t === "line" ? segmentMeetsRect(a, e.to, rect) : minorArc(e.center, e.r, a, e.to);
+        });
+      });
+    case "arc":
+      return minorArc(prim.center, prim.r, prim.start, prim.end);
+    case "circle":
+      return arcMeets(box, prim.center, prim.r, 0, 360);
+    case "text":
+      return false;
+  }
+}
+
 /** The CAD file leaves the scale bar to the plotted sheet, so its band normally holds the note.
  * A pinned label, a rotated dimension or a sheet mark may reach into that band. In that case fit the
  * note into the free horizontal space between the actual text boxes, and the marks, in either sheet
- * margin. Returns the box the file's extents have to hold for it. */
+ * margin. Where a line, an arc or a hatch passes through that place (a door that opens outward), the
+ * search runs again with everything drawn in the way, for the note at its full size, and after that
+ * the note goes below the sheet. Returns the box the file's extents have to hold for it. */
 function writeAreaNote(out: DxfBuilder, scene: Scene, note: string, marks: readonly SceneNode[]): Box {
   const { bounds, sizes, chrome } = scene;
   const page = scene.sheet?.page ?? {
@@ -1836,22 +1902,43 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string, marks: reado
     growNode(box, mark);
     boxes.push(box);
   }
-  const spans = boxes.sort((a, b) => a.minX - b.minX);
-  let best = { x: inset, y: row, size: 0 };
-  // Each tested row is outside the plan, or in the band the chrome reserved below the dimensions.
-  for (const y of [row, bottom - fs, page.y + fs]) {
-    let left = y === row ? inset : page.x;
-    const fitGap = (end: number) => {
-      const size = Math.min(fs, (Math.min(right, end) - left) / width);
-      if (size > best.size) best = { x: left, y, size };
-    };
-    for (const box of spans) {
-      if (box.maxY < y - fs || box.minY > y + fs) continue;
-      fitGap(box.minX - fs / 4);
-      left = Math.max(left, box.maxX + fs / 4);
+  const search = () => {
+    const spans = boxes.sort((a, b) => a.minX - b.minX);
+    let best = { x: inset, y: row, size: 0 };
+    // Each tested row is outside the plan, or in the band the chrome reserved below the dimensions.
+    for (const y of [row, bottom - fs, page.y + fs]) {
+      let left = y === row ? inset : page.x;
+      const fitGap = (end: number) => {
+        const size = Math.min(fs, (Math.min(right, end) - left) / width);
+        if (size > best.size) best = { x: left, y, size };
+      };
+      for (const box of spans) {
+        if (box.maxY < y - fs || box.minY > y + fs) continue;
+        fitGap(box.minX - fs / 4);
+        left = Math.max(left, box.maxX + fs / 4);
+      }
+      fitGap(right);
+      if (best.size >= fs) break;
     }
-    fitGap(right);
-    if (best.size >= fs) break;
+    return best;
+  };
+  const inkOf = ({ x, y, size }: { x: number; y: number; size: number }): Box => ({
+    minX: x,
+    minY: y - size / 2,
+    maxX: x + width * size,
+    maxY: y + size / 2,
+  });
+  let best = search();
+  const at = inkOf(best);
+  const drawn = scene.nodes.filter((n) => n.prim.t !== "text" && !isUnpaintedCover(n));
+  if (best.size > 0 && drawn.some((n) => lineworkMeets(at, n))) {
+    for (const node of drawn) {
+      const box = emptyBox();
+      growNode(box, node);
+      boxes.push(box);
+    }
+    best = search();
+    if (best.size < fs) best.size = 0;
   }
   let sheet: Box | undefined;
   if (best.size === 0) {
@@ -1868,8 +1955,7 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string, marks: reado
     sheet.maxY += 2 * fs;
   }
   out.text("A-ANNO-TEXT", best, best.size, note, { anchor: "start" });
-  const { x, y, size } = best;
-  return sheet ?? { minX: x, minY: y - size / 2, maxX: x + width * size, maxY: y + size / 2 };
+  return sheet ?? inkOf(best);
 }
 
 /**

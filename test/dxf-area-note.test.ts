@@ -1,0 +1,131 @@
+/**
+ * The DXF's note on room areas stands clear of everything else the file draws (card RM9.1071). The
+ * file itself is read (`test/helpers/dxf-area-note.ts`), by other arithmetic than the exporter's.
+ */
+import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { describe, expect, it } from "vitest";
+import { makeNodeWorld } from "../src/cli/io.js";
+import { compile, type Scene, toDxf } from "../src/index.js";
+import type { ScenePrim } from "../src/scene.js";
+import { corpusFiles } from "./helpers/corpus.js";
+import { areaNoteOver } from "./helpers/dxf-area-note.js";
+import { dxfStructureProblems } from "./helpers/dxf.js";
+
+const DOOR = "door id=d at (1000,4000) width 900 wall e swing out";
+const plan = (body: string, head = "") => `plan "Note" {
+  ${head}
+  room id=a at (0,0) size 5000x4000 label "A" uses living
+  wall id=e exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+  ${body}
+}`;
+const scenes = (src: string, dir: string): Scene[] => {
+  const r = compile(src, { world: makeNodeWorld(dir) });
+  return r.pages?.map((p) => p.scene) ?? (r.scene ? [r.scene] : []);
+};
+const read = (src: string) => {
+  const r = compile(src, { noCache: true });
+  expect(r.errors).toEqual([]);
+  const dxf = toDxf(r.scene!);
+  expect(dxfStructureProblems(dxf)).toEqual([]);
+  return areaNoteOver(dxf)!;
+};
+
+describe("the DXF's note on room areas", () => {
+  const row = ["hinge left", "hinge right", "hinge left"].map(
+    (hinge, i) => `door id=d${i} at (${900 + i * 1600},4000) width 1200 wall e swing out ${hinge}`,
+  );
+  it.each([
+    ["one door (HUNT-66, finding 3)", plan(DOOR)],
+    ["the other hinge", plan(`${DOOR} hinge right`)],
+    ["doors all along the front", plan(row.join("\n  "))],
+    ["a title block", plan(DOOR, 'title { project "Tower" drawn_by "ABC" date "2026-01-01" }')],
+    [
+      "doors all along, a title block and tables",
+      plan(row.join("\n  "), 'title { project "T" }\n  schedule rooms\n  schedule openings\n  legend'),
+    ],
+    ["a small sheet", plan(row.join("\n  "), "paper a4 landscape\n  scale 1:50")],
+  ])("is clear of %s", (_, src) => {
+    const plain = read(plan(""));
+    const note = read(src);
+    expect(note.over).toEqual([]);
+    expect(note.others).toBeGreaterThan(plain.others);
+    // Close by, and never made smaller to fit.
+    const size = /paper/.test(src) ? note.size : plain.size;
+    expect(note.size).toBeCloseTo(size, 3);
+    expect(note.rest.minY - note.box.maxY).toBeLessThan(2 * note.size);
+  });
+
+  it("gives way to each kind of linework through its place, and to none beside it", () => {
+    const base = () => compile(plan(""), { noCache: true }).scene!;
+    const before = areaNoteOver(toDxf(base()))!;
+    // The file's y is up.
+    const b = { x0: before.box.minX, x1: before.box.maxX, y0: -before.box.maxY, y1: -before.box.minY };
+    const [cx, cy] = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+    const p = (x: number, y: number) => ({ x, y });
+    const box = (x0: number, y0: number, x1: number, y1: number) => [p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)];
+    const around = box(b.x0 - 50, b.y0 - 50, b.x1 + 50, b.y1 + 50);
+    const fill = { t: "hatch", material: "concrete", scale: 1, angle: 0 } as const;
+    const arc = { center: p(cx, cy + 300), r: 300 }; // its top is at the note's middle
+    const far = { center: p(cx, b.y1 + 301), r: 300 }; // its top is 1 mm under the note
+    const through: ScenePrim[] = [
+      { t: "line", a: p(cx, b.y0 - 200), b: p(cx, b.y1 + 200) },
+      { t: "line", a: p(b.x0 + 10, cy), b: p(b.x0 + 20, cy) }, // wholly inside
+      { t: "polygon", pts: [p(cx, cy), p(cx + 50, cy + 900), p(cx - 50, cy + 900)] },
+      { t: "region", loops: [box(cx - 50, b.y0 - 50, cx + 50, b.y1 + 50)] },
+      { ...fill, region: [around] },
+      { t: "arc", ...arc, start: p(cx - 300, cy + 300), end: p(cx + 300, cy + 299.9), sweep: 1 },
+      { t: "circle", ...arc },
+      {
+        t: "path",
+        loops: [
+          { start: p(cx - 300, cy + 300), edges: [{ t: "arc", ...arc, to: p(cx, cy), sweep: 1 }], closed: false },
+        ],
+      } as ScenePrim,
+    ];
+    const beside: ScenePrim[] = [
+      { t: "line", a: p(b.x0, b.y1 + 1), b: p(b.x1, b.y1 + 1) },
+      { t: "polygon", pts: around }, // a frame round it is not drawn over it
+      { t: "circle", ...far },
+      { t: "circle", center: p(cx, cy), r: b.x1 - b.x0 },
+      // The circle passes through the note; the arc is its lower half.
+      { t: "arc", ...arc, start: p(cx + 300, cy + 300.1), end: p(cx - 300, cy + 300.1), sweep: 1 },
+      { ...fill, region: [around, box(b.x0 - 9, b.y0 - 9, b.x1 + 9, b.y1 + 9)] }, // in the hatch's hole
+    ];
+    const written = (prim: ScenePrim) => {
+      const scene = base();
+      scene.nodes.push({ layer: "annotations", prim, paint: { stroke: "#000" } });
+      return areaNoteOver(toDxf(scene))!;
+    };
+    for (const prim of through) {
+      const note = written(prim);
+      expect(note.over, JSON.stringify(prim)).toEqual([]);
+      expect(note.box, JSON.stringify(prim)).not.toEqual(before.box);
+      expect(note.size).toBeCloseTo(before.size, 3);
+    }
+    for (const prim of beside) expect(written(prim).box, JSON.stringify(prim)).toEqual(before.box);
+  });
+
+  // Not with `drawingOnly`, which leaves the note out.
+  const files = corpusFiles();
+  const shards = 6;
+  it.each(Array.from({ length: shards }, (_, i) => i))(
+    "is clear of the drawing on every corpus page, part %i",
+    { timeout: 30_000 },
+    (i) => {
+      let notes = 0;
+      const over: string[] = [];
+      files.forEach((file, at) => {
+        if (at % shards !== i) return;
+        for (const scene of scenes(readFileSync(file, "utf8"), dirname(file))) {
+          const note = areaNoteOver(toDxf(scene));
+          if (!note) continue;
+          notes++;
+          if (note.over.length) over.push(`${file}: ${note.over.join(", ")}`);
+        }
+      });
+      expect(over).toEqual([]);
+      expect(notes).toBeGreaterThan(15);
+    },
+  );
+});
