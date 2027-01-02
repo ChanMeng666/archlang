@@ -92,8 +92,8 @@
 <text x="4600" y="5654.55" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">UP</text>
 </g>
 <g id="A-WALL" inkscape:groupmode="layer" inkscape:label="A-WALL">
-<path d="M -150,-150 L 800,-150 L 800,150 L 150,150 L 150,4550 L 3100,4550 L 3100,2750 L 3300,2750 L 3300,5400 L 3100,5400 L 3100,4650 L 150,4650 L 150,6950 L 3100,6950 L 3100,6200 L 3300,6200 L 3300,6950 L 3600,6950 L 3600,7050 L 3300,7050 L 3300,7100 L 3100,7100 L 3100,7050 L 150,7050 L 150,10550 L 600,10550 L 600,10850 L -150,10850 Z M 2200,10550 L 3600,10550 L 3600,10850 L 2200,10850 Z M 2400,-150 L 3700,-150 L 3700,150 L 3300,150 L 3300,1850 L 3100,1850 L 3100,150 L 2400,150 Z M 4700,-150 L 5350,-150 L 5350,10850 L 4800,10850 L 4800,10550 L 5050,10550 L 5050,7050 L 4800,7050 L 4800,6950 L 5050,6950 L 5050,150 L 4700,150 Z" fill="url(#poche)" fill-rule="nonzero"/>
-<path d="M -150,-150 L 800,-150 L 800,150 L 150,150 L 150,4550 L 3100,4550 L 3100,2750 L 3300,2750 L 3300,5400 L 3100,5400 L 3100,4650 L 150,4650 L 150,6950 L 3100,6950 L 3100,6200 L 3300,6200 L 3300,6950 L 3600,6950 L 3600,7050 L 3300,7050 L 3300,7100 L 3100,7100 L 3100,7050 L 150,7050 L 150,10550 L 600,10550 L 600,10850 L -150,10850 Z M 2200,10550 L 3600,10550 L 3600,10850 L 2200,10850 Z M 2400,-150 L 3700,-150 L 3700,150 L 3300,150 L 3300,1850 L 3100,1850 L 3100,150 L 2400,150 Z M 4700,-150 L 5350,-150 L 5350,10850 L 4800,10850 L 4800,10550 L 5050,10550 L 5050,7050 L 4800,7050 L 4800,6950 L 5050,6950 L 5050,150 L 4700,150 Z" fill="none" stroke="#1b1b1b" stroke-width="25" stroke-linejoin="miter" stroke-miterlimit="4"/>
+<path d="M -150,-150 L 800,-150 L 800,150 L 150,150 L 150,4550 L 3100,4550 L 3100,2750 L 3300,2750 L 3300,5400 L 3100,5400 L 3100,4650 L 150,4650 L 150,6950 L 3100,6950 L 3100,6200 L 3300,6200 L 3300,6950 L 3600,6950 L 3600,7050 L 3300,7050 L 3300,7100 L 3100,7100 L 3100,7050 L 150,7050 L 150,10550 L 600,10550 L 600,10850 L -150,10850 Z M 2200,10550 L 3200,10550 L 3200,10850 L 2200,10850 Z M 2400,-150 L 3700,-150 L 3700,150 L 3300,150 L 3300,1850 L 3100,1850 L 3100,150 L 2400,150 Z M 4700,-150 L 5350,-150 L 5350,10850 L 4900,10850 L 4900,10550 L 5050,10550 L 5050,7050 L 4800,7050 L 4800,6950 L 5050,6950 L 5050,150 L 4700,150 Z" fill="url(#poche)" fill-rule="nonzero"/>
+<path d="M -150,-150 L 800,-150 L 800,150 L 150,150 L 150,4550 L 3100,4550 L 3100,2750 L 3300,2750 L 3300,5400 L 3100,5400 L 3100,4650 L 150,4650 L 150,6950 L 3100,6950 L 3100,6200 L 3300,6200 L 3300,6950 L 3600,6950 L 3600,7050 L 3300,7050 L 3300,7100 L 3100,7100 L 3100,7050 L 150,7050 L 150,10550 L 600,10550 L 600,10850 L -150,10850 Z M 2200,10550 L 3200,10550 L 3200,10850 L 2200,10850 Z M 2400,-150 L 3700,-150 L 3700,150 L 3300,150 L 3300,1850 L 3100,1850 L 3100,150 L 2400,150 Z M 4700,-150 L 5350,-150 L 5350,10850 L 4900,10850 L 4900,10550 L 5050,10550 L 5050,7050 L 4800,7050 L 4800,6950 L 5050,6950 L 5050,150 L 4700,150 Z" fill="none" stroke="#1b1b1b" stroke-width="25" stroke-linejoin="miter" stroke-miterlimit="4"/>
 </g>
 <g id="A-DOOR" inkscape:groupmode="layer" inkscape:label="A-DOOR">
 <polygon points="3700,150 4700,150 4700,-150 3700,-150" fill="none"/>
@@ -106,11 +106,11 @@
 <line x1="3175" y1="5400" x2="3175" y2="4600" stroke="#555555" stroke-width="9" stroke-dasharray="54 36"/>
 <line x1="3225" y1="5400" x2="3225" y2="4600" stroke="#555555" stroke-width="9" stroke-dasharray="54 36"/>
 <polygon points="3225,5010 3225,5790 3175,5790 3175,5010" fill="#ffffff" stroke="#555555" stroke-width="11.7"/>
-<polygon points="4800,10550 3600,10550 3600,10850 4800,10850" fill="none"/>
-<line x1="4800" y1="10655" x2="3600" y2="10655" stroke="#555555" stroke-width="6.5"/>
-<line x1="4800" y1="10745" x2="3600" y2="10745" stroke="#555555" stroke-width="6.5"/>
-<polygon points="4260,10685 3600,10685 3600,10625 4260,10625" fill="#ffffff" stroke="#555555" stroke-width="11.7"/>
-<polygon points="4530,10775 3870,10775 3870,10715 4530,10715" fill="#ffffff" stroke="#555555" stroke-width="11.7"/>
+<polygon points="4900,10550 3200,10550 3200,10850 4900,10850" fill="none"/>
+<line x1="4900" y1="10655" x2="3200" y2="10655" stroke="#555555" stroke-width="6.5"/>
+<line x1="4900" y1="10745" x2="3200" y2="10745" stroke="#555555" stroke-width="6.5"/>
+<polygon points="4135,10685 3200,10685 3200,10625 4135,10625" fill="#ffffff" stroke="#555555" stroke-width="11.7"/>
+<polygon points="4517.5,10775 3582.5,10775 3582.5,10715 4517.5,10715" fill="#ffffff" stroke="#555555" stroke-width="11.7"/>
 <polygon points="3600,7050 4800,7050 4800,6950 3600,6950" fill="none"/>
 </g>
 <g id="A-GLAZ" inkscape:groupmode="layer" inkscape:label="A-GLAZ">
@@ -151,23 +151,23 @@
 <line x1="2242.43" y1="11042.43" x2="2157.57" y2="10957.57" stroke="#0E5484" stroke-width="9"/>
 <text x="1400" y="11087.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 1400 11087.5)">1600</text>
 <line x1="2200" y1="10850" x2="2200" y2="11000" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="3600" y1="10850" x2="3600" y2="11000" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="2200" y1="11000" x2="3600" y2="11000" stroke="#0E5484" stroke-width="9"/>
+<line x1="3200" y1="10850" x2="3200" y2="11000" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="2200" y1="11000" x2="3200" y2="11000" stroke="#0E5484" stroke-width="9"/>
 <line x1="2242.43" y1="11042.43" x2="2157.57" y2="10957.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="3642.43" y1="11042.43" x2="3557.57" y2="10957.57" stroke="#0E5484" stroke-width="9"/>
-<text x="2900" y="11087.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 2900 11087.5)">1400</text>
-<line x1="3600" y1="10850" x2="3600" y2="11000" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="4800" y1="10850" x2="4800" y2="11000" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="3600" y1="11000" x2="4800" y2="11000" stroke="#0E5484" stroke-width="9"/>
-<line x1="3642.43" y1="11042.43" x2="3557.57" y2="10957.57" stroke="#0E5484" stroke-width="9"/>
-<line x1="4842.43" y1="11042.43" x2="4757.57" y2="10957.57" stroke="#0E5484" stroke-width="9"/>
-<text x="4200" y="11087.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 4200 11087.5)">1200</text>
-<line x1="4800" y1="10850" x2="4800" y2="11000" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="3242.43" y1="11042.43" x2="3157.57" y2="10957.57" stroke="#0E5484" stroke-width="9"/>
+<text x="2700" y="11087.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 2700 11087.5)">1000</text>
+<line x1="3200" y1="10850" x2="3200" y2="11000" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="4900" y1="10850" x2="4900" y2="11000" stroke="#0E5484" stroke-width="6.3"/>
+<line x1="3200" y1="11000" x2="4900" y2="11000" stroke="#0E5484" stroke-width="9"/>
+<line x1="3242.43" y1="11042.43" x2="3157.57" y2="10957.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="4942.43" y1="11042.43" x2="4857.57" y2="10957.57" stroke="#0E5484" stroke-width="9"/>
+<text x="4050" y="11087.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 4050 11087.5)">1700</text>
+<line x1="4900" y1="10850" x2="4900" y2="11000" stroke="#0E5484" stroke-width="6.3"/>
 <line x1="5350" y1="10850" x2="5350" y2="11000" stroke="#0E5484" stroke-width="6.3"/>
-<line x1="4800" y1="11000" x2="5350" y2="11000" stroke="#0E5484" stroke-width="9"/>
-<line x1="4842.43" y1="11042.43" x2="4757.57" y2="10957.57" stroke="#0E5484" stroke-width="9"/>
+<line x1="4900" y1="11000" x2="5350" y2="11000" stroke="#0E5484" stroke-width="9"/>
+<line x1="4942.43" y1="11042.43" x2="4857.57" y2="10957.57" stroke="#0E5484" stroke-width="9"/>
 <line x1="5392.43" y1="11042.43" x2="5307.57" y2="10957.57" stroke="#0E5484" stroke-width="9"/>
-<text x="5075" y="11087.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 5075 11087.5)">550</text>
+<text x="5125" y="11087.5" font-size="125" fill="#0E5484" text-anchor="middle" dominant-baseline="central" transform="rotate(0 5125 11087.5)">450</text>
 <line x1="0" y1="10850" x2="0" y2="11275" stroke="#0E5484" stroke-width="6.3"/>
 <line x1="3200" y1="10850" x2="3200" y2="11275" stroke="#0E5484" stroke-width="6.3"/>
 <line x1="0" y1="11275" x2="3200" y2="11275" stroke="#0E5484" stroke-width="9"/>

@@ -161,17 +161,24 @@ describe(PAGE, () => {
         ]),
       },
     ]);
-    for (const kind of ["hinge right swing out", "hinge left swing in", "sliding", "pocket"]) {
+    for (const kind of ["hinge right swing out", "hinge left swing in", "pocket"]) {
       const fixed = await validate(swingOnly(kind), 0);
       expect(fixed.diagnostics, kind).toEqual([]);
     }
+    // One of a sliding door's two panels moves, so it takes a wider doorway (RM9.949).
+    const wide = swingOnly("sliding").replace("width 900 sliding", "width 1600 sliding");
+    expect((await validate(wide, 0)).diagnostics).toEqual([]);
   });
 
   it("distinguishes a blocked approach from a blocked swing", async () => {
     expect(page).toContain("A sliding or pocket door still needs a clear approach.");
-    for (const kind of ["sliding", "pocket"]) {
+    for (const [kind, narrow] of [
+      ["sliding", ["W_DOOR_CLEARANCE"]], // 900 wide: 450 for its one moving panel
+      ["pocket", []],
+    ] as const) {
       const result = await validate(swing(1000, kind), 2);
-      expect(result.diagnostics).toMatchObject([{ code: "W_DOORWAY_BLOCKED" }, { code: "W_PATH_TOO_NARROW" }]);
+      const codes = result.diagnostics.map((d: { code: string }) => d.code).sort();
+      expect(codes, kind).toEqual(["W_DOORWAY_BLOCKED", ...narrow, "W_PATH_TOO_NARROW"]);
     }
     const proposed = await json(0, ["repair", "-"], swing(1000));
     expect(proposed.changed).toBe(true);

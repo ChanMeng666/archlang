@@ -90,7 +90,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["test/keep-corpus/min-clear-arcbbox.arch", "fd9354e0dffd72b93bee3c0b8b3c091b32220e7084598cbbb47bfd35905a7bbc"], // RM9.510: a free wall end stops on its last point (was 2ca87291).
   // RM9.667: round deducted stamps once (was 9d012383).
   // RM9.718 (was 19a08e2c). W_HABITABLE_NO_WINDOW hint only.
-  ["test/keep-corpus/min-clear-derived.arch", "d3b43fee7bb9c8110b6a3c07ea8983cd06c141da0deddd493ed09d98688e3eb6"],
+  // RM9.905 (was d3b43fee). W_HABITABLE_NO_WINDOW hint only.
+  ["test/keep-corpus/min-clear-derived.arch", "1a27986625374cfcc21a618fbd6403a1d712643953b207649a6617f8951dcd59"],
   // RM9.15: W_KEEP_VIOLATED suffix (was ed6e80ab).
   ["test/keep-corpus/min-clear-joins.arch", "318a1194f667e872a4f384f89c4c3893e704c908a5d5274290ee34a7b0f5c140"],
   // RM9.15: W_KEEP_VIOLATED suffix (was f39fadcd).
@@ -99,7 +100,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.15: W_KEEP_VIOLATED suffix (was 7db39723).
   // RM9.667: round deducted stamps once (was 00396f71).
   ["test/keep-corpus/min-clear-nib100.arch", "21b73a452e25c1e69de249cc9ee7c96d73ca8c163468d83c1bcdfc555ed8cf0d"],
-  ["test/keep-corpus/min-clear-t45.arch", "500c2f254d9b90f78c5a4cd70f7193d07777c160b1352e9fbc890b1159313704"], // RM9.510: a free wall end stops on its last point (was 74e56c50).
+  ["test/keep-corpus/min-clear-t45.arch", "adaf3eeaa5eea9ebd87c87eea221a817c6281e4d15635c3b1cb6a0e6ca68f911"], // RM9.820: overall size rounded to 0.01 mm (was 500c2f25). RM9.510: a free wall end stops on its last point (was 74e56c50).
   // RM9.15: W_KEEP_VIOLATED suffix (was 79b48950).
   ["test/keep-corpus/min-clear-thick2face.arch", "f83fe4b50a1ae1af441316375efa214a6fbcdc6cc0d93424ca4d85fdce243abb"],
   // RM9.15: W_KEEP_VIOLATED suffix (was e37aa0d0).
@@ -111,11 +112,13 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["test/keep-corpus/offset-fixed.arch", "15a304ad14958612d5a38cb8cdfbcc09056635f63848c421e4c510e8b219b78a"],
   // RM9.15: W_KEEP_VIOLATED suffix (was a454fa87).
   // RM9.718 (was 001854c0). W_HABITABLE_NO_WINDOW hint only.
-  ["test/keep-corpus/on-axis.arch", "52751e4f1d71aaaf0331c73b614c5bbe409e5441c5b473d1bcbe5c548fb8efba"],
+  // RM9.905 (was 52751e4f). W_HABITABLE_NO_WINDOW hint only.
+  ["test/keep-corpus/on-axis.arch", "5be8520ddb1ff25632226e7ccb0214dc7c410b6c3a21fc5b18dc614b61273629"],
   // RM9.528: a stair brings people to a room; RM9.9 pinned the row before it (was 8dead2d8)
   // RM9.718 (was dbf74359). W_HABITABLE_NO_WINDOW hint only.
   // RM9.909 (was 8e4256e4). W_BOUNDARY_NO_WALL measures to the end faces.
-  ["test/keep-corpus/paper.arch", "1a1b288ed93e5b7f0752ffa3c6969bb599aaed544d219a72f3720e6f65d52116"],
+  // RM9.905 (was 1a1b288e): W_HABITABLE_NO_WINDOW hint and JSON fix only.
+  ["test/keep-corpus/paper.arch", "7c29dd57d45a634e0582de9df2b7dfe7d3ee6e7df5ef8e42f27d49568dfbbc3d"],
   ["test/keep-corpus/refused-limit.arch", "aa9205b540a3532d3f86b03a0a86e0ef96cc87e6f91c66ec88594d938c7bd900"],
   ["test/keep-corpus/refused-placement.arch", "d20aded34f23672cb7db1f141016cff687e6fa8e3b64a852c87fd6fe6d38eb3a"],
   ["test/keep-corpus/refused.arch", "5092101cc42915e4a5f5eca98dfafdad47c72dc9ee8836d1afa58838a40397ad"],
@@ -124,10 +127,12 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.347: bed-head warning added (was 4d32a4a3).
   // RM9.718 (was 1d2ca414). W_HABITABLE_NO_WINDOW hint only.
   // RM9.909 (was 1b7ed80e). W_BOUNDARY_NO_WALL measures to the end faces.
-  ["test/keep-corpus/widen-after.arch", "4decc2e057baeb4309ce2b5e772bb581d268c20f28c086d2f0cd41b186d0d95a"],
+  // RM9.905 (was 4decc2e0): W_HABITABLE_NO_WINDOW hint and JSON fix only.
+  ["test/keep-corpus/widen-after.arch", "31bea9e0ce3059b97866ad63eee4a89eea447972c415d5e716c96a3f2f22dfb6"],
   // RM9.347: bed-head warning added (was 29730b42).
   // RM9.718 (was 18486306). W_HABITABLE_NO_WINDOW hint only.
-  ["test/keep-corpus/widen-before.arch", "4951b338281501bed84edb9222d909ff2dc100941c5d781536ef3b47b4b33acd"],
+  // RM9.905 (was 4951b338). W_HABITABLE_NO_WINDOW hint only.
+  ["test/keep-corpus/widen-before.arch", "bd30885747fb31bbd4806c1a850a4f19506021d3d139e0e7e765fe7dd30f9865"],
 ]);
 
 suite("keep site: a plan that writes none of the forms is unchanged", () => {
