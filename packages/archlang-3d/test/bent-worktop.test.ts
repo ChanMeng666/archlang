@@ -33,17 +33,18 @@ function build(src: string) {
   return { scene: r.scene, mesh, piece, node };
 }
 
-const corners = (s: Shell, t: number): Array<[number, number, number]> =>
+type Corners = [number[], number[], number[]];
+const corners = (s: Shell, t: number): Corners =>
   [0, 1, 2].map((c) => {
     const k = s.indices[t + c]! * 3;
     return [s.positions[k]! / 1000, s.positions[k + 1]! / 1000, s.positions[k + 2]! / 1000];
-  });
+  }) as Corners;
 
 /** Whether the solid `s` holds the plan point (x, y) at the height `h`: a ray straight up leaves it an odd number of times. */
 function holds(s: Shell, [x, y]: P, h: number): boolean {
   let odd = false;
   for (let t = 0; t < s.indices.length; t += 3) {
-    const [a, b, c] = corners(s, t) as [number[], number[], number[]];
+    const [a, b, c] = corners(s, t);
     const side = (p: number[], q: number[]) => (q[0]! - p[0]!) * (y - p[2]!) - (q[2]! - p[2]!) * (x - p[0]!);
     const [u, v, w] = [side(b, c), side(c, a), side(a, b)];
     if (!((u > 0 && v > 0 && w > 0) || (u < 0 && v < 0 && w < 0))) continue;
@@ -58,7 +59,7 @@ function solid(s: Shell): number {
   const open = new Map<string, number>();
   let six = 0;
   for (let t = 0; t < s.indices.length; t += 3) {
-    const [a, b, c] = corners(s, t) as [number[], number[], number[]];
+    const [a, b, c] = corners(s, t);
     six +=
       a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) +
       a[1]! * (b[2]! * c[0]! - b[0]! * c[2]!) +
@@ -293,8 +294,8 @@ describe("a worktop that turns a corner", () => {
   });
 
   it("leaves the aisle of a U to walk in", () => {
-    const { scene, mesh } = build(house(`furniture worktop back ${text(U)} depth 600`));
-    const floor = walkFloor(scene.levels[0]!, 1600, mesh);
+    const { scene } = build(house(`furniture worktop back ${text(U)} depth 600`));
+    const floor = walkFloor(scene.levels[0]!);
     expect(floor.place(1900, 1800, 0, 0)).toBeDefined();
     expect(floor.place(400, 1800, 0, 0)).toBeUndefined();
     expect(floor.place(1900, 400, 0, 0)).toBeUndefined();
