@@ -1,0 +1,11 @@
+{
+  "entry": "centred.arch",
+  "sources": ["centred.arch"],
+  "comments": false,
+  "levels": [],
+  "resources": ["traced.json"],
+  "font": null,
+  "options": {},
+  "products": ["svg", "dxf", "pdf"],
+  "next": { "width": 8000 }
+}

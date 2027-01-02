@@ -59,6 +59,7 @@ export const readSeating: Reader["readSeating"] = (...args) => required().readSe
 export const resolveSeating: Reader["resolveSeating"] = (...args) => required().resolveSeating(...args);
 export const settleSeating: Reader["settleSeating"] = (...args) => required().settleSeating(...args);
 export const seatingOf: Reader["seatingOf"] = (...args) => required().seatingOf(...args);
+export const symbolCabinet: Reader["symbolCabinet"] = (...args) => required().symbolCabinet(...args);
 export const drawSeating: Reader["drawSeating"] = (...args) => required().drawSeating(...args);
 
 // What only a plan written in feet and inches runs (src/written-reading.ts, RM9.945).

@@ -1,0 +1,73 @@
+{
+  "materials": [
+    {
+      "id": "m1",
+      "tool": "recheck",
+      "file": "host.json",
+      "from": "79d3ce436db4b405d4d90fbbbbf4dd5ea46fb29736bed1c99591350c690e46fc",
+      "to": "61eb8fb4dbff4014a35cc193a87b24d2794ca1382a2061acf4f3b796b7347058"
+    }
+  ],
+  "checks": [
+    {
+      "id": "c1",
+      "kind": "checked",
+      "line": "north net",
+      "parts": ["geometry", "construction", "method", "scope"],
+      "value": "14.40",
+      "saw": {
+        "plan": "af660cd7479216c88d71ff45b973fc97e8a50d5648826eaa429863c9591542c6",
+        "host": "79d3ce436db4b405d4d90fbbbbf4dd5ea46fb29736bed1c99591350c690e46fc"
+      },
+      "by": "estimator"
+    },
+    {
+      "id": "c2",
+      "kind": "checked",
+      "line": "north length",
+      "parts": ["geometry", "construction", "method", "scope"],
+      "value": "6.000",
+      "saw": {
+        "plan": "af660cd7479216c88d71ff45b973fc97e8a50d5648826eaa429863c9591542c6",
+        "host": "79d3ce436db4b405d4d90fbbbbf4dd5ea46fb29736bed1c99591350c690e46fc"
+      },
+      "by": "estimator"
+    },
+    {
+      "id": "c3",
+      "kind": "checked",
+      "line": "east gross",
+      "parts": ["geometry", "construction", "method", "scope"],
+      "value": "10.80",
+      "saw": {
+        "plan": "af660cd7479216c88d71ff45b973fc97e8a50d5648826eaa429863c9591542c6",
+        "host": "79d3ce436db4b405d4d90fbbbbf4dd5ea46fb29736bed1c99591350c690e46fc"
+      },
+      "by": "estimator"
+    },
+    {
+      "id": "c4",
+      "kind": "checked",
+      "line": "south gross",
+      "parts": ["geometry", "construction", "method", "scope"],
+      "value": "16.20",
+      "saw": {
+        "plan": "af660cd7479216c88d71ff45b973fc97e8a50d5648826eaa429863c9591542c6",
+        "host": "79d3ce436db4b405d4d90fbbbbf4dd5ea46fb29736bed1c99591350c690e46fc"
+      },
+      "by": "estimator"
+    },
+    {
+      "id": "c5",
+      "kind": "checked",
+      "line": "shed net",
+      "parts": ["geometry", "construction", "method", "scope"],
+      "value": "3.60",
+      "saw": {
+        "plan": "af660cd7479216c88d71ff45b973fc97e8a50d5648826eaa429863c9591542c6",
+        "host": "79d3ce436db4b405d4d90fbbbbf4dd5ea46fb29736bed1c99591350c690e46fc"
+      },
+      "by": "estimator"
+    }
+  ]
+}

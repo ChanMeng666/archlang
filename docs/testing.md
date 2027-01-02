@@ -45,6 +45,14 @@ These are worker estimates. Collection, concurrency and other gate steps affect 
 CI runs them all. The separate 60-second hand-written budget gives known links such as the
 refusal step table in `af9-fixes` priority over cheaper import walkers.
 
+### Tests of how `src/` is put together
+
+Some tests read the sources themselves: they scan `src/`, walk its imports or ask the TypeScript checker. Any module can
+redden one, and no import leads to it. After a change to code under `src/` the gate runs every such test in `test/` that
+costs up to 8 recorded seconds, outside all slots and budgets (`structureTests` in `scripts/gate-select.mjs`). It
+recognises them by what their text does, so a new one needs no entry anywhere. One with no recorded time runs too, and a
+dearer one that no other rule runs is named at the end as not run.
+
 ### Tests named after what a change is about
 
 A file's own name does not always lead to its tests. Two rules in `scripts/gate-select.mjs` run after every other one,

@@ -17,6 +17,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { outlinePoint } from "../src/geometry/outline-point.js";
 import {
   boundaryEntries,
   boxSumsEntries,
@@ -189,5 +190,33 @@ describe("the room-label relocation charges its setup before it does it (RM9.184
     expect(work.filter((w) => w === "edges").length).toBeGreaterThan(100);
     expect(firstUnpaid(entries)).toBeUndefined();
     expect(firstSitesRed(entries, ["ring"])).toEqual(red(["ring"]));
+  });
+
+  it("a piece's own point: nothing is read before the first charge, and a charge moves no point", () => {
+    let reads = 0;
+    const at = [
+      [0, 0],
+      [9000, 0],
+      [9000, 900],
+      [900, 900],
+      [900, 7000],
+      [0, 7000],
+    ] as const;
+    const ring = at.map(([x, y]) => ({
+      get x() {
+        reads++;
+        return x;
+      },
+      y,
+    }));
+    const before: number[] = [];
+    const paid = outlinePoint(ring, () => before.push(reads));
+    expect(before[0]).toBe(0);
+    // The ring's own facts, its centred copy, seven turned lists, four mirror lines and the search.
+    expect(before.length).toBeGreaterThan(1 + 1 + 7 + 4);
+    // The copy is the last read of the ring itself, and is paid for before it is made.
+    expect(before[1]).toBeLessThan(reads);
+    expect(before[2]).toBe(reads);
+    expect(paid).toEqual(outlinePoint(ring));
   });
 });

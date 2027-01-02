@@ -611,6 +611,7 @@ function validatePolygon(
     const p = reqPoint(value, `${path}/polygon/${i}`, val);
     if (p && !curved) extendBounds(bounds, p.x, p.y);
   });
+  for (const key of ["x", "y", "width", "height"]) optNum(row[key], `${path}/${key}`, val);
   const complete = isNum(row.x) && isNum(row.y) && isNum(row.width) && isNum(row.height);
   // The ends and the reported span can be rounded independently to thousandths of a millimetre.
   const unused = (value: unknown, expected: number) =>

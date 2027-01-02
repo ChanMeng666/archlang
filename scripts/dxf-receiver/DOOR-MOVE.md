@@ -98,7 +98,8 @@ a move was ordered still fails the check.
 A possible old swing fitted from straight pieces on another layer has the same precision requirement
 as one on the door layer. A trimmed arc must overlap the old swing. An unread curve or block on any
 layer, or a disagreement between the readers, leaves the result `undetermined` unless there is a proven
-error. The exception for whole circles is below.
+error. So does a coordinate that is not a finite number: the finding names the entity, and the rest of the
+drawing is still compared. The exception for whole circles is below.
 
 ## What a pass does not tell you
 

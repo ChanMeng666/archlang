@@ -995,19 +995,49 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
       else expect(pointInPolygon(past.x, past.y, ring), el).toBe(true);
       expect(past.x, el).not.toBe(point.x);
     }
-    // Through `compile()` and `lint()`: many such rings past the cap, drawn and said once.
+    // Through `compile()`: many such rings past the cap, drawn and said once.
     await yieldToEventLoop();
     const bent = Array.from({ length: 64 }, (_, k) => {
       const t = 0.15 + ((k < 32 ? k : 63 - k) * 4.7) / 31;
       const r = k < 32 ? 500 : 420;
-      return `(i * 1200 + ${Math.round(500 + r * Math.cos(t))},${Math.round(500 + r * Math.sin(t))})`;
+      return [Math.round(500 + r * Math.cos(t)), Math.round(500 + r * Math.sin(t))] as const;
     });
-    const many = `plan "M" {\n  units mm\n  for i in 0..1600 { outdoor deck polygon ${bent.join(" ")} label "D" }\n}\n`;
+    const row = bent.map(([x, y]) => `(i * 1200 + ${x},${y})`).join(" ");
+    const many = `plan "M" {\n  units mm\n  for i in 0..1600 { outdoor deck polygon ${row} label "D" }\n}\n`;
     const out = compile(many, { noCache: true });
     expect(out.errors).toEqual([]);
     expect(out.diagnostics.filter((d) => d.code === "W_LABEL_LIMIT")).toHaveLength(1);
     expect(out.svg).not.toMatch(/NaN|Infinity/);
+    expect(out.svg.match(/>D</g)).toHaveLength(1600);
+    // Pieces of furniture, all in one place so the lettering fits their arms: a piece's label that does
+    // not fit at the centroid is left out, so only the pieces placed before the cap carry theirs.
+    await yieldToEventLoop();
+    const pieces = (n: number): string =>
+      `plan "M" {\n  units mm\n  for i in 0..${n} { furniture sculpture polygon ${bent.map(([x, y]) => `(${x},${y})`).join(" ")} label "D" }\n}\n`;
+    const few = compile(pieces(3), { noCache: true });
+    expect(few.svg.match(/>D</g)).toHaveLength(3);
+    const left = compile(pieces(1600), { noCache: true });
+    expect(left.errors).toEqual([]);
+    const notes = left.diagnostics.filter((d) => d.code === "W_LABEL_LIMIT");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.message).toContain("a piece's that does not fit there is left out");
+    const drawn = left.svg.match(/>D</g)!.length;
+    expect(drawn).toBeGreaterThan(0);
+    expect(drawn).toBeLessThan(1600);
   }, 60_000);
+
+  // A room with no name draws its area figure alone, which `fitLabels` does not place: past the cap it
+  // stays at the centroid, off a floor that bends round it.
+  it("past the cap a nameless bent room's area figure stands at the centroid", () => {
+    const src = `plan "N" {\n  units mm\n  room polygon (0,0) (9000,0) (9000,1000) (1000,1000) (1000,8000) (9000,8000) (9000,9000) (0,9000)\n}\n`;
+    let x = 0;
+    meterDraw(() => {
+      chargeLabelSetup(FREE_LABEL_SETUP);
+      const { nodes } = drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined, SHEET_RENDERERS);
+      for (const n of nodes) if (n.layer === "labels" && n.prim.t === "text") x = n.prim.at.x;
+    }, [0, 0, 0, MAX_LABEL_WORK - 100]);
+    expect(x).toBe(3380);
+  });
 
   // The 2,000 labelled rooms the card measured, three stores 5 m off widening the grid's cells:
   // `compile()` relocates them all (about 470,000,000 reads, 4 to 5 s on one machine); `lint()` stops
@@ -1046,7 +1076,7 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     expect(notes).toEqual([
       {
         severity: "warning",
-        message: `Moving the room labels clear of what is drawn takes more than ${MAX_LABEL_WORK} reads, the most one storey may take; the labels not yet moved stay where they are drawn. Draw fewer rooms on the storey, or split it`,
+        message: `Moving the room labels clear of what is drawn takes more than ${MAX_LABEL_WORK} reads, the most one storey may take; the labels not yet moved stay where they are drawn; a polygon's label not yet placed stands at its centroid, and a piece's that does not fit there is left out. Draw fewer rooms or labelled polygons on the storey, give the polygons fewer vertices, or split the storey`,
         code: "W_LABEL_LIMIT",
         span: out.ast!.headerSpan,
       },

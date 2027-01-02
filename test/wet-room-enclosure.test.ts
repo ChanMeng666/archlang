@@ -297,8 +297,11 @@ suite("a partition short of a shared edge's end wall", () => {
         room id=a polygon (1000,0) (2200,1200) (6000,1200) (6000,0) uses office
         room id=b polygon (1000,0) (1000,4000) (2200,4000) (2200,1200) uses office`);
       const cap = warnings(source(["(1100,1100)", "(1600,600)"]));
-      expect(cap.map((d) => d.code)).toEqual(["W_BOUNDARY_NO_WALL"]);
-      expect(cap[0]!.message).toContain("have no wall between them: they meet along 1697 mm");
+      // One wall, whether its end is written on the line or 10 mm past it (RM9.1053).
+      expect(cap).toEqual([]);
+      const caps = warnings(source(["(1100,1100)", "(1600,600)"]), 798);
+      expect(caps.map((d) => d.code)).toEqual(["W_BOUNDARY_NO_WALL"]);
+      expect(caps[0]!.message).toContain("open for 799 mm");
       // A crossing leaves 600 × sqrt(2) - 50 on each side, with or without the vertex.
       for (const middle of [[], ["(1600,600)"]]) {
         const crossing = source(["(1100,1100)", ...middle, "(2100,100)"]);
@@ -420,8 +423,10 @@ suite("a partition short of a shared edge's end wall", () => {
     const diagonal = "wall partition thickness 1400 { (4500,2000) (7500,6000) }";
     const cap = "wall partition thickness 1400 { (5500,2000) (5500,4000) }";
     const ds = warnings(plan(`${shared}\n${diagonal}\n${cap}`));
-    expect(ds.map((d) => d.code).sort()).toEqual(["W_BOUNDARY_NO_WALL", "W_ROOM_NOT_ENCLOSED"]);
-    for (const d of ds) expect(d.message).toContain("925 mm");
+    // One wall, whether its end is written on the line or 10 mm past it (RM9.1053):
+    // the 1400 mm wall covers x 4800 to 6200, so 4200 to 4800 is left. It was 925 mm in both checks.
+    expect(ds.map((d) => d.code).sort()).toEqual(["W_ROOM_NOT_ENCLOSED"]);
+    for (const d of ds) expect(d.message).toContain("600 mm");
   });
 
   it("does not round a half-millimetre face into a gap in a pasted extension", () => {
@@ -454,16 +459,18 @@ suite("straight wet-room edges through crossing walls", () => {
   const bath = (walls: string, shape = room) => plan([sides, short, walls, shape].join("\n  "));
 
   it("clips both faces and both ends, leaving the uncovered parts on either side", () => {
+    // One wall, whether its end is written on the line or 10 mm past it (RM9.1053):
+    // the side wall that ends at (4000,0) covers 50 mm in every row, and `cross` ending at y 0 its 400.
     expect(gaps(bath(cross))).toEqual(["~600 mm"]);
-    expect(gaps(bath(cross.replace("-600", "1")))).toEqual(["~1000 mm"]);
-    expect(gaps(bath(cross.replace("-600", "0")))).toEqual(["~1000 mm"]);
-    expect(gaps(bath(cross.replace("400 {", "400 status demolish {")))).toEqual(["~1000 mm"]);
+    expect(gaps(bath(cross.replace("-600", "1")))).toEqual(["~950 mm"]);
+    expect(gaps(bath(cross.replace("-600", "0")))).toEqual(["~600 mm"]);
+    expect(gaps(bath(cross.replace("400 {", "400 status demolish {")))).toEqual(["~950 mm"]);
     // A 3:4:5 diagonal spans 300 mm at y = 0. Ending on the line halves that span.
     const diagonal = "wall partition thickness 240 { (3200,-400) (3800,400) }";
-    expect(gaps(bath(diagonal))).toEqual(["~700 mm"]);
-    expect(gaps(bath(diagonal.replace("3800,400", "3500,0")))).toEqual(["~850 mm"]);
+    expect(gaps(bath(diagonal))).toEqual(["~650 mm"]);
+    expect(gaps(bath(diagonal.replace("3800,400", "3500,0")))).toEqual(["~800 mm"]);
     const arc = "wall partition thickness 300 { (3000,-500) arc (3000,500) radius 500 cw }";
-    expect(gaps(bath(arc))).toEqual(["~700 mm"]);
+    expect(gaps(bath(arc))).toEqual(["~650 mm"]);
     expect(gaps(bath(arc + "\n" + cross))).toEqual(["~350 mm"]);
   });
 
@@ -480,7 +487,9 @@ suite("straight wet-room edges through crossing walls", () => {
       );
       // Both legs are passages. Only a standing return extends the cover by 200 mm.
       expect(describe(src).access.edges).toHaveLength(2);
-      expect(gaps(src)).toEqual(["~500 mm"]);
+      // One wall, whether its end is written on the line or 10 mm past it (RM9.1053):
+      // the side wall that ends at the corner covers 50 of the 500 mm.
+      expect(gaps(src)).toEqual(["~450 mm"]);
       expect(gaps(src.replace("status demolish", "status new"))).toEqual([]);
     }
   });
@@ -492,7 +501,13 @@ suite("straight wet-room edges through crossing walls", () => {
     const side = { a, b: at, thickness: 400 };
     const turn = { a: at, b: { x: 3500, y: -3000 }, thickness: 400 };
     const other = { a: at, b: { x: 3500, y: 3000 }, thickness: 400 };
-    expect(edgeWallCover(a, b, [{ ...side, openRun: true }, turn, other], 200)).toEqual([[0, 3500]]);
+    // One wall, whether its end is written on the line or 10 mm past it (RM9.1053):
+    // the passage ends at 3500, and the two standing walls cover their own thickness.
+    expect(edgeWallCover(a, b, [{ ...side, openRun: true }, turn, other], 200)).toEqual([
+      [0, 3500],
+      [3300, 3700],
+      [3300, 3700],
+    ]);
     expect(edgeWallCover(a, b, [side, { ...turn, openRun: true }], 200)).toEqual([[0, 3500]]);
   });
 
@@ -580,7 +595,9 @@ suite("straight wet-room edges through crossing walls", () => {
       }`);
     expect(compile(src, { world }).errors).toEqual([]);
     expect(lint(src, { world }).filter((d) => d.code === "W_ROOM_NOT_ENCLOSED")).toMatchObject([
-      { level: 1, message: expect.stringContaining("~500 mm") },
+      // One wall, whether its end is written on the line or 10 mm past it (RM9.1053):
+      // a side wall ends at the corner.
+      { level: 1, message: expect.stringContaining("~450 mm") },
     ]);
   });
 

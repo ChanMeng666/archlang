@@ -658,9 +658,9 @@ export const outdoor: ElementDef = {
     //    GROUP for a labelled surface, so this pair really is moved off a fixture, a door
     //    swing or a `dims auto` number drawn over the ground, exactly as a room's is. The
     //    anchor above is the group's candidate zero, which is why it has one owner.
-    const c = outdoorLabelAnchor(o);
-    const areaM2 = roundArea(outdoorAreaMm2(o), 10).toFixed(1);
     if (o.label !== undefined) {
+      const c = outdoorLabelAnchor(o);
+      const areaM2 = roundArea(outdoorAreaMm2(o), 10).toFixed(1);
       nodes.push({
         layer: "labels",
         layerName: spec.layer,

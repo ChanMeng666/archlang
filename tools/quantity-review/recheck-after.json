@@ -1,0 +1,445 @@
+{
+  "project": "One wall face",
+  "items": 5,
+  "quantities": {
+    "project": "One wall face",
+    "draft": "B",
+    "drafts": ["A", "B"],
+    "expected": [
+      {
+        "id": "north net",
+        "scope": "house",
+        "part": "north wall",
+        "side": "outside",
+        "method": "net face",
+        "unit": "m2",
+        "stage": "drawn"
+      },
+      {
+        "id": "north length",
+        "scope": "house",
+        "part": "north wall",
+        "side": "outside",
+        "method": "length",
+        "unit": "m",
+        "stage": "drawn"
+      },
+      {
+        "id": "east gross",
+        "scope": "house",
+        "part": "east wall",
+        "side": "outside",
+        "method": "gross face",
+        "unit": "m2",
+        "stage": "drawn"
+      },
+      {
+        "id": "south gross",
+        "scope": "house",
+        "part": "south wall",
+        "side": "outside",
+        "method": "gross face",
+        "unit": "m2",
+        "stage": "drawn"
+      },
+      {
+        "id": "shed net",
+        "scope": "shed",
+        "part": "shed wall",
+        "side": "inside",
+        "method": "net face",
+        "unit": "m2",
+        "stage": "drawn"
+      }
+    ],
+    "rows": [
+      {
+        "id": "r1",
+        "kind": "measured",
+        "of": {
+          "project": "One wall face",
+          "scope": "house",
+          "part": "north wall",
+          "side": "outside",
+          "method": "net face",
+          "unit": "m2",
+          "stage": "drawn"
+        },
+        "covers": "whole",
+        "drafts": ["A", "B"],
+        "value": "14.40",
+        "source": "face.mjs"
+      },
+      {
+        "id": "r2",
+        "kind": "measured",
+        "of": {
+          "project": "One wall face",
+          "scope": "house",
+          "part": "north wall",
+          "side": "outside",
+          "method": "length",
+          "unit": "m",
+          "stage": "drawn"
+        },
+        "covers": "whole",
+        "drafts": ["A", "B"],
+        "value": "6.000",
+        "source": "face.mjs"
+      },
+      {
+        "id": "r3",
+        "kind": "measured",
+        "of": {
+          "project": "One wall face",
+          "scope": "house",
+          "part": "east wall",
+          "side": "outside",
+          "method": "gross face",
+          "unit": "m2",
+          "stage": "drawn"
+        },
+        "covers": "whole",
+        "drafts": ["A", "B"],
+        "value": "10.80",
+        "source": "face.mjs"
+      },
+      {
+        "id": "r4",
+        "kind": "measured",
+        "of": {
+          "project": "One wall face",
+          "scope": "house",
+          "part": "south wall",
+          "side": "outside",
+          "method": "gross face",
+          "unit": "m2",
+          "stage": "drawn"
+        },
+        "covers": "whole",
+        "drafts": ["A", "B"],
+        "value": "16.20",
+        "source": "face.mjs"
+      },
+      {
+        "id": "r5",
+        "kind": "manual",
+        "of": {
+          "project": "One wall face",
+          "scope": "shed",
+          "part": "shed wall",
+          "side": "inside",
+          "method": "net face",
+          "unit": "m2",
+          "stage": "drawn"
+        },
+        "covers": "whole",
+        "drafts": ["A"],
+        "value": "3.60",
+        "source": "survey sheet 2",
+        "by": "estimator"
+      }
+    ],
+    "confirmations": []
+  },
+  "faces": {
+    "north net": {
+      "figure": "net",
+      "request": {
+        "project": "One wall face",
+        "level": null,
+        "wall": "north",
+        "side": {
+          "toward": [3000, -1000]
+        },
+        "bases": [
+          {
+            "name": "axis to axis",
+            "ends": [
+              {
+                "at": [0, 0],
+                "source": "Order 7",
+                "meets": ["west"]
+              },
+              {
+                "at": [6000, 0],
+                "source": "Order 7",
+                "meets": ["east"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "north length": {
+      "figure": "length",
+      "request": {
+        "project": "One wall face",
+        "level": null,
+        "wall": "north",
+        "side": {
+          "toward": [3000, -1000]
+        },
+        "bases": [
+          {
+            "name": "axis to axis",
+            "ends": [
+              {
+                "at": [0, 0],
+                "source": "Order 7",
+                "meets": ["west"]
+              },
+              {
+                "at": [6000, 0],
+                "source": "Order 7",
+                "meets": ["east"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "east gross": {
+      "figure": "gross",
+      "request": {
+        "project": "One wall face",
+        "level": null,
+        "wall": "east",
+        "side": {
+          "toward": [7000, 2000]
+        },
+        "bases": [
+          {
+            "name": "axis to axis",
+            "ends": [
+              {
+                "at": [6000, 0],
+                "source": "Order 7",
+                "meets": ["north"]
+              },
+              {
+                "at": [6000, 4000],
+                "source": "Order 7",
+                "meets": ["south"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "south gross": {
+      "figure": "gross",
+      "request": {
+        "project": "One wall face",
+        "level": null,
+        "wall": "south",
+        "side": {
+          "toward": [3000, 5000]
+        },
+        "bases": [
+          {
+            "name": "axis to axis",
+            "ends": [
+              {
+                "at": [0, 4000],
+                "source": "Order 7",
+                "meets": ["west"]
+              },
+              {
+                "at": [6000, 4000],
+                "source": "Order 7",
+                "meets": ["east"]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "relies": {
+    "north net": [],
+    "north length": [],
+    "east gross": [
+      {
+        "object": "east lining",
+        "property": "layers"
+      }
+    ],
+    "south gross": [
+      {
+        "object": "south lining",
+        "property": "layers"
+      }
+    ],
+    "shed net": []
+  },
+  "methods": [
+    {
+      "id": "net face",
+      "revision": "1",
+      "rule": "axis to axis, every opening taken off"
+    },
+    {
+      "id": "gross face",
+      "revision": "1",
+      "rule": "axis to axis, no opening taken off"
+    },
+    {
+      "id": "length",
+      "revision": "1",
+      "rule": "axis to axis"
+    }
+  ],
+  "commission": {
+    "scopes": [
+      {
+        "id": "house",
+        "covers": "the four walls of the studio"
+      }
+    ],
+    "withdrawn": ["shed"]
+  },
+  "evidence": {
+    "project": "One wall face",
+    "expected": ["A-1", "D-5"],
+    "issues": [
+      {
+        "sheet": "A-1",
+        "revision": "P1",
+        "received": true
+      },
+      {
+        "sheet": "D-5",
+        "revision": "A",
+        "received": true
+      },
+      {
+        "sheet": "D-5",
+        "revision": "B",
+        "received": true,
+        "replaces": {
+          "sheet": "D-5",
+          "revision": "A"
+        }
+      }
+    ],
+    "objects": [
+      {
+        "id": "east lining",
+        "level": 1
+      },
+      {
+        "id": "south lining",
+        "level": 1
+      }
+    ],
+    "drawn": [
+      {
+        "object": "east lining",
+        "in": {
+          "sheet": "A-1",
+          "revision": "P1",
+          "at": "east wall"
+        }
+      },
+      {
+        "object": "south lining",
+        "in": {
+          "sheet": "A-1",
+          "revision": "P1",
+          "at": "south wall"
+        }
+      }
+    ],
+    "references": [
+      {
+        "object": "east lining",
+        "in": {
+          "sheet": "A-1",
+          "revision": "P1",
+          "at": "east wall"
+        },
+        "to": {
+          "sheet": "D-5",
+          "at": "detail 5"
+        }
+      },
+      {
+        "object": "south lining",
+        "in": {
+          "sheet": "A-1",
+          "revision": "P1",
+          "at": "south wall"
+        },
+        "to": {
+          "sheet": "D-5",
+          "at": "detail 6"
+        }
+      }
+    ],
+    "moves": [],
+    "statements": [
+      {
+        "id": "five-A",
+        "in": {
+          "sheet": "D-5",
+          "revision": "A",
+          "at": "detail 5"
+        },
+        "property": "layers",
+        "value": 1,
+        "unit": "layer",
+        "kind": "note",
+        "scope": {
+          "referring": true
+        }
+      },
+      {
+        "id": "six-A",
+        "in": {
+          "sheet": "D-5",
+          "revision": "A",
+          "at": "detail 6"
+        },
+        "property": "layers",
+        "value": 1,
+        "unit": "layer",
+        "kind": "note",
+        "scope": {
+          "referring": true
+        }
+      },
+      {
+        "id": "five-B",
+        "in": {
+          "sheet": "D-5",
+          "revision": "B",
+          "at": "detail 5"
+        },
+        "property": "layers",
+        "value": 2,
+        "unit": "layer",
+        "kind": "note",
+        "scope": {
+          "referring": true
+        }
+      },
+      {
+        "id": "six-B",
+        "in": {
+          "sheet": "D-5",
+          "revision": "B",
+          "at": "detail 6"
+        },
+        "property": "layers",
+        "value": 1,
+        "unit": "layer",
+        "kind": "note",
+        "scope": {
+          "referring": true
+        }
+      }
+    ],
+    "confirmations": []
+  }
+}

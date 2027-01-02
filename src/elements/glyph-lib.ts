@@ -285,7 +285,7 @@ export function parseHexColor(c: string): [number, number, number] | null {
 }
 
 /** A hex colour as its opaque part and its two alpha digits, lowercase; any other string, and no digits. */
-function splitAlpha(c: string): [rgb: string, alpha: string] {
+export function splitAlpha(c: string): [rgb: string, alpha: string] {
   const m = /^\s*#(?:([0-9a-f]{3})([0-9a-f])|([0-9a-f]{6})([0-9a-f]{2}))\s*$/i.exec(c);
   if (!m) return [c, ""];
   return [`#${m[1] ?? m[3]}`, (m[2] ? m[2] + m[2] : m[4]!).toLowerCase()];
