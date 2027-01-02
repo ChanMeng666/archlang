@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - In a DXF, the note that says how room areas are measured is no longer written across an outward-opening door, or across any
-  other line, arc or hatch. It moves beside what is in its way, or just below the drawing when there is no room
-  beside it, and keeps its size. Files where nothing crossed the note are unchanged.
+  other line, arc or hatch. It moves beside what is in its way, to other free space at the sheet's edge, or just
+  below the sheet, and keeps its size. Files where nothing crossed the note are unchanged.
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island

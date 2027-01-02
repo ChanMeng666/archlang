@@ -128,8 +128,10 @@ export function areaNoteOver(
   const blocks = new Map<string, DxfRecord[]>();
   let open: DxfRecord[] = [];
   for (const r of dxfRecords(dxfSection(pairs, "BLOCKS"))) {
-    if (r.type === "BLOCK") blocks.set(groupOf(r, 2)!, (open = []));
-    else if (r.type !== "ENDBLK") open.push(r);
+    if (r.type === "BLOCK") {
+      open = [];
+      blocks.set(groupOf(r, 2)!, open);
+    } else if (r.type !== "ENDBLK") open.push(r);
   }
   const entities = dxfRecords(dxfSection(pairs, "ENTITIES"));
   const notes = entities.filter((r) => r.type === "TEXT" && shown(groupOf(r, 1) ?? "") === note);

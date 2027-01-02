@@ -9,6 +9,7 @@ import { makeNodeWorld } from "../src/cli/io.js";
 import { compile, type Scene, toDxf } from "../src/index.js";
 import type { ScenePrim } from "../src/scene.js";
 import { corpusFiles } from "./helpers/corpus.js";
+import { sha256 } from "./helpers/digest.js";
 import { areaNoteOver } from "./helpers/dxf-area-note.js";
 import { dxfStructureProblems } from "./helpers/dxf.js";
 
@@ -76,13 +77,15 @@ describe("the DXF's note on room areas", () => {
       { ...fill, region: [around] },
       { t: "arc", ...arc, start: p(cx - 300, cy + 300), end: p(cx + 300, cy + 299.9), sweep: 1 },
       { t: "circle", ...arc },
+      { t: "circle", center: p(cx, cy), r: 5 }, // wholly inside
       {
         t: "path",
-        loops: [
-          { start: p(cx - 300, cy + 300), edges: [{ t: "arc", ...arc, to: p(cx, cy), sweep: 1 }], closed: false },
-        ],
-      } as ScenePrim,
+        loops: [{ start: p(cx - 300, cy + 300), edges: [{ t: "arc", ...arc, to: p(cx, cy), sweep: 1 }] }],
+      },
     ];
+    // The same arc written from its other end.
+    const other = { start: p(cx + 300, cy + 299.9), end: p(cx - 300, cy + 300) };
+    through.push({ t: "arc", ...arc, ...other, sweep: 0 });
     const beside: ScenePrim[] = [
       { t: "line", a: p(b.x0, b.y1 + 1), b: p(b.x1, b.y1 + 1) },
       { t: "polygon", pts: around }, // a frame round it is not drawn over it
@@ -104,6 +107,17 @@ describe("the DXF's note on room areas", () => {
       expect(note.size).toBeCloseTo(before.size, 3);
     }
     for (const prim of beside) expect(written(prim).box, JSON.stringify(prim)).toEqual(before.box);
+  });
+
+  it("moves only the note: with its place put back, the pinned DXF it moved is the one before", () => {
+    const file = "test/fixtures/wall-closure/annex-garage.arch";
+    const [scene] = scenes(readFileSync(file, "utf8"), dirname(file));
+    const dxf = toDxf(scene!, { roomAreas: true });
+    expect(dxf.split("\n4524.25\n")).toHaveLength(3); // the insertion point and the alignment point
+    // The pin of `test/load-bearing-byte-identity.test.ts` before the card.
+    expect(sha256(dxf.replaceAll("\n4524.25\n", "\n-100\n"))).toBe(
+      "772d006da870e10e3c27fb37d40e826b0bbafa0a51629fb75925f6d6dc2b3830",
+    );
   });
 
   // Not with `drawingOnly`, which leaves the note out.

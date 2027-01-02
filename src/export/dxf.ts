@@ -95,7 +95,6 @@ import {
   printedHatchSegments,
 } from "./dxf-patterns.js";
 import { pointInPolygon } from "../geometry/polygon.js";
-import { segmentMeetsRect } from "../label-fit.js";
 import { areaRooms } from "../scene-drawn.js";
 import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
@@ -1813,24 +1812,36 @@ function emit(b: DxfBuilder, node: SceneNode): void {
   }
 }
 
-/** Does the arc of `center` and `r` from `a0` degrees, `span` degrees round, pass through `box`? */
-function arcMeets(box: Box, center: Point, r: number, a0: number, span: number): boolean {
-  const on = (x: number, y: number): boolean => {
-    const deg = (Math.atan2(center.y - y, x - center.x) * 180) / Math.PI;
-    return (((deg - a0) % 360) + 360) % 360 <= span;
-  };
-  // It starts inside the box, or it crosses one of the box's sides.
-  const a = (a0 * Math.PI) / 180;
-  const from: Point = { x: center.x + r * Math.cos(a), y: center.y - r * Math.sin(a) };
-  if (from.x > box.minX && from.x < box.maxX && from.y > box.minY && from.y < box.maxY) return true;
-  for (const s of [-1, 1]) {
+/** Does the line from `a` to `b` pass through `box`? Their extents overlap, and it has a corner on each side. */
+function lineMeets(box: Box, a: Point, b: Point): boolean {
+  if (Math.max(a.x, b.x) <= box.minX || Math.min(a.x, b.x) >= box.maxX) return false;
+  if (Math.max(a.y, b.y) <= box.minY || Math.min(a.y, b.y) >= box.maxY) return false;
+  const side = (x: number, y: number) => (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+  const { minX, minY, maxX, maxY } = box;
+  const sides = [side(minX, minY), side(maxX, minY), side(maxX, maxY), side(minX, maxY)];
+  return sides.some((d) => d < 0) && sides.some((d) => d > 0);
+}
+
+/** Does the circle of `center` and `r`, or its minor arc between two points of it, pass through `box`? */
+function arcMeets(box: Box, center: Point, r: number, from?: Point, to?: Point): boolean {
+  const inside = (p: Point) => p.x > box.minX && p.x < box.maxX && p.y > box.minY && p.y < box.maxY;
+  const cross = (p: Point, q: Point) => (p.x - center.x) * (q.y - center.y) - (p.y - center.y) * (q.x - center.x);
+  if (inside(from ?? { x: center.x + r, y: center.y })) return true;
+  let on = (_: Point) => true;
+  if (from && to) {
+    // The arc runs as `minorArcDegrees` orders its ends, and a half circle from `from` to `to`.
+    const [a, b] = cross(from, to) <= 0 ? [from, to] : [to, from];
+    on = (p) => cross(a, p) <= 0 && cross(p, b) <= 0;
+  }
+  // Else it crosses one of the box's sides. The root is NaN for a side out of the circle's reach.
+  for (const s of [-r, r]) {
     for (const x of [box.minX, box.maxX]) {
-      const y = center.y + s * Math.sqrt(r * r - (x - center.x) ** 2); // NaN where the side is out of reach
-      if (y > box.minY && y < box.maxY && on(x, y)) return true;
+      const p = { x, y: center.y + s * Math.sqrt(1 - ((x - center.x) / r) ** 2) };
+      if (p.y > box.minY && p.y < box.maxY && on(p)) return true;
     }
     for (const y of [box.minY, box.maxY]) {
-      const x = center.x + s * Math.sqrt(r * r - (y - center.y) ** 2);
-      if (x > box.minX && x < box.maxX && on(x, y)) return true;
+      const p = { x: center.x + s * Math.sqrt(1 - ((y - center.y) / r) ** 2), y };
+      if (p.x > box.minX && p.x < box.maxX && on(p)) return true;
     }
   }
   return false;
@@ -1838,16 +1849,10 @@ function arcMeets(box: Box, center: Point, r: number, a0: number, span: number):
 
 /** Does a line, an arc or a hatch of this node pass through `box`? A text is read by its own box. */
 function lineworkMeets(box: Box, { prim }: SceneNode): boolean {
-  const rect = { x: box.minX, y: box.minY, w: box.maxX - box.minX, h: box.maxY - box.minY };
-  const minorArc = (center: Point, r: number, from: Point, to: Point): boolean => {
-    const [a0, a1] = minorArcDegrees(center, from, to);
-    return arcMeets(box, center, r, a0, (((a1 - a0) % 360) + 360) % 360);
-  };
-  const ring = (pts: readonly Point[]): boolean =>
-    pts.some((p, i) => segmentMeetsRect(p, pts[(i + 1) % pts.length]!, rect));
+  const ring = (pts: readonly Point[]): boolean => pts.some((p, i) => lineMeets(box, p, pts[(i + 1) % pts.length]!));
   switch (prim.t) {
     case "line":
-      return segmentMeetsRect(prim.a, prim.b, rect);
+      return lineMeets(box, prim.a, prim.b);
     case "polygon":
       return ring(prim.pts);
     case "region":
@@ -1863,13 +1868,13 @@ function lineworkMeets(box: Box, { prim }: SceneNode): boolean {
         return lp.edges.some((e) => {
           const a = from;
           from = e.to;
-          return e.t === "line" ? segmentMeetsRect(a, e.to, rect) : minorArc(e.center, e.r, a, e.to);
+          return e.t === "line" ? lineMeets(box, a, e.to) : arcMeets(box, e.center, e.r, a, e.to);
         });
       });
     case "arc":
-      return minorArc(prim.center, prim.r, prim.start, prim.end);
+      return arcMeets(box, prim.center, prim.r, prim.start, prim.end);
     case "circle":
-      return arcMeets(box, prim.center, prim.r, 0, 360);
+      return arcMeets(box, prim.center, prim.r);
     case "text":
       return false;
   }

@@ -1286,7 +1286,7 @@ function exitPoint(r: BBox, t: Point): Point | null {
 }
 
 /** The segment from `a` to `b` passes through the inside of `r` (Liang–Barsky). */
-export function segmentMeetsRect(a: Point, b: Point, r: BBox): boolean {
+function segmentMeetsRect(a: Point, b: Point, r: BBox): boolean {
   let t0 = 0;
   let t1 = 1;
   const dx = b.x - a.x;
