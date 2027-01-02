@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `W_LABEL_LIMIT`, which now says so: a polygon's label not yet placed stands at its centroid. There a surface's
   label, or the area figure of a room with no name, may lie off its own outline, and a piece of furniture's
   label that does not fit is left out.
+- **Behaviour change.** `W_PATH_TOO_NARROW` now names every room that one narrow door, demolished-wall passage
+  or stair across a door holds: "The walk to "Bath", "Bed" and "Study" meets the same bottleneck." Past four it
+  names three and counts the rest. It used to name only the room written first, so moving a `room` line changed
+  the warning. The warning is now on the room fewest doors in from the entrance, whatever the order, and the same
+  on a turned or mirrored page. Where a room further in was written first and its warning named two doors, the
+  nearer room behind only the first door now has its own warning as well. An `expect` on a room the warning has
+  left is then unused. A plan without this warning does not gain it.
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island
