@@ -14,7 +14,7 @@ import type { Opening, ResolvedPlan, RRoom, RWall } from "./ir.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import { distPointToWallSegment, emptyBounds, extendBounds, segmentFaceExtremes, segmentsOfWall } from "./geometry.js";
 import { roomCorners, roomEdges, roomExtent } from "./geometry/room-ring.js";
-import { type Arc, arcContainsRay, arcExtremes, arcOffset, arcOpeningSpan, spanArc, jambHalf } from "./geometry/arc.js";
+import { type Arc, arcContainsRay, arcExtremes, arcTangentAt, arcOffset, arcOpeningSpan, spanArc, jambHalf } from "./geometry/arc.js";
 import {
   PointInterner,
   wallBand,
@@ -120,9 +120,27 @@ function nextRun(runs: FacadeProfile["runs"], run: Run): Run | undefined {
   return pair?.length === 2 ? pair.find((r) => r.wall !== run.wall) : undefined;
 }
 
+/**
+ * The two corners a run's far end is drawn with. Curved ends are not mitred to the next wall
+ * (`geometry/corners.ts`), so each wall keeps a square cap. `wallBand` has moved a straight face out to
+ * its cap already. An arc's face stops at the radius, and its cap runs on by half the wall along the tangent.
+ */
+function capCorners(run: Run): Point[] {
+  return [run.faces, run.back!.faces].map((faces, i) => {
+    const e = i ? faces[0]! : faces.at(-1)!;
+    const p = i ? edgeStart(e) : edgeEnd(e);
+    if (e.t === "line" || !(e.arc.r > 0)) return p;
+    // Out of the run: along the travel of this direction, against that of the other.
+    const t = arcTangentAt(e.arc, p);
+    return translated(p, t, ((i ? -1 : 1) * run.wall.thickness) / 2);
+  });
+}
+
 /** Walls joined end to end, read as if one statement had drawn them. */
 interface Chain {
   edges: EdgeLoop;
+  /** The corners drawn where an arc wall's end meets another wall's, each with the way that arc bulges. */
+  caps: { at: Point; bulge: Point }[];
   closed: boolean;
   /** Does a straight face stand in it? Bridges do not count. */
   straight: boolean;
@@ -147,6 +165,7 @@ function arcChains({ runs, linked }: FacadeProfile): Chain[] {
       }
       const first = more ? start : tail.back!;
       const edges: EdgeLoop = [];
+      const caps: Chain["caps"] = [];
       const walls: RWall[] = [];
       let straight = false;
       let run: Run | undefined = first;
@@ -158,10 +177,17 @@ function arcChains({ runs, linked }: FacadeProfile): Chain[] {
           edges.push(e);
           straight ||= e.t === "line";
         }
-        run = nextRun(runs, run);
+        const next = nextRun(runs, run);
+        for (const e of next ? [run.faces.at(-1)!, next.faces[0]!] : []) {
+          if (e.t === "line") continue;
+          const mid = e.arc.start + e.arc.sweep / 2;
+          const bulge = pointAt(Math.cos(mid), Math.sin(mid));
+          for (const r of [run, next!.back!]) for (const at of capCorners(r)) caps.push({ at, bulge });
+        }
+        run = next;
       }
       if (straight) for (const w of walls) linked.add(w);
-      chains.push({ edges, closed: run === first, straight });
+      chains.push({ edges, caps, closed: run === first, straight });
     }
   return chains;
 }
@@ -605,6 +631,83 @@ function besideArcs(profile: FacadeProfile, linked: Set<RWall>, side: Side, mid:
   });
 }
 
+/** A point on a side's outline, by its cross coordinate alone. */
+const lineKey = (v: number): number => Math.round(v * 1e3);
+
+/**
+ * The bays of one side (RM-D93): arcs that bulge out from a chord parallel to the side, with a straight leg of
+ * the same outline running on from the chord's end. Each is keyed by the apex of its centreline and of either
+ * face, and gives its leg. Two passes, over the legs and the arcs.
+ */
+function baysOf(profile: FacadeProfile, linked: Set<RWall>, side: Side): Map<string, ProfileSeg> {
+  const out = SIDE_OUT[side];
+  const cross = crossKey(side);
+  const along = cross === "x" ? "y" : "x";
+  const bays = new Map<string, ProfileSeg>();
+  const legs = new Map<string, ProfileSeg>();
+  const key = (line: number, end: number, from: "lo" | "hi") => `${lineKey(line)}|${lineKey(end)}|${from}`;
+  for (const s of profile.segs) {
+    if (s.m || !linked.has(s.wall)) continue;
+    for (const from of ["lo", "hi"] as const) {
+      const k = key(s.c0, s[from], from);
+      const held = legs.get(k);
+      if (!held || s.half > held.half) legs.set(k, s);
+    }
+  }
+  for (const { wall, arc, half } of profile.curves) {
+    const at = arc.a[cross];
+    if (!linked.has(wall) || Math.abs(arc.b[cross] - at) > CONTACT_EPS) continue;
+    const apex = apexOf(arc, side);
+    if (!arcContainsRay(arc, apex) || out * (apex[cross] - at) <= CONTACT_EPS) continue;
+    const lo = Math.min(arc.a[along], arc.b[along]);
+    const hi = Math.max(arc.a[along], arc.b[along]);
+    const [a, b] = [legs.get(key(at, lo, "hi")), legs.get(key(at, hi, "lo"))];
+    const leg = a && b ? (a.half >= b.half ? a : b) : (a ?? b);
+    if (!leg) continue;
+    for (const by of [-half, 0, half]) bays.set(pointKey(apexOf(arc, side, by)), leg);
+  }
+  return bays;
+}
+
+/** How far an edge reaches on a side, at its extremes; a bay counts as its leg. */
+function edgeReach(e: EdgeLoop[number], side: Side, bays: Map<string, ProfileSeg>): number[] {
+  const leg = e.t === "arc" && bays.get(pointKey(apexOf(e.arc, side)));
+  if (leg) return [leg.c0 + SIDE_OUT[side] * leg.half];
+  return (e.t === "arc" ? arcExtremes(e.arc) : [e.a, e.b]).map((p) => p[crossKey(side)]);
+}
+
+/** The point of the arc's circle, or of one `by` mm outside it, that lies furthest out on a side. */
+function apexOf({ center, r }: Arc, side: Side, by = 0): Point {
+  const { x, y } = SIDE_NORMAL[side];
+  return pointAt(center.x + x * (r + by), center.y + y * (r + by));
+}
+
+/**
+ * The measured extent with every room that ends at a bay's curve on `side` ending at the bay's straight legs
+ * instead. A room wider than its bay already does ({@link arcRoomSides}).
+ */
+function withoutBays(rooms: readonly RRoom[], ext: Bounds, side: Side, bays: Map<string, ProfileSeg>): Bounds {
+  const out = SIDE_OUT[side];
+  const cross = crossKey(side);
+  let to = -Infinity;
+  for (const r of rooms) {
+    const v = out * sideLines(arcRoomSides(r))[side];
+    if (!r.edges || v <= to) {
+      to = Math.max(to, v);
+      continue;
+    }
+    let own = -Infinity;
+    for (const e of r.edges) {
+      const leg = e.t === "arc" ? bays.get(pointKey(apexOf(e.arc, side))) : undefined;
+      const points = e.t === "line" ? [e.a, e.b] : leg ? [e.arc.a, e.arc.b] : arcExtremes(e.arc);
+      for (const p of points) own = Math.max(own, out * p[cross]);
+    }
+    to = Math.max(to, Math.min(v, own));
+  }
+  const key = ({ bottom: "maxY", top: "minY", left: "minX", right: "maxX" } as const)[side];
+  return out * ext[key] - to > CONTACT_EPS ? { ...ext, [key]: out * to } : ext;
+}
+
 /**
  * Is the room drawn to this slope's inner face? Then that face lies within the edge, or
  * the centreline lies between those of the `hosts` at the edge's two ends. The wall and
@@ -699,25 +802,38 @@ function outlineOuter(
 }
 
 /** The four facades' chain geometry, derived once. */
-export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom> {
+export function sideGeoms(ir: ResolvedPlan, measured: Bounds): Record<Side, SideGeom> {
   const probes = {} as Record<Side, ReturnType<typeof probeSide>>;
   // One profile per AXIS (not per side) — the two facades facing each other read the
   // same segments from opposite directions.
   const h = facadeProfile(ir.walls, "h");
   const v = facadeProfile(ir.walls, "v");
   const profiles = { h, v };
-  const base = sideLines(ext);
-  const o = { ...base };
   const contact: Partial<Record<Side, Point | null>> = {};
   const rooms = roomsOf(ir);
   const hasRooms = rooms.length > 0;
   // Probe across the full sweep, but compare straight facades at the
   // written corners first. A partition at the chord cannot stand in for a bay.
   const mixed = h.curves.length && (h.segs.length || v.segs.length);
-  const straight = !hasRooms && mixed ? wallCorners(ir) : ext;
   // The legs of a bay can be statements of their own.
   const chains = mixed ? arcChains(h) : [];
-  for (const s of SIDES) probes[s] = probeSide(ir.walls, ext, s, profiles[SIDE_AXIS[s]]);
+  for (const s of SIDES) probes[s] = probeSide(ir.walls, measured, s, profiles[SIDE_AXIS[s]]);
+  // A room no wider than a bay overlaps neither leg, and its probe finds neither: ask the arc for them.
+  const bays: Partial<Record<Side, Map<string, ProfileSeg>>> = {};
+  let ext = measured;
+  if (hasRooms && mixed)
+    for (const s of SIDES) {
+      if (probes[s]) continue;
+      const found = baysOf(profiles[SIDE_AXIS[s]], h.linked, s);
+      if (!found.size) continue;
+      bays[s] = found;
+      ext = withoutBays(rooms, ext, s, found);
+    }
+  const far = sideLines(measured);
+  const base = sideLines(ext);
+  const o = { ...base };
+  const straight = !hasRooms && mixed ? wallCorners(ir) : ext;
+  if (ext !== measured) for (const s of SIDES) probes[s] = probeSide(ir.walls, ext, s, profiles[SIDE_AXIS[s]]);
   const at = (s: Side) => probes[s]?.line ?? base[s];
   // Does the room stop nearer to this host's inner face than to its centreline?
   const onFace = (s: Side) => {
@@ -760,7 +876,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     let cost = 0;
     const boundary = rooms.flatMap((r) => {
       const b = roomExtent(r);
-      const sides = missed.filter((s) => Math.abs(sideLines(b)[s] - base[s]) <= 1e-9);
+      const sides = missed.filter((s) => Math.abs(sideLines(b)[s] - far[s]) <= 1e-9);
       if (!sides.length) return [];
       const edges = roomEdges(r);
       cost += 2 * edges.length;
@@ -768,12 +884,13 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     });
     let left = 1_000_000 / (ir._storeyCount ?? 1);
     // Bridges close the winding test only. Only actual arcs supply witnesses.
-    const open: Bounds[] = [];
-    for (const { edges, closed, straight } of chains) {
+    const open: EdgeLoop[] = [];
+    const caps = new Map<EdgeLoop, Chain["caps"]>();
+    for (const { edges, caps: corners, closed, straight } of chains) {
+      caps.set(edges, corners);
       if (!closed) {
-        const box = loopBBox(edges);
-        if (hasRooms && !boxesMeet(box, ext)) continue;
-        open.push(box);
+        if (hasRooms && !boxesMeet(loopBBox(edges), ext)) continue;
+        open.push([...edges]);
         // A lone open arc cannot establish a ring on its own.
         if (!straight) continue;
       }
@@ -797,21 +914,37 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
             for (const s of r.sides) sides.add(s);
         if (!sides.size) continue;
       }
+      const reach = (s: Side, p: Point) => {
+        const at = p[crossKey(s)];
+        if (SIDE_OUT[s] * (at - o[s]) <= 1e-9) return;
+        o[s] = at;
+        contact[s] = p;
+      };
       for (const e of edges)
         if (e.t === "arc")
-          for (const p of arcExtremes(e.arc))
-            for (const s of sides) {
-              const at = p[crossKey(s)];
-              if (SIDE_OUT[s] * (at - o[s]) > 1e-9) {
-                o[s] = at;
-                contact[s] = p;
-              }
+          for (const s of sides) {
+            const leg = bays[s]?.get(pointKey(apexOf(e.arc, s)));
+            if (!leg) for (const p of arcExtremes(e.arc)) reach(s, p);
+            else if (SIDE_OUT[s] * (leg.c0 - o[s]) + leg.half > 1e-9) {
+              // Beside a bay the straight facade ends the chain, with an ordinary witness (RM-D93).
+              o[s] = leg.c0 + SIDE_OUT[s] * leg.half;
+              delete contact[s];
             }
+          }
+      // Where the outline curves in from this side, the corners at the arc's ends are what stands furthest out.
+      for (const { at, bulge } of caps.get(edges) ?? [])
+        for (const s of sides) if (SIDE_OUT[s] * bulge[crossKey(s)] < -1e-9) reach(s, at);
     }
     // An open run matters only on sides where it could extend the outline.
     if (open.length) {
-      const reach = sideLines(unionBBox(open));
-      for (const s of missed) if (SIDE_OUT[s] * (reach[s] - o[s]) > CONTACT_EPS) contact[s] = null;
+      const reach = sideLines(unionBBox(open.map(loopBBox)));
+      for (const s of missed) {
+        const past = (v: number) => SIDE_OUT[s] * (v - o[s]) > CONTACT_EPS;
+        // A bay reaches past its straight legs, and that does not extend the outline.
+        const own = bays[s];
+        if (own ? open.some((edges) => edges.some((e) => edgeReach(e, s, own).some(past))) : past(reach[s]))
+          contact[s] = null;
+      }
     }
     // A window redraws the outside face. A door or a cased opening
     // removes it, so omit a span whose actual witness is in that cut.
