@@ -503,6 +503,30 @@ it("shares the ADR 0025 allowance across uses and wet sets", () => {
   expect(result.unresolved[0]?.reason).not.toContain("no position");
 });
 
+it("identifies the unchecked front of a bathtub supplied by the lint hint", () => {
+  const source = plan(room("5000x5000", "bath"), walls);
+  let tubs = 0;
+  const hint = vi.spyOn(defining, "pasteSet");
+  try {
+    const r = furnishStage(source, {}, (candidate) => ({
+      errors: false,
+      codes: new Map(candidate.includes("bathtub") && ++tubs <= 4 ? [["W_TEST_BLOCK", 1]] : []),
+    }));
+    expect(hint).toHaveBeenCalledOnce();
+    expect(compile(r.source).errors).toEqual([]);
+    expect(r.changes.map((c) => c.text)).toEqual([
+      "furniture wc in r anchor top-left flush size 400x700 rotate 0",
+      "furniture basin in r anchor top-right flush size 600x450 rotate 0",
+      "furniture bathtub in r anchor top flush size 1700x700",
+    ]);
+    expect(r.unresolved.map((n) => n.reason)).toEqual([
+      'The extra wall check was incomplete for piece 3 (`bathtub`) in "r". Check the space in front against the walls before using this layout.',
+    ]);
+  } finally {
+    hint.mockRestore();
+  }
+});
+
 it("explains why the hint was not checked when the uses shared the piece checks", () => {
   const src = plan(room("5000x5000", "office bath"), walls);
   let checked = 0;
