@@ -344,6 +344,11 @@ island's fitting the same way: a long island counts as the kitchen's hob and a c
 sink, so a kitchen with an island needs no second one on the wall
 ([`W_ROOM_MISSING_DEFINING`](error-codes.md)).
 
+A `pantry`, `tall_cabinet` or `larder` can list what it holds from the floor up, such as a drawer, a
+built-in oven, a microwave and doors above: see `sections` under
+[Furniture](language-reference.md#furniture). The plan symbol does not change, and the 3D preview
+builds each front.
+
 `range_hood` is the second symbol here drawn entirely dashed, and it makes the convention
 the drawing's rather than one glyph's: **a dashed outline means a thing above the cut
 plane** — `upper_cabinet`, `roof`, `void`, the outdoor `pergola` and a garage door's

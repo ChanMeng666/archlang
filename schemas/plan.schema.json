@@ -1190,6 +1190,53 @@
               }
             }
           },
+          "sections": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "height",
+              "items"
+            ],
+            "description": "What a `tall_cabinet`, `pantry` or `larder` holds (`sections`), from the floor up. The heights of the items add up to `height`.",
+            "properties": {
+              "height": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 100000,
+                "description": "Height of the cabinet over the finished floor, in millimetres."
+              },
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 24,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "height"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "drawer",
+                        "oven",
+                        "microwave",
+                        "cabinet"
+                      ],
+                      "description": "What the section is."
+                    },
+                    "height": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 100000,
+                      "description": "The section's own height in millimetres."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "label": {
             "type": "string",
             "description": "Label for the generic rectangle fallback."

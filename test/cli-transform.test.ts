@@ -241,6 +241,11 @@ describe("arch transform --scale: which numbers scale", () => {
       "  furniture island polygon (0, 0) (8000, 0) (8000, 2000) seating edge from (0, 0) to (8000, 0) stools 2 overhang 300",
       "  furniture island polygon (0, 0) (4000, 0) (4000, 1000) seating edge from (0, 0) to (4000, 0) stools 2 overhang 300",
     ],
+    [
+      "furniture: what a tall cabinet holds stays, and what comes after it moves",
+      "  furniture tall_cabinet at (1000, 2000) size 600x600 clear front 900 in k sections height 1000 { oven height 600 drawer height 400 }\n  column at (3000, 3000) size 300x300",
+      "  furniture tall_cabinet at (500, 1000) size 600x600 clear front 900 in k sections height 1000 { oven height 600 drawer height 400 }\n  column at (1500, 1500) size 300x300",
+    ],
     ["column: size stays", "  column at (3000, 3000) size 300x300", "  column at (1500, 1500) size 300x300"],
     [
       "stair: footprint stays",

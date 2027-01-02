@@ -1,17 +1,30 @@
 /**
  * A tall cabinet divided from the floor up into a drawer, an oven, a microwave and doors (card RM9.958,
- * issue #2782), built inside the package: no `.arch` text asks for it yet. The sizes are the issue's: a
- * 915 mm front, 650 mm deep, turned 90° so it faces left, 300 + 600 + 450 + 1050 = 2400 mm high. The
- * second half pins what the card must not move: every family's furniture nodes as `main` built them.
+ * issue #2782): first the parts themselves, then the same cabinet from `.arch` text (`sections`) through the scene and
+ * the mesh. The sizes are the issue's: a 915 mm front, 650 mm deep, turned 90° so it faces left,
+ * 300 + 600 + 450 + 1050 = 2400 mm high. The last part pins what the card must not move: every family's furniture
+ * nodes as `main` built them.
  */
 import { describe, expect, it } from "vitest";
 import { checkGlb, checkShells } from "../src/check/verify.js";
 import { writeGlb } from "../src/glb/write.js";
-import { adaptPlan, buildMesh, type Furniture, partShell, type Shell, T0_FAMILIES } from "../src/index.js";
+import {
+  adaptPlan,
+  buildMesh,
+  type Furniture,
+  partShell,
+  type Scene3D,
+  type Shell,
+  T0_FAMILIES,
+  validateScene3D,
+} from "../src/index.js";
 import { sectionedCabinetShells } from "../src/mesh/t0.js";
-import { type CabinetSection, MAX_SECTIONS, type SectionKind, sectionedCabinet } from "../src/mesh/t0-utility.js";
+import { MAX_SECTIONS, sectionedCabinet } from "../src/mesh/t0-utility.js";
+import type { CabinetSection, SectionKind } from "../src/scene3d/types.js";
 import { openEdges, signedVolume } from "../src/node.js";
+import { MAX_SECTIONS as CORE_MAX } from "../../../src/elements/cabinet-sections.js";
 import { sha256 } from "../../../test/helpers/digest.js";
+import { STACK, STOREYS } from "../../../test/tables/cabinet-sections-plans.js";
 
 const MM = 1000;
 const FLOOR = 10 * MM;
@@ -558,6 +571,124 @@ const FAMILY_NODES: Readonly<Record<string, string>> = {
   workstation: "49bc48fe478f48b9",
   mystery: "31568e1ef9bf32ed",
 };
+
+describe("RM9.958 from `sections` in a plan", () => {
+  const written = (block = STACK, kind = "tall_cabinet") =>
+    plan(`furniture ${kind} id=t at (4000,3000) size 650x915 rotate 90 clear front 900 in k ${block}`);
+  const nodeOf = (scene: Scene3D) => {
+    const mesh = buildMesh(scene);
+    const node = mesh.nodes.find((n) => n.kind === "furniture" && n.id === "t");
+    if (!node) throw new Error("no node");
+    return { mesh, node, rows: mesh.assumptions.filter((a) => a.kind === "furniture") };
+  };
+
+  it("builds the very parts the list makes, and lists what it assumed and nothing of the family's", () => {
+    for (const kind of ["tall_cabinet", "pantry", "larder"]) {
+      const scene = written(STACK, kind);
+      const f = scene.levels[0]?.furniture[0] as Furniture;
+      expect(f.sections).toEqual({ height: 2400 * MM, items: ISSUE });
+      const { node, rows } = nodeOf(scene);
+      const want = build(piece(90));
+      const floor = Math.min(...node.shells.flatMap((s) => (s ? [box(s)[1][0]] : [])));
+      const down = (s: Shell | null) => s?.positions.map((v, i) => (i % 3 === 1 ? v - floor : v));
+      expect(node.shells.map(down)).toEqual(
+        want.shells.map((p) => p.s.positions.map((v, i) => (i % 3 === 1 ? v - FLOOR : v))),
+      );
+      expect(node.extras).toEqual({ category: kind, yaw_deg: -90, asset: "t0:pantry", room: "k" });
+      expect(rows).toEqual(want.assumptions);
+      expect(rows.some((a) => a.field.startsWith("height_mm"))).toBe(false);
+    }
+  });
+
+  it("stands on its own floor on both storeys, turned and mirrored", () => {
+    const r = adaptPlan(STOREYS);
+    if (!r.ok) throw new Error(r.refusal.code);
+    const nodes = buildMesh(r.scene).nodes.filter((n) => n.kind === "furniture");
+    expect(nodes).toHaveLength(2);
+    for (const [i, node] of nodes.entries()) {
+      const level = r.scene.levels[i] as Scene3D["levels"][number];
+      const f = level.furniture[0] as Furniture;
+      const shells = node.shells.map((s) => ({ s: s as Shell, slot: s?.slot, box: box(s as Shell) }));
+      const floor = Math.min(...shells.map((p) => p.box[1][0]));
+      expect(floor - level.elevation).toBe(5 * MM);
+      const rises = shells
+        .filter(
+          ({ box: [x, , z] }) => x[0] < f.centre[0] && f.centre[0] < x[1] && z[0] < f.centre[1] && f.centre[1] < z[1],
+        )
+        .map((p) => p.box[1].map((v) => (v - floor) / MM))
+        .sort((a, b) => (a[0] as number) - (b[0] as number));
+      expect(rises.map((v) => v[0])).toEqual([0, 300, 900, 1350, 2382]);
+      // The panes are where the placed front faces: to the left downstairs, up the page upstairs.
+      const [k, sign] = (
+        [
+          [0, -1],
+          [1, -1],
+        ] as const
+      )[i] as readonly [0 | 1, 1 | -1];
+      for (const p of shells.filter((q) => q.slot === "glass")) {
+        const [lo, hi] = p.box[k === 0 ? 0 : 2];
+        expect(((lo + hi) / 2 - f.centre[k]) * sign, `storey ${i}`).toBeGreaterThan(200 * MM);
+      }
+    }
+  });
+
+  it("keeps the written height where it can only be a grey box, and over walls it rises above", () => {
+    const scene = written();
+    const f = scene.levels[0]?.furniture[0] as Furniture;
+    f.yawDeg = -45;
+    const { node } = nodeOf(scene);
+    expect(node.shells).toHaveLength(1);
+    const [lo, hi] = box(node.shells[0] as Shell)[1];
+    expect((hi - lo) / MM).toBe(2400);
+
+    const low = (top: number) => nodeOf(written(`sections height ${top} { cabinet height ${top} }`)).rows;
+    const over = (top: number) => low(top).filter((a) => a.rule === "furniture-above-walls");
+    expect(over(2400)).toEqual([]);
+    expect(over(3200).map((a) => [a.id, a.value, a.provenance])).toEqual([["t", 3200, "authored"]]);
+  });
+
+  it("leaves the cabinet beside it, which writes no sections, at its family's height, ledgered as ever", () => {
+    const beside = (first: string) =>
+      plan(`${first}
+      furniture tall_cabinet id=u at (8000,3000) size 600x600 in k`);
+    const of = (scene: Scene3D) => {
+      const mesh = buildMesh(scene);
+      return {
+        node: mesh.nodes.find((n) => n.id === "u"),
+        rows: mesh.assumptions.filter((a) => a.field.endsWith("(tall_cabinet)")),
+      };
+    };
+    const got = of(beside(`furniture tall_cabinet id=t at (4000,3000) size 600x600 in k ${STACK}`));
+    const alone = of(beside(""));
+    expect(got.rows).toEqual(alone.rows);
+    expect(got.rows.map((a) => a.field)).toContain("height_mm(tall_cabinet)");
+    expect(got.node?.shells).toEqual(alone.node?.shells);
+  });
+
+  it("takes as many sections as the core does, and one more is refused there", () => {
+    expect(MAX_SECTIONS).toBe(CORE_MAX);
+    const many = (n: number) =>
+      adaptPlan(
+        `plan "t" { wall exterior thickness 200 { (0,0) (9000,0) (9000,9000) (0,9000) close }
+         furniture larder id=t at (4000,3000) size 600x600 sections height ${n * 100} { ${"microwave height 100 ".repeat(n)}} }`,
+      );
+    const most = many(CORE_MAX);
+    if (!most.ok) throw new Error(most.refusal.code);
+    expect(nodeOf(most.scene).node.shells.length).toBeGreaterThan(CORE_MAX);
+    expect(many(CORE_MAX + 1).ok).toBe(false);
+  });
+
+  it("is refused by the validator when the sections do not make up the height", () => {
+    const scene = written();
+    expect(validateScene3D(scene)).toEqual([]);
+    const s = scene.levels[0]?.furniture[0]?.sections;
+    if (!s) throw new Error("no sections");
+    s.height += 1;
+    expect(validateScene3D(scene)).toEqual([
+      { path: "/levels/0/furniture/0/sections/height", message: "must be the sum of the sections, 2400000" },
+    ]);
+  });
+});
 
 describe("RM9.958 a piece with no section list", () => {
   const families: Readonly<Record<string, readonly string[]>> = { ...T0_FAMILIES, mystery: ["mystery"] };

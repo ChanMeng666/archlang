@@ -512,6 +512,17 @@ describe("a parameter read in a clause the table once missed (RM9.338)", () => {
     expect(rename(src, src.indexOf("p ="), "q")).toHaveLength(2);
   });
 
+  it("a tall cabinet's height and a section's: depends, impact and rename see both", () => {
+    // The two change together, or the sections no longer make up the cabinet.
+    const src = withP("furniture larder id=i at (0,0) size 500x500 sections height p { oven height p }", "600");
+    expect(describePlan(src, { facts: ["depends"] }).depends!.elements.find((e) => e.id === "i")!.params).toEqual([
+      "p",
+    ]);
+    const row = impact(src, src.replace("p = 600", "p = 700")).changed.find((c) => c.id === "i");
+    expect(row?.why?.map((w) => [w.via, w.name])).toEqual([["param", "p"]]);
+    expect(rename(src, src.indexOf("p ="), "q")).toHaveLength(3);
+  });
+
   it("a strip's room child: rename reaches its boards", () => {
     const src = withP(
       "strip right at (0,0) gap 0 height 3000 { room id=a size 4000 floor boards 200x2000 joint p }",

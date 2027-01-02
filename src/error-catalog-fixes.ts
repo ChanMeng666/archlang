@@ -61,6 +61,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_FURN_ROOM: "Use the id of an existing `room id=…`, or drop the `in` clause.",
   E_FURN_ROTATE: "Use a multiple of 90, e.g. `rotate 90`.",
   E_FURN_SEATING: "Follow the message: name the two ends of one edge, write fewer stools or a smaller overhang, or keep one `seating` clause and place the other stools as `furniture stool`.",
+  E_FURN_SECTIONS: "Change the heights until they add up to the cabinet's, or write their total as the cabinet's height. On any other kind of piece, leave the block out.",
   E_FURN_SIZE: "Write a positive `size W x H`, for a kind with no footprint too; on a `grid`, keep each side at least half a grid step, or set a finer `grid`.",
   E_GROUND_RANGE: "Write the ground level in millimetres relative to the datum storey's floor (`ground -450` is 450 mm below ±0).",
   E_HEIGHT_RANGE: "Write the height in millimetres. Dropping a `height`, `sill` or `head` clause restores its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill. For an opening, the automatic fix can drop a lone height clause if the defaults fit. A storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix. Lower the clause value or the `pitch` or `overhang` that determines it.",

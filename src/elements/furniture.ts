@@ -65,6 +65,7 @@ import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
+import { readSections, resolveSections } from "./cabinet-sections.js";
 import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating } from "./seating.js";
 import { chargeSteps, indelDistance, tryChargeAdvice } from "../expr.js";
 import { alongHost, OUTSIDE_UNREAD, type Standing, type Stretch } from "../host-spot.js";
@@ -314,6 +315,7 @@ export const furniture: ElementDef = {
     let clear: FurnitureClear | undefined;
     let trailingRoom: string | undefined;
     let seating: FurnitureNode["seating"];
+    let sections: FurnitureNode["sections"];
     const clauses: Parameters<typeof readClauses>[2] = [
       {
         word: "size",
@@ -452,6 +454,17 @@ export const furniture: ElementDef = {
           if (room === undefined) pendRefSpan("room", r);
         },
       },
+      {
+        // `sections height <mm> { <kind> height <mm> … }`, on its own line or the piece's. The word is compared here
+        // and not looked for (`isKeyword`), so no other statement's error lists it.
+        word: "sections",
+        rank: 6,
+        at: () => ctx.peek().value === "sections" && !startsStatement(ctx, "sections"),
+        read(keep) {
+          const s = readSections(ctx);
+          if (keep) sections = s;
+        },
+      },
     ];
     // An outline has its own size and no front, so every other clause is refused at its word.
     readClauses(
@@ -491,6 +504,7 @@ export const furniture: ElementDef = {
     }
     if (clear) node.clear = clear;
     if (seating) node.seating = seating;
+    if (sections) node.sections = sections;
     if (node.room === undefined && trailingRoom !== undefined) node.room = trailingRoom;
     recordWordSpan(node, { start: kindTok.start, end: kindTok.end });
     return node;
@@ -749,6 +763,7 @@ export const furniture: ElementDef = {
       ...(againstWall !== undefined ? { _againstWall: againstWall } : {}),
       span: n.span,
     };
+    if (n.sections) resolveSections(n, piece, ctx);
     return seated(n, piece, ctx);
   },
 
@@ -1511,6 +1526,10 @@ function startsSeating(ctx: ParseCtx): boolean {
   );
 }
 
+/** Is the next word `sections` with its `height` after it on its line: the block, where alone it is a kind too? */
+const startsSections = (ctx: ParseCtx): boolean =>
+  ctx.peek().value === "sections" && ctx.peek(1).value === "height" && ctx.peek(1).line === ctx.peek().line;
+
 /** `[allow <kind> [within <mm>]]…` after a `clear` zone's depth. Each word is read only on the line of the
  *  token before it and never before `=` or `(` ({@link isClause}), so a statement that begins with it stays one. */
 function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
@@ -1518,7 +1537,13 @@ function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
   while (isClause(ctx, "allow")) {
     const kw = ctx.next();
     const t = ctx.peek();
-    if (t.type !== "ident" || t.line !== kw.line || ALLOW_NO_KIND.has(t.value) || startsSeating(ctx))
+    if (
+      t.type !== "ident" ||
+      t.line !== kw.line ||
+      ALLOW_NO_KIND.has(t.value) ||
+      startsSeating(ctx) ||
+      startsSections(ctx)
+    )
       ctx.fail("Expected a kind of furniture after `allow`, e.g. `allow bedside_table`");
     ctx.next();
     const a: FurnitureAllow = { kind: t.value, span: { start: kw.start, end: t.end } };

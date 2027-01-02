@@ -11,7 +11,7 @@
  */
 import { MATERIAL_SLOTS } from "../materials.js";
 import { pushAll } from "../many.js";
-import type { Um } from "../scene3d/types.js";
+import type { CabinetSection, SectionKind, Um } from "../scene3d/types.js";
 import {
   boxOf,
   cabinet,
@@ -69,15 +69,6 @@ function laundry(W: number, D: number, dryer: boolean): Part[] {
     P("rubber", -R * 0.78, R * 0.78, hd - 10, hd - 6, cy - R * 0.78, cy + R * 0.78, { axis: "z", round: true }),
     P("glass", -R * 0.62, R * 0.62, hd - 6, hd, cy - R * 0.62, cy + R * 0.62, { axis: "z", round: true }),
   ];
-}
-
-/** What a tall cabinet can hold, one above another (card RM9.958). */
-export type SectionKind = "drawer" | "oven" | "microwave" | "cabinet";
-
-/** One section of a tall cabinet and its own height in whole micrometres. */
-export interface CabinetSection {
-  kind: SectionKind;
-  height: Um;
 }
 
 /**

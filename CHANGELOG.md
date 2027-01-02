@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A tall cabinet can list what it holds from the floor up, such as a wall oven with a microwave over it:
+  `furniture tall_cabinet … sections height 2400 { drawer height 300 oven height 600 microwave height 450 cabinet
+  height 1050 }`. A section is a `drawer`, an `oven`, a `microwave` or a `cabinet`, and a `tall_cabinet`, `pantry` or
+  `larder` takes up to 24 of them. Their heights must add up to the cabinet's, or `E_FURN_SECTIONS` gives both totals.
+  The plan draws the same one cabinet, and the checks and the fixture schedule count it once. `describe()` reports
+  `height_mm` and `sections`, and Plan JSON and `arch fmt` keep the block. A plan without it is unchanged (#2782).
+
 ### Changed
 
 - What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.

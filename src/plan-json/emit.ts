@@ -356,6 +356,12 @@ function emitSeating(f: FurnitureJson): string {
   return ` seating ${edge} stools ${num(s.stools)} overhang ${num(s.overhang)}${behind}`;
 }
 
+function emitSections(f: FurnitureJson): string {
+  const s = f.sections;
+  if (!s) return "";
+  return ` sections height ${num(s.height)} { ${s.items.map((i) => `${i.kind} height ${num(i.height)}`).join(" ")} }`;
+}
+
 function emitFurniture(f: FurnitureJson): string {
   let line = `  furniture ${idAttr(f.id)}${f.category}`;
   const labelClause = f.label !== undefined ? ` label ${q(f.label)}` : "";
@@ -421,7 +427,7 @@ function emitFurniture(f: FurnitureJson): string {
   // infers its wall FACE from, so it has to survive — it used to be suppressed here,
   // which was invisible only because nothing ever emitted `against_wall` alongside it.
   if (!placedIn && f.room) line += ` in ${f.room}`;
-  return line;
+  return line + emitSections(f);
 }
 
 /**

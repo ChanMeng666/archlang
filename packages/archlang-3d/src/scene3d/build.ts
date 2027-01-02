@@ -315,6 +315,14 @@ function furnitureOf(
     asset,
     ...(handed && mirrored?.has(f.id) ? { mirror: true as const } : {}),
     ...(seating ? { seating: { top: (f.poly ?? rectRing(f.at, f.size)).map(umPoint), ...seating } } : {}),
+    ...(f.sections
+      ? {
+          sections: {
+            height: um(f.sections.height),
+            items: f.sections.items.map(({ kind, height }) => ({ kind, height: um(height) })),
+          },
+        }
+      : {}),
   };
 }
 

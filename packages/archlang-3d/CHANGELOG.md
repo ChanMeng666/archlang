@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- A tall cabinet with a `sections` block is built as the plan lists it: one case of the height written, and in it a
+  drawer, an oven, a microwave or a pair of doors for each section, all facing the cabinet's front. The height written
+  takes the place of the 2100 mm a `tall_cabinet` stands at otherwise. `assumptions` lists the details the plan does
+  not write, such as the size of each door, window and handle. Needs a core that reads `sections`; update the two
+  packages together (#2782).
+
 ### Changed
 
 - Sections, elevations and the roof plan follow the plan's `sheet text { decimal "," }`: levels, pitches, storey heights

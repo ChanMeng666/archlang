@@ -747,6 +747,30 @@ export interface FurnitureNode extends NodeBase {
   clear?: FurnitureClear;
   /** `seating <edge> stools <n> overhang <mm> [clear behind <mm>]`: stools along one side of an island. */
   seating?: FurnitureSeating;
+  /** `sections height <mm> { <kind> height <mm> … }`: what a tall cabinet holds, from the floor up. */
+  sections?: FurnitureSections;
+}
+
+/** What a tall cabinet can hold, one above another: the words a `sections` block takes. */
+export const SECTION_KINDS = Object.freeze(["drawer", "oven", "microwave", "cabinet"] as const);
+/** One of {@link SECTION_KINDS}. */
+export type SectionKind = (typeof SECTION_KINDS)[number];
+
+/** The `sections` block of a tall cabinet, as written. */
+export interface FurnitureSections {
+  height: Expr;
+  /** `sections height <mm>`, for a message about the total. */
+  headSpan: Span;
+  /** From the floor up. */
+  items: FurnitureSection[];
+  span: Span;
+}
+
+/** One line of a `sections` block. */
+export interface FurnitureSection {
+  kind: SectionKind;
+  height: Expr;
+  span: Span;
 }
 
 /** The sides of a rectangle a `seating` clause names, in the order `rectRing` walks them from the top left. */
