@@ -110,6 +110,8 @@ export default class SlowTestsReporter {
   coverage = false;
 
   onInit(ctx) {
+    // Without it `check:quick` cannot tell a run cmd.exe refused from one that stopped halfway (card TR62).
+    if (process.env.SLOW_TESTS_OUT) leave("SLOW_TESTS_OUT", (path) => writeFileSync(`${path}.started`, ""));
     this.root = ctx.config.root;
     this.limit = ctx.config.testTimeout;
     this.coverage = Boolean(ctx.config.coverage?.enabled && process.env.NEAR_LIMIT_SUMMARY);
