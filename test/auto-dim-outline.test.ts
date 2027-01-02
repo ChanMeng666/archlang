@@ -500,6 +500,26 @@ it("reads a bay of several arcs, and one with a partition on its chord, as one p
   expect(+figures(scene)[1]!).toBeCloseTo(hi - lo, 1);
 });
 
+it("keeps an extension of partitions in the outline beside a bay on the same side (RM9.1028)", () => {
+  const shell =
+    "wall exterior thickness 200 { (0,0) (400,0) arc (2000,0) radius 1000 cw (6000,0) (6000,4000) (0,4000) close }";
+  // Under the middle of the facade, and off it: 100 and 50 mm past the two centrelines, 6000 apart.
+  for (const [a, b] of [
+    [2500, 5500],
+    [4500, 5900],
+  ] as const) {
+    const wing = `wall partition thickness 100 { (${a},0) (${a},-2000) (${b},-2000) (${b},0) }
+      room at (0,0) size 6000x4000 label "" room at (${a},-2000) size ${b - a}x2000 label ""`;
+    for (const chord of ["", "wall partition thickness 300 { (400,0) (2000,0) }"])
+      for (const [angle, mirror] of frames) {
+        const scene = placed(`${shell} ${wing} ${chord}`, angle, mirror);
+        overall(scene, angle % 180 ? "6150" : "6200", angle % 180 ? "6200" : "6150");
+        const [lo, hi] = paintedBounds(scene)[angle % 180 ? "x" : "y"];
+        expect(hi - lo).toBeCloseTo(6150, 6);
+      }
+  }
+});
+
 it("measures an end that curves into the building to the corners drawn there (RM9.1028)", () => {
   // Half-chord 2000, radius 2500: the radius at each end leans 0.6 along x and 0.8 along y. The arc wall's
   // square cap stands 100 * 0.6 + 100 * 0.8 past x=6000, farther than the legs' own 100.

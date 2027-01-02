@@ -102,7 +102,7 @@ suite("the split's straight-edge queries (card RM9.135 (2))", () => {
 
 suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))", () => {
   // RM9.347 adds W_BED_HEAD_AT_WINDOW and AF12b adds W_EXPECT_UNFULFILLED.
-  // RM9.957 adds W_SEAT_SPACING, RM9.1031 W_ACCESSIBLE_WC_NO_SEAT and RM9.1052 W_OVERALL_NOT_DIMENSIONED, taken out first. Each changes only the layer map for these plans. Keep both parents'
+  // RM9.957 adds W_SEAT_SPACING and RM9.1031 W_ACCESSIBLE_WC_NO_SEAT and RM9.1052 W_OVERALL_NOT_DIMENSIONED, taken out first. Each changes only the layer map for these plans. Keep both parents'
   // digests and the original common report, all measured from one lint run.
   const decided = Object.values(DECIDED).flat().sort();
   /** The report as it was before RM9.957: the layer rows added since checked, and taken out. */

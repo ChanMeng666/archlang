@@ -504,6 +504,7 @@
     {"id":"RM-D501","question":"接待台隔着矮墙算不算面向来客（RM9.985）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d501","supersedes":[],"supersededBy":[]},
     {"id":"RM-D502","question":"两块屋面共用一道墙，墙跟哪一块（RM9.969）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d502","supersedes":[],"supersededBy":[]},
     {"id":"RM-D503","question":"没人用的短包名要不要占（RM9.972）","ruling":"所有者决定（2027-01-02）：","section":"§6.169","anchor":"rm-d503","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D504","question":"组件里的门，怎样找到组件外的墙（RM9.996）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d504","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D504","question":"组件里的门，怎样找到组件外的墙（RM9.996）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d504","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D505","question":"要不要向 npm 申请取得未加作用域的包名 `archlang`（RM9.972）","ruling":"所有者决定（2027-01-03）：","section":"§6.169","anchor":"rm-d505","supersedes":[],"supersededBy":[]}
   ]
 }

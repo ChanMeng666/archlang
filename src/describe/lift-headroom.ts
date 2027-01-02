@@ -41,6 +41,7 @@ import {
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { ringArea2 } from "../geometry/slab-area.js";
+import { headAboveStorey } from "../opening-floor.js";
 import type { ResolvedPlan, RDoor, RRoof, RRoofSurface } from "../ir.js";
 import { ceilingOf } from "../ir/side-table-reads.js";
 import { analysisMeter } from "./analysis-meter.js";
@@ -474,7 +475,7 @@ function storeyReader(
     }
     if (!top) return { headroom_omitted: "no-height" };
     return {
-      headroom_mm: atMicron(top.z - door.head!),
+      headroom_mm: atMicron(top.z - headAboveStorey(door)),
       headroom_to: top.to,
       ...(top.unlined ? { unlined: true } : {}),
     };

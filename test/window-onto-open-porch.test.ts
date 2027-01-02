@@ -119,7 +119,9 @@ describe("a window onto a room with an open side", () => {
     expect(read(site("north", north))).toEqual([false, ["orientation"]]);
     expect(read(site("south", north))).toEqual([false, []]);
     expect(read(site("south", east))).toEqual([true, []]);
+    // With no other glass, only a porch on the side of the sun leaves the rule anything unread.
     expect(read(site("north", "")).at(1)).toContain("orientation");
+    expect(read(site("south", ""))).toEqual([false, ["rooms"]]);
     const shut = north + " wall exterior thickness 200 { (0,3000) (0,5000) (4000,5000) (4000,3000) }";
     expect(read(site("north", shut))).toEqual([true, []]);
   });

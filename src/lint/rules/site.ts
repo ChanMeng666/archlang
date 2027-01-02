@@ -114,10 +114,12 @@ export const roomNotEquatorFacing: LintRule = {
       const facings = [...wins, ...doors].map(facing);
       if (facings.includes(equator)) continue;
       // Glass that looks that way across a porch may bring the light in: how far is not worked out.
-      if (facings.length === 0 || porch.some((w) => facing(w) === equator)) {
+      if (porch.some((w) => facing(w) === equator)) {
         ctx.skip("window-onto-open-porch", r);
         continue;
       }
+      // No other glass: the no-window rules file the room.
+      if (facings.length === 0) continue;
       out.push({
         severity: "warning",
         code: "W_ROOM_NOT_EQUATOR_FACING",

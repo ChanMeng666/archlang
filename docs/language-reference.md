@@ -1916,11 +1916,11 @@ it always did, so each draws, describes and lints byte for byte as its `on <wall
 ### Room
 
 ```
-room [id=<id>] at (x,y) size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] from walls at (x,y) [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] <right-of|left-of|below|above> <ref> [align <edge>] [gap <mm>] size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
+room [id=<id>] at (x,y) size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] from walls at (x,y) [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] <right-of|left-of|below|above> <ref> [align <edge>] [gap <mm>] size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
 ```
 
 A rectangle — or [any simple polygon](#polygonal-rooms-v123), or a
@@ -2035,6 +2035,42 @@ of furniture; the fitted floor is `carpeting`.)
 A floor is a drawing fact: `describe()` and `lint()` read the plan as if it were not there, and Plan
 JSON carries it as `rooms[].floor`. A word that is not one of the seven draws no pattern and raises
 `W_UNKNOWN_MATERIAL`, a compile warning that `describe --json` and `validate` report and `lint()` does not.
+
+**`floor_offset` raises or lowers the room's floor.** `floor_offset <mm>` is a signed height from the
+storey's finished floor: positive is up, omitted is 0. It is not grid-snapped, and the storey's `elevation`, the
+datum, `site { ground }` and `terrain` never set it. It stands on every form of `room`, the rooms of a `strip`
+and `from walls at` included. A value beyond ±100,000, or one that raises the floor by the storey's `height` or
+more (3000 where none is written), is `E_ROOM_FLOOR_OFFSET`. A sunken floor has no storey limit.
+
+Two rooms that overlap must stand on one floor (`E_ROOM_FLOOR_OFFSET_OVERLAP`), so a sunken part of a large room is
+a room of its own, and the rest a polygon round it:
+
+```
+room id=living polygon (0,0) (7000,0) (7000,5000) (3000,5000) (3000,2000) (0,2000) label "Living"
+room id=pit at (0,2000) size 3000x3000 label "Pit" floor_offset -400
+```
+
+- **Facts.** On a storey where a room writes it, `describe().heights.rooms[]` lists every room with its `id`,
+  `floor_offset`, `elevation` (the finished floor from the datum) and, only where the storey reports a
+  `clear_height` of its own, that height less the offset. Like `slab` and `clear`, the clause does not count as a
+  written height for lint, Plan JSON or the quantities.
+- **Walls.** A wall's `height` is measured from the storey floor. Its top does not move with a room.
+- **Doors, windows and openings** measure `sill` and `head` from the higher floor of the rooms on their two faces,
+  with one room from that room's floor. With `floor_offset 300`, a window of `sill 900 head 2100` is glass from 1200
+  to 2400 above the storey floor, which is what `describe()` gives. An `opening` with no `head` ends at the wall's top.
+  A head above the wall is `E_OPENING_ABOVE_WALL`, and the roof and lining checks add the offset too. A door on a
+  stair landing stands on the landing.
+- **Headroom and WoFlV** are measured from the storey floor, so a room whose offset is not 0 is left out of both, with
+  the reason `floor-offset`.
+- **Between two floors.** A door or an opening between rooms on different floors is a single threshold. How high it
+  is, is not checked: no warning says that it needs steps.
+- **Still from the storey floor.** A stair climbs the storey's height, whatever room it starts or ends in. An `outdoor`
+  surface and the `drop` of its `steps` are measured from the storey floor too, not from the room beside them.
+- **The drawing** is unchanged: no change-of-level line and no level tag (ADR 0021). `--view` and the 3D package
+  do not raise a floor yet; the package's `assumptions` list each such room as `room-floor-offset-omitted`. Plan JSON
+  carries the written value as `rooms[].floor_offset`, and `archlang impact` and `diff` report a change of it.
+- **The value** is a number, a name or an expression that does not open with a parenthesis: `floor_offset (a + b)`
+  reads as a call of a component of that name. Bind it with `let` first.
 
 **Where the name goes.** By default at the room's own centre — the rectangle's, the
 circle's, or [a polygon's area centroid](#polygonal-rooms-v123) — and a name that would

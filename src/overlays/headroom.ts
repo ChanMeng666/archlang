@@ -117,6 +117,8 @@ const WHY: Record<Exclude<HeadroomOmitted, "roof-outline">, string> = {
   "curved-wall": "a curved wall runs over it, which the headroom is not measured past",
   "overlapping-ceilings": "two roofs' linings cover the same floor in it",
   "out-of-range": "one of its figures falls outside the model range",
+  "floor-offset":
+    "its floor is off the storey's by its `floor_offset`, and the headroom is measured from the storey's floor",
   budget: "the measurement ran out of its step budget before it",
 };
 const WHY_TWO_BELOW = "two roofs of a storey below cover the same floor in it";

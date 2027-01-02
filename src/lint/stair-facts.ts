@@ -11,6 +11,7 @@
  * What each fact measures, and the standards it reads, is stated at the rules' file head.
  */
 
+import { headAboveStorey } from "../opening-floor.js";
 import type { Point } from "../ast.js";
 import { outdoorsOf } from "../analyze/access-graph.js";
 import { pointInRoomBox, roomBox } from "../analyze/rooms.js";
@@ -438,7 +439,7 @@ function wallBodies(ctx: LintContext): WallSlice {
       const host = o.host;
       if (!host || host.wallId !== seg.wallId || host.index !== seg.index) continue;
       const t = (o.at.x - seg.a.x) * dir.x + (o.at.y - seg.a.y) * dir.y;
-      cuts.push([t - o.width / 2, t + o.width / 2, o.head]);
+      cuts.push([t - o.width / 2, t + o.width / 2, headAboveStorey(o)]);
     }
     cuts.sort((p, q) => p[0] - q[0]);
     slices.push((out, level) => {

@@ -874,12 +874,23 @@ export function sideGeoms(ir: ResolvedPlan, ext: Extent): Record<Side, SideGeom>
       Side,
       Bays
     >;
-    // A partition on the chord of a bay is no facade, however thick: the facade beside the bay is read below.
-    const ofShell = (g: ProfileSeg) => g.shell || h.linked.has(g.wall);
+    // A partition on the chord of a bay is no facade, however thick: the facade beside the bay is read below. Every
+    // other wall keeps its place in the outline, such as a partition round an extension on the same side.
     for (const s of missed) {
       if (!bays[s].size) continue;
-      const found = probedWall(ext, s, profiles[SIDE_AXIS[s]]);
-      if (!found || !ofShell(found)) o[s] = outline(s, profiles[SIDE_AXIS[s]].segs.filter(ofShell), null);
+      const profile = profiles[SIDE_AXIS[s]];
+      const facades = [...new Map([...bays[s].values()].map((b) => [`${b.line};${b.half}`, b])).values()];
+      if (facades.length * profile.segs.length > limit) {
+        contact[s] = null;
+        continue;
+      }
+      const onChord = (g: ProfileSeg) =>
+        !g.m && !g.shell && !h.linked.has(g.wall) && facades.some((b) => Math.abs(g.c0 - b.line) <= g.half + b.half);
+      const found = probedWall(ext, s, profile);
+      if (!found || onChord(found)) {
+        const segs = profile.segs.filter((g) => !onChord(g));
+        if (segs.length < profile.segs.length) o[s] = outline(s, segs, null);
+      }
     }
     // Only rooms on an unresolved boundary can supply it. Reserve the
     // ring/room comparisons and winding reads before doing the work.
