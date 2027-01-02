@@ -21,6 +21,7 @@
  * over the same furniture.
  *
  * The whole doorway counts, also where one panel of a `slide` door is fixed: which half stays shut is not read.
+ * Of a `glazed_sliding` door with `slide both` the middle half counts, since its outer two panels are fixed.
  *
  * An open leaf is no shape here: its loss is in the door's own clear width
  * (`AccessEdge.estimatedClearWidth`), and the smaller of the two holds.
@@ -46,6 +47,7 @@ import { drawnRisers } from "../stair-rise.js";
 import { lowByRisers, STAIR_HEADROOM_MM } from "../stair-low.js";
 import type { RVertical } from "../vertical.js";
 import { FLUSH_MM, WALK_COLUMN } from "./door-column-width.js";
+import { openPart } from "./door-pair-spans.js";
 import { doorwaySides } from "./outward-probe.js";
 import { pointInRoomBox, type RoomBox } from "./rooms.js";
 import { rectOf } from "./size-rect.js";
@@ -113,7 +115,7 @@ function doorwayOf(c: RDoor | ROpening, host: WallSegment, floor: (p: Point) => 
     at: { x: host.a.x + u.x * along, y: host.a.y + u.y * along },
     u,
     v: onPlus ? n : { x: -n.x, y: -n.y },
-    w: c.width / 2,
+    w: openPart(c).width / 2,
     h: host.thickness / 2,
     ends: [-along, len - along],
   };

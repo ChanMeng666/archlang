@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `impact` and a `lock` hold a `garage` door in place when its wall is only written the other way round and the door is
+  drawn as before. They reported `swing left in → left out`, though a `garage` door has no `swing`. Where the face it
+  parks on does change, they say `overhead projection changed sides`.
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island

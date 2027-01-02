@@ -23,8 +23,19 @@ import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, type Value, wi
 import { isPluginElement } from "./ir/side-tables.js";
 import { fmt3 } from "./num-format.js";
 import { tailEdge } from "./vertical.js";
+import { opensInMiddle } from "./analyze/door-pair-spans.js";
+import { segmentDirAt } from "./geometry.js";
 import { FAMILY_OF } from "./elements/fixtures-glyphs.js";
-import type { RClearAllow, ResolvedElement, ResolvedLevel, ResolvedPlan, RFurniture, ROpening, RWall } from "./ir.js";
+import type {
+  RClearAllow,
+  RDoor,
+  ResolvedElement,
+  ResolvedLevel,
+  ResolvedPlan,
+  RFurniture,
+  ROpening,
+  RWall,
+} from "./ir.js";
 
 /** The `_` fields the core stamps on a resolved element of any kind (zone, file, instance,
  *  placement, authorship, the error value): its bookkeeping, never a plugin's value. */
@@ -175,6 +186,29 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
     default:
       return {};
   }
+}
+
+/** Whether a door has no `swing` clause and still draws one face of its wall, the side its floor is on: a
+ *  `garage` door whose panel reaches in, and the moving pair of a four-panel `glazed_sliding` door. */
+export const facesFloor = (e: ResolvedElement): boolean =>
+  e.kind === "door" && (e.doorKind === "garage" ? e.lift?.depth !== 0 : opensInMiddle(e));
+
+/** The `swing` of `e` as its drawing shows it. Of a door that only {@link facesFloor} it is read on its wall taken
+ *  one way round, since a wall written backwards turns the word and not the door; no drawing shows a garage door's
+ *  with `lift vertical`. */
+export function asDrawn(e: ResolvedElement): ResolvedElement {
+  if (isPluginElement(e) || e.kind !== "door") return e;
+  if (!facesFloor(e)) return e.doorKind === "garage" ? ({ ...e, swing: undefined } as unknown as RDoor) : e;
+  if (!e.host) return e;
+  const d = segmentDirAt(e.host, e.at);
+  const back = Math.abs(d.x) > 1e-6 ? d.x < 0 : d.y < 0;
+  return back ? { ...e, swing: e.swing === "in" ? "out" : "in" } : e;
+}
+
+/** What changed of a door that only {@link facesFloor}, in words, where it is on the other face now. */
+export function faceDetail(a: RDoor, b: RDoor): string | undefined {
+  if (!facesFloor(a) || !facesFloor(b) || (asDrawn(a) as RDoor).swing === (asDrawn(b) as RDoor).swing) return undefined;
+  return b.doorKind === "garage" ? "overhead projection changed sides" : "panels changed sides";
 }
 
 /** {@link keyOf} with {@link writtenAside}: the pairing already accounts for the id. A plugin's

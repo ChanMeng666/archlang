@@ -414,8 +414,8 @@ suite("7. a `glazed_sliding` pair: four panels, the middle two sliding (issue #2
     const clearance = (s: string) =>
       lint(box(`slide ${s}`).replace("width 2000", "width 1200"))
         .filter((d) => d.code === "W_DOOR_CLEARANCE")
-        .map((d) => d.message);
-    expect(clearance("both").length).toBe(1);
+        .map((d) => [d.code, /leaves (\d+) mm/.exec(d.message)?.[1]]);
+    expect(clearance("both")).toEqual([["W_DOOR_CLEARANCE", "600"]]);
     expect(clearance("both")).toEqual(clearance("left"));
   });
 

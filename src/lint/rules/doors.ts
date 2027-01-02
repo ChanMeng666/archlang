@@ -49,6 +49,7 @@ import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../door-nib.js";
 import { passableDoorWidthMm, slidesClear } from "../passable-door.js";
 import { inLineRunOf } from "../in-line-run.js";
+import { opensInMiddle } from "../../analyze/door-pair-spans.js";
 import { isBypass, POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
 import { approachColumns, type ColumnHit, leafColumns } from "../standing-columns.js";
 import { sameStanding } from "../run-standing.js";
@@ -1405,13 +1406,16 @@ export const doorClearance: LintRule = {
       const leaf = activeLeafWidth(d);
       if (leaf >= rules.minDoorWidthMm) continue;
       if (isBypass(d.doorKind)) {
+        const four = opensInMiddle(d);
         out.push(
           cite(rules, "minDoorWidthMm", {
             severity: "warning",
             code: "W_DOOR_CLEARANCE",
             ...at(d),
-            message: `Door is ${bypassName(d.doorKind)} that leaves ${mm(leaf)} mm to walk through (under the ${rules.minDoorWidthMm} mm minimum nominal width): one panel of two moves.`,
-            hints: [`Widen it to at least ${mm(2 * rules.minDoorWidthMm)} mm, two ${rules.minDoorWidthMm} mm panels.`],
+            message: `Door is ${bypassName(d.doorKind)} that leaves ${mm(leaf)} mm to walk through (under the ${rules.minDoorWidthMm} mm minimum nominal width): ${four ? "the middle two of its four panels move" : "one panel of two moves"}.`,
+            hints: [
+              `Widen it to at least ${mm(2 * rules.minDoorWidthMm)} mm, ${four ? `half of it ${rules.minDoorWidthMm} mm` : `two ${rules.minDoorWidthMm} mm panels`}.`,
+            ],
           }),
         );
         continue;

@@ -51,7 +51,8 @@
  *   core's leaves for a swinging door, two of half the width for a `slide both` pair (card RM9.431),
  *   one panel across the jambs for every other kind. `doors: "plan"` (`--doors plan`)
  *   swings each of the core's leaves to the pose the plan draws (`openLeaf`) and stands a door that
- *   slides at its `open` (`door-slide.ts`, card RM9.145); a `bifold` or `garage` door (or an older
+ *   slides at its `open` (`door-slide.ts`, card RM9.145); a `bifold` or `garage` door,
+ *   or a `glazed_sliding` one with `slide both` (or an older
  *   Scene3D without the leaf's open tip or the door's `open`) keeps its closed panel, ledgered. The
  *   panel of a garage door that writes `lift` is in sections (`door-lift.ts`, card RM9.340). The 3D
  *   leaf is a fixed 40 mm (at most half the leaf) where the core draws max(40 mm, 2 pens) capped at
@@ -3491,7 +3492,7 @@ function levelNodes(
           );
           return;
         }
-        // No pose to draw (a bifold or garage door; or an older Scene3D, without the leaf's open tip or
+        // No pose to draw (a bifold or garage door; four glass panels; or an older Scene3D, without the leaf's open tip or
         // the door's `open`): it stays closed, and the ledger says so.
         ledger.push({
           kind: "door",

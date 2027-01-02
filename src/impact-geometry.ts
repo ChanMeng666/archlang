@@ -8,7 +8,16 @@ import { chargeSteps } from "./expr.js";
 import { type WallSegment, hasClosingSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
 import type { RClearAllow, RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
-import { allowKey, keyOf, sameCoordinate, sameFingerprint, seatedEdge, seatingText } from "./id-deltas.js";
+import {
+  allowKey,
+  faceDetail,
+  facesFloor,
+  keyOf,
+  sameCoordinate,
+  sameFingerprint,
+  seatedEdge,
+  seatingText,
+} from "./id-deltas.js";
 import { mmNumber } from "./keep-mm.js";
 import { keepHalfOf } from "./keep-summary.js";
 import type { LockViolation } from "./lock.js";
@@ -161,8 +170,9 @@ export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
       return nowDetail(followsWalls(a), followsWalls(b), "now follows a wall", "no longer follows a wall");
     if (a.kind === "route" && b.kind === "route")
       return nowDetail(!!a._shown, !!b._shown, "now shown", "no longer shown");
-    if ((a.kind === "door" && b.kind === "door") || (a.kind === "opening" && b.kind === "opening"))
-      return writtenDetail("head", a._head, b._head);
+    if (a.kind === "door" && b.kind === "door")
+      return [faceDetail(a, b) ?? "", ...writtenDetail("head", a._head, b._head)];
+    if (a.kind === "opening" && b.kind === "opening") return writtenDetail("head", a._head, b._head);
     if (a.kind === "window" && b.kind === "window") {
       const [p, q] = [a._corner?.at, b._corner?.at];
       const sill = (w: typeof a): number | undefined => (w._sillAuthored ? w.sill : undefined);
@@ -293,6 +303,8 @@ export function geometryChange(a: ResolvedElement, b: ResolvedElement): Change |
       if (!dx && !dy) continue;
       // Reversing the host can swap the order of two stationary jambs.
       if (p.length === 2 && samePoint(p[0]!, q[1]!) && samePoint(p[1]!, q[0]!)) {
+        if (a.kind === "door" && b.kind === "door" && facesFloor(a) && facesFloor(b) && !faceDetail(a, b))
+          return undefined;
         const detail = reversalDetail(b) ?? reversalDetail(a);
         return detail ? changed(detail) : undefined;
       }
