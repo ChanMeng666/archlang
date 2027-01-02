@@ -158,6 +158,12 @@ it("replies to broken and refused calls in the tools' own words", async () => {
 /** One phrase the rules reword, and its letters in an order they do not, as wide when drawn. */
 const PHRASE = "`archlang fix`";
 const NEUTRAL = "`gnalhcra xif`";
+/** `text` with the one for the other, word by word: a drawing breaks lines, and writes a room's name in capitals. */
+const asPhrase = (text: string): string =>
+  ["gnalhcra", "xif"].reduce((t, word) => {
+    const back = [...word].reverse().join("");
+    return t.replaceAll(word, back).replaceAll(word.toUpperCase(), back.toUpperCase());
+  }, text);
 
 it("leaves the author's words alone in every reply: a label, a title, a reason, the tree", async () => {
   const client = await connect();
@@ -193,7 +199,7 @@ it("leaves the author's words alone in every reply: a label, a title, a reason, 
     for (const [tool, args] of calls) {
       const got = asSaid(await call(client, tool, { source: make(PHRASE), ...args }));
       const neutral = asSaid(await call(client, tool, { source: make(NEUTRAL), ...args }));
-      expect(got, tool).toBe(neutral.replaceAll(NEUTRAL, PHRASE));
+      expect(got, tool).toBe(asPhrase(neutral));
       quoted += got.split(PHRASE).length - 1;
     }
   expect(quoted).toBeGreaterThan(50);
