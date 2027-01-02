@@ -84,6 +84,9 @@ export interface ParseCtx {
    *  furniture or fixture kind, a material? Optional, as `failNear` is: without it a caller reads
    *  every word as one it knows (`wallClauseAt`, `src/attach.ts`). */
   isLanguageWord?(word: string): boolean;
+  /** Is `word` the keyword of an element of this registry, a contextual one (`section`) included? {@link isStatementStart}
+   *  leaves those out. Optional, as `failNear` is: without it a caller knows the words of `isStatementStart` alone. */
+  isElementKeyword?(word: string): boolean;
 }
 
 /** Semantic-analysis facade handed to `ElementDef.resolve`. */

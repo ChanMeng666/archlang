@@ -162,7 +162,7 @@ export function noteSquare(
 /** The most characters of a name a dimension message or hint quotes. */
 const NAME_QUOTE_MAX = 40;
 /** A name as these messages quote it: whole, or its first {@link NAME_QUOTE_MAX} characters and `…`. */
-const cutName = (name: string): string => echoName(name, NAME_QUOTE_MAX);
+export const cutName = (name: string): string => echoName(name, NAME_QUOTE_MAX);
 /** Says so when the text quoted holds a cut name: it is otherwise misread as naming it whole. */
 const cutNote = (quoted: string): string => (quoted.includes("…") ? " (a name over 40 characters is cut at `…`)" : "");
 
@@ -292,22 +292,25 @@ const revealLooksMetric: LooksMetric = ([v]) => v! > 0 && v! < METRE_REVEAL_MM;
 /**
  * The written `reveal <face> <mm>` and `frame <mm>` of a window, each said out loud where it reads as metres
  * (`W_LENGTH_IN_METRES`), as {@link noteWidth} does for a width: a length that says its unit is never metres, and a
- * name or a sum gets no clause to paste. `thickness` is the wall's, where it is known: a length that as metres is
- * deeper than the wall was not meant as metres, and is quiet. Where the two together would not fit as metres, the
- * hint gives no clause either.
+ * name or a sum gets no clause to paste. `thickness` is the wall's, where it is known (one that itself reads as
+ * metres is not): a length that as metres is deeper than the wall was not meant as metres, and is quiet. Where the
+ * two together would not fit as metres, `unwritten` mm of a frame left to its default among them, the hint gives no
+ * clause either, nor where the clause names a room too long to print (`cut`).
  */
 export function noteRevealMetres(
   ctx: ResolveCtx,
-  clauses: readonly { what: string; e: Expr; written: number }[],
+  clauses: readonly { what: string; cut?: boolean; e: Expr; written: number }[],
+  unwritten: number,
   thickness: number | undefined,
   span: Span | undefined,
 ): void {
-  const room = ctx.unitMeant || thickness === undefined ? Infinity : thickness;
+  const known = thickness !== undefined && !ctx.unitMeant && !thicknessLooksMetric([thickness]);
+  const room = known ? thickness : Infinity;
   const metric = clauses.map(
     (c) => revealLooksMetric([c.written]) && c.written * 1000 <= room && ctx.dimOf?.(c.e) !== DIM_LENGTH,
   );
-  const meant = clauses.reduce((sum, c, i) => sum + (metric[i] ? c.written * 1000 : c.written), 0);
-  for (const [i, { what, e, written }] of clauses.entries())
+  const meant = clauses.reduce((sum, c, i) => sum + (metric[i] ? c.written * 1000 : c.written), unwritten);
+  for (const [i, { what, cut, e, written }] of clauses.entries())
     if (metric[i])
       noteMetres(
         ctx,
@@ -317,7 +320,7 @@ export function noteRevealMetres(
         wordSpanOf(e) ?? span,
         revealLooksMetric,
         // Half a micrometre of float noise (`0.1` and `0.38` of a 480 wall) is no excess.
-        { metres: () => true, literal: e.t === "num" && meant <= room + 0.0005 },
+        { metres: () => true, literal: e.t === "num" && !cut && meant <= room + 0.0005 },
       );
 }
 

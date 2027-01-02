@@ -556,6 +556,19 @@ suite("W_LENGTH_IN_METRES on a window's `reveal` and `frame` (RM9.1126)", () => 
     expect(found(house("frame F", "  let F = 0.07\n")).map((d) => d.hints)).toEqual([WHERE_SET]);
     expect(found(house("frame 0.03 + 0.04")).map((d) => d.hints)).toEqual([WHERE_SET]);
     expect(found(house("reveal outside 0.4 frame 0.1")).map((d) => d.hints)).toEqual([WHERE_SET, WHERE_SET]);
+    // A frame left out is 60 mm deep, and has to fit beside the distance: 250 and 60 do not fit a wall of 300.
+    expect(found(house("reveal outside 0.25", "", 300)).map((d) => d.hints)).toEqual([WHERE_SET]);
+    for (const [c, wall] of [
+      ["reveal outside 0.24", 300],
+      ["reveal inside 0.1", 300],
+      ["reveal outside 0.42", 480],
+    ] as const) {
+      const fixed = pasted(house(c, "", wall));
+      expect(
+        all(fixed).filter((d) => d.severity === "error"),
+        c,
+      ).toEqual([]);
+    }
     // Exactly the wall fits, float noise or not.
     for (const c of ["reveal outside 0.38 frame 0.1", "reveal outside 0.41 frame 0.07"])
       expect(
@@ -564,6 +577,27 @@ suite("W_LENGTH_IN_METRES on a window's `reveal` and `frame` (RM9.1126)", () => 
       ).toBe(true);
     // Too little to be a length in metres either: no hint gives a clause that would be reported again.
     expect(found(house("frame 0.001")).map((d) => d.hints)).toEqual([undefined]);
+  });
+
+  it("speaks beside a wall thickness that is in metres too, and the three hints pasted in clear it", () => {
+    const src = plan(
+      "  room id=r at (0,0) size 6000x5000 uses living\n  wall id=w exterior thickness 0.48 { (0,0) (6000,0) (6000,5000) (0,5000) close }\n" +
+        "  window on w at 2000 from start width 1200 reveal outside 0.1",
+    );
+    expect(found(src).map((d) => d.hints![0])).toEqual([
+      "If you meant metres, write `thickness 480`.",
+      "If you meant metres, write `reveal outside 100`.",
+    ]);
+    const fixed = src.replace("thickness 0.48", "thickness 480").replace("outside 0.1", "outside 100");
+    expect(all(fixed).filter((d) => d.severity === "error" || d.code === "W_LENGTH_IN_METRES")).toEqual([]);
+  });
+
+  it("cuts a long room id, and then gives no clause, which could not be pasted", () => {
+    const id = `r${"x".repeat(5000)}`;
+    const [d] = found(house("reveal r 0.1").replaceAll(/\br\b/g, id));
+    expect(d!.message.length).toBeLessThan(200);
+    expect(d!.message).toContain("… 0.1 is read as 0.1 mm");
+    expect(d!.hints).toEqual(WHERE_SET);
   });
 
   it("in a placed component, at every turn: a literal gets its clause, a parameter does not", () => {

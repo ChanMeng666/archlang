@@ -3327,9 +3327,10 @@ mm; the ADA 2010 Standards 604.2's 16–18 in lies inside it). Only a straight w
 beside the pan holds no rail. Measured as the side-clearance rule measures, hint only.
 
 A negation before the word takes the label out. In English these are "non", "no", "not", "never", "without",
-"cannot", "isn't" and the like, "unsuitable" and "inaccessible", also in "not suitable for wheelchair users". "pas", "sans",
+"cannot", "isn't" and the like, "unsuitable" and "inaccessible", also in "not suitable for wheelchair users", "no longer
+accessible" and "does not have wheelchair access". "pas", "sans",
 "kein", "nicht", "ohne", "sin", "não", "sem" and "senza" count too. In Chinese, 非, 不, 无, 没有, 未 and 缺 count, alone or with a
-verb of providing or suiting: 「未设无障碍」, 「不设无障碍」, 「不适合无障碍」. Any other word in between ends the negation, so
+verb of providing or suiting: 「未设无障碍」, 「未建无障碍」, 「不适合无障碍」, 「无法作为无障碍卫生间」. Any other word in between ends the negation, so
 「无性别无障碍卫生间」 is an accessible room. A negation after the word, as in 「无障碍：无」, is not read.
 
 `W_ACCESSIBLE_WC_NO_SEAT` reads the same labels: it fires once for a room that holds a `squat_wc` and no `wc`, since

@@ -500,8 +500,8 @@ const SIZE_GOES_ON: ReadonlySet<string> = new Set(["star", "slash", "percent", "
  * parenthesised or negated expression, or a name that is no clause word, no statement keyword and
  * not the start of an assignment. Anything else leaves `boards` the bare word it always was (an
  * unknown floor, `W_UNKNOWN_MATERIAL`), so `… floor boards room id=b …` still reads two rooms. The size may
- * also start the next line, where a name is one only with an `x` or an operator after it: any other
- * name there begins a statement.
+ * also start the next line, where a name is one only with an `x` or an operator after it, and is no
+ * element's keyword: any other name there begins a statement.
  */
 function boardsSizeAt(ctx: ParseCtx, line: number): boolean {
   const t = ctx.peek();
@@ -515,8 +515,11 @@ function boardsSizeAt(ctx: ParseCtx, line: number): boolean {
   )
     return false;
   if (t.value === "faces" && (ROOM_EDGES as readonly string[]).includes(ctx.peek(1).value)) return false;
-  if (t.line !== line && !(after.type === "ident" && after.value === "x") && !SIZE_GOES_ON.has(after.type))
-    return false;
+  if (t.line !== line) {
+    // `section x (…)` is the section named x: its keyword is contextual, so no statement start.
+    if (ctx.isElementKeyword?.(t.value)) return false;
+    if (!(after.type === "ident" && after.value === "x") && !SIZE_GOES_ON.has(after.type)) return false;
+  }
   return (
     t.type === "ident" &&
     !BOARDS_SIZE_STOP_WORDS.has(t.value) &&

@@ -269,11 +269,12 @@ export function isClause(ctx: ParseCtx, word: string): boolean {
 }
 
 /** `word` as a clause that may also start the line after its statement: no statement of the language begins with it
- *  there but a plugin's own, an assignment or a call, and each of those stays one. On the statement's line it reads
- *  as {@link isClause} does. */
+ *  there but a plugin's own (a contextual keyword too), an assignment or a call, and each of those stays one. On the
+ *  statement's line it reads as {@link isClause} does. */
 export function isWrappingClause(ctx: ParseCtx, word: string): boolean {
   if (!ctx.isKeyword(word)) return false;
-  return ctx.peek().line === ctx.peek(-1).line ? isClause(ctx, word) : !startsStatement(ctx, word);
+  if (ctx.peek().line === ctx.peek(-1).line) return isClause(ctx, word);
+  return !ctx.isElementKeyword?.(word) && !startsStatement(ctx, word);
 }
 
 /**

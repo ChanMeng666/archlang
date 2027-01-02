@@ -54,7 +54,7 @@ places, where the word at the start of the next line would be read as a new stat
 |---|---|
 | `room` | the pattern after `floor` (`floor tile`, `floor boards`); `clear <W>x<D>`; `faces <edge> <class>` |
 | `wall` | `face left\|right` |
-| `door` | a kind word among the clauses; `lift` and its value; `on <stair>.landing` |
+| `door` | a kind word among the clauses; `lift` and its value; `leaf`; `clear opening`; `on <stair>.landing <n>` |
 | `window` | a kind word among the clauses; `reveal` and `frame` with their values |
 | `furniture` | `allow <kind>` and `within` |
 | `stair` | `rail` and its sides |
@@ -62,9 +62,12 @@ places, where the word at the start of the next line would be read as a new stat
 | `roof_window` | `roof`; `status` |
 | `outdoor` | `steps` and all its words |
 | `zone` | `fill` |
+| `datum` | `level` and its number (`datum level 0`) |
 | Settings | `hidden` after `scale`, `north` or `title`; `clear` after `height` or `dims auto rooms`; `route` after `show` |
 
-A clause word that starts a line with `=` or `(` after it is an assignment or a component call, never the clause.
+`floor_offset` or `mirror` at the start of a line with `=` or `(` after it is an assignment or a component call, never the
+clause. Most other clause words are still the clause there: under `furniture sofa at (0,0) size 2000x900`, a line
+`rotate (90)` turns the sofa, and `rotate = 2` is an error.
 `archlang fmt` puts each statement's clauses back on one line.
 
 ## Line endings and source edits

@@ -105,6 +105,7 @@ import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
 import { floorClause, roomUsesOutdoorHint, USE_SET, usesClause } from "./elements/room.js";
 import { floorOffsetClause } from "./floor-offset.js";
 import {
+  ALLOW_NO_KIND,
   missingClause,
   readClauses,
   refuseClauseExpectation,
@@ -112,7 +113,6 @@ import {
   type TailClause,
 } from "./clause-order.js";
 import {
-  ALLOW_WORDS,
   ATTRIBUTE_KEYWORDS,
   OUTDOOR_STEPS_WORDS,
   REVEAL_CLAUSE_WORDS,
@@ -279,23 +279,48 @@ const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
   ]),
 ]);
 
+/** Whether a clause word can go on from a statement whose names and words so far are these, in order. */
+type GoesOnFrom = (words: readonly string[]) => boolean;
+/** The clause is written once, and `word` says it was. */
+const unwritten =
+  (word: string): GoesOnFrom =>
+  (words) =>
+    !words.includes(word);
+/** The last of the words `among` the statement wrote is one of `ok`. */
+const follows =
+  (among: ReadonlySet<string>, ...ok: readonly string[]): GoesOnFrom =>
+  (words) => {
+    for (let i = words.length - 1; i >= 0; i--) if (among.has(words[i]!)) return ok.includes(words[i]!);
+    return false;
+  };
+/** What ends the reach of a zone's `allow`: a furniture clause, or the other `clear behind`, which takes none. */
+const AFTER_ZONE: ReadonlySet<string> = new Set([...ALLOW_NO_KIND, "behind", "sections"]);
+
 /**
  * The clause words each statement reads only on the line of the word before them, since the next line may begin a
  * statement or the reference keeps them there: written on a line of their own they are an unknown statement, whose
- * hint says so. A window's have one in {@link STRAY_CLAUSE_HINTS}; a kind word begins the
+ * hint says so where the joined lines read. A window's have one in {@link STRAY_CLAUSE_HINTS}; a kind word begins the
  * next statement by design, and a roof's clauses are refused as they always were (pinned by its byte-identity law).
  */
-const OWN_LINE_CLAUSES: Readonly<Record<string, readonly string[]>> = {
-  room: ["faces"],
-  door: ["lift", "on"],
-  furniture: ALLOW_WORDS,
-  stair: ["rail"],
-  roof_window: ["status"],
-  outdoor: OUTDOOR_STEPS_WORDS,
-  dims: ["clear"],
-  height: ["clear"],
-  scale: ["hidden"],
-  north: ["hidden"],
+const OWN_LINE_CLAUSES: Readonly<Record<string, Readonly<Record<string, GoesOnFrom>>>> = {
+  room: { faces: () => true },
+  door: {
+    lift: unwritten("lift"),
+    leaf: unwritten("leaf"),
+    clear: unwritten("clear"),
+    on: (words) => !words.some((w) => w.endsWith("landing")),
+  },
+  furniture: {
+    allow: follows(AFTER_ZONE, "clear", "allow", "within"),
+    within: follows(AFTER_ZONE, "allow"),
+  },
+  stair: { rail: unwritten("rail") },
+  roof_window: { status: unwritten("status") },
+  outdoor: { steps: unwritten("steps"), drop: follows(new Set(OUTDOOR_STEPS_WORDS), "going") },
+  dims: { clear: (words) => words[words.length - 1] === "rooms" },
+  height: { clear: unwritten("clear") },
+  scale: { hidden: unwritten("hidden") },
+  north: { hidden: unwritten("hidden") },
 };
 
 /** The plan body's own scope (AF4). */
@@ -494,6 +519,7 @@ class Parser {
       failExpected: (msg, expected, at) => this.#fail(msg, at?.t, { span: at?.span, near: at?.near, expected }),
       diag: this.diag,
       isLanguageWord: (word) => this.#isLanguageWord(word),
+      isElementKeyword: (word) => this.registry.byKeyword.has(word),
       report: (code, message, span) => this.#report({ severity: "error", message, code, span }),
     };
   }
@@ -774,6 +800,8 @@ class Parser {
    *  block has none yet. A line can hold several statements (`level 1 { roof … }`), and a statement
    *  several lines, so the first word of a line says neither. */
   #lead = "";
+  /** Where that word stands among the tokens. */
+  #leadAt = 0;
 
   /** Whether a diagnostic reported now is kept ({@link report}'s own test). */
   #reportable(): boolean {
@@ -983,6 +1011,7 @@ class Parser {
 
     while (!this.#isType("rcurly") && !this.#isType("eof")) {
       const t = this.#peek();
+      const at = this.#pos;
       const start = t.start;
       try {
         if (t.type !== "ident")
@@ -1157,6 +1186,7 @@ class Parser {
         plan.body.push(this.#recover(e, t));
       } finally {
         this.#lead = t.value;
+        this.#leadAt = at;
       }
     }
     // A missing closing brace is reported but the partial plan is still returned.
@@ -3203,9 +3233,17 @@ class Parser {
   /** The hint for a clause word of the statement above that started a line ({@link OWN_LINE_CLAUSES}). */
   #ownLineHint({ line, value }: Token): string | undefined {
     const lead = this.#lead;
-    if (this.#peek(-1).line === line || !Object.hasOwn(OWN_LINE_CLAUSES, lead)) return undefined;
-    if (!OWN_LINE_CLAUSES[lead]!.includes(value)) return undefined;
-    return `\`${value}\` belongs to the \`${lead}\` above it and is read only on the line of the word before it: join the two lines`;
+    if (!Object.hasOwn(OWN_LINE_CLAUSES, lead) || !Object.hasOwn(OWN_LINE_CLAUSES[lead]!, value)) return undefined;
+    const closed = this.#peek(-1).type === "rcurly";
+    if (!closed && this.#peek(-1).line === line) return undefined;
+    const words: string[] = [];
+    for (let i = this.#leadAt + 1; i < this.#pos; i++)
+      if (this.toks[i]!.type === "ident") words.push(this.toks[i]!.value);
+    if (!OWN_LINE_CLAUSES[lead]![value]!(words)) return undefined;
+    const whose = `\`${value}\` belongs to the \`${lead}\` above it`;
+    // After a block nothing of the statement can follow: a stair's `rail` goes before its `{`.
+    if (closed) return lead === "stair" ? `${whose}: write it before the \`{\`, on the same line` : undefined;
+    return `${whose} and is read only on the line of the word before it: join the two lines`;
   }
 
   /** Parse a `{ … }` block of body statements (with per-statement recovery). */
@@ -3256,12 +3294,14 @@ class Parser {
     const body: Statement[] = [];
     while (!this.#isType("rcurly") && !this.#isType("eof")) {
       const stmtTok = this.#peek();
+      const at = this.#pos;
       try {
         body.push(this.#parseOneBodyStatement(components, selfName));
       } catch (e) {
         body.push(this.#recover(e, stmtTok));
       } finally {
         this.#lead = stmtTok.value;
+        this.#leadAt = at;
       }
     }
     BLOCK_SPANS.set(body, { start: open.end, end: this.#peek().start });

@@ -358,7 +358,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Some clauses can now start a line of their own, as the others could: a room's `floor_offset`, the size after
   `floor boards`, `mirror` on a piece of furniture and `turn` on a stair landing. They stopped with `E_PARSE`, and the
   language reference did not say they had to stay on the line. `floor` and its pattern still go on one line, and the error
-  now says so. So does the error for other clauses that must stay on their statement's line, such as a door's `lift` or a
+  now says so. So does the error for some other clauses that must stay on their statement's line, such as a door's `lift` or a
   surface's `steps`. The reference [lists them all](https://archlang.uk/language-reference#line-breaks-inside-a-statement).
   Plans that compiled before draw the same.
 - **Behaviour change.** A window's `reveal` or `frame` written in metres, such as `reveal outside 0.1 frame 0.07`, now
@@ -366,7 +366,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   length is written as a number and would fit the wall, the hint gives it in millimetres. A length with its unit, such as
   `0.1m`, is not reported. See [`W_LENGTH_IN_METRES`](https://archlang.uk/error-codes#w_length_in_metres).
 - A room label that says it is not accessible is no longer read as accessible in more wordings: 「未设无障碍」, 「不设无障碍」,
-  「不适合无障碍」 and the like in Chinese, "not suitable for wheelchair users" in English, and "pas", "sans", "kein", "nicht",
+  「不适合无障碍」 and the like in Chinese, "not suitable for wheelchair users" and "no longer accessible" in English, and "pas", "sans", "kein", "nicht",
   "ohne", "sin", "não", "sem" or "senza" before the word. Such a room no longer raises `W_ACCESSIBLE_WC_SIDE_WALL` or
   `W_ACCESSIBLE_WC_NO_SEAT`. See [`W_ACCESSIBLE_WC_SIDE_WALL`](https://archlang.uk/error-codes#w_accessible_wc_side_wall).
 

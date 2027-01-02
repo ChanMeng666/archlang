@@ -624,7 +624,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/level-aware.test.ts` — Product roadmap RM9.10: level awareness on a plan of `level` blocks, the five places the card names. Imports `src/index.ts`.
 - `test/level-filename-lockstep.test.ts` — ONE per-storey file-naming scheme, three implementations — welded here. Imports `src/cli/io.ts`.
 - `test/levels.test.ts` — Multi-storey `level` blocks: one drawing per storey. Imports `src/ast.ts`, `src/elements/defs.ts`, `src/error-catalog.ts`, `src/index.ts`, `src/parser.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`.
-- `test/line-breaks.test.ts` — Where a statement's line may break (RM9.1111). Imports `src/index.ts`, `src/lexer.ts`, `src/parser.ts`.
+- `test/line-breaks.test.ts` — Where a statement's line may break (RM9.1111). Imports `src/elements/defs.ts`, `src/index.ts`, `src/lexer.ts`, `src/parser.ts`, `src/registry.ts`.
 - `test/lint-accessible-wc-no-seat.test.ts` — `W_ACCESSIBLE_WC_NO_SEAT` (card RM9.1031, `src/lint/rules/clearances.ts`): a room labelled accessible whose only WC is a squat pan. Imports `src/index.ts`.
 - `test/lint-accessible-wc-side-wall.test.ts` — `W_ACCESSIBLE_WC_SIDE_WALL` (plan-soundness PS2.74, `src/lint/rules/clearances.ts`): a WC in a room whose label says accessible, with its centreline farther than `wcAccessibleSideWallMaxMm` (500 mm, Approved Document... Imports `src/index.ts`, `src/lint/clearance-measure.ts`, `test/helpers/corpus.ts`.
 - `test/lint-attribution-budget.test.ts` — W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-measures. Imports `src/analyze/circulation.ts`, `src/analyze/room-bottlenecks.ts`, `src/index.ts`, `src/lint/work.ts`.

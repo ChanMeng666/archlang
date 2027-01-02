@@ -8,6 +8,8 @@ import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, format, lint } from "../src/index.js";
 import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
+import { BUILTIN_DEFS } from "../src/elements/defs.js";
+import { createRegistry, type ElementDef } from "../src/registry.js";
 
 const plan = (body: string): string => `plan "T" {\n${body}\n}\n`;
 
@@ -39,6 +41,7 @@ const STATEMENTS: readonly (readonly [name: string, source: string])[] = [
   ],
   ["door", "door id=d hinged at (0,0) width 900 wall w hinge near start swing into a open 0.5 lift high 30 head 2100"],
   ["door kind late", "door id=d on a.top at center width 900 sliding slide left"],
+  ["door sizes", "door id=d on w at 50% width 900 leaf 826 clear opening 765 swing in"],
   ["door lift", "door id=d on w at 50% width 900 lift standard"],
   ["door landing", "door id=d on w at 50% width 900 on st.landing 2"],
   ["door from", "door id=d on w at 900 from face start to jamb width 900 hinge left swing in"],
@@ -59,6 +62,10 @@ const STATEMENTS: readonly (readonly [name: string, source: string])[] = [
   [
     "furniture poly",
     'furniture counter polygon (0,0) (1,0) (1,1) label "S" seating edge from (0,0) to (1,0) stools 2 overhang 300 in a',
+  ],
+  [
+    "furniture back",
+    'furniture worktop id=k back (0,0) (900,0) (900,900) depth 600 side left label "x" clear front 900 allow chair in a',
   ],
   ["dim", 'dim clear (0,0) -> (100,0) offset 300 text "x"'],
   ["dim radius", 'dim radius w segment north offset 300 text "x"'],
@@ -103,6 +110,16 @@ const STATEMENTS: readonly (readonly [name: string, source: string])[] = [
   ["legend", "legend all"],
   ["notes", 'notes "a" "b"'],
   ["show", "show route ped"],
+  ["datum", 'datum level 0 level 0 "G" { }'],
+  ["sheet text", 'sheet text { decimal "," deck "P" }'],
+  ["theme", 'theme { font "x" }'],
+  ["style", 'style wall { stroke: "#1f2a24" }'],
+  ["axes", "axes { x at 0, 500 y at 0, 50 }"],
+  ["site", "site { street south hemisphere north boundary (0,0) (1,0) (1,1) ground 0 }"],
+  ["title fields", 'title { project "x" date "y" }'],
+  ["component", "component c(n) { column at (0,0) size n x 200 }"],
+  ["for", "for i in 0..2 { column at (i,0) size 200x200 }"],
+  ["if", "if 1 > 2 { column at (0,0) size 2x2 } else { column at (0,0) size 3x3 }"],
   ["title", "title hidden"],
   ["keep", "keep offset a.left from b.left 900 soft"],
   ["keep equal", "keep equal width a b hard"],
@@ -138,11 +155,13 @@ const ONE_LINE: Readonly<Record<string, readonly string[]>> = {
   "wall face": ["new ⏎ face", "face ⏎ left"],
   door: ["0.5 ⏎ lift", "high ⏎ 30"],
   "door kind late": ["900 ⏎ sliding"],
+  "door sizes": ["900 ⏎ leaf", "826 ⏎ clear"],
   "door lift": ["900 ⏎ lift"],
   "door landing": ["900 ⏎ on", "on ⏎ st.landing", "st.landing ⏎ 2"],
   window: ["900 ⏎ casement", "2100 ⏎ reveal", "reveal ⏎ outside", "outside ⏎ 100", "100 ⏎ frame", "frame ⏎ 70"],
   furniture: ["600 ⏎ allow", "allow ⏎ table", "table ⏎ within", "corners ⏎ allow", "allow ⏎ chair"],
   stair: ["900 ⏎ rail", "rail ⏎ left", "left ⏎ right"],
+  "furniture back": ["900 ⏎ allow", "allow ⏎ chair"],
   "stair block": ["900 ⏎ rail", "rail ⏎ left"],
   "roof overhang": ["300 ⏎ verge", "w ⏎ status"],
   "roof ridge": [
@@ -188,6 +207,7 @@ const ONE_LINE: Readonly<Record<string, readonly string[]>> = {
   dims: ["rooms ⏎ clear"],
   show: ["show ⏎ route"],
   title: ["title ⏎ hidden"],
+  datum: ["datum ⏎ level", "level ⏎ 0"],
 };
 
 /** The tree without its places in the source. */
@@ -275,6 +295,63 @@ suite("the clauses that may start a line (RM9.1111)", () => {
     }
   });
 
+  it("a contextual keyword on the next line is its statement, never the boards' size", () => {
+    // None is a statement keyword (`let section = 1` parses), so the size has to leave each alone itself.
+    for (const [next, kind] of [
+      ["section x (0,2000) -> (6000,2000) look north", "section"],
+      ["section 1 (0,2000) -> (6000,2000) look north", "section"],
+      ["section id (0,2000) -> (6000,2000) look north", "section"],
+      ["route ped (0,0) (1000,1000)", "route"],
+      ["route id=x ped (0,0) (1000,1000)", "route"],
+      ["roof_window at (1000,1000) width 900 length 900", "roof_window"],
+      ["roof_window id=x at (1000,1000) width 900 length 900", "roof_window"],
+      ["show route ped", undefined],
+      ['sheet text { decimal "," }', undefined],
+      ['datum level 0\n  level 0 "G" { }', "level"],
+    ] as const) {
+      const { plan: node, diagnostics } = parse(plan(`  room id=a at (0,0) size 6000x4000 floor boards\n  ${next}`));
+      // A `level` beside a plan-level room is its own error, `E_LEVEL_MIX`: both are read.
+      expect(
+        diagnostics.map((d) => d.code),
+        next,
+      ).toEqual(kind === "level" ? ["E_LEVEL_MIX"] : []);
+      expect(
+        node!.body.map((s) => s.kind),
+        next,
+      ).toEqual(["room", ...(kind ? [kind] : [])]);
+      expect(JSON.stringify(node!.body[0]), next).not.toContain('"boards":{');
+    }
+    const x = plan("  room id=a at (0,0) size 6000x4000 floor boards\n  section x (0,2000) -> (6000,2000) look north");
+    const { errors, diagnostics } = compile(x, { noCache: true });
+    expect(errors).toEqual([]);
+    expect(diagnostics.map((d) => d.code)).toEqual(["W_UNKNOWN_MATERIAL"]);
+  });
+
+  it("a plugin's contextual `mirror` on the next line is its statement", () => {
+    const plugin: ElementDef = {
+      ...BUILTIN_DEFS.find((d) => d.kind === "column")!,
+      kind: "mirror",
+      keyword: "mirror",
+      contextual: (ctx) => ctx.peek(1).value === "at",
+      parse(ctx) {
+        const kw = ctx.eatKeyword("mirror");
+        ctx.eatKeyword("at");
+        ctx.parsePoint();
+        return { kind: "mirror", id: "", line: kw.line } as never;
+      },
+    };
+    const src = plan("  furniture sofa at (0,0) size 2000x900\n  mirror at (5,5)");
+    const { plan: node, diagnostics } = parse(src, createRegistry([plugin]));
+    expect(diagnostics).toEqual([]);
+    expect(node!.body.map((s) => s.kind)).toEqual(["furniture", "mirror"]);
+  });
+
+  it("another clause word before `=` or `(` on the next line is still the clause", () => {
+    const sofa = "furniture sofa at (0,0) size 2000x900";
+    expect(tree(`${sofa}\nrotate (90)`)).toEqual(tree(`${sofa} rotate (90)`));
+    expect(tree(`let rotate = 1\n${sofa}\nrotate = 2`).errors).toHaveLength(1);
+  });
+
   it("an assignment or a call of the clause's name on the next line stays that statement", () => {
     const room = "room id=a at (0,0) size 6000x4000 uses living";
     const sofa = "furniture sofa_l at (500,500) size 2600x1600";
@@ -312,6 +389,10 @@ suite("a clause that stays on the line says so where it does not", () => {
     const rows: [line: string, word: string, rest: string][] = [
       ["door on w at 50% width 900", "lift", "standard"],
       ["door on w at 50% width 900", "on", "st.landing"],
+      ["door on w at 50% width 900", "leaf", "826"],
+      ["door on w at 50% width 900 leaf 826", "clear", "opening 765"],
+      ["furniture sofa at (0,0) clear front 600 allow table", "within", "50"],
+      ["outdoor deck at (0,0) size 900x900 steps down top risers 3 going 300", "drop", "450"],
       ["furniture sofa at (0,0) clear front 600", "allow", "table"],
       ["stair at (0,0) size 1000x3000 dir up", "rail", "left"],
       ["outdoor deck at (0,0) size 900x900", "steps", "down top risers 3 going 300"],
@@ -329,6 +410,30 @@ suite("a clause that stays on the line says so where it does not", () => {
       );
       expect(tree(`${line} ${word} ${rest}`).errors, line).toEqual([]);
     }
+    // Where the joined lines would not read, nothing says to join them.
+    for (const [line, rest] of [
+      ["dims auto all", "clear"],
+      ["dims auto rooms clear", "clear"],
+      ["height 3000 clear 2500", "clear 2400"],
+      ["north up hidden", "hidden"],
+      ["furniture sofa at (0,0) size 1x1", "allow table"],
+      ['furniture sofa at (0,0) clear front 600 label "x"', "allow table"],
+      ["furniture sofa at (0,0) clear front 600", "within 50"],
+      ["door on w at 50% width 900 on st.landing 1", "on st.landing 2"],
+      ["outdoor deck at (0,0) size 900x900", "drop 450"],
+      ["level 1 height 3000 { }", "clear 2500"],
+    ]) {
+      expect(tree(`${line} ${rest}`).errors.length, line).toBeGreaterThan(0);
+      expect(hints(`${line}\n  ${rest}`).join(), line).not.toContain("join the two lines");
+    }
+    // A stair's block has closed: its railing goes before it, whether on the next line or this one.
+    const flights = "{ flight at (0,0) size 900x3000 risers 9 }";
+    for (const gap of ["\n", " "])
+      expect(hints(`stair dir up width 900 ${flights}${gap}rail left`)).toEqual([
+        "`rail` belongs to the `stair` above it: write it before the `{`, on the same line",
+      ]);
+    expect(hints(`stair dir up width 900 rail left ${flights}\nrail right`)).toEqual([]);
+    expect(tree(`stair dir up width 900 rail left ${flights}`).errors).toEqual([]);
     // After another statement the word belongs to nothing above it.
     expect(hints("column at (0,0) size 1x1\n  lift standard")).toEqual([]);
   });

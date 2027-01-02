@@ -12,7 +12,7 @@ import { failExpected, isClause, type TailClause } from "../clause-order.js";
 import { evaluateIn } from "../evaluator.js";
 import type { Expr } from "../expr.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
-import { noteRevealMetres, parseSnapLength } from "../ir/silent-accepts.js";
+import { cutName, noteRevealMetres, parseSnapLength } from "../ir/silent-accepts.js";
 import { fmtMessage } from "../num-format.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
 
@@ -104,12 +104,14 @@ export function resolveReveal(n: WindowNode, ctx: ResolveCtx, thickness?: number
   if (r && !REVEAL_FACES.includes(r.from)) noteIdUse("room", r.from, n, "reveal");
   const mm = r && evaluateIn(ctx, r.mm);
   const depth = frame !== undefined ? evaluateIn(ctx, frame) : FRAME_DEPTH;
+  const from = r && cutName(r.from);
   noteRevealMetres(
     ctx,
     [
-      ...(r ? [{ what: `reveal ${r.from}`, e: r.mm, written: mm! }] : []),
+      ...(r ? [{ what: `reveal ${from}`, cut: from !== r.from, e: r.mm, written: mm! }] : []),
       ...(frame !== undefined ? [{ what: "frame", e: frame, written: depth }] : []),
     ],
+    r && frame === undefined ? FRAME_DEPTH : 0,
     thickness,
     n.span,
   );
