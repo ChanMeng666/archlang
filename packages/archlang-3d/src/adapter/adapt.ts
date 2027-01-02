@@ -5,7 +5,8 @@
  * core's other public outputs, and only for a plan that needs them: a reflected piece's `mirror`
  * (Plan JSON, `mirroredIds`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
  * (`describe()`, `authoredSlabs`) and the wall a flat `roof overhang` or a joined wing's follows (`describe()`, `followedWalls`)
- * and the height of an `outdoor` surface's `steps` (`describe()`, `stepsFacts`). A plan the
+ * and the height of an `outdoor` surface's `steps` (`describe()`, `stepsFacts`). So do the stools of an island
+ * (`describe()`, `seatedIslands`). A plan the
  * core does not resolve, or one with nothing to raise, is refused with a code and the reason;
  * nothing is guessed.
  */
@@ -17,8 +18,8 @@ import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
 import { writtenPolygons } from "../scene3d/polygon-carry.js";
 import { type TerrainIncomplete, type TerrainTooLarge, terrainTooLarge } from "../scene3d/terrain.js";
-import type { Scene3D } from "../scene3d/types.js";
-import { um } from "../units.js";
+import type { Pt, Scene3D, SeatedSide } from "../scene3d/types.js";
+import { um, umPoint } from "../units.js";
 
 /** A warning of the package's own, on one storey. */
 export type Warning3D = (MixedHeightJoint | FloorOverlap | TerrainTooLarge | TerrainIncomplete) & { level: number };
@@ -189,6 +190,34 @@ export function stepsFacts(
     );
   });
 }
+
+/**
+ * Per storey of `levels`, the cabinets, the seated side and the stools of each island with a `seating`, by its id (card
+ * RM9.957), from the core's public `describe()`. Called only for a plan that may write one ({@link mayBeSeated}).
+ */
+export function seatedIslands(
+  source: string,
+  world: World | undefined,
+  levels: readonly number[],
+): Array<ReadonlyMap<string, SeatedSide>> {
+  const d = core.describe(source, world ? { world } : {});
+  return levels.map((n) => {
+    const pieces = d.levels ? d.levels.find((l) => l.level === n)?.furniture : d.furniture;
+    return new Map(
+      (pieces ?? []).flatMap(({ id, cabinet, seating }): Array<[string, SeatedSide]> => {
+        const side = seating?.[0];
+        if (!side || !cabinet) return [];
+        const edge: [Pt, Pt] = [umPoint(side.from), umPoint(side.to)];
+        return [[id, { cabinet: cabinet.map(umPoint), edge, stools: side.stools.map(umPoint) }]];
+      }),
+    );
+  });
+}
+
+/** Whether the plan may seat an island: it holds one, and the word is in its text or could be in a file it imports. */
+const mayBeSeated = (source: string, plan: PlanNode | undefined, storeys: readonly Storey[]): boolean =>
+  (source.includes("seating") || !!plan?.imports.length) &&
+  storeys.some((s) => s.ir.elements.some((e) => e.kind === "furniture" && assetFor(e.category) === "t0:island"));
 
 /**
  * Per storey, the ids of the `sliding` and `glazed_sliding` doors a `place` reflects (card RM9.145):
@@ -398,6 +427,15 @@ export function adaptForDrawing(source: string, opts: AdaptOptions, sheet?: Shee
       ...(storeys.some((s) => s.ir.elements.some((e) => e.kind === "outdoor" && e.steps))
         ? {
             steps: stepsFacts(
+              source,
+              opts.world,
+              storeys.map((s) => s.level),
+            ),
+          }
+        : {}),
+      ...(mayBeSeated(source, res.plan ?? undefined, storeys)
+        ? {
+            seated: seatedIslands(
               source,
               opts.world,
               storeys.map((s) => s.level),

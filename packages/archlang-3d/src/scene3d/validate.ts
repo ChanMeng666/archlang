@@ -201,7 +201,11 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
   furniture: array(
     object(
       { id, source, category: string, centre: pt, size: sized("w", "d"), yawDeg: integer, asset: string },
-      { room: string, mirror: oneOf(true) },
+      {
+        room: string,
+        mirror: oneOf(true),
+        seating: object({ top: array(pt, 3), cabinet: array(pt, 3), edge: array(pt, 2, 2), stools: array(pt, 1) }),
+      },
     ),
   ),
   stairs: array(
@@ -240,6 +244,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         walls: array(id, 2),
         top: slabUm,
         planes: roofPlanes,
+        sharesWith: array(id, 1),
         fields: object({ form: provenance, eaves: provenance, planes: provenance }),
       },
     ),
@@ -411,6 +416,12 @@ function references(v: Obj, out: ValidationIssue[]): void {
         fail(out, `${at}/wall`, "a pitched roof without a valley has none");
       else if ("wall" in r && !walls.has(String(r.wall)))
         fail(out, `${at}/wall`, `names no wall of this level ("${String(r.wall)}")`);
+      if (Array.isArray(r.sharesWith))
+        r.sharesWith.forEach((k, j) => {
+          const other = (lv.roofs as unknown[]).find((o) => isObj(o) && o.id === k);
+          if (!Array.isArray(r.planes) || !isObj(other) || !Array.isArray(other.planes) || k === r.id)
+            fail(out, `${at}/sharesWith/${j}`, "names no other pitched roof of this level");
+        });
       perVertex(r.planes, at);
     });
     // A carried roof is a pitched roof of a storey below this one (card RM9.77).

@@ -178,6 +178,39 @@ function tableGroups(count: number, facesTable: (i: number) => boolean): string 
 }
 
 describe("arch repair output", () => {
+  it("distinguishes moves and refusals for the same id on different levels", async () => {
+    await withTmpDir(async (cwd) => {
+      const floor = (thickness: number, y: number) =>
+        `    wall exterior thickness ${thickness} { (0,0) (4000,0) }
+    furniture id=f sofa at (500,${y}) size 1000x500
+    furniture id=g sofa at (2000 + 0,0) size 1000x500`;
+      const plan = (a: number, b: number) =>
+        `plan "P" {\n  level 0 {\n${floor(200, a)}\n  }\n  level 2 {\n${floor(300, b)}\n  }\n}\n`;
+      const file = join(cwd, "p.arch");
+      const output = join(cwd, "out.arch");
+      writeFileSync(file, plan(0, 0));
+      const result = await runArch(["repair", "p.arch", "-o", "out.arch"], { cwd });
+      expect(result.status).toBe(0);
+      expect(readFileSync(file)).toEqual(Buffer.from(plan(0, 0)));
+      expect(readFileSync(output)).toEqual(Buffer.from(plan(100, 150)));
+      expect(result.stderr).toContain("moved f (level 0) (500,0) → (500,100)");
+      expect(result.stderr).toContain("moved f (level 2) (500,0) → (500,150)");
+      for (const n of [0, 2]) expect(result.stderr).toContain(`⚠ g (level ${n}): penetrates wall`);
+
+      const single = `plan "P" {\n${floor(200, 0)}\n}\n`;
+      const flat = await run(["repair", "-"], single);
+      expect(flat.status).toBe(0);
+      expect(flat.stdout).toBe(`plan "P" {\n${floor(200, 100)}\n}\n`);
+      expect(flat.stderr).toBe(
+        '  moved f (500,0) → (500,100) — pushed clear of wall "exterior_1"\n' +
+          '  ⚠ g: penetrates wall "exterior_1" — its coordinates are expressions, so rewriting them would discard that arithmetic — adjust the source\n',
+      );
+      const oneLevel = await run(["repair", "-"], `plan "P" {\n  level -1 {\n${floor(200, 0)}\n  }\n}\n`);
+      expect(oneLevel.status).toBe(0);
+      expect(oneLevel.stderr).toBe(flat.stderr);
+    });
+  });
+
   it("isolates one facing break among 128 independent overlap repairs with logarithmically many checks", () => {
     const pairs = 128;
     const pieces = Array.from({ length: pairs }, (_, i) => {

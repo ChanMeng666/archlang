@@ -66,6 +66,7 @@ import { openShells } from "./analyze/open-shell.js";
 import { WALL_STATUSES, type WallStatus } from "./grammar/tokens.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { roomBox, DEFAULT_TOL, type AnalyzeOptions, type RoomBox } from "./analyze.js";
+import { drawnRoomBox } from "./analyze/rooms.js";
 import { accessGraphOf, buildDoorAccessGraph } from "./analyze/access-graph.js";
 import { openAir } from "./analyze/room-kinds.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
@@ -77,6 +78,7 @@ import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, type NavStats, walkedFromShafts } from "./analyze/circulation.js";
 import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
+import { withStools } from "./seating-stools.js";
 import { arrivalAccess, entranceInputs, withMainEntrance } from "./analyze/entrance.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
 import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
@@ -246,6 +248,7 @@ export type {
   WallHeightRow,
   FurnitureSummary,
   ClearFact,
+  SeatingFact,
   CornerFact,
   VerticalSummary,
   StairFlightSummary,
@@ -658,7 +661,7 @@ function summarizeStorey(
   const roomRects = new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox(r)]));
   // Extents and shared edges are the drawn ones, not the wall faces an opening is read across (`RRoom._contact`).
   const drawnRects = roomEls.some((r) => r._contact)
-    ? new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox({ ...r, _contact: undefined })]))
+    ? new Map<string, RoomBox>(roomEls.map((r) => [r.id, drawnRoomBox(r)]))
     : roomRects;
 
   // Under a step meter of its own: past it, the rooms it did not reach have no list.
@@ -946,8 +949,11 @@ function summarizeStorey(
   const allowance = known ? undefined : storeyAllowance(walks?.plan);
   const walk =
     known ??
-    walkSolids(furnEls, columnEls, { rooms: roomEls, walls: ir.walls, doors: doorEls, openings: openingEls }, (n) =>
-      allowance!.take(n),
+    walkSolids(
+      withStools(furnEls),
+      columnEls,
+      { rooms: roomEls, walls: ir.walls, doors: doorEls, openings: openingEls },
+      (n) => allowance!.take(n),
     );
   const unread = known ? known.omitted : walk.short ? allowance!.stop : undefined;
   walks?.byStorey.set(ir, { ...walk, omitted: unread });

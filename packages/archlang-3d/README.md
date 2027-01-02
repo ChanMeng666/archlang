@@ -82,6 +82,30 @@ a part as `door:<id>:casing`) under a `level:L<n>` node, with its facts in `extr
 of the id is `%3A` and so on in the name, and as written in the facts. The shells are closed, and Khronos
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
+`check plan.glb` has the file alone. It reads the shells back and fails one that is open, inside out or pressed flat,
+and a node with no closed shell. It fails a file that has not one scene, the default one; a storey that is moved,
+turned or scaled; a node with no mesh, with a part that has no material or is drawn as points or lines, turned or
+scaled, moved from the rest of the building (furniture apart), or whose facts name another storey; animations, skins,
+morph targets and extensions on a node, which can move what the file holds; and a window with a sill piece or board
+whose wall is not in the file.
+
+It cannot tell everything. `--json` lists what was not looked at, and why, under `verify.notRun`, and the command
+prints it: a wall left out, or one whose corners were moved; furniture moved to another place, near or far; a shell
+left out of a node; normals turned round; a wrong material; an opening whose wall is not in the file, where the
+opening can be as large as the wall was; and shells stored in a form the exporter does not write (sparse, compressed,
+strips). To find a missing or moved piece, build the plan again and compare the two files. A flat shell is not failed
+on a node that has `float32LostFaces` (below), as long as another shell of the node holds a volume.
+
+The checks are for files as `build` writes them. In one that another tool has saved with its triangles in another order,
+or with quantized positions and a scale on the nodes to match, they can fail a good model or miss a fault.
+
+A file of more than 256 MiB, 16 MiB of JSON or 100,000 nodes (whichever it reaches sooner), 12 million vertices, normals and
+indices, or 9 million triangle corners is not read, and fails. So does one with a node's name or id of more than 4,096
+characters, or a storey's name of more than 400.
+
+A title is the author's own text: `Option A:/ sea view` is built like any other. `check plan.glb`, which does not
+know the title, fails a scene name that holds a path to a file or folder (`C:\Users\me\plan`, `D:/plan.arch`).
+
 GLB positions use single precision. If rounding would flatten or reverse a face, the exporter tries
 local origins. All storeys, including their roofs, share one origin so common corners stay together.
 Each piece of furniture keeps its own origin. If every candidate loses faces, the exporter keeps the
@@ -107,6 +131,9 @@ and assumptions still describe the whole build, so `--strict` also refuses for t
 storey. The GLB precision warning counts faces in the exported nodes. `-f scene3d` needs all storeys
 because a roof can extend from one storey into another.
 
+A GLB draws every wall in one material: a `wall … material brick` is not in the file, and `build --json` has a
+`wall-material-not-in-glb` row under `assumptions` for each such word.
+
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double
 door at its swing, a sliding, barn or pocket door at its `open`. Bifold and garage doors stay closed.
@@ -128,6 +155,15 @@ If overlapping rooms raise a floor finish, furniture placed with `in` follows it
 room. Without a room name, it follows the highest finish under its centre.
 On a sloping site, a television or mirror stays on its garden wall. Its recorded
 mounting height runs from the local finish under its centre to its underside.
+
+Furniture stands at a default height and is never cut to fit. `assumptions` says where that shows:
+`furniture-through-roof` names a piece that a pitched roof comes down into, with the roof's lowest underside there, and
+`furniture-hung-above-its-wall` a hung piece whose top is over the wall behind it. Heights are in millimetres from the
+floor the piece stands on. `furniture-fit-not-compared` names a storey with too much to compare.
+
+Openings that overlap along their wall, such as a light over a door, share one hole. Where the overlap costs too much
+to work out, or cannot be cut, each opening has an `opening-overlap-not-cut` row that says which, and its own wall under
+the sill and over the head may close a part of the other.
 
 This is a preview of the plan, not a design or construction document.
 
@@ -294,8 +330,10 @@ storey that was not searched in full has a `roof-polygon-gap-allowance` row. Whe
 of the same storey, polygon or `roof overhang`, laps a room that the other shapes, the walls they share follow the
 higher, in either order. This also applies when both shape one room and a polygon stops at the boundary
 of a second room that the other shapes. Where two roofs each cover a separate room and meet exactly
-at the room line, their heights are not compared. Two roofs over exactly the same rooms keep declaration order. The core's clear
-heights read a `roof overhang` alone.
+at the room line, their heights are not compared. Two roofs that both cover the whole of the same rooms keep declaration
+order. The core's clear heights read a `roof overhang` alone. The same holds on the storey that writes the roofs, and of two roofs
+that each cover a part of one room, such as a house and its wing drawn as one. Where a plan has too much to compare,
+walls keep declaration order, and a `roof-heights-not-compared` row names the storey.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
 slope and walls with a written height clear, except in a room covered less than half, which is roofed up to the plane. Any other part with no written roof and no storey over it
 is drawn open, and the sheet names its storey. The sheet omits whatever stands between a raised floor
@@ -320,7 +358,8 @@ Where space allows, a downhill arrow shows the fall and a figure gives the pitch
 (rounded to one decimal). A short slope can carry the figure alone. The JSON ledger records
 omitted arrows and each missing label, including a pitch without a visible place to anchor it.
 Levels are in metres from ±0.000 for ridges, eaves, mono-pitch high sides
-and the tops of walls with a written `height`. By default ±0.000 is the lowest finished floor.
+and the tops of walls with a written `height`. A plan that writes `sheet text { decimal "," }` has a
+decimal comma in the numbers of its roof plan, sections and elevations. By default ±0.000 is the lowest finished floor.
 To use the ground floor above a cellar, put
 [`datum level 1`](https://archlang.uk/reference#the-datum-storey-and-the-ground-level)
 beside the `level` blocks if the cellar is `level 0` and the ground floor is `level 1`.
@@ -501,7 +540,7 @@ in view, so the last step is a camera, not a file.
 3. **The GLB.** Compare the keys `readGlbNodes(bytes)` from `./node` returns with the keys of
    `buildMesh(scene).nodes`: a key in the mesh and not in the file is the fault. `npx archlang3d check
    plan.glb` reads the file by itself (it is valid glTF, and each node is named `<kind>:<id>[:<part>]` with
-   extras that agree); it has no plan to compare with, so it passes a file that lacks a piece. Glass
+   extras that agree, and closed shells); it has no plan to compare with, so it passes a file that lacks a piece. Glass
    is written translucent (`alphaMode: BLEND`, alpha 0.4), not
    clear: a viewer that ignores blending draws it as a pale solid pane.
 4. **The view.** A piece that is in all three and not in the picture is hidden by something or not

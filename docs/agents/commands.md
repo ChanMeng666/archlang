@@ -116,7 +116,8 @@ job map is in the `ci.yml` comments. See [which tests pin each part](ci-pins.md)
   the core version); `main-red.yml` (red on `main` → one pinned issue, closed by a green one, but a records run
   leaves another commit's red open); `new-guards.yml`
   (a read-only guard new to `main` runs on every open PR and comments if red); `release.yml` (a `v*`
-  tag); `publish-openvsx.yml` (same tag; a dispatch on it retries). `eval-*.yml` are manual,
+  tag); `publish-openvsx.yml` (same tag; a dispatch on it retries);
+  `publish-pypi.yml` (the Python package in `short-names/pypi`, by hand on `main`). `eval-*.yml` are manual,
   owner-only; never dispatch `eval-l2.yml`.
 
 ### Merging a PR

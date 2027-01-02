@@ -545,6 +545,48 @@ test.describe("output tabs", () => {
     await expect(page.locator("#suggestPanel")).not.toBeEmpty();
   });
 
+  // B and C open into each other, and no door leads to them. `uses` decides whether the plan reads as a home.
+  const noWayIn = (uses: string) => `plan "E2E" {
+  units mm
+  wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  wall id=mid partition thickness 100 { (3000,0) (3000,4000) }
+  room id=a at (0,0) size 3000x4000 label "A" uses ${uses}
+  wall id=cross partition thickness 100 { (3000,2000) (6000,2000) }
+  room id=b at (3000,0) size 3000x2000 label "B" uses office
+  room id=c at (3000,2000) size 3000x2000 label "C" uses office
+  door at (1500,0) width 900
+  door on cross at 50% width 900
+}`;
+  /** Open the suggestions of {@link noWayIn} and mark the list, so that one drawn again is told apart. */
+  const suggestions = async (page: Page) => {
+    await gotoEdit(page, await shareHash(noWayIn("office")));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#lintProfile")).toHaveValue("");
+    await page.locator("#suggest").click();
+    const panel = page.locator("#suggestPanel");
+    await expect(panel).toContainText("width 900");
+    await panel.locator(".sug-group").evaluateAll((els) => {
+      for (const el of els) el.setAttribute("data-old", "");
+    });
+    await expect(panel.locator("[data-old]")).not.toHaveCount(0);
+    return panel;
+  };
+
+  test("Suggest is refreshed when the reader changes the lint profile", async ({ page }) => {
+    const panel = await suggestions(page);
+    await page.locator("#lintProfile").selectOption("accessibility-advisory");
+    await expect(panel.locator("[data-old]")).toHaveCount(0);
+    await expect(panel).toContainText("width 960");
+  });
+
+  test("Suggest is refreshed when the editor picks the lint profile itself", async ({ page }) => {
+    const panel = await suggestions(page);
+    await setEditorSource(page, noWayIn("living"));
+    await expect(page.locator("#lintProfile")).toHaveValue("residential-basic");
+    await expect(panel.locator("[data-old]")).toHaveCount(0);
+    await expect(panel.locator(".sug-group")).not.toHaveCount(0);
+  });
+
   test("Intent checks the plan against a brief the panel pre-fills", async ({ page }) => {
     await gotoEdit(page);
     await page.locator("#tab-checks").click();

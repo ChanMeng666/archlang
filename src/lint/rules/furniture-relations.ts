@@ -13,7 +13,7 @@ import { clipSteps, pieceMid } from "../../outline-reads.js";
 import { an } from "../../article.js";
 import { applyVec } from "../../algebra/d4-letters.js";
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
-import { CLEAR_ZONES } from "../../ast.js";
+import { CLEAR_ZONES, type Point } from "../../ast.js";
 import { pointInRoomBox } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { rectInRoomBox, outlineInRoomBox } from "../../analyze/room-kind-checks.js";
@@ -30,7 +30,15 @@ import {
   obstacleOf,
 } from "../../furniture-corners.js";
 import type { WallSegment } from "../../geometry.js";
-import { VERTEX_EPS } from "../../geometry/polygon.js";
+import {
+  cross3,
+  pointInPolygon,
+  polygonSignedArea2,
+  polygonsOverlap,
+  rectRing,
+  VERTEX_EPS,
+} from "../../geometry/polygon.js";
+import { polygonsOverlapCost } from "../../geometry/polygon-extra.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
 import {
   type Axis,
@@ -42,9 +50,11 @@ import {
   frontRayHit,
   measureClear,
   ownSideEdge,
-  clippedFootprintBounds,
 } from "../../furniture-relation.js";
+import { seatingOf } from "../../elements/seating.js";
 import type { RFurniture } from "../../ir.js";
+import { measureBehind } from "../../seating-clear.js";
+import { cite } from "../rule-ref.js";
 import { furnitureNames, keepStateOfIr, prefixedElements } from "../../ir/side-tables.js";
 import { refsOf } from "../../keep.js";
 import { wallRef } from "../../wall-ref.js";
@@ -52,12 +62,13 @@ import type { LintContext, LintRule } from "../context.js";
 import { doorStatement } from "../door-statements.js";
 import type { Hosted } from "../element-phrases.js";
 import { deficitMm, pasted } from "../measure.js";
+import { citeValues, obstacleCited } from "../values-ref.js";
 import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-allowance.js";
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
 import type { LintWork } from "../work.js";
 import { drawStorey } from "../plan-steps.js";
-import { filePairSkips, offsetSearch } from "./furniture.js";
+import { filePairSkips, offsetSearch, SEPARATE_SEATS } from "./furniture.js";
 import { onRun } from "./openings.js";
 import { maxOf, minOf, pushAll } from "../../many.js";
 import { echoLabel, pieceName } from "../../element-name.js";
@@ -101,6 +112,8 @@ function movedTo(
   clear: ReturnType<typeof offsetSearch>["clear"],
 ): BBox | undefined {
   if (piece._placement !== undefined && piece._placement !== "absolute") return;
+  // An island and its stools move together, and only the one piece would be tried here.
+  if (piece._seat || piece._seating) return;
   const fr = rectOf(piece);
   const moved = { ...fr, x: fr.x + u.x * distance, y: fr.y + u.y * distance };
   const room = piece.room && ctx.roomRects.get(piece.room);
@@ -188,6 +201,10 @@ function canMove(
   }
   if (!held) return false;
   const there = { ...piece, at: { x: moved.x, y: moved.y } };
+  if (piece.poly) {
+    chargeSteps(piece.poly.length);
+    there.poly = piece.poly.map(({ x, y }) => ({ x: x + u.x * distance, y: y + u.y * distance }));
+  }
   const alone = { furniture: [there], segments: [], swings: [], columns: [] };
   return (
     furniture.every((g) => g === piece || !g._clear || zonesFree(g, alone)) &&
@@ -226,7 +243,7 @@ export const furnClearDeclared: LintRule = {
   codes: ["W_FURN_CLEAR_FRONT", "W_FURN_CLEAR_SIDES"],
   check(ctx: LintContext): Diagnostic[] {
     const { furniture, ir, doors, columns, at } = ctx;
-    if (!furniture.some((f) => f._clear)) return [];
+    if (!furniture.some((f) => f._clear || f._seating?.behind !== undefined)) return [];
     const world = clearWorldOf(furniture, ir.walls, doors, columns);
     if (world.columns.length < columns.length) ctx.skip("unsized-column");
     const out: Diagnostic[] = [];
@@ -260,7 +277,7 @@ export const furnClearDeclared: LintRule = {
           if (!stopped) {
             const move = drawStorey(ctx.building.planSteps, spent, () => {
               search ??= offsetSearch(ctx);
-              return moveBackHint(ctx, f, piece, past.move, search.clear);
+              return moveBackHint(ctx, f, piece, past.move(chargeSteps), search.clear);
             });
             spent += move.spent;
             if (move.stop) stopped = true;
@@ -278,7 +295,7 @@ export const furnClearDeclared: LintRule = {
         const edge = zone === "left" || zone === "right" ? ownSideEdge(f, zone) : zone;
         const { required, available, short } = deficitMm(declared, m.measured);
         const distance = pasted(gridMove(Number(short), ir.grid));
-        out.push({
+        const found: Diagnostic = {
           severity: "warning",
           ...(zone === "front" ? { code: "W_FURN_CLEAR_FRONT" } : { code: "W_FURN_CLEAR_SIDES" }),
           ...at(f),
@@ -289,7 +306,10 @@ export const furnClearDeclared: LintRule = {
             `Move ${m.by.kind === "column" ? `"${f.id}" ${distance} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${distance} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
             ...(edge === zone ? [] : [`The ${zone} of "${f.id}" is its ${edge} edge on the page.`]),
           ],
-        });
+        };
+        const other = obstacleCited(ir.walls, m.by);
+        const side = zone === "front" ? undefined : m.edge === ownSideEdge(f, "left") ? "left" : "right";
+        out.push(citeValues(found, { subject: f, measured: available, limit: required, residual: short, side, other }));
       }
       let worst: (CornerMeasure & { corner: ClearCorner }) | undefined;
       for (const corner of clearCorners(f)) {
@@ -303,6 +323,7 @@ export const furnClearDeclared: LintRule = {
         // Whole millimetres, up: what is moved by this has left the corner.
         const short = Math.max(1, Math.ceil(worst.short - VERTEX_EPS));
         const distance = pasted(gridMove(short, ir.grid));
+        const overlap = `${short}`;
         const [side, ahead] = [pasted(corner.beside.depth), pasted(corner.ahead.depth)];
         // Only one direction is enough. A move is offered once it is known to fit; whether a wall, a door or a
         // column can move is not in the plan, so for those only the piece is.
@@ -323,17 +344,88 @@ export const furnClearDeclared: LintRule = {
           (by.kind === "furniture" ? move(by.piece, false) : undefined) ??
           move(f, true) ??
           `Free that corner of ${o.hint}, whose shortest way out is ${distance} mm ${moveWords(way)}`;
-        out.push({
+        const found: Diagnostic = {
           severity: "warning",
           code: "W_FURN_CLEAR_SIDES",
           ...at(f),
-          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs the ${side} by ${ahead} mm corner between its front and its ${corner.side} clear, but ${o.prose} is ${short} mm inside it.`,
+          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs the ${side} by ${ahead} mm corner between its front and its ${corner.side} clear, but ${o.prose} is ${overlap} mm inside it.`,
           hints: [`${hint}, or drop \`clear corners\` on "${f.id}" if that corner may be used.`],
-        });
+        };
+        out.push(citeValues(found, { subject: f, overlap, side: corner.side, other: obstacleCited(ir.walls, by) }));
       }
+    }
+    for (const f of furniture) {
+      const declared = f._seating?.behind;
+      if (declared === undefined) continue;
+      const m = pairs.stop ? null : measureBehind(f, world, pairs);
+      if (!m) break;
+      if (m.by === null || m.measured > declared - VERTEX_EPS) continue;
+      const { by } = m;
+      const o = obstaclePhrase(by, ctx);
+      const who =
+        by.kind === "wall"
+          ? "The wall"
+          : by.kind === "furniture"
+            ? `The ${pieceName(by.piece)}`
+            : by.kind === "swing"
+              ? "A door's swing"
+              : "A column";
+      // To the nearest millimetre, but never the depth asked for.
+      const left = Math.min(Math.round(m.measured), Math.ceil(declared - VERTEX_EPS) - 1);
+      const short = pasted(Math.max(1, Math.ceil(declared - m.measured - VERTEX_EPS)));
+      const [measured, limit] = [pasted(left), pasted(declared)];
+      const found: Diagnostic = {
+        severity: "warning",
+        code: "W_FURN_CLEAR_FRONT",
+        ...at({ ...f, span: f._seating!.span }),
+        message: `${who} leaves ${measured} mm behind the stools. You asked for ${limit} mm.`,
+        hints: [
+          `Move ${by.kind === "column" ? `"${f.id}" further from ${o.hint}` : `${o.hint} or "${f.id}" further apart`}${m.measured > 0 ? `, ${short} mm straight out from that side` : ""}, or lower \`clear behind\` if less will do.`,
+        ],
+      };
+      out.push(citeValues(found, { subject: f, measured, limit, other: obstacleCited(ir.walls, by) }));
     }
     for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "front-budget" : stop);
     filePairSkips(ctx.skip, pairs);
+    return out;
+  },
+};
+
+/**
+ * Stools closer together than a person needs: an island's `seating` gives each stool an equal stretch of
+ * its side, and under `seatPlaceWidthMm` (600 mm) of it people sit elbow to elbow. Read before rounding, and a figure
+ * that rounds up to the one asked for is printed below it. Under 400 mm the stools overlap and the plan does not compile.
+ */
+export const seatSpacing: LintRule = {
+  name: "seat-spacing",
+  family: "furniture",
+  layer: "validity",
+  category: "suspicious",
+  stage: "fixtures",
+  codes: ["W_SEAT_SPACING"],
+  check(ctx: LintContext): Diagnostic[] {
+    const need = ctx.rules.seatPlaceWidthMm;
+    if (need === null) return [];
+    const out: Diagnostic[] = [];
+    for (const f of ctx.furniture) {
+      const s = f._seating;
+      if (!s) continue;
+      const { length } = seatingOf(f)!;
+      const each = length / s.stools;
+      if (each >= need - VERTEX_EPS) continue;
+      const fits = Math.floor((length + VERTEX_EPS) / need);
+      const per = Math.min(Math.round(each), Math.ceil(need) - 1);
+      const one = s.stools === 1;
+      const [measured, limit] = [pasted(per), pasted(need)];
+      const found = cite(ctx.rules, "seatPlaceWidthMm", {
+        severity: "warning",
+        code: "W_SEAT_SPACING",
+        ...ctx.at({ ...f, span: s.stoolsSpan }),
+        message: `${s.stools} ${one ? "stool" : "stools"} on this ${pasted(Math.min(Math.round(length), Math.ceil(need * s.stools) - 1))} mm edge ${one ? "leaves" : "leave"} ${measured} mm per person. Allowing ${limit} mm${one ? "" : " each"} would take ${pasted(need * s.stools)} mm.`,
+        hints: [fits > 0 ? `Try \`stools ${fits}\`, or choose a longer edge.` : "Choose a longer edge."],
+      });
+      out.push(citeValues(found, { subject: f, measured, limit }));
+    }
     return out;
   },
 };
@@ -383,18 +475,84 @@ function seatRooms(ctx: LintContext, pairs: StoreyAllowance) {
   };
 }
 
+/** The island whose placed stool the written seat `s` shares floor with, if any. */
+function onPlacedStool(s: RFurniture, placed: readonly RFurniture[], pairs: StoreyAllowance): RFurniture | undefined {
+  if (placed.length === 0 || !pairs.take(pairReads(placed.length))) return;
+  const box = rectOf(s);
+  for (const p of placed) {
+    const other = rectOf(p);
+    if (!boxesOverlap(box, other)) continue;
+    const [a, b] = [s.poly ?? rectRing(box), p.poly ?? rectRing(other)];
+    if (!pairs.take(a.length + b.length + polygonsOverlapCost(a, b, VERTEX_EPS))) return;
+    if (polygonsOverlap(a, b, VERTEX_EPS)) return p._seat!.of;
+  }
+}
+
 /** The room name in a warning can require a declared-id scan and a point test in every room. */
 function seatWarning(ctx: LintContext, pairs: StoreyAllowance): boolean {
   if (!pairs.take(PAIR_WARNING_STEPS + pairReads(ctx.rooms.length))) return false;
   return pairs.take(pairReads(ctx.rooms.reduce((n, r) => n + 1 + (r.poly?.length ?? 4), 0)));
 }
 
-/** The front ray `frontRayHit` reads, `reach` long, as a strip 1 mm wide to clip an outline to. */
-function rayOf(rect: BBox, turn: number, reach: number): BBox {
+/** How far the seat must grow on all sides to touch the table, including a single point.
+ *  A segment and a rectangle separate on a page axis or the segment normal. On that normal
+ *  the growing corner nearest the line closes the gap. A seat entirely inside has no gap. */
+function outlineGap(r: BBox, poly: Point[], boxGap: number): number {
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h / 2;
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % poly.length]!;
+    const dx = q.x - p.x;
+    const dy = q.y - p.y;
+    const x = Math.max(Math.min(p.x, q.x) - (r.x + r.w), r.x - Math.max(p.x, q.x));
+    const y = Math.max(Math.min(p.y, q.y) - (r.y + r.h), r.y - Math.max(p.y, q.y));
+    const normal = Math.abs(dx * (cy - p.y) - dy * (cx - p.x));
+    const radius = (Math.abs(dx) * r.h + Math.abs(dy) * r.w) / 2;
+    const gap = Math.max(0, x, y, (normal - radius) / (Math.abs(dx) + Math.abs(dy)));
+    if (gap <= boxGap) return boxGap;
+    best = Math.min(best, gap);
+  }
+  return boxGap === 0 && pointInPolygon(cx, cy, poly, 0) ? 0 : best;
+}
+
+/** The ray has no width. Test entry through an edge or a vertex, including at the far end.
+ *  Orient the transverse coordinate by the winding so an entering edge goes from + to −.
+ *  At a convex vertex the forward direction must be inside both edges, at a reflex one either. */
+function facesOutline(rect: BBox, turn: number, reach: number, poly: Point[]): boolean {
   const { o, u } = frontOf(rect, turn);
-  return u.x === 0
-    ? { x: o.x - 0.5, y: Math.min(o.y, o.y + u.y * reach), w: 1, h: reach }
-    : { x: Math.min(o.x, o.x + u.x * reach), y: o.y - 0.5, w: reach, h: 1 };
+  const winding = Math.sign(polygonSignedArea2(poly));
+  const along = (p: Point) => u.x * (p.x - o.x) + u.y * (p.y - o.y);
+  const side = (p: Point) => winding * (u.x * (p.y - o.y) - u.y * (p.x - o.x));
+  let inside = false;
+  let onEdge = false;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % poly.length]!;
+    const a = side(p);
+    const b = side(q);
+    if (a === 0) {
+      const d = along(p);
+      if (d === 0 || (b === 0 && d * along(q) < 0)) onEdge = true;
+      if (d >= 0 && d <= reach) {
+        const prev = poly[(i + poly.length - 1) % poly.length]!;
+        const incoming = side(prev) > 0;
+        const outgoing = b < 0;
+        if (winding * cross3(prev, p, q) < 0 ? incoming || outgoing : incoming && outgoing) return true;
+      }
+    }
+    // Half-open crossings also tell whether the ray starts inside.
+    if (a > 0 !== b > 0) {
+      // Interpolate the difference so a constant distance stays exact at the reach.
+      const start = along(p);
+      const d = start + (along(q) - start) * (a / (a - b));
+      if (d > 0) inside = !inside;
+      if (d === 0) onEdge = true;
+      if (a > 0 && b < 0 && d >= 0 && d <= reach) return true;
+    }
+  }
+  return inside && !onEdge;
 }
 
 /** The larger of the two axis gaps between two rectangles (0 when they overlap on both). */
@@ -441,22 +599,17 @@ export const seatFacingAway: LintRule = {
         let gap = gapMm(s, t);
         if (gap > reach) continue;
         if (t.poly) {
+          // Keep the existing reservation for both outline reads, before either scan.
           if (!pairs.take(2 * clipSteps(t.poly))) break seats;
-          const near = clippedFootprintBounds(t.poly, {
-            x: rect.x - reach,
-            y: rect.y - reach,
-            w: rect.w + 2 * reach,
-            h: rect.h + 2 * reach,
-          });
-          if (!near) continue;
-          gap = gapMm(s, { at: near, size: near });
+          gap = outlineGap(rect, t.poly, gap);
+          if (gap > reach) continue;
         }
         const room = roomOf(t);
         if (room === undefined) break seats;
         if (room !== home) continue;
         if (!pairs.take(1)) break seats;
         const faces = t.poly
-          ? clippedFootprintBounds(t.poly, rayOf(rect, s.rotate ?? 0, reach)) !== null
+          ? facesOutline(rect, s.rotate ?? 0, reach, t.poly)
           : (frontRayHit(rect, s.rotate ?? 0, rectOf(t)) ?? Infinity) <= reach;
         if (faces) continue seats;
         if (gap < best) {
@@ -467,13 +620,19 @@ export const seatFacingAway: LintRule = {
       if (!nearest) continue;
       if (!seatWarning(ctx, pairs)) break;
       const res = facingTurn(rect, rectOf(nearest));
+      // A turn toward the box can still point along a notch or fall short of the table.
+      let aim = res.kind === "turn" ? res.turn : null;
+      if (nearest.poly && aim !== null) {
+        if (!pairs.take(clipSteps(nearest.poly))) break;
+        if (!facesOutline(rect, aim, reach, nearest.poly)) aim = null;
+      }
       const sameGroup = s._instance === nearest._instance;
       const localId =
         s._instance !== undefined && nearest.id.startsWith(`${s._instance}.`)
           ? nearest.id.slice(s._instance.length + 1)
           : nearest.id;
       const g = frameOf(s);
-      const turn = res.kind === "turn" && g !== null ? actOnQuarterTurn(inverse(g), res.turn) : null;
+      const turn = aim !== null && g !== null ? actOnQuarterTurn(inverse(g), aim) : null;
       // A table with an auto id is named first: `facing` on an auto id would break the moment an
       // earlier piece is named, and naming one renumbers every later auto id (ADR 0029 §6).
       const facingClause =
@@ -481,8 +640,8 @@ export const seatFacingAway: LintRule = {
           ? `add \`facing ${localId}\``
           : `name the ${pieceName(nearest)} (\`id=\`) and add \`facing <its id>\``;
       const hint =
-        sameGroup && res.kind === "turn"
-          ? `On "${s.id}", ${facingClause} (it turns to \`rotate ${turn ?? res.turn}\`).`
+        sameGroup && aim !== null
+          ? `On "${s.id}", ${facingClause} (it turns to \`rotate ${turn ?? aim}\`).`
           : turn !== null
             ? `Turn "${s.id}" to face "${nearest.id}" (\`rotate ${turn}\`).`
             : `Move "${s.id}" so its front lines up with "${nearest.id}", then ${facingClause}.`;
@@ -499,9 +658,6 @@ export const seatFacingAway: LintRule = {
   },
 };
 
-/** The separate seats `W_SEAT_DRAWN_TWICE` judges, by family (aliases included: `barstool` is a
- *  `stool`): the chairs {@link SEATS} and a stool. */
-const SEPARATE_SEATS: ReadonlySet<string> = new Set([...SEATS, "stool"]);
 /** Read the same catalogue as the drawer before looking for nearby seats. */
 const SEAT_HOSTS: ReadonlySet<string> = new Set(seatDrawingFamilies());
 
@@ -548,9 +704,12 @@ export const seatDrawnTwice: LintRule = {
   codes: ["W_SEAT_DRAWN_TWICE"],
   readsFurniture: true,
   check(ctx: LintContext): Diagnostic[] {
-    const { furniture, rules, at } = ctx;
+    const { rules, at } = ctx;
     const reach = rules.seatTableReachMm;
     if (reach === null) return [];
+    const furniture = ctx.furniture.filter((f) => !f._seat);
+    // The stools an island places: a seat is on one when the two share floor, whichever room either is in.
+    const placed = ctx.furniture.slice(furniture.length);
     const seats = furniture.filter((f) => SEPARATE_SEATS.has(canonicalFixture(f.category) ?? ""));
     if (seats.length === 0) return [];
     const pairs = pairAllowance(ctx.building.planSteps);
@@ -571,11 +730,12 @@ export const seatDrawnTwice: LintRule = {
       hosts.push({ piece: f, lanes, room });
       laneReads += 1 + lanes.length;
     }
-    if (pairs.stop || (hosts.length > 0 && !pairs.take(pairReads(2 * furniture.length)))) {
+    const any = hosts.length > 0 || placed.length > 0;
+    if (pairs.stop || (any && !pairs.take(pairReads(2 * furniture.length)))) {
       filePairSkips(ctx.skip, pairs);
       return [];
     }
-    if (hosts.length === 0) return [];
+    if (!any) return [];
     // assignIds numbers all furniture together in expansion order, independently inside each
     // place. Deleting an earlier piece shifts even a different category's automatic id.
     const faced = new Set<string>();
@@ -657,9 +817,12 @@ export const seatDrawnTwice: LintRule = {
       const rect = rectOf(s);
       const home = roomOf(s);
       if (home === undefined || !pairs.take(pairReads(laneReads))) break;
-      const host = hosts.find(
+      let host = hosts.find(
         (h) => h.room === home && h.lanes.some((l) => boxesOverlap(l, rect) && (!s.poly || partIn(ctx, s, l))),
       )?.piece;
+      const seated = host ? undefined : onPlacedStool(s, placed, pairs);
+      if (pairs.stop) break;
+      host ??= seated;
       if (host === undefined) continue;
       if (!seatWarning(ctx, pairs)) break;
       const family = canonicalFixture(host.category) ?? host.category;
@@ -676,7 +839,7 @@ export const seatDrawnTwice: LintRule = {
         severity: "warning",
         code: "W_SEAT_DRAWN_TWICE",
         ...where,
-        message: `${an(pieceName(s), "A")}${inRoomPhrase(s, ctx)} stands on a seat the ${pieceName(host)} already draws: its symbol draws its own seats, so the plan shows two.`,
+        message: `${an(pieceName(s), "A")}${inRoomPhrase(s, ctx)} stands on a seat the ${pieceName(host)} already ${seated ? "has: its `seating` places a stool there" : "draws: its symbol draws its own seats"}, so the plan shows two.`,
         hints: [
           referenced
             ? faced.has(s.id)
@@ -684,7 +847,7 @@ export const seatDrawnTwice: LintRule = {
               : "Deleting this seat renumbers a later piece. Give that piece an explicit id and update its `facing` references first."
             : conflict
               ? "Deleting seats here could duplicate an id. Give the later automatically numbered piece a unique id first."
-              : `Delete "${s.id}"${prefixes ? ` and its expect prefix${prefixes.length > 1 ? "es" : ""}` : ""}: ${an(`\`${family}\``)} draws its seats inside its own footprint, which is the whole zone, seats included.`,
+              : `Delete "${s.id}"${prefixes ? ` and its expect prefix${prefixes.length > 1 ? "es" : ""}` : ""}: ${seated ? `the \`seating\` of "${host.id}" places its stools itself` : `${an(`\`${family}\``)} draws its seats inside its own footprint, which is the whole zone, seats included`}.`,
           ...(plain
             ? [
                 `Or keep the separate seats and write the ${pieceName(host)} as ${an(`\`${plain}\``)}, which draws no seat of its own.`,

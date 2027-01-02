@@ -490,6 +490,17 @@ const POSITIVE: Snippet[] = [
     ),
   },
 
+  {
+    keyword: "furniture",
+    note: "stools along one side of an island: `seating`, on a rectangle and on a polygon's edge",
+    src: plan(
+      `${BOX}\n  room id=r1 at (0,0) size 8000x5000 uses kitchen\n` +
+        `  furniture island at (600,600) size 2000x1000\n    seating bottom stools 3 overhang 300 clear behind 900\n` +
+        `  furniture island polygon (4000,1483) (4000,1000) (6007,1000) (6007,2422) (4940,2422)\n` +
+        `    seating edge from (4940,2422) to (4000,1483) stools 2 overhang 300`,
+    ),
+  },
+
   // --- dim -------------------------------------------------------------------
   {
     keyword: "dim",

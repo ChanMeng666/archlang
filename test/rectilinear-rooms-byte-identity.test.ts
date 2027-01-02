@@ -248,10 +248,12 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   // was 5c3ce8b3. D27: this plan's stair stands in no wall, so `bounds()` reaching its break line widens the
   // drawing 156 mm. Only the SVG, the Scene and the overlay moved: with the old ones put back the old digest returns.
   // RM9.2, see ./byte-identity-baseline.ts
-  ["test/fixtures/zones-levels.arch", "c7f59a307241b34c9bffce2308c512728493b23d3118fd33baf43bbb79b054ea"],
+  // RM9.952 (was c7f59a30): `W_BOUNDARY_NO_WALL` first hint only.
+  ["test/fixtures/zones-levels.arch", "22688bba0968fabd99fc7e7ce77b69d6264c5ee3deac34abf0a94b5b5c9ffaf5"],
 
   // net room stamps and basis note (was 37950219)
-  ["test/fixtures/zones-wings.arch", "39bd802763113be5df8ba29a69402764d2f6762d775cf45d71546e113cd151b2"],
+  // RM9.952 (was 39bd8027): `W_BOUNDARY_NO_WALL` first hint only.
+  ["test/fixtures/zones-wings.arch", "c69bbb187814fbcfd33f3e871cd8ca1017d4332a6a76806a7cb6c74ddfa0e8ad"],
 
   // RM9.299: fridge redrawn (was 60969b4e). net room stamps and basis note (was 7b254e04); CV11-examples (was 952eaf92): example source edited (hob landings added)
   ["test/walls-from-rooms/relational.arch", "586babb888e215368c5456e2c2acee955e1d55d230653c9a4f89263fa392b2f9"],
@@ -316,14 +318,16 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
 
   // RM9.552: door hints offer only what fits (was 04f14e3b). net room stamps and basis note (was 03cb65e6); `centreline_at`, see ./byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): lint text only
   // RM9.718 (was b5594f66). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:door-positions", "753dacfefdf3688c5c961ec8f6854f445b5dcfdee1dd94abdbc7d99dddc48970"],
+  // RM9.952 (was 753dacfe): `W_OPENING_OVERLAP` also points at the other opening.
+  ["inline:door-positions", "f6ddb883425d9ee57a08a080b3e55abf600ec7f2eb71c36ca25faccf7895f1f3"],
 
   // refused as it was, in the same steps: `E_UNKNOWN_REF` and `E_DATUM_UNPLACED` now name the room the line wrote, not `.top` (#401 residue); AF2 (was 28e9a779): `E_LAYOUT_REF` on room e is spanned on its unknown id `nowhere`, not the statement, and the search for a near room id charges 8 steps (1027 -> 1035); SVG, lint() and every other diagnostic are unchanged, and main's span and steps put back give 28e9a779; AF9 (was afbed95c): `E_OPENING_DATUM` on d4 (no position) and d5 (`at 800`, no datum) gains a has-placeholders fix and `E_OPENING_NIB` on d7 a maybe-incorrect move to `at 600 from start`, in `compile().diagnostics` and `describe().diagnostics`, and the refusal paths' search charges 49 steps (1035 -> 1084); SVG, lint(), every message and hint are unchanged, and with those fixes taken out and main's steps put back the old digest returns
   // RM9.657 (was 6cdcfa1f): d5's bare offset gets two checked ends in compile and describe.
   // 1084 -> 1114 steps (+30): 8 for advice, 1 to evaluate 800, 9 to find the host
   // (2 walls + 6 points + 1), then 6 per end to check its junctions (5 segments + 1).
   // Restoring only d5's diagnostic and the step count restores the previous digest.
-  ["inline:door-refusals", "45a3040e21617301f0bb1b7243f006e5fa63a565791cb1d361f05fcf5e463cc0"],
+  // RM9.952 (was 45a3040e): evaluation steps only, 1114 -> 1170 (the search for a near name).
+  ["inline:door-refusals", "2c8215c35b910e82de13aac6378c5a4476d167313f6bae848b46f0021c80deeb"],
 ]);
 
 /** AF7 (RM-D69): `main`'s digest of each row AF7 re-measured. The law's own digest body, with AF7's

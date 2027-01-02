@@ -22,6 +22,7 @@ import type {
   RelAlign,
   RelDir,
   RouteKind,
+  SeatingSide,
   SiteNode,
   SiteNodeWithoutStreet,
   SheetTextNode,
@@ -383,7 +384,15 @@ export interface RRoom extends RBase {
   _clearSize?: readonly [string, string];
   /** The shape the analysis reads where the written lengths put an edge on a wall's face and the
    *  rounded ones do not (`src/analyze/written-contacts.ts`). Never drawn, never printed. */
-  _contact?: { at: Point; size: { w: number; h: number }; poly?: Point[]; circle?: { c: Point; r: number } };
+  _contact?: {
+    at: Point;
+    size: { w: number; h: number };
+    poly?: Point[];
+    circle?: { c: Point; r: number };
+    edges?: EdgeLoop;
+  };
+  /** The same shape on a plan `compile()` draws, which only the opening schedule's ROOM(S) cells read there. */
+  _onFaces?: RRoom["_contact"];
   /** `floor <pattern>`, read only by the drawing and the legend. Never reaches `describe()` or `lint()`. */
   floor?: FloorMaterial;
   /** `floor boards …`, read only by the drawing and the legend, as {@link RRoom.floor}. */
@@ -468,6 +477,8 @@ export interface RDoor extends RBase {
   hinge: DoorHinge;
   swing: DoorSwingDir;
   host: WallSegment | null;
+  /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
+  _hostNamed?: true;
   /** The author wrote this door's `id=` (set only then). Read by lint's door–door hint, which
    *  quotes an id only when the author wrote one. Internal. */
   _idAuthored?: true;
@@ -650,6 +661,8 @@ export interface ROpening extends RBase {
   at: Point;
   width: number;
   host: WallSegment | null;
+  /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
+  _hostNamed?: true;
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
   /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
@@ -750,11 +763,30 @@ export interface RFurniture extends RBase {
     corners?: true;
     cornersAllow?: readonly RClearAllow[];
   };
+  /** The `seating` clause of an island, checked. Present only when written. Every coordinate that follows from it is
+   *  worked out from the piece as it stands ({@link import("../elements/seating.js").seatingOf}), so a moved, turned
+   *  or mirrored piece keeps its stools on the same side. */
+  _seating?: RSeating;
+  /** Set on a stool that {@link RFurniture._seating} places, never on a written piece: the island it belongs to and
+   *  its place along the side (`src/seating-stools.ts`). Such a stool is in no plan's `elements`. */
+  _seat?: { of: RFurniture; i: number };
   /** The author wrote this piece's `id=` (set only then). Read by lint's seat hint. Internal. */
   _idAuthored?: true;
   /** `against wall <id|category>`: the id of the one wall it resolved to, namespaced by a
    *  `place` frame as the piece's own id is. Read only by `describe --facts depends`. Internal. */
   _againstWall?: string;
+}
+/** One seated side of an island, evaluated. */
+export interface RSeating {
+  /** A rectangle's own side, read before its `mirror` and `rotate`, or the index of an outline's edge: from corner
+   *  `edge` of {@link RFurniture.poly} to the next. */
+  edge: SeatingSide | number;
+  stools: number;
+  overhang: number;
+  /** `clear behind <mm>`. */
+  behind?: number;
+  span: Span;
+  stoolsSpan: Span;
 }
 /** One `allow` of a declared clear zone, evaluated: the kind as written, matched by catalogue family. */
 export interface RClearAllow {
@@ -871,6 +903,8 @@ export interface RColumn extends RBase {
   kind: "column";
   at: Point;
   size: { w: number; h: number };
+  /** The author wrote this column's `id=` (set only then). Read by lint's `values`. Internal. */
+  _idWritten?: true;
 }
 
 /** One rectangle of a block stair. */

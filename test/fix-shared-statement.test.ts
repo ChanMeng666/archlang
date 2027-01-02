@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, type Diagnostic, makeVirtualWorld } from "../src/index.js";
+import type { Statement } from "../src/ast.js";
 import { storeySharedStatements } from "../src/ir/shared-statements.js";
 import { parse } from "../src/parser.js";
 import { runArch } from "./helpers/cli.js";
@@ -302,7 +303,7 @@ describe("storeySharedStatements", () => {
         `  component C() { column at (3,3) size 1x1 }\n  component D() { if 1 > 0 { D() } else { C() } }\n` +
         `  level 1 { B() C() }\n  level 2 { for i in 0..2 { zone z { A() } } }\n  level 3 { D() }\n}\n`,
     );
-    const at = [...storeySharedStatements(ast!)].flatMap((s) =>
+    const at = [...(storeySharedStatements(ast!) as ReadonlySet<Statement>)].flatMap((s) =>
       s.kind === "column" && s.at.x.t === "num" ? [s.at.x.value] : [],
     );
     expect(at.sort()).toEqual([1, 3]);

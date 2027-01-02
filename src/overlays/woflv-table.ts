@@ -149,7 +149,9 @@ function lined(f: WoflvFacts, measured: readonly HeadroomMeasure[], ir: Resolved
     // An outline over the room is no lining either.
     if (
       r.withheld !== "coverage" ||
-      r.withheld_by?.some((w) => w === "no-lining" || w === "roof-outline" || w === "roof-not-carried")
+      r.withheld_by?.some(
+        (w) => w === "no-lining" || w === "roof-demolished" || w === "roof-outline" || w === "roof-not-carried",
+      )
     )
       return false;
     const room = rooms.get(r.id);

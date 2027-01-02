@@ -745,6 +745,30 @@ export interface FurnitureNode extends NodeBase {
   /** `clear front|sides|left|right <mm>` (ADR 0029 §4): declared free depths and what may stand
    *  in them, read by lint and `describe()` only. */
   clear?: FurnitureClear;
+  /** `seating <edge> stools <n> overhang <mm> [clear behind <mm>]`: stools along one side of an island. */
+  seating?: FurnitureSeating;
+}
+
+/** The sides of a rectangle a `seating` clause names, in the order `rectRing` walks them from the top left. */
+export const SEATING_SIDES = Object.freeze(["top", "right", "bottom", "left"] as const);
+/** One of {@link SEATING_SIDES}, the piece's own side: read before `mirror` and `rotate`. */
+export type SeatingSide = (typeof SEATING_SIDES)[number];
+
+/** The `seating` clause of an island, as written: a rectangle's `side`, or the two corners (`from`, `to`) of an
+ *  outline's straight edge, in either order. */
+export interface FurnitureSeating {
+  side?: SeatingSide;
+  from?: ExprPoint;
+  to?: ExprPoint;
+  stools: Expr;
+  /** `stools <n>`, for a message about the count. */
+  stoolsSpan: Span;
+  overhang: Expr;
+  /** `clear behind <mm>`. */
+  behind?: Expr;
+  span: Span;
+  /** The span of a second `seating` clause, refused at resolve. */
+  dupSpan?: Span;
 }
 
 /** `against <room>.<edge> [offset <mm>]`, as written. */
@@ -1747,7 +1771,7 @@ export interface ComponentDef {
    * The component map this body's calls resolve against, when it is not the importing
    * plan's. Set for the synthetic whole-file component built by `import "x.arch" as N`,
    * so a module that calls its OWN private helpers still expands after being imported by
-   * name alone. Absent = resolve against the instantiating plan's components.
+   * name alone. Absent = its own file's components, then the caller's (`calledIn`, `src/import.ts`).
    */
   scope?: Map<string, ComponentDef>;
   /**

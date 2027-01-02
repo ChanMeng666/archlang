@@ -21,7 +21,7 @@ narrow the facts:
 Commands:
 - `archlang spec`: print the one-prompt language spec (spec.llm.md)
 - `archlang compile`: render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
-- `archlang fix`: apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
+- `archlang fix`: apply machine-applicable fixes in bounded passes
 - `archlang describe`: semantic facts: rooms, areas, adjacency, what doors connect
 - `archlang validate`: parse + resolve + lint, no render (is it valid & sound?)
 - `archlang lint`: architectural soundness warnings
