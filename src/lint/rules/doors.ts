@@ -265,14 +265,14 @@ export const swingObstructed: LintRule = {
       const derived = d.host !== null && isDerivedWall(ir.walls, d.host);
       const place = d._relation ? relationText(d._relation) : derived ? "at (x,y)" : "on <wall> at <pos>";
       const placeWidth = d._relation ? fmt3(d.width) : "<mm>";
-      // Repair runs with zero swing clearance. It cannot promise a shift for a near miss.
+      // Repair runs with zero swing clearance. It cannot promise a shift for a near miss, and it never moves an outline.
       const seats = [...new Set(hits.flatMap(({ f }) => (f._seat ? [`"${f.id}"`] : [])))];
       const along = seats.length > 0 ? ` (a stool moves with its island, ${seats.join(" or ")})` : "";
       const movePiece = missedPiece
         ? `, or move the furniture at least ${fmtMessage(clr)} mm from the swing${along}`
         : posts.length > 0 && hits.length === 0
           ? ""
-          : along
+          : along || hits.some(({ f }) => f.poly)
             ? `, or the obstruction${along}`
             : `, or the obstruction — \`${CLI_NAME} repair\` computes the smallest clearing shift`;
       const hung = hang.hinge || hang.swing || hang.both;
