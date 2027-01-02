@@ -1,0 +1,7 @@
+plan "A" {
+  paper A4
+  scale 1:100
+  outdoor lawn at (0,0) size 18000x12000 label "Lawn"
+  room id=store at (200,4000) size 1500x1500 label "地下二层机械通风设备与消防水泵联合控制室（含备用电源间）及附属储藏间、工具间与检修通道地下二层机械通风设备与消防水泵联合控制室（含备用电源间）及附属储藏间、工具间与检修通道"
+  walls from rooms exterior 200 partition 100
+}
