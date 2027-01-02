@@ -109,9 +109,9 @@ function endMeetsWall(
   own: WallSegment,
   drawn: DrawnEnds,
 ): boolean {
-  // An end with a corner's face is one of two walls that meet; one with its own is free.
+  // An end with a corner's face is one of two walls that meet; one with its own is free, though it may lie against one.
   const face = wallEndsOf(w)?.[end.which === 0 ? "start" : "end"];
-  if (face) return !face.free;
+  if (face) return !face.free || face.leans === true;
   const tangent = segmentDirAt(own, end.e);
   const d = end.which === 0 ? { x: -tangent.x, y: -tangent.y } : tangent;
   const h = w.thickness / 2;

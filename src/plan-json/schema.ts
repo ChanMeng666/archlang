@@ -439,7 +439,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             additionalProperties: false,
             required: ["side", "points"],
             description:
-              "`face left|right`: the two points measured along one face of a straight wall. Written beside the centreline in `points` where measured walls change thickness on one face, which centrelines cannot state. On input it sets the wall and `points` is not read: move the wall in `face.points`, then make `points` agree. To work with centrelines alone, remove `face` from every wall, not from some.",
+              "`face left|right`: the two points measured along one face of a straight wall. Written beside the centreline in `points` where measured walls change thickness on one face or the end of one only lies against another wall, which centrelines cannot state. On input it sets the wall and `points` is not read: move the wall in `face.points`, then make `points` agree. To work with centrelines alone, remove `face` from every wall, not from some.",
             properties: {
               side: {
                 enum: [...RETAINING_SIDES],

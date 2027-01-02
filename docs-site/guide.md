@@ -39,6 +39,8 @@ The example above uses `close` to make a loop. For an open wall, check each end 
 
 An end counts as joined if that extra piece would touch another wall, even just at the edge.
 The extra length fills gaps at corners and T-junctions.
+A lining written with `face` can have its side against another wall. That contact alone does
+not count, so the lining [stops at your points](/reference#a-wall-against-another-wall).
 
 <PagePictures id="guide/wall-ends" />
 

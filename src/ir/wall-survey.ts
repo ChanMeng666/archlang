@@ -31,6 +31,10 @@ interface Source {
   covered?: [boolean, boolean];
   thinner?: [Source?, Source?];
   corners: [Source?, Source?];
+  /** The measured walls resolved with it, this one as its own frame has it, and its run as written there. */
+  group?: readonly Source[];
+  local?: RWall;
+  face?: RWall["_face"];
 }
 
 type End = 0 | 1;
@@ -182,7 +186,11 @@ export function wallSurvey(
       const s = group[i]!;
       const e = s.entry!;
       s.wall.points = axis.points;
-      if (stepped) s.wall._face = { side: runs[i]!.side, points: s.written };
+      s.wall._measured = true;
+      s.group = group;
+      s.local = s.wall;
+      s.face = { side: runs[i]!.side, points: s.written };
+      if (stepped) s.wall._face = s.face;
       s.covered = axis.covered;
       if (e.frame) s.written = s.written.map((p) => tp(e.frame!, p));
       for (const k of ends) {
@@ -216,6 +224,22 @@ export function wallSurvey(
       list.push(s ?? { entry, wall: w, written: w.points, corners: [] });
     }
     if (!measured) return;
+    // An end that leans on another wall is told by the face alone, so every measured wall resolved with it says so,
+    // in each instance of its component: a document holds one body for them all.
+    const leaning = new Set<readonly Source[]>();
+    for (const { group, wall } of list) {
+      const at = wallEndsOf(wall);
+      if (group && (at?.start?.leans || at?.end?.leans)) leaning.add(group);
+    }
+    if (leaning.size > 0) {
+      const told = new Set<unknown>();
+      for (const group of leaning) {
+        chargeSteps(group.length);
+        for (const g of group) told.add(g.entry!.node);
+      }
+      chargeSteps(sources.size);
+      for (const [e, s] of sources) if (told.has(e.node)) s.wall._face = s.local!._face = s.face;
+    }
     const runs: Run[] = [];
     for (const s of list) {
       const w = s.wall;

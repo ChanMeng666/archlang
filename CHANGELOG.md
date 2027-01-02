@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** A wall written with `face` that stands against another wall, such as a lining or a
+  boxed-out front, now stops at the points you wrote. It used to run on for half its thickness, into a column
+  beside it in the reported plan (#2858). An end that runs into a third wall still joins it. Walls written by
+  their centreline draw as before. The room beside the wall gains that floor in its net area, and Plan JSON
+  writes `face` for the walls of such a plan.
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
