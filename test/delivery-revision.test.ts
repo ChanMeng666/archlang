@@ -606,7 +606,160 @@ group("a change nobody asked for", () => {
     const changes = [{ object: "d", field: "width", from: 900, to: 1000 }];
     expect(pair(door("width 900"), door("width 1000"), { changes }).problems).toEqual([]);
     const s = pair(door("width 900"), door("width 1000 hinge right"), { changes });
-    expect(open(s)).toEqual([["change-not-asked", "change.1.door.d.swing"]]);
+    expect(open(s)).toEqual([
+      ["statement-has-more", "change.1.door.d.width"],
+      ["change-not-asked", "change.1.door.d.swing"],
+    ]);
+  });
+
+  const at = (x: number, y = 1000) => ({ x, y });
+
+  it("lists what a placed component is given, and never lets its position cover that", () => {
+    const placed = (args: string, x: number) =>
+      plan(
+        `  component c(w) { furniture chair id=s at (0,0) size w x 500 }\n${room}\n  place c(${args}) as one at (${x},1000)`,
+      );
+    const moved = { object: "one", field: "position", from: at(1000), to: at(2000) };
+    const s = pair(placed("500", 1000), placed("900", 2000), { changes: [moved] });
+    expect(row(s.changes, "change.1.place.one.arguments")).toMatchObject({
+      before: "500",
+      after: "900",
+      cause: { how: "not asked" },
+    });
+    expect(row(s.changes, "change.1.furniture.one.s.size").cause.how).not.toBe("follows");
+    expect(row(s.changes, "change.let.w.value").cause.how).not.toBe("follows");
+    expect(row(s.changes, "change.1.furniture.one.s.position").cause.how).toBe("follows");
+    expect(s.problems).toContainEqual({
+      code: "statement-has-more",
+      no: "change.1.place.one.position",
+      detail: expect.stringContaining("500 → 900"),
+    });
+    const given = { object: "one", field: "arguments", from: "500", to: "900" };
+    expect(pair(placed("500", 1000), placed("900", 2000), { changes: [moved, given] }).problems).toEqual([]);
+  });
+
+  it("lists what the compiler keeps aside, and compares every page", () => {
+    const sofa = (rest: string) => `${room}\n  furniture sofa id=s at (500,500) ${rest}`;
+    const size = { object: "s", field: "size", from: { w: 2000, h: 900 }, to: { w: 2100, h: 900 } };
+    const s = pair(plan(sofa("size 2000x900")), plan(sofa("size 2100x900 mirror")), { changes: [size] });
+    expect(open(s)).toEqual([
+      ["statement-has-more", "change.1.furniture.s.size"],
+      ["change-not-asked", "change.1.furniture.s.mirror"],
+    ]);
+    const mirror = { object: "s", field: "mirror", from: null, to: true };
+    const both = pair(plan(sofa("size 2000x900")), plan(sofa("size 2100x900 mirror")), { changes: [size, mirror] });
+    expect(both.problems).toEqual([]);
+    const two = (rest: string) => plan(`  level 1 "G" {\n${room}\n  }\n  level 2 "U" {\n${sofa(rest)}\n  }`);
+    expect(open(pair(two("size 2000x900"), two("size 2000x900 mirror")))).toEqual([
+      ["change-not-asked", "change.2.furniture.s.mirror"],
+    ]);
+  });
+
+  // The compiler's own list of these is `writtenAside` in src/id-deltas.ts. A kind it learns has to be added here.
+  const aside: [string, string, string, string][] = [
+    ["furniture island id=i at (500,500) size 2400x900", "", "mirror", "mirror"],
+    ["furniture island id=i at (500,500) size 2400x900", "clear front 900", "clear front 800", "clear"],
+    ["furniture island id=i at (500,500) size 2400x900", "clear front 900", "clear front 900 allow chair", "clear"],
+    [
+      "furniture island id=i at (500,500) size 2400x900",
+      "seating bottom stools 3 overhang 300",
+      "seating top stools 3 overhang 300",
+      "seating",
+    ],
+    [
+      "furniture bed at (3000,3000) size 900x900\n  furniture desk id=i at (500,500) size 1200x600 rotate 0",
+      "",
+      "",
+      "",
+    ],
+    ["window id=i on w at 2000 width 900", "", "sill 900", "sillWritten"],
+    ["window id=i on w at 2000 width 900 sill 900", "", "head 2100", "headWritten"],
+    ["door id=i on w at 2000 width 900", "", "head 2100", "headWritten"],
+    ["opening id=i on w at 2000 width 900", "", "head 2100", "headWritten"],
+  ];
+  it.each(aside.filter(([, , , field]) => field))("reads `%s` with `%s` and with `%s`", (line, from, to, field) => {
+    const s = pair(plan(`${shell}\n  ${line} ${from}`), plan(`${shell}\n  ${line} ${to}`));
+    expect(s.problems.map((p: Any) => p.no).join(" ")).toMatch(new RegExp(`change\\.1\\.\\w+\\.i\\.${field}( |$)`));
+  });
+
+  it("does not let an asked line vouch for what else is written in it", () => {
+    const made = (thick: number, more = "") =>
+      plan(`${room}\n  walls from rooms exterior 200 partition ${thick}${more}`);
+    const changes = [{ object: "a|b", field: "thickness", from: 100, to: 200 }];
+    expect(pair(made(100), made(200), { changes }).problems).toEqual([]);
+    const s = pair(made(100), made(200, " { open between a and b width 900 }"), { changes });
+    const no = nos(s.changes).find((n: string) => n.startsWith("change.1.opening."))!;
+    expect(row(s.changes, no).cause.how).toBe("not asked");
+    expect(codes(s)).toEqual(expect.arrayContaining(["statement-has-more", "change-not-asked"]));
+  });
+
+  it("names every word of an asked line that the brief does not give", () => {
+    const line = (text: string) => plan(`${shell}\n  ${text}`);
+    const width = { object: "d", field: "width", from: 900, to: 1000 };
+    const words = (before: string, after: string, ...changes: Any[]) =>
+      pair(line(before), line(after), { changes })
+        .problems.filter((p: Any) => p.code === "statement-has-more")
+        .map((p: Any) => p.detail);
+    const door = "door id=d on p at 2000 width";
+    // The same value in metres, other spacing and a comment are the same words.
+    expect(words(`${door} 900`, `${door}  1m # wider`, width)).toEqual([]);
+    expect(words(`${door} 900`, `${door} 1000 hinge right`, width)).toEqual([
+      expect.stringContaining("+hinge, +right"),
+    ]);
+    // The same step once more, elsewhere in the line, is not the one that was asked for.
+    expect(words("door id=d on p at 900 width 900", "door id=d on p at 1000 width 1000", width)).toHaveLength(1);
+    expect(
+      words("door id=d on p at 900 width 900", "door id=d on p at 1000 width 1000", width, {
+        object: "d",
+        field: "position",
+        from: at(4000, 900),
+        to: at(4000, 1000),
+      }),
+    ).toEqual([]);
+    const label = (v: string) => `furniture desk id=d at (500,500) size 1200x600 label "${v}"`;
+    const named = { object: "d", field: "label", from: "书桌", to: "办公 桌" };
+    expect(words(label("书桌"), label("办公 桌"), named)).toEqual([]);
+  });
+
+  it("does not take a word of the brief for another field of the same line", () => {
+    const door = (x: number, width: number) => plan(`${shell}\n  door id=d on p at ${x} width ${width}`);
+    const changes = [{ object: "d", field: "width", from: 900, to: 1000 }];
+    const s = pair(door(900, 900), door(1000, 1000), { changes });
+    expect(row(s.changes, "change.1.door.d.position").cause.how).toBe("not asked");
+  });
+
+  it("says so where the drawing differs and no row can say where", () => {
+    // The same two rooms the other way round: the schedule then lists them the other way round.
+    const [top, left, a, b] = [...shell.split("\n")];
+    const order = (...list: string[]) =>
+      plan(["  schedule rooms", top, left, ...list, "  door on p at 2000 width 900"].join("\n"));
+    const s = pair(order(a!, b!), order(b!, a!));
+    expect([s.changes, s.unpaired]).toEqual([[], []]);
+    expect(open(s)).toEqual([["drawing-differs", null]]);
+    // The first page alone would not show it on another storey.
+    const storey = (...list: string[]) => [top, left, ...list, "  door on p at 2000 width 900"].join("\n");
+    const upper = (...list: string[]) =>
+      plan(`  schedule rooms\n  level 1 "G" {\n${storey(a!, b!)}\n  }\n  level 2 "U" {\n${storey(...list)}\n  }`);
+    expect(open(pair(upper(a!, b!), upper(b!, a!)))).toEqual([["drawing-differs", null]]);
+  });
+
+  it("does not pass a drawing it could not compare", () => {
+    const changes = [{ object: "drawing", field: "name", from: "P", to: "Q" }];
+    const s = pair(plan(shell), plan(shell).replace('"P"', '"Q"'), { changes });
+    expect(codes(s)).toEqual(["drawing-not-compared"]);
+  });
+
+  it("still compares the drawing where the brief asks for a new object", () => {
+    const sofa = (rest = "") => `${room}\n  furniture sofa id=s at (500,500) size 2000x900${rest}`;
+    const bed = "\n  furniture bed id=n at (500,2000) size 900x1900";
+    const changes = [{ object: "n", field: "exists", from: false, to: true }];
+    const s = pair(plan(sofa()), plan(sofa() + bed), { changes });
+    expect(s.problems).toEqual([]);
+    expect(s.to_check).toContainEqual({ no: "change.1.furniture.n.exists", needs: expect.stringContaining("line 7") });
+    expect(codes(pair(plan(sofa()), plan(sofa(" mirror") + bed), { changes }))).toEqual(["change-not-asked"]);
+    expect(
+      codes(pair(plan(sofa()), plan(`${sofa()}${bed}\n  furniture bed at (2000,2000) size 900x1900`), { changes })),
+    ).toEqual(["change-not-asked"]);
   });
 
   it("raises a warning only the new draft has, and not one the plan expects", () => {

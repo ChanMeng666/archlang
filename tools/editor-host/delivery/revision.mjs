@@ -36,6 +36,8 @@ const MAX_VALUE = 2000;
 /** Elements and walls of one draft, every storey together. */
 const MAX_ELEMENTS = 2000;
 const MAX_NAMED = 8;
+/** Two lines longer than this together are compared word for word from the start, not aligned. */
+const MAX_PAIRS = 250_000;
 const MAX_TABLE = 16 * 1024 * 1024;
 const MAX_RECORD = 16 * 1024 * 1024;
 
@@ -160,6 +162,123 @@ function clean(value) {
   return out;
 }
 
+const WORD =
+  /"(?:\\.|[^"\\])*"|#[^\n]*|\d+(?:\.\d+)?(?:mm|cm|m)?(?![\p{L}\p{N}_](?<!x))|\d+(?:\.\d+)?|(?<=[\dm])x(?=\d)|[\p{L}_][\p{L}\p{N}_]*|\S/gu;
+/** A text word by word, without its comments. */
+function words(source) {
+  const found = [];
+  for (const m of source.matchAll(WORD))
+    if (m[0][0] !== "#") found.push({ word: m[0], start: m.index, end: m.index + m[0].length });
+  return found;
+}
+const METRIC = { mm: 1, cm: 10, m: 1000 };
+/** A word by what it means: `1m` and `1000` are one length. */
+function meaning(word) {
+  const [, figure, unit] = /^(\d+(?:\.\d+)?)(mm|cm|m)?$/.exec(word) ?? [];
+  return figure === undefined ? word : String(round(Number(figure) * METRIC[unit ?? "mm"]));
+}
+
+/** Which words went and which came, pair by pair: { gone, come, after }. `after` is the word of `a` one follows. */
+function pairs(a, b) {
+  const step = (i, j) => ({ gone: a[i] ?? null, come: b[j] ?? null, after: a[i - 1] ?? null });
+  const is = (i, j) => meaning(a[i].word) === meaning(b[j].word);
+  let head = 0;
+  while (head < a.length && head < b.length && is(head, head)) head++;
+  let [m, n] = [a.length, b.length];
+  while (m > head && n > head && is(m - 1, n - 1)) {
+    m--;
+    n--;
+  }
+  const ways = [];
+  const gap = (list, i, toI, j, toJ) => {
+    while (i < toI && j < toJ) list.push(step(i++, j++));
+    for (; i < toI; i++) list.push({ ...step(i, j), come: null });
+    for (; j < toJ; j++) list.push({ gone: null, come: b[j], after: a[i - 1] ?? null });
+  };
+  if (m === n) {
+    const list = [];
+    for (let i = head; i < m; i++) if (!is(i, i)) list.push(step(i, i));
+    ways.push(list);
+  }
+  const [rows, columns] = [m - head, n - head];
+  if (rows * columns <= MAX_PAIRS) {
+    // The longest run of words both have, in order.
+    const best = Array.from({ length: rows + 1 }, () => new Uint32Array(columns + 1));
+    for (let i = rows - 1; i >= 0; i--)
+      for (let j = columns - 1; j >= 0; j--)
+        best[i][j] = is(head + i, head + j) ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+    const list = [];
+    let [i, j, fromI, fromJ] = [0, 0, 0, 0];
+    while (i < rows && j < columns) {
+      if (is(head + i, head + j)) {
+        gap(list, head + fromI, head + i, head + fromJ, head + j);
+        i++;
+        j++;
+        [fromI, fromJ] = [i, j];
+      } else if (best[i + 1][j] >= best[i][j + 1]) i++;
+      else j++;
+    }
+    gap(list, head + fromI, m, head + fromJ, n);
+    ways.push(list);
+  } else if (!ways.length) {
+    const list = [];
+    gap(list, head, m, head, n);
+    ways.push(list);
+  }
+  return ways;
+}
+
+/** The words one value of the brief can be written with. A new field brings its name, and the names inside it. */
+function wordsOf(field, value, other) {
+  if (value === null || value === undefined) return [];
+  const named = other === null || other === undefined;
+  const walk = (v) => {
+    if (Array.isArray(v)) return v.flatMap(walk);
+    if (isObject(v)) return Object.entries(v).flatMap(([k, x]) => [...(named ? [{ word: k }] : []), ...walk(x)]);
+    if (typeof v === "number") return words(String(round(v)));
+    return typeof v === "string" ? words(v) : [];
+  };
+  return [...(named ? [{ word: field }] : []), ...walk(value)];
+}
+
+const stepKey = ({ gone, come }) => JSON.stringify([gone, come].map((w) => w && meaning(w.word)));
+/** What the brief lets change in one statement, word for word. */
+function allowed(asks) {
+  const steps = [];
+  for (const { field, from, to } of asks) {
+    steps.push(...pairs(wordsOf(field, from, to), wordsOf(field, to, from))[0]);
+    const quoted = [from, to].map((v) => (typeof v === "string" ? { word: JSON.stringify(v) } : null));
+    if (quoted.some(Boolean)) steps.push({ gone: quoted[0], come: quoted[1] });
+  }
+  return steps.map(stepKey);
+}
+
+/**
+ * One asked line against the line it was: the words the brief gives, as edits, and every other word that differs.
+ * Nothing but those words is carried over, so the line cannot bring in a change of its own.
+ */
+function asAsked(before, after, asks) {
+  const [a, b] = [words(before), words(after)];
+  let found = null;
+  for (const way of pairs(a, b)) {
+    const left = allowed(asks);
+    const [edits, more] = [[], []];
+    for (const one of way) {
+      const at = left.indexOf(stepKey(one));
+      if (at < 0) {
+        more.push(one);
+        continue;
+      }
+      left.splice(at, 1);
+      const { gone, come, after: last } = one;
+      if (gone) edits.push({ start: gone.start, end: gone.end, text: come?.word ?? "" });
+      else edits.push({ start: last?.end ?? 0, end: last?.end ?? 0, text: ` ${come.word}` });
+    }
+    if (!found || more.length < found.more.length) found = { edits, more };
+  }
+  return found;
+}
+
 const AXES = [
   [1, 0, "right"],
   [-1, 0, "left"],
@@ -175,12 +294,29 @@ function heading(a, b) {
 }
 
 const RENAMED = { at: "position", points: "line" };
-const IN_MM = new Set(["position", "size", "width", "thickness", "height", "sill", "head", "line"]);
+const IN_MM = new Set(["position", "size", "width", "thickness", "height", "sill", "head", "line", "headWritten"]);
+
+/**
+ * What the compiler keeps under `_` although the source says it and the drawing or a check reads it. Its own list
+ * is `writtenAside` in src/id-deltas.ts, and the names are the same. The rest under `_` is its bookkeeping.
+ */
+const ASIDE = Object.freeze({
+  furniture: (e) => ({ mirror: e._mirror, clear: e._clear, seating: e._seating, facing: e._facing }),
+  stair: (e) => ({ mirror: e._mirror, tail: e._tail }),
+  elevator: (e) => ({ tail: e._tail }),
+  escalator: (e) => ({ tail: e._tail }),
+  dim: (e) => ({ curve: e._curve && true, mirror: e._mirror }),
+  door: (e) => ({ headWritten: e._head }),
+  opening: (e) => ({ headWritten: e._head }),
+  window: (e) => ({ corner: e._corner?.at, sillWritten: e._sillAuthored, headWritten: e._head }),
+  roof: (e) => ({ follows: (e._follows !== undefined || e._wallRing !== undefined) && true }),
+  route: (e) => ({ shown: e._shown }),
+});
 
 /** Everything one element says of itself, field by field. What it draws on, such as its wall, has its own rows. */
 function fieldsOf(element, facts, tied) {
   const { kind: _, id: __, span: ___, host, openings: ____, hinge, swing, ...rest } = element;
-  const fields = clean(rest);
+  const fields = clean({ ...rest, ...ASIDE[element.kind]?.(element) });
   for (const [from, to] of Object.entries(RENAMED))
     if (fields[from] !== undefined) {
       fields[to] = fields[from];
@@ -206,6 +342,19 @@ function headOf(source, { start, end }) {
     else if (source[i] === "{" && !quoted) return { start, end: i };
   }
   return { start, end };
+}
+
+/** What `place c(…)` gives the component, as it is written. */
+function argumentsOf(source, { start, end }) {
+  const said = source.slice(start, end);
+  const all = words(said);
+  let depth = 0;
+  let from = null;
+  for (const { word, start: at, end: after } of all) {
+    if (word === "(" && depth++ === 0) from = after;
+    else if (word === ")" && --depth === 0) return said.slice(from, at).trim();
+  }
+  return null;
 }
 
 /** Where each zone and each placed component is written, by storey and name. Two places for one name give none. */
@@ -296,7 +445,10 @@ function readDraft(revision) {
         level,
         kind,
         id,
-        fields: clean(at ? { position: at, ...rest } : rest),
+        fields: {
+          ...clean(at ? { position: at, ...rest } : rest),
+          ...(kind === "place" && span ? { arguments: argumentsOf(plan.source, span) } : {}),
+        },
         place: span && plan.place(span),
         span,
         statement: span && plan.source.slice(span.start, span.end),
@@ -371,7 +523,11 @@ function compare(was, now, report) {
       unit: null,
       change: null,
       change_shown: null,
-      shown: [before ?? "none", after ?? "none"].map((v) => clip(v)),
+      // A component's parameter has no text of its own. What it is given stands where the component is placed.
+      shown: [before, after].map((v) =>
+        (before ?? after) === null ? "given where the component is used" : clip(v ?? "none"),
+      ),
+      parameter: (before ?? after) === null && !reads,
       places: [letLine(was, name), letLine(now, name)],
       ...(reads ? { reads } : {}),
     });
@@ -454,14 +610,18 @@ function otherText(was, now, rows) {
 /** "same", "order" where just the order of the marks differs, or "other". */
 function drawnAlike(one, two) {
   if (one === two) return "same";
-  const [a, b] = [one, two].map((source) => compile(source).svg);
-  if (a === b) return "same";
+  // `svg` is the first page alone.
+  const [a, b] = [one, two].map((source) => {
+    const { svg, pages } = compile(source);
+    return pages ? pages.map((p) => `${p.level} ${p.svg}`) : [svg];
+  });
+  if (same(a, b)) return "same";
   const marks = (svg) =>
     svg
       .split("<")
       .map((m) => m.trim())
       .sort();
-  return same(marks(a), marks(b)) ? "order" : "other";
+  return same(a.map(marks), b.map(marks)) ? "order" : "other";
 }
 
 /** The plan's own `let` of that name, as its span after the `=`. One inside a component or a block is another one. */
@@ -502,7 +662,9 @@ function explain(rows, open, brief, was, now, report) {
   const met = new Set();
   const says = (v) => (v === null ? null : String(v).trim());
   const lets = [];
+  // By where it starts: the line in both drafts, the rows asked for in it, and what was asked.
   const statements = new Map();
+  const added = [];
   let whole = true;
   for (const row of rows) {
     const ask = asks.get(JSON.stringify([row.level, row.object, row.field]));
@@ -513,16 +675,48 @@ function explain(rows, open, brief, was, now, report) {
       const [from, to] = [ownLet(was.source, row.object, ask.from), ownLet(now.source, row.object, ask.to)];
       if (!from || !to) continue;
       lets.push({ ...from, text: to.text });
-    } else if (row.a?.span && (row.b?.span || !row.b))
-      statements.set(row.a.span.start, { ...row.a.span, text: row.b ? row.b.statement : "" });
+    } else if (row.a?.span && (row.b?.span || !row.b)) {
+      const { start } = row.a.span;
+      if (!statements.has(start)) statements.set(start, { a: row.a, b: row.b, row, asks: new Map() });
+      // A component placed twice has the line once, so the same words of it are asked for once.
+      statements.get(start).asks.set(JSON.stringify([ask.field, ask.from, ask.to]), ask);
+    } else if (!row.a && row.b?.span) added.push(row.b.span);
     else whole = false;
     met.add(ask);
     row.cause = { how: "asked", text: ask.reason, cite: `${brief.file} ${ask.cite}` };
   }
+  const within = (span, list) => Boolean(span) && list.some((o) => o.start <= span.start && span.end <= o.end);
+  const outer = (list) =>
+    [...new Map(list.map((o) => [JSON.stringify([o.start, o.end]), o])).values()].filter(
+      (o, _, every) => !every.some((p) => p !== o && within(o, [p])),
+    );
+  const more = [];
+  const edits = [];
+  const gone = outer([...statements.values()].filter(({ b }) => !b).map(({ a }) => a.span));
+  for (const { a, b, row, asks: given } of statements.values()) {
+    if (!b || within(a.span, gone)) continue;
+    const line = asAsked(a.statement, b.statement, [...given.values()]);
+    for (const e of line.edits) edits.push({ start: a.span.start + e.start, end: a.span.start + e.end, text: e.text });
+    if (line.more.length) more.push({ row, words: line.more });
+  }
   const first = rewritten(was, lets);
-  const full = statements.size ? rewritten(was, [...lets, ...statements.values()]) : first;
-  if (!full) whole = false;
+  const full = statements.size
+    ? rewritten(was, [...lets.filter((l) => !within(l, gone)), ...edits, ...gone.map((o) => ({ ...o, text: "" }))])
+    : first;
   const expected = full ?? first ?? was;
+  // The brief does not say where a new object is written, so it is taken out of the new draft instead.
+  const without = added.length
+    ? rewritten(
+        now,
+        outer(added).map((o) => ({ ...o, text: "" })),
+      )
+    : now;
+  if (!full || !without) whole = false;
+  const asked = [
+    [...statements.values()].map(({ a }) => a.span),
+    [...added, ...[...statements.values()].flatMap(({ b }) => (b ? [b.span] : []))],
+  ];
+  const isOwn = (e, side) => within(e?.span, asked[side]);
 
   const links = new Map();
   const reported = [
@@ -531,14 +725,28 @@ function explain(rows, open, brief, was, now, report) {
   ];
   for (const [level, c] of reported) if (c.id) links.set(JSON.stringify([level, c.kind, c.id]), c);
   const by = names([...met].map((a) => a.parameter ?? `${a.object} ${a.field}`));
+  // A parameter that is the same again once the parent has what was asked for, follows from that.
+  const still =
+    rows.some((r) => r.parameter) &&
+    without &&
+    new Set(impact(expected.source, without.source).lets?.map((l) => l.name));
   for (const row of rows) {
     if (row.cause) continue;
+    if (row.parameter && still && !still.has(row.object)) {
+      row.cause = { how: "follows", text: `${by} as asked`, cite: null };
+      continue;
+    }
     const key = JSON.stringify([row.level, row.kind, row.object]);
-    // The line of an object that was asked about came over whole, so it cannot vouch for its other fields.
-    const own = row.a?.span && statements.has(row.a.span.start);
-    const there = (own ? (first ?? was) : expected).objects.get(key);
+    const value = (d) => {
+      const o = d?.objects.get(key);
+      return row.field === "exists" ? Boolean(o) : (o?.fields[row.field] ?? null);
+    };
+    // A line that was asked about cannot vouch for anything else that stands in it, in either draft.
+    const own = isOwn(row.a, 0) || isOwn(row.b, 1);
+    const base = own ? (first ?? was) : expected;
+    const has = row.field === "exists" || base.objects.has(key);
     const given =
-      row.field === "exists" ? Boolean(there) === row.after : there && same(there.fields[row.field] ?? null, row.after);
+      has && (same(value(base), row.after) || (!own && without !== null && same(value(base), value(without))));
     if (row.kind !== "let" && given) {
       row.cause = { how: "follows", text: `${by} as asked`, cite: null };
       continue;
@@ -556,12 +764,17 @@ function explain(rows, open, brief, was, now, report) {
   const bag = (d, key) => (d.loose.get(key) ?? []).map((e) => digest(e.fields)).sort();
   for (const o of open) {
     const key = JSON.stringify([o.level, o.kind]);
-    o.asked = same(bag(expected, key), bag(now, key));
+    // The `walls from rooms` statement is listed beside the walls it makes. It is the asked line itself, and only
+    // the words of the brief were carried over from that. What else is in it has rows of its own.
+    const own = o.kind !== "walls" && (o.gone.some((e) => isOwn(e, 0)) || o.fresh.some((e) => isOwn(e, 1)));
+    o.asked = !own && [now, without].some((d) => d && same(bag(expected, key), bag(d, key)));
   }
   // A parameter whose own text stayed follows, unless one it reads, at any remove, was not asked for.
   const readers = new Map();
   for (const row of rows) for (const name of row.reads ?? []) push(readers, name, row);
-  const astray = rows.filter((r) => r.kind === "let" && !r.reads && r.cause.how !== "asked").map((r) => r.object);
+  const astray = rows
+    .filter((r) => r.kind === "let" && !r.reads && !["asked", "follows"].includes(r.cause.how))
+    .map((r) => r.object);
   const seen = new Set(astray);
   for (const name of astray)
     for (const { object } of readers.get(name) ?? [])
@@ -572,8 +785,9 @@ function explain(rows, open, brief, was, now, report) {
   for (const row of rows) if (row.reads && !seen.has(row.object)) row.cause.how = "follows";
   return {
     undone: brief.changes.filter((a) => !met.has(a)),
+    more,
     // The last word is the drawing's: it holds what no row above reads.
-    drawn: whole ? drawnAlike(expected.source, now.source) : null,
+    drawn: whole ? drawnAlike(expected.source, without.source) : null,
   };
 }
 
@@ -729,7 +943,7 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
 
   const report = impact(was.source, now.source);
   const { rows, unchanged, open } = compare(was, now, report);
-  const { undone, drawn } = explain(rows, open, brief, was, now, report);
+  const { undone, more, drawn } = explain(rows, open, brief, was, now, report);
   const text_only = otherText(was, now, rows);
   const quantities = quantityTable(b, current.evidence ?? [], { revision: a, evidence: earlier.evidence ?? [] });
   const counted = quantities.rows.filter((r) => r.change !== 0);
@@ -755,30 +969,46 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
   const redraw = (sheets) =>
     sheets.length ? `Issue ${names(sheets)} again as ${b.id}` : "Say which sheets show it, as the brief lists none";
 
-  const changes = rows.map(({ a: _, b: __, derived: ___, places, reads: ____, shown, nth = 1, ...r }) => {
-    const no =
-      ["change", r.level, r.kind, r.object, r.field].filter((v) => v !== null).join(".") + (nth > 1 ? `.${nth}` : "");
-    const sheets = r.kind === "let" ? [] : sheetsFor(r.level, [r.object]);
-    const asked = r.cause.how === "asked" || r.cause.how === "follows";
-    if (!asked) problem("change-not-asked", no, `${r.kind} ${r.object} ${r.field}: ${shown[0]} → ${shown[1]}`);
-    return {
-      no,
-      revision: b.id,
-      ...r,
-      before: carried(r.before),
-      after: carried(r.after),
-      before_shown: shown[0],
-      after_shown: shown[1],
-      sheets,
-      sources: places.filter(Boolean),
-      scope: "Both drafts, read as they are drawn",
-      next: !asked
-        ? "Ask the host, or take it back"
-        : r.kind === "let"
-          ? "See the rows that follow from it"
-          : redraw(sheets),
-    };
-  });
+  const numberOf = (r) =>
+    ["change", r.level, r.kind, r.object, r.field].filter((v) => v !== null).join(".") +
+    ((r.nth ?? 1) > 1 ? `.${r.nth}` : "");
+  for (const { row, words: list } of more) {
+    const said = list.map(({ gone, come }) =>
+      clip(gone && come ? `${gone.word} → ${come.word}` : come ? `+${come.word}` : `−${gone.word}`, 60),
+    );
+    problem(
+      "statement-has-more",
+      numberOf(row),
+      `its line also changes ${names(said)}, and the brief does not give that`,
+    );
+  }
+  const changes = rows.map(
+    ({ a: _, b: __, derived: ___, places, reads: ____, parameter: _____, shown, nth = 1, ...r }) => {
+      const no = numberOf({ ...r, nth });
+      const sheets = r.kind === "let" ? [] : sheetsFor(r.level, [r.object]);
+      const asked = r.cause.how === "asked" || r.cause.how === "follows";
+      if (r.cause.how === "asked" && r.field === "exists" && r.after)
+        need(no, `the brief says only that it is new. Read line ${places[1]?.line ?? "?"} for the rest`);
+      if (!asked) problem("change-not-asked", no, `${r.kind} ${r.object} ${r.field}: ${shown[0]} → ${shown[1]}`);
+      return {
+        no,
+        revision: b.id,
+        ...r,
+        before: carried(r.before),
+        after: carried(r.after),
+        before_shown: shown[0],
+        after_shown: shown[1],
+        sheets,
+        sources: places.filter(Boolean),
+        scope: "Both drafts, read as they are drawn",
+        next: !asked
+          ? "Ask the host, or take it back"
+          : r.kind === "let"
+            ? "See the rows that follow from it"
+            : redraw(sheets),
+      };
+    },
+  );
   for (const ask of undone)
     problem(
       "asked-not-done",
@@ -802,12 +1032,12 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
       next: "Write ids, or compare these by eye",
     };
   });
-  if (drawn === "other" && !problems.some((p) => p.code === "change-not-asked"))
+  if (drawn === "other" && !problems.some((p) => ["change-not-asked", "statement-has-more"].includes(p.code)))
     problem("drawing-differs", null, "the drawing is not the one the changes asked for give, and no row says where");
   if (drawn === "order")
     need("drawing", "the same marks are drawn in another order, so look where two of them overlap");
   if (drawn === null)
-    need("drawing", "the parent could not be redrawn with just the changes asked for, so compare the drawings by eye");
+    problem("drawing-not-compared", null, "the parent could not be redrawn with just the changes asked for");
   if (text_only.before.length || text_only.after.length || text_only.order)
     need("text", "the texts differ on lines that no row stands on");
 
