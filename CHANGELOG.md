@@ -259,6 +259,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Where three straight wall ends meet on one point, two in line and the third square to them, the thicker of
+  the two in line now stops on that point instead of half its thickness past it, and the third stands no
+  further out than the thinner one's face (#2822, ADR 0027). Only square caps nobody wrote go. A room beside
+  such a junction can gain a little net area: in the issue's example 11.64 m² becomes 11.65 m². The drawing,
+  DXF, areas, quantities and 3D have the same shape. Among the examples the drawings of `hillside-villa` and
+  `materials`, and of `studio-office` and the materials sheet in the showcase, change. Other angles, four ends
+  or more, and a junction where a cap touches another wall or an opening reaches the point stay as they were.
+
 - The [language reference](https://archlang.uk/reference) and the other pages with editable examples show each
   example's drawing as soon as the page opens, without scripts too, and when printed. An example becomes an editor
   as you come near it, and the page no longer moves when it does.
