@@ -454,7 +454,8 @@ const offEveryWall = (c: RunCandidates["links"][number]): boolean =>
  * {@link WallBodyTest}: the wall's centreline ± half its thickness, plus
  * {@link WALL_BODY_SLACK_MM}, meets the gap between the two room edges), no door and no cased
  * opening stands, nor any wall body that crosses the run (clipped to the gap between the room
- * edges). At either end a crossing wall covers the run up to its face.
+ * edges). On a shared line a wall whose square end is written there crosses it too. At either end a
+ * crossing wall covers the run up to its face.
  * A fixed counter closes a stretch only when it STRADDLES the line and what it leaves open there
  * totals no more than a doorway (`maxBoundaryGapMm`); a token counter in a wide gap closes
  * nothing.
