@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Joining a drawing's walls holds less memory, and what it indexes stays bounded. No limit moves and no drawing changes.
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns

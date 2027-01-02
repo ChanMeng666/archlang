@@ -11,6 +11,8 @@
  * a completeness bound is met and get the same answer as a full scan.
  */
 
+import type { PackedCells } from "./packed-cells.js";
+
 export interface GridBox {
   minX: number;
   minY: number;
@@ -137,9 +139,14 @@ export class GridIndex<T> {
    */
   private order: { cx: number; col: Map<number, T[]>; rows: number[]; cells: T[][] }[] = [];
 
-  constructor(cellSize: number, priced?: boolean) {
+  /** Where the buckets are held instead, as numbers: an entry's is its place in {@link items}. Never priced. */
+  private readonly packed: PackedCells | undefined;
+  private readonly items: T[] = [];
+
+  constructor(cellSize: number, priced?: boolean, packed?: PackedCells) {
     this.cellSize = cellSize > 0 ? cellSize : 1;
     this.priced = priced;
+    this.packed = packed;
   }
 
   private idx(v: number): number {
@@ -167,6 +174,11 @@ export class GridIndex<T> {
     // (a conservative margin) make the box overflow however few cells it nominally spans.
     if (unsafeCells(x0, x1, y0, y1) || !((x1 - x0 + 1) * (y1 - y0 + 1) <= MAX_CELLS_PER_BOX)) {
       this.overflow.push(item);
+      return;
+    }
+    if (this.packed) {
+      this.packed.add(x0, x1, y0, y1);
+      this.items.push(item);
       return;
     }
     for (let cx = x0; cx <= x1; cx++) {
@@ -235,7 +247,21 @@ export class GridIndex<T> {
     const x1 = this.idx(box.maxX);
     const y0 = this.idx(box.minY);
     const y1 = this.idx(box.maxY);
-    if (this.sparse(x0, x1, y0, y1)) {
+    if (this.packed) {
+      const { items } = this;
+      const told = this.sparse(x0, x1, y0, y1) ? pay : undefined;
+      this.packed.each(
+        x0,
+        x1,
+        y0,
+        y1,
+        (ids, from, to) => {
+          told?.(to - from);
+          for (let k = from; k < to; k++) visit(items[ids[k]!]!);
+        },
+        told,
+      );
+    } else if (this.sparse(x0, x1, y0, y1)) {
       for (const b of this.populated(x0, x1, y0, y1, pay)) {
         pay?.(b.length);
         for (const item of b) visit(item);
@@ -267,7 +293,17 @@ export class GridIndex<T> {
     const x1 = this.idx(box.maxX);
     const y0 = this.idx(box.minY);
     const y1 = this.idx(box.maxY);
-    if (this.sparse(x0, x1, y0, y1)) {
+    if (this.packed) {
+      const { items } = this;
+      this.packed.each(
+        x0,
+        x1,
+        y0,
+        y1,
+        (ids, from, to) => visit(Array.from(ids.subarray(from, to), (i) => items[i]!)),
+        this.sparse(x0, x1, y0, y1) ? pay : undefined,
+      );
+    } else if (this.sparse(x0, x1, y0, y1)) {
       for (const b of this.populated(x0, x1, y0, y1, pay)) visit(b);
     } else if (y0 <= y1) {
       // A range inverted on one axis holds no cell ({@link rangeCells} counts 0): walk no column of it.
@@ -284,6 +320,34 @@ export class GridIndex<T> {
   }
 
   /**
+   * What {@link forEachBucket} hands over on a packed index whose items are numbers inserted in ascending
+   * order, each bucket read backwards and only down to `after`, which is not visited. `read`, when given, is
+   * told of each entry before it is read, the one it stops at among them.
+   */
+  forEachLater(this: GridIndex<number>, box: GridBox, after: number, visit: (item: number) => void, read?: () => void) {
+    const { items, overflow } = this;
+    this.packed!.each(
+      this.idx(box.minX),
+      this.idx(box.maxX),
+      this.idx(box.minY),
+      this.idx(box.maxY),
+      (ids, from, to) => {
+        for (let k = to - 1; k >= from; k--) {
+          read?.();
+          const item = items[ids[k]!]!;
+          if (item <= after) break;
+          visit(item);
+        }
+      },
+    );
+    for (let k = overflow.length - 1; k >= 0; k--) {
+      read?.();
+      if (overflow[k]! <= after) break;
+      visit(overflow[k]!);
+    }
+  }
+
+  /**
    * True when walking the range cell by cell would visit far more cells than exist —
    * a query box that is huge next to the cell size. The range is then answered from the
    * populated buckets instead ({@link populated}), which yields the same buckets in the
@@ -294,7 +358,7 @@ export class GridIndex<T> {
    * before it did — bounded, and no corpus plan has a box near {@link MAX_CELLS_PER_BOX}.)
    */
   private sparse(x0: number, x1: number, y0: number, y1: number): boolean {
-    return unsafeCells(x0, x1, y0, y1) || !((x1 - x0 + 1) * (y1 - y0 + 1) <= this.bucketCount + 64);
+    return unsafeCells(x0, x1, y0, y1) || !((x1 - x0 + 1) * (y1 - y0 + 1) <= (this.packed?.size ?? this.bucketCount) + 64);
   }
 
   /**

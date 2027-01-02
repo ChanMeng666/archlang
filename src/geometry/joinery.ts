@@ -65,6 +65,7 @@ import { arcPieces, arcPointAt } from "./arc.js";
 import type { PathEdge, PathLoop, ScenePrim } from "../scene.js";
 import type { GridBox } from "./grid-index.js";
 import { cellsFilled, GridIndex, overflows } from "./grid-index.js";
+import { PackedCells } from "./packed-cells.js";
 import {
   type Edge,
   type EdgeLoop,
@@ -393,7 +394,7 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
   // cells: link them newest first, keeping the last index in each bucket. This is only a spatial
   // shortcut. Even two different curves with the same box get their own exact intersection tests.
   chargeDraw(2, universe.length);
-  const index = new GridIndex<number>(spanCell(universe.map((t) => t.bbox)));
+  const index = new GridIndex<number>(spanCell(universe.map((t) => t.bbox)), undefined, new PackedCells());
   const last = new Map<string, number>();
   let extra = 0;
   for (const [i, t] of universe.entries()) {
@@ -485,14 +486,7 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
         // A semicircle's box can cover hundreds of cells set by its short end caps. Read each
         // bucket (including overflow) backwards: indices increase on insertion, so once we reach
         // i all remaining pairs were already handled. Pay only for entries actually visited.
-        index.forEachBucket(grown, (bucket) => {
-          for (let k = bucket.length - 1; k >= 0; k--) {
-            pay(1);
-            const j = bucket[k]!;
-            if (j <= i) break;
-            collect(j);
-          }
-        });
+        index.forEachLater(grown, i, collect, () => pay(1));
       } else if (fallback) {
         pay(index.overflowSize);
         index.forEach(grown, collect, pay);
@@ -502,13 +496,7 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
         // same set, sorted below, and the charges the same counts: what a pair that shares many cells
         // costs in visits is halved, and nothing is paid here that was not before (card RM9.135).
         pay(index.overflowSize);
-        index.forEachBucket(grown, (bucket) => {
-          for (let k = bucket.length - 1; k >= 0; k--) {
-            const j = bucket[k]!;
-            if (j <= i) break;
-            collect(j);
-          }
-        });
+        index.forEachLater(grown, i, collect);
       }
     }
     candidates.sort((x, y) => x - y);
