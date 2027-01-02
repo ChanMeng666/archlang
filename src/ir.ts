@@ -2637,7 +2637,8 @@ function resolveBody(
   hostAfterPlacement(
     entries,
     walls,
-    (e) => dropped.has(e),
+    // One that read the error value is dropped below with its reports: it is asked nothing.
+    (e) => dropped.has(e) || e.poisoned === true,
     (e) => {
       chargeSteps(diagnostics.length);
       for (let i = diagnostics.length - 1; i >= 0; i--) {

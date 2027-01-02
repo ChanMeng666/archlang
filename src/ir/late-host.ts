@@ -7,7 +7,8 @@
  * different walls equally near are a tie, which is reported and never guessed. A curved segment
  * never hosts here: its jambs and width limit are resolved with the statement.
  *
- * Step meter: one step per wall segment of the plan for each candidate, charged before its scan.
+ * Step meter: two steps per wall segment of the plan for each candidate, charged before its scans,
+ * and a tie's report by the length of the names it prints.
  * A plan with no such opening charges nothing and is unchanged.
  */
 import { chargeSteps } from "../expr.js";
@@ -135,6 +136,8 @@ export function hostAfterPlacement(
     const found = search(walls, el.at, how.category);
     if (!found) continue;
     if (found.tied) {
+      // The report prints both walls' names twice and the opening's once: paid before it is built.
+      chargeSteps(2 * (found.wall.id.length + found.tied.id.length) + el.id.length);
       report(tieDiagnostic(el, found.wall, found.tied), e);
       continue;
     }

@@ -130,7 +130,8 @@ where a finished element stands, never about what a component's statements can n
    <room>`, `swing inward`, an inherited head and a landing read the component's own walls and
    rooms, exactly as before.
 3. **Where.** The search is the root's own, over every wall of the plan at the opening's placed
-   point: the nearest segment, and it must be within that wall's reach. The opening then has the
+   point: the nearest segment, and it must be within that wall's reach. A curved segment never
+   hosts here: its jambs and width limit are resolved with the statement. The opening then has the
    host the same statement would have at that point in the plan, with its `hinge` and `swing` as
    the frame carried them (a mirrored instance flips `swing`, as it does for a door on the
    component's own wall). Its wall is cut, `between` names both sides, and the entrance checks
@@ -145,7 +146,8 @@ where a finished element stands, never about what a component's statements can n
 5. **Too far is unchanged.** Past the reach of the nearest wall the opening keeps what it had: no
    host and no report in a component that sees no wall, the component's own `W_*_OFF_WALL`
    otherwise.
-6. **Cost.** Each candidate pays one step per wall segment of the plan before the scan, on the
+6. **Cost.** Each candidate pays two steps per wall segment of the plan before its scans, and a
+   tie pays for the names its report prints, on the
    evaluator's step meter (`E_STEP_LIMIT`).
 
 **The byte-identity law.** A plan in which every opening born in an instance already lies on a
