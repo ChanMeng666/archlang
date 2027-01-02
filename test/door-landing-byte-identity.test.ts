@@ -40,7 +40,7 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
   ["bindings on and landing after a door", "a63ec8c5626fb385461943c575d2408bfabe924bf11a17424919b75de2435fcb"],
   // RM9.755. The walk cannot jump the landing. (was 6a21f476963b16b9b9dd161ff40ebbac45297c66f1d7ae31296a129c3e612821)
   // RM9.777. The stair shuts the door from outside: the hall is blocked, and the warning names the stair. (was c7db2b2bc3fd274c183574a34b7dc0f2c03c1d070ac3517da547f22f72d5d685)
-  ["door beside a turning stair", "033b9da856b4f0435795a11ac7c92807484d680450b3fe2b9d0d50db82fc8575"],
+  ["door beside a turning stair", "1ebf04da280c4d88f39fcc330bb03c2c3358118a6617d9121d480044ae72a543"], // RM9.949 (was 033b9da8): a sliding door is read by its one moving panel, or the example door changed
 ]);
 
 suite("`door … on <stair>.landing`: the byte-identity law", () => {

@@ -101,7 +101,8 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   // RM9.464 (was c65688b9): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives c65688b9
   ["inline:refused-collar", "235d0e24e763edcc296bdd145ab8d1a2dadb4295f161379f2aa0af691d6f23f8"],
   // RM9.718 (was 4d80a5c0). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:slope-as-names", "f1ca4b083b3d2d938b1e4cbfc0a62eb21f0c743fc7fc83e7930e4482aa5c80e8"],
+  // RM9.905 (was f1ca4b08). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:slope-as-names", "7f9bb93abf7d22ab60f6ce11df26b6cc1a4e04103b528d949b36675e48bf3298"],
   ["inline:slope-reassigned-after-roof", "627e6b71b45c6e48f52d35e0cd00b50f95517daf7d7d6f0c582811ad55ded06c"],
   ["inline:slope-called-after-roof", "8bf7ef47a96dde877cf515ec3d1802e5e228d25dd7a125b0241eaa69d3264d34"],
   // RM9.146 (was 70eaaca9): its `E_PARSE.expected` gains `roof_window`, a new statement keyword; taking it back out of every `expected` gives 70eaaca9 · then roof status (was 719e619c): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives 719e619c
@@ -110,7 +111,8 @@ const BASELINE: [string, string][] = LINING.digestFirst([
   ["inline:malformed-after-ceiling", "3432fcd9e0152e1aa1b2066e35def2bb7c550175454b0d2c89606431f4e4931a"],
   ["inline:placed-gable-turned", "afc948b241d1083d2994be0daac021f6573ea5b1f51e5f5f929af6f3b4a8cd86"],
   // RM9.718 (was ec87603e). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:collar-edge-snap", "442b4ff80957f3f304db9fdf93a3ab49584ba4a4dcf1c067cf40ba14c1b36ab3"],
+  // RM9.905 (was 442b4ff8). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:collar-edge-snap", "f99e955607383a9bc666531bb6d5cb55c02ed6b5a76bfd253294f4191237aef3"],
 ]);
 
 /** The moved rows (see the header): each digest now, `d836db32e`'s, and the swap-back that recovers it. */
@@ -125,9 +127,11 @@ const MOVED: Record<string, { now: string; was: string; back: () => LiningApi }>
   },
   "inline:collar-edge-snap": {
     // RM9.718 (was 0167c11e). W_HABITABLE_NO_WINDOW hint only.
-    now: "7293630d50814251e05e12047987ae75ddded302680b31a579b2329cc7523d7b",
+    // RM9.905 (was 7293630d). W_HABITABLE_NO_WINDOW hint only.
+    now: "da4892f069336c26c26218cd0bcaa1170a142c8ced6461ac951e1cb6219cea9b",
     // RM9.718 (was ec87603e). W_HABITABLE_NO_WINDOW hint only.
-    was: "442b4ff80957f3f304db9fdf93a3ab49584ba4a4dcf1c067cf40ba14c1b36ab3",
+    // RM9.905 (was 442b4ff8). W_HABITABLE_NO_WINDOW hint only.
+    was: "f99e955607383a9bc666531bb6d5cb55c02ed6b5a76bfd253294f4191237aef3",
     back: () => UNSNAPPED,
   },
 };

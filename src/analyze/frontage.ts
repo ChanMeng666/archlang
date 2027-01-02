@@ -188,7 +188,20 @@ function firstDepths(open: readonly Stretch[], u: number): [number, number] {
  *  (mm) of the clear span over which its floor is the first one beyond the wall. */
 export type Frontage = [Map<string, number>, Map<string, number>];
 
-const frontages = new WeakMap<HostedPoint, { rooms: ReadonlyMap<string, RoomBox>; tol: number; read: Frontage }>();
+/** A stretch of the clear span, mm along the host from the opening's centre, and the room first beyond it. */
+export interface FrontSpan {
+  id: string;
+  lo: number;
+  hi: number;
+}
+interface Read {
+  rooms: ReadonlyMap<string, RoomBox>;
+  tol: number;
+  read: Frontage;
+  spans: [FrontSpan[], FrontSpan[]];
+}
+
+const frontages = new WeakMap<HostedPoint, Read>();
 
 /**
  * Which floors a window really looks onto, read along its clear span rather than at its centre. The
@@ -198,11 +211,19 @@ const frontages = new WeakMap<HostedPoint, { rooms: ReadonlyMap<string, RoomBox>
  * Between two consecutive ends of the {@link stretches} no room's outline starts or stops, so one line out of
  * the wall ({@link firstDepths}) speaks for the whole of it.
  */
-export function frontage(c: Pane, rooms: ReadonlyMap<string, RoomBox>, tol: number): Frontage {
+export const frontage = (c: Pane, rooms: ReadonlyMap<string, RoomBox>, tol: number): Frontage =>
+  readFrontage(c, rooms, tol).read;
+
+/** The same reading as the stretches themselves, `[minus, plus]`, for a caller that has more to lay over them. */
+export const frontSpans = (c: Pane, rooms: ReadonlyMap<string, RoomBox>, tol: number): Read["spans"] =>
+  readFrontage(c, rooms, tol).spans;
+
+function readFrontage(c: Pane, rooms: ReadonlyMap<string, RoomBox>, tol: number): Read {
   const kept = frontages.get(c);
-  if (kept && kept.rooms === rooms && kept.tol === tol) return kept.read;
+  if (kept && kept.rooms === rooms && kept.tol === tol) return kept;
   const read: Frontage = [new Map(), new Map()];
-  if (!c.host || !isOnHost(c)) return read;
+  const made: Read = { rooms, tol, read, spans: [[], []] };
+  if (!c.host || !isOnHost(c)) return made;
   const all = stretches(c, c.host, rooms, tol);
   const ends = [...new Set([...all.values()].flatMap((own) => own.flatMap((x) => [x.lo, x.hi])))].sort((a, b) => a - b);
   const queue = [...all].map(([id, own]) => ({ id, own, next: 0, open: [] as Stretch[], at: [0, 0] as number[] }));
@@ -231,11 +252,12 @@ export function frontage(c: Pane, rooms: ReadonlyMap<string, RoomBox>, tol: numb
         // Floors drawn to the two faces of one thin partition differ by rounding at most.
         if (at[side]! === Infinity || at[side]! > Math.max(0, first[side]!) + 1) continue;
         read[side].set(id, (read[side].get(id) ?? 0) + b - a);
+        made.spans[side].push({ id, lo: a, hi: b });
       }
     live = live.filter((x) => x.open.length > 0 || x.next < x.own.length);
   }
-  frontages.set(c, { rooms, tol, read });
-  return read;
+  frontages.set(c, made);
+  return made;
 }
 
 /** Does the pane serve this room: does its centre reach the room's edge, and the room front its clear span? A
