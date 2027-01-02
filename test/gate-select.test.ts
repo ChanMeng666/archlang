@@ -91,7 +91,7 @@ import { digestFiles, EXCLUDED, readTree } from "../scripts/digest-preview/selec
 import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
 import { INDEX_PATHSPECS } from "../scripts/gen-test-index.js";
 import { sha256 } from "./helpers/digest.js";
-import { gitTemplate } from "./helpers/git-template.js";
+import { configure, gitTemplate } from "./helpers/git-template.js";
 import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -239,6 +239,8 @@ const copyBranch = gitTemplate((dir) => {
   writeFileSync(join(dir, "package.json"), `{ "workspaces": [] }\n`);
   const git = gitIn(dir);
   git("init", "-q", "--template=", "-b", "main");
+  // Keep background maintenance from racing the copy of .git/objects.
+  configure(dir, "gate-select");
   git("add", "-A");
   git("commit", "-q", "-m", "base");
   git("switch", "-q", "-c", "mine");

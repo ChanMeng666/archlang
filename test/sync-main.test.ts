@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { renderGeneratedArtifacts } from "../scripts/gen-generated-artifacts.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as syncMain from "../scripts/sync-main.mjs";
@@ -471,7 +471,16 @@ afterEach(() => {
 
 type Files = Record<string, string>;
 
-const copyPair = gitTemplate((root, base: Files) => makePair(root, base, "sync-main", "feat"), "work");
+const requestedBases = new Set<string>();
+let pairBuilds = 0;
+const copyPair = gitTemplate((root, base: Files) => {
+  pairBuilds++;
+  return makePair(root, base, "sync-main", "feat");
+}, "work");
+
+afterAll(() => {
+  expect(pairBuilds, "one build per distinct base across this file").toBe(requestedBases.size);
+});
 
 /** `origin` (on `main`) with `base`, and a clone `work` on branch `feat`. */
 function setup(base: Files) {
@@ -479,6 +488,7 @@ function setup(base: Files) {
   roots.push(root);
   const origin = join(root, "origin");
   const work = join(root, "work");
+  requestedBases.add(JSON.stringify(base));
   const setupStarts = copyPair(root, base);
   const lines: { out: string[]; err: string[] } = { out: [], err: [] };
   const run = (argv: string[], runGen?: (root: string) => boolean) => {

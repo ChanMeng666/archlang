@@ -13,14 +13,16 @@ import { mkTmp } from "./tmp.js";
  */
 export function gitTemplate<A extends unknown[], T>(build: (dir: string, ...args: A) => T, ...clones: string[]) {
   const seeds = new Map<string, { dir: string; data: T }>();
+  const dirs: string[] = [];
   afterAll(() => {
-    for (const { dir } of seeds.values()) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   });
   return (dest: string, ...args: A): T => {
     const key = JSON.stringify(args);
     let seed = seeds.get(key);
     if (!seed) {
       const dir = mkTmp("arch-git-");
+      dirs.push(dir); // Clean up failed builds too, but cache only complete fixtures.
       seed = { dir, data: build(dir, ...args) };
       seeds.set(key, seed);
     }
