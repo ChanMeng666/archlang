@@ -796,6 +796,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `error-svg-public.ts` | The public error-card renderer, `renderErrorSvg` (the card itself is `backends/error-svg.ts`). A module of its own (card NR.10): it reads every catalogue code's fix, the intent violations' (`E_INTENT_*`) too, so a consumer's card for a… | none |
 | `error-svg.ts` | Error-card SVG backend — a pure, deterministic serializer of a list of {@link Diagnostic}s into a self-describing "error card" SVG. | none |
 | `font.ts` | The fonts every Node-only backend embeds, resolved once. | none |
+| `paint-order.ts` | The SVG's layer groups, kept in the order the drawing is painted (card RM9.1069). | none |
 | `png-defaults.ts` | The page width, in pixels, of a PNG meant to be LOOKED AT (on a screen, or by a model's vision) when the caller names none. The native render is thousands of pixels wide; this keeps the image legible and small. `archlang preview` and the… | none |
 | `png.ts` | PNG backend — a **deterministic raster** serializer of the {@link Scene}. | none |
 | `svg-drawing.ts` | SVG backend — a pure serializer of the {@link Scene}. | none |

@@ -43,6 +43,7 @@ import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
 import { fnv1aStream } from "../hash.js";
 import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
+import { paintOrder } from "./paint-order.js";
 
 /** Named line type → dash pattern in mm (undefined = solid). */
 function dashPattern(t: LineType, sizes: RenderSizes): number[] | undefined {
@@ -516,6 +517,7 @@ export function renderSvgWith(
   // An axonometric's node order IS a painter's algorithm, far to near, so it goes into
   // ONE flat bucket instead — see the guard below.
   const flat: string[] = [];
+  const inOrder = scene.view ? undefined : paintOrder(scene, groups);
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes) {
       if (node.layer !== pass) continue;
@@ -529,7 +531,8 @@ export function renderSvgWith(
           original.set(lyr, group);
           if (lyr === order?.lastOutdoor) for (const part of order.extra) groups.push(part);
         }
-        bucket = (order?.moved.get(node) ?? group).elements;
+        const home = order?.moved.get(node) ?? group;
+        bucket = (inOrder?.(node, home) ?? home).elements;
       }
       let el = serialize(node, sizes);
       const mask = knockout?.maskOf.get(node);
