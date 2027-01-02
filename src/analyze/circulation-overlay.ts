@@ -21,6 +21,7 @@ import type { NavGrid } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
   landedOn,
+  runsInFrame,
   shaftsInFrame,
   isLivingOrDining,
   centreOf,
@@ -160,7 +161,24 @@ export function computeCirculationOverlay(
   }));
   const back = (p: Point): Point => ({ x: o.x + p.x, y: o.y + p.y });
   const shafts = shaftsInFrame(o, landed);
-  const nav = buildNav(rooms, walls, doors, openings, furniture, verticals, voids, access, tol, bodyRadiusMm, shafts);
+  const nav = buildNav(
+    rooms,
+    walls,
+    doors,
+    openings,
+    furniture,
+    verticals,
+    voids,
+    access,
+    tol,
+    bodyRadiusMm,
+    shafts,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    runsInFrame(o, openRuns),
+  );
   if (nav.kind !== "ok") return null;
   // A storey walked from its shafts is anchored at the first run's arrival edge, as its facts are.
   const entranceAt = doorAt === null ? back(nav.entrancePoint) : doorAt;

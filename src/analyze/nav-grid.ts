@@ -54,7 +54,14 @@ import {
   leftAt,
   whatStands,
 } from "./entrance-left.js";
-import { MAX_PASSAGE_MM, type PassagePinch, type PassageWork, passagePay, passagePinches } from "./passage-sides.js";
+import {
+  type RunGap,
+  MAX_PASSAGE_MM,
+  type PassagePinch,
+  type PassageWork,
+  passagePay,
+  passagePinches,
+} from "./passage-sides.js";
 import { isCirculation } from "./room-uses.js";
 import { roomUses } from "./room-uses.js";
 import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
@@ -1846,6 +1853,21 @@ function holdPinches(g: NavGrid): void {
   }
 }
 
+/** The open runs in the frame whose origin stands at `o`, as {@link buildNav} reads them. */
+export function runsInFrame(o: Point, runs: readonly RunGap[]): RunGap[] {
+  const by = (p: Point): Point => ({ x: p.x - o.x, y: p.y - o.y });
+  return runs.map(({ at, width, host }) => ({
+    at: by(at),
+    width,
+    host: host && {
+      ...host,
+      a: by(host.a),
+      b: by(host.b),
+      ...(host.arc ? { arc: { ...host.arc, center: by(host.arc.center) } } : {}),
+    },
+  }));
+}
+
 /** A hall, a circulation space or an entry, by its index, with the lines across it ({@link passagePinches}) and the
  *  width of the widest doorway of the storey, {@link MAX_PASSAGE_MM} at most, past which no line is read. */
 interface PassageLines {
@@ -1866,6 +1888,7 @@ function passagesOf(
   furniture: readonly RFurniture[],
   shafts: readonly ShaftArrival[],
   work: PassageWork,
+  openRuns: readonly RunGap[],
 ): PassageLines[] | null {
   const halls = rooms.flatMap((r, room) => (isCirculation(r) ? [room] : []));
   if (halls.length === 0) return [];
@@ -1889,6 +1912,7 @@ function passagesOf(
     doorways,
     posts,
     passagePay(work),
+    openRuns,
   );
   const read = lines && halls.map((room, i) => ({ room, widest, lines: lines[i]! }));
   storeys.set(access, { columns, read });
@@ -2100,6 +2124,8 @@ export function buildNav(
   deadEnds?: ReadonlySet<string>,
   /** The plan's furniture this walk is measured with, as one object for every grid of it: its doorways are read once. */
   solids?: readonly RFurniture[],
+  /** The stretches demolished walls leave open, in the grid's frame ({@link runsInFrame}). Append-only. */
+  openRuns: readonly RunGap[] = [],
 ): Nav {
   // A storey with an exterior entrance walks from it, whatever shafts land here; one
   // without walks from where its shafts land, or not at all.
@@ -2200,7 +2226,7 @@ export function buildNav(
       viaShaft ? arrivals : [],
       lifts,
       stats?.reserveNavCells,
-      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, stats ?? {}),
+      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, stats ?? {}, openRuns),
     );
     if (cache) cache.grid = built;
     if (stats && built) stats.navCells += built.nx * built.ny;

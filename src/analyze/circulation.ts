@@ -65,6 +65,7 @@ import {
   isLivingOrDining,
   r2,
   landedOn,
+  runsInFrame,
   shaftsInFrame,
   bfsNearest,
   widestBottleneck,
@@ -413,6 +414,7 @@ export function computeCirculation(
     voids,
   }));
   const shafts = shaftsInFrame(origin, landed);
+  const runGaps = runsInFrame(origin, openRuns);
   const noteSides = (key: string, held: ReturnType<typeof pinchOn>): void => {
     if (!held || !share.passages) return;
     const back = (p: Point): Point => ({ x: p.x + origin.x, y: p.y + origin.y });
@@ -435,6 +437,7 @@ export function computeCirculation(
     stats,
     share.deadEnds,
     solids,
+    runGaps,
   );
   if (nav.kind === "none") return null;
   // Rooms the modeled doors reach: the only ones a walkability verdict is meaningful
@@ -510,6 +513,8 @@ export function computeCirculation(
       undefined,
       stats,
       share.deadEnds,
+      undefined,
+      runGaps,
     );
     if (control.kind === "none") return null;
     const from = entrancesInto(control, cand);
@@ -568,6 +573,8 @@ export function computeCirculation(
       undefined,
       stats,
       share.deadEnds,
+      undefined,
+      runGaps,
     );
     if (control.kind === "none") return null;
     const out = new Map<string, string[]>();
@@ -650,6 +657,7 @@ export function computeCirculation(
         stats,
         share.deadEnds,
         solids,
+        runGaps,
       );
       if (nv.kind === "none") return null;
       if (nv.kind === "empty") continue;

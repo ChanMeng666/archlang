@@ -11,7 +11,8 @@
  * holds nothing.
  *
  * What is not read: furniture, stairs, voids and fences; any room not used as a hall, a circulation space or an
- * entry; and the space between the two jambs of a doorway, which is the doorway's own clear width.
+ * entry; and the space between the two jambs of a doorway, or between the walls that stay where one came out,
+ * whose own width holds the walk already.
  *
  * Pure, and counted: reads are paid for before they are made ({@link MAX_PASSAGE_READS}), and charged to the step
  * meter, {@link RING_READS_PER_STEP} to a step.
@@ -37,6 +38,7 @@ import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RWall } from "../ir.js";
+import type { AccessConnector } from "./connectors.js";
 import { maxOf, minOf } from "../many.js";
 
 /** One side of a passage: a wall, or a column, by its index. */
@@ -164,6 +166,25 @@ function inCut(p: Point, loop: EdgeLoop): boolean {
 interface Cut {
   loop: EdgeLoop;
   box: Box;
+}
+
+/** A stretch a demolished wall leaves open, as {@link AccessConnector} gives it. */
+export type RunGap = Pick<AccessConnector, "at" | "width" | "host">;
+
+/** Is `p` where that wall stood, between the walls that stay? */
+function inGap(p: Point, { at, width, host }: RunGap): boolean {
+  if (!host) return false;
+  const out = host.thickness / 2 + CUT_OVER_MM;
+  if (!host.arc) {
+    const d = unit2(sub2(host.b, host.a));
+    const v = sub2(p, at);
+    return Math.abs(dot2(v, d)) <= width / 2 + CUT_OVER_MM && Math.abs(cross2(d, v)) <= out;
+  }
+  // The line between two jambs on a curve cuts inside it, by the rise of its chord at the most.
+  const { center, r } = host.arc;
+  const rise = r - Math.sqrt(Math.max(0, r * r - (width * width) / 4));
+  const off = Math.hypot(p.x - center.x, p.y - center.y) - r;
+  return off <= out && off >= -out - rise && Math.hypot(p.x - at.x, p.y - at.y) <= width / 2 + out + rise;
 }
 
 /** `e` less what stands in a doorway: that is the doorway's to measure. */
@@ -297,6 +318,7 @@ export function passagePinches(
   doorways: readonly (RDoor | ROpening)[],
   columns: readonly BBox[],
   pay: (reads: number) => boolean,
+  gaps: readonly RunGap[] = [],
 ): PassagePinch[][] | null {
   if (passages.length === 0) return [];
   const round = passages.map(({ box: b, widest }) => ({
@@ -378,11 +400,12 @@ export function passagePinches(
         if (!line) continue;
         const { p, q, d } = line;
         if (!(d > TOUCH_MM && d < widest) || !looksAt(a, p, q) || !looksAt(b, q, p)) continue;
-        // What runs from jamb to jamb is the doorway, whose own clear width the walk is held to already.
+        // What runs from jamb to jamb is the doorway, whose own clear width the walk is held to already; and so
+        // is the gap a demolished wall leaves (`open-run-widths.ts`).
         const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
         const at = { x0: mid.x, y0: mid.y, x1: mid.x, y1: mid.y };
-        if (!pay(cuts.length)) return null;
-        if (cuts.some((c) => !apart(c.box, at, 0) && inCut(mid, c.loop))) continue;
+        if (!pay(cuts.length + gaps.length)) return null;
+        if (cuts.some((c) => !apart(c.box, at, 0) && inCut(mid, c.loop)) || gaps.some((g) => inGap(mid, g))) continue;
         if (a.side.wall !== undefined && !pay(walls[a.side.wall]!.points.length)) return null;
         if (b.side.wall !== undefined && !pay(walls[b.side.wall]!.points.length)) return null;
         // Named in the order they are written, a column last, whichever way the plan is turned.
