@@ -66,7 +66,9 @@ level 2 {
   });
 
   it("says nothing of a word the catalogue does not have, and nothing at all unless asked", () => {
-    const src = plan(`${ROOM}furniture id=x manifold at (500,500) size 800x150\nfurniture id=m rug at (0,2000) size 800x900`);
+    const src = plan(
+      `${ROOM}furniture id=x manifold at (500,500) size 800x150\nfurniture id=m rug at (0,2000) size 800x900`,
+    );
     expect(rows(src)).toEqual([
       { id: "x", category: "manifold", room: "r" },
       { id: "m", category: "rug", room: "r", sits: "underlay" },

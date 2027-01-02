@@ -98,7 +98,10 @@ suite("fixtureSizes", () => {
       expect(over(category, "wall_cabinet"), category).toBe(sits === "overhead");
     }
     expect(n.floor).toBeGreaterThan(100);
-    expect([n.hung, n.underlay, n.overhead].every((k) => k > 0), JSON.stringify(n)).toBe(true);
+    expect(
+      [n.hung, n.underlay, n.overhead].every((k) => k > 0),
+      JSON.stringify(n),
+    ).toBe(true);
     const of = (category: string) => sizes.fixtures.find((f) => f.category === category)!.sits;
     expect(["sofa", "rug", "wall_cabinet", "range_hood", "tv"].map(of)).toEqual([
       "floor",
