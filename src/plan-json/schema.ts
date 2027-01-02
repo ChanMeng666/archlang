@@ -570,6 +570,18 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               "With `lift: high` only: how far the panel goes up the wall above `head`, in mm. Less than `head`.",
           },
+          leaf: {
+            type: "number",
+            exclusiveMinimum: 0,
+            description:
+              "One leaf's own width, in mm, where it is not the whole `width` (the hole in the wall). Hinged and double doors only; no wider than `width`, or half of it on a `double` door.",
+          },
+          clear_opening: {
+            type: "number",
+            exclusiveMinimum: 0,
+            description:
+              "What the door leaves to walk through, in mm, as its maker or designer states it: past one leaf on a `double` door. Hinged and double doors only; no wider than `leaf`. The checks read it in place of their estimate.",
+          },
           sill: {
             type: "number",
             minimum: 0,

@@ -18,8 +18,8 @@
  */
 
 import { outlinesUnread, takeOutline, partsAlong } from "./outline-steps.js";
-import { DEFAULT_CLEAR_ALLOWANCE_MM } from "../analyze.js";
-import { connectorClearWidth } from "../analyze/access-graph.js";
+import { estimatedClear } from "../analyze/access-graph.js";
+import { clearOf } from "../analyze/clear-width.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
 import type { DeclaredObstacle } from "../furniture-relation.js";
@@ -350,13 +350,13 @@ function hobFacts(ctx: LintContext): HobFact[] {
 
 function doorwayFacts(ctx: LintContext): DoorwayFact[] {
   const depth = ctx.rules.doorwayLandingMm;
-  const clear = new Map(ctx.access().edges.map((e) => [e.doorId, e.estimatedClearWidth] as const));
+  const clear = new Map(ctx.access().edges.map((e) => [e.doorId, clearOf(e)] as const));
   // Each leaf of a pair has a row of its own, so its own clear width, not the doorway's.
-  const widths = new Map(ctx.doors.map((d) => [d.id, d.width]));
+  const widths = new Map(ctx.doors.map((d) => [d.id, d.clearOpening ?? estimatedClear(d)]));
   for (const e of ctx.access().edges)
     for (const id of e.leaves ?? []) {
       const w = widths.get(id);
-      if (w !== undefined) clear.set(id, connectorClearWidth("door", w, DEFAULT_CLEAR_ALLOWANCE_MM));
+      if (w !== undefined) clear.set(id, w);
     }
   const unread = () => (approachColumns(ctx).unread() ? { columns_unread: true as const } : {});
   const one = (c: RDoor | ROpening): DoorwayFact => {

@@ -488,6 +488,20 @@ const READS: [name: string, id: string, value: string, other: string, body: stri
     "900",
     "height 5000\n  wall id=w exterior thickness 200 { (0,0) (6000,0) }\n  door garage id=d on w at 3000 width 3000 lift high p head 3500",
   ],
+  [
+    "how wide a door's own leaf is",
+    "d",
+    "826",
+    "726",
+    "wall id=w exterior thickness 200 { (0,0) (6000,0) }\n  door id=d on w at 3000 width 900 leaf p",
+  ],
+  [
+    "what a door leaves to walk through",
+    "d",
+    "765",
+    "715",
+    "wall id=w exterior thickness 200 { (0,0) (6000,0) }\n  door id=d on w at 3000 width 900 clear opening p",
+  ],
 ];
 const withP = (body: string, value: string): string => `plan "P" {\n  let p = ${value}\n  ${body}\n}\n`;
 

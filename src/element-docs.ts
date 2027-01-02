@@ -99,7 +99,7 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
     doc: "A door: an opening in its host wall with a leaf and swing arc.",
     params: [
       { name: "at", type: "point", doc: "Hinge/center position (x, y) in mm." },
-      { name: "width", type: "number", doc: "Door width (leaf length) in mm." },
+      { name: "width", type: "number", doc: "Width of the hole in mm, which the leaf fills unless `leaf` is written." },
       { name: "wall", type: "name", optional: true, doc: "Host wall by id or category (else nearest)." },
       {
         name: "hinge",
@@ -130,6 +130,18 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         type: "standard|high <mm>|vertical",
         optional: true,
         doc: "Where a garage door's open panel goes: level at the head, up the wall first, or straight up.",
+      },
+      {
+        name: "leaf",
+        type: "number",
+        optional: true,
+        doc: "One leaf's own width in mm (hinged and double only), centred in `width`.",
+      },
+      {
+        name: "clear",
+        type: "opening <mm>",
+        optional: true,
+        doc: "What the door leaves to walk through (hinged and double only), which the checks then read.",
       },
       {
         name: "on",

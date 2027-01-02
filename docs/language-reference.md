@@ -2926,6 +2926,40 @@ door's `width`, the nominal share of one panel of two, as they read one leaf of 
 1500 mm `sliding` door is estimated at 690 mm clear: 750 less the 60 mm allowance. For one panel that
 leaves the whole doorway free, write `pocket` or `barn`: both keep the whole `width`.
 
+**The sizes of a swinging leaf: `leaf <mm>` and `clear opening <mm>`.** A door schedule often gives three
+widths: the hole in the wall, the door that hangs in it, and what is left to walk through. `width` is the
+first. A `hinged` or `double` door may write the other two, both or either, on its own line and in any order:
+
+| written | what it says | left out |
+| --- | --- | --- |
+| `leaf <mm>` | the door itself. It is drawn and swings at this size, centred in the hole, so each side gives up the same | the leaf fills the hole |
+| `clear opening <mm>` | what the door leaves to walk through, as its maker or designer states it. It draws nothing | the clear width is estimated, one leaf less 60 mm |
+
+On a `double` door both are about **one** leaf. The sizes have to fit: a leaf wider than the hole (two of them,
+on a `double` door) or a clear opening wider than the leaf is [`E_DOOR_LEAF`](error-codes.md#e_door_leaf), and
+so is a size of 0. Any other kind refuses them with
+[`E_DOOR_KIND_CLAUSE`](error-codes.md#e_door_kind_clause). Neither is moved to the `grid`: a maker's size is not
+on one.
+
+The rules about the leaf, its swing and [`W_DOOR_CLEARANCE`](error-codes.md#w_door_clearance) among them, read
+`leaf`. The ones about getting through, such as [`W_PATH_TOO_NARROW`](error-codes.md#w_path_too_narrow), read
+`clear opening` where it is written and the estimate where it is not. `describe --json` gives `leaf` and
+`clear_opening` on the door, and `clearOpening` beside `estimatedClearWidth` on its edge of the access graph.
+`schedule openings` gains a LEAF and a CLEAR column when some door writes them.
+
+```arch
+plan "Door sizes" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  wall id=p partition thickness 100 { (3000,0) (3000,4000) }
+  room id=living at (0,0) size 3000x4000 label "Living"
+  room id=bed at (3000,0) size 3000x4000 label "Bedroom"
+  door id=front on shell at 1500 width 1000 leaf 926 swing inward
+  door id=inner at (3000,2500) width 900 leaf 826 clear opening 765 wall p hinge left swing in
+  schedule openings
+}
+```
+
 **What `width` means.** On every kind, `width` is the **structural opening**: the gap cut through
 the wall from jamb to jamb, along the wall's line. It is the figure `describe --json` reports. It
 is not the moving leaf and not the clear glass. A `sliding` or `glazed_sliding` panel is drawn at
@@ -5272,7 +5306,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `room_schedule` `no` `name` `area` `net_area` | `ROOM SCHEDULE` `NO.` `NAME` `AREA (CENTRELINE, m²)` `NET AREA (m²)` | The room schedule's caption and headings |
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `woflv_areas` `woflv_from_2` `woflv_1_to_2` `woflv_under_1` `woflv_counted` | `WoFlV AREAS (m²)` `FROM 2 m` `1–2 m` `UNDER 1 m` `COUNTED (WoFlV)` | The caption and area headings of the living-area table drawn with `--overlay woflv`. It shares `name`, `total` and `decimal` with the room schedule. |
-| `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
+| `opening_schedule` `tag` `rooms` `width` `leaf` `clear_opening` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `LEAF` `CLEAR` `TYPE` `HAND` | The door and window schedule's caption and headings |
 | `fixture_schedule` `fixture_room` `family` `label` `count` | `FIXTURE SCHEDULE` `ROOM` `FAMILY` `LABEL` `COUNT` | The fixture table uses the canonical family key for each known family and `total` for its closing row. |
 | `outdoor_schedule` `kind` `outdoor_area` | `OUTDOOR SCHEDULE` `KIND` `AREA (m²)` | The outdoor schedule's caption and headings. Its `NAME` heading and its closing rows use `name`, `subtotal`, `total` and `no_zone` |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |

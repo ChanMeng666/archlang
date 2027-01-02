@@ -129,8 +129,10 @@ const NAMED_BY_ID: Readonly<Record<string, readonly string[]>> = { furniture: ["
 function limitsOf(topic: string, clause: string, placements: readonly string[]): Partial<SignatureParam> {
   const only = PLACED_ONLY[topic]?.[clause];
   const placed = only ? { placements: placements.filter((p) => only.includes(p.split(" ")[0]!)) } : {};
-  if (topic === "door" && Object.hasOwn(DOOR_KIND_CLAUSES.hinged, clause)) {
-    const kinds = DOOR_KINDS.filter((k) => DOOR_KIND_CLAUSES[k][clause as DoorClauseName]);
+  // A two-word clause is filed under its first word.
+  const doorClause = clause === "clear" ? "clear opening" : clause;
+  if (topic === "door" && Object.hasOwn(DOOR_KIND_CLAUSES.hinged, doorClause)) {
+    const kinds = DOOR_KINDS.filter((k) => DOOR_KIND_CLAUSES[k][doorClause as DoorClauseName]);
     if (clause === "slide") return { kinds, value_kinds: { both: DOOR_SLIDE_BOTH_KINDS } };
     // A wall between two rooms has floor on both faces, so no inward or outward (`E_SWING_SIDE`).
     const outer = placements.filter((p) => !p.startsWith("between "));

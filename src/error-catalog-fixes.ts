@@ -36,6 +36,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_DOOR_KIND_CLAUSE: "Delete the clause (the machine-applicable fix does exactly that), or change the door's kind to one the clause belongs to. `swing` on a `barn` or `bifold` door is legal and means which FACE of the wall the panel hangs on or folds toward — it is not a leaf arc.",
   E_DOOR_KIND_CURVED: "Use a `hinged` door on the curve (the default — delete the kind word), or move the door onto one of the wall's straight runs.",
   E_DOOR_LANDING: "Write the door on the storey where the stair is `dir up`, name a level landing by its number as a person climbs, and stand its wall against that landing's edge. A door that stands on the floor takes no `on`.",
+  E_DOOR_LEAF: "Write the sizes so that `width` ≥ `leaf` ≥ `clear opening` (on a `double` door, `width` ≥ twice the `leaf`), or leave out the one you do not know: without `leaf` the door fills the hole, and without `clear opening` the clear width is estimated.",
   E_DOOR_LIFT: "For `lift standard` or `lift high`, write `head` in mm. The `high` length must be positive and below the head. Use `lift vertical` for no overhead panel.",
   E_DOOR_OPEN_RANGE: "Give `open` a fraction in `[0,1]`; `archlang fix` clamps it to the nearer end for you, unless the statement draws several doors from a computed `open`. Omit it entirely for the default 0.5.",
   E_DOOR_WIDTH: "Give the door a positive `width`.",

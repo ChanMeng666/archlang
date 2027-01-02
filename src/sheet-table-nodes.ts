@@ -26,6 +26,7 @@ import {
   tagOf,
   doorHand,
   openingType,
+  doorSizes,
   openingWidth,
   cellNamer,
   type OpeningRow,
@@ -606,7 +607,14 @@ function openingTableNodes(t: OpeningTableBox, theme: Theme, sizes: RenderSizes,
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
   headingNodes(t, d, () => y0 + h);
   t.rows.forEach((r, i) => {
-    cellNodes(t, d, rowMid(2 + i), [r.tag, r.rooms, r.width, r.type, r.hand]);
+    cellNodes(t, d, rowMid(2 + i), [
+      r.tag,
+      r.rooms,
+      r.width,
+      ...(t.sizes ?? []).map((k) => r[k] ?? "-"),
+      r.type,
+      r.hand,
+    ]);
     if (i > 0) across(t, d, y0 + rowH * (2 + i), true);
   });
 }
@@ -761,6 +769,7 @@ export function openingRows(elements: readonly ResolvedElement[], text: SheetTex
       id: e.id,
       rooms: named(joins),
       width: openingWidth(e.width),
+      ...doorSizes(e),
       type: openingType(e),
       hand: e.kind === "door" ? (doorHand(e) ?? "-") : "-",
     });

@@ -505,6 +505,14 @@ export interface RDoor extends RBase {
    */
   lift?: { kind: DoorLift; rises?: number; depth: number };
   /**
+   * One leaf's own width, mm, present only on a `hinged` or `double` door that writes `leaf`. `width` is then
+   * the hole alone: the leaves hang centred in it ({@link import("../geometry.js").doorLeaves}).
+   */
+  leaf?: number;
+  /** What the door leaves to walk through, mm, as written (`clear opening`): one leaf's, on a `double` door.
+   *  The checks read it in place of the estimate. */
+  clearOpening?: number;
+  /**
    * This door's instance frame REFLECTS (`place … mirror`). XOR-composed by `door.transform`.
    * Read only by a `sliding` door, whose fixed panel's track is the product of `slide` and the
    * wall's LEFT normal — a handed choice a reflection reverses while `slide` (measured along

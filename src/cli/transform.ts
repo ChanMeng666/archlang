@@ -251,7 +251,7 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
   room: { default: "-", clear: "S", faces: "-", exterior: "-", partition: "-" },
   // Here and not in CLAUSES: `lift` is a clause of a door alone. In a door it may also name a wall or a room
   // (`on lift at …`): the walk takes it for the clause only before `standard`, `high` or `vertical`.
-  door: { default: "-", at: "P", lift: "F" },
+  door: { default: "-", at: "P", lift: "F", leaf: "F", clear: "F" },
   window: { default: "-", at: "P" },
   opening: { default: "-", at: "P" },
   furniture: { default: "-", size: "F", allow: "-", within: "F", seating: "-", stools: "F", behind: "F" },
@@ -1207,7 +1207,15 @@ class Reader {
           continue;
         }
         const lifts = owner.kind === "door" && t.value === "lift";
-        const named = lifts && !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "");
+        // `leaf 826`, `clear opening 765`: likewise, and a wall or a room may have either name.
+        const clears = owner.kind === "door" && t.value === "clear";
+        const named =
+          (lifts && !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "")) ||
+          (clears && this.peek(1)?.value !== "opening") ||
+          (owner.kind === "door" &&
+            t.value === "leaf" &&
+            prev?.type === "ident" &&
+            ["on", "wall", "between", "and", "into"].includes(prev.value));
         const clause = named ? undefined : (table[t.value] ?? CLAUSES[t.value]);
         const afterOperator = prev !== undefined && OPENERS.has(prev.type);
         // `clear corners` takes no number, and its word is no name.
@@ -1226,7 +1234,7 @@ class Reader {
             throw new Refuse("unsupported", `line ${t.line}: \`${t.value}\` cannot be scaled by this command`, t.line);
           this.i++;
           // `standard`, `high` or `vertical`: the word of the clause, whatever is named so.
-          if (lifts) this.i++;
+          if (lifts || clears) this.i++;
           continue;
         }
       }

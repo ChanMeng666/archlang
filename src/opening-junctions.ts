@@ -41,10 +41,11 @@ export const MIN_DOOR_WIDTH_MM = 700;
  * The width a person passes through: a `double` door's one active leaf, half its width (the
  * ADA 2010 Standards 404.2.3: "for a pair of doors, at least one of the active leaves" gives the
  * clear width), or the half a bypass door (`sliding`, `glazed_sliding`) leaves when its one moving
- * panel parks over the fixed one, else the whole width. Read by `W_DOOR_CLEARANCE` and by every
+ * panel parks over the fixed one, else the whole width. A door that writes `leaf` gives one leaf's width itself. Read by `W_DOOR_CLEARANCE` and by every
  * connector's clear width (`connectorClearWidth`), so `W_PATH_TOO_NARROW` reads the leaf too.
  */
-export const activeLeafWidth = (d: { width: number; doorKind?: string }): number => d.width / leavesAcross(d.doorKind);
+export const activeLeafWidth = (d: { width: number; doorKind?: string; leaf?: number }): number =>
+  d.leaf ?? d.width / leavesAcross(d.doorKind);
 
 /** How many leaves share a door's width, of which a person passes one: 2 for a `double` or bypass door.
  *  A `barn` or `pocket` door parks clear of the doorway (`slide both` too) and keeps its whole width. */

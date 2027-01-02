@@ -264,6 +264,9 @@ export interface OpeningJson extends InstanceMark {
   /** Where a `garage` door's open panel goes, as written; `lift_high` is the length after `high`. */
   lift?: DoorLift;
   lift_high?: number;
+  /** One leaf's own width and what the door leaves to walk through, in mm, each only as written. */
+  leaf?: number;
+  clear_opening?: number;
   /** `true` on a door inside a reflecting `place` frame — the FRAME's reflection (the IR's
    *  `_mirror`, which a sliding door's track choice reads), not the leaf's handedness.
    *  Absent otherwise; `planJsonToArch` refuses it (`E_JSON_MIRROR`), since source has no

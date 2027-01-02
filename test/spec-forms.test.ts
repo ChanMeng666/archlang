@@ -314,6 +314,11 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "door",
+    note: "a door's own `leaf` and what it leaves, `clear opening`",
+    src: plan(`${BOX}\n  door on w1 at 50% width 900 leaf 826 clear opening 765`),
+  },
+  {
+    keyword: "door",
     note: "garage `lift`: where the open panel goes",
     src: plan(
       `${BOX}\n  door garage on w1 at 20% width 1200 lift standard head 2400\n  door garage on w1 at 50% width 1200 lift high 900 head 2400\n  door garage on w1 at 80% width 1200 lift vertical`,
@@ -1288,6 +1293,12 @@ const NEGATIVE: Negative[] = [
     src: plan(
       `  wall id=drum exterior thickness 200 { (0,0) arc (6000,0) radius 4000 }\n  door sliding on drum at 50% width 900 slide left`,
     ),
+  },
+  {
+    code: "E_DOOR_LEAF",
+    channel: "compile",
+    note: "a leaf has to fit in its hole",
+    src: plan(`${BOX}\n  door on w1 at 50% width 900 leaf 926`),
   },
   {
     code: "E_DOOR_LIFT",

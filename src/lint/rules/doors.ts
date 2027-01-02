@@ -310,11 +310,13 @@ export const swingObstructed: LintRule = {
             ? []
             : [
                 narrowTo >= min
-                  ? `Narrow the door to ${mm(narrowTo)} mm or less${narrowed === "here" ? HERE_ONLY : ""}, which still clears the ${mm(min)} mm minimum.`
+                  ? `${narrowTold(d, narrowTo)}${narrowed === "here" ? HERE_ONLY : ""}, which still clears the ${mm(min)} mm minimum.`
                   : `Narrowing the door is not a fix here — the leaf would have to drop to ${mm(narrowTo)} mm, under the ${mm(min)} mm minimum passable width.`,
               ]),
           ...(narrowing?.clash && narrowTo !== null
-            ? [`Narrowing the door to ${mm(narrowTo)} mm clears this too, but ${notTogether(narrowing.clash)}`]
+            ? [
+                `Narrowing the door${d.leaf === undefined ? "" : "'s `leaf`"} to ${mm(narrowTo)} mm clears this too, but ${notTogether(narrowing.clash)}`,
+              ]
             : []),
           ...(hung ? noLeaf : []),
           "If no leaf is wanted here, make it a leafless `opening` instead.",
@@ -439,10 +441,12 @@ export function widestClearingWidth(
   grid: number,
   clears: (s: DoorSwing | null) => boolean,
 ): number | null {
-  const step = grid > 0 ? grid : 1;
-  const ok = (k: number): boolean => clears(doorSwing({ ...d, width: k * step }));
+  // A door that writes `leaf` narrows that, in whole millimetres: it never goes to the grid.
+  const own = d.leaf !== undefined;
+  const step = grid > 0 && !own ? grid : 1;
+  const ok = (k: number): boolean => clears(doorSwing(own ? { ...d, leaf: k } : { ...d, width: k * step }));
   let lo = 1;
-  let hi = Math.ceil(d.width / step) - 1;
+  let hi = Math.ceil((d.leaf ?? d.width) / step) - 1;
   if (hi < lo || !ok(lo)) return null;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
@@ -451,6 +455,11 @@ export function widestClearingWidth(
   }
   return lo * step;
 }
+
+/** What a hint says to narrow a door's leaf to: its `width`, or its own `leaf` where it writes one. */
+const narrowTold = (d: RDoor, to: number): string =>
+  `Narrow the door${d.leaf === undefined ? "" : "'s `leaf`"} to ${mm(to)} mm or less` +
+  (d.clearOpening !== undefined && d.clearOpening > to ? ", and its `clear opening` to match" : "");
 
 /** What the author would write instead: a clause of the door's own statement, as it is WRITTEN (a mirrored
  *  `place` draws the opposite `swing`), or the kind of a door with no swinging leaf. */
@@ -1194,7 +1203,10 @@ function changed(ctx: LintContext, d: RDoor, c: DoorChange): RDoor {
     ...d,
     ...(c.hinge ? { hinge: c.hinge } : {}),
     ...(c.swing ? { swing: throughFrame(ctx, d, c.swing) } : {}),
-    ...(c.width !== undefined ? { width: c.width } : {}),
+    ...(c.width !== undefined ? (c.kind || d.leaf === undefined ? { width: c.width } : { leaf: c.width }) : {}),
+    // Another kind is written without the sizes of this one's leaf; a narrower leaf, with what fits it.
+    ...(c.kind ? { leaf: undefined } : {}),
+    ...(c.kind || (c.width !== undefined && (d.clearOpening ?? 0) > c.width) ? { clearOpening: undefined } : {}),
     ...(c.kind === "double" ? { doorKind: c.kind } : c.kind ? { doorKind: c.kind, slide: c.slide ?? "left" } : {}),
   };
 }
@@ -1404,6 +1416,22 @@ export const doorClearance: LintRule = {
       // A `double` door is passed through one leaf (ADA 2010 404.2.3), so its leaf is judged; a bypass door, one panel.
       const leaf = activeLeafWidth(d);
       if (leaf >= rules.minDoorWidthMm) continue;
+      if (d.leaf !== undefined) {
+        const pair = d.doorKind === "double";
+        const least = (pair ? 2 : 1) * rules.minDoorWidthMm;
+        out.push(
+          cite(rules, "minDoorWidthMm", {
+            severity: "warning",
+            code: "W_DOOR_CLEARANCE",
+            ...at(d),
+            message: `Door has ${pair ? "two leaves, each" : "a leaf"} ${mm(leaf)} mm wide (under the ${rules.minDoorWidthMm} mm minimum nominal width)${pair ? ": a person passes through one leaf" : ""}.`,
+            hints: [
+              `Write \`leaf ${mm(rules.minDoorWidthMm)}\` or more${d.width < least ? `, in a \`width\` of at least ${mm(least)} mm` : ""}.`,
+            ],
+          }),
+        );
+        continue;
+      }
       if (isBypass(d.doorKind)) {
         out.push(
           cite(rules, "minDoorWidthMm", {
@@ -1914,14 +1942,14 @@ export const leafTooWide: LintRule = {
     for (const d of ctx.doors) {
       const kind = d.doorKind ?? "hinged";
       if (kind !== "hinged" && kind !== "double") continue;
-      const leaf = kind === "double" ? d.width / 2 : d.width;
+      const leaf = activeLeafWidth(d);
       if (leaf <= max) continue;
       const name = openingName(ctx, d);
       const ref = d._idAuthored === true ? `door "${d.id}"` : name;
       const panels = d.host?.arc
         ? "use "
         : `make it a ${slidesClear(d.width, ctx.rules) ? "`sliding` or " : ""}\`bifold\` door, or `;
-      const { width: pair = null, clash } = kind === "double" ? {} : pairWidth(d);
+      const { width: pair = null, clash } = kind === "double" || d.leaf !== undefined ? {} : pairWidth(d);
       const what =
         kind === "double"
           ? `a double door whose leaves are each ${mm(leaf)} mm wide`
@@ -1933,9 +1961,11 @@ export const leafTooWide: LintRule = {
           ...ctx.at(d),
           message: `${name[0]!.toUpperCase()}${name.slice(1)} is ${what}; a swinging leaf is at most ${mm(max)} mm (${mm(leaf - max)} mm over), wider than a door is made to hang and swing.`,
           hints: [
-            kind === "double"
-              ? `Narrow ${ref} to ${mm(atMost(2 * max))} mm or less (\`width ${mm(atMost(2 * max))}\`), or keep the width and ${panels}a cased \`opening\` if it needs no door.`
-              : `${pair === null ? `Narrow ${ref} to` : `Make ${ref} a pair of leaves, \`door double … width ${mm(pair)}\` (each leaf ${mm(pair / 2)} mm${pair / 2 > max ? `, still over ${mm(max)}: narrow it to ${mm(atMost(2 * max))} mm or less too` : pair > d.width ? ", the least that passes a person" : ""}) with no \`hinge\`, or narrow it to`} ${mm(atMost(max))} mm or less, or ${panels}a cased \`opening\` if it needs no door.`,
+            d.leaf !== undefined
+              ? `Narrow the \`leaf\` of ${ref} to ${mm(Math.floor(max))} mm or less, or ${panels}a cased \`opening\` if it needs no door.`
+              : kind === "double"
+                ? `Narrow ${ref} to ${mm(atMost(2 * max))} mm or less (\`width ${mm(atMost(2 * max))}\`), or keep the width and ${panels}a cased \`opening\` if it needs no door.`
+                : `${pair === null ? `Narrow ${ref} to` : `Make ${ref} a pair of leaves, \`door double … width ${mm(pair)}\` (each leaf ${mm(pair / 2)} mm${pair / 2 > max ? `, still over ${mm(max)}: narrow it to ${mm(atMost(2 * max))} mm or less too` : pair > d.width ? ", the least that passes a person" : ""}) with no \`hinge\`, or narrow it to`} ${mm(atMost(max))} mm or less, or ${panels}a cased \`opening\` if it needs no door.`,
             ...(clash ? [`A pair of leaves would do for ${ref} alone, but ${notTogether(clash)}`] : []),
           ],
         }),

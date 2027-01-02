@@ -45,6 +45,7 @@ export interface Standing {
   width: number;
   host: WallSegment | null;
   doorKind?: string;
+  leaf?: number;
   hinge?: RDoor["hinge"];
   swing?: RDoor["swing"];
   slide?: string;
@@ -206,7 +207,7 @@ export function keepOuts(
       strip.allows = (c, h) => {
         if (Math.abs(c - s) < h + half - JUNCTION_EPS) return false;
         const a = doorSwing({ ...moving, host, at: segmentPointAlong(host, c) });
-        const b = doorSwing({ at: o.at, width: o.width, host: o.host, jambs: o.jambs, hinge, swing });
+        const b = doorSwing({ at: o.at, width: o.width, leaf: o.leaf, host: o.host, jambs: o.jambs, hinge, swing });
         return !!a && !!b && isDoubleDoorPair(a, b);
       };
     out.push(strip);

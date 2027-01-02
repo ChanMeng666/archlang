@@ -276,6 +276,8 @@ const OPENING_CLAUSES: ReadonlySet<string> = new Set([
   "slide",
   "open",
   "lift",
+  "leaf",
+  "clear",
   "head",
   "sill",
 ]);

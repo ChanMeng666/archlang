@@ -104,6 +104,8 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
     out.push(s.width);
     if (s.open !== undefined) out.push(s.open);
     if (s.liftHigh !== undefined) out.push(s.liftHigh);
+    if (s.leaf !== undefined) out.push(s.leaf);
+    if (s.clearOpening !== undefined) out.push(s.clearOpening);
     if (s.head !== undefined) out.push(s.head);
   },
   window: (s, out) => {

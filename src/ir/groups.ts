@@ -227,6 +227,7 @@ export function descendantOpenings(
             ? { hinge: o.hinge, swing: t.reflected ? (o.swing === "in" ? "out" : "in") : o.swing }
             : {}),
           ...(o.slide ? { slide: o.slide } : {}),
+          ...(o.leaf !== undefined ? { leaf: o.leaf } : {}),
         });
     }
   }

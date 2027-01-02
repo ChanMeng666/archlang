@@ -130,6 +130,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A `hinged` or `double` door can state its own sizes beside the hole in the wall: `leaf <mm>`, the door that hangs
+  in it, and `clear opening <mm>`, what it leaves to walk through (`door on w at 1500 width 900 leaf 826 clear
+  opening 765`). The leaf is drawn, and swings, at its own size, centred in the hole. `W_DOOR_CLEARANCE` and the
+  swing rules read the leaf, and the walking checks read the clear opening in place of their estimate. On a
+  `double` door both are about one leaf. Sizes that do not fit in one another are the new error `E_DOOR_LEAF`.
+  `describe()`, Plan JSON, `format` and `schedule openings` carry both. A plan that writes neither draws, describes
+  and lints as before. ([#2839](https://github.com/ChanMeng666/archlang/issues/2839))
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.
 - In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)

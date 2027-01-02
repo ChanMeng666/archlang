@@ -35,6 +35,7 @@ import {
   verticalObstacles,
 } from "../vertical-links.js";
 import { roomBox, EXTERIOR_NODE, type AccessEdge, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
+import { clearOf } from "./clear-width.js";
 import { rectOf } from "./size-rect.js";
 import { doorColumnWidths, WALK_COLUMN } from "./door-column-width.js";
 import {
@@ -1977,7 +1978,7 @@ export function buildNav(
     const d = edgeConnector(e, planConnectors);
     if (!d || (d.kind === "door" && d.doorKind === "garage")) return undefined;
     const left = gap(d);
-    if (cache && left < e.estimatedClearWidth) {
+    if (cache && left < clearOf(e)) {
       cache.columnGaps ??= new Map();
       cache.columnGaps.set(e.doorId, left);
     }
@@ -2019,7 +2020,7 @@ export function buildNav(
     .map((e) => ({
       at: atOf(e)!,
       between: e.between,
-      clear: e.estimatedClearWidth,
+      clear: clearOf(e),
       columnGap: columnGap(e),
       span: pairSpan(e, connectorById),
       beside: doubleSpan(e, connectorById),
@@ -2174,7 +2175,7 @@ export function buildNav(
     const at = atOf(edge);
     if (!edge || ri === undefined || at === undefined) continue;
     const foot = footById.get(id);
-    let clear = edge.estimatedClearWidth;
+    let clear = clearOf(edge);
     let door = Infinity;
     let gaps: Gap[] = [];
     let ks: number[];

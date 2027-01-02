@@ -61,7 +61,7 @@ export interface PermuteApi {
 export const PERMUTED: Record<string, ReadonlySet<string>> = {
   furniture: new Set(["size", "label", "rotate", "facing", "mirror", "clear", "seating", "in"]),
   room: new Set(["size", "label", "uses", "floor"]),
-  door: new Set(["width", "wall", "hinge", "swing", "slide", "open", "lift", "head"]),
+  door: new Set(["width", "wall", "hinge", "swing", "slide", "open", "lift", "leaf", "clear", "head"]),
   window: new Set(["width", "wall", "hinge", "sill", "head"]),
   opening: new Set(["width", "wall", "head"]),
   outdoor: new Set(["size", "label", "rail"]),

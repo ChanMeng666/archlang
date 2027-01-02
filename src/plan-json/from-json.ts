@@ -1114,6 +1114,22 @@ function validateOpening(
     if (!isNum(o.lift_high) || (!inComponent && !isDrawableHeight(o.lift_high)))
       val.err(`${path}/lift_high`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
   } else if (o.lift_high !== undefined) val.err(`${path}/lift_high`, 'goes with `lift: "high"` only');
+  // Whether the sizes go together is the resolver's to say (`E_DOOR_LEAF`), with a span, as for `sill` below.
+  for (const [key, clause] of [
+    ["leaf", "leaf"],
+    ["clear_opening", "clear opening"],
+  ] as const) {
+    if (o[key] === undefined) continue;
+    if (!isNum(o[key]) || (!inComponent && !(o[key] > 0)))
+      val.err(`${path}/${key}`, "expected a number greater than 0");
+    else if (o.kind !== "door") val.err(`${path}/${key}`, `only a door has ${an(`\`${key}\``)}`);
+    else if (
+      !inComponent &&
+      (doorKind === undefined || knownDoor) &&
+      !DOOR_KIND_CLAUSES[(doorKind ?? "hinged") as DoorKind][clause]
+    )
+      val.err(`${path}/${key}`, `only a hinged or double door has ${an(`\`${key}\``)}`);
+  }
   // The vertical datum. `sill` may be exactly 0 (a floor-length window); `head`
   // may not. The sill-below-head and head-within-wall rules are NOT re-implemented here —
   // they need the host wall, so they stay at resolve where `E_SILL_ABOVE_HEAD` and

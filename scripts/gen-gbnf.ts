@@ -628,6 +628,8 @@ function rules(): [string, string][] {
         ...DOOR_CLAUSES.map((c) => `${lit(c)} rws ${c}-val`),
         `"open" ws expr`,
         `"lift" rws lift-val`,
+        `"leaf" ws expr`,
+        `"clear" rws "opening" ws expr`,
         `"head" ws expr`,
         "on-landing",
         "door-kind",
