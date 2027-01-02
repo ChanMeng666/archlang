@@ -1,7 +1,7 @@
 {
   "name": "@chanmeng666/arch-plan",
   "version": "0.1.7",
-  "description": "<arch-plan>: a custom element that compiles an ArchLang (.arch) floor plan to SVG in the browser and renders the drawing, or its diagnostics.",
+  "description": "<arch-plan>: a custom element that compiles an ArchLang (.arch) floor plan to SVG in the browser and renders the drawing, or its diagnostics. ArchLang by Chan Meng (https://archlang.uk).",
   "keywords": [
     "archlang",
     "floor-plan",

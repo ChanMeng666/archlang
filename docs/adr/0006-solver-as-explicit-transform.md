@@ -117,15 +117,23 @@ floor a fixture is used from. It now compares the distance to each of the four e
 
 - The shortest way is taken unless it ends in a wall, off the floor, in another room, on the floor either
   piece is used from, or on the floor an exterior door needs inside it. Then the shortest way that leaves the
-  piece clear of everything is taken, if there is exactly one; if not, the shortest stands and the checks of the
-  finished plan decide.
+  piece clear of everything is taken; if there is none, the shortest stands and the checks of the finished plan
+  decide. The ways are paid for before they are made and read nearest first, each place once; past the allowance
+  no place counts as clear.
+- A fixture that needs a wall and stands on one is slid along it first. It is taken off the wall only where none of
+  the places tried along it is clear, and the report then names the new warning.
 - Two equally short ways at right angles are settled by a stated order: one with floor to stand on, then one
   that leaves the piece against a wall, then the piece's own side before its back or front. The key reads the piece and the
   plan and never the page, so a turned plan gets the turned answer, and the change's `reason` names it. Two
-  opposite ways stay refused where neither is ruled out.
-- A piece that cycles is parked in its own room where it can be, then in the fewest faults, and on the
-  lowest `(x, y)` only between equals.
+  opposite ways stay refused where neither is ruled out. Two longer clear ways are settled by the same order, and
+  where it cannot tell them apart the piece is reported. It does not go back to the way already ruled out, unless that
+  way only crosses into a room no wall divides off.
+- A piece that cycles is parked in its own room where it can be, then in the fewest faults. Between equals it stays
+  where the author drew it, or takes the lowest `(x, y)` where that place is not one of them.
 - A walk already below the minimum is not made narrower. The one exception is a piece drawn in a wall, which
-  has to come out of it; the report then says what the walk lost.
+  has to come out of it; the report then says what the walk lost. Nor may a room be sealed off at its own door, which
+  a walk of no width does not show. The finished plan is checked with the moves put back and made again one at a
+  time, so only the piece whose move does it is held.
+- A piece that made way for a move the compiler then refused is read again beside the piece where it really stands.
 - A move stays when it clears a fault and brings a warning that no mover clears (a walk, a clearance, a
   way out), but `unresolved` names that warning and the piece.

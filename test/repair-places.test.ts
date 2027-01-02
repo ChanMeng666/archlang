@@ -1,6 +1,7 @@
 /** Where `repair` may leave a piece, and what it says when it stops (RM9.987), whichever way the plan is turned. */
 import { describe as suite, expect, it } from "vitest";
 import { compile, lint, repair } from "../src/index.js";
+import { clearWay, waysOff } from "../src/repair.js";
 import { resolvePlan } from "../src/resolve-full.js";
 
 type XY = [number, number];
@@ -16,10 +17,19 @@ interface Piece {
 }
 /** A plan that can be drawn in eight directions: positions along a named wall stay as they are. */
 interface Plan {
+  grid?: number;
   shell?: { size: XY; thick: number };
   walls?: Array<{ id: string; thick: number; from: XY; to: XY }>;
   rooms?: Array<[id: string, use: string, at: XY, size: XY]>;
-  openings?: Array<{ on: string; at: number; text: string; hinge?: "left" | "right"; swing?: "in" | "out" }>;
+  openings?: Array<{
+    on: string;
+    at: number;
+    text: string;
+    hinge?: "left" | "right";
+    swing?: "in" | "out";
+    width?: number;
+    tail?: string;
+  }>;
   pieces: Piece[];
 }
 
@@ -57,7 +67,7 @@ function draw(p: Plan, turn: number): string {
     const b = boxOf(turn, a, s);
     return `at (${b.at.join(",")}) size ${b.size.join("x")}`;
   };
-  const lines: string[] = [];
+  const lines: string[] = p.grid ? [`grid ${p.grid}`] : [];
   if (p.shell) {
     const [w, h] = p.shell.size;
     const ring = (
@@ -78,7 +88,9 @@ function draw(p: Plan, turn: number): string {
   for (const o of p.openings ?? []) {
     // A mirror turns the side `in` opens to, since each wall keeps its first point.
     const swing = o.swing && (turn & 4 ? (o.swing === "in" ? "out" : "in") : o.swing);
-    lines.push(`${o.text} on ${o.on} at ${o.at} width 900${swing ? ` hinge ${o.hinge ?? "left"} swing ${swing}` : ""}`);
+    lines.push(
+      `${o.text} on ${o.on} at ${o.at} width ${o.width ?? 900}${o.tail ?? ""}${swing ? ` hinge ${o.hinge ?? "left"} swing ${swing}` : ""}`,
+    );
   }
   return `plan "P" {\n  ${[...lines, ...p.pieces.map((f) => statement(f, turn))].join("\n  ")}\n}\n`;
 }
@@ -86,8 +98,8 @@ function draw(p: Plan, turn: number): string {
 const codes = (source: string): string[] =>
   [...compile(source).diagnostics, ...lint(source)].map((d) => d.code ?? "").sort();
 
-function repaired(plan: Plan, turn: number) {
-  const source = draw(plan, turn);
+function repaired(plan: Plan, turn: number, edit = (source: string) => source) {
+  const source = edit(draw(plan, turn));
   expect(compile(source).errors, source).toEqual([]);
   const r = repair(source);
   const pieces = new Map(
@@ -102,6 +114,8 @@ function repaired(plan: Plan, turn: number) {
     notes: (id: string) => r.unresolved.filter((u) => u.id === id).map((u) => u.reason),
     /** The warnings the repair brought. */
     gained: codes(r.source).filter((c) => !codes(source).includes(c)),
+    /** Every note, whichever piece it is for. */
+    said: r.unresolved.map((u) => `${u.id}: ${u.reason}`).join("\n"),
     again: repair(r.source),
   };
 }
@@ -251,7 +265,7 @@ suite("two moves that run into each other", () => {
       expect(r.moved).toEqual(["f1"]);
       expect(codes(r.out)).not.toContain("W_FURNITURE_WALL_COLLISION");
       expect(r.notes("f2")).toHaveLength(1);
-      if (turn === 0) expect(r.notes("f2")[0]).toContain('moving it to (1099,500) would overlap "f1"');
+      if (turn === 0) expect(r.notes("f2")[0]).toContain("repair cycles between 2 positions ((1099,500) ↔ (1500,500))");
     });
   });
 });
@@ -388,5 +402,285 @@ suite("what the report says", () => {
       expect(r.moved).toEqual(["f1"]);
       expect(r.out).toContain(statement(plan.pieces[0]!, turn));
     });
+  });
+});
+
+/** The bath of the report: its back is on the top wall, and a door to the outside opens over it. */
+const exitBath = (width: number, extra: Piece[] = []): Plan => ({
+  shell: { size: [width, 4000], thick: 200 },
+  rooms: [["r", "bath", [0, 0], [width, 4000]]],
+  openings: [open("shell", 2000)],
+  pieces: [{ id: "t", kind: "bathtub", at: [1200, 100], size: [1700, 700] }, ...extra],
+});
+
+suite("a fixture that stands on its wall", () => {
+  it("is slid along the wall before it is taken off it", () => {
+    // The door's strip is 1550..2450. Right of it is x = 2450; left of it is 1550 - 1700, outside the room.
+    expectPlaces(exitBath(6000), { t: [2450, 100] }, (r) => {
+      expect(r.gained).toEqual([]);
+      expect(codes(r.out)).not.toContain("W_EXIT_APPROACH_BLOCKED");
+      expect(r.notes("t")).toEqual([]);
+    });
+  });
+
+  it("is taken off the wall where no place along it is clear, and the report names the new warning", () => {
+    // In 4000 there are 1450 on each side of the strip, 250 short of the bath. Inside the door 100 + 914 = 1014.
+    for (const turn of TURNS) {
+      const r = repaired(exitBath(4000), turn);
+      expect(codes(r.out)).not.toContain("W_EXIT_APPROACH_BLOCKED");
+      expect(r.at("t")).toEqual(boxOf(turn, [1200, 1014], [1700, 700]).at);
+      expect(r.gained).toContain("W_FIXTURE_FLOATING");
+      expect(r.said).toContain("is not against a wall");
+    }
+  });
+});
+
+suite("two ways out of the same length", () => {
+  it("does not take the way already known to end in the next room", () => {
+    // Off `e` (700..1300 by 1200..1900) up is 750 and down 350, half in `b`. Left (300) and right (1300) are both
+    // 500, in `a` and clear, and opposite: nothing tells them apart.
+    const plan: Plan = {
+      rooms: [
+        ["a", "living", [0, 0], [2000, 2000]],
+        ["b", "living", [0, 2000], [2000, 3000]],
+      ],
+      pieces: [
+        { id: "e", kind: "table", at: [700, 1200], size: [600, 700] },
+        { id: "f", kind: "table", at: [800, 1550], size: [400, 400] },
+      ],
+    };
+    expectPlaces(plan, { e: [700, 1200], f: [800, 1550] }, (r) => {
+      expect(r.moved).toEqual([]);
+      expect(r.notes("f").join()).toContain("two clear ways out are equally short — move it by hand");
+    });
+  });
+
+  it("settles two longer ways in the order it settles two short ones", () => {
+    // Up is y = 100, in the wall (its face is 150). Right is 600 + 900 = 1500 and down 700 + 600 = 1300: 1100 each.
+    const plan: Plan = {
+      grid: 100,
+      shell: { size: [3000, 3000], thick: 300 },
+      rooms: [["r0", "living", [0, 0], [3000, 3000]]],
+      pieces: [
+        { id: "a", kind: "widget", at: [600, 700], size: [900, 600] },
+        { id: "b", kind: "widget", at: [400, 200], size: [1100, 600] },
+      ],
+    };
+    expectPlaces(plan, { a: [600, 700], b: [1500, 200] }, (r) => {
+      expect(r.why("b")).toContain("two ways apart were equally short, took the one");
+      expect(codes(r.out).filter((c) => /OVERLAP|COLLISION/.test(c))).toEqual([]);
+      expect(r.notes("b")).toEqual([]);
+    });
+  });
+});
+
+suite("a piece with nowhere better to go", () => {
+  it.each([90, 100, 200])("stays where the author drew it, at x = %i", (x) => {
+    // 1950 - 150 = 1800 of clear floor for a piece of 1800, off the 100 grid: one wall or the other, 50 deep.
+    const plan: Plan = {
+      grid: 100,
+      shell: { size: [2100, 3300], thick: 300 },
+      rooms: [["r0", "living", [0, 0], [2100, 3300]]],
+      pieces: [{ id: "f0", kind: "widget", at: [x, 1300], size: [1800, 1400] }],
+    };
+    for (const turn of TURNS) {
+      const r = repaired(plan, turn);
+      expect(r.out).toBe(r.source);
+      expect(r.notes("f0")).not.toEqual([]);
+    }
+  });
+});
+
+suite("the walk through the finished plan", () => {
+  it("holds the pieces that narrow it, each with its own room, and lets the others move", () => {
+    const beds = (n: number, x: number): Piece[] => [
+      { id: `b${n}`, kind: "bed_double", at: [x + 2800, 500], size: [1500, 2000], rotate: 180 },
+      { id: `f${n}`, kind: "bed_single", at: [x + 2700, 400], size: [1000, 2000] },
+    ];
+    const plan: Plan = {
+      shell: { size: [8800, 2600], thick: 200 },
+      walls: [{ id: "v", thick: 200, from: [4400, 0], to: [4400, 2600] }],
+      rooms: [
+        ["r0", "bedroom", [0, 0], [4400, 2600]],
+        ["r1", "bedroom", [4400, 0], [4400, 2600]],
+      ],
+      openings: [open("shell", 2800), open("shell", 7200)],
+      // The basin is 300 off the left wall, on nobody's way.
+      pieces: [
+        ...beds(0, 0),
+        ...beds(1, 4400),
+        { id: "c", kind: "basin", at: [400, 1500], size: [450, 500], rotate: 270 },
+      ],
+    };
+    expectPlaces(plan, { f0: [2700, 400], f1: [7100, 400], c: [100, 1500] }, (r) => {
+      expect(r.moved).toEqual(["c"]);
+      expect(r.notes("c")).toEqual([]);
+      expect(r.notes("f0").join()).toContain('would narrow the walk to "r0"');
+      expect(r.notes("f1").join()).toContain('would narrow the walk to "r1"');
+    });
+  });
+
+  it("is not shut at the door of a room whose walk was no width already", () => {
+    const plan: Plan = {
+      shell: { size: [2086, 2256], thick: 100 },
+      rooms: [["r0", "bath", [0, 0], [2086, 2256]]],
+      openings: [{ on: "shell", at: 1346, text: "door", hinge: "left", swing: "in" }],
+      pieces: [
+        { id: "f0", kind: "bathtub", at: [1237, 50], size: [700, 1700], rotate: 90 },
+        { id: "f1", kind: "shower", at: [529, 13], size: [900, 900], rotate: 90 },
+        { id: "f2", kind: "shower", at: [962, 300], size: [900, 900], rotate: 270 },
+        { id: "f3", kind: "bathtub", at: [453, 200], size: [700, 1700], rotate: 270 },
+      ],
+    };
+    for (const turn of TURNS) {
+      const r = repaired(plan, turn);
+      expect(codes(r.source)).not.toContain("W_ROOM_NO_CLEAR_PATH");
+      expect(codes(r.out), r.out).not.toContain("W_ROOM_NO_CLEAR_PATH");
+      if (turn === 0) expect(r.said).toContain('would seal "r0" off at its door');
+    }
+  });
+
+  it("is no narrower after the bed of the audit clears the door's leaf", () => {
+    // Class 6. The leaf of the inner door is 2250..3150; the bed clears it by the millimetre a graze counts for.
+    const plan: Plan = {
+      shell: { size: [4900, 6900], thick: 200 },
+      walls: [{ id: "h1", thick: 100, from: [0, 3850], to: [4900, 3850] }],
+      rooms: [
+        ["a", "office", [0, 0], [4900, 3850]],
+        ["b", "bedroom", [0, 3850], [4900, 3050]],
+      ],
+      openings: [
+        { on: "shell", at: 14300, text: "door", tail: " sliding" },
+        { on: "h1", at: 2700, text: "door", hinge: "right", swing: "in" },
+      ],
+      pieces: [{ id: "f", kind: "bed_double", at: [1450, 4400], size: [1500, 2000] }],
+    };
+    expectPlaces(plan, { f: [3151, 4400] }, (r) => {
+      expect(r.gained).toEqual([]);
+      expect(codes(r.out)).not.toContain("W_DOOR_SWING_OBSTRUCTED");
+      const narrow = (c: string[]) => c.filter((d) => d === "W_PATH_TOO_NARROW").length;
+      expect(narrow(codes(r.out))).toBeLessThanOrEqual(narrow(codes(r.source)));
+    });
+  });
+});
+
+suite("the reasons and the log", () => {
+  it("name the guard on the first run, as on the second", () => {
+    // Class 11: 3950 is not a whole number of the cells the walk is read on, so a turned plan may answer otherwise.
+    const plan: Plan = {
+      shell: { size: [3950, 7600], thick: 300 },
+      walls: [{ id: "h1", thick: 100, from: [0, 4400], to: [3950, 4400] }],
+      rooms: [
+        ["a", "bath", [0, 0], [3950, 4400]],
+        ["b", "bedroom", [0, 4400], [3950, 3200]],
+      ],
+      openings: [open("shell", 1050), { on: "h1", at: 2500, text: "door", hinge: "right", swing: "in" }],
+      pieces: [{ id: "f", kind: "shower", at: [100, 40], size: [900, 900] }],
+    };
+    for (const turn of TURNS) {
+      const r = repaired(plan, turn);
+      expect(r.said).not.toContain("fixpoint");
+      if (turn > 0) continue;
+      expect(r.at("f")).toEqual([100, 150]);
+      expect(r.notes("f").join()).toContain('a further move would pinch the walk to "b→a" below 700 mm');
+    }
+  });
+
+  it("list every piece whose statement was rewritten", () => {
+    // Class 15: the desk leaves the door's leaf and the basin the desk.
+    const plan: Plan = {
+      shell: { size: [9000, 4450], thick: 200 },
+      walls: [{ id: "v1", thick: 100, from: [3350, 0], to: [3350, 4450] }],
+      rooms: [["r0", "bath", [0, 0], [3350, 2000]]],
+      openings: [{ on: "v1", at: 1050, width: 800, text: "door", hinge: "left", swing: "in" }],
+      pieces: [
+        { id: "f0", kind: "desk", anchor: { room: "r0", sides: [0, 90], tail: "inset 0" }, size: [1200, 600] },
+        { id: "f1", kind: "basin", anchor: { room: "r0", sides: [0, 90], tail: "inset 100" }, size: [500, 450] },
+      ],
+    };
+    for (const turn of TURNS) {
+      const r = repaired(plan, turn);
+      const rewritten = plan.pieces.filter((p) => !r.out.includes(statement(p, turn))).map((p) => p.id);
+      expect([...new Set(r.moved)].sort(), r.out).toEqual(rewritten);
+      expect(codes(r.out).filter((c) => /OVERLAP|COLLISION/.test(c))).toEqual([]);
+    }
+  });
+
+  it("do not call the tried places all there is when it advises to swap W and H", () => {
+    const plan: Plan = {
+      shell: { size: [4850, 3000], thick: 200 },
+      pieces: [
+        { id: "f", kind: "bathtub", at: [1000, 1050], size: [700, 1700], rotate: 90 },
+        { id: "t", kind: "table", at: [2100, 2300], size: [200, 600] },
+      ],
+    };
+    for (const turn of TURNS) {
+      const r = repaired(plan, turn);
+      expect(r.notes("f").join()).toContain("none of the places tried along that wall is clear");
+      expect(r.said).not.toContain("nowhere");
+      // There is a clear place, short of the table.
+      const byHand = draw(
+        {
+          ...plan,
+          pieces: [{ id: "f", kind: "bathtub", at: [300, 2200], size: [1700, 700], rotate: 180 }, plan.pieces[1]!],
+        },
+        turn,
+      );
+      expect(codes(byHand)).toEqual(codes(byHand.replace(/furniture bathtub.*/, "")));
+    }
+  });
+
+  it("name a new warning on a piece without an id", () => {
+    const plan: Plan = {
+      shell: { size: [2200, 2800], thick: 100 },
+      rooms: [["r", "office", [0, 0], [2200, 2800]]],
+      openings: [open("shell", 1450)],
+      pieces: [
+        { id: "seat", kind: "chair", at: [1300, 200], size: [450, 450] },
+        { id: "table", kind: "desk", at: [1500, 700], size: [600, 1200], rotate: 270 },
+        // A second chair moves too, out of the wall, so the kind alone does not say which one the warning is for.
+        { id: "other", kind: "chair", at: [0, 2200], size: [450, 450] },
+      ],
+    };
+    const r = repaired(plan, 0, (source) => source.replace(/ id=(seat|table|other)/g, ""));
+    expect(r.gained).toEqual(["W_SEAT_FACING_AWAY"]);
+    expect(r.said).toMatch(/^chair#1: W_SEAT_FACING_AWAY: .*did not have this before the repair/m);
+  });
+});
+
+suite("the ways out of a rectangle", () => {
+  const [fr, from] = [
+    { x: 0, y: 0, w: 400, h: 400 },
+    { x: -100, y: -100, w: 1000, h: 1000 },
+  ];
+
+  it("are paid for before they are made, and listed once", () => {
+    const zone = { x: 800, y: 0, w: 500, h: 500 };
+    const paid: number[] = [];
+    const ways = waysOff(fr, from, [zone, zone, zone], 0, (n) => paid.push(n) > 0);
+    // Four edges, each against the rectangle and three zones.
+    expect(paid).toEqual([16]);
+    expect(ways.map((w) => `${w.dx},${w.dy}`).sort()).toEqual(["-500,0", "0,-500", "0,900", "1300,0", "900,0"]);
+    expect(waysOff(fr, from, [zone], 0, () => false).map((w) => `${w.dx},${w.dy}`)).not.toContain("1300,0");
+  });
+
+  it("are read nearest first, each place once, until one is clear or the allowance is spent", () => {
+    const ways = [...waysOff(fr, from, [], 0, () => true), ...waysOff(fr, from, [], 0, () => true)];
+    const read = (answer: (at: string) => boolean | null, pay = true) => {
+      const seen: string[] = [];
+      const reading = {
+        pay: () => pay,
+        isClear: (r: { x: number; y: number }) => {
+          seen.push(`${r.x},${r.y}`);
+          return answer(`${r.x},${r.y}`);
+        },
+      } as unknown as Parameters<typeof clearWay>[4];
+      const way = clearWay(fr, ways, [], 0, reading);
+      return { way: way === null || way === "tie" ? way : `${way.way.dx},${way.way.dy}`, seen: seen.sort() };
+    };
+    expect(read((at) => at === "0,-500")).toEqual({ way: "0,-500", seen: ["-500,0", "0,-500"] });
+    expect(read(() => false)).toEqual({ way: null, seen: ["-500,0", "0,-500", "0,900", "900,0"] });
+    expect(read((at) => at === "900,0" || at === "0,-500" || null)).toMatchObject({ way: null });
+    expect(read(() => true, false)).toEqual({ way: null, seen: [] });
   });
 });

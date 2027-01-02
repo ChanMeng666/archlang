@@ -202,7 +202,7 @@ archlang suggest step-2.arch --json
   "roomId": "r_bed",
   "candidates": [
     {
-      "insertText": "door at (6400, 3000) width 900",
+      "insertText": "door at (6300, 3000) width 900",
       "rationale": "A door on wall \"partition_3\" connects \"Bedroom\" to \"r_hall\" (which reaches the entrance)."
     }
   ]

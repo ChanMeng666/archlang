@@ -173,17 +173,21 @@ Independent projects by other people. ArchLang's maintainers have not reviewed t
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/floor-plan-editor.webp"><img src="./docs-site/public/community/floor-plan-editor.webp" width="100%" alt="A furnished studio being edited in @webwriter/floor-plan, an independent community tool by webwriter-app (not reviewed by ArchLang's maintainers). One room is selected, with a handle on each of its walls. It is not a compliance check." /></a><br><sub>@webwriter/floor-plan by webwriter-app · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
 <tr>
+<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/archlang-studio.webp"><img src="./docs-site/public/community/archlang-studio.webp" width="100%" alt="A made-up cottage in 3D with its garden, fence and solar panels, in archlang-studio, an independent community tool by beijbom (not reviewed by ArchLang's maintainers)." /></a><br><sub>archlang-studio by beijbom · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-section.svg"><img src="./docs-site/public/community/two-storey-section.svg" width="100%" alt="The ground floor of ArchLang's two-storey example beside a section through its stair from archlang-section, an independent community tool by gerontec (not reviewed by ArchLang's maintainers). The section is not a compliance check." /></a><br><sub>archlang-section by gerontec · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
-<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-roof.svg"><img src="./docs-site/public/community/two-storey-roof.svg" width="100%" alt="The first floor of ArchLang's two-storey example beside a timber roof frame and cut list from archlang-roof, an independent community package by gerontec (not reviewed by ArchLang's maintainers). The frame is not a structural design or a compliance check." /></a><br><sub>archlang-roof by gerontec · MIT licence · independent package, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
 <tr>
+<td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/two-storey-roof.svg"><img src="./docs-site/public/community/two-storey-roof.svg" width="100%" alt="The first floor of ArchLang's two-storey example beside a timber roof frame and cut list from archlang-roof, an independent community package by gerontec (not reviewed by ArchLang's maintainers). The frame is not a structural design or a compliance check." /></a><br><sub>archlang-roof by gerontec · MIT licence · independent package, not reviewed by ArchLang's maintainers</sub></td>
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/hausverwaltung-documents.webp"><img src="./docs-site/public/community/hausverwaltung-documents.webp" width="100%" alt="The page of a made-up flat in hausverwaltung, an independent community tool by gerontec (not reviewed by ArchLang's maintainers), listing the flat's plan as PNG, DXF, PDF and SVG files, beside the plan ArchLang drew. It is not a compliance check." /></a><br><sub>hausverwaltung by gerontec · MIT licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
+</tr>
+<tr>
 <td width="50%" align="center" valign="top"><a href="https://archlang.uk/community/tree-sitter-archlang-floorplan.webp"><img src="./docs-site/public/community/tree-sitter-archlang-floorplan.webp" width="100%" alt="Emacs highlights the City Apartment plan and flags a split room keyword in tree-sitter-archlang-floorplan, an independent community tool by cweiske (not reviewed by ArchLang's maintainers)." /></a><br><sub>tree-sitter-archlang-floorplan by cweiske · CC0-1.0 licence · independent tool, not reviewed by ArchLang's maintainers</sub></td>
 </tr>
 </table>
 
 - [archlang-mep](https://www.npmjs.com/package/archlang-mep): Preliminary electrical and plumbing sheets, by bytesCaleb (independent package)
 - [@webwriter/floor-plan](https://www.npmjs.com/package/@webwriter/floor-plan): A WebWriter widget to draw and furnish a measured floor plan, by webwriter-app (independent tool)
+- [archlang-studio](https://github.com/beijbom/archlang-studio): A browser viewer and furniture editor for ArchLang plans, by beijbom (independent tool)
 - [archlang-section](https://github.com/gerontec/archlang-section): Rudimentary building sections, by gerontec (independent tool)
 - [archlang-roof](https://www.npmjs.com/package/archlang-roof): A timber roof frame, not a structural design, by gerontec (independent package)
 - [hausverwaltung](https://github.com/gerontec/hausverwaltung): Property and facility management for residential buildings, by gerontec (independent tool)
@@ -214,12 +218,14 @@ To draw plans, give it the whole language in one call, or the one-page [`spec.ll
 npx -y @chanmeng666/archlang context
 ```
 
-To change ArchLang itself, clone the repository and point it at [`AGENTS.md`](AGENTS.md).
+To change ArchLang, clone the repository and point it at [`AGENTS.md`](AGENTS.md).
 
-[MCP clients](https://archlang.uk/mcp) · [Agents](https://archlang.uk/agents) · [Full overview](docs/overview.md) · [Language reference](docs/language-reference.md)
+[MCP clients](https://archlang.uk/mcp) · [Agents](https://archlang.uk/agents) · [Overview](docs/overview.md) · [Language reference](docs/language-reference.md)
 
-[What's new](https://archlang.uk/whats-new) · [Related work and open questions](https://archlang.uk/related-work) · [Pin a version and check its build](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built)
+[What's new](https://archlang.uk/whats-new) · [Related work](https://archlang.uk/related-work) · [Pin a version](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built)
 
 <sub>[Release notes](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md) (installed: `node_modules/@chanmeng666/archlang/CHANGELOG.md`) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)</sub>
 
-<sub>ArchCanvas is a hosted app built on ArchLang. Maintained by [Chan Meng](https://github.com/ChanMeng666), a single maintainer; written with AI coding agents and checked in CI. [Governance](GOVERNANCE.md).</sub>
+[ArchLang by Chan Meng](https://archlang.uk) is not related to `archlang.dev`, `archlang.org` or other projects named ArchLang.
+
+<sub>Written with AI coding agents, checked in CI. [Governance](GOVERNANCE.md). ArchCanvas is a hosted app built on ArchLang.</sub>

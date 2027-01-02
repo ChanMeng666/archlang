@@ -266,6 +266,25 @@ export function trainBranch(date) {
 
 export const isTrainBranch = (name) => typeof name === "string" && TRAIN_BRANCH.test(name);
 
+/**
+ * A git question whose every revision is a full SHA, and that reads only objects: no ref, index, worktree or
+ * attribute. Its answer cannot change, so one run of this script asks it once (a process is slow on Windows).
+ * A diff with content is not one: `.gitattributes` of the checkout can change what it prints.
+ */
+const SETTLED = new RegExp(
+  [
+    "show SHA:.+",
+    "cat-file -e SHA\\^\\{commit\\}",
+    "merge-base (?:--all |--is-ancestor )?SHA SHA",
+    "rev-parse -q --verify SHA\\^\\{commit\\}\\^\\{tree\\}",
+    "diff --name-only --no-renames SHA SHA -z",
+    "diff-tree -r -z --name-only --no-renames SHA SHA",
+  ]
+    .map((form) => `^${form.replaceAll("SHA", "[0-9a-f]{40}")}$`)
+    .join("|"),
+  "s",
+);
+
 /** The train's own worktree: `<primary>/.claude/worktrees/train-<stamp>`; the only one the script removes. */
 export const trainWorktree = (primary, branch) => join(primary, ".claude", "worktrees", branch.replace("/", "-"));
 
@@ -1060,9 +1079,18 @@ export function main(argv, opts = {}) {
     return r;
   };
   const cwd0 = opts.cwd ?? process.cwd();
+  /** The answers to {@link SETTLED} questions, over every checkout of the one repository. */
+  const settled = new Map();
   /** git helpers bound to one checkout. */
   const tools = (root) => {
-    const gitRaw = (gitArgs, o = {}) => run("git", gitArgs, { cwd: root, ...o });
+    const gitRaw = (gitArgs, o = {}) => {
+      const key = gitArgs.join(" ");
+      if (!SETTLED.test(key)) return run("git", gitArgs, { cwd: root, ...o });
+      // Only an answer is kept: a miss (a commit not fetched yet) is asked again.
+      const r = settled.get(key) ?? run("git", gitArgs, { cwd: root, ...o });
+      if (r.status === 0) settled.set(key, r);
+      return r;
+    };
     const git = (...gitArgs) => gitRaw(gitArgs).stdout.toString().trim();
     const gitOk = (...gitArgs) => gitRaw(gitArgs, { ok: [0, 1] }).status === 0;
     const show = (spec) => {
@@ -1161,8 +1189,10 @@ export function main(argv, opts = {}) {
     const mb = here.git("merge-base", base, sha);
     return classify(here.names("diff", "--name-only", "--no-renames", mb, sha)).tier;
   };
-  /** The primary checkout: the parent of the shared git dir. */
-  const primaryRoot = () => dirname(here.git("rev-parse", "--path-format=absolute", "--git-common-dir"));
+  /** The primary checkout: the parent of the shared git dir. It is one place for the whole run: asked once. */
+  let primaryDir;
+  const primaryRoot = () =>
+    (primaryDir ??= dirname(here.git("rev-parse", "--path-format=absolute", "--git-common-dir")));
   /**
    * Remove the train's own worktree (`trainWorktree`) and its local branch, nothing else: the worktree
    * git lists at exactly that path, on that branch. Refused (reported, left, false) when the tree has
@@ -1531,10 +1561,12 @@ export function main(argv, opts = {}) {
       for (const u of g.unloaded) log(`guard ${u.file} could not load here (${u.message}); CI judges it`);
       const ok = g.failures.length > 0 ? `ran, red only on ${MAIN}'s own lines` : "passed";
       log(g.ran > 0 ? `${g.ran} read-only guards ${ok}` : `no read-only guard ran (${g.why}); CI runs them`);
+      // Spelled as `treeDiff` asks it, so that its two questions below are answered already.
+      const treeOf = (c) => t.git("rev-parse", "-q", "--verify", `${c}^{commit}^{tree}`);
       const law = law3({
         members,
-        headTree: t.git("rev-parse", `${head}^{tree}`),
-        memberTree: members.length === 1 ? t.git("rev-parse", `${members[0].pinned}^{tree}`) : null,
+        headTree: treeOf(head),
+        memberTree: members.length === 1 ? treeOf(members[0].pinned) : null,
         changed: members.length === 1 ? treeDiff(t.gitRaw, members[0].pinned, head) : null,
         brought: members.length === 1 ? sideDiff(t.gitRaw, members[0].pinned, base) : null,
       });
@@ -1548,10 +1580,20 @@ export function main(argv, opts = {}) {
         ]),
       );
       const importsOf = importReader(wt, gone);
-      const exportsDiff = (from, to) =>
-        t
-          .gitRaw(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", from, to, "--", ...EXPORT_GLOBS])
-          .stdout.toString("utf8");
+      // Nothing below writes, so each diff, and the tip's list, is read once for all the members.
+      const exportDiffs = new Map();
+      const exportsDiff = (from, to) => {
+        const key = `${from} ${to}`;
+        if (!exportDiffs.has(key))
+          exportDiffs.set(
+            key,
+            t
+              .gitRaw(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", from, to, "--", ...EXPORT_GLOBS])
+              .stdout.toString("utf8"),
+          );
+        return exportDiffs.get(key);
+      };
+      const tipJson = t.showText(`HEAD:${ARTIFACTS_JSON}`);
       const focus = {};
       for (const m of members) {
         const { mb, files: prFiles } = own.get(m.number);
@@ -1563,7 +1605,7 @@ export function main(argv, opts = {}) {
         const diffs = [exportsDiff(mb, base), ...others.map((k) => exportsDiff(own.get(k.number).mb, k.pinned))].join(
           "\n",
         );
-        const fsets = artifactSets([t.showText(`HEAD:${ARTIFACTS_JSON}`), t.showText(`${m.pinned}:${ARTIFACTS_JSON}`)]);
+        const fsets = artifactSets([tipJson, t.showText(`${m.pinned}:${ARTIFACTS_JSON}`)]);
         const ex = changedExports(diffs, (file) => isRegenerated(file, fsets));
         focus[m.number] = {
           scripted: m.scripted,

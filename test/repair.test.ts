@@ -7,10 +7,10 @@ import { MAX_EVAL_STEPS } from "../src/expr.js";
 import * as allowances from "../src/analyze/column-parts.js";
 import { describe, expect, it, vi } from "vitest";
 import * as swing from "../src/geometry/swing-overlap.js";
-import { compile, doorLeaves, format, repair, lint } from "../src/index.js";
+import { compile, doorLeaves, repair, lint } from "../src/index.js";
 import type { RFurniture } from "../src/ir.js";
 import type { Diagnostic } from "../src/diagnostics.js";
-import { newRepairErrors } from "../src/repair-check.js";
+import { finalBlockers, newRepairErrors } from "../src/repair-check.js";
 
 /**
  * `arch repair` — the explicit source-to-source corrector (ADR 0006). It emits new
@@ -348,8 +348,20 @@ describe("arch repair", () => {
     furniture id=a widget at (600,700) size 900x600 in r0
     furniture id=b widget at (400,200) size 1100x600 in r0
   }`;
+  /** SANDWICH with a piece in each of the clear places beyond `a`, so only the two that undo each other are left. */
+  const PACKED = `plan "Sandwich" {
+    units mm
+    grid 100
+    wall id=w exterior thickness 300 { (0,0) (3000,0) (3000,3000) (0,3000) close }
+    room id=r0 at (0,0) size 3000x3000
+    furniture id=a widget at (600,700) size 900x600 in r0
+    furniture id=e widget at (400,700) size 200x600 in r0
+    furniture id=b widget at (400,200) size 1100x600 in r0
+    furniture id=c widget at (2000,200) size 500x400 in r0
+    furniture id=d widget at (600,1500) size 500x500 in r0
+  }`;
 
-  it("reports a local cycle even though a clear position exists farther along the wall", () => {
+  it("does not choose between two clear positions that are equally far along the wall", () => {
     const plan = (x: number) => `plan "P" {
       wall partition thickness 200 { (0,0) (0,3000) }
       furniture box at (600,800) size 1000x800
@@ -359,7 +371,7 @@ describe("arch repair", () => {
     expect(stuck.changed).toBe(false);
     expect(stuck.source).toBe(plan(0));
     expect(stuck.unresolved.find((u) => u.id === "b")?.reason).toBe(
-      "repair cycles between 2 positions ((0,800) ↔ (100,800)). These moves do not resolve the conflict. Move the piece manually.",
+      'at its final position it penetrates wall "partition_1" — moving it to (100,800) would overlap "box_1", which the plan does not have now, and two clear ways out are equally short — left in place; adjust manually',
     );
     expect(compile(plan(2000)).errors).toEqual([]);
     expect(lint(plan(2000))).toEqual([]);
@@ -378,25 +390,358 @@ describe("arch repair", () => {
   });
 
   it("does not settle a wall push and an overlap separation by trading one fault for another", () => {
-    // The cycle's canonical seat is y = 100 — 50 mm inside the top wall. Shipping it
-    // cleared the overlap with `a` by putting `b` into a wall it was not in: a
-    // `W_FURNITURE_WALL_COLLISION` the input did not have. The no-worse law refuses that
-    // trade, so `b` stays where the author put it (still on `a`, as the input was) and the
-    // note says where repair would have put it and what that would have hit.
-    const r1 = repair(SANDWICH);
+    // The nearest way off `a` is y = 100, 50 mm inside the top wall. Right (x = 1500) and down (y = 1300)
+    // are 1100 each: both clear in SANDWICH, so `b` goes to its own side.
+    const free = repair(SANDWICH);
+    expect(free.source).toBe(SANDWICH.replace("(400,200)", "(1500,200)"));
+    expect(free.unresolved).toEqual([]);
+    expect(lint(free.source).map((d) => d.code)).not.toContain("W_FURNITURE_OVERLAP");
+    // With a piece in each of those, only the wall is left. The no-worse law refuses that trade, so `b` stays
+    // where the author put it and the note says where repair would have put it and what that would have hit.
+    const r1 = repair(PACKED);
     expect(repair(r1.source).source).toBe(r1.source);
     expect(r1.changed).toBe(false);
-    expect(r1.source).toBe(SANDWICH);
+    expect(r1.source).toBe(PACKED);
     const note = r1.unresolved.find((u) => u.id === "b");
     expect(note?.reason).toBe(
-      "moving it to (400,100) would push it into a wall, which the plan does not have now — left in place; adjust manually",
+      'at its final position it overlaps "a" and 1 more — moving it to (400,100) would push it into wall "w", which the plan does not have now — left in place; adjust manually',
     );
   });
 
-  it("keeps the cycle fault alongside the facing error that refused its proposed seat", () => {
+  const seat = `plan "Seat" {
+  units mm
+  room id=hall at (0,0) size 6000x4000
+  wall id=post partition thickness 100 { (2750,1200) (2750,1850) }
+  wall id=front partition thickness 100 { (2400,2150) (4000,2150) }
+  furniture armchair id=bench at (2600,1500) size 600x600
+  furniture table id=late at (3100+0,1500) size 400x400
+  furniture chair id=reader at (2500,3000) size 400x400 facing bench
+}`;
+
+  it("names the solids, seat front and later neighbour after a facing constraint vetoes a move", () => {
+    const check = (source: string, faults: string[], codes: string[]) => {
+      expect(compile(source).errors).toEqual([]);
+      const r = repair(source);
+      expect(r.source).toBe(source);
+      expect(r.changes).toEqual([]);
+      const notes = r.unresolved.filter((n) => n.id === "bench" && n.reason.includes("E_FACING_MISS"));
+      expect(notes).toHaveLength(1);
+      expect(notes[0]!.reason.split(" — ")[0]).toBe(`at its final position it ${faults.join(" and ")}`);
+      expect(
+        lint(r.source)
+          .flatMap((d) =>
+            d.code?.match(/^W_(FURNITURE_OVERLAP|FURNITURE_WALL_COLLISION|SEAT_FACING_WALL)$/) ? [d.code] : [],
+          )
+          .sort(),
+      ).toEqual(codes.sort());
+    };
+    const post = 'penetrates wall "post"';
+    const front = 'has its front against wall "front"';
+    const later = 'overlaps "late"';
+    const hit = "W_FURNITURE_WALL_COLLISION";
+    const seatWall = "W_SEAT_FACING_WALL";
+    const pair = "W_FURNITURE_OVERLAP";
+    check(seat, [post, front, later], [hit, seatWall, pair]);
+    check(seat.replace("3100+0", "3199+0"), [post, front], [hit, seatWall]);
+    check(seat.replaceAll("2150", "2150.001"), [post, later], [hit, pair]);
+    check(
+      seat.replace("  furniture armchair", "  opening on front at 600 width 1000\n  furniture armchair"),
+      [post, later],
+      [hit, pair],
+    );
+    check(seat.replace("table id=late", "rug id=late"), [post, front], [hit, seatWall]);
+    check(
+      seat.replace("  furniture armchair", "  window on post at center width 650 sill 0\n  furniture armchair"),
+      [front, later],
+      [seatWall, pair],
+    );
+    const notched = seat.replace(
+      "table id=late at (3100+0,1500) size 400x400",
+      "counter id=late polygon (3100,1000) (3800,1000) (3800,1900) (3300,1900) (3300,1350) (3100,1350)",
+    );
+    check(notched, [post, front], [hit, seatWall]);
+    check(notched.replaceAll("3300", "3150"), [post, front, later], [hit, seatWall, pair]);
+  });
+
+  it("withdraws the neighbour's trial-only overlap and keeps a real one", () => {
+    const source = seat.replace("3100+0", "3350+0");
+    expect(compile(source).errors).toEqual([]);
+    const r = repair(source);
+    expect(r.source).toBe(source);
+    expect(has(r.source, "W_FURNITURE_OVERLAP")).toBe(false);
+    expect(r.unresolved.some((n) => n.id === "late")).toBe(false);
+    const left = repair(seat).unresolved.filter((n) => n.id === "late");
+    expect(left).toMatchObject([
+      { reason: expect.stringContaining('overlaps "bench" — its coordinates are expressions') },
+    ]);
+  });
+
+  it("withdraws a neighbour's cycle when its first push belonged to a rejected move", () => {
+    const src = seat
+      .replace("3100+0", "3300")
+      .replace(
+        "  furniture armchair",
+        "  wall id=side partition thickness 100 { (3750,1200) (3750,1950) }\n  furniture armchair",
+      );
+    expect(compile(src).errors).toEqual([]);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.unresolved.some((u) => u.id === "bench" && u.reason.includes("E_FACING_MISS"))).toBe(true);
+    expect(has(r.source, "W_FURNITURE_OVERLAP")).toBe(false);
+    expect(r.unresolved.filter((u) => u.id === "late")).toEqual([]);
+
+    // A wall above `late` leaves it only the two sides.
+    const standing = src
+      .replace("2600,1500", "2800,1500")
+      .replace(" facing bench", "")
+      .replace(
+        "  furniture armchair",
+        "  wall id=cap partition thickness 100 { (2750,1100) (3850,1100) }\n  furniture armchair",
+      );
+    expect(has(standing, "W_FURNITURE_OVERLAP")).toBe(true);
+    expect(repair(standing).unresolved.find((u) => u.id === "late")?.reason).toContain("cycles between 2 positions");
+  });
+
+  it("rechecks each unnamed neighbour from a loop without conflating its statement and instances", () => {
+    const src = seat.replace(
+      "furniture table id=late at (3100+0,1500) size 400x400",
+      "for i in 0..2 { furniture table at (2900+i*1000,1500) size 400x600 }",
+    );
+    expect(compile(src).errors).toEqual([]);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.unresolved.filter((u) => u.id.startsWith("table"))).toMatchObject([
+      {
+        id: "table_2",
+        reason: expect.stringContaining('at its final position it overlaps "bench" — its placement is scripted'),
+      },
+    ]);
+    const both = src.replace("i*1000", "i*100");
+    expect(compile(both).errors).toEqual([]);
+    expect(lint(both).filter((d) => d.code === "W_FURNITURE_OVERLAP")).toHaveLength(3);
+    const neighbours = repair(both).unresolved.filter((u) => u.id.startsWith("table"));
+    expect(neighbours.map((u) => u.id)).toEqual(["table_2", "table_3"]);
+    for (const u of neighbours) expect(u.reason).toContain('overlaps "bench" and 1 more — its placement is scripted');
+
+    const clear = src.replace("2900+i", "3350+i");
+    expect(compile(clear).errors).toEqual([]);
+    expect(has(clear, "W_FURNITURE_OVERLAP")).toBe(false);
+    expect(repair(clear).unresolved.filter((u) => u.id.startsWith("table"))).toEqual([]);
+  });
+
+  it("counts the other overlapping pieces without listing their names", () => {
+    const src = seat.replace(
+      "  furniture chair",
+      "  furniture table id=also at (2550+0,1500) size 200x200\n  furniture table id=third at (3010+0,1900) size 300x200\n  furniture chair",
+    );
+    expect(compile(src).errors).toEqual([]);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    const reason = r.unresolved.find((u) => u.id === "bench" && u.reason.includes("E_FACING_MISS"))?.reason;
+    expect(reason?.split(" — ")[0]).toBe(
+      'at its final position it penetrates wall "post" and has its front against wall "front" and overlaps "late" and 2 more',
+    );
+    const ir = resolvePlan(src).ir!;
+    const pieces = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
+    const partial = Array.from({ length: 80 }, (_, left) =>
+      finalBlockers(ir, pieces, (n) => {
+        left -= n;
+        return left >= 0;
+      })(pieces[0]!),
+    );
+    expect(partial.some((s) => s?.includes('overlaps "late" and at least 1 more') && s.includes("work limit"))).toBe(
+      true,
+    );
+  });
+
+  it("keeps the statement name but finds the resolved blocker of an unnamed piece", () => {
+    const src = PACKED.replace("id=b ", "");
+    const r = repair(src);
+    expect(compile(src).errors).toEqual([]);
+    expect(r.source).toBe(src);
+    expect(r.unresolved).toMatchObject([
+      {
+        id: "widget#1",
+        reason: expect.stringContaining('at its final position it overlaps "a" and 1 more — moving it'),
+      },
+    ]);
+  });
+
+  const throughCall = (src: string) =>
+    src
+      .replace("  furniture armchair", "  component Unit() {\n  furniture armchair")
+      .replace("\n}", "\n  }\n  Unit()\n}");
+  for (const [where, draw] of [
+    ["at the root", (s: string) => s],
+    ["in a directly called component", throughCall],
+  ] as const) {
+    it(`keeps the real overlap of the unnamed table ${where}`, () => {
+      const src = draw(
+        seat
+          .replace("table id=late at (3100+0,1500) size 400x400", "table at (2900,1500) size 400x600")
+          // Walls on its right and above it: it has no way off the seat.
+          .replace(
+            "  furniture armchair",
+            "  wall id=side partition thickness 100 { (3450,1000) (3450,2100) }\n  wall id=cap partition thickness 100 { (2750,1050) (3450,1050) }\n  furniture armchair",
+          ),
+      );
+      expect(compile(src).errors).toEqual([]);
+      const r = repair(src);
+      expect(r.source).toBe(src);
+      expect(has(r.source, "W_FURNITURE_OVERLAP")).toBe(true);
+      const table = r.unresolved.filter((u) => u.id === "table#1");
+      expect(table).toMatchObject([{ reason: 'at its final position it overlaps "bench" — adjust manually' }]);
+      expect(src.slice(table[0]!.span!.start, table[0]!.span!.end)).toContain("table at (2900,1500)");
+    });
+
+    it(`withdraws the overlap from an unnamed seat's discarded move ${where}`, () => {
+      const src = draw(
+        seat
+          .replace("armchair id=bench", "armchair")
+          .replace("600x600", "600x600 facing reader")
+          .replace("3100+0", "3350+0")
+          .replace("(2500,3000) size 400x400 facing bench", "(2750,3000) size 300x300"),
+      );
+      expect(compile(src).errors).toEqual([]);
+      const r = repair(src);
+      expect(r.source).toBe(src);
+      expect(has(r.source, "W_FURNITURE_OVERLAP")).toBe(false);
+      expect(r.unresolved.some((u) => u.id === "late")).toBe(false);
+      expect(r.unresolved.find((u) => u.id === "armchair#1" && u.reason.includes("E_FACING_MISS"))?.reason).toContain(
+        'at its final position it penetrates wall "post"',
+      );
+    });
+  }
+
+  it.each([
+    ["W_FIXTURE_FLOATING", "wc", "", "", "is not against a wall"],
+    [
+      "W_DOORWAY_BLOCKED",
+      "table",
+      "wall id=side partition thickness 100 { (3950,0) (3950,4000) }\n  door on side at 1500 width 850 swing out",
+      "",
+      "blocks the clear approach through a door",
+    ],
+    [
+      "W_FURNITURE_ON_STAIR",
+      "table",
+      "stair id=flight at (3600,0) size 900x3100 dir up",
+      "",
+      "stands on a stair's flight or landing",
+    ],
+    [
+      "W_FIXTURE_BACK_TO_ROOM",
+      "wc",
+      "wall id=back partition thickness 100 { (3250,1250) (3900,1250) }",
+      " rotate 180",
+      "has its back to the room (the wall is on its top side)",
+    ],
+  ] as const)("reports %s on the neighbour after replay", (code, kind, obstacle, turn, fault) => {
+    const src = seat.replace(
+      "furniture table id=late at (3100+0,1500) size 400x400",
+      `${obstacle}\n  furniture ${kind} id=late at (3350+0,1300) size 400x400${turn}`,
+    );
+    expect(compile(src).errors).toEqual([]);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.unresolved.some((u) => u.id === "bench" && u.reason.includes("E_FACING_MISS"))).toBe(true);
+    const codes = lint(r.source).map((d) => d.code);
+    expect(codes).toContain(code);
+    expect(codes).not.toContain("W_FURNITURE_OVERLAP");
+    expect(r.unresolved.filter((u) => u.id === "late").map((u) => u.reason)).toEqual([
+      `${fault} — its coordinates are expressions, so rewriting them would discard that arithmetic — adjust the source`,
+    ]);
+  });
+
+  it("reads an island stool beside the worktop when checking the returned floor", () => {
+    const src = `plan "Island" {
+      units mm
+      furniture island id=isl at (0,0) size 2400x1000 seating bottom stools 3 overhang 300
+      furniture trash_bin at (300,1100) size 200x200
+    }`;
+    const check = (source: string, overlaps: boolean) => {
+      expect(compile(source).errors).toEqual([]);
+      expect(has(source, "W_FURNITURE_OVERLAP")).toBe(overlaps);
+      const ir = resolvePlan(source).ir!;
+      const pieces = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
+      const read = finalBlockers(ir, pieces, allowances.ownAllowance());
+      expect(read(pieces[0]!)).toBeNull();
+      return read(pieces[1]!);
+    };
+    expect(check(src, true)).toBe('at its final position it overlaps a stool of "isl"');
+    expect(check(src.replace(" seating bottom stools 3 overhang 300", ""), false)).toBeNull();
+  });
+
+  it("keeps a measured wall when the rest of the check is incomplete", () => {
+    const ir = resolvePlan(seat).ir!;
+    const pieces = ir.elements.filter((f): f is RFurniture => f.kind === "furniture");
+    const check = (left: number) =>
+      finalBlockers(ir, pieces, (n) => {
+        left -= n;
+        return left >= 0;
+      })(pieces[0]!);
+    const partial = Array.from({ length: 80 }, (_, i) => check(i)).filter((s) => s?.includes("work limit"));
+    expect(partial.some((s) => s?.includes('penetrates wall "post"'))).toBe(true);
+    expect(partial.some((s) => s?.includes('has its front against wall "front"'))).toBe(true);
+    expect(check(80)).toBe(
+      'at its final position it penetrates wall "post" and has its front against wall "front" and overlaps "late"',
+    );
+  });
+
+  it("charges only the openings on runs that reach the seat front", () => {
+    const src = seat.replace(
+      "  furniture armchair",
+      "  wall id=remote partition thickness 100 { (0,9000) (24000,9000) }\n  for i in 0..20 { opening on remote at (i*1000+500) width 400 }\n  furniture armchair",
+    );
+    expect(compile(src).errors).toEqual([]);
+    const ir = resolvePlan(src).ir!;
+    const pieces = ir.elements.filter((f): f is RFurniture => f.kind === "furniture");
+    let left = 512;
+    const answer = finalBlockers(ir, pieces, (n) => {
+      left -= n;
+      return left >= 0;
+    })(pieces[0]!);
+    expect(answer).toBe(
+      'at its final position it penetrates wall "post" and has its front against wall "front" and overlaps "late"',
+    );
+  });
+
+  it("quotes each shortened wall and furniture name in the final and trial explanations", () => {
+    const name = "w".repeat(250);
+    const quoted = `wall "${"w".repeat(200)}…"`;
+    const src = seat.replace("id=post", `id=${name}`).replace("id=late", `id=${name}t`);
+    expect(compile(src).errors).toEqual([]);
+    const notes = repair(src).unresolved.map((u) => u.reason);
+    expect(notes).toContain(`proposed move: pushed clear of ${quoted}`);
+    const refusal = notes.find((s) => s.includes("E_FACING_MISS"));
+    expect(refusal).toContain(`penetrates ${quoted} and has its front`);
+    expect(refusal).toContain(`overlaps "${"w".repeat(200)}…"`);
+    const held = repair(PACKED.replace("id=w ", `id=${name} `));
+    expect(held.unresolved[0]?.reason).toContain(`would push it into ${quoted},`);
+  });
+
+  it("charges the final check before reading the returned floor", () => {
+    const ir = resolvePlan(seat).ir!;
+    const pieces = ir.elements.filter((f): f is RFurniture => f.kind === "furniture");
+    const checked = finalBlockers(ir, pieces, () => false);
+    expect(checked(pieces[0]!)).toBe("the final placement check reached its work limit");
+  });
+
+  it("keeps the facing error that refused a clear seat", () => {
     const source = SANDWICH.replace(
       "\n  }",
-      "\n    furniture chair id=reader at (3500,700) size 100x100 facing b\n  }",
+      "\n    furniture chair id=reader at (2000,700) size 100x100 facing b\n  }",
+    );
+    const r = repair(source);
+    expect(r.source).toBe(source);
+    const reasons = r.unresolved.filter((u) => u.id === "b").map((u) => u.reason);
+    expect(reasons).toContainEqual(expect.stringMatching(/left in place: moving b would produce E_FACING_MISS/));
+  });
+
+  it("keeps the cycle fault alongside the facing error that refused its proposed seat", () => {
+    const source = PACKED.replace(
+      /\n {2}}$/,
+      "\n    furniture chair id=reader at (2000,700) size 100x100 facing b\n  }",
     );
     const r = repair(source);
     expect(r.source).toBe(source);
@@ -405,14 +750,12 @@ describe("arch repair", () => {
     expect(reasons).toContainEqual(expect.stringMatching(/left in place: moving b would produce E_FACING_MISS/));
   });
 
-  it("keeps the canonical seat of a cycle, whichever end it is handed", () => {
-    // Both ends of the SQUEEZE cycle repair to the same arrangement. Before, each
-    // repaired to the OTHER — which is what made the shipped plan a function of the
-    // number of times the command had been run. Compared through the formatter because
-    // repair leaves a plan it does not change byte-untouched, so the end that is already
-    // canonical comes back in the author's own layout.
-    const at = (x: number) => SQUEEZE.replace("at (90,1300)", `at (${x},1300)`);
-    expect(format(repair(at(100)).source)).toBe(format(repair(at(200)).source));
+  it("leaves a cycle of equal seats at the one the author drew", () => {
+    // Neither end is better, so a move between them would change the plan for nothing.
+    for (const x of [90, 100, 200]) {
+      const src = SQUEEZE.replace("at (90,1300)", `at (${x},1300)`);
+      expect(repair(src).source).toBe(src);
+    }
   });
 
   it("writes a position the plan resolves back to", () => {
@@ -732,7 +1075,12 @@ describe("arch repair — what a choice may not do (RM9.11)", () => {
     // The top wall is nearer by 50 mm, but the bathtub stands there: the overlap push takes the
     // basin into the shell and the wall push clears it to the far side, out of the building.
     // main shipped (900,-600) with lint silent; the no-worse check now holds it.
-    const src = bath("furniture bathtub at (300,100) size 1700x700\nfurniture basin at (900,850) size 500x500");
+    // A second bathtub fills the rest of that wall, so the basin cannot go beside the first.
+    const pair = "furniture bathtub at (300,100) size 1700x700\nfurniture basin at (900,850) size 500x500";
+    const beside = repair(bath(pair));
+    expect(beside.changes.map((c) => [c.id, c.to])).toEqual([["basin#2", { x: 2000, y: 100 }]]);
+    expect(lint(beside.source)).toEqual([]);
+    const src = bath(`${pair}\nfurniture bathtub at (2000,100) size 1700x700`);
     const r = repair(src);
     expect(r.changes).toEqual([]);
     expect(r.unresolved.map((u) => u.reason)).toEqual([
@@ -959,8 +1307,13 @@ furniture id=b table at (2000,-500) size 1000x400${more}
 }`;
 
   it.each([1999, 2000, 2001])("cannot use a %i mm opening in the return of the wall", (width) => {
-    // `c` stands on the floor above `a`, which is the other way off it.
-    const src = across(8500, width, undefined, "\nfurniture id=c table at (1000,-2100) size 3000x1000");
+    // `c`, `d` and `e` stand on the floor above `a` and at its two ends, the other ways off it.
+    const src = across(
+      8500,
+      width,
+      undefined,
+      "\nfurniture id=c table at (1000,-2100) size 3000x1000\nfurniture id=d table at (0,-650) size 900x600\nfurniture id=e table at (4100,-650) size 900x600",
+    );
     expect(lint(src).map((d) => d.code)).toEqual(["W_FURNITURE_OVERLAP"]);
     const r = repair(src);
     expect(r.source).toBe(src);

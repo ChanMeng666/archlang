@@ -297,13 +297,9 @@ const bathPlan = (width: number, door: number) => `plan "Bath" {
   door at (${door},3000) width 800 wall ph
 }`;
 
-it.each([
-  [1500, 3400],
-  [1200, 3500],
-])("fits the whole bathroom door within the %i mm hall", (width, door) => {
-  const src = bathPlan(width, door);
+it("fits the whole bathroom door within the 1500 mm hall", () => {
+  const src = bathPlan(1500, 3400);
   const h = suggestTopology(src).find((h) => h.code === "W_BATH_VIA_BEDROOM")!;
-  // In the narrower hall the centred door adds a junction warning.
   const c = h.candidates[0]!;
   expect(c.rationale).toContain('to "hall"');
   const fixed = checkPaste(src, h, c.insertText, undefined, 3);
@@ -312,34 +308,40 @@ it.each([
   expect(added.straddles).toBeUndefined();
   const el = resolvePlan(fixed).ir!.elements.at(-1)!;
   if (el.kind !== "door") throw new Error(fixed);
-  expect(el.at.x).toBe(width / 2);
+  expect(el.at.x).toBe(750);
   expect(lint(fixed).map((d) => d.code)).not.toContain(h.code);
-  if (width === 1200) {
-    const junctions = (s: string) => lint(s).filter((d) => d.code === "W_OPENING_AT_JUNCTION").length;
-    const original = junctions(src);
-    expect(junctions(fixed)).toBe(original + 1);
-    expect(h.candidates).toHaveLength(3);
-    for (const choice of h.candidates.slice(1)) {
-      expect(choice.insertText).toMatch(/^door on ext /);
-      const clean = checkPaste(src, h, choice.insertText, undefined, 3);
-      expect(junctions(clean)).toBe(original);
-      expect(lint(clean).map((d) => d.code)).not.toContain(h.code);
-    }
+});
+
+it("offers no bathroom door within a 1200 mm hall, where its jambs have no nib", () => {
+  // Between the outside wall's face (100) and the partition's (1150), a 100 mm nib each side leaves 850 mm.
+  const narrow = bathPlan(1200, 3500);
+  const other = suggestTopology(narrow).find((h) => h.code === "W_BATH_VIA_BEDROOM")!;
+  const junctions = (s: string) => lint(s).filter((d) => d.code === "W_OPENING_AT_JUNCTION").length;
+  expect(other.candidates.map((c) => c.insertText)).toEqual([
+    "door on ext at 61.111% width 900",
+    "door on ext at 44.444% width 900 hinge right swing in",
+    "door on ext at 77.778% width 900",
+  ]);
+  for (const choice of other.candidates) {
+    expect(choice.insertText).toMatch(/^door on ext /);
+    const clean = checkPaste(narrow, other, choice.insertText, undefined, 3);
+    expect(junctions(clean)).toBe(junctions(narrow));
+    expect(lint(clean).map((d) => d.code)).not.toContain(other.code);
   }
 });
 
 it("joins adjacent spans of a polygon hall through a vertex but never across a recess", () => {
-  const plan = (ring: string) => bathPlan(1200, 3500).replace("at (0,0) size 1200x3000", `polygon ${ring}`);
+  const plan = (ring: string) => bathPlan(1500, 3400).replace("at (0,0) size 1500x3000", `polygon ${ring}`);
   for (const ring of [
-    "(0,0) (1200,0) (1200,3000) (600,3000) (0,3000)",
-    "(600,3000) (1200,3000) (1200,0) (0,0) (0,3000)",
+    "(0,0) (1500,0) (1500,3000) (750,3000) (0,3000)",
+    "(750,3000) (1500,3000) (1500,0) (0,0) (0,3000)",
   ]) {
     const src = plan(ring);
     const h = suggestTopology(src).find((s) => s.code === "W_BATH_VIA_BEDROOM")!;
-    expect(h.candidates[0]!.insertText).toBe("door on ph at 15% width 900");
+    expect(h.candidates[0]!.insertText).toBe("door on ph at 18.75% width 900");
     checkPaste(src, h, h.candidates[0]!.insertText, undefined, 3);
   }
-  const gap = plan("(0,0) (1200,0) (1200,3000) (700,3000) (700,2400) (500,2400) (500,3000) (0,3000)");
+  const gap = plan("(0,0) (1500,0) (1500,3000) (850,3000) (850,2400) (650,2400) (650,3000) (0,3000)");
   const h = suggestTopology(gap).find((s) => s.code === "W_BATH_VIA_BEDROOM")!;
   expect(h.candidates.every((c) => c.insertText.startsWith("door on ext "))).toBe(true);
 });
@@ -485,20 +487,21 @@ it("shows the interrupted search in MCP", { timeout: 30_000 }, async () => {
 });
 
 it("tries both halls that give a bathroom a private route", () => {
-  const src = bathPlan(2400, 3500).replace(
-    "2400x3000 uses hall",
-    `1200x3000 uses hall
-   room id=other at (1200,0) size 1200x3000 uses hall
-   wall id=div partition thickness 100 { (1200,0) (1200,3000) }
+  const src = bathPlan(3000, 3600).replace(
+    "3000x3000 uses hall",
+    `1500x3000 uses kitchen
+   room id=other at (1500,0) size 1500x3000 uses living
+   wall id=div partition thickness 100 { (1500,0) (1500,3000) }
    door on div at 50% width 900`,
   );
   const h = suggestTopology(src).find((h) => h.code === "W_BATH_VIA_BEDROOM")!;
   expect(h.candidates.map((c) => c.insertText)).toEqual([
-    "door on ph at 45% width 900",
-    "door on ph at 15% width 900",
+    "door on ph at 56.25% width 900",
+    "door on ph at 18.75% width 900",
     "door on ext at 61.111% width 900",
   ]);
-  // A cleaner hall can move up within the tier, but the other hall still beats the outside.
+  // A bathroom door off the kitchen warns. A cleaner hall can move up within the tier, but the other hall still
+  // beats the outside.
   const ways = h.candidates.slice(0, 2);
   expect(ways.map((c) => describe(checkPaste(src, h, c.insertText, undefined, 4)).doors.at(-1)!.between)).toEqual([
     ["other", "bath"],

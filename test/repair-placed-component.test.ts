@@ -779,17 +779,27 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
       [0, "g.f2"],
       [1, "h.f2"],
     ]);
+    // The one overlap left on a storey is told once, by the piece that could not leave it.
+    for (const [i, unit] of [
+      [1, "g"],
+      [3, "h"],
+    ] as const) {
+      const final = r.unresolved[i]!;
+      expect(final.reason).toContain(`"${unit}.f1"`);
+      expect(mirrored.slice(final.span!.start, final.span!.end)).toContain("furniture id=f2");
+    }
+    expect(lint(r.source).filter((d) => d.code === "W_FURNITURE_OVERLAP" && d.level === 1)).toHaveLength(1);
   });
 
   it("checks how far the moved fixture is from a wall at its final position", () => {
-    const src = `plan "P" { units mm
+    const plan = (kind: string) => `plan "P" { units mm
  component body() {
   wall id=w_shell exterior thickness 100 { (0,0) (9000,0) (9000,9000) (0,9000) close }
   wall id=w_v1 partition thickness 80 { (2000,0) (2000,9000) }
   room id=r0 at (0,0) size 2000x9000
   room id=r1 at (2000,0) size 7000x9000
   furniture id=f0 table at (1632,4000) size 2400x600
-  furniture id=f1 shower at (4000,4500) size 1200x1000 rotate 90
+  furniture id=f1 ${kind} at (4000,4500) size 1200x1000 rotate 90
   furniture id=f2 table at (1675,4800) size 2800x400
  }
  level 0 { place body() as g at (0,0) }
@@ -800,6 +810,7 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
   wall id=r partition thickness 100 { (4460,4140) (5000,4140) }
   furniture id=f3 table at (4600,4250) size 300x200 }
 }`;
+    const src = plan("shower");
     const r = repair(src);
     expect(r.source).toBe(src.replace("(4000,4500)", "(4032,4500)").replace("(4600,4250)", "(4550,4250)"));
     expect(r.changes.filter((c) => c.id === "g.f1")).toMatchObject([
@@ -808,7 +819,23 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     expect(r.unresolved.filter((u) => u.id === "g.f1")).toMatchObject([
       { level: 0, reason: "floats too far from any wall to snap automatically" },
     ]);
+    // The overlap it ends in is the table's to leave, as the lint has it.
+    expect(r.unresolved.find((u) => u.id === "g.f2")?.reason).toContain('and overlaps "g.f1"');
     expect(r.unresolved.some((u) => u.id === "h.f1")).toBe(false);
+
+    // The WC would clear both tables above them, at y = 4000 - 1000, and level 1 has walls in that way: the two
+    // storeys want two places of one statement, so it stays and the report gives both.
+    const wc = plan("wc");
+    const w = repair(wc);
+    expect(w.source).toBe(wc.replace("(4600,4250)", "(4550,4250)"));
+    for (const [level, id] of [
+      [0, "g.f1"],
+      [1, "h.f1"],
+    ] as const) {
+      const notes = w.unresolved.filter((u) => u.id === id);
+      expect(notes).toMatchObject([{ level, reason: expect.stringContaining("which need different edits") }]);
+      expect(notes[0]!.reason).toContain("(level 0: `at (4000, 3000)`, level 1: `at (4032, 3090)`)");
+    }
   });
 
   it("drops the refusal of a further move into a wall on a single storey", () => {
@@ -820,6 +847,7 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     expect(furniture(r.source).find((f) => f.id === "h.f1")).toMatchObject({ at: { x: -3950, y: 500 }, rotate: 270 });
     expect(r.changes.filter((c) => c.id === "h.f1").map((c) => c.kind)).toEqual(["moved", "rotated"]);
     expect(r.unresolved.map((u) => u.id)).toEqual(["h.f0", "h.f2"]);
+    expect(lint(r.source).filter((d) => d.code === "W_FURNITURE_OVERLAP")).toEqual([]);
     expect(r.unresolved[0]!.reason).toContain("left in place");
   });
 
@@ -913,7 +941,9 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     ]);
     const said = r.unresolved.filter((u) => u.reason.includes("need different edits"));
     expect(said.map((u) => u.level)).toEqual([0]);
-    expect(said[0]!.reason).toMatch(/^proposed move: pushed clear of wall "p"/);
+    expect(said[0]!.reason).toMatch(
+      /^at its final position it penetrates wall "p" — proposed move: pushed clear of wall "p"/,
+    );
     expect(said[0]!.reason).toMatch(/— its position is left as written$/);
     expect(said[0]!.reason).not.toContain("proposed turn:");
     expect(said[0]!.reason).not.toContain("rotate 90");

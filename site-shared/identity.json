@@ -5,6 +5,7 @@
     "author": "https://archlang.uk/#author",
     "software": "https://archlang.uk/#software"
   },
+  "byline": { "text": "ArchLang by Chan Meng", "url": "https://archlang.uk" },
   "disambiguatingDescription": "The floor-plan language and compiler at archlang.uk, by Chan Meng; not related to other projects named ArchLang.",
   "softwareSameAs": [
     "https://github.com/ChanMeng666/archlang",

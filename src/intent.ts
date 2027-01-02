@@ -1283,9 +1283,9 @@ function windowOffers(
       return;
     }
     chargeSteps(l.windows.length + lit.size);
-    for (const { el, rooms: touched } of l.windows) {
+    for (const { el, rooms: touched, dark } of l.windows) {
       chargeSteps(touched.length);
-      for (const o of touched) if (looks(o.facing)) lit.get(o.room)?.windows.push(el);
+      for (const o of touched) if (!dark.has(o.room) && looks(o.facing)) lit.get(o.room)?.windows.push(el);
     }
     for (const [id, o] of lit) {
       const other = l.other.get(id);
@@ -1299,7 +1299,8 @@ function windowOffers(
 }
 
 /** A `room-windows` check over a concept's ASSIGNED rooms (same claim pool as
- *  `room-area`): count the plan's windows whose host room is one this concept claimed;
+ *  `room-area`): count the plan's windows whose host room is one this concept claimed, but for one
+ *  that looks from it into another room indoors, which brings no daylight (the daylight rules' answer);
  *  pass when the count is within `[min, max ?? ∞]`. A `facing` on the predicate restricts
  *  the count to windows whose wall faces that compass direction. The `facing` clause of the
  *  detail only appears when a facing is asserted.
