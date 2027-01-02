@@ -164,6 +164,13 @@ const BASELINE: [string, string][] = FAMILIES.digestFirst([
   ["inline:near-words", "f40dbe719660808763f9722f42de8df6789fc72d0ad60a2b3cf3729da15b6862"],
 ]);
 
+/**
+ * The one published page that may name a new word. `docs/error-codes.md` is generated from the error catalogue, whose
+ * `E_FURN_SECTIONS` example has to compile, and only a tall cabinet takes `sections`. Like {@link SHOWCASE_PLANS}, it is
+ * never a row of the law, so no stored digest reads it.
+ */
+const GENERATED_PAGES: readonly string[] = ["docs/error-codes.md"];
+
 suite("visual-assets families — byte-identity law", () => {
   it("names exactly the twenty families appended after the earlier ones, aliases included", () => {
     // Was `CANONICAL_FIXTURES.length === FAMILIES_BEFORE + 20`, which a later append broke; the
@@ -208,6 +215,15 @@ suite("visual-assets families — byte-identity law", () => {
       SHOWCASE_PLANS.some((p) => words.test(readFileSync(join(ROOT, p), "utf8"))),
       "the showcase set names a new word",
     ).toBe(true);
+    // Exactly this page, and only while it names one: when it no longer does, delete the exemption.
+    expect(GENERATED_PAGES).toEqual(["docs/error-codes.md"]);
+    for (const p of GENERATED_PAGES) {
+      expect(words.test(readFileSync(join(ROOT, p), "utf8")), `${p} names no new word: drop it here`).toBe(true);
+      expect(
+        ROWS.map((r) => r.name),
+        "an exempt page is never a row of the law",
+      ).not.toContain(p);
+    }
     const users: string[] = [];
     const dirs = [
       "examples",
@@ -227,7 +243,7 @@ suite("visual-assets families — byte-identity law", () => {
         // The plans under `docs/plans/` describe work; they are not compiled. A package's tests
         // build their own scenes and are not shipped plans.
         if (rel.startsWith("docs/plans/") || /^packages\/[^/]+\/test\//.test(rel)) continue;
-        if (SHOWCASE_PLANS.includes(rel)) continue;
+        if (SHOWCASE_PLANS.includes(rel) || GENERATED_PAGES.includes(rel)) continue;
         if (words.test(readFileSync(join(ROOT, rel), "utf8"))) users.push(rel);
       }
     }
