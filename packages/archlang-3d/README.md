@@ -82,6 +82,17 @@ a part as `door:<id>:casing`) under a `level:L<n>` node, with its facts in `extr
 of the id is `%3A` and so on in the name, and as written in the facts. The shells are closed, and Khronos
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
+`check plan.glb` has the file alone. It reads the shells back and fails one that is open, inside out or pressed
+flat; a storey that is moved, turned or scaled; a node with no mesh, with a part that has no material, turned or
+scaled, moved from the rest of the building, or whose facts name another storey; and a file whose doors or
+windows stand in walls and that has no wall. It cannot tell that one wall is missing, or that a wall's corners were moved:
+`--json` lists what was not looked at, and why, under `verify.notRun` (and the command prints it). To find those,
+build the plan again and compare the two files. A file of more than 256 MiB, 100,000 nodes, 12 million
+vertices, normals and indices, or 9 million triangle corners is not read, and fails.
+
+A title is the author's own text: `Option A:/ sea view` is built like any other. `check plan.glb`, which does not
+know the title, fails a scene name that is a whole path (`C:\Users\me\plan`).
+
 GLB positions use single precision. If rounding would flatten or reverse a face, the exporter tries
 local origins. All storeys, including their roofs, share one origin so common corners stay together.
 Each piece of furniture keeps its own origin. If every candidate loses faces, the exporter keeps the
@@ -106,6 +117,9 @@ columns, stairs, ground surfaces the plan writes (`outdoor`, not the bare ground
 and assumptions still describe the whole build, so `--strict` also refuses for those warnings on another
 storey. The GLB precision warning counts faces in the exported nodes. `-f scene3d` needs all storeys
 because a roof can extend from one storey into another.
+
+A GLB draws every wall in one material: a `wall … material brick` is not in the file, and `build --json` has a
+`wall-material-not-in-glb` row under `assumptions` for each such word.
 
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double
@@ -501,7 +515,7 @@ in view, so the last step is a camera, not a file.
 3. **The GLB.** Compare the keys `readGlbNodes(bytes)` from `./node` returns with the keys of
    `buildMesh(scene).nodes`: a key in the mesh and not in the file is the fault. `npx archlang3d check
    plan.glb` reads the file by itself (it is valid glTF, and each node is named `<kind>:<id>[:<part>]` with
-   extras that agree); it has no plan to compare with, so it passes a file that lacks a piece. Glass
+   extras that agree, and closed shells); it has no plan to compare with, so it passes a file that lacks a piece. Glass
    is written translucent (`alphaMode: BLEND`, alpha 0.4), not
    clear: a viewer that ignores blending draws it as a pale solid pane.
 4. **The view.** A piece that is in all three and not in the picture is hidden by something or not

@@ -96,7 +96,7 @@ export const COMMANDS: readonly Command[] = [
     output: "a report (stdout with --json); exit 2 when a check fails",
     examples: [
       { cmd: "archlang3d check plan.arch --json", note: "build in memory and check the plan's model" },
-      { cmd: "archlang3d check plan.glb --json", note: "glTF-Validator and the naming rules on a GLB" },
+      { cmd: "archlang3d check plan.glb --json", note: "a GLB by itself: its shells, nodes and names, and glTF-Validator" },
     ],
   },
   {

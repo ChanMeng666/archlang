@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added
+
+- `check <model.glb> --json` lists what it did not look at, and why, under `verify.notRun`, and the command prints it.
+  `./node` exports `checkGlbFile`, which returns the checks with that list (card RM9.983).
+- `build --json` says under `assumptions` that a wall's `material` (`brick`, `concrete`, …) is not in the GLB, one
+  `wall-material-not-in-glb` row for each word. The file itself is unchanged (card RM9.983).
+
+### Fixed
+
+- `check <model.glb>` passed a broken or emptied model. It now reads the shells back from the file (`V-GEO-02`) and
+  fails one that is open, inside out or flat. It also fails a storey that is moved, turned or scaled, a node with
+  no mesh, no material or another storey in its facts, a node turned, scaled or moved from the rest of the building, and a
+  file whose openings have no wall. A file past a fixed size or count is refused (card RM9.983).
+- A title that looks like a path (`Option A:/ sea view`, `Haus (/home/ office)`) no longer stops `build` and
+  `check`. A path the file did not get from the plan's title still does (card RM9.983).
+
 ## [0.23.0] - 2027-01-01
 
 ### Added
