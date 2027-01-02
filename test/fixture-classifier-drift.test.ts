@@ -39,6 +39,9 @@ describe("fixture classifier — single source", () => {
         // bathroom, and a mirror over a console table is not one either.
         "bidet",
         "urinal",
+        // A squat WC is the WC of the room it stands in (RM9.1031).
+        "squat_wc",
+        "squat_toilet",
         "laundry_sink",
         "laundry_tub",
       ].sort(),

@@ -127,6 +127,19 @@ it("tells a kept reason from a number in returned plans written by hand", () => 
   expect(follows(number, A)).toBe("cannot tell");
 });
 
+it("reads a plan with imports through the world it is given, and moves only its own text", () => {
+  const files = (body: string) => ({ read: (path: string) => (path === "lib.arch" ? body : null) });
+  const plan = swap(rooms.A, "  scale 1:50\n", '  scale 1:50\n  import "lib.arch": part\n').replace(
+    /\}\s*$/,
+    "  place part() as p at (1000,2500)\n}\n",
+  );
+  const desk = files('plan "L" { component part() { furniture desk at (0,0) size 1400x700 } }');
+  expect(moveSide(read(plan, desk), "east", 8000).openings.get("W1").centre).toEqual([4000, 0]);
+  expect(() => read(plan)).toThrow("does not resolve");
+  const room = files('plan "L" { component part() { room id=store at (0,0) size 1000x1000 } }');
+  expect(() => read(plan, room)).toThrow();
+});
+
 it("does not let a coordinate that happens to be right pass for a distance", () => {
   const plan = followOn(swap(B, "W1 on north at 3000 from start", "W1 at (3000,0)"), 8000);
   expect(next(plan.source, "east")).toEqual({ id: "W1", expected: null, got: [3000, 0], agrees: null });

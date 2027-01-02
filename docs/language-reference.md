@@ -1916,11 +1916,11 @@ it always did, so each draws, describes and lints byte for byte as its `on <wall
 ### Room
 
 ```
-room [id=<id>] at (x,y) size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] from walls at (x,y) [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] <right-of|left-of|below|above> <ref> [align <edge>] [gap <mm>] size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
+room [id=<id>] at (x,y) size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] from walls at (x,y) [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] <right-of|left-of|below|above> <ref> [align <edge>] [gap <mm>] size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
 ```
 
 A rectangle — or [any simple polygon](#polygonal-rooms-v123), or a
@@ -2035,6 +2035,42 @@ of furniture; the fitted floor is `carpeting`.)
 A floor is a drawing fact: `describe()` and `lint()` read the plan as if it were not there, and Plan
 JSON carries it as `rooms[].floor`. A word that is not one of the seven draws no pattern and raises
 `W_UNKNOWN_MATERIAL`, a compile warning that `describe --json` and `validate` report and `lint()` does not.
+
+**`floor_offset` raises or lowers the room's floor.** `floor_offset <mm>` is a signed height from the
+storey's finished floor: positive is up, omitted is 0. It is not grid-snapped, and the storey's `elevation`, the
+datum, `site { ground }` and `terrain` never set it. It stands on every form of `room`, the rooms of a `strip`
+and `from walls at` included. A value beyond ±100,000, or one that raises the floor by the storey's `height` or
+more (3000 where none is written), is `E_ROOM_FLOOR_OFFSET`. A sunken floor has no storey limit.
+
+Two rooms that overlap must stand on one floor (`E_ROOM_FLOOR_OFFSET_OVERLAP`), so a sunken part of a large room is
+a room of its own, and the rest a polygon round it:
+
+```
+room id=living polygon (0,0) (7000,0) (7000,5000) (3000,5000) (3000,2000) (0,2000) label "Living"
+room id=pit at (0,2000) size 3000x3000 label "Pit" floor_offset -400
+```
+
+- **Facts.** On a storey where a room writes it, `describe().heights.rooms[]` lists every room with its `id`,
+  `floor_offset`, `elevation` (the finished floor from the datum) and, only where the storey reports a
+  `clear_height` of its own, that height less the offset. Like `slab` and `clear`, the clause does not count as a
+  written height for lint, Plan JSON or the quantities.
+- **Walls.** A wall's `height` is measured from the storey floor. Its top does not move with a room.
+- **Doors, windows and openings** measure `sill` and `head` from the higher floor of the rooms on their two faces,
+  with one room from that room's floor. With `floor_offset 300`, a window of `sill 900 head 2100` is glass from 1200
+  to 2400 above the storey floor, which is what `describe()` gives. An `opening` with no `head` ends at the wall's top.
+  A head above the wall is `E_OPENING_ABOVE_WALL`, and the roof and lining checks add the offset too. A door on a
+  stair landing stands on the landing.
+- **Headroom and WoFlV** are measured from the storey floor, so a room whose offset is not 0 is left out of both, with
+  the reason `floor-offset`.
+- **Between two floors.** A door or an opening between rooms on different floors is a single threshold. How high it
+  is, is not checked: no warning says that it needs steps.
+- **Still from the storey floor.** A stair climbs the storey's height, whatever room it starts or ends in. An `outdoor`
+  surface and the `drop` of its `steps` are measured from the storey floor too, not from the room beside them.
+- **The drawing** is unchanged: no change-of-level line and no level tag (ADR 0021). `--view` and the 3D package
+  do not raise a floor yet; the package's `assumptions` list each such room as `room-floor-offset-omitted`. Plan JSON
+  carries the written value as `rooms[].floor_offset`, and `archlang impact` and `diff` report a change of it.
+- **The value** is a number, a name or an expression that does not open with a parenthesis: `floor_offset (a + b)`
+  reads as a call of a component of that name. Bind it with `let` first.
 
 **Where the name goes.** By default at the room's own centre — the rectangle's, the
 circle's, or [a polygon's area centroid](#polygonal-rooms-v123) — and a name that would
@@ -2572,7 +2608,8 @@ With a straight partition in a circular building, the overall spans reach
 the outside faces even with a courtyard ring inside or a drum drawn as two
 matching semicircles. Radius 3000 mm and wall thickness 200 mm give 6200 mm
 in both directions. If adjoining arcs leave a gap and the end cannot be
-determined, that overall span is omitted. Where there is no parallel straight facade,
+determined, that overall span is omitted and lint reports
+`W_OVERALL_NOT_DIMENSIONED`. Where there is no parallel straight facade,
 the overall span and `dims auto walls` reach the outside of the curved
 exterior wall, including an arc between two chamfers. A semicircle of
 radius 2500 mm with a straight return and 200 mm walls measures 5200 by
@@ -2580,7 +2617,10 @@ radius 2500 mm with a straight return and 200 mm walls measures 5200 by
 or an `opening` removes the point that would end the span, that span
 is omitted. The other spans in a wall or opening chain remain. Declared
 axes can reach the curve even without rooms. A bay projecting past a
-straight facade keeps the straight facade as the reference. A wall on the
+straight facade keeps the straight facade as the reference. So does a round bay
+with a room of its own, when its arc springs straight from the facade and the
+facade runs on beside it. A bay with straight sides, flat or bowed in front, ends
+the span at its outer edge when it has a room of its own. A wall on the
 chord of the arc it closes is no such facade, and the arc ends the span. Walls that meet
 end to end are read as one run, whether or not the outline has a gap elsewhere.
 
@@ -3233,6 +3273,9 @@ furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 
 
 - The `size`, or the outline, is the finished worktop. The cabinets under it stop `overhang` short of the seated
   side, and a dashed line on the plan marks where. The other sides don't move.
+- The hob or sink an island draws stands on the cabinets, never on the overhang. It keeps its size, and moves only where
+  part of it would stand past them. Where the cabinets are too small for it, it isn't drawn, and lint doesn't count it
+  as the kitchen's.
 - The side is the island's own `top`, `right`, `bottom` or `left` at `rotate 0`. It turns with `rotate` and `facing`,
   and `mirror` swaps left and right. An island drawn with `polygon` has no such sides: write the two corners of one
   edge, in either order, `seating edge from (0,0) to (2400,0)`. Its outline must have no corner that turns inward.
@@ -3321,8 +3364,8 @@ marks and a label. Without `text`, the measured length (mm) is shown. Endpoints
 are measured verbatim (never grid-snapped) and a zero `offset` draws the line on
 the measured segment itself, with no witness lines.
 
-**Which side it lands on is the endpoint ORDER.** The offset runs along the *left
-normal* of from→to, so `dim (0,6000)->(7000,6000) offset 500` reads below the
+**Which side it lands on is the endpoint ORDER.** The offset runs to the
+*right* of from→to as drawn, so `dim (0,6000)->(7000,6000) offset 500` reads below the
 plan while the same pair reversed reads above it. Getting this backwards pushes
 the line into the building, across labels and poché — the advisory
 [`W_DIM_INSIDE`](error-codes.md), whose machine-applicable fix swaps the two
@@ -3336,7 +3379,7 @@ in `skipped` and the remaining `W_DIM_INSIDE` in `unresolved`. Try a smaller off
 or a larger sheet, then preview with `archlang fix plan.arch --dry-run`.
 
 The number rides just outside its line, on the side the offset points, so a negative
-`offset` puts the line *and* its number on the right normal: `dim a->b offset -k` draws
+`offset` puts the line *and* its number on the left: `dim a->b offset -k` draws
 exactly what `dim b->a offset k` draws.
 
 **A `text` that reads as a length must agree with the line.** When the whole text is a
@@ -6561,11 +6604,31 @@ wall id (an unnamed wall's `<category>_<n>` id sorts by `n`), then the run of th
 first, then edge order (top, bottom, left, right); the order is total. A fixture in a corner with
 its back to the room is turned onto one: only the walls its size lets it back onto count, and among
 them the nearest face, then the smallest wall id, then the run written first, then edge order.
-`lint` still attaches no fix in those cases: a choice is not a proof. Repair never moves a piece
+`lint` still attaches no fix in those cases: a choice is not a proof.
+
+**Two pieces that overlap are parted by the shortest way**, and the later one in the file moves. Where
+that way ends in a wall, off the floor, in the next room, on the floor either piece is used from or
+on the 914 mm a way out of the building needs, repair takes the shortest other way that is clear of
+everything, among the places it tries. A fixture that needs a wall and has one is first slid along that wall,
+and taken off it only where none of the places tried along it is clear. A piece it moves out of an exterior doorway goes past those 914 mm in the
+same way. Of two equally short ways at right angles it takes one with floor to stand on, then one that
+leaves the piece against a wall, then the piece's own side before its back or front, and `reason` says
+which. Longer ways that are equally short are told apart in the same order. Where that order cannot tell them
+apart, as with two opposite ways, the piece is not moved and `unresolved` says so.
+
+**A move never seals a room off at its own door, and never makes a walk that is too narrow already
+narrower**, except that a piece drawn in a wall has to come out of it. Only the piece that would do it stays
+behind, and `unresolved` names the room. A piece that only goes back and forth between equally bad places stays
+where you drew it. Where a move is held back, repair tries it once more with the other pieces held. It does that
+for eight pieces at most, and the notes of the others say so.
+
+Repair never moves a piece
 onto floor no room covers, nor through a wall, nor onto a stair; a move that would is left out and
-reported (moving into the next room where no wall stands between them is allowed). A piece
+reported (moving into the next room where no wall stands between them is allowed, unless the piece is
+written `in` its room). A piece
 standing side-on to a wall, or in a polygon room, is left alone, as `W_FIXTURE_BACK_TO_ROOM` leaves
-it; a piece whose `size` runs the wrong way for its wall is reported with "swap W and H"; and a
+it; a piece whose `size` runs the wrong way for its wall is reported with "swap W and H", and with the
+`at`, `size` and `rotate` to write where one of the places tried along that wall is clear; and a
 piece whose turn is stated by `facing` is reported, never given a `rotate`. A piece on a stair's
 flight or landing (`W_FURNITURE_ON_STAIR`) is moved off it by the shortest move that clears the
 whole stair without running into a wall, so the stair joins its storeys again; two equally short

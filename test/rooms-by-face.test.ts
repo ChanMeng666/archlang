@@ -232,7 +232,9 @@ it("keeps real gaps at the bath and distinguishes a missing exterior wall", () =
   expect(gaps(atLimit)).toEqual([]);
   const missing = src.replace("    wall id=w_aussenkuecheflur", "    # wall id=w_aussenkuecheflur");
   expect(compile(missing).errors).toEqual([]);
-  expect(gaps(missing)).toEqual([expect.stringContaining("~1690 mm")]);
+  // One wall, whether its end is written on the line or 10 mm past it (RM9.1053):
+  // the 720 mm north wall ends at the corner (7190,360) and covers 360 of the 1690.
+  expect(gaps(missing)).toEqual([expect.stringContaining("~1330 mm")]);
   expect(lint(missing).map((d) => d.code)).toContain("W_EXTERIOR_RING_OPEN");
 });
 

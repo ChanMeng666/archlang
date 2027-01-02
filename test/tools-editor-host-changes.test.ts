@@ -341,6 +341,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "arrival-budget",
       "opening-budget",
       "caller-skipped",
+      "squat-pan",
     ]);
     const withSkip = (reason: string) => ({
       rules: "default",

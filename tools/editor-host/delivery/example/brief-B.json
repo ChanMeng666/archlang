@@ -1,0 +1,52 @@
+{
+  "revision": "B",
+  "parent": "A",
+  "reason": "Widen the inner door and nothing else",
+  "selected": "b9650ceb317293c6b2648afa68e1912a480ff72f5211989698407922c2ade0d8",
+  "parent_hash": "ef00cf1742eeb4afe07d7f0090ec043e8ad4bffa25252aac05dfb51ba9e1334b",
+  "changes": [
+    {
+      "object": "inside",
+      "field": "width",
+      "from": 900,
+      "to": 1049
+    }
+  ],
+  "keep": [
+    {
+      "object": "entry"
+    },
+    {
+      "object": "east"
+    },
+    {
+      "object": "inside",
+      "field": "position",
+      "value": {
+        "x": 5000,
+        "y": 4000
+      }
+    },
+    {
+      "object": "bedroom|living"
+    }
+  ],
+  "sheets": [
+    {
+      "no": "A101",
+      "shows": "plan"
+    },
+    {
+      "no": "D201",
+      "shows": [
+        {
+          "object": "inside"
+        }
+      ]
+    },
+    {
+      "no": "Q301",
+      "shows": "quantities"
+    }
+  ]
+}

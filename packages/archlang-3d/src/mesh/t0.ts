@@ -39,7 +39,7 @@ import type { MaterialSlot } from "../materials.js";
 import type { Assumption, Furniture, Pt, Um } from "../scene3d/types.js";
 import { C16, S16 } from "./c16.js";
 import { islandShells, STOOL_MM } from "./island.js";
-import { degenerateHoles, prism } from "./extrude.js";
+import { degenerateHoles, prism, rect } from "./extrude.js";
 import {
   bevel,
   canSeat,
@@ -641,6 +641,48 @@ export function t0LocalParts(family: string, W: number, D: number): Part[] | nul
 /** Where each corner of a triangle comes from once it is turned over. */
 const TURN_OVER = [0, 2, 1] as const;
 
+/** What `f`'s family builds it of, in its own frame: `null` when its asset is not T0 or `cs` is no quarter turn. */
+function partsOf(f: Furniture, cs: [number, number] | null): Part[] | null {
+  if (!cs || !f.asset.startsWith("t0:")) return null;
+  const [w, d] = cs[1] !== 0 ? [f.size.d, f.size.w] : [f.size.w, f.size.d];
+  return t0LocalParts(f.asset.slice(3), w / 1000, d / 1000);
+}
+
+/**
+ * How many shells `t0Shells` gives `f`, `null` ones included, with none of them built; `null` where it gives none and
+ * the grey box stands. An island is its worktop, its cabinets and its stools.
+ */
+export function t0PartCount(f: Furniture): number | null {
+  if (f.seating) return 2 + f.seating.stools.length * t0LocalParts("stool", STOOL_MM, STOOL_MM)!.length;
+  return partsOf(f, quarter(-f.yawDeg))?.length ?? null;
+}
+
+/**
+ * How high `f` reaches over the floor finish as its generator builds it, its underside and its top (µm); `null` where no
+ * generator does. None of its shells is built. A piece that writes its own height (a tall cabinet's sections, card
+ * RM9.958) is to answer here with that height, and in `t0PartCount` with its parts: its box and the trim beside it
+ * both go by this.
+ */
+export function t0Reach(f: Furniture): [low: Um, high: Um] | null {
+  const family = f.seating ? "island" : f.asset.startsWith("t0:") ? f.asset.slice(3) : "";
+  const top = T0_HEIGHT_MM[family];
+  const cs = quarter(-f.yawDeg);
+  if (top === undefined || (!cs && !f.seating)) return null;
+  // Hung by its top: its underside is its own size's (a television's 16:9 panel).
+  const parts = T0_HUNG_FROM_TOP.has(family) ? (partsOf(f, cs) ?? []) : [];
+  return [parts.length ? um(minOf(parts.map((p) => p.y0))) : um(T0_MOUNT_MM[family] ?? 0), um(top)];
+}
+
+/** `f` as one plain box, over its footprint from its own underside to its own top, in place of its parts. */
+function t0Box(f: Furniture, floor: number): FittedPiece | null {
+  const reach = t0Reach(f);
+  if (!reach) return null;
+  const [x, y] = f.centre;
+  const { w, d } = f.size;
+  const box = prism(rect(x - w / 2, y - d / 2, x + w / 2, y + d / 2), floor + reach[0], floor + reach[1]);
+  return { shells: [box], holesDropped: 0, boxed: true };
+}
+
 /** A quarter turn's (cos, sin), exact; `null` for any other angle. */
 export function quarter(rotateDeg: number): [number, number] | null {
   const r = ((rotateDeg % 360) + 360) % 360;
@@ -666,13 +708,8 @@ export function t0Shells(f: Furniture, floor: number): { shells: Array<Shell | n
     const stool = t0LocalParts("stool", STOOL_MM, STOOL_MM)!.map((p) => partShell(p));
     return { shells: islandShells(f.seating, floor, T0_HEIGHT_MM.island!, stool), holesDropped: 0 };
   }
-  const family = f.asset.startsWith("t0:") ? f.asset.slice(3) : undefined;
   const cs = quarter(-f.yawDeg);
-  const turned = cs !== null && cs[1] !== 0;
-  const parts =
-    family && cs
-      ? t0LocalParts(family, (turned ? f.size.d : f.size.w) / 1000, (turned ? f.size.w : f.size.d) / 1000)
-      : null;
+  const parts = partsOf(f, cs);
   return parts && cs ? placed(parts, f, cs, floor) : null;
 }
 
@@ -735,8 +772,23 @@ const worktops = new Set(["t0:counter", "t0:kitchen_sink", "t0:stove", "t0:cookt
 /** A directed edge distinguishes a neighbour across the joint from one on the same side. */
 const edge = (a: Pt, b: Pt) => `${a[0]},${a[1]}:${b[0]},${b[1]}`;
 
-/** Finish the stone at an inside corner before the level emits any furniture (RM9.320). */
-export function fittedFurniture(furniture: readonly Furniture[], floor: number) {
+/** A piece as `t0Shells` builds it, or as one plain box in place of that (`boxed`). */
+export interface FittedPiece {
+  shells: Array<Shell | null>;
+  holesDropped: number;
+  boxed?: true;
+}
+
+/**
+ * Finish the stone at an inside corner before the level emits any furniture (RM9.320). `boxed` gives each piece that
+ * has a generator as its plain box (card RM9.1049).
+ */
+export function fittedFurniture(
+  furniture: readonly Furniture[],
+  floor: number,
+  boxed = false,
+): Array<FittedPiece | null> {
+  if (boxed) return furniture.map((f) => t0Box(f, floor));
   const ends = new Map<string, "left" | "right" | null>();
   // Two overlapping cabinets claiming an end do not define a unique return.
   const add = (key: string, end: "left" | "right") => ends.set(key, ends.has(key) ? null : end);

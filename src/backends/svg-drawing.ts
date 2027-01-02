@@ -36,14 +36,14 @@ const pt = (p: Point): string => `${fmt(p.x)},${fmt(p.y)}`;
  *  error-card backend and `sanitizeTheme` so every escaping site behaves alike. */
 export { xmlText as xml } from "../text-safe.js";
 import { xmlText as xml } from "../text-safe.js";
-import { emptyBox, grow, lineGaps, textLines } from "../text-layout.js";
+import { type Box, boxesMeet, emptyBox, grow, inkExtent, lineGaps, textBox, textLines } from "../text-layout.js";
 import { type DrawRoom, MAX_DRAW_UNITS } from "../draw-budget.js";
 import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
+import { unionBBox } from "../geometry/band.js";
 import { pointInPolygon, VERTEX_EPS } from "../geometry/polygon.js";
 import { fnv1aStream } from "../hash.js";
 import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
-import { paintOrder } from "./paint-order.js";
 
 /** Named line type → dash pattern in mm (undefined = solid). */
 function dashPattern(t: LineType, sizes: RenderSizes): number[] | undefined {
@@ -428,6 +428,43 @@ function groundOrder(start: StartGroundOrder, scene: Scene, room: DrawRoom) {
   }
 }
 
+/**
+ * Whether any node may be painted over something in a layer that opened after its own: if not, one group a layer
+ * is already in the order the nodes are painted, and `paintOrder` (`paint-order.ts`) has nothing to do. Kept small,
+ * as every page that draws carries it, so a box takes in more than the node: every point of it, and on each side
+ * its whole pen and its radii (an arc here is half a turn at most, and strays no further from its chord).
+ */
+function mayReorder({ nodes, sizes }: Scene): boolean {
+  const layers = new Map<string, Box>();
+  for (const pass of RENDER_PASSES) {
+    for (const node of nodes) {
+      if (node.layer !== pass) continue;
+      const { prim } = node;
+      const box = emptyBox();
+      let r = effWidth(node, sizes);
+      const walk = (part: object): void => {
+        if ("r" in part) r += part.r as number;
+        if ("x" in part) grow(box, part as Point);
+        else for (const v of Object.values(part)) if (typeof v === "object") walk(v);
+      };
+      walk(prim.t === "text" ? textBox(prim, inkExtent(prim).w).rect : prim);
+      box.minX -= r;
+      box.minY -= r;
+      box.maxX += r;
+      box.maxY += r;
+      const layer = layerOf(node);
+      let later = false;
+      for (const [name, other] of layers) {
+        // Past 64 layers it asks, so each node is held against few.
+        if (layers.size > 64 || (later && boxesMeet(other, box))) return true;
+        later ||= name === layer;
+      }
+      layers.set(layer, unionBBox([box, layers.get(layer) ?? box]));
+    }
+  }
+  return false;
+}
+
 // PNG serializes the compiled Scene again without a DrawRoom. Preserve a
 // budget fallback without adding a field to public Scenes or keeping them alive.
 const originalGroundOrder = new WeakSet<Scene>();
@@ -438,7 +475,11 @@ export function renderSvgWith(
     startGroundOrder: start,
     annotateSvg,
     accessibleSvg,
-  }: Pick<import("../sheet-renderers.js").SheetRenderers, "startGroundOrder" | "annotateSvg" | "accessibleSvg">,
+    paintOrder,
+  }: Pick<
+    import("../sheet-renderers.js").SheetRenderers,
+    "startGroundOrder" | "annotateSvg" | "accessibleSvg" | "paintOrder"
+  >,
   scene: Scene,
   opts: CompileOptions = {},
   room?: DrawRoom,
@@ -517,7 +558,7 @@ export function renderSvgWith(
   // An axonometric's node order IS a painter's algorithm, far to near, so it goes into
   // ONE flat bucket instead — see the guard below.
   const flat: string[] = [];
-  const inOrder = scene.view ? undefined : paintOrder(scene, groups, (node) => effWidth(node, sizes), order);
+  const inOrder = !scene.view && (order || mayReorder(scene)) ? paintOrder(scene, groups, order) : undefined;
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes) {
       if (node.layer !== pass) continue;
@@ -529,10 +570,8 @@ export function renderSvgWith(
           group = { layer: lyr, elements: [] };
           groups.push(group);
           original.set(lyr, group);
-          if (lyr === order?.lastOutdoor) for (const part of order.extra) groups.push(part);
         }
-        const home = order?.moved.get(node) ?? group;
-        bucket = (inOrder?.groupOf(node, home) ?? home).elements;
+        bucket = (inOrder?.groupOf(node, group) ?? group).elements;
       }
       let el = serialize(node, sizes);
       const mask = knockout?.maskOf.get(node);

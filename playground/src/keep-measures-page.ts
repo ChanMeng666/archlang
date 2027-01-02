@@ -38,6 +38,7 @@ function unavailable(): never {
 const pending = {
   sheetTableNodes: unavailable,
   startGroundOrder: unavailable,
+  paintOrder: unavailable,
   annotateScene: unavailable,
   annotateSvg: unavailable,
   accessibleSvg: unavailable,
@@ -47,17 +48,19 @@ const pending = {
   keepOnPage: unavailable,
   sceneLegend: unavailable,
 };
-// A page as it is first laid out is whole but for a text its edge cuts (src/sheet-edge.ts, RM9.950).
+// A page as it is first laid out is whole but for a text its edge cuts (src/sheet-edge.ts, RM9.950) and a part that
+// stands over one in a later layer, which that one hides (src/backends/paint-order.ts, RM9.1069).
 const asLaid: Tools["SHEET_RENDERERS"] = {
   ...pending,
   keepOnPage: ({ first }) => ({ laid: first, texts: [] }),
+  paintOrder: () => undefined,
 };
-/** What draws with the chunk, or stops for want of it; with `cut`, a long text may instead stay cut by the page's edge. */
+/** What draws with the chunk, or stops for want of it; with `cut`, a long text may instead stay cut by the page's edge and a part hidden by another. */
 export const sheetRenderersNow = (cut = false): Tools["SHEET_RENDERERS"] =>
   loaded?.SHEET_RENDERERS ?? (cut ? asLaid : pending);
 
-/** The strip's words over a drawing with such a text. */
-export const TEXT_CUT = "A long text may be cut off: the code that places it has not loaded.";
+/** The strip's words over a drawing with such a text or part. */
+export const TEXT_CUT = "A long text may be cut off, or a part hidden: some code has not loaded.";
 
 /**
  * Draw once `load` has come, or, when that takes longer than `soon` waits or fails, at once with the text cut,

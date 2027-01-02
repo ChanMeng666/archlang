@@ -140,8 +140,8 @@ export interface AccessGraph {
   /** The street/path check ran out of work. Doors onto walkable ground still count as ways in,
    *  even where barriers might shut that ground off. Water is still checked. */
   closed_ground_omitted?: "budget";
-  /** With no street or path drawn, the wall or floor work limit left courtyard access
-   *  uncertain. A door onto a courtyard can still count as an entrance. */
+  /** The wall or floor work limit left courtyard access uncertain: with no street or path drawn, or where a
+   *  gate onto water may be a court's only one. A door onto a courtyard can still count as an entrance. */
   walled_courts_omitted?: "budget";
 }
 
@@ -183,7 +183,7 @@ export function connectorEdges(
    *  from the street joins that ground alone (RM1.3e). Append-only: omitted, every connector to the
    *  outside joins the exterior, as before. */
   ground: StoreyGround = NO_GROUND,
-  onUncertain?: () => void,
+  onUncertain?: (court: boolean) => void,
 ): AccessEdge[] {
   const near = roomsByConnector(roomRects, tol);
   return connectors.map((c) => {
@@ -248,7 +248,7 @@ function closedGroundAt(
   roomRects: ReadonlyMap<string, RoomBox>,
   ground: StoreyGround,
   tol: number,
-  onUncertain?: () => void,
+  onUncertain?: (court: boolean) => void,
 ): string | undefined {
   if (!c.host || !ground.mayClose(!!onUncertain)) return undefined;
   const p = outsideRooms(c, roomRects, tol)?.p;
@@ -323,10 +323,12 @@ export function buildDoorAccessGraph(
   // Doors and cased openings are both connectors, doors first; then the runs a demolished wall
   // leaves open ({@link openRunsOf}, B3a), last, so a plan without one has the edges it had.
   // The ground is memoised and shared with other readers. Only this graph's probes count.
-  let uncertain = false;
+  let unreadGround = false;
+  let unreadCourt = false;
   const edges = pairLeaves(
-    connectorEdges(roomRects, [...doors, ...openings, ...openRuns], tol, clearAllowanceMm, "probe", ground, () => {
-      uncertain = true;
+    connectorEdges(roomRects, [...doors, ...openings, ...openRuns], tol, clearAllowanceMm, "probe", ground, (court) => {
+      if (court) unreadCourt = true;
+      else unreadGround = true;
     }),
     doors,
     balconyReader(rooms, ground.outdoors),
@@ -335,7 +337,8 @@ export function buildDoorAccessGraph(
     rooms.map((r) => r.id),
     edges,
   );
-  if (uncertain) graph[ground.courts ? "walled_courts_omitted" : "closed_ground_omitted"] = "budget";
+  if (unreadGround) graph.closed_ground_omitted = "budget";
+  if (unreadCourt) graph.walled_courts_omitted = "budget";
   return graph;
 }
 

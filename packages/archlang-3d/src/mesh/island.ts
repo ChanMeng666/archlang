@@ -6,6 +6,7 @@
 import type { Furniture, FurnitureSeating, Polygon, Pt } from "../scene3d/types.js";
 import { roundUm } from "../units.js";
 import { prism, rect } from "./extrude.js";
+import { planArea } from "./slab.js";
 import type { Shell } from "./types.js";
 
 /** The side of the square of floor a stool takes, mm: the core's. */
@@ -50,6 +51,11 @@ export function islandShells(
       ),
     ),
   ];
+}
+
+/** Whether the worktop fills the box `size` round it, to a micrometre a side. */
+export function fillsItsBox({ top }: FurnitureSeating, { w, d }: Furniture["size"]): boolean {
+  return w * d - planArea([{ outer: top }]) <= 2 * (w + d);
 }
 
 /** The floor a piece stands on, one outline each: its box, or an island's worktop and the square under each stool. */

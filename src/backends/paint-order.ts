@@ -6,29 +6,39 @@
  * `void` written first opens `A-FLOR-OVHD` ahead of `A-FLOR-STRS`, and the cross of every later void was then
  * covered by the stair it stands over. {@link paintOrder} finds such a node, whatever its layer, and puts it in a
  * further group of the same layer (`A-FLOR-OVHD-2`, the same `inkscape:label`).
+ *
+ * `renderSvgWith` (`svg-drawing.ts`) asks only when `mayReorder` says that boxes meet, and reaches this file through
+ * `SHEET_RENDERERS`, so a page that draws loads it late.
  */
 
 import { difference, pointAt, translated } from "../algebra/coordinates.js";
 import type { Point } from "../ast.js";
+import { MAX_DRAW_UNITS } from "../draw-budget.js";
 import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
 import { segmentRectangle } from "../geometry.js";
-import { type Arc, arcFromChord, arcTessellate, fullCircleArc } from "../geometry/arc.js";
+import { type Arc, ARC_MIN_STEPS, ARC_STEP_DEG, arcFromChord, arcTessellate, fullCircleArc } from "../geometry/arc.js";
 import { CELL_WALK_READS, fillReads, GridIndex } from "../geometry/grid-index.js";
 import { pointInPolygon, polygonSignedArea2, polygonsOverlap, segmentsProperlyCross } from "../geometry/polygon.js";
-import { aiaLayer, RENDER_PASSES, type Scene, type SceneNode, layerOf } from "../scene.js";
+import { aiaLayer, type RenderSizes, type Scene, type SceneNode } from "../scene.js";
 import { type Box, boxesMeet, emptyBox, grow, inkExtent, textBox } from "../text-layout.js";
-import type { LayerGroup } from "./svg-drawing.js";
+import type { startGroundOrder } from "./svg.js";
+import { effWidth, type LayerGroup } from "./svg-drawing.js";
 
 /** Ink shallower than this (mm) is no overlap: the file's own rounding. */
 const INK_EPS = 0.01;
 
 /**
- * The reads (a count, never a time) one drawing may spend: a base, and so many more for each of its nodes. Past it
+ * The reads (a count, never a time) one page may spend: a base, and so many more for each of its nodes, up to what
+ * `startGroundOrder` may spend on a whole drawing (64 reads a unit). Past it, or past {@link PAINT_ORDER_PIECES},
  * nothing more is measured: every node is taken to overlap all that is painted, which still draws the right picture,
  * in more groups (never more than the drawing has nodes).
  */
 const PAINT_ORDER_READS = 100_000;
 const PAINT_ORDER_READS_PER_NODE = 1024;
+const PAINT_ORDER_MAX_READS = 64 * MAX_DRAW_UNITS;
+
+/** Bounded work: the most pieces of ink (a side of an outline each) one page keeps, counted before they are built. */
+export const PAINT_ORDER_PIECES = 1 << 16;
 
 /** One colour of a node's ink: a fill with its loops, or one segment of its stroke. */
 interface Ink {
@@ -85,6 +95,79 @@ function outline({ prim }: SceneNode): Point[][] {
     case "text":
       return [textBox(prim, inkExtent(prim).w).rect];
   }
+}
+
+/** At least as many points as {@link outline} gives, without drawing it: an arc there is half a turn at most. */
+function pointCount({ prim }: SceneNode): number {
+  const arc = (turn: number) => Math.max(ARC_MIN_STEPS, Math.ceil(turn / ARC_STEP_DEG)) + 1;
+  const sum = (loops: readonly Point[][]) => loops.reduce((n, l) => n + l.length, 0);
+  switch (prim.t) {
+    case "polygon":
+      return prim.pts.length;
+    case "region":
+      return sum(prim.loops);
+    case "hatch":
+      return sum(prim.region);
+    case "circle":
+      return arc(360);
+    case "arc":
+      return arc(180);
+    case "path":
+      return prim.loops.reduce((n, l) => l.edges.reduce((k, e) => k + (e.t === "line" ? 1 : arc(180)), n + 1), 0);
+    default:
+      return 4;
+  }
+}
+
+/** A box round all the ink of `node`. */
+function nodeBox(node: SceneNode, sizes: RenderSizes): Box {
+  const { prim } = node;
+  const box = emptyBox();
+  const pad = (p: Point, r: number) => {
+    grow(box, pointAt(p.x - r, p.y - r));
+    grow(box, pointAt(p.x + r, p.y + r));
+  };
+  const half = effWidth(node, sizes) / 2;
+  // An arc of half a turn at most stays within the circle on its chord.
+  const arc = (a: Point, b: Point) =>
+    pad(pointAt((a.x + b.x) / 2, (a.y + b.y) / 2), half + Math.hypot(a.x - b.x, a.y - b.y) / 2);
+  const all = (pts: readonly Point[]) => {
+    for (const p of pts) pad(p, half);
+  };
+  switch (prim.t) {
+    case "polygon":
+      all(prim.pts);
+      break;
+    case "line":
+      all([prim.a, prim.b]);
+      break;
+    case "region":
+      prim.loops.forEach(all);
+      break;
+    case "hatch":
+      prim.region.forEach(all);
+      break;
+    case "circle":
+      pad(prim.center, prim.r + half);
+      break;
+    case "arc":
+      arc(prim.start, prim.end);
+      break;
+    case "path":
+      for (const { start, edges } of prim.loops) {
+        let from = start;
+        pad(from, half);
+        for (const e of edges) {
+          if (e.t === "arc") arc(from, e.to);
+          pad(e.to, half);
+          from = e.to;
+        }
+      }
+      break;
+    case "text":
+      all(textBox(prim, inkExtent(prim).w).rect);
+  }
+  return box;
 }
 
 /** Every part of `node` that puts one colour on the page. A dashed line is taken whole. */
@@ -152,8 +235,7 @@ const SLOT = 2 ** 30;
 
 /**
  * `groupOf` gives the group each node goes in, asked once per node in paint order, and adds one to `groups` when it
- * needs it; `sort` then puts `groups` in their final order. `undefined` when no layer is returned to after another
- * has opened, as on most plans.
+ * needs it; `sort` then puts `groups` in their final order.
  *
  * A node stays in `home`, its layer's first group (or the one `startGroundOrder` chose), unless ink of another
  * colour painted before it, under its own ink, is in a group further on; then it goes in the layer's last group if
@@ -166,30 +248,14 @@ const SLOT = 2 ** 30;
  * this function has moved is no longer one of them.
  */
 export function paintOrder(
-  { nodes, bounds }: Scene,
+  { nodes, bounds, sizes }: Scene & { sizes: RenderSizes },
   groups: LayerGroup[],
-  /** The pen a node is drawn with. */
-  penOf: (node: SceneNode) => number,
-  ground?: { extra: LayerGroup[]; lastOutdoor: string | undefined } | null,
-): { groupOf: (node: SceneNode, home: LayerGroup) => LayerGroup; sort: () => void } | undefined {
-  const opened = new Set<string>();
-  let open: string | undefined;
-  let returns = false;
-  for (const pass of RENDER_PASSES) {
-    for (const node of nodes) {
-      if (node.layer !== pass) continue;
-      const layer = layerOf(node);
-      if (opened.has(layer)) returns ||= layer !== open;
-      else open = layer;
-      opened.add(layer);
-    }
-  }
-  if (!returns) return undefined;
-
+  ground?: ReturnType<ReturnType<typeof startGroundOrder>["finish"]> | null,
+): { groupOf: (node: SceneNode, first: LayerGroup) => LayerGroup; sort: () => void } {
   // About sixteen nodes a cell, and at most 256 cells along the page.
   const [w, h] = [Math.max(bounds.maxX - bounds.minX, 1), Math.max(bounds.maxY - bounds.minY, 1)];
   const cell = Math.max(4 * Math.sqrt((w * h) / nodes.length), Math.max(w, h) / 256);
-  const grid = new GridIndex<Painted>(cell, true);
+  let grid = new GridIndex<Painted>(cell, true);
   const place = new Map<LayerGroup, number>();
   /** The furthest group of each layer. */
   const tail = new Map<string, LayerGroup>();
@@ -201,6 +267,7 @@ export function paintOrder(
   const planned = ground?.extra ?? [];
   planned.forEach((group, i) => {
     put(group, SLOT + i);
+    groups.push(group);
   });
   /** The next place before the planned groups, and after them. */
   let before = 0;
@@ -208,7 +275,8 @@ export function paintOrder(
   let past = planned.length === 0;
   let seen = 0;
   const spent = Symbol();
-  let reads = PAINT_ORDER_READS + nodes.length * PAINT_ORDER_READS_PER_NODE;
+  let reads = Math.min(PAINT_ORDER_READS + nodes.length * PAINT_ORDER_READS_PER_NODE, PAINT_ORDER_MAX_READS);
+  let pieces = 0;
   /** The furthest group painted in, by {@link Painted.ground}, and of those `item` is ordered against here. */
   const top = [-1, -1, -1, -1];
   const furthestOf = (item: Painted): number =>
@@ -217,7 +285,14 @@ export function paintOrder(
     reads -= n;
     if (reads < 0) throw spent;
   };
-  const ink = (p: Painted): Ink[] => (p.ink ??= inkOf(p.node, penOf(p.node)));
+  const ink = (p: Painted): Ink[] => {
+    if (p.ink) return p.ink;
+    const count = pointCount(p.node);
+    pieces += count;
+    if (pieces > PAINT_ORDER_PIECES) throw spent;
+    pay(16 * count);
+    return (p.ink = inkOf(p.node, effWidth(p.node, sizes)));
+  };
   const covers = (a: Painted, b: Painted): boolean => {
     const [as, bs] = [ink(a), ink(b)];
     pay(as.length * bs.length);
@@ -226,13 +301,8 @@ export function paintOrder(
 
   /** The furthest group that holds something `item` is painted over, or its own. */
   function furthest(item: Painted): number {
-    const loops = outline(item.node);
-    // Its outline now, and a rectangle for each side of it if its ink is ever read.
-    pay(loops.reduce((n, l) => n + 16 * l.length, 32));
-    const box = boxOf(loops);
-    const half = penOf(item.node) / 2;
-    grow(box, pointAt(box.minX - half, box.minY - half));
-    grow(box, pointAt(box.maxX + half, box.maxY + half));
+    pay(32 + pointCount(item.node));
+    const box = nodeBox(item.node, sizes);
     item.box = box;
     let at = item.at;
     if (at < furthestOf(item)) {
@@ -255,7 +325,8 @@ export function paintOrder(
     return at;
   }
 
-  function groupOf(node: SceneNode, home: LayerGroup): LayerGroup {
+  function groupOf(node: SceneNode, first: LayerGroup): LayerGroup {
+    const home = ground?.moved.get(node) ?? first;
     for (; seen < groups.length; seen++) {
       const opening = groups[seen]!;
       if (place.has(opening)) continue;
@@ -275,6 +346,8 @@ export function paintOrder(
         needed = furthest(item);
       } catch (error) {
         if (error !== spent) throw error;
+        reads = -1;
+        grid = new GridIndex(cell, true); // and with it all the ink
       }
     }
     let group = home;

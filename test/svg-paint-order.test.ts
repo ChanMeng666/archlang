@@ -151,6 +151,29 @@ it("moves nothing for two inks of one colour", () => {
   expect(groups(renderSvg(scene("#222223")))).toEqual(["A", "B", "A-2"]);
 });
 
+it("finds an overlap that only the bulge of an arc makes", () => {
+  const at = (x: number, y: number) => ({ x, y });
+  const node = (prim: unknown): SceneNode => ({
+    layer: "furniture",
+    layerName: "A",
+    prim: prim as never,
+    paint: { stroke: "#00aa00", width: 10 },
+  });
+  // Half a turn from (1000,1000) to (1000,3000) about (1000,2000), out to x 2000 or to x 0.
+  const arc = (sweep: 0 | 1) => node({ t: "arc", start: at(1000, 1000), end: at(1000, 3000), r: 1000, sweep });
+  const path = (sweep: 0 | 1) =>
+    node({ t: "path", loops: [{ start: at(1000, 1000), edges: [{ t: "arc", to: at(1000, 3000), r: 1000, sweep }] }] });
+  for (const curve of [arc, path]) {
+    const seen = ([0, 1] as const).map((sweep) =>
+      groups(renderSvg(sceneOf([box("A", 3500, 0, 9, "#1"), box("B", 1900, 1950, 100, "#2"), curve(sweep)]))),
+    );
+    expect(seen.sort((a, b) => a.length - b.length)).toEqual([
+      ["A", "B"],
+      ["A", "B", "A-2"],
+    ]);
+  }
+});
+
 it("numbers a further group past a layer that already owns the name", () => {
   const nodes = [
     box("A", 0, 0, 9, "#1"),

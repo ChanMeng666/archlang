@@ -10,7 +10,7 @@
 import type { Point, RoomNode } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { diag } from "../diag.js";
-import { boardsWithinBound, floorOf, labelOutsideDiag } from "../elements/room.js";
+import { boardsWithinBound, floorOf, offsetOf, labelOutsideDiag } from "../elements/room.js";
 import { chargeSteps, type DatumReader, POISON, stepSite } from "../expr.js";
 import { tp } from "../frame.js";
 import { pointInPolygon } from "../geometry/polygon.js";
@@ -207,6 +207,7 @@ function roomOf(e: Request, shape: WallRoom, ctx: ResolveCtx): RRoom {
       label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
       ...(n.uses && { uses: n.uses }),
       ...floorOf(n, ctx),
+      ...offsetOf(n, e.id, ctx),
       span: n.span,
     },
     n,

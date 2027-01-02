@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { BUILTIN_REGISTRY, buildManifest, resolvePlan } from "../src/index.js";
 import { scaleSource } from "../src/cli/transform.js";
-import { COMPARED_KINDS, compareScaled, NOT_COMPARED } from "../src/cli/transform-check.js";
+import { COMPARED_KINDS, compareScaled, NOT_COMPARED, WIDER } from "../src/cli/transform-check.js";
 import { runArch } from "./helpers/cli.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { mkTmp } from "./helpers/tmp.js";
@@ -616,6 +616,127 @@ describe("arch transform --scale: what the second review found written wrongly",
   });
 });
 
+describe("arch transform --scale: two rooms of one depth that come to share a strip (RM9.964 F3)", () => {
+  const ring = (x0: number, y0: number, x1: number, y1: number, rev: boolean, extra: boolean): string => {
+    const points = [[x0, y0], ...(extra ? [[x0 + 1000, y0]] : []), [x1, y0], [x1, y1], [x0, y1]];
+    return `polygon ${(rev ? points.reverse() : points).map(([x, y]) => `(${x},${y})`).join(" ")}`;
+  };
+  /** A ends at 6001 and B starts at `b`; `flip` swaps the axes. */
+  const pair = (b: number, flip: boolean, poly?: { rev: boolean; extra: boolean }): string => {
+    const box = (x: number, w: number, r: string): string => {
+      const [at, size] = flip ? [`(0,${x})`, `6000x${w}`] : [`(${x},0)`, `${w}x6000`];
+      const end = Math.round((x + w) * 10) / 10;
+      if (!poly) return `  room id=${r} at ${at} size ${size}`;
+      return `  room id=${r} ${flip ? ring(0, x, 6000, end, poly.rev, poly.extra) : ring(x, 0, end, 6000, poly.rev, poly.extra)}`;
+    };
+    return plan(`${box(0, 6001, "a")}\n${box(b, 6000, "b")}`);
+  };
+
+  it("is refused, whichever way the rooms lie and their outlines are written", async () => {
+    for (const flip of [false, true])
+      for (const poly of [
+        undefined,
+        { rev: false, extra: false },
+        { rev: true, extra: false },
+        { rev: false, extra: true },
+      ]) {
+        const { status, out } = await run(pair(6001.1, flip, poly), "--scale", "0.5");
+        expect([flip, poly, status, out.ok, out.reason]).toEqual([flip, poly, 2, false, "new-overlap"]);
+        expect(out.error).toContain('room "a" and room "b" did not overlap and would');
+      }
+  });
+
+  it("is not seen where the rooms only meet, or stay apart", async () => {
+    for (const flip of [false, true]) {
+      expect((await run(pair(6001, flip), "--scale", "2")).out.ok).toBe(true);
+      expect((await run(pair(6001, flip), "--scale", "0.5")).out.ok).toBe(true);
+      expect((await run(pair(6003.1, flip), "--scale", "0.5")).out.ok).toBe(true);
+    }
+  });
+
+  it("is no reason to refuse rooms that shared the strip before", async () => {
+    expect((await run(pair(5000, false), "--scale", "0.5")).out.ok).toBe(true);
+  });
+});
+
+describe("arch transform --scale: what stands off what scales (RM9.964 F4)", () => {
+  const walled = (dim: string, thickness = 200): string =>
+    plan(`  wall exterior thickness ${thickness} { (0,0) (4000,0) (4000,3000) (0,3000) close }\n  ${dim}`);
+  const faces = "dim faces (0,0)->(4000,0) offset 300";
+
+  it("reports how far the ends of `dim faces` are off, in JSON and on stderr", async () => {
+    for (const [thickness, k] of [
+      [200, 2],
+      [300, 2],
+      [200, 0.5],
+    ] as const) {
+      // The face is half a thickness out on both sides of the scaling, so it is off by that times |1 - k|.
+      const off = (thickness / 2) * Math.abs(1 - k);
+      const source = walled(faces, thickness);
+      const { out } = await run(source, "--scale", String(k));
+      expect(out.geometry).toMatchObject({
+        max_error_mm: 0,
+        tolerance_mm: 0.5,
+        wider: [
+          { what: "a dimension placed by what it measures", count: 1, max_error_mm: off, tolerance_mm: off + 0.5 },
+        ],
+      });
+      const r = await runArch(["transform", file, "--dry-run", "--scale", String(k)]);
+      expect(r.stderr).toContain("every coordinate but those below within 0 mm");
+      expect(r.stderr).toContain(`farther off: a dimension placed by what it measures (1), up to ${off} mm`);
+    }
+  });
+
+  it("allows `dim clear` the same: it ends on the inner faces", async () => {
+    const { status, out } = await run(walled(faces.replace("faces", "clear")), "--scale", "2");
+    expect([status, out.reason]).toEqual([0, undefined]);
+    expect(out.geometry.wider).toMatchObject([{ count: 1, max_error_mm: 100, tolerance_mm: 100.5 }]);
+  });
+
+  it("gives one verdict whatever stands between `dim` and `faces`", async () => {
+    const [bare, noted] = [walled(faces), walled(faces.replace(" faces", " # face note\n  faces"))];
+    const [a, b] = [await run(bare, "--scale", "2"), await run(noted, "--scale", "2")];
+    expect([b.status, b.out.reason]).toEqual([0, undefined]);
+    expect(b.out.geometry).toEqual(a.out.geometry);
+  });
+
+  it("says nothing of it where every coordinate is within the tolerance", async () => {
+    const { out } = await run(walled("dim (0,0)->(4000,0) offset 300"), "--scale", "2");
+    expect(out.geometry.wider).toEqual([]);
+    const r = await runArch(["transform", file, "--dry-run", "--scale", "2"]);
+    expect(r.stderr).toContain("every coordinate within 0 mm");
+  });
+});
+
+describe("arch transform --scale: what is compiled is not listed as uncompiled (RM9.964 F8)", () => {
+  const cell = "  component cell(x) { room at (x,0) size 2000x2000 }\n";
+  const unchecked = async (body: string): Promise<string[]> => {
+    const { status, out } = await run(plan(cell + body), "--scale", "2");
+    expect([body, status, out.reason]).toEqual([body, 0, undefined]);
+    return out.unchecked.map((c: { from: string }) => c.from);
+  };
+
+  it("leaves out the arguments of a component called in a branch, a loop or another component that runs", async () => {
+    for (const body of [
+      "  if true { cell(500) }",
+      "  if true { place cell(500) as u at (100,0) }",
+      "  for i in 0..1 { cell(500 + i * 3000) }",
+      "  component two(y) { cell(y) cell(y + 4000) }\n  if true { two(500) }",
+      '  level 1 "A" { if true { cell(500) } }\n  level 2 "B" { cell(700) }',
+    ])
+      expect(await unchecked(body), body).toEqual([]);
+  });
+
+  it("still lists them where the branch is not taken or the loop never turns", async () => {
+    expect(await unchecked("  if false { cell(500) } else { cell(700) }")).toEqual(["500"]);
+    expect(await unchecked("  cell(0)\n  for i in [] { cell(900) }")).toEqual(["900"]);
+    expect(await unchecked("  component two(y) { cell(y + 4000) }\n  cell(300)\n  if false { two(500) }")).toEqual([
+      "4000",
+      "500",
+    ]);
+  });
+});
+
 describe("arch transform --scale: the comparison refuses what it does not know", () => {
   it("has a row for every kind of element the compiler resolves", () => {
     const kinds = [...BUILTIN_REGISTRY.byKind.keys()].sort();
@@ -625,7 +746,7 @@ describe("arch transform --scale: the comparison refuses what it does not know",
 
   it("names in the command's help everything it does not compare", () => {
     const help = buildManifest("0").commands.find((c) => c.name === "transform")!.output!;
-    for (const { what } of NOT_COMPARED) expect(help).toContain(what);
+    for (const { what } of [...NOT_COMPARED, ...Object.values(WIDER)]) expect(help).toContain(what);
   });
 
   it("refuses a field it has no rule for, by name", () => {
@@ -711,12 +832,10 @@ const EXPECTED: Record<"0.9" | "2", { accepted: number; refused: Record<string, 
     },
   },
   "2": {
-    accepted: 26,
+    accepted: 28,
     refused: {
       // A dimension written half a wall's thickness off an edge: the thickness stays, so its end is not the old one times 2.
-      "clinic.arch": "not-uniform",
       "parametric.arch": "not-uniform",
-      "tiny-house.arch": "not-uniform",
       // Furniture of a component, placed by an edge or in a mirrored copy; an opening as long as its wall.
       "hillside-villa.arch": "not-uniform",
       "relational.arch": "not-uniform",

@@ -102,7 +102,15 @@ import {
   wallFaceProbes,
 } from "../../geometry.js";
 import { arcContainsRay, arcExtremes, arcSteps, distPointToArc } from "../../geometry/arc.js";
-import { type EdgeLoop, edgeMid, edgeTangentAt, loopsContain, loopWinding, SNAP_MM } from "../../geometry/band.js";
+import {
+  type EdgeLoop,
+  edgeMid,
+  edgeTangentAt,
+  loopsContain,
+  loopWinding,
+  pointKey,
+  SNAP_MM,
+} from "../../geometry/band.js";
 import { roomEdges, roomExtent } from "../../geometry/room-ring.js";
 import { costedOverlapIndex, type GridBox } from "../../geometry/grid-index.js";
 import { collinearOverlapLength, RING_READS_PER_STEP, rectRing } from "../../geometry/polygon.js";
@@ -454,7 +462,8 @@ const offEveryWall = (c: RunCandidates["links"][number]): boolean =>
  * {@link WallBodyTest}: the wall's centreline ± half its thickness, plus
  * {@link WALL_BODY_SLACK_MM}, meets the gap between the two room edges), no door and no cased
  * opening stands, nor any wall body that crosses the run (clipped to the gap between the room
- * edges). At either end a crossing wall covers the run up to its face.
+ * edges). A wall whose square end is written on the shared line, or midway in the gap, counts too.
+ * At either end a crossing wall covers the run up to its face.
  * A fixed counter closes a stretch only when it STRADDLES the line and what it leaves open there
  * totals no more than a doorway (`maxBoundaryGapMm`); a token counter in a wide gap closes
  * nothing.
@@ -512,27 +521,37 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
     ...(canTurn ? { returns } : {}),
   });
   // For separated rooms a crossing wall stands on the run where its body spans the gap
-  // between the room edges: its body is clipped to that strip and its extent along the run
-  // counts. One that only reaches the line from one side does not cross it.
+  // between the room edges, or comes in from one side as far as the line midway between them, where
+  // the partition's centreline runs: its body is clipped to that strip and its extent along the run
+  // counts. A wall that turns off a partition there is measured at the joint, by `sharedEndFaces`.
   if (sep > 0) {
+    const turns = new Set<string>();
+    for (const [s] of returns) if (!s.openRun) turns.add(pointKey(s.a)).add(pointKey(s.b));
     for (const s of segments) {
       if (s.openRun) continue;
       const a = s.before && Math.abs(across(s.a)) <= sep / 2 + EPS ? s.before : s.a;
-      const dx = s.b.x - a.x;
-      const dy = s.b.y - a.y;
+      const b = s.after && Math.abs(across(s.b)) <= sep / 2 + EPS ? s.after : s.b;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
       const sl = Math.hypot(dx, dy);
       if (sl < EPS || Math.abs(u.x * dy - u.y * dx) / sl <= 1e-9) continue;
       const h = s.thickness / 2;
       const sn = { x: (-dy / sl) * h, y: (dx / sl) * h };
       const quad = [
         { x: a.x + sn.x, y: a.y + sn.y },
-        { x: s.b.x + sn.x, y: s.b.y + sn.y },
-        { x: s.b.x - sn.x, y: s.b.y - sn.y },
+        { x: b.x + sn.x, y: b.y + sn.y },
+        { x: b.x - sn.x, y: b.y - sn.y },
         { x: a.x - sn.x, y: a.y - sn.y },
       ];
       const acr = quad.map(across);
       const half = sep / 2;
-      if (!(minOf(acr) < -half - EPS && maxOf(acr) > half + EPS)) continue;
+      const below = minOf(acr) < -half - EPS;
+      const above = maxOf(acr) > half + EPS;
+      if (!(below && above)) {
+        const ends = [across(s.a), across(s.b)];
+        if (!(below || above) || minOf(ends) > EPS || maxOf(ends) < -EPS) continue;
+        if (turns.has(pointKey(s.a)) || turns.has(pointKey(s.b))) continue;
+      }
       const clipped = clipStrip(quad, across, half);
       if (clipped.length === 0) continue;
       const al = clipped.map(along);
