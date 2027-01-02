@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.24.0] - 2027-01-02
+
 ### Added
 
 - `check <model.glb> --json` lists what it did not look at, and why, under `verify.notRun`, and the command prints it.

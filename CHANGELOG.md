@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.91.0] - 2027-01-02
+
 ### Added
 
 - A kitchen island can have stools along one side: `furniture island at (1200,1500) size 2400x1000 seating bottom
