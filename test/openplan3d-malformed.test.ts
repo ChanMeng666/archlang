@@ -15,7 +15,7 @@ import {
   mutationsArb,
   protoSnapshot,
 } from "./helpers/json-mutate.js";
-import { runs as scaledRuns } from "./setup/fast-check.js";
+import { fuzzOptions, runs as scaledRuns } from "./setup/fast-check.js";
 
 /**
  * Malformed OpenPlan3D input never throws (EH1.10, T-F3 / S-FZ-5).
@@ -66,7 +66,7 @@ describe("malformed OpenPlan3D input", () => {
     for (const f of FIXTURES) expect(check(f.json), f.name).toBeUndefined();
   });
 
-  it(`1-3 seeded mutations of each fixture (seed ${SEED}, ${NUM_RUNS} runs)`, () => {
+  it(`1-3 seeded mutations of each fixture (seed ${SEED}, ${NUM_RUNS} runs)`, fuzzOptions(30_000), () => {
     const histogram = new Map<MutationKind, number>();
     let runs = 0;
     let changed = 0;
@@ -84,7 +84,7 @@ describe("malformed OpenPlan3D input", () => {
     console.info(`openplan3d-malformed mutation histogram: ${JSON.stringify(Object.fromEntries(histogram))}`);
     expect(changed / runs).toBeGreaterThanOrEqual(0.9);
     expect(histogram.size).toBe(MUTATION_KINDS.length);
-  }, 30_000);
+  });
 
   it("hostile roots", () => {
     for (const v of [
