@@ -17,6 +17,14 @@
  * uses everywhere else in the core).
  */
 
+import { MAX_EVAL_STEPS } from "./expr.js";
+import { link } from "./import.js";
+import { evaluationSteps } from "./ir/evaluation-steps.js";
+import { parseUnmemoised } from "./parser.js";
+import { fittedSheetOf, STEPS_PER_CHARACTER } from "./publish-fixes.js";
+import { BUILTIN_REGISTRY } from "./registry.js";
+import { resolveAllUnmemoised } from "./resolve-full.js";
+import type { World } from "./world.js";
 import { lex } from "./lexer.js";
 import type { Applicability, FixSuggestion, Span } from "./diagnostics.js";
 
@@ -255,7 +263,63 @@ export function applyFixes(source: string, suggestions: FixSuggestion[], opts: A
     else skipped.push({ suggestion, reason });
   }
 
-  return { output: cloneWithReplay(source, applied).render(), applied, skipped };
+  const output = cloneWithReplay(source, applied).render();
+  if (output !== source) {
+    const edit = applied.find((s) => fittedSheetOf.has(s));
+    if (edit) return preserveSheet(source, { output, applied, skipped }, fittedSheetOf.get(edit)!);
+  }
+  return { output, applied, skipped };
+}
+
+/** Try the complete batch first. Only split a batch that introduced drawing
+ * overflow. Always test the next group on top of the edits already accepted,
+ * in original coordinates, so two individually safe edits cannot spoil the sheet together. */
+function preserveSheet(source: string, batch: ApplyReport, world: World): ApplyReport {
+  const { applied, skipped } = batch;
+  let spent = 0;
+  const overflows = (text: string): boolean => {
+    const { plan } = parseUnmemoised(text);
+    if (!plan) return false;
+    const linked = link(plan, world, BUILTIN_REGISTRY, parseUnmemoised);
+    const result = resolveAllUnmemoised(linked.plan, BUILTIN_REGISTRY, world);
+    spent += evaluationSteps(result) + text.length * STEPS_PER_CHARACTER;
+    for (const mod of linked.modules?.values() ?? []) spent += (mod?.src.length ?? 0) * STEPS_PER_CHARACTER;
+    return result.diagnostics.some((d) => d.code === "W_DRAWING_OVERFLOW");
+  };
+  if (!overflows(batch.output)) return batch;
+
+  const kept: FixSuggestion[] = [];
+  let output = source;
+  const tryGroup = (start: number, end: number, failed: boolean): void => {
+    if (!failed) {
+      // Bound the work across retries. An unverified edit stays unresolved.
+      spent += kept.length + end - start;
+      if (spent >= MAX_EVAL_STEPS) {
+        for (let i = start; i < end; i++)
+          skipped.push({ suggestion: applied[i]!, reason: "could not verify sheet fit after W_DRAWING_OVERFLOW" });
+        return;
+      }
+      const previous = kept.length;
+      for (let i = start; i < end; i++) kept.push(applied[i]!);
+      const candidate = cloneWithReplay(source, kept).render();
+      if (!overflows(candidate)) {
+        output = candidate;
+        return;
+      }
+      kept.length = previous;
+    }
+    if (end === start + 1) {
+      skipped.push({ suggestion: applied[start]!, reason: "would introduce W_DRAWING_OVERFLOW on a sheet that fits" });
+      return;
+    }
+    const mid = (start + end) >>> 1;
+    const previous = kept.length;
+    tryGroup(start, mid, false);
+    // If the whole left half was kept, the combined trial has already failed.
+    tryGroup(mid, end, kept.length - previous === mid - start);
+  };
+  tryGroup(0, applied.length, true);
+  return { output, applied: kept, skipped };
 }
 
 /** Edits of one suggestion, ordered by span for a stable, self-consistent replay. */

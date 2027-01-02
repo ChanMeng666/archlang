@@ -3250,7 +3250,11 @@ the line into the building, across labels and poché — the advisory
 endpoints for you. The swap mirrors the line *across the segment being measured*,
 so it is offered only when that actually reaches the outside: a dimension whose
 run cuts through the plan reads inside either way, and keeps the warning with no
-automatic edit.
+automatic edit. If the drawing fits its sheet and swapping would introduce
+[`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow), `archlang fix` leaves the
+dimension in place and can still apply other edits. In `--json`, look for the reason
+in `skipped` and the remaining `W_DIM_INSIDE` in `unresolved`. Try a smaller offset
+or a larger sheet, then preview with `archlang fix plan.arch --dry-run`.
 
 The number rides just outside its line, on the side the offset points, so a negative
 `offset` puts the line *and* its number on the right normal: `dim a->b offset -k` draws
@@ -5390,7 +5394,16 @@ is broken, or could not be checked, is the same `W_KEEP_VIOLATED`.
 **Grades.** A broken `hard` keep is `W_KEEP_VIOLATED`, a compile-channel warning: it fails
 `validate --strict` (plain `validate` still exits 0), `validate --json`'s `next` names it with the
 other compile warnings, and `finish`, `furnish`, `repair` and `fix` refuse a rewrite that
-breaks one. A broken `soft` keep is named by `next` in its `intent` tier and never gates. An
+breaks one. By default, `fix` rolls back the pass even if it also heals another hard keep.
+`fix --force` overrides this rollback. It still skips edits that would put a fitting
+drawing off the sheet with `W_DRAWING_OVERFLOW`.
+
+`archlang transform --scale` refuses a new hard failure with `keep-broken` (exit 2),
+including a failing keep in a newly selected branch. A keep that already failed
+can change its residual without blocking the write. With `transform - --scale 2 --json`
+and no output file, the candidate is in `source`, and `wrote` is false.
+
+A broken `soft` keep is named by `next` in its `intent` tier and never gates. An
 `advisory` keep is only reported. No grade caps the taste score, and `lint()` never reads a keep.
 
 **Where results appear.** `describe --json` appends `keeps[]` (one row per keep, every storey's

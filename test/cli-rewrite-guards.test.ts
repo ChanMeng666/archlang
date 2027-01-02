@@ -132,3 +132,98 @@ it("transform distinguishes a JSON stdin preview from writing the scaled source"
   expect(write).toMatchObject({ changed: true, wrote: true, target: file, written_hash: preview.output_hash });
   expect(readFileSync(file)).toEqual(Buffer.from(source));
 });
+
+const sheet = `plan "P" {
+  room at (0,0) size 5000x7000
+  dim (0,0)->(5000,0) offset 1200
+}
+`;
+const codes = async (command: string) => (await json([command, file])).diagnostics.map((d: { code: string }) => d.code);
+
+it("fix leaves an inside dimension unresolved when reversing it would spoil the fitted sheet", async () => {
+  writeFileSync(file, sheet);
+  expect((await json(["finish", file])).wrote).toBe(true);
+  const fitted = readFileSync(file);
+  expect(fitted.toString()).toContain("paper A4 landscape");
+  expect(await codes("compile")).not.toContain("W_DRAWING_OVERFLOW");
+  expect(await codes("lint")).toContain("W_DIM_INSIDE");
+  const report = await json(["fix", file]);
+  expect(report).toMatchObject({
+    wrote: false,
+    applied: [],
+    unresolved: ["W_DIM_INSIDE"],
+    skipped: [{ code: "W_DIM_INSIDE", reason: expect.stringContaining("W_DRAWING_OVERFLOW") }],
+  });
+  expect(readFileSync(file)).toEqual(fitted);
+  expect(await codes("compile")).not.toContain("W_DRAWING_OVERFLOW");
+});
+
+const issued = sheet.replace(
+  "  room",
+  '  paper A4 landscape\n  scale 1:50\n  schedule rooms\n  title { project "P" }\n  room',
+);
+const safe = "dim (0,0)->(0,7000) offset -300";
+const risky = "dim (0,0)->(5000,0) offset 1200";
+const swapped = "dim (5000, 0)->(0, 0) offset 1200";
+
+it.each([true, false])(
+  "fix keeps the independent dimension on either side of the skipped one (first = %s)",
+  async (first) => {
+    const src = issued.replace(risky, [first ? safe : risky, "# 门厅", first ? risky : safe].join("\n  "));
+    writeFileSync(file, src);
+    expect(await codes("compile")).not.toContain("W_DRAWING_OVERFLOW");
+    const report = await json(["fix", file]);
+    expect(report).toMatchObject({ wrote: true, applied: [{ code: "W_DIM_INSIDE" }], unresolved: ["W_DIM_INSIDE"] });
+    expect(report.skipped).toContainEqual({
+      code: "W_DIM_INSIDE",
+      reason: expect.stringContaining("W_DRAWING_OVERFLOW"),
+    });
+    expect(readFileSync(file)).toEqual(Buffer.from(src.replace(safe, "dim (0, 7000)->(0, 0) offset -300")));
+    expect(await codes("compile")).not.toContain("W_DRAWING_OVERFLOW");
+    expect((await json(["fix", file])).wrote).toBe(false);
+  },
+);
+
+it("fix still swaps the dimension on a larger sheet or one that already overflows", async () => {
+  for (const src of [
+    issued.replace("A4", "A3"),
+    issued.replace(risky, `dim (5000, 0)->(0, 0) offset 1500\n  ${risky}`),
+  ]) {
+    writeFileSync(file, src);
+    const overflow = src.includes("1500");
+    expect((await codes("compile")).includes("W_DRAWING_OVERFLOW")).toBe(overflow);
+    expect((await json(["fix", file])).wrote).toBe(true);
+    expect(readFileSync(file)).toEqual(Buffer.from(src.replace(risky, swapped)));
+    expect((await codes("compile")).includes("W_DRAWING_OVERFLOW")).toBe(overflow);
+    expect(await codes("lint")).not.toContain("W_DIM_INSIDE");
+  }
+});
+
+it("fix measures the sheet with the imported room and leaves both files intact", async () => {
+  const modulePath = join(cwd, "lib.arch");
+  const library = 'plan "L" { room at (0,0) size 5000x7000 }';
+  const src = issued.replace("room at (0,0) size 5000x7000", 'import "lib.arch" as unit\n  place unit() as u at (0,0)');
+  writeFileSync(modulePath, library);
+  writeFileSync(file, src);
+  expect(await codes("compile")).not.toContain("W_DRAWING_OVERFLOW");
+  expect((await json(["fix", file])).skipped).toContainEqual({
+    code: "W_DIM_INSIDE",
+    reason: expect.stringContaining("W_DRAWING_OVERFLOW"),
+  });
+  expect(readFileSync(file)).toEqual(Buffer.from(src));
+  expect(readFileSync(modulePath)).toEqual(Buffer.from(library));
+});
+
+it("fix protects the shared sheet on the upper storey even with --force", async () => {
+  const src = issued
+    .replace("  room", "  level 1 { room at (0,0) size 2000x2000 }\n  level 2 {\n  room")
+    .replace("1200", "1200\n  }");
+  writeFileSync(file, src);
+  expect(await codes("compile")).not.toContain("W_DRAWING_OVERFLOW");
+  const report = await json(["fix", file, "--force"]);
+  expect(report).toMatchObject({ wrote: false, unresolved: ["W_DIM_INSIDE"] });
+  expect(report.unfixedWarnings).toContainEqual(
+    expect.objectContaining({ code: "W_DIM_INSIDE", level: 2, reason: expect.stringContaining("W_DRAWING_OVERFLOW") }),
+  );
+  expect(readFileSync(file)).toEqual(Buffer.from(src));
+});

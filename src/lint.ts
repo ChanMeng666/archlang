@@ -321,7 +321,7 @@ function lintRun(
     });
     out.coverage = foldCoverage(LINT_RULES, notes, out.coverage.unclassifiedRooms, levels.length || 1);
   }
-  for (const ds of reports.values()) protectFixes(source, plan, ds, carry);
+  for (const ds of reports.values()) protectFixes(source, plan, ds, carry, ir.sheet?.drawingFits);
   // RM1.6b: the ruleset numbers the rules cited name the built-in profile they came from.
   stampRuleProfile(
     out.diagnostics,

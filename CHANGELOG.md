@@ -44,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
+- `fix` now rolls back a pass that breaks one hard keep even if it heals another. It skips
+  a correction that would introduce `W_DRAWING_OVERFLOW` on a fitting sheet and reports
+  why in `skipped`. Other corrections can still apply. `transform --scale` refuses a new
+  hard failure even in a newly active branch and allows an existing failure to change
+  its residual. With stdin and only JSON output, it now reports `wrote: false`.
 
 ## [1.90.0] - 2027-01-01
 
