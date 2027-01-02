@@ -6,7 +6,7 @@
 import { describe as suite, expect, it } from "vitest";
 import { applyFixes, compile, describe as describePlan, lint, repair } from "../src/index.js";
 import type { Diagnostic } from "../src/index.js";
-import { plan } from "./tables/island-seating-plans.js";
+import { ISLAND, plan } from "./tables/island-seating-plans.js";
 
 const FIVE = "polygon (0,483) (0,0) (2007,0) (2007,1422) (940,1422)";
 const EDGE = "edge from (940,1422) to (0,483)";
@@ -325,6 +325,18 @@ suite("each stool is an obstacle by its own outline", () => {
     expect(found(src).filter((d) => d.code === "W_FURNITURE_OVERLAP")).toHaveLength(1);
   });
 
+  it("a stool on a slanted side is its own turned square, not the box round it", () => {
+    // The stool by (0,483) is centred on (93.654,859.247): its square stands on a corner, 282.8 mm from the middle.
+    const bin = (at: string) =>
+      found(
+        plan(
+          `furniture island id=isl polygon ${ISLAND.ring} ${ISLAND.seat}\n  furniture trash_bin at ${at} size 20x20`,
+        ),
+      );
+    expect(bin("(-180,1120)").map((d) => d.code)).not.toContain("W_FURNITURE_OVERLAP");
+    expect(bin("(-60,930)").map((d) => d.message)).toContain('Furniture "stool" overlaps "trash_bin".');
+  });
+
   it("a stool may stand over the line between two rooms open to each other", () => {
     const src = plan(
       "room id=kitchen at (-1000,-1000) size 5000x2100\n  room id=dining at (-1000,1100) size 5000x3000\n  " +
@@ -381,6 +393,19 @@ suite("a seat written on a placed stool", () => {
   it("with the seat rule off the overlap is still reported", () => {
     const src = plan(`${BOX} ${SEATS}\n  furniture stool at (200,1000) size 400x400`);
     expect(lint(src, { ruleset: { seatTableReachMm: null } }).map((d) => d.code)).toEqual(["W_FURNITURE_OVERLAP"]);
+  });
+});
+
+suite("one island's stools against two others", () => {
+  it("names each of the two once", () => {
+    const row = (id: string, x: number, y: number, side: string) =>
+      `furniture island id=${id} at (${x},${y}) size 1800x900 seating ${side} stools 3 overhang 300`;
+    // `a` faces down into the stools of `b` and of `c`, which face up and touch no island.
+    const src = plan([row("a", 1000, 0, "bottom"), row("b", 0, 1600, "top"), row("c", 2000, 1600, "top")].join("\n  "));
+    const hints = lint(src)
+      .filter((d) => d.code === "W_FURNITURE_OVERLAP")
+      .map((d) => d.hints![0]);
+    expect(hints.sort()).toEqual([expect.stringMatching(/"a" and "b"/), expect.stringMatching(/"a" and "c"/)]);
   });
 });
 

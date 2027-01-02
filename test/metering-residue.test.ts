@@ -105,16 +105,19 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
   // RM9.957 adds W_SEAT_SPACING, taken out first. Each changes only the layer map for these plans. Keep both parents'
   // digests and the original common report, all measured from one lint run.
   const decided = Object.values(DECIDED).flat().sort();
+  /** The report as it was before RM9.957: its one new layer row checked, and taken out. */
+  function beforeSeats(whole: ReturnType<typeof lintWithCoverage>): typeof whole {
+    expect(Object.keys(whole.layers).sort()).toEqual(decided);
+    const { W_SEAT_SPACING, ...layers } = whole.layers;
+    expect(W_SEAT_SPACING).toBe("validity");
+    return { ...whole, layers };
+  }
   function expectPreviousReports(
-    whole: ReturnType<typeof lintWithCoverage>,
+    report: ReturnType<typeof lintWithCoverage>,
     mainDigest: string,
     branchDigest: string,
     commonDigest: string,
   ): void {
-    expect(Object.keys(whole.layers).sort()).toEqual(decided);
-    const { W_SEAT_SPACING, ...before } = whole.layers;
-    expect(W_SEAT_SPACING).toBe("validity");
-    const report = { ...whole, layers: before };
     const { W_EXPECT_UNFULFILLED, W_BED_HEAD_AT_WINDOW, ...common } = report.layers;
     expect(W_EXPECT_UNFULFILLED).toBe("drafting");
     expect(W_BED_HEAD_AT_WINDOW).toBe("validity");
@@ -191,7 +194,7 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
   for (const [n, step, grid, warnings, digest, mainDigest, branchDigest, commonDigest, runTests] of cases)
     it(`${n} windows ${step} mm apart${grid ? ` on a ${grid} mm grid` : ""} lint to the same bytes`, () => {
       const src = stackedWindows(n, step, grid);
-      const r = lintWithCoverage(src);
+      const r = beforeSeats(lintWithCoverage(src));
       expect(r.diagnostics).toHaveLength(warnings);
       expect(sha(r)).toBe(digest);
       expectPreviousReports(r, mainDigest, branchDigest, commonDigest);
@@ -250,7 +253,7 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
   for (const [n, step, parts, warnings, digest, mainDigest, branchDigest, commonDigest, runTests] of onRuns)
     it(`${n} windows ${step} mm apart on a wall of ${parts} runs in line lint to the same bytes and count`, () => {
       const src = stackedOnRuns(n, step, parts);
-      const r = lintWithCoverage(src);
+      const r = beforeSeats(lintWithCoverage(src));
       expect(r.diagnostics).toHaveLength(warnings);
       expect(sha(r)).toBe(digest);
       expectPreviousReports(r, mainDigest, branchDigest, commonDigest);
