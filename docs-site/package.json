@@ -17,7 +17,7 @@
     "@chanmeng666/archlang-markdown": "*",
     "@fontsource-variable/archivo": "^5.3.0",
     "@fontsource-variable/public-sans": "^5.3.1",
-    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
     "vitepress": "^1.6.3",
     "vue-tsc": "^3.4.4"
   }
