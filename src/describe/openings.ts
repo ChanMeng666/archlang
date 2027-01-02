@@ -9,7 +9,7 @@ import type { StepStop } from "../lint/plan-steps.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RWindow } from "../ir.js";
 import { headAboveStorey, sillAboveStorey } from "../opening-floor.js";
-import { relationText } from "../opening-relation.js";
+import { relationText } from "../opening-run.js";
 import { connectorConnection, type RoomBox } from "../analyze.js";
 import { reportedSpaces } from "../analyze/access-graph.js";
 import { roomsOfWindow } from "../analyze/connector-facts.js";

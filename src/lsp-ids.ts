@@ -28,7 +28,7 @@
 
 import { an } from "./article.js";
 import type { AttachPos, PlanNode, Statement } from "./ast.js";
-import { jambProbes } from "./opening-relation.js";
+import { jambProbes } from "./opening-run.js";
 import { classifyLabelUses } from "./vocabulary.js";
 import { matchesLivingDining } from "./analyze/room-uses.js";
 import { namesOpenAir } from "./vocabulary-match.js";

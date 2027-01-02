@@ -71,6 +71,25 @@ export const writtenRoomsOf: Reader["writtenRoomsOf"] = (...args) => required().
 // shows it, so the preflight does not ask for it, and the first such plan is drawn again once the reader is in.
 export const readArcs: Reader["readArcs"] = (...args) => required().readArcs(...args);
 
+// Why an opening placed by relation is refused, and what to write instead (src/opening-refusals.ts, EMBED-SLIM7). A
+// source asks for `placeCorner` by its words. The compile that meets another ends, loads the reader and runs once more.
+export const cornerOnWall: Reader["cornerOnWall"] = (...args) => required().cornerOnWall(...args);
+export const pairReadRefusal: Reader["pairReadRefusal"] = (...args) => required().pairReadRefusal(...args);
+export const edgeChoices: Reader["edgeChoices"] = (...args) => required().edgeChoices(...args);
+export const refusePick: Reader["refusePick"] = (...args) => required().refusePick(...args);
+export const placeCorner: Reader["placeCorner"] = (...args) => required().placeCorner(...args);
+export const refuseApart: Reader["refuseApart"] = (...args) => required().refuseApart(...args);
+export const refuseAxisLabels: Reader["refuseAxisLabels"] = (...args) => required().refuseAxisLabels(...args);
+export const refuseOnRun: Reader["refuseOnRun"] = (...args) => required().refuseOnRun(...args);
+export const refuseOverlap: Reader["refuseOverlap"] = (...args) => required().refuseOverlap(...args);
+export const refusePosition: Reader["refusePosition"] = (...args) => required().refusePosition(...args);
+export const refuseUnseen: Reader["refuseUnseen"] = (...args) => required().refuseUnseen(...args);
+
+// Where a piece refused by `against wall` would stand (src/elements/furniture-beside.ts), in the same way, and what
+// only a `retaining` wall runs (src/elements/soil-band-cuts.ts).
+export const besideRoom: Reader["besideRoom"] = (...args) => required().besideRoom(...args);
+export const bandsOf: Reader["bandsOf"] = (...args) => required().bandsOf(...args);
+
 // What an error suggests for a misspelt name, and no part of a drawing: without the reader the error
 // comes without it. The editor, which shows suggestions, waits for the reader (compile-worker.ts).
 export const near: Reader["near"] = () => reader?.near();
