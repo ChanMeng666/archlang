@@ -310,6 +310,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inside the side strip. A corner move hint checks the outline at the proposed position. A chair
   facing along a table edge can now get `W_SEAT_FACING_AWAY`, and a table exactly at the reach
   counts, just as for a rectangular table.
+- `fix` now rolls back a pass that breaks one hard keep even if it heals another. It skips
+  a correction that would introduce `W_DRAWING_OVERFLOW` on a sheet that fit a
+  successfully compiled plan and reports why in `skipped`. Other corrections can
+  still apply. The playground's Apply fix button also checks the sheet.
+  `transform --scale` refuses a new hard failure even in a newly active branch and
+  allows an existing failure to change its residual. With stdin and only JSON
+  output, it now reports `wrote: false`.
 
 ## [1.90.0] - 2027-01-01
 
