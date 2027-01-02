@@ -34,9 +34,9 @@ node tools/editor-host/delivery/sheets.mjs new.arch --parent old.arch --brief br
   quantities. Write either again for each further file. `--parent-records`, `--record` and `--record-digest` are as in
   [the revision sheet](REVISIONS.md#your-own-drafts).
 - [The brief](REVISIONS.md#the-brief) needs these `sheets`: A101 that shows `"plan"`, D201 that shows one door, and
-  Q301 that shows `"quantities"`.
+  Q301 that shows `"quantities"`. The last may have another number of one or two capitals and up to four digits.
 - A file that is already there is not written over.
-- Exit code 1 means that the PDF was made and something is to settle first. R401 prints it too. Exit code 2 means a wrong command,
+- Exit code 1 means that the PDF was made and something is to settle first. The command prints what. Exit code 2 means a wrong command,
   or sheets that cannot be made, and then there is no file.
 
 ## References
@@ -45,7 +45,8 @@ node tools/editor-host/delivery/sheets.mjs new.arch --parent old.arch --brief br
   as well. Each row and object carries its way back. With `--no-links` the same words stand in the same places.
 - A link to a row or to the section shows just that. A link to an object on the plan shows 25 mm more on every side, so
   the object is in the middle. In the JSON these are `view_mm` and `frame_mm`.
-- On the plan, a triangle beside a name leads to the change on R401.
+- On the plan, a triangle beside a name leads to the change on R401. Only doors, openings, windows, rooms and walls with
+  an id can have one. A101 says how many other changes R401 lists, such as furniture or a door without an id.
 - A row about something that is no longer in the plan has no way to A101.
 
 ## An inset
@@ -64,6 +65,10 @@ node tools/editor-host/delivery/sheets.mjs new.arch --parent old.arch --brief br
 }
 ```
 
+The image is a file name without a folder. Save the PNG with 8 bits for each colour and without interlacing, at most
+4 MB and 16 million pixels. It is read to the last pixel first, and a damaged one ends the command with exit code 2.
+The texts have six lines under the picture.
+
 `source_hash` is the SHA-256 of the plan's text without a byte order mark. With another one the picture is left out, and the sheet says so. Nothing
 here can tell whether the picture really shows that draft. With or without it, every other part of the set is the same.
 
@@ -73,10 +78,22 @@ here can tell whether the picture really shows that draft. With or without it, e
 |---|---|
 | A sheet number used twice, left out or unknown | One number names one sheet |
 | A reference that could mean two objects | It could lead to the wrong one |
-| More rows or references than a page holds | There is no fifth page, and nothing is left out quietly |
+| More rows, text or references than a page holds | There is no fifth page |
+| An inset that is damaged, or whose texts need over six lines | It would print broken or cut |
 | The plan does not fit at the scale it prints itself | Its title block would be wrong. A plan without a scale is tried from 1:100 to 1:1000 |
 | No free place on the plan for a name | A reader on paper could not find the object |
 | A character that no font here has | It would print as an empty box |
+
+## What may be cut
+
+Cells, notes and titles are written to the end. Four things are cut, and each is a problem with exit code 1:
+
+- `foot-cut`: a name too long for its line in the foot of a sheet.
+- `value-cut`: a value of over 200 characters, of which R401 shows the beginning.
+- `name-cut`: a long name that `detail.mjs` shortens on D201.
+- `notes-cut`: more notes than D201 holds. `detail.mjs` prints them all.
+
+Where a total is made of more than eight rows, R401 names eight and the number of the others.
 
 ## Limits
 

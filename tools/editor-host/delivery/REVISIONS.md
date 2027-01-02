@@ -64,15 +64,16 @@ Each row has a number, and the same object and field keep it in the next revisio
 | `check` | What the record says of this very draft: `passed`, `failed`, `not run` or `unknown` |
 
 A zone is listed by its path, as in `change.1.zone.north.wing.fill`, and an object by the zone it is in. A placed
-component is `place`, with its position.
+component is `place`, with its position, its turn and its `arguments` as they are written.
 
-To say why a change is there, the sheet makes the parent over with what the brief asks for and nothing else.
-`cause.how` is what comes of it:
+To say why a change is there, the sheet makes the parent over with what the brief asks for and nothing else. In the line
+of an object that was asked about, only the words the brief gives are changed. Any other word that differs in that line
+is `statement-has-more`, with the words. `cause.how` is what comes of it:
 
 | `how` | Meaning |
 |---|---|
 | `asked` | The brief asks for just this, from and to. A parameter is the plan's own, never one of that name in a component |
-| `follows` | The parent made over that way has the same value |
+| `follows` | The parent made over that way has the same value, and the change is not in a line that was asked about |
 | `not asked` | It does not. The text says which changed line it comes from, if that is known |
 | `unexplained` | It does not, the object's own line is the same, and what moved it is not known |
 
@@ -99,8 +100,12 @@ It is not an approval either.
 | An object without an id goes, and its words still stand in a comment or on another storey | `change-not-asked` |
 | A component's own `let` is changed in place of the plan's | `asked-not-done`, and the change is `not asked` |
 | A placed component moves, and the lines inside it stay | A `place` row, and `change-not-asked` |
+| A component is moved as asked and is given another value too | An `arguments` row, and `statement-has-more` |
+| A line that was asked about gets a `mirror`, a hinge or an `open between` as well | `statement-has-more`, and a row for what it changes |
+| A new object was asked for, and something else changed with it | The new object is taken out again and the rest compared |
 | A warning is new | `new-warning`, unless the plan gives its reason with `expect` |
-| The drawing differs and no row says where | `drawing-differs` |
+| The drawing differs on any storey and no row says where | `drawing-differs` |
+| The parent cannot be drawn with just what was asked for | `drawing-not-compared` |
 | What was asked for did not happen | `asked-not-done` |
 | The text is not the one the host selected, though it draws the same | `not-the-selected-draft`, and the draft stays a candidate |
 | The brief names an object or a field that is not there | `keep-not-compared`, never `same` |
@@ -110,7 +115,17 @@ It is not an approval either.
 
 - It reads the two texts. It measures no site and opens no PDF, and the sheet has a `not run` row for each.
   The receipt for the issued PDF is kept outside it.
-- It compares what the drawing holds. A line that changes none of that, such as a comment, is listed by its number only.
-- If the walls made by `walls from rooms` change because its own line did, that is `not asked`. The brief cannot name that line.
+- It compares what the drawing holds. A line that changes none of that is listed by its number only, under `Still to
+  check`, and does not change the exit code. Comments are like that, and so are the `slab` and `clear` of a `level`
+  and every `keep` line. Read those lines yourself.
+- A new object is asked for as `{"object": "bed", "field": "exists", "from": false, "to": true}`, and one that goes with
+  the two the other way round. The brief cannot say what a new object is like, so the sheet sends you to its line.
+- When in doubt it reports. These stand under `To settle first` though they may be just what was wanted:
+  - a value the line writes another way than the brief: an expression, a parameter's name, or a door's place measured
+    along a wall that does not start at 0. Ask for the parameter where there is one, and else read the line yourself
+  - what changes with the line that was asked about, such as the rooms a moved door joins, until the brief asks for it too
+  - each wall that `walls from rooms` makes, until the brief names it, as in `"object": "bedroom|living"`
+  - what a new object changes in others, and a field of the whole drawing, such as its name
+- Two drawings with the same marks in another order are under `Still to check`.
 - Up to 2000 objects in a draft, and the limits of the quantities. A brief has up to 200 changes, 200 kept objects and 32 sheets.
 - No file imports, as in the other examples here.

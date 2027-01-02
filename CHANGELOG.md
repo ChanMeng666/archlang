@@ -132,6 +132,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/REVISIONS.md)
+  also makes the revision sheet of two drafts. It lists what changed in the drawing, with the values before and after, who
+  asked for it and the sheets it touches, what was to stay and whether it did, the quantities that moved, the warnings,
+  and which checks passed, failed, never ran or are unknown. Changes that cancel out in a total are still listed one by
+  one, and a line that changes more than was asked is named with the words. Lines that change nothing drawn, such as a
+  `keep`, are given by number only. It also checks such a sheet when one is sent back.
 - In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)
   also draws a detail of one door to scale. The widths at the stop and at the handle each run between the two
   faces they are taken from, apart from the plan's estimate. A width the records do not settle is left
@@ -142,11 +148,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
   measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
   over, and keeps a withdrawn phase in sight and out of the order.
-- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/REVISIONS.md)
-  also makes the revision sheet of two drafts. It lists each change with its figures before and after, who asked for it
-  and the sheets it touches, what was to stay and whether it did, the quantities that moved, the warnings, and which
-  checks passed, failed, never ran or are unknown. Changes that cancel out in a total are still listed one by one.
-  It also checks such a sheet when one is sent back.
 - In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/SHEETS.md)
   also puts the plan, the detail of one door, the quantities and the revision sheet into one four-page PDF. Each
   door, room, window and row refers to where it stands on the other sheets and back, as a link and in print.

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 import { compile, describe, doorSwing, toPdf } from "@chanmeng666/archlang";
 import { digest } from "../handoff.mjs";
 import { doorDetail } from "./detail.mjs";
@@ -23,7 +24,7 @@ import {
 } from "./evidence.mjs";
 import { exampleEvidence } from "./parts.mjs";
 import { quantityTable } from "./quantities.mjs";
-import { briefOf, exampleInputs, revisionTable } from "./revision.mjs";
+import { briefOf, exampleInputs, NOT_COMPARED, revisionTable } from "./revision.mjs";
 
 const FORMAT = "delivery-sheets/1";
 const REVISIONS = "R401";
@@ -40,18 +41,25 @@ const LOW = 268;
 const ROUND = 25;
 const MAX_IMAGE = 4 * 1024 * 1024;
 const MAX_PIXELS = 16e6;
-const MAX_CELL = 240;
+/** More than this in one cell or note is over a page anyway. */
+const MAX_CELL = 20_000;
+/** What a sheet's number may look like, so that it fits its corner and the index. */
+const SHEET_NO = /^[A-Z]{1,2}-?\d{1,4}$/;
 const MAX_TAGS = 60;
 const INK = "#111111";
 const LINK = "#075880";
 const MARK = "#a3330a";
 const TITLES = { plan: "Plan", detail: "Detail of one door", quantities: "Quantities", revisions: "Revision sheet" };
+/** Problems of R401 whose row already shows what is wrong. */
+const TOLD = ["change-not-asked", "new-warning"];
 const DOORWAYS = ["door", "opening", "wall"];
 
 const few = (list) =>
   list.length > 8 ? `${list.slice(0, 8).join(", ")} and ${list.length - 8} more` : list.join(", ");
-const short = (value, max = MAX_CELL) => {
-  const all = [...String(value).replace(/\p{C}/gu, "\uFFFD")];
+const clean = (value) => String(value).replace(/\p{C}/gu, "\uFFFD");
+/** For messages. What stands on a sheet is written in full, or its cut is a problem of its own. */
+const short = (value, max = 200) => {
+  const all = [...clean(value)];
   return all.length > max ? `${all.slice(0, max - 1).join("")}…` : all.join("");
 };
 const objectKey = (o) => `${o.level}.${o.kind}.${o.id}`;
@@ -101,6 +109,11 @@ function gather(inputs) {
     quantities: tableSheet.no,
     revisions: REVISIONS,
   };
+  for (const no of Object.values(numbers))
+    if (!SHEET_NO.test(no))
+      fail(
+        `Sheet ${short(JSON.stringify(no), 40)} needs a number of one or two capitals and up to four digits, like Q301`,
+      );
   if (new Set(Object.values(numbers)).size !== 4)
     fail(`Two sheets would carry one number: ${Object.values(numbers).join(", ")}`);
   if (numbers.detail !== detail.sheet || numbers.plan !== detail.plan_sheet)
@@ -218,9 +231,9 @@ function relate(data) {
       r.objects.filter((id) => (byId.get(`${r.level ?? here.level} ${id}`) ?? []).length),
     );
   for (const r of revisions.checks) noted(r, []);
-  // A name for each place that no page order changes. Readers look these up in byte order, so they are plain digits.
-  for (const [i, name] of [...places.keys()].sort().entries())
-    places.get(name).dest = `d${String(i + 1).padStart(6, "0")}`;
+  // A name for each place that no page order changes. Readers look these up in byte order, and the writer sorts them by
+  // the alphabet. Plain digits stand before every sheet number in both.
+  for (const [i, name] of [...places.keys()].sort().entries()) places.get(name).dest = String(i + 1).padStart(6, "0");
   return { places, refs, view };
 }
 
@@ -283,6 +296,9 @@ function sheetPen(doc, missing) {
     for (const run of runs) {
       let left = run.text;
       while (left) {
+        const rest = left;
+        // No line holds a thousand characters, so a very long word is not measured whole for each line.
+        if (left.length > 1000) left = left.slice(0, 1000).replace(/[\uD800-\uDBFF]$/, "");
         let w = width(left, size);
         if (at && at + w > room) {
           lines.push([]);
@@ -298,18 +314,21 @@ function sheetPen(doc, missing) {
         }
         lines.at(-1).push({ ...run, text: part, x: at, w });
         at += w + (run.to ? 1.2 : gap);
-        left = left.slice(part.length);
+        left = rest.slice(part.length);
       }
     }
     return lines;
   };
   return { doc, width, write, line, box, fit, flow };
 }
-const words = (body, more = {}) =>
-  short(body)
+const words = (body, more = {}) => {
+  const all = clean(body);
+  if (all.length > MAX_CELL) fail(`${short(all, 60)} needs more than one page, and this set has four`);
+  return all
     .split(" ")
     .filter(Boolean)
     .map((w) => ({ text: w, ...more }));
+};
 
 /** The font is the compiler's own. The larger one is taken only when a name needs it. */
 async function faces() {
@@ -334,6 +353,73 @@ async function faces() {
   ];
 }
 
+const CRC = Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1;
+  return n >>> 0;
+});
+function crc(bytes) {
+  let n = 0xffffffff;
+  for (const b of bytes) n = CRC[(n ^ b) & 255] ^ (n >>> 8);
+  return ~n >>> 0;
+}
+const CHANNELS = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+
+/**
+ * Read a PNG to the last pixel before the PDF writer sees it, which trusts the file: it copies broken pixels as they
+ * are, and unpacks others later, where nobody can catch what it throws. Only the parts checked here go on to it.
+ */
+function picture(png, what) {
+  const bad = (why) => fail(`${what} cannot be used: ${why}`);
+  const sign = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (!png.subarray(0, 8).equals(sign)) fail(`${what} is not a PNG`);
+  const kept = [sign];
+  const data = [];
+  let [head, palette, clear, ended] = [null, 0, false, false];
+  for (let at = 8; !ended; ) {
+    if (at + 12 > png.length) bad("the file ends too early");
+    const size = png.readUInt32BE(at);
+    const end = at + 12 + size;
+    if (end > png.length) bad("the file ends too early");
+    const type = png.toString("latin1", at + 4, at + 8);
+    const body = png.subarray(at + 8, end - 4);
+    if (crc(png.subarray(at + 4, end - 4)) !== png.readUInt32BE(end - 4)) bad(`its ${short(type, 8)} part is damaged`);
+    if (!head) {
+      if (type !== "IHDR" || size !== 13) bad("it does not begin with its size");
+      head = { w: body.readUInt32BE(0), h: body.readUInt32BE(4), depth: body[8], kind: body[9] };
+      if (!head.w || !head.h || head.w * head.h > MAX_PIXELS) bad(`it must have 1 to ${MAX_PIXELS} pixels`);
+      if (head.depth !== 8 || !CHANNELS[head.kind] || body[10] || body[11] || body[12])
+        bad("save it with 8 bits for each colour and without interlacing");
+    } else if (type === "PLTE") {
+      if (palette || data.length || !size || size % 3 || size > 768) bad("its colour table is broken");
+      palette = size / 3;
+    } else if (type === "tRNS") {
+      if (head.kind !== 3 || clear || data.length || size > palette) bad("its transparency is of a kind not read here");
+      clear = true;
+    } else if (type === "IDAT") data.push(body);
+    else if (type === "IEND") ended = true;
+    else if (type[0] < "a") bad(`its ${short(type, 8)} part is not known here`);
+    if (["IHDR", "IDAT", "IEND", "tRNS"].includes(type) || (type === "PLTE" && head.kind === 3))
+      kept.push(png.subarray(at, end));
+    at = end;
+  }
+  if (head.kind === 3 && !palette) bad("its colour table is broken");
+  const row = 1 + head.w * CHANNELS[head.kind];
+  const packed = Buffer.concat(data);
+  let pixels;
+  let used;
+  try {
+    // One byte of room over what the size needs, so that a file which unpacks to more stops there.
+    const out = inflateSync(packed, { maxOutputLength: row * head.h + 1, info: true });
+    pixels = out.buffer;
+    used = out.engine.bytesWritten;
+  } catch {
+    bad("its pixels do not unpack to its size");
+  }
+  if (pixels.length !== row * head.h || used !== packed.length) bad("its pixels do not unpack to its size");
+  for (let at = 0; at < pixels.length; at += row) if (pixels[at] > 4) bad("its pixels are broken");
+  return { bytes: Buffer.concat(kept), w: head.w, h: head.h };
+}
+
 function readInset(inset, now) {
   if (inset === undefined) return null;
   const what = "The inset";
@@ -344,11 +430,7 @@ function readInset(inset, now) {
   const { png } = inset;
   if (!(png instanceof Uint8Array) || png.length > MAX_IMAGE)
     fail(`${what} must be a PNG of at most ${MAX_IMAGE} bytes`);
-  const bytes = Buffer.from(png);
-  if (bytes.length < 33 || bytes.toString("latin1", 1, 4) !== "PNG" || bytes.toString("latin1", 12, 16) !== "IHDR")
-    fail(`${what} is not a PNG`);
-  const [w, h] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
-  if (!w || !h || w * h > MAX_PIXELS) fail(`${what} must have at most ${MAX_PIXELS} pixels`);
+  const { bytes, w, h } = picture(Buffer.from(png), what);
   return { ...said, source_hash: String(inset.source_hash), bytes, w, h, same: inset.source_hash === now };
 }
 
@@ -424,15 +506,29 @@ async function drawPlan(PDFDocument, doc, font, data, missing, notes) {
 }
 
 /** What a name on the plan has to keep clear of: words, walls, leaves. */
-function occupied(plan, objects) {
+function occupied(plan, objects, width) {
   const boxes = [];
   for (const { prim } of plan.scene.nodes) {
     if (prim.t !== "text") continue;
     const [x, y] = plan.at(prim.at.x, prim.at.y);
     const h = prim.size / plan.scale;
-    const w = [...prim.value].length * h * 0.62;
-    const shift = prim.anchor === "middle" ? w / 2 : prim.anchor === "end" ? w : 0;
-    boxes.push(prim.rotate ? { x: x - w / 2, y: y - w / 2, w, h: w } : { x: x - shift, y: y - h, w, h: 1.6 * h });
+    const turn = ((prim.rotate ?? 0) * Math.PI) / 180;
+    const { lines, pitch } = prim.block ?? { lines: [prim.value], pitch: 0 };
+    for (const [i, body] of lines.entries()) {
+      const w = width(body, h);
+      const left = prim.anchor === "middle" ? -w / 2 : prim.anchor === "end" ? -w : 0;
+      const down = ((i - (lines.length - 1) / 2) * pitch) / plan.scale;
+      boxes.push(
+        around(
+          [left, left + w].flatMap((p) =>
+            [down - 0.8 * h, down + 0.8 * h].map((q) => [
+              x + p * Math.cos(turn) - q * Math.sin(turn),
+              y + p * Math.sin(turn) + q * Math.cos(turn),
+            ]),
+          ),
+        ),
+      );
+    }
   }
   for (const o of objects) {
     if (o.swing) {
@@ -531,7 +627,7 @@ async function write(PDFDocument, font, data, graph, choice) {
     font: null,
     autoFirstPage: false,
     // The one thing in the file that would otherwise change from run to run, as in the compiler's own writer.
-    info: { CreationDate: new Date(0), Title: short(`${data.project}, revision ${revision.id}`, 200) },
+    info: { CreationDate: new Date(0), Title: clean(`${data.project}, revision ${revision.id}`) },
   });
   const chunks = [];
   const done = new Promise((ok, no) => {
@@ -549,7 +645,7 @@ async function write(PDFDocument, font, data, graph, choice) {
 
   const pageOf = (no) => order.indexOf(no) + 1;
   const goal = (name) => graph.places.get(name);
-  const labelOf = (name) => `${goal(name).sheet} ${short(goal(name).label, 200)}`;
+  const labelOf = (name) => `${goal(name).sheet} ${clean(goal(name).label)}`;
   const refsOf = (name) => graph.refs.get(name).map((to) => ({ text: labelOf(to), to }));
   const hot = (from, to, r) => {
     made.push({ from, to, page: sheet.page, rect: r });
@@ -593,9 +689,17 @@ async function write(PDFDocument, font, data, graph, choice) {
     p.write(12, 281, no, { size: 6, bold: true });
     p.write(12, 287, `Page ${pageOf(no)} of ${order.length}`);
     const files = [revision, ...quantities.evidence, ...detail.evidence].map(
-      (f) => `${short(f.file, 40)} ${(f.digest ?? digest(f.source)).slice(0, 12)}`,
+      (f) => `${f.file} ${(f.digest ?? digest(f.source)).slice(0, 12)}`,
     );
-    const say = (y, body, more = {}) => p.write(40, y, p.fit(short(body, 400), 170, more.size ?? 2.4), more);
+    // D201 has its references to the right of these lines.
+    const room = kinds.get(no) === "detail" ? 185 : 280;
+    const say = (y, body, more = {}) => {
+      const all = clean(body);
+      const line = p.fit(all.slice(0, 1000), room, more.size ?? 2.4);
+      if (line !== all)
+        notes.push({ sheet: no, code: "foot-cut", detail: `its foot has no room for all of "${line}"` });
+      p.write(40, y, line, more);
+    };
     say(
       276,
       TITLES[kinds.get(no)] + (kinds.get(no) === "detail" ? `: door ${detail.door}, level ${detail.level}` : ""),
@@ -631,8 +735,7 @@ async function write(PDFDocument, font, data, graph, choice) {
       x += c.w;
       return from;
     });
-    p.write(x0, y, head, { size: 3.6, bold: true });
-    y += 5.5;
+    y = put(p.flow(words(head, { bold: true }), 396, 3.6), x0, y, 3.6, 4.6) + 0.9;
     for (const [i, c] of columns.entries()) p.write(at[i], y, c.name, { bold: true });
     y += 1.4;
     p.line(x0, y, x, y, 0.35);
@@ -676,7 +779,7 @@ async function write(PDFDocument, font, data, graph, choice) {
             0.6,
           ),
         );
-      const taken = [...occupied(plan, all), ...near];
+      const taken = [...occupied(plan, all, p.width), ...near];
       // A room's name has only the room to stand in, so it is the first to choose.
       const order_ = { room: 0, door: 1, window: 2, opening: 3, wall: 4 };
       listed.sort(([, a], [, b]) => order_[a.object.kind] - order_[b.object.kind]);
@@ -684,7 +787,7 @@ async function write(PDFDocument, font, data, graph, choice) {
       for (const [name, { object }] of listed) {
         const first = refsOf(name)[0]?.to;
         const change = graph.refs.get(name).find((to) => changed.has(to));
-        const body = short(object.id, 40);
+        const body = clean(object.id);
         const w = p.width(body, 2.6);
         const { frame, tag } = placeTag({ ...object, near }, plan, { w: w + 1.6 + (change ? 4 : 0), h: 3.8 }, taken);
         taken.push(tag);
@@ -710,11 +813,26 @@ async function write(PDFDocument, font, data, graph, choice) {
         aim(name, frame, ROUND);
       }
       p.write(12, 266, `Plan, scale 1:${scale}`, { size: 3.2, bold: true });
-      p.write(
-        60,
-        266,
-        `A triangle marks what changed since ${short(parent.id, 40)}. The index says where each object goes on.`,
-      );
+      // R401 also has changes that no mark here can stand for.
+      const marked = new Set(listed.flatMap(([name]) => graph.refs.get(name)));
+      const unmarked = {
+        // A parameter is drawn nowhere itself. What followed from it has rows of its own.
+        changes: revisions.changes.filter((c) => c.kind !== "let" && !marked.has(JSON.stringify([REVISIONS, c.no])))
+          .length,
+        only_before: revisions.unpaired.reduce((n, u) => n + u.only_before.count, 0),
+        only_now: revisions.unpaired.reduce((n, u) => n + u.only_after.count, 0),
+      };
+      const without = [
+        unmarked.changes ? `changes to other things: ${unmarked.changes}` : null,
+        unmarked.only_before ? `things without an id, only before: ${unmarked.only_before}` : null,
+        unmarked.only_now ? `things without an id, only now: ${unmarked.only_now}` : null,
+        revisions.problems.some((q) => ["drawing-differs", "drawing-not-compared"].includes(q.code))
+          ? "and perhaps more, which no row names"
+          : null,
+      ].filter(Boolean);
+      const legend = `A triangle marks a door, opening, window, room or wall with an id that changed since the draft this one was made from.${without.length ? ` Without a triangle, see ${REVISIONS}: ${without.join(", ")}.` : ""} The index says where each object goes on.`;
+      const said = p.flow(words(legend), 246, 2.4);
+      put(said, 60, Math.max(263, 269.1 - 3.1 * said.length), 2.4, 3.1);
 
       let y = 14;
       p.write(INSET.x, y, "Where each object goes on", { size: 3.2, bold: true });
@@ -739,8 +857,9 @@ async function write(PDFDocument, font, data, graph, choice) {
         const said = inset.same
           ? `Not to scale. ${inset.projection}, seen from ${inset.view}. Shows ${inset.shows}. Left out: ${inset.missing}. Assumed: ${inset.assumes}`
           : "Inset left out: it was not made from this draft.";
-        for (const [i, runs] of p.flow(words(said, {}), INSET.w, 2).slice(0, 6).entries())
-          put([runs], INSET.x, INSET.y + INSET.h + 3 + i * 2.6, 2, 2.6);
+        const lines = p.flow(words(said), INSET.w, 2);
+        if (lines.length > 6) fail("What the inset says of itself needs more than the six lines under it. Shorten it");
+        put(lines, INSET.x, INSET.y + INSET.h + 3, 2, 2.6);
       }
       const [x0, y0] = at(0, 0);
       const views = [
@@ -756,6 +875,7 @@ async function write(PDFDocument, font, data, graph, choice) {
             h: (plan.scene.bounds.maxY - plan.scene.bounds.minY) / scale,
           },
           drawing_mm: size,
+          unmarked,
           model_zero_mm: { x: x0, y: y0 },
         },
       ];
@@ -770,6 +890,9 @@ async function write(PDFDocument, font, data, graph, choice) {
         const n = (key) => Number(a[key]);
         const points = a.points?.split(" ").map((q) => q.split(",").map(Number));
         if (tag === "text") {
+          if (a["data-key"] === "note.more") notes.push({ sheet: no, code: "notes-cut", detail: body });
+          // detail.mjs shortens long names where they stand.
+          else if (body.includes("…")) notes.push({ sheet: no, code: "name-cut", detail: `it has "${body}"` });
           const turn = a.transform ? -90 : 0;
           p.write(n("x"), n("y"), body, {
             size: n("font-size"),
@@ -829,10 +952,10 @@ async function write(PDFDocument, font, data, graph, choice) {
       const mm2 = (r, v) => (r.unit === "mm2" && v !== null ? ` (${v.toLocaleString("en-US")} mm²)` : "");
       const y = table(
         no,
-        `Quantities of revision ${short(revision.id, 60)}, compared with ${short(parent.id, 60)}`,
+        `Quantities of revision ${revision.id}, compared with ${parent.id}`,
         [
           { name: "Row", w: 46, of: (r) => words(r.no, { bold: true }) },
-          { name: "Objects", w: 42, of: (r) => words(r.objects.length ? few(r.objects) : "none") },
+          { name: "Objects", w: 42, of: (r) => words(r.objects.join(", ") || "none") },
           { name: "Figure", w: 40, of: (r) => words(`${known(r.shown)}${mm2(r, r.raw)}`) },
           {
             name: "Worked out as, and what it counts",
@@ -847,8 +970,8 @@ async function write(PDFDocument, font, data, graph, choice) {
               words(
                 [
                   `${known(r.before.shown)}, change ${r.change === null ? `unknown: ${r.change_reason}` : `${r.change_shown}${r.change ? mm2(r, r.change).replace("-", "−") : ""}`}`,
-                  r.no_longer?.length ? `No longer: ${few(r.no_longer.map((o) => o.id))}` : null,
-                  r.newly?.length && r.before.raw ? `New: ${few(r.newly)}` : null,
+                  r.no_longer?.length ? `No longer: ${r.no_longer.map((o) => o.id).join(", ")}` : null,
+                  r.newly?.length && r.before.raw ? `New: ${r.newly.join(", ")}` : null,
                 ]
                   .filter(Boolean)
                   .join(". "),
@@ -857,7 +980,7 @@ async function write(PDFDocument, font, data, graph, choice) {
           {
             name: "From",
             w: 44,
-            of: (r) => words(few(r.sources.map((s) => `${s.file}:${s.line}`)) || (r.field ?? "the rows above")),
+            of: (r) => words(r.sources.map((s) => `${s.file}:${s.line}`).join(", ") || (r.field ?? "the rows above")),
           },
           { name: "See also", w: 80, of: (_, name) => refsOf(name) },
         ],
@@ -881,12 +1004,25 @@ async function write(PDFDocument, font, data, graph, choice) {
 
     revisions(no) {
       const r = revisions;
+      // revision.mjs names the first few, and cuts a long value to 200 characters. Both are said here.
+      const some = (list, count) =>
+        `${list.join(", ")}${count > list.length ? ` and ${count - list.length} more` : ""}`;
+      const whole = (row, value) => {
+        if (value?.length > 200 && value.endsWith("…"))
+          notes.push({ sheet: no, code: "value-cut", detail: `${row} shows only the first 200 characters of a value` });
+        return value;
+      };
+      const kept = (k) => {
+        if (k.field === null || k.after === undefined) return "";
+        const v = k.after === null ? "none" : (k.after.starts ?? k.after);
+        return `, ${whole(k.no, typeof v === "string" ? v : JSON.stringify(v))}`;
+      };
       const count = (u) =>
         `${u.only_before.count} only in ${parent.id}, ${u.only_after.count} only in ${revision.id}, without an id`;
       const rows = [
         ...r.changes.map((c) => ({
           no: c.no,
-          what: `${c.before_shown} to ${c.after_shown}${c.change_shown ? ` (${c.change_shown})` : ""}`,
+          what: `${whole(c.no, c.before_shown)} to ${whole(c.no, c.after_shown)}${c.change_shown ? ` (${c.change_shown})` : ""}`,
           why: `${c.cause.how}: ${c.cause.text}${c.cause.cite ? `. ${c.cause.cite}` : ""}`,
           next: c.next,
         })),
@@ -897,13 +1033,16 @@ async function write(PDFDocument, font, data, graph, choice) {
           why:
             q.cause.text ??
             (q.cause.made_of_count
-              ? `made of ${few(q.cause.made_of.map((m) => `${m.row} ${m.change_shown}`))}`
-              : `follows ${few(q.cause.because)}`),
+              ? `made of ${some(
+                  q.cause.made_of.map((m) => `${m.row} ${m.change_shown}`),
+                  q.cause.made_of_count,
+                )}`
+              : `follows ${some(q.cause.because, q.cause.because_count)}`),
           next: q.next,
         })),
         ...r.keep.map((k) => ({
           no: k.no,
-          what: `${k.status}${typeof k.after === "number" ? `, ${k.after}` : ""}`,
+          what: `${k.status}${k.status === NOT_COMPARED ? "" : kept(k)}`,
           why: `to stay: ${k.asked}`,
           next: k.next,
         })),
@@ -917,7 +1056,7 @@ async function write(PDFDocument, font, data, graph, choice) {
       ];
       const y = table(
         no,
-        `Revision ${short(revision.id, 60)}, made from ${short(parent.id, 60)}: ${short(r.reason.text, 120)}`,
+        `Revision ${revision.id}, made from ${parent.id}: ${r.reason.text}`,
         [
           { name: "Row", w: 78, of: (row) => words(row.no, { bold: true }) },
           { name: "Before and after, or what was found", w: 82, of: (row) => words(row.what) },
@@ -941,29 +1080,30 @@ async function write(PDFDocument, font, data, graph, choice) {
         no,
         "What this sheet is",
         [
-          `${revision.id} ${standing}. This sheet approves nothing. Draft to go back to: ${last.revision ?? "another draft"} ${last.source_hash.slice(0, 12)}, ${last.from === "checks" ? "every check in the record passed" : "the host's own, not checked here"}.`,
+          `${revision.id} ${standing}. This sheet approves nothing. Draft to go back to: ${last.revision ?? "another draft"} ${last.source_hash.slice(0, 12)}, ${last.from === "checks" ? `every check in the record passed${last.locked.length ? "" : ". No lock was checked, as the record names none"}` : "the host's own, not checked here"}.`,
         ],
         y,
       );
       next = list(no, "Calls in the record", calls, next);
       const settle = [
-        ...r.problems.filter((q) => !q.no).map((q) => `${q.code}: ${q.detail}`),
-        // What is wrong with a row stands in the row. Here the rows are named, and not told again.
-        ...[...new Set(r.problems.filter((q) => q.no).map((q) => q.code))].map(
-          (code) =>
-            `${code}: ${r.problems
-              .filter((q) => q.no && q.code === code)
-              .map((q) => q.no)
-              .join(", ")}`,
-        ),
+        // These two say in their row what is wrong, so here the rows are only named. The others bring their reason.
+        ...r.problems
+          .filter((q) => !TOLD.includes(q.code))
+          .map((q) => `${q.code}: ${q.no ? `${q.no}, ` : ""}${q.detail.replaceAll("→", "to")}`),
+        ...TOLD.map((code) => [code, r.problems.filter((q) => q.code === code).map((q) => q.no)])
+          .filter(([, rows]) => rows.length)
+          .map(([code, rows]) => `${code}: ${rows.join(", ")}`),
         ...detail.problems.map((q) => `${q.code}: ${q.door} ${q.parts.join(" and ")}, ${q.detail}`),
       ];
       next = list(no, "To settle first", settle, next);
-      // A check that did not run has its own row above.
+      // A check that did not pass says so in its row. What a passed one leaves open is said only here.
+      const passed = new Set(r.checks.filter((c) => c.status === "passed").map((c) => c.no));
       list(
         no,
         "Still to check",
-        r.to_check.filter((c) => !c.no?.startsWith("check.")).map((c) => `${c.no ? `${c.no}: ` : ""}${c.needs}`),
+        r.to_check
+          .filter((c) => !c.no?.startsWith("check.") || passed.has(c.no))
+          .map((c) => `${c.no ? `${c.no}: ` : ""}${c.needs}`),
         next,
       );
       return { scales: "No scale", views: [] };
@@ -1021,7 +1161,7 @@ export async function sheetSet(inputs, options = {}) {
   const { links = true } = options;
   if (typeof links !== "boolean") fail("links must be true or false");
   const inset = readInset(options.inset, revisions.revision.source_hash);
-  data.project = short(data.plan.storeys[0].ir.name || revision.file, 120);
+  data.project = data.plan.storeys[0].ir.name || revision.file;
 
   let PDFDocument;
   try {
@@ -1053,7 +1193,7 @@ export async function sheetSet(inputs, options = {}) {
       detail: `${q.no ? `${q.no}, ` : ""}${q.detail}`,
     })),
     ...data.detail.problems.map((q) => ({ sheet: numbers.detail, code: q.code, detail: `${q.door}, ${q.detail}` })),
-    ...out.notes.map((q) => ({ sheet: numbers.plan, ...q })),
+    ...out.notes.map((q) => ({ sheet: numbers.plan, ...q, detail: short(q.detail, 400) })),
   ];
   if (inset && !inset.same)
     problems.push({
@@ -1123,7 +1263,10 @@ function insetFile(path) {
     { file: basename(path), version: "1", text: readText(path).replace(/[\r\n]+/g, " ") },
   ]);
   const { image, ...said } = records[0]?.value ?? fail(`${basename(path)} is empty`);
-  const file = resolve(dirname(path), text(image, "The inset's image"));
+  const of = text(image, "The inset's image");
+  // The picture stands beside the file that names it, and nowhere else.
+  if (/[\\/:]/.test(of) || /^\.+$/.test(of)) fail("The inset's image must be a file name without a folder");
+  const file = resolve(dirname(path), of);
   try {
     const stat = statSync(file);
     if (!stat.isFile() || stat.size > MAX_IMAGE) fail(`${basename(file)} must be a PNG of at most ${MAX_IMAGE} bytes`);

@@ -1,8 +1,10 @@
 /** The plan, a detail, the quantities and the revision sheet as one PDF, measured and followed in the file itself (AF132). */
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
+import { connect } from "../packages/mcp/test/helpers.js";
 import { sha256 } from "./helpers/digest.js";
 import { pdfObjects, pdfOperators } from "./helpers/pdf-content.js";
 import { withTmpDir } from "./helpers/tmp.js";
@@ -10,6 +12,8 @@ import { withTmpDir } from "./helpers/tmp.js";
 import { revisions } from "../tools/editor-host/delivery/evidence.mjs";
 // @ts-expect-error plain repository example outside the TypeScript program
 import { exampleSet, main, sheetSet } from "../tools/editor-host/delivery/sheets.mjs";
+// @ts-expect-error plain repository example outside the TypeScript program
+import { fakeClient, start } from "../tools/editor-host/receipts.mjs";
 
 type Row = Record<string, any>;
 type Box = [number, number, number, number];
@@ -17,7 +21,8 @@ interface Page {
   size: [number, number];
   /** Straight pieces of every stroked path, in millimetres from the top left. */
   lines: Box[];
-  texts: { at: [number, number]; text: string }[];
+  /** `box` holds the letters: as wide as the font says, from a little under the line to the capitals. */
+  texts: { at: [number, number]; text: string; box: Box }[];
   images: number;
   links: { rect: Box; page: number; to: Box | null }[];
 }
@@ -60,7 +65,9 @@ function read(pdf: Uint8Array): Page[] {
         for (const range of map.matchAll(/<([0-9a-f]+)> <([0-9a-f]+)> \[([^\]]*)\]/gi))
           for (const [i, hex] of [...range[3]!.matchAll(/<([0-9a-f ]+)>/gi)].entries())
             glyphs.set(Number.parseInt(range[1]!, 16) + i, utf16(hex[1]!.replaceAll(" ", "")));
-        return [m[1]!, glyphs] as const;
+        const below = /\/DescendantFonts \[(\d+) 0 R\]/.exec(get(m[2]!).dict)![1]!;
+        const wide = numbers(/\/W \[0 \[([^\]]*)\]/.exec(get(below).dict)![1]!);
+        return [m[1]!, { glyphs, wide }] as const;
       }),
     );
     const page: Page = { size: [w! * MM, h! * MM], lines: [], texts: [], images: 0, links: [] };
@@ -81,7 +88,8 @@ function read(pdf: Uint8Array): Page[] {
     let path: Box[] = [];
     let start: [number, number] = [0, 0];
     let pen = start;
-    let font = new Map<number, string>();
+    let font = { glyphs: new Map<number, string>(), wide: [] as number[] };
+    let size = 0;
     let text = ctm;
     for (const { op, args } of pdfOperators(get(ref(dict, "Contents")!).stream!)) {
       const n = args.map(Number);
@@ -103,11 +111,27 @@ function read(pdf: Uint8Array): Page[] {
       } else if (/^(S|f\*?|B\*?|n)$/.test(op)) {
         if (/[SB]/.test(op)) page.lines.push(...path);
         path = [];
-      } else if (op === "Tf") font = fonts.get(args[0]!.slice(1))!;
-      else if (op === "Tm") text = multiply(n, ctm);
+      } else if (op === "Tf") {
+        font = fonts.get(args[0]!.slice(1))!;
+        size = n[1]!;
+      } else if (op === "Tm") text = multiply(n, ctm);
       else if (op === "TJ") {
-        const codes = [...args[0]!.matchAll(/<([0-9a-f]+)>/gi)].flatMap((m) => m[1]!.match(/.{4}/g)!);
-        page.texts.push({ at: at(0, 0, text), text: codes.map((c) => font.get(Number.parseInt(c, 16))).join("") });
+        const codes = [...args[0]!.matchAll(/<([0-9a-f]+)>/gi)]
+          .flatMap((m) => m[1]!.match(/.{4}/g)!)
+          .map((c) => Number.parseInt(c, 16));
+        const kern = [...args[0]!.matchAll(/(?<=[\s[>])-?[\d.]+(?=[\s\]<])/g)].reduce(
+          (sum, m) => sum + Number(m[0]),
+          0,
+        );
+        const w = ((codes.reduce((sum, c) => sum + font.wide[c]!, 0) - kern) / 1000) * size;
+        const [low, high] = [-0.21 * size, 0.75 * size];
+        const corners = [at(0, low, text), at(w, low, text), at(0, high, text), at(w, high, text)];
+        const [xs, ys] = [corners.map((q) => q[0]), corners.map((q) => q[1])];
+        page.texts.push({
+          at: at(0, 0, text),
+          text: codes.map((c) => font.glyphs.get(c)).join(""),
+          box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+        });
       } else if (op === "Do") page.images++;
     }
     for (const m of (/\/Annots \[([^\]]*)\]/.exec(dict)?.[1] ?? "").matchAll(/(\d+) 0 R/g)) {
@@ -150,6 +174,15 @@ function building(page: Page, least = 70) {
     plan,
   };
 }
+/** Every word is inside the border of its sheet, and none of the foot's runs into the corner with the index. */
+function framed(file: Page[]) {
+  for (const page of file)
+    for (const { box, text } of page.texts) {
+      expect(box[0] >= 7 && box[1] >= 7 && box[2] <= 413 && box[3] <= 290, `${text}: ${box}`).toBe(true);
+      if (box[1] > 271 && box[0] < 324) expect(box[2], text).toBeLessThan(324);
+    }
+}
+const meet = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 const upright = (lines: Box[]) => lines.filter(([x0, , x1]) => near(x0, x1));
 
 /** A plan of one's own, with a brief that asks for nothing. */
@@ -209,6 +242,18 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("the four sheets as one PDF", { 
             ),
           ).toBe(true);
       }
+    });
+
+    it("keeps every word inside its border, and its place names in byte order", () => {
+      framed(pages);
+      // A reader may look a name up by halving the list, so it has to be sorted the way bytes are.
+      const names = [
+        ...Buffer.from(c.pdf)
+          .toString("latin1")
+          .matchAll(/\((\w+)\) \[\d+ 0 R \/Fit/g),
+      ].map((m) => m[1]!);
+      expect(names.length).toBeGreaterThan(40);
+      expect(names).toEqual([...names].sort());
     });
 
     it("is the same file every time", async () => {
@@ -391,6 +436,29 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("the four sheets as one PDF", { 
     });
   });
 
+  describe("the checks on R401", () => {
+    async function checked(lock: string[]) {
+      const input = exampleSet("C");
+      const host: Row = start({ parent: input.was.source, lock });
+      const real = await connect();
+      const client = fakeClient(host.record, (args: any) => real.callTool(args));
+      host.propose(input.now.source);
+      for (const tool of ["impact", "validate"]) await client(host.request(tool));
+      return said(read((await sheetSet({ ...input, record: host.save() })).pdf)[3]!).join(" ");
+    }
+
+    it("keep what a passed lock check leaves open, and not the rest twice", async () => {
+      const some = await checked(["entry"]);
+      expect(some).toContain("check.impact.locks: the lock check did not name east");
+      expect(some).not.toContain("No lock was checked");
+      expect(await checked([])).toContain(
+        "every check in the record passed. No lock was checked, as the record names none",
+      );
+      // A check that did not run says so in its row, and only there.
+      expect(said(pages[3]!).filter((t) => t.includes("check.impact.locks"))).toEqual(["check.impact.locks"]);
+    });
+  });
+
   describe("what stops the set", () => {
     const sheets = (...list: [string, unknown][]) => list.map(([no, shows]) => ({ no, shows }));
     const door = [{ object: "inside" }];
@@ -448,6 +516,14 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("the four sheets as one PDF", { 
         undefined,
         /does not resolve: E_DUP_ID/,
       ],
+      ...["Q301 and more", "q301", "Quantities", "Q12345", "数量", "Q301".repeat(60)].map(
+        (no): [string, () => unknown, undefined, RegExp] => [
+          `the sheet number ${no.slice(0, 20)}`,
+          () => own(fits, { sheets: sheets(["A101", "plan"], ["D201", door], [no, "quantities"]) }),
+          undefined,
+          /one or two capitals and up to four digits/,
+        ],
+      ),
       [
         "a letter no font here has",
         () => own(fits.replace("Keep the latest width", "Flat 🏠")),
@@ -490,29 +566,156 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("the four sheets as one PDF", { 
       expect(said(page!).join(" ")).not.toMatch(/not to scale/i);
     });
 
-    it("writes no name over a wall, a word or a door's leaf when the plan is turned", async () => {
-      const turned = (split: number) => `plan "Turned" {
+    it("writes no name over a wall, a word or a door's leaf", async () => {
+      // Small rooms, so that the first place tried for a name is often taken.
+      const plan = (split: number) => `plan "Tight" {
   units mm
   grid 1
-  room id=north at (100,100) size 7800 x ${split}
-  room id=south at (100,${100 + split}) size 7800 x ${11800 - split}
+  room id=north at (100,100) size 3800 x ${split}
+  room id=south at (100,${100 + split}) size 3800 x ${5800 - split}
+  room id=bad at (3900,100) size 1900 x 5800 label "浴室和洗衣"
   walls from rooms exterior 200 partition 100
   door id=inside between north and south at center width 900 swing into north
-  door id=entry on south.bottom at center width 900 swing into south
+  door id=entry on south.left at center width 900 swing into south
+  door id=third between bad and south at center width 900 hinge right swing into bad
+  window id=w1 on north.top at center width 1200
+  window id=w2 on bad.right at center width 1200
+  dim (100,-100) -> (3900,-100) offset 300 text "3800"
+  dim (-100,100) -> (-100,5900) offset 300 text "5800"
 }
 `;
-      const { pdf, report } = await sheetSet(own(turned(4400), { was: turned(4900) }));
+      const { pdf, report } = await sheetSet(own(plan(2500), { was: plan(2600) }));
       const [page] = read(pdf);
-      const { x, y } = building(page!);
-      const place = (key: string) => report.sheets[0].places.find((p: Row) => p.key === key);
-      const centre = ({ x: px, y: py, w, h }: Row) => [px + w / 2 - x, py + h / 2 - y];
-      expect(centre(place("1.door.inside").frame_mm)).toEqual([expect.closeTo(40, 1), expect.closeTo(45, 1)]);
-      expect(centre(place("1.room.north").frame_mm)[1]).toBeLessThan(45);
-      expect(centre(place("1.room.south").frame_mm)[1]).toBeGreaterThan(45);
-      const names = page!.texts.filter(
-        (t) => t.at[0] < 308 && ["inside", "entry", "north", "south", "north|south"].includes(t.text),
+      framed([page!]);
+      const { model_zero_mm: zero, denominator } = report.sheets[0].views[0];
+      const mm = (x0: number, y0: number, x1: number, y1: number): Box => [
+        zero.x + x0 / denominator,
+        zero.y + y0 / denominator,
+        zero.x + x1 / denominator,
+        zero.y + y1 / denominator,
+      ];
+      const walls = {
+        top: mm(0, 0, 5900, 200),
+        bottom: mm(0, 5800, 5900, 6000),
+        left: mm(0, 0, 200, 6000),
+        right: mm(5700, 0, 5900, 6000),
+        "north and south": mm(200, 2550, 3850, 2650),
+        "bad and the others": mm(3850, 200, 3950, 5800),
+      };
+      // Each leaf stands open at right angles to its wall, 900 mm from the hinge.
+      const leaves = {
+        inside: mm(1550, 1650, 2450, 2600),
+        entry: mm(100, 3800, 1100, 4700),
+        third: mm(3900, 3800, 4850, 4700),
+      };
+      const ids = ["inside", "entry", "third", "north", "south", "bad", "w1", "w2"];
+      const mine = page!.texts.filter((t) => t.box[2] < 309 && t.box[3] < 259);
+      const names = mine.filter((t) => ids.includes(t.text) || t.text.includes("|"));
+      expect(names.map((t) => t.text)).toEqual(expect.arrayContaining(ids));
+      const others = mine.filter((t) => !names.includes(t));
+      expect(others.map((t) => t.text)).toEqual(expect.arrayContaining(["浴室和洗衣", "3800", "5800"]));
+      for (const [i, name] of names.entries()) {
+        for (const [what, box] of [...Object.entries(walls), ...Object.entries(leaves)])
+          expect(meet(name.box, box), `${name.text} on ${what}`).toBe(false);
+        for (const t of [...others, ...names.slice(i + 1)])
+          expect(meet(name.box, t.box), `${name.text} on ${t.text}`).toBe(false);
+      }
+    });
+
+    it("says on the plan what has no triangle there, with how many", async () => {
+      const plan = (x: number, w: number) => `plan "Marks" {
+  units mm
+  grid 1
+  room id=a at (100,100) size 5000 x 5000
+  room id=b at (5100,100) size 5000 x 5000
+  walls from rooms exterior 200 partition 100
+  door id=inside between a and b at center width 900 swing into a
+  door on a.bottom at center width ${w} swing into a
+  furniture stove at (${x},500) size 600x600
+  furniture id=table sofa at (${x},2500) size 1800x900
+}
+`;
+      const { pdf, report } = await sheetSet(own(plan(6000, 900), { was: plan(6500, 800) }));
+      const legend = (page: Page) =>
+        page.texts
+          .filter((t) => t.at[1] > 260 && t.at[1] < 270 && t.at[0] > 50)
+          .map((t) => t.text)
+          .join(" ");
+      expect(legend(read(pdf)[0]!)).toBe(
+        "A triangle marks a door, opening, window, room or wall with an id that changed since the draft this one was made from. Without a triangle, see R401: changes to other things: 1, things without an id, only before: 2, things without an id, only now: 2. The index says where each object goes on.",
       );
-      expect(names).toHaveLength(5);
+      expect(report.sheets[0].views[0].unmarked).toEqual({ changes: 1, only_before: 2, only_now: 2 });
+      // What moved with the parameter has its triangles, so there is nothing to add.
+      expect(legend(pages[0]!)).not.toContain("Without a triangle");
+    });
+
+    it("writes long texts in full and inside the border", async () => {
+      const inputs: Row = own(revisions.C.source.replace("Keep the latest width", "户".repeat(60)));
+      inputs.brief.value.reason = "改".repeat(120);
+      inputs.brief.value.revision = "新".repeat(15);
+      inputs.brief.value.parent = "旧".repeat(15);
+      const { pdf, report } = await sheetSet(inputs);
+      const file = read(pdf);
+      framed(file);
+      const text = said(file[3]!).join("");
+      for (const whole of [inputs.brief.value.reason, inputs.brief.value.revision, inputs.brief.value.parent])
+        expect(text).toContain(whole);
+      expect(report.problems.filter((p: Row) => p.code === "foot-cut")).toEqual([]);
+      // The foot has one line for each thing. What does not fit there is a problem, and not only three dots.
+      inputs.now.source = inputs.now.source.replace("户".repeat(60), "户".repeat(130));
+      const cut = await sheetSet(inputs);
+      framed(read(cut.pdf));
+      expect(cut.report.problems.filter((p: Row) => p.code === "foot-cut").map((p: Row) => p.sheet)).toEqual([
+        "A101",
+        "D201",
+        "Q301",
+        "R401",
+      ]);
+    });
+
+    it("writes a cell and a note of more than 240 characters to the end", async () => {
+      const ids = Array.from({ length: 9 }, (_, i) => `window_with_a_long_name_${i}_${"x".repeat(12)}`);
+      const source = (n: number) => `plan "Long" {
+  units mm
+  grid 1
+  room id=a at (100,100) size 24000 x 6000
+  room id=b at (100,6100) size 24000 x 6000
+  walls from rooms exterior 200 partition 100
+  door id=inside between a and b at center width 900 swing into a
+${ids.map((id, i) => `  window id=${id} at (${1500 + Math.floor(i / 2) * 5000},${i % 2 ? 12100 : 100}) width ${n} wall exterior\n`).join("")}}
+`;
+      const { pdf } = await sheetSet(own(source(900), { was: source(1000) }));
+      const file = read(pdf);
+      framed(file);
+      const { box } = file[2]!.texts.find((t) => t.text === "1.windows.window.900")!;
+      const next = Math.min(...file[2]!.texts.filter((t) => t.at[0] < 12 && t.at[1] > box[3]).map((t) => t.at[1]));
+      const cell = file[2]!.texts
+        .filter((t) => t.at[0] > 56 && t.at[0] < 98 && t.at[1] > box[1] && t.at[1] < next - 1)
+        .map((t) => t.text)
+        .join("");
+      expect(cell.replaceAll(" ", "")).toBe(ids.join(","));
+      expect(said(file[2]!).join("")).not.toContain("…");
+    });
+
+    it("says when a value was already cut to 200 characters in the revision sheet", async () => {
+      const line = (x: number) =>
+        revisions.C.source.replace(
+          /}\s*$/,
+          `  furniture id=sofa sofa at (${x},1500) size 1800x900 label "${"Long name ".repeat(24)}${x}"\n}\n`,
+        );
+      const { report } = await sheetSet(own(line(6000), { was: line(6100) }));
+      expect(report.problems.filter((p: Row) => p.code === "value-cut")[0]).toMatchObject({
+        sheet: "R401",
+        detail: expect.stringContaining("only the first 200 characters"),
+      });
+    });
+
+    it("says when the detail shortens the door's name", async () => {
+      const door = `inside_${"x".repeat(38)}`;
+      const named = (text: string) => text.replace(/\binside\b/g, door);
+      const { report } = await sheetSet(own(named(revisions.C.source), { was: named(revisions.B.source), door }));
+      expect(report.problems).toContainEqual(expect.objectContaining({ sheet: "D201", code: "name-cut" }));
+      expect(c.report.problems).toEqual([]);
     });
 
     it("leaves a count that lost its only window without a way to the plan, and says which went", async () => {
@@ -564,6 +767,93 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("the four sheets as one PDF", { 
       expect(building(file[0]!)).toMatchObject({ w: building(pages[0]!).w, h: building(pages[0]!).h });
       expect(ways(file)).toEqual(ways(pages));
       for (const key of ["links", "problems", "evidence", "revision"]) expect(report[key], key).toEqual(c.report[key]);
+    });
+
+    const packed = (kind: number, pixels: Buffer, more: Buffer[] = [], size = [2, 1], tail = Buffer.alloc(0)) => {
+      const first = Buffer.from(head);
+      first.writeUInt32BE(size[0]!, 0);
+      first.writeUInt32BE(size[1]!, 4);
+      first[9] = kind;
+      const data = Buffer.concat([deflateSync(pixels), tail]);
+      return Buffer.concat([
+        png.subarray(0, 8),
+        chunk("IHDR", first),
+        ...more,
+        chunk("IDAT", data),
+        chunk("IEND", Buffer.alloc(0)),
+      ]);
+    };
+    const plte = chunk("PLTE", Buffer.from([1, 2, 3, 200, 100, 50]));
+    const rgba = [0, 200, 30, 30, 255, 30, 30, 200, 0];
+
+    it.each<[string, Buffer, number]>([
+      ["RGBA", packed(6, Buffer.from(rgba)), 2],
+      ["grey", packed(0, Buffer.from([0, 1, 2])), 1],
+      ["a colour table", packed(3, Buffer.from([0, 1, 0]), [plte]), 1],
+      ["a clear colour table", packed(3, Buffer.from([0, 1, 0]), [plte, chunk("tRNS", Buffer.from([0]))]), 2],
+    ])("is drawn from %s", async (_, picture, objects) => {
+      const { pdf } = await sheetSet(exampleSet("C"), { inset: { ...inset("C"), png: picture } });
+      expect(read(pdf)[0]!.images).toBe(1);
+      expect([...pdfObjects(pdf).values()].filter((o) => o.dict.includes("/Subtype /Image"))).toHaveLength(objects);
+    });
+
+    it.each<[string, Buffer, RegExp]>([
+      ["RGBA pixels that end early", packed(6, Buffer.from(rgba.slice(0, 5))), /do not unpack to its size/],
+      ["RGB pixels that end early", packed(2, Buffer.from([0, 1, 2])), /do not unpack to its size/],
+      ["more pixels than its size", packed(2, Buffer.alloc(50_000_000)), /do not unpack to its size/],
+      ["pixels with something after them", packed(2, Buffer.alloc(7), [], [2, 1], Buffer.from("x")), /do not unpack/],
+      ["a row no reader knows", packed(6, Buffer.from([9, ...rgba.slice(1)])), /pixels are broken/],
+      [
+        "bytes that are no pixels",
+        Buffer.concat([png.subarray(0, 33), chunk("IDAT", Buffer.from("none")), chunk("IEND", Buffer.alloc(0))]),
+        /do not unpack/,
+      ],
+      ["a changed byte", Buffer.from(png).fill(7, 45, 46), /part is damaged/],
+      ["no end", png.subarray(0, -12), /ends too early/],
+      ["too many pixels", packed(2, Buffer.alloc(7), [], [5000, 5000]), /1 to 16000000 pixels/],
+      ["no colour table", packed(3, Buffer.from([0, 1, 0])), /colour table/],
+    ])("with %s is refused before anything is written", async (_, picture, message) => {
+      const made = sheetSet(exampleSet("C"), { inset: { ...inset("C"), png: picture } });
+      await expect(made).rejects.toThrow(message);
+      await expect(made).rejects.toThrow(RangeError);
+    });
+
+    it("that is broken or stands elsewhere ends the command with 2 and no file", async () => {
+      await withTmpDir((dir) => {
+        const { png: _, ...words } = inset("C");
+        writeFileSync(join(dir, "bad.png"), packed(6, Buffer.from(rgba.slice(0, 5))));
+        for (const [image, message] of [
+          ["bad.png", "do not unpack to its size"],
+          ["../bad.png", "a file name without a folder"],
+        ]) {
+          writeFileSync(join(dir, "inset.json"), JSON.stringify({ ...words, image }));
+          const run = spawnSync(
+            process.execPath,
+            [
+              "tools/editor-host/delivery/sheets.mjs",
+              "C",
+              "--inset",
+              join(dir, "inset.json"),
+              "--pdf",
+              join(dir, "out.pdf"),
+            ],
+            { encoding: "utf8" },
+          );
+          expect(run.status, run.stderr).toBe(2);
+          expect(run.stderr).toContain(message);
+          expect(existsSync(join(dir, "out.pdf"))).toBe(false);
+        }
+      });
+    });
+
+    it("whose words need more than the lines under it is refused", async () => {
+      const long = {
+        ...inset("C"),
+        shows: "walls ".repeat(40),
+        missing: "roof ".repeat(50),
+        assumes: "height ".repeat(36),
+      };
+      await expect(sheetSet(exampleSet("C"), { inset: long })).rejects.toThrow("more than the six lines");
     });
 
     it("of another draft is left out and named", async () => {
