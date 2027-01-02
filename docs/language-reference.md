@@ -2864,7 +2864,7 @@ A bare **kind** word may lead the statement, after any `id=` — the same shape 
 | `pocket` | a panel and the **dashed** (hidden) wall cavity it slides into | no |
 | `garage` *(v1.31)* | a sectional panel in the reveal, plus its **dashed** overhead projection | no |
 | `double` | two leaf slabs, each half the width, hung on the two jambs and closing onto each other at the centre, each with its solid swing arc | yes, two |
-| `glazed_sliding` | one fixed and one moving glass panel, drawn in the window's glazing ink, with an arrow on the moving panel | no |
+| `glazed_sliding` | one fixed and one moving glass panel, drawn in the window's glazing ink, with an arrow on the moving panel; with `slide both`, two of each | no |
 
 Every panel is a slab drawn with the same pen as a hinged leaf, and a dash is never
 decoration: it marks what is above the cut plane (a track, a parked garage panel) or
@@ -2915,9 +2915,16 @@ moves each leaf by that fraction of its own travel. `width` is still the one str
 and both leaves park clear, so lint reads the whole `width`; `describe --json` reports
 `slide: "both"` on such a door (and no `slide` on any other). A `pocket` pair needs half its width
 plus end clearance past **each** jamb, or one [`W_POCKET_RUN`](error-codes.md#w_pocket_run) per
-short side. A `sliding` or `glazed_sliding` door's bypass panels never leave the reveal, and
-`bifold` does not take it for now, so `slide both` there is
-[`E_DOOR_KIND_CLAUSE`](error-codes.md#e_door_kind_clause) at the word `both`.
+short side.
+
+A `glazed_sliding` door with `slide both` is a patio door of **four panels**: the outer two are fixed
+and the middle two slide outwards over them, each with its arrow. Each half is drawn as a
+`glazed_sliding` door of `width/2`, and the two moving panels meet at the centre when closed. They
+share the track on the side towards the inside of the building, the face of the wall that has floor,
+so there is no clause for it; with floor on both faces or on neither it is the default `swing` face. The
+panels stay in the reveal, so lint reads half the `width`, the middle half, as the way through, and
+`describe --json` reports `slide: "both"` here too. `sliding` and `bifold` do not take `slide both`:
+there it is [`E_DOOR_KIND_CLAUSE`](error-codes.md#e_door_kind_clause) at the word `both`.
 
 ```arch
 plan "Slide both" {
@@ -2926,6 +2933,15 @@ plan "Slide both" {
   room id=living at (0,-3500) size 7000x3500 label "Living"
   room id=bedroom at (0,0) size 7000x3500 label "Bedroom"
   door barn on w1 at 50% width 2000 slide both swing into bedroom open 1
+}
+```
+
+```arch
+plan "Patio door" {
+  units mm
+  wall id=w1 exterior thickness 250 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+  room id=living at (0,0) size 5000x4000 label "Living"
+  door glazed_sliding on living.bottom at center width 2700 slide both
 }
 ```
 
@@ -2983,7 +2999,7 @@ the sliding family, and it counts as a door in the access graph, the schedule an
 `slide` says which way the moving panel goes; left out, it is `left`, as for every sliding kind.
 
 A `sliding` or `glazed_sliding` door has two panels and only one moves, so a person passes through half
-the doorway. [`W_DOOR_CLEARANCE`](error-codes.md#w_door_clearance) and the route width read **half** the
+the doorway; of the four panels of `slide both` the middle two move, which leaves half too. [`W_DOOR_CLEARANCE`](error-codes.md#w_door_clearance) and the route width read **half** the
 door's `width`, the nominal share of one panel of two, as they read one leaf of a `double` door. A
 1500 mm `sliding` door is estimated at 690 mm clear: 750 less the 60 mm allowance. For one panel that
 leaves the whole doorway free, write `pocket` or `barn`: both keep the whole `width`.
@@ -2992,7 +3008,8 @@ leaves the whole doorway free, write `pocket` or `barn`: both keep the whole `wi
 the wall from jamb to jamb, along the wall's line. It is the figure `describe --json` reports. It
 is not the moving leaf and not the clear glass. A `sliding` or `glazed_sliding` panel is drawn at
 55% of `width`, so the two overlap by 10% when closed, and on the drawing a panel pushed fully open
-leaves 45% of `width`. Lint does not read that 45%. It reads a nominal figure, as it does for any
+leaves 45% of `width`. With `slide both` each of the four is 27.5% of it, and fully open the middle pair leaves
+the same 45%. Lint does not read that 45%. It reads a nominal figure, as it does for any
 door: half the `width` for both kinds. ArchLang models no frame, so it has no clear-glass figure. A window's `width` is the
 same gap.
 

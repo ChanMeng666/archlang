@@ -14,6 +14,9 @@
 - `assumptions` has a `room-floor-offset-omitted` row for each room that writes a `floor_offset` other than 0: the
   preview does not raise or lower a floor yet, so the room, its doors and its windows stand on the storey floor
   (card RM9.975).
+- A `glazed_sliding` door with `slide both`, which the plan draws as four panels, is built as four closed panels.
+  The preview does not open its middle two yet: its panels stand still in the walk, and with `--doors plan` it stays closed
+  and `assumptions` has a `door-pose-plan-no-swing` row for it (card RM9.1063).
 
 ### Fixed
 

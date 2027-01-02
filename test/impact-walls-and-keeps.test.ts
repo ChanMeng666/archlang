@@ -117,6 +117,50 @@ suite("opening jambs in impact", () => {
     expect(r.lock?.violations).toMatchObject([{ id: "d", detail }]);
   });
 
+  // Neither kind takes `swing`: the face each draws comes from the floor, which a reversed wall does not move.
+  it.each(["door garage", "door garage lift", "door glazed_sliding slide both"])(
+    "holds a %s whose wall is only written backwards, and says when its face changed (RM9.1063)",
+    (form) => {
+      const [, kind, tail] = /^(door \w+) ?(.*)$/.exec(form)!;
+      const clause = tail === "lift" ? "lift standard head 2200" : tail;
+      // The floor above the wall (y < 0) or below it, and the wall one way or the other, level or upright.
+      const src = (line: string, floor: string, at: string): string =>
+        plan(
+          `wall id=p exterior thickness 100 { ${line} }\nroom id=r at ${floor} size 4000x4000\n${kind} id=d at ${at} wall p width 2400 ${clause}`,
+        );
+      const detail = kind === "door garage" ? "overhead projection changed sides" : "panels changed sides";
+      for (const [there, back, one, other, at] of [
+        ["(0,0) (4000,0)", "(4000,0) (0,0)", "(0,0)", "(0,-4000)", "(2000,0)"],
+        ["(0,0) (0,4000)", "(0,4000) (0,0)", "(0,0)", "(-4000,0)", "(0,2000)"],
+      ] as const) {
+        const same = impact(src(there, one, at), src(back, one, at), { lock: ["d"] });
+        expect(same.held.map((c) => c.id)).toContain("d");
+        expect(same.lock).toMatchObject({ checked: true, ok: true, violations: [] });
+        for (const line of [there, back]) {
+          const r = impact(src(there, one, at), src(line, other, at), { lock: ["d"] });
+          expect(r.changed.find((c) => c.id === "d")).toMatchObject({ change: "changed", detail });
+          expect(r.lock?.violations).toMatchObject([{ id: "d", change: "changed", detail }]);
+        }
+        const wide = impact(src(there, one, at), src(back, one, at).replace("2400", "2500"), { lock: ["d"] });
+        expect(wide.lock?.violations[0]?.detail).not.toMatch(/swing|sides/);
+      }
+      // A wall turned a little past the vertical about the door: the floor is on its right before and after,
+      // whichever way each is written, so the jambs moved and the face did not.
+      const [lean, other] = [
+        ["(50,0) (-50,4000)", "(-50,4000) (50,0)"],
+        ["(0,0) (0,4000)", "(0,4000) (0,0)"],
+      ] as const;
+      for (const [p, q] of [
+        ...other.flatMap((a) => lean.map((b) => [a, b])),
+        ...lean.flatMap((a) => other.map((b) => [a, b])),
+      ]) {
+        const r = impact(src(p!, "(0,0)", "(0,2000)"), src(q!, "(0,0)", "(0,2000)"), { lock: ["d"] });
+        expect(r.changed.find((c) => c.id === "d")?.detail, `${p} to ${q}`).toMatch(/^jamb moved /);
+        expect(r.lock?.violations.map((v) => v.detail)).toEqual([expect.stringMatching(/^jamb moved /)]);
+      }
+    },
+  );
+
   it("keeps a pair of pocket leaves that slide into both ends of the same opening", () => {
     const source = (line: string) => plan(`${host("door pocket", line)} slide both`);
     const r = impact(source(run), source(reverseRun), { lock: ["d"] });

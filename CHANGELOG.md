@@ -235,6 +235,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In a DXF, the note that says how room areas are measured is no longer written across an outward-opening door, or across any
   other line, arc or hatch. It moves beside what is in its way, to other free space at the sheet's edge, or just
   below the sheet, and keeps its size. Files where nothing crossed the note are unchanged.
+- `impact` and a `lock` hold a `garage` door in place when its wall is only written the other way round and the door is
+  drawn as before. They reported `swing left in → left out`, though a `garage` door has no `swing`. Where the face it
+  parks on does change, they say `overhead projection changed sides`.
 
 ### Added
 
@@ -314,6 +317,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A playground run locally takes the plan from a page on the same machine that frames it, sent in an
   `archlang-source` message, and keeps its zoom, storey and view. A live preview can follow a file on disk this way.
   [Live source from a framing page](https://github.com/ChanMeng666/archlang/blob/main/playground/README.md#features).
+- `door glazed_sliding … slide both` draws a patio door of four glass panels that opens from the middle
+  ([issue #2842](https://github.com/ChanMeng666/archlang/issues/2842), contributed by
+  [@beijbom](https://github.com/beijbom)): the outer two are fixed and the middle two slide outwards over them, each with
+  its arrow, on the track towards the inside of the building. It is still one door of the full `width`; `describe --json`
+  and Plan JSON say `slide: "both"`, and the checks read half the width as what is left to walk through, in the middle of
+  the doorway. It was `E_DOOR_KIND_CLAUSE`; on `sliding` and `bifold` it still is. The 3D package does not open the four
+  panels yet: with `--doors plan` such a door stays closed, and `assumptions` says so.
 
 ### Changed
 

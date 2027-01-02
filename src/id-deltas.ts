@@ -23,8 +23,19 @@ import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, type Value, wi
 import { isPluginElement } from "./ir/side-tables.js";
 import { fmt3 } from "./num-format.js";
 import { tailEdge } from "./vertical.js";
+import { opensInMiddle } from "./analyze/door-pair-spans.js";
+import { segmentDirAt } from "./geometry.js";
 import { FAMILY_OF } from "./elements/fixtures-glyphs.js";
-import type { RClearAllow, ResolvedElement, ResolvedLevel, ResolvedPlan, RFurniture, ROpening, RWall } from "./ir.js";
+import type {
+  RClearAllow,
+  RDoor,
+  ResolvedElement,
+  ResolvedLevel,
+  ResolvedPlan,
+  RFurniture,
+  ROpening,
+  RWall,
+} from "./ir.js";
 
 /** The `_` fields the core stamps on a resolved element of any kind (zone, file, instance,
  *  placement, authorship, the error value): its bookkeeping, never a plugin's value. */
@@ -181,6 +192,28 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
     default:
       return {};
   }
+}
+
+/** Whether a door has no `swing` clause and still draws one face of its wall, the side its floor is on: a
+ *  `garage` door whose panel reaches in, and the moving pair of a four-panel `glazed_sliding` door. */
+export const facesFloor = (e: ResolvedElement): boolean =>
+  e.kind === "door" && (e.doorKind === "garage" ? e.lift?.depth !== 0 : opensInMiddle(e));
+
+/** `e` without the `swing` of a door that takes no such clause and is drawn by its floor: the word turns with the
+ *  wall's direction while the door stays. {@link faceDetail} compares the face itself. */
+export const asDrawn = (e: ResolvedElement): ResolvedElement =>
+  !isPluginElement(e) && e.kind === "door" && (e.doorKind === "garage" || opensInMiddle(e))
+    ? ({ ...e, swing: undefined } as unknown as RDoor)
+    : e;
+
+/** What changed of a door that only {@link facesFloor}, in words, where it is on the other face now: the two
+ *  faces look away from each other, whichever way each wall is written or turned. */
+export function faceDetail(a: RDoor, b: RDoor): string | undefined {
+  if (!facesFloor(a) || !facesFloor(b) || !a.host || !b.host) return undefined;
+  const [p, q] = [segmentDirAt(a.host, a.at), segmentDirAt(b.host, b.at)];
+  const along = p.x * q.x + p.y * q.y;
+  if (!((a.swing === b.swing ? along : -along) < 0)) return undefined;
+  return b.doorKind === "garage" ? "overhead projection changed sides" : "panels changed sides";
 }
 
 /** {@link keyOf} with {@link writtenAside}: the pairing already accounts for the id. A plugin's

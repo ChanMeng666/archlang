@@ -6,7 +6,15 @@
  */
 import type { StatementIndex } from "./analyze/depends.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
-import { elementKey, type IdDeltas, idDeltas, idWritten, reservePluginValue, sameFingerprint } from "./id-deltas.js";
+import {
+  asDrawn,
+  elementKey,
+  type IdDeltas,
+  idDeltas,
+  idWritten,
+  reservePluginValue,
+  sameFingerprint,
+} from "./id-deltas.js";
 import type { ResolvedElement, ResolvedLevel, ResolvedPlan, ROpening } from "./ir.js";
 import { isPluginElement } from "./ir/side-tables.js";
 import type { PlanNode } from "./ast.js";
@@ -309,7 +317,7 @@ export function placedOpenings(
       const plugin = s.pluginKinds.has(e.kind);
       if (plugin || isPluginElement(e)) reservePluginValue(e);
       else chargeSteps(32);
-      const { host: _host, ...rest } = { ...e, id } as typeof e & { host?: unknown };
+      const { host: _host, ...rest } = { ...(plugin ? e : asDrawn(e)), id } as typeof e & { host?: unknown };
       return elementKey((plugin || isPluginElement(e) ? { ...e, id } : rest) as ResolvedElement, plugin);
     };
     const differ: NumberedRow[] = [];

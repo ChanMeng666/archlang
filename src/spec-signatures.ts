@@ -85,7 +85,8 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
             "value_kinds": {
               "both": [
                 "barn",
-                "pocket"
+                "pocket",
+                "glazed_sliding"
               ]
             }
           },
