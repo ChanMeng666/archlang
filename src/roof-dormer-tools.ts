@@ -16,6 +16,10 @@ export { parseWallStatus } from "./elements/wall.js";
 export { noteDimension } from "./ir/silent-accepts.js";
 // And what the checks read of `src/elements/seating.ts`, in that same built file.
 export { STOOL_MM } from "./stool-limits.js";
+// And what `src/written-reading.ts` and the file it is loaded with read.
+export { noteAnalysisSteps } from "./analysis-steps.js";
+export { wallReach } from "./analyze/rooms.js";
+export { answerWritten, startingAt } from "./written-faces.js";
 
 /** Float noise on a coordinate or a height, mm. */
 export const NOISE = 1e-6;

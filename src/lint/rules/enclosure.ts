@@ -93,6 +93,7 @@ import { chargeSteps, MAX_EVAL_STEPS } from "../../expr.js";
 import {
   distPointToSegment,
   distPointToWallSegment,
+  onWallReach,
   hasClosingSegment,
   segmentLength,
   segmentPointAlong,
@@ -198,6 +199,9 @@ export interface OpenStretch {
   /** Along-run interval (mm from `run.p`). */
   lo: number;
   hi: number;
+  /** The interval a wall closing the stretch must run over: the stretch, and past each end at the jamb of a
+   *  door or cased opening on no wall, that opening's span and the run beyond it (RM9.952). */
+  wall: readonly [lo: number, hi: number];
   /** Nothing at all stands on the run: no wall, door, opening or counter anywhere on it. */
   bare: boolean;
   /** A door or cased opening stands somewhere on the run. */
@@ -355,8 +359,8 @@ function runBox(run: SharedRun, pad: number): GridBox {
  * does not split the run and hide a gap across it.
  */
 export function sharedRuns(ctx: LintContext, a: RRoom, b: RRoom): SharedRun[] {
-  const ba = ctx.roomRects.get(a.id)!;
-  const bb = ctx.roomRects.get(b.id)!;
+  const ba = ctx.drawnRects.get(a.id)!;
+  const bb = ctx.drawnRects.get(b.id)!;
   const tol = ctx.rules.tolMm;
   const ringA = roomRing(ba);
   const ringB = roomRing(bb);
@@ -430,6 +434,10 @@ export function sharedRuns(ctx: LintContext, a: RRoom, b: RRoom): SharedRun[] {
   return out;
 }
 
+/** Does a door or cased opening stand off every wall, as `W_DOOR_OFF_WALL` and its kin read it? */
+const offEveryWall = (c: RunCandidates["links"][number]): boolean =>
+  !("openRun" in c && c.openRun) && (!c.host || distPointToWallSegment(c.at, c.host) > onWallReach(c.host.thickness));
+
 /**
  * The open stretches of one shared run: where no wall body (`edgeWallCover` with a
  * {@link WallBodyTest}: the wall's centreline ± half its thickness, plus
@@ -499,13 +507,17 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
     covered.push([lo, hi]);
   }
   let connector = false;
+  // The spans of the doors and cased openings that stand on no wall: the wall that is missing is theirs too.
+  const unhosted = new Set<[number, number]>();
   // A run a demolished wall leaves open (B3a) joins the two rooms as an opening does.
   for (const c of links) {
     const half = (c.host?.thickness ?? 0) / 2;
     if (Math.abs(across(c.at)) - half - WALL_BODY_SLACK_MM > sep / 2) continue;
     const s = along(c.at);
     if (s + c.width / 2 <= 0 || s - c.width / 2 >= len) continue;
-    covered.push([s - c.width / 2, s + c.width / 2]);
+    const span: [number, number] = [s - c.width / 2, s + c.width / 2];
+    covered.push(span);
+    if (offEveryWall(c)) unhosted.add(span);
     connector = true;
   }
   const counters: Array<[number, number]> = [];
@@ -523,6 +535,15 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
       if (y < 0 && y + h > 0) counters.push([x, x + w]);
   }
   const bareRun = covered.length === 0 && counters.length === 0;
+  // What a wall over the stretch stops at: every wall body, every opening on a wall, and every counter
+  // standing off the stretch.
+  const solid = unhosted.size > 0 ? covered.filter((c) => !unhosted.has(c)) : covered;
+  const wallOver = (lo: number, hi: number): readonly [number, number] => {
+    if (unhosted.size === 0) return [lo, hi];
+    chargeBoundaryReads(sortReads(solid.length + counters.length) + solid.length + counters.length);
+    const stops = [...solid, ...counters.filter(([a, b]) => b <= lo || a >= hi)];
+    return gapsOf(stops, len).find(([a, b]) => a <= lo + EPS && b >= hi - EPS) ?? [lo, hi];
+  };
   const out: OpenStretch[] = [];
   for (const [lo, hi] of gapsOf(covered, len)) {
     const inGap = counters
@@ -533,7 +554,7 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
       const leftOpen = gapsOf(inGap, hi - lo).reduce((t, [a, b]) => t + (b - a), 0);
       if (leftOpen <= ctx.rules.maxBoundaryGapMm + EPS) continue;
     }
-    out.push({ run, lo, hi, bare: bareRun, connector, segs: straight, links });
+    out.push({ run, lo, hi, wall: wallOver(lo, hi), bare: bareRun, connector, segs: straight, links });
   }
   return out;
 }
@@ -580,15 +601,86 @@ const sortReads = (c: number): number => (c > 1 ? Math.ceil((c * Math.ceil(Math.
 /** The edges of the ring `sharedRuns` reads for a room. */
 const ringLength = (b: RoomBox): number => (b.poly ? b.poly.length : 4);
 
+/** Said in place of a quoted wall where the storey has none and that one would leave doors or windows off it. */
+const FIRST_WALL_HINT =
+  "Draw the walls of this storey, this partition among them. It has none yet, and the first one drawn would leave the doors and windows that are not on it off every wall, so none is offered alone.";
+
+/** An authored wall on the line of a stretch that ends at it, and the move of that end that closes the gap. */
+interface Extension {
+  wall: RWall;
+  /** How far beside the run its line lies. */
+  beside: number;
+  first: boolean;
+  end: Point;
+  to: Point;
+  by: number;
+}
+
 /**
- * How to close stretch `s` (RM9.551). Where a wall on the line ends at the gap, that wall is extended: a second
- * wall drawn on from it would leave a door placed `between` the two rooms with two walls to stand in
- * (`E_OPENING_HOST_AMBIGUOUS`). Only an authored wall's own first or last point can be moved so: a closed ring,
- * a wall that turns a corner there and one `walls from rooms` derives have none, and then the new statement
- * `stmt` is quoted, with what such a door needs. It reads the walls near the run once, which the stretch's own
+ * Why a wall of thickness `thick` over `s.wall`, or the wall `ext` extends over it, would not stand clean, or
+ * undefined where it would (RM9.952): a door or cased opening that has no wall now would be left off this one, or
+ * stand in or too near a wall that meets it. Reads each wall and opening near the run once more.
+ */
+function inTheWay(ctx: LintContext, s: OpenStretch, thick: number, ext: Extension | undefined): string | undefined {
+  const [lo, hi] = s.wall;
+  const { p, q, len } = s.run;
+  const u = { x: (q.x - p.x) / len, y: (q.y - p.y) / len };
+  const along = (x: Point): number => (x.x - p.x) * u.x + (x.y - p.y) * u.y;
+  const across = (x: Point): number => (x.y - p.y) * u.x - (x.x - p.x) * u.y;
+  chargeBoundaryReads(BOUNDARY_LINK_READS * s.links.length);
+  const links = s.links
+    .filter((c) => offEveryWall(c) && along(c.at) + c.width / 2 > lo - EPS && along(c.at) - c.width / 2 < hi + EPS)
+    .map((c) => ({ c, from: along(c.at) - c.width / 2, to: along(c.at) + c.width / 2 }));
+  if (links.length === 0) return undefined;
+  for (const { c } of links) {
+    const what = "kind" in c && c.kind === "opening" ? "a cased opening" : "a door";
+    // An opening stands only in the walls of its own group and of the instances placed in it.
+    const group = "_instance" in c ? c._instance : undefined;
+    const home = ext?.wall._instance;
+    if (group !== undefined && home !== group && !home?.startsWith(`${group}.`))
+      return `${what} on its line is in the component placed as \`${group}\`, whose openings stand only in walls drawn there: draw the partition in that component`;
+    if ("_hostNamed" in c && c._hostNamed && (!ext || c.host?.wallId !== ext.wall.id))
+      return `${what} on its line is written for another wall${c.host ? ` (\`${c.host.wallId}\`)` : ""}, and would still stand on none: give it this wall, or leave the \`wall\` out`;
+    if (Math.abs(across(c.at) - (ext?.beside ?? 0)) > onWallReach(thick))
+      return `${what} beside its line would still stand on no wall`;
+  }
+  const { minJunctionNibMm, junctionNibThicknessRatio, minCornerNibRatio } = ctx.rules;
+  const need = Math.max(minJunctionNibMm, thick * junctionNibThicknessRatio);
+  const close = `a door or opening on its line would stand in a wall that meets it, or less than ${mm(need)} mm from one: move that first`;
+  chargeBoundaryReads(BOUNDARY_SEGMENT_READS * s.segs.length + s.segs.length * links.length + sortReads(links.length));
+  for (const seg of s.segs) {
+    const [d, e] = [along(seg.b) - along(seg.a), across(seg.b) - across(seg.a)];
+    const sl = Math.hypot(d, e);
+    if (sl < EPS || Math.abs(e) / sl <= 1e-9) continue;
+    const h = seg.thickness / 2;
+    const n = [(-e / sl) * h, (d / sl) * h] as const;
+    const quad = [seg.a, seg.b, seg.b, seg.a].map((v, i) => {
+      const side = i < 2 ? 1 : -1;
+      return { x: along(v) + side * n[0], y: across(v) + side * n[1] };
+    });
+    const reach = clipStrip(quad, (v) => v.y, (thick + seg.thickness) / 2);
+    if (reach.length === 0) continue;
+    const xs = reach.map((v) => v.x);
+    const [x0, x1] = [minOf(xs), maxOf(xs)];
+    const mid = (x0 + x1) / 2;
+    for (const { from, to } of links) {
+      if (Math.max(x0 - to, from - x1) < need - EPS) return close;
+      if (Math.max(mid - to, from - mid) < thick * minCornerNibRatio - EPS) return close;
+    }
+  }
+  links.sort((a, b) => a.from - b.from);
+  if (links.some((l, i) => i > 0 && l.from - links[i - 1]!.to < need - EPS))
+    return `two doors or openings on its line would stand less than ${mm(need)} mm apart: move one first`;
+  return undefined;
+}
+
+/**
+ * The wall on the line of stretch `s` that can be extended over it (RM9.551), and whether any wall is on that line.
+ * Only an authored wall's own first or last point can be moved so: a closed ring, a wall that turns a corner there
+ * and one `walls from rooms` derives have none. It reads the walls near the run once, which the stretch's own
  * measure was charged for.
  */
-function closingHint(s: OpenStretch, walls: ReadonlyMap<string, RWall>, stmt: string): string {
+function extensionOf(s: OpenStretch, walls: ReadonlyMap<string, RWall>): { ext?: Extension; onLine: boolean } {
   const { p, q, len } = s.run;
   const u = { x: (q.x - p.x) / len, y: (q.y - p.y) / len };
   const along = (x: Point): number => (x.x - p.x) * u.x + (x.y - p.y) * u.y;
@@ -609,21 +701,40 @@ function closingHint(s: OpenStretch, walls: ReadonlyMap<string, RWall>, stmt: st
       const end = first ? seg.a : seg.b;
       const at = first ? a : b;
       const out = at - (first ? b : a) > 0 ? 1 : -1;
-      if (Math.abs(at - (out > 0 ? s.lo : s.hi)) > EPS) continue;
-      const by = s.hi - s.lo;
+      const [lo, hi] = s.wall;
+      if (Math.abs(at - (out > 0 ? lo : hi)) > EPS) continue;
+      const by = hi - lo;
       const to = { x: end.x + u.x * out * by, y: end.y + u.y * out * by };
-      const name = w._idAuthored ? `wall \`${w.id}\`` : `the ${w.category} wall`;
-      const move =
-        w._instance === undefined
-          ? `from \`(${mm(end.x)},${mm(end.y)})\` to \`(${mm(to.x)},${mm(to.y)})\``
-          : `by ${mm(by)} mm, in the component placed as \`${w._instance}\``;
-      const moves =
-        w.openings.length > 0 ? " A door or window placed by `center`, a percentage or that end moves with it." : "";
-      return `Extend ${name} to close the gap: move its ${first ? "first" : "last"} point ${move}. Put a \`door\` in it if the two rooms should connect.${moves}`;
+      return { ext: { wall: w, beside: across(seg.a), first, end, to, by }, onLine };
     }
   }
+  return { onLine };
+}
+
+/**
+ * How to close stretch `s` (RM9.551). Where a wall on the line ends at the gap, that wall is extended: a second
+ * wall drawn on from it would leave a door placed `between` the two rooms with two walls to stand in
+ * (`E_OPENING_HOST_AMBIGUOUS`). Where none can be ({@link extensionOf}), the new statement `stmt` is quoted, with
+ * what such a door needs.
+ */
+function closingHint(s: OpenStretch, { ext, onLine }: ReturnType<typeof extensionOf>, stmt: string): string {
+  if (ext) {
+    const { wall: w, first, end, to, by } = ext;
+    const name = w._idAuthored ? `wall \`${w.id}\`` : `the ${w.category} wall`;
+    const move =
+      w._instance === undefined
+        ? `from \`(${mm(end.x)},${mm(end.y)})\` to \`(${mm(to.x)},${mm(to.y)})\``
+        : `by ${mm(by)} mm, in the component placed as \`${w._instance}\``;
+    const moves =
+      w.openings.length > 0 ? " A door or window placed by `center`, a percentage or that end moves with it." : "";
+    return `Extend ${name} to close the gap: move its ${first ? "first" : "last"} point ${move}.${s.wall[0] < s.lo || s.wall[1] > s.hi ? "" : " Put a `door` in it if the two rooms should connect."}${moves}`;
+  }
   const between = onLine && s.links.some((c) => "_relation" in c && c._relation !== undefined);
-  return `Draw the missing partition, e.g. \`${stmt}\`, and put a \`door\` in it if the two rooms should connect.${between ? " A door placed `between` the two rooms then has two walls to stand in: name its own (`on <wall> at <pos>`)." : ""}`;
+  const door =
+    s.wall[0] < s.lo || s.wall[1] > s.hi
+      ? ". What is placed on that line, on no wall now, then stands in it."
+      : ", and put a `door` in it if the two rooms should connect.";
+  return `Draw the missing partition, e.g. \`${stmt}\`${door}${between ? " A door placed `between` the two rooms then has two walls to stand in: name its own (`on <wall> at <pos>`)." : ""}`;
 }
 
 /** Could two room boxes share an edge within `tol`? A filter only: the shapes decide. */
@@ -709,12 +820,19 @@ export function boundaryNoWallPairs(
   const rooms = ctx.rooms;
   let byId: ReadonlyMap<string, RWall> | undefined;
   const wallsById = () => (byId ??= new Map(ctx.ir.walls.map((w) => [w.id, w])));
+  // On a storey with no wall nothing is off one (`W_DOOR_OFF_WALL`), until the first is drawn.
+  const strands = (a: Point, b: Point, thick: number): boolean => {
+    if (ctx.ir.walls.length > 0) return false;
+    const placed = [...ctx.doors, ...ctx.windows, ...ctx.openings];
+    chargeBoundaryReads(placed.length);
+    return placed.some((o) => distPointToSegment(o.at, a, b) > onWallReach(thick));
+  };
   const thinnest = ctx.ir.walls.reduce(
     (t, w) => (w.category === "partition" ? Math.min(t, w.thickness) : t),
     Number.POSITIVE_INFINITY,
   );
   // Per room, once: its box, and whether its uses make it one half of an open-plan pair.
-  const rects = rooms.map((r) => ctx.roomRects.get(r.id)!);
+  const rects = rooms.map((r) => ctx.drawnRects.get(r.id)!);
   // Keep the bounds of a rejected prefix, in the same coordinates and addition
   // order as boxesNear. A row can pass that prefix once. If the rooms turn back
   // towards it, restart the paid scan in source order.
@@ -807,13 +925,14 @@ export function boundaryNoWallPairs(
       chargeBoundaryReads(BOUNDARY_FINDING_READS + naming);
       const { run } = worst;
       const u = { x: (run.q.x - run.p.x) / run.len, y: (run.q.y - run.p.y) / run.len };
-      // The open stretch's two ends, west/north end first, so the quoted wall reads the way
+      // A stretch's two ends, west/north end first, so the quoted wall reads the way
       // a person writes one whatever direction the room's ring runs.
-      const ends = [worst.lo, worst.hi]
-        .map((s) => ({ x: run.p.x + u.x * s, y: run.p.y + u.y * s }))
-        .sort((m, k) => Math.round(m.x) - Math.round(k.x) || m.y - k.y);
-      const g0 = ends[0]!;
-      const g1 = ends[1]!;
+      const endsOf = (along: readonly number[]): Point[] =>
+        along
+          .map((s) => ({ x: run.p.x + u.x * s, y: run.p.y + u.y * s }))
+          .sort((m, k) => Math.round(m.x) - Math.round(k.x) || m.y - k.y);
+      const [g0, g1] = endsOf([worst.lo, worst.hi]) as [Point, Point];
+      const [w0, w1] = endsOf(worst.wall) as [Point, Point];
       const na = ctx.nameOf(a);
       const nb = ctx.nameOf(b);
       const reason = (it: string): string =>
@@ -825,7 +944,20 @@ export function boundaryNoWallPairs(
           ? `${capFirst(na)} and ${nb} have no wall between them: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)} with no wall, door or opening anywhere on it, wider than ${an(mm(max))} mm doorway. ${reason("that boundary")}`
           : `The boundary between ${na} and ${nb} is open for ${mm(gapLen)} mm (${runWords(g0, g1).replace(/^on the line /, "")}), wider than ${an(mm(max))} mm doorway: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)}, and that stretch has no wall, door or opening. ${reason("that stretch")}`;
       const thick = run.sep > EPS ? run.sep : Number.isFinite(thinnest) ? thinnest : DEFAULT_PARTITION_MM;
-      const stmt = `wall partition thickness ${mm(thick)} { (${mm(g0.x)},${mm(g0.y)}) (${mm(g1.x)},${mm(g1.y)}) }`;
+      const stmt = `wall partition thickness ${mm(thick)} { (${mm(w0.x)},${mm(w0.y)}) (${mm(w1.x)},${mm(w1.y)}) }`;
+      // One wall closes one stretch: with a second as wide, the warning would stand.
+      const second = stretches.some(
+        (t) =>
+          t !== worst &&
+          t.hi - t.lo > max + EPS &&
+          !(t.run === run && t.lo >= worst.wall[0] - EPS && t.hi <= worst.wall[1] + EPS),
+      );
+      const firstWall = strands(w0, w1, thick);
+      const closing = firstWall || second ? undefined : extensionOf(worst, wallsById());
+      const ext = closing?.ext;
+      const why = second
+        ? "the boundary is open in more than one place, and a wall in one would leave the others: draw one in each"
+        : closing && inTheWay(ctx, worst, ext ? ext.wall.thickness : thick, ext);
       out.push(
         cite(ctx.rules, "maxBoundaryGapMm", {
           severity: "warning",
@@ -833,7 +965,11 @@ export function boundaryNoWallPairs(
           ...ctx.at(b, undefined, a.id),
           message,
           hints: [
-            closingHint(worst, wallsById(), stmt),
+            firstWall
+              ? FIRST_WALL_HINT
+              : why !== undefined
+                ? `Draw the missing partition between the two rooms. None is quoted, because ${why}.`
+                : closingHint(worst, closing!, stmt),
             `If they are one space by design, draw that wall with a cased \`opening\` across the gap, so the plan says how they join.`,
             `Accept it if the boundary is closed by something the plan does not draw (a fixed screen, a balustrade, a level change).`,
             `The rooms are "${a.id}" and "${b.id}".`,
