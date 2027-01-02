@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
+Totals: 833 exports (273 values, 560 types), 491 flagged (63 values).
 
 ## `src/algebra/d4.ts`
 
@@ -496,8 +496,11 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | --- | --- | --- |
 | `DiagnosticJson` | type | `dataset`, `playground`, `src/cli` |
 | `DiagnosticJsonOptions` | type | none |
+| `DiagnosticObjectJson` | type | none |
 | `DiagnosticOverprintJson` | type | `test` |
+| `DiagnosticReadingJson` | type | `test` |
 | `DiagnosticRuleJson` | type | none |
+| `DiagnosticValuesJson` | type | `test` |
 | `FixSuggestionJson` | type | none |
 | `LabelPart` | type | none |
 | `OverprintItemJson` | type | none |
@@ -604,6 +607,7 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `CatalogEntry` | type | none |
+| `CatalogValueField` | type | none |
 | `ERROR_CATALOG` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
 | `ERROR_CODES` | value | `src/cli`, `test` |
 | `explain` | value | `src/cli`, `test` |
@@ -1038,6 +1042,12 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | `StairStepFlight` | type | none |
 | `StairStepLanding` | type | none |
 | `StairUnderRoofFact` | type | `test` |
+
+## `src/lint/values-ref.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `diagnosticValues` | value | `packages/mcp`, `test`, `tools` |
 
 ## `src/lock.ts`
 

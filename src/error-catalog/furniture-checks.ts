@@ -7,7 +7,7 @@
 
 // The editor loads this catalogue separately. Import only the generated names, never the drawers.
 import { CANONICAL_FIXTURES } from "../grammar/fixture-names.js";
-import { defineEntries, w } from "./entry.js";
+import { defineEntries, elementField, mmField, readingFields, sometimes, w } from "./entry.js";
 import { pure } from "../pure.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 
@@ -62,6 +62,13 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Move the obstructing furniture by the shortfall the warning quotes, or shrink it where what is left is still a usable size (the hint offers that only then, with the new `at` where the piece must move too, and never for a bed or a fixture its maker sizes; a counter may only be shorter), turn the fixture so its front faces clear floor (its back must stay on a wall), or move the fixture to a wall run with the clearance free in front of it.",
     "furniture stove at (0,0) size 600x600\nfurniture sofa at (0,650) size 2000x900   # lint: sofa blocks the stove front",
     "furniture stove at (0,0) size 600x600\nfurniture sofa at (0,1500) size 2000x900   # fixed: the stove front is clear",
+    {
+      subject: elementField("the fixture"),
+      measured_mm: mmField("the clear depth in front of it"),
+      limit_mm: mmField("the least allowed"),
+      residual_mm: mmField("how far `measured_mm` falls short of `limit_mm`"),
+      other: elementField("the piece or column in front"),
+    },
   ),
   W_FURN_CLEAR_FRONT: w(
     "A declared `clear front` is not free.",
@@ -69,6 +76,13 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Move the obstruction or the piece apart by the shortfall the warning quotes, or lower the declared depth if less will do.",
     "furniture wardrobe at (0,0) size 1800x600 clear front 600\nfurniture bed at (0,900) size 1500x2000   # lint: the bed leaves 300 mm",
     "furniture wardrobe at (0,0) size 1800x600 clear front 600\nfurniture bed at (0,1200) size 1500x2000   # fixed: the bed leaves 600 mm",
+    {
+      subject: elementField("the piece that declares `clear`"),
+      measured_mm: mmField("the clear depth in front of it"),
+      limit_mm: mmField("the depth its `clear front` declares"),
+      residual_mm: mmField("how far `measured_mm` falls short of `limit_mm`"),
+      other: elementField("what stands in the zone"),
+    },
   ),
   W_FURN_CLEAR_SIDES: w(
     "A declared `clear sides`, `clear left`, `clear right` or `clear corners` is not free.",
@@ -76,6 +90,14 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Move the obstruction or the piece apart by the shortfall, for a corner in the direction the hint gives, or declare only the zones the piece needs.",
     "furniture bed at (0,0) size 1500x2000 clear sides 500\nfurniture wardrobe at (1700,0) size 600x1800   # lint: 200 mm on the right side",
     "furniture bed at (0,0) size 1500x2000 clear sides 500\nfurniture wardrobe at (2000,0) size 600x1800   # fixed: 500 mm on the right side",
+    {
+      subject: elementField("the piece that declares `clear`"),
+      measured_mm: sometimes(mmField("the clear depth at that side; absent for a `clear corners` corner")),
+      limit_mm: sometimes(mmField("the depth its `clear` declares; absent for a corner")),
+      residual_mm: sometimes(mmField("how far `measured_mm` falls short of `limit_mm`; absent for a corner")),
+      overlap_mm: sometimes(mmField("how far `other` stands inside a `clear corners` corner; absent for a side")),
+      other: elementField("what stands in the zone"),
+    },
   ),
   W_SEAT_FACING_AWAY: w(
     "A chair at a table faces away from it.",
@@ -104,6 +126,13 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Slide the pan along its back wall away from the obstacle by the shortfall (the hint says whether its other side then still keeps the figure), move the obstacle, or move the pan to a run wide enough for twice the figure. There is no machine fix: the edit depends on how the pan was placed.",
     "furniture wc at (0,0) size 400x700\nfurniture basin at (500,0) size 600x450   # lint: centreline 300 mm from the basin",
     "furniture wc at (0,0) size 400x700\nfurniture basin at (700,0) size 600x450   # fixed: centreline 500 mm from the basin",
+    {
+      subject: elementField("the WC"),
+      measured_mm: mmField("from its centreline to what stands beside it"),
+      limit_mm: mmField("the least allowed, `wcSideClearanceMm`"),
+      residual_mm: mmField("how far `measured_mm` falls short of `limit_mm`"),
+      other: elementField("what stands beside it"),
+    },
   ),
   W_ACCESSIBLE_WC_SIDE_WALL: w(
     "An accessible WC's pan stands too far from every side wall.",
@@ -111,6 +140,15 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Slide the pan along its back wall toward the nearer side wall until its centreline stands 400–500 mm from that wall's face (the hint gives the slide), or move it into a corner. There is no machine fix: the edit depends on how the pan was placed.",
     'wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,2500) (0,2500) close }\nroom id=r at (0,0) size 3000x2500 label "Accessible WC" uses wc\nfurniture wc against wall w segment 0 offset 1500 in r   # lint: centreline 1400 mm from either side wall',
     'wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,2500) (0,2500) close }\nroom id=r at (0,0) size 3000x2500 label "Accessible WC" uses wc\nfurniture wc against wall w segment 0 offset 550 in r   # fixed: centreline 450 mm from the side wall',
+    {
+      subject: elementField("the WC"),
+      measured_mm: sometimes(
+        mmField("from its centreline to the nearer side wall; absent when no side wall is in reach"),
+      ),
+      limit_mm: mmField("the most allowed, `wcAccessibleSideWallMaxMm`"),
+      residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
+      other: sometimes(elementField("the nearer side wall")),
+    },
   ),
   W_BED_HEAD_AT_WINDOW: w(
     "The head of a bed is against a window.",
@@ -130,6 +168,11 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Slide the unit along the wall clear of the window's span (the hint gives the shorter slide that fits, when one does), move the window, or stand a unit no higher than the sill there instead: a worktop, a chest of drawers or a washer goes under a window, a fridge or a wardrobe beside it.",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,0) width 1200 wall w\nfurniture fridge at (1700,100) size 600x650   # lint: in front of 600 mm of the window",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,0) width 1200 wall w\nfurniture fridge at (3000,100) size 600x650   # fixed: beside the window",
+    {
+      subject: elementField("the piece"),
+      measured_mm: mmField("the length of window it covers"),
+      other: elementField("the window"),
+    },
   ),
   W_FIXTURE_WRONG_ROOM: w(
     "Fixture is not inside its declared room.",
@@ -161,6 +204,11 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Slide the hob along its wall past the window (the hint gives the distance when a slide fits), or stand it on another wall, and stand the sink or a worktop under the window, or move the window. There is no machine-applicable fix: which one moves is the author's choice.",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,0) width 1200 wall w\nfurniture stove at (1700,100) size 600x600   # lint: under 600 mm of the window",
     "wall id=w exterior thickness 200 { (0,0) (4000,0) }\nwindow at (2000,0) width 1200 wall w\nfurniture stove at (3000,100) size 600x600   # fixed: beside the window",
+    {
+      subject: elementField("the hob"),
+      measured_mm: mmField("the length of window it stands under"),
+      other: elementField("the window"),
+    },
   ),
   W_HOB_FRIDGE_GAP: w(
     "A fridge or other tall unit stands too close beside a hob.",
@@ -168,6 +216,13 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Move the hob or the tall unit apart by the shortfall the warning quotes and stand a worktop between them, or stand the tall unit at the far end of the run. There is no machine-applicable fix.",
     'room id=k at (0,0) size 4000x2400 label "Kitchen"\nfurniture stove at (1600,100) size 600x600\nfurniture fridge at (2300,100) size 600x650   # lint: 100 mm from the hob, 200 mm short',
     'room id=k at (0,0) size 4000x2400 label "Kitchen"\nfurniture counter at (1200,100) size 400x600\nfurniture stove at (1600,100) size 600x600\nfurniture counter at (2200,100) size 400x600\nfurniture fridge at (2600,100) size 600x650   # fixed: 400 mm from the hob, a worktop between',
+    {
+      subject: elementField("the hob"),
+      measured_mm: mmField("from the hob to the tall unit"),
+      limit_mm: mmField("the least allowed, `hobLandingMm`"),
+      residual_mm: mmField("how far `measured_mm` falls short of `limit_mm`"),
+      other: elementField("the tall unit"),
+    },
   ),
   W_HOB_NO_LANDING: w(
     "A hob has too little worktop beside it to land a pan on.",
@@ -175,6 +230,19 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
     "Stand a counter against each short side, abutting the hob with no gap (the hint quotes them where they fit), or move the hob along its run. There is no machine-applicable fix.",
     'room id=k at (0,0) size 4000x2400 label "Kitchen" uses kitchen\nfurniture stove at (1600,100) size 600x600   # lint: no worktop either side',
     'room id=k at (0,0) size 4000x2400 label "Kitchen" uses kitchen\nfurniture counter at (1200,100) size 400x600\nfurniture stove at (1600,100) size 600x600\nfurniture counter at (2200,100) size 400x600   # fixed: 400 mm of worktop each side',
+    {
+      subject: elementField("the hob"),
+      measured_mm: mmField("the worktop on the side that decides the warning"),
+      limit_mm: mmField("the least allowed on that side, `hobLandingMm` or `hobLandingLongMm`"),
+      ...readingFields(
+        "each side of the hob",
+        {
+          measured_mm: mmField("the worktop on that side"),
+          limit_mm: sometimes(mmField("the least allowed there; absent when the ruleset sets none")),
+        },
+        false,
+      ),
+    },
   ),
   W_FURNITURE_ON_STAIR: w(
     "Furniture stands on a stair or on the landing it owes.",

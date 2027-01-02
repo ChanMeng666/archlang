@@ -45,6 +45,7 @@ import { additionalSwingFindings } from "./lint/rules/doors.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { carryOverprint } from "./lint/overprint-ref.js";
 import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
+import { carryValues } from "./lint/values-ref.js";
 import { LINT_PROFILES, type LintOptions, type LintRuleset, resolveRuleset } from "./lint/ruleset.js";
 import { validateProfile, validateRuleset, validateSkip } from "./lint/ruleset-values.js";
 import { roofsAbove } from "./lint/roofs-above.js";
@@ -710,11 +711,11 @@ function withFixProvenance(d: Diagnostic): Diagnostic {
 }
 
 /** `to`, a copy of `from`, carrying what is kept beside `from`: its ruleset reference (RM1.6b),
- *  its overprint detail (AL6), whether it is a second swing report and what its rule filed of its fix (`fix-for-all.ts`). Returns `to`. */
+ *  its overprint detail (AL6), its figures (AF125), whether it is a second swing report and what its rule filed of its fix (`fix-for-all.ts`). Returns `to`. */
 function carry<D extends Diagnostic>(from: Diagnostic, to: D): D {
   if (additionalSwingFindings.has(from)) additionalSwingFindings.add(to);
   const unfit = unfitForAll.get(from);
   if (unfit !== undefined) unfitForAll.set(to, unfit);
   if (provenForAll.has(from)) provenForAll.add(to);
-  return carryOverprint(from, carryRule(from, to));
+  return carryValues(from, carryOverprint(from, carryRule(from, to)));
 }

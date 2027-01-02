@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Clearance and opening warnings carry the figures of their sentence as data (card AF125). `lint --json`,
+  `validate --json`, `lintReport` and the MCP `lint` and `validate` tools add a `values` key after `rule` and
+  `overprint` to 16 codes, `W_WC_SIDE_CLEARANCE`, `W_FURN_CLEARANCE` and `W_OPENING_AT_JUNCTION` among them. It holds
+  `subject` and, where the sentence states them, `measured_mm`, `limit_mm`, `residual_mm`, `overlap_mm`, `other` and a
+  `readings` list. Each number is the one the sentence prints. An element is `{ kind, id, authored }`, and
+  `authored: false` marks an id the compiler assigned, which is not one to edit by. Each code declares its fields in
+  `ERROR_CATALOG[code].values`, listed in [error codes](docs/error-codes.md) and by `explain --json`. The messages and
+  what `lint()` returns are unchanged.
+- In the library, `diagnosticToJson(source, d, { values: diagnosticValues })` adds the same key. It is read where
+  `lint()` ran, as `rule` is, since a copy of a diagnostic has none. `codeActions` takes the same options as a fourth
+  argument. New types: `CatalogValueField`, `DiagnosticObjectJson`, `DiagnosticReadingJson`, `DiagnosticValuesJson`.
+- In the repository only: `compat-check` holds the field names and types as a surface that only grows, and the
+  [door width example](https://github.com/ChanMeng666/archlang/blob/main/tools/door-widths/README.md) lists the
+  warnings about each doorway with these figures.
+
 ### Changed
 
 - What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.

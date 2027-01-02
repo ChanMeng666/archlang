@@ -12,12 +12,27 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import type { ElementKind } from "../src/ast.js";
 import { expectationTargets } from "../src/expectation-targets.js";
-import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
+import { type CatalogEntry, ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
 import { LINT_CATEGORIES, LINT_CATEGORY_MEANINGS, LINT_CODE_CATEGORIES } from "../src/lint.js";
 import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
+
+/** The fields of `values` a code declares (card AF125). */
+const valuesTable = (e: CatalogEntry): string[] =>
+  e.values === undefined
+    ? []
+    : [
+        "**Values.** The figures of its sentence, in `values` of `lint --json` and `validate --json`:",
+        "",
+        "| Field | Type | Meaning |",
+        "| --- | --- | --- |",
+        ...Object.entries(e.values).map(
+          ([name, f]) => `| \`${name}\` | ${f.type}${f.optional ? ", optional" : ""} | ${f.meaning} |`,
+        ),
+        "",
+      ];
 
 /** The full `docs/error-codes.md` content (string), generated from the catalog. */
 export function renderErrorCodes(): string {
@@ -47,6 +62,12 @@ export function renderErrorCodes(): string {
     "`expect` prefix with a [reason](analysis.md#expected-warnings) before the flagged element.",
     "Errors can never be expected.",
     "",
+    "Some `lint()` warnings also carry the figures of their sentence as `values`. A code that does",
+    "lists its fields below. `mm` is a number as the sentence rounds it, `element` is",
+    "`{ kind, id, authored }`. With `authored: false` the compiler assigned the id, so do not edit by it:",
+    "it can change when a statement is inserted. A field marked optional is absent when the sentence",
+    "does not state it. Field names and types are only ever added.",
+    "",
     "| Code | Severity | Summary |",
     "| --- | --- | --- |",
     // GitHub's anchor (`#e_acc_placement`), live where github.com renders this file; the site copy
@@ -74,6 +95,7 @@ export function renderErrorCodes(): string {
             "",
           ]
         : []),
+      ...valuesTable(e),
       `**Cause.** ${e.cause}`,
       "",
       `**Fix.** ${e.fix}`,

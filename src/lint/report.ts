@@ -20,6 +20,7 @@ import type { World } from "../world.js";
 import type { LintCoverage } from "./coverage.js";
 import { diagnosticOverprint } from "./overprint-ref.js";
 import { diagnosticRule } from "./provenance.js";
+import { diagnosticValues } from "./values-ref.js";
 import { validateProfile } from "./ruleset-values.js";
 
 /**
@@ -84,7 +85,8 @@ export interface LintReport {
   ok: boolean;
   strict: boolean;
   /** Each diagnostic as `diagnosticToJson` writes it, with its ruleset number (`rule`, RM1.6b)
-   *  and, on a `W_ANNOTATION_OVERLAP` warning, what overprints what (`overprint`, AL6). */
+   *  and, on a `W_ANNOTATION_OVERLAP` warning, what overprints what (`overprint`, AL6),
+   *  and its figures (`values`, AF125). */
   diagnostics: DiagnosticJson[];
   /** Which rule families ran or skipped, and why; absent when no rule ran: the plan did not
    *  resolve, or the `profile` is unknown. */
@@ -110,7 +112,11 @@ export function lintReport(source: string, opts: LintReportOptions & { strict?: 
     ok,
     strict,
     diagnostics: diags.map((d) =>
-      diagnosticToJson(source, d, { rule: diagnosticRule, overprint: diagnosticOverprint }),
+      diagnosticToJson(source, d, {
+        rule: diagnosticRule,
+        overprint: diagnosticOverprint,
+        values: diagnosticValues,
+      }),
     ),
     ...(coverage ? { coverage } : {}),
     ...(!ok ? { error_kind: diags.some((d) => d.code === "E_UNKNOWN_PROFILE") ? "arguments" : "source" } : {}),

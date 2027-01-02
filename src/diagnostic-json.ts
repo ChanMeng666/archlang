@@ -116,6 +116,49 @@ export interface DiagnosticJson {
    * part of `lint()`'s own return value.
    */
   overprint?: DiagnosticOverprintJson;
+  /**
+   * The figures the warning's sentence states and the elements it is about (card AF125). Present only
+   * when the caller asks for it ({@link DiagnosticJsonOptions.values}) and the code declares them
+   * (`ERROR_CATALOG[code].values`); after `overprint`; never part of `lint()`'s own return value.
+   */
+  values?: DiagnosticValuesJson;
+}
+
+/**
+ * An element a diagnostic's {@link DiagnosticValuesJson} names. `id` is its id as `describe()` lists
+ * it. With `authored: false` the compiler assigned the id. It can move when a statement is inserted, so
+ * it identifies the element in this run and is no handle to edit by. An id over 256 characters is
+ * left out (`id_omitted`).
+ */
+export interface DiagnosticObjectJson {
+  kind: string;
+  id?: string;
+  id_omitted?: true;
+  authored: boolean;
+}
+
+/** One measurement, in mm, rounded as the sentence prints it. A figure the sentence does not state is absent. */
+export interface DiagnosticReadingJson {
+  measured_mm?: number;
+  /** The least or the most allowed, as the code's catalogue entry says. */
+  limit_mm?: number;
+  /** How far the limit is missed, never negative. */
+  residual_mm?: number;
+  /** How much of one length two things both take. */
+  overlap_mm?: number;
+  /** What it was measured to. */
+  other?: DiagnosticObjectJson;
+}
+
+/**
+ * A diagnostic's `values`: the element it is about and the measurement that decides it. `readings`
+ * lists every measurement of a sentence that states several, in its order, at most 16
+ * (`readings_omitted` counts the rest). Fields are only ever added.
+ */
+export interface DiagnosticValuesJson extends DiagnosticReadingJson {
+  subject: DiagnosticObjectJson;
+  readings?: DiagnosticReadingJson[];
+  readings_omitted?: number;
 }
 
 /**
@@ -260,6 +303,11 @@ export interface DiagnosticJsonOptions {
    * `lint()` returned, where it ran.
    */
   overprint?: (d: Diagnostic) => DiagnosticOverprintJson | undefined;
+  /**
+   * Attach `values`: pass `diagnosticValues`, which reads the figures `lint()` keeps beside a
+   * warning (card AF125). As for `rule`, call it on the diagnostics `lint()` returned, where it ran.
+   */
+  values?: (d: Diagnostic) => DiagnosticValuesJson | undefined;
 }
 
 /** `head`, then where `at` lies: `line`/`col` when it is in `source` (none in another `file`), `span`, `file`. */
@@ -281,8 +329,8 @@ function located<T extends object>(
 
 /**
  * Project a {@link Diagnostic} into the agent-friendly JSON shape (with `fix`). The two-argument
- * call is the canonical shape; `opts` only appends keys (`rule`, then `overprint`, after every
- * other key).
+ * call is the canonical shape; `opts` only appends keys (`rule`, `overprint`, then `values`, after
+ * every other key).
  */
 export function diagnosticToJson(source: string, d: Diagnostic, opts?: DiagnosticJsonOptions): DiagnosticJson {
   const out: DiagnosticJson = {} as DiagnosticJson;
@@ -329,5 +377,7 @@ export function diagnosticToJson(source: string, d: Diagnostic, opts?: Diagnosti
   if (rule) out.rule = rule;
   const overprint = opts?.overprint?.(d);
   if (overprint) out.overprint = overprint;
+  const values = opts?.values?.(d);
+  if (values) out.values = values;
   return out;
 }

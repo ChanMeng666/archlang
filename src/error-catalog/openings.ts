@@ -5,7 +5,7 @@
  * Merged into `ERROR_CATALOG` by `mergeFamilies` in `src/error-catalog.ts`; each code is written once, as its key.
  */
 
-import { defineEntries, e, w } from "./entry.js";
+import { defineEntries, e, elementField, mmField, readingFields, sometimes, w } from "./entry.js";
 
 const cornerHint =
   "The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches it only to the wall it names, or that divides the two rooms it stands between.";
@@ -216,6 +216,31 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Move the opening along its run. The hints quote each direction that has a clear position: the span it lands on, the nib it leaves and the `on <wall> at <pos>` or `at (x,y)` clause. Every quoted position was checked: on the run, the nib kept to every meeting wall, a mullion kept to every other opening, `W_DOOR_NEAR_CORNER`'s nib kept at a corner, and the same rooms served, which the hint names. The two leaves of a double door move together, with a clause for each. When no direction has one, the hint gives the longest clear stretch of wall and says to use another wall the same rooms share, or to move the meeting wall. Accept it where the plan means it: glazing running past a junction onto a mullion, a screen stopping short of a cased opening's head, a frame fixed into the meeting wall. There is no machine-applicable fix: every remedy moves something the author placed, and there are always at least two.",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nwindow on shell at 4500 width 2000   # lint: the partition stands inside the window's span",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nwindow on shell at 6000 width 2000   # fixed: clear of the partition",
+    {
+      subject: elementField("the opening"),
+      measured_mm: sometimes(
+        mmField(
+          "from its jamb to the other wall; the shorter of two, and absent when a wall stands inside the opening",
+        ),
+      ),
+      limit_mm: sometimes(mmField("the least allowed there; absent when a wall stands inside the opening")),
+      overlap_mm: sometimes(
+        mmField(
+          "how much of the opening the wall inside it takes, the widest of several; absent when none stands inside",
+        ),
+      ),
+      other: elementField("that wall"),
+      ...readingFields(
+        "each wall the sentence lists, when it lists several",
+        {
+          measured_mm: sometimes(mmField("from the jamb to that wall")),
+          limit_mm: sometimes(mmField("the least allowed there")),
+          overlap_mm: sometimes(mmField("how much of the opening that wall takes")),
+          other: elementField("that wall"),
+        },
+        true,
+      ),
+    },
   ),
   W_OPENING_LONGER_THAN_WALL: w(
     "An opening is wider than its host wall run.",
@@ -223,6 +248,12 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Use the maximum width quoted for this centre or choose a longer host. If no positive width fits, move the opening to a clear stretch of wall.",
     "wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }\ndoor on p at 4000 width 20000",
     "wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }\ndoor on p at 4000 width 8000   # both ends are free",
+    {
+      subject: elementField("the opening"),
+      measured_mm: mmField("its width"),
+      limit_mm: mmField("the length of its host wall segment"),
+      other: elementField("the host wall"),
+    },
   ),
   W_OPENING_PAST_WALL_END: w(
     "An opening runs past the end of its wall.",
@@ -230,6 +261,11 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Move the opening back along its wall. The hints quote checked positions where available. If a narrower width fits at this centre, use the quoted width. At a free end you can also extend the wall where indicated. Every remedy moves something the author placed, so there is no machine-applicable fix.",
     "wall id=p partition thickness 100 { (0,0) (5000,0) }\ndoor on p at 4700 width 900   # lint: 150 mm past the wall's free end",
     "wall id=p partition thickness 100 { (0,0) (5000,0) }\ndoor on p at 4500 width 900   # fixed: on the wall",
+    {
+      subject: elementField("the opening"),
+      residual_mm: sometimes(mmField("how far it runs past the end of its wall; absent when that is less than 1")),
+      other: elementField("the host wall"),
+    },
   ),
   W_OPENING_ABOVE_LINING: w(
     "An opening's head stands above the sloped ceiling over it.",
@@ -237,6 +273,12 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Lower the `head` to the figure quoted, or move the opening to where the ceiling is higher, or raise the roof's `ceiling`. Where the head is above a `flat` collar neither a move nor a higher `ceiling` alone helps: raise `flat`. Where a mono-pitch wing's lining is a little too high to meet the main one and would clear the head if it did, the hint gives the wing's lower `ceiling`. If a dormer or a wing covers the opening, draw that part as its own `roof`. There is no machine-applicable fix: every remedy changes something the author decided.",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000\nwindow at (1500,0) width 1000 head 2100   # lint: the ceiling is 1900 mm high at its left jamb",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000\nwindow at (3000,0) width 1000 head 2100   # fixed: under the ridge",
+    {
+      subject: elementField("the opening"),
+      measured_mm: mmField("its `head`"),
+      limit_mm: sometimes(mmField("the height of the lining there; absent when that is not above this storey's floor")),
+      residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
+    },
   ),
   W_OPENING_ABOVE_ROOF: w(
     "An opening's head stands above the roof plane over it.",
@@ -244,6 +286,12 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Lower the `head` to the figure quoted, or move the opening to where the roof is higher, or raise the roof's `eaves`. A wing raised as high as the ridge of the roof it runs into parts from it, so the hint then says how far to raise that roof too. If a dormer or a wing covers the opening, draw that part as its own `roof`. There is no machine-applicable fix: every remedy changes something the author decided.",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 1200\nwindow at (0,2000) width 1000 head 2100   # lint: the roof is 1200 mm high over this wall",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 2200\nwindow at (0,2000) width 1000 head 2100   # fixed: the eaves clear the head",
+    {
+      subject: elementField("the opening"),
+      measured_mm: mmField("its `head`"),
+      limit_mm: sometimes(mmField("the height of the roof there; absent when that is not above this storey's floor")),
+      residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
+    },
   ),
   W_OPENING_OVERLAP: w(
     "Two openings on one wall run overlap, or leave a pier thinner than a mullion.",
@@ -251,6 +299,13 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Move one of the two along the run. The hints quote, for each opening and each direction, the nearest position that keeps a mullion to every other opening and the junction nib to every meeting wall and still serves the same rooms, with its source clause, or say that none exists. Where the two are deliberately one framed unit (a door with a sidelight, windows meeting on a slim mullion), accept the pier warning. There is no machine-applicable fix.",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\ndoor on shell at 4600 width 900\nwindow on shell at 3800 width 1200   # lint: 250 mm of the window's span is the door's",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\ndoor on shell at 4600 width 900\nwindow on shell at 2500 width 1200   # fixed: clear of the door",
+    {
+      subject: elementField("the later opening"),
+      measured_mm: sometimes(mmField("the pier between the two; absent when they overlap")),
+      limit_mm: sometimes(mmField("the least pier allowed, `minMullionMm`; absent when they overlap")),
+      overlap_mm: sometimes(mmField("the length of wall both take; absent when a pier stands between them")),
+      other: elementField("the earlier opening"),
+    },
   ),
   W_CONNECTOR_AMBIGUOUS: w(
     "A door or cased opening does not join two rooms cleanly.",
@@ -258,5 +313,16 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Move the connector so each side lies in one room. The hints quote each direction with a checked position (each side in one of the rooms it touches now, no straddle, no room left unreachable, the junction nib and mullions kept), the two spaces it then opens between, and its source clause. Accept it only if the rooms it spans are one open space with no wall between them, so the doorway serves both. There is no machine-applicable fix.",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nroom at (0,0) size 4000x5000\nroom at (4000,0) size 4000x5000\ndoor on shell at 4000 width 900   # lint: its inner side spans both rooms",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nroom at (0,0) size 4000x5000\nroom at (4000,0) size 4000x5000\ndoor on shell at 2000 width 900   # fixed: its inner side is in one room\ndoor at (4000,2500) width 800 wall partition",
+    {
+      subject: elementField("the door or opening"),
+      ...readingFields(
+        "each room a side spans together with another, first one side, then the other",
+        {
+          measured_mm: mmField("how much of that side the room takes"),
+          other: elementField("the room"),
+        },
+        true,
+      ),
+    },
   ),
 });

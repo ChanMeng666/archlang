@@ -8,7 +8,14 @@ import { cmdLint, cmdValidate } from "../src/cli/commands-analyze.js";
 import { type CliIo, makeNodeWorld, nodeIo, parseArgs } from "../src/cli/io.js";
 import { diagnosticsSummary, validateSummary } from "../src/cli/summary.js";
 import { ERROR_CODES } from "../src/error-catalog.js";
-import { diagnosticOverprint, diagnosticRule, diagnosticToJson, isAuthoringStage, lint } from "../src/index.js";
+import {
+  diagnosticOverprint,
+  diagnosticRule,
+  diagnosticToJson,
+  diagnosticValues,
+  isAuthoringStage,
+  lint,
+} from "../src/index.js";
 import type { Diagnostic } from "../src/index.js";
 import { validateJsonFiles, withoutSummary } from "./helpers/validate-json-run.js";
 import { runArch } from "./helpers/cli.js";
@@ -136,11 +143,12 @@ describe.each([
 describe("the diagnostics are what lint() returns", () => {
   // RM1.6b: `lint --json` opts into `rule` (`diagnosticToJson`'s third argument), the ruleset number
   // a warning was raised against, and AL6 into `overprint`, what a `W_ANNOTATION_OVERLAP` warning
-  // says is printed over what. Without them every key is the two-argument projection's, in order.
+  // says is printed over what, and AF125 into `values`, the figures a sentence states. Without them every key is the two-argument projection's, in order.
   it("lint --json: every diagnostic equals lint()'s, byte for byte, over the corpus", () => {
     let checked = 0;
     let ruled = 0;
     let overprinted = 0;
+    let valued = 0;
     for (const f of validateJsonFiles()) {
       const j = JSON.parse(runIn(cmdLint, [f, "--json"]).stdout) as { diagnostics: Diagnostic[] };
       // A plan that does not compile reports its errors instead; the library's lint() is silent.
@@ -149,12 +157,13 @@ describe("the diagnostics are what lint() returns", () => {
       const ds = lint(src, { world: makeNodeWorld(dirname(f)) });
       expect(JSON.stringify(j.diagnostics), f).toBe(JSON.stringify(ds.map((d) => diagnosticToJson(src, d, WITH))));
       const without = (j.diagnostics as unknown as Array<Record<string, unknown>>).map(
-        ({ rule: _r, overprint: _o, ...rest }) => rest,
+        ({ rule: _r, overprint: _o, values: _v, ...rest }) => rest,
       );
       expect(JSON.stringify(without), f).toBe(JSON.stringify(ds.map((d) => diagnosticToJson(src, d))));
       const shown = j.diagnostics as unknown as Array<Record<string, unknown>>;
       ruled += shown.filter((d) => d.rule !== undefined).length;
       overprinted += shown.filter((d) => d.overprint !== undefined).length;
+      valued += shown.filter((d) => d.values !== undefined).length;
       // Only the one code carries it, and it is never on a copy `lint()` did not return.
       for (const d of shown) if (d.overprint !== undefined) expect(d.code, f).toBe("W_ANNOTATION_OVERLAP");
       checked++;
@@ -164,16 +173,18 @@ describe("the diagnostics are what lint() returns", () => {
     // and the annotation-collisions defects raise `W_ANNOTATION_OVERLAP`.
     expect(ruled).toBeGreaterThan(0);
     expect(overprinted).toBeGreaterThan(0);
+    expect(valued).toBeGreaterThan(0);
   }, 600_000);
 
   // `validate --json` prints compile()'s diagnostics, then lint()'s, each with its `rule` (and, on
-  // `W_ANNOTATION_OVERLAP`, its `overprint`) and a `stage` appended last (PS7.1). The K1/K3 digest
-  // view strips `rule` and `overprint` (`validateDigestView`), so this is the test that holds them:
+  // `W_ANNOTATION_OVERLAP`, its `overprint`; its `values`) and a `stage` appended last (PS7.1). The K1/K3 digest
+  // view strips those three (`validateDigestView`), so this is the test that holds them:
   // the lint tail, `stage` aside, is the three-argument projection.
   it("validate --json: the lint diagnostics equal lint()'s with their rule and overprint, then a stage, over the corpus", () => {
     let checked = 0;
     let ruled = 0;
     let overprinted = 0;
+    let valued = 0;
     for (const f of validateJsonFiles()) {
       const j = JSON.parse(runIn(cmdValidate, [f, "--json"]).stdout) as { diagnostics: Record<string, unknown>[] };
       if (j.diagnostics.some((d) => d.severity === "error")) continue;
@@ -188,6 +199,7 @@ describe("the diagnostics are what lint() returns", () => {
       expect(JSON.stringify(tail), f).toBe(JSON.stringify(ds.map((d) => diagnosticToJson(src, d, WITH))));
       ruled += tail.filter((d) => d.rule !== undefined && d.severity === "warning").length;
       overprinted += tail.filter((d) => d.overprint !== undefined).length;
+      valued += tail.filter((d) => d.values !== undefined).length;
       checked++;
     }
     expect(checked).toBeGreaterThan(150);
@@ -195,11 +207,12 @@ describe("the diagnostics are what lint() returns", () => {
     // least one carries an overprint.
     expect(ruled).toBeGreaterThan(0);
     expect(overprinted).toBeGreaterThan(0);
+    expect(valued).toBeGreaterThan(0);
   }, 600_000);
 });
 
 /** What `lint --json` and `validate --json` attach (RM1.6b, AL6). */
-const WITH = { rule: diagnosticRule, overprint: diagnosticOverprint } as const;
+const WITH = { rule: diagnosticRule, overprint: diagnosticOverprint, values: diagnosticValues } as const;
 
 describe("a wide summary and a failing later tier", () => {
   it("heads a 40-code summary with the count, and the head survives the 200-byte cut", () => {

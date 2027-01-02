@@ -52,6 +52,7 @@ import type { LintContext, LintRule } from "../context.js";
 import { doorStatement } from "../door-statements.js";
 import type { Hosted } from "../element-phrases.js";
 import { deficitMm, pasted } from "../measure.js";
+import { citeValues, obstacleCited } from "../values-ref.js";
 import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-allowance.js";
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
@@ -278,7 +279,7 @@ export const furnClearDeclared: LintRule = {
         const edge = zone === "left" || zone === "right" ? ownSideEdge(f, zone) : zone;
         const { required, available, short } = deficitMm(declared, m.measured);
         const distance = pasted(gridMove(Number(short), ir.grid));
-        out.push({
+        const found: Diagnostic = {
           severity: "warning",
           ...(zone === "front" ? { code: "W_FURN_CLEAR_FRONT" } : { code: "W_FURN_CLEAR_SIDES" }),
           ...at(f),
@@ -289,7 +290,9 @@ export const furnClearDeclared: LintRule = {
             `Move ${m.by.kind === "column" ? `"${f.id}" ${distance} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${distance} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
             ...(edge === zone ? [] : [`The ${zone} of "${f.id}" is its ${edge} edge on the page.`]),
           ],
-        });
+        };
+        const other = obstacleCited(ir.walls, m.by);
+        out.push(citeValues(found, { subject: f, measured: available, limit: required, residual: short, other }));
       }
       let worst: (CornerMeasure & { corner: ClearCorner }) | undefined;
       for (const corner of clearCorners(f)) {
@@ -303,6 +306,7 @@ export const furnClearDeclared: LintRule = {
         // Whole millimetres, up: what is moved by this has left the corner.
         const short = Math.max(1, Math.ceil(worst.short - VERTEX_EPS));
         const distance = pasted(gridMove(short, ir.grid));
+        const overlap = `${short}`;
         const [side, ahead] = [pasted(corner.beside.depth), pasted(corner.ahead.depth)];
         // Only one direction is enough. A move is offered once it is known to fit; whether a wall, a door or a
         // column can move is not in the plan, so for those only the piece is.
@@ -323,13 +327,14 @@ export const furnClearDeclared: LintRule = {
           (by.kind === "furniture" ? move(by.piece, false) : undefined) ??
           move(f, true) ??
           `Free that corner of ${o.hint}, whose shortest way out is ${distance} mm ${moveWords(way)}`;
-        out.push({
+        const found: Diagnostic = {
           severity: "warning",
           code: "W_FURN_CLEAR_SIDES",
           ...at(f),
-          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs the ${side} by ${ahead} mm corner between its front and its ${corner.side} clear, but ${o.prose} is ${short} mm inside it.`,
+          message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs the ${side} by ${ahead} mm corner between its front and its ${corner.side} clear, but ${o.prose} is ${overlap} mm inside it.`,
           hints: [`${hint}, or drop \`clear corners\` on "${f.id}" if that corner may be used.`],
-        });
+        };
+        out.push(citeValues(found, { subject: f, overlap, other: obstacleCited(ir.walls, by) }));
       }
     }
     for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "front-budget" : stop);
