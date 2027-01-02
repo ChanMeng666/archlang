@@ -48,6 +48,18 @@ function read(source: string, frame?: readonly [0 | 90, boolean]) {
   };
 }
 
+/** `bare`, a reading without the old roof, with why `room` of its lowest storey has no figures put down to that roof. */
+function putDownToOldRoof(bare: ReturnType<typeof read>, room: string): ReturnType<typeof read> {
+  const [{ headroom, woflv, ...rest }, ...above] = bare.facts as [(typeof bare.facts)[0], ...typeof bare.facts];
+  const why = "roof-demolished" as const;
+  const facts = {
+    ...rest,
+    headroom: { ...headroom!, rooms: headroom!.rooms.map((r) => (r.id === room ? { ...r, omitted: why } : r)) },
+    woflv: { ...woflv!, rooms: woflv!.rooms.map((r) => (r.id === room ? { ...r, withheld_by: [why] } : r)) },
+  };
+  return { ...bare, facts: [facts, ...above] };
+}
+
 for (const frame of [undefined, [90, false], [0, true], [90, true]] as const) {
   it(`26° out, 30° in, in either order, on both floors (${frame ?? "as written"})`, () => {
     for (const roofs of [
@@ -83,9 +95,12 @@ it("keeps the skylight on its old plane in the list but out of the replacement's
   expect(read(src)).toEqual(read(withoutOld(src.replace(window, " ".repeat(window.length)))));
 });
 
-it("no lining, including the curved room fallback for the overlay warning and table", () => {
-  for (const src of [attic(old), attic(old).replace(room, "room id=tub circle at (3000,2000) radius 1000")]) {
-    expect(read(src)).toEqual(read(withoutOld(src)));
+it("no lining, only the reason for it, including the curved room fallback for the overlay warning and table", () => {
+  const tub = attic(old).replace(room, "room id=tub circle at (3000,2000) radius 1000");
+  for (const src of [attic(old), tub]) {
+    const bare = read(withoutOld(src));
+    // A curved room is not measured for its shape, whatever is over it.
+    expect(read(src)).toEqual(src === tub ? bare : putDownToOldRoof(bare, "attic"));
     // Keep the outline and its own ridge on the drawing even without any ceiling.
     const roofInk = (s: string) =>
       compile(s, { overlays: ["headroom"] }).pages![0]!.scene.nodes.filter((n) => n.layerName === "A-ROOF");
@@ -115,13 +130,13 @@ it("a demolished roof written by its edges, on a ring of its own, supplies nothi
 });
 
 it.each([
-  ["gable ends", SECTION_ATTIC, "W_EXTERIOR_RING_OPEN"],
-  ["empty strips", ringed("at (0,1552) size 9000x3896"), "W_FLOOR_UNASSIGNED"],
-])("the old roof cannot close %s", (_, plan, code) => {
+  ["gable ends", SECTION_ATTIC, "W_EXTERIOR_RING_OPEN", "up"],
+  ["empty strips", ringed("at (0,1552) size 9000x3896"), "W_FLOOR_UNASSIGNED", "living"],
+])("the old roof cannot close %s", (_, plan, code, under) => {
   const src = plan.replace(/roof overhang.*/, "$& status demolish");
   const bare = read(withoutOld(src));
   expect(bare.diagnostics.map((d) => d.code)).toContain(code);
-  expect(read(src)).toEqual(bare);
+  expect(read(src)).toEqual(putDownToOldRoof(bare, under));
 });
 
 for (const [name, plan, codes] of [
