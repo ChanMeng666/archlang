@@ -46,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
+- In the repository only: `check:quick` splits long Vitest commands into batches and reports
+  launch failures. Deep fuzz tests below the standard timeout cap get more time for extra
+  draws, up to that cap. The root changelog check flags relative Markdown links that touch
+  added prose and suggests absolute URLs for GitHub Releases.
 
 ## [1.90.0] - 2027-01-01
 
