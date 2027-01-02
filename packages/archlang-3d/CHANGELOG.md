@@ -2,10 +2,13 @@
 
 ## [Unreleased]
 
+## [0.24.0] - 2027-01-02
+
 ### Added
 
 - `check <model.glb> --json` lists what it did not look at, and why, under `verify.notRun`, and the command prints it.
-  `./node` exports `checkGlbFile`, which returns the checks with that list (card RM9.983).
+  `./node` exports `checkGlbFile`, which returns the checks with that list, and `glbOmissions`, with the types `GlbReport` and `NotRun`
+  (card RM9.983).
 - `build --json` says under `assumptions` that a wall's `material` (`brick`, `concrete`, …) is not in the GLB, one
   `wall-material-not-in-glb` row for each word. The file itself is unchanged (card RM9.983).
 - An island with stools along one side (`seating`) is built from its own outlines: the worktop, the cabinets recessed
@@ -43,7 +46,7 @@
   left out "for lack of space".
 - The top of a parapet that runs up the sheet is written on the roof plan, past the wall where the figure has no
   place beside it and none outside it either. At 1:50 a wall 200 mm thick or more had none.
-- `check <model.glb>` passed a broken or emptied model. It now reads the shells back from the file (`V-GEO-02`, after
+- **Behaviour change.** `check <model.glb>` now fails broken or emptied models that it used to pass, and exits 2. It reads the shells back from the file (`V-GEO-02`, after
   the two checks it had) and fails one that is open, inside out or flat, and a node with no closed shell. It also
   fails a file without exactly one scene, the default one; a storey that is moved, turned or scaled; a node with no
   mesh, no material or another storey in its facts, turned, scaled or moved from the rest of the building (furniture
