@@ -2,7 +2,7 @@
 
 import { an } from "../article.js";
 import type { ArcDirWord, ExprPoint, Point, WallArcNode, WallNode, WallRelationNode, WallsPairRoom } from "../ast.js";
-import { refusedArcs } from "../attach.js";
+import { parseWallStatus, refusedArcs } from "../wall-clauses.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
@@ -10,7 +10,7 @@ import { ARC_DIRS } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import { ownStatement } from "../fix-producers.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
-import { failExpected, failNear, idAfterKind, parseIdWithSpan } from "../clause-order.js";
+import { failExpected, idAfterKind, parseIdWithSpan } from "../clause-order.js";
 import type { SceneNode } from "../scene.js";
 import type { RWall } from "../ir.js";
 import { segmentFaceExtremes, segmentsOfWall } from "../geometry.js";
@@ -25,15 +25,7 @@ import { describeToken } from "../lexer.js";
 import { exprSpan } from "../expr.js";
 import { resolveWallRelation } from "../wall-relation.js";
 import { holdsSoil, soilBandNodes, soilBands } from "./wall-soil-band.js";
-import {
-  enumList,
-  RETAINING_SIDES,
-  type RetainingSide,
-  TOKEN_TEXT,
-  WALL_STATUSES,
-  type WallStatus,
-  LOAD_BEARING,
-} from "../grammar/tokens.js";
+import { RETAINING_SIDES, type RetainingSide, TOKEN_TEXT, type WallStatus, LOAD_BEARING } from "../grammar/tokens.js";
 import { pushAll } from "../many.js";
 
 export const wall: ElementDef = {
@@ -576,25 +568,6 @@ export function readArcClause(ctx: ParseCtx, first: boolean): { to: ExprPoint; a
       span: { start: arcKw.start, end: ctx.peek(-1).end },
     },
   };
-}
-
-/**
- * `status existing|demolish|new` when the next word is `status`, else undefined: shared by `wall`,
- * `walls from rooms`, `roof` and `roof_window`, whose statuses are one vocabulary ({@link WALL_STATUSES}).
- */
-export function parseWallStatus(ctx: ParseCtx): WallStatus | undefined {
-  if (!ctx.isKeyword("status")) return undefined;
-  ctx.next();
-  const t = ctx.peek();
-  if (t.type !== "ident" || !(WALL_STATUSES as readonly string[]).includes(t.value)) {
-    failNear(
-      ctx,
-      `Expected ${enumList(WALL_STATUSES)} after \`status\` but found ${describeToken(t)}`,
-      WALL_STATUSES,
-      t,
-    );
-  }
-  return ctx.next().value as WallStatus;
 }
 
 /**
