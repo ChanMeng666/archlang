@@ -33,10 +33,10 @@ export const EM_PER_CHAR = 0.62;
  *
  * Roboto Regular, in 2048ths of the em: the `hmtx` table of `assets/fonts/Roboto-Regular.ttf`
  * (Version 2.001047), the face the PNG and the PDF draw. Helvetica-Bold, in 1000ths: Adobe's Core 14
- * metrics (1997, as pdfkit carries them); Arial Bold shares the figures. That
+ * metrics (`Helvetica-Bold.afm`, 1997, as pdfkit ships them); Arial Bold shares the figures. That
  * is what an SVG draws in a browser: `Helvetica, Arial` at a name's weight 600 reaches the bold, and
  * the SVG is what most people read a plan in. `test/text-metrics.test.ts` reads the font file and
- * those metrics and holds every entry of this table to them. Neither is read at compile time.
+ * the AFM and holds every entry of this table to them. Neither file is read at compile time.
  *
  * Per character, because that is what the faces show: in Roboto `i` and `l` advance 0.24 em, `m`
  * 0.88, `W` 0.89, and a name's mean runs from 0.36 ("Utility") to 0.77 ("WC").

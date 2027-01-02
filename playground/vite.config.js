@@ -161,7 +161,7 @@ const isLint = (id) => id === LINT_DOOR || (id.startsWith(CORE_DIST) && LINT_FIL
  * missing from it is still loaded only with a PDF, in a chunk of its own name.
  */
 const PDF_MODULES =
-  /node_modules[\\/](?:pdfkit|fontkit|fflate|linebreak|png-js|@noble[\\/](?:ciphers|hashes)|brotli|dfa|restructure|unicode-properties|unicode-trie)[\\/]/;
+  /node_modules[\\/](?:pdfkit|fontkit|fflate|linebreak|png-js|@noble[\\/](?:ciphers|hashes)|@swc[\\/]helpers|base64-js|brotli|clone|dfa|fast-deep-equal|pako|restructure|tiny-inflate|tslib|unicode-properties|unicode-trie)[\\/]/;
 
 /** The core's version: the root package.json's, never retyped. */
 const coreVersion = () => JSON.parse(readFileSync(resolve(__dirname, "../package.json"), "utf8")).version;
