@@ -109,6 +109,8 @@ export const GENERATORS: readonly {
   // checkout (CI has none, so the sync is not a row; `test/showcase-sync.test.ts` holds the pictures
   // and links to the manifest).
   { script: "gen:showcase", artifacts: ["docs/showcase.md"] },
+  // What a passed check says (cards AF120, AF121), from its template, the rule list and counts of the repository.
+  { script: "gen:passed-check", artifacts: ["docs/passed-check.md"] },
   // The workspace seam table, from `ALLOW` in test/workspace-seams.allow.ts.
   { script: "gen:workspace-seams", artifacts: ["docs/agents/workspace-seams.md"] },
   // This table itself, as JSON for the local-gate hook's generated-file rule (it lists its own path).
