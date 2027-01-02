@@ -68,7 +68,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every leg or fails, and it no longer closes the issue that says `main` is red.
 - **Behaviour change.** Two L-shaped islands sharing a worktop can now raise
   `W_FURNITURE_OVERLAP` even when their returns only touch. `repair` names both fixed outlines.
-  Lint measures the shared footprint at an inside corner and keeps separate contacts apart.
+  Rooms sharing floor can likewise gain `W_ROOM_OVERLAP`, and an outdoor area sharing
+  room floor can gain `W_OUTDOOR_OVERLAPS_ROOM`. Two pieces meeting at an inside corner
+  lose the overlap warning when each contact is at most 1 mm deep on either axis. A shallow
+  contact can now raise `W_FURN_CLEARANCE` if the piece still blocks the front of a fixture.
+  Column warnings can show different dimensions. They measure the actual contact across
+  the exposed parts of the column. A piece drawn less than 1 mm into it no longer warns.
   A TV over a `tv_unit` drawn with `polygon` still warns, with a suggestion to move or resize
   a piece. The outline has no built-in TV.
 
