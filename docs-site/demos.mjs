@@ -200,7 +200,7 @@ const short = (s, max = 40) => {
  * A tool's arguments or answer, shortened for the chat and printed as JSON: every key in its own
  * order; the plan's text as its `plan "<name>" {…}` head; a drawing as `<svg …>`; the source hash cut
  * to its first 12 characters; each diagnostic as its code and message, then `…` for its other
- * fields. The test holds this of the real tools' answers equal to the demo's.
+ * fields, and each check that did not run as its family and status. The test holds this of the real tools' answers equal to the demo's.
  */
 export function excerpt(value) {
   const str = (s) => JSON.stringify(s);
@@ -215,6 +215,8 @@ export function excerpt(value) {
       return v.length === 0
         ? "[]"
         : `[${v.map((d) => `{ "code": ${str(d.code)}, "message": ${str(d.message)}, … }`).join(", ")}]`;
+    if (key === "skipped_checks" && Array.isArray(v))
+      return `[${v.map((c) => `{ "family": ${str(c.family)}, "status": ${str(c.status)}, … }`).join(", ")}]`;
     if (typeof v === "string") return str(short(v));
     return JSON.stringify(v);
   };
@@ -371,7 +373,22 @@ export async function demosPage(repo, core, run, table = DEMOS) {
             values: core.diagnosticValues,
           };
           const diagnostics = lint(args.source).map((x) => diagnosticToJson(args.source, x, opts));
-          answer = { ok: true, diagnostics, source_hash: sha(args.source) };
+          // The checks that did not fully run, each with its reasons once.
+          const skipped = (core.lintReport(args.source).coverage?.families ?? [])
+            .filter((f) => f.status !== "ran")
+            .map(({ family, status, skipped: why = [] }) => ({
+              family,
+              status,
+              skipped: [
+                ...new Map(why.map((w) => [`${w.reason}|${w.why}`, { reason: w.reason, why: w.why }])).values(),
+              ],
+            }));
+          answer = {
+            ok: true,
+            diagnostics,
+            ...(skipped.length > 0 ? { skipped_checks: skipped } : {}),
+            source_hash: sha(args.source),
+          };
         } else fail(`${key}: the chat cannot show a ${t.tool} call`);
         const codes = (answer?.diagnostics ?? []).map((x) => x.code);
         const want = t.expect ?? [];
