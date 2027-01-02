@@ -52,7 +52,8 @@ const subdirectories: [string, string][] = [
   ["examples/showcase/drafting-sheets.dark.arch", "8717e952b31659d7e7f350541595a30fe397b3c2c322978240997c9a0b28ebc6"],
   [
     "examples/showcase/drafting-sheets.materials.arch",
-    "2228629adbdd0f16333af23e3be219dcb7be2af4c1517961ad8d1ee206d7beef",
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 2228629a).
+    "4b92bb179fe78efdc1be59b039e157cc681418b8e6d9b5bf35835cac5a18185f",
   ],
   ["examples/showcase/drafting-sheets.mono.arch", "e221a941eb2abe690dfb4a46d517feb11ff5d2b77da33e62dff0740ad609664e"],
   [
@@ -90,7 +91,8 @@ const subdirectories: [string, string][] = [
   ["examples/showcase/renovation.arch", "ba42ffd0a45f6bba21a1b9edce7547bfe157e6b1f5499ef8b210d4d7e2c0b94a"], // RM9.949 (was bd0627e9)
   ["examples/showcase/riverside-house.arch", "6474ac66c15c34da470f7b5793311f539a9ca777a0f1789eb39493d542106d0b"], // RM9.949 (was 5530f616)
   ["examples/showcase/row-houses.arch", "455d3204b88365cb11b4a72b5f73e5e46e390c689593815902c6103c76e5596a"],
-  ["examples/showcase/studio-office.arch", "2e29f99c69edf2d5dea5e19e8750db19b415984c66b4f9725e88a4e307e644bb"], // RM9.949 (was 8150b7f3)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 2e29f99c).
+  ["examples/showcase/studio-office.arch", "94d6d3bc9510230059ef2bda7f39093a9df35f19a3ef84819e98fc794c092291"], // RM9.949 (was 8150b7f3)
 ];
 
 it("covers the entire examples tree together with the clear-room law", () => {

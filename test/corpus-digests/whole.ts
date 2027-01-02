@@ -75,7 +75,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.936 (RM-D487, was 3779f8e0): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 6c495a0c): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 6c495a0c): overall size rounded to 0.01 mm.
-  ["59752d6be44f311060f72ff2d7299fb373567969e7ae3bd496d963a409867f05", "examples/hillside-villa.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 59752d6b).
+  ["7e9c174da20760cfd68ec9b8320ecbc537aca8d7109fa6ee83830f387b981c5c", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -97,7 +98,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f9fc0baa). net room stamps and basis note (was 1c510145); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was b3d62967); RM9.424: the corner of two walls is mitred (was 576019fb); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 84ed2b03)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 2b21b10c).
-  ["e7453bc472e232e05f53a488eaea12e5932d4e90fccfa4073fb26d11201357d3", "examples/materials.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was e7453bc4).
+  ["70366d97bc1ec031ae239c1012242a2228b085c69151b018b6527ceaec339c93", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4533ff6c). net room stamps and basis note (was add9b13a)
   ["6c161da4ec97b5cb3ffb8003f3242c7317463b36ab7cf672c97e4c7328e953f5", "examples/museum-wing.arch"],
@@ -208,7 +210,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.651: 17.955 m² of terrace rounds to 17.96 and adds 0.01 to the outdoor total (was e29b0dff).
   // RM9.755. Start beside the car at the garage entrance. (was c7594c0b503027526a4ae601498e2227523e1631178d3eeea6ac2e37930dcf39)
   [
-    "1bd59003f17496781e8bfda4a7eaee1bcf15c1308e5f9efc9fee79ab05078ddf",
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 1bd59003).
+    "65322ee8e838a1f1a6f5aead046fdaa5e7f5f87767c8eddff467f46e63851667",
     "examples/showcase/drafting-sheets.materials.arch",
   ],
 
@@ -316,7 +319,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 39cb26be). RM9.516: a default sill is marked `sill_default` (was d1c4d7eb); RM9.469: rack, two pods, one WC moved off columns (was 2254dad0); RM9.299: dishwasher, fridge redrawn (was fc7069f8). net room stamps and basis note (was 40aac189); SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was f1c37768); SR7.1e (was ed9d92cb): the sheet fit now reserves the margin its axis bubbles take past the `dims auto` chains, so `describe().sheet.drawing_fits` is false and `W_DRAWING_OVERFLOW` reports 110 mm down, as much as its A3 page grows (it grew with no warning before); SVG and lint() unchanged; SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree; SR7.1h (was 9aefcf06): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first), still 110 mm down
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was abba1288).
-  ["d45475a29bcb87e896cd20dc046fa3fb8b67233fba376a421b103b6456381c84", "examples/showcase/studio-office.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was d45475a2).
+  ["6a3ef70676f5e3a36ea93cbdbe321c350bda2b66213f7b2c06e6cc0fc6172cac", "examples/showcase/studio-office.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was a5707603). net room stamps and basis note (was 32dad3e2)
   ["653e8396776d177846fb1082e9b761f20eb33c9ef5bdaec705b2ad15ab123128", "test/fixtures/axes-grid.arch"],
@@ -468,7 +472,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was ab47e6b0). net room stamps and basis note (was cd44f311); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was dd084498); RM9.424: the corner of two walls is mitred (was a87f36ff); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 7faad0c0)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was f85609ba).
-  ["2e432719fd97bcbcbc4ca47f3a9dbb42879a38cbec9b2ac8e075f24cab34d372", "test/recovery-corpus/materials.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 2e432719).
+  ["c28d7a700660353bf769a8098a62b748031b50d088c4abc9bf3a1e2f75c6cff1", "test/recovery-corpus/materials.arch"],
 
   // net room stamps and basis note (was 90631722)
   ["d79c84a2c4f12e11aa44d7a8be88a11329d9d5f17bb1175b8eb05b98f874baaf", "test/recovery-corpus/parametric.arch"],
@@ -490,7 +495,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 28ef220e). RM9.516: a default sill is marked `sill_default` (was 472f0eff). single rounding of room stamps (was c3d281ef); net room stamps and basis note (was dfa69983); CV11 (was a0f32331): W_HOB_NO_LANDING registered; CV11 (was eaf13d29): the Kueche hint now says the landed set's check spent the clearance allowance (landing-unverified), not no run here. RM9.45 round 4: half-up net rounding (was e7e473cb); RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
   // RM9.667: round deducted stamps once (was 6b1b6ba2).
   // RM9.949 (was 7356d79e): a sliding door is read by its one moving panel, or the example door changed.
-  ["7a1bc04fad998dffa3aa6db9c04f6a02987527786340666819c09fbba1c26faa", "test/stair-facts-fixtures/haus_winders.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7a1bc04f).
+  ["51cf0889018531d3f1e9bf8b1c9874c29741427ce7c4639fa6d60579cc47cfc2", "test/stair-facts-fixtures/haus_winders.arch"],
 
   ["ffd6838397e46cf3c96b41cb00a4fc55f9d3839b9f962646bb3e41b219b5e799", "inline:datum-and-theme-from-once"],
 

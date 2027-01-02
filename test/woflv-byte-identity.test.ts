@@ -77,7 +77,8 @@ const BASELINE: [string, string][] = [
   // RM9.936 (RM-D487, was 7350d953): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 806ecc06): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 806ecc06): overall size rounded to 0.01 mm.
-  ["96a5525db89fe7eba47c269cdc394a67a3df2d6c6ed285a95fee8af3bfcd2c26", "examples/hillside-villa.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 96a5525d).
+  ["12261cefff70a74784d780b48e65f04b2c641293f5634fedbb7b718ef9d06204", "examples/hillside-villa.arch"],
 
   ["a904a0c59a28698c81228b3da7a617202f0130b14b47840781ccea9f1e59c42d", "examples/imports.arch"],
 
@@ -92,7 +93,8 @@ const BASELINE: [string, string][] = [
   // RM9.630: parallel jambs on curved doorways (was a05841c2).
   ["f7840552edc7bb96c542adb2cf04746bc42d0e7ea6b17be63a7b75865f15867e", "examples/library.arch"], // RM9.789: `clearances` measures a curved door at the door, or says it cannot (was ef5b42b8). RM9.621: the wall-thickness figures leave the floor for one line of words (was 696f1722). RM9.367: remove duplicate R8000 and φ16000 (was 8e87a154)
 
-  ["99011d92ff7639ed2a4bb6741300d18b6c762b32de31c1a7b396dcc658e10ca1", "examples/materials.arch"], // RM9.949 (was ee5b94ab); RM9.621: the wall-thickness figures leave the floor for one line of words (was dc9ab6b3). RM9.424: the corner of two walls is mitred (was 6683dfe6); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 8b0d689b)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 99011d92).
+  ["f58c7634c87602c2ebe41291bb20b96ef5788ccbc30dd5bd7af8fce7b2c649da", "examples/materials.arch"], // RM9.949 (was ee5b94ab); RM9.621: the wall-thickness figures leave the floor for one line of words (was dc9ab6b3). RM9.424: the corner of two walls is mitred (was 6683dfe6); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 8b0d689b)
 
   ["2f27edbd7e602180ac7adbfa5f31ada941c7556b9730c02289258a601dc17688", "examples/museum-wing.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 71f6e729)
 

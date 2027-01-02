@@ -245,12 +245,14 @@ const BASELINE: [string, string, string][] = [
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 10a40329). RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 3388ee7a) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 34947a39) — DXF
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was cfbaf2e6) — DXF
-    "2af5fdb2be6af7e9510f7730239eaa0e7a7b8f1d4f776e474cc44d06fea2be3b",
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 2af5fdb2).
+    "904b5cf6ca53ee8eaf98a15557123e4e3e2ab6543f4f77e537f3d0873ff5e316",
     // RM9.299: dishwasher, dryer, fridge redrawn (was 78b27ced) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was db05432c). RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was de2f9466) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was f99436e7) — PDF
     // RM9.914: colours and pens come before the path; the same operators and pixels (was 9a1dbc57) — PDF
-    "fe36c033d7b5f3906c1a408a709d8124c6f7b36bea9378187ab15e7f10156e29",
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was fe36c033).
+    "bc66228f57fe411110311047bb1013315c587739fa8040e477e7dc2d298ae722",
   ],
   [
     "examples/imports.arch",
@@ -313,12 +315,14 @@ const BASELINE: [string, string, string][] = [
     // RM9.536: no line across a doorway; extents and view (was dc163494) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 23b36765) — DXF
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 8dbfc2c4) — DXF
-    "2304afaaaeb81559d6098b7e34db6380849a50b2e818ff1504cf14c2ac3bc9ff", // RM9.621: the wall-thickness figures leave the floor for one line of words (was f5b1092e). RM9.424: the corner of two walls is mitred (was bbe38da7)
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 2304afaa).
+    "57e2fbeefc14091ee5139dbcb20d2f5e1a347866e474ea6ecb8a96e2b4ec93ad", // RM9.621: the wall-thickness figures leave the floor for one line of words (was f5b1092e). RM9.424: the corner of two walls is mitred (was bbe38da7)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 86d35b75) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 21f49422) — PDF
     // RM9.914: colours and pens come before the path; the same operators and pixels (was 367f059d) — PDF
     // RM9.1070: the walls have their material, and nothing else moves (was dcd36d89) — PDF
-    "ebe6cc1316276c9fe6bb256c17015560ed7f2937f5f04e7d7658b7b2797e6a05", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 84f8f9e3). RM9.424: the corner of two walls is mitred (was 52b38313)
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was ebe6cc13).
+    "a0478d1f0b2651808863a1f2b646687d9c09a51a9be8643fb17ec25932bd0bdb", // RM9.621: the wall-thickness figures leave the floor for one line of words (was 84f8f9e3). RM9.424: the corner of two walls is mitred (was 52b38313)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 25c88a53)
   [
@@ -1016,7 +1020,8 @@ const worldOf = (name: string) => {
 // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 1a0de90e).
 // RM9.914: colours and pens come before the path; the same operators and pixels (was 37dd48b9).
 // RM9.1070: the walls of four rows have their material, and nothing else moves (was a211e353).
-const PDF_CONTENT = "3cba43190e4a72241498e30274725bc704ff667a253a6f2cb48b858ec64d097f"; // RM9.949 (was c5514443); RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+// RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 3cba4319).
+const PDF_CONTENT = "369630477f485638cf8b8051816a9a5d33010a0309f05b20231f97c0fee40c13"; // RM9.949 (was c5514443); RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {
