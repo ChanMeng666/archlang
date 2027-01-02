@@ -122,13 +122,14 @@ suite("an axis read as a coordinate", () => {
 });
 
 suite("a read that cannot be answered is a diagnostic", () => {
-  it("a label the plan does not declare, at the datum, with the nearest label", () => {
+  it("a label the plan does not declare, at the datum, and no other axis offered for it", () => {
     const src = plan(AXES, `  wall id=w partition thickness 200 { (axis.4, 0) (axis.4, 5000) }`);
     const [d] = errors(src);
     expect(d).toMatchObject({ code: "E_UNKNOWN_REF" });
     expect(d!.message).toContain('labelled "4"');
     expect(quoted(src, d!)).toBe("axis.4");
-    expect(d!.hints?.[0]).toMatch(/^did you mean `axis\.\d`\?$/);
+    // Axis 3 is another axis, and a number is never a letter misspelt.
+    expect(d!.hints).toBeUndefined();
   });
 
   it("a label in lower case, when the capital is one: the near miss, at the datum", () => {

@@ -176,7 +176,8 @@ export function windowSide(host: WallSegment, at: Point, boxes: readonly RoomBox
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
 export function cellNamer(elements: readonly ResolvedElement[], text: SheetText) {
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-  const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
+  // A room meets a wall by its written lengths here as it does in `describe()`.
+  const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r._contact ?? r._onFaces ?? r)]));
   const nameOf = new Map(rooms.map((r) => [r.id, nameOrId(r)]));
   const named = (ids: readonly string[]): string =>
     ids.length === 0
