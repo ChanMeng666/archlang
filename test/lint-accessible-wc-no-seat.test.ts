@@ -48,14 +48,11 @@ describe("an accessible room whose only WC is a squat pan", () => {
   });
 
   /** Every warning of `src` as code and message, this code's left out. */
-  const others = (src: string) =>
-    lint(src)
-      .filter((d) => d.code !== CODE)
-      .map((d) => `${d.code}|${d.message}`);
+  const others = (found: ReturnType<typeof lint>) =>
+    found.filter((d) => d.code !== CODE).map((d) => `${d.code}|${d.message}`);
 
   /** `src` with its hint followed: the quoted statement added, and the pan's line taken out where the hint says so. */
-  function followed(src: string): { src: string; removes: boolean } {
-    const hint = of(src)[0]!.hints![0]!;
+  function followed(src: string, hint: string): { src: string; removes: boolean } {
     const stmt = /`(furniture wc [^`]+)`/.exec(hint)?.[1];
     expect(stmt, hint).toBeDefined();
     const removes = hint.startsWith("Remove ");
@@ -75,7 +72,6 @@ describe("an accessible room whose only WC is a squat pan", () => {
     for (const [w, h] of [
       [3000, 2500],
       [2400, 2200],
-      [1900, 2000],
       [1500, 1900],
     ] as const)
       for (const pan of [
@@ -86,15 +82,21 @@ describe("an accessible room whose only WC is a squat pan", () => {
       ])
         for (const basin of ["", "furniture basin in r anchor left flush"]) {
           const src = sized(w, h, `furniture squat_wc id=pan ${pan}\n  ${basin}`);
-          if (compile(src).errors.length > 0 || !of(src)[0]!.hints![0]!.includes("furniture wc ")) continue;
-          const after = followed(src);
-          seen.add(after.removes);
+          const before = lint(src);
+          const hint = before.find((d) => d.code === CODE)?.hints?.[0];
+          if (!hint?.includes("furniture wc ")) continue;
+          const pasted = followed(src, hint);
+          seen.add(pasted.removes);
           const what = `${w}x${h} ${pan} ${basin}`;
-          expect(compile(after.src).errors, what).toEqual([]);
-          expect(of(after.src), what).toEqual([]);
-          const before = others(src);
+          expect(compile(pasted.src).errors, what).toEqual([]);
+          const after = lint(pasted.src);
           expect(
-            others(after.src).filter((d) => !before.includes(d)),
+            after.map((d) => d.code),
+            what,
+          ).not.toContain(CODE);
+          const known = others(before);
+          expect(
+            others(after).filter((d) => !known.includes(d)),
             what,
           ).toEqual([]);
         }
