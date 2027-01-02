@@ -1326,6 +1326,33 @@ describe("listedTrees", () => {
     expect([...listedTrees(code + 'readdirSync("packages")')]).toEqual(["packages"]);
   }, 30_000);
 
+  it("follows a directory constant only when the listing takes it as its argument", () => {
+    const code = [
+      'const label = "src";',
+      'const folder = "packages/drawing/src/";',
+      'const other = "packages/drawing/test";',
+      'readdirSync(folder, { recursive: true, encoding: "utf8" });',
+      'readFileSync(join(other, "cases.ts"));',
+    ].join("\n");
+    for (const path of ["packages/drawing/src/a.ts", "packages/drawing/src/mesh/图.ts"])
+      expect([...listedTrees(code, [path])], path).toEqual(["packages"]);
+    for (const path of [
+      "src/a.ts",
+      "packages/drawing/src-old/a.ts",
+      "packages/drawing/test/cases.ts",
+      "packages/other/src/a.ts",
+      "packages/drawing/src/notes.md",
+    ])
+      expect([...listedTrees(code, [path])], path).toEqual([]);
+  });
+
+  it("distinguishes a filtered file walk from the default plan walk and a quoted example", () => {
+    const walk = 'walkFiles("src", (n) => n.endsWith(".ts")).map((p) => readFileSync(p));';
+    expect([...scannedTrees(walk)]).toEqual(["src"]);
+    expect([...listedTrees('walkFiles("test"); walkFiles("eval");')]).toEqual([]);
+    expect([...listedTrees('`readdirSync("packages/demo/src");`', ["packages/demo/src/a.ts"])]).toEqual([]);
+  });
+
   it("takes the folders a git-ls-files pattern names", () => {
     const text = `execFileSync("git", ["ls-files"]); const SCANNED = /^(?:scripts\\/.+|(?:src|eval)\\/.+\\.ts|\\.claude\\/hooks\\/[^/]+)$/;`;
     expect([...listedTrees(text)].sort()).toEqual([".claude", "eval", "scripts", "src"]);
@@ -2886,6 +2913,79 @@ ${added}`.split("\n");
     expect(p.picked).toContain(audit);
     expect(p.extras.find((e) => e.file === audit)?.rule).toBe("treeGuards");
   }, 30_000);
+
+  it.each([
+    ["src/new.ts", "src"],
+    ["src/lint/rules/new.ts", "src"],
+    ["packages/archlang-3d/src/new.ts", "packages"],
+    ["packages/archlang-3d/src/mesh/slab.ts", "packages"],
+  ])("selects the argument spread scan without an import or a free nearest slot for %s", (path, root) => {
+    const p = plan([path], [], { max: 0 });
+    const file = "test/no-argument-spread.test.ts";
+    expect(p.extras).toContainEqual({ file, rule: "treeGuards", why: `scans ${root}/` });
+    expect(p.picked.filter((f) => f === file)).toEqual([file]);
+  });
+
+  it("keeps a removed directory input in scope and skips the neighbouring package and test trees", () => {
+    const file = "test/no-argument-spread.test.ts";
+    const changed = ["packages/mcp/src/server.ts", "packages/archlang-3d/test/mesh.test.ts"];
+    expect(plan(changed, [], { max: 0 }).picked).not.toContain(file);
+    expect(plan(changed, [], { max: 0, gone: ["packages/archlang-3d/src/mesh/roof.ts"] }).picked).toContain(file);
+  });
+
+  it("finds the other literal directory and filtered source walks within the real scanner budget", () => {
+    const changed = ["src/error-catalog/new.ts", "src/lint/rules/other.ts", "test/new.test.ts"];
+    const got = files_(treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, undefined, inputs));
+    for (const name of [
+      "block-stair-shaft",
+      "corpus-digests",
+      "error-catalog-families",
+      "error-value-law",
+      "id-readers",
+      "keep-measures-handed",
+      "keep-site-entries",
+      "no-argument-spread",
+    ])
+      expect(got).toContain(`test/${name}.test.ts`);
+  });
+
+  it("keeps direct scans ahead of inferred ones when only one fits", () => {
+    const direct = "test/recursion-audit.test.ts";
+    const inferred = "test/id-readers.test.ts";
+    const pair = [inferred, direct];
+    const pick = (slots: number, seconds: number) =>
+      files_(treeGuards(ROOT, ["src/new.ts"], pair, slots, seconds, { [direct]: 2, [inferred]: 1 }, inputs));
+    expect(pick(2, 3)).toEqual([direct, inferred]);
+    expect(pick(1, 3)).toEqual([direct]);
+    expect(pick(2, 2)).toEqual([direct]);
+  });
+
+  it("keeps the spread scan once when the same edit reaches both trees and fills the scanner slots", () => {
+    const got = files_(treeGuards(ROOT, files, files, TREE_MAX_FILES, TREE_MAX_SECS, undefined, inputs));
+    expect(got.filter((f) => f === "test/no-argument-spread.test.ts")).toHaveLength(1);
+  });
+
+  it("keeps a later hand-written reader when an earlier one is also an inferred scan", async () => {
+    await withTmpDir((dir) => {
+      copyGate(dir);
+      const first = "test/first.test.ts";
+      const middle = "test/middle.test.ts";
+      const last = "test/last.test.ts";
+      writeFileSync(join(dir, first), 'const dir = "src"; readdirSync(dir); readFileSync("src/x.ts");');
+      writeFileSync(join(dir, middle), 'readFileSync("src/y.ts");');
+      writeFileSync(join(dir, last), 'readFileSync("src/x.ts");');
+      // The two queues take turns. Skipping the first charge would let the middle test take the last slot.
+      const options = {
+        ROOT: dir,
+        files: [...ALWAYS_GUARDS, first, middle, last],
+        durations: { [first]: 1, [middle]: 3, [last]: 2 },
+        max: 0,
+        handSecs: 3,
+      };
+      expect(plan(["src/x.ts", "src/y.ts"], [], options).picked).toEqual([...ALWAYS_GUARDS, first, last]);
+      expect(plan(["src/other.ts"], [], options).picked).toEqual([...ALWAYS_GUARDS, first]);
+    });
+  });
 
   it("selects the workspace seam guard exactly once for a package change", () => {
     const p = plan(["packages/mcp/src/server.ts"], []);
