@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   these warnings. Where the door writes no `slide`, the hint says that the half that opens is the one drawn by default,
   and offers `slide right` where that clears the warning. `repair` and the `clearances` facts of `describe` follow. The places that hints and `finish` offer
   still keep the 300 mm in front of the whole doorway clear, and the text of `W_PATH_TOO_NARROW` now says "the panels that move" of such a door.
+  The walk (`circulation`) still reads the whole doorway of such a door where one panel moves: only the clear-floor checks and
+  `clearances` read the half that opens.
   See [`W_EXIT_APPROACH_BLOCKED`](https://archlang.uk/error-codes#w_exit_approach_blocked).
 - Beside an outside wall slightly off square, `dims auto walls` no longer marks a partition on a facade the partition
   stops short of. Its chain there read as if the partition ran on to the outside wall. Plans that are square
