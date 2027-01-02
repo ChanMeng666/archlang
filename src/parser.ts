@@ -297,8 +297,7 @@ const tokenSpan = ({ start, end }: Token): Span => ({ start, end });
 const parseCache = new Map<string, { src: string; out: ParseResult }>();
 const PARSE_CACHE_MAX = 32;
 
-// Parser provenance belongs to the node, even if a plugin returns a built-in kind.
-export const isPluginStatement = (s: Statement): boolean => pluginStatements.has(s);
+export { isPluginStatement } from "./while-deprecation.js";
 
 /** Clear the parse stage memo (called by `clearCache`). */
 export function clearParseCache(): void {
