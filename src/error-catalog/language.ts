@@ -193,6 +193,13 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "Pass codes that a lint rule declares. `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` and `W_OPENING_OFF_WALL` are compile warnings, which `skip` does not take. For a finding an author means, write `expect` in the plan instead. Leave `skip` out to run every rule.",
     'lint(source, { skip: ["W_ROOM_MISING_DEFINING"] })   # error: no such lint code; did you mean "W_ROOM_MISSING_DEFINING"?',
   ),
+  W_COMPILE_OPTION: w(
+    "`compile()` was given an option it cannot use.",
+    'The options object of `compile(source, options)` has a name `compile()` does not know, or a value of the wrong kind: `theme` is an object of colours and sizes and not a theme\'s name, `overlays` is an array, `onError` is `"svg"` or left out. The plan is still drawn. The report stands at source offset 0, since the fault is the option and not the source, and names at most ten options. TypeScript refuses these while you write; this warning is for a program in plain JavaScript. A value of `null` or `undefined` counts as left out. A wrong `plugins` is `E_PLUGIN_SHAPE`. Only the library gives this warning: the command line checks its flags itself.',
+    "Correct the name or the value as the message says. For a built-in theme pass `theme: THEMES.blueprint` (import `THEMES` from the same package), or write `theme blueprint` in the plan.",
+    'room id=a at (0,0) size 4000x3000   # compile(source, { "theme": "blueprint" }) — warning: `theme` is an object',
+    "theme blueprint\nroom id=a at (0,0) size 4000x3000   # compile(source)",
+  ),
   E_UNKNOWN_PROFILE: e(
     "The lint profile asked for does not exist.",
     "`lint(source, { profile })` (and `lintWithCoverage`, `lintCoverage`, `lintReport`) was given a name that is no built-in profile (`LINT_PROFILE_NAMES` lists them), usually a misspelt one. Running the default ruleset instead would report a plan clean under a profile it was never held to, so no rule runs and the coverage report is `null`. The message echoes at most 64 characters of the name and lists the profiles; a near one is a did-you-mean hint. It is reported at source offset 0, since the fault is the option and not the source, before the plan is read. In the library, no profile or the empty string is the default ruleset and is no error. A bad `ruleset` number is reported beside it (`E_RULESET_VALUE`). The CLI (exit 3) and the hosted servers refuse an unknown profile themselves, the empty string among them, so only a library caller sees this code.",

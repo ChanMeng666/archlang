@@ -71,7 +71,7 @@ export interface CompileOptions {
    * floor from 2 m, 1–2 m and under 1 m and the area WoFlV §4 counts, with the totals, as
    * `describe(src, { facts: ["woflv"] })` reports them, on the CAD layer `A-AREA-WOFL`; the room schedule
    * and every other table stay as they are, and only the page grows to hold it.
-   * Unknown names are ignored. Default output is **byte-identical**
+   * Unknown names are ignored, with a `W_COMPILE_OPTION` warning. Default output is **byte-identical**
    * (no overlay), so shipped SVGs stay clean; folded into the compile cache key.
    * `describe()` and `lint()` never learn either.
    */

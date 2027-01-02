@@ -7553,6 +7553,10 @@ Every option that changes the SVG is opt-in: `width`, `theme`, `annotate`, `over
 names or imports (`plugins`, `hatches`, `themes`, `world`). `noCache` changes no output. The default
 `compile(source)` is byte-stable and snapshot-tested.
 
+An option `compile()` does not know, or a value of the wrong kind (`theme: "blueprint"` for
+`theme: THEMES.blueprint`), is the warning `W_COMPILE_OPTION` at source offset 0, and the plan is still
+drawn. `null` and `undefined` count as left out. Input validation also covers `source`, which is a string.
+
 ### Source anchors (annotate mode)
 
 Alongside `data-span`, `annotate` also stamps element-identity attributes on every

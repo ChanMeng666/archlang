@@ -61,6 +61,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reports `E_INTENT_INFEASIBLE`. `SYNONYMS_VERSION` is 2: never compare
   scores or evaluation rates from before and after this change. Drawings, `describe` and `lint` are unchanged. See
   [concept matching](https://github.com/ChanMeng666/archlang/blob/main/docs/intent.md#concept-matching).
+- The MCP `lint` tool says which checks did not run on the plan, and why, in a new `skipped_checks` field (the same
+  rows as `validate` gives with `strict`). Without it an empty list read as a clean plan.
+- The MCP `edit` tool gives an `error` with each refusal: a sentence on what stopped it and the next step. It gave
+  only the `reason` code.
+- The hints, fixes and reasons the MCP servers return are in the words of their own tools, `explain` included. They
+  named commands and flags of the command line, which an MCP client may not have. The command line's own words, and
+  every code, position and edit, are unchanged.
+- **Behaviour change.** `compile()` reports an option it cannot use: a name it does not know, or a value of the wrong
+  kind, such as `theme: "blueprint"` where it takes `THEMES.blueprint`. The report is the new warning
+  `W_COMPILE_OPTION`, and the plan is still drawn. It used to say nothing, so a program in plain JavaScript can now
+  see a warning it did not have; TypeScript already refused these calls.
+- Input validation of the `source` argument: a wrong call now gets a sentence that names what was passed and what to
+  pass instead. `archlang.compile()` in Python does the same from its next release.
+- `toPdf` and `renderPng` ask for `pdfkit` or `@resvg/resvg-js` to be installed only where Node.js does not find it. In
+  a web page or a Worker, and where the installed package does not load, they give the reason and say where the export
+  runs.
+- [Embed a floor plan](https://archlang.uk/embed) says what a Cloudflare Worker needs, and no longer gives an outdated
+  size for the standalone element. The programs on
+  [the JavaScript page](https://archlang.uk/javascript) also check in a strict `.ts` file, and a plan with a mistake
+  stops them with that mistake.
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns

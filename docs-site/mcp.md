@@ -107,7 +107,7 @@ connector, with no authentication. In claude.ai, and other hosts that support MC
 | --- | --- |
 | `compile` | Source to SVG (or ASCII, Plan JSON, or PNG on the local server), with diagnostics. |
 | `describe` | Rooms, areas, adjacency, what each door connects, reachability from the entrance; with `room`, for one room of a large plan. |
-| `lint` | Advisory warnings: a windowless bedroom, a bathroom reached through a bedroom, a narrow door. |
+| `lint` | Advisory warnings: a windowless bedroom, a bathroom reached through a bedroom, a narrow door. Says which checks could not run on the plan, and why. |
 | `validate` | The ship gate: parse, resolve and lint, optionally strict or against a brief, with the one item to fix first. |
 | `score` | How much of a written brief a plan satisfies, as a number. |
 | `fix` | Applies the machine-applicable fixes the diagnostics carry, as `archlang fix` does. |
@@ -119,7 +119,7 @@ connector, with no authentication. In claude.ai, and other hosts that support MC
 | `reference` | One part of the language spec by topic (a section, or one statement's line such as `door`), instead of the whole page. |
 | `link` | A playground URL that opens the plan in a browser. On the hosted server, also a DXF download link. |
 | `impact` | What an edit changes before you keep it: what moved and why, what held, what broke, each changed room's area before and after, and whether locked ids stayed put. |
-| `edit` | Changes the width of one rectangular room written with its own `at` and `size`, between wall centrelines, by replacing one number, and returns the new text only if the plan is still the one you chose from, the edited plan compiles and every locked id stayed put. A broken `keep` or a new warning does not stop it: both are listed in the reply's `impact` report, under `keeps.broke` and `diagnostics.broke`. It writes nothing. |
+| `edit` | Changes the width of one rectangular room written with its own `at` and `size`, between wall centrelines, by replacing one number, and returns the new text only if the plan is still the one you chose from, the edited plan compiles and every locked id stayed put. A broken `keep` or a new warning does not stop it: both are listed in the reply's `impact` report, under `keeps.broke` and `diagnostics.broke`. A refusal says why, and what to do next. It writes nothing. |
 | `reroll` | A `for` loop, proven to draw the same plan, for each run of three or more statements that differ by a constant step; `complete:false` when a large plan ran out the core's work budget before every run was tried. |
 | `fmt` | The plan in its one canonical layout, with whether anything changed; a plan that does not parse is refused and returned as it was. |
 | `ast` | The plan's syntax tree with every node's span, from parsing alone; scripting stays as written. |

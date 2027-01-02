@@ -544,7 +544,7 @@ Totals: 850 exports (276 values, 574 types), 503 flagged (65 values).
 | `RelatedSpan` | type | none |
 | `Severity` | type | none |
 | `Span` | type | `editors`, `test`, `tools` |
-| `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
+| `offsetToLineCol` | value | `packages/archlang-3d`, `packages/markdown`, `playground`, `src/cli`, `test` |
 
 ## `src/diff-roofs.ts`
 

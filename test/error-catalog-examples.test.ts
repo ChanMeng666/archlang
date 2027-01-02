@@ -216,6 +216,7 @@ function codesRaisedBy(example: string): string[] {
   if (example.startsWith("{")) return planFromJson(jsonOf(example)).diagnostics.map((d) => d.code ?? "<uncoded>");
   const src = /^\s*plan\b/.test(example) ? example : wrap(example);
   const profile = /# lint --profile ([a-z-]+)/.exec(example)?.[1];
+  const options = /# compile\(source, (\{.*?\})\)/.exec(example)?.[1];
   const headroom = /# compile --overlay headroom\b/.test(example);
   try {
     const result = compile(src, { noCache: true, world: WORLD });
@@ -228,6 +229,7 @@ function codesRaisedBy(example: string): string[] {
       ...result.diagnostics.map((d) => d.code ?? "<uncoded>"),
       ...lint(src, { world: WORLD }).map((d) => d.code ?? "<uncoded>"),
       ...(profile ? lint(src, { profile }).map((d) => d.code ?? "<uncoded>") : []),
+      ...(options ? compile(src, JSON.parse(options)).diagnostics.map((d) => d.code ?? "<uncoded>") : []),
       ...(headroom
         ? compile(src, { noCache: true, overlays: ["headroom"] }).diagnostics.map((d) => d.code ?? "<uncoded>")
         : []),
