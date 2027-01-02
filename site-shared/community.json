@@ -7,9 +7,18 @@
   "noPicture": "No picture yet.",
   "pictureNote": "not reviewed by ArchLang's maintainers",
   "groups": [
-    { "id": "products-that-use-floor-plans", "title": "Products that use floor plans" },
-    { "id": "more-drawings-from-your-plan", "title": "More drawings from your plan" },
-    { "id": "editors-and-syntax", "title": "Editors and syntax" }
+    {
+      "id": "products-that-use-floor-plans",
+      "title": "Products that use floor plans"
+    },
+    {
+      "id": "more-drawings-from-your-plan",
+      "title": "More drawings from your plan"
+    },
+    {
+      "id": "editors-and-syntax",
+      "title": "Editors and syntax"
+    }
   ],
   "official": [
     {
@@ -140,6 +149,30 @@
           "input": "its own snippets/studio.html, in editing mode, with the Bedroom selected",
           "command": "a 1148 × 760 Chromium screenshot at 2× of the widget served from loopback",
           "changes": "Title and credit lines added; saved as WebP."
+        }
+      }
+    },
+    {
+      "name": "archlang-viewer",
+      "group": "products-that-use-floor-plans",
+      "makes": "See, walk through and furnish your plan in a browser",
+      "tier": "tool",
+      "author": "beijbom",
+      "what": "A browser viewer and furniture editor for ArchLang plans, with a 3D model and a walkthrough. It runs on your own computer and reloads when you save the plan. Attach real products with their sizes and spec sheets, and export one HTML file to share. Planning drawings, not construction documents.",
+      "use": "git clone https://github.com/beijbom/archlang-viewer",
+      "page": "https://github.com/beijbom/archlang-viewer",
+      "source": "https://github.com/beijbom/archlang-viewer",
+      "licence": "MIT",
+      "on": "GitHub",
+      "picture": {
+        "src": "/community/archlang-viewer.webp",
+        "width": 1080,
+        "height": 582,
+        "alt": "A made-up cottage in 3D with its garden, fence and solar panels, in archlang-viewer, an independent community tool by beijbom (not reviewed by ArchLang's maintainers).",
+        "made": {
+          "with": "archlang-viewer at commit 7df6a9e, `docs/3d.png` from its README, shared for this use by beijbom in issue 2834, comment 8298907495 on 2027-01-02",
+          "input": "the project's own example, `example/house.arch`, with its `details.json` and `finishes.json`",
+          "changes": "Cropped the page's two button bars from the author's screenshot, scaled it to 1080 pixels wide and saved it as WebP."
         }
       }
     },
