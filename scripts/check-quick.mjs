@@ -59,7 +59,7 @@
  *      those named after what the changed lines speak of (`lineTests`; 50 recorded seconds; card TR62).
  *      A change to code under `src/` also runs every test of how `src/` is put together that costs up to 8 recorded seconds
  *      and that no rule above took: it scans the sources, walks their imports or asks the TypeScript checker
- *      (`structureTests`; no slot, no shared budget; card TR59).
+ *      (`structureTests`; no slot, no shared budget; card TR59). A dearer one that nothing runs is named at the end.
  *      `release-compat` runs beyond the cap for changes to .ts files reached from the public core entry or the test itself, including MCP tools.
  *      `public-surface` runs for the core entry graph and its surface map. Tests that check published samples
  *      for warnings run for lint, finish and repair inputs and the sample sources they read. Neither costs a slot.
@@ -593,7 +593,7 @@ if (!flag("--no-tests")) {
     pinSecs: PIN_SECS,
   });
   const { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun, unrun3d, unrunSamples } = plan;
-  const { unrunSubjects } = plan;
+  const { unrunStructure, unrunSubjects } = plan;
   unrunRegressions = plan.unrunRegressions;
   const { run, skipped, cut } = plan.tools;
   guardNotes.push(
@@ -618,6 +618,13 @@ if (!flag("--no-tests")) {
       `NOT run, ${unrun.length} more test${unrun.length === 1 ? "" : "s"} with hand-written expectations that this change reaches (${HAND_SECS}s budget). ` +
         "CI runs them; `npm run check:quick -- --only <file>...` runs the ones you may have moved:\n" +
         unrun.map((g) => `    - ${g.file}${g.pinned ? " (npm run digest:preview runs it too)" : ""}`).join("\n"),
+    );
+  }
+  if (unrunStructure.length > 0) {
+    unrunNotes.push(
+      `NOT run, ${unrunStructure.length} test${unrunStructure.length === 1 ? "" : "s"} of how src/ is put together, over ${STRUCTURE_SECS}s each. ` +
+        "CI runs them; `npm run check:quick -- --only <file>...` runs them here:\n" +
+        unrunStructure.map((g) => `    - ${g.file} (${g.secs}s recorded)`).join("\n"),
     );
   }
   if (unrunSubjects.length > 0) {

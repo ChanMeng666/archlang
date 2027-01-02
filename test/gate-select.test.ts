@@ -1582,6 +1582,8 @@ describe("treeGuards: the scanners no import reaches", () => {
   });
 });
 
+// Each case here reads every test file of the checkout. Measured on a four-core Linux container: 0.3 to 4.1 s, so not all
+// fit in the default 5 s on a Windows runner that takes twice as long.
 describe("structureTests: the tests of how src/ is put together (TR59)", () => {
   type Found = Pick & { secs: number };
   const structure = (changed: string[], durations: Record<string, number> = {}) =>
@@ -1605,14 +1607,21 @@ describe("structureTests: the tests of how src/ is put together (TR59)", () => {
       ["pure-guard", "readdirSync("],
       ["import-closure", "selectionInputs("],
       ["compile-path-off", "helpers/import-walk.js"],
-      ["index-values", "createProgram("],
+      ["index-values", "ts.createProgram"],
+      // Their own walk, from one entry, with no helper.
+      ["describe-overlay-blind", "isImportDeclaration("],
+      ["share-browser-safe", "isImportDeclaration("],
+      ["iso-describe-blind", "isImportDeclaration("],
     ] as const) {
       expect(source(name), name).toContain(sign);
       expect([...got.keys()], name).toContain(`test/${name}.test.ts`);
     }
     // One that only compiles plans, and the scan of a folder the change is not in.
-    for (const name of ["door-enums", "algebra-leaf"]) expect([...got.keys()]).not.toContain(`test/${name}.test.ts`);
-    expect(files_(structure(["src/algebra/new.ts"]))).toContain("test/algebra-leaf.test.ts");
+    for (const name of ["door-enums", "iso-camera"]) expect([...got.keys()]).not.toContain(`test/${name}.test.ts`);
+    expect(files_(structure(["src/view/new.ts"]))).toContain("test/iso-camera.test.ts");
+    // An edit to the walking model alone runs the test that keeps the overlay out of describe().
+    const blind = "test/describe-overlay-blind.test.ts";
+    expect(files_(structure(["src/analyze/nav-grid.ts"], readDurations(ROOT, inputs)))).toContain(blind);
   }, 30_000);
 
   it("wakes for code under src/ alone, a deleted module too", () => {
@@ -1636,6 +1645,30 @@ describe("structureTests: the tests of how src/ is put together (TR59)", () => {
     for (const [f] of held) expect(got, f).not.toContain(f);
   }, 30_000);
 
+  it("names one over the limit that no rule runs, once", () => {
+    const file = "test/index-values.test.ts";
+    const options = { ROOT, changed: ["src/new.ts"], files, related: [], inputs };
+    type Plan = { picked: string[]; unrunStructure: Found[] };
+    const dear = planTests({ ...options, durations: { [file]: STRUCTURE_SECS + 1 } }) as Plan;
+    expect(dear.picked).not.toContain(file);
+    expect(dear.unrunStructure.filter((g) => g.file === file)).toEqual([
+      expect.objectContaining({ secs: STRUCTURE_SECS + 1 }),
+    ]);
+    const now = planTests(options) as Plan;
+    const said = new Set(now.unrunStructure.map((g) => g.file));
+    for (const g of structureTests(
+      ROOT,
+      options.changed,
+      files,
+      readDurations(ROOT, inputs),
+      inputs,
+      Infinity,
+    ) as Found[])
+      expect(now.picked.includes(g.file) !== said.has(g.file), g.file).toBe(true);
+    const text = inputs.text("scripts/check-quick.mjs") as string;
+    expect(text).toContain("unrunStructure.map(");
+  }, 30_000);
+
   it("only adds: no other pick leaves, and a change under every tree still runs them all", () => {
     const wide = ["src/lint.ts", "test/a.test.ts", "scripts/a.mjs", "eval/a.ts", "packages/mcp/src/server.ts"];
     for (const changed of [["src/ir.ts", "src/elements/door.ts"], wide]) {
@@ -1650,7 +1683,7 @@ describe("structureTests: the tests of how src/ is put together (TR59)", () => {
       expect(all.length).toBeGreaterThan(20);
       expect(all.filter((f) => !now.picked.includes(f))).toEqual([]);
     }
-  }, 60_000);
+  }, 30_000);
 });
 
 describe("namedTests", () => {
@@ -3062,7 +3095,7 @@ ${added}`.split("\n");
     expect(pick(2, 3)).toEqual([direct, inferred]);
     expect(pick(1, 3)).toEqual([direct]);
     expect(pick(2, 2)).toEqual([direct]);
-  }, 30_000);
+  });
 
   it("keeps the spread scan once when the same edit reaches both trees and fills the scanner slots", () => {
     const got = files_(treeGuards(ROOT, files, files, TREE_MAX_FILES, TREE_MAX_SECS, undefined, inputs));

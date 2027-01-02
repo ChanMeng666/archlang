@@ -385,8 +385,9 @@ jobs:
         if: matrix.shard == 7
         run: npm run check:drift
 
+      # The durations reporter says, for a test that timed out, what Node 22 takes for its file.
       - name: Test
-        run: npx vitest run --shard=${{ matrix.shard }}/7
+        run: npx vitest run --shard=${{ matrix.shard }}/7 --reporter=default --reporter=github-actions --reporter=./test/durations-reporter.ts
 
       - name: Authorability eval (offline golden regression guard)
         if: matrix.shard == 7

@@ -372,6 +372,8 @@ const READS_SOURCES = /\b(?:readFileSync|selectionInputs)\s*\(/;
 /** A module-boundary test: it walks the import graph from an entry and forbids a module on the way. */
 const WALKS_IMPORTS = /from\s+["'][./\w-]*\/helpers\/import-walk\.js["']/;
 const TS_PROGRAM = /\bcreateProgram\s*\(/;
+/** A walk of its own: it parses source files, looks for their import statements, and names a path in `src/`. */
+const OWN_WALK = [READS_FILES, /\bcreateSourceFile\s*\(/, /\bisImportDeclaration\s*\(/, /["']src(?:\/[^"']*)?["']/];
 
 /** What the table says, held price or not: `chargedTable` hides the time of a `HELD_PRICES` file. */
 function recordedSecs(file, durations) {
@@ -383,8 +385,9 @@ function recordedSecs(file, durations) {
  * The tests of the repository's own `test/` that read how `src/` is put together, for a change to code under `src/`
  * (`changed`, deletions included). Found by what the test does, never by a list: it scans `src/` or a changed folder
  * below it (as `treeGuards` finds them, and through `selectionInputs` too), walks its imports
- * (`test/helpers/import-walk.ts`), or asks the TypeScript checker. All that cost at most `maxSecs` each run, outside
- * every slot and budget; one the table does not list runs as well. Each is `{ file, why, secs }`.
+ * (`test/helpers/import-walk.ts`, or its own reading of the import statements), or asks the TypeScript checker. All that
+ * cost at most `maxSecs` each run, outside every slot and budget; one the table does not list runs as well. `planTests`
+ * names a dearer one that no rule runs (`unrunStructure`). Each is `{ file, why, secs }`.
  */
 export function structureTests(
   ROOT,
@@ -401,7 +404,8 @@ export function structureTests(
     if (!f.startsWith("test/") || !isTest(f) || ALWAYS_GUARDS.includes(f) || found.has(f) || !inputs.exists(f))
       continue;
     const text = inputs.text(f);
-    if (WALKS_IMPORTS.test(text)) found.set(f, "walks the import graph of src/");
+    if (WALKS_IMPORTS.test(text) || OWN_WALK.every((sign) => sign.test(text)))
+      found.set(f, "walks the import graph of src/");
     else if (TS_PROGRAM.test(text)) found.set(f, "asks the TypeScript checker about the sources");
   }
   return [...found]
@@ -1908,7 +1912,7 @@ function integrationChecks(touched, related, files, gone, selected, durations, r
  * tests and the ones of a changed folder (`folderTests`) come after every other rule, each within its own seconds;
  * `unrunSubjects` holds the ones that do not fit.
  * For code under `src/`, every cheap test of how it is put together (`structureTests`) runs besides, whatever the
- * other rules took.
+ * other rules took. `unrunStructure` holds the dearer ones that nothing runs.
  * Before them add the public entry's own test and spend remaining hand-written seconds on the integration
  * regressions. `unrunRegressions` lists the ones still left to CI for the gate's last line.
  * Each extra is `{ file, why, rule }`. The cheap guards in `first` run before the rest.
@@ -2068,7 +2072,11 @@ export function planTests({
   const folder = folderTests(touched, related, durations, new Set(heldNow));
   const lines = lineTests(diff, related, durations, new Set([...heldNow, ...folder.take.map((g) => g.file)]));
   // Chosen apart from every rule, and added once all have chosen: it can only lengthen the list.
-  addExtras("structureTests", structureTests(ROOT, touched, files, durations, inputs, structureSecs));
+  const structure = structureTests(ROOT, touched, files, durations, inputs, Infinity);
+  addExtras(
+    "structureTests",
+    structure.filter((g) => g.secs <= structureSecs),
+  );
   addExtras("folderTests", folder.take);
   addExtras("lineTests", lines.take);
   const subjectCut = [...folder.cut, ...lines.cut].filter((g) => !selected(g.file));
@@ -2081,6 +2089,8 @@ export function planTests({
   const cuts = [...samples.cut, ...tools.cut].map((g) => g.file);
   const unrunRegressions = regressions.cut.filter((f) => !selected(f));
   cuts.push(...unrunRegressions);
+  const structureCut = structure.filter((g) => !selected(g.file));
+  cuts.push(...structureCut.map((g) => g.file));
   const total = new Set([...related, ...guards.map((g) => g.file), ...picked, ...cuts]).size;
   // The hand-written rule may still run one the 3D budget cut, and never names one the 3D rule names.
   const unrun3d = threeD.cut.filter((g) => !picked.includes(g.file));
@@ -2089,6 +2099,8 @@ export function planTests({
   for (const g of unrunSamples) reported.add(g.file);
   const left = unrun.filter((g) => !reported.has(g.file));
   for (const g of left) reported.add(g.file);
+  const unrunStructure = structureCut.filter((g) => !reported.has(g.file));
+  for (const g of unrunStructure) reported.add(g.file);
   const unrunSubjects = [];
   for (const g of subjectCut) {
     if (reported.has(g.file)) continue;
@@ -2106,6 +2118,7 @@ export function planTests({
     first,
     total,
     unrun: left,
+    unrunStructure,
     unrunSubjects,
     unrunRegressions,
     unrun3d,
