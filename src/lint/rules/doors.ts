@@ -2261,7 +2261,8 @@ function exitNewlyBlocked(ctx: LintContext, d: RDoor, alt: RDoor): boolean {
   const push = ctx.rules.exitApproachMm;
   const pull = ctx.rules.exitApproachPullMm ?? push;
   if (push === null || pull === null || pull === push) return false;
-  const room = exitRoomOf(ctx, d);
+  const way = ctx.access().edges.find((e) => e.between.includes(EXTERIOR_NODE) && edgeIds(e).includes(d.id));
+  const room = way?.between.find((id) => id !== EXTERIOR_NODE);
   if (room === undefined) return false;
   const pieces = solidFurniture(ctx.furniture);
   const blocked = (x: RDoor) => {
@@ -2275,39 +2276,79 @@ function exitNewlyBlocked(ctx: LintContext, d: RDoor, alt: RDoor): boolean {
   return before === null;
 }
 
+/** What {@link slideUnwritten} reads of a storey once: the doors of each statement, the room each exit
+ *  {@link exitApproachStrips} reads opens into, the answer for each statement, and the steps all of it may take. */
+interface SlideReads {
+  drawn: Map<string, RDoor[]>;
+  exits: Map<string, string>;
+  clears: Map<string, boolean>;
+  allowance: StoreyAllowance;
+}
+const SLIDES = new WeakMap<LintContext, SlideReads | null>();
+
+function slideReads(ctx: LintContext): SlideReads | null {
+  let reads = SLIDES.get(ctx);
+  if (reads !== undefined) return reads;
+  const allowance = pairAllowance(ctx.building.planSteps);
+  const access = ctx.access();
+  const sides = access.entrances.length * (ctx.rooms.length + ctx.ir.elements.length);
+  reads = null;
+  if (allowance.take(pairReads(ctx.doors.length + ctx.openings.length + access.edges.length + sides))) {
+    const drawn = new Map<string, RDoor[]>();
+    for (const d of ctx.doors) {
+      const key = doorStatement(d);
+      if (key === undefined) continue;
+      const same = drawn.get(key);
+      if (same) same.push(d);
+      else drawn.set(key, [d]);
+    }
+    const exits = new Map<string, string>();
+    for (const w of entranceWays(access, entranceInputs(ctx.ir, ctx.roomRects)))
+      if (w.kind === "door" && !w.balcony) for (const id of edgeIds(w)) exits.set(id, w.room);
+    reads = { drawn, exits, clears: new Map(), allowance };
+  }
+  SLIDES.set(ctx, reads);
+  return reads;
+}
+
+/** Does `slide right` leave every door that `d`'s statement draws clear of `W_DOORWAY_BLOCKED` and
+ *  {@link exitApproachBlocked}? Not offered where the statement draws on another storey too. Each statement is read once,
+ *  and its doors, each against the furniture, are counted first: short of steps, nothing is offered (`hint-budget`). */
+function slideRightClears(ctx: LintContext, d: RDoor): boolean {
+  const key = doorStatement(d);
+  if (key === undefined || ctx.building.sharedDoors?.has(key)) return false;
+  const reads = slideReads(ctx);
+  const known = reads?.clears.get(key);
+  if (known !== undefined) return known;
+  const doors = reads?.drawn.get(key) ?? [];
+  if (!reads?.allowance.take(pairReads(doors.length * (1 + 4 * ctx.furniture.length)))) {
+    ctx.skip("hint-budget");
+    return false;
+  }
+  const pieces = solidFurniture(ctx.furniture);
+  const push = ctx.rules.exitApproachMm;
+  const clear = doors.every((door) => {
+    const alt: RDoor = { ...door, slide: "right" };
+    if (blockedApproach(alt, ctx) !== null || approachUnsure(alt, ctx)) return false;
+    const room = reads.exits.get(door.id);
+    if (push === null || room === undefined) return true;
+    const strip = exitStripOf(ctx, alt, room, push, ctx.rules.exitApproachPullMm ?? push);
+    return !strip || exitBlocker(ctx, strip, pieces) === null;
+  });
+  reads.clears.set(key, clear);
+  return clear;
+}
+
 /**
  * The line for a blocked `sliding` or `glazed_sliding` door that writes no `slide`: which half opens is then the drawn
- * default, `slide left`, not the author's word. It offers `slide right` only where that ends the finding, which is
- * where neither `W_DOORWAY_BLOCKED` nor {@link exitApproachBlocked} finds the other half blocked, and where the
- * statement draws this door alone. Work: one pass over the storey's doors and its edges, and the two readings once more.
+ * default, `slide left`, not the author's word. It offers `slide right` only where that ends the finding
+ * ({@link slideRightClears}).
  */
 export function slideUnwritten(ctx: LintContext, d: RDoor): string[] {
   const at = d._slideSpan;
   if (!isBypass(d.doorKind) || !at || at.end > at.start) return [];
   const drawn = "The door writes no `slide`, so the half that opens is the one drawn by default";
-  const key = doorStatement(d);
-  const alone =
-    key !== undefined &&
-    !ctx.building.sharedDoors?.has(key) &&
-    !ctx.doors.some((o) => o !== d && doorStatement(o) === key);
-  const alt: RDoor = { ...d, slide: "right" };
-  const clears = alone && blockedApproach(alt, ctx) === null && !approachUnsure(alt, ctx) && exitClear(ctx, alt);
-  return [clears ? `${drawn}. If it is the other half, write \`slide right\`.` : `${drawn}.`];
-}
-
-/** Is the floor inside `d` known to be clear as {@link exitApproachBlocked} reads it? True of a door that is no exit. */
-function exitClear(ctx: LintContext, d: RDoor): boolean {
-  const push = ctx.rules.exitApproachMm;
-  const room = push === null ? undefined : exitRoomOf(ctx, d);
-  if (push === null || room === undefined) return true;
-  const strip = exitStripOf(ctx, d, room, push, ctx.rules.exitApproachPullMm ?? push);
-  return !strip || exitBlocker(ctx, strip, solidFurniture(ctx.furniture)) === null;
-}
-
-/** The room a door from outside opens into. */
-function exitRoomOf(ctx: LintContext, d: RDoor): string | undefined {
-  const way = ctx.access().edges.find((e) => e.between.includes(EXTERIOR_NODE) && edgeIds(e).includes(d.id));
-  return way?.between.find((id) => id !== EXTERIOR_NODE);
+  return [slideRightClears(ctx, d) ? `${drawn}. If it is the other half, write \`slide right\`.` : `${drawn}.`];
 }
 
 /**

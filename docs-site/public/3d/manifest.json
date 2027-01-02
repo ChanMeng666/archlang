@@ -1176,7 +1176,7 @@
       "name": "garden-cottage",
       "source": {
         "path": "examples/showcase/garden-cottage.arch",
-        "sha256": "b9901251f62a5125145ed645b8fc46dd1f8d947d5c7b6295d12adaabe6fef50b"
+        "sha256": "41184ddfd364deff1d8d4b05b0522857455ad74d99497ba198dd6ae15894a08f"
       },
       "posters": [
         {
@@ -1211,8 +1211,8 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "33f9f6f03ef32ae3a106b061b03f598672764f8e848d8a7c7bdd8d650812fd00",
-        "pixelsSha256": "f5971600ad493edcfa5f6342dbc9af4a7de5e383a7fd85ba84ad75c7aef878e6"
+        "sha256": "a524b6ced2d61a3db4e250b9a4320e796af9de94f48f08c74c10d3986a8ceb26",
+        "pixelsSha256": "4c7ef86b9b60810e2fd693acf820fb4575c9cc3ad7100d72462046ccef556e3b"
       },
       "files": [
         {
@@ -1235,9 +1235,9 @@
         },
         {
           "path": "garden-cottage.plan.png",
-          "bytes": 795817,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 795785,
+          "archlang": "1.92.0",
+          "archlang3d": "0.24.1"
         }
       ]
     },
