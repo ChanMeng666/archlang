@@ -2213,8 +2213,7 @@ function exitNewlyBlocked(ctx: LintContext, d: RDoor, alt: RDoor): boolean {
   const push = ctx.rules.exitApproachMm;
   const pull = ctx.rules.exitApproachPullMm ?? push;
   if (push === null || pull === null || pull === push) return false;
-  const way = ctx.access().edges.find((e) => e.between.includes(EXTERIOR_NODE) && edgeIds(e).includes(d.id));
-  const room = way?.between.find((id) => id !== EXTERIOR_NODE);
+  const room = exitRoomOf(ctx, d);
   if (room === undefined) return false;
   const pieces = solidFurniture(ctx.furniture);
   const blocked = (x: RDoor) => {
@@ -2226,6 +2225,41 @@ function exitNewlyBlocked(ctx: LintContext, d: RDoor, alt: RDoor): boolean {
   const before = blocked(d);
   if (after === undefined || before === undefined) return true; // No unverified change.
   return before === null;
+}
+
+/**
+ * The line for a blocked `sliding` or `glazed_sliding` door that writes no `slide`: which half opens is then the drawn
+ * default, `slide left`, not the author's word. It offers `slide right` only where that ends the finding, which is
+ * where neither `W_DOORWAY_BLOCKED` nor {@link exitApproachBlocked} finds the other half blocked, and where the
+ * statement draws this door alone. Work: one pass over the storey's doors and its edges, and the two readings once more.
+ */
+export function slideUnwritten(ctx: LintContext, d: RDoor): string[] {
+  const at = d._slideSpan;
+  if (!isBypass(d.doorKind) || !at || at.end > at.start) return [];
+  const drawn = "The door writes no `slide`, so the half that opens is the one drawn by default";
+  const key = doorStatement(d);
+  const alone =
+    key !== undefined &&
+    !ctx.building.sharedDoors?.has(key) &&
+    !ctx.doors.some((o) => o !== d && doorStatement(o) === key);
+  const alt: RDoor = { ...d, slide: "right" };
+  const clears = alone && blockedApproach(alt, ctx) === null && !approachUnsure(alt, ctx) && exitClear(ctx, alt);
+  return [clears ? `${drawn}. If it is the other half, write \`slide right\`.` : `${drawn}.`];
+}
+
+/** Is the floor inside `d` known to be clear as {@link exitApproachBlocked} reads it? True of a door that is no exit. */
+function exitClear(ctx: LintContext, d: RDoor): boolean {
+  const push = ctx.rules.exitApproachMm;
+  const room = push === null ? undefined : exitRoomOf(ctx, d);
+  if (push === null || room === undefined) return true;
+  const strip = exitStripOf(ctx, d, room, push, ctx.rules.exitApproachPullMm ?? push);
+  return !strip || exitBlocker(ctx, strip, solidFurniture(ctx.furniture)) === null;
+}
+
+/** The room a door from outside opens into. */
+function exitRoomOf(ctx: LintContext, d: RDoor): string | undefined {
+  const way = ctx.access().edges.find((e) => e.between.includes(EXTERIOR_NODE) && edgeIds(e).includes(d.id));
+  return way?.between.find((id) => id !== EXTERIOR_NODE);
 }
 
 /**
@@ -2299,6 +2333,7 @@ export const exitApproachBlocked: LintRule = {
           hints: [
             `Move ${mover} ${mm(short)} mm further from the wall, so it stands ${mm(depth)} mm clear of the doorway, or slide it along the wall clear of ${part ? "the part of the door that opens" : "the door's span"}.`,
             ...(block.column ? ["Check the remaining span between columns at the threshold too."] : []),
+            ...slideUnwritten(ctx, d),
             `Or move ${doorRef} along its wall (\`on <wall> at <pos>\`) so the floor in front of it is clear.`,
             `The ${mm(depth)} mm is the clear landing inside an exterior door: the International Residential Code R311.3's 36 in (914 mm) by default; under \`accessibility-advisory\`, the 2010 ADA Standards' Table 404.2.4.1 front approach, 1220 mm on the push side and 1525 mm on the pull side.`,
           ],

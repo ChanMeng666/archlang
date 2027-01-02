@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   door that opens, not the whole doorway: the middle half with `slide both`, else the half its panel slides away from.
   A sofa in front of the fixed glass no longer raises either, and one in front of the half that opens now raises
   `W_EXIT_APPROACH_BLOCKED` even where the floor before the fixed glass is clear. Plans can gain or lose
-  these warnings. `repair` and the `clearances` facts of `describe` follow. The places that hints and `finish` offer
+  these warnings. Where the door writes no `slide`, the hint says that the half that opens is the one drawn by default,
+  and offers `slide right` where that clears the warning. `repair` and the `clearances` facts of `describe` follow. The places that hints and `finish` offer
   still keep the 300 mm in front of the whole doorway clear, and the text of `W_PATH_TOO_NARROW` now says "the panels that move" of such a door.
   See [`W_EXIT_APPROACH_BLOCKED`](https://archlang.uk/error-codes#w_exit_approach_blocked).
 - **Behaviour change.** On a house drawn slightly off square, `dims auto` no longer runs its witness lines far past the

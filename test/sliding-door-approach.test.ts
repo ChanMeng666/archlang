@@ -172,3 +172,46 @@ it("in a slanting wall it goes unmeasured as any door does, and a curved wall ta
   }`;
   expect(compile(curved).diagnostics.map((d) => d.code)).toContain("E_DOOR_KIND_CURVED");
 });
+
+it("a door that writes no `slide` is told so, and offered `slide right` only where that clears the warning", () => {
+  const NOTE = "The door writes no `slide`, so the half that opens is the one drawn by default.";
+  const OFFER = `${NOTE} If it is the other half, write \`slide right\`.`;
+  const slides = (d: { hints?: string[] }) => d.hints!.filter((h) => h.includes("`slide"));
+  let offered = 0;
+  let kept = 0;
+  for (const kind of ["sliding", "glazed_sliding"])
+    for (const [i, frame] of FRAMES.entries())
+      for (const y of [200, 600])
+        for (const [x, w] of [
+          [4600, 1200],
+          [4300, 1500],
+          [3300, 2400],
+        ]) {
+          // biome-ignore format: a table
+          const sofa = `furniture sofa at (${x},${y}) size ${w}x800`;
+          const plan = (slide: string) => hall(`${kind} at (4500,0) width 3000 wall w${slide}`, sofa, frame, i % 2 > 0);
+          const found = warnings(plan(""));
+          // Written out, the default reads the same and the line goes: the word is then the author's.
+          expect(warnings(plan(" slide left")).map((d) => d.message)).toEqual(found.map((d) => d.message));
+          for (const word of [" slide left", " slide right"]) expect(warnings(plan(word)).flatMap(slides)).toEqual([]);
+          if (found.length === 0) continue;
+          const clears = warnings(plan(" slide right")).length === 0;
+          expect(slides(found[0]!), plan("")).toEqual([clears ? OFFER : NOTE]);
+          if (clears) offered++;
+          else kept++;
+        }
+  expect(offered).toBeGreaterThan(4);
+  expect(kept).toBeGreaterThan(4);
+
+  // One statement that draws two doors: a word right for one may be wrong for the other, so none is offered.
+  const loop = `plan "P" {
+    wall id=w exterior thickness 200 { (0,0) (12000,0) (12000,6000) (0,6000) close }
+    room id=r at (0,0) size 12000x6000 label "Hall" uses entry
+    for i in 0..2 { door sliding at (3000 + i * 6000,0) width 3000 wall w }
+    furniture sofa at (3100,200) size 1200x800
+  }`;
+  expect(warnings(loop).flatMap(slides)).toEqual([NOTE]);
+  // And behind a column.
+  const [column] = warnings(hall("sliding at (4500,0) width 1800 wall w", "column at (4600,101) size 700x300"));
+  expect(slides(column!)).toEqual([OFFER]);
+});

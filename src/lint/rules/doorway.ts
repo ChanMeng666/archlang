@@ -42,6 +42,7 @@ import { approachColumns } from "../standing-columns.js";
 import { pieceName } from "../../element-name.js";
 import { maxOf } from "../../many.js";
 import { islandOf, sameIsland } from "../../seating-stools.js";
+import { slideUnwritten } from "./doors.js";
 
 /**
  * Furniture parked in a doorway's straight approach (the clear landing on each side of the
@@ -115,6 +116,7 @@ export const doorwayBlocked: LintRule = {
               short,
               `on the axis facing the door, so it stops ${mm(depth)} mm short of the opening`,
             ),
+            ...slideUnwritten(ctx, d),
             `Or move the door along its wall (\`on <wall> at <pos>\`) so its landing misses ${others.length > 0 ? "every piece" : `"${gn}"`}.`,
           ],
           ...fixesFrom(
@@ -307,6 +309,7 @@ function columnBlocks(
             `At the wall, the longest span clear of columns is ${mm(span)} mm of the ${mm(open.width)} mm ${open.width < c.width ? "that opens" : "doorway"}.`,
           ]
         : []),
+      ...(c.kind === "door" ? slideUnwritten(ctx, c) : []),
       derived
         ? `The opening is derived by \`open between\` and spans the rooms' shared edge: write \`width\` and \`at\` on it, or a \`door\` in its place, where it misses the column.`
         : `Move the ${what} along its wall (\`on <wall> at <pos>\`)${c.kind === "door" && c.on ? ", within the edge of the landing it stands on," : ""} so its landing misses the column.`,
