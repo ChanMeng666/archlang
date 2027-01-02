@@ -36,6 +36,13 @@
 - A window over half a circle now follows its curve: the frame, glass, sill, board and reveal were built
   straight across between its two jambs. Just under or over half a circle, its curve could stand centimetres or more off
   the wall.
+- A roof plan writes the level of a mono-pitch roof's high side when that side is written `wall` too
+  (`edges eave verge wall verge`), not only `verge`. Where the edge is hidden inside a taller wall neither has a
+  level. A high side with a point in the middle of it, as where `wall` changes to `verge`, has one level, not one for
+  each part. Scene3D and the 3D preview do not change (card RM9.1007).
+- A window in a curved wall 60 mm thick or less has its outside sill and inside board in the 3D preview. The floor plan
+  drew the sill; the preview left both out while `assumptions` listed them as built. They stand out from the wall's
+  faces as on a straight wall, and end at the jambs. Thicker curved walls do not change (card RM9.1011).
 - A roof plan writes the level of a mono-pitch roof's high side when the roof is written with `edges` too
   (`edges eave verge verge verge`). Only `rise` had it. A roof set at an angle has it too, where
   corners in whole millimetres leave that side a little off level. Scene3D and the 3D preview do not change.

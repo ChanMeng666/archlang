@@ -665,6 +665,123 @@ describe("a window's reveal, sill and board (§2.2)", () => {
   });
 });
 
+// On a wall no thicker than the frame is deep, a sill or a board has no room inside the cut.
+describe("the sill and the board on a thin curved wall (card RM9.1011)", () => {
+  const body = (t: string, more = "", way = "(6000,3000) arc (0,3000) radius 3000") =>
+    `wall id=w exterior thickness ${t} { ${way} }
+    room id=a circle at (3000,3000) radius 3000
+    window id=x on w at 50% width 800 ${more}`;
+  /** [least, greatest] distance (mm) of a part's corners from `c`, and its heights (mm). */
+  const reach = (m: Mesh3D, key: string, [cx, cy] = [3000, 3000]) => {
+    const { shells } = node(m, key)!;
+    expect(shells).toHaveLength(1);
+    const p = shells[0]!.positions;
+    const r = p.flatMap((x, i) => (i % 3 ? [] : [Math.hypot(x / MM - cx, p[i + 2]! / MM - cy)]));
+    return [Math.min(...r), Math.max(...r), ...extent(shells)[1].map((z) => z / MM)].map((n) => Number(n.toFixed(2)));
+  };
+  const drawn = (src: string) => {
+    const c = compile(src);
+    expect(c.errors).toEqual([]);
+    return c.scene!.nodes.filter((n) => n.layer === "windows" && n.prim.t === "path" && n.paint.fill === "none").length;
+  };
+
+  // The sill stands 0.2 t off the outer face, as on the plan; the board 15 mm off the inner one; sill 900 high. 2in is read as 51 mm.
+  it.each([
+    ["60", 30, 12],
+    ["59.5", 29.75, 12],
+    ["40", 20, 8],
+    ["2in", 25.5, 10],
+  ])("%s thick: both stand proud of the faces, as the plan draws the sill", (t, half, out) => {
+    const src = plan(`grid 0 ${body(t)}`);
+    expect(drawn(src)).toBe(1);
+    const m = mesh(src);
+    expect(reach(m, "L1/window:x:sill")).toEqual([3000 + half, 3000 + half + out, 900, 920]);
+    expect(reach(m, "L1/window:x:board")).toEqual([3000 - half - 15, 3000 - half, 900, 918]);
+    expect(rows(m, "x")).toContainEqual([
+      "window-sill-exterior",
+      { thickness: 20, projection: out, horn: 0, mitred: [false, false], curved: true },
+    ]);
+    expect(rows(m, "x")).toContainEqual(["window-board-interior", { thickness: 18, overhang: 15, curved: true }]);
+    expect(rows(m, "x").map(([rule]) => rule)).not.toContain("window-sill-curved-inside-cut");
+    expect(m.assumptions.filter((a) => a.rule === "shell-degenerate-or-touching-hole")).toEqual([]);
+    for (const part of ["sill", "board"])
+      for (const s of node(m, `L1/window:x:${part}`)!.shells) {
+        expect(openEdges(s)).toBe(0);
+        expect(signedVolume(s)).toBeGreaterThan(0);
+      }
+  });
+
+  it("any thicker, both stay inside the cut as before", () => {
+    const m = mesh(plan(`grid 0 ${body("80")}`));
+    expect(reach(m, "L1/window:x:sill").slice(0, 2)).toEqual([3030, 3040]);
+    expect(reach(m, "L1/window:x:board").slice(0, 2)).toEqual([2960, 2970]);
+    expect(rows(m, "x").map(([rule]) => rule)).toContain("window-sill-curved-inside-cut");
+  });
+
+  it.each(["", "rotate 90", "mirror x", "rotate 270 mirror x"])(
+    "turned, mirrored and written from either end (%s)",
+    (pose) => {
+      for (const way of ["(6000,3000) arc (0,3000) radius 3000", "(0,3000) arc (6000,3000) radius 3000 cw"]) {
+        const src = plan(`grid 0 component C() { ${body("60", "", way)} } place C() as k at (9000,9000) ${pose}`);
+        const r = adaptPlan(src);
+        if (!r.ok) throw new Error(r.refusal.message);
+        const ring = r.scene.levels[0]!.floors[0]!.polygon.outer;
+        const middle = (k: 0 | 1): number => {
+          const at = ring.map((p) => p[k] / MM);
+          return (Math.min(...at) + Math.max(...at)) / 2;
+        };
+        const centre: [number, number] = [middle(0), middle(1)];
+        const m = mesh(src);
+        expect(reach(m, "L1/window:k.x:sill", centre).slice(0, 2)).toEqual([3030, 3042]);
+        expect(reach(m, "L1/window:k.x:board", centre).slice(0, 2)).toEqual([2955, 2970]);
+      }
+    },
+  );
+
+  it("with the room outside the arc, the sill is inside it", () => {
+    const m = mesh(
+      plan(`grid 0 wall id=w exterior thickness 60 { (6000,3000) arc (0,3000) radius 3000 }
+      room id=a polygon (6000,3000) arc (0,3000) radius 3000 (-500,3000) (-500,-500) (6500,-500) (6500,3000)
+      window id=x on w at 50% width 800`),
+    );
+    expect(reach(m, "L1/window:x:sill").slice(0, 2)).toEqual([2958, 2970]);
+    expect(reach(m, "L1/window:x:board").slice(0, 2)).toEqual([3030, 3045]);
+  });
+
+  it("keeps both in front of a wide window on a wider arc, whose chord runs through them", () => {
+    // The outer window's half angle is 1665 / 3400 = 0.49 rad: its chord is 3400 x cos 0.49 = 3000 from the centre.
+    const m = mesh(
+      plan(
+        `grid 0 ${body(
+          "60",
+          `wall id=o exterior thickness 60 { (6400,3000) arc (-400,3000) radius 3400 }
+        window id=y on o at 50% width 3330`,
+        )}`,
+      ),
+    );
+    expect(rows(m, "x").filter(([rule]) => /omitted/.test(rule as string))).toEqual([]);
+    expect(reach(m, "L1/window:x:sill").slice(0, 2)).toEqual([3030, 3042]);
+    expect(reach(m, "L1/window:x:board").slice(0, 2)).toEqual([2955, 2970]);
+  });
+
+  it("is left out, and says so, where a neighbour's doorway or the work allowance stops it", () => {
+    // Under the curved window's inner face, a straight wall's door whose doorway the board would stand in.
+    const near = body("60", "wall id=n partition thickness 60 { (2000,90) (4000,90) } door id=d on n at 50% width 800");
+    const m = mesh(plan(`grid 0 ${near}`));
+    expect(node(m, "L1/window:x:board")).toBeUndefined();
+    expect(rows(m, "x")).toContainEqual(["window-board-omitted", "clash opening d"]);
+    expect(node(m, "L1/window:x:sill")).toBeDefined();
+    const spy = vi.spyOn(SlabCuts.prototype, "shared").mockReturnValue(undefined);
+    try {
+      const none = mesh(plan(`grid 0 ${near}`));
+      expect(rows(none, "x")).toContainEqual(["window-board-omitted", "clash check exceeds geometry budget"]);
+      expect(node(none, "L1/window:x:board")).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
 // Review M2 and m4 on PR #729: openings close together, and furniture against the wall by one.
 describe("trim beside its neighbours", () => {
   /** Each piece's plan box (x0, z0, x1, z1) and heights (y0, y1). */
