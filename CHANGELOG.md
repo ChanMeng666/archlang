@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   See [ADR 0016](https://github.com/ChanMeng666/archlang/blob/main/docs/adr/0016-component-instances-and-frames.md).
 - `wall <id>` on a `door`, `window` or `opening` at a point, in a component that draws no wall, names nothing and is now
   reported as `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` or `W_OPENING_OFF_WALL`. Before, the opening stood on no wall and
-  nothing said so. A `wall <category>` that some wall of the plan has is not a name and is not reported.
+  nothing said so. A category (`exterior`, `partition`, or one that some wall of the plan has) is not a name and is not reported.
 - A `keep` in a component that names a door, window or opening hosted by a wall outside the component now measures it
   on that wall, and its message names the rooms on the two sides. It read the opening as if it stood on no wall.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the

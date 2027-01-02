@@ -276,6 +276,9 @@ suite("`wall <name>` in a component that draws no wall (RM9.1058)", () => {
     const glass = "wall id=g glass thickness 100 { (0,0) (4000,0) }";
     expect(compileCodes(placed("door at (2000,0) width 900 wall glass", glass))).toEqual([]);
     expect(compileCodes(placed("door at (2000,2000) width 900 wall glass", glass))).toEqual([]);
+    // The language's own two words are kinds even where the plan draws none.
+    expect(compileCodes(placed("door at (2000,0) width 900 wall partition", glass))).toEqual([]);
+    expect(compileCodes(placed("door at (2000,0) width 900 wall exterior", glass))).toEqual([]);
     expect(compileCodes(placed("door at (2000,0) width 900 wall glas", glass))).toEqual(["W_DOOR_OFF_WALL"]);
   });
 

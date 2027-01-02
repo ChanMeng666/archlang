@@ -16,7 +16,7 @@
  * A plan with no such opening charges nothing and is unchanged.
  */
 import { chargeSteps } from "../expr.js";
-import type { Point } from "../ast.js";
+import { type Point, ROOM_FACE_CLASSES } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { fmtMessage } from "../num-format.js";
@@ -44,7 +44,7 @@ const offItsWalls = (el: Hosted): boolean =>
 /**
  * Does `e`'s statement leave its host to its position? Written at a point, in an instance, with
  * no `wall <id>`; `category` is its `wall <category>` word, when it wrote one, and `name` the
- * word of a `wall <id>`, which no wall of the plan has as its category.
+ * word of a `wall <id>`, which is neither a category's word nor the category of a wall of the plan.
  */
 function byPosition(
   e: Entry,
@@ -56,7 +56,10 @@ function byPosition(
   if (n.at === undefined || n.attach !== undefined || n.between !== undefined) return undefined;
   if (n.wall === undefined) return {};
   // A name stays inside its component; a category is a kind of wall, not a name.
-  return categories.has(n.wall) ? { category: n.wall } : { name: n.wall };
+  // The two the language has words for (`ROOM_FACE_CLASSES`) are kinds even where the plan draws none.
+  return categories.has(n.wall) || (ROOM_FACE_CLASSES as readonly string[]).includes(n.wall)
+    ? { category: n.wall }
+    : { name: n.wall };
 }
 
 /** The root's host search over `walls`, which also says whether a second wall is as near. */
