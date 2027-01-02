@@ -60,7 +60,7 @@ export interface PassagePinch {
 export const MAX_PASSAGE_MM = 3000;
 
 /** What one {@link PassageWork} may read of the sides of the passages. A count, never a time. */
-export const MAX_PASSAGE_READS = 2_000_000;
+export const MAX_PASSAGE_READS = 3_000_000;
 
 /** The count of them: one for all the grids of a run. */
 export interface PassageWork {

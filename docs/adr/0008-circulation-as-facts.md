@@ -375,11 +375,13 @@ can move from one doorway of it to the next without touching a wall or a column.
   a narrow end nobody crosses, holds nothing, and the number does not depend on how the plan lies on the grid.
 - **A doorway is still the doorway's.** What runs from jamb to jamb is left out, so a door cut short by a crossing wall
   stays `W_OPENING_AT_JUNCTION`'s and is not said twice.
-- **A column in a passage is read as a wall is.** Away from furniture it closes the floor it stands on, and the lines
-  measure what it leaves. Near furniture, and in every other room, it keeps its reading on the grid.
+- **A column in a passage is read as a wall is.** Away from furniture, a column that such a line runs to closes the
+  floor it stands on, and the lines measure what it leaves. Any other column (near furniture, in another room, or
+  further than that from every face) keeps its reading on the grid.
+- **The overlay's mark** moves onto a line only where the line narrows the walk. Elsewhere it stays at the doorway.
 - **No new code, and no changed threshold.** `W_PATH_TOO_NARROW` names the passage and the two faces. A width equal
   to the minimum is not reported.
-- **The work is counted.** All the grids of a run share 2,000,000 reads, paid for before they are made. Past them the
+- **The work is counted.** All the grids of a run share 3,000,000 reads, paid for before they are made. Past them the
   storey's lines are left out whole, `circulation.sides_omitted` says so, and `lint` files `plan-budget`.
 
 Not included: furniture in a passage against a wall (the second step of RM9.984, after the examples it would report are

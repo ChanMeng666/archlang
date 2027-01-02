@@ -255,6 +255,8 @@ export interface NavGrid {
   /** On a cell of a passage that a line between two of its sides runs over, the shortest such line
    *  ({@link passagePinches}): no walk is wider there. */
   pinches?: Map<number, PassagePinch>;
+  /** What each cell read that those lines narrowed, before they did. */
+  unheld?: Map<number, number>;
   /** The sides of the storey's passages were too many to read: `pinches` is not there, and a walk may be narrower. */
   sidesUnread?: true;
 }
@@ -1501,12 +1503,16 @@ function buildGrid(
   // Obstacles: furniture footprints (halo on every side) plus each vertical run's
   // footprint, whose halo is suppressed outside its entry edge(s) — you have to be able
   // to stand at the foot of a flight to use it (see `src/vertical.ts`).
+  /** The columns a line across a passage runs to: {@link byLines} reads those by their lines. One further from
+   *  everything than the widest doorway holds no walk, and is read as it is anywhere else. */
+  const standing = new Set((passages ?? []).flatMap((p) => p.lines.flatMap((l) => l.sides.map((side) => side.column))));
+  const lined = new Set<RFurniture>(furniture.filter((f) => WALK_COLUMN in f).filter((_, i) => standing.has(i)));
   const obstacles: Array<VerticalObstacle & { column?: boolean }> = [
     ...solidFurniture(furniture).map((f) => ({
       rect: rectOf(f),
       poly: f.poly,
       open: [] as VerticalObstacle["open"],
-      column: WALK_COLUMN in f,
+      column: lined.has(f),
     })),
     ...withArrivalEdges(verticalObstacles(verticals, lifts), arrivals),
     // A floor void blocks the cells inside it — you cannot walk across a hole — with the
@@ -1555,8 +1561,8 @@ function buildGrid(
   // Clearance erosion, scanned per furniture piece over its body-radius-inflated bbox
   // rather than per cell over every piece — the same predicate on the same cells.
   let footprintSteps = 0;
-  /** The cells something other than a column closes. */
-  const other = furniture.some((f) => WALK_COLUMN in f) ? new Uint8Array(nx * ny) : undefined;
+  /** The cells something other than such a column closes. */
+  const other = lined.size > 0 ? new Uint8Array(nx * ny) : undefined;
   const onlyPosts = (k: number): boolean => other !== undefined && !other[k];
   for (const ob of obstacles) {
     const fr = ob.rect;
@@ -1634,7 +1640,7 @@ function buildGrid(
   const D = distanceTransform4(nx, ny, furnObstacle);
   // In a passage the lines across it measure what a column leaves, as they do for a wall: away from furniture a
   // column closes only the floor it stands on there, and the field keeps what furniture holds.
-  const posts = furniture.filter((f) => WALK_COLUMN in f).map((f) => rectOf(f));
+  const posts = [...lined].map((f) => rectOf(f));
   const inPassage = new Map((posts.length > 0 ? (passages ?? []) : []).map((p) => [p.room, p.widest]));
   const loose =
     inPassage.size > 0
@@ -1816,7 +1822,15 @@ function buildGrid(
 
 /** Hold the cells of the passages to the lines across them: done again once the entrances are stamped over them. */
 function holdPinches(g: NavGrid): void {
-  for (const [k, { width }] of g.pinches ?? []) g.clearMm[k] = Math.min(g.clearMm[k]!, width);
+  if (!g.pinches) return;
+  g.unheld = new Map(g.unheld);
+  for (const [k, { width }] of g.pinches) {
+    const clear = g.clearMm[k]!;
+    if (clear < width) g.unheld.delete(k);
+    if (clear <= width) continue;
+    g.unheld.set(k, clear);
+    g.clearMm[k] = width;
+  }
 }
 
 /** A hall, a circulation space or an entry, by its index, with the lines across it ({@link passagePinches}) and the

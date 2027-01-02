@@ -595,7 +595,8 @@ const BASELINE: [string, string][] = [
   // RM9.630: parallel jambs on curved doorways (was fb7a8f7d).
   // RM9.667: round deducted stamps once (was 40a7b19f).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 2166c31a).
-  ["examples/showcase/library-pavilion.arch", "84073b819107a25a37497a4c8c8f4b9c11328caebc171711f50439ee329e37af"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
+  // RM9.984: the walk from the lending hall to the children's library is held to the 555 mm between the drum and a door jamb, so its widest way is the cafe's and reads 840 (was 940); describe() only (was 84073b81).
+  ["examples/showcase/library-pavilion.arch", "cca9b07733e253e77f2219d9b2e5e3207008f513fe0a2702b90b859dde9e0067"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 9e21738e).
   ["examples/showcase/renovation.arch", "3920942b4a3695e7534ef405105833424cf6fe4d98d193c954a0b915888e0552"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2df7495e). RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)

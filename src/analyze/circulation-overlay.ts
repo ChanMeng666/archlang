@@ -172,6 +172,15 @@ export function computeCirculationOverlay(
   const { dist, parent, from } = bfsNearest(g, sources);
   const pinchOf = new Int32Array(g.nx * g.ny).fill(-1);
   const widest = widestBottleneck(g, starts.cells, starts.clear, pinchOf);
+  // A line across a passage moves the mark only where it narrows the walk: elsewhere the mark stays at the
+  // doorway it was drawn at, not at whichever of its equally wide cells the lines lead the search to.
+  const plainPinch = g.unheld?.size ? new Int32Array(g.nx * g.ny).fill(-1) : pinchOf;
+  let plainWidest = widest;
+  if (g.unheld?.size) {
+    const clearMm = g.clearMm.slice();
+    for (const [k, clear] of g.unheld) clearMm[k] = clear;
+    plainWidest = widestBottleneck({ ...g, clearMm }, starts.cells, starts.clear, plainPinch);
+  }
 
   // The same reachability-aware representative the facts measure to — a drawing that
   // ends somewhere else from the number it illustrates is worse than no drawing.
@@ -219,17 +228,25 @@ export function computeCirculationOverlay(
     // Pinch: the narrowest cell on the widest route into the room's best (widest) cell.
     let bestCell = -1;
     let bestVal = -Infinity;
+    let plainCell = -1;
     for (const k of nav.roomCells[ri]!) {
       if (widest[k]! > bestVal) {
         bestVal = widest[k]!;
         bestCell = k;
       }
+      if (plainCell < 0 || plainWidest[k]! > plainWidest[plainCell]!) plainCell = k;
     }
+    const mark =
+      plainCell >= 0 && plainWidest[plainCell] === bestVal
+        ? plainPinch[plainCell]!
+        : bestCell >= 0
+          ? pinchOf[bestCell]!
+          : -1;
     // Held to a demolished wall's passage as the facts are (`runHold`), and drawn where that is.
     const h = held.room(ri, rooms[ri]!.id, bestVal);
     const run = h.run === undefined ? undefined : openRuns[h.run];
     // With no way around looked for and no run to name, nothing says where the pinch is: none is drawn.
-    const pinchCell = h.unsearched ? -1 : (h.pinch ?? (bestCell >= 0 ? pinchOf[bestCell]! : -1));
+    const pinchCell = h.unsearched ? -1 : (h.pinch ?? mark);
     overlayRooms.push({
       roomId: rooms[ri]!.id,
       entranceId: sourceIds[from[a]!]!,
