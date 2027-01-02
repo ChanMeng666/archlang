@@ -282,7 +282,7 @@ describe("what a lining leaves alone", () => {
     );
     const codes = lint(one).map((d) => d.code);
     expect(codes).toEqual(lint(plan(`${ring}\n  ${room}\n  wall id=l exterior thickness 100 { (1000,250) (3000,250) }`)).map((d) => d.code)); // biome-ignore format: as above
-    expect(codes.filter((c) => /RING|OPEN|END/.test(c))).toEqual([]);
+    expect(codes.filter((c) => /RING|OPEN|END/.test(c ?? ""))).toEqual([]);
   });
 
   it("the facts that measure the outside", () => {
