@@ -7,6 +7,8 @@ import { MAX_EVAL_STEPS } from "./expr.js";
 import { spellingCandidates, spellingFix } from "./fix-producers.js";
 import { coversComment, link, modulesOf } from "./import.js";
 import type { PlanResolution } from "./ir.js";
+import type { KeepResult } from "./keep.js";
+import { keepResultsOf } from "./ir/side-table-reads.js";
 import { evaluationSteps } from "./ir/evaluation-steps.js";
 import { lexUnmemoised } from "./lexer.js";
 import { parseUnmemoised } from "./parser.js";
@@ -30,6 +32,10 @@ export const EDIT_ADVICE: EditAdvice = { attachPosFix: POSITION_ADVICE, publishF
 /** Resolves an edited plan as the report's own was resolved, in no memo, on the steps already spent. */
 type Trial = (ast: PlanNode, stepsBefore: number) => PlanResolution;
 
+/** The failures alone cannot identify a loop iteration. Keep its measured rows beside
+ * the report, including those beyond the diagnostic cutoff, without changing its bytes. */
+export const keepsByReport = new WeakMap<readonly Diagnostic[], readonly KeepResult[]>();
+
 /** `resolved`: the resolution the report was made from. Without it and a `trial` no fix is tried. */
 export function publishFixes(
   source: string,
@@ -40,6 +46,10 @@ export function publishFixes(
   resolved?: PlanResolution | null,
   trial?: Trial,
 ): void {
+  if (resolved?.diagnostics.some((d) => d.code === "W_KEEP_VIOLATED")) {
+    const rows = keepResultsOf(resolved.ir, resolved.levels);
+    if (rows) keepsByReport.set(diagnostics, rows);
+  }
   reconcileArcFixes(diagnostics);
   if (resolved && trial) proveSpelling(source, plan, diagnostics, registry, world, trial, evaluationSteps(resolved));
   protectFixes(source, plan, diagnostics);
