@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- In the repository only: the source of a Python package, `archlang`, whose command and `compile()` function
+  run the npm package, and a workflow, started by hand, that publishes it to PyPI. It is not published yet.
+
 ### Changed
 
 - What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.

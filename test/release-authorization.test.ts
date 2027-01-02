@@ -20,7 +20,7 @@ function ownerGated(job: string): boolean {
 }
 
 describe("release workflow authorization", () => {
-  for (const file of ["release.yml", "publish-openvsx.yml"]) {
+  for (const file of ["release.yml", "publish-openvsx.yml", "publish-pypi.yml"]) {
     it(`${file} owner-gates every job with production publication authority`, () => {
       const workflow = readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8").replace(
         /\r\n/g,
@@ -35,6 +35,27 @@ describe("release workflow authorization", () => {
       );
     });
   }
+
+  it("publish-pypi.yml starts by hand on main only, signs in only in its publish job and holds no secret", () => {
+    const text = readFileSync(new URL("../.github/workflows/publish-pypi.yml", import.meta.url), "utf8")
+      .replace(/\r\n/g, "\n")
+      .replace(/^\s*#.*\n/gm, "");
+    expect(text).toMatch(/^on:\n {2}workflow_dispatch:\n\n/m);
+    const jobs = jobBlocks(text);
+    expect(jobs.map((j) => j.split(":", 1)[0]?.trim())).toEqual(["build", "publish"]);
+    for (const job of jobs) expect(job).toMatch(/^ {4}if: \$\{\{ github\.ref == 'refs\/heads\/main' && /m);
+    expect(jobs.filter((j) => j.includes("id-token: write"))).toEqual([jobs[1]]);
+    expect(jobs[1]).toMatch(/^ {4}needs: build$/m);
+    expect(jobs[1]).toMatch(/^ {4}environment: pypi$/m);
+    expect(text).not.toMatch(/secrets\.|password|UV_PUBLISH_TOKEN|--token/);
+    const uses = [...text.matchAll(/uses: (.+)/g)].map((m) => m[1]);
+    expect(uses.length).toBeGreaterThan(4);
+    for (const u of uses) expect(u).toMatch(/^[\w-]+\/[\w-]+@[0-9a-f]{40} # v\d/);
+    // What the package prints is checked before its files are handed to the job that publishes them.
+    const build = jobs[0] ?? "";
+    expect(build.indexOf('bin/archlang" --version')).toBeGreaterThan(0);
+    expect(build.indexOf('bin/archlang" --version')).toBeLessThan(build.indexOf("actions/upload-artifact@"));
+  });
 
   it("reads an owner check only as a top-level `&&` term", () => {
     const job = (cond: string) => `  j:\n    if: \${{ ${cond} }}\n`;
