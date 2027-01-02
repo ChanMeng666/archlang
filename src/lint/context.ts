@@ -135,12 +135,12 @@ export interface BuildingContext {
   datumLevelMissing?: number;
   /**
    * Does a lawn at `p` on THIS storey hang in the air: over no lower storey's drawn footprint (`onFootprint`), so no
-   * roof garden (RM9.36), or over flat roofs all written lower than it, and then how much (RM9.947, `./lawn-ground.ts`)?
+   * roof garden (RM9.36), or over flat roofs all written lower than it, and then `drop` is told by how much (RM9.947, `./lawn-ground.ts`)?
    * `spend` is asked for each storey's work before it is read; a refusal answers `false`.
    * Absent where a lawn is the ground: the lowest storey, a storey numbered 0 or below (the garden over a
    * basement), a single-storey plan.
    */
-  lawnInAir?: (p: Point, spend: (n: number) => boolean) => boolean | LawnDrop;
+  lawnInAir?: (p: Point, spend: (n: number) => boolean, drop?: (d: LawnDrop) => void) => boolean;
   /**
    * For each vertical run id on THIS storey, the same-id run on the neighbouring stops of its
    * shaft: the nearest storey below and the nearest above that draw it (plan-soundness PS2.11e,

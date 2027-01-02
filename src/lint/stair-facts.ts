@@ -18,7 +18,7 @@ import { groundWalkable, outdoorRing } from "../elements/outdoor.js";
 import { normal, rectCorners, sub, unit, type WallSegment } from "../geometry.js";
 import { type Arc, arcContainsRay } from "../geometry/arc.js";
 import { circleCircle, lineCircleParams } from "../geometry/intersect.js";
-import { VERTEX_EPS, polygonEdges, rectRing } from "../geometry/polygon.js";
+import { pointInPolygon, polygonEdges, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import type { ROutdoor, RRoom, RStair, RStairPiece, RVoid } from "../ir.js";
@@ -629,12 +629,33 @@ function softGround(
   building: BuildingContext,
   meter: GroundMeter,
 ): { soft: (o: ROutdoor) => boolean; drop?: LawnDrop } {
+  let drop: LawnDrop | undefined;
   const inAir =
-    near.some((o) => o.surface === "lawn") && (building.lawnInAir?.(p, (n: number) => spend(meter, n)) ?? false);
+    near.some((o) => o.surface === "lawn") &&
+    (building.lawnInAir?.(
+      p,
+      (n) => spend(meter, n),
+      (d) => {
+        drop = d;
+      },
+    ) ??
+      false);
   return {
-    soft: (o) => !groundWalkable(o.surface) || o.surface === "planting" || (o.surface === "lawn" && inAir !== false),
-    ...(typeof inAir === "object" ? { drop: inAir } : {}),
+    soft: (o) => !groundWalkable(o.surface) || o.surface === "planting" || (o.surface === "lawn" && inAir),
+    ...(drop && lawnAt(near, p, meter) ? { drop } : {}),
   };
+}
+
+/** Is the ground drawn last at `p` a lawn? Only then is its height what a landing there lacks. */
+function lawnAt(near: readonly ROutdoor[], p: Point, meter: GroundMeter): boolean {
+  let lawn = false;
+  for (const o of near) {
+    if (!spend(meter, ringEdges(o))) return false;
+    const { at, size } = o;
+    if (pointInPolygon(p.x, p.y, o.poly ?? rectRing({ x: at.x, y: at.y, w: size.w, h: size.h })))
+      lawn = o.surface === "lawn";
+  }
+  return lawn;
 }
 
 /** Charge for the actual boundary read, including a circle's single arc. */

@@ -1,0 +1,171 @@
+/** A lawn beside a stair's head, over flat roofs at a written height: level with one it is a landing, above all of them
+ *  it hangs in the air, and where a height is missing nothing is claimed (`src/lint/lawn-ground.ts`). */
+import { describe as suite, expect, it } from "vitest";
+import { compile, lint } from "../src/index.js";
+
+type Box = readonly [x: number, y: number, w: number, h: number];
+
+const UNDER: Box = [-3000, 0, 4500, 1000];
+const room = ([x, y, w, h]: Box = UNDER, id = "u") =>
+  `room id=${id} at (${x},${y}) size ${w}x${h} label "Hall" uses hall\n`;
+const roof = (clause: string, [x, y, w, h]: Box = UNDER, extra = "") =>
+  `roof polygon (${x},${y}) ${extra}(${x + w},${y}) (${x + w},${y + h}) (${x},${y + h}) ${clause}\n`;
+
+interface Parts {
+  low?: string;
+  mid?: string;
+  top?: string;
+  /** The storey heights as written; an empty one is left out. */
+  heights?: readonly string[];
+  lawn?: string;
+  head?: string;
+}
+
+/** Floors at 0, 3000 and 5400 mm. The lawn is at the head of the stair on the third, its middle over (500,500). */
+const house = ({
+  low = "",
+  mid = "",
+  top = "",
+  heights = ["3000", "2400", "3000"],
+  lawn,
+  head = "",
+}: Parts): string => {
+  const h = (i: number) => (heights[i] ? ` height ${heights[i]}` : "");
+  return `plan "House" {
+  units mm
+  ${head}
+  level 0${h(0)} {
+    room id=x at (3000,0) size 3000x4000 label "Hall" uses hall
+    ${low}
+  }
+  level 1${h(1)} {
+    room id=r at (3000,0) size 3000x4000 label "Hall" uses hall
+    outdoor paving at (0,3800) size 1000x1500
+    stair id=s at (0,1000) size 1000x2800 dir up
+    ${mid}
+  }
+  level 2${h(2)} {
+    room id=r at (3000,0) size 3000x4000 label "Hall" uses hall
+    ${lawn ?? "outdoor lawn at (0,0) size 1000x1000"}
+    stair id=s at (0,1000) size 1000x2800 dir down
+    ${top}
+  }
+}
+`;
+};
+
+const landings = (src: string) => {
+  expect(compile(src, { noCache: true }).errors).toEqual([]);
+  return lint(src).filter((d) => d.code === "W_STAIR_NO_LANDING");
+};
+const heights = (level: number, lawn: number, top: number) =>
+  `there is no floor (over the floor of level ${level} the lawn is at ${lawn} mm and the flat roof under it at ${top} mm, ${lawn - top} mm lower), where`;
+
+suite("over a lower storey's rooms", () => {
+  it.each<[string, Parts, string]>([
+    ["the storey below, 400 mm lower", { mid: room() + roof("eaves 2000") }, heights(1, 2400, 2000)],
+    ["two storeys down", { low: room() + roof("eaves 3000") }, heights(0, 5400, 3000)],
+    ["2 mm lower", { mid: room() + roof("eaves 2398") }, heights(1, 2400, 2398)],
+    ["the higher of two roofs", { mid: room() + roof("eaves 1000") + roof("eaves 2100") }, heights(1, 2400, 2100)],
+    [
+      "the higher of two storeys' roofs",
+      { low: room() + roof("eaves 3000"), mid: roof("eaves 1000") },
+      heights(1, 2400, 1000),
+    ],
+    [
+      "a ring of walls for the footprint",
+      {
+        mid: `wall exterior thickness 200 { (-3000,-500) (1500,-500) (1500,900) (-3000,900) close }\n${roof("eaves 2000")}`,
+      },
+      heights(1, 2400, 2000),
+    ],
+    [
+      "a roof built by a loop, with a corner in the middle of an edge",
+      { mid: `${room()}for i in 0..1 {\n${roof("eaves 2000", UNDER, "(0,0) ")}}` },
+      heights(1, 2400, 2000),
+    ],
+  ])("%s is reported", (_, parts, text) => {
+    const [found, ...more] = landings(house(parts));
+    expect(more).toEqual([]);
+    expect(found).toMatchObject({ level: 2 });
+    expect(found!.message).toContain(text);
+  });
+
+  it.each<[string, Parts]>([
+    ["level with it", { mid: room() + roof("eaves 2400") }],
+    ["1 mm lower", { mid: room() + roof("eaves 2399") }],
+    ["higher", { mid: room() + roof("eaves 2900") }],
+    ["a pitched roof", { mid: room() + roof("ridge x pitch 20 eaves 1000") }],
+    ["a pitched roof beside a flat one", { mid: room() + roof("eaves 1000") + roof("ridge x pitch 20 eaves 1000") }],
+    ["an outline with no height", { mid: room() + roof("") }],
+    ["an outline with no height beside a flat roof", { mid: room() + roof("eaves 1000") + roof("") }],
+    ["no roof at all", { mid: room() }],
+    ["a roof that comes out", { mid: room() + roof("eaves 2000 status demolish") }],
+    ["a roof beside the landing", { mid: room() + roof("eaves 2000", [-3000, 0, 3400, 1000]) }],
+    ["a storey with no written height", { mid: room() + roof("eaves 2000"), heights: ["3000", "", "3000"] }],
+    ["such a storey between", { low: room() + roof("eaves 2000"), heights: ["3000", "", "3000"] }],
+    ["a level roof on the storey between", { low: room() + roof("eaves 3000"), mid: roof("eaves 2400") }],
+    ["a higher footprint with no roof", { low: room() + roof("eaves 3000"), mid: room() }],
+  ])("%s is not", (_, parts) => {
+    expect(landings(house(parts))).toEqual([]);
+  });
+
+  it("a height missing below the roof changes nothing: only the rise from its own storey counts", () => {
+    const parts = { mid: room() + roof("eaves 2000") };
+    expect(landings(house({ ...parts, heights: ["", "2400", "3000"] }))[0]!.message).toContain(heights(1, 2400, 2000));
+  });
+});
+
+suite("over no lower storey's rooms", () => {
+  it.each<[string, Parts, number]>([
+    ["a roof level with the lawn holds it", { mid: roof("eaves 2400") }, 0],
+    ["and so does one written two storeys down", { low: roof("eaves 5400") }, 0],
+    ["and one 1 mm off", { mid: roof("eaves 2401") }, 0],
+    ["a level one beside a lower one", { mid: roof("eaves 1000") + roof("eaves 2400") }, 0],
+    ["a lower roof does not", { mid: roof("eaves 2000") }, 1],
+    ["nor a higher one", { mid: roof("eaves 2900") }, 1],
+    ["nor one that comes out", { mid: roof("eaves 2400 status demolish") }, 1],
+    ["nor one beside the landing", { mid: roof("eaves 2400", [-3000, 0, 3400, 1000]) }, 1],
+    ["nor one at a level no storey height confirms", { mid: roof("eaves 2400"), heights: ["3000", "", "3000"] }, 1],
+  ])("%s", (_, parts, count) => {
+    const found = landings(house(parts));
+    expect(found).toHaveLength(count);
+    for (const d of found) {
+      expect(d.message).toContain("there is no floor, where");
+      expect(d.hints).toHaveLength(1);
+    }
+  });
+});
+
+suite("the hints", () => {
+  const first = (parts: Parts) => landings(house(parts))[0]!;
+
+  it.each([2000, 1234, 2398])("the quoted height, pasted over `eaves %i`, clears it", (eaves) => {
+    for (const storey of ["2400", "2750"]) {
+      const at = (n: number | string): Parts => ({
+        mid: room() + roof(`eaves ${n}`),
+        heights: ["3000", storey, "3000"],
+      });
+      const hint = first(at(eaves)).hints!.find((h) => h.includes("`eaves"))!;
+      expect(hint).toContain(`\`eaves ${storey}\` on the \`roof\` of level 1`);
+      expect(landings(house(at(/`eaves (\d+)`/.exec(hint)![1]!)))).toEqual([]);
+    }
+  });
+
+  it("paving or a deck drawn there clears it too", () => {
+    const mid = room() + roof("eaves 2000");
+    expect(first({ mid }).hints![0]).toContain("Draw `paving`, a `deck`");
+    for (const firm of ["paving", "deck"])
+      expect(landings(house({ mid, lawn: `outdoor ${firm} at (0,0) size 1000x1000` }))).toEqual([]);
+  });
+
+  it("no height is quoted when the lawn is not what lies at the landing's middle", () => {
+    const mid = room() + roof("eaves 2000");
+    const found = first({
+      mid,
+      lawn: "outdoor lawn at (0,0) size 1000x400\n    outdoor water at (0,400) size 1000x600",
+    });
+    expect(found.message).not.toContain("flat roof");
+    expect(found.hints!.join()).not.toContain("eaves");
+  });
+});

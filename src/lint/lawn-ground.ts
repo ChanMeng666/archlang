@@ -40,7 +40,7 @@ export function lawnReader(levels: readonly ResolvedLevel[], costs: readonly num
   );
   const firstFlat = roofs.findIndex((on) => on.some((r) => r.eaves !== undefined));
   return (i: number) =>
-    (p: Point, spend: (n: number) => boolean): boolean | LawnDrop => {
+    (p: Point, spend: (n: number) => boolean, drop?: (d: LawnDrop) => void): boolean => {
       // With no height written on a lower roof, the footprints alone decide, and the first one found does.
       const heights = firstFlat >= 0 && firstFlat < i;
       let covered = false;
@@ -75,6 +75,8 @@ export function lawnReader(levels: readonly ResolvedLevel[], costs: readonly num
         if (!top || lawn - eaves < top.lawn - top.roof) top = { level, roof: eaves, lawn };
       }
       if (!covered) return true;
-      return top !== undefined && top.lawn - top.roof > LEVEL_MM ? top : false;
+      if (!top || top.lawn - top.roof <= LEVEL_MM) return false;
+      drop?.(top);
+      return true;
     };
 }
