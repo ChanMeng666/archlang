@@ -1235,6 +1235,48 @@ function validateSeating(f: Record<string, unknown>, path: string, val: Validato
     val.err(`${at}/clear_behind`, `expected a positive number, at most ${MODEL_RANGE_MM}`);
 }
 
+/** What `back` takes the place of. The numbers that say where it came to (`polygon`, `x` to `height`, `rotate`) may stand
+ *  beside it: {@link unreadEdits} compares them. */
+const NOT_WITH_BACK = [
+  "facing",
+  "mirror",
+  "centered",
+  "anchor",
+  "inset",
+  "flush",
+  "against_wall",
+  "against_edge",
+  "segment",
+  "segment_select",
+  "offset",
+  "clear_sides",
+  "clear_left",
+  "clear_right",
+  "clear_corners",
+  "seating",
+  "sections",
+] as const;
+
+/** `back`, `depth` and `side`, printed as the clause. How many points a line may have, and how it may bend, is the
+ *  resolver's to say. */
+function validateBack(f: Record<string, unknown>, path: string, val: Validator): void {
+  if (!Array.isArray(f.back) || f.back.length < 2) val.err(`${path}/back`, "expected at least two points");
+  else f.back.forEach((p, i) => void reqPoint(p, `${path}/back/${i}`, val));
+  if (!(isNum(f.depth) && f.depth > 0)) val.err(`${path}/depth`, "expected a positive number");
+  if (f.side !== undefined && f.side !== "left" && f.side !== "right")
+    val.err(`${path}/side`, "expected one of left, right");
+  for (const key of NOT_WITH_BACK)
+    if (f[key] !== undefined) val.err(`${path}/${key}`, "cannot be combined with a `back` line");
+  for (const key of ["x", "y", "width", "height", "rotate"]) optNum(f[key], `${path}/${key}`, val);
+  if (f.polygon !== undefined) {
+    if (!Array.isArray(f.polygon)) val.err(`${path}/polygon`, "expected an array of points");
+    else f.polygon.forEach((p, i) => void reqPoint(p, `${path}/polygon/${i}`, val));
+  }
+  if (f.clear_front !== undefined && !(isNum(f.clear_front) && f.clear_front > 0))
+    val.err(`${path}/clear_front`, "expected a positive number");
+  clearAllow(f, path, val);
+}
+
 /** `sections`: printed as the block, so each row names a kind and a height. Whether they add up is the compiler's. */
 function validateSections(s: unknown, path: string, val: Validator): void {
   if (s === undefined) return;
@@ -1280,6 +1322,10 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
   reqWord(f.room, `${path}/room`, "a room id", val);
   // Printed with `q`, which iterates it: a number threw `TypeError: s is not iterable` (defect 1).
   if (f.label !== undefined && !isStr(f.label)) val.err(`${path}/label`, "expected a string");
+  if (f.back !== undefined) {
+    validateBack(f, path, val);
+    return;
+  }
   if (f.polygon !== undefined) {
     if (!Array.isArray(f.polygon) || f.polygon.length < 3) val.err(`${path}/polygon`, "expected at least three points");
     else validatePolygon(f, f.polygon, path, val);

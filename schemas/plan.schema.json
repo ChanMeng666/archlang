@@ -1086,7 +1086,35 @@
               "left",
               "right"
             ],
-            "description": "Which wall face to back onto (for against_wall)."
+            "description": "Which wall face to back onto (for against_wall), or which side of its `back` line the piece stands on."
+          },
+          "back": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y"
+              ],
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "description": "X coordinate in millimetres (origin top-left, +x right)."
+                },
+                "y": {
+                  "type": "number",
+                  "description": "Y coordinate in millimetres (+y DOWN, screen convention)."
+                }
+              }
+            },
+            "minItems": 2,
+            "description": "The line the back of the piece runs on, with `depth` and `side`; one to five segments at right angles. It places the piece: `polygon`, x/y/width/height and `rotate` beside it say where it came to, and are compared with it on input."
+          },
+          "depth": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "With `back`: how deep the piece is, in mm."
           },
           "against_edge": {
             "type": "string",

@@ -743,7 +743,19 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               "Distance (mm) to the piece's centre, never negative. For against_wall, from the segment's first point towards its second. For against_edge, from the edge's left end (top, bottom; positive to the right) or top end (left, right; positive down). Absent: the middle.",
           },
-          side: { enum: ["left", "right"], description: "Which wall face to back onto (for against_wall)." },
+          side: {
+            enum: ["left", "right"],
+            description:
+              "Which wall face to back onto (for against_wall), or which side of its `back` line the piece stands on.",
+          },
+          back: {
+            type: "array",
+            items: POINT_SCHEMA,
+            minItems: 2,
+            description:
+              "The line the back of the piece runs on, with `depth` and `side`; one to five segments at right angles. It places the piece: `polygon`, x/y/width/height and `rotate` beside it say where it came to, and are compared with it on input.",
+          },
+          depth: { type: "number", exclusiveMinimum: 0, description: "With `back`: how deep the piece is, in mm." },
           against_edge: {
             type: "string",
             description: "Edge-anchored placement: back onto this room edge (`<room>.top|bottom|left|right`).",

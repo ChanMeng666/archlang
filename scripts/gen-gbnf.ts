@@ -722,9 +722,18 @@ function rules(): [string, string][] {
      * already named the room, it is a repeat the parser reports (`E_DUP_CLAUSE`), as any
      * other repeat. An `id=` may follow the category word.
      */
-    ["furniture-stmt", `"furniture" rws id-opt ident rws id-after ( furn-placed | furn-roomed | furn-poly )`],
+    [
+      "furniture-stmt",
+      `"furniture" rws id-opt ident rws id-after ( furn-placed | furn-roomed | furn-poly | furn-back )`,
+    ],
     ["furn-poly", `outdoor-poly ${anyOrder("furn-poly-clause")}`],
     ["furn-poly-clause", `"label" ws string | "in" rws ref | furn-seating`],
+    // How many segments, and how they may bend, is resolve's to say, as is which kinds are drawn so (`E_FURN_BACK`).
+    [
+      "furn-back",
+      `"back" ws point ws point ( ws point )* ws "depth" ws expr ( ws "side" rws ( "left" | "right" ) )? ${anyOrder("furn-back-clause")}`,
+    ],
+    ["furn-back-clause", `"label" ws string | "clear" rws "front" ws expr furn-allow* | "in" rws ref`],
     // The parser reads either way to name the side on either shape; resolve refuses the wrong one.
     [
       "furn-seating",

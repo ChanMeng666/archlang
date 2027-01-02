@@ -288,7 +288,7 @@ function wcFacts(ctx: LintContext): WcFact[] {
 
 function furnitureFacts(ctx: LintContext): FurnitureFact[] {
   return ctx.furniture.map((f) => {
-    const front = f.poly ? 0 : frontClearanceMm(f.category);
+    const front = f.poly && !f._back ? 0 : frontClearanceMm(f.category);
     const sits = fixtureSits(f.category);
     return {
       id: f.id,

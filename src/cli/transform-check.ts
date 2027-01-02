@@ -10,7 +10,7 @@
  * text or a flag must be unchanged.
  *
  * The rules:
- * - `coord`: a corner of an outline (room, outdoor surface, void, wall, fence, route, furniture `polygon`). It is the old one
+ * - `coord`: a corner of an outline (room, outdoor surface, void, wall, fence, route, furniture `polygon` and `back`). It is the old one
  *   times `k` within the tolerance, and coordinates that were equal are still equal, over all storeys.
  * - `point`: a coordinate of something drawn at a point (a dimension, a section mark, an axis, an arc's
  *   centre, a label, a placed instance, the site boundary): the old one times `k` within the tolerance.
@@ -293,6 +293,15 @@ const OUTLINED_FURNITURE: ReadonlyArray<readonly [string, Rule]> = [
   ...BOX,
   ["poly[].x", "coord"],
   ["poly[].y", "coord"],
+];
+
+/** A piece drawn from its back line: the line scales and the depth stays, so the box and the corners in front are worked
+ *  out from the two, and only the line and the depth are compared. */
+const BACK_LINE_FURNITURE: ReadonlyArray<readonly [string, Rule]> = [
+  ...BOX,
+  ["rotate", "same"],
+  ["poly[].x", "own"],
+  ["poly[].y", "own"],
 ];
 
 /** The kinds of element the comparison has a row for. A kind without one is refused. */
@@ -766,7 +775,12 @@ export function compareScaled(
         const who = `${el.kind} "${el.id}"`;
         const c = comparer(who, el.id);
         count("the compiler's own notes on an element");
-        const rules = el.kind === "furniture" && el.poly ? OUTLINED_FURNITURE : RULES[el.kind];
+        const rules =
+          el.kind === "furniture" && el._back
+            ? BACK_LINE_FURNITURE
+            : el.kind === "furniture" && el.poly
+              ? OUTLINED_FURNITURE
+              : RULES[el.kind];
         if (!rules)
           throw c.refuse(
             "unregistered",
@@ -897,6 +911,16 @@ export function compareScaled(
             placed(el.at.x, to.at.x, 0, "its middle", written);
             placed(el.at.y, to.at.y, 1, "its middle", written);
           }
+        } else if (el.kind === "furniture" && to.kind === "furniture" && el._back) {
+          const [line, moved] = [el._back, to._back];
+          if (line.points.length !== moved?.points.length)
+            throw c.refuse("comparison-failed", `${who} would have another number of points on its \`back\` line`);
+          line.points.forEach((p, j) => {
+            c.scales(p.x, moved.points[j]!.x, 0, `point ${j + 1} of its back line`, true);
+            c.scales(p.y, moved.points[j]!.y, 1, `point ${j + 1} of its back line`, true);
+          });
+          c.stays(line.depth, moved.depth, "depth");
+          c.stays(line.side, moved.side, "side");
         } else if (el.kind === "furniture" && to.kind === "furniture" && el.poly) {
           box(el, to);
         } else if (el.kind === "furniture" && to.kind === "furniture") {

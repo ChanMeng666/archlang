@@ -112,8 +112,8 @@ export const footprintTransposed: LintRule = {
   check(ctx: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     for (const f of ctx.furniture) {
-      // An outline draws no symbol to turn.
-      if (f.poly) continue;
+      // An outline draws no symbol to turn, and a back line has no `size` or `rotate`.
+      if (f.poly || f._back) continue;
       const fp = transposedFootprint(f);
       if (fp === null) continue;
       const s = symbolFrame(f);

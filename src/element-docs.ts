@@ -204,6 +204,12 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
       },
       { name: "label", type: "string", optional: true, doc: "Label (supports {interpolation})." },
       {
+        name: "back",
+        type: "point…",
+        optional: true,
+        doc: "In place of `at` and `size`: the line its back runs on, 2 to 6 points at right angles, then `depth <mm> [side left|right]`.",
+      },
+      {
         name: "seating",
         type: "top|right|bottom|left|edge from (x,y) to (x,y)",
         optional: true,

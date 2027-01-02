@@ -765,8 +765,22 @@ export interface FurnitureNode extends NodeBase {
   clear?: FurnitureClear;
   /** `seating <edge> stools <n> overhang <mm> [clear behind <mm>]`: stools along one side of an island. */
   seating?: FurnitureSeating;
+  /** `back (x,y) (x,y)… depth <mm> [side left|right]`: the line its back runs on, in place of every other placement. */
+  back?: FurnitureBack;
   /** `sections height <mm> { <kind> height <mm> … }`: what a tall cabinet holds, from the floor up. */
   sections?: FurnitureSections;
+}
+
+/** The back line of a piece, as written. */
+export interface FurnitureBack {
+  points: ExprPoint[];
+  depth: Expr;
+  /** The value of `depth`, for a message about it. */
+  depthSpan: Span;
+  /** The side of the line the piece stands on, as after `against wall`. Absent: the left. */
+  side?: "left" | "right";
+  /** From `back` to the end of the form. */
+  span: Span;
 }
 
 /** What a tall cabinet can hold, one above another: the words a `sections` block takes. */

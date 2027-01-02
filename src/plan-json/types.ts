@@ -385,6 +385,11 @@ export interface FurnitureJson extends InstanceMark {
   clear_allow?: { [Z in ClearZone | "corners"]?: ClearAllowJson[] };
   /** The `seating` clause of an island: one row today. */
   seating?: SeatingJson[];
+  /** The points of its back line (`back`), which place the piece with `depth` and `side`. `polygon` beside them is the
+   *  outline they come to, for a reader, as `x`, `y`, `width`, `height` and `rotate` are. */
+  back?: PointJson[];
+  /** With `back`: how deep the piece is. */
+  depth?: number;
   /** The `sections` block of a tall cabinet. Its `height` is over the floor: the piece's own is a plan size. */
   sections?: SectionsJson;
   label?: string;

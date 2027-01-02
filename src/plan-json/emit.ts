@@ -487,6 +487,15 @@ function emitSections(f: FurnitureJson): string {
 function emitFurniture(f: FurnitureJson): string {
   let line = `  furniture ${idAttr(f)}${f.category}`;
   const labelClause = f.label !== undefined ? ` label ${q(f.label)}` : "";
+  if (f.back) {
+    line += ` back ${f.back.map((p) => `(${num(p.x)},${num(p.y)})`).join(" ")} depth ${num(f.depth!)}`;
+    if (f.side === "right") line += " side right";
+    line += labelClause;
+    if (f.clear_front !== undefined) line += ` clear front ${num(f.clear_front)}`;
+    for (const a of f.clear_allow?.front ?? []) line += ` allow ${a.kind}`;
+    if (f.room) line += ` in ${f.room}`;
+    return line;
+  }
   if (f.polygon) {
     line += ` polygon ${f.polygon.map((p) => `(${num(p.x)},${num(p.y)})`).join(" ")}`;
     line += labelClause + emitSeating(f);

@@ -816,6 +816,16 @@ describe("arch transform: the write boundary", () => {
     }
   });
 
+  it("writes a plan with a piece drawn from its back line, its depth unchanged", async () => {
+    const back = (room: string, points: string) =>
+      `plan "K" {\n  units mm\n  room id=k at (0,0) size ${room}\n  furniture worktop back ${points} depth 600 clear front 400\n}\n`;
+    writeFileSync(file, back("5000x4000", "(100,2700) (100,100) (3700,100)"));
+    const r = await runArch(["transform", file, "--scale", "0.5", "--json"]);
+    expect(json(r.stdout)).toMatchObject({ ok: true, wrote: true });
+    expect(r.status).toBe(0);
+    expect(readFileSync(file, "utf8")).toBe(back("2500x2000", "(50,1350) (50,50) (1850,50)"));
+  });
+
   it("--dry-run writes nothing and still reports the diff and the result", async () => {
     const r = await runArch(["transform", file, ...ARGS, "--dry-run", "--json"]);
     expect(r.status).toBe(0);

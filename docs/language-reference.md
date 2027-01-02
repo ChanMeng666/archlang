@@ -3282,6 +3282,7 @@ furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
 … [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [clear corners [<allow>]…] [in <room>]
 furniture <kind> [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>"] [in <room>]
+furniture <kind> [id=<id>] back (x,y) (x,y) … depth <mm> [side left|right] [label "<text>"] [clear front <mm> [allow <kind>]…] [in <room>]
 furniture island … seating top|right|bottom|left stools <n> overhang <mm> [clear behind <mm>]
 furniture island polygon … seating edge from (x,y) to (x,y) stools <n> overhang <mm> [clear behind <mm>]
 furniture <kind> … sections height <mm> { <section> height <mm> … }
@@ -3302,6 +3303,11 @@ the page, `side left` is inside. With `in <room>` instead of `side`, the room pi
 A `polygon` placement takes its footprint from at least three vertices in perimeter order.
 Coordinates accept expressions, and the last edge closes back to the first vertex. A polygon
 accepts `label` and `in <room>`. See [polygonal footprints](furniture.md#polygonal-footprints).
+
+A `back` placement draws an L-shaped, U-shaped or straight `worktop` or `counter`, or a kind ArchLang has no symbol for,
+from the line its back runs on. Write two to six points with right angles between them, then the `depth`. `side` means
+what it means after `against wall`, and the default is `left`. Every segment has its own front, and `clear front` is
+measured from each. See [drawn from the back line](furniture.md#drawn-from-the-back-line).
 
 For rectangular placements, omit `size` only for a kind with a catalogued footprint, even at an absolute point.
 For example, `furniture wc at (0,0)` uses 400 × 700 mm. A sofa needs a size.

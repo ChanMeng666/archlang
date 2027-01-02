@@ -8,11 +8,13 @@
  */
 
 import { CLEAR_ZONES, type Point } from "../ast.js";
+import { frontsOfBack } from "../elements/back-line.js";
 import { seatingOf } from "../elements/seating.js";
-import type { RColumn, RDoor, RFurniture, RSeating, RWall as RWallFact } from "../ir.js";
+import type { RBackLine, RColumn, RDoor, RFurniture, RSeating, RWall as RWallFact } from "../ir.js";
 import { clearCorners, measureCorner } from "../furniture-corners.js";
 import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
+import { pushAll } from "../many.js";
 import { roundAway } from "../num-format.js";
 import type { PlanSteps } from "../lint/plan-steps.js";
 import { type StoreyAllowance, pairAllowance, storeyAllowance } from "../lint/storey-allowance.js";
@@ -38,25 +40,29 @@ export function furnitureSummaries(
   const allowance = storeyAllowance(plan);
   const pairs = pairAllowance(plan);
   const lists = pairAllowance(listPlan);
-  const furniture: FurnitureSummary[] = furnEls.map((f) => ({
-    id: f.id,
-    category: f.category,
-    ...(f.poly ? { polygon: f.poly.map((p) => ({ ...p })) } : {}),
-    ...(f.label !== undefined ? { label: f.label } : {}),
-    ...(f.room !== undefined ? { room: f.room } : {}),
-    ...(f.rotate ? { rotate: f.rotate } : {}),
-    ...instanceOf(f),
-    ...(f._relation !== undefined ? { relation: f._relation } : {}),
-    ...(f._facing !== undefined ? { facing: f._facing } : {}),
-    ...(f._clear && clearWorld ? { clear: clearFacts(f, f._clear, clearWorld, allowance, pairs, lists) } : {}),
-    ...(f._seating ? seatingFacts(f, f._seating, clearWorld, pairs) : {}),
-    ...(f.sections
-      ? {
-          height_mm: f.sections.height,
-          sections: f.sections.items.map(({ kind, base, height }) => ({ kind, base_mm: base, height_mm: height })),
-        }
-      : {}),
-  }));
+  const furniture: FurnitureSummary[] = furnEls.map((f) => {
+    const free: number[] = [];
+    return {
+      id: f.id,
+      category: f.category,
+      ...(f.poly ? { polygon: f.poly.map((p) => ({ ...p })) } : {}),
+      ...(f.label !== undefined ? { label: f.label } : {}),
+      ...(f.room !== undefined ? { room: f.room } : {}),
+      ...(f.rotate ? { rotate: f.rotate } : {}),
+      ...instanceOf(f),
+      ...(f._relation !== undefined ? { relation: f._relation } : {}),
+      ...(f._facing !== undefined ? { facing: f._facing } : {}),
+      ...(f._clear && clearWorld ? { clear: clearFacts(f, f._clear, clearWorld, allowance, pairs, lists, free) } : {}),
+      ...(f._seating ? seatingFacts(f, f._seating, clearWorld, pairs) : {}),
+      ...(f.sections
+        ? {
+            height_mm: f.sections.height,
+            sections: f.sections.items.map(({ kind, base, height }) => ({ kind, base_mm: base, height_mm: height })),
+          }
+        : {}),
+      ...(f._back ? backFacts(f._back, free) : {}),
+    };
+  });
   return furniture;
 }
 
@@ -76,6 +82,9 @@ export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureS
         ...(s.clear ? { clear: { ...s.clear } } : {}),
         ...(s.clear_omitted ? { clear_omitted: { ...s.clear_omitted } } : {}),
       }));
+    if (row.back) copy.back = { ...row.back, points: row.back.points.map((p) => ({ ...p })) };
+    if (row.fronts)
+      copy.fronts = row.fronts.map((r) => ({ ...r, from: { ...r.from }, to: { ...r.to }, facing: { ...r.facing } }));
     if (!row.clear) return copy;
     const clear: NonNullable<FurnitureSummary["clear"]> = {};
     for (const zone of CLEAR_ZONES) {
@@ -95,6 +104,14 @@ export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureS
 }
 
 const thousandths = (v: number): number => roundAway(v * 1000) / 1000 + 0;
+
+/** The back line and its fronts; `free` is the depth measured ahead of each, or empty. */
+function backFacts(back: RBackLine, free: readonly number[]): Pick<FurnitureSummary, "back" | "fronts"> {
+  return {
+    back: { points: back.points.map((p) => ({ ...p })), depth: back.depth, side: back.side },
+    fronts: frontsOfBack(back).map((r, i) => ({ ...r, ...(free.length ? { measured: free[i]! } : {}) })),
+  };
+}
 
 /** The seated side of an island, to a thousandth of a millimetre; the direction keeps its digits. */
 function seatingFacts(
@@ -168,6 +185,7 @@ function clearFacts(
   allowance: StoreyAllowance,
   pairs: StoreyAllowance,
   lists: StoreyAllowance,
+  free: number[],
 ): NonNullable<FurnitureSummary["clear"]> {
   const out: NonNullable<FurnitureSummary["clear"]> = {};
   for (const zone of CLEAR_ZONES) {
@@ -180,6 +198,7 @@ function clearFacts(
       continue;
     }
     const { measured, columnsOmitted } = depth;
+    pushAll(free, depth.fronts ?? []);
     out[zone] = {
       declared,
       measured,

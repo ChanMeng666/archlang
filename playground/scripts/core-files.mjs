@@ -92,6 +92,7 @@ export const OPENING_MODULES = [
     "src/roof-circuit.ts",
     "src/geometry/roof-plane.ts",
     "src/elements/seating.ts",
+    "src/elements/back-line.ts",
     // Why an opening placed by relation is refused, and what to write instead (EMBED-SLIM7).
     "src/opening-refusals.ts",
     // Where a piece refused by `against wall` would stand, and a retaining wall's soil.
