@@ -62,7 +62,7 @@ export const PERMUTED: Record<string, ReadonlySet<string>> = {
   furniture: new Set(["size", "label", "rotate", "facing", "mirror", "clear", "seating", "sections", "in"]),
   room: new Set(["size", "label", "uses", "floor", "floor_offset"]),
   door: new Set(["width", "wall", "hinge", "swing", "slide", "open", "lift", "head"]),
-  window: new Set(["width", "wall", "hinge", "sill", "head"]),
+  window: new Set(["width", "wall", "hinge", "sill", "head", "reveal", "frame"]),
   opening: new Set(["width", "wall", "head"]),
   outdoor: new Set(["size", "label", "rail"]),
 };

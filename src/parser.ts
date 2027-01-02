@@ -107,6 +107,7 @@ import {
 import {
   ATTRIBUTE_KEYWORDS,
   OUTDOOR_STEPS_WORDS,
+  REVEAL_CLAUSE_WORDS,
   ROOF_CLAUSE_WORDS,
   KEEP_GRADES,
   KEEP_WORDS,
@@ -253,6 +254,11 @@ const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
       "(`door hinged on <room>.<edge> at <pos> width <mm>`), and a door with no kind is already hinged; " +
       "the hinge side is the clause `hinge left|right`",
   ],
+  ...REVEAL_CLAUSE_WORDS.map((word): [string, string] => [
+    word,
+    `\`${word}\` is not a statement: it is a clause of \`window\` (\`window … width <mm> reveal outside 100 frame 70\`), ` +
+      "written on the window's own line. Only a window takes it for now: not a door, a cased opening or a roof window",
+  ]),
 ]);
 
 /** The plan body's own scope (AF4). */
@@ -715,6 +721,7 @@ class Parser {
     const elsewhere: readonly string[] = [
       ...(lead === "roof" ? [] : ROOF_CLAUSE_WORDS),
       ...(lead === "outdoor" ? [] : OUTDOOR_STEPS_WORDS),
+      ...(lead === "window" ? [] : REVEAL_CLAUSE_WORDS),
       "turn",
       "fill",
       "sections",

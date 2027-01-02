@@ -61,6 +61,13 @@ export const ROOF_EDGE_WORDS = ["eave", "verge", "wall"] as const;
 export type RoofEdgeWord = (typeof ROOF_EDGE_WORDS)[number];
 
 /**
+ * `window … reveal outside 100 frame 70`: where the frame stands in the wall. Read only on a `window`'s own line and
+ * never before `=` or `(`, so a binding, a component or an id of either name parses as it did before them; offered for a
+ * misspelt word on a `window` line alone.
+ */
+export const REVEAL_CLAUSE_WORDS = ["reveal", "frame"] as const;
+
+/**
  * Setting / attribute keywords → `keyword.other`, CM `propertyName`: the words that lead a clause
  * ({@link KEYWORDS}`.attribute`). Their own constant because the parser's did-you-mean reads them
  * on their own, as the clause words a misspelt word on a statement's line is one slip from (AF2).
@@ -91,6 +98,7 @@ export const ATTRIBUTE_KEYWORDS = [
   "open",
   // `door garage … lift standard`: read as a clause only on the door's own line.
   "lift",
+  ...REVEAL_CLAUSE_WORDS,
   "offset",
   "text",
   "close",
@@ -754,10 +762,13 @@ export const TOKEN_TEXT = {
  * Nor is `turn`, read only after a `landing` in a block `stair` and before `left` or `right`: it is never offered
  * for a misspelt word outside one.
  *
+ * Nor are a window's {@link REVEAL_CLAUSE_WORDS}.
+ *
  * Nor is `corners`, read only after a furniture `clear` (ADR 0029 §4), nor the words of an island's `seating` clause,
  * nor a tall cabinet's `sections`, which is never offered for a misspelt word either.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
+  ...REVEAL_CLAUSE_WORDS,
   "corners",
   "seating",
   "stools",

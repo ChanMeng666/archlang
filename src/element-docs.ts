@@ -157,6 +157,13 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         optional: true,
         doc: "Hinged jamb of a casement or tilt_turn window, relative to wall direction.",
       },
+      {
+        name: "reveal",
+        type: "outside|inside|name number",
+        optional: true,
+        doc: "Distance in mm from that face of the wall (or the face a room is on) to the near side of the frame.",
+      },
+      { name: "frame", type: "number", optional: true, doc: "The frame's depth across the wall, in mm." },
     ],
   },
   opening: {

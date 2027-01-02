@@ -462,6 +462,8 @@ function emitOpening(o: OpeningJson): string {
   if (o.kind === "window" && o.sill !== undefined) line += ` sill ${num(o.sill)}`;
   // Not a default (`defaults`, RM9.995).
   if (o.head !== undefined && !o.defaults?.includes("head")) line += ` head ${num(o.head)}`;
+  if (o.reveal) line += ` reveal ${o.reveal.from} ${num(o.reveal.mm)}`;
+  if (o.frame !== undefined) line += ` frame ${num(o.frame)}`;
   return line;
 }
 

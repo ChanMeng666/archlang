@@ -907,6 +907,18 @@ function levelOf(
       rule: "room-floor-offset-omitted",
     });
   }
+  for (const w of of("window")) {
+    // The field is the core's own, absent from a core that has no `reveal` clause.
+    if (!(w as { _reveal?: unknown })._reveal) continue;
+    ledger.push({
+      kind: "window",
+      id: w.id,
+      field: "reveal",
+      value: "`reveal` and `frame` are not built: the frame stands in the middle of its wall, at the default depth",
+      provenance: "authored",
+      rule: "window-reveal-omitted",
+    });
+  }
   const lifts = floorLifts(rooms, floorOverlaps(rooms));
   const floors = rooms.map((f) => {
     const lift = lifts.get(f.id);

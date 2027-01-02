@@ -651,7 +651,10 @@ function rules(): [string, string][] {
       "window-stmt",
       `"window" rws id-opt ( window-kind rws id-after )? ( opening-free-pos ${anyOrder("window-free-clause", "opening-width")} | ( opening-hosted-pos | opening-edge-pos ) ${anyOrder("window-clause", "opening-width")} )`,
     ],
-    ["window-clause", `"hinge" rws window-hinge | "sill" ws expr | "head" ws expr | window-kind`],
+    [
+      "window-clause",
+      `"hinge" rws window-hinge | "sill" ws expr | "head" ws expr | "reveal" rws ident rws expr | "frame" ws expr | window-kind`,
+    ],
     ["window-free-clause", `window-clause | opening-wall`],
     ["window-kind", litAlt(WINDOW_KINDS)],
     ["window-hinge", litAlt(DOOR_ENUMS.hinge)],

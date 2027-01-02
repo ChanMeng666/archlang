@@ -632,6 +632,9 @@ export interface RWindow extends RBase {
   _hostLeft?: { category?: string };
   /** The `wall <word>` such a statement wrote, on the component's own element, for Plan JSON. Internal. */
   _wallWord?: string;
+  /** Where its frame stands in the wall, present ONLY when the statement writes `reveal` or `frame`
+   *  (`src/elements/reveal.ts`). Internal: the drawing and `describe()` read it. */
+  _reveal?: import("../elements/reveal.js").Reveal;
   _jamb?: import("../opening-measure.js").JambReading;
   _jambAnchor?: true;
   jambs?: "radial";

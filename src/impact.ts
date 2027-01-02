@@ -275,7 +275,8 @@ import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLoc
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
 import { roomAsRewritten } from "./room-rewriting.js";
 import { hasClosingSegment } from "./geometry.js";
-import { asideDetail, geometryChange, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
+import { revealChange } from "./elements/reveal.js";
+import { asideDetail, geometryChange, mm, offsetPhrase, revealDetail, wallDetail } from "./impact-geometry.js";
 import { opensInMiddle } from "./analyze/door-pair-spans.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmt6, fmtMessage, fmtHalfLattice, plainDigits, roundArea } from "./num-format.js";
@@ -1120,6 +1121,12 @@ const unlabeled = (side: Side, id: string, floorSaid = false): string => {
 
 /** `fits` false leaves out the walls and rooms it would name. */
 function openingDetail(o: OpeningChange, fits: boolean, move: string): string {
+  const own = hostDetail(o, fits, move);
+  return o.revealBefore === undefined ? own : `${own}; ${revealChange(o.revealBefore, o.revealAfter!)}`;
+}
+
+/** Its width, the wall it stands in, the rule that places it and the spaces it joins. */
+function hostDetail(o: OpeningChange, fits: boolean, move: string): string {
   const parts: string[] = [];
   if (o.change === "resized") {
     parts.push(`width ${mm(o.widthBeforeMm!)} → ${mm(o.widthAfterMm!)}`);
@@ -2232,7 +2239,8 @@ function buildChanges(
         ? `moved ${offsetPhrase({ dx: pb.x - pa.x, dy: pb.y - pa.y })}`
         : "";
     const o = openingById.get(`${kind}\u0000${id}`);
-    if (o && (o.change === "resized" || o.change === "rehosted" || o.change === "changed")) {
+    // One whose frame alone moved in its wall is told below, as any other clause that changed.
+    if (o && (o.change === "resized" || o.change === "rehosted" || o.placementChanged)) {
       // One that slid along the host it is written on is `moved`, by whatever rule it did.
       const slid = o.change === "changed" && o.placementChanged && move && sameHostWritten(o);
       set(
@@ -2266,7 +2274,12 @@ function buildChanges(
     const sb = B.size.get(id);
     if (kind !== "room" && sa && sb && (sa.w !== sb.w || sa.h !== sb.h))
       set("resized", `resized (${mm(sa.w)} × ${mm(sa.h)} → ${mm(sb.w)} × ${mm(sb.h)})`, "resized");
-    else if (kind !== "room" && move) set("moved", move);
+    else if (kind !== "room" && move)
+      set(
+        "moved",
+        [move, ...(kind === "window" ? revealDetail(A.aside.get(id), B.aside.get(id)) : [])].join("; "),
+        move,
+      );
     else if (kind === "room") {
       // No row of the diff: its shape, its label and the rule that places it are as they were.
       const { floor } = floorChange(roomOf(A, id), roomOf(B, id));

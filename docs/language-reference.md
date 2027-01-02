@@ -3072,8 +3072,8 @@ plan "Door kinds" {
 ### Window
 
 ```
-window [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right]
-window [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge left|right]
+window [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right] [reveal <face> <mm>] [frame <mm>]
+window [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge left|right] [reveal <face> <mm>] [frame <mm>]
 ```
 
 An opening drawn the way a window block is: both wall faces carried across it,
@@ -3127,6 +3127,51 @@ plan "Window kinds" {
   door glazed_sliding on a.bottom at center width 2400 slide right
 }
 ```
+
+#### Where the frame stands in the wall
+
+Without these clauses a window stands in the middle of its wall. In a thick wall the frame often stands near one face,
+and two clauses say where:
+
+- `reveal outside|inside|<room> <mm>` is the distance from that face of the wall to the near side of the frame.
+  `inside` is the face with floor beside it (a room or a `void`), `outside` the other, as for the sill. A room's id names
+  the face that room is on, which is how to write it in a wall between two rooms.
+- `frame <mm>` is the depth of the frame across the wall. Where `reveal` is written without it, the frame is taken as
+  60 mm deep. Written alone, it stands in the middle of the wall.
+
+The distance before the frame, the frame and what is left behind it add up to the wall's thickness, so measure to the
+frame, not to the glass. In a 480 mm wall, `reveal outside 100 frame 70` leaves 310 mm inside.
+
+```arch
+plan "Frames in a thick wall" {
+  units mm
+  room id=a at (0,0) size 5000x4000 label "Living" uses living
+  room id=b at (5000,0) size 4000x4000 label "Study" uses office
+  walls from rooms exterior 480 partition 300
+  window on a.top at center width 1200 reveal outside 100 frame 70
+  window on b.top at center width 1200 reveal inside 0 frame 70
+  window on b.right at center width 1000 frame 90
+  door on a.left at center width 1000 swing into a
+  door between a and b at 1000 from start width 900
+}
+```
+
+The glass and the mark of the window's kind move with the frame, and a written `frame` also draws its two jambs. The sill
+stays at the exterior face. The marks are drawn smaller near a face, since nothing is drawn outside the wall. In a component, `<room>` is a
+room of that component, and the faces follow a mirrored or turned `place`. Two windows that meet `at corner` must write the
+same `reveal` and `frame`, and with a `reveal` their walls must be equally thick. A window that writes
+either clause and whose wall is marked `status demolish` is drawn in the standing wall that takes it, whose thickness its frame must fit.
+
+| Code | When |
+|------|------|
+| [`E_REVEAL_SIDE`](error-codes.md#e_reveal_side) | `outside` or `inside` in a wall with floor on both faces or on neither, or a room that is not on exactly one side of the wall |
+| [`E_REVEAL_DEPTH`](error-codes.md#e_reveal_depth) | a distance below 0, a frame of 0 or less, or the two together deeper than the wall. Equal is allowed |
+
+`describe --json` gives the three depths as [`windows[].reveal`](analysis.md), and Plan JSON carries
+the clauses as `reveal: { from, mm }` and `frame`. Both clauses are read only on the window's own line, and only as far as
+they are not followed by `=` or `(`, so a binding or a component may have either name. They change nothing but the drawing and
+these facts: no lint rule reads them. `transform --scale` leaves them as they are, as it leaves the wall's thickness. Doors and cased openings do
+not take them yet, and the 3D package still builds the frame in the middle of the wall.
 
 ### Opening (v1.3)
 
@@ -6853,8 +6898,9 @@ The returned `PlanDiff` reports:
   clear width in mm, and what they sit `between`), or `rehosted` when the width held but the
   wall or the spaces it joins changed. A different placement rule on the same wall between
   the same spaces gives `changed`, even if the centre stays put. A move that changes only the rule's numbers
-  has no row: [`impact`](analysis.md) lists it as `moved`, and a lock reports it. A `changed` row carries
-  `placementChanged: true`. A `resized` row whose rule also changed carries it too.
+  has no row: [`impact`](analysis.md) lists it as `moved`, and a lock reports it. Such a `changed` row carries
+  `placementChanged: true`. A window whose `reveal` or `frame` changed is `changed` too, with `revealBefore` and
+  `revealAfter` (`reveal outside 100 frame 70`, or `none`). A `resized` row whose rule also changed carries it too.
   `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
