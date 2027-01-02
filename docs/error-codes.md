@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**214 errors** · **154 warnings**
+**216 errors** · **154 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -156,6 +156,8 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_RECURSION`](#e_recursion) | error | Component recursion too deep. |
 | [`E_REDEF`](#e_redef) | error | Name already defined in this scope. |
 | [`E_RETAINING_SIDE`](#e_retaining_side) | error | A wall's `retaining` marker has no side, or stands on a `between`/`around` wall. |
+| [`E_REVEAL_DEPTH`](#e_reveal_depth) | error | A window's frame does not fit in the thickness of its wall. |
+| [`E_REVEAL_SIDE`](#e_reveal_side) | error | `reveal` names a face of the wall that the plan does not single out. |
 | [`E_ROOF_AMBIGUOUS`](#e_roof_ambiguous) | error | `roof overhang` cannot tell which wall ring to follow. |
 | [`E_ROOF_CEILING`](#e_roof_ceiling) | error | A roof's `ceiling`, its `slope` or its `flat` collar cannot be placed. |
 | [`E_ROOF_CURVED`](#e_roof_curved) | error | `roof overhang` on a wall with a curved edge. |
@@ -2615,6 +2617,52 @@ wall exterior thickness 300 retaining { (0,0) (6000,0) }   # error: no side
 wall exterior thickness 300 retaining right { (0,0) (6000,0) }   # fixed: earth below, on the page
 ```
 
+## E_REVEAL_DEPTH
+
+*error* — A window's frame does not fit in the thickness of its wall.
+
+**Cause.** `reveal … <mm>` is the distance from the named face to the near side of the frame, and `frame <mm>` the frame's depth, 60 mm where `reveal` is written without it. The distance is 0 or more, the depth more than 0, and the two together are at most the wall's thickness: equal is allowed, with the frame flush with the far face. Refused, never clamped.
+
+**Fix.** Write a distance up to the one the hint gives, or a shallower `frame`. Check that the distance runs from the face to the frame, not to the glass.
+
+```arch static
+room id=r at (0,0) size 4000x3000
+  walls from rooms exterior 300 partition 100
+  window on r.top at center width 1200 reveal outside 260 frame 70   # error: 330 mm in a 300 mm wall
+```
+
+**Fixed.**
+
+```arch static
+room id=r at (0,0) size 4000x3000
+  walls from rooms exterior 300 partition 100
+  window on r.top at center width 1200 reveal outside 230 frame 70   # fixed: flush with the inner face
+```
+
+## E_REVEAL_SIDE
+
+*error* — `reveal` names a face of the wall that the plan does not single out.
+
+**Cause.** `window … reveal outside|inside|<room> <mm>` measures the frame's place from one face of its wall. `inside` is the face with floor beside it (a room or a `void`), `outside` the other. Both words need floor on exactly one side: a wall between two rooms, or inside one room, has it on both, and a free-standing wall on neither. A room's id names the face that room is on, so the room must stand beside the wall at the window, on one side only. The sides are read as they are for the window's sill. Refused, never guessed: the window is drawn with its frame in the middle.
+
+**Fix.** Name the face by the room on that side, as the hint writes it, or leave `reveal` out and keep `frame`, which stands in the middle of the wall.
+
+```arch static
+room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000
+  wall id=w1 partition thickness 300 { (3000,0) (3000,3000) }
+  window on w1 at 50% width 900 reveal outside 50   # error: floor on both faces
+```
+
+**Fixed.**
+
+```arch static
+room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000
+  wall id=w1 partition thickness 300 { (3000,0) (3000,3000) }
+  window on w1 at 50% width 900 reveal a 50   # fixed: the face in room a
+```
+
 ## E_ROOF_AMBIGUOUS
 
 *error* — `roof overhang` cannot tell which wall ring to follow.
@@ -3722,7 +3770,7 @@ strip right at (0,0) gap 100 { room size 1000x3000 }   # fixed: the room supplie
 
 *error* — `swing inward` or `swing outward` on a wall with no single inside.
 
-**Cause.** `swing inward|outward` is relative to the building: `inward` opens the leaf towards the one face of the host wall that has floor (on a wall at least 400 mm thick, or beside a `polygon` or `circle` room, check just past each face first, then one wall thickness from the centreline if both sides agree. Beside such a room, floor anywhere between the two counts if neither finds any. On a thinner wall with only rectangular rooms beside the door, use only the second distance), `outward` away from it. A wall between two rooms (or one free-standing inside a room) has floor on both faces, a garden wall has it on neither, and a door with no host wall has no faces at all, so neither word picks a side, and guessing one would put the leaf where the author did not mean it. The door falls back to its default swing. A door whose placement was refused is not told this as well: the refusal is the report.
+**Cause.** `swing inward|outward` is relative to the building: `inward` opens the leaf towards the one face of the host wall that has floor (on a wall at least 400 mm thick, or beside a `polygon` or `circle` room, check just past each face first, then one wall thickness from the centreline if both sides agree. Beside such a room, floor anywhere between the two counts if neither finds any. On a thinner wall with only rectangular rooms beside the door, use the second distance, and where neither side has floor there, a rectangular room that ends before it), `outward` away from it. A wall between two rooms (or one free-standing inside a room) has floor on both faces, a garden wall has it on neither, and a door with no host wall has no faces at all, so neither word picks a side, and guessing one would put the leaf where the author did not mean it. The door falls back to its default swing. A door whose placement was refused is not told this as well: the refusal is the report.
 
 **Fix.** Name the room the leaf opens into with `swing into <room>`, or write the wall-relative `swing in|out` (`in` is the right-hand side of the wall's drawn direction on the page, `out` the left).
 
@@ -4265,7 +4313,7 @@ while i < 1 { i = i + 1 }   # fixed: the body updates i, so the condition fails
 
 *error* — A window placed `at corner` does not stand at a true corner of two walls.
 
-**Cause.** `window on <room>.<edge> at corner <room>.<edge>` runs a window to the corner the two edges make, with a window on each of the two walls, and no wall left at the corner between them. So it is refused where that is not what the plan says: on a door or a cased opening; on `on <wall>`, since a corner is read from a room's edges; on two edges that do not meet at an end, or belong to different rooms; where either edge has no exterior wall that stays and ends exactly on the corner (a wall running on past it, a partition, a demolished wall); where a third wall or a column stands at the corner; on a window no wider than the other wall is thick; with no window at the corner on the other wall, or more than one; on two windows with different `sill` or `head`; and on a `hinge` naming the corner end, since a hinge needs a jamb and no wall is left there. A polygon's side words name its outermost runs, which meet only at convex corners, so a re-entrant corner cannot be named. Refused, never approximated: taking away the wall at a corner is a statement about the corner.
+**Cause.** `window on <room>.<edge> at corner <room>.<edge>` runs a window to the corner the two edges make, with a window on each of the two walls, and no wall left at the corner between them. So it is refused where that is not what the plan says: on a door or a cased opening; on `on <wall>`, since a corner is read from a room's edges; on two edges that do not meet at an end, or belong to different rooms; where either edge has no exterior wall that stays and ends exactly on the corner (a wall running on past it, a partition, a demolished wall); where a third wall or a column stands at the corner; on a window no wider than the other wall is thick; with no window at the corner on the other wall, or more than one; on two windows with different `sill`, `head`, `reveal` or `frame`; on two measured by `reveal` in walls of different thickness; and on a `hinge` naming the corner end, since a hinge needs a jamb and no wall is left there. A polygon's side words name its outermost runs, which meet only at convex corners, so a re-entrant corner cannot be named. Refused, never approximated: taking away the wall at a corner is a statement about the corner.
 
 **Fix.** Write the other window (the hint quotes it), name two edges of one room that meet at an end, or stand the window clear of the corner with `at <mm> from <room>.<edge>`.
 

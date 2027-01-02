@@ -260,7 +260,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   "inline:overlap-past-the-grid",
   "inline:overlap-no-grid",
   // RM1.5a: the on-void hint quotes the gap from its room (was 6d40961d). net room stamps and basis note (was ce113645)
-  ["inline:void-rectangles", "22af0eca1344a87ae672ad31d512fd91a0d846abafd4925c0e66636fbba0fc23"],
+  // RM9.1069 (was 22af0eca, RM-D508): the void's dashes lie over the stair's edge where both stand on y=3500.
+  ["inline:void-rectangles", "2c5b8327b8ec46bf823c9b401aa41ec925938357cf174eb2a10b90788fffde62"],
   // net room stamps and basis note (was 5384e5d6)
   // RM9.780: w3 overlaps room a despite its centre being outside the wall (was 7b2938f6).
   ["inline:void-placed", "277dc813a9db82a869fc08032d6e52309b61b16e0b2aa71f57464422abd9ca60"],

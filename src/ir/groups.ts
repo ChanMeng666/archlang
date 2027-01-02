@@ -11,6 +11,7 @@
  */
 
 import { an } from "../article.js";
+import type { Reveal } from "../elements/reveal.js";
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
 import { noteDoorway } from "../wall-clauses.js";
 import type { Frame } from "../frame.js";
@@ -520,12 +521,14 @@ export function markPlacement(r: ResolvedElement, node: AstElement, fromStrip: b
  * The plan as drawn drops that derived opening too (A8): it goes with its wall, so the sheet draws
  * no opening, tags none and schedules none that `describe()` does not know. The demolished wall
  * keeps the void the opening cut in it: that gap is the wall's own outline as it stands before the
- * works, and the wall is drawn dashed with it.
+ * works, and the wall is drawn dashed with it. A window that writes `reveal` or `frame` (`refitted`) is drawn in the
+ * wall that takes it: its place is a distance from that wall's face.
  */
 export function afterDemolition(
   elements: ResolvedElement[],
   walls: RWall[],
   rehosted: ReadonlyMap<ResolvedElement, WallSegment>,
+  refitted: ReadonlyMap<ResolvedElement, Reveal | undefined>,
 ): Pick<ResolvedPlan, "elements" | "walls" | "drawn"> {
   if (!walls.some((w) => w.status === "demolish")) return { elements, walls };
   const demolished = (e: ResolvedElement): boolean => e.kind === "wall" && (e as RWall).status === "demolish";
@@ -551,6 +554,12 @@ export function afterDemolition(
       | RDoor
       | RWindow
       | ROpening);
+    // Its frame stands in the new wall by that wall's thickness.
+    if (stands.kind === "window" && refitted.has(el)) {
+      const frame = refitted.get(el);
+      if (frame) stands._reveal = frame;
+      else delete stands._reveal;
+    }
     copy.openings.push({
       at: place.at,
       width: o.width,
@@ -568,7 +577,10 @@ export function afterDemolition(
   return {
     elements: elements.filter((e) => !demolished(e) && !onDemolished(e)).map(after),
     walls: standingWalls.map((w) => copies.get(w) ?? w),
-    drawn: { elements: elements.filter((e) => !onDemolished(e)), walls },
+    drawn: {
+      elements: elements.filter((e) => !onDemolished(e)).map((e) => (refitted.has(e) ? after(e) : e)),
+      walls,
+    },
   };
 }
 

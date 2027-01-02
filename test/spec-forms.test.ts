@@ -408,6 +408,15 @@ const POSITIVE: Snippet[] = [
     ),
   },
   {
+    keyword: "window",
+    note: "where the frame stands in the wall, from each face that can be named, and a frame alone",
+    src: plan(
+      `${BOX}\n${ROOM}\n  window id=win1 on w1 at 20% width 900 reveal outside 50 frame 70\n` +
+        `  window on w1 at 40% width 900 reveal inside 50\n  window on w1 at 60% width 900 reveal r1 0 frame 60\n` +
+        `  window on w1 at 80% width 900 frame 60`,
+    ),
+  },
+  {
     keyword: "opening",
     note: "both placement forms; `wall` pairs with `at` only",
     src: plan(`${BOX}\n  opening id=o1 on w1 at 60% width 1000\n  opening at (2000,0) width 1000 wall w1`),

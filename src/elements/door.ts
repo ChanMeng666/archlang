@@ -315,7 +315,7 @@ function shapedFloorSides(at: Point, host: WallSegment, rooms: readonly RRoom[])
 /**
  * The sides of `host` where a rectangle too shallow for any probe past the wall has its floor: its depth
  * on the normal through the door, from the side the door is on, as `swing into` judges one. Read only
- * where no floor was found on either side (RM9.1066).
+ * where no floor was found on either side, and only of a room that ends short of that probe (RM9.1066).
  */
 function shallowSides(at: Point, host: WallSegment, rooms: readonly RRoom[]): { plus: boolean; minus: boolean } {
   const sides = { plus: false, minus: false };
@@ -339,6 +339,8 @@ function shallowSides(at: Point, host: WallSegment, rooms: readonly RRoom[]): { 
       lo = Math.max(lo, Math.min(a, b));
       hi = Math.min(hi, Math.max(a, b));
     }
+    // A room that reaches as far as the probe was read there, or stands off the wall: not this reading's.
+    if (Math.max(-lo, hi) >= host.thickness) continue;
     if (hi - lo <= VERTEX_EPS || Math.abs(lo + hi) <= VERTEX_EPS) continue;
     if (lo + hi > 0) sides.plus = true;
     else sides.minus = true;

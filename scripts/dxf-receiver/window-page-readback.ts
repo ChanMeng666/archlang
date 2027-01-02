@@ -95,10 +95,16 @@ function targetOf(v: Views) {
 
 type Subject = ReturnType<typeof targetOf>;
 
+/** The `tag` elements of one CAD layer, whose groups (`A-ANNO`, `A-ANNO-2`) share its name as their label. */
+export const inLayer = (art: Document, layer: string, tag: string): Element[] =>
+  Array.from(art.getElementsByTagName("g"))
+    .filter((g) => g.getAttribute("inkscape:label") === layer)
+    .flatMap((g) => Array.from(g.getElementsByTagName(tag)));
+
 /** Front and back lines of the glazing, at the DXF position with Y turned down for SVG. */
 function glazing(art: Document, { target }: Subject): Box {
   const [cx, cy] = target.plan.at;
-  const lines = Array.from(art.querySelectorAll('[id="A-GLAZ"] line'));
+  const lines = inLayer(art, "A-GLAZ", "line");
   const faces = [-100, 100].map((dy) =>
     unique(
       lines.filter(
@@ -152,7 +158,7 @@ function schedule(art: Document, svg: string, { target }: Subject): Box {
     "window row",
   );
   requireThat(row.tag === "W01" && row.width === target.plan.width, "Wrong schedule mark or width");
-  const rules = Array.from(art.querySelectorAll('[id="A-ANNO"] line')).filter(
+  const rules = inLayer(art, "A-ANNO", "line").filter(
     (line) => coordinate(line, "y1") === coordinate(line, "y2") && coordinate(line, "x1") < 0,
   );
   const ys = rules.map((line) => coordinate(line, "y1"));
@@ -168,9 +174,7 @@ function schedule(art: Document, svg: string, { target }: Subject): Box {
   const x = coordinate(a, "x1");
   const right = coordinate(a, "x2");
   requireThat(coordinate(b, "x1") === x && coordinate(b, "x2") === right, "Broken row");
-  const cells = Array.from(art.querySelectorAll('[id="A-ANNO"] text')).filter(
-    (cell) => coordinate(cell, "y") === row.y,
-  );
+  const cells = inLayer(art, "A-ANNO", "text").filter((cell) => coordinate(cell, "y") === row.y);
   requireThat(
     cells.length === 5 && cells.every((cell) => coordinate(cell, "x") > x && coordinate(cell, "x") < right),
     "Schedule cells outside row",

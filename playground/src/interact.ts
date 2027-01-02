@@ -179,6 +179,14 @@ interface InteractOpts {
   onRoomClick: (room: PreviewRoom | null) => void;
 }
 
+/** The CAD layer a drawn shape is in. A layer may have several groups: the id tells them apart, the label names it. */
+function layerOf(shape: Element | null): string | undefined {
+  for (let at = shape; at; at = at.parentElement) {
+    const name = at.getAttribute("inkscape:label");
+    if (name) return name;
+  }
+}
+
 /** Floating controls over the drawing that are not the drawing: no tooltip, no click-through. */
 const OVERLAY = ".pz-toolbar, .room-card, .room-index, .knobs, .checks, .knobs-tip";
 
@@ -253,10 +261,11 @@ export function mountInteract({ viewport, stage, getRooms, pick, onRoomClick }: 
     onRoomClick(u && roomAt(u));
     // Only a room's floor tint or pattern can expose the demolition outline.
     // The label layer owns its leader and dot, even over a dashed wall.
-    if (u && (!shape || shape.matches('#A-FLOR [data-arch-kind="room"]'))) {
-      const ink = hit?.closest("#A-WALL, #A-WALL-LOAD-MARK");
+    if (u && (!shape || (layerOf(shape) === "A-FLOR" && shape.matches('[data-arch-kind="room"]')))) {
+      const ink = /^A-WALL(-LOAD-MARK)?$/.test(layerOf(hit) ?? "");
       if (ink && !hit?.hasAttribute("stroke-dasharray")) return pick({ point: u });
-      for (const path of stage.querySelectorAll<SVGPathElement>("#A-WALL path[stroke-dasharray]")) {
+      for (const path of stage.querySelectorAll<SVGPathElement>("path[stroke-dasharray]")) {
+        if (layerOf(path) !== "A-WALL") continue;
         if (hit === path || path.isPointInFill(u)) {
           return pick({ point: u, demolitionPen: Number(path.getAttribute("stroke-width")), room: shape ?? undefined });
         }

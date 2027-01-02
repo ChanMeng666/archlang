@@ -67,7 +67,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.949 (was cb21811c): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was cb21811c): overall size rounded to 0.01 mm.
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 32eddc19).
-  ["3c80bc87d6cdf716e7e66cae131ac883a5c0a3ed1e8f382f8e1a85c04377f0b2", "examples/hillside-villa.arch"],
+  // RM9.1069: the opening over a stair is drawn over it (was 3c80bc87).
+  ["cff78cb955ba7ab8b022db0eed2219a8abb90534a8f24691478d9f753692a3fb", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 761a8a8a); CV11-examples (was 7d331b65): example source edited (hob landings added)
   ["ed45afe8bd1db7f96b216b3cb7fd17808b5b8b6b9d8b10ba4f09c7a813a67eb0", "examples/imports.arch"],

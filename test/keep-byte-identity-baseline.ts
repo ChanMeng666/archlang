@@ -530,7 +530,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     // RM9.936 (RM-D487, was bb236a1e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM9.1013: a `sofa_l` is checked by the L it draws (was 5173e6b3).
     // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was a004c015).
-    "027dbf9314aff9a689c5b36dd219ca7f1de729081c30578a9a66b46f1e2759bd",
+    // RM9.1069: the opening over a stair is drawn over it (was 027dbf93).
+    "c32cfa5a2215e035dcae72fa9e8a2472a7a121a921d52b3a34eb7907c84b238e",
     5554,
   ],
   [

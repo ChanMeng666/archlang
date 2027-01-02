@@ -134,6 +134,12 @@ export interface BuildOptions {
    */
   mirroredDoors?: ReadonlyArray<ReadonlySet<string> | null>;
   /**
+   * Per storey (in `storeys` order), the ids of the windows that write `reveal` or `frame`, or `null` where that is
+   * unknown (card RM9.1112): neither clause is built, and `assumptions` says so. Omitted: the plan writes neither.
+   * `adaptPlan` fills it from the core's Plan JSON.
+   */
+  revealed?: ReadonlyArray<ReadonlySet<string> | null>;
+  /**
    * The storey the plan's `datum level <n>` names, whose floor is ±0 for `site { ground }`
    * (`meta.groundZ`). Omitted: ±0 is the lowest storey's floor, as in the core. `adaptPlan` fills
    * it from the core's parsed plan.
@@ -830,6 +836,7 @@ function levelOf(
   tol: number,
   mirrored: ReadonlySet<string> | null,
   mirroredDoors: ReadonlySet<string> | null,
+  revealed: ReadonlySet<string> | null | undefined,
   slab: number | undefined,
   heightAuthored: BuildOptions["heightAuthored"],
   valleys: RoofValleys | undefined,
@@ -905,6 +912,30 @@ function levelOf(
       value: `${r.floorOffset} mm, not drawn: the room's floor, doors and windows stand on the storey floor`,
       provenance: "authored",
       rule: "room-floor-offset-omitted",
+    });
+  }
+  for (const w of of("window")) {
+    if (revealed === undefined) break;
+    if (revealed === null) {
+      ledger.push({
+        kind: "window",
+        id: w.id,
+        field: "reveal",
+        value:
+          "not known whether the window writes `reveal` or `frame`, which are not built: the frame stands in the middle of its wall, at the default depth",
+        provenance: "default",
+        rule: "window-reveal-unknown",
+      });
+      continue;
+    }
+    if (!revealed.has(w.id)) continue;
+    ledger.push({
+      kind: "window",
+      id: w.id,
+      field: "reveal",
+      value: "`reveal` and `frame` are not built: the frame stands in the middle of its wall, at the default depth",
+      provenance: "authored",
+      rule: "window-reveal-omitted",
     });
   }
   const lifts = floorLifts(rooms, floorOverlaps(rooms));
@@ -1119,6 +1150,7 @@ export function assembleScene(
       tol,
       opts.mirrored?.[i] ?? null,
       opts.mirroredDoors?.[i] ?? null,
+      opts.revealed?.[i],
       opts.slabs?.[i],
       opts.heightAuthored,
       opts.valleys?.[i],

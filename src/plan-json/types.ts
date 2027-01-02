@@ -207,8 +207,8 @@ export interface WallJson extends InstanceMark {
   /**
    * `face left|right` and the two points measured along that face (RM9.928). Emitted, beside the
    * centreline in `points`, on the measured walls of a plan or component body where two of them
-   * change thickness on one face: the step between them cannot be read off centrelines. On input it
-   * is the run `planJsonToArch` writes back, and `points` is then not read.
+   * change thickness on one face, or where the end of one only lies against another wall (RM9.1106): neither
+   * can be read off centrelines. On input it is the run `planJsonToArch` writes back, and `points` is then not read.
    */
   face?: { side: "left" | "right"; points: [PointJson, PointJson] };
   /** Whether the polyline closes into a loop. */
@@ -304,6 +304,11 @@ export interface OpeningJson extends InstanceMark {
   /** The fields above whose value the plan did not write (RM9.995): `head` named here is the
    *  default that applied, and on input it is not written back. Absent when the statement wrote it. */
   defaults?: ("head" | "id")[];
+  /** `window` only: where its frame stands in the thickness of its wall, as written. `mm` is the distance from the face
+   *  `from` names (`outside`, `inside` or a room's id) to the near side of the frame. */
+  reveal?: { from: string; mm: number };
+  /** `window` only: the frame's depth across the wall, in mm, as written. */
+  frame?: number;
 }
 
 /**

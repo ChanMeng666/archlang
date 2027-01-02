@@ -861,16 +861,10 @@ export const room: ElementDef = {
       parseTail(ctx, node, kw.start);
       return node;
     }
+    // —— `from walls at (x,y)`: a room without a shape is an error, so the three words
+    // together are this clause on whichever lines they stand. ——
     const from = ctx.peek();
-    if (
-      from.type === "ident" &&
-      from.value === "from" &&
-      ctx.peek(-1).line === from.line &&
-      ctx.peek(1).line === from.line &&
-      ctx.peek(2).line === from.line &&
-      ctx.peek(1).value === "walls" &&
-      ctx.peek(2).value === "at"
-    ) {
+    if (from.type === "ident" && from.value === "from" && ctx.peek(1).value === "walls" && ctx.peek(2).value === "at") {
       ctx.next();
       ctx.eatKeyword("walls");
       const clause = ctx.spanFrom(from.start);
@@ -884,6 +878,7 @@ export const room: ElementDef = {
         line: kw.line,
       };
       parseTail(ctx, node, kw.start);
+      // Only an `at` on the same line: on the next one it may call a component of that name.
       if (node.clear || node.faces || (ctx.isKeyword("at") && ctx.peek().line === ctx.peek(-1).line))
         ctx.fail("A room from walls takes only one shape", from);
       return node;

@@ -62,11 +62,12 @@ export type JoinableWall = Pick<
   | "openings"
   | "_derived"
   | "_step"
+  | "_measured"
 > & { id?: string; _capped?: SceneWall["_capped"] };
 
 /** A resolved wall as {@link Scene.walls} carries it: the joinery's inputs plus `category`;
  *  an opening is only the `at`/`width` it cuts (and its segment and jamb form where specified). Arrays are shared with the wall, not copied. */
-function sceneWall(w: RWall, steps: boolean): SceneWall {
+function sceneWall(w: RWall, steps: boolean, leans: boolean): SceneWall {
   const capped = wallEndsOf(w)?.kept;
   const open = w._derived?.open;
   return {
@@ -82,6 +83,7 @@ function sceneWall(w: RWall, steps: boolean): SceneWall {
     }),
     ...(capped && { _capped: { ...capped } }),
     ...(w._step && { _step: w._step }),
+    ...(leans && w._measured && { _measured: w._measured }),
     thickness: w.thickness,
     points: w.points,
     ...(w.arcs && { arcs: w.arcs }),
@@ -132,7 +134,12 @@ export function attachSceneWalls(scene: Scene, walls: readonly RWall[]): void {
       if (!projected) {
         // Only step caps need to distinguish a whole opening from a partial cut.
         const steps = walls.some((w) => w._step);
-        projected = walls.map((w) => sceneWall(w, steps));
+        // And an end that only lies against a wall, which walls are measured: the answer reads them all.
+        const leans = walls.some((w) => {
+          const at = wallEndsOf(w);
+          return at?.start?.leans || at?.end?.leans;
+        });
+        projected = walls.map((w) => sceneWall(w, steps, leans));
         keepNote(projected);
       }
       return projected;

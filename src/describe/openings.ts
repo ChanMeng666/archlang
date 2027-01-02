@@ -72,6 +72,21 @@ export function doorSummaries(
   });
 }
 
+/** The depths of a settled frame, for `describe()`: from the named face, the frame, and what is left behind it. */
+function revealFacts(o: RWindow): WindowSummary["reveal"] {
+  const r = o._reveal;
+  if (!o.host || r?.off === undefined) return undefined;
+  const round = (v: number): number => Math.max(0, atMicron(v));
+  const mm = r.mm ?? (o.host.thickness - r.frame) / 2;
+  return {
+    ...(r.from !== undefined ? { from: r.from } : {}),
+    mm: round(mm),
+    frame_mm: round(r.frame),
+    far_mm: round(o.host.thickness - mm - r.frame),
+    ...(r.drawn ? {} : { frame_default: true as const }),
+  };
+}
+
 /**
  * One summary per window. `segs` is the storey's lazily-built wall segments (read only for a window
  * on an arc edge); `outdoors` says which rooms are open to the sky; `planCenter` and `northTurns` are
@@ -114,6 +129,7 @@ export function windowSummaries(
             head: headAboveStorey(w),
           }
         : {}),
+      ...(w._reveal?.off !== undefined ? { reveal: revealFacts(w) } : {}),
     };
   });
 }

@@ -112,7 +112,7 @@ function render(source: string, refit: boolean, retry?: () => undefined, cut = f
     if (!result) return;
   } catch (error) {
     if (!drawingPending(error)) throw error;
-    // No word of the source shows that a long name needs the chunk (RM9.950): load it now, and draw again.
+    // No word of the source shows that a long name or an overlap needs the chunk (RM9.950, RM9.1069): load it now, and draw again.
     const load =
       cut || error === OPENING_FAILED || needsSheetRenderers(source) ? undefined : keepMeasuresFor(source, true);
     // That load has already failed or run late for a plan whose words ask for the chunk: draw what needs none of it.

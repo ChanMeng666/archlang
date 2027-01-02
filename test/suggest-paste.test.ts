@@ -24,6 +24,16 @@ function paste(source: string, hint: Suggestion, text: string, world?: World) {
   return hint.level === undefined ? summary : summary.levels!.find((l) => l.level === hint.level)!;
 }
 
+/** Pasted with no door beside it, the window still clears the warning it was offered for and brings no other. */
+function expectAloneClears(source: string, hint: Suggestion, text: string) {
+  const codes = (src: string) => lint(src).map((d) => d.code);
+  const before = codes(source);
+  expect(before).toContain(hint.code);
+  const after = codes(`${source.slice(0, source.lastIndexOf("}"))}\n${text}\n}`);
+  expect(after).not.toContain(hint.code);
+  expect(after.filter((c) => !before.includes(c))).toEqual([]);
+}
+
 const front = (height: number) => `plan "P" {
   wall id=w exterior thickness 200 height ${height} { (0,0) (4000,0) }
   room id=a at (0,0) size 4000x3000 uses bedroom
@@ -60,9 +70,15 @@ it("uses a unique category or coordinates when a wall id also names another wall
     for (const hint of hints) {
       const text = hint.candidates[0]!.insertText;
       const result = paste(source, hint, text);
-      expect(text).toContain(extra ? "at (2000, 0)" : "on exterior at 50%");
-      if (hint.code === "W_NO_ENTRANCE") expect(result.doors[0]!.between).toEqual(["exterior", "a"]);
-      else expect(result.windows[0]!.room).toBe("a");
+      if (hint.code === "W_NO_ENTRANCE") {
+        expect(text).toContain(extra ? "at (2000, 0)" : "on exterior at 50%");
+        expect(result.doors[0]!.between).toEqual(["exterior", "a"]);
+      } else {
+        // The door keeps the middle of the only wall, so the window stands clear of it.
+        expect(text).toContain(extra ? "at (725, 0)" : "on exterior at 18.125%");
+        expect(result.windows[0]!.room).toBe("a");
+        expectAloneClears(source, hint, text);
+      }
     }
   }
 });
@@ -234,7 +250,8 @@ it("also protects window ids and preserves a safe implicit door id", () => {
   expect(entry).toBe("door on door_1 at 50% width 900 head 1900");
   expect(paste(source, door!, entry).doors[0]!.id).toBe("door_1_");
   const light = window!.candidates[0]!.insertText;
-  expect(light).toBe("window id=window_suggest_1 on door_1 at 50% width 1200 head 1900");
+  expect(light).toBe("window id=window_suggest_1 on door_1 at 18.125% width 1200 head 1900");
+  expectAloneClears(source, window!, light);
   expect(paste(source, window!, light).windows[0]!.room).toBe("a");
 });
 

@@ -46,8 +46,9 @@ export const needsOpenings = (source: string, files?: Readonly<Record<string, st
 
 /**
  * Whether drawing `source` may need what keep-measures-core.ts holds: the words of a keep, a table, a ground
- * layer, a fence or a retaining band, or an import, whose components may draw any of them unseen. A number can touch the word
+ * layer, a fence or a retaining band, a void, which may stand over a stair in a later layer, or an import, whose
+ * components may draw any of them unseen. A number can touch the word
  * (`50schedule`). A word in a string or a comment only starts the load early.
  */
 export const needsSheetRenderers = (source: string): boolean =>
-  /(?:keep|schedule|legend|notes|outdoor|fence|retaining|import)\b/.test(source) || mentionsJamb(source);
+  /(?:keep|schedule|legend|notes|outdoor|fence|retaining|import|void)\b/.test(source) || mentionsJamb(source);

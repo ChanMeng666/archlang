@@ -80,9 +80,10 @@ import { MAX_REROLL_PROOF_STEPS, REROLL_STEPS_PER_ANALYSIS_STEP } from "./reroll
 import { BUILTIN_REGISTRY } from "./registry.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
+import { addedWarnings } from "./pinch-compare.js";
 import { chargeSteps, StepLimitSignal, withoutStepMeter, withStepMeter } from "./expr.js";
 import { arcOpeningVoid } from "./geometry/arc-opening.js";
-import { alongHost } from "./host-spot.js";
+import { alongHost, type Standing as PlacedOpening } from "./host-spot.js";
 import { chargeFloorProbes, roomsAtOpening, roomsOfWindow } from "./analyze/connector-facts.js";
 import { mainRoom } from "./analyze/frontage.js";
 import { DOOR_HEAD, type WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
@@ -144,8 +145,10 @@ const MIN_WINDOW_HEIGHT = 400;
 // Doors and windows share the same default head. Check that alignment
 // against both declarations without exporting a second constant to edit mode.
 const OPENING_HEAD: typeof WINDOW_HEAD = DOOR_HEAD;
-/** Clear space (mm) kept on each side of an existing opening when siting a new one. */
+/** Clear space (mm) kept on each side of an existing opening when siting a new one, or the ruleset's mullion where
+ *  that is wider ({@link clearanceOf}). */
 const OPENING_CLEARANCE = 100;
+const clearanceOf = (rules: LintRuleset): number => Math.max(OPENING_CLEARANCE, rules.minMullionMm);
 /** Depth (mm) of the strip kept clear inside a room in front of a new door between two rooms, from the
  *  room's edge: a door sited where furniture intrudes into it would open onto the piece. */
 const APPROACH_DEPTH = 900;
@@ -385,12 +388,17 @@ function* freeRuns(lo: number, hi: number, sorted: Array<[number, number]>) {
 
 /** Existing openings (door/window/opening) lying on edge `e`, as blocked intervals
  *  (opening span + a clearance margin each side). */
-function blockedRuns(e: Edge, connectors: Array<RDoor | ROpening | RWindow>, tol: number): Array<[number, number]> {
+function blockedRuns(
+  e: Edge,
+  connectors: readonly PlacedOpening[],
+  tol: number,
+  clearance: number,
+): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   for (const c of connectors) {
     if (!openingOnEdge(c, e.axis === "h", e.fixed, tol)) continue;
     const pos = e.axis === "h" ? c.at.x : c.at.y;
-    const half = c.width / 2 + OPENING_CLEARANCE;
+    const half = c.width / 2 + clearance;
     out.push([pos - half, pos + half]);
   }
   return out;
@@ -427,8 +435,31 @@ interface RawCandidate extends SuggestionCandidate {
   len: number;
   wallId: string;
   pct: number;
+  /** The side of the room it is on, and the room beyond. */
+  side: string;
+  /** Where the grid draws it. */
+  spot: Spot;
   /** Other places in the same wall, and other hangings, best first, for when this one warns. */
   others?: () => RawCandidate[];
+}
+
+/** An opening as it would stand, before it is written in the plan. */
+type Spot = Pick<PlacedOpening, "at" | "width"> & { host: WallSegment };
+
+/** The wall left between two openings that `W_OPENING_OVERLAP` would report, under 0 where they overlap.
+ *  Undefined where at least `clearance` is left or they are in different walls. */
+function pierBetween(a: Spot, b: Spot, clearance: number): number | undefined {
+  const half = (a.width + b.width) / 2;
+  const reach = half + clearance - VERTEX_EPS;
+  const off = { x: Math.abs(a.at.x - b.at.x), y: Math.abs(a.at.y - b.at.y) };
+  if (a.host.arc || b.host.arc) {
+    const apart = Math.hypot(off.x, off.y);
+    return a.host.wallId === b.host.wallId && apart < reach ? apart - half : undefined;
+  }
+  const level = (s: WallSegment) => Math.abs(s.a.y - s.b.y) < VERTEX_EPS;
+  if (level(a.host) !== level(b.host)) return undefined;
+  const [along, across] = level(a.host) ? [off.x, off.y] : [off.y, off.x];
+  return along < reach && across < (a.host.thickness + b.host.thickness) / 2 ? along - half : undefined;
 }
 
 /** Rank by route, then longest run, breaking ties by wall id and position. */
@@ -547,7 +578,11 @@ export function suggestTopology(source: string, opts: SuggestOptions = {}, onInc
   return result.suggestions;
 }
 
-type RawSuggestion = Omit<Suggestion, "candidates"> & { candidates: RawCandidate[] };
+type RawSuggestion = Omit<Suggestion, "candidates"> & {
+  candidates: RawCandidate[];
+  /** Run `read` on the choices there are once openings stand at `taken`, best first. */
+  beside: <T>(taken: readonly Spot[], read: (candidates: RawCandidate[]) => T) => T;
+};
 
 /** Internal counts, exposed to tests of bounded work. */
 export interface SuggestWork {
@@ -572,16 +607,7 @@ function compileTrial(source: string, opts: SuggestOptions) {
 }
 
 /** A level and owner distinguish e.g. two obstructed doors on different floors. */
-function warningCounts(diagnostics: readonly Diagnostic[]) {
-  chargeSteps(diagnostics.length);
-  const counts = new Map<string, number>();
-  for (const d of diagnostics) {
-    if (d.severity !== "warning") continue;
-    const key = JSON.stringify([d.level, d.code, ownerOfSpan(d.span)?.id]);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return counts;
-}
+const warningKey = (d: Diagnostic): string => JSON.stringify([d.level, d.code, ownerOfSpan(d.span)?.id]);
 
 /** Did a work limit keep lint from judging `code` for this room? Its silence then proves no fix.
  *  @internal Exported for its test. */
@@ -616,7 +642,7 @@ function pasteCheck(
   let compileSteps = 0;
   let lintSteps = 0;
   let drawing = 0;
-  let warnings: Map<string, number> | null | undefined;
+  let warnings: Diagnostic[] | null | undefined;
   const cost = (units: number) => Math.max(50_000, 100 * expanded + units) + evaluation + drawing;
   const charge = (units: number, trial: boolean) => {
     const common = cost(units);
@@ -654,7 +680,12 @@ function pasteCheck(
     chargeSteps(diagnostics.length + found.length);
     // The plan resolves but is too large to draw, so no paste can be proved: nothing was ruled out.
     if (errors.length) out.incomplete = true;
-    return errors.length ? null : warningCounts([...diagnostics, ...found]);
+    return errors.length ? null : warningsOf(diagnostics, found);
+  };
+  const warningsOf = (...reports: (readonly Diagnostic[])[]) => {
+    const all = reports.flat();
+    chargeSteps(3 * all.length);
+    return all.filter((d) => d.severity === "warning");
   };
   const order = new Map<string, number>(BUILTIN_REGISTRY.order.map((def, i) => [def.kind, i]));
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
@@ -765,43 +796,86 @@ function pasteCheck(
       }
     }
     if (!rank) return "clean";
-    chargeSteps(result.diagnostics.length + linted.length);
-    const after = warningCounts([...result.diagnostics, ...linted]);
-    chargeSteps(after.size);
-    let added: "clean" | "warning" | "misplaced" = "clean";
-    for (const [key, n] of after) {
-      if (n <= (warnings.get(key) ?? 0)) continue;
-      if (PLACE_CODES.has((JSON.parse(key) as [unknown, string])[1])) return "misplaced";
-      added = "warning";
-    }
-    return added;
+    const added = addedWarnings(warnings, warningsOf(result.diagnostics, linted), warningKey);
+    if (added.some((d) => PLACE_CODES.has(d.code ?? ""))) return "misplaced";
+    return added.length > 0 ? "warning" : "clean";
   };
-  return (hint: Suggestion, c: RawCandidate, rank: boolean) => {
-    let text = c.insertText;
-    let result = check(hint, c, text, rank);
-    if (result === "duplicate") {
-      const kind = hint.code === "W_BEDROOM_NO_WINDOW" ? "window" : "door";
-      text = `${kind} id=${fresh(kind)}${text.slice(kind.length)}`;
-      result = check(hint, c, text, rank);
-    }
-    if (!result || result === "duplicate") return;
-    return { text, clean: result === "clean", misplaced: result === "misplaced" };
+  const kindOf = (hint: Suggestion) => (hint.code === "W_BEDROOM_NO_WINDOW" ? "window" : "door");
+  return {
+    /** `id` is for a choice that takes the place of one that needed an id, and has it. */
+    verify: (hint: Suggestion, c: RawCandidate, rank: boolean, id?: string) => {
+      let text = c.insertText;
+      let result = check(hint, c, text, rank);
+      if (result === "duplicate") {
+        const kind = kindOf(hint);
+        text = `${kind} id=${id ?? fresh(kind)}${text.slice(kind.length)}`;
+        result = check(hint, c, text, rank);
+      }
+      if (!result || result === "duplicate") return;
+      return { text, clean: result === "clean", misplaced: result === "misplaced" };
+    },
+    /** A choice as verified, with another id where it has one. */
+    renamed: (hint: Suggestion, text: string) =>
+      idIn(text) === undefined ? text : text.replace(SUGGESTED_ID, () => ` id=${fresh(kindOf(hint))}`),
   };
 }
 
-/** Check one working choice per problem across all storeys before alternatives.
+const SUGGESTED_ID = / id=(\S+)/;
+const idIn = (text: string) => SUGGESTED_ID.exec(text)?.[1];
+
+interface Settled {
+  text: string;
+  clean: boolean;
+  misplaced: boolean;
+  /** The choice as ranked, and where it was found to stand. */
+  ranked: RawCandidate;
+  place: RawCandidate;
+}
+
+/** What is offered first for one problem, and the search for a place of its own beside the first choices before it. */
+interface First {
+  s: RawSuggestion;
+  hint: Suggestion;
+  /** The choices by themselves, best first. */
+  best: Settled[];
+  /** Set once every place beside `taken` was read for `own`, the first choice then. */
+  apart?: {
+    own: Settled;
+    taken: readonly Spot[];
+    /** The place found, or none as good. */
+    moved?: Settled;
+    /** `own` as offered behind it, where that is on another side of the room. */
+    second?: string;
+    /** Was one of the places not read to the end? */
+    unread: boolean;
+  };
+}
+
+/** Check one working choice per problem across all storeys, then keep those off each other, before alternatives.
  * Keep stable order within each group and count only verified openings. */
-function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCheck>, bare: boolean) {
+function suggestionsInOrder(
+  out: SearchResult,
+  { verify, renamed }: ReturnType<typeof pasteCheck>,
+  bare: boolean,
+  clearance: number,
+) {
   const alternatives: (() => void)[] = [];
+  const firsts: First[] = [];
   /** `c` as pasted or, where it warns about its place, the first other place that does not: one that adds
    *  no warning at all before one that adds another kind. */
-  const settle = (s: RawSuggestion, hint: Suggestion, c: RawCandidate) => {
-    const own = verify(hint, c, !bare || s.candidates.length > 1);
+  const settle = (
+    s: RawSuggestion,
+    hint: Suggestion,
+    c: RawCandidate,
+    rank = !bare || s.candidates.length > 1,
+    id?: string,
+  ) => {
+    const own = verify(hint, c, rank, id);
     // With nothing standing in the plan, every choice is offered where the wall's free length puts it.
     if (bare || !own?.misplaced) return own && { ...own, place: c };
     let second: (typeof own & { place: RawCandidate }) | undefined;
     for (const other of c.others?.() ?? []) {
-      const proof = verify(hint, other, true);
+      const proof = verify(hint, other, true, id);
       if (!proof || proof.misplaced) continue;
       if (proof.clean) return { ...proof, place: other };
       second ??= { ...proof, place: other };
@@ -810,11 +884,12 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
   };
   const offer = (s: RawSuggestion, level?: number, insertAt?: number) => {
     chargeSteps(1 + s.candidates.length);
-    const hint: Suggestion = { ...s, candidates: [] };
+    const hint: Suggestion = { problem: s.problem, code: s.code, roomId: s.roomId, candidates: [] };
     if (level !== undefined) hint.level = level;
     if (insertAt !== undefined) hint.insertAt = insertAt;
     /** Choices moved along their wall that wait for the longer runs, by their rank in `s.candidates`. */
     const moved = new Map<RawCandidate, NonNullable<ReturnType<typeof settle>>>();
+    const best: Settled[] = [];
     let next = 0;
     let fixed = 0;
     let tier: number | undefined;
@@ -824,7 +899,7 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
         if (tier !== c.tier) {
           // Only a cleaner choice in the same tier may displace a warning.
           tier = c.tier;
-          fixed = hint.candidates.length;
+          fixed = best.length;
           if (fixed === 3) return;
         }
         const proof = moved.get(c) ?? settle(s, hint, c);
@@ -842,12 +917,15 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
             continue;
           }
         }
-        if (!hint.candidates.length) out.suggestions.push(hint);
-        const index = proof.clean ? fixed++ : hint.candidates.length;
+        if (!best.length) {
+          out.suggestions.push(hint);
+          firsts.push({ s, hint, best });
+        }
+        const index = proof.clean ? fixed++ : best.length;
         if (!index) hint.roomId = c.from;
         if (index < 3) {
-          hint.candidates.splice(index, 0, { insertText: proof.text, rationale: c.rationale });
-          if (hint.candidates.length > 3) hint.candidates.pop();
+          best.splice(index, 0, { ...proof, ranked: c });
+          if (best.length > 3) best.pop();
         }
         return;
       }
@@ -858,11 +936,91 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
         while (next < s.candidates.length && fixed < 3) advance();
       });
   };
+  /** The first choice as it stands: moved where a place was found for it, and it is still the one that was moved. */
+  const leading = ({ best, apart }: First): Settled => (apart?.own === best[0] && apart?.moved) || best[0]!;
+  const met = (own: Settled, before: readonly First[]): First | undefined =>
+    before.find((t) => pierBetween(leading(t).place.spot, own.place.spot, clearance) !== undefined);
+  /** Visit each first choice with those before it on its storey. */
+  const eachFirst = (visit: (f: First, before: readonly First[]) => void): void => {
+    const storeys = new Map<number | undefined, First[]>();
+    for (const f of firsts) {
+      const before = storeys.get(f.hint.level) ?? [];
+      storeys.set(f.hint.level, before);
+      visit(f, before);
+      before.push(f);
+    }
+  };
+  /** Move the first choice for each problem off the places of the first choices before it, so that they do not take
+   *  one stretch of wall. What was read for the same choices before is not read again. */
+  const separate = () =>
+    eachFirst((f, before) => {
+      const own = f.best[0]!;
+      chargeSteps(1 + before.length);
+      const taken = before.map((t) => leading(t).place.spot);
+      const known = f.apart;
+      if (known?.own === own && known.taken.length === taken.length && known.taken.every((p, i) => p === taken[i]))
+        return;
+      delete f.apart;
+      if (!met(own, before)) return;
+      const { s, hint } = f;
+      const was = out.incomplete;
+      delete out.incomplete;
+      try {
+        const moved = s.beside(taken, (candidates) => {
+          for (const c of candidates) {
+            if (c.tier !== own.ranked.tier) continue;
+            const proof = settle({ ...s, candidates }, hint, c, true, idIn(own.text));
+            if (!proof || (own.clean && !proof.clean) || (!own.misplaced && proof.misplaced)) continue;
+            const found = { ...proof, ranked: c };
+            if (!met(found, before)) return found;
+          }
+          return;
+        });
+        const aside = moved && moved.ranked.side !== own.ranked.side;
+        const second = aside ? renamed(hint, own.text) : undefined;
+        f.apart = { own, taken, moved, second, unread: out.incomplete === true };
+      } finally {
+        if (was) out.incomplete = was;
+      }
+    });
+  /** What the first choice says where it still meets one offered before it. */
+  const crowded = (f: First, before: readonly First[]): string => {
+    const own = leading(f);
+    const other = met(own, before);
+    if (!other) return "";
+    const { code, roomId } = other.hint;
+    const beside = `beside the ${code === "W_BEDROOM_NO_WINDOW" ? "window" : "door"} suggested first ${code === "W_NO_ENTRANCE" ? "as the entrance" : `for room "${roomId}"`}`;
+    const pier = pierBetween(leading(other).place.spot, own.place.spot, clearance)!;
+    const read = f.apart?.own === f.best[0] && f.apart?.unread === false;
+    return ` ${read ? `No place as good is left for it ${beside}` : `The search stopped before another place ${beside} was checked`}: pasted together, ${pier < -VERTEX_EPS ? "the two overlap" : `the two stand less than ${numStr(clearance)} mm apart`}. Move one along the wall, or paste only one.`;
+  };
   return {
     offer,
     finish: () => {
+      separate();
       for (const more of alternatives) more();
+      // A cleaner alternative can have taken the lead.
+      separate();
     },
+    /** Write the choices out, a search that a work limit stopped included. Unmetered: each first choice stands for
+     *  at least one paste the meter paid for. */
+    close: () =>
+      eachFirst((f, before) => {
+        const [own, ...others] = f.best;
+        const said = crowded(f, before);
+        const lead = leading(f);
+        const choice = (b: Settled, text = b.text) => ({ insertText: text, rationale: b.ranked.rationale });
+        // One choice for each side of the room: a place on another side goes ahead of the one it stands for.
+        const rest = lead === own ? others : others.filter((b) => b.ranked.side !== lead.ranked.side);
+        const second = lead !== own && f.apart?.second !== undefined ? [choice(own!, f.apart.second)] : [];
+        const first = choice(lead);
+        f.hint.roomId = lead.ranked.from;
+        f.hint.candidates = [
+          { ...first, rationale: first.rationale + said },
+          ...second,
+          ...rest.map((b) => choice(b)),
+        ].slice(0, 3);
+      }),
   };
 }
 
@@ -894,6 +1052,7 @@ export function suggestResolved(
   const tol = rules.tolMm;
   // Preserve every completed suggestion if even a single face probe runs
   // out of steps. The meter stops the search before evaluating any later site.
+  let written: (() => void) | undefined;
   const run = withStepMeter(0, () => {
     chargeSteps(1 + 2 * levels.length);
     const storeys = levels.length ? levels.map((l) => l.ir) : [ir];
@@ -907,11 +1066,13 @@ export function suggestResolved(
       );
     };
     const plainLeaf = !plan || !(sets(plan.body) || plan.body.some((n) => n.kind === "level" && sets(n.body)));
-    const { offer, finish } = suggestionsInOrder(
+    const { offer, finish, close } = suggestionsInOrder(
       out,
       pasteCheck(out, tol, source, opts, original, storeys, work),
       bare,
+      clearanceOf(rules),
     );
+    written = close;
     if (levels.length === 0) {
       const close = planClose(source, plan);
       suggestStorey(
@@ -987,6 +1148,7 @@ export function suggestResolved(
     }
     finish();
   });
+  written?.();
   if ("signal" in run) out.incomplete = true;
   return out;
 }
@@ -1025,7 +1187,6 @@ function suggestStorey(
   level?: number,
   insertAt?: number,
 ): void {
-  const add = (s: RawSuggestion) => offer(s, level, insertAt);
   // An edge read on a wall's face takes its openings there (`RRoom._contact`).
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => ({ ...r, ...r._contact }));
   // Every candidate this module composes is derived from a room's four RECTANGLE edges
@@ -1129,7 +1290,28 @@ function suggestStorey(
   const hosts = walls.map(wallRuns);
   const corners = rooms.reduce((n, r) => n + (r.poly?.length ?? 4), 0);
   chargeSteps(doors.length + openings.length + windows.length);
-  const connectors = [...doors, ...openings, ...windows];
+  const connectors: PlacedOpening[] = [...doors, ...openings, ...windows];
+  const clearance = clearanceOf(rules);
+  /** Is this search for places beside choices already made? */
+  let siteBeside = false;
+  /** Offer what `build` finds, and keep it to ask again with more openings in the walls. */
+  const add = (s: Omit<RawSuggestion, "roomId" | "candidates" | "beside">, build: () => RawCandidate[]) => {
+    const candidates = build();
+    if (!candidates.length) return;
+    const beside: RawSuggestion["beside"] = (taken, read) => {
+      const standing = connectors.length;
+      chargeSteps(taken.length);
+      for (const spot of taken) connectors.push(spot);
+      siteBeside = true;
+      try {
+        return read(build());
+      } finally {
+        connectors.length = standing;
+        siteBeside = false;
+      }
+    };
+    offer({ ...s, roomId: candidates[0]!.from, candidates, beside }, level, insertAt);
+  };
   let standing: Standing | undefined;
   let voided: ReadonlySet<string> | undefined;
   // Both rooms can end on their own face of one wall. Match their edges to that
@@ -1184,7 +1366,7 @@ function suggestStorey(
         occupied = [];
         for (const c of connectors) {
           const span = arcOpeningVoid(run.arc, c.at, c.width, run.thickness, c.jambs);
-          if (span) occupied.push([span[0] - OPENING_CLEARANCE, span[1] + OPENING_CLEARANCE]);
+          if (span) occupied.push([span[0] - clearance, span[1] + clearance]);
         }
       } else if (to === null) {
         // Only the exposed part of this run can take an exterior door or window.
@@ -1206,7 +1388,7 @@ function suggestStorey(
         const len = gap.hi - gap.lo;
         if (len + VERTEX_EPS < widths[kind]) return;
         // Of two gaps as long, the one the wall reaches first: a turned plan reads its edges the other way.
-        const tied = !bare && !run.arc && best !== undefined && Math.abs(len - best.len) < VERTEX_EPS;
+        const tied = (!bare || siteBeside) && !run.arc && best !== undefined && Math.abs(len - best.len) < VERTEX_EPS;
         if (!take && best && !tied && len <= best.len) return;
         chargeSteps(corners + (ref ? 0 : wallSegs.length));
         const c = composeOpening(kind, host, run, gap, ref, ir, widths[kind], !bare);
@@ -1256,7 +1438,10 @@ function suggestStorey(
           if (far.holders.length) return;
           if (far.cover.length) return far.cover;
         }
-        const found = { from: room.id, to, len, wallId: c.host.wallId, pct: c.pct, insertText: c.insertText };
+        const spot = { at: c.at, width: c.width, host: c.host };
+        const side = `${e.axis} ${e.fixed} ${to ?? ""}`;
+        const { pct, insertText } = c;
+        const found = { from: room.id, to, len, wallId: c.host.wallId, pct, insertText, side, spot };
         const place = { ...found, at: c.at, width: c.width, host: c.host };
         if (take) take(place);
         else {
@@ -1394,7 +1579,7 @@ function suggestStorey(
     const choices = only ? [only] : hostsForEdge(e, hosts, tol, to === null, kind === "window");
     if (!choices.length) return;
     chargeSteps(connectors.length);
-    const open = blockedRuns(e, connectors, tol);
+    const open = blockedRuns(e, connectors, tol, clearance);
     for (const { host, segment } of choices) {
       const taken: Array<[number, number]> = [];
       if (kind === "door") {
@@ -1458,35 +1643,35 @@ function suggestStorey(
   // below uses — not entrance.ts's declared host-category check. They agree except on
   // contrived geometry (e.g. a door declared `wall exterior` but sited off every one).
   if (!access.hasEntrance && hasExteriorWall && view.exteriorOk && view.from !== "arrivals") {
-    const suitable: Array<RawCandidate & { roomId: string }> = [];
-    const rest: Array<RawCandidate & { roomId: string }> = [];
-    for (const room of rectRooms) {
-      const rect = rectOf(room);
-      const label = nameOrId(room);
-      const bucket = !isBedroom(room) && !isWetRoom(room) ? suitable : rest;
-      for (const e of edgesOf(rect)) {
-        chargeSteps(corners);
-        if (neighboursOnEdge(e, rooms, room.id, tol).length > 0) continue;
-        const hit = site(room, e, "door");
-        if (!hit) continue;
-        chargeSteps(2 + hit.blocked.length);
-        const { wall, candidate: c, blocked } = hit;
-        // Preserve the entrance room preference by free edge length. Only the
-        // part the wall actually covers can receive the door.
-        let len = 0;
-        for (const gap of freeRuns(e.lo, e.hi, blocked)) len = Math.max(len, gap.hi - gap.lo);
-        bucket.push({
-          ...c,
-          len,
-          rationale: `A door on ${named(wall, true)} opens "${label}" to the outside as the building's entrance.`,
-          roomId: room.id,
-        });
+    const entrances = (): RawCandidate[] => {
+      const suitable: RawCandidate[] = [];
+      const rest: RawCandidate[] = [];
+      for (const room of rectRooms) {
+        const rect = rectOf(room);
+        const label = nameOrId(room);
+        const bucket = !isBedroom(room) && !isWetRoom(room) ? suitable : rest;
+        for (const e of edgesOf(rect)) {
+          chargeSteps(corners);
+          if (neighboursOnEdge(e, rooms, room.id, tol).length > 0) continue;
+          const hit = site(room, e, "door");
+          if (!hit) continue;
+          chargeSteps(2 + hit.blocked.length);
+          const { wall, candidate: c, blocked } = hit;
+          // Preserve the entrance room preference by free edge length. Only the
+          // part the wall actually covers can receive the door.
+          let len = 0;
+          for (const gap of freeRuns(e.lo, e.hi, blocked)) len = Math.max(len, gap.hi - gap.lo);
+          bucket.push({
+            ...c,
+            len,
+            rationale: `A door on ${named(wall, true)} opens "${label}" to the outside as the building's entrance.`,
+          });
+        }
       }
-    }
-    const raw = suitable.length > 0 ? suitable : rest;
-    if (raw.length > 0) {
-      const sorted = sortRaw(raw);
-      add({
+      return sortRaw(suitable.length > 0 ? suitable : rest);
+    };
+    add(
+      {
         // Doors that open onto water or closed ground exist and lead nowhere (backlog 4.5, RM1.3e): say so rather than deny them.
         problem: access.edges.some((e) => e.closedGround !== undefined)
           ? `The building has no entrance — its doors to the outside open onto ${access.edges.some((e) => e.onto !== undefined) ? "water or " : ""}ground ${ground.courts ? "the building's own walls close in" : "shut off from the street"}.`
@@ -1494,10 +1679,9 @@ function suggestStorey(
             ? "The building has no entrance — its only doors to the outside open onto water."
             : "The building has no entrance — no exterior door or opening lets anyone in.",
         code: "W_NO_ENTRANCE",
-        roomId: sorted[0]!.roomId,
-        candidates: sorted,
-      });
-    }
+      },
+      entrances,
+    );
   }
 
   for (const room of rectRooms) {
@@ -1523,27 +1707,22 @@ function suggestStorey(
       // door opens into the room the rationale names, and is ranked by what that room is
       // (PS0.6, {@link wayInTier}): through a hall or a living space before a bedroom or bath.
       const isPrivate = isBedroom(room) || isWetRoom(room);
-      const candidates: RawCandidate[] = [];
-      for (const e of edgesOf(rect)) {
-        for (const [to, { wall, candidate }] of doorsOnEdge(room, rect, e, (id) => reachable.has(id))) {
-          const via = to
-            ? `connects "${label}" to "${to}" (which reaches the entrance)`
-            : `opens "${label}" directly to the exterior (a new entrance)`;
-          candidates.push({
-            ...candidate,
-            tier: routeTier(to, isPrivate),
-            rationale: `A door on ${named(wall, false)} ${via}.`,
-          });
+      add({ problem: `Room "${label}" can't be reached from the entrance.`, code: "W_ROOM_UNREACHABLE" }, () => {
+        const candidates: RawCandidate[] = [];
+        for (const e of edgesOf(rect)) {
+          for (const [to, { wall, candidate }] of doorsOnEdge(room, rect, e, (id) => reachable.has(id))) {
+            const via = to
+              ? `connects "${label}" to "${to}" (which reaches the entrance)`
+              : `opens "${label}" directly to the exterior (a new entrance)`;
+            candidates.push({
+              ...candidate,
+              tier: routeTier(to, isPrivate),
+              rationale: `A door on ${named(wall, false)} ${via}.`,
+            });
+          }
         }
-      }
-      if (candidates.length > 0) {
-        add({
-          problem: `Room "${label}" can't be reached from the entrance.`,
-          code: "W_ROOM_UNREACHABLE",
-          roomId: room.id,
-          candidates: sortRaw(candidates),
-        });
-      }
+        return sortRaw(candidates);
+      });
     }
 
     // ---- W_BEDROOM_NO_WINDOW: a bedroom with no window on its perimeter ----
@@ -1553,28 +1732,24 @@ function suggestStorey(
       !litOtherwise(light, room.id) &&
       !light.ontoPorch.has(room.id)
     ) {
-      const raw: RawCandidate[] = [];
-      for (const e of edgesOf(rect)) {
-        chargeSteps(corners);
-        if (neighboursOnEdge(e, rooms, room.id, tol).length > 0) continue;
-        const hit = site(room, e, "window");
-        if (!hit) continue;
-        raw.push({
-          ...hit.candidate,
-          rationale: `A window on ${named(hit.wall, true)} gives "${label}" natural light and egress.`,
-        });
-      }
-      if (raw.length > 0) {
-        add({
-          problem: `Bedroom "${label}" has ${windowLacked(
-            windows.find((w) => windowServesRoom(w, room.id, roomRects, tol, wallSegs)),
-            "no window",
-          )}.`,
-          code: "W_BEDROOM_NO_WINDOW",
-          roomId: room.id,
-          candidates: sortRaw(raw),
-        });
-      }
+      const lacked = windowLacked(
+        windows.find((w) => windowServesRoom(w, room.id, roomRects, tol, wallSegs)),
+        "no window",
+      );
+      add({ problem: `Bedroom "${label}" has ${lacked}.`, code: "W_BEDROOM_NO_WINDOW" }, () => {
+        const raw: RawCandidate[] = [];
+        for (const e of edgesOf(rect)) {
+          chargeSteps(corners);
+          if (neighboursOnEdge(e, rooms, room.id, tol).length > 0) continue;
+          const hit = site(room, e, "window");
+          if (!hit) continue;
+          raw.push({
+            ...hit.candidate,
+            rationale: `A window on ${named(hit.wall, true)} gives "${label}" natural light and egress.`,
+          });
+        }
+        return sortRaw(raw);
+      });
     }
   }
 
@@ -1599,28 +1774,19 @@ function suggestStorey(
       if (!viaBedroom.has(room.id)) continue;
       const rect = rectOf(room);
       const label = nameOrId(room);
-      const candidates: RawCandidate[] = [];
-      for (const e of edgesOf(rect)) {
-        for (const [to, { wall, candidate }] of doorsOnEdge(
-          room,
-          rect,
-          e,
-          (id) => reachNoBed.has(id) && !isBedroomId(id),
-        )) {
-          const rationale = to
-            ? `A door on ${named(wall, false)} links "${label}" to "${to}", giving it a route that avoids the bedroom.`
-            : `A door on ${named(wall, true)} opens "${label}" directly to the outside, off the bedroom.`;
-          candidates.push({ ...candidate, rationale, tier: routeTier(to, true) });
+      const eligible = (id: string) => reachNoBed.has(id) && !isBedroomId(id);
+      add({ problem: `Bathroom "${label}" is reachable only through a bedroom.`, code: "W_BATH_VIA_BEDROOM" }, () => {
+        const candidates: RawCandidate[] = [];
+        for (const e of edgesOf(rect)) {
+          for (const [to, { wall, candidate }] of doorsOnEdge(room, rect, e, eligible)) {
+            const rationale = to
+              ? `A door on ${named(wall, false)} links "${label}" to "${to}", giving it a route that avoids the bedroom.`
+              : `A door on ${named(wall, true)} opens "${label}" directly to the outside, off the bedroom.`;
+            candidates.push({ ...candidate, rationale, tier: routeTier(to, true) });
+          }
         }
-      }
-      if (candidates.length > 0) {
-        add({
-          problem: `Bathroom "${label}" is reachable only through a bedroom.`,
-          code: "W_BATH_VIA_BEDROOM",
-          roomId: room.id,
-          candidates: sortRaw(candidates),
-        });
-      }
+        return sortRaw(candidates);
+      });
     }
   }
 }

@@ -605,6 +605,15 @@ export interface WindowNode extends NodeBase {
   head?: Expr;
   /** UTF-16 span of the `head` clause. */
   headSpan?: Span;
+  /** `reveal outside|inside|<room> <mm>`: from that face of the host wall to the near side of the frame, and the
+   *  clause's span (`E_REVEAL_SIDE`, `E_REVEAL_DEPTH`). Read on the statement's own line only. */
+  reveal?: { from: string; mm: Expr };
+  revealSpan?: Span;
+  /** `frame <mm>`: the frame's depth across the wall, drawn where written. */
+  frame?: Expr;
+  frameSpan?: Span;
+  /** The two clauses as one span, where they stand side by side. */
+  bothSpan?: Span;
 }
 
 /** `opening [id=] (at (x,y) [wall ref] | on <wall> at <pos>) width N` — a leaf-less

@@ -186,8 +186,11 @@ export interface RWall extends RBase {
    *  The optional joint numbers pair the two ends across placement and serialisation,
    *  positive at the thicker end and negative at its thinner continuation. */
   _step?: { start?: true; end?: true; joints?: { start?: number; end?: number } };
+  /** On every wall written by its `face`: its end stops on its point where it only lies against another wall. */
+  _measured?: true;
   /** The measured run as written, snapped, in its own resolution group's frame: on every `face` wall
-   *  of a group that has a {@link _step}, which centrelines alone cannot state (RM9.928). */
+   *  of a group that has a {@link _step} or an end that leans on another wall, neither of which
+   *  centrelines alone can state (RM9.928, RM9.1106). */
   _face?: { side: "left" | "right"; points: readonly Point[] };
   category: string;
   thickness: number;
@@ -633,6 +636,9 @@ export interface RWindow extends RBase {
   _hostLeft?: { category?: string };
   /** The `wall <word>` such a statement wrote, on the component's own element, for Plan JSON. Internal. */
   _wallWord?: string;
+  /** Where its frame stands in the wall, present ONLY when the statement writes `reveal` or `frame`
+   *  (`src/elements/reveal.ts`). Internal: the drawing and `describe()` read it. */
+  _reveal?: import("../elements/reveal.js").Reveal;
   _jamb?: import("../opening-measure.js").JambReading;
   _jambAnchor?: true;
   jambs?: "radial";

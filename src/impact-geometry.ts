@@ -7,6 +7,7 @@ import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
 import { type WallSegment, hasClosingSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
+import { revealChange, revealText } from "./elements/reveal.js";
 import type { RClearAllow, RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import {
   allowKey,
@@ -163,6 +164,12 @@ function writtenDetail(word: string, a: number | undefined, b: number | undefine
   return [is === undefined ? `${word} no longer written` : was ? `${word} ${was} → ${is}` : `${word} written (${is})`];
 }
 
+/** Where a window's frame stands in its wall, where its clauses changed. */
+export function revealDetail(a: ResolvedElement | undefined, b: ResolvedElement | undefined): string[] {
+  const [was, is] = [a, b].map((w) => (w?.kind === "window" && w._reveal ? revealText(w._reveal) : "none"));
+  return was === is ? [] : [revealChange(was!, is!)];
+}
+
 /** What changed of the fields `writtenAside` (`src/id-deltas.ts`) adds to an element's key. */
 export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
   const parts = (): string[] => {
@@ -190,6 +197,7 @@ export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
           : nowDetail(!!p, !!q, "runs to a corner", "no longer runs to a corner")),
         ...writtenDetail("sill", sill(a), sill(b)),
         ...writtenDetail("head", a._head, b._head),
+        ...revealDetail(a, b),
       ];
     }
     return [];

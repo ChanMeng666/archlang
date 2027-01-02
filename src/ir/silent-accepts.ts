@@ -256,7 +256,8 @@ export const thicknessLooksMetric: LooksMetric = ([t]) => t! > 0 && t! < METRE_W
  * The written `width` of a door, window or opening, drawn as `drawn`, said out loud: metres
  * (`width 0.9`, `W_LENGTH_IN_METRES`), else a width `grid` moved (`W_GRID_SNAPPED`; `snap` is its
  * caller's, an `opening` has none). One number, so the limit is a wall thickness's: every width in metres is under
- * 10, and no gap a plan draws is (an arrow slit is 50 mm). A width that says its unit is never metres.
+ * 10 but one of 10 m or more, and no gap a plan draws is (an arrow slit is 50 mm). So a 12 m opening written
+ * `width 12` is missed: it is as likely a real 12 mm. A width that says its unit is never metres.
  */
 export function noteWidth(
   ctx: ResolveCtx,
@@ -284,7 +285,8 @@ const RING_HINT_POINTS = 12;
 /**
  * A `polygon` room written in metres (`polygon (0,0) (4,0) (4,3) (0,3)`, `W_LENGTH_IN_METRES`): EVERY
  * coordinate is under {@link METRE_ROOM_SIDE_MM}, the limit of a rectangle's two sides, and none says
- * its unit. A small shaft drawn where it stands has coordinates past the limit, so it is quiet. Returns whether it reported.
+ * its unit. A small shaft drawn where it stands has coordinates past the limit, so it is quiet; so
+ * a ring in metres that stands 100 m or more from the origin (`(120,3)`) is missed. Returns whether it reported.
  */
 export function noteRingMetres(
   ctx: ResolveCtx,

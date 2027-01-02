@@ -17,11 +17,11 @@ import { doorLandingRect, wholeLandingRect } from "./geometry/door-rects.js";
 import { rectsOverlap, type BBox } from "./geometry/rect.js";
 import { sectorIntersectsRect, swingMeetsPolygon } from "./geometry/swing-overlap.js";
 import { swingsCollide } from "./geometry/swing-pair.js";
-import { alongHost, keepOuts } from "./host-spot.js";
+import { alongHost, keepOuts, type Standing as Opening } from "./host-spot.js";
 import { maxOf, minOf } from "./many.js";
 import { outlineSpans } from "./outline-reads.js";
 import type { Point } from "./ast.js";
-import type { RColumn, RDoor, RFurniture, ROpening, RWindow } from "./ir.js";
+import type { RColumn, RDoor, RFurniture } from "./ir.js";
 
 type Span = [number, number];
 /** `h` for a run along x. */
@@ -113,7 +113,7 @@ export function wallSpans(
   segs: readonly WallSegment[],
   voided: ReadonlySet<string>,
   door: boolean,
-  connectors: readonly (RDoor | ROpening | RWindow)[],
+  connectors: readonly Opening[],
   rules: LintRuleset,
 ): Span[] {
   chargeSteps(8 * segs.length + 2 * connectors.length);

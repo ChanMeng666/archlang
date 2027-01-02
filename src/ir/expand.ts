@@ -25,7 +25,7 @@ import { moduleBindings, nearest } from "../import.js";
 import { type Registry, setReads } from "../registry.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
-import { roofClauseOf, wordSpanOf } from "../id-spans.js";
+import { drawsNothing, roofClauseOf, wordSpanOf } from "../id-spans.js";
 import { scopeTrace } from "../scope-trace.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
@@ -159,8 +159,8 @@ interface ExpandCtx {
   /** Where a `keep` met here stands: a component body refuses the plan's own forms (`E_KEEP_PLACEMENT`). */
   keepPlace: KeepPlace;
   /** Set, shared BY REFERENCE, when a `for`, `if` or `while` expanded nothing because its
-   *  iterable or condition was the error value (AF3): what it would have written is missing for
-   *  that root cause alone, so no "nothing to draw" follows it. Absent: not recorded. */
+   *  iterable or condition was the error value (AF3), or when a statement did not parse (U.5): what it
+   *  would have written is missing for that root cause alone, so no "nothing to draw" follows it. Absent: not recorded. */
   errorValue?: { skipped: boolean };
 }
 
@@ -890,7 +890,9 @@ function expandScopeFrame(
         break;
       case "error":
         // A statement that failed to parse — already reported as a diagnostic at
-        // parse time. It carries no geometry, so there is nothing to expand.
+        // parse time. It carries no geometry, so there is nothing to expand, and a plan left
+        // empty by it is that error's (no `W_EMPTY_PLAN`, U.5).
+        if (ectx.errorValue && !drawsNothing.has(stmt)) ectx.errorValue.skipped = true;
         break;
       case "level":
         // Storeys are partitioned OUT of the body before a level is resolved (see
