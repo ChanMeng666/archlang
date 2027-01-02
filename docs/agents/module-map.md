@@ -975,6 +975,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `joinery.ts` | **Wall joinery** — one boundary for a whole set of walls, with no line drawn inside another wall's solid. | none |
 | `min-rect.ts` | The exact minimum-area enclosing rectangle of a point set on the 0.001 mm lattice (plan-soundness PS5.1b; taste criteria R9 and R18). | none |
 | `opening-jambs.ts` | Measure to the nearer jamb along one resolved horizontal or vertical run. Stations are x or y in the run's frame, even when a wall was drawn backwards. | charges the step meter; Two body scans, one standing-segment scan, one junction scan and one step per contributing ID. |
+| `outline-point.ts` | The one point a furniture outline is known by: the room that holds it is the piece's room, and the piece's label stands there. It is the SHAPE's point: turning or mirroring the outline by any of the eight symmetries of the square… | none |
 | `polygon-extra.ts` | Ring readings no drawing takes. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `polygon.ts` | Simple-polygon math for **polygonal rooms**. | charges the step meter |
 | `rect.ts` | Shared axis-aligned rectangle math for the analysis/repair layer. | none |

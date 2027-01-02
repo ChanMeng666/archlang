@@ -127,6 +127,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `W_HABITABLE_NO_WINDOW` hint says that a `glazed_sliding` door onto a light well or a courtyard counts. It no
   longer says to accept the warning for a room lit by a light well, and it says when a wall close in front of the door
   makes it not count.
+- **Behaviour change.** Which room an L- or U-shaped piece (`furniture <kind> polygon …`) belongs to no longer changes
+  when the plan is turned or mirrored. Where the middle of such a piece is off the piece and it stands across a room line, it
+  could count in one room as drawn and in the next one under `rotate 180`, and `W_ROOM_MISSING_DEFINING` then named the other room.
+  Its `label` stands at the same point of the piece too, unless the text does not fit there. Such a piece can count in the other
+  room than before, and its label can move. Room labels do not move.
 
 ### Added
 

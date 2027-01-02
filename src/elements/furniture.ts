@@ -51,6 +51,7 @@ import {
   polygonSelfIntersects,
   rectInsidePolygon,
 } from "../geometry/polygon.js";
+import { outlinePoint } from "../geometry/outline-point.js";
 import {
   defaultFootprint,
   drawingSpec,
@@ -173,7 +174,9 @@ function renderFootprint(f: RFurniture, points: Point[], centre: Point, { theme,
       paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
     },
   ];
-  const label = f.label ? furnitureLabelPrim(f.label, centre, f.size, sizes.furnFont, f.poly) : null;
+  const labelAt = (at: Point) => (f.label ? furnitureLabelPrim(f.label, at, f.size, sizes.furnFont, f.poly) : null);
+  // A label too long for an outline's own point still draws where the sheet's scan finds it room.
+  const label = labelAt(centre) ?? (f.poly ? labelAt(polygonLabelPoint(f.poly)) : null);
   if (label) nodes.push({ layer: "furniture", prim: label, paint: { fill: theme.furnitureLabel } });
   return nodes;
 }
@@ -792,7 +795,7 @@ export const furniture: ElementDef = {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
     const whole = (own: SceneNode[]): SceneNode[] => (f._seating ? drawSeating(f, own, theme, sizes) : own);
-    if (f.poly) return whole(renderFootprint(f, f.poly, polygonLabelPoint(f.poly), ctx));
+    if (f.poly) return whole(renderFootprint(f, f.poly, outlinePoint(f.poly), ctx));
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
     const cy = f.at.y + f.size.h / 2;
