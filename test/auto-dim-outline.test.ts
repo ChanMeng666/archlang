@@ -441,7 +441,8 @@ it("measures to the straight facade when the one room behind a bay is no wider t
     `room polygon ${curve} (4000,4000) (2000,4000) label ""
      room at (0,0) size 2000x4000 label "" room at (4000,0) size 2000x4000 label ""`,
   ];
-  for (const walls of [bay, split, gap])
+  // With no wall marked exterior, only what the arc joins says which walls are the facade.
+  for (const walls of [bay, split, gap, split.replaceAll("exterior", "partition")])
     for (const room of rooms)
       for (const [angle, mirror] of frames)
         overall(

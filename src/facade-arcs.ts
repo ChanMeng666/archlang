@@ -79,15 +79,19 @@ function capCorners(run: Run): Point[] {
  * The bays the walls themselves draw on one side (RM-D93), for a room that shows no leg of the facade: the straight
  * facade beside each, by the circles of its arcs and of their faces. `lines` says which arcs are bays and the line
  * they spring from, as it does for a room's arcs ({@link baysAmong}). The facade's face is that of the thickest wall
- * on the line. Two passes, over the straight walls and the arcs.
+ * on the line. `linked` is the horizontal pass's, which alone collects it. Two passes, over the straight walls and the arcs.
  */
-function baysOf(profile: FacadeProfile, side: Side, lines: BayLines): Map<string, Facade> {
+function baysOf(
+  profile: FacadeProfile,
+  linked: FacadeProfile["linked"],
+  side: Side,
+  lines: BayLines,
+): Map<string, Facade> {
   const bays = new Map<string, Facade>();
   const halves = new Map<number, number>();
   const at = (line: number) => Math.round(line * 1e3);
   for (const s of profile.segs)
-    if (!s.m && (s.shell || profile.linked.has(s.wall)))
-      halves.set(at(s.c0), Math.max(s.half, halves.get(at(s.c0)) ?? 0));
+    if (!s.m && (s.shell || linked.has(s.wall))) halves.set(at(s.c0), Math.max(s.half, halves.get(at(s.c0)) ?? 0));
   for (const { arc, half } of profile.curves) {
     const line = lines.get(arcKey(arc))?.[BOUND[side]];
     const thickest = line === undefined ? undefined : halves.get(at(line));
@@ -116,7 +120,7 @@ function arcSides(
   const lines = bayLines(ir, rooms, limit);
   if (!walled || !lines) return null;
   const profile = (side: Side) => (flat(side) ? h : v);
-  const bays = new Map(missed.map((s) => [s, baysOf(profile(s), s, walled)]));
+  const bays = new Map(missed.map((s) => [s, baysOf(profile(s), h.linked, s, walled)]));
   const facadeOf = (arc: Arc, side: Side) => bays.get(side)!.get(circleKey(arc));
   const joints = new Map(chains.map((c) => [c.edges, c.joints]));
   return {
