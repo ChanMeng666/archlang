@@ -131,7 +131,7 @@ plan "Tiny House" {
   # ---- dimensions -----------------------------------------------------------
   # Hand chains rather than `dims auto`: on a plan this small the automatic GB/T set
   # would out-draw the building. Endpoint ORDER picks the side — the line is offset
-  # along the LEFT normal of from->to — so each of these is written in the direction
+  # to the RIGHT of from->to as drawn — so each of these is written in the direction
   # that throws it out into the margin. The clear dim carries no `text`: the whole point
   # is that 1850 is measured off the two wall faces, not typed in by the author.
   dim clear (200,0)->(200,2000) offset 600

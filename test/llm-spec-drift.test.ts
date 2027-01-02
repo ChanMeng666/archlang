@@ -108,6 +108,11 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
       "`cw`: the other circle; `major`: the long way round;",
       "so on a south wall drawn west to east `out` opens INTO the building;",
       "`width` = wall opening, half of it passes.",
+      "past its jamb, else W_POCKET_RUN.",
+      "(stair well, atrium, double-height room)",
+      "`dims auto` adds an R per distinct arc, a φ per circular room;",
+      "Both annotate only: no structural or retaining-capacity check",
+      "`style <kind> { key: value }` overrides keys of one element kind",
       "not on the floor, on the storey where it is `dir up`; `head` counts from there",
       "`sill 0`: floor-length; sill >= head: E_SILL_ABOVE_HEAD",
       "`faces` moves each endpoint out to the outer face of the wall it runs into, `clear` in to the inner face.",
@@ -119,10 +124,9 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
       "Nests: zone `galleries` inside `west` is `west.galleries`.",
       "draws INLINE, in the caller's coords and id space",
       "loop over integers, `hi` excluded.",
-      "`NAME = expr` reassigns a binding (`W_REASSIGN_DEPRECATED`; bind a new name);",
+      "`NAME = expr` reassigns an existing binding (`W_REASSIGN_DEPRECATED`; bind a new name);",
       "`while cond { … }` (`W_WHILE_DEPRECATED`; use `for`).",
-      "Flags (add `--json`):",
-      "compile (if `ok` is false, edit by each `diagnostics[].fix` at its `line`/`col`/`span`, recompile)",
+      "compile (whenever `ok` is false, edit by each `diagnostics[].fix` at its `line`/`col`/`span`, recompile)",
     ])
       expect(spec.split(fact).length - 1, fact).toBe(1);
   });
@@ -173,7 +177,7 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // `context --section cli` and `archlang://capabilities` (pinned below), freeing room for BW15.
     // RM9.447 (29,998 → 29,252) cut repeats and longer wordings, and the embedded example's opening
     // comment, freeing room for the entrance steps' height facts and 3D treads (RM9.432).
-    // TR64 (29,959 → 29,356) cut repeats and longer wordings again, for the two forms queued behind the cap;
+    // TR64 (29,959 → 29,445) cut repeats and longer wordings again, for the two forms queued behind the cap;
     // the test above pins the sentence each fact was left in.
     //
     // The cap is asserted on the in-memory render, in UTF-16 code units, so neither a CRLF
