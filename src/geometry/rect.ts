@@ -208,3 +208,10 @@ export interface OpeningBlock {
    *  else a clear stretch under `DOORWAY_WIDTH_MM`? */
   blocked: boolean;
 }
+
+/**
+ * A doorway's width (mm): the widest cased opening judged as a door is (plan-soundness PS2.11e,
+ * the coordinator's ruling on PR #283), and the clear stretch a wider one must keep: a broad
+ * doorway's width. Here because the edits a compile offers read it too (`src/wall-advice.ts`).
+ */
+export const DOORWAY_WIDTH_MM = 1200;

@@ -906,6 +906,8 @@ export interface RColumn extends RBase {
   kind: "column";
   at: Point;
   size: { w: number; h: number };
+  /** The author wrote this column's `id=` (set only then). Read by lint's `values`. Internal. */
+  _idWritten?: true;
 }
 
 /** One rectangle of a block stair. */

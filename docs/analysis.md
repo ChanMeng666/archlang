@@ -3429,6 +3429,29 @@ Delete a stale prefix after changing the design, including after `finish`.
 Plan JSON v1 omits these prefixes and reports them in
 [`dropped[]`](language-reference.md) with `annotation: "expect"`.
 
+### The figures of a warning
+
+`lint --json` and `validate --json` give the clearance and opening warnings a `values` key, so a
+reader need not take numbers out of the sentence:
+
+```json
+{
+  "subject": { "kind": "furniture", "id": "pan", "authored": true },
+  "measured_mm": 300,
+  "limit_mm": 400,
+  "residual_mm": 100,
+  "other": { "kind": "furniture", "id": "basin_2", "authored": false }
+}
+```
+
+Each number is the one the sentence prints, rounded as there. So a measured figure can equal its
+limit (99.6 mm is printed as 100). Take the warning itself as the verdict and do not compare the two.
+A figure the sentence does not state has no field. `part: "swing"` means the floor a door's leaf
+opens over and not the door. An `open-boundary` has no `id`. `authored: false` marks an id the compiler assigned. It names the element in this run
+and can change when a statement is inserted, so do not edit by it. [Error codes](error-codes.md)
+lists the fields of each code. In the library, pass
+`{ values: diagnosticValues }` as the third argument of `diagnosticToJson`, where `lint()` ran.
+
 ### Coverage: what lint did not check
 
 A clean lint is only as good as what the rules could see. `lint --json` appends a

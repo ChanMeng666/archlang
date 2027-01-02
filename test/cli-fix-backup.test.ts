@@ -4,6 +4,7 @@ import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { shouldPreviewNextFix } from "../src/cli/commands-author.js";
 import { runArch } from "./helpers/cli.js";
 
 /**
@@ -44,6 +45,87 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("arch fix — safe retries (--backup / diff preview)", () => {
+  const chains = `plan "P" {
+  room at (0,0) size 4000x2000
+  room at (0,-400) size 4000x200
+  room at (0,-1200) size 4000x200
+  dim (0,0)->(4000,0) offset 500
+  dim (0,-800)->(4000,-800) offset 300
+  dim (0,-1576)->(4000,-1576) offset 300
+}
+`;
+  it("only suggests another run when an automatic edit remains at the pass limit", async () => {
+    const preview = await run(["fix", "-", "--dry-run"], chains);
+    expect(preview.status).toBe(0);
+    expect(preview.stderr).toContain("run fix again on the result");
+    const done = chains.replace("(0,-1200)", "(0,-1000)");
+    const report = await run(["fix", "-", "--dry-run", "--json"], done);
+    expect(report.status).toBe(0);
+    expect(JSON.parse(report.stdout)).toMatchObject({ passes: 4, unresolved: [], wrote: false });
+    expect(JSON.parse(report.stdout)).not.toHaveProperty("canContinue");
+  });
+
+  it("skips the preview when a full run has cycled back to its input", () => {
+    const changed = chains.replace("offset 500", "offset 600");
+    expect(shouldPreviewNextFix(chains, chains, 4, false)).toBe(false);
+    expect(shouldPreviewNextFix(chains, changed, 4, false)).toBe(true);
+    expect(shouldPreviewNextFix(chains, changed, 3, false)).toBe(false);
+    expect(shouldPreviewNextFix(chains, changed, 4, true)).toBe(false);
+  });
+
+  it("withholds the hint when the next edit would break a hard keep", async () => {
+    // Each spelling repair exposes the next. Only the parsed door can be moved to the wall.
+    const plan = (door: string) => `plan "P" {
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=a at (0,0) size 6000x4000
+  ${door}
+  keep offset d from a.top 600
+}
+`;
+    const input = plan("dooor id=d at (3000,600) wall shell hinge lft swing outt widht 900");
+    const corrected = plan("door id=d at (3000,600) wall shell hinge left swing out width 900");
+    writeFileSync(file, input);
+    const fix = async () => {
+      const result = await run(["fix", file, "--unsafe", "--json"]);
+      expect(result.status).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    const first = await fix();
+    expect(first).toMatchObject({ passes: 4, wrote: true, unresolved: ["W_DOOR_OFF_WALL"] });
+    expect(first).not.toHaveProperty("canContinue");
+    expect(first).not.toHaveProperty("stopReason");
+    expect(readFileSync(file)).toEqual(Buffer.from(corrected));
+
+    const retry = await fix();
+    expect(retry).toMatchObject({ passes: 0, wrote: false, stopReason: expect.stringContaining("break a hard keep") });
+    expect(readFileSync(file)).toEqual(Buffer.from(corrected));
+  });
+
+  it("reports another applicable fix at the pass limit without applying it", async () => {
+    const partial = chains
+      .replace("(0,0)->(4000,0)", "(4000, 0)->(0, 0)")
+      .replace("(0,-800)->(4000,-800)", "(4000, -800)->(0, -800)")
+      .replaceAll("offset 300", "offset 476");
+    const complete = partial.replace("(0,-1576)->(4000,-1576)", "(4000, -1576)->(0, -1576)");
+    writeFileSync(file, chains);
+    const fix = async () => {
+      const result = await run(["fix", file, "--json"]);
+      expect(result.status).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    const first = await fix();
+    expect(first).toMatchObject({ ok: true, passes: 4, wrote: true, unresolved: ["W_DIM_INSIDE"], canContinue: true });
+    expect(readFileSync(file)).toEqual(Buffer.from(partial));
+    const second = await fix();
+    expect(second).toMatchObject({ passes: 1, wrote: true, unresolved: [] });
+    expect(second).not.toHaveProperty("canContinue");
+    expect(readFileSync(file)).toEqual(Buffer.from(complete));
+    const stable = await fix();
+    expect(stable).toMatchObject({ passes: 0, wrote: false });
+    expect(stable).not.toHaveProperty("canContinue");
+    expect(readFileSync(file)).toEqual(Buffer.from(complete));
+  });
+
   it("refuses undecodable input before backup but backs up an existing output verbatim", async () => {
     const original = Buffer.concat([Buffer.from('plan "P" { room at (0,0) size 3000x4000 } #'), Buffer.from([255])]);
     writeFileSync(file, original);

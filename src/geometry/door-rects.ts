@@ -5,8 +5,10 @@
 import type { Point } from "../ast.js";
 import { WALL_COLLISION_SLACK_MM } from "../lint/measure.js";
 import { type Arc, arcTangentAt } from "./arc.js";
-import { rectsOverlap } from "./rect.js";
+import { DOORWAY_WIDTH_MM, rectsOverlap } from "./rect.js";
 import type { BBox, OpeningBlock } from "./rect.js";
+
+export { DOORWAY_WIDTH_MM };
 
 interface Passage {
   at: Point;
@@ -46,13 +48,6 @@ export function doorLandingRect(d: Passage, depth: number): BBox | null {
     ? { x: d.at.x - halfW, y: d.at.y - reach, w: d.width, h: reach * 2 }
     : { x: d.at.x - reach, y: d.at.y - halfW, w: reach * 2, h: d.width };
 }
-
-/**
- * A doorway's width (mm): the widest cased opening judged as a door is (plan-soundness PS2.11e,
- * the coordinator's ruling on PR #283), and the clear stretch a wider one must keep: a broad
- * doorway's width.
- */
-export const DOORWAY_WIDTH_MM = 1200;
 
 /**
  * Is a cased opening blocked by the footprints `rects` (plan-soundness PS2.11e)? An opening up to

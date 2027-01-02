@@ -1,6 +1,6 @@
 /** Storey access in review sheets, intent and taste, including the no-street fallback (RM9.659). */
 import { expect, it } from "vitest";
-import { describe as facts, lintWithCoverage, taste, validateIntent } from "../src/index.js";
+import { describe as facts, lintWithCoverage, suggestTopology, taste, validateIntent } from "../src/index.js";
 import { buildReviewSheet } from "../src/cli/review.js";
 
 const house = `
@@ -83,6 +83,20 @@ it("keeps the old entrance on a refused wall reading but discloses the limit", (
   expect(claim.pass).toBe(true);
   expect(claim.detail).toContain("courtyard check reached its work limit");
   expect(claim.detail).not.toContain(inferred);
+  // The same yard read in full needs an entrance, so an unread one is no all-clear (RM9.864).
+  const offers = (text: string) => {
+    let incomplete = false;
+    const codes = suggestTopology(text, {}, () => {
+      incomplete = true;
+    }).map((s) => s.code);
+    return { codes, incomplete };
+  };
+  const read = offers(plan(wall));
+  expect(read.codes).toContain("W_NO_ENTRANCE");
+  expect(read.incomplete).toBe(false);
+  const refused = offers(source);
+  expect(refused.codes).not.toContain("W_NO_ENTRANCE");
+  expect(refused.incomplete).toBe(true);
 });
 
 it.each([
@@ -134,6 +148,41 @@ it("discloses a street budget fallback without calling it a walled court", () =>
   expect(sheet(source)).toContain(note);
   expect(validateIntent(source, { reachable: true }).assertions[0]!.detail).toContain(note);
   expect(taste(source).criteria.find((c) => c.id === "R3")!.message).toContain(note);
+});
+
+it.each([
+  ["a street check, with no outside door", false, false],
+  ["a street check, with the front door on the drive", false, true],
+  ["a court check, with no outside door", true, false],
+])("withholds a door onto a yard it could not read, and says so: %s", (_, court, entry) => {
+  // The opening between the rooms goes too, so the one by the yard needs a way in.
+  const shut = plan(court ? wall : `${wall} ${patio} ${street} ${entry ? front : ""}`)
+    .replace(/door id=back .*/, "")
+    .replace(/opening id=through .*/, entry ? "" : "$&");
+  const close = shut.lastIndexOf("}");
+  const lawns = "for i in 0..199 { outdoor lawn at (100+i*20,5200) size 200x150 }";
+  const search = (source: string) => {
+    let incomplete = false;
+    const hints = suggestTopology(source, {}, () => {
+      incomplete = true;
+    });
+    const hint = hints.find((h) => h.code === (entry ? "W_ROOM_UNREACHABLE" : "W_NO_ENTRANCE"))!;
+    return { incomplete, doors: hint.candidates.map((c) => c.insertText) };
+  };
+  const paste = (source: string, door: string) => `${source.slice(0, source.lastIndexOf("}"))}\n${door}\n}`;
+  const wayOut = ["door on shell at 40.385% width 900", "door on shell at 23.077% width 900"];
+  const yard = "door on shell at 57.692% width 900";
+  const inside = entry ? ["door on mid at 50% width 900"] : [];
+  expect(search(shut)).toEqual({ incomplete: false, doors: [...wayOut, ...inside] });
+  expect(facts(paste(shut, yard)).access.entrances).toEqual(entry ? ["front"] : []);
+
+  const big = `${shut.slice(0, close)}\n${court ? grid : lawns}\n}`;
+  const reading = () => JSON.stringify([facts(big), lintWithCoverage(big).coverage]);
+  const before = reading();
+  expect(search(big)).toEqual({ incomplete: true, doors: [...wayOut, ...inside] });
+  // The search read ground the plan's own doors never asked about: no later reader of the plan may see that.
+  expect(reading()).toBe(before);
+  for (const door of wayOut) expect(facts(paste(big, door)).access.entrances).toHaveLength(entry ? 2 : 1);
 });
 
 it("qualifies the depth score for an unnamed court without dismissing a real outside entrance", () => {

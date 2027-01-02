@@ -564,7 +564,7 @@ it("an opening whose lintel told no cell stops under the roof all the same (card
     const sink = new SolidSink();
     sink.storey(lv, [{ ...roof, rooms: { outlined: [], other: [] } }]);
     const cut = { outer: o.cut };
-    if (told) sink.wallParts(cut, o.id);
+    if (told) sink.wallParts(cut, [o.id]);
     const span = (high: number) => ({ low: 2_000_000, high, capped: false });
     const of = (kind: "wall" | "window", id: string, poly: (typeof w.body)[number], z1: number) => {
       const shell = prism(poly, 0, z1);

@@ -404,7 +404,9 @@ describe("RM9.295: the roof and the walls under it are where the 3D preview's tr
       expect(onStorey(unlikeItsShell(c), level), name).toEqual([]);
       rows += c.leftOut.filter((l) => l.why === "under-slope" && l.level === level).length;
     }
-    expect(rows).toBe(18);
+    // RM9.969: 18 before. polygon-wing's front door, its lining and its casing are no longer left out from 1150.45 mm up:
+    // the wing's walls followed the main roof down to there beside the house, and now go up to the wing's own roof.
+    expect(rows).toBe(15);
   });
 
   it("main-and-wing: the wing stops at its own eaves, 1172.61 mm above the main roof's", () => {

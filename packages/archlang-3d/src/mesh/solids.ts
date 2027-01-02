@@ -141,7 +141,7 @@ interface Piece {
 }
 
 interface Cover {
-  roof: Roof;
+  roof: Overhead;
   dormer?: number;
   field: RoofField;
   region: Polygon[];
@@ -156,6 +156,11 @@ const least = (xs: readonly number[]): number => xs.reduce((a, b) => Math.min(a,
 
 /** Node `key`'s name for its surface in the plane `s`: one surface wherever it is cut. */
 const named = (key: string, { from, to, z0, z1 }: Slope): string => [key, ...from, ...to, z0, z1].join(" ");
+
+/** Whether two roofs over a storey share a wall there, which then follows the higher. */
+const sharing = (a: Overhead, b: Overhead): boolean =>
+  a.level === b.level &&
+  [[a, b] as const, [b, a] as const].some(([r, o]) => r.higherWith?.has(o.id) || r.sharesWith?.includes(o.id));
 
 /** The lowest of the heights `at` gives for `roofs`; `undefined` under none. */
 const lowest = (at: readonly number[], roofs: readonly number[]): number | undefined =>
@@ -188,16 +193,17 @@ export class SolidSink {
   /** What follows is `lv`'s, up to {@link endStorey}, under `roofs` (its own, and those carried onto it, `roofsOver`). */
   storey(lv: Level, roofs: readonly Overhead[] = lv.roofs): void {
     this.sloped = roofs.some((r) => r.planes);
-    this.byRoom = roofs.some((r) => r.rooms);
+    // Where roofs share a wall, the higher has it: only the cells the mesh was cut in say which (card RM9.969).
+    this.byRoom = roofs.some((r) => r.rooms || r.higherWith || r.sharesWith);
     this.lintels.clear();
   }
 
   /** The same cells as the wall mesh, even over a cut where the lintel has zero height. */
-  wallParts(poly: Polygon, opening?: string): WallPart[] | undefined {
+  wallParts(poly: Polygon, openings: readonly string[] = []): WallPart[] | undefined {
     if (!this.byRoom) return undefined;
     const parts: WallPart[] = [];
     this.parts.set(poly, parts);
-    if (opening !== undefined) this.lintels.set(opening, [...(this.lintels.get(opening) ?? []), parts]);
+    for (const id of openings) this.lintels.set(id, [...(this.lintels.get(id) ?? []), parts]);
     return parts;
   }
 
@@ -320,7 +326,7 @@ export class SolidSink {
   }
 
   /** Every node of the storey is in: what the sloped roofs over it stop is stopped. */
-  endStorey(lv: Level, roofs: readonly Roof[] = lv.roofs): void {
+  endStorey(lv: Level, roofs: readonly Overhead[] = lv.roofs): void {
     const nodes = this.held;
     this.held = [];
     if (!this.sloped) return;
@@ -364,8 +370,15 @@ export class SolidSink {
       const xs = post.map((p) => p[0]);
       const ys = post.map((p) => p[1]);
       const mid: Pt = [(least(xs) - least(xs.map((x) => -x))) / 2, (least(ys) - least(ys.map((y) => -y))) / 2];
-      const roof = covers.findIndex((c) => c.field.over(mid));
-      return [{ poly, roofs: roof < 0 ? [] : [roof] }];
+      const over = covers.flatMap((c, k) => (c.field.over(mid) ? [k] : []));
+      const height = (k: number): number => covers[k]?.field.underside([poly])?.high ?? -Infinity;
+      // The first written, or the higher of those it shares a wall with, as the mesh ranks them.
+      const roof = over.reduce<number | undefined>(
+        (best, k) =>
+          best === undefined || (sharing(covers[best]!.roof, covers[k]!.roof) && height(k) > height(best)) ? k : best,
+        undefined,
+      );
+      return [{ poly, roofs: roof === undefined ? [] : [roof] }];
     };
     /** Each follower's lowest top under each roof over it (µm on the scene's z, never below its floor). */
     const lows = new Map<string, number[]>();

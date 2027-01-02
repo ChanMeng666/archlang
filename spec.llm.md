@@ -131,7 +131,7 @@ arch describe  # semantic facts: rooms, areas, adjacency, what doors connect
 arch score  # continuous intent satisfaction (satisfied/total) as data — the refine-loop reward — or, with --taste, the plan's taste score
 arch lint  # architectural soundness warnings
 arch repair  # explicit source-to-source corrector (furniture out of walls) + change log
-arch fix  # apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
+arch fix  # apply machine-applicable fixes in bounded passes
 arch finish  # furnish the rooms that hold no furniture, then add the sheet statements a plan lacks (paper, scale, dims auto, title, schedule rooms, legend); deletes nothing
 arch impact  # change one number: what moved and why, what held, what broke
 arch context  # print the full bundled agent context (spec + workflow + CLI + errors)

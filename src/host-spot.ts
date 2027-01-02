@@ -102,7 +102,7 @@ const parallel = (p: WallSegment, q: WallSegment): boolean => {
  * segments of one thickness that carry its line on end to end, so a wall meeting the line past an
  * in-line vertex is seen from `host`. One pass over `segs` and a sort. `offset` is `host.a`'s place on it.
  */
-function straightRun(host: WallSegment, segs: readonly WallSegment[], voided: ReadonlySet<string>) {
+export function straightRun(host: WallSegment, segs: readonly WallSegment[], voided: ReadonlySet<string>) {
   const len = segmentLength(host);
   const alone = { run: host, offset: 0, owns: (s: WallSegment): boolean => sameSeg(s, host) };
   if (host.arc || !(len > 0)) return alone;

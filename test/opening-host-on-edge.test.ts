@@ -384,8 +384,10 @@ suite("the step budget", () => {
     // Each far wall costs 3 steps for reading the 3 bodies' status, and 1 because a refusal scans
     // the two exterior runs where a placement scans its one host; and 2 since card AF9, because
     // each position the refusal quotes is judged again before it becomes a fix (one host scan per
-    // exterior run, `judgeLanding`).
-    expect(refusalCost(800) - refusalCost(400)).toBe(6 * 400);
+    // exterior run, `judgeLanding`). Since RM9.951 (was 6 * 400 = 2400) the positions quoted also keep off
+    // the walls only `lint` reads, and that read is charged first, 14 comparisons to a step: 4 a far wall
+    // once for the group, and 7 + 4 for each of the two exterior runs, so 26 / 14 of a step more a wall.
+    expect(refusalCost(800) - refusalCost(400)).toBe(3143);
   });
 
   it("a hostile edge of refusals returns a diagnostic, each hint paid for", () => {
