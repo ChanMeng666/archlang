@@ -69,9 +69,9 @@ there only as loose lines, the answer is `undetermined`.
 
 ## Mistakes it catches
 
-A finding names the entity by type, handle, layer and block, and gives the expected and measured
-positions and the difference in millimetres. Each of these is caught even when the sender has recomputed the
-file's SHA-256:
+When a part can be identified, the finding names it by type, handle, layer and block and gives its
+expected and measured positions and the difference in millimetres. The check catches these mistakes
+even when the sender has recomputed the file's SHA-256.
 
 - **Only the old swing arc.** The opening and the leaf moved and the arc did not.
 - **Only the old leaf.** The opening and the arc moved and the leaf did not.
@@ -85,11 +85,15 @@ Two equal-width doors can use the same block. The check measures each insertion 
 An opening edge or wall face that still serves a neighbouring opening may stay. A wall arc is checked
 against the opening along its actual sweep.
 
-The result is `undetermined` when two arcs or two leaves fit the same door, or when a stray part
-could belong to either of two doors. The report leaves that measurement out and gives its displacement
-as `null`. A shared opening with no wall end between two doors leaves the dividing edge unknown.
-A measured part that stayed in place has a displacement of `[0, 0]`. An independently proven error,
-such as resending the old drawing when a move was ordered, still fails the check.
+If a readable drawing lacks a part at the required position, the check returns `failed`. For example,
+if both doors moved but both swing arcs stayed behind, the receiver can see that neither door has its
+arc. If the receiver cannot tell which stray arc belongs to which door, each arc displacement is `null`.
+
+When two arcs or two leaves fit the same door at the required position, the result is `undetermined`
+unless the check proves another error. A shared opening with no wall end between the doors leaves
+the dividing edge unknown. The receiver still measures the outer edges and their wall faces.
+A measured part that stayed in place has a displacement of `[0, 0]`. Resending the old drawing when
+a move was ordered still fails the check.
 
 A possible old swing fitted from straight pieces on another layer has the same precision requirement
 as one on the door layer. A trimmed arc must overlap the old swing. An unread curve or block on any

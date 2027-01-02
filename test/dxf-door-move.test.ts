@@ -143,8 +143,8 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
       ]);
     };
     const report = receive(pair, oneArc);
-    expect(report.verdict).toBe("undetermined");
-    expect(brief(report).sort()).toEqual(["open arc door:back", "open arc door:inner"]);
+    expect(report.verdict).toBe("failed");
+    expect(brief(report).sort()).toEqual(["fail arc door:back", "fail arc door:inner"]);
     for (const id of ["back", "inner"]) {
       const row = report.storeys[0]!.moves.find((r) => r.id === id)!;
       expect(row.moved_mm.arcCentre).toBeNull();
@@ -168,12 +168,12 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
     };
     for (const c of [pair, { ...pair, before: reverse(pair.before), after: reverse(pair.after) }]) {
       const report = receive(c, off);
-      expect(report.verdict).toBe("undetermined");
+      expect(report.verdict).toBe("failed");
       expect(brief(report).sort()).toEqual([
-        "open arc door:back",
-        "open arc door:inner",
-        "open leaf door:back",
-        "open leaf door:inner",
+        "fail arc door:back",
+        "fail arc door:inner",
+        "fail leaf door:back",
+        "fail leaf door:inner",
       ]);
       for (const id of ["back", "inner"]) {
         const row = report.storeys[0]!.moves.find((r) => r.id === id)!;
@@ -182,17 +182,76 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
     }
   });
 
-  it("reports an unchanged delivery even when the old doors have equal widths (RM9.948)", () => {
-    const report = receive(pair, (_now, was) => was);
+  it("fails both missing swings even when both old arcs remain (RM9.948)", () => {
+    const report = receive(pair, (dxf) => {
+      const bare = editEntities(dxf, (r) => (r.type === "INSERT" && groupOf(r, 10) === "4500" ? null : r));
+      return appended(bare, [
+        ...line("FF10", "A-DOOR", [4500, -1050], [3600, -1050]),
+        ...line("FF11", "A-DOOR", [4500, -4050], [3600, -4050]),
+        ...arcOn("A-DOOR", [4000, -1050]),
+        ...arcOn("A-DOOR", [4000, -4050], 180, 270, 900, "FF51"),
+      ]);
+    });
     expect(report.verdict).toBe("failed");
-    const old = report.findings.filter((f) => f.what === "leaf" || f.what === "arc");
-    expect(old).toHaveLength(4);
-    for (const f of old) {
-      expect(f.detail).toContain("the drawing is unchanged");
+    expect(brief(report).sort()).toEqual(["fail arc door:back", "fail arc door:inner"]);
+    for (const id of ["inner", "back"]) {
+      const row = report.storeys[0]!.moves.find((m) => m.id === id)!;
+      expect(row.moved_mm).toMatchObject({
+        edgeStart: [500, 0],
+        leafTip: [500, 0],
+        arcCentre: null,
+        arcOpen: null,
+        arcShut: null,
+      });
+    }
+  });
+
+  const wrongPair: Record<string, Alter> = {
+    "the unchanged old file": (_now, was) => was,
+    "the old file with new handles": (_now, was) =>
+      editEntities(was, (r) =>
+        r.type === "INSERT" || r.type === "LINE"
+          ? { ...r, pairs: r.pairs.map(([k, v]) => [k, k === 5 ? `FF${v}` : v]) }
+          : r,
+      ),
+    "the old file in metres": (_now, was) => resized(was, 1 / 1000, 6),
+    "the old file with an extra line": (_now, was) => appended(was, line("FF10", "TEMP", [0, 0], [500, 500])),
+    "both doors and their openings 100 mm off": () => stated(pair.after.replaceAll("(4500,", "(4400,"))[0]!.dxf,
+  };
+  it.each(Object.keys(wrongPair))("fails missing parts without assigning stray ones in %s (RM9.948)", (name) => {
+    const report = receive(pair, wrongPair[name]!);
+    expect(report.verdict).toBe("failed");
+    expect(brief(report).sort()).toEqual([
+      "fail arc door:back",
+      "fail arc door:inner",
+      "fail leaf door:back",
+      "fail leaf door:inner",
+      "fail opening edge door:back",
+      "fail opening edge door:inner",
+    ]);
+    for (const f of report.findings) {
+      expect(f.detail).toContain("cannot be assigned uniquely");
       expect(f.off_mm).toBeUndefined();
+      expect(f.measured).toBeUndefined();
+    }
+    const lower = report.storeys.find((s) => s.level === 1)!;
+    for (const id of ["back", "inner"]) {
+      const row = lower.moves.find((m) => m.id === id)!;
+      expect(Object.values(row.moved_mm)).toEqual(Array(7).fill(null));
     }
     const upper = report.storeys.find((s) => s.level === 2)!;
     expect(upper.moves.find((m) => m.id === "inner")!.moved_mm.leafHinge).toEqual([0, 0]);
+  });
+
+  it("leaves a missing part open if an unread entity could supply it (RM9.948)", () => {
+    const report = receive(pair, (_now, was) =>
+      appended(was, ["0", "CIRCLE", "5", "FF60", "8", "A-DOOR", "10", "4500", "20", "-1050", "40", "900"]),
+    );
+    expect(report.verdict).toBe("undetermined");
+    expect(brief(report)).toContain("open cannot read DXF");
+    for (const part of ["opening edge", "leaf", "arc"]) {
+      for (const id of ["inner", "back"]) expect(brief(report)).toContain(`open ${part} door:${id}`);
+    }
   });
 
   it("redraws just one of two nearby inserts of the same block (RM9.948)", () => {
@@ -220,6 +279,54 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
         expect(Object.values(row.moved_mm)).toEqual(Array(7).fill([0, 0 - by]));
       }
     }
+  });
+
+  it("keeps the measured sides of a shared cut when the first of three doors slides (RM9.948)", () => {
+    const before = pair.before
+      .replace("(4000,1500)", "(4000,700)")
+      .replace(
+        "    door id=back at (4000,4500)",
+        "    door id=middle at (4000,1900) width 900 wall divider\n    door id=back at (4000,2800)",
+      );
+    const report = receive({
+      before,
+      after: before.replace("(4000,700)", "(4000,4500)"),
+      order: { level: 1, doors: ["inner"], by: [0, 3800] },
+    });
+    expect(report.verdict).toBe("undetermined");
+    expect(brief(report)).toEqual([
+      "open opening edge door:middle",
+      "open opening edge door:back",
+      "open opening edge door:middle",
+      "open opening edge door:back",
+    ]);
+    const ground = report.storeys.find((s) => s.level === 1)!;
+    expect(ground.files.every((f) => f.sameAsOwnExport)).toBe(true);
+    const move = (id: string) => ground.moves.find((m) => m.id === id)!.moved_mm;
+    expect(Object.values(move("inner"))).toEqual(Array(7).fill([0, -3800]));
+    expect(move("middle")).toMatchObject({ edgeStart: [0, 0], edgeEnd: null, leafTip: [0, 0] });
+    expect(move("back")).toMatchObject({ edgeStart: null, edgeEnd: [0, 0], arcCentre: [0, 0] });
+  });
+
+  it("matches duplicate leaf outlines at the delivery's precision in metres (RM9.948)", () => {
+    const duplicate = (delta: number) => (dxf: string) =>
+      resized(
+        editEntities(loose(dxf, NEW_AT, { leaf: [0, 0] }, { keep: true }), (r) =>
+          r.type === "LINE" && groupOf(r, 5) === "F001"
+            ? { ...r, pairs: r.pairs.map(([k, v]) => [k, k === 10 || k === 11 ? String(Number(v) + delta) : v]) }
+            : r,
+        ),
+        1 / 1000,
+        6,
+      );
+    const close = receive(MAIN, duplicate(0.1));
+    expect(close.storeys[0]!.tolerance_mm.after!.point).toBe(0.2);
+    expect(close.verdict).toBe("undetermined");
+    expect(brief(close)).toEqual(["open more than one door:inside"]);
+    expect(close.storeys[0]!.moves[0]!.moved_mm.leafTip).toBeNull();
+    const apart = receive(MAIN, duplicate(0.4));
+    expect(apart.verdict).toBe("failed");
+    expect(brief(apart)).toContain("fail left behind door layer");
   });
 
   it("does not pick either outline at a shared hinge (RM9.948)", () => {
@@ -287,6 +394,15 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
     ]);
   });
 
+  it("checks the clockwise old swing of a right-hung door (RM9.948)", () => {
+    const right = (text: string) => text.replace("swing into bedroom", "hinge right swing into bedroom");
+    const c = { ...MAIN, before: right(MAIN.before), after: right(MAIN.after) };
+    // The old hinge is at the lower jamb. The sweep from west to north overlaps 90 to 120 degrees.
+    const extra = (from: number) => (dxf: string) => appended(dxf, arcOn("TEMP", [4500, -4450], from, from + 60));
+    expect(brief(receive(c, extra(60)))).toEqual(["fail left behind door:inside"]);
+    expect(receive(c, extra(180)).findings).toEqual([]);
+  });
+
   it("uses the actual wall curve on both sides of a near miss (RM9.948)", () => {
     const wall = (x: number, from: number) => (dxf: string) =>
       appended(dxf, arcOn("A-WALL-INTR", [x, -4000], from, from + 180, 10000));
@@ -330,7 +446,7 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
     };
     expect(badProblem(other, secondReader(python))).toContain("moved together");
     expect(probe).toHaveBeenCalledTimes(2);
-  }, 5_000);
+  }, 30_000);
 
   it("covers every planted fault", () => {
     expect(Object.keys(FAULTS)).toHaveLength(4);

@@ -700,28 +700,56 @@ function looseArc(strokes: readonly Stroke[], want: ReturnType<typeof partsOf>, 
   return out.length > 1 ? out : [];
 }
 
+/** Index outline joins in model space. Neighbouring cells can share a join, and even points
+ * in the same cell must pass the file's distance test. Only actual joins seed the index. */
+function outlineLocations(t: number) {
+  const cells = new Map<string, Point[]>();
+  return (p: Point, register = false) => {
+    const x = Math.floor(p[0] / t);
+    const y = Math.floor(p[1] / t);
+    for (const i of [x, x - 1, x + 1]) {
+      for (const j of [y, y - 1, y + 1]) {
+        const hit = cells.get(`${i},${j}`)?.find((q) => Math.hypot(...sub(p, q)) <= t);
+        if (hit) return hit;
+      }
+    }
+    if (register) {
+      const cell = `${x},${y}`;
+      const bucket = cells.get(cell);
+      if (bucket) bucket.push(p);
+      else cells.set(cell, [p]);
+    }
+    return p;
+  };
+}
+
 /** Follow all displaced or indistinguishable leaves together. Only a closed return to the other
  * end of the same leaf accounts for its three outline lines. A neighbour may touch either end. */
-function accountForOutlines(strokes: Stroke[], candidates: Set<Where>, claimed: Set<Where>) {
-  const key = (p: Point) => at4(p).join(",");
-  const ends = new Set<string>();
-  const pairs = new Set<string>();
+function accountForOutlines(strokes: Stroke[], candidates: Set<Where>, claimed: Set<Where>, tolerance: number) {
+  const endAt = outlineLocations(tolerance);
+  const cornerAt = outlineLocations(tolerance);
+  const pairs = new Map<Point, Set<Point>>();
   for (const s of strokes) {
     if (!candidates.has(s) || familyOf(s) !== "door") continue;
-    const [a, b] = s.ends.map(key) as [string, string];
-    ends.add(a);
-    ends.add(b);
-    pairs.add(`${a}:${b}`);
-    pairs.add(`${b}:${a}`);
+    const a = endAt(s.ends[0], true);
+    const b = endAt(s.ends[1], true);
+    for (const [p, q] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const others = pairs.get(p);
+      if (others) others.add(q);
+      else pairs.set(p, new Set([q]));
+    }
   }
-  if (!ends.size) return;
-  const corners = new Map<string, { end: string; lines: Stroke[] } | null>();
+  if (!pairs.size) return;
+  const corners = new Map<Point, { end: Point; lines: Stroke[] } | null>();
   for (const s of strokes) {
     if (claimed.has(s) || familyOf(s) !== "door") continue;
     for (const [p, q] of [s.ends, [s.ends[1], s.ends[0]]] as const) {
-      const end = key(p);
-      if (!ends.has(end)) continue;
-      const at = key(q);
+      const end = endAt(p);
+      if (!pairs.has(end)) continue;
+      const at = cornerAt(q, true);
       const corner = corners.get(at);
       if (corner === undefined) corners.set(at, { end, lines: [s] });
       else if (corner?.end === end) corner.lines.push(s);
@@ -730,9 +758,9 @@ function accountForOutlines(strokes: Stroke[], candidates: Set<Where>, claimed: 
   }
   for (const s of strokes) {
     if (claimed.has(s) || familyOf(s) !== "door") continue;
-    const a = corners.get(key(s.ends[0]));
-    const b = corners.get(key(s.ends[1]));
-    if (!a || !b || !pairs.has(`${a.end}:${b.end}`)) continue;
+    const a = corners.get(cornerAt(s.ends[0]));
+    const b = corners.get(cornerAt(s.ends[1]));
+    if (!a || !b || !pairs.get(a.end)?.has(b.end)) continue;
     claimed.add(s);
     for (const side of [a, b]) {
       for (const line of side.lines) claimed.add(line);
@@ -742,13 +770,7 @@ function accountForOutlines(strokes: Stroke[], candidates: Set<Where>, claimed: 
 }
 
 /** Measure one storey's file against what its source states. Every position comes from an entity of the file. */
-function measure(
-  file: string,
-  facts: readonly OpeningFact[],
-  model: Model,
-  findings: Finding[],
-  unchanged: Sheet | undefined,
-): Sheet {
+function measure(file: string, facts: readonly OpeningFact[], model: Model, findings: Finding[]): Sheet {
   const { tolerance } = model;
   const same = (a: Point, b: Point, reach = 0) => Math.hypot(...sub(a, b)) <= tolerance(reach);
   const pair = (ends: readonly Point[], a: Point, b: Point, reach: number) =>
@@ -758,7 +780,8 @@ function measure(
   const glass = model.strokes.filter((s) => familyOf(s) === "window");
   const claimed = new Set<Where>();
   const sheet: Sheet = { model, measured: new Map(), hosts: new Map(), claimed };
-  // With something in the file unread, a part that is not found may be that thing.
+  // Missing at the required position is conclusive unless something went unread.
+  // Competing candidates elsewhere affect only the measurement of the displacement.
   const lost = model.problems.length > 0 ? "open" : "fail";
   // First reserve everything at its stated position. For each remaining part count candidates in both
   // directions before assigning one. A lone stray that could belong to two doors is still ambiguous.
@@ -783,9 +806,6 @@ function measure(
     const subject = `${fact.kind}:${fact.id}`;
     const want = partsOf(fact);
     const half = fact.width / 2;
-    const previous = unchanged?.measured.get(fact.id)?.parts;
-    const ambiguous = (part: string) =>
-      `${previous ? "the drawing is unchanged, and " : ""}the ${part} away from this position cannot be assigned uniquely`;
     const parts: Parts = {};
     const row: Measured = { id: fact.id, kind: fact.kind, parts, arc: null };
     sheet.measured.set(fact.id, row);
@@ -903,10 +923,10 @@ function measure(
             if (count === 0) for (const f of astray) say(f);
             else
               say({
-                severity: previous?.edgeStart && previous.edgeEnd ? "fail" : "open",
+                severity: lost,
                 what: "opening edge",
                 subject,
-                detail: ambiguous("openings"),
+                detail: "no opening here, and the other openings cannot be assigned uniquely",
                 expected: [at4(want.start), at4(want.end)],
               });
             return;
@@ -1064,13 +1084,13 @@ function measure(
           const one = pick();
           if (one) take(one);
           say({
-            severity: one || previous?.arcCentre ? "fail" : count ? "open" : lost,
+            severity: one ? "fail" : lost,
             what: "arc",
             subject,
             detail: one
               ? "the swing arc is not at this door"
               : count
-                ? ambiguous("swing arcs")
+                ? "no swing arc at this door, and the other swings cannot be assigned uniquely"
                 : "no swing arc at this door",
             expected: [at4(want.hinge), at4(want.tip), at4(want.shut)],
             ...(one
@@ -1145,10 +1165,14 @@ function measure(
             parts.leafTip = one.ends[1 - turn];
           }
           say({
-            severity: one || previous?.leafHinge ? "fail" : count ? "open" : lost,
+            severity: one ? "fail" : lost,
             what: "leaf",
             subject,
-            detail: one ? "the leaf is not at this door" : count ? ambiguous("leaves") : "no leaf at this door",
+            detail: one
+              ? "the leaf is not at this door"
+              : count
+                ? "no leaf at this door, and the other leaves cannot be assigned uniquely"
+                : "no leaf at this door",
             expected: [at4(want.hinge), at4(want.tip)],
             ...(one
               ? {
@@ -1167,10 +1191,10 @@ function measure(
     for (const decide of group.map((look) => look())) decide();
   }
   for (const candidate of possible) claimed.add(candidate);
-  if (possible.size) accountForOutlines(model.strokes, possible, claimed);
+  if (possible.size) accountForOutlines(model.strokes, possible, claimed, tolerance(0));
   for (const check of checkOutlines) check();
   for (const host of sheet.hosts.values()) {
-    if (host.edges.length !== 2) continue;
+    // A shared cut still has a measured outer jamb and its two wall faces.
     for (const s of [...host.edges, ...host.faces]) claimed.add(s);
   }
   for (const s of [...model.arcs, ...model.strokes]) {
@@ -1326,13 +1350,7 @@ export function compareStorey(
       const model = toModel(drawn, back.factor);
       for (const problem of model.problems.slice(drawn.problems.length))
         findings.push({ severity: "open", what: "cannot read", file: name, subject: "DXF", detail: problem });
-      // An unchanged delivery is positive evidence when a move was required, even if there is
-      // no way to label each stray part. Still leave the ambiguous measurements blank.
-      const unchanged =
-        version === "after" && scale.before === scale.after && isDeepStrictEqual(drawn, files.before.drawn)
-          ? sheets.before
-          : undefined;
-      sheets[version] = measure(name, facts[version], model, findings, unchanged);
+      sheets[version] = measure(name, facts[version], model, findings);
     }
   }
   const moves: {
