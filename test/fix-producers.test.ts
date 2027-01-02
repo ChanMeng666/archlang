@@ -676,11 +676,14 @@ describe("off-wall edit boundaries (RM9.637b)", () => {
     "inline:window-refusals": "6b797ab684910f8c3aae550abeefbd9b31094cd07d12d877d1a8b5204b012ded",
     // RM9.675 (was ca43ced4). Hint only for the Verge/Edges split between the jambs.
     // RM9.718 (was 7140870e). W_HABITABLE_NO_WINDOW hint only.
-    "inline:edge-words-as-names": "eb58c3533646642e0e79b7c7909c9f4df7e5f119e8caf4faa0787121d6a2b338",
+    // RM9.909 (was eb58c353). W_BOUNDARY_NO_WALL measures to end-wall faces.
+    "inline:edge-words-as-names": "ff0e3320fe19645274482d05a4e0c4004aa7150d4abe21fb22b0dd86c8d3cae3",
     // RM9.675 (was b34f089a). Hint only for the Flat/Rise split between the jambs.
     // RM9.718 (was 82c32585). W_HABITABLE_NO_WINDOW hint only.
-    "inline:clause-words-as-names": "f04bf7f699208322aa4cd444068cbdf545f0528504eadbfe9ebee56bac9cab98",
-    "test/fixtures/zones-wings.arch": "05e5754b1ef4d845d012e7127061099b84d362ef123ce8fbdada14a137ddd27b",
+    // RM9.909 (was f04bf7f6). W_BOUNDARY_NO_WALL measures to end-wall faces.
+    "inline:clause-words-as-names": "bbcce174f8191718525c7c3ac0f62a45b00b6fca7861e5632101133e0d6644ae",
+    // RM9.909 (was 05e5754b). W_BOUNDARY_NO_WALL measures to faces and picks the longer side of two doors.
+    "test/fixtures/zones-wings.arch": "9d82aec485efa814ae284cad362e001372579033990c79748d0538cdc0762160",
     // RM9.675 (was 1d122d51). Hint only for the door at the w3 turn.
     "test/resolve-order/rooms-and-walls-diagnose.arch":
       "c348814ff02474f34154da99746d57d28fdaa105e5ebbc108eec51eba723addb",

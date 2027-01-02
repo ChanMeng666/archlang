@@ -10,7 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.777, original 359 inputs. Three move, by the width furniture leaves of a door from outside. Their steps stay.
+ * Taken: RM9.909, measured on f8d3a40ae against bd81a08eb. Five of the original 359 rows change.
+ * W_BOUNDARY_NO_WALL measures the opening to end-wall faces in lint and validate.
+ * The SVG, describe output and step counts are unchanged.
+ * Before that: RM9.777, original 359 inputs. Three move, by the width furniture leaves of a door from outside. Their steps stay.
  * test/defect-corpus/clearances/exit-approach-blocked.arch. The sofa leaves 781 mm of the door, not 1140.
  * Previous digest 9ba803cad758871aabb115031c41974a5b6b216ab9d61a5b34b1402653b1de3d.
  * 2026-10-26-rerun-armA/6-clinic.arch. The waiting room's walk goes through the 940 mm left of the door, not 1140.
@@ -1556,7 +1559,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bath-open-side.arch",
-    "76ffb71a1c6ec46b0b6de83c7c33e37611b80c4f4782d25f10d007e4d0f4fc5f",
+    "3ea1b2945a7d0221111abad9c8dc59bc1f63014181c994356d3e76d0b0f1b54e",
     191,
   ],
   [
@@ -1586,7 +1589,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/fa-no-wall-living-bedrooms.arch",
-    "ecd33239efc32e308bbf87db962fced2002f5ba66900f7aca88c5db63cacf383",
+    "89db022cbb25a7c30409d43c8ff736323ccf045560fb345aa1b9d6446377a632",
     183,
   ],
   [
@@ -1636,7 +1639,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.arch",
-    "c9d1ef7b2370ad300212ffa18aad88dfd3f6a3759fa619fc08242828ad87b7ce",
+    "8eb8d91c3b8cdf91409f8cc906fa964cbc912bda09dd7b7e2ec0be2951877d77",
     143,
   ],
   [
@@ -2225,7 +2228,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/family-apartment.arch",
-    "c7bd33312abb561b53d02a480fc506ca5e61d59db94361722706d05243e9c9c5",
+    "d7691be3faa63461eada478d0446837088de1ad2e596f8e90c67a9fd6109854b",
     769,
   ],
   [
@@ -2235,7 +2238,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/widen-after.arch",
-    "eab6e33652490b207a13f5b8fc1196f114123eee76627a902bf0634c6808e70a",
+    "24bae6516eae82022b593c27cd12d4e66dfaf0949e5db8388e95e9a7c3de8327",
     143,
   ],
   [
