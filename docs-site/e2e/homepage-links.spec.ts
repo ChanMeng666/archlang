@@ -389,9 +389,20 @@ test.describe("home on a phone", () => {
     const list = page.locator(".jobs--full");
     await list.waitFor();
     const heading = list.locator(`${hrefs[2]!.slice(hrefs[2]!.indexOf("#"))} .job__title`);
-    // The upper bound first: it waits for the jump, so the lower one then sees a stop past the heading.
-    await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(844 / 2);
-    await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    // The new page shows at the home page's scroll position for a moment before it jumps. So both bounds
+    // are checked on one reading, and only once it equals the reading before it: the page has stopped.
+    let before = Number.NaN;
+    await expect
+      .poll(
+        async () => {
+          const y = (await heading.boundingBox())!.y;
+          const still = y === before;
+          before = y;
+          return still && y >= 0 && y < 844 / 2;
+        },
+        { message: "the job's heading comes to rest in the upper half of the screen" },
+      )
+      .toBe(true);
     for (const href of hrefs) await expect(page.locator(href.slice(href.indexOf("#")))).toHaveCount(1);
   });
 });
