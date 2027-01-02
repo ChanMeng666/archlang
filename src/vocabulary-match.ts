@@ -113,15 +113,61 @@ function outdoorNoun(words: string[], last: string): string | undefined {
   return indoors ? undefined : noun;
 }
 
+/** What follows "with" puts a roof over the place, unless it says there is none. */
+const ROOFS = new Set(["roof", "canopy", "cover", "ceiling", "glazing"]);
+
+/** Is the word at `i` a roof? "Roof garden" is none. */
+const roofAt = (words: string[], i: number): boolean =>
+  ROOFS.has(words[i]!) && !(words[i + 1] !== undefined && matchPrepared([words[i + 1]!], PREPARED_OPEN_AIR));
+
+/** The words that start another clause of a name. */
+const CLAUSES = new Set(["with", "without", "but", "and"]);
+
+/** The name without "with no roof" or "without a glass roof", which leave the place open to the sky. */
+function roofDenied(words: string[]): string[] {
+  for (let at = 1; at < words.length; at++) {
+    if (words[at] !== "without" && !(words[at] === "with" && words[at + 1] === "no")) continue;
+    // The next clause speaks for itself: "without walls, with roof" has a roof.
+    for (let i = at + 1; i <= at + 3 && i < words.length && !CLAUSES.has(words[i]!); i++)
+      if (roofAt(words, i)) return [...words.slice(0, at), ...words.slice(i + 1)];
+  }
+  return words;
+}
+
+/** The words that name the room itself: in "Bedroom with balcony" those before "with", as `主卧带阳台` is read.
+ *  A roof after it ("Courtyard with a roof and pool") is kept, so that the name ends in it. */
+function ownWords(words: string[]): string[] {
+  const at = words.findIndex((w, i) => i > 0 && (w === "with" || w === "without"));
+  if (at < 0) return words;
+  const has = words.indexOf("with", at);
+  const roof = has < 0 ? -1 : words.findIndex((_, i) => i > has && roofAt(words, i));
+  return words.slice(0, roof > 0 ? roof + 1 : at);
+}
+
+/** A name's words, its numbers left out. "w/" and "w/o" are "with" and "without", and no comma stands before them. */
+const wordsOf = (text: string): string[] =>
+  tokensOf(
+    text
+      .replace(/\bw\/o\b/gi, " without ")
+      .replace(/\bw\//gi, " with ")
+      .replace(/,(?=\s*with)/gi, " "),
+  ).filter((t) => !/^[0-9]+$/.test(t));
+
 /**
  * Does this label name a place outdoors? Read off its last word, a spaced number apart ("Yard 2"): an
- * English head noun comes last, so "Roof terrace" is a terrace and "Garden shed" is a shed.
+ * English head noun comes last, so "Roof terrace" is a terrace and "Garden shed" is a shed. A name with "with"
+ * in it is outdoors only when the words before it say so too: "Bedroom with balcony" is a bedroom ({@link ownWords}).
  * This is the one reading of an outdoor name: enclosure, roof closure, site keeps and WoFlV ask it
  * with no context. For headroom and daylight a winter garden can have a roof. For daylight alone an
  * ambiguous name ({@link DAYLIGHT_ONLY}) is outdoors, and "Indoor pool" or "Enclosed terrace" is not.
  */
 export function namesOpenAir(text: string, context?: OpenAirContext): boolean {
-  const head = tokensOf(text).filter((t) => !/^[0-9]+$/.test(t));
+  const words = roofDenied(wordsOf(text));
+  const own = ownWords(words);
+  return endsOpenAir(words, context) && (own.length === words.length || endsOpenAir(own, context));
+}
+
+function endsOpenAir(head: string[], context?: OpenAirContext): boolean {
   const last = head[head.length - 1];
   if (last === undefined) return false;
   const before = head[head.length - 2];

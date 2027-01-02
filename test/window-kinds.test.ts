@@ -739,8 +739,9 @@ suite("`door glazed_sliding` is a door", () => {
     expect(narrow).toHaveLength(1);
     expect(narrow[0]!.message).toContain("600 mm");
     expect(narrow[0]!.hints?.[0]).toContain("1400 mm");
-    // `door sliding` keeps its reading of the whole width (the byte law holds it).
-    expect(lint(TERRACE("sliding", 1200)).map((x) => x.code)).not.toContain("W_DOOR_CLEARANCE");
+    // `door sliding` is read by its one moving panel too (RM9.949).
+    const sliding = lint(TERRACE("sliding", 1200)).filter((x) => x.code === "W_DOOR_CLEARANCE");
+    expect(sliding.map((x) => x.message)).toEqual([expect.stringContaining("600 mm")]);
   });
 
   it("is not a garage door: the vehicle rules do not read it", () => {
