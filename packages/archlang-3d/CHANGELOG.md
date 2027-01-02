@@ -38,6 +38,13 @@
   `check`. A path the file did not get from the plan's title still does, a network share's (`\\server\share`)
   too (card RM9.983).
 
+### Added
+
+- An island with stools along one side (`seating`) is built from its own outlines: the worktop, the cabinets recessed
+  under it, and a stool at each place the plan draws one. The island is 900 mm high with the worktop's underside at 870 mm
+  and a stool is 650 mm high; `assumptions` lists the three. An outlined island with `seating` no longer stands as a
+  plain block. Needs a core that reads `seating`; update the two packages together.
+
 ## [0.23.0] - 2027-01-01
 
 ### Added

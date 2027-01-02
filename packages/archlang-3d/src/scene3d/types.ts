@@ -201,6 +201,23 @@ export interface Furniture {
    * would change nothing there and is not read. Absent when the piece is not reflected.
    */
   mirror?: true;
+  /** An island's `seating`, as the core's `describe()` gives it. `size` stays the box of the worktop alone. */
+  seating?: FurnitureSeating;
+}
+
+/** Stools along one side of an island (card RM9.957), all in plan coordinates. */
+export interface SeatedSide {
+  /** The outline of the cabinets recessed under the worktop. */
+  cabinet: Pt[];
+  /** The ends of the seated side. */
+  edge: [Pt, Pt];
+  /** The middle of each stool. */
+  stools: Pt[];
+}
+
+/** The same with the worktop's outline. */
+export interface FurnitureSeating extends SeatedSide {
+  top: Pt[];
 }
 
 export interface Box {

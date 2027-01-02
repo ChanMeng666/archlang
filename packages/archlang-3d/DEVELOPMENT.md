@@ -265,6 +265,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   a workstation, a reception desk, a bar counter, a vanity, a piano) is built on the top and the seats the core's
   `symbolSeating` gives, so no chair band or seat count is written here; a core without it leaves a grey box,
   ledgered (`furniture-seats-not-read`).
+  An island with a `seating` clause (`island.ts`) is raised from the outlines and the stool middles `describe()` gives
+  (`Furniture.seating`, read by `seatedIslands` in `adaptPlan`), at any angle; the trim and the walk read the worktop
+  and the square under each stool (`standsOn`), not one box round them.
   A tall cabinet can be built as a list of sections from the floor up (`sectionedCabinetShells`, `t0.ts`; fronts
   and limits in `sectionedCabinet`, `t0-utility.ts`): one case, heights that must add up to the cabinet's. Internal:
   no `.arch` text asks for it yet and `buildMesh` never calls it (card RM9.958).

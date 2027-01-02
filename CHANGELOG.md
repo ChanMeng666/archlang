@@ -114,6 +114,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plugin that wraps a door, a window or an opening and resolves it in a context of its own, built from the members
   `ResolveCtx` declares, now gets the edit that moves an opening from past the end of its wall back onto it, as
   `compile()` gives it. Such a context hands the `answer` of `diagWithOpenings` on as it was given.
+- **Behaviour change.** Two L-shaped islands sharing a worktop can now raise
+  `W_FURNITURE_OVERLAP` even when their returns only touch. `repair` names both fixed outlines.
+  Rooms sharing floor can likewise gain `W_ROOM_OVERLAP`, and an outdoor area sharing
+  room floor can gain `W_OUTDOOR_OVERLAPS_ROOM`. Two pieces meeting at an inside corner
+  lose the overlap warning when each contact is at most 1 mm deep on either axis. A shallow
+  contact can now raise `W_FURN_CLEARANCE` if the piece still blocks the front of a fixture.
+  Column warnings can show different dimensions. They measure the actual contact across
+  the exposed parts of the column. A piece drawn less than 1 mm into it no longer warns.
+  A TV over a `tv_unit` drawn with `polygon` still warns, with a suggestion to move or resize
+  a piece. The outline has no built-in TV.
 
 ### Added
 
@@ -139,6 +149,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A page on [what a passed check says, and what it does not](https://github.com/ChanMeng666/archlang/blob/main/docs/passed-check.md): what each family of checks looks
   for, a numbered list of what `lint` leaves unchecked by design, what can make a pass misleading and how the
   checks were tested. A small plan behind each limit, where one plan can show it, is run as a test.
+- A kitchen island can have stools along one side: `furniture island at (1200,1500) size 2400x1000 seating bottom
+  stools 3 overhang 300 clear behind 900`. An island drawn with `polygon` names the two corners of one edge,
+  `seating edge from (x,y) to (x,y)`. The size or outline you write is the finished worktop: the cabinets under it stop
+  `overhang` short of that side. The plan draws the stools and a dashed line at the cabinets, and `describe()` and
+  Plan JSON carry them. Lint and `repair` read each stool like any other piece, by its own outline.
+  `W_SEAT_SPACING` is new: it warns when each stool has less than 600 mm of the side (`seatPlaceWidthMm` in the
+  ruleset). `clear behind` asks for free floor behind the stools, which `W_FURN_CLEAR_FRONT` judges, and
+  `W_SEAT_DRAWN_TWICE` names a stool written on top of one of these. One island takes one seated side for now; a second
+  is `E_FURN_SEATING`. An island without the clause is unchanged. The outline must have no corner that turns inward.
 
 ## [1.90.0] - 2027-01-01
 

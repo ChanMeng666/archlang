@@ -6,7 +6,7 @@
 import { openingReader } from "./site-keeps-page.js";
 
 import { needsOpenings } from "./opening-preflight.js";
-export { mentionsRoof, mentionsJamb, needsOpenings } from "./opening-preflight.js";
+export { mentionsDeferred, mentionsRoof, mentionsJamb, needsOpenings } from "./opening-preflight.js";
 
 /** The common page preflight. A synchronous answer needs no wait. */
 export function openingsReady(source: string, files?: Readonly<Record<string, string>>, force = false) {

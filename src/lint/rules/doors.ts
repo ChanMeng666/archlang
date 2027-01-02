@@ -60,6 +60,8 @@ import { outlinesUnread, partIn, partsAlong } from "../outline-steps.js";
 import { jambsFit } from "../../geometry/arc.js";
 import { junctionLookup, keepouts, moveUnit, type OnRun, onRun, openingsOnRuns } from "./openings.js";
 import { pieceName } from "../../element-name.js";
+import { minOf } from "../../many.js";
+import { islandOf, sameIsland } from "../../seating-stools.js";
 
 /** A second cause on the same door shares the first report's remedy. Keep this beside
  *  the diagnostic so it survives lint's copies without changing the public JSON. */
@@ -265,11 +267,15 @@ export const swingObstructed: LintRule = {
       const place = d._relation ? relationText(d._relation) : derived ? "at (x,y)" : "on <wall> at <pos>";
       const placeWidth = d._relation ? fmt3(d.width) : "<mm>";
       // Repair runs with zero swing clearance. It cannot promise a shift for a near miss.
+      const seats = [...new Set(hits.flatMap(({ f }) => (f._seat ? [`"${f.id}"`] : [])))];
+      const along = seats.length > 0 ? ` (a stool moves with its island, ${seats.join(" or ")})` : "";
       const movePiece = missedPiece
-        ? `, or move the furniture at least ${fmtMessage(clr)} mm from the swing`
+        ? `, or move the furniture at least ${fmtMessage(clr)} mm from the swing${along}`
         : posts.length > 0 && hits.length === 0
           ? ""
-          : `, or the obstruction — \`${CLI_NAME} repair\` computes the smallest clearing shift`;
+          : along
+            ? `, or the obstruction${along}`
+            : `, or the obstruction — \`${CLI_NAME} repair\` computes the smallest clearing shift`;
       const hung = hang.hinge || hang.swing || hang.both;
       const unhung = hung ? [] : [noHangingFound("the door", double, hang, bare)];
       // Named by the property that solves THIS warning (a panel that sweeps nothing) and by a statement
@@ -2036,7 +2042,16 @@ function exitBlocker(
   { door: d, strip, depth, horiz }: ExitApproachStrip,
   pieces: readonly RFurniture[],
 ):
-  | { piece: RFurniture; rect: BBox; stretch: number; need: number; column: boolean; unread: boolean }
+  | {
+      piece: RFurniture;
+      rect: BBox;
+      /** What else of the piece's own island stands in the strip: its stools, which move with it. */
+      own: BBox[];
+      stretch: number;
+      need: number;
+      column: boolean;
+      unread: boolean;
+    }
   | null
   | undefined {
   const parts = partsAlong(ctx, pieces, strip, horiz ? "x" : "y").filter((p) => rectsOverlap(strip, p.rect));
@@ -2055,9 +2070,13 @@ function exitBlocker(
   const need = Math.min(d.width, DOORWAY_WIDTH_MM);
   if (stretch >= need) return unread ? undefined : null;
   // The sibling's landing, on the inside: a piece in it is `W_DOORWAY_BLOCKED`'s.
-  const own = doorLandingRect(d, ctx.rules.doorwayLandingMm);
-  const by = parts.find((p) => !own || !(p.piece.poly ? partIn(ctx, p.piece, own) : rectsOverlap(own, p.rect)));
-  return by === undefined ? null : { ...by, stretch, need, column: stretch < block.stretch, unread };
+  const landing = doorLandingRect(d, ctx.rules.doorwayLandingMm);
+  const by = parts.find(
+    (p) => !landing || !(p.piece.poly ? partIn(ctx, p.piece, landing) : rectsOverlap(landing, p.rect)),
+  );
+  if (by === undefined) return null;
+  const own = parts.flatMap((p) => (sameIsland(p.piece, by.piece) ? [p.rect] : []));
+  return { ...by, own, stretch, need, column: stretch < block.stretch, unread };
 }
 
 /** Would `alt`, a changed `d`, be reported by {@link exitApproachBlocked} where `d` is not? Only a ruleset whose pull
@@ -2131,15 +2150,17 @@ export const exitApproachBlocked: LintRule = {
       const { door: d, depth, line, half, horiz } = strip;
       const block = exitBlocker(ctx, strip, pieces);
       if (!block) continue;
-      const { need, piece: blocker, rect: br } = block;
-      const gap = horiz
-        ? approachGapMm(line, half, br.y, br.y + br.h, depth)
-        : approachGapMm(line, half, br.x, br.x + br.w, depth);
+      const { need, piece: blocker, rect: br, own } = block;
+      const gapOf = (r: BBox): number =>
+        horiz ? approachGapMm(line, half, r.y, r.y + r.h, depth) : approachGapMm(line, half, r.x, r.x + r.w, depth);
+      const gap = gapOf(br);
       const gn = pieceName(blocker);
       const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
       const name = openingName(ctx, d);
       const doorRef = d._idAuthored === true ? `door "${d.id}"` : name;
-      const short = shortfall(depth, gap);
+      // An island goes as far as the one of its stools that is nearest the door.
+      const short = shortfall(depth, minOf([gap, ...own.map(gapOf)]));
+      const mover = islandOf(blocker) ?? (own.length > 0 ? `island "${blocker.id}" and its stools` : ref);
       // The pull side's own key only where it set a different depth (a strip's depth is one of the two).
       out.push(
         cite(ctx.rules, depth === push ? "exitApproachMm" : "exitApproachPullMm", {
@@ -2148,7 +2169,7 @@ export const exitApproachBlocked: LintRule = {
           ...ctx.at(d),
           message: `"${gn}" stands ${mm(gap)} mm inside ${name} and${block.column ? ", with the column at the threshold," : ""} leaves ${block.unread ? "at most " : ""}${mm(block.stretch)} mm of its ${mm(d.width)} mm width clear: a way out needs ${mm(depth)} mm of clear floor in front of it, ${d.width > need ? `${mm(need)} mm wide` : "the door's full width"}.`,
           hints: [
-            `Move ${ref} ${mm(short)} mm further from the wall, so it stands ${mm(depth)} mm clear of the doorway, or slide it along the wall clear of the door's span.`,
+            `Move ${mover} ${mm(short)} mm further from the wall, so it stands ${mm(depth)} mm clear of the doorway, or slide it along the wall clear of the door's span.`,
             ...(block.column ? ["Check the remaining span between columns at the threshold too."] : []),
             `Or move ${doorRef} along its wall (\`on <wall> at <pos>\`) so the floor in front of it is clear.`,
             `The ${mm(depth)} mm is the clear landing inside an exterior door: the International Residential Code R311.3's 36 in (914 mm) by default; under \`accessibility-advisory\`, the 2010 ADA Standards' Table 404.2.4.1 front approach, 1220 mm on the push side and 1525 mm on the pull side.`,
