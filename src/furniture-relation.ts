@@ -590,10 +590,11 @@ export function measureClear(
       const side = strips[0]!;
       const whole = farEdge(side, f, { ...piece.at, ...piece.size });
       if (whole <= side.hi - side.lo) return reach - within;
-      if (!piece.poly) return whole - within;
+      const outline = footprintOutline(piece);
+      if (!outline) return whole - within;
       let far = reach;
       for (const s of strips) {
-        charge(8 * piece.poly.length);
+        charge(8 * outline.length);
         const band = stripRect(s);
         if (s.u.x !== 0) {
           band.y = piece.at.y;
@@ -602,7 +603,7 @@ export function measureClear(
           band.x = piece.at.x;
           band.w = piece.size.w;
         }
-        const part = clippedFootprintBounds(piece.poly, band, 1e-9);
+        const part = clippedFootprintBounds(outline, band, 1e-9);
         if (part) far = Math.max(far, farEdge(s, f, part));
       }
       return far - within;

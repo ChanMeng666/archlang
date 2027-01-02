@@ -253,6 +253,30 @@ suite("the limits", () => {
       }
   });
 
+  it("reads how far past `allow … within` the drawn L reaches, and how far back to move it", () => {
+    const zone = (sofa: string) => {
+      const src = room(
+        `furniture bed id=b at (2600,1500) size 1500x2000 clear sides 900 allow sofa_l within 300\n${sofa}`,
+      );
+      expect(compile(src).errors).toEqual([]);
+      return lint(src)
+        .filter((d) => d.code === "W_FURN_CLEAR_SIDES")
+        .map((d) => [d.message, d.hints]);
+    };
+    let back = 0;
+    for (const turn of [0, 90, 180, 270])
+      for (const mirror of [false, true])
+        for (const x of [300, 900, 4300])
+          for (const y of [300, 1300, 2300]) {
+            const [w, h] = turn % 180 === 0 ? [1600, 1200] : [1200, 1600];
+            const sofa = { x, y, w, h, turn, mirror };
+            const found = zone(asSofa(sofa));
+            expect(found, asSofa(sofa)).toEqual(zone(asOutline(sofa)));
+            if (JSON.stringify(found).includes("back ")) back++;
+          }
+    expect(back).toBeGreaterThan(5);
+  });
+
   it("offer no smaller size where the fronts of the runs would not come in by as much", () => {
     const near = { x: 3300, y: 3250, w: 2600, h: 1600, turn: 0, mirror: true };
     const src = room(asSofa(near)).replace("door id=d at", "opening id=d at");
