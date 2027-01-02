@@ -38,7 +38,8 @@ import { doorLandingRect, spanAxis } from "../geometry/door-rects.js";
 import { pointInRoomBox } from "../analyze.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { outlineSpans, pieceMid } from "../outline-reads.js";
-import { outlinesUnread, partsWithin } from "./outline-steps.js";
+import { drawnRuns } from "../drawn-runs.js";
+import { outlinesUnread, partsWithin, takeOutline } from "./outline-steps.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } from "../ir.js";
 import { type RVertical, verticalRect } from "../vertical.js";
 import type { LintContext } from "./context.js";
@@ -101,6 +102,12 @@ function approachHit(
 ): number | null {
   const box = rectOf(piece);
   if (!rectsOverlap(landing, box) || storedBehind(ctx, d, box)) return null;
+  const runs = drawnRuns(piece);
+  if (runs) {
+    // Each run of a drawn L as a rectangle of its own: the nearer of those in the approach.
+    const inside = runs.filter((run) => rectsOverlap(landing, run));
+    return takeOutline(ctx)(runs.length) && inside.length > 0 ? minOf(inside.map(gapOf)) : null;
+  }
   if (!piece.poly) return gapOf(box);
   const part = partsWithin(ctx, piece.poly, landing);
   const hit = part(landing);

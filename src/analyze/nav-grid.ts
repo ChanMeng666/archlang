@@ -18,6 +18,7 @@
  * also bounds the work without a caller's meter.
  */
 
+import { bodiesOf } from "../drawn-runs.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { roundAway } from "../num-format.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
@@ -568,7 +569,7 @@ function landingProbe(
   bodyRadius: number,
   atFoot: boolean,
 ): (p: Point, edge: Point) => boolean {
-  const solid = solidFurniture(furniture as RFurniture[]).map((f) => ({ rect: rectOf(f), poly: f.poly }));
+  const solid = solidFurniture(furniture as RFurniture[]).flatMap(bodiesOf);
   const holes = voids.map((v) => rectOf(v));
   const reaches = walls.map(capReach);
   const inBox = (p: Point, rb: RoomBox): boolean =>
@@ -1494,7 +1495,9 @@ function buildGrid(
   // footprint, whose halo is suppressed outside its entry edge(s) — you have to be able
   // to stand at the foot of a flight to use it (see `src/vertical.ts`).
   const obstacles: VerticalObstacle[] = [
-    ...solidFurniture(furniture).map((f) => ({ rect: rectOf(f), poly: f.poly, open: [] as VerticalObstacle["open"] })),
+    ...solidFurniture(furniture).flatMap((f) =>
+      bodiesOf(f).map((b) => ({ ...b, open: [] as VerticalObstacle["open"] })),
+    ),
     ...withArrivalEdges(verticalObstacles(verticals, lifts), arrivals),
     // A floor void blocks the cells inside it — you cannot walk across a hole — with the
     // body-radius halo suppressed on EVERY edge: you can stand at the railing. Same

@@ -22,6 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on a turned or mirrored page. Where a room further in was written first and its warning named two doors, the
   nearer room behind only the first door now has its own warning as well. An `expect` on a room the warning has
   left is then unused. A plan without this warning does not gain it.
+- **Behaviour change.** A `sofa_l` or `corner_sofa` is now checked as the L it draws, not as its whole rectangle
+  ([#2836](https://github.com/ChanMeng666/archlang/issues/2836)). A coffee table, the end of a partition or a column in its empty
+  corner no longer raises `W_FURNITURE_OVERLAP` or `W_FURNITURE_WALL_COLLISION`, and the corner is floor for the walking checks, for doorway
+  approaches and for the clear space in front of other pieces. `repair` and `furnish` read the same L, turned
+  and mirrored as it is drawn, so `repair` leaves such a table where it is, and its report on
+  a piece it leaves in place names no wall or piece that only the empty corner meets. Each run is measured by itself, so a wall or an
+  approach that both only graze is clear. Existing plans can lose warnings, and the
+  figures in `describe().circulation` can change. A plan can gain one too: where only the box stood in a doorway, the plan
+  that had `W_DOORWAY_BLOCKED` can now have `W_EXIT_APPROACH_BLOCKED`, for a run that crosses the way out farther in. The
+  piece's `size`, its label and the drawing do not change. A door's swing is still checked against the whole rectangle, and
+  `suggest` still keeps clear of the whole rectangle.
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island

@@ -478,12 +478,14 @@ cannot express. **A symbol that has a mirror axis renders byte-identical whether
 was reflected or not**, at every footprint;
 see `src/elements/glyph-chirality.ts` and `test/glyph-chirality.test.ts`.
 
-**Its footprint is the whole bounding rectangle, empty quadrant included**, which is what
-every furniture rule measures — so a coffee table tucked inside the L raises
-[`W_FURNITURE_OVERLAP`](error-codes.md) even though nothing touches. That is a known cost of
-having one shape seam rather than five: teaching the overlap rule about the L and leaving the
-clearance rule, the wall-collision rule and the two walkability grids on the box would make
-the drawing and the lint disagree in a way nothing tests.
+**A `sofa_l` is checked as the L it draws.** Its `size` is still the whole bounding rectangle, which
+is what you place it by and what `describe()` prints. The empty quadrant is floor: a coffee table, the end
+of a partition or a column there raises nothing, and a walk may cross it. Overlap with furniture and
+columns, walls, rooms, stairs, floor openings, doorway approaches, the clear space in front of other pieces
+and both walking checks read the same two runs as the symbol, whichever way it is turned or mirrored, and
+`repair` and `furnish` read them too. A door's swing is still checked against the whole rectangle, and so is a
+position that a hint or `repair` proposes for the sofa itself. `suggest` also keeps the doors and
+openings it offers clear of the whole rectangle.
 
 **A `piano` carries no footprint on purpose, so `furniture piano against wall <id>` is
 [`E_FURN_SIZE`](error-codes.md).** That form derives the rotation from the wall under the

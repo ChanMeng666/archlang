@@ -70,11 +70,11 @@ const BASELINE: [string, string][] = [
   // RM9.630: parallel jambs on curved doorways (was 14542a62).
   ["66848aedbd916b9fd0a8c83645d1f8ca3ab8fe2a1d20b953cc45331cb6b9b9c9", "examples/hexagon-pavilion.arch"], // RM9.949 (was 0e90bcf8); RM9.789: skip oblique approaches (was bcb8f694). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 6b8272b9). RM9.510: a free wall end stops on its last point (was 61e4530f). RM9.367: remove duplicate φ6000 (was 43607b69)
 
-  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 93cf6747). RM9.299: dishwasher, dryer, fridge redrawn (was e1f15f29)
+  // RM9.1013: a `sofa_l` is checked by the L it draws (was f2827452). RM9.621: the wall-thickness figures leave the floor for one line of words (was 93cf6747). RM9.299: dishwasher, dryer, fridge redrawn (was e1f15f29)
   // RM9.936 (RM-D487, was b7d4af66): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 060f3eaa): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 060f3eaa): overall size rounded to 0.01 mm.
-  ["f2827452a128a548ddf54e8bed4a950b325b7688448c85d061f9cbaf7b379702", "examples/hillside-villa.arch"],
+  ["2677cdc6c984ee60b1e5a1db63160f0977d19edfff8cfbd5d397ea93e12a9795", "examples/hillside-villa.arch"],
 
   ["0fec015f7527bfe4366243eb66712399c6253f90f258689dfe24e85fbaf04ceb", "examples/imports.arch"],
 

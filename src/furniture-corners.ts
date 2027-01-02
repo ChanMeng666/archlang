@@ -6,6 +6,7 @@
  * the side's depth, or past the front's. Pure arithmetic, like `./furniture-relation.ts`; lint judges it.
  */
 
+import { footprintOutline } from "./drawn-runs.js";
 import type { DoorSwing } from "./geometry.js";
 import type { RFurniture } from "./ir.js";
 import type { BBox } from "./geometry/rect.js";
@@ -126,8 +127,8 @@ export function measureCorner(
   for (const [i, piece] of furniture.entries()) {
     if (piece === self || piece._seat?.of === self) continue;
     let ways = boxWays(c, { ...piece.at, ...piece.size });
-    const { poly } = piece;
-    if (ways && poly) {
+    const poly = ways && footprintOutline(piece);
+    if (poly) {
       if (!pairs.take(24 * poly.length)) return null;
       const near = (s: Strip): number => spanOn(s, { ...piece.at, ...piece.size })[0];
       const read = (s: Strip): number | null => {

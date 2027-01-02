@@ -442,7 +442,7 @@ const BASELINE: [string, string][] = [
   // RM9.936 (RM-D487, was 5be35231): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 58a66527): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 58a66527): overall size rounded to 0.01 mm.
-  ["examples/hillside-villa.arch", "fc470eae654d14841f071d950c29964c3028d62e5302d53709afbd9cb9b7da07"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
+  ["examples/hillside-villa.arch", "0e7e0bf84f367ecf89b86c34cff52103b2c7fc24ba6f20e668866983f63f8193"], // RM9.1013: a `sofa_l` is checked by the L it draws (was fc470eae). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
@@ -676,7 +676,8 @@ const BASELINE: [string, string][] = [
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 2beccd58).
   ["test/fixtures/diff-circ-b.arch", "0f253ca2cebbdcf4979531f0acd71f41ec81ad570215047703451a55894e2fcf"],
 
-  ["test/fixtures/gaps/gaps.arch", "93281daf468101bbb62e424fbe625a63dfbb28a3301ad0a5bf5dc6c7abf757ca"],
+  // RM9.1013: a `sofa_l` is checked by the L it draws (was 93281daf).
+  ["test/fixtures/gaps/gaps.arch", "32786d9866609e39906509e4182608c0882cd9af1240fe181858862f3455775a"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 55031a19).
   ["test/fixtures/lock-before.arch", "588da5e4ad4327873f874eaf49cfab434e72074f02ed268170b8a03af83c5947"],
