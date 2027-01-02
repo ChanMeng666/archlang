@@ -160,6 +160,7 @@ export function checkNumberDomain(
         // An attached centre came from the wall. Keep the opening's own measurements.
         const own = [el.width];
         if (el.kind === "door" && el.lift) own.push(el.lift.rises ?? 0, el.lift.depth);
+        if (el.kind === "door") own.push(el.leaf ?? 0, el.clearOpening ?? 0);
         if (!el._placement || el._placement === "absolute") {
           if (frame) {
             // The wall and its openings travelled together. Undo the translation

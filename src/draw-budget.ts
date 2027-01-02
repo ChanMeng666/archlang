@@ -43,7 +43,7 @@ import {
   outdoorSchedule,
   roomScheduleFromAreas,
 } from "./sheet-tables.js";
-import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
+import { openingCount, sizeColumns, TAG_PRIMITIVES } from "./opening-schedule.js";
 import { siteBoundaryNodes } from "./site-boundary.js";
 import { drawsCoreBand } from "./elements/wall-core-band.js";
 import { netAreaWorkUnits } from "./analyze/net-area.js";
@@ -166,9 +166,10 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
     for (const e of entries ?? []) n += e.kind === "fixture" || e.kind === "opening" ? 4 + DEFAULT_DRAW_COST : 5;
   }
   if (ir.openingSchedule) {
-    // A tag per door/window (`TAG_PRIMITIVES`), and the table: 13 + 6 per row.
+    // A tag per door/window (`TAG_PRIMITIVES`), and the table: 13 + 6 per row, and a
+    // heading, its rule and a cell per row for each size column (`sizeColumns`).
     const openings = openingCount(ir.elements);
-    n += TAG_PRIMITIVES * openings + 13 + 6 * openings;
+    n += TAG_PRIMITIVES * openings + 13 + 6 * openings + sizeColumns(ir.elements) * (2 + openings);
   }
   if (ir.outdoorSchedule) {
     // The OUTDOOR SCHEDULE (`blockTableNodes`): 15 + 4 per row + 7 per zone group.

@@ -885,7 +885,15 @@ suite("doors — `garage`, the clause-free kind", () => {
       ).toContain("E_DOOR_KIND_CLAUSE");
       expect(diags.find((d) => d.code === "E_DOOR_KIND_CLAUSE")?.message, clause).toContain('is a "garage" door');
     }
-    expect(DOOR_KIND_CLAUSES.garage).toEqual({ hinge: false, swing: false, slide: false, open: false, lift: true });
+    expect(DOOR_KIND_CLAUSES.garage).toEqual({
+      hinge: false,
+      swing: false,
+      slide: false,
+      open: false,
+      lift: true,
+      leaf: false,
+      "clear opening": false,
+    });
     // …and every one of those four words is legal on at least one other kind, so the
     // refusals above are about `garage` and not about the clauses being unreachable.
     for (const clause of ["hinge", "swing", "slide", "open"] as const) {

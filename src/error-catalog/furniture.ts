@@ -50,6 +50,13 @@ export const FURNITURE_ENTRIES = defineEntries({
     "wall id=p partition thickness 100 status demolish { (4000,0) (4000,5000) }\n  furniture wardrobe against wall p side left size 1200x600   # error: the wall is being demolished",
     "wall id=p partition thickness 100 { (4000,0) (4000,5000) }\n  furniture wardrobe against wall p side left size 1200x600   # fixed: the wall stays",
   ),
+  E_FURN_BACK: e(
+    "A piece cannot be drawn from its `back` line.",
+    "`furniture <kind> back (x,y) (x,y)… depth <mm> [side left|right]` draws a piece from the line its back runs on. It works for `worktop` and `counter`, and for a word that is not a catalogued kind, which draws a plain outline. A sofa is refused for now: `sofa_l` is an L by itself. The line has two to six points and one to five segments. Each segment runs straight across or straight down the page, and the next one turns a right angle. A bend inward takes one `depth` off the front on each side of it: an end segment with one has to be longer than the `depth`, and a segment with one at both ends longer than twice the `depth`. A bend outward gives that back. No two parts of the piece may meet away from a shared corner. The points, `depth` and `side` say where the piece stands, how big it is and which way it faces, so `at`, `polygon`, `against`, `in … centered` or `anchor`, `size`, `rotate`, `facing`, `mirror` and `seating` are refused beside them.",
+    "Follow the message: write the points it gives, make the short segment longer or the `depth` smaller, delete the clause it names, or draw the piece with `polygon`.",
+    "furniture worktop back (100,2500) (100,100) (1300,100) (1300,2500) depth 600   # error: no floor between the arms",
+    "furniture worktop back (100,2500) (100,100) (2300,100) (2300,2500) depth 600   # fixed: 1000 mm between the arms",
+  ),
   E_FURN_FLUSH: e(
     "`flush` on a placement that touches no edge.",
     "`flush` measures `inset` from the inner face of the wall behind an *anchored edge*. A `centered` piece (or the equivalent `anchor center`) is pushed against no edge, so there is no wall face to measure from.",
@@ -58,7 +65,7 @@ export const FURNITURE_ENTRIES = defineEntries({
   ),
   E_FURN_CLEAR: e(
     "Invalid furniture `clear` clause.",
-    "`clear front|sides|left|right <mm>` declares a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. `clear sides` is both sides, so it cannot stand beside `clear left` or `clear right`. `clear corners` takes no depth: it asks for the rectangle where `clear front` meets each side written, so it needs both. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone. Name each kind once (an alias is the same kind). Use a positive `within`, and never on `front` or after `clear corners`. `allow any`, `allow door`, `allow wall` and `allow column` are refused. Door swings, walls and columns always count.",
+    "`clear front|sides|left|right <mm>` declares a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. `clear sides` is both sides, so it cannot stand beside `clear left` or `clear right`. `clear corners` takes no depth: it asks for the rectangle where `clear front` meets each side written, so it needs both. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone. Name each kind once (an alias is the same kind). Use a positive `within`, and never on `front` or after `clear corners`. `allow any`, `allow door`, `allow wall` and `allow column` are refused. Door swings, walls and columns always count. A piece drawn from its `back` line takes `clear front` alone, which applies to every front: its open ends have no zone yet.",
     "Write one positive depth per zone, e.g. `clear front 600`, keep either `clear sides` or the sides one by one, write `clear front` and a side beside `clear corners`, name a furniture kind after `allow`, or drop the clause.",
     "furniture wardrobe at (0,0) size 1800x600 clear front 0   # error: a clear depth must be positive",
     "furniture wardrobe at (0,0) size 1800x600 clear front 600   # fixed: a positive depth",

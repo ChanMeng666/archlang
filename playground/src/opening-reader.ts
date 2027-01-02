@@ -62,6 +62,22 @@ export const seatingOf: Reader["seatingOf"] = (...args) => required().seatingOf(
 export const symbolCabinet: Reader["symbolCabinet"] = (...args) => required().symbolCabinet(...args);
 export const drawSeating: Reader["drawSeating"] = (...args) => required().drawSeating(...args);
 
+// What only a piece drawn from its back line runs (src/elements/back-line.ts), in the same way.
+export const backClauses: Reader["backClauses"] = (...args) => required().backClauses(...args);
+export const backLineCost: Reader["backLineCost"] = (...args) => required().backLineCost(...args);
+export const bentBacks: Reader["bentBacks"] = (...args) => required().bentBacks(...args);
+export const bentFaces: Reader["bentFaces"] = (...args) => required().bentFaces(...args);
+export const drawBackLine: Reader["drawBackLine"] = (...args) => required().drawBackLine(...args);
+export const drawnAlong: Reader["drawnAlong"] = (...args) => required().drawnAlong(...args);
+export const frontPhrase: Reader["frontPhrase"] = (...args) => required().frontPhrase(...args);
+export const frontsOfBack: Reader["frontsOfBack"] = (...args) => required().frontsOfBack(...args);
+export const placeBackLine: Reader["placeBackLine"] = (...args) => required().placeBackLine(...args);
+export const readBackLine: Reader["readBackLine"] = (...args) => required().readBackLine(...args);
+export const resolveBackLine: Reader["resolveBackLine"] = (...args) => required().resolveBackLine(...args);
+export const standingArms: Reader["standingArms"] = (...args) => required().standingArms(...args);
+export const standingFronts: Reader["standingFronts"] = (...args) => required().standingFronts(...args);
+export const turnedLine: Reader["turnedLine"] = (...args) => required().turnedLine(...args);
+
 // What only a tall cabinet's `sections` runs (src/elements/cabinet-sections.ts), in the same way.
 export const readSections: Reader["readSections"] = (...args) => required().readSections(...args);
 export const startsSections: Reader["startsSections"] = (...args) => required().startsSections(...args);

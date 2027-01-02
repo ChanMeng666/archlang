@@ -135,9 +135,13 @@ A GLB draws every wall in one material: a `wall … material brick` is not in th
 `wall-material-not-in-glb` row under `assumptions` for each such word.
 
 A room's `floor_offset` is not drawn yet: the room, its doors and its windows stand on the storey floor, and
-`assumptions` has a `room-floor-offset-omitted` row for each such room. Nor are a window's `reveal` and `frame`: its
-frame stands in the middle of the wall, and `assumptions` has a `window-reveal-omitted` row for it. Where the
-core cannot write the plan as Plan JSON, each window has a `window-reveal-unknown` row instead.
+`assumptions` has a `room-floor-offset-omitted` row for each such room. A section or an elevation also says so in a
+note, with the level the plan gives each of these floors. It names up to eight rooms and counts the rest.
+Nor are a window's `reveal` and `frame`: its frame stands in the middle of the wall, and `assumptions` has a
+`window-reveal-omitted` row for it. Where the core cannot write the plan as Plan JSON, each
+window has a `window-reveal-unknown` row instead.
+A door that writes `leaf` is built that wide. No door frame fills the gap beside it, and `assumptions` has a
+`door-leaf-frame-omitted` row for it.
 
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double

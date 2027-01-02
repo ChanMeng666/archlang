@@ -30,7 +30,7 @@ import { writeFileSync } from "node:fs";
 import { compile, describe, lint, toDxf } from "@chanmeng666/archlang";
 
 // One function, one plan: the parameters are ordinary JavaScript numbers.
-function studio({ width, depth, door = 900 }) {
+function studio({ width = 5000, depth = 4000, door = 900 }) {
   return `plan "Studio ${width}x${depth}" {
   units mm
   grid 50
@@ -43,8 +43,8 @@ function studio({ width, depth, door = 900 }) {
 
 for (const width of [4000, 5000, 6000]) {
   const source = studio({ width, depth: 4000 });
-  const { svg, diagnostics, scene } = compile(source);
-  if (diagnostics.some((d) => d.severity === "error")) throw new Error(diagnostics[0].message);
+  const { svg, errors, scene } = compile(source);
+  if (!scene) throw new Error(errors[0]?.message); // A plan with errors has no scene.
   writeFileSync(`studio-${width}.svg`, svg);
   writeFileSync(`studio-${width}.dxf`, toDxf(scene));
   const { totals } = describe(source);
@@ -98,11 +98,12 @@ optional package when called, so `await` them:
 import { writeFileSync } from "node:fs";
 import { compile, renderPng, toPdf } from "@chanmeng666/archlang";
 
-const { scene } = compile(`plan "Studio" {
+const { errors, scene } = compile(`plan "Studio" {
   units mm
   room id=main at (0,0) size 5000x4000 label "Studio" uses living
   walls from rooms exterior 200 partition 100
 }`);
+if (!scene) throw new Error(errors[0]?.message);
 writeFileSync("studio.pdf", await toPdf(scene)); // npm install pdfkit
 writeFileSync("studio.png", await renderPng(scene)); // npm install @resvg/resvg-js
 ```

@@ -48,6 +48,7 @@ import { diag } from "../diag.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";
+import { facesOf } from "../piece-faces.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-catalog.js";
 import { cutPlaneLayer, frontClearanceMm, requiresWall, servedAtBack, wallSideOf } from "../fixtures-catalog-facts.js";
@@ -77,6 +78,7 @@ import {
   nearerSideWall,
   roomOf,
   wcWorld,
+  floorUnder,
   windowBehindHead,
 } from "./clearance-measure.js";
 import { wcZoneClear } from "./wc-front-zone.js";
@@ -969,8 +971,12 @@ export function placementClear(
   }
   pay?.(others.length);
   for (const f of others) {
-    const c = f.poly ? 0 : frontNeedMm(ctx.rules, f.category);
-    if (c > 0 && blocksFrontAt(ctx, f, c, piece, self)) return false;
+    if (f.poly && !f._back) continue;
+    const c = frontNeedMm(ctx.rules, f.category);
+    if (c <= 0) continue;
+    const faces = facesOf(f);
+    if (faces.length > 1) pay?.(faces.length - 1);
+    if (faces.some((g) => blocksFrontAt(ctx, g, c, piece, self))) return false;
   }
   if (!pay && placementsSpent(ctx)) return false; // refused just now, and filed there
   // The headboard of a proposed bed must clear the low windows too, including on
@@ -979,7 +985,8 @@ export function placementClear(
   const head = bedHead(category, fr, rotate);
   if (head && high !== null) {
     if (!takeFront(ctx, ctx.windows.length)) return false;
-    if (ctx.windows.some((w) => windowBehindHead(head, w, high) > 0)) return false;
+    const floor = ctx.windows.length > 0 ? floorUnder(piece as RFurniture, ctx, pay) : 0;
+    if (ctx.windows.some((w) => windowBehindHead(head, w, high, floor) > 0)) return false;
   }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.

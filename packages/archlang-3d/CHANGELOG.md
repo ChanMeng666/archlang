@@ -13,16 +13,24 @@
   footrests to 30 mm. Nothing is built below the floor (card RM9.1031).
 - `assumptions` has a `room-floor-offset-omitted` row for each room that writes a `floor_offset` other than 0: the
   preview does not raise or lower a floor yet, so the room, its doors and its windows stand on the storey floor
-  (card RM9.975).
+  (card RM9.975). `archlang3d section` and `elevation` say it in a note on the sheet, on stderr and in `--json`'s
+  `notes`, with the level the plan gives each floor (card RM9.1096). See
+  [the room clause](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#room).
 - A `glazed_sliding` door with `slide both`, which the plan draws as four panels, is built as four closed panels.
   The preview does not open its middle two yet: its panels stand still in the walk, and with `--doors plan` it stays closed
   and `assumptions` has a `door-pose-plan-no-swing` row for it (card RM9.1063).
 - `assumptions` has a `window-reveal-omitted` row for each window that writes `reveal` or `frame`: the preview does not
   build them yet, so the frame stands in the middle of its wall. Where the core cannot write the plan as Plan JSON, which
   says which windows these are, each window has a `window-reveal-unknown` row instead (card RM9.1112).
+- A door that writes `leaf` is built that wide. The preview builds no door frame, so the gap beside the leaf stays open, and
+  `assumptions` has a `door-leaf-frame-omitted` row for each such door (#2857).
 
 ### Fixed
 
+- A plan with errors is refused with the file, the line and the mistake in words, by every command that reads a plan:
+  `b.arch:2:3: Room "a" must have a positive size (E_ROOM_SIZE)`. The advice names a command that exists,
+  `npx -y @chanmeng666/archlang validate b.arch`. With `--json`, and from `adaptPlan`, each of `refusal.diagnostics` has a new `line` and
+  `col` beside its `span` (card RM9.1068).
 - `assumptions` lists the reveal round a window (`window-reveal-lining`) as it is built. It gave a head piece (`head: true`) to
   a window too narrow to have one, and in a curved wall just over 62 mm thick where the head, or all of the reveal, was
   too thin to build (card RM9.1049).

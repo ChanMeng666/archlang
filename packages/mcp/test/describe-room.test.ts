@@ -10,6 +10,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { runArch } from "../../../test/helpers/cli.js";
 import { sha256Hex } from "../src/tools.js";
 import { call, codes, connect, TWO_ROOMS, TWO_STOREY } from "./helpers.js";
+import { inToolWords } from "./tool-words.js";
 
 const EXAMPLES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../examples");
 const example = (name: string) => readFileSync(resolve(EXAMPLES, `${name}.arch`), "utf8");
@@ -75,7 +76,9 @@ describe("describe without `room`, `level` or `select`", () => {
       const diagnostics = s.diagnostics.map((d) => diagnosticToJson(source, d));
       const { ok, ...facts } = s;
       const before = { ok, ...(ok ? {} : { error_kind: "source" }), ...facts, diagnostics };
-      expect(await askText({ source }), file).toBe(JSON.stringify({ ...before, source_hash: await sha256Hex(source) }));
+      expect(await askText({ source }), file).toBe(
+        JSON.stringify(inToolWords({ ...before, source_hash: await sha256Hex(source) })),
+      );
     }
   }, 60_000);
 });
@@ -316,7 +319,7 @@ describe("describe with `select`", () => {
     expect(real).not.toContain("sources");
     const sources = await refusal({ select: "rooms,sources" });
     expect(sources).toContain("this tool does not compute");
-    expect(sources).toContain("`archlang describe --sources`");
+    expect(sources).toContain("the command line's `describe` does");
     expect(await refusal({ select: "source" })).not.toContain("did you mean");
     expect(await refusal({ select: "levels", room: "hall" })).toContain("leave out `room` and `level`");
     for (const select of ["", " , "]) expect(await refusal({ select })).toContain("names no field");

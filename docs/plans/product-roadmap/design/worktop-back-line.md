@@ -2,7 +2,11 @@
 
 **Proposal for [#2836](https://github.com/ChanMeng666/archlang/issues/2836), from
 [LB-Mike's sketch](https://github.com/ChanMeng666/archlang/issues/2836#issuecomment-8302978589).**
-The idea and the four examples are LB-Mike's. The new syntax isn't available in ArchLang yet.
+The idea and the four examples are LB-Mike's.
+
+**Where it stands.** Steps 2 and 3 of [section 7](#7-building-it-in-steps) are built: `worktop`, `counter` and words
+the catalogue doesn't know, with their fronts and `clear front`. [docs/furniture.md](../../../furniture.md#drawn-from-the-back-line)
+describes the form as it works today. A sink or a hob set into the worktop, sofas and 3D are still to come.
 
 You write where the back of the worktop runs and how deep it is. ArchLang works out the front.
 
@@ -287,10 +291,12 @@ For the U with its arms too close, `describe()` would hold:
 **Recommendation.** Start with `worktop`, `counter`, `sofa`, `couch` and words the catalogue doesn't know.
 
 - Each has a drawing in section 2, and together they cover your examples.
-- `desk`, `bench`, `wardrobe`, `bookshelf` and `upper_cabinet` are good next ones. Each needs its own
-  look at a bend first.
+- **Next, as LB-Mike asked:** `upper_cabinet` first, then `bookshelf`. Each needs its own look at a bend first.
+  `desk`, `bench` and `wardrobe` can follow.
 - A `bed`, a `wc` or a `dining_table` has one shape and never gets this form.
-- A refused kind gets a message that lists the kinds that work. For `sofa_l` it says to write `sofa`.
+- A refused kind gets a message that lists the kinds that work. For `sofa_l` it says to write `sofa`. Until step 5
+  brings sofas, `sofa` and `couch` are refused too, and the message points at `sofa_l at … size …`, which works
+  today. Telling someone to write a `sofa` that is refused would send them round in a circle.
 - `sofa_l` with a `size` stays as it is.
 
 **Alternative.** Accept every kind and draw a plain outline. A plan written that way would change its
@@ -340,7 +346,9 @@ The limits themselves stay as they are. #2849 draws on the same space, so measur
 
 - **Release steps 2 and 3 together.** Until step 3 is in, `clear front` on a back line is refused
   rather than accepted and not measured.
-- **Later, each on its own:** other angles, more kinds, `clear back`, `clear left` and `clear right`.
+- **Other angles are a later feature**, as LB-Mike asked. Until then a segment that leans is refused, and the message
+  says that segments run straight across or straight down the page for now, and where the point would go.
+- **Later, each on its own:** more kinds, `clear back`, `clear left` and `clear right`.
 
 **Limits on work.** At most five segments give at most five fronts, five strips and a fixed number of lines
 to draw. Points are counted against the step budget before they are read, so a very long list is

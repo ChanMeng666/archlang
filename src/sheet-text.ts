@@ -54,6 +54,8 @@ export const SHEET_WORDS = {
   width: "WIDTH",
   type: "TYPE",
   hand: "HAND",
+  leaf: "LEAF",
+  clear_opening: "CLEAR",
   outdoor_schedule: "OUTDOOR SCHEDULE",
   fixture_schedule: "FIXTURE SCHEDULE",
   fixture_room: "ROOM",

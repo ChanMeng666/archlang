@@ -938,6 +938,19 @@ function levelOf(
       rule: "window-reveal-omitted",
     });
   }
+  for (const d of of("door")) {
+    // The leaves are the core's own, as wide as `leaf` says; the door frame beside them is not built. `clear opening`
+    // is read by the checks and draws nothing, so it has no row. An older core writes no `leaf`.
+    if (d.leaf === undefined || !(d.leaf * (d.doorKind === "double" ? 2 : 1) < d.width)) continue;
+    ledger.push({
+      kind: "door",
+      id: d.id,
+      field: "leaf",
+      value: `built ${d.leaf} mm wide, as \`leaf\` says: the opening stays open beside it, where no door frame is built`,
+      provenance: "authored",
+      rule: "door-leaf-frame-omitted",
+    });
+  }
   const lifts = floorLifts(rooms, floorOverlaps(rooms));
   const floors = rooms.map((f) => {
     const lift = lifts.get(f.id);

@@ -7,10 +7,12 @@ import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
 import { type WallSegment, hasClosingSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
+import { ownSizes, sizesChange } from "./door-sizes.js";
 import { revealChange, revealText } from "./elements/reveal.js";
 import type { RClearAllow, RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import {
   allowKey,
+  backText,
   faceDetail,
   facesFloor,
   keyOf,
@@ -134,17 +136,24 @@ function seatingDetail(a: RFurniture, b: RFurniture): string {
   return seatedEdge(a) !== seatedEdge(b) ? "seated at another edge" : "";
 }
 
+/** A piece's back line, where it changed in more than the outline. */
+function backDetail(a: RFurniture, b: RFurniture): string {
+  const [was, is] = [backText(a), backText(b)];
+  return was === is ? "" : `back line ${was} → ${is}`;
+}
+
 /** A tall cabinet's `sections`, where they changed. */
 function sectionsDetail(a: RFurniture, b: RFurniture): string {
   const [was, is] = [sectionsText(a), sectionsText(b)];
   return was === is ? "" : `sections ${was} → ${is}`;
 }
 
-/** A piece's written `clear`, `seating`, `sections` and `facing`, where they changed. */
+/** A piece's written `clear`, `seating`, `back`, `sections` and `facing`, where they changed. */
 export const pieceDetail = (a: RFurniture, b: RFurniture): string =>
   [
     clearDetail(a, b),
     seatingDetail(a, b),
+    backDetail(a, b),
     sectionsDetail(a, b),
     a._facing === b._facing ? "" : `facing ${a._facing ?? "none"} → ${b._facing ?? "none"}`,
   ]
@@ -170,7 +179,13 @@ export function revealDetail(a: ResolvedElement | undefined, b: ResolvedElement 
   return was === is ? [] : [revealChange(was!, is!)];
 }
 
-/** What changed of the fields `writtenAside` (`src/id-deltas.ts`) adds to an element's key. */
+/** A door's own `leaf` and `clear opening`, where they changed. */
+export function sizesDetail(a: ResolvedElement | undefined, b: ResolvedElement | undefined): string[] {
+  const [was, is] = [a, b].map((d) => ownSizes(d?.kind === "door" ? d : undefined));
+  return was === is ? [] : [sizesChange(was!, is!)];
+}
+
+/** What changed of a door's own sizes and of the fields `writtenAside` (`src/id-deltas.ts`) adds to an element's key. */
 export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
   const parts = (): string[] => {
     if (a.kind === "furniture" && b.kind === "furniture") return [...mirrorDetail(a, b), pieceDetail(a, b)];
@@ -186,7 +201,7 @@ export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
     if (a.kind === "route" && b.kind === "route")
       return nowDetail(!!a._shown, !!b._shown, "now shown", "no longer shown");
     if (a.kind === "door" && b.kind === "door")
-      return [faceDetail(a, b) ?? "", ...writtenDetail("head", a._head, b._head)];
+      return [faceDetail(a, b) ?? "", ...writtenDetail("head", a._head, b._head), ...sizesDetail(a, b)];
     if (a.kind === "opening" && b.kind === "opening") return writtenDetail("head", a._head, b._head);
     if (a.kind === "window" && b.kind === "window") {
       const [p, q] = [a._corner?.at, b._corner?.at];
@@ -266,7 +281,13 @@ function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined 
   // The same ring written another way (PS0.22) has other segments in order and is the same room.
   if (!shift && a.kind === "room" && b.kind === "room") {
     const [p, q] = [roomAsRewritten(a), roomAsRewritten(b)];
-    if (p !== a && q !== b && sameFingerprint(keyOf({ kind, poly: p.poly }), keyOf({ kind, poly: q.poly })))
+    if (
+      p.poly &&
+      q.poly &&
+      !p.circle &&
+      !q.circle &&
+      sameFingerprint(keyOf({ kind, poly: p.poly }), keyOf({ kind, poly: q.poly }))
+    )
       return undefined;
   }
   if (!shift) return { kind, change: "resized", detail: shapeDetail(before, after) };

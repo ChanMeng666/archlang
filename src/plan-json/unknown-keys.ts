@@ -102,6 +102,8 @@ export const MEANT: Readonly<Record<string, Readonly<Record<string, readonly [ke
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+const nil = (v: unknown): boolean => v === undefined || v === null;
+
 /** Produced by `planToJson` and ignored on input, by the schema's own words: read past, never offered. */
 const outputOnly = (s: Shape): boolean => s.description?.startsWith("Output-only") ?? false;
 
@@ -259,7 +261,8 @@ export function noteUnknownKeys(json: unknown, val: Validator): void {
     if (!props || (Object.hasOwn(props, "instance") && value.instance !== undefined)) return;
     for (const key of Object.keys(value)) {
       // A component's `body` has the root's own row arrays, so the root's words are its words.
-      if (Object.hasOwn(props, key)) visit(value[key], props[key]!, key === "body" ? "plan" : key, `${path}/${key}`);
+      const known = Object.hasOwn(props, key) && !(family === "furniture" && key === "depth" && nil(value.back));
+      if (known) visit(value[key], props[key]!, key === "body" ? "plan" : key, `${path}/${key}`);
       // `$schema` is how an editor finds the schema of a JSON file: it says nothing about the plan.
       else if (!val.refused.has(`${path}/${key}`) && !(path === "" && key === "$schema"))
         note(shape, family, key, path, value);

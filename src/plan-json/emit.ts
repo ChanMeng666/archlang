@@ -453,6 +453,8 @@ function emitOpening(o: OpeningJson): string {
     if (o.slide) line += ` slide ${o.slide}`;
     if (o.open !== undefined) line += ` open ${num(o.open)}`;
     if (o.lift) line += ` lift ${o.lift}${o.lift === "high" ? ` ${num(o.lift_high!)}` : ""}`;
+    if (o.leaf !== undefined) line += ` leaf ${num(o.leaf)}`;
+    if (o.clear_opening !== undefined) line += ` clear opening ${num(o.clear_opening)}`;
   }
   // The validator above holds a window's `hinge` to a kind that takes it.
   if (o.kind === "window" && o.hinge) line += ` hinge ${o.hinge}`;
@@ -485,6 +487,15 @@ function emitSections(f: FurnitureJson): string {
 function emitFurniture(f: FurnitureJson): string {
   let line = `  furniture ${idAttr(f)}${f.category}`;
   const labelClause = f.label !== undefined ? ` label ${q(f.label)}` : "";
+  if (f.back) {
+    line += ` back ${f.back.map((p) => `(${num(p.x)},${num(p.y)})`).join(" ")} depth ${num(f.depth!)}`;
+    if (f.side === "right") line += " side right";
+    line += labelClause;
+    if (f.clear_front !== undefined) line += ` clear front ${num(f.clear_front)}`;
+    for (const a of f.clear_allow?.front ?? []) line += ` allow ${a.kind}`;
+    if (f.room) line += ` in ${f.room}`;
+    return line;
+  }
   if (f.polygon) {
     line += ` polygon ${f.polygon.map((p) => `(${num(p.x)},${num(p.y)})`).join(" ")}`;
     line += labelClause + emitSeating(f);

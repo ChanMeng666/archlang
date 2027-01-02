@@ -1,4 +1,5 @@
 /** Resolve the jamb direction and width limit of a doorway on a curved wall. */
+import { type DoorSizes, sizesToMatch } from "../door-sizes.js";
 import { fmt3 } from "../num-format.js";
 import type { WallSegment } from "../geometry.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
@@ -17,7 +18,13 @@ export function readDoorwayWidth(ctx: ParseCtx, read = (parser: ParseCtx) => par
 }
 
 /** Parallel jambs must cross the inner circle. Tangency leaves no wall beyond the jamb. */
-export function doorwayJambs(host: WallSegment | null, width: number, ctx: ResolveCtx, node: DoorNode | OpeningNode) {
+export function doorwayJambs(
+  host: WallSegment | null,
+  width: number,
+  ctx: ResolveCtx,
+  node: DoorNode | OpeningNode,
+  sizes: DoorSizes = {},
+) {
   if (!host?.arc) return {};
   if (!jambsFit(host.arc, width, host.thickness, "parallel")) {
     // Keep the old radial cut in the demolition drawing. The standing
@@ -28,11 +35,13 @@ export function doorwayJambs(host: WallSegment | null, width: number, ctx: Resol
     const candidate = (Math.ceil(limit / step) - 1) * step;
     const max = ctx.snap(Number(fmt3(candidate))) >= limit ? candidate - step : candidate;
     const literal = literalWidths.get(node.width);
+    // A width the door's own sizes do not fit in is no fix by itself: the message says what comes down with it.
+    const match = sizesToMatch(sizes, { width: max });
     ctx.diag({
       severity: "error",
       code: "E_ARC_DOORWAY_WIDTH",
       span: node.span,
-      ...(max > 0 && literal && ownStatement(ctx)
+      ...(max > 0 && literal && !match && ownStatement(ctx)
         ? {
             fixes: [
               {
@@ -46,7 +55,7 @@ export function doorwayJambs(host: WallSegment | null, width: number, ctx: Resol
         : {}),
       message:
         max > 0
-          ? `Doorway "${ctx.id}": parallel jambs must cross the narrow wall face. Use \`width ${fmt3(max)}\` at most (mm).`
+          ? `Doorway "${ctx.id}": parallel jambs must cross the narrow wall face. Use \`width ${fmt3(max)}\` at most (mm)${match}.`
           : `Doorway "${ctx.id}": no positive whole grid step fits. Increase the radius or reduce the wall thickness.`,
     });
   }

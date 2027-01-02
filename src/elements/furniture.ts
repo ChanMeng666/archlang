@@ -1,6 +1,7 @@
 /**
  * `furniture [id=] <category> [id=] at (x,y) size WxH [label "…"]` — outlined fill + label; the
  * clauses after the placement come in any order (`src/clause-order.ts`).
+ * `furniture <kind> back (x,y) (x,y)… depth <mm>` reads the line its back runs on (`./back-line.ts`).
  *
  * Step meter (`MAX_EVAL_STEPS`, `src/expr.ts`): the wall searches are charged before they read,
  * per wall and wall point scanned (`anchor`, `against`, an edge against the walls), the copy of
@@ -52,6 +53,15 @@ import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { dashedPattern, mapSceneNode } from "./glyph-lib.js";
+import {
+  drawnAlong,
+  backClauses,
+  backLineCost,
+  drawBackLine,
+  placeBackLine,
+  readBackLine,
+  resolveBackLine,
+} from "./back-line.js";
 import { besideRoom } from "./furniture-beside.js";
 import { readSections, resolveSections, startsSections } from "./cabinet-sections.js";
 import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating, symbolCabinet } from "./seating.js";
@@ -233,6 +243,7 @@ export const furniture: ElementDef = {
     // room-relative `in <room> centered|anchor …`.
     let at: FurnitureNode["at"];
     let polygon: FurnitureNode["polygon"];
+    let back: FurnitureNode["back"];
     const straightOnly = () =>
       ctx.fail("A furniture polygon takes straight edges, and only label, seating and in <room>");
     let against: FurnitureNode["against"];
@@ -247,6 +258,8 @@ export const furniture: ElementDef = {
       do polygon.push(ctx.parsePoint());
       while (ctx.isType("lparen"));
       if (ctx.isKeyword("arc") && ctx.peek(1).type !== "equals") straightOnly();
+    } else if (ctx.isKeyword("back") && ctx.peek(1).type === "lparen") {
+      back = readBackLine(ctx);
     } else if (ctx.isKeyword("against") && !ctx.isKeyword("wall", 1)) {
       // `against <room>.<edge> [offset <mm>]` (ADR 0028 §5a, ADR 0029 §2): the edge is read
       // through the group's datum reader at resolve, which refuses anything else.
@@ -498,9 +511,11 @@ export const furniture: ElementDef = {
     readClauses(
       ctx,
       "furniture",
-      polygon
-        ? clauses.map((c) => (["label", "in", "seating"].includes(c.word) ? c : { ...c, read: straightOnly }))
-        : clauses,
+      back
+        ? backClauses(ctx, clauses)
+        : polygon
+          ? clauses.map((c) => (["label", "in", "seating"].includes(c.word) ? c : { ...c, read: straightOnly }))
+          : clauses,
     );
     // A word that begins no statement here, so nothing that parsed is refused.
     if (isClause(ctx, "allow") && !ctx.isStatementStart("allow"))
@@ -511,6 +526,7 @@ export const furniture: ElementDef = {
       category,
       ...(at ? { at } : {}),
       ...(polygon ? { polygon } : {}),
+      ...(back ? { back } : {}),
       ...(against ? { against } : {}),
       ...(againstEdge ? { againstEdge } : {}),
       ...(place ? { place } : {}),
@@ -555,6 +571,10 @@ export const furniture: ElementDef = {
       // The word still decides which checks read an outline, so a slip in it is said (HUNT-59, item 12).
       noteUnknownCategory(ctx, id, n);
       return seated(n, resolveFootprint(n, n.polygon, ctx), ctx);
+    }
+    if (n.back) {
+      noteUnknownCategory(ctx, id, n);
+      return resolveBackLine(n, ctx, (c) => resolveClear(id, c, ctx));
     }
     // Authored dims: plan w×h for `at`/`in`, wall-relative along×depth for `against`. When
     // `size` is omitted, a fixture with a catalogued footprint takes it under every placement
@@ -826,7 +846,7 @@ export const furniture: ElementDef = {
     const f = resolved as RFurniture;
     // A stool is two circles, and the cabinets' face one line in place of the symbol's own.
     const seats = f._seating ? 1 + 2 * f._seating.stools : 0;
-    if (f.poly) return f.poly.length + 2 + seats;
+    if (f.poly) return f._back ? backLineCost(f) : f.poly.length + 2 + seats;
     const deg = f.rotate ?? 0;
     const swap = deg === 90 || deg === 270;
     const pw = swap ? f.size.h : f.size.w;
@@ -847,6 +867,8 @@ export const furniture: ElementDef = {
         : plain
           ? own.concat(seatingOf(f)!.stools.map((pts) => ({ ...own[0]!, prim: { t: "polygon", pts } })))
           : drawSeating(f, own, theme, sizes);
+    const line = f.poly && f._back && !plain ? drawBackLine(f, theme, sizes) : null;
+    if (line) return line;
     if (f.poly) return whole(renderFootprint(f, f.poly, () => drawnOutlinePoint(f.poly!), ctx));
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
@@ -899,6 +921,7 @@ export const furniture: ElementDef = {
     const r = t.rect(el.at, el.size);
     const out: RFurniture = { ...el, id, at: r.at, size: r.size };
     if (el.room !== undefined) out.room = t.nsId(el.room);
+    if (el._back) return placeBackLine(out, t);
     if (el.poly) {
       chargeSteps(el.poly.length);
       out.poly = el.poly.map((p) => t.point(p));
@@ -2013,19 +2036,24 @@ function noteUnknownCategory(ctx: ResolveCtx, id: string, n: FurnitureNode): voi
   const near = set.has(lower) ? lower : nearestFurniture(category);
   if (near === null) return;
   const span = wordSpanOf(n) ?? n.span;
+  // A kind that has no drawing along a line is no fix for a word written with one.
+  const refused = n.back !== undefined && !drawnAlong(near);
   ctx.diag({
     severity: "warning",
     code: "W_UNKNOWN_FURNITURE",
-    message: n.polygon
-      ? `Furniture "${id}" is ${an(`"${category}"`)}, which is not a catalogued kind, so the checks that go by kind leave its outline out — did you mean "${near}"?`
-      : `Furniture "${id}" is ${an(`"${category}"`)}, which is not a catalogued kind, so it draws as a blank rectangle — did you mean "${near}"?`,
+    message:
+      n.polygon || n.back
+        ? `Furniture "${id}" is ${an(`"${category}"`)}, which is not a catalogued kind, so the checks that go by kind leave its outline out — did you mean "${near}"?`
+        : `Furniture "${id}" is ${an(`"${category}"`)}, which is not a catalogued kind, so it draws as a blank rectangle — did you mean "${near}"?`,
     hints: [
-      n.polygon
-        ? `Write \`furniture ${near} polygon …\` so the checks for ${an(near)} read it, or add a \`label\` if "${category}" is a piece of your own.`
-        : `Write \`furniture ${near} …\` for the catalogued symbol, or add a \`label\` if "${category}" is a piece of your own.`,
+      refused
+        ? `\`${near}\` cannot be drawn from its back line yet: place it with \`at (x,y) size <w>x<h>\`, or add a \`label\` if "${category}" is a piece of your own.`
+        : n.polygon || n.back
+          ? `Write \`furniture ${near} ${n.back ? "back" : "polygon"} …\` so the checks for ${an(near)} read it, or add a \`label\` if "${category}" is a piece of your own.`
+          : `Write \`furniture ${near} …\` for the catalogued symbol, or add a \`label\` if "${category}" is a piece of your own.`,
     ],
     ...(span ? { span } : {}),
-    ...fixesFrom(categoryFix(ctx, n, near)),
+    ...(refused ? {} : fixesFrom(categoryFix(ctx, n, near))),
   });
 }
 

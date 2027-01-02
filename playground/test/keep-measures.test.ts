@@ -257,6 +257,24 @@ suite("selecting the opening reader before compilation", () => {
     expect(mentionsDeferred("furniture seating at (0,0) size 2400x600 # more seating")).toBe(false);
   });
 
+  it("asks for it for a piece drawn from its back line, and not for the word", () => {
+    for (const source of [
+      "furniture worktop back (0,0)",
+      "furniture worktop back\n(0,0)",
+      "furniture x back # its line\n (0,0)",
+    ])
+      expect(mentionsDeferred(source), source).toBe(true);
+    for (const source of [
+      "# the back door is at the back",
+      "furniture back at (0,0) size 900x600",
+      "let back = 100",
+      "# its back (north)",
+      "# the back\n# wall",
+      "furniture worktop back",
+    ])
+      expect(mentionsDeferred(source), source).toBe(false);
+  });
+
   it("asks for the reader for a tall cabinet's sections, and not for the kind of piece", () => {
     for (const clause of [
       "at (0,0) size 600x600 sections height 2400 {",

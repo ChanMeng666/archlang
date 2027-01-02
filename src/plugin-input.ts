@@ -8,7 +8,8 @@
  * plan that resolves is read exactly once, with the plugins as they were given.
  *
  * The list itself is read first and once ({@link checkedOptions}, RM9.1004), and what is no element definition is
- * reported where the plan comes to need it ({@link withPluginInput}).
+ * reported where the plan comes to need it ({@link withPluginInput}). The other options of `compile()` are read by
+ * {@link readCompileOptions} (RM9.1068).
  *
  * Apart from the parser because the playground's compiler chunk takes no plugins and carries none of
  * this. It comes in where `PLUGIN_CHECKS` does (`src/plugin-shape-check.ts`).
@@ -18,9 +19,10 @@ import type { AstElement, KeepNode, KeepRef, OpeningAttach, Statement } from "./
 import { hasStatementRow, statementReads } from "./cursor-reads.js";
 import { type Diagnostic, ParseError } from "./diagnostics.js";
 import { echoName } from "./element-name.js";
-import { StepLimitSignal } from "./expr.js";
+import { closest, StepLimitSignal } from "./expr.js";
 import { BUILTIN_REGISTRY, type ElementDef, pluginDefOf } from "./registry.js";
 import { ELEMENT_METHODS, OPTIONAL_METHODS, undrawable } from "./plugin-shape-check.js";
+import type { CompileOptions } from "./types.js";
 import { pluginStatements } from "./while-deprecation.js";
 
 const MESSAGE = "Invalid plugin statement";
@@ -51,6 +53,9 @@ const HOOKS = [
   "cadPart",
   "annotationFootprint",
 ] as const;
+
+/** The overlays `compile()` draws. */
+const OVERLAYS = ["circulation", "headroom", "woflv"] as const satisfies CompileOptions["overlays"];
 
 const HINT = `Write each entry as \`{ kind, keyword, ${ELEMENT_METHODS.join(", ")} }\`: two strings, then functions. \`registerElement(def)\` checks one.`;
 const SPREAD = "Spread the inner array: `plugins: [...defs]`.";
@@ -117,6 +122,108 @@ export function checkedOptions<O extends { plugins?: ElementDef[] | undefined }>
   copy.plugins = list.defs;
   return copy;
 }
+
+/** What each option of `compile()` holds, in words, and whether a value is one. `plugins` has its own reading above. */
+const COMPILE_OPTIONS: { [K in Exclude<keyof CompileOptions, "plugins">]-?: OptionRule } = {
+  width: { wants: "a number", ok: (v) => typeof v === "number" },
+  noCache: flag(),
+  annotate: flag(),
+  overlays: {
+    wants: `an array of ${OVERLAYS.map((o) => `"${o}"`).join(", ")}`,
+    among: OVERLAYS,
+    ok: (v) => Array.isArray(v) && v.every((o) => (OVERLAYS as readonly unknown[]).includes(o)),
+  },
+  drawingOnly: flag(),
+  plainFurniture: flag(),
+  onError: { wants: '"svg"', ok: (v) => v === "svg" },
+  accessible: { wants: "`true`, `false` or an object", ok: (v) => typeof v === "boolean" || isObject(v) },
+  view: { wants: '"iso" or "axon"', ok: (v) => v === "iso" || v === "axon" },
+  theme: {
+    wants: "an object of theme colours and sizes",
+    ok: isObject,
+    hint: "For a built-in theme, import `THEMES` and pass `theme: THEMES.blueprint`, or write `theme blueprint` in the plan.",
+    drop: true,
+  },
+  backend: { wants: "a geometry backend object", ok: isObject, drop: true },
+  hatches: { wants: "an array of hatch definitions", ok: Array.isArray, drop: true },
+  themes: { wants: "an array of theme definitions", ok: Array.isArray, drop: true },
+  world: { wants: "a `World` object", ok: isObject, drop: true },
+};
+
+interface OptionRule {
+  wants: string;
+  ok(v: unknown): boolean;
+  hint?: string;
+  /** What a list may hold. */
+  among?: readonly unknown[];
+  /** A wrong value is left out: it could only be passed over, or break the compile. */
+  drop?: true;
+}
+
+function flag(): OptionRule {
+  return { wants: "`true` or `false`", ok: (v) => typeof v === "boolean" };
+}
+
+function isObject(v: unknown): boolean {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/**
+ * The options of `compile()` it cannot use: a name it does not know, or a value of the wrong kind (RM9.1068). Each is
+ * a warning at offset 0, as a wrong `plugins` is an error there, and the plan is still drawn. `compile()` used to
+ * pass over most of them in silence. At most {@link MAX_REFUSED} are reported, and no more names are read.
+ */
+export function readCompileOptions(given: CompileOptions): { opts: CompileOptions; wrong: Diagnostic[] } {
+  const wrong: Diagnostic[] = [];
+  const warn = (message: string, hint?: string) =>
+    wrong.push({
+      severity: "warning",
+      code: "W_COMPILE_OPTION",
+      message,
+      span: { start: 0, end: 0 },
+      ...(hint ? { hints: [hint] } : {}),
+    });
+  if (!isObject(given)) {
+    warn(
+      `The options of \`compile()\` must be an object, not ${sortOf(given)}.`,
+      "Write `compile(source, { width: 900 })`.",
+    );
+    return { opts: {}, wrong };
+  }
+  const dropped = new Set<string>();
+  for (const name in given) {
+    if (name === "plugins") continue; // Read once, by `checkedOptions`.
+    const rule = Object.hasOwn(COMPILE_OPTIONS, name)
+      ? COMPILE_OPTIONS[name as keyof typeof COMPILE_OPTIONS]
+      : undefined;
+    if (!rule) {
+      // By its name alone: reading the value of an option nobody reads could throw.
+      const near = closest(name, [...Object.keys(COMPILE_OPTIONS), "plugins"]);
+      warn(`\`compile()\` has no option \`${echoName(name, 80)}\`.`, near ? `Did you mean \`${near}\`?` : undefined);
+    } else {
+      const value = given[name as keyof CompileOptions] as unknown;
+      if (nil(value) || rule.ok(value)) continue;
+      // A list is named by its first wrong entry.
+      const { among } = rule;
+      const list = among && Array.isArray(value);
+      const what = list ? `one with ${shown(value.find((entry) => !among.includes(entry)))}` : shown(value);
+      warn(`The option \`${name}\` must be ${rule.wants}, not ${what}.`, rule.hint);
+      if (rule.drop) dropped.add(name);
+    }
+    if (wrong.length === MAX_REFUSED) break;
+  }
+  if (!dropped.size) return { opts: given, wrong };
+  const opts: Record<string, unknown> = {};
+  // `for…in`, not a spread: an option may be inherited.
+  for (const name in given) if (!dropped.has(name)) opts[name] = given[name as keyof CompileOptions];
+  return { opts, wrong };
+}
+
+/** A wrong value as a message names it: a short text itself, else its sort. */
+const shown = (v: unknown): string => {
+  if (typeof v === "string") return JSON.stringify(echoName(v, 40));
+  return sortOf(v);
+};
 
 /** May a result made with this list be kept by the identity of its definitions? Not when one of them is wrong,
  *  for the caller may put it right in place, nor when one was copied. */
@@ -450,7 +557,7 @@ const REQUIRED: { [K in Statement["kind"]]?: readonly string[] } = {
   door: ["at|attach|between"],
   window: ["at|attach"],
   opening: ["at|attach|between"],
-  furniture: ["category", "at|against|againstEdge|place|polygon"],
+  furniture: ["category", "at|against|againstEdge|place|polygon|back"],
   dim: ["from", "to"],
   column: ["at", "size"],
   stair: ["at|pieces", "size|pieces"],
@@ -494,6 +601,9 @@ const requiredOf = (s: Statement): readonly string[] | undefined =>
 const WITHIN: readonly string[] = [
   "points.*",
   "polygon.*",
+  "back.points",
+  "back.points.*",
+  "back.depth",
   "circle.c",
   "seed.point",
   "rel.dir",

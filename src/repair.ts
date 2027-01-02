@@ -166,6 +166,7 @@ import { clippedFootprintBounds } from "./furniture-relation.js";
 import { clipSteps, outlineSpans } from "./outline-reads.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
+import { facesOf } from "./piece-faces.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
 import { stoolsOf, withStools } from "./seating-stools.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
@@ -1833,6 +1834,8 @@ interface Occupant {
   /** Resolved rect — the live one when `piece` is set. */
   rect: BBox;
   poly?: readonly Point[];
+  /** Each front of a piece drawn from its back line. */
+  fronts?: readonly RFurniture[];
   rotate: number;
   /** What an L-sofa covers of its box at a place ({@link runsReader}); absent for any other piece. */
   drawn?: RunsAt;
@@ -2812,6 +2815,8 @@ const PLACEMENT_WARNINGS = new Set([
 
 /** Why a piece drawn by its outline stays where it is. */
 const FIXED_OUTLINE = "repair does not move a piece drawn by its outline — rewrite the points of its `polygon`";
+/** The same of a piece drawn from its back line, whatever its shape. */
+const FIXED_BACK = "repair does not move a piece drawn from its back line — rewrite the points of its `back`";
 
 const SEATED = "its worktop or its stools stand there — move the island, or change its `seating`, by hand";
 /** Why an island stays where its stools are left in something, whatever else its notes say. */
@@ -2950,7 +2955,7 @@ function noteDependentPlacements(
           result.unresolved.push({
             id: f.id,
             ...(span ? { span } : {}),
-            reason: `${[...codes].join(", ")} — ${f.poly ? FIXED_OUTLINE : seats ? SEATS : SEATED}`,
+            reason: `${[...codes].join(", ")} — ${f._back ? FIXED_BACK : f.poly ? FIXED_OUTLINE : seats ? SEATS : SEATED}`,
             ...(st.level !== undefined ? { level: st.level } : {}),
           });
         if (f.poly) continue;
@@ -3877,6 +3882,7 @@ function placementChecks(
       ...(rf.span && !rf._file ? { span: rf.span } : {}),
       rect: { x: rf.at.x, y: rf.at.y, w: rf.size.w, h: rf.size.h },
       ...(rf.poly ? { poly: rf.poly } : {}),
+      ...(rf.poly && rf._back ? { fronts: facesOf(rf) } : {}),
       ...(drawn ? { drawn } : {}),
       rotate: rf.rotate ?? 0,
       ...(room ? { room } : {}),
@@ -4266,6 +4272,7 @@ function repairStorey(
         return null;
       }
       if (f.polygon) return FIXED_OUTLINE;
+      if (f.back) return FIXED_BACK;
       if (!f.at) return "it has no position clause repair understands — adjust the source";
       if (litNum(f.at.x) === null || litNum(f.at.y) === null)
         return "its coordinates are expressions, so rewriting them would discard that arithmetic — adjust the source";
@@ -4621,11 +4628,17 @@ function repairStorey(
       if (!payWays(byOrd ? 1 : occupants.length)) return [];
       byOrd ??= new Map(occupants.map((q) => [q.ord, q]));
       const o = byOrd.get(ord);
-      if (!o || o.poly) return [];
+      if (!o || (o.poly && !o.fronts)) return [];
       const b = rectOfOccupant(o);
       const zones: BBox[] = [];
       const needs = front(o.category);
-      if (needs > 0) zones.push(frontClearanceRect({ at: b, size: b, rotate: o.piece?.rotate ?? o.rotate }, needs));
+      if (o.fronts && needs > 0)
+        pushAll(
+          zones,
+          o.fronts.map((f) => frontClearanceRect(f, needs)),
+        );
+      else if (needs > 0)
+        zones.push(frontClearanceRect({ at: b, size: b, rotate: o.piece?.rotate ?? o.rotate }, needs));
       // Where the piece would stand with the other in its own front.
       const mine = front(category);
       if (mine > 0) zones.push(frontClearanceRect({ at: b, size: b, rotate: p.rotate + 180 }, mine));
