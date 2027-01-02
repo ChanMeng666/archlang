@@ -269,6 +269,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   An island with a `seating` clause (`island.ts`) is raised from the outlines and the stool middles `describe()` gives
   (`Furniture.seating`, read by `seatedIslands` in `adaptPlan`), at any angle; the trim and the walk read the worktop
   and the square under each stool (`standsOn`), not one box round them.
+  A piece with an outline of its own carries it (`Furniture.outline`), is a block of it, and has its floor read at a point
+  on the piece (`spotOf`, `outline.ts`), since the middle of its box may lie off it. A worktop that turns a corner also
+  carries its back line (`Furniture.back`, read from `describe()` by `bentWorktops` in `adaptPlan`) and is built from that
+  (`bent-counter.ts`): one cabinet run a segment, adjoining ones meeting on the slant across the corner (card RM9.1130).
   A tall cabinet with a `sections` block (`Furniture.sections`, the core's `RFurniture.sections` in µm) is built as
   that list from the floor up (`sectionedCabinetShells`, `t0.ts`; fronts and limits in `sectionedCabinet`,
   `t0-utility.ts`): one case of the written height, in place of the family's default. Its assumed details have ledger

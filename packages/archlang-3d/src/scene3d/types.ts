@@ -201,11 +201,26 @@ export interface Furniture {
    * would change nothing there and is not read. Absent when the piece is not reflected.
    */
   mirror?: true;
+  /**
+   * The piece's own outline, for one that is no rectangle (`polygon`, or `back` with a bend): the floor it stands on.
+   * `size` and `centre` stay those of the box round it. Absent on a rectangle, and on an island with `seating`.
+   */
+  outline?: Pt[];
+  /** The line the back of a worktop runs on where it turns a corner, as the core's `describe()` gives it. */
+  back?: BackLine;
   /** An island's `seating`, as the core's `describe()` gives it. `size` stays the box of the worktop alone. */
   seating?: FurnitureSeating;
   /** A tall cabinet's `sections`, as the core resolves them: what it holds, from the floor up. The heights add up to
    *  `height`, which is the cabinet's own in place of its family's default. */
   sections?: FurnitureSections;
+}
+
+/** The line a worktop is drawn from: two segments or more, each straight across or straight down the plan. */
+export interface BackLine {
+  points: Pt[];
+  depth: Um;
+  /** The side of the line the piece stands on, walking along it with the page's y down. */
+  side: "left" | "right";
 }
 
 /** What a tall cabinet can hold, one above another (card RM9.958). */

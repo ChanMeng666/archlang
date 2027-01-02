@@ -6,7 +6,7 @@
  * (Plan JSON, `mirroredIds`), which windows write a `reveal` or `frame` (Plan JSON, `revealedWindows`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
  * (`describe()`, `authoredSlabs`) and the wall a flat `roof overhang` or a joined wing's follows (`describe()`, `followedWalls`)
  * and the height of an `outdoor` surface's `steps` (`describe()`, `stepsFacts`). So do the stools of an island
- * (`describe()`, `seatedIslands`). A plan the
+ * (`describe()`, `seatedIslands`) and the back line of a worktop that turns a corner (`describe()`, `bentWorktops`). A plan the
  * core does not resolve, or one with nothing to raise, is refused with a code and the reason;
  * nothing is guessed.
  */
@@ -18,7 +18,7 @@ import type { MixedHeightJoint } from "../walls/ownership.js";
 import { type FloorOverlap, floorOverlaps } from "../scene3d/overlap.js";
 import { writtenPolygons } from "../scene3d/polygon-carry.js";
 import { type TerrainIncomplete, type TerrainTooLarge, terrainTooLarge } from "../scene3d/terrain.js";
-import type { Pt, Scene3D, SeatedSide } from "../scene3d/types.js";
+import type { BackLine, Pt, Scene3D, SeatedSide } from "../scene3d/types.js";
 import { um, umPoint } from "../units.js";
 
 /** A warning of the package's own, on one storey. */
@@ -245,6 +245,40 @@ export function seatedIslands(
     );
   });
 }
+
+/**
+ * Per storey of `levels`, the back line of each worktop that turns a corner, by its id (card RM9.1130), from the core's
+ * public `describe()`. Called only for a plan that may write one ({@link mayBend}).
+ */
+export function bentWorktops(
+  source: string,
+  world: World | undefined,
+  levels: readonly number[],
+): Array<ReadonlyMap<string, BackLine>> {
+  const d = core.describe(source, world ? { world } : {});
+  return levels.map((n) => {
+    const pieces = d.levels ? d.levels.find((l) => l.level === n)?.furniture : d.furniture;
+    return new Map(
+      (pieces ?? []).flatMap(
+        ({ id, category, back }): Array<[string, BackLine]> =>
+          back && back.points.length > 2 && assetFor(category) === BENT_ASSET
+            ? [[id, { points: back.points.map(umPoint), depth: um(back.depth), side: back.side }]]
+            : [],
+      ),
+    );
+  });
+}
+
+/** What a worktop is built with, whatever its outline. */
+const BENT_ASSET = assetFor("worktop");
+
+/** Whether the plan may draw a worktop round a corner: it holds one with an outline, and the word that draws it so is in
+ *  its text or could be in a file it imports. */
+const mayBend = (source: string, plan: PlanNode | undefined, storeys: readonly Storey[]): boolean =>
+  (source.includes("back") || !!plan?.imports.length) &&
+  storeys.some((s) =>
+    s.ir.elements.some((e) => e.kind === "furniture" && e.poly !== undefined && assetFor(e.category) === BENT_ASSET),
+  );
 
 /** Whether the plan may seat an island: it holds one, and the word is in its text or could be in a file it imports. */
 const mayBeSeated = (source: string, plan: PlanNode | undefined, storeys: readonly Storey[]): boolean =>
@@ -503,6 +537,15 @@ export function adaptForDrawing(source: string, opts: AdaptOptions, sheet?: Shee
       ...(mayBeSeated(source, res.plan ?? undefined, storeys)
         ? {
             seated: seatedIslands(
+              source,
+              opts.world,
+              storeys.map((s) => s.level),
+            ),
+          }
+        : {}),
+      ...(mayBend(source, res.plan ?? undefined, storeys)
+        ? {
+            bent: bentWorktops(
               source,
               opts.world,
               storeys.map((s) => s.level),

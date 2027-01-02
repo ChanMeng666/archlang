@@ -115,6 +115,7 @@
  * ledger says so.
  */
 import { fillsItsBox, standsOn, WORKTOP_UNDERSIDE_MM } from "./island.js";
+import { spotOf } from "./outline.js";
 import { SLAB_MM, slabBottom, slabTooThick } from "../scene3d/slab-height.js";
 import { fromBelow, threshold } from "../scene3d/landing-doors.js";
 import { outdoorReach } from "../scene3d/steps.js";
@@ -3325,12 +3326,13 @@ function levelNodes(
    * position take the highest finish under the centre, excluding holes in the floor. */
   const pieceOn = (f: Level["furniture"][number]): { down: number; outside: boolean } => {
     if (f.room) return { down: floorLifts.get(f.room) ?? 0, outside: false };
+    const spot = spotOf(f);
     if (floorLifts.size) {
-      const [x, y] = f.centre;
+      const [x, y] = spot;
       let highest = 0;
       for (const { polygon, lift } of raised.near([x - 1, y - 1, x + 1, y + 1])) {
-        if (lift <= highest || ringWhere(f.centre, polygon.outer) === false) continue;
-        if (!polygon.holes?.some((hole) => ringWhere(f.centre, hole) === true)) highest = lift;
+        if (lift <= highest || ringWhere(spot, polygon.outer) === false) continue;
+        if (!polygon.holes?.some((hole) => ringWhere(spot, hole) === true)) highest = lift;
       }
       if (highest) return { down: highest, outside: false };
     }
@@ -3338,8 +3340,8 @@ function levelNodes(
     const down =
       f.asset.startsWith("t0:") && isHung(f.asset.slice(3))
         ? hungOn(lv.walls, walls, f, atSlab)
-        : ground.at(f.centre)
-          ? ground.zAt(f.centre) - e
+        : ground.at(spot)
+          ? ground.zAt(spot) - e
           : 0;
     return { down, outside: true };
   };
@@ -3679,8 +3681,9 @@ function levelNodes(
   let untoldPieces = false;
   lv.furniture.forEach((f, i) => {
     const { down, outside } = pieceOn(f);
-    if (outside && ground?.past(f.centre))
-      ledger.push(outsideTerrain("furniture", f.id, lv.level, ground.zAt(f.centre), !ground.at(f.centre)));
+    const spot = spotOf(f);
+    if (outside && ground?.past(spot))
+      ledger.push(outsideTerrain("furniture", f.id, lv.level, ground.zAt(spot), !ground.at(spot)));
     const parts = down === 0 ? fitted[i] : shifted(fitted[i] ?? null, down);
     if (outside && down !== 0)
       ledger.push({
@@ -3835,11 +3838,14 @@ function levelNodes(
     const box = rect(cx - f.size.w / 2, cy - f.size.d / 2, cx + f.size.w / 2, cy + f.size.d / 2);
     // A T0 part built without a hole (degenerate, or touching its outline) is ledgered by `node`.
     if (parts) holesLeftOut += parts.holesDropped;
-    const shells = parts ? parts.shells : [prism(box, floorTop + down, floorTop + down + h * MM)];
+    const shells = parts
+      ? parts.shells
+      : [prism(f.outline ? { outer: f.outline } : box, floorTop + down, floorTop + down + h * MM)];
     // Drawn whole where a pitched roof comes down into it, or where the wall it hangs on ends under its top, and said
     // so (card RM9.982). A wall that follows a roof ends at that roof.
     const lowRoof =
-      field && (overPieces ? throughRoof(shells, parts?.boxed ? [box] : standsOn(f), e, overPieces) : null);
+      field &&
+      (overPieces ? throughRoof(shells, parts?.boxed && !f.outline ? [box] : standsOn(f), e, overPieces) : null);
     // Both rows measure from the floor the piece stands on, and a roof or a wall that ends under it is at 0.
     const overFoot = (z: number): number => Math.max(0, e + z - floorTop - down) / MM;
     if (typeof lowRoof === "number")

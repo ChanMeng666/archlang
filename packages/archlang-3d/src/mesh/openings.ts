@@ -245,7 +245,7 @@ interface Piece {
   poly: Polygon;
   z0: number;
   z1: number;
-  /** It follows an arc, so it may have very many corners and a box round much of the storey: reading it is charged. */
+  /** It follows an arc, or is a piece of furniture of any outline, so it may have very many corners and a box round much of the storey: reading it is charged. */
   curved?: true;
 }
 
@@ -361,7 +361,8 @@ function fixedObstacles(
   for (const f of level.furniture) {
     const [z0, z1] = furnitureZ(f);
     if (z1 - z0 < FLAT_MM * MM) continue;
-    for (const poly of standsOn(f)) site.add("furniture", `furniture ${f.id}`, { poly, z0, z1 });
+    for (const poly of standsOn(f))
+      site.add("furniture", `furniture ${f.id}`, { poly, z0, z1, ...(f.outline ? { curved: true } : {}) });
   }
   const thick = new Map(level.walls.map((w) => [w.id, w.thickness] as const));
   const reach = OPENING_DETAIL.casingProud(Number.POSITIVE_INFINITY) * MM;
