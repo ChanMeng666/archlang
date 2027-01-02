@@ -59,7 +59,7 @@ const BASELINE: [string, string][] = [
   ["58a9de130749264f07bef13c669effd44ecf8ef13c4929457da3e4dd2bc9a415", "examples/furnished-flat.arch"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was b5188a34). RM9.299: vanity redrawn (was 0f89ef77); RM9.299: the bidet redrawn (was 0e77c20c)
 
   // RM9.667: round deducted stamps once (was 812c3526).
-  ["06b8cc4b24d367722a51528b193c1fead76f41394cb83c73bff766900748269c", "examples/gallery-l.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 22949af1)
+  ["3693f4391aa0fc183b52fb2f5b66800f3ec494ee981132872c8dfbcd25730256", "examples/gallery-l.arch"], // RM9.820: overall size rounded to 0.01 mm (was 06b8cc4b). RM9.621: the wall-thickness figures leave the floor for one line of words (was 22949af1)
 
   // RM9.667: round deducted stamps once (was 1173c14c).
   ["425d440b7e4860d69501a16340cb1291811401415b7b72c1c62c5db8c2cebf84", "examples/garden-house.arch"], // RM9.735: pool fence over lawn (was 26711f13). RM9.299: dryer, fridge redrawn (was 065a05ff). RM9.299: the bicycle redrawn (was 95168deb)
@@ -71,7 +71,8 @@ const BASELINE: [string, string][] = [
   ["cd0be840f9767425e07556164e766239728645aff60b4e30ddc7a8e040eff985", "examples/hexagon-pavilion.arch"], // RM9.789: `clearances` measures a curved door at the door, or says it cannot (was 41d5546c). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9d45efcd). RM9.510: a free wall end stops on its last point (was 07ab7d29). RM9.367: remove duplicate φ6000 (was 9c421fb0)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87c812dd). RM9.299: dishwasher, dryer, fridge redrawn (was 11d02fc0)
-  ["5853b8e13ddfca857cbba9b55d0e09b34d8171e7cfba180d2ff6102f7462243a", "examples/hillside-villa.arch"],
+  // RM9.820: overall size rounded to 0.01 mm (was 5853b8e1).
+  ["230b7c76c1755c63c3181ed630c7b6d18f2207fa54cbfc5ae90e8a7e4b78c252", "examples/hillside-villa.arch"],
 
   ["b5f12eb41bdf007abfdcf33bf3348d67d0eb381d8760e5a4adb1553745716572", "examples/imports.arch"],
 

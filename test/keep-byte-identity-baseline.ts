@@ -10,7 +10,19 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.777, original 359 inputs. Three move, by the width furniture leaves of a door from outside. Their steps stay.
+ * Taken: RM9.820 on main f501fdfd. describe() prints the overall size (bbox, bbox_outer) to 0.01 mm. Ten rows move by that alone:
+ * with the rounding taken out every previous digest returns. No SVG, lint() or step count moves. Widths and heights below are bbox_outer, in mm.
+ * examples/gallery-l.arch. w 12361.260851889278 is 12361.26, h 14361.260851889278 is 14361.26. Previous digest a23df70d.
+ * examples/hillside-villa.arch. h 11071.71431429143 is 11071.71. Previous digest bb236a1e.
+ * test/defect-corpus/daylight/living-bay-no-window.arch. h 6680.131584642933 is 6680.13. Previous digest ff14c6d2.
+ * test/defect-corpus/daylight/living-bay-no-window.clean.arch. The same height. Previous digest 5461d4a5.
+ * test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.arch. w and h 6241.42135623731 are 6241.42. Previous digest 6f793664.
+ * test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.clean.arch. The same two. Previous digest 01c271b7.
+ * test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.arch. The same two. Previous digest eb49a615.
+ * test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.clean.arch. The same two. Previous digest 4706c7c4.
+ * test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch. h 5716.685226452118 is 5716.69. Previous digest c164bc6b.
+ * test/plans/plan-soundness/repro/gallery-bench-pinch.arch. h 20333.370452904237 is 20333.37. Previous digest e44af01d.
+ * Before that: RM9.777, original 359 inputs. Three move, by the width furniture leaves of a door from outside. Their steps stay.
  * test/defect-corpus/clearances/exit-approach-blocked.arch. The sofa leaves 781 mm of the door, not 1140.
  * Previous digest 9ba803cad758871aabb115031c41974a5b6b216ab9d61a5b34b1402653b1de3d.
  * 2026-10-26-rerun-armA/6-clinic.arch. The waiting room's walk goes through the 940 mm left of the door, not 1140.
@@ -481,7 +493,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/gallery-l.arch",
-    "a23df70d99619eec19f1170a6e4f28786de4959851c37dcf765613eb22ebeb3b",
+    "d574705a18e53ac90cd543deb534d881b2b28defc27c9d7b78bf61befc770e25",
     294,
   ],
   [
@@ -502,7 +514,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "bb236a1ec7a2cb8b3316262a7381fd7996c2b1d019c990da48a43693cb6727f0",
+    "ab8afe713890a6857df09b8a0f517b56fc0f4e9d88d4984700688a48282e9b3c",
     5404,
   ],
   [
@@ -1296,12 +1308,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/daylight/living-bay-no-window.arch",
-    "ff14c6d2b70693c89e5ed3da58675ac47d6547114ea18923544fb67c18eaa095",
+    "55e91e812375a2accfb909d521c917172b613f5ca4e13e7153c6a0e5ef14db16",
     59,
   ],
   [
     "test/defect-corpus/daylight/living-bay-no-window.clean.arch",
-    "5461d4a5ba968f1e59ecc19610ee8b7537d044d94cf623b01f60c3601340887b",
+    "ce656db89d4683e5c67c488494b6328d7cb64be75bf9cf2b10d0d2f85042966d",
     72,
   ],
   [
@@ -1456,22 +1468,22 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.arch",
-    "6f793664d2c08b537b8745d53a5ba98a2470c882858d2e603cc494c35136d6b9",
+    "08bcb6ae949ab4251ab73b4d041c6f2a85c678bfb7bdcc39f63e5ff61a833bc1",
     81,
   ],
   [
     "test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.clean.arch",
-    "01c271b7b17f39474a4d3603ebc28e31e6755fee8628169ce767a1b82205af0d",
+    "06509b8581e37671d7f05fc1bfd5e48aab926f072f5a6f958eae609f3c0afd89",
     81,
   ],
   [
     "test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.arch",
-    "eb49a6155851e67978abb4a9f6b91bc96b77caf474b1cf684d01b7832b1884ee",
+    "380d86475035f2c8e68d9c0c0d2f0949efce38197c519df7930795bbb8df2288",
     101,
   ],
   [
     "test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.clean.arch",
-    "4706c7c47496190d36e7076854f6abf1dd70df155425ecdbb0d7057d66b64b6f",
+    "a59a90b84bda1bae069b572e25dfe7273471918f9137bdcaa813500ffa31c4e8",
     101,
   ],
   [
@@ -1566,7 +1578,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch",
-    "c164bc6be3987135ebe33dcfb3573b73c4897b41da629e61c74aacdbd2161fd3",
+    "afe3019ca5612e06ff33521fd5b7a4fe84b4c219c88f5cf018b81cafaa320189",
     99,
   ],
   [
@@ -2230,7 +2242,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/gallery-bench-pinch.arch",
-    "e44af01d68b9591e220c2b689d03f7d11e430b1d032d06f2469afe544189abd5",
+    "63cad53d1c61b9d9d301bd27c341ee211bad87501ad99da0e9c8e7d07feaf74f",
     2039,
   ],
   [

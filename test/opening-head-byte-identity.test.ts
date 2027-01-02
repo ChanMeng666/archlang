@@ -59,7 +59,7 @@ const BASELINE: [string, string][] = [
   ["28aeea817496c042c17aafcd375384ff6763c182ee0817b353bf37aabaa2fbe6", "examples/furnished-flat.arch"], // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 52341b91). RM9.299: vanity redrawn (was d17b1f9e); RM9.299: the bidet redrawn (was ddabda9a)
 
   // RM9.667: round deducted stamps once (was 4909d174).
-  ["93f4eeac80d65c9886bf61c228858b3ca50aece363acea31a1ff17daf1647fbb", "examples/gallery-l.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was aca4fcce)
+  ["c2745a8695dd8baf19b001d70a1598567252e60e9e2b2b322ba8680bf2cfc1b1", "examples/gallery-l.arch"], // RM9.820: overall size rounded to 0.01 mm (was 93f4eeac). RM9.621: the wall-thickness figures leave the floor for one line of words (was aca4fcce)
 
   // RM9.667: round deducted stamps once (was 90b0d8f8).
   ["d9b9471c9cce22e4e3e68542973fde7307d9641a29741827fbce3a4420666f41", "examples/garden-house.arch"], // RM9.735: pool fence over lawn (was fffe28aa). RM9.299: dryer, fridge redrawn (was 95ea8100). RM9.299: the bicycle redrawn (was abca859e)
@@ -71,7 +71,8 @@ const BASELINE: [string, string][] = [
   ["0e90bcf8642bd7739438c5f5c809aed2c4e04bfd8ef59cef1b575fe6c0889662", "examples/hexagon-pavilion.arch"], // RM9.789: skip oblique approaches (was bcb8f694). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 6b8272b9). RM9.510: a free wall end stops on its last point (was 61e4530f). RM9.367: remove duplicate φ6000 (was 43607b69)
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 93cf6747). RM9.299: dishwasher, dryer, fridge redrawn (was e1f15f29)
-  ["b7d4af664503ec97f626f062f08816c6a9a5122c2b1f04fa29aaf830a94c23f9", "examples/hillside-villa.arch"],
+  // RM9.820: overall size rounded to 0.01 mm (was b7d4af66).
+  ["3489eaa628dae623c6a4a5b6084b2cdda3fe228adb6ea1c256544100bfb6eb27", "examples/hillside-villa.arch"],
 
   ["0fec015f7527bfe4366243eb66712399c6253f90f258689dfe24e85fbaf04ceb", "examples/imports.arch"],
 

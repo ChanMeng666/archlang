@@ -955,7 +955,8 @@ export interface SceneSummary {
    * Overall drawing extent in mm, measured on wall **centerlines** (the union of raw
    * wall points and room rectangles). This is the coordinate space the source is
    * written in — a room's `at`/`size`, a door's `at`, a wall point — so it is the
-   * number to reason with when placing elements. Normative and unchanged.
+   * number to reason with when placing elements. Normative. Printed to 0.01 mm, as a
+   * dimension is; a room's own `bbox` keeps the model's precision.
    */
   bbox: { w: number; h: number };
   /**
@@ -967,7 +968,7 @@ export interface SceneSummary {
    * from the drawn outline. At T joints, junctions of three or more ends, in-line
    * walls and walls too short for a mitre the square caps match the drawing but
    * can differ from `dims auto`.
-   * Use `bbox` for authoring coordinates and `bbox_outer` for the building's size.
+   * Use `bbox` for authoring coordinates and `bbox_outer` for the building's size. Printed to 0.01 mm.
    */
   bbox_outer: { w: number; h: number };
   /**

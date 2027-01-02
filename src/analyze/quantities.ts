@@ -133,8 +133,9 @@ export interface QuantityFacts {
   windows: WindowQuantity[];
 }
 
-/** Whole millimetres, through the one number formatter. */
-const mm = (n: number): number => Number(fmt0(n));
+/** Whole millimetres of a length, through the one number formatter. A half missed by up to 0.000001 mm is
+ * a half, as in `roundHundredths`: 4000.5 mm measured from x = 123.4 is 4000.4999999999995. */
+const mm = (n: number): number => Number(fmt0(n + 1e-6));
 /** Plain code-unit order, never locale-dependent. */
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
