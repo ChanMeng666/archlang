@@ -1239,7 +1239,7 @@ Totals: 852 exports (276 values, 576 types), 505 flagged (65 values).
 | `OutdoorJson` | type | none |
 | `OutdoorStepsJson` | type | none |
 | `PaperJson` | type | none |
-| `PlanJson` | type | `src/cli`, `test` |
+| `PlanJson` | type | `packages/archlang-3d`, `src/cli`, `test` |
 | `PointJson` | type | none |
 | `RoomJson` | type | none |
 | `TitleJson` | type | none |

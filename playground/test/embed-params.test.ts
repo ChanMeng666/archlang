@@ -1,4 +1,4 @@
-import { compile, renderErrorSvg, THEMES } from "archlang";
+import { compile, type Diagnostic, renderErrorSvg, THEMES } from "archlang";
 import { describe, expect, it } from "vitest";
 import { compile as doorCompile } from "../src/compiler.js";
 import { embedCompileOptions, embedRenders, hashParam, isEditable, renderDecision } from "../src/embed-params.js";
@@ -62,6 +62,11 @@ describe("isEditable", () => {
   });
 });
 
+const withoutApplicability = (d: Diagnostic) => ({
+  ...d,
+  ...(d.fixes ? { fixes: d.fixes.map(({ applicability: _, ...fix }) => fix) } : {}),
+});
+
 describe("embedCompileOptions", () => {
   it("always asks for the self-describing error CARD", () => {
     // An embed has no editor to fall back on: a first-load failure must draw
@@ -102,7 +107,12 @@ describe("embedCompileOptions", () => {
         const shown = door.errors.length > 0 ? renderErrorSvg(src, door.diagnostics) : door.svg;
         expect(shown, `${key} ${src.slice(0, 12)}`).toBe(expected.svg);
         expect(door.svg, "the door draws no card").toBe(door.errors.length > 0 ? "" : expected.svg);
-        expect(door.diagnostics).toEqual(expected.diagnostics);
+        // `compile()` tries a spelling fix and raises it where it holds (`publishFixes`); the embed page shows only the
+        // text, so its fixes stay suggestions (`src/compile-drawing.ts`). All else is the same.
+        expect(door.diagnostics.map(withoutApplicability)).toEqual(expected.diagnostics.map(withoutApplicability));
+        const tiers = (r: typeof expected) => r.diagnostics.flatMap((d) => d.fixes?.map((f) => f.applicability) ?? []);
+        expect(tiers(expected)).toEqual(src === BROKEN ? ["machine-applicable", "has-placeholders"] : []);
+        expect(tiers(door)).toEqual(src === BROKEN ? ["maybe-incorrect", "has-placeholders"] : []);
         expect(door.errors).toEqual(expected.errors);
       }
       expect(compile(BROKEN, opts).svg, "the probe compiles a broken plan").toContain("<svg");

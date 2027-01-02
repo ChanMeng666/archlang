@@ -1,9 +1,9 @@
 /**
  * `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's
  * `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed
- * content is present. Four facts the resolved plan keeps only in underscore fields come from the
+ * content is present. Some facts the resolved plan keeps only in underscore fields come from the
  * core's other public outputs, and only for a plan that needs them: a reflected piece's `mirror`
- * (Plan JSON, `mirroredIds`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
+ * (Plan JSON, `mirroredIds`), which windows write a `reveal` or `frame` (Plan JSON, `revealedWindows`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
  * (`describe()`, `authoredSlabs`) and the wall a flat `roof overhang` or a joined wing's follows (`describe()`, `followedWalls`)
  * and the height of an `outdoor` surface's `steps` (`describe()`, `stepsFacts`). So do the stools of an island
  * (`describe()`, `seatedIslands`). A plan the
@@ -81,13 +81,42 @@ const hasHanded = (storeys: readonly Storey[]): boolean =>
  * plan that holds a handed piece, so every other plan is resolved once, as before.
  */
 export function mirroredIds(source: string, world: World | undefined, n: number): Array<ReadonlySet<string> | null> {
+  return idsOfPages(source, world, n, (j) =>
+    j.furniture.flatMap((f) => (f.mirror === true && f.id !== undefined ? [f.id] : [])),
+  );
+}
+
+/**
+ * Per storey, the ids of the windows that write `reveal` or `frame` (card RM9.1112), read from the core's Plan JSON
+ * as {@link mirroredIds} reads a reflection, and `null` (unknown) where that is. Called only for a plan that writes
+ * one of the two ({@link writesReveal}). A core without the clauses writes neither field.
+ */
+export function revealedWindows(
+  source: string,
+  world: World | undefined,
+  n: number,
+): Array<ReadonlySet<string> | null> {
+  return idsOfPages(source, world, n, (j) =>
+    j.openings.flatMap((o) =>
+      o.kind === "window" && o.id !== undefined && ("reveal" in o || "frame" in o) ? [o.id] : [],
+    ),
+  );
+}
+
+/** What `idsOf` finds on each storey's page of the core's Plan JSON; each `null` where the pages are not the storeys'. */
+function idsOfPages(
+  source: string,
+  world: World | undefined,
+  n: number,
+  idsOf: (page: core.PlanJson) => string[],
+): Array<ReadonlySet<string> | null> {
   const unknown = Array.from({ length: n }, (): ReadonlySet<string> | null => null);
   const planToJson = (core as Partial<typeof core>).planToJson;
   if (typeof planToJson !== "function") return unknown;
   const r = planToJson(source, world ? { world } : {});
   const pages = r.pages ? r.pages.map((p) => p.json) : r.json ? [r.json] : [];
   if (pages.length !== n) return unknown;
-  return pages.map((j) => new Set(j.furniture.flatMap((f) => (f.mirror === true && f.id !== undefined ? [f.id] : []))));
+  return pages.map((j) => new Set(idsOf(j)));
 }
 
 /**
@@ -263,13 +292,29 @@ export function mirroredDoors(storeys: readonly Storey[]): Array<ReadonlySet<str
 
 /** Whether the parsed plan, its components and imports included, writes a `mirror` anywhere. */
 export function writesMirror(plan: PlanNode | undefined): boolean {
+  return writes(plan, (n) => "mirror" in n && n.mirror !== undefined);
+}
+
+/** Whether the parsed plan, its components and imports included, writes a window's `reveal` or `frame` anywhere. */
+export function writesReveal(plan: PlanNode | undefined): boolean {
+  return writes(
+    plan,
+    (n) =>
+      "kind" in n &&
+      n.kind === "window" &&
+      (("reveal" in n && n.reveal !== undefined) || ("frame" in n && n.frame !== undefined)),
+  );
+}
+
+/** Whether `is` holds for any node of the parsed plan. */
+function writes(plan: PlanNode | undefined, is: (node: object) => boolean): boolean {
   const seen = new Set<object>();
   const work: unknown[] = [plan];
   while (work.length > 0) {
     const v = work.pop();
     if (typeof v !== "object" || v === null || seen.has(v)) continue;
     seen.add(v);
-    if ("mirror" in v && v.mirror !== undefined) return true;
+    if (is(v)) return true;
     for (const x of v instanceof Map ? v.values() : Object.values(v)) work.push(x);
   }
   return false;
@@ -429,6 +474,7 @@ export function adaptForDrawing(source: string, opts: AdaptOptions, sheet?: Shee
               : storeys.map(() => new Set<string>()),
           }
         : {}),
+      ...(writesReveal(res.plan ?? undefined) ? { revealed: revealedWindows(source, opts.world, storeys.length) } : {}),
       heightAuthored: writtenHeights(res.plan ?? undefined, sheet?.written),
       sheet,
       // Only a roof with planes below another storey can reach it (card RM9.420).
