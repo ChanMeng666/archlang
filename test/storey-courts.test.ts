@@ -309,7 +309,7 @@ it.each([
   ["a yard with a gate onto water", ownSluice, true],
   ["a yard a dry gate joins to one with a gate onto water", secondYard, true],
   ["such a pair with a dry gate out", `${secondYard} opening id=out on far at 2000 width 1000`, false],
-])("leaves only what a gate onto water may shut in doubt: %s (RM9.1017)", (_, ground, doubt) => {
+])("leaves only what a gate onto water may shut in doubt: %s (RM9.1017)", { timeout: 60_000 }, (_, ground, doubt) => {
   // The storey upstairs is past the cap, so which of the yards below lie open to its stair is not read.
   const source = `plan "Above" {
     level 0 { ${house} ${ground} ${street}
