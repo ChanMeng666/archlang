@@ -7,8 +7,8 @@
  * be resolved: such a statement in a branch never taken did no harm and still does none, and a
  * plan that resolves is read exactly once, with the plugins as they were given.
  *
- * The list itself is checked first ({@link pluginList}, RM9.1004): an entry that is no element definition
- * is an error before what the source is told, and nothing of it is called.
+ * The list itself is read first and once ({@link checkedOptions}, RM9.1004), and what is no element definition is
+ * reported where the plan comes to need it ({@link withPluginInput}).
  *
  * Apart from the parser because the playground's compiler chunk takes no plugins and carries none of
  * this. It comes in where `PLUGIN_CHECKS` does (`src/plugin-shape-check.ts`).
@@ -26,121 +26,198 @@ import { pluginStatements } from "./while-deprecation.js";
 
 const MESSAGE = "Invalid plugin statement";
 
-/** At most this many entries are reported: past it the list is read no further. */
+/** A statement no definition begins: read as a call (`post (0,0)`), or refused by the parser. */
+const isUnknownWord = (d: Diagnostic): boolean =>
+  d.code === "E_UNKNOWN_COMPONENT" || d.message.startsWith("Unknown statement ");
+
+/** At most this many entries are reported, and that many which cannot even be listed end the reading. */
 const MAX_REFUSED = 10;
+/** No more entries than this are read: a proxy can claim any length. */
+const MAX_ENTRIES = 100_000;
+/** How far up a chain of prototypes a member is looked for: a proxy can make the chain endless. */
+const MAX_PROTOTYPES = 64;
 
 const HINT = `Write each entry as \`{ kind, keyword, ${ELEMENT_METHODS.join(", ")} }\`: two strings, then functions. \`registerElement(def)\` checks one.`;
+const SPREAD = "Spread the inner array: `plugins: [...defs]`.";
+
+/** One entry of `plugins`, as it was read. */
+interface PluginEntry {
+  /** What the registry is built from: the entry itself, or its copy ({@link withMembers}). */
+  def: ElementDef;
+  /** What is wrong with it, for its report; undefined when nothing is. */
+  fault?: { message: string; hint: string };
+  /** No registry can be built with it: it is refused whatever the source says. */
+  fatal?: true;
+  /** It has no keyword, so no statement is its own: the fault of a plan with a word nobody defines. */
+  nameless?: true;
+  /** It has no `kind`: its statements find no definition but a built-in's. */
+  kindless?: true;
+}
+
+interface CheckedList {
+  defs: ElementDef[];
+  entries: PluginEntry[];
+  /** What is wrong with the option as a whole. */
+  option?: { message: string; hint: string };
+  /** The option is no list, and nothing but `compile()` ever minded: like a nameless entry, its report waits for a
+   *  word nobody defines. */
+  ignorable?: boolean;
+  /** The reading stopped before the end. */
+  cut?: boolean;
+}
+
+/** The lists {@link checkedOptions} made, so that no function it hands one to reads the entries again. */
+const checkedLists = new WeakMap<object, CheckedList>();
+
+/** Thrown where a part a definition lacks is called (the call threw before, too). */
+class PluginFault extends TypeError {
+  constructor(readonly entry: PluginEntry) {
+    super(entry.fault!.message);
+  }
+}
+
+const reportOf = ({ message, hint }: { message: string; hint: string }): Diagnostic => ({
+  severity: "error",
+  code: "E_PLUGIN_SHAPE",
+  message,
+  span: { start: 0, end: 0 },
+  hints: [hint],
+});
+
+/** The report of a missing part that was called, or undefined: `e` is something else. */
+export const pluginFaultOf = (e: unknown): Diagnostic | undefined =>
+  e instanceof PluginFault ? reportOf(e.entry.fault!) : undefined;
 
 /**
- * The entries of the `plugins` option that are element definitions, and an `E_PLUGIN_SHAPE` for each that is
- * not, at source offset 0 as an option's fault is. It asks what `registerElement` asks. A member is read
- * once and none is called. One that is no plain value (a getter's, a proxy's) is kept as it was read, so what is used is
- * what was checked. With nothing to refuse or keep, `plugins` comes back itself.
+ * `opts` with its `plugins` read once and checked; `opts` itself when it has none. Every function that takes
+ * `plugins` and reads them more than once starts here. `strict`: what is no list is an error whatever the plan says.
  */
-function pluginList(plugins: unknown): { defs: ElementDef[] | undefined; refused: Diagnostic[] } {
-  if (plugins === undefined || plugins === null) return { defs: undefined, refused: [] };
-  const refused: Diagnostic[] = [];
-  const refuse = (message: string, hint: string): void => {
-    refused.push({
-      severity: "error",
-      code: "E_PLUGIN_SHAPE",
-      message,
-      span: { start: 0, end: 0 },
-      hints: [hint],
-    });
-  };
-  let list = false;
-  try {
-    list = Array.isArray(plugins);
-  } catch {
-    // A revoked proxy is no list.
-  }
-  if (!list) {
-    refuse(
-      `The option \`plugins\` must be an array of element definitions, not ${sortOf(plugins)}.`,
-      "Write `compile(source, { plugins: [def] })`, with each definition an entry of the array.",
-    );
-    return { defs: undefined, refused };
-  }
-  const given = plugins as unknown[];
-  const defs: ElementDef[] = [];
-  let same = true;
-  for (let i = 0; i < given.length && refused.length < MAX_REFUSED; i++) {
-    const entry = given[i];
-    const kept = new Map<PropertyKey, unknown>();
-    const fault = faultOfDef(entry, kept);
-    if (fault) {
-      const last = refused.length === MAX_REFUSED - 1 && i < given.length - 1;
-      refuse(
-        `\`plugins[${i}]\` is not an element definition: ${fault.what}${last ? " Later entries were not checked." : ""}`,
-        fault.hint ?? HINT,
-      );
-      continue;
-    }
-    if (kept.size) same = false;
-    defs.push(kept.size ? withMembers(entry as ElementDef, kept) : (entry as ElementDef));
-  }
-  return { defs: same && !refused.length ? (given as ElementDef[]) : defs, refused };
+export function checkedOptions<O extends { plugins?: ElementDef[] | undefined }>(opts: O, strict = false): O {
+  const list = pluginList(opts.plugins);
+  if (list && strict) list.ignorable = false;
+  return list && list.defs !== opts.plugins ? { ...opts, plugins: list.defs } : opts;
 }
 
-/** Why `v` is no element definition, or undefined. `kept` takes the members no plain property holds. */
-function faultOfDef(v: unknown, kept: Map<PropertyKey, unknown>): { what: string; hint?: string } | undefined {
+/** May a result made with this list be kept by the identity of its definitions? Not when one of them is wrong,
+ *  for the caller may put it right in place, nor when one was copied. */
+export function keepsIdentity(plugins: ElementDef[] | undefined): boolean {
+  const list = plugins && checkedLists.get(plugins);
+  return !list || (!list.option && list.entries.every((e) => !e.fault && !copies.has(e.def)));
+}
+
+/** The `plugins` option as a list, or undefined when it names none. Never throws and calls no part of an entry. */
+function pluginList(plugins: unknown): CheckedList | undefined {
+  if (plugins === undefined || plugins === null) return undefined;
+  const known = checkedLists.get(plugins as object);
+  if (known) return known;
+  const list: CheckedList = { defs: [], entries: [] };
+  checkedLists.set(list.defs, list);
+  const given = plugins as readonly unknown[];
+  let length = 0;
   try {
-    if (Array.isArray(v)) return { what: "it is an array.", hint: "Spread the inner array: `plugins: [...defs]`." };
-    if (v === null || (typeof v !== "object" && typeof v !== "function")) return { what: `it is ${sortOf(v)}.` };
-  } catch {
-    return { what: "it cannot be read." };
+    if (Array.isArray(plugins)) length = given.length;
+    else {
+      list.ignorable = typeof plugins === "string" || !given.length;
+      list.option = {
+        message: `The option \`plugins\` must be an array of element definitions, not ${sortOf(plugins)}.`,
+        hint: "Write `compile(source, { plugins: [def] })`, with each definition an entry of the array.",
+      };
+    }
+  } catch (e) {
+    list.option = { message: `The option \`plugins\` cannot be read: ${textOf(e)}.`, hint: "Pass a plain array." };
   }
+  for (let i = 0, fatal = 0; i < length && fatal < MAX_REFUSED; i++) {
+    if (i === MAX_ENTRIES) {
+      list.option = {
+        message: `The option \`plugins\` has more than ${MAX_ENTRIES} entries.`,
+        hint: "Pass only the definitions the plan needs.",
+      };
+      break;
+    }
+    const entry = entryAt(given, i);
+    if (entry.fatal) fatal++;
+    else list.defs.push(entry.def);
+    list.entries.push(entry);
+    list.cut = i + 1 < length;
+  }
+  return list;
+}
+
+/** Entry `i`, each of its members read once. */
+function entryAt(given: readonly unknown[], i: number): PluginEntry {
+  const wrongBy = (what: string, hint = HINT) => ({
+    message: `\`plugins[${i}]\` is not an element definition: ${what}`,
+    hint,
+  });
+  let v: unknown;
+  try {
+    v = given[i];
+    if (Array.isArray(v)) return { def: v as never, nameless: true, fault: wrongBy("it is an array.", SPREAD) };
+  } catch (e) {
+    return { def: v as never, fatal: true, fault: wrongBy(`it cannot be read: ${textOf(e)}.`) };
+  }
+  if (nil(v)) return { def: v as never, fatal: true, fault: wrongBy(`it is ${sortOf(v)}.`) };
+  if (typeof v !== "object" && typeof v !== "function")
+    return { def: v as never, nameless: true, fault: wrongBy(`it is ${sortOf(v)}.`) };
+
+  const entry: PluginEntry = { def: v as ElementDef };
   const lacks: string[] = [];
   const wrong: string[] = [];
+  const own = new Map<PropertyKey, unknown>();
+  const unread = new Set<string>();
   const read = (k: string): unknown => {
-    let value: unknown;
     try {
-      value = (v as Record<string, unknown>)[k];
-      if (value !== undefined && !isPlain(v, k, value)) kept.set(k, value);
+      const value = (v as Record<string, unknown>)[k];
+      if (!isPlain(v as object, k, value)) own.set(k, value);
+      return value;
     } catch (e) {
-      if (e instanceof StepLimitSignal) throw e;
       wrong.push(`reading its \`${k}\` threw: ${textOf(e)}`);
-      return THREW;
+      unread.add(k);
+      return undefined;
     }
-    return value;
   };
-  for (const k of ["kind", "keyword"]) {
+  for (const k of ["kind", "keyword"] as const) {
     const value = read(k);
-    if (nil(value)) lacks.push(k);
-    else if (value !== THREW && (typeof value !== "string" || !value))
-      wrong.push(`its \`${k}\` is ${value === "" ? "empty" : `${sortOf(value)}, not a string`}`);
+    if (unread.has(k)) entry.fatal = true;
+    else if (typeof value === "string" && value) continue;
+    else if (nil(value)) lacks.push(k);
+    else wrong.push(`its \`${k}\` is ${value === "" ? "empty" : `${sortOf(value)}, not a string`}`);
+    if (k === "kind") entry.kindless = true;
+    else entry.nameless = true;
   }
-  const nameless = lacks.length === 2;
-  for (const k of [...ELEMENT_METHODS, ...OPTIONAL_METHODS]) {
+  const missing = (): never => {
+    throw new PluginFault(entry);
+  };
+  for (const k of ELEMENT_METHODS) {
     const value = read(k);
-    if (nil(value)) {
-      if ((ELEMENT_METHODS as readonly string[]).includes(k)) lacks.push(k);
-    } else if (value !== THREW && typeof value !== "function")
+    if (typeof value === "function") continue;
+    if (nil(value) && !unread.has(k)) lacks.push(k);
+    else if (!unread.has(k)) wrong.push(`its \`${k}\` is ${sortOf(value)}, not a function`);
+    own.set(k, missing);
+  }
+  for (const k of OPTIONAL_METHODS) {
+    const value = read(k);
+    // An empty value stands for none, as it always has; what reads the other two reports them itself.
+    if (unread.has(k)) own.set(k, missing);
+    else if (value && typeof value !== "function" && (k === "measures" || k === "drawCost")) {
       wrong.push(`its \`${k}\` is ${sortOf(value)}, not a function`);
+      own.set(k, missing);
+    }
   }
-  if (!lacks.length && !wrong.length) return undefined;
-  const all = [...(lacks.length ? [`it has no ${listed(lacks)}`] : []), ...wrong].join("; ");
-  const found = nameless ? namesOf(v) : [];
-  return { what: `${all}.${found.length ? ` It holds ${listed(found)}.` : ""}` };
+  if (lacks.length || wrong.length) {
+    const all = [...(lacks.length ? [`it has no ${listed(lacks)}`] : []), ...wrong].join("; ");
+    const found = lacks.includes("kind") && lacks.includes("keyword") ? namesOf(v as object) : [];
+    entry.fault = wrongBy(`${all}.${found.length ? ` It holds ${listed(found)}.` : ""}`);
+  }
+  if (own.size && !entry.fatal) entry.def = withMembers(entry.def, own);
+  return entry;
 }
-
-/** Stands for the value of a member whose read threw. */
-const THREW = Symbol("threw");
 
 const listed = (names: readonly string[]): string => names.map((n) => `\`${n}\``).join(", ");
 
 /** What sort of value `v` is, with its article. */
 const sortOf = (v: unknown): string =>
-  v === null ? "`null`" : v === undefined ? "`undefined`" : an(isArray(v) ? "array" : typeof v);
-
-function isArray(v: unknown): boolean {
-  try {
-    return Array.isArray(v);
-  } catch {
-    return false;
-  }
-}
+  v === null ? "`null`" : v === undefined ? "`undefined`" : an(Array.isArray(v) ? "array" : typeof v);
 
 /** The first names `v` holds, for a reader who passed the wrong thing (a module, a package). */
 function namesOf(v: object): string[] {
@@ -154,17 +231,27 @@ function namesOf(v: object): string[] {
   }
 }
 
-/** Is `value` a data property of `v` or of what it inherits from, so that the next read is the same? */
+/** Is `value` what a data property of `v`, or of what it inherits from, holds (or is there none), so that the next
+ *  read is the same? */
 function isPlain(v: object, k: string, value: unknown): boolean {
-  for (let o: object | null = v; o; o = Object.getPrototypeOf(o)) {
+  let o: object | null = v;
+  for (let n = 0; o && n < MAX_PROTOTYPES; n++) {
     const own = Object.getOwnPropertyDescriptor(o, k);
     if (own) return "value" in own && own.value === value;
+    o = Object.getPrototypeOf(o);
   }
-  return false;
+  return !o && value === undefined;
 }
 
 /**
- * `runWith` the definitions among the `given` and what is wrong with the rest. When it reports a plugin's statement as invalid it runs again to say what
+ * `runWith` the definitions of `given`. An entry that is none is reported, and only where it matters: a plan that
+ * never needed what is missing is drawn as if nothing were wrong (RM9.1004).
+ *
+ * - A list, or an entry, no registry can be made of is refused whatever the plan says.
+ * - A part a definition lacks is reported when it is called.
+ * - An entry with no keyword is reported when the plan has a word nobody defines.
+ *
+ * When the run reports a plugin's statement as invalid it runs again to say what
  * the plugin threw, and when it throws, again with each statement checked: what the check refuses
  * is an error at the statement, and with nothing refused the throw stands.
  */
@@ -172,21 +259,62 @@ export function withPluginInput<T extends { diagnostics: Diagnostic[] }>(
   given: ElementDef[] | undefined,
   runWith: (plugins: ElementDef[] | undefined, refused: readonly Diagnostic[]) => T,
 ): T {
-  const { defs: plugins, refused: wrong } = pluginList(given);
-  const run = (defs: ElementDef[] | undefined): T => runWith(defs, wrong);
-  if (!plugins?.length) return run(plugins);
+  const list = pluginList(given);
+  if (!list) return runWith(given ?? undefined, []);
+  const { entries } = list;
+  /** The run without what is `found` wrong, which it reports. A part missed on the way joins it. */
+  const report = (found: Set<PluginEntry>): T => {
+    for (;;) {
+      const wrong = entries.filter((e) => found.has(e));
+      const refused = [...(list.option ? [list.option] : []), ...wrong.map((e) => e.fault!)]
+        .slice(0, MAX_REFUSED)
+        .map(reportOf);
+      if (wrong.length > MAX_REFUSED || (list.cut && wrong.length === MAX_REFUSED))
+        refused[refused.length - 1]!.message += " Others after it may be wrong too.";
+      try {
+        return runWith(
+          entries.filter((e) => !found.has(e) && !e.fatal).map((e) => e.def),
+          refused,
+        );
+      } catch (e) {
+        if (e instanceof StepLimitSignal) throw e;
+        // Without any plugin nothing of theirs can throw.
+        if (!(e instanceof PluginFault) || found.has(e.entry) || found.size >= MAX_REFUSED) return runWith([], refused);
+        found.add(e.entry);
+      }
+    }
+  };
+  const nameless = entries.filter((e) => e.nameless);
+  if ((list.option && !list.ignorable) || entries.some((e) => e.fatal))
+    return report(new Set(entries.filter((e) => e.fatal || e.nameless)));
+
+  const run = (defs: ElementDef[]): T => runWith(defs, []);
   let first: T | undefined;
   let thrown: unknown;
   try {
-    first = run(plugins);
+    first = run(list.defs);
+    if ((nameless.length || list.option) && first.diagnostics.some(isUnknownWord)) return report(new Set(nameless));
     if (!first.diagnostics.some((d) => d.message === MESSAGE)) return first;
   } catch (e) {
     if (e instanceof StepLimitSignal) throw e;
+    if (e instanceof PluginFault && entries.includes(e.entry)) return report(new Set([e.entry]));
     thrown = e;
   }
-  const byKind = new Map<string, ElementDef>(plugins.map((d) => [d.kind, d]));
+  const named = entries.filter((e) => !e.nameless);
+  if (nameless.length && !first) {
+    try {
+      run(named.map((e) => e.def));
+      return report(new Set(nameless));
+    } catch (e) {
+      if (e instanceof StepLimitSignal) throw e;
+      // It throws without them too.
+    }
+  }
+  const byKind = new Map<string, ElementDef>(named.map(({ def }) => [def.kind, def]));
+  const found = new Set<PluginEntry>();
   let refused = false;
-  const parse = (def: ElementDef): ElementDef["parse"] => {
+  const parse = (entry: PluginEntry): ElementDef["parse"] => {
+    const { def } = entry;
     return (ctx) => {
       const t = ctx.peek();
       let node: unknown;
@@ -195,6 +323,7 @@ export function withPluginInput<T extends { diagnostics: Diagnostic[] }>(
         node = def.parse(ctx);
       } catch (e) {
         if (e instanceof ParseError || e instanceof StepLimitSignal) throw e;
+        if (e instanceof PluginFault) found.add(entry);
         hint = `The plugin for \`${echoName(def.keyword)}\` threw: ${textOf(e)}`;
       }
       if (hint === undefined && ctx.peek() === t)
@@ -206,17 +335,19 @@ export function withPluginInput<T extends { diagnostics: Diagnostic[] }>(
         hint = `The statement the plugin returned cannot be read: ${textOf(e)}`;
       }
       if (hint === undefined) return node as AstElement;
+      if (entry.kindless) found.add(entry);
       refused = true;
       const span = { start: t.start, end: t.end };
       throw new ParseError({ severity: "error", code: "E_PARSE", message: MESSAGE, span, hints: [hint] });
     };
   };
   try {
-    const second = run(plugins.map((d) => withParse(d, parse(d))));
-    if (refused) return second;
+    const second = run(named.map((e) => withParse(e.def, parse(e))));
+    if (refused && !found.size) return second;
   } catch {
     // The first run's outcome is the one to give.
   }
+  if (found.size) return report(found);
   if (first) return first;
   throw thrown;
 }
@@ -396,12 +527,21 @@ function within(s: Statement & Record<string, unknown>): string | undefined {
 /** `def` with the members of `own` in place of its own. Every other member is the plugin's own, called on the plugin's own
  *  object, and a built-in's that it kept is the same function (`pluginDefOf` compares them). */
 function withMembers(def: ElementDef, own: ReadonlyMap<PropertyKey, unknown>): ElementDef {
-  const builtin = BUILTIN_REGISTRY.byKind.get((own.get("kind") as string | undefined) ?? def.kind);
-  return new Proxy({} as ElementDef, {
-    has: (_, k) => k in def,
+  const copy = new Proxy({} as ElementDef, {
+    has: (_, k) => own.has(k) || k in def,
     get(_, k) {
       const v = own.has(k) ? own.get(k) : (def[k as keyof ElementDef] as unknown);
-      return typeof v === "function" && v !== builtin?.[k as keyof ElementDef] ? v.bind(def) : v;
+      return typeof v === "function" && !builtinParts().has(v) ? v.bind(def) : v;
     },
   });
+  copies.add(copy);
+  return copy;
 }
+
+/** The definitions {@link withMembers} made. */
+const copies = new WeakSet<object>();
+
+/** Every function of a built-in definition: the core knows a built-in part that a plugin kept by its identity. */
+let parts: ReadonlySet<unknown> | undefined;
+const builtinParts = (): ReadonlySet<unknown> =>
+  (parts ??= new Set(BUILTIN_REGISTRY.order.flatMap((d) => Object.values(d)).filter((v) => typeof v === "function")));

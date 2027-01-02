@@ -137,10 +137,7 @@ export function memoised(
     source,
     opts.width ?? null,
     opts.theme ?? null,
-    // What is no array is refused (`withPluginInput`), and every such value with the same words but one.
-    Array.isArray(opts.plugins)
-      ? opts.plugins.map((p) => idToken(p) || String(p === null || typeof p))
-      : (opts.plugins ?? null) && typeof opts.plugins,
+    opts.plugins?.map(idToken) ?? null,
     idToken(opts.themes),
     idToken(opts.backend),
     idToken(opts.hatches),

@@ -9,12 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Behaviour change.** A value in `plugins` that is not an element definition is now reported. A package
-  object, a string, an array inside the array or a definition with a part missing used to be ignored, and the
-  plan was drawn without it; `null` threw. It is now the error `E_PLUGIN_SHAPE` at the start of the source, which
-  names the entry and what it lacks, and nothing is drawn. `lint` reports it too.
+- A value in `plugins` that is not an element definition is now reported where the plan needs it: the error
+  `E_PLUGIN_SHAPE` at the start of the source names the entry and what it lacks.
+  - A package object, a string or an array inside the array was passed over, and a plan that wrote the plugin's
+    word got an unknown-word error that named no plugin. It now gets both.
+  - A definition without `parse` or `idPrefix` threw once its word was written, and so did one without `bounds` or
+    `render` once an element of its own kind was drawn. Without `kind` or `resolve` its statement was "Invalid plugin
+    statement". Each is now this error.
+  - `null`, `undefined`, an entry that cannot be read, and for `compile()` a `plugins` that is no array, threw
+    whatever the plan said. They are now this error whatever the plan says.
+  - A plan that was drawn in spite of such an entry is drawn as before, byte for byte.
 - A plugin that resolves a door, a window or an opening in a context built from the members `ResolveCtx` declares can
-  now place it `from … to jamb`. It used to get `E_OPENING_DATUM`.
+  now place it `from … to jamb`, a frozen context included. It used to get `E_OPENING_DATUM`.
 
 ## [1.91.0] - 2027-01-02
 

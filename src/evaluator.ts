@@ -75,7 +75,27 @@ export function evaluateIn(ctx: EvaluatorHost, e: Expr): number {
 
 /** The compiler's context by each function it made for it: a wrapper hands on at least one of them. */
 const madeFor = new WeakMap<object, object>();
-const MADE = ["diag", "hostSegment", "evaluate", "eval", "evalStr", "evalPt", "snapPt"] as const;
+const MADE = [
+  "diag",
+  "rootDiag",
+  "diagWithOpenings",
+  "diagAfterHosting",
+  "hostSegment",
+  "isOnWall",
+  "sameFile",
+  "sharedStatement",
+  "evaluate",
+  "eval",
+  "evalStr",
+  "evalPt",
+  "snap",
+  "snapPt",
+  "elementBudget",
+  "derivationRefused",
+  "refusedDerivation",
+  "squaredName",
+  "dimOf",
+] as const;
 type Made = { readonly [K in (typeof MADE)[number]]?: unknown };
 
 /** Note `ctx` as the compiler's own (`src/ir.ts`, once per storey), and return it. */

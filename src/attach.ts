@@ -584,6 +584,9 @@ export function leadOf(
   return { _lead: { span } };
 }
 
+/** What the measuring of a jamb reads of the context. */
+const MEASURED = ["diag", "diagWithOpenings", "sameFile", "grid", "snapPt", "datums"] as const;
+
 /**
  * Resolve an opening's hosted lead — `between <A> and <B> …`, `on <room>.<edge> …` (both
  * relational, ADR 0028 §5) or `on <wall> at …` — to its point and host. `undefined` for the
@@ -636,9 +639,15 @@ export function resolveOpeningLead(
       });
       return none;
     }
-    if (own !== ctx) rel.jambs = own.jambs;
-    rel.tape = own.measureOpening(pos, kind, rawWidth, rel, what);
-    rel.diag = rel.tape.diag;
+    // Defined, never assigned: a plugin's context may be frozen, or hold `diag` as a getter.
+    const set = (k: keyof RelationCtx | "jambs" | "tape", value: unknown) =>
+      Object.defineProperty(rel, k, { value, writable: true, configurable: true });
+    // Read on `ctx` itself, since a getter over a private field works on nothing that inherits it.
+    if (own !== ctx) for (const k of MEASURED) set(k, ctx[k]);
+    set("jambs", own.jambs);
+    const tape = own.measureOpening(pos, kind, rawWidth, rel, what);
+    set("tape", tape);
+    set("diag", tape.diag);
   }
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
   const attach = n.attach!;

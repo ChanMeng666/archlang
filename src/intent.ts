@@ -25,6 +25,7 @@
 
 import { pieceMid } from "./outline-reads.js";
 import { closedGroundNote } from "../site-shared/closed-ground-note.js";
+import { checkedOptions } from "./plugin-input.js";
 import { resolvePlan, resolveAllUnmemoised } from "./resolve-full.js";
 import { diag as catalogDiag } from "./diag.js";
 import { type Diagnostic, sourceLineAt } from "./diagnostics.js";
@@ -2109,6 +2110,7 @@ function infeasibleViolation(
  * `ok` are what the assertions alone give (a contract no plan can meet already fails `ok`).
  */
 export function validateIntent(source: string, intent: Intent, opts: DescribeOptions = {}): IntentCheckResult {
+  opts = checkedOptions(opts);
   const { predicates, paths } = compileWithPaths(intent);
   const summary = describe(source, opts);
   // Use the same overlap signal as the total-area gate. A shared floor

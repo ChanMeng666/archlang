@@ -1,6 +1,7 @@
 /**
  * RM9.1004 — what stands in the `plugins` option and is no element definition is said, by its place in the
- * array and by what it lacks. It is never thrown on, nothing of it is called, and a getter is read once.
+ * array and by what it lacks, once the plan needs it. A plan that never did is drawn as it always was, byte
+ * for byte. Nothing is thrown, and a getter is read once.
  */
 import { readFileSync } from "node:fs";
 import { describe as group, expect, it } from "vitest";
@@ -16,11 +17,11 @@ import {
   impact,
   lint,
   planToJson,
-  registerElement,
   reroll,
   type ResolveCtx,
   resolvePlan,
 } from "../src/index.js";
+import { allStoreysDigestWithDiagnostics, type CompilerApi } from "./helpers/byte-identity-digest.js";
 import { importSource } from "./helpers/tmp.js";
 
 const PLAN = `plan "P" {
@@ -31,6 +32,28 @@ const PLAN = `plan "P" {
 const column = BUILTIN_REGISTRY.byKind.get("column")!;
 type Loose = Record<string, any>;
 const loose = (v: unknown) => v as ElementDef[];
+/** {@link PLAN}, and a word that no built-in defines. */
+const USED = PLAN.replace("\n}", "\n  post (2000,1000)\n}");
+/** A plugin of its own word whose element resolves to a built-in column. */
+const post = {
+  ...column,
+  kind: "post",
+  keyword: "post",
+  parse(ctx: any) {
+    ctx.eatKeyword("post");
+    const size = { w: { t: "num", value: 300 }, h: { t: "num", value: 300 } };
+    return { kind: "post", id: "", line: 0, node: { kind: "column", id: "", line: 0, at: ctx.parsePoint(), size } };
+  },
+  idPrefix: () => "post",
+  resolve: (n: any, ctx: ResolveCtx) => column.resolve(n.node, ctx),
+} as unknown as ElementDef;
+/** The same, its element of its own kind: the core draws it with the definition's own parts. */
+const own = {
+  ...post,
+  resolve: (n: any, ctx: ResolveCtx) => ({ ...post.resolve(n, ctx), kind: "post" }),
+} as unknown as ElementDef;
+const without = (def: ElementDef, ...keys: string[]) =>
+  ({ ...def, ...Object.fromEntries(keys.map((k) => [k, undefined])) }) as ElementDef;
 const SHAPE = "`kind`, `keyword`, `parse`, `idPrefix`, `resolve`, `bounds`, `render`";
 const at = (i: number, what: string) => `\`plugins[${i}]\` is not an element definition: ${what}`;
 const boom = (): never => {
@@ -55,13 +78,8 @@ const WRONG: [string, unknown, string[]][] = [
   ["a hole", Object.assign(new Array(2), { 1: column }), [at(0, "it is `undefined`.")]],
   ["no parse", [{ ...column, parse: undefined }], [at(0, "it has no `parse`.")]],
   ["bounds of the wrong type", [{ ...column, bounds: [] }], [at(0, "its `bounds` is an array, not a function.")]],
-  [
-    "an optional part of the wrong type",
-    [{ ...column, reads: 3 }],
-    [at(0, "its `reads` is a number, not a function.")],
-  ],
   ["an empty keyword", [{ ...column, keyword: "" }], [at(0, "its `keyword` is empty.")]],
-  ["a kind that is no string", [{ ...column, kind: 7 }], [at(0, "its `kind` is a number, not a string.")]],
+  ["a kind that is no string", [{ ...post, kind: 7 }], [at(0, "its `kind` is a number, not a string.")]],
   ["the second of three", [column, {}, column], [at(1, `it has no ${SHAPE}.`)]],
   [
     "a getter that throws",
@@ -75,7 +93,11 @@ const WRONG: [string, unknown, string[]][] = [
     ],
     [at(0, "reading its `kind` threw: no such part.")],
   ],
-  ["a revoked proxy", [revoked], [at(0, "it cannot be read.")]],
+  [
+    "a revoked proxy",
+    [revoked],
+    [at(0, "it cannot be read: Cannot perform 'IsArray' on a proxy that has been revoked.")],
+  ],
   ["no array", { name: "x" }, ["The option `plugins` must be an array of element definitions, not an object."]],
   [
     "a definition and no array",
@@ -92,36 +114,38 @@ group("a wrong `plugins`", () => {
   it.each(WRONG)("%s: every entry point says the same, and nothing is drawn", (_, value, messages) => {
     const plugins = loose(value);
     for (const noCache of [true, false]) {
-      const out = compile(PLAN, { plugins, noCache });
+      const out = compile(USED, { plugins, noCache });
       expect(said(out.diagnostics)).toEqual(messages);
       expect(out.diagnostics[0]).toMatchObject({ severity: "error", span: { start: 0, end: 0 } });
       expect(out.errors[0]).toMatchObject({ message: messages[0], line: 1, col: 1 });
       expect([out.svg, out.scene]).toEqual(["", undefined]);
     }
-    const r = resolvePlan(PLAN, { plugins });
+    const r = resolvePlan(USED, { plugins });
     expect([said(r.diagnostics), r.ir]).toEqual([messages, null]);
-    const d = describe(PLAN, { plugins });
+    const d = describe(USED, { plugins });
     expect([said(d.diagnostics), d.ok]).toEqual([messages, false]);
-    expect(said(lint(PLAN, { plugins }))).toEqual(messages);
-    expect(said(planToJson(PLAN, { plugins }).diagnostics)).toEqual(messages);
+    expect(said(lint(USED, { plugins }))).toEqual(messages);
+    expect(said(planToJson(USED, { plugins }).diagnostics)).toEqual(messages);
     // The source's own view of it prints, and the card does.
-    expect(formatDiagnostic(PLAN, out(plugins))).toContain("E_PLUGIN_SHAPE");
-    expect(compile(PLAN, { plugins, onError: "svg" }).svg).toContain("E_PLUGIN_SHAPE");
+    expect(formatDiagnostic(USED, out(plugins))).toContain("E_PLUGIN_SHAPE");
+    expect(compile(USED, { plugins, onError: "svg" }).svg).toContain("E_PLUGIN_SHAPE");
   });
-  const out = (plugins: ElementDef[]) => compile(PLAN, { plugins }).diagnostics[0]!;
+  const out = (plugins: ElementDef[]) => compile(USED, { plugins }).diagnostics[0]!;
 
-  it.each(WRONG)("%s: what reads two plans, or proves an edit, does not throw", (_, value) => {
+  it.each(WRONG)("%s: what reads two plans, or proves an edit, does not throw", (_, value, messages) => {
     const plugins = loose(value);
-    expect(impact(PLAN, PLAN, { plugins }).ok).toBe(false);
-    expect(diffPlans(PLAN, PLAN, { plugins })).toBeDefined();
-    expect(reroll(PLAN, { plugins })).toEqual([]);
-    expect(finish(PLAN, { plugins }).source).toBe(PLAN);
+    expect(impact(USED, USED, { plugins }).ok).toBe(false);
+    const diff = diffPlans(USED, USED, { plugins });
+    expect([diff.ok, diff.rooms, diff.openings, diff.walls]).toEqual([false, [], [], []]);
+    expect(said(diff.diagnostics)).toEqual([...messages, ...messages]);
+    expect(reroll(USED, { plugins })).toEqual([]);
+    expect(finish(USED, { plugins }).source).toBe(USED);
   });
 
   it("is told apart from another wrong value under the memo, and a plan without plugins is not touched", () => {
     const plain = compile(PLAN);
     const messages = [["x"], [null], [undefined], [1]].map(
-      (p) => compile(PLAN, { plugins: loose(p) }).diagnostics[0]!.message,
+      (p) => compile(USED, { plugins: loose(p) }).diagnostics[0]!.message,
     );
     expect(new Set(messages).size).toBe(4);
     for (const none of [undefined, null, []]) {
@@ -131,61 +155,192 @@ group("a wrong `plugins`", () => {
     expect(said(resolvePlan(PLAN).diagnostics)).toEqual([]);
   });
 
-  it("stops at ten, and says the rest was not checked", () => {
+  it.each([Number.NaN, 0n, 1n, 0, false, "", Symbol("s"), Number.POSITIVE_INFINITY, {}, () => 0])(
+    "%s and no list: an error that never reaches the next plan without plugins",
+    (value) => {
+      const source = `# ${typeof value} ${String(value)}\n${PLAN}`;
+      const wrong = compile(source, { plugins: loose(value) });
+      expect([said(wrong.diagnostics).length, wrong.svg]).toEqual([1, ""]);
+      expect(compile(source)).toMatchObject({ svg: compile(source, { noCache: true }).svg, diagnostics: [] });
+      // `describe()` has always passed over what has no length.
+      if (typeof value !== "function" || value.length === 0)
+        expect(describe(source, { plugins: loose(value) })).toEqual(describe(source));
+    },
+  );
+
+  const gone = Proxy.revocable([], {});
+  gone.revoke();
+  const thrower = (key: string) =>
+    new Proxy([column], { get: (t, k) => (k === key ? boom() : Reflect.get(t, k)) }) as unknown;
+  it.each([
+    ["a revoked list", gone.proxy, 1],
+    ["a `length` that throws", thrower("length"), 1],
+    ["an index that throws", thrower("0"), 1],
+    ["a very long list of nothing", new Array(4e8), 10],
+    ["a list that claims to be very long", new Proxy([], { get: (_, k) => (k === "length" ? 4e8 : undefined) }), 10],
+  ])("%s is an error everywhere, and is not read to the end", (_, value, count) => {
+    const plugins = loose(value);
+    for (const ds of [
+      compile(PLAN, { plugins }).diagnostics,
+      resolvePlan(PLAN, { plugins }).diagnostics,
+      describe(PLAN, { plugins }).diagnostics,
+      lint(PLAN, { plugins }),
+      planToJson(PLAN, { plugins }).diagnostics,
+    ])
+      expect(said(ds)).toHaveLength(count);
+  });
+
+  it("reads no more than a bounded number of entries that are there", () => {
+    const endless = new Proxy([], { get: (_, k) => (k === "length" ? 4e8 : column) });
+    expect(said(describe(PLAN, { plugins: endless }).diagnostics)).toEqual([
+      "The option `plugins` has more than 100000 entries.",
+    ]);
+  });
+
+  it("a prototype that is its own prototype is no plain object, and the check ends", () => {
+    const p: object = new Proxy({}, { get: () => "x", getPrototypeOf: () => p });
+    const both: object = new Proxy({}, { get: (_, k) => Reflect.get(post, k), getPrototypeOf: () => both });
+    expect(compile(PLAN, { plugins: loose([p]) }).svg).toBe(compile(PLAN).svg);
+    expect(compile(USED, { plugins: loose([both]) }).svg).toBe(compile(USED, { plugins: [post] }).svg);
+  });
+
+  it("stops at ten, and says there may be more", () => {
     const many = Array.from({ length: 5000 }, () => ({}));
-    const ds = compile(PLAN, { plugins: loose(many), noCache: true }).diagnostics;
+    const ds = said(compile(USED, { plugins: loose(many), noCache: true }).diagnostics);
     expect(ds).toHaveLength(10);
-    expect(ds.filter((d) => d.message.endsWith("Later entries were not checked."))).toEqual([ds[9]]);
-    expect(said(compile(PLAN, { plugins: loose(many.slice(0, 10)) }).diagnostics)[9]).not.toContain("Later");
+    expect(ds.filter((m) => m.endsWith("Others after it may be wrong too."))).toEqual([ds[9]]);
+    expect(said(compile(USED, { plugins: loose(many.slice(0, 10)) }).diagnostics)[9]).not.toContain("Others");
   });
 
   it("prints long and hostile names cut, on one line", () => {
     const kit = { ["x".repeat(100_000)]: 1, "a\nb": 2, c: 3, d: 4, e: 5 };
-    const [d] = compile(PLAN, { plugins: loose([kit]), noCache: true }).diagnostics;
+    const [d] = compile(USED, { plugins: loose([kit]), noCache: true }).diagnostics;
     expect(d!.message.length).toBeLessThan(1000);
     expect(d!.message).not.toContain("\n");
     expect(d!.message).not.toContain("`e`");
   });
 
   it("its hint works: the spread it asks for compiles", () => {
-    const nested = [[column]];
-    expect(compile(PLAN, { plugins: loose(nested) }).diagnostics[0]!.hints).toEqual([
+    const nested = [[post]];
+    expect(compile(USED, { plugins: loose(nested) }).diagnostics[0]!.hints).toEqual([
       "Spread the inner array: `plugins: [...defs]`.",
     ]);
-    expect(compile(PLAN, { plugins: [...nested[0]!] }).svg).toBe(compile(PLAN).svg);
+    expect(compile(USED, { plugins: [...nested[0]!] }).errors).toEqual([]);
   });
 
-  it("asks what `registerElement` asks", () => {
-    for (const k of Object.keys(column) as (keyof ElementDef)[])
-      for (const v of [undefined, 5]) {
-        const def = { ...column, [k]: v } as ElementDef;
-        let throws = false;
-        try {
-          registerElement(def);
-        } catch {
-          throws = true;
-        }
-        const refused = said(
-          compile(PLAN.replace(/ {2}column.*\n/, ""), { plugins: [def], noCache: true }).diagnostics,
-        );
-        // `registerElement` takes any kind or keyword that is not empty; the type says string.
-        expect(refused.length > 0, `${k} = ${v}`).toBe(throws || ((k === "kind" || k === "keyword") && v === 5));
-      }
+  it("a definition put right in place compiles, with the memo on", () => {
+    const fixed = without(own, "bounds") as Loose;
+    const plugins = loose([fixed]);
+    expect(said(compile(USED, { plugins }).diagnostics)).toEqual([at(0, "it has no `bounds`.")]);
+    fixed.bounds = own.bounds;
+    const now = compile(USED, { plugins });
+    expect([now.diagnostics, now.svg]).toEqual([[], compile(USED, { plugins: [own] }).svg]);
   });
 });
 
+/** What drew before the check existed draws the same bytes. Each digest was taken with this function on the
+ *  commit before RM9.1004. */
+group("a wrong entry the plan does not need", () => {
+  const digest = (source: string, plugins: unknown): string => {
+    const given = { plugins: loose(plugins) };
+    expect(compile(source, { ...given, noCache: true }).errors).toEqual([]);
+    const api: CompilerApi = {
+      compile: (src, opts) => compile(src, { ...opts, ...given }),
+      describe: (src, opts) => describe(src, { ...opts, ...given }),
+      lint: (src, opts) => lint(src, { ...opts, ...given }),
+    };
+    return allStoreysDigestWithDiagnostics(api, source);
+  };
+  const PLAIN = "fbb6a02f5d496cc64e4794bfad96441d32e1055976340d638b4b8cb5ce691ec7";
+  const POSTED = "d6edfcc88e372292f34a7febc953a11dd59e8e9c05c56afe23a3afa16eeab546";
+
+  it.each<[string, unknown[]]>([
+    ["nothing wrong", []],
+    ["a package object", [{ name: "x", elements: [column] }]],
+    ["a string", ["column"]],
+    ["a number", [0]],
+    ["a list in the list", [[column]]],
+    ["an empty object", [{}]],
+    ...["kind", "keyword", "parse", "idPrefix", "resolve", "bounds", "render"].map((k): [string, unknown[]] => [
+      `a definition without \`${k}\` whose word is not written`,
+      [without(post, k)],
+    ]),
+    ["a keyword and nothing else", [{ keyword: "post" }]],
+    ["a second kind for a built-in word", [{ ...column, kind: 7 }]],
+  ])("%s", (_, plugins) => {
+    expect(digest(PLAN, plugins)).toBe(PLAIN);
+  });
+
+  it.each(["bounds", "render", "bounds and render"])(
+    "a definition without %s whose element is a built-in's",
+    (keys) => {
+      expect(digest(USED, [without(post, ...keys.split(" and "))])).toBe(POSTED);
+    },
+  );
+
+  it("the complete definitions draw as before", () => {
+    expect([digest(USED, [post]), digest(USED, [own])]).toEqual([POSTED, POSTED]);
+  });
+
+  it("an element of the plugin's own kind asks for the part, and everything that reads it says so", () => {
+    for (const k of ["bounds", "render"]) {
+      const plugins = [without(own, k)];
+      const message = at(0, `it has no \`${k}\`.`);
+      const seen = [
+        compile(USED, { plugins }).diagnostics,
+        lint(USED, { plugins }),
+        impact(USED, USED, { plugins }).diagnostics.broke,
+        ...(k === "bounds" ? [describe(USED, { plugins }).diagnostics, planToJson(USED, { plugins }).diagnostics] : []),
+      ].map((ds) => (ds as readonly Diagnostic[]).filter((d) => d.code === "E_PLUGIN_SHAPE").map((d) => d.message));
+      expect(seen[0]).toEqual([message]);
+      expect(finish(USED, { plugins }).source).toBe(USED);
+      expect(reroll(USED, { plugins })).toEqual([]);
+      if (k === "bounds") expect([seen[3], seen[4]]).toEqual([[message], [message]]);
+    }
+  });
+
+  it("whatever part is wrong, each reader draws as with the whole definition or reports it", () => {
+    for (const source of [PLAN, USED])
+      for (const def of [post, own, column])
+        for (const k of Object.keys(post))
+          for (const v of [undefined, 5]) {
+            const opts = { plugins: [{ ...def, [k]: v } as ElementDef], noCache: true };
+            const good = { plugins: [def], noCache: true };
+            const c = compile(source, opts);
+            if (c.errors.length === 0) expect(c.svg, `${k}=${v}`).toBe(compile(source, good).svg);
+            else if (!compile(source, good).errors.length)
+              expect(said(c.diagnostics), `${def.keyword} ${k}=${v}`).toHaveLength(1);
+            const d = describe(source, opts);
+            if (!d.ok && describe(source, good).ok) expect(said(d.diagnostics), `${k}=${v}`).toHaveLength(1);
+            lint(source, opts);
+          }
+  });
+  const said = (ds: readonly Diagnostic[]) => ds.filter((d) => d.code === "E_PLUGIN_SHAPE");
+});
+
 group("what the check does to a definition", () => {
-  it("calls nothing in a refused one", () => {
+  it("calls nothing in one that has no word of its own", () => {
     const called: string[] = [];
     const spy = (k: string) => () => void called.push(k);
     const def = Object.fromEntries(
-      ["parse", "idPrefix", "resolve", "bounds", "toString", "toJSON"].map((k) => [k, spy(k)]),
+      ["parse", "idPrefix", "resolve", "bounds", "render", "toString", "toJSON"].map((k) => [k, spy(k)]),
     );
-    compile(PLAN, { plugins: loose([{ ...def, kind: "column", keyword: "column" }]), noCache: true });
+    compile(USED, { plugins: loose([def]), noCache: true });
     expect(called).toEqual([]);
   });
 
-  it("reads each getter of a good one once, and uses what it read", () => {
+  it.each<[string, (o: { plugins: ElementDef[] }) => unknown]>([
+    ["compile", (o) => compile(PLAN, { ...o, noCache: true }).svg],
+    ["compile, memoised", (o) => compile(PLAN, o).svg],
+    ["resolvePlan", (o) => resolvePlan(PLAN, o).diagnostics],
+    ["describe", (o) => describe(PLAN, o)],
+    ["lint", (o) => lint(PLAN, o)],
+    ["planToJson", (o) => planToJson(PLAN, o)],
+    ["diffPlans", (o) => diffPlans(PLAN, PLAN, o)],
+    ["impact", (o) => impact(PLAN, PLAN, o)],
+    ["finish", (o) => finish(PLAN, o)],
+    ["reroll", (o) => reroll(PLAN, o)],
+  ])("%s reads each getter of a good one once, and uses what it read", (_, run) => {
     const reads: Record<string, number> = {};
     const def = {} as Loose;
     for (const k of ["kind", "keyword", "parse", "idPrefix", "resolve", "bounds", "render", "transform", "reads"])
@@ -196,9 +351,7 @@ group("what the check does to a definition", () => {
           return reads[k] > 1 ? undefined : (column as unknown as Loose)[k];
         },
       });
-    const out = compile(PLAN, { plugins: loose([def]), noCache: true });
-    expect(out.diagnostics).toEqual(compile(PLAN).diagnostics);
-    expect(out.svg).toBe(compile(PLAN).svg);
+    expect(run({ plugins: loose([def]) })).toEqual(run({ plugins: [column] }));
     expect(Object.values(reads)).toEqual(Array(9).fill(1));
   });
 
@@ -294,12 +447,62 @@ group("`from … to jamb` in a plugin's own context", () => {
     },
   );
 
-  it("a context with none of the compiler's functions still says what it cannot do", () => {
-    const none = (own: Loose) =>
+  const FUNCTIONS = DECLARED.filter(
+    (k) => !["grid", "id", "storeyHeight", "walls", "rooms", "datums", "north"].includes(k),
+  );
+  const handsOn =
+    (...kept: string[]) =>
+    (given: Loose): Loose =>
       Object.fromEntries(
-        Object.entries(own).map(([k, v]) => [k, typeof v === "function" ? (...a: unknown[]) => v(...a) : v]),
+        Object.entries(given).map(([k, v]) => [
+          k,
+          typeof v === "function" && !kept.includes(k) ? (...a: unknown[]) => v(...a) : v,
+        ]),
       );
-    const out = compile(plan(WALL, ONE("door")), { plugins: [wrap("door", none)], noCache: true });
+  it.each(FUNCTIONS)("a context that hands on `%s` alone of the compiler's functions measures", (name) => {
+    const source = plan(WALL, ONE("door"));
+    const out = compile(source, { plugins: [wrap("door", handsOn(name))], noCache: true });
+    expect([out.diagnostics, out.svg]).toEqual([[], compile(source).svg]);
+  });
+
+  class Sealed {
+    #diag: unknown;
+    constructor({ diag, ...rest }: Loose) {
+      this.#diag = diag;
+      Object.assign(this, rest);
+    }
+    get diag() {
+      return this.#diag;
+    }
+  }
+  class Hidden {
+    #given: Loose;
+    constructor(given: Loose) {
+      this.#given = given;
+    }
+    static {
+      for (const k of DECLARED)
+        Object.defineProperty(Hidden.prototype, k, {
+          get(this: Hidden) {
+            return this.#given[k];
+          },
+        });
+    }
+  }
+  it.each<[string, (given: Loose) => Loose]>([
+    ["frozen", (given) => Object.freeze(given)],
+    ["with `diag` as a getter alone", (given) => new Sealed(given)],
+    ["whose every member is a getter", (given) => new Hidden(given)],
+  ])("a context %s measures, and without the compiler's functions is a diagnostic", (_, seal) => {
+    const source = plan(WALL, ONE("door"));
+    const good = compile(source, { plugins: [wrap("door", seal)], noCache: true });
+    expect([good.diagnostics, good.svg]).toEqual([[], compile(source).svg]);
+    const bad = compile(source, { plugins: [wrap("door", (g) => seal(handsOn()(g)))], noCache: true });
+    expect(bad.diagnostics.map((d) => d.code)).toEqual(["E_OPENING_DATUM"]);
+  });
+
+  it("a context with none of the compiler's functions still says what it cannot do", () => {
+    const out = compile(plan(WALL, ONE("door")), { plugins: [wrap("door", handsOn())], noCache: true });
     expect(out.diagnostics.map((d) => d.code)).toEqual(["E_OPENING_DATUM"]);
   });
 });

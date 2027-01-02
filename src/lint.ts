@@ -21,6 +21,7 @@ import type { NavStats } from "./analyze/nav-grid.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { carryHint } from "./lint/carried.js";
 import { checkExpectations, expectUnfulfilled, type RoomNames } from "./lint/rules/expectations.js";
+import { checkedOptions, pluginFaultOf } from "./plugin-input.js";
 import { resolutionAsWritten, resolvePlan } from "./resolve-full.js";
 import { protectFixes } from "./publish-fixes.js";
 import { roomUses } from "./analyze/room-uses.js";
@@ -253,8 +254,27 @@ function lintRun(
   standalone = false,
   resolved?: ReturnType<typeof resolvePlan>,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
+  try {
+    return lintChecked(source, opts, work, additional, standalone, resolved);
+  } catch (e) {
+    // A drafting rule draws, and called a part a plugin's definition lacks (RM9.1004).
+    const fault = pluginFaultOf(e);
+    if (!fault) throw e;
+    return { diagnostics: [fault], coverage: null, layers: LINT_CODE_LAYERS };
+  }
+}
+
+function lintChecked(
+  source: string,
+  opts: LintOptions,
+  work: LintWork,
+  additional: Map<string, Diagnostic[]> | undefined,
+  standalone: boolean,
+  resolved: ReturnType<typeof resolvePlan> | undefined,
+): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   const { rules, refused: bad } = lintRulesOf(opts);
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
+  opts = checkedOptions(opts);
   const { ir, levels, plan, diagnostics } = resolved
     ? resolutionAsWritten(source, resolved, opts)
     : resolvePlan(source, opts);
