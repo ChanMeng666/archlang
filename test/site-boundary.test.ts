@@ -419,19 +419,14 @@ describe("site boundary — `W_EMPTY_PLAN` is said only where nothing of the pla
     expect([lotOn(basement), codes(basement)]).toEqual([[1], ["W_EMPTY_PLAN@-1"]]);
   });
 
-  it("positioning axes and a shown route draw too", () => {
+  it("positioning axes draw too", () => {
     const blank = run("").svg;
     const axes = "axes { x at 0, 5000 y at 0, 4000 }";
     expect(run(axes).svg).not.toBe(blank);
     expect(codes(axes)).toEqual([]);
     expect(codes(`${axes}\nlevel 1 "G" { }\nlevel 2 "F" { }`)).toEqual([]);
-    const route = "route ped (0,0) (5000,0)";
-    expect(run(`${route}\nshow route ped`).svg).not.toBe(blank);
-    expect(codes(`${route}\nshow route ped`)).toEqual([]);
-    for (const hidden of [route, `${route}\nshow route veh`, "axes { }"]) {
-      expect(run(hidden).svg).toBe(blank);
-      expect(codes(hidden)).toEqual(["W_EMPTY_PLAN"]);
-    }
+    expect(run("axes { }").svg).toBe(blank);
+    expect(codes("axes { }")).toEqual(["W_EMPTY_PLAN"]);
   });
 });
 
