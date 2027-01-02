@@ -1286,13 +1286,16 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="tr66"></a>
 
-### TR66 · 发布 MCP 包时，等新核心上 npm 等得太短 — `todo` · P2 · 未估 · 依赖 无
+### TR66 · 发布时等新版本上 npm，两处都等得太短 — `todo` · P2 · 未估 · 依赖 无
 
-`release.yml` 的 MCP 作业查 32 次、每次隔 15 秒，约 8 分钟（`packages/mcp/scripts/check-core-exports.ts`）。1.92.0 那次 npm 用了约 12 分钟，作业失败。
+1.92.0 那次 npm 用了约 12 分钟。`release.yml` 的 MCP 作业里有两处等候，都不够：
 
-**先核清。** “Verify the packages are on npm” 也只等 10 分钟，等得和它一样久仍不够；它又排在 MCP 作业之后，所以不能改成等它。等候时间要按 12 分钟以上另定，作业本身的时限一起看。
+- **等新核心：** 查 32 次、每次隔 15 秒，约 8 分钟（`packages/mcp/scripts/check-core-exports.ts`）。那次就败在这里。
+- **等 MCP 包自己的新版本：** “Wait for npm to show the shim version” 每 20 秒查一次，最多 10 分钟（`scripts/check-npm-version.mjs --wait packages/mcp`）。等不到，就不会登记到 MCP 目录。原 backlog 4.7。
 
-**验收。** 新核心晚 12 分钟出现时，作业仍通过；一直不出现就报错并说明。
+**先核清。** “Verify the packages are on npm” 也只等 10 分钟，等得和它一样久仍不够；它又排在 MCP 作业之后，所以不能改成等它。两处都要按 12 分钟以上另定，作业本身的时限一起看。
+
+**验收。** 新核心晚 12 分钟出现，或 MCP 包晚 12 分钟出现，作业都仍通过；一直不出现就报错，并说明等的是哪一个。
 
 <a id="tr67"></a>
 
@@ -3665,7 +3668,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 <a id="rm9-135"></a>
 ### RM9.135 · 绘图计量的余项（RM9.128、RM9.130 评审） — `done`（#2428、#2863） · 0.5–1 日 · opus · 依赖无
 
-绘图的工作量和占用的内存都有上限（ADR 0022）。最后一项由 [RM9.1065](#rm9-1065) 做完，后续归 [RM9.1129](#rm9-1129)。
+最后一项由 [RM9.1065](#rm9-1065) 做完：拼接墙体时占用更少的内存，上限都没有动。[RM9.1129](#rm9-1129) 还没做。
 
 <a id="rm9-136"></a>
 ### RM9.136 · 屋面子句的余项（RM9.131、RM9.132 评审） — `done`（#2415） · 0.5 日 · sonnet · 依赖无
@@ -11645,13 +11648,13 @@ cweiske 的图里，衬墙的起点从 5413 改到 5493，就是他写下的点�
 
 <a id="rm9-1113"></a>
 
-### RM9.1113 · 门可以写 `reveal` 和 `frame` — `todo` · P2 · 未估 · 依赖 RM9.1112、#2857（已合，#2863）
+### RM9.1113 · 门可以写 `reveal` 和 `frame` — `doing`（`claude/rm9.1113`） · P2 · 未估 · 依赖 RM9.1112、#2857（已合，#2863）
 
 按[设计稿](design/opening-depth.md)。门扇和开启弧跟着门框走。没写的图不变。
 
 <a id="rm9-1114"></a>
 
-### RM9.1114 · 3D 和剖面画出 `reveal` 和 `frame` — `todo` · P2 · 未估 · 依赖 RM9.1113
+### RM9.1114 · 3D 和剖面画出 `reveal` 和 `frame` — `doing`（`claude/rm9.1113`） · P2 · 未估 · 依赖 RM9.1113
 
 按[设计稿](design/opening-depth.md)。没写的图，GLB 逐字节不变。
 
@@ -11794,6 +11797,14 @@ cweiske 的图里，衬墙的起点从 5413 改到 5493，就是他写下的点�
 一、从屋角起的两个凸窗被当成建筑的端头。二、一个凸窗在隔墙两面断开。三、`grid 200` 时看不见墙垛。
 
 **验收。** 每处一张小图，总尺寸量到直的那道外墙。
+
+<a id="rm9-1134"></a>
+
+### RM9.1134 · GBNF 允许、解析器却拒绝的换行；带空格的连字符被读成否定 — `todo` · P3 · 未估 · 依赖 RM9.1111
+
+一、GBNF 允许 `faces`、`lift`、`reveal` 和 `hidden` 在换行后接着写，解析器拒绝。二、“no - accessible shower” 里带空格的连字符，被读成否定的一部分。
+
+**验收。** GBNF 允许的换行，解析器都接受，或两边都不许；“no - accessible shower” 不再读成否定，原有的否定说法照旧。
 
 ## 影响力调研建议的卡片与排期（2027-01-02）
 
