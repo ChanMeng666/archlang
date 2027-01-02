@@ -44,6 +44,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
+- **Behaviour change.** A `glazed_sliding` door no longer admits daylight across a narrow cavity. Where a wall
+  stands at most 300 mm in front of the door's own wall and an indoor room starts behind it, the door
+  looks at that wall. Existing plans can gain `W_BEDROOM_NO_WINDOW` or `W_HABITABLE_NO_WINDOW`. A wider court, a
+  gap with no wall in it and a terrace behind the wall still light the room.
+- **Behaviour change.** On a sloping wall 400 mm thick or more, a room drawn to the wall's face now has the
+  windows and doors in it at every angle. Coordinates rounded to whole millimetres could leave the room up to 1.4 mm
+  away, so turning the same plan could lose its window.
+- **Behaviour change.** A door in a wall now joins a room shallower than that wall is thick, such as a 250 mm
+  deep closet behind a 300 mm wall. `describe` and the door and window schedule gave the outside, or
+  nothing, in its place. Such a door is no longer counted as a way in from outside.
+- **Behaviour change.** A room named for what it has is read by its own noun: `Bedroom with balcony` is a
+  bedroom for daylight, areas, enclosure and site keeps, as `主卧带阳台` is. `Terrace with pool` is a terrace, and
+  `Terrace with glass roof` is indoors.
+- The `W_HABITABLE_NO_WINDOW` hint says that a `glazed_sliding` door onto a light well or a courtyard counts. It no
+  longer says to accept the warning for a room lit by a light well.
 
 ## [1.90.0] - 2027-01-01
 
