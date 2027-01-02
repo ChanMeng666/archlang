@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `from walls at (x,y)` may start on a new line after `room id=…`, as every other placement may, and a line can break
+  between its words too. It stopped with `E_PARSE` unless all of it stood on the room's own line. Editor completion now
+  offers it on that new line. (#2613)
 - **Behaviour change.** An intent check understands more room labels. `dining-room` is now the same concept as `dining`,
   so a room labelled just "Dining" meets it, and both are met by a room with `uses dining` beside another use, such as
   "Cocina-comedor". `reception`, `meeting-room`, `consulting-room`, `private-office`, `suite`,

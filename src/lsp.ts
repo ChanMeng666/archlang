@@ -1418,12 +1418,8 @@ export function completion(
     isIdentTok(tokens[anchor]) && tokens[anchor - 1]?.type === "equals" && isIdentTok(tokens[anchor - 2], "id")
       ? anchor - 3
       : anchor;
-  if (
-    !text &&
-    isIdentTok(tokens[head], "room") &&
-    tokens[head - 1]?.type !== "equals" &&
-    !source.slice(tokens[anchor]!.end, offset).includes(sourceLineBreak(source))
-  ) {
+  // On the next line too: a room with no shape yet still owes one there.
+  if (!text && isIdentTok(tokens[head], "room") && tokens[head - 1]?.type !== "equals") {
     items.push({
       label: "from walls at",
       insertText: "from walls at (1000, 1000)",

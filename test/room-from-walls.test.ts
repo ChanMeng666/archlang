@@ -30,16 +30,13 @@ it("keeps a distinct seed span and prints the shape before the ordinary room tai
   }
 });
 
-it("leaves old names and missing sizes alone and rejects mixed shapes and split phrases", () => {
+it("leaves old names and missing sizes alone and rejects mixed shapes", () => {
   for (const name of ["from", "walls"]) {
     const src = plan(`let ${name} = 2\nroom id=${name} at (${name},0) size 2000x1000`);
     expect(compile(format(src)).errors).toEqual([]);
   }
   for (const body of [
     "room at (0,0)",
-    "room id=r\nfrom walls at (1,2)",
-    "room from\nwalls at (1,2)",
-    "room from walls\nat (1,2)",
     ...["clear 3x4", "faces right exterior", "size 3x4", "right-of r", "at (1,2)", "circle at (1,2) radius 3"].map(
       (t) => `room from walls at (1,2) ${t}`,
     ),
