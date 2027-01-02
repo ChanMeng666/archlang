@@ -154,17 +154,19 @@ group("a doorway in a wall at a slant", () => {
               const [u, v] = [x + 10 * i - at.x, y + 10 * j - at.y];
               deep = Math.max(deep, Math.min(450 - Math.abs(u * c + v * s), 400 - Math.abs(v * c - u * s)));
             }
-          if (deep > 0) expect(approachAt(d, fr, 300), `${deg} ${x} ${y}`).toBe("blocked");
+          if (deep > 1) expect(approachAt(d, fr, 300), `${deg} ${x} ${y}`).toBe("blocked");
           else if (deep < -10) expect(approachAt(d, fr, 300), `${deg} ${x} ${y}`).toBe("clear");
           else continue;
-          seen[deep > 0 ? "blocked" : "clear"]++;
-          // A piece slid to either end of the stretch it keeps out of is clear, and 2 mm less is not.
+          seen[deep > 1 ? "blocked" : "clear"]++;
+          // A piece slid to either end of the stretch it keeps out of is clear. Slid back until it is over 1 mm
+          // in along the wall and across it, it is not.
+          const over = 1.01 / Math.min(Math.abs(c), Math.abs(s));
           const on = approachStretch(d, { ...EVERYWHERE, y, h: fr.h }, "x", 300);
           if (!on) expect(approachAt(d, { ...fr, x: at.x - 130 }, 300)).toBe("clear");
           else
             for (const [to, back] of [
-              [on[0] - fr.w - 0.01, 2],
-              [on[1] + 0.01, -2],
+              [on[0] - fr.w - 0.01, over + 0.01],
+              [on[1] + 0.01, -over - 0.01],
             ] as const) {
               expect(approachAt(d, { ...fr, x: to }, 300)).toBe("clear");
               expect(approachAt(d, { ...fr, x: to + back }, 300)).toBe("blocked");
@@ -173,6 +175,31 @@ group("a doorway in a wall at a slant", () => {
     }
     expect(seen.blocked).toBeGreaterThan(500);
     expect(seen.clear).toBeGreaterThan(500);
+  });
+
+  it("allows the 1 mm a doorway in a straight wall allows, from every side", () => {
+    // Walls along (1,0) and along (0.8,0.6), turned to all eight directions. The floor ends 400 mm from the line
+    // and 450 mm from the middle: a box comes `d` past that, by its side or, at a slant, by its corner.
+    for (const w of ways)
+      for (const [c, s] of [
+        [1, 0],
+        [0.8, 0.6],
+      ] as const) {
+        const d = { at: w.to(0, 0), width: 900, host: { a: w.to(0, 0), b: w.to(3000 * c, 3000 * s), thickness: 200 } };
+        for (const [by, said] of [
+          [0.9, "clear"],
+          [1, "clear"],
+          [1.1, "blocked"],
+        ] as const) {
+          // Past the far side, from below on the page before it is turned: the corner with the least v leads.
+          const [u, v] = [100, 400 - by];
+          const across = w.box(u * c - v * s, u * s + v * c, -300, 300);
+          expect(approachAt(d, across, 300), `across ${c} ${by}`).toBe(said);
+          // Past the end along the wall: the corner with the least u leads.
+          const [p, q] = [450 - by, 100];
+          expect(approachAt(d, w.box(p * c - q * s, p * s + q * c, 300, 300), 300), `along ${c} ${by}`).toBe(said);
+        }
+      }
   });
 
   it("does not tell clear from blocked round a doorway in a curve away from both axes", () => {

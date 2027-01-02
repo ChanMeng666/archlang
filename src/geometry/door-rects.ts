@@ -7,7 +7,7 @@ import { clipToRect } from "../furniture-relation.js";
 import { distPointToRect, WALL_COLLISION_SLACK_MM } from "../lint/measure.js";
 import { type Arc, arcTangentAt } from "./arc.js";
 import { maxOf, minOf } from "../many.js";
-import { polygonArea, VERTEX_EPS } from "./polygon.js";
+import { VERTEX_EPS } from "./polygon.js";
 import { DOORWAY_WIDTH_MM, rectsOverlap } from "./rect.js";
 import type { BBox, OpeningBlock } from "./rect.js";
 
@@ -103,6 +103,31 @@ function slantedLanding({ host, at, width }: Passage, depth: number): Point[] | 
   return [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
 }
 
+/** Does the slanted landing `ring` overlap `fr` by more than 1 mm, the allowance of {@link rectsOverlap}? Read across
+ *  the sides of both, so that no shorter move would part them. */
+function ringOverlaps(ring: readonly Point[], fr: BBox): boolean {
+  const box = [
+    { x: fr.x, y: fr.y },
+    { x: fr.x + fr.w, y: fr.y },
+    { x: fr.x + fr.w, y: fr.y + fr.h },
+    { x: fr.x, y: fr.y + fr.h },
+  ];
+  const [o, along, , across] = ring as [Point, Point, Point, Point];
+  const sides = [
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    { x: along.x - o.x, y: along.y - o.y },
+    { x: across.x - o.x, y: across.y - o.y },
+  ];
+  return sides.every((v) => {
+    const len = Math.hypot(v.x, v.y);
+    // Taken from a corner of the landing, so that a plan far from the origin reads the same.
+    const on = (ps: readonly Point[]) => ps.map((p) => ((p.x - o.x) * v.x + (p.y - o.y) * v.y) / len);
+    const [a, b] = [on(ring), on(box)];
+    return Math.min(maxOf(a), maxOf(b)) - Math.max(minOf(a), minOf(b)) > 1 + VERTEX_EPS;
+  });
+}
+
 /** The circle that holds the landing of an opening in a curved wall whichever way it lies. */
 const arcReach = (d: Passage, depth: number): number =>
   Math.hypot(d.width / 2, depth + (d.host!.thickness ?? 0) / 2 + bowOf(d));
@@ -118,7 +143,7 @@ export function approachAt(d: Passage, fr: BBox, depth: number): "clear" | "bloc
   }
   if (d.host?.arc) return distPointToRect(d.at, fr) < arcReach(d, depth) ? "unmeasured" : "clear";
   const ring = slantedLanding(d, depth);
-  return ring && polygonArea(clipToRect(ring, fr)) > VERTEX_EPS ? "blocked" : "clear";
+  return ring && ringOverlaps(ring, fr) ? "blocked" : "clear";
 }
 
 /** More than any plan covers, for a strip with no end. */
@@ -146,7 +171,8 @@ export function approachStretch(d: Passage, strip: BBox, axis: "x" | "y", depth:
   const on = ring.map((p) => p[axis]);
   const [lo, hi] = [minOf(on), maxOf(on)];
   const part = clipToRect(ring, { ...strip, ...(axis === "x" ? { x: lo, w: hi - lo } : { y: lo, h: hi - lo }) });
-  if (polygonArea(part) <= VERTEX_EPS) return null;
+  const over = part.map((p) => p[axis === "x" ? "y" : "x"]);
+  if (part.length === 0 || maxOf(over) - minOf(over) <= 1 + VERTEX_EPS) return null;
   const at = part.map((p) => p[axis]);
   return [minOf(at), maxOf(at)];
 }
