@@ -394,7 +394,7 @@ suite("each stool is an obstacle by its own outline", () => {
     const src = plan(
       `wall id=w exterior thickness 200 { (-3000,-3000) (6000,-3000) (6000,2000) (-3000,2000) close }\n  room id=r at (-3000,-3000) size 9000x5000\n  ${BOX} ${SEATS}\n  door id=d at (1200,2000) width 900 wall w hinge left swing out`,
     );
-    const hint = (s: string) => found(s).find((d) => d.code === "W_EXIT_APPROACH_BLOCKED")?.hints![0];
+    const hint = (s: string) => found(s).find((d) => d.code === "W_EXIT_APPROACH_BLOCKED")?.hints?.[0];
     // The stools reach y 1400, and the wall's face is at 1900.
     expect(hint(src)).toBe(
       'Move island "isl" and its stools 414 mm further from the wall, so it stands 914 mm clear of the doorway, or slide it along the wall clear of the door\'s span.',
