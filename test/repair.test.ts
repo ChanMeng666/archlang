@@ -435,6 +435,17 @@ describe("arch repair", () => {
       [hit, pair],
     );
     check(seat.replace("table id=late", "rug id=late"), [post, front], [hit, seatWall]);
+    check(
+      seat.replace("  furniture armchair", "  window on post at center width 650 sill 0\n  furniture armchair"),
+      [front, later],
+      [seatWall, pair],
+    );
+    const notched = seat.replace(
+      "table id=late at (3100+0,1500) size 400x400",
+      "counter id=late polygon (3100,1000) (3800,1000) (3800,1900) (3300,1900) (3300,1350) (3100,1350)",
+    );
+    check(notched, [post, front], [hit, seatWall]);
+    check(notched.replaceAll("3300", "3150"), [post, front, later], [hit, seatWall, pair]);
   });
 
   it("withdraws the neighbour's trial-only overlap and keeps a real one", () => {
