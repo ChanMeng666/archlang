@@ -2061,7 +2061,8 @@ room id=pit at (0,2000) size 3000x3000 label "Pit" floor_offset -400
   with one room from that room's floor. With `floor_offset 300`, a window of `sill 900 head 2100` is glass from 1200
   to 2400 above the storey floor, which is what `describe()` gives. An `opening` with no `head` ends at the wall's top.
   A head above the wall is `E_OPENING_ABOVE_WALL`, and the roof and lining checks add the offset too. A door on a
-  stair landing stands on the landing.
+  stair landing stands on the landing. Between two floors the sill is higher above the lower one: the warnings on
+  a tall unit, a low piece, a cooking surface or a bed at a window read it from the floor the piece stands on.
 - **Headroom and WoFlV** are measured from the storey floor, so a room whose offset is not 0 is left out of both, with
   the reason `floor-offset`.
 - **Between two floors.** A door or an opening between rooms on different floors is a single threshold. How high it
@@ -2069,8 +2070,11 @@ room id=pit at (0,2000) size 3000x3000 label "Pit" floor_offset -400
 - **Still from the storey floor.** A stair climbs the storey's height, whatever room it starts or ends in. An `outdoor`
   surface and the `drop` of its `steps` are measured from the storey floor too, not from the room beside them.
 - **The drawing** is unchanged: no change-of-level line and no level tag (ADR 0021). `--view` and the 3D package
-  do not raise a floor yet; the package's `assumptions` list each such room as `room-floor-offset-omitted`. Plan JSON
-  carries the written value as `rooms[].floor_offset`, and `archlang impact` and `diff` report a change of it.
+  do not raise a floor yet; the package's `assumptions` list each such room as `room-floor-offset-omitted`, and its
+  sections and elevations say so in a note with the level each floor should be at. Plan JSON
+  carries the written value as `rooms[].floor_offset`, and `archlang impact` and `diff` report a change of it. Writing
+  `floor_offset 0` or leaving it out is no change. An opening beside the room has no row of its own: what is written
+  on it, counted from that floor, is the same.
 - **The value** is a number, a name or an expression that does not open with a parenthesis: `floor_offset (a + b)`
   reads as a call of a component of that name. Bind it with `let` first.
 

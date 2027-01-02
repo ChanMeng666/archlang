@@ -418,7 +418,46 @@ suite("`archlang impact`", () => {
       two('label "B" floor_offset 300').replace(/3000x3000 label "B"/, '4000x3000 label "B"'),
     );
     expect(grown.changed.find((c) => c.name === "b")!.detail).toMatch(/^resized .*; floor_offset 0 → 300 mm$/);
-    // Written as 0 or not at all is one floor.
-    expect(said('label "B" floor tile', 'label "B" floor tile')).toEqual([]);
+  });
+
+  it("reads `floor_offset 0` as no clause at all, and every other number as a change (RM9.1100)", () => {
+    const room = (rest: string) => `label "B"${rest}`;
+    const zero = " floor_offset 0";
+    for (const [a, b] of [
+      ["", zero],
+      [zero, ""],
+      ["", " floor_offset 100 - 100"],
+      [" floor tile", ` floor tile${zero}`],
+    ] as const) {
+      const r = impact(two(room(a)), two(room(b)), { lock: ["b"] });
+      expect(r.changed, `${a} → ${b}`).toEqual([]);
+      expect(r.lock).toMatchObject({ ok: true, violations: [] });
+    }
+    expect(said(room(zero), room(" floor_offset -20"))).toEqual([["b", "changed", "floor_offset 0 → -20 mm"]]);
+    expect(said(room(" floor_offset -20"), room(""))).toEqual([["b", "changed", "floor_offset -20 → 0 mm"]]);
+    expect(said(room(""), `label "C"${zero}`)).toEqual([["b", "relabeled", 'relabeled "C"']]);
+    expect(said(room(""), `label "B" floor tile${zero}`)).toEqual([["b", "changed", "changed"]]);
+    // A room that writes 0 on both sides still has its shape compared.
+    const grown = impact(two(room(zero)), two(room(zero)).replace(/3000x3000 label "B"/, '4000x3000 label "B"'));
+    expect(grown.changed.find((c) => c.name === "b")!.change).toBe("resized");
+  });
+
+  it("reads it so on a room of every form and on an upper storey", () => {
+    for (const src of [
+      (z: string) =>
+        plan(`  strip right at (0,0) gap 0 height 3000 {\n    room id=a size 3000\n    room id=b size 3000${z}\n  }`),
+      (z: string) => plan(`  room id=b polygon (0,0) (3000,0) (3000,3000) (1000,3000) (0,2000)${z}`),
+      (z: string) => plan(`  room id=b circle at (3000,3000) radius 2000${z}`),
+      (z: string) => plan(`  room id=a at (0,0) size 3000x3000\n  room id=b right-of a size 3000x3000${z}`),
+      (z: string) =>
+        plan(`  component c() { room id=b at (0,0) size 3000x3000${z} }\n  place c() as k at (0,0) rotate 90`),
+      (z: string) =>
+        plan(`  level 0 { room id=a at (0,0) size 3000x3000 }\n  level 1 { room id=b at (0,0) size 3000x3000${z} }`),
+    ]) {
+      expect(errors(src("")), src("")).toEqual([]);
+      const none = impact(src(""), src(" floor_offset 0"));
+      expect([none.changed, none.other_storeys], src("")).toEqual([[], undefined]);
+      expect(JSON.stringify(impact(src(""), src(" floor_offset 300"))), src("")).toContain("floor_offset 0 → 300 mm");
+    }
   });
 });
