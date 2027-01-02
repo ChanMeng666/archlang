@@ -16,6 +16,10 @@ export const GLB_LIMITS = {
   /** Its JSON chunk alone, asked before it is parsed: parsed, a byte of it costs many. */
   json: 16 * 1024 * 1024,
   nodes: 100_000,
+  /** Characters of a node's name, and of its id, key, part and host in `extras.archlang`. */
+  name: 4_096,
+  /** Characters of a storey group's name, which goes before the name of each of its nodes: `level:L` and a number. */
+  group: 400,
   /** Elements of all accessors together: a vertex, a normal, an index each count one. */
   elements: 12_000_000,
   /** Triangle corners of all meshes together. Parts drawn from the same two streams (a row of equal chairs) count once. */
@@ -102,9 +106,30 @@ export function glbTooLarge({ json }: GlbParts): string | undefined {
   }
   return (
     over(list(json.nodes).length, "nodes", GLB_LIMITS.nodes) ??
+    nameTooLong(json) ??
     over(elements, "accessor elements", GLB_LIMITS.elements) ??
     over(corners, "triangle corners", GLB_LIMITS.corners)
   );
+}
+
+/** Why a name is past what the checks read, or nothing. The names are looked at once each, before any is copied. */
+function nameTooLong(json: Obj): string | undefined {
+  const long = (v: unknown, most: number): boolean => typeof v === "string" && v.length > most;
+  const nodes = list(json.nodes);
+  for (const s of list(json.scenes))
+    for (const g of list(isObj(s) ? s.nodes : undefined)) {
+      const name = at(nodes, g)?.name;
+      if (long(name, GLB_LIMITS.group))
+        return `the name of group "${said(name, 40)}" is too long; the checks read at most ${GLB_LIMITS.group} characters`;
+    }
+  for (const n of nodes) {
+    if (!isObj(n)) continue;
+    const x = facts(n);
+    for (const v of [n.name, x.key, x.id, x.part, x.host])
+      if (long(v, GLB_LIMITS.name))
+        return `a name or id of node "${said(n.name ?? "", 40)}" is too long; the checks read at most ${GLB_LIMITS.name} characters`;
+  }
+  return undefined;
 }
 
 /** One node below a storey's group, as the file has it. */
@@ -114,8 +139,9 @@ export interface FileNode {
   extras: Obj;
   /** Index into the file's meshes, when the node has one. */
   mesh?: number;
-  /** Its storey's group. */
+  /** Its storey's group, and which of the file's groups that is. */
   group: string;
+  storey: number;
   /** Directly under the group. */
   direct: boolean;
   translation: readonly number[];
@@ -216,6 +242,7 @@ export function fileTree({ json }: GlbParts): FileTree {
           extras: facts(n),
           ...(typeof n.mesh === "number" ? { mesh: n.mesh } : {}),
           group: name,
+          storey: out.groups.length - 1,
           direct: next.direct,
           translation: same(n.translation, ZERO) ? ZERO : (list(n.translation) as number[]),
           turned: turned(n),
@@ -381,6 +408,10 @@ export function meshSolids(parts: GlbParts): MeshSolids[] {
     const out = none();
     for (const prim of list(isObj(m) ? m.primitives : undefined)) {
       if (!isObj(prim)) continue;
+      if (prim.mode === 0 || prim.mode === 1 || prim.mode === 2 || prim.mode === 3) {
+        out.fault = "it is drawn as points or lines";
+        continue;
+      }
       if (prim.mode !== undefined && prim.mode !== 4) {
         out.skipped = "not drawn as single triangles";
         continue;

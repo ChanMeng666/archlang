@@ -322,7 +322,7 @@ export function checkPlacing(tree: FileTree, parts: GlbParts): string[] {
  * high as its wall does, and the file cannot say which it was.
  */
 function wallsGone(nodes: FileTree["nodes"]): { bad: string[]; notRun: NotRun[] } {
-  const wall = (n: FileTree["nodes"][number], id: unknown): string => JSON.stringify([n.group, id]);
+  const wall = (n: FileTree["nodes"][number], id: unknown): string => `${n.storey}/${typeof id === "string" ? id : ""}`;
   const walls = new Set(nodes.filter((n) => n.extras.kind === "wall").map((n) => wall(n, n.extras.id)));
   const gone = new Map<string, { first: FileTree["nodes"][number]; shown: boolean }>();
   for (const n of nodes) {
@@ -375,7 +375,7 @@ export function checkSolids(tree: FileTree, parts: GlbParts): { check: CheckResu
       if (s) s.nodes++;
       else skipped.set(m.skipped, { first: name, nodes: 1 });
     }
-    if (m.fault) bad.push(`${name}: cannot be read (${m.fault})`);
+    if (m.fault) bad.push(`${name}: cannot be read as a solid (${m.fault})`);
     if (m.open > 0) bad.push(`${name}: ${m.open} open edges`);
     if (m.inward > 0) bad.push(`${name}: ${m.inward} of ${m.closed} shells inside out`);
     // The exporter counts the faces single precision flattened on the node (`float32LostFaces`).
@@ -413,6 +413,11 @@ const PLAN_ONLY: readonly NotRun[] = [
     id: "V-GLTF-02",
     what: "the nodes and their places against the plan: a wall left out, or one whose corners were moved, is not seen",
     reason: "no plan was given; build the plan again and compare the two files",
+  },
+  {
+    id: "V-GLTF-02",
+    what: "where a piece of furniture stands: one moved by its node is not seen",
+    reason: "each piece has a place of its own, and no plan was given",
   },
   {
     id: "V-GEO-02",

@@ -344,7 +344,7 @@ async function cmdCheck(p: Parsed): Promise<number> {
   let oversize: GlbReport | undefined;
   try {
     oversize = oversizeGlb(input);
-    if (!oversize) raw = input === "-" ? readBounded(0) : readInput(input);
+    if (!oversize) raw = input === "-" ? readBounded(0) : readPath(input);
     if (!raw) oversize ??= glbOversize(Number.POSITIVE_INFINITY);
   } catch (e) {
     say(`archlang3d: cannot read ${input}: ${(e as Error).message}`);
@@ -400,6 +400,17 @@ function oversizeGlb(input: string): GlbReport | undefined {
   return isGlbHead(head) ? report : undefined;
 }
 
+/** A file whole; a pipe or a device (`/dev/stdin`, a FIFO), whose size nobody knows, as `readBounded`. */
+function readPath(path: string): Buffer | undefined {
+  if (statSync(path).isFile()) return readInput(path);
+  const fd = openSync(path, "r");
+  try {
+    return readBounded(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** All of `fd`, or nothing once what has come is a GLB of more than `most` bytes: the rest is not waited for. */
 export function readBounded(fd: number, most: number = GLB_LIMITS.bytes): Buffer | undefined {
   const chunks: Buffer[] = [];
@@ -415,7 +426,8 @@ export function readBounded(fd: number, most: number = GLB_LIMITS.bytes): Buffer
       if ((e as NodeJS.ErrnoException).code !== "EOF") throw e;
     }
     if (n === 0) return Buffer.concat(chunks);
-    chunks.push(chunk.subarray(0, n));
+    // A writer of a few bytes at a time does not hold a whole chunk for each.
+    chunks.push(n < chunk.length / 2 ? Buffer.from(chunk.subarray(0, n)) : chunk.subarray(0, n));
     bytes += n;
     if (isGlb === undefined && bytes >= 4) isGlb = isGlbHead(Buffer.concat(chunks));
     if (isGlb && bytes > most) return undefined;

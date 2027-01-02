@@ -82,20 +82,26 @@ a part as `door:<id>:casing`) under a `level:L<n>` node, with its facts in `extr
 of the id is `%3A` and so on in the name, and as written in the facts. The shells are closed, and Khronos
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
-`check plan.glb` has the file alone. It reads the shells back and fails one that is open, inside out or pressed
-flat, and a node with no closed shell. It fails a file that has not one scene, the default one; a storey that is moved,
-turned or scaled; a node with no mesh, with a part that has no material, turned or scaled, moved from the rest of
-the building, or whose facts name another storey; animations, skins, morph targets and extensions on a node, which can
-move what the file holds; and a window with a sill piece or board whose wall is not in the file.
+`check plan.glb` has the file alone. It reads the shells back and fails one that is open, inside out or pressed flat,
+and a node with no closed shell. It fails a file that has not one scene, the default one; a storey that is moved,
+turned or scaled; a node with no mesh, with a part that has no material or is drawn as points or lines, turned or
+scaled, moved from the rest of the building (furniture apart), or whose facts name another storey; animations, skins,
+morph targets and extensions on a node, which can move what the file holds; and a window with a sill piece or board
+whose wall is not in the file.
 
-It cannot tell everything. `--json` lists what was not looked at, and why, under `verify.notRun`, and the command prints
-it: a wall left out, or one whose corners were moved; a shell left out of a node; normals turned round; a wrong
-material; an opening whose wall is not in the file, where the opening can be as large as the wall was; and shells stored
-in a form the exporter does not write (sparse, compressed, strips). To find a missing or moved piece, build the plan
-again and compare the two files. A node that has `float32LostFaces` (below) is not failed for a flat shell.
+It cannot tell everything. `--json` lists what was not looked at, and why, under `verify.notRun`, and the command
+prints it: a wall left out, or one whose corners were moved; furniture moved to another place, near or far; a shell
+left out of a node; normals turned round; a wrong material; an opening whose wall is not in the file, where the
+opening can be as large as the wall was; and shells stored in a form the exporter does not write (sparse, compressed,
+strips). To find a missing or moved piece, build the plan again and compare the two files. A flat shell is not failed
+on a node that has `float32LostFaces` (below), as long as another shell of the node holds a volume.
 
-A file of more than 256 MiB, 16 MiB of JSON, 100,000 nodes, 12 million vertices, normals and indices, or 9 million
-triangle corners is not read, and fails.
+The checks are for files as `build` writes them. In one that another tool has saved with its triangles in another order,
+or with quantized positions and a scale on the nodes to match, they can fail a good model or miss a fault.
+
+A file of more than 256 MiB, 16 MiB of JSON or 100,000 nodes (whichever comes first), 12 million vertices, normals and
+indices, or 9 million triangle corners is not read, and fails. So does one with a node's name or id of more than 4,096
+characters, or a storey's name of more than 400.
 
 A title is the author's own text: `Option A:/ sea view` is built like any other. `check plan.glb`, which does not
 know the title, fails a scene name that holds a path to a file or folder (`C:\Users\me\plan`, `D:/plan.arch`).

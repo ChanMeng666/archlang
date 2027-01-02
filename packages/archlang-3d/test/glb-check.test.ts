@@ -3,6 +3,7 @@
  * HUNT-61's table for F3 is here under its own words ("row: …"), each made from studio's own GLB; what only the plan
  * can answer (a wall's corners moved together) is held to the report's "not run". Then the title that looks like a path, and the wall material's row.
  */
+import { execFileSync, spawn } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -110,6 +111,23 @@ const turnOver = (n: Node) => {
   for (const a of indices(n)) a.setArray((a.getArray() as Uint16Array).slice().reverse());
 };
 
+/** A part's first shell: its triangles up to where each edge, by the places of its ends, has met its reverse. */
+function firstShell(part: Primitive) {
+  const at = part.getAttribute("POSITION") as Accessor;
+  const where = (v: number) => at.getElement(v, []).join();
+  const ix = part.getIndices()?.getArray() as Uint16Array;
+  const own = new Set<number>();
+  const open = new Set<string>();
+  let end = 0;
+  for (; end < ix.length && (end === 0 || open.size > 0); end += 3)
+    for (const k of [0, 1, 2]) {
+      const [a, b] = [ix[end + k] as number, ix[end + ((k + 1) % 3)] as number];
+      own.add(a);
+      if (!open.delete(`${where(b)}>${where(a)}`)) open.add(`${where(a)}>${where(b)}`);
+    }
+  return { own, ix, end };
+}
+
 describe("check model.glb reads the model back", () => {
   it("passes studio, and studio saved again with each stream stored apart, and says what it did not look at", async () => {
     const apart = await changed(() => {}, { layout: VertexLayout.SEPARATE });
@@ -122,6 +140,7 @@ describe("check model.glb reads the model back", () => {
       expect(r.notRun.map((n) => [n.id, n.what.split(":")[0]])).toEqual([
         ["V-SCH-01", "the Scene3D against its schema"],
         ["V-GLTF-02", "the nodes and their places against the plan"],
+        ["V-GLTF-02", "where a piece of furniture stands"],
         ["V-GEO-02", "how many shells a node should have"],
         ["V-GEO-02", "the normals a viewer shades by"],
         ["V-GLTF-02", "which material a part has"],
@@ -129,7 +148,7 @@ describe("check model.glb reads the model back", () => {
     }
   });
 
-  it("what it says it does not see, it does not fail: normals turned round, a wrong material, a shell left out", async () => {
+  it("what it says it does not see, it does not fail: normals turned round, a wrong material, a shell left out, furniture moved", async () => {
     const normals = await changed((_, by) => {
       for (const p of by("wall").flatMap((n) => n.getMesh()?.listPrimitives() ?? [])) {
         const own = (p.getAttribute("NORMAL") as Accessor).clone();
@@ -145,6 +164,24 @@ describe("check model.glb reads the model back", () => {
       for (const p of by("wall").flatMap((n) => n.getMesh()?.listPrimitives() ?? [])) p.setMaterial(m ?? null);
     });
     expect(glass.checks.flatMap((c) => c.failures)).toEqual([]);
+    const shells = (r: Awaited<ReturnType<typeof checkGlbFile>>) =>
+      Number(r.checks.find((c) => c.id === "V-GEO-02")?.facts?.shells);
+    const fewer = await changed((_, by) => {
+      const wall = by("wall")[0] as Node;
+      const { end } = firstShell(wall.getMesh()?.listPrimitives()[0] as Primitive);
+      const a = indices(wall)[0] as Accessor;
+      expect(end).toBeLessThan(a.getCount());
+      a.setArray((a.getArray() as Uint16Array).slice(end));
+    });
+    expect(fewer.checks.flatMap((c) => c.failures)).toEqual([]);
+    expect(shells(fewer)).toBe(shells(await checkGlbFile(studio)) - 1);
+    const away = await changed((_, by) => {
+      const piece = by("furniture")[0] as Node;
+      const [x, y, z] = piece.getTranslation();
+      piece.setTranslation([x + 50, y, z]);
+    });
+    expect(away.checks.flatMap((c) => c.failures)).toEqual([]);
+    expect(away.notRun.map((n) => n.what).join("\n")).toContain("furniture stands: one moved");
   });
 
   it("row: half of one wall's triangles deleted", async () => {
@@ -179,17 +216,7 @@ describe("check model.glb reads the model back", () => {
         const wall = by("wall")[0] as Node;
         const part = wall.getMesh()?.listPrimitives()[0] as Primitive;
         const at = part.getAttribute("POSITION") as Accessor;
-        const where = (v: number) => at.getElement(v, []).join();
-        // The vertices of its first shell: triangles up to where each edge, by its ends, has met its reverse.
-        const own = new Set<number>();
-        const open = new Set<string>();
-        const ix = part.getIndices()?.getArray() as Uint16Array;
-        for (let t = 0; t < ix.length && (t === 0 || open.size > 0); t += 3)
-          for (const k of [0, 1, 2]) {
-            const [a, b] = [ix[t + k] as number, ix[t + ((k + 1) % 3)] as number];
-            own.add(a);
-            if (!open.delete(`${where(b)}>${where(a)}`)) open.add(`${where(a)}>${where(b)}`);
-          }
+        const { own, ix } = firstShell(part);
         expect(own.size).toBeLessThan(at.getCount());
         const first = at.getElement(ix[0] as number, []);
         reshape(wall, (v, k, c) => (own.has(c) && (press === "point" || k === 1) ? Number(first[k]) : v));
@@ -326,6 +353,15 @@ describe("check model.glb reads the model back", () => {
         (await checkGlbFile(edited(change))).checks.some((c) => !c.ok),
         String(what),
       ).toBe(true);
+    }
+  });
+
+  it("a part drawn as points or lines is no solid", () => {
+    for (const mode of [0, 1, 2, 3]) {
+      const parts = glbParts(edited((j) => (j.meshes[0].primitives[0].mode = mode)));
+      const { check, notRun } = checkSolids(fileTree(parts), parts);
+      expect(check.failures.join("\n"), `${mode}`).toContain("it is drawn as points or lines");
+      expect(notRun).toEqual([]);
     }
   });
 
@@ -538,6 +574,58 @@ describe("a file from outside is read within limits", () => {
     expect(JSON.stringify(r.notRun)).not.toContain("not valid glTF");
   });
 
+  it("refuses a name past its length, so that no storey's name is copied long before each of its nodes", async () => {
+    const level = (j: any) => j.nodes.find((n: any) => n.name.startsWith("level:"));
+    const wall = (j: any) => j.nodes.find((n: any) => n.name.startsWith("wall:"));
+    const cases: Array<[string, number, (j: any, s: string) => void]> = [
+      ["the name of group", GLB_LIMITS.group, (j, s) => (level(j).name = s)],
+      ["a name or id of node", GLB_LIMITS.name, (j, s) => (wall(j).name = s)],
+      ...["id", "key", "part", "host"].map((k): [string, number, (j: any, s: string) => void] => [
+        "a name or id of node",
+        GLB_LIMITS.name,
+        (j, s) => (wall(j).extras.archlang[k] = s),
+      ]),
+    ];
+    for (const [what, most, set] of cases) {
+      const over = await checkGlbFile(edited((j) => set(j, "x".repeat(most + 1))));
+      expect(over.checks).toHaveLength(1);
+      expect(over.checks[0]).toMatchObject({ id: "V-GLTF-01", ok: false });
+      expect(over.checks[0]?.failures[0]).toContain(what);
+      expect(over.checks[0]?.failures[0]?.length).toBeLessThan(200);
+      // At the limit it is read, and each key and line stays short.
+      const glb = edited((j) => set(j, "x".repeat(most)));
+      const tree = fileTree(glbParts(glb));
+      for (const n of tree.nodes) expect(n.key.length).toBeLessThanOrEqual(GLB_LIMITS.group + GLB_LIMITS.name);
+      const even = await checkGlbFile(glb);
+      expect(even.checks).toHaveLength(3);
+      for (const f of even.checks.flatMap((c) => c.failures)) expect(f.length).toBeLessThan(400);
+    }
+    // The exporter's own longest storey name passes.
+    expect(`level:L${BigInt(-Number.MAX_VALUE)}`.length).toBeLessThan(GLB_LIMITS.group);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "stops reading a pipe named as a file, too",
+    async () => {
+      const pipe = join(tmp, "pipe");
+      execFileSync("mkfifo", [pipe]);
+      const model = join(tmp, "piped.glb");
+      writeFileSync(model, studio);
+      const feed = (script: string) => spawn("sh", ["-c", script, "sh", model, pipe], { stdio: "ignore" });
+      // Far past the limit: read to its end, the writer would finish and exit 0.
+      const writer = feed('exec 3>"$2"; cat "$1" >&3; exec head -c 3000000000 /dev/zero >&3');
+      const ended = new Promise((done) => writer.on("exit", (code, signal) => done(signal ?? code)));
+      const r = await cli(["check", pipe, "--json"]);
+      expect(r.code, r.err).toBe(2);
+      expect(JSON.parse(r.out).verify.results[0].failures[0]).toContain("the most the checks read");
+      expect(await ended).not.toBe(0);
+      feed('exec cat "$1" > "$2"');
+      const good = await cli(["check", pipe, "--json"]);
+      expect(good.code, good.err).toBe(0);
+    },
+    30_000,
+  );
+
   it("walks a ring and a long chain of nodes once each", () => {
     const ring = fileTree(
       glbParts(glb({ nodes: [{ children: [1] }, { children: [0, 1] }], scenes: [{ nodes: [0] }] })),
@@ -552,7 +640,7 @@ describe("a file from outside is read within limits", () => {
     expect(said("a\u001b[31m\nb")).toBe("a [31m b");
     expect(said("x".repeat(1e6))).toBe(`${"x".repeat(120)}…`);
     expect(said("\u{1F3E0}".repeat(130))).toBe(`${"\u{1F3E0}".repeat(120)}…`);
-    const r = await changed((_, by) => by("wall").forEach((n) => void n.setName(`\u001b${"y".repeat(100_000)}`)));
+    const r = await changed((_, by) => by("wall").forEach((n) => void n.setName(`\u001b${"y".repeat(4000)}`)));
     expect(JSON.stringify(r.checks).length).toBeLessThan(10_000);
     expect(r.nodes).not.toContain("\u001b");
   });
@@ -568,7 +656,7 @@ describe("archlang3d check --json", () => {
     expect(g.code, g.err).toBe(0);
     const verify = JSON.parse(g.out).verify;
     expect(verify.checks).toEqual(["V-GLTF-01", "V-GLTF-02", "V-GEO-02"]);
-    expect(verify.notRun).toHaveLength(5);
+    expect(verify.notRun).toHaveLength(6);
     expect(g.err).toContain("not run V-SCH-01");
     const p = await cli(["check", plan, "--json"]);
     expect(p.code, p.err).toBe(0);

@@ -13,10 +13,11 @@
 
 - `check <model.glb>` passed a broken or emptied model. It now reads the shells back from the file (`V-GEO-02`, after
   the two checks it had) and fails one that is open, inside out or flat, and a node with no closed shell. It also
-  fails a file without exactly one scene, the default one; a storey that is moved, turned or scaled; a node with no mesh, no material
-  or another storey in its facts, turned, scaled or moved from the rest of the building; animations, skins,
-  morph targets and extensions on a node; and a window whose wall is not in the file. A file past a fixed size
-  or count is refused, from standard input too (card RM9.983).
+  fails a file without exactly one scene, the default one; a storey that is moved, turned or scaled; a node with no
+  mesh, no material or another storey in its facts, turned, scaled or moved from the rest of the building (furniture
+  apart), or drawn as points or lines; animations, skins, morph targets and extensions on a node; and a window whose
+  wall is not in the file. A file past a fixed size or count, or with a name past a fixed length, is refused, from
+  standard input or a pipe too (card RM9.983).
 - A title that looks like a path (`Option A:/ sea view`, `Haus (/home/ office)`) no longer stops `build` and
   `check`. A path the file did not get from the plan's title still does, a network share's (`\\server\share`)
   too (card RM9.983).
