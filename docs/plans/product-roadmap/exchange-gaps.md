@@ -65,7 +65,7 @@ no new warning. These are rough searches to test the facts, not engines: nothing
 | S6 | Nothing marks a piece as fixed or movable, on the floor or above it. A `wall_cabinet` and a `rug` read like any other row, so the script has a word list | floor that can take pipe; walking space | New card: on the floor, underlay or overhead, as `lint` already tells them apart. Fixed or movable is the caller's choice, not a fact |
 | S7 | No height for a piece. The script keeps every tall piece away from every window | furniture under a window | Not done: `height` is a wall, storey and opening word, and a piece's height would be new syntax |
 | S8 | Window `sill` and `head` are absent unless the plan writes a height somewhere. `resolvePlan()` gives 900 and 2100 for the same window | as above | [RM9.995](cards.md#rm9-995), whose rule is that a default is not printed as written |
-| S9 | A wall's `load_bearing` is not in `describe()`. Plan JSON names the walls only in its report of what it left out (`dropped`: `wall load_bearing`, with ids) | choosing where a pipe may cross a wall | Closed: D25 keeps it out of `describe()`; Plan JSON carries it (RM9.1036) |
+| S9 | A wall's `load_bearing` is not in `describe()`. Plan JSON names the walls only in its report of what it left out (`dropped`: `wall load_bearing`, with ids) | choosing where a pipe may cross a wall | Closed: D25 keeps it out of `describe()`. Plan JSON is J11 |
 | S10 | A pipe's hole through a wall has no statement, so the script uses doorways only. The reporter's second solver places such holes | services | Not done: services stay outside the core (RM-D300). A program can keep its own list |
 | S11 | Drain stacks, water points and manifolds have no element. The script uses a furniture piece with an unknown word, and `# @…` comments for its own settings. Comments are in neither output, so it reads the source | bath, heating | Not done: the answer on #1682 stands |
 | S12 | `net_floor_rings` are cut by walls only. Columns and floor holes have to be taken off by the reader | floor that can take pipe | None needed: the analysis page defines the ring so |
@@ -348,7 +348,7 @@ J1 to J11 were tried on small plans: exported, read back, and the drawing, `desc
 | J8 | `openings[].wall` is a category, not an id, so with two partitions it does not say which | no | Read `hostWallId` (section 1). The wall relation itself is J5 |
 | J9 | An edit to a row that only reports: a flattened row marked `instance` (moved or deleted), `area`, `floor_polygon`, `edges` | **no**, on RM9.953 too | New card for the `instance` rows. The others are marked output-only in the schema |
 | J10 | `x`, `y` of a door or piece that a relation places | **no** on `main`; RM9.953 warns | [RM9.953](cards.md#rm9-953) |
-| J11 | `load_bearing`, `retaining` | yes | New card, with S9 for the first |
+| J11 | `load_bearing`, `retaining` | yes | New card |
 | J12 | Zones, roofs, routes, axes, site boundary and terrain, and the sheet and style layer | yes | Not done: the document holds one storey's rooms, walls, openings and contents. An editor should keep the `.arch` file beside it |
 
 The remaining `todo` items of [RM3.1](cards.md#rm3-1-后半) are not repeated: what it lists was merged in #2431 and its rest is done in RM9.595.

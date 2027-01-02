@@ -11069,7 +11069,7 @@ PNG 是红墙，PDF 成了黑墙，也没有提示；所有文字约低 0.2 个�
 
 <a id="rm9-1037"></a>
 
-### RM9.1037 · `describe()` 的墙带上 `load_bearing` — `dropped`（铁律 D25 不许；Plan JSON 那半随 RM9.1036 已做） · P3 · S · 依赖 RM9.978
+### RM9.1037 · `describe()` 的墙带上 `load_bearing` — `dropped`（铁律 D25 不许；Plan JSON 那半还没做，见清单 J11） · P3 · S · 依赖 RM9.978
 
 见[清单](exchange-gaps.md)的 S9。
 

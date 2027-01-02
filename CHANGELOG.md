@@ -64,7 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lands on as drawn: a positive one lands right of the direction written, a negative one left. It said "left normal",
   which reads as the opposite side on a page where y points down. The help of `W_DIM_INSIDE` and the
   [language reference](https://archlang.uk/language-reference) now say the same.
-  The spec is also about 500 characters shorter, with no rule removed.
+  The spec is also shorter.
 - **Behaviour change.** `W_ACCESSIBLE_WC_SIDE_WALL` reads a negated label whole: "WC (not wheelchair accessible)",
   "No wheelchair access" and "WC without wheelchair access" are no longer taken for an accessible room. It now also reads
   「无障碍」 (and 「無障礙」), but not 「非无障碍」 or 「无无障碍」, so a plan labelled in Chinese can gain this
@@ -168,9 +168,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#the-draft-changed-which-checks-still-hold) also goes
   through the checks somebody made on an earlier draft. For each line it says what can still be referred to, what to
   look at again and what the files do not settle, with the reason. When it cannot tell how far a change goes, every line goes back.
-- `archlang manifest --fixtures` and `fixtureSizes()` give the furniture catalogue's figures as data: each word's
-  default size, the clear floor `lint` asks in front of it, and the limits on a written size.
-  See [the sizes as data](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#the-sizes-as-data).
 - `archlang describe --sources` and `describe(src, { sources: true })` say where each element is written: a span,
   the imported file it is in, and for an opening or a piece of furniture the clause that places it. An element, a derived
   wall or a `place` written in a loop or a component says that its statement can make others. Without the option the
