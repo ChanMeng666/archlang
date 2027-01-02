@@ -101,6 +101,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)
+  also draws a detail of one door to scale. The widths at the stop and at the handle each run between the two
+  faces they are taken from, apart from the plan's estimate. A width the records do not settle is left
+  off, with the reason. A sheet that comes back is measured, and a dimension on the wrong face is named.
 
 ### Changed
 
