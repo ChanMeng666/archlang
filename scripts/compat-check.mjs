@@ -1,7 +1,7 @@
 /**
  * Release-compatibility check: the repo against the LAST PUBLISHED release, additive-only.
  *
- * Four surfaces that downstream code (the MCP shim, the VS Code extension, the web component,
+ * Five surfaces that downstream code (the MCP shim, the VS Code extension, the web component,
  * ArchCanvas, third-party agents) is keyed on, each compared old → new:
  *
  *   public-types   the declarations `@chanmeng666/archlang` exports (`dist/index.d.ts` of the
@@ -11,6 +11,7 @@
  *   plan-schema    the Plan JSON schema (the tarball's `PLAN_JSON_SCHEMA` vs
  *                  `schemas/plan.schema.json`)
  *   error-codes    the `ERROR_CODES` set (a deprecation keeps its key)
+ *   code-values    the fields each code's `values` declares (`ERROR_CATALOG[code].values`, AF125)
  *
  * Types are compared by variance: what a caller BUILDS (a parameter, an input type's member) may
  * only widen, what it READS (a return, an output type's member) may only narrow; each finding
@@ -61,7 +62,7 @@ import ts from "typescript";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const CORE_PKG = "@chanmeng666/archlang";
 export const MCP_PKG = "@chanmeng666/archlang-mcp";
-export const SURFACES = ["public-types", "mcp-schemas", "plan-schema", "error-codes"];
+export const SURFACES = ["public-types", "mcp-schemas", "plan-schema", "error-codes", "code-values"];
 
 // ---------------------------------------------------------------------------
 // registry + tarballs
@@ -1357,8 +1358,26 @@ export function compareErrorCodes(oldCodes, newCodes) {
   return [...oldCodes].filter((c) => !n.has(c)).map((c) => ({ surface: "error-codes", kind: "removed code", name: c }));
 }
 
+/**
+ * The fields of a diagnostic's `values`, per code (card AF125): a name stays, with its type, and a
+ * field every diagnostic of the code carried does not become optional.
+ */
+export function compareCodeValues(oldCatalog, newCatalog) {
+  const out = [];
+  for (const [code, entry] of Object.entries(oldCatalog)) {
+    for (const [field, was] of Object.entries(entry.values ?? {})) {
+      const now = newCatalog[code]?.values?.[field];
+      const add = (kind) => out.push({ surface: "code-values", kind, name: `${code}.${field}` });
+      if (!now) add("removed field");
+      else if (now.type !== was.type) add("changed field type");
+      else if (now.optional && !was.optional) add("field now optional");
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
-// one call per surface (the test calls these; the CLI calls all four)
+// one call per surface (the test calls these; the CLI calls all five)
 // ---------------------------------------------------------------------------
 
 export function checkPublicTypes(release, currentEntry = join(ROOT, "src", "index.ts")) {
@@ -1414,6 +1433,18 @@ export async function checkErrorCodes(release, currentCodes) {
   };
 }
 
+export async function checkCodeValues(release, currentCatalog) {
+  const core = await importReleaseCore(release);
+  if (!core.ERROR_CATALOG)
+    return { findings: [], skipped: `${CORE_PKG}@${release.coreVersion} exports no ERROR_CATALOG` };
+  // A release from before the fields declares none, so nothing it published can be missing.
+  const count = (catalog) => Object.values(catalog).reduce((n, e) => n + Object.keys(e.values ?? {}).length, 0);
+  return {
+    findings: compareCodeValues(core.ERROR_CATALOG, currentCatalog),
+    note: `${count(core.ERROR_CATALOG)} fields in ${release.coreVersion}, ${count(currentCatalog)} now`,
+  };
+}
+
 /** The `BREAKING:` lines of this checkout's CHANGELOG. */
 export function repoBreakingLines() {
   return breakingLines(readFileSync(join(ROOT, "CHANGELOG.md"), "utf8"));
@@ -1451,7 +1482,7 @@ async function main() {
     process.exit(2);
   }
   console.log(`compat-check: ${CORE_PKG}@${release.coreVersion} + ${MCP_PKG}@${release.mcpVersion} -> this checkout`);
-  const { ERROR_CODES } = await import(pathToFileURL(join(ROOT, "src", "error-catalog.ts")).href);
+  const { ERROR_CATALOG, ERROR_CODES } = await import(pathToFileURL(join(ROOT, "src", "error-catalog.ts")).href);
   const { createServer } = await import(pathToFileURL(join(ROOT, "packages", "mcp", "src", "server.ts")).href);
   const lines = repoBreakingLines();
   const results = {
@@ -1459,6 +1490,7 @@ async function main() {
     "mcp-schemas": await checkMcpSchemas(release, createServer),
     "plan-schema": await checkPlanSchema(release),
     "error-codes": await checkErrorCodes(release, ERROR_CODES),
+    "code-values": await checkCodeValues(release, ERROR_CATALOG),
   };
   let failed = 0;
   for (const s of SURFACES) {

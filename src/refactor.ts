@@ -26,6 +26,7 @@ import { describe as describePlan } from "./describe-full.js";
 import { type Diagnostic, offsetToLineCol, sourceLineAt, sourceLineBreak } from "./diagnostics.js";
 import { chargeSteps } from "./expr.js";
 import { KEYWORDS } from "./grammar/tokens.js";
+import { walkComponents } from "./analyze/depends.js";
 import { link } from "./import.js";
 import { MODULE_CAP_BYTES, utf8ByteLength } from "./input-limit.js";
 import { lex, type Token } from "./lexer.js";
@@ -692,6 +693,8 @@ interface ImportedNames {
   spelled: Set<string>;
   /** Every name one assigns. */
   assigned: Set<string>;
+  /** Not every component was read, so one may spell any name. */
+  unread: boolean;
 }
 
 /**
@@ -702,7 +705,7 @@ interface ImportedNames {
 function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
   const spelled = new Set<string>();
   const assigned = new Set<string>();
-  if (plan.imports.length === 0) return { spelled, assigned };
+  if (plan.imports.length === 0) return { spelled, assigned, unread: false };
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
   const linked = link(plan, opts.world ?? NULL_WORLD, registry).plan;
   const spell = (v: unknown): void => {
@@ -710,8 +713,10 @@ function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
   };
   // One `seen` for all of them: two imported names can be one component, or share a `scope`.
   const seen = new Set<object>();
-  for (const [key, def] of linked.components) {
-    if (plan.components.get(key) === def) continue;
+  const read = new Set<object>();
+  const whole = walkComponents(linked.components, (def, key) => {
+    if (read.has(def) || plan.components.get(key) === def) return;
+    read.add(def);
     eachNode(
       def,
       (n) => {
@@ -723,8 +728,8 @@ function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
       },
       seen,
     );
-  }
-  return { spelled, assigned };
+  });
+  return { spelled, assigned, unread: !whole };
 }
 
 /** Keys that say where a node is written, not what it is. */
@@ -846,6 +851,8 @@ export function refactor(source: string, request: RefactorRequest, opts: Analyze
     });
   const { name } = request;
   const imported = importedNames(original.ast, opts);
+  if (imported.unread)
+    return refuse("too-large", "the imported components call each other in more ways than a refactoring reads");
   if (imported.spelled.has(name))
     return refuse(
       "imported-name",

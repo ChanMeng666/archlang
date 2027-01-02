@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dependencies leaves out the oldest Node the core supports, or the npm that Node came with. npm skips such a dependency without an error.
 - The playground's embed page no longer downloads the code that checks suggested edits, which it never shows, when a
   plan writes a `keep` or a table.
+- `suggest` can judge by the rules you lint with. `archlang suggest --profile <name>`, the MCP tool's `profile`
+  and `suggestTopology(source, { profile, ruleset })` take what `lint` takes. Openings are then tried and
+  ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
+  `accessibility-advisory`) and walls and rooms are matched at their `tolMm`. The playground uses the profile
+  chosen in Lint. With no profile or ruleset the suggestions are unchanged.
 
 ### Fixed
 
@@ -153,6 +158,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counts toward the plan's one evaluation step budget; a plan that leaves too little of it is read as drawn. Plans
   in millimetres are unchanged. The playground and the embed page load the code that compares the lengths only for a
   plan in feet and inches. If it does not load, the page says so and does not draw the plan without it.
+- **Behaviour change.** A component imported by name now calls the components of its own file.
+  `import "m.arch": s1` used to fail with `E_UNKNOWN_COMPONENT` when `s1` called a component that
+  only `m.arch` has, or silently drew one of the same name from the importing plan. A plan that
+  relied on its own component replacing the library's of the same name now draws the library's.
+  To keep yours, write the component that calls it in your plan too.
+  A call looks in the file its component is written in, then in the file of the component that
+  called that one, and so on up to your plan; a file imported whole (`import … as`) looks only in itself.
+  `describe()` now lists the heights of a plan whose only `height`, `sill` or `head` is written in a
+  component that an imported component calls, as it does when all of it is in one file.
+  Plan JSON, the quantities and the lint read those heights too. `W_STAIR_TOO_STEEP` and
+  `W_STAIR_RISER_TOO_HIGH` used to skip the storey height of such a plan and can now appear.
+  `impact`, `describe --facts depends`, `refactor` and the lint read the same component, whatever
+  the order of the imports.
+- `suggest` no longer reads as "nothing to add" where it did not look. A plan too large to draw, and one
+  whose closed yards or ground were too much to read, now give `incomplete: true`.
+  A door onto ground that could not be read is left out, since it may open into a closed yard.
+- Running `suggest` first no longer changes what `describe()` and `lint()` then say of the same plan: both could
+  gain the note that the street or path check reached its limit, for ground none of the plan's doors open onto.
+- `windowFloorSide(elements)` now gives the side the drawing uses for a plan in feet and inches too. For a thick wall
+  whose room meets its face only by the written lengths, it could name a side where the plan draws no sill.
+  `toScene(resolvePlan(src).ir)` draws such a window as `compile()` does. The opening tags and wall-thickness figures
+  in that drawing can move too, to where `compile()` puts them. The 3D preview now
+  decides a window's inside the same way, and a window over half a circle follows its curve there.
+- A position offered for a refused opening no longer runs into something `lint` then reports there. For
+  `E_OPENING_NIB` and `E_OPENING_HOST_AMBIGUOUS` the nearest position, the widest fit and the two ends to
+  measure from overlooked a wall that reaches the host by its square end only and a curved wall that passes it
+  part-way along. They now keep off both, and off a column before a door or a cased opening. Where only
+  places with a column before them are left, the nearest is still offered and says so: for `to jamb`, the
+  widest fit and a wall two components each draw as well. A cased opening wider than 1200 mm keeps off a
+  column only where less than 1200 mm of it would stay clear, as `lint` reads it. The edits for an opening
+  off its wall or past the wall's end now see a column that a placed component draws, and wait for a person.
+  No plan that compiled is refused: a position you wrote is reported by `lint`, as before.
+- `finish` keeps consecutive comment lines with the `scale` they precede when adding `paper`.
+  The title's insertion offset now accounts for spaces and tabs before the closing brace.
+  On multi-storey plans, `repair` names the floor in the log for changes and unresolved pieces.
+  When `fix` reaches its pass limit with another automatic edit available, it suggests running
+  again on the result and adds `canContinue: true` to the JSON report.
 
 ### Added
 
@@ -212,6 +254,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   One call gives an exit status, the differences in words and a JSON answer, and a check that did not run is
   never a refusal. Another project changes the data, not the code. `tools/editor-host/wall-move.mjs` now also
   takes a position written with a unit, such as `4.5m`.
+- Clearance and opening warnings carry the figures of their sentence as data (card AF125). `lint --json`,
+  `validate --json`, `lintReport` and the MCP `lint` and `validate` tools add a `values` key after `rule` and
+  `overprint` to 17 codes, `W_WC_SIDE_CLEARANCE`, `W_FURN_CLEARANCE` and `W_OPENING_AT_JUNCTION` among them. It holds
+  `subject` and, where the sentence states them, `measured_mm`, `limit_mm`, `residual_mm`, `overlap_mm`, `side`,
+  `other` and a `readings` list. Each number is the one the sentence prints, rounded, so a measured figure can equal
+  its limit. An element is `{ kind, id, authored }`, but an `open between` boundary (`open-boundary`) has no `id`, and
+  `authored: false` marks an id the compiler assigned, which is
+  not one to edit by. Each code declares its fields in
+  `ERROR_CATALOG[code].values`, listed in [error codes](https://github.com/ChanMeng666/archlang/blob/main/docs/error-codes.md) and by `explain --json`. The messages and
+  what `lint()` returns are unchanged.
+- In the library, `diagnosticToJson(source, d, { values: diagnosticValues })` adds the same key. It is read where
+  `lint()` ran, as `rule` is, since a copy of a diagnostic has none. `codeActions` takes the same options as a fourth
+  argument. New types: `CatalogValueField`, `DiagnosticObjectJson`, `DiagnosticReadingJson`, `DiagnosticValuesJson`.
+- In the repository only: `compat-check` holds the field names and types as a surface that only grows, and the
+  [door width example](https://github.com/ChanMeng666/archlang/blob/main/tools/door-widths/README.md) lists the
+  warnings about each doorway with these figures.
+- **Behaviour change.** For furniture drawn with `polygon`, `allow … within` measures only the part
+  inside the side strip. A corner move hint checks the outline at the proposed position. A chair
+  facing along a table edge can now get `W_SEAT_FACING_AWAY`, and a table exactly at the reach
+  counts, just as for a rectangular table.
 
 ## [1.90.0] - 2027-01-01
 

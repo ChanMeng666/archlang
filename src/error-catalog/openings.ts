@@ -5,7 +5,7 @@
  * Merged into `ERROR_CATALOG` by `mergeFamilies` in `src/error-catalog.ts`; each code is written once, as its key.
  */
 
-import { defineEntries, e, w } from "./entry.js";
+import { defineEntries, e, elementField, mmField, readingFields, sideField, sometimes, w } from "./entry.js";
 
 const cornerHint =
   "The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches it only to the wall it names, or that divides the two rooms it stands between.";
@@ -157,13 +157,13 @@ export const OPENINGS_ENTRIES = defineEntries({
   E_OPENING_HOST_AMBIGUOUS: e(
     "A relational opening's run carries more than one wall and its position does not land it on one, its position does not pick one of the edges two rooms share, or an `open between` clause names a pair that shares more than one edge.",
     "`door|opening … between A and B` stands in the one wall body on the pair's shared edge run (ADR 0028 §5). Two authored halves, or an authored span beside a derived remainder (the `~2` pieces coexistence leaves), give more than one, and the compiler does not choose between them (ADR 0005). `… on <room>.<edge>` stands in one exterior wall body on that edge. An edge can carry several, part exterior and part partition, or exterior either side of a narrower neighbouring room: the position, measured along the whole room edge, says where the opening lands, and it stands in an exterior body when its whole span lies on that body and on no other wall. With an exterior body on the edge, a span that crosses from one body to the next, stands on a partition, stands on no body, or lies on two walls at once is refused here; with none it is `E_OPENING_NO_SHARED_WALL`. A `status demolish` wall still takes up the span it lies on, but it is no exterior body. A polygon room wrapped round its neighbour shares several edges with it, and only `at <mm> from <room>.<edge>`, with an edge that meets one of them at an end, picks one: `at center`, `from start|end`, `at axis <label>` or no position would be a choice the author did not write. `open between A and B` derives one opening on one edge, so such a pair has no single answer there either (ADR 0028 §3). The span points at the clause.",
-    "On a room's edge with several walls: write the position the hint quotes for the exterior wall you mean, where it quotes one (a fix, when one is found, writes each; maybe-incorrect). On a run with more than one wall: make it one wall (drop the authored wall lying on the derived line, or join the halves), or place the opening `on <wall> at …` on the wall you mean. Where two placed components each draw a wall on the line, no wall has to go: write the `on <component>.<wall> at …` or `at (x,y)` the hint quotes (clear of the walls that meet it and of other openings; where a leaf swings and what stands before the opening, furniture or a column, are not checked, nor, inside a placed component, the walls outside it). On a pair that shares several edges: write the position the hint quotes, `at <mm> from <room>.<edge>`, or `at (x,y)` where no room edge picks the one you mean. On an `open between` clause: write the two rooms as one room if no boundary should stand between them, or remove the clause and write the statement the hint quotes, `opening id=o between A and B at <mm> from B.<edge> width <mm>`, or `opening at (x,y) width <mm>` where no room edge picks it (a derived wall has no id to name).",
+    "On a room's edge with several walls: write the position the hint quotes for the exterior wall you mean, where it quotes one (a fix, when one is found, writes each; maybe-incorrect). On a run with more than one wall: make it one wall (drop the authored wall lying on the derived line, or join the halves), or place the opening `on <wall> at …` on the wall you mean. Where two placed components each draw a wall on the line, no wall has to go: write the `on <component>.<wall> at …` or `at (x,y)` the hint quotes (clear of the walls that meet it and of other openings; where a leaf swings and furniture before the opening are not checked, nor, inside a placed component, the walls outside it). On a pair that shares several edges: write the position the hint quotes, `at <mm> from <room>.<edge>`, or `at (x,y)` where no room edge picks the one you mean. On an `open between` clause: write the two rooms as one room if no boundary should stand between them, or remove the clause and write the statement the hint quotes, `opening id=o between A and B at <mm> from B.<edge> width <mm>`, or `opening at (x,y) width <mm>` where no room edge picks it (a derived wall has no id to name).",
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwall id=half partition thickness 100 { (4000,0) (4000,1500) }\nwalls from rooms exterior 200 partition 100\ndoor between a and b at 600 from end width 800   # error: the authored half beside the derived remainder",
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100\ndoor between a and b at 600 from end width 800   # fixed: one derived wall on the edge",
   ),
   E_OPENING_NIB: e(
     "A relational opening leaves too short a nib of wall at a junction; it is refused, never moved.",
-    "A relational opening's jamb must stand at least `max(100 mm, host thickness / 2)` from the face of every wall meeting its host, no meeting wall may stand inside its span, and it must lie on its run and on its host wall (ADR 0028 §5). These are the default values and the measure `W_OPENING_AT_JUNCTION` warns with for a hand-placed opening, including its exemption for a cased opening flush (0 mm) with a meeting wall's face; `compile()` reads no lint profile. An `open between` boundary voided over its whole clear span is no meeting wall, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it. The author asked for a derived position, so the compiler refuses rather than slide it (ADR 0004, ADR 0005), and names the nearest legal position in the hint. An opening placed `on <wall> at …` is not refused: it warns, as it always did. The span points at the clause.",
+    "A relational opening's jamb must stand at least `max(100 mm, host thickness / 2)` from the face of every wall meeting its host, no meeting wall may stand inside its span, and it must lie on its run and on its host wall (ADR 0028 §5). These are the default values and the measure `W_OPENING_AT_JUNCTION` warns with for a hand-placed opening, including its exemption for a cased opening flush (0 mm) with a meeting wall's face; `compile()` reads no lint profile. An `open between` boundary voided over its whole clear span is no meeting wall, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it. The author asked for a derived position, so the compiler refuses rather than slide it (ADR 0004, ADR 0005), and names the nearest legal position in the hint. The position named also keeps off what the refusal does not read and `lint` would report there: a wall that reaches the host by its square end only, a curved wall that passes it part-way along, and, where there is another place, a column before a door or a cased opening (on either side of the wall, whichever way a leaf swings). With no other place the hint says that a column stands in front of it. An opening placed `on <wall> at …` is not refused: it warns, as it always did. The span points at the clause.",
     "Use the suggested position or move a meeting wall. If no position fits, check the width at this centre. A fix can move or narrow the opening (maybe-incorrect).",
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100\ndoor between a and b at 500 from start width 800   # error: the jamb is on the ring's face, with no nib",
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100\ndoor between a and b at 1500 from start width 800   # fixed: a nib each side",
@@ -216,6 +216,31 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Move the opening along its run. The hints quote each direction that has a clear position: the span it lands on, the nib it leaves and the `on <wall> at <pos>` or `at (x,y)` clause. Every quoted position was checked: on the run, the nib kept to every meeting wall, a mullion kept to every other opening, `W_DOOR_NEAR_CORNER`'s nib kept at a corner, and the same rooms served, which the hint names. The two leaves of a double door move together, with a clause for each. When no direction has one, the hint gives the longest clear stretch of wall and says to use another wall the same rooms share, or to move the meeting wall. Accept it where the plan means it: glazing running past a junction onto a mullion, a screen stopping short of a cased opening's head, a frame fixed into the meeting wall. There is no machine-applicable fix: every remedy moves something the author placed, and there are always at least two.",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nwindow on shell at 4500 width 2000   # lint: the partition stands inside the window's span",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nwindow on shell at 6000 width 2000   # fixed: clear of the partition",
+    {
+      subject: elementField("the opening"),
+      measured_mm: sometimes(
+        mmField(
+          "from its jamb to the other wall; the shorter of two, and absent when a wall stands inside the opening",
+        ),
+      ),
+      limit_mm: sometimes(mmField("the least allowed there; absent when a wall stands inside the opening")),
+      overlap_mm: sometimes(
+        mmField(
+          "how much of the opening the wall inside it takes, the widest of several; absent when none stands inside",
+        ),
+      ),
+      other: elementField("that wall, or the `open between` boundary"),
+      ...readingFields(
+        "each wall or boundary the sentence lists, when it lists several",
+        {
+          measured_mm: sometimes(mmField("from the jamb to that wall")),
+          limit_mm: sometimes(mmField("the least allowed there")),
+          overlap_mm: sometimes(mmField("how much of the opening that wall takes")),
+          other: elementField("that wall, or the `open between` boundary"),
+        },
+        true,
+      ),
+    },
   ),
   W_OPENING_LONGER_THAN_WALL: w(
     "An opening is wider than its host wall run.",
@@ -223,6 +248,14 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Use the maximum width quoted for this centre or choose a longer host. If no positive width fits, move the opening to a clear stretch of wall.",
     "wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }\ndoor on p at 4000 width 20000",
     "wall id=p partition thickness 100 { (0,0) (0,3000) (0,8000) }\ndoor on p at 4000 width 8000   # both ends are free",
+    {
+      subject: elementField("the opening"),
+      measured_mm: mmField("its width"),
+      limit_mm: mmField(
+        "the whole length of its wall's straight run, in-line segments and walls that carry it on included, or of its arc. Neither the length of the segment it stands on nor the widest opening that fits at its centre, which the message gives",
+      ),
+      other: elementField("the host wall"),
+    },
   ),
   W_OPENING_PAST_WALL_END: w(
     "An opening runs past the end of its wall.",
@@ -230,6 +263,11 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Move the opening back along its wall. The hints quote checked positions where available. If a narrower width fits at this centre, use the quoted width. At a free end you can also extend the wall where indicated. Every remedy moves something the author placed, so there is no machine-applicable fix.",
     "wall id=p partition thickness 100 { (0,0) (5000,0) }\ndoor on p at 4700 width 900   # lint: 150 mm past the wall's free end",
     "wall id=p partition thickness 100 { (0,0) (5000,0) }\ndoor on p at 4500 width 900   # fixed: on the wall",
+    {
+      subject: elementField("the opening"),
+      residual_mm: sometimes(mmField("how far it runs past the end of its wall; absent when that is less than 1")),
+      other: elementField("the host wall"),
+    },
   ),
   W_OPENING_ABOVE_LINING: w(
     "An opening's head stands above the sloped ceiling over it.",
@@ -237,6 +275,18 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Lower the `head` to the figure quoted, or move the opening to where the ceiling is higher, or raise the roof's `ceiling`. Where the head is above a `flat` collar neither a move nor a higher `ceiling` alone helps: raise `flat`. Where a mono-pitch wing's lining is a little too high to meet the main one and would clear the head if it did, the hint gives the wing's lower `ceiling`. If a dormer or a wing covers the opening, draw that part as its own `roof`. There is no machine-applicable fix: every remedy changes something the author decided.",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000\nwindow at (1500,0) width 1000 head 2100   # lint: the ceiling is 1900 mm high at its left jamb",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000\nwindow at (3000,0) width 1000 head 2100   # fixed: under the ridge",
+    {
+      subject: elementField("the opening"),
+      measured_mm: mmField(
+        "the height of its head above this storey's floor: its `head`, and on a stair landing the height of the landing too",
+      ),
+      limit_mm: sometimes(
+        mmField(
+          "the height of the lining there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: when one can be written, the hint gives the `head` to write",
+        ),
+      ),
+      residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
+    },
   ),
   W_OPENING_ABOVE_ROOF: w(
     "An opening's head stands above the roof plane over it.",
@@ -244,6 +294,18 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Lower the `head` to the figure quoted, or move the opening to where the roof is higher, or raise the roof's `eaves`. A wing raised as high as the ridge of the roof it runs into parts from it, so the hint then says how far to raise that roof too. If a dormer or a wing covers the opening, draw that part as its own `roof`. There is no machine-applicable fix: every remedy changes something the author decided.",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 1200\nwindow at (0,2000) width 1000 head 2100   # lint: the roof is 1200 mm high over this wall",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 2200\nwindow at (0,2000) width 1000 head 2100   # fixed: the eaves clear the head",
+    {
+      subject: elementField("the opening"),
+      measured_mm: mmField(
+        "the height of its head above this storey's floor: its `head`, and on a stair landing the height of the landing too",
+      ),
+      limit_mm: sometimes(
+        mmField(
+          "the height of the roof there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: when one can be written, the hint gives the `head` to write",
+        ),
+      ),
+      residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
+    },
   ),
   W_OPENING_OVERLAP: w(
     "Two openings on one wall run overlap, or leave a pier thinner than a mullion.",
@@ -251,6 +313,13 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Move one of the two along the run. The hints quote, for each opening and each direction, the nearest position that keeps a mullion to every other opening and the junction nib to every meeting wall and still serves the same rooms, with its source clause, or say that none exists. Where the two are deliberately one framed unit (a door with a sidelight, windows meeting on a slim mullion), accept the pier warning. There is no machine-applicable fix.",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\ndoor on shell at 4600 width 900\nwindow on shell at 3800 width 1200   # lint: 250 mm of the window's span is the door's",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\ndoor on shell at 4600 width 900\nwindow on shell at 2500 width 1200   # fixed: clear of the door",
+    {
+      subject: elementField("the later opening"),
+      measured_mm: sometimes(mmField("the pier between the two; absent when they overlap")),
+      limit_mm: sometimes(mmField("the least pier allowed, `minMullionMm`; absent when they overlap")),
+      overlap_mm: sometimes(mmField("the length of wall both take; absent when a pier stands between them")),
+      other: elementField("the earlier opening"),
+    },
   ),
   W_CONNECTOR_AMBIGUOUS: w(
     "A door or cased opening does not join two rooms cleanly.",
@@ -258,5 +327,19 @@ export const OPENINGS_ENTRIES = defineEntries({
     "Move the connector so each side lies in one room. The hints quote each direction with a checked position (each side in one of the rooms it touches now, no straddle, no room left unreachable, the junction nib and mullions kept), the two spaces it then opens between, and its source clause. Accept it only if the rooms it spans are one open space with no wall between them, so the doorway serves both. There is no machine-applicable fix.",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nroom at (0,0) size 4000x5000\nroom at (4000,0) size 4000x5000\ndoor on shell at 4000 width 900   # lint: its inner side spans both rooms",
     "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\nwall partition thickness 100 { (4000,0) (4000,5000) }\nroom at (0,0) size 4000x5000\nroom at (4000,0) size 4000x5000\ndoor on shell at 2000 width 900   # fixed: its inner side is in one room\ndoor at (4000,2500) width 800 wall partition",
+    {
+      subject: elementField("the door or opening"),
+      ...readingFields(
+        "each room a side spans together with another, first one side, then the other",
+        {
+          measured_mm: mmField("how much of that side the room takes"),
+          side: sideField(
+            "the side of the doorway: `inner` of an exterior wall, or `one` and `other` where neither is outside",
+          ),
+          other: elementField("the room"),
+        },
+        true,
+      ),
+    },
   ),
 });

@@ -404,7 +404,7 @@
         "higherWith": {
           "type": "array",
           "minItems": 1,
-          "description": "Indices of roofs on the source level that share a wall with this polygon. Where both act the wall meets the higher underside.",
+          "description": "Indices of roofs on the source level that share a wall with this one. Where both act the wall meets the higher underside.",
           "items": { "type": "integer", "minimum": 0 }
         },
         "outlinedAreas": {
@@ -1002,6 +1002,12 @@
             "$ref": "#/$defs/roofPlane"
           },
           "minItems": 1
+        },
+        "sharesWith": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id" },
+          "minItems": 1,
+          "description": "The ids of the pitched roofs of this level that share a wall with this one, each pair written once. Where both lie over a piece of wall, it ends at the higher underside."
         },
         "fields": {
           "type": "object",

@@ -51,7 +51,9 @@ export function suggestionActions(
 
 export function renderSuggest(el: HTMLElement, { suggestions, incomplete }: Results): void {
   el.hidden = false;
-  const notice = incomplete ? `<p class="repair-note">Search incomplete. The step budget was reached.</p>` : "";
+  const notice = incomplete
+    ? `<p class="repair-note">Search incomplete. A work limit was reached, so openings not listed may still exist.</p>`
+    : "";
   if (suggestions.length === 0) {
     el.innerHTML = notice || `<p class="repair-none">No suitable opening was found.</p>`;
     return;

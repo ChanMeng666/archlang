@@ -366,6 +366,15 @@ const TAU = 2 * Math.PI;
 /** `x` mod 2π, in [0, 2π). */
 const mod2pi = (x: number): number => ((x % TAU) + TAU) % TAU;
 
+/** The sine of the angle between two jamb faces under which they count as nearly in one line (about 6°). */
+const NEAR_HALF_TURN = 0.1;
+
+/** Whether a jamb face runs along the chord between the two jambs, as both do at half a turn and none does on a short window. */
+const along = (face: { a: Pt; b: Pt }, m0: Pt, m1: Pt): boolean => {
+  const [ux, uy, dx, dy] = [face.b[0] - face.a[0], face.b[1] - face.a[1], m1[0] - m0[0], m1[1] - m0[1]];
+  return Math.abs(ux * dx + uy * dy) > Math.abs(ux * dy - uy * dx);
+};
+
 export function cutSector(
   cut: readonly Pt[],
   jambs: readonly [Pt, Pt],
@@ -430,16 +439,29 @@ export function cutSector(
     if (!best || cand.cost < best.cost) best = cand;
   }
   if (!best) return null;
-  // The centre: where the two radial faces' lines meet.
   const { f0, f1 } = best;
+  const m0 = mid(f0);
+  const m1 = mid(f1);
   const u = [f0.b[0] - f0.a[0], f0.b[1] - f0.a[1]] as const;
   const v = [f1.b[0] - f1.a[0], f1.b[1] - f1.a[1]] as const;
   const den = u[0] * v[1] - u[1] * v[0];
-  if (Math.abs(den) <= 1e-9 * Math.hypot(...u) * Math.hypot(...v)) return null;
-  const s = ((f1.a[0] - f0.a[0]) * v[1] - (f1.a[1] - f0.a[1]) * v[0]) / den;
-  const c: Pt = [f0.a[0] + s * u[0], f0.a[1] + s * u[1]];
-  const m0 = mid(f0);
-  const m1 = mid(f1);
+  const lengths = Math.hypot(...u) * Math.hypot(...v);
+  let c: Pt;
+  if (Math.abs(den) <= NEAR_HALF_TURN * lengths && along(f0, m0, m1) && along(f1, m0, m1)) {
+    // About half a turn: the two faces lie nearly in one line, and where they meet is lost in their
+    // rounding. The centre is as far from both, so it is on the line that halves the chord between
+    // them, where each face's own line crosses that one square on. Take the middle of the two.
+    const [nx, ny] = [m0[1] - m1[1], m1[0] - m0[0]];
+    const h = (f: Pt, [x, y]: readonly [number, number]): number =>
+      ((f[0] - (m0[0] + m1[0]) / 2) * y - (f[1] - (m0[1] + m1[1]) / 2) * x) / (nx * y - ny * x);
+    const k = (h(f0.a, u) + h(f1.a, v)) / 2;
+    c = [(m0[0] + m1[0]) / 2 + k * nx, (m0[1] + m1[1]) / 2 + k * ny];
+  } else {
+    // Else: where the two radial faces' lines meet.
+    if (Math.abs(den) <= 1e-9 * lengths) return null;
+    const s = ((f1.a[0] - f0.a[0]) * v[1] - (f1.a[1] - f0.a[1]) * v[0]) / den;
+    c = [f0.a[0] + s * u[0], f0.a[1] + s * u[1]];
+  }
   const r = (d(m0, c) + d(m1, c)) / 2;
   const t0 = Math.atan2(m0[1] - c[1], m0[0] - c[0]);
   const t1 = Math.atan2(m1[1] - c[1], m1[0] - c[0]);
