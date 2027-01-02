@@ -35,6 +35,7 @@ import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RDoor, ResolvedPlan, RStair, RVoid } from "../ir.js";
 import { isBlockStair, isVertical, piecesOf, type RVertical } from "../vertical.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./context.js";
+import { footprintOutline } from "../drawn-runs.js";
 import { outlinesUnread, partIn } from "./outline-steps.js";
 import type { PassingClimb } from "./passing-climbs.js";
 import { climbRise, climbsTo, type ShaftStop } from "./shaft-neighbours.js";
@@ -326,7 +327,7 @@ function stands(r: BBox, { ctx, v }: Stop, beside: Beside): boolean {
     ctx.furniture.some(
       (f) =>
         !isUnderlay(f.category) &&
-        (partIn(ctx, f, r) !== null || (f.poly !== undefined && outlinesUnread(ctx) && meets(rectOf(f)))),
+        (partIn(ctx, f, r) !== null || (outlinesUnread(ctx) && footprintOutline(f) !== undefined && meets(rectOf(f)))),
     ) ||
     ctx.columns.some((c) => hasColumnBox(c) && meetsColumn(r, c)) ||
     ctx.verticals.some((x) => x.id !== v.id && besideNow(x, beside).some(meets))

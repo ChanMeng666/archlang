@@ -299,6 +299,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "arrival-no-floor",
       "block-stair",
       "unsupported-host-geometry",
+      "curved-approach",
       "enclosure-budget",
       "unmeasured-floor",
       "hint-budget",

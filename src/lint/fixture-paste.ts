@@ -29,6 +29,7 @@
  * Their step meters cover index construction, cells, candidates and source-order sorting.
  */
 
+import { drawnRuns, footprintOutline } from "../drawn-runs.js";
 import {
   ANCHOR_BACK_EDGES,
   backCandidateEdges,
@@ -57,7 +58,7 @@ import { intoColumn } from "../analyze/column-inside.js";
 import { outlineBoxes, pointInPolygon, polygonArea, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
-import { doorLandingRect } from "../geometry/door-rects.js";
+import { approachAt } from "../geometry/door-rects.js";
 import { arcIntrusionDepth, wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom } from "../ir.js";
 import { fmt2, snapToGrid } from "../num-format.js";
@@ -82,7 +83,7 @@ import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
 import { drawStorey } from "./plan-steps.js";
 import { type StoreyAllowance, storeyAllowance } from "./storey-allowance.js";
-import { distPointToRect, frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
+import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { floorGapsOf } from "./rules/floor-gaps.js";
 import { onStairZones, type StairZone, zoneReads } from "./rules/stairs.js";
 import { floorColumns } from "./standing-columns.js";
@@ -229,12 +230,19 @@ const FIXED_PIECES = new Set([
 ]);
 
 /** A fixture whose front is measured: its footprint, quarter-turn and category. */
-type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category" | "poly">;
+type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category" | "poly" | "_mirror">;
 
 /** Only an offset trial supplies a meter. Its front checks can share cached wall facts
  *  with other placements on the storey, so pay for those scans on a miss. `W_FURN_CLEARANCE` hands in
  *  its own `frontAllowance` ({@link takeFront}). */
-type PlacementContext = LintContext & { payPlacement?: (steps: number) => void; frontAllowance?: StoreyAllowance };
+type PlacementContext = LintContext & {
+  payPlacement?: (steps: number) => void;
+  frontAllowance?: StoreyAllowance;
+  /** Doors whose leaf the piece meets where it stands now: meeting it again is no new warning. */
+  swingsMet?: ReadonlySet<RDoor>;
+  /** Set when a position clear of all else is refused only for an approach that is not measured ({@link approachAt}). */
+  unsure?: { met: boolean };
+};
 
 /** The allowance of the suggested positions a storey's rules try with no meter of their own, kept by the
  *  storey's walls, which every copy of its context shares. */
@@ -560,13 +568,14 @@ function inFront<T extends FrontOf>(
 ): boolean | Near<T>[] {
   const zone = frontClearanceRect(f, clear);
   const whole = rectOf(g);
-  if (!g.poly || !rectsOverlap(zone, whole)) {
+  const drawn = g.poly !== undefined || drawnRuns(g) !== undefined;
+  if (!drawn || !rectsOverlap(zone, whole)) {
     const how = partInFront(ctx, f, clear, g, zone, whole, onCurve);
     return typeof how === "boolean" ? how : [how];
   }
-  // An outline by the rectangles it is made of inside the strip, each read as a piece of its own:
+  // An outline, or a drawn L, by the rectangles it is made of inside the strip, each read as a piece of its own:
   // two arms that pass beside the front do not fill the floor between them (card RM9.990).
-  const parts = outlineParts(ctx, g.poly, zone);
+  const parts = outlineParts(ctx, g, zone);
   if (!parts) return false;
   const near: Near<T>[] = [];
   for (const part of parts) {
@@ -577,27 +586,24 @@ function inFront<T extends FrontOf>(
   return near.length > 0 && near;
 }
 
-/** The rectangles of the outline `poly` inside the strip `zone`; `null` on refused work. */
-function outlineParts(ctx: LintContext, poly: readonly Point[], zone: BBox): BBox[] | null {
+/** The rectangles of the outline of `g` inside the strip `zone`, or the runs of its drawn L; `null` on refused work. */
+function outlineParts(ctx: LintContext, g: FrontOf, zone: BBox): readonly BBox[] | null {
+  const runs = drawnRuns(g);
+  if (runs) return takeFront(ctx, readSteps(runs.length)) ? runs : null;
+  const poly = g.poly!;
   if (!takeFront(ctx, readSteps(8 * poly.length))) return null;
   return outlineBoxes(clipToRect(poly, zone), (steps) => takeFront(ctx, steps));
 }
 
 /**
- * The least depth the parts of the outline of `g` that block the front of `f` leave: those that block
+ * The least depth the parts of the outline of `g`, or of its drawn L, that block the front of `f` leave: those that block
  * alone, and the near ones that stand at its middle. An arm that is near beside the middle is not what
  * is in the way, as a rectangle there is not among the {@link frontBlockers}. `null` when no part is one
  * of those (the front is closed together with another piece), or on refused work.
  */
-export function outlineFrontGap(
-  ctx: LintContext,
-  f: FrontOf,
-  clear: number,
-  g: FrontOf,
-  poly: readonly Point[],
-): number | null {
+export function outlineFrontGap(ctx: LintContext, f: FrontOf, clear: number, g: FrontOf): number | null {
   const zone = frontClearanceRect(f, clear);
-  const parts = outlineParts(ctx, poly, zone);
+  const parts = outlineParts(ctx, g, zone);
   if (!parts) return null;
   const { mid } = middleOf(f);
   let least: number | null = null;
@@ -883,15 +889,6 @@ export function noFloorFor(
 /** Does one of two pieces lie flat under the other, as a rug does? That is no collision, and nothing in the way. */
 export const liesUnder = (a: string, b: string): boolean => isUnderlay(a) !== isUnderlay(b);
 
-/** An unmeasured arc is no proof of clear floor. Keep suggestions outside the circle
- *  containing the landing in any orientation, including the wall's half thickness. */
-export function inApproach(d: RDoor | ROpening, fr: BBox, depth: number): boolean {
-  const landing = doorLandingRect(d, depth);
-  if (landing) return rectsOverlap(landing, fr);
-  if (!d.host?.arc) return false;
-  return distPointToRect(d.at, fr) < Math.hypot(d.width / 2, depth + d.host.thickness / 2);
-}
-
 /**
  * Is a piece of `category` with footprint `fr` and quarter-turn `rotate` clear of everything
  * the placement lint rules measure — the terms `W_FURNITURE_WALL_COLLISION`,
@@ -925,9 +922,10 @@ export function placementClear(
   if (
     others.some((f) => {
       if (!rectsOverlap(fr, rectOf(f))) return false;
-      if (!f.poly) return true;
-      if (!takeFront(ctx, readSteps(f.poly.length))) return true;
-      return polygonArea(clipToRect(f.poly, fr)) > VERTEX_EPS;
+      const poly = footprintOutline(f);
+      if (!poly) return true;
+      if (!takeFront(ctx, readSteps(poly.length))) return true;
+      return polygonArea(clipToRect(poly, fr)) > VERTEX_EPS;
     })
   )
     return false;
@@ -936,14 +934,22 @@ export function placementClear(
   if (parts.some((p) => intoColumn(fr, p))) return false;
   const noFloor = noFloorFor(ctx, category, (rects) => takeFront(ctx, readSteps(rects)));
   if (noFloor === null || noFloor.some((z) => rectsOverlap(z, fr))) return false;
+  let unsure = false;
+  /** Is `fr` in the approach of `d`? One that is not measured is no proof of clear floor, and refuses it last. */
+  const inApproach = (d: RDoor | ROpening): boolean => {
+    const at = approachAt(d, fr, ctx.rules.doorwayLandingMm);
+    unsure ||= at === "unmeasured";
+    return at === "blocked" || (unsure && !ctx.unsure);
+  };
   for (const d of ctx.doors) {
     pay?.(1);
     if (d.on) {
       pay?.(ctx.verticals.length);
       if (aboveAt(d, fr, ctx.verticals)) continue;
     }
-    if (doorLeaves(d).some((s) => sectorIntersectsRect(s, fr, ctx.rules.swingClearanceMm))) return false;
-    if (inApproach(d, fr, ctx.rules.doorwayLandingMm)) return false;
+    if (!ctx.swingsMet?.has(d) && doorLeaves(d).some((s) => sectorIntersectsRect(s, fr, ctx.rules.swingClearanceMm)))
+      return false;
+    if (inApproach(d)) return false;
   }
   // A cased opening's approach (PS2.11e). `W_DOORWAY_BLOCKED` reads a door-wide one as a door's
   // and a wider one only once no doorway's width of it stays clear (`openingBlock`); a quoted
@@ -951,11 +957,12 @@ export function placementClear(
   // an open-plan join it narrows (the walk through it is `W_PATH_TOO_NARROW`'s, judged later).
   for (const o of ctx.openings) {
     pay?.(1);
-    if (inApproach(o, fr, ctx.rules.doorwayLandingMm)) return false;
+    if (inApproach(o)) return false;
   }
   // Check the proposed piece's front, then every existing front it could block.
   const clearance = frontNeedMm(ctx.rules, category);
-  const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category };
+  const mirror = self?._mirror && { _mirror: self._mirror };
+  const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category, ...mirror };
   if (clearance > 0) {
     pay?.(others.length);
     if (frontBlockers(ctx, piece, clearance, others).length > 0) return false;
@@ -976,7 +983,9 @@ export function placementClear(
   }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.
-  return clearancesClear(ctx, fr, category, rotate, self, pay);
+  const clear = clearancesClear(ctx, fr, category, rotate, self, pay);
+  if (clear && unsure && ctx.unsure) ctx.unsure.met = true;
+  return clear && !unsure;
 }
 
 /** Why no statement could be quoted, for the hint to say so truthfully. */
@@ -992,6 +1001,8 @@ export type PasteFailure =
   | "grid-offset"
   /** A WC in a room labelled accessible: no clear position tried is near enough to a side wall. */
   | "side-wall"
+  /** The one position clear of all else stands near a doorway in a curved wall whose approach is not measured. */
+  | "approach-unmeasured"
   | "squeeze"
   | "raises"
   | "unverified"
@@ -1004,6 +1015,9 @@ export type PasteFailure =
   | "landing-refused"
   /** As `no-landing`, but the landed set's check found the clearance allowance spent (`withClearances`). */
   | "landing-unverified";
+
+/** Did the search find no place, known or not to be one? */
+export const noPlace = (failure: PasteFailure): boolean => failure === "no-room" || failure === "approach-unmeasured";
 
 /**
  * The statement that places one `category` fixture clear in `room`, or why there is none.
@@ -1046,7 +1060,9 @@ export function pasteFixture(
   const box = ctx.roomRects.get(room.id);
   // On the room's floor, its back on a wall (what `W_FIXTURE_FLOATING`/`_BACK_TO_ROOM` read),
   // and clear of everything else.
-  const fits = (fr: BBox, edge: RectEdge, by = ctx) =>
+  const unsure = { met: false };
+  const asked: PlacementContext = { ...ctx, unsure };
+  const fits = (fr: BBox, edge: RectEdge, by = asked) =>
     box !== undefined &&
     rectInRoomBox(fr, box) &&
     backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) !== null &&
@@ -1055,7 +1071,7 @@ export function pasteFixture(
     (!zone || zoneClearIn(ctx, room, fr, category, turnOn(edge)));
   // A WC in a room labelled accessible also keeps the side wall `W_ACCESSIBLE_WC_SIDE_WALL` asks for (RM9.952).
   const reach = isWc(category) && labelSaysAccessible(room.label) ? ctx.rules.wcAccessibleSideWallMaxMm : null;
-  const none: PasteFailure = reach === null ? "no-room" : "side-wall";
+  const none = (): PasteFailure => (unsure.met ? "approach-unmeasured" : reach === null ? "no-room" : "side-wall");
   const besideWall = (fr: BBox, edge: RectEdge): boolean => {
     if (reach === null) return true;
     // The walls and columns are read once for each side, off the same allowance as a front.
@@ -1150,7 +1166,7 @@ export function pasteFixture(
         };
       }
     }
-    return { failure: !walled ? "no-wall" : placementsSpent(ctx) ? "unverified" : none };
+    return { failure: !walled ? "no-wall" : placementsSpent(ctx) ? "unverified" : none() };
   }
 
   // A ring of the room's own: its `poly` (a polygon's vertices, a circle's or an arc-edged room's
@@ -1208,7 +1224,7 @@ export function pasteFixture(
   // As in a rectangular room, a position only a fixed piece refuses is slid along its edge (RM9.470), but
   // only once no other word for the piece stands without it: a plan keeps the place it was offered.
   if (!slide && refused.length > 0 && !placementsSpent(ctx))
-    return { failure: offGrid ? "grid-offset" : none, slidable: true };
+    return { failure: offGrid ? "grid-offset" : none(), slidable: true };
   // Each position once: a face on the grid refuses one twice, a grid coarser than the step rounds two to
   // one, and the runs of neighbouring anchors overlap.
   const key = (at: BBox, edge: RectEdge) => `${edge} ${at.x} ${at.y}`;
@@ -1231,7 +1247,7 @@ export function pasteFixture(
     }
   }
   if (walled && placementsSpent(ctx)) return { failure: "unverified" };
-  return { failure: offGrid ? "grid-offset" : walled ? none : "no-wall" };
+  return { failure: offGrid ? "grid-offset" : walled ? none() : "no-wall" };
 }
 
 /** Does a piece of `category` at `fr` keep the access zone of every WC in `room` clear, both ways? */

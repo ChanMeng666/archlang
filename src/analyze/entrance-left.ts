@@ -25,6 +25,7 @@
  * An open leaf is no shape here: its loss is in the door's own clear width
  * (`AccessEdge.estimatedClearWidth`), and the smaller of the two holds.
  */
+import { footprintOutline } from "../drawn-runs.js";
 import type { Point } from "../ast.js";
 import { distPointToSegment, type WallSegment } from "../geometry.js";
 import {
@@ -540,18 +541,18 @@ export function whatStands(
 ): readonly StandsAt[] {
   const solid = new Set(solidFurniture(furniture));
   return [
-    ...furniture.flatMap((f, piece) =>
-      solid.has(f)
-        ? [
-            {
-              rect: rectOf(f),
-              piece,
-              ...(f.poly ? { poly: f.poly } : {}),
-              ...(WALK_COLUMN in f ? { column: true } : {}),
-            },
-          ]
-        : [],
-    ),
+    ...furniture.flatMap((f, piece) => {
+      if (!solid.has(f)) return [];
+      const poly = footprintOutline(f);
+      return [
+        {
+          rect: rectOf(f),
+          piece,
+          ...(poly ? { poly } : {}),
+          ...(WALK_COLUMN in f ? { column: true } : {}),
+        },
+      ];
+    }),
     // Who climbs a flight meets its low end; the rest of it, and a landing past that height, is passed under.
     ...verticals.flatMap((v) => {
       const pieces = verticalObstacles([v], lifts);

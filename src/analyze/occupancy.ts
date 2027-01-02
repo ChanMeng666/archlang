@@ -16,11 +16,11 @@
  * that is too little. It never moves anything — see ADR 0006.
  */
 
+import { bodiesOf } from "../drawn-runs.js";
 import { MAX_EVAL_STEPS } from "../expr.js";
 import type { Point } from "../ast.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RWall } from "../ir.js";
 import { roomBox } from "../analyze.js";
-import { rectOf } from "./size-rect.js";
 import { solidFurniture } from "../fixture-layers.js";
 import { polarPoint } from "../geometry/arc.js";
 import { type BBox, pointInRect } from "../geometry/rect.js";
@@ -203,7 +203,7 @@ export function computeRoomClearances(
   // An underlay (a rug) is walked ON, not round, so it is not an obstacle here either — the
   // predicate is `fixtures-catalog.ts`'s, shared with the whole-plan nav grid so the two
   // cannot disagree about what a rug is.
-  const pieces = solidFurniture(furniture).map((f) => ({ rect: rectOf(f), poly: f.poly }));
+  const pieces = solidFurniture(furniture).flatMap(bodiesOf);
   const connectors = [
     ...doors.filter((d) => !d._foot).map((d) => ({ el: d, leaves: leafSeeds(d) })),
     ...openings.map((o) => ({ el: o, leaves: [] })),

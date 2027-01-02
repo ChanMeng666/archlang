@@ -18,7 +18,7 @@ import type { CadPart, RenderPass, RenderSizes, Paint, ScenePrim, SceneNode, Sce
 import type { Frame } from "./frame.js";
 import type { Arc } from "./geometry/arc.js";
 import type { Side } from "./algebra/d4.js";
-import type { DatumAccess } from "./opening-relation.js";
+import type { DatumAccess } from "./opening-run.js";
 import type { Standing } from "./host-spot.js";
 import type { SheetText } from "./sheet-text.js";
 import type { WallsToCome } from "./room-clear.js";

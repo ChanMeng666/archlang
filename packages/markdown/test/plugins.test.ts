@@ -207,7 +207,7 @@ describe("diagnostic positions", () => {
       expect(t.children?.[0]?.value).toBe(expected);
       expect(formatDiagnostics(source, result.diagnostics)).toEqual([
         expected,
-        "W_EMPTY_PLAN Plan has no walls, rooms, or furniture — nothing to draw",
+        "W_EMPTY_PLAN Plan draws no element, lot line or axes (a shown route and notes do not count)",
       ]);
     }
     // An imported module's position cannot be inferred from the fence text.

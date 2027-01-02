@@ -12,7 +12,7 @@
 
 import { an } from "../article.js";
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
-import { noteDoorway } from "../attach.js";
+import { noteDoorway } from "../wall-clauses.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeTransformCtx, nsId, type TransformRefusal } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";

@@ -215,6 +215,17 @@ export function polygonWallIntrusionDepth(
 }
 
 /**
+ * How deep a drawn L stands in a wall: the deeper of its `runs`, each clipped to the wall by itself and each paid
+ * for first. One outline of the two would join a graze of either into a depth that neither has. Lint and `repair`
+ * both ask this, `repair` with no `openings`, as it asks {@link wallIntrusion} of a rectangle.
+ */
+export function runsWallIntrusionDepth(runs: readonly BBox[], s: WallSegment, openings: Cut[], pay: Pay): number {
+  let deepest = 0;
+  for (const run of runs) deepest = Math.max(deepest, polygonWallIntrusionDepth(rectRing(run), run, s, openings, pay));
+  return deepest;
+}
+
+/**
  * How far across the wall (`y`) the deepest solid part of `hit` reaches, of those that run more than
  * 1 mm along it (`x`). `hit` is an outline cut to the wall's band: two arms that enter the wall from
  * opposite faces come back as one ring joined along the cut, and the depth of each is its own, never

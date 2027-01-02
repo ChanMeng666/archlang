@@ -27,6 +27,7 @@
  * C.3); the two are one model whenever the storey keeps every way in.
  */
 
+import { footprintOutline } from "../../drawn-runs.js";
 import { distToPolygonEdge, pointInPolygon } from "../../geometry/polygon.js";
 import { outlinesUnread, partIn, takeOutline } from "../outline-steps.js";
 import {
@@ -65,8 +66,9 @@ import { edgeNames } from "../edge-names.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2, snapToGrid } from "../../num-format.js";
+import { roomAreaMm2, roomRing } from "../../geometry/room-ring.js";
 import type { Point } from "../../ast.js";
-import type { RDoor, RFurniture, ROpening, RStair } from "../../ir.js";
+import type { RDoor, RFurniture, ROpening, RRoom, RStair } from "../../ir.js";
 import { isBypass, MEET_TOL_MM } from "../../opening-junctions.js";
 import type { RVertical } from "../../vertical.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -745,8 +747,9 @@ function pinchPieces(
       .map((f) => {
         const box = distPointToRect(p, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
         // No nearer than its box, so one past the width asked for keeps the box's distance.
-        if (!("poly" in f && f.poly) || box > min || !takeOutline(ctx)(f.poly.length)) return { f, d: box };
-        return { f, d: pointInPolygon(p.x, p.y, f.poly) ? 0 : distToPolygonEdge(p, f.poly) };
+        const poly = box > min ? undefined : footprintOutline(f);
+        if (!poly || !takeOutline(ctx)(poly.length)) return { f, d: box };
+        return { f, d: pointInPolygon(p.x, p.y, poly) ? 0 : distToPolygonEdge(p, poly) };
       })
       .sort((a, b) => a.d - b.d);
     const first = near[0]!;
@@ -1619,7 +1622,52 @@ function throughSet(
   return best;
 }
 
-const roomOrder = new WeakMap<LintContext, Map<string, number>>();
+const roomRanks = new WeakMap<LintContext, ReadonlyMap<string, { at: number; room: RRoom }>>();
+
+/** Each room's place in one order that the order the plan is written in never changes: by its label, then its floor
+ *  area, then the id its author gave it. None of those turns with the page. Rooms still alike have a numbered id, which
+ *  follows the writing, so where they stand decides: the leftmost corner, the top one of two, then the whole outline. */
+function roomRankOf(ctx: LintContext): ReadonlyMap<string, { at: number; room: RRoom }> {
+  let ranks = roomRanks.get(ctx);
+  if (!ranks) {
+    const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+    const keys = ctx.rooms.map((room) => ({
+      room,
+      label: room.label ?? "",
+      area: Math.round(roomAreaMm2(room)),
+      id: room._idAuthored ? room.id : "",
+    }));
+    const corners = new Map<RRoom, readonly Point[]>();
+    const cornersOf = (r: RRoom): readonly Point[] => {
+      let ps = corners.get(r);
+      if (!ps) {
+        ps = [...roomRing(r)].sort((a, b) => a.x - b.x || a.y - b.y);
+        corners.set(r, ps);
+      }
+      return ps;
+    };
+    const byPlace = (a: RRoom, b: RRoom): number => {
+      const [p, q] = [cornersOf(a), cornersOf(b)];
+      for (let i = 0; i < Math.min(p.length, q.length); i++) {
+        const d = p[i]!.x - q[i]!.x || p[i]!.y - q[i]!.y;
+        if (d !== 0) return d;
+      }
+      return p.length - q.length;
+    };
+    keys.sort((a, b) => byText(a.label, b.label) || a.area - b.area || byText(a.id, b.id) || byPlace(a.room, b.room));
+    ranks = new Map(keys.map(({ room }, at) => [room.id, { at, room }]));
+    roomRanks.set(ctx, ranks);
+  }
+  return ranks;
+}
+
+/** A warning a room or route already has, by what it names; `same` are the later ones it speaks for too. */
+interface Filed {
+  d?: Diagnostic;
+  route?: boolean;
+  same: string[];
+}
+
 const hopsCache = new WeakMap<LintContext, Map<AccessGraph, ReadonlyMap<string, number>>>();
 
 /**
@@ -1663,17 +1711,13 @@ function hopsOf(ctx: LintContext, view: View): ReadonlyMap<string, number> {
  * and "Bath"`, `the door from outside into "Hall"`), never by its id. A consumer may show the
  * message to someone who never sees the source; the id an agent edits by is in the hints
  * ({@link narrowHints}). The room fewer door hops from where the walk starts comes first
- * ({@link hopsOf}; source order on a tie), so the phrase reads in the walk's direction.
+ * ({@link hopsOf}; {@link roomRankOf} on a tie), so the phrase reads in the walk's direction.
  */
 function connectorPhrase(e: AccessEdge, ctx: LintContext, view: View): string {
-  let byId = roomOrder.get(ctx);
-  if (!byId) {
-    byId = new Map(ctx.rooms.map((r, i) => [r.id, i]));
-    roomOrder.set(ctx, byId);
-  }
+  const ranks = roomRankOf(ctx);
   const name = (id: string): string => {
-    const hit = byId.get(id);
-    return hit !== undefined ? ctx.nameOf(ctx.rooms[hit]!) : "another room";
+    const hit = ranks.get(id);
+    return hit ? ctx.nameOf(hit.room) : "another room";
   };
   // A `double` door is passed through one leaf, so the phrase says so (its clear width is a leaf's).
   const pair = edgeLeaves(e, ctx) === 2 ? pairOf(e, ctx) : null;
@@ -1686,7 +1730,7 @@ function connectorPhrase(e: AccessEdge, ctx: LintContext, view: View): string {
     return `the ${what} from outside into ${name(inside)}${leaf}`;
   }
   const depth = hopsOf(ctx, view);
-  const rank = (id: string): [number, number] => [depth.get(id) ?? Number.POSITIVE_INFINITY, byId.get(id) ?? 0];
+  const rank = (id: string): [number, number] => [depth.get(id) ?? Number.POSITIVE_INFINITY, ranks.get(id)?.at ?? 0];
   const [a, b] = e.between;
   const [ra, rb] = [rank(a), rank(b)];
   const [first, second] = ra[0] < rb[0] || (ra[0] === rb[0] && ra[1] <= rb[1]) ? [a, b] : [b, a];
@@ -1812,25 +1856,35 @@ export const pathTooNarrow: LintRule = {
     const min = ctx.rules.minPathClearWidthMm;
     const flights = narrowArrivals(ctx, min);
     const roomById = new Map(rooms.map((r) => [r.id, r]));
+    // One warning stands for every room a bottleneck limits, filed on the first of them by door hops from where
+    // the walk starts and then {@link roomRankOf}: never the first one written.
+    const ranks = roomRankOf(ctx);
+    const near = (id: string): number => hopsOf(ctx, viewOf(id)).get(id) ?? rooms.length + 1;
+    const nearFirst = (a: string, b: string): number => near(a) - near(b) || ranks.get(a)!.at - ranks.get(b)!.at;
+    const ordered = [...rooms].sort((a, b) => nearFirst(a.id, b.id));
     const out: Diagnostic[] = [];
     // Entrance walks first, then key routes. A room's column pinch does not account
     // for a still narrower place on a route starting there.
     const warned = new Set<string>();
     // One warning per bottleneck OPENING too. A walk or route whose pinch is connectors that
     // an earlier warning already named is the same defect and still counts as warned.
-    const reported = new Set<string>();
+    const reported = new Map<string, Filed>();
+    /** The warnings that named any of `keys` speak for this walk too. */
+    const sameAs = (keys: Iterable<string>, walk: string, route = false): void => {
+      const filed = new Set([...keys].flatMap((k) => reported.get(k) ?? []));
+      for (const f of filed) if (f.d && !!f.route === route) f.same.push(walk);
+    };
     const already = (doors: readonly AccessEdge[] | null): boolean =>
       doors?.every((e) => reported.has(e.doorId)) ?? false;
     // And per passage a demolished wall left: false when every part of the pinch was named before.
-    const firstOf = (gap: { keys: string[] }): boolean => {
+    const firstOf = (gap: { keys: string[] }, mine: Filed): boolean => {
       if (gap.keys.every((k) => reported.has(k))) return false;
-      for (const k of gap.keys) reported.add(k);
+      for (const k of gap.keys) if (!reported.has(k)) reported.set(k, mine);
       return true;
     };
-    // Walk the rooms in SOURCE order rather than walking `circ.rooms`, so a blocked room
-    // — which by construction has no `circ.rooms` entry — lands where it belongs instead
-    // of nowhere. `circ.rooms` is itself in source order, so a plan with nothing blocked
-    // emits exactly the diagnostics, in exactly the order, it emitted before.
+    // Walk the plan's rooms rather than `circ.rooms`, so a blocked room — which by construction
+    // has no `circ.rooms` entry — lands where it belongs instead of nowhere. They are judged
+    // nearest first and the warnings listed in source order.
     const factIn = (c: CirculationModel) => new Map(c.rooms.map((rc) => [rc.roomId, rc]));
     const blockedIn = (c: CirculationModel) => new Map((c.blocked ?? []).map((b) => [b.roomId, b.widestWayInMm]));
     const facts = { walk: factIn(circ), full: factIn(circFull) };
@@ -1860,7 +1914,7 @@ export const pathTooNarrow: LintRule = {
     // Only a zero on the door path too can identify the same seal in another room.
     const hasGaps = shared(ctx).columnGaps !== undefined;
     const warnedIn = (fs: ReadonlyMap<string, { bottleneckClearWidthMm: number }>, seal: ReadonlyMap<string, number>) =>
-      rooms
+      ordered
         .filter((r) =>
           seal.has(r.id) ? hasGaps && seal.get(r.id) === 0 : (fs.get(r.id)?.bottleneckClearWidthMm ?? min) < min,
         )
@@ -2075,15 +2129,28 @@ export const pathTooNarrow: LintRule = {
       (own.has(id) ? circFull : circ).unmeasured?.some(
         (u) => u.roomId === id && (u.reason === "no_threshold" || u.reason === "unreachable"),
       ) ?? false;
-    for (const r of rooms) {
+    const filings = new Map<string, Filed>();
+    for (const r of ordered) {
+      const mine: Filed = { same: [] };
+      const file = (d: Diagnostic): void => {
+        mine.d = d;
+        filings.set(r.id, mine);
+      };
       const columnDoor = columnPinches.get(r.id);
       if (columnDoor !== undefined) {
         if (reported.has(columnDoor)) {
           warned.add(r.id);
+          sameAs([columnDoor], nameOf(r));
           continue;
         }
-        reported.add(columnDoor);
+        reported.set(columnDoor, mine);
       }
+      /** Say this room in the warnings that named `keys`, and let them speak for its column's door too. */
+      const join = (keys: readonly string[]): void => {
+        sameAs(keys, nameOf(r));
+        const first = keys.map((k) => reported.get(k)).find((f) => f?.d);
+        if (columnDoor !== undefined && first) reported.set(columnDoor, first);
+      };
       const wayIn = blockedOf(r.id);
       if (wayIn !== undefined) {
         warned.add(r.id);
@@ -2093,8 +2160,11 @@ export const pathTooNarrow: LintRule = {
           const doors = wayOf(r.id, own.has(r.id) ? "full" : "walk")?.doors ?? [];
           // With no way in recorded for the room, the runs that shut it say which doorway it is.
           const shut = ["shut", ...doors, ...(doors.length > 0 ? [] : ["", ...runsOf(r.id)])].join("\u0000");
-          if (reported.has(shut)) continue;
-          reported.add(shut);
+          if (reported.has(shut)) {
+            join([shut]);
+            continue;
+          }
+          reported.set(shut, mine);
         }
         // Two different claims, and saying the stronger one when the weaker is true is
         // the whole of 5.8. A room with a real but too-narrow way in gets that width, in
@@ -2109,7 +2179,7 @@ export const pathTooNarrow: LintRule = {
               : across !== undefined
                 ? `The walk from the entrance to ${nameOf(r)} is blocked: ${across} and no way past was found (0 mm against the ${mm(min)} mm minimum).`
                 : `The walk from the entrance to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum).`;
-        out.push({
+        file({
           severity: "warning",
           code: "W_PATH_TOO_NARROW",
           ...at(r),
@@ -2125,13 +2195,14 @@ export const pathTooNarrow: LintRule = {
         const masked = own.has(r.id) ? maskedByOwnDoor(r) : null;
         if (masked) {
           warned.add(r.id);
-          out.push(masked);
+          file(masked);
         } else if (!rc && unwalked(r.id)) {
           // Too tight a run for the grid to find any way in through: the access graph still knows it.
           const gap = openRunPinch(ctx, viewOf(r.id), r.id, undefined, min);
           if (gap) warned.add(r.id);
-          if (gap && firstOf(gap)) {
-            out.push({
+          if (gap && !firstOf(gap, mine)) join(gap.keys);
+          else if (gap) {
+            file({
               severity: "warning",
               code: "W_PATH_TOO_NARROW",
               ...at(r),
@@ -2145,8 +2216,12 @@ export const pathTooNarrow: LintRule = {
       warned.add(r.id);
       const doors = named.get(r.id) ?? null;
       const crowd = doors === null ? crowded.get(r.id) : undefined;
-      if (already(doors ?? (crowd ? [crowd] : null))) continue;
-      for (const e of doors ?? (crowd ? [crowd] : [])) reported.add(e.doorId);
+      const met = doors ?? (crowd ? [crowd] : null);
+      if (already(met)) {
+        join(met!.map((e) => e.doorId));
+        continue;
+      }
+      for (const e of met ?? []) if (!reported.has(e.doorId)) reported.set(e.doorId, mine);
       const w = rc.bottleneckClearWidthMm;
       // On a storey reached only by runs all narrower than the minimum, no door can clear the
       // walk (so none is named), and the hint says the run is what must widen (RM1.3b). The message
@@ -2171,12 +2246,15 @@ export const pathTooNarrow: LintRule = {
         doors === null && !runOrFurniture
           ? openRunPinch(ctx, viewOf(r.id), r.id, w, min, undefined, flight ?? undefined)
           : null;
-      if (gap && !firstOf(gap)) continue;
-      out.push({
+      if (gap && !firstOf(gap, mine)) {
+        join(gap.keys);
+        continue;
+      }
+      file({
         severity: "warning",
         code: "W_PATH_TOO_NARROW",
         ...at(r),
-        message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${atRun ? ` — the bottleneck is the ${runWord}, ${mm(viaRun.widest)} mm wide` : (gap?.clause ?? (doors === null ? heldAt(r.id)?.clause : undefined) ?? namedClause(doors ?? (crowd ? [crowd] : null), w, ctx, viewOf(r.id)))}.`,
+        message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${atRun ? ` — the bottleneck is the ${runWord}, ${mm(viaRun.widest)} mm wide` : (gap?.clause ?? (doors === null ? heldAt(r.id)?.clause : undefined) ?? namedClause(met, w, ctx, viewOf(r.id)))}.`,
         hints: gap
           ? [...gap.hints, ...mainEntranceHint(ctx, viewOf(r.id), unreached)]
           : viaRun === null
@@ -2206,8 +2284,16 @@ export const pathTooNarrow: LintRule = {
                   ],
       });
     }
+    for (const r of rooms) {
+      const d = filings.get(r.id)?.d;
+      if (d) out.push(d);
+    }
     const routeDoor = circ.routes.length ? columnOnRoute(ctx) : undefined;
-    for (const rt of circ.routes) {
+    // Judged nearest first, and listed in the order the model gives them. One room keeps its own routes in
+    // the order of the uses they serve.
+    const routes = [...circ.routes].sort((a, b) => nearFirst(a.fromRoomId, b.fromRoomId));
+    const routeFilings = new Map<(typeof routes)[number], Filed>();
+    for (const rt of routes) {
       const w = rt.bottleneckClearWidthMm;
       if (w >= min) continue;
       if (warned.has(rt.fromRoomId)) {
@@ -2224,26 +2310,42 @@ export const pathTooNarrow: LintRule = {
       if (already(ends) || already(endConnectorsAt(ctx, rt.fromRoomId, w))) continue;
       if (hasGaps && ends?.length === 1 && warned.has(rt.toRoomId) && factOf(rt.toRoomId)?.bottleneckClearWidthMm === w)
         continue;
+      const mine: Filed = { route: true, same: [] };
+      const way = `${nameOf(from)} to ${to ? nameOf(to) : "another room"}`;
       const id = routeDoor?.(rt.fromRoomId, rt.toRoomId, w);
       if (id !== undefined) {
-        if (reported.has(id)) continue;
-        reported.add(id);
+        if (reported.has(id)) {
+          sameAs([id], way, true);
+          continue;
+        }
+        reported.set(id, mine);
       }
       const gap = openRunPinch(ctx, walk, rt.toRoomId, w, min, rt.fromRoomId);
-      if (gap && !firstOf(gap)) continue;
-      out.push({
+      if (gap && !firstOf(gap, mine)) {
+        sameAs(gap.keys, way, true);
+        continue;
+      }
+      mine.d = {
         severity: "warning",
         code: "W_PATH_TOO_NARROW",
         ...at(from),
-        message: `The route from ${nameOf(from)} to ${to ? nameOf(to) : "another room"} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${gap?.clause ?? ""}.`,
+        message: `The route from ${way} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${gap?.clause ?? ""}.`,
         // A route runs room to room: where the walk starts says nothing about it.
         hints:
           gap?.hints ??
           narrowRemedies(min, null, ctx, {
             doorsClear: solid && routePart(rt.fromRoomId) === routePart(rt.toRoomId),
           }),
-      });
+      };
+      routeFilings.set(rt, mine);
     }
+    for (const rt of circ.routes) {
+      const d = routeFilings.get(rt)?.d;
+      if (d) out.push(d);
+    }
+    for (const f of [...filings.values(), ...routeFilings.values()])
+      if (f.same.length > 0)
+        f.d!.message += ` The ${f.route ? "route from" : "walk to"} ${listedShort(f.same)} meets the same bottleneck.`;
     // RM1.6b: every pinch here is measured against the one minimum.
     for (const d of out) cite(ctx.rules, "minPathClearWidthMm", d);
     return out;
