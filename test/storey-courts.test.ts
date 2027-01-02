@@ -1,6 +1,6 @@
 /** Storey access in review sheets, intent and taste, including the no-street fallback (RM9.659). */
 import { expect, it } from "vitest";
-import { describe as facts, lintWithCoverage, taste, validateIntent } from "../src/index.js";
+import { describe as facts, lintWithCoverage, suggestTopology, taste, validateIntent } from "../src/index.js";
 import { buildReviewSheet } from "../src/cli/review.js";
 
 const house = `
@@ -83,6 +83,20 @@ it("keeps the old entrance on a refused wall reading but discloses the limit", (
   expect(claim.pass).toBe(true);
   expect(claim.detail).toContain("courtyard check reached its work limit");
   expect(claim.detail).not.toContain(inferred);
+  // The same yard read in full needs an entrance, so an unread one is no all-clear (RM9.864).
+  const offers = (text: string) => {
+    let incomplete = false;
+    const codes = suggestTopology(text, {}, () => {
+      incomplete = true;
+    }).map((s) => s.code);
+    return { codes, incomplete };
+  };
+  const read = offers(plan(wall));
+  expect(read.codes).toContain("W_NO_ENTRANCE");
+  expect(read.incomplete).toBe(false);
+  const refused = offers(source);
+  expect(refused.codes).not.toContain("W_NO_ENTRANCE");
+  expect(refused.incomplete).toBe(true);
 });
 
 it.each([

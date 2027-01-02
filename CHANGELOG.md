@@ -19,9 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fixtures into private directories to avoid rebuilding the same history for each case.
 - In the repository only: a test reads the lockfile and fails when a package under the core's optional
   dependencies leaves out the oldest Node the core supports. npm skips such a dependency without an error.
+- `suggest` can judge by the rules you lint with. `archlang suggest --profile <name>`, the MCP tool's `profile`
+  and `suggestTopology(source, { profile, ruleset })` take what `lint` takes. Openings are then tried and
+  ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
+  `accessibility-advisory`) and walls and rooms are matched at their `tolMm`. The playground uses the profile
+  chosen in Lint. With no profile or ruleset the suggestions are unchanged.
 
 ### Fixed
 
+- `suggest` no longer reads as "nothing to add" where it did not look. A plan too large to draw, and one
+  whose closed yards or ground were too much to read, now give `incomplete: true`.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across

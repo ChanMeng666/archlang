@@ -19,6 +19,7 @@ import {
   PARSE_NEEDS_NEWER_CORE,
   REFERENCE_NEEDS_NEWER_CORE,
   REROLL_NEEDS_NEWER_CORE,
+  SUGGEST_PROFILE_NEEDS_NEWER_CORE,
 } from "../src/tools.js";
 import { call, connect, TWO_ROOMS, TWO_STOREY } from "./helpers.js";
 
@@ -75,6 +76,9 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     proveWhileFixes: undefined,
     intentScope: undefined,
     measuredKeeps: undefined,
+    // Before RM9.864 `suggestTopology` dropped `profile` without a word.
+    suggestTopology: (source: string, _opts: unknown, onIncomplete?: () => void) =>
+      core.suggestTopology(source, {}, onIncomplete),
     // A core before card AF5: no catalogue entry has `fixed`. Widened, not destructured by type:
     // typed against a core older than AF5 (a worktree's), `CatalogEntry` has no such key.
     ERROR_CATALOG: Object.fromEntries(
@@ -182,6 +186,18 @@ describe("the shim on a core older than its release", () => {
       suggestions: [],
     });
     expect(REROLL_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it("suggest refuses a `profile` the core would ignore, and works without one (RM9.864)", async () => {
+    const client = await connect();
+    expect(await call(client, "suggest", { source: TWO_ROOMS, profile: "residential-basic" })).toMatchObject({
+      ok: false,
+      error_kind: "environment",
+      error: SUGGEST_PROFILE_NEEDS_NEWER_CORE,
+      suggestions: [],
+    });
+    expect(SUGGEST_PROFILE_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+    expect((await call(client, "suggest", { source: TWO_ROOMS })).ok).toBe(true);
   });
 
   it("reference says it needs a newer core, as data, and validate's next has no `see` (AF43)", async () => {

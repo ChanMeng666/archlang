@@ -318,6 +318,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     writeStr(KEYS.lintProfile, lintProfileSelect.value);
     syncLintCaption();
     ctx.rerender();
+    // Openings on show were ranked by the profile just left.
+    if (suggestPanel && !suggestPanel.hidden) void actions.refresh(currentSource());
   });
 
   // A lint rule can carry its own machine-applicable fix (W_ALIAS_MATCH → add the `uses`
@@ -332,7 +334,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   // insert one (ADR 0005 — facts and options, not an invisible architect).
   function suggestionsFor(src: string) {
     let incomplete = false;
-    const suggestions = suggestTopology(src, worldFor(src), () => {
+    // The profile Lint is set to, so the openings offered are judged by the rules on screen.
+    const suggestions = suggestTopology(src, { ...worldFor(src), profile: lintProfileSelect.value }, () => {
       incomplete = true;
     });
     return { suggestions, incomplete };

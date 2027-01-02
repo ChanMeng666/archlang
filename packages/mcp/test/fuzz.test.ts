@@ -51,7 +51,7 @@ const TOOLS: Array<{ name: string; params: string[] }> = [
   { name: "repair", params: ["source"] },
   { name: "finish", params: ["source", "only", "reissue"] },
   { name: "fix", params: ["source", "unsafe"] },
-  { name: "suggest", params: ["source"] },
+  { name: "suggest", params: ["source", "profile"] },
   { name: "complete", params: ["source", "at"] },
   { name: "explain", params: ["code"] },
   { name: "reference", params: ["topics"] },

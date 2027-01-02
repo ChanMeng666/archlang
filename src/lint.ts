@@ -221,6 +221,26 @@ export function lintWork(source: string, opts: LintOptions = {}): LintWork {
 // result can enter a cache or stand in for an empty walk.
 const gridRefused = Symbol("grid refused");
 
+/**
+ * The ruleset `opts` asks for, and the errors that refuse it. Ruleset cascade: defaults → named
+ * profile → explicit per-call overrides. {@link lint} judges by it and `suggest` searches by it
+ * (`./suggest.ts`), so the two cannot read one set of options differently.
+ */
+export function lintRulesOf(opts: LintOptions): { rules: LintRuleset; refused: Diagnostic[] } {
+  // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
+  const unknown = validateProfile(opts.profile);
+  const profileRules = opts.profile && unknown.length === 0 ? LINT_PROFILES[opts.profile] : {};
+  const rules: LintRuleset = resolveRuleset(profileRules, opts.ruleset);
+  // A non-finite or out-of-range number would reach the rules and their grids: refuse the
+  // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
+  const refused = [
+    ...unknown,
+    ...validateSkip(opts.skip, Object.keys(LINT_CODE_LAYERS)),
+    ...validateRuleset(rules, opts.ruleset),
+  ];
+  return { rules, refused };
+}
+
 /** {@link lintWithCoverage}, counting the rules' work into `work`. */
 function lintRun(
   source: string,
@@ -230,18 +250,7 @@ function lintRun(
   standalone = false,
   resolved?: ReturnType<typeof resolvePlan>,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
-  // Ruleset cascade: defaults → named profile → explicit per-call overrides.
-  // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
-  const unknown = validateProfile(opts.profile);
-  const profileRules = opts.profile && unknown.length === 0 ? LINT_PROFILES[opts.profile] : {};
-  const rules: LintRuleset = resolveRuleset(profileRules, opts.ruleset);
-  // A non-finite or out-of-range number would reach the rules and their grids: refuse the
-  // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
-  const bad = [
-    ...unknown,
-    ...validateSkip(opts.skip, Object.keys(LINT_CODE_LAYERS)),
-    ...validateRuleset(rules, opts.ruleset),
-  ];
+  const { rules, refused: bad } = lintRulesOf(opts);
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
   const { ir, levels, plan, diagnostics } = resolved
     ? resolutionAsWritten(source, resolved, opts)
