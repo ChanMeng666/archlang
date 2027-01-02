@@ -29,6 +29,8 @@
 
 ### Fixed
 
+- While an inspection state is applied, the viewer keeps its own roof when the inspection mesh has none. It was hidden
+  with nothing drawn in its place, even with the roof shown. A mesh with a roof is inspected as before.
 - The 3D preview now decides which side of a window is inside as the plan does for its sill, on a wall of any
   thickness, and so whether the window has a sill, board and reveal. In a curved room beside a wall under 400 mm
   thick, or where a room's edge was a few micrometres from the place the plan looks, 3D could show boards the

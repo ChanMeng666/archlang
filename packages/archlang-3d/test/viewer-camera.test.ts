@@ -159,6 +159,72 @@ describe("the viewer's cameras and clicks", () => {
   });
 });
 
+describe("the roof while the viewer inspects", () => {
+  const HUT = `plan "Hut" {
+    units mm
+    level 1 "Ground floor" height 2600 {
+      wall id=shell exterior thickness 300 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      room id=r at (0,0) size 6000x4000 label "Hut" uses living
+      door id=front on shell at 1500 width 900
+      roof overhang 500 wall shell ridge x pitch 30
+    }
+  }`;
+  const nothing: ReadonlySet<string> = new Set();
+  beforeAll(stubPage);
+  afterAll(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The hut at the end of its replay, inspected through a mesh with its roof or without. */
+  function inspected(withRoof: boolean) {
+    const plan = adaptPlan(HUT, { world: WORLD });
+    if (!plan.ok) throw new Error(plan.refusal.message);
+    const whole = buildMesh(plan.scene);
+    const roof = whole.nodes.find((n) => n.kind === "roof")!.key;
+    const mesh = withRoof ? whole : { ...whole, nodes: whole.nodes.filter((n) => n.kind !== "roof") };
+    const p = replayPayload(whole, { title: "t", svg: compile(HUT, { world: WORLD }).svg });
+    const handle = mountReplay(canvas(), p, undefined, {
+      interactive: true,
+      inspection: { mesh, onFrame() {} },
+    });
+    handle.seek(1);
+    const view = handle.view as ViewControl;
+    view.showRoof(true);
+    /** The viewer's own roof, and the one the inspection layer draws in its place. */
+    const own = () => last.scene!.children.find((o) => o.name === roof)!.visible;
+    const copy = () => {
+      let shown = false;
+      last.scene!.traverseVisible((o) => {
+        if (o.name === roof && o instanceof Mesh && o.parent?.name !== roof) shown = true;
+      });
+      return shown;
+    };
+    return { handle, view, roof, own, copy, api: handle.inspection! };
+  }
+
+  it("an inspection mesh with a roof draws it in place of the viewer's own", () => {
+    const { handle, own, copy, api } = inspected(true);
+    expect([own(), copy()]).toEqual([true, false]);
+    api.apply({ hidden: nothing, selected: nothing });
+    expect([own(), copy()]).toEqual([false, true]);
+    api.apply();
+    expect([own(), copy()]).toEqual([true, false]);
+    handle.dispose();
+  });
+
+  it("an inspection mesh without one leaves the viewer's own roof, which its button and `hidden` turn off", () => {
+    const { handle, view, roof, own, copy, api } = inspected(false);
+    api.apply({ hidden: nothing, selected: nothing });
+    expect([own(), copy()]).toEqual([true, false]);
+    view.showRoof(false);
+    expect(own()).toBe(false);
+    view.showRoof(true);
+    api.apply({ hidden: new Set([roof]), selected: nothing });
+    expect(own()).toBe(false);
+    handle.dispose();
+  });
+});
+
 describe("the ground under the viewer's cameras (card RM9.437)", () => {
   beforeAll(stubPage);
   afterAll(() => {
