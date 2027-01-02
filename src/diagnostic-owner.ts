@@ -30,8 +30,19 @@ export interface DiagnosticOwner {
   other?: string;
   /** The non-owning member of a lint pair, regardless of declaration order. */
   pairedWith?: string;
+  /** The narrow places a `W_PATH_TOO_NARROW` names. One warning stands for every room a place holds, so the room it
+   *  is on can change while the place is the same. Absent where it names none, such as a pinch between furniture. */
+  pinch?: readonly PinchPlace[];
   /** For a finding about a piece of floor, which only sits on an element beside it: that floor. */
   floor?: FloorShape;
+}
+
+/** A door or cased opening a walk is held at, or the wall whose passage holds it. */
+export interface PinchPlace {
+  /** The plan's id of that element. */
+  id: string;
+  /** What is wrong there: too narrow, shut by what stands across it, or which passage of a demolished wall. */
+  how: string;
 }
 
 const OWNERS = new WeakMap<Span, DiagnosticOwner>();

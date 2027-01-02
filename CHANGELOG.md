@@ -93,6 +93,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without `seating` is unchanged. See [stools at an island](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#furniture).
 - `W_SEAT_SPACING`, and `W_FURN_CLEAR_FRONT` for the floor behind stools, name their island by the id you gave it, so two islands
   with ids can be told apart.
+- `suggest` gives the same first choice whatever order the rooms are written in. Where the way into the building was
+  already too narrow, pasting the right door could move that warning from one room to another, and `suggest` took it for a
+  new one and left the door out. A narrow door or passage is now known by what it is, not by the room its warning
+  names. `impact` no longer lists such a warning as new on one room and gone from the other.
+- The first choices of one `suggest` answer no longer take the same stretch of wall. A bedroom with no door and no window
+  used to get both in the middle of one wall. The later one now goes to another place that is as good, and where that is
+  on another side of the room, the place it had stays in the list. Where no place as good is left, or a work limit stopped
+  the search before one was checked, it is offered as before and its `rationale` says so. They keep `minMullionMm` of wall between them.
 - `archlang.compile()` of the Python package says how to choose a storey in Python. On a plan with `level` blocks the error
   gives `level=1` beside the command line's `--level 1`. It used to give only `--level <n>` and `-o <file>`. The `archlang`
   command that the package installs gives the same message when it is run as `archlang compile - -o -` with both outputs

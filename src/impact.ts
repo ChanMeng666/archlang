@@ -201,6 +201,7 @@ import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { type PlacementRules, ruleDetail } from "./analyze/placement-rule.js";
 import { diagnosticLocator, quotedWords } from "./diagnostic-element.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
+import { pinchKeys } from "./pinch-compare.js";
 import type { SnapOwner, VertexSnap } from "./ir/silent-accepts.js";
 import { type FloorShape, floorKey, sharedFloor } from "./analyze/shared-floor.js";
 import { faceCover, floorMeasurement } from "./analyze/face-cover.js";
@@ -2751,6 +2752,8 @@ interface Finding {
   spoken: boolean;
   /** The floor it is about, when it is about a piece of floor and only sits on an element beside it. */
   floor?: FloorShape;
+  /** The narrow places it names, each by {@link FindingKeys.piece}: the room it is on is only the one it was put on. */
+  pinch?: string;
   /** The labels its text quotes that both sides have on its storey, in order: two findings that do not
    *  say their element and quote other such labels are not one finding. */
   labels: string;
@@ -3100,11 +3103,24 @@ function diagnosticDelta(
     }
     return kept;
   };
+  /** Each element of a storey by its id, for the places a narrow walk names. */
+  const byId = (side: Side): ((level: number | undefined, id: string) => ResolvedElement | undefined) => {
+    const storeys = new Map<number | undefined, Map<string, ResolvedElement>>();
+    return (level, id) => {
+      const on = getOrPut(storeys, level, () => {
+        const m = new Map<string, ResolvedElement>();
+        for (const e of elementsOf(side, level)) if (!m.has(e.id)) m.set(e.id, e);
+        return m;
+      });
+      return on.get(id);
+    };
+  };
   const polygons = new Map<string, { a: VertexReport[]; b: VertexReport[] }>();
   const project = (side: Side): Finding[] => {
     const locators = new Map<number | undefined, ReturnType<typeof diagnosticLocator>>();
     const could = new Map<readonly ResolvedElement[], ReadonlySet<string>>();
     const stmts = new Map<readonly ResolvedElement[], string>();
+    const elementOf = byId(side);
     // A finding on a level the other side could not check is neither healed nor new.
     const other = side === A ? B : A;
     return side.diagnostics
@@ -3165,6 +3181,11 @@ function diagnosticDelta(
         // displayed vertices can change even when none of the underlying snaps do.
         const owner: SnapOwner = ownerOfSpan(d.span) ?? {};
         const { floor, snapClause, vertices } = owner;
+        const pinch = pinchKeys(d, (id) => {
+          const e = elementOf(d.level, id);
+          // A demolished wall is no element. Its passage goes by the wall's own id.
+          return e ? pieceOf(e) : id;
+        });
         const kept = keptLabels(storey);
         const labels: string[] = [];
         if (kept.size > 0)
@@ -3196,6 +3217,7 @@ function diagnosticDelta(
           ...(untold ? { could: pieces! } : { piece: at.element ? pieceOf(at.element) : "" }),
           stmt,
           ...(floor ? { floor } : {}),
+          ...(pinch.length > 0 ? { pinch: pinch.join("\u0000") } : {}),
           to: (followed !== undefined && at.first && (above ? upper?.sentTo : sentTo)?.get(at.first)) || [],
           spoken: !!sentTo || (!!above && d.level !== undefined && upper!.same.has(d.level)),
           labels: labels.join("\u0000"),
@@ -3223,9 +3245,18 @@ function diagnosticDelta(
   const floors = pairFloors(all.a, all.b);
   const zero = floors ?? { ...all, n: 0 };
   const isFloor = (x: Finding): boolean => x.floor !== undefined;
-  const one = pairFindings(
+  // A narrow door or passage is one finding for every room behind it. The edit can change which of them has it.
+  const byPlace = (x: Finding): string | undefined => (x.pinch === undefined ? undefined : `${x.head}\u0000${x.pinch}`);
+  const own = pairFindings(
     zero.a.filter((x) => !isFloor(x)),
     zero.b.filter((x) => !isFloor(x)),
+    (x) => (x.pinch === undefined ? undefined : `${byPlace(x)}\u0000${x.piece}`),
+    false,
+  );
+  const narrowed = pairFindings(own.a, own.b, byPlace, false);
+  const one = pairFindings(
+    narrowed.a,
+    narrowed.b,
     (x) => (x.piece === undefined ? undefined : `${x.head}\u0000${x.piece}`),
     false,
   );
@@ -3238,7 +3269,7 @@ function diagnosticDelta(
     (x) => (x.could ? `${x.head}\u0000${x.stmt}\u0000${x.labels}` : undefined),
     true,
   );
-  let unchanged = zero.n + one.n + two.n + three.n + four.n;
+  let unchanged = zero.n + one.n + two.n + three.n + four.n + own.n + narrowed.n;
   const broke = four.b;
   const says = (x: Finding): string => `${x.head}\u0000${x.out.message}`;
   const speaks = !!sentTo || !!upper?.same.size;
