@@ -50,6 +50,7 @@ import {
   type Turn,
   frontOf,
   frontRayHit,
+  outlineRaySteps,
   measureClear,
   ownSideEdge,
 } from "../../furniture-relation.js";
@@ -630,6 +631,12 @@ export const seatFacingAway: LintRule = {
         const poly = nearest.poly;
         const toward = TURNS.filter((t) => facesOutline(rect, t, reach, poly));
         aim = toward.length === 1 ? toward[0]! : null;
+        if (toward.length > 1) {
+          // Several arms within reach: `facing` takes the nearest, unless two are equally near.
+          if (!pairs.take(outlineRaySteps(poly.length))) break;
+          const res = facingTurn(rect, poly);
+          aim = res.kind === "turn" ? res.turn : null;
+        }
       } else {
         const res = facingTurn(rect, rectOf(nearest));
         aim = res.kind === "turn" ? res.turn : null;

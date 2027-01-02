@@ -157,9 +157,11 @@ suite("facing an outline (HUNT-59, item 2)", () => {
     expect(codes(fixed)).toEqual([]);
     expect(away(fixed)).toEqual([]);
     expect(chairTurn(fixed)).toBe(chairTurn(body(" rotate 90")));
-    // Both arms within reach: the hint names no turn, and `facing i` still settles on the nearer arm.
+    // Both arms within reach: `facing i` settles on the nearer arm, and the hint says so; it never
+    // asks for the chair to be moved where the clause alone compiles.
     const [both] = away(body("", 1900));
-    expect(both!.hints![0]).not.toContain("it turns to");
+    expect(both!.hints![0]).toContain("add `facing i` (it turns to `rotate 90`)");
+    expect(both!.hints![0]).not.toMatch(/^Move/);
     const nearer = body(" facing i", 1900);
     expect(codes(nearer)).toEqual([]);
     expect(away(nearer)).toEqual([]);
@@ -293,6 +295,22 @@ suite("an outlined hood is drawn as hung (HUNT-59, item 14; RM-D482)", () => {
       expect(own!.paint.fill).not.toBe("none");
     }
   });
+
+  it("a roof on posts and a wall unit, whose symbols also start dashed, keep the filled outline byte for byte", () => {
+    // What every outline drew before the hung pen: the bytes of a kind that was never touched.
+    const shape = "(1000,1000) (3000,1000) (3000,2500) (2000,2500) (2000,1800) (1000,1800)";
+    for (const theme of ["", "theme blueprint", "theme mono", "theme dark"]) {
+      const svg = (kind: string): string =>
+        compile(`plan "K" {\n  ${theme}\n  room id=r at (0,0) size 5000x4000\n  furniture ${kind} polygon ${shape}\n}`)
+          .svg;
+      const table = svg("table");
+      expect(table).not.toContain("stroke-dasharray");
+      for (const kind of ["pergola", "gazebo", "wall_ac"])
+        expect([theme, kind, svg(kind) === table]).toEqual([theme, kind, true]);
+      for (const kind of ["range_hood", "wall_cabinet", "upper_cabinet", "wall_art"])
+        expect([theme, kind, svg(kind) === table]).toEqual([theme, kind, false]);
+    }
+  });
 });
 
 suite("Plan JSON: a word where an outline's extent is a number (HUNT-59, item 13)", () => {
@@ -382,6 +400,43 @@ suite("an outline as the rectangles it is made of (RM9.990)", () => {
         if (pointInPolygon(x, y, poly))
           expect(boxes.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)).toBe(true);
     expect(outlineBoxes(poly, () => false)).toBeNull();
+  });
+
+  it("every box is paid for: two interleaved combs give about n²/4 of them, and a step each at least", () => {
+    // Teeth down the page from a spine at the left, each a little longer than the one above and
+    // sloping, so none is one level box: every cut past the shortest crosses every longer tooth.
+    const teeth = 24;
+    const points: string[] = ["(-100,0)"];
+    for (let i = 0; i < teeth; i++) {
+      const [y, end] = [i * 100, 5000 + i * 10];
+      points.push(`(0,${y})`, `(${end},${y + 20})`, `(${end},${y + 70})`, `(0,${y + 50})`);
+    }
+    points.push(`(-100,${teeth * 100})`);
+    const poly = ring(points.join(" "));
+    let paid = 0;
+    const boxes = outlineBoxes(poly, (steps) => {
+      paid += steps;
+      return true;
+    })!;
+    expect(boxes.length).toBeGreaterThan((teeth * teeth) / 4);
+    expect(paid).toBeGreaterThanOrEqual(boxes.length);
+    // Stopped part way, it gives nothing rather than some of them.
+    let left = Math.floor(paid / 2);
+    const some = (steps: number): boolean => {
+      left -= steps;
+      return left >= 0;
+    };
+    expect(outlineBoxes(poly, some)).toBeNull();
+  });
+
+  it("corners a rounding apart along x are one cut: no sliver between them", () => {
+    const poly = ring("(0,0) (999.9999999999999,0) (1000,500) (2000,500) (2000,1000) (0,1000)");
+    const boxes = outlineBoxes(poly, all)!;
+    expect(boxes.every((b) => b.w > 1)).toBe(true);
+    expect(boxes.map((b) => [b.x, b.y, b.w, b.h])).toEqual([
+      [0, 0, 999.9999999999999, 1000],
+      [999.9999999999999, 500, 1000.0000000000001, 500],
+    ]);
   });
 });
 
@@ -522,6 +577,38 @@ suite("checks that read an outline by its box (RM9.990)", () => {
     },
   );
 
+  it.each([750, 800, 900, 1000, 1150, 1151, 1300])(
+    "arms near at both sides of the front leave its middle open, and the depth said is the base's (arms from y %d)",
+    (top) => {
+      // The strip in front of the sink is x 1600–2400; the arms take 100 mm of it at each end.
+      for (const base of [1700, 1300, 1150, 900, top]) {
+        if (base < top) continue;
+        const U = `(1000,${top}) (1700,${top}) (1700,${base}) (2300,${base}) (2300,${top}) (3000,${top}) (3000,2300) (1000,2300)`;
+        const arms = `furniture counter at (1000,${top}) size 700x${2300 - top}\n  furniture counter at (2300,${top}) size 700x${2300 - top}`;
+        const across =
+          base > top
+            ? `furniture counter at (1000,${top}) size 700x${base - top}\n  furniture counter at (2300,${top}) size 700x${base - top}\n  furniture counter at (1000,${base}) size 2000x${2300 - base}`
+            : `furniture counter at (1000,${top}) size 2000x${2300 - top}`;
+        const want = [
+          ...new Set(front(kitchen(`${arms}\n  furniture counter at (1700,${base}) size 600x${2300 - base}`))),
+        ];
+        // The same floor cut the other way says the same.
+        expect([top, base, [...new Set(front(kitchen(across)))]]).toEqual([top, base, want]);
+        for (const points of [U, U.split(" ").reverse().join(" ")])
+          expect([top, base, front(kitchen(`furniture counter polygon ${points}`))]).toEqual([top, base, want]);
+      }
+    },
+  );
+
+  it("the two arms alone are not reported, and with the base at y 900 the depth is 200 mm, not the arms' 50", () => {
+    const U = (base: number): string =>
+      `furniture counter polygon (1000,750) (1700,750) (1700,${base}) (2300,${base}) (2300,750) (3000,750) (3000,2300) (1000,2300)`;
+    expect(front(kitchen(U(1700)))).toEqual([]);
+    expect(front(kitchen(U(900)))).toEqual([
+      'Fixture "sink" needs 550 mm of clear space in front but a counter leaves 200 mm (350 mm short).',
+    ]);
+  });
+
   it("a U whose arms only graze the front is no longer reported, and one across it still is", () => {
     const grazing =
       "(1000,100) (1600.5,100) (1600.5,1700) (2399.5,1700) (2399.5,100) (3000,100) (3000,2300) (1000,2300)";
@@ -615,5 +702,61 @@ suite("an outline about the end of a wall (RM9.888, item 1)", () => {
     );
     // A thin slanted strip crosses the whole wall, though no upright cut of it is 100 mm tall.
     expect(depths(room("furniture sofa polygon (600,1800) (700,1800) (1500,2200) (1400,2200)"))).toEqual([100]);
+  });
+});
+
+suite("an outline about the end of a wall, at whole numbers (RM9.888, item 1)", () => {
+  const depths = (src: string): number[] =>
+    lint(src)
+      .filter((d) => d.code === "W_FURNITURE_WALL_COLLISION")
+      .map((d) => Number(/— ([\d.]+) mm into/.exec(d.message)![1]));
+  const room = (wall: string, furniture: string): string =>
+    plan(`room id=r at (0,0) size 5000x4000 uses living
+  wall id=w interior thickness 100 { ${wall} }
+  ${furniture}`);
+
+  it.each([1000, 999, 1001, 700, 333, 1300, 1700, 1749, 1750, 1751])(
+    "two arms 10 mm into the wall, joined at x 1750: a wall that ends at x %d reads as the three rectangles",
+    (end) => {
+      const wall = `(0,2000) (${end},2000)`;
+      const C = "(100,1400) (1900,1400) (1900,2600) (100,2600) (100,2040) (1750,2040) (1750,1960) (100,1960)";
+      const tiles = room(
+        wall,
+        "furniture sofa at (100,1400) size 1800x560\n  furniture sofa at (100,2040) size 1800x560\n  furniture sofa at (1750,1960) size 150x80",
+      );
+      const want = Math.max(0, ...depths(tiles));
+      for (const points of [C, C.split(" ").reverse().join(" ")])
+        expect([end, Math.max(0, ...depths(room(wall, `furniture sofa polygon ${points}`)))]).toEqual([end, want]);
+      // The arms are 10 mm in, which is not reported; nor is 1 mm of the cross-piece, as 1 mm of a rectangle is not.
+      expect(want).toBe(0);
+    },
+  );
+
+  it("a wall that goes on into the cross-piece is crossed by the piece, which is one part there", () => {
+    const C = "(100,1400) (1900,1400) (1900,2600) (100,2600) (100,2040) (1750,2040) (1750,1960) (100,1960)";
+    expect(depths(room("(0,2000) (1800,2000)", `furniture sofa polygon ${C}`))).toEqual([100]);
+  });
+
+  it.each([
+    [40, 0],
+    [10, 40],
+  ])("about the end of a slanted wall, arms %d mm from its centreline are %d mm into it", (off, into) => {
+    // The wall runs 1500 mm from (0,1500) along (0.8, 0.6); the C is written in its frame and turned.
+    const at = (u: number, v: number): string =>
+      `(${Number((u * 0.8 - v * 0.6).toFixed(3))},${Number((1500 + u * 0.6 + v * 0.8).toFixed(3))})`;
+    for (const join of [1700, 1600, 1501]) {
+      const C = [
+        at(100, -600),
+        at(1800, -600),
+        at(1800, 600),
+        at(100, 600),
+        at(100, off),
+        at(join, off),
+        at(join, -off),
+        at(100, -off),
+      ].join(" ");
+      const got = depths(room("(0,1500) (1200,2400)", `furniture sofa polygon ${C}`));
+      expect([join, got.map((d) => Math.round(d))]).toEqual([join, into ? [into] : []]);
+    }
   });
 });

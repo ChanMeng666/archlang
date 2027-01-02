@@ -752,7 +752,9 @@ export function convexMeet(a: readonly Point[], b: readonly Point[]): boolean {
   return true;
 }
 
-/** An upper bound on the steps {@link outlineBoxes} spends on an outline of `n` corners, and on the boxes it gives. */
+/** The steps {@link outlineBoxes} asks for before it reads an outline of `n` corners: its cuts, and every
+ *  edge once a cut. The boxes are paid for as they are made, a stretch at a time: a saw-toothed outline
+ *  has about `n² / 4` of them, which this does not bound. */
 export const boxSteps = (n: number): number => n + Math.ceil((n * n) / RING_READS_PER_STEP);
 
 /**
@@ -761,12 +763,25 @@ export const boxSteps = (n: number): number => n + Math.ceil((n * n) / RING_READ
  * solid stretch between two cuts is one box, and boxes of one height that meet are joined, so an
  * outline with square corners comes back as the rectangles it could have been written as. Under a
  * sloping edge the box is the one around that stretch: never less than the piece, and the whole
- * bounding box only for a shape with no cut inside it. `null` on refused work ({@link boxSteps}).
+ * bounding box only for a shape with no cut inside it. Corners within {@link VERTEX_EPS} of one
+ * another along `x` are one cut: a corner a clip left a rounding off a whole number makes no sliver
+ * that joins the parts beside it. `null` on refused work ({@link boxSteps}, then one step a box).
  */
 export function outlineBoxes(poly: readonly Point[], take: (steps: number) => boolean): BBox[] | null {
   if (!take(boxSteps(poly.length))) return null;
-  const edges = polygonEdges(poly);
-  const at = [...new Set(poly.map((p) => p.x))].sort((a, b) => a - b);
+  const at: number[] = [];
+  for (const x of poly.map((p) => p.x).sort((a, b) => a - b)) if (!(x - at[at.length - 1]! <= VERTEX_EPS)) at.push(x);
+  /** The cut a corner is read at: the first of those within the tolerance of it. */
+  const cut = (x: number): number => {
+    let [lo, hi] = [0, at.length - 1];
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (at[mid]! <= x) lo = mid;
+      else hi = mid - 1;
+    }
+    return at[lo]!;
+  };
+  const edges = polygonEdges(poly.map((p) => ({ x: cut(p.x), y: p.y })));
   const on = ([a, b]: readonly [Point, Point], x: number): number => a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
   const out: BBox[] = [];
   /** The boxes that end at the cut being read, by their top and bottom. */
@@ -776,6 +791,7 @@ export function outlineBoxes(poly: readonly Point[], take: (steps: number) => bo
     const mid = (from + to) / 2;
     // No edge starts or ends between two cuts, so the edges over the middle bound every stretch.
     const over = edges.filter(([a, b]) => a.x <= from !== b.x <= from).sort((a, b) => on(a, mid) - on(b, mid));
+    if (!take(over.length >> 1)) return null;
     const next = new Map<string, BBox>();
     for (let i = 0; i + 1 < over.length; i += 2) {
       const [top, bottom] = [over[i]!, over[i + 1]!];

@@ -168,22 +168,21 @@ function seated(n: FurnitureNode, f: RFurniture, ctx: ResolveCtx): RFurniture {
 /**
  * The outline of the kind's own symbol, when that symbol is drawn as something hung above the cut
  * plane: dashed and unfilled (a hood, a wall cabinet). An outline of such a kind takes the same
- * pen, so it does not paint over the hob beneath it (RM-D482). Read off the symbol itself, never
- * a second list of kinds; `null` for every kind that draws a solid edge or no symbol. Which kinds
- * hang is asked once a kind (it does not depend on the sheet); the pen is the sheet's own.
+ * pen, so it does not paint over the hob beneath it (RM-D482). Only for the {@link HUNG_KINDS}; the
+ * pen is read off the symbol, on the sheet's own theme and sizes; `null` for every other kind.
  */
 function hungOutline(f: RFurniture, theme: RenderCtx["theme"], sizes: RenderCtx["sizes"]): SceneNode | null {
   const box = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
-  let hangs = HANGS.get(f.category);
-  if (hangs === undefined) {
-    hangs = isHung(fixtureGlyph(f.category, box, DEFAULT_THEME, COUNT_SIZES)?.[0]);
-    HANGS.set(f.category, hangs);
-  }
-  const head = hangs ? fixtureGlyph(f.category, box, theme, sizes)?.[0] : undefined;
+  const head = HUNG_KINDS.has(f.category) ? fixtureGlyph(f.category, box, theme, sizes)?.[0] : undefined;
   return head && isHung(head) ? head : null;
 }
 
-const HANGS = new Map<string, boolean>();
+/**
+ * The kinds hung on a wall above the cut plane, over what stands on the floor beneath them. A roof
+ * on posts (`pergola`, `gazebo`) and a wall unit (`wall_ac`) also draw a dashed first line, and keep
+ * the solid filled outline: theirs is not all the symbol draws, and nothing stands under it to hide.
+ */
+const HUNG_KINDS: ReadonlySet<string> = new Set(["range_hood", "wall_cabinet", "upper_cabinet", "wall_art"]);
 const isHung = (head: SceneNode | undefined): boolean => head?.lineType === "dashed" && head.paint.fill === "none";
 
 function renderFootprint(f: RFurniture, points: Point[], centre: Point, { theme, sizes }: RenderCtx): SceneNode[] {

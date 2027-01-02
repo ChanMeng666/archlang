@@ -222,11 +222,14 @@ export function polygonWallIntrusionDepth(
  */
 function deepestPart(hit: readonly Point[], pay: Pay): number {
   const whole = polygonBounds(hit);
-  const boxes = outlineBoxes(hit, (steps) => {
+  const all = outlineBoxes(hit, (steps) => {
     pay(steps);
     return true;
   });
-  if (!boxes || boxes.length < 2) return whole.w > 1 ? whole.h : 0;
+  if (!all || all.length < 2) return whole.w > 1 ? whole.h : 0;
+  // A stretch of 1 mm or less along the wall is not in it, as a rectangle that far in is not: it
+  // neither counts nor joins the parts at its two sides.
+  const boxes = all.filter((b) => b.w > 1);
   pay(boxes.length * boxes.length);
   // Each box starts as its own part; a pass joins those that share more than a point of a cut.
   const part = boxes.map((_, i) => i);
@@ -237,7 +240,7 @@ function deepestPart(hit: readonly Point[], pay: Pay): number {
   for (let i = 0; i < boxes.length; i++)
     for (let j = i + 1; j < boxes.length; j++) {
       const [a, b] = [boxes[i]!, boxes[j]!];
-      const meets = a.x <= b.x + b.w && b.x <= a.x + a.w;
+      const meets = a.x <= b.x + b.w + VERTEX_EPS && b.x <= a.x + a.w + VERTEX_EPS;
       if (meets && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > VERTEX_EPS) part[root(i)] = root(j);
     }
   const spans = new Map<number, { x0: number; x1: number; y0: number; y1: number }>();
@@ -253,7 +256,7 @@ function deepestPart(hit: readonly Point[], pay: Pay): number {
     }
   }
   let deepest = 0;
-  for (const s of spans.values()) if (s.x1 - s.x0 > 1) deepest = Math.max(deepest, s.y1 - s.y0);
+  for (const s of spans.values()) deepest = Math.max(deepest, s.y1 - s.y0);
   return deepest;
 }
 

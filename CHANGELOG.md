@@ -19,13 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   corner of an L, as it does beside the same shape laid as rectangles. The hint of `W_STAIR_TOO_STEEP`
   quotes the longer stair when only the box of an outline, not the piece, is in its way.
   `W_FURN_CLEARANCE` reads a U-shaped worktop in front of a sink, basin or WC part by part, and the depth it says is
-  left is that of the part across the front.
+  left is that of the part across the front: two arms near at the sides of the front leave its middle open.
 - A `room … polygon` with a point written out along an edge and back (`(0,0) (6000,0) (4000,0) …`) now has the
   bounding box of its floor in `describe` and Plan JSON. The box ran out to the stray point.
 - `facing <id>` now reads the outline of a target drawn with `polygon`. A chair in the empty corner of an
   L-shaped island was refused with `E_FACING_TIE` as if it stood on the island; it now turns to the nearer arm,
   as it does beside the same shape laid as rectangles. Equally far from both arms is still `E_FACING_TIE`,
-  and the message gives the distance. The hint of `W_SEAT_FACING_AWAY` names that turn when one arm alone is within a seat's reach.
+  and the message gives the distance. The hint of `W_SEAT_FACING_AWAY` names that turn.
 - An unlabelled piece drawn with `polygon` whose kind is a near miss of a catalogued one (`islnd`, `WC`)
   now raises `W_UNKNOWN_FURNITURE` with the same rewrite of the kind word as a piece with a `size`.
   An existing plan with such a word can gain this warning and fail `lint --strict`.
