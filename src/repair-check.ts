@@ -69,6 +69,9 @@ export function repairWall(w: Pick<RWall, "id" | "_derived">): string {
   return wallPhraseOf({ id: w.id, _derived: { ...d, between: [echoName(a), echoName(b)] } });
 }
 
+/** What a piece that is no outline covers: its box, or the two runs of a drawn L. */
+const bodies = (f: RFurniture): readonly BBox[] => drawnRuns(f) ?? [rectOf(f)];
+
 /** The same resolved pair question for a proposed arrangement and the returned one.
  * A trial measures rectangles in the instance frame and can reuse a fixed pair of outlines. A drawn L
  * is its two runs: a piece in its open corner overlaps neither. */
@@ -86,7 +89,6 @@ export function repairOverlap(
   const br = rectOf(b);
   if (!inView && !rectsOverlap(rectOf(a), br)) return false;
   if (!collidesInPlan(a.category, b.category) || sameIsland(a, b)) return false;
-  const bodies = (f: RFurniture): readonly BBox[] => drawnRuns(f) ?? [rectOf(f)];
   if (inView) return trial.overlapSeen(a, br) && bodies(b).some((r) => trial.overlapSeen(a, r));
   if (!a.poly && !b.poly) return bodies(a).some((p) => bodies(b).some((q) => rectsOverlap(p, q)));
   const meet = () => {
