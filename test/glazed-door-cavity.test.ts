@@ -502,3 +502,114 @@ describe("the W_HABITABLE_NO_WINDOW hint", () => {
     }
   });
 });
+
+describe("the same in feet and inches", () => {
+  /** A length in inches as written, and its exact millimetres, which never round. */
+  const INCH = (v: number) => `${v}in`;
+  const EXACT = (v: number) => String(Number((v * 25.4).toFixed(6)));
+  type Write = typeof INCH;
+  const TURNS: readonly ((p: P) => P)[] = FRAMES.map(
+    ([, at]) =>
+      ([x, y]) =>
+        at([x - 400, y - 400]).map((v) => v + 400) as unknown as P,
+  );
+  const pts = (w: Write, at: (p: P) => P, ps: readonly P[]) =>
+    ps
+      .map(
+        (p) =>
+          `(${at(p)
+            .map((v) => w(Number(v.toFixed(2))))
+            .join()})`,
+      )
+      .join(" ");
+  const swings = (src: string) => resolvePlan(src).ir!.elements.flatMap((e) => (e.kind === "door" ? [e.swing] : []));
+  const cells = (src: string) =>
+    [...compile(src).svg!.matchAll(/>([^<>]*)<\/text>/g)]
+      .map((m) => m[1]!)
+      .filter((t) => /^(bed|closet|hall|exterior)( \/ (bed|closet|hall|exterior))*$/.test(t));
+
+  it("a door swings to the room shallower than its wall", () => {
+    // The closet lies on the wall's minus side, and the wall is written both ways.
+    const closet = (w: Write, at: (p: P) => P, t: number, off: number, swing: string, flip: boolean) => {
+      const ends: P[] = [
+        [0, 0],
+        [240, 0],
+      ];
+      const [p, q] = [at([0, -off - 7]), at([240, -off])];
+      const [x, y] = [Math.min(p[0], q[0]), Math.min(p[1], q[1])];
+      return plan(
+        `room id=closet at (${w(x)},${w(y)}) size ${w(Math.abs(p[0] - q[0]))}x${w(Math.abs(p[1] - q[1]))} uses storage`,
+        `wall id=x exterior thickness ${w(t)} { ${pts(w, at, flip ? [...ends].reverse() : ends)} }`,
+        `door id=d on x at center width 900 ${swing}`,
+      );
+    };
+    for (const [i, at] of TURNS.entries())
+      for (const t of [9, 12, 16, 21])
+        for (const flip of [false, true]) {
+          const note = `${i} ${t} ${flip}`;
+          const on = (w: Write, off: number, swing: string) => swings(closet(w, at, t, off, swing, flip))[0];
+          // A mirrored frame swaps the wall's two sides, and so does a wall written backwards.
+          const turn = at([401, 400]);
+          const up = at([400, 401]);
+          const mirrored = (turn[0] - 400) * (up[1] - 400) - (turn[1] - 400) * (up[0] - 400) < 0;
+          const side = mirrored !== flip ? "in" : "out";
+          for (const off of [0, t / 2])
+            for (const w of [INCH, EXACT]) expect(on(w, off, "swing into closet"), `${note} ${off}`).toBe(side);
+          for (const w of [INCH, EXACT]) {
+            expect(on(w, t / 2, "swing inward"), note).toBe(side);
+            expect(on(w, t / 2, "swing outward"), note).toBe(side === "in" ? "out" : "in");
+          }
+        }
+  });
+
+  it("a room on the face of a thick sloping wall has its doors and windows at every angle", { timeout: 60_000 }, () => {
+    for (const t of [16, 21])
+      for (let deg = 0; deg < 360; deg += 24) {
+        const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+        const at = ([x, y]: P): P => [800 + x * c - y * s, 800 + x * s + y * c];
+        const src = (w: Write, off: number, pane: string) =>
+          plan(
+            `room id=bed polygon ${pts(w, at, box(0, t / 2 + off, 140, 120))} uses bedroom`,
+            `room id=hall polygon ${pts(w, at, box(0, -120, 140, 0))} label "Terrace"`,
+            `wall id=x exterior thickness ${w(t)} { ${pts(w, at, [
+              [0, 0],
+              [140, 0],
+            ])} }`,
+            `${pane} id=d on x at center width 900`,
+          );
+        for (const w of [INCH, EXACT]) {
+          const note = `${t} ${deg} ${w(1)}`;
+          for (const pane of ["door glazed_sliding", "window"]) {
+            expect(dark(src(w, 0, pane)), note).toBe(0);
+            // Half an inch off the face is off it.
+            expect(dark(src(w, 0.5, pane)), note).toBe(1);
+          }
+          expect(describePlan(src(w, 0, "door")).doors[0]!.between, note).toEqual(["bed", "hall"]);
+          expect(describePlan(src(w, 0.5, "door")).doors[0]!.between, note).toEqual(["exterior", "hall"]);
+        }
+      }
+  });
+
+  it("the schedule names the room shallower than its wall", () => {
+    for (const [i, at] of TURNS.entries())
+      for (const t of [9, 12, 16, 21])
+        for (const off of [0, t / 2])
+          for (const depth of [5, 7])
+            for (const w of [INCH, EXACT]) {
+              const src = plan(
+                "schedule openings",
+                `room id=bed polygon ${pts(w, at, box(0, off, 240, 120))} uses bedroom`,
+                `room id=closet polygon ${pts(w, at, box(0, -off - depth, 240, -off))} uses storage`,
+                `wall id=x exterior thickness ${w(t)} { ${pts(w, at, [
+                  [0, 0],
+                  [240, 0],
+                ])} }`,
+                "door id=d on x at 25% width 900",
+                "window on x at 70% width 900",
+              );
+              const note = `${i} ${t} ${off} ${depth} ${w(1)}`;
+              expect(cells(src), note).toEqual(["bed / closet", "bed / closet"]);
+              expect(describePlan(src).doors[0]!.between, note).toEqual(["bed", "closet"]);
+            }
+  });
+});
