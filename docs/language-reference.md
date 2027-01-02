@@ -3001,7 +3001,10 @@ the sliding family, and it counts as a door in the access graph, the schedule an
 A `sliding` or `glazed_sliding` door has two panels and only one moves, so a person passes through half
 the doorway; of the four panels of `slide both` the middle two move, which leaves half too. [`W_DOOR_CLEARANCE`](error-codes.md#w_door_clearance) and the route width read **half** the
 door's `width`, the nominal share of one panel of two, as they read one leaf of a `double` door. A
-1500 mm `sliding` door is estimated at 690 mm clear: 750 less the 60 mm allowance. For one panel that
+1500 mm `sliding` door is estimated at 690 mm clear: 750 less the 60 mm allowance. The clear floor of
+[`W_DOORWAY_BLOCKED`](error-codes.md#w_doorway_blocked) and [`W_EXIT_APPROACH_BLOCKED`](error-codes.md#w_exit_approach_blocked)
+is read in front of the half that opens: the middle half with `slide both`, else the half the panel slides away
+from (the end of the door towards the start of the wall with `slide right`). For one panel that
 leaves the whole doorway free, write `pocket` or `barn`: both keep the whole `width`.
 
 **What `width` means.** On every kind, `width` is the **structural opening**: the gap cut through

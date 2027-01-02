@@ -89,10 +89,10 @@ import { wallIntrusionDepth } from "./geometry/wall-intrusion.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import {
   approachAt,
-  DOORWAY_WIDTH_MM,
-  doorLandingRect,
+  wholeLandingRect,
   narrowsExit,
   openingBlock,
+  wayOutWidth,
   withBow,
 } from "./geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening, ResolvedLevel, ResolvedPlan, RRoom, RWall, RWindow } from "./ir.js";
@@ -2180,7 +2180,7 @@ class Site {
     const ends: BBox[] = [
       ...placed.flatMap((q) => (q.strip ? [q.rect, q.strip] : [q.rect])),
       ...this.passages.flatMap((d) => {
-        const r = doorLandingRect(d, LANDING_MM);
+        const r = wholeLandingRect(d, LANDING_MM);
         return r && this.floors.some((f) => rectsOverlap(r, f) && !this.above(d, f)) ? [r] : [];
       }),
       ...this.exits.map((x) => x.strip),
@@ -2417,7 +2417,7 @@ class Site {
       if (!rectsOverlap(x.strip, p.rect)) continue;
       const hit = [p.rect, ...placed.map((q) => q.rect)].filter((r) => rectsOverlap(x.strip, r));
       const block = openingBlock(x.door, x.depth, hit);
-      if (block && block.stretch < Math.min(x.door.width, DOORWAY_WIDTH_MM)) return false;
+      if (block && block.stretch < wayOutWidth(x.door)) return false;
     }
     if (this.zone !== null && !wcZoneClear(pieceOf(p), placed.map(pieceOf), this.zone)) return false;
     // A position where the clear floor before a doorway is not measured is not known to be clear of it.

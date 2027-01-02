@@ -16,6 +16,7 @@ import {
   DOORWAY_WIDTH_MM,
   doorLandingRect,
   openingBlock,
+  openSpan,
   pastBow,
   spanAxis,
   withBow,
@@ -291,7 +292,9 @@ function columnBlocks(
   const what = c.kind === "door" ? "door" : "opening";
   const name = c.kind === "door" ? "Doorway" : capitalise(openingName(ctx, c));
   const derived = c.kind === "opening" && c._derived;
-  const span = c.host?.arc ? null : approachColumns(ctx).gap(c);
+  // Of a sliding door only the part that opens is a way through.
+  const open = openSpan(c);
+  const span = c.host?.arc ? null : approachColumns(ctx).gap({ ...c, ...open });
   return cite(ctx.rules, "doorwayLandingMm", {
     severity: "warning",
     code: "W_DOORWAY_BLOCKED",
@@ -299,8 +302,10 @@ function columnBlocks(
     message: `${name} is blocked — the approach needs ${mm(depth)} mm clear on each side but a column leaves ${mm(gap)} mm (${mm(short)} mm short).`,
     hints: [
       `Column "${column.id}" stands in it: whether a column can move is not in the plan.`,
-      ...(span !== null && span < c.width
-        ? [`At the wall, the longest span clear of columns is ${mm(span)} mm of the ${mm(c.width)} mm doorway.`]
+      ...(span !== null && span < open.width
+        ? [
+            `At the wall, the longest span clear of columns is ${mm(span)} mm of the ${mm(open.width)} mm ${open.width < c.width ? "that opens" : "doorway"}.`,
+          ]
         : []),
       derived
         ? `The opening is derived by \`open between\` and spans the rooms' shared edge: write \`width\` and \`at\` on it, or a \`door\` in its place, where it misses the column.`

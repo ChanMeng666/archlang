@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** `W_DOORWAY_BLOCKED` and `W_EXIT_APPROACH_BLOCKED` read the part of a `sliding` or `glazed_sliding`
+  door that opens, not the whole doorway: the middle half with `slide both`, else the half its panel slides away from.
+  A sofa in front of the fixed glass no longer raises either, and one in front of the half that opens now raises
+  `W_EXIT_APPROACH_BLOCKED` even where the floor before the fixed glass is clear. Plans can gain or lose
+  these warnings. `repair` and the `clearances` facts of `describe` follow. The places that hints and `finish` offer
+  still keep the 300 mm in front of the whole doorway clear, and the text of `W_PATH_TOO_NARROW` now says "the panels that move" of such a door.
+  See [`W_EXIT_APPROACH_BLOCKED`](https://archlang.uk/error-codes#w_exit_approach_blocked).
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
