@@ -41,6 +41,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `faces` no longer makes it refuse. The arguments of a component called in a branch or loop that runs are no longer
   listed under `unchecked`.
 - A `finish` note about a room of an imported file no longer carries a `span`. Its offsets were of the imported file.
+- **Behaviour change.** `repair` stops in better places and says why it stopped, so it can give another answer than
+  before for the same plan.
+  - A piece it cannot settle is no longer left in the next room, and stays where you drew it if that is no worse.
+  - A piece moved off a doorway from outside goes past the 914 mm a way out needs, not only past the door's landing.
+  - Two overlapping pieces are parted by the shortest way off, and by another side when that way ends in a wall,
+    outside the room, in front of a fixture or in front of a way out. When two ways are equally short, a stated order
+    picks one and the change log says so; where it cannot tell them apart, the piece stays and the report says so. Far
+    fewer plans get another answer when they are turned or mirrored.
+  - A fixture that needs a wall is slid along the one it has before it is taken off it.
+  - When two moves run into each other, one is still made if the plan is better for it. Before, both were refused.
+  - A walk that is too narrow already is not made narrower, unless a piece has to come out of a wall. The report
+    then gives both widths. Nor is a room sealed off at its own door. Only the piece that would do it stays behind.
+  - The report gives the real reason a piece stopped instead of "repair's fixpoint ended". It names a new warning
+    that a move brought: a bath with no free place along its wall, for one, can end away from it.
+  - "Swap W and H" comes with the `at`, `size` and `rotate` to write, where one of the places tried is clear.
+  - A piece that ends where it began keeps your own statement.
 
 ### Added
 

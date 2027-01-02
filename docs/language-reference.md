@@ -6563,11 +6563,31 @@ wall id (an unnamed wall's `<category>_<n>` id sorts by `n`), then the run of th
 first, then edge order (top, bottom, left, right); the order is total. A fixture in a corner with
 its back to the room is turned onto one: only the walls its size lets it back onto count, and among
 them the nearest face, then the smallest wall id, then the run written first, then edge order.
-`lint` still attaches no fix in those cases: a choice is not a proof. Repair never moves a piece
+`lint` still attaches no fix in those cases: a choice is not a proof.
+
+**Two pieces that overlap are parted by the shortest way**, and the later one in the file moves. Where
+that way ends in a wall, off the floor, in the next room, on the floor either piece is used from or
+on the 914 mm a way out of the building needs, repair takes the shortest other way that is clear of
+everything, among the places it tries. A fixture that needs a wall and has one is first slid along that wall,
+and taken off it only where none of the places tried along it is clear. A piece it moves out of an exterior doorway goes past those 914 mm in the
+same way. Of two equally short ways at right angles it takes one with floor to stand on, then one that
+leaves the piece against a wall, then the piece's own side before its back or front, and `reason` says
+which. Longer ways that are equally short are told apart in the same order. Where that order cannot tell them
+apart, as with two opposite ways, the piece is not moved and `unresolved` says so.
+
+**A move never seals a room off at its own door, and never makes a walk that is too narrow already
+narrower**, except that a piece drawn in a wall has to come out of it. Only the piece that would do it stays
+behind, and `unresolved` names the room. A piece that only goes back and forth between equally bad places stays
+where you drew it. Where a move is held back, repair tries it once more with the other pieces held. It does that
+for eight pieces at most, and the notes of the others say so.
+
+Repair never moves a piece
 onto floor no room covers, nor through a wall, nor onto a stair; a move that would is left out and
-reported (moving into the next room where no wall stands between them is allowed). A piece
+reported (moving into the next room where no wall stands between them is allowed, unless the piece is
+written `in` its room). A piece
 standing side-on to a wall, or in a polygon room, is left alone, as `W_FIXTURE_BACK_TO_ROOM` leaves
-it; a piece whose `size` runs the wrong way for its wall is reported with "swap W and H"; and a
+it; a piece whose `size` runs the wrong way for its wall is reported with "swap W and H", and with the
+`at`, `size` and `rotate` to write where one of the places tried along that wall is clear; and a
 piece whose turn is stated by `facing` is reported, never given a `rotate`. A piece on a stair's
 flight or landing (`W_FURNITURE_ON_STAIR`) is moved off it by the shortest move that clears the
 whole stair without running into a wall, so the stair joins its storeys again; two equally short
