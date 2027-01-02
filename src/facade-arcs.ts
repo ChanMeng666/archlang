@@ -162,6 +162,8 @@ export interface ArcReading {
   ext: Bounds;
   rooms: readonly RRoom[];
   missed: readonly Side[];
+  /** The line of a side read from an exterior wall thinner than another on that line: it can close off a bay. */
+  chords: ReadonlyMap<Side, number>;
   profiles: { h: FacadeProfile; v: FacadeProfile };
   chains: readonly Chain[];
   /** How many readings one storey may take. */
@@ -174,22 +176,47 @@ export interface ArcReading {
   arcRoomSides: (room: RRoom, bays: BayLines) => Bounds;
 }
 
+/**
+ * Moves the `chords` sides out to the facade beside the bay that their thin wall closes off (RM9.1084): the thickest
+ * exterior wall that meets the bay's chord on the same line. The facade is thicker than the chord, so the outline of
+ * the building stands there and not on the chord. A wall across the end of the building closes no bay and stays as
+ * read, and so does every side past `limit` readings.
+ */
+function besideChords({ ir, ext, profiles, limit, o }: ArcReading, chords: ReadonlyMap<Side, number>): void {
+  const arcs = profiles.h.curves.filter((c) => c.wall.category === "exterior").map((c) => c.arc);
+  const lines = baysAmong(ir, arcs, limit);
+  if (!lines?.size) return;
+  for (const [side, line] of chords) {
+    const along = flat(side) ? "x" : "y";
+    const [from, to] = flat(side) ? [ext.minX, ext.maxX] : [ext.minY, ext.maxY];
+    const bays = arcs.flatMap((arc) => {
+      const at = lines.get(arcKey(arc))?.[BOUND[side]];
+      if (at === undefined || Math.abs(at - line) > CONTACT_EPS) return [];
+      const lo = Math.min(arc.a[along], arc.b[along]);
+      const hi = Math.max(arc.a[along], arc.b[along]);
+      return Math.min(hi, to) - Math.max(lo, from) > CONTACT_EPS ? [{ lo, hi }] : [];
+    });
+    const walls = (flat(side) ? profiles.h : profiles.v).segs.filter((s) => s.shell && !s.m && s.c0 === line);
+    if (bays.length * walls.length > limit) continue;
+    const read = o[side];
+    for (const { lo, hi } of bays) {
+      const on = walls.filter((s) => s.lo <= hi + s.half && s.hi >= lo - s.half);
+      // The wall the side was read from has to stand in front of this bay, not elsewhere on the line.
+      if (!on.some((s) => Math.abs(line + out(side) * s.half - read) <= CONTACT_EPS && s.lo < hi && s.hi > lo))
+        continue;
+      for (const s of on) o[side] = out(side) * Math.max(out(side) * o[side], out(side) * line + s.half);
+    }
+  }
+}
+
 /** Moves the `missed` sides, whose straight facade is not known to stand beside their arcs, out to what the arcs say. */
-export function readArcs({
-  ir,
-  ext,
-  rooms,
-  missed,
-  profiles,
-  chains,
-  limit,
-  o,
-  contact,
-  outline,
-  probed,
-  arcRoomSides,
-}: ArcReading): void {
+export function readArcs(reading: ArcReading): void {
+  const { ir, ext, rooms, missed, chords, profiles, chains, limit, o, contact, outline, probed, arcRoomSides } =
+    reading;
+  if (chords.size) besideChords(reading, chords);
   const { h } = profiles;
+  // Without an outline or a run that holds an arc, a missed side stands as read.
+  if (!missed.length || !(h.rings.length || chains.length)) return;
   const hasRooms = rooms.length > 0;
   const arcs = arcSides(ir, rooms, missed, profiles, chains, limit);
   if (!arcs) {

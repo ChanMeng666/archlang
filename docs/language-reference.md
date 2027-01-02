@@ -2676,8 +2676,8 @@ chord of the arc it closes is no such facade, and the arc ends the span. Walls t
 end to end are read as one run, whether or not the outline has a gap elsewhere.
 
 On a house that is not quite square to the page, as a survey often is, the overall figures are still the full
-width and height of the drawn outline. Beside a wall less than about 10 degrees off square, the witness lines start
-on the wall faces as drawn, so they are never longer than the house and the distance the chain stands off it.
+width and height of the drawn outline. Beside a sloping wall, at any angle, the witness lines start on the wall as
+drawn, short of their dimension line, so they are never longer than the house and the distance the chain stands off it.
 
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler

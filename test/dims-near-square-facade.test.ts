@@ -96,7 +96,7 @@ it("draws a house 0.1 degrees off square on the page of the square one, in every
     }
 });
 
-it("keeps the page no larger than it was just past 10 degrees, where the older reading still holds", () => {
+it("keeps the page no larger than it was just past 10 degrees", () => {
   for (const [thickness, width, height] of [
     [200, 6655, 7123],
     [720, 9957, 10_483],
@@ -157,8 +157,9 @@ it("starts on the house where a nearly square garden wall runs on past the chain
   for (const p of meet) expect(p.y).toBeCloseTo(4100, 6);
 });
 
-it("moves nothing on a square house or a clearly sloped one", () => {
-  const rows: string[] = [];
+it("moves nothing on a square house, and no figure or finding on a clearly sloped one", () => {
+  const square: string[] = [];
+  const sloped: string[] = [];
   for (const mode of ["overall", "walls", "rooms", "all"])
     for (const [shape, thickness] of [
       [SQUARE, 100],
@@ -169,9 +170,19 @@ it("moves nothing on a square house or a clearly sloped one", () => {
         const src = plan(mode, `${ring(pts, thickness)}\n  room polygon ${at(pts)} label "A"`);
         const out = compile(src, { noCache: true });
         expect(out.errors).toEqual([]);
-        rows.push(out.svg, JSON.stringify(out.diagnostics), JSON.stringify(describe(src)), JSON.stringify(lint(src)));
+        const facts = [JSON.stringify(out.diagnostics), JSON.stringify(describe(src)), JSON.stringify(lint(src))];
+        if (deg % 90 === 0) square.push(out.svg, ...facts);
+        else {
+          const nodes = (out.scene as Scene).nodes;
+          const figures = nodes.flatMap(({ layer, prim }) =>
+            layer === "dims" && prim.t === "text" ? [prim.value] : [],
+          );
+          sloped.push(figures.join(" "), ...facts);
+        }
       }
-  expect(rows).toHaveLength(4 * 2 * 8 * 4);
-  // Taken with the compiler before SR.41.
-  expect(sha256(rows.join("\n"))).toBe("8a37c1a317fcc458acad5326722b0578bbaf79190f0cc91b11fd6342daaaad69");
+  expect([square.length, sloped.length]).toEqual([4 * 2 * 2 * 4, 4 * 2 * 6 * 4]);
+  // Both taken with the compiler before RM9.1120. Where the witness lines of a sloped house start is
+  // `test/dims-sloped-facade.test.ts`.
+  expect(sha256(square.join("\n"))).toBe("03b9b4e14745a6d098355d98debd03babe918b4bc3334c3d21f2d2a81d484cc8");
+  expect(sha256(sloped.join("\n"))).toBe("93066a3835613fad991a81fb76fff8405287ae9edeab40a62c864b05bf989568");
 });

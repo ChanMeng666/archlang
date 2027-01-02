@@ -37,9 +37,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   building: a 4 m square turned by 0.1 degrees came out on a page about 120 m wide. Beside a wall less than about
   10 degrees off square, each witness line now starts on the wall faces as drawn. Witness lines that ran along such a
   wall, or through it, to a corner on the far side now start at the near corner where the two corners are almost in
-  line, and otherwise at the corner they measure. No figure changes, and plans that are square or clearly sloped draw
-  as before.
+  line, and otherwise at the corner they measure. No figure changes, and square plans draw as before.
   [Language reference](https://archlang.uk/language-reference).
+- **Behaviour change.** The same now holds beside a wall at any angle. Past about 10 degrees off square, a witness line of
+  `dims auto` could start beyond its own dimension line and stretch the page. Each witness line now starts on the edge
+  of a wall as drawn, or level with the facade where no wall stands at that point. No figure changes, and square plans draw as
+  before. Of the examples, `hexagon-pavilion` changes: its witness lines start at the corners of the hexagon.
+  [Language reference](https://archlang.uk/language-reference).
+- **Behaviour change.** The overall figure of `dims auto` no longer comes out short where a room no wider than a round bay is
+  closed off from it by an exterior wall thinner than the facade. A house 4200 mm deep with a 100 mm wall behind the
+  bay read 4150. It now reads to the outer face of the facade beside the bay, as it does with no wall there or a
+  partition. [Language reference](https://archlang.uk/language-reference).
 - The SVG and the PNG now stack what is drawn in the same order as the PDF. A `void` over a stair lost its dashed
   outline and cross behind the stair's fill when another `void` was written earlier in the plan, because the SVG
   draws each CAD layer as one group. An element of any layer that belongs over something in a later group now goes in
