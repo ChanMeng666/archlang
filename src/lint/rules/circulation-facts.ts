@@ -101,7 +101,7 @@ import {
 import { fileClosets, reachInRooms, walkedRound } from "../reach-in-closet.js";
 import { readWalk, walkOf } from "../standing-columns.js";
 import { solidFurniture } from "../../fixture-layers.js";
-import { doorLandingRect } from "../../geometry/door-rects.js";
+import { wholeLandingRect } from "../../geometry/door-rects.js";
 import { maxOf, pushAll } from "../../many.js";
 import { pieceName } from "../../element-name.js";
 
@@ -794,7 +794,7 @@ function pinchPieces(
   const before = (edges: readonly AccessEdge[]): RFurniture[] => {
     const zones = edges.flatMap((e) => {
       const c = connectorsById(ctx).get(e.doorId);
-      const zone = c && doorLandingRect(c, depth);
+      const zone = c && wholeLandingRect(c, depth);
       return zone ? [zone] : [];
     });
     return pieces.filter((f) => zones.some((z) => partIn(ctx, f, z)));

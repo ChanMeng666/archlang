@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** `W_DOORWAY_BLOCKED` and `W_EXIT_APPROACH_BLOCKED` read the part of a `sliding` or `glazed_sliding`
+  door that opens, not the whole doorway: the middle half with `slide both`, else the half its panel slides away from.
+  A sofa in front of the fixed glass no longer raises either, and one in front of the half that opens now raises
+  `W_EXIT_APPROACH_BLOCKED` even where the floor before the fixed glass is clear. Plans can gain or lose
+  these warnings. Where the door writes no `slide`, the hint says that the half that opens is the one drawn by default,
+  and offers `slide right` where that clears the warning. `repair` and the `clearances` facts of `describe` follow. The places that hints and `finish` offer
+  still keep the 300 mm in front of the whole doorway clear, and the text of `W_PATH_TOO_NARROW` now says "the panels that move" of such a door.
+  See [`W_EXIT_APPROACH_BLOCKED`](https://archlang.uk/error-codes#w_exit_approach_blocked).
+- Beside an outside wall slightly off square, `dims auto walls` no longer marks a partition on a facade the partition
+  stops short of. Its chain there read as if the partition ran on to the outside wall. Plans that are square
+  or clearly sloped draw as before. [Language reference](https://archlang.uk/language-reference).
+- When no position fits a door, `E_OPENING_NIB` no longer suggests a width that leaves less than 700 mm to walk through:
+  under 760 mm for one leaf, or 1520 mm for a `double` door, whose width two leaves share. The "widest fit here" and "for more width"
+  hints could name 700 mm a leaf, and the widest fit from a jamb any width at all, so `W_PATH_TOO_NARROW` could follow. Where the wall has no room for such a door, no width is suggested.
+  Cased openings and windows are offered what they were. See [`E_OPENING_NIB`](https://archlang.uk/error-codes#e_opening_nib).
 - **Behaviour change.** A door, window or opening `width` under 10 mm, such as `width 0.9`, and a `polygon` room with every
   coordinate under 100 mm now raise `W_LENGTH_IN_METRES`, as a room or furniture size does. They were drawn a few
   millimetres wide and nothing named the unit as the cause. Where the lengths are written as numbers the hint gives the clause in millimetres (`width 900`).

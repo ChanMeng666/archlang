@@ -468,6 +468,7 @@ function facadeRead(profile: FacadeProfile, out: 1 | -1, v: number): Outermost |
 
 /** The slope of a wall 10 degrees off square to the facade, just over: steeper is nearly square. */
 const NEARLY_SQUARE = 5.7;
+const nearlySquare = (s: ProfileSeg): boolean => Math.abs(s.m) > NEARLY_SQUARE;
 
 /**
  * The cross coordinate a witness line starts at, for the tick at `v` of a chain drawn `offset` out
@@ -490,7 +491,6 @@ export function witnessAt(g: SideGeom, v: number, offset: number): number {
   const read = facadeRead(g.profile, g.out, v);
   if (!read) return g.outer;
   const hair = Math.max(TICK_TOL, offset / 20);
-  const nearlySquare = (s: ProfileSeg): boolean => Math.abs(s.m) > NEARLY_SQUARE;
   if (!read.segs.some(nearlySquare) && !g.profile.segs.some((s) => nearlySquare(s) && spanGap(s, v) <= s.half + hair))
     return g.out * read.face;
   const line = g.out * g.outer + offset;
@@ -936,12 +936,12 @@ const CONTACT_EPS = 1e-6;
  *  band? Slice the two finite faces and their ends. Extending a steep face to the wall's
  *  centreline could put it metres beyond the segment. A coincident edge contributes both
  *  its vertices through the two adjoining edges. */
-function touchesBand(s: ProfileSeg, lo: number, hi: number, end: number): boolean {
+function touchesBand(s: ProfileSeg, lo: number, hi: number, end: number, eps = CONTACT_EPS): boolean {
   let left = Infinity;
   let right = -Infinity;
   const cut = (a: number, c: number, b: number, d: number): void => {
     const at = Math.max(Math.min(c, d), Math.min(end, Math.max(c, d)));
-    if (c === d || Math.abs(at - end) > CONTACT_EPS) return;
+    if (c === d || Math.abs(at - end) > eps) return;
     const x = a + ((b - a) * (at - c)) / (d - c);
     left = Math.min(left, x);
     right = Math.max(right, x);
@@ -952,7 +952,7 @@ function touchesBand(s: ProfileSeg, lo: number, hi: number, end: number): boolea
   cut(q[0]!, q[1]!, q[2]!, q[3]!);
   cut(p[0]!, p[1]!, q[0]!, q[1]!);
   cut(p[2]!, p[3]!, q[2]!, q[3]!);
-  return left <= hi + CONTACT_EPS && right >= lo - CONTACT_EPS;
+  return left <= hi + eps && right >= lo - eps;
 }
 
 /** A partition or the opposite wall may span v when the facade ends just short.
@@ -977,6 +977,33 @@ function meetsAcrossWidth(g: SideGeom, v: number, half: number, end: number, lin
   return meets;
 }
 
+/** Does either end of `s` stand in the band of `on`? Past an end of `on`, half the thickness of `s` still overlaps it. */
+function endStandsOn(s: ProfileSeg, on: ProfileSeg): boolean {
+  const a1 = (q: ProfileSeg) => (q.a0 === q.lo ? q.hi : q.lo);
+  const da = a1(on) - on.a0;
+  const dc = on.c1 - on.c0;
+  const len = Math.hypot(da, dc);
+  const past = s.half + TICK_TOL;
+  const stands = (a: number, c: number): boolean => {
+    const along = ((a - on.a0) * da + (c - on.c0) * dc) / len;
+    const off = Math.abs((a - on.a0) * dc - (c - on.c0) * da) / len;
+    return off <= on.half + TICK_TOL && along >= -past && along <= len + past;
+  };
+  return len > 0 && (stands(s.a0, s.c0) || stands(a1(s), s.c1));
+}
+
+/** The pairs of walls one {@link touchesCorner} compares at most. Past it the wall's end counts as touching. */
+const CORNER_PAIRS = 4096;
+
+/** Does the wall end touch the drawn band of one of `steep`, the nearly square walls that stand there, or of a wall that
+ *  meets one: just inside a corner the end stands on that wall's face, and the wall may run on past the corner. One
+ *  pass over the segments, then at most {@link CORNER_PAIRS} comparisons. */
+function touchesCorner(g: SideGeom, steep: readonly ProfileSeg[], v: number, half: number, end: number): boolean {
+  const touched = g.profile.segs.filter((s) => touchesBand(s, v - half, v + half, end, TICK_TOL));
+  if (touched.length * steep.length > CORNER_PAIRS) return true;
+  return touched.some((s) => steep.some((w) => s === w || endStandsOn(s, w) || endStandsOn(w, s)));
+}
+
 /** Append the available outer ticks, keeping any intermediate ticks on this chain. */
 export function chainEnds(g: SideGeom, ticks: number[] = []): number[] {
   if (g.low !== null) ticks.push(g.lo);
@@ -992,7 +1019,8 @@ export function chainEnds(g: SideGeom, ticks: number[] = []): number[] {
  * A wall meets the facade when it stands perpendicular to it and its end nearer the facade lies
  * within the facade wall's own band at that point: the outermost wall line standing there
  * ({@link outlineLineAt}), give or take the distance from that line to its outer face
- * ({@link facadeAt}). If that test misses, the wall's end can still touch a more exposed
+ * ({@link facadeAt}). Where that wall stands nearly square to the facade, the end has to touch it,
+ * or a wall that meets it, as drawn ({@link touchesCorner}). If that test misses, the wall's end can still touch a more exposed
  * run across its width ({@link meetsAcrossWidth}). Both reads use the facade OUTLINE,
  * never off a bounding box, so on an L-shaped or stepped building a partition meeting the
  * recessed leg is on that side's chain and one meeting a courtyard wall is on none. The end
@@ -1042,8 +1070,13 @@ export function wallsMeetingFacade(walls: readonly RWall[], g: SideGeom): Facade
       const line = outlineLineAt(g.profile, g.out, v);
       // The wall's end on the facade's side: the outermost of its two.
       const end = g.out * c0 > g.out * c1 ? c0 : c1;
-      const meetsLine = line !== null && Math.abs(end - line) <= Math.abs(face - line) + TICK_TOL;
-      if (meetsLine || meetsAcrossWidth(g, v, s.thickness / 2, end, line)) out.push({ v, thickness: s.thickness });
+      const half = s.thickness / 2;
+      const within = line !== null && Math.abs(end - line) <= Math.abs(face - line) + TICK_TOL;
+      // The line of a wall nearly square to the facade climbs metres in a few millimetres, and so does its face: a
+      // partition that stops far short is within that reach. So, as in {@link witnessAt}, the wall is read as drawn.
+      const at = within ? outermostStraight(g.profile, g.out, v, 0)!.segs : [];
+      const meetsLine = within && (!at.every(nearlySquare) || touchesCorner(g, at, v, half, end));
+      if (meetsLine || meetsAcrossWidth(g, v, half, end, line)) out.push({ v, thickness: s.thickness });
     }
   }
   return out;
