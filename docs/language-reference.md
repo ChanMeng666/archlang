@@ -5705,7 +5705,7 @@ the four kinds stay in the report below.
 | `door landing` | a door's `on <stair>.landing`: the document lists the stair's landings (`verticals`) and has no field for which door stands on one, so the door comes back on the floor, at its own height |
 | `opening host` | which wall a door, window or opening stands in. For a hosted opening written by neither `relation` nor `on`, the document writes the point and wall category, so another wall of that category at the same point can take the opening on import. If no wall matched the requested category, the document omits that restriction. The report includes an opening that had no host and gains one on import. It also covers a demolished host replaced by a wall of another category, or an exported category that names the demolished wall by id, which makes the compiler reject the opening. The outer ring derived by `walls from rooms` always has the id `exterior`. An opening in a carried instance (`components`/`instances`) is named by its plan id (`u.o`). A flattened instance's openings are covered by `place` |
 | `dim radius` | under `dims auto overall`, `rooms` or `all`, that a `dim radius` measures an arc: the document writes it as two points and its text, so `dims auto` draws the same radius a second time. `ids` names the walls |
-| `circle` | a circular room: the document keeps its 48-sided polygon |
+| `circle` | a circular room on a plan with no `grid`, or whose every vertex is on it: the document keeps its 48-sided polygon, which comes back as it is. Where the `grid` would move a vertex the room carries its `circle` (centre and radius) and is not reported, and a `dim diameter` of it names the room (`diameter`), so it comes back the same call-out |
 | `label at` | a room's `label … at` position |
 | `column order` | a `column` written before a `furniture`: the document lists them after, so the same shapes draw in another order |
 | `opening order` | on a plan that `place`s a component at its root, a door, window or opening written before a root `walls from rooms` whose `open` clause derives an opening: the way back writes the statement first, so the derived opening comes back before it. `ids` names the openings. Everywhere else `walls_from_rooms.after_openings` says how many openings the statement comes after |
@@ -5713,7 +5713,8 @@ the four kinds stay in the report below.
 | `fence order` | a `fence` written before a `furniture` or a `column`: the document lists the fences after them |
 | `snap warnings` | `W_GRID_SNAPPED` warnings lost on import. The document normally stores sizes and positions after snapping. If `grid` snaps a default furniture dimension to zero against a wall or room edge, the document keeps the placement clause and omits the size. Recompiling repeats the warning, so the report excludes it. One warning may cover both dimensions or a default size. Snapping a room's position gives no warning |
 | `unknown materials` | the compile's `W_UNKNOWN_MATERIAL` warnings: a wall `material` or a room `floor` the language does not know draws as none, and the document has none. A compile lists at most 500 diagnostics, and a warning past them is not counted here either |
-| `auto id` | that an id was made by the resolver, not written: the document writes every id, so ids the plan did not write come back as written ids |
+| `auto id` | that an id was made by the resolver, not written, for an element of an instance exported flattened (see `place`): its row writes the id, so it comes back as a written id. Any other row names `id` in its `defaults` and comes back with no id |
+| `opening on` | a door, window or opening `on <wall> at <pos>` whose position the document cannot say again: one read off an axis, one measured to a jamb on a wall with no written id, one below 0, or one on a wall whose name is over 80 characters. It is written as its point. Any other carries `on` and follows its wall |
 | `place` | a `place`d instance the record cannot hold (a nested `place`, a component from an `import`), exported flattened, and one that drew nothing. One carried as `components`/`instances` is not reported |
 | `place order` | where a carried `place` stood among the root statements, when the arrays cannot hold it: the way back prints it elsewhere, so the same shapes draw in another order. Also a component's `dim` written after a root `dim`, which `lint` reads. `ids` names the instances |
 | `component arguments` | that two instances of one component were the same body with different arguments: the document carries a body each (`variants`), which a `lint` rule comparing statements reads as two |
@@ -6144,6 +6145,13 @@ Write a plan, storey or wall `height`, or an opening's `sill` or `head`, anywher
 Plan JSON gains `storey_height` at the top, `height` on each wall (a **vertical** height, not
 a plan extent like a room's `height`), and `sill`/`head` on the openings. All of it round-trips
 through `compile --from-json`.
+
+A height the plan did not write is still in the document, for a reader, and is named as not
+written: `defaults` beside it lists the field (`storey_height` on the document, `height` on a wall,
+`head` on an opening). `compile --from-json` does not write a field named there, so a wall that wrote
+no `height` comes back writing none. The document's `storey_height` is the one exception: it is
+written where nothing else in the document writes a height, so the plan still states heights. To set such a value in the JSON, change it and remove its name
+from `defaults`; a changed value that is still named there is reported by `W_JSON_IGNORED_FIELD`.
 
 ### Slab and clear height
 
@@ -7195,7 +7203,7 @@ in one line a T, four a crossing. A wall that stops on or inside another's face 
 its centreline. An edge that is open all the way is not a wall here.
 
 **Ids to keep.** Store only ids the plan writes with `id=`. An automatic one is a count: add a door
-and `door_2` can become `door_3`. `compile -f json --json` lists them in `dropped`, as `auto id`. A
+and `door_2` can become `door_3`. `compile -f json` names `id` in the `defaults` of such a row. A
 derived wall's name is as steady as its rooms' ids, and its `#2` or `~2` can change.
 
 ### Diagnostics

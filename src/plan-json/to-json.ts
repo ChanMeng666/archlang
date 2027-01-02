@@ -9,7 +9,7 @@
 
 import { seatingOf } from "../elements/seating.js";
 import { resolvePlan } from "../resolve-full.js";
-import { roundArea } from "../num-format.js";
+import { fmtMm, roundArea, snapToGrid } from "../num-format.js";
 import { outlineRoomTotal } from "../analyze/room-union.js";
 import type { TitleNode } from "../ast.js";
 import { CLEAR_ZONES, TITLE_FIELD_KEY } from "../ast.js";
@@ -43,7 +43,8 @@ import { dimKey } from "../analyze/dim-reports.js";
 import { buildDoorAccessGraph } from "../analyze/access-graph.js";
 import { roomUses } from "../analyze/room-uses.js";
 import { atMicron, hostWallHeight } from "../datum.js";
-import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
+import { SHEET_DECIMAL_KEY, sheetText } from "../sheet-text.js";
+import { diameterText } from "../geometry/arc.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
 import { openRunsOf } from "../analyze/access-graph.js";
 import { storeyGroundOf } from "../analyze/ground-walk.js";
@@ -201,10 +202,25 @@ function namedWalls(elements: readonly ResolvedElement[], walls: readonly RWall[
 const jambAt = ({ gap, face, word }: NonNullable<Cut["_jamb"]>): string =>
   `${num(gap)} from ${face ? "face " : ""}${word} to jamb`;
 
+/** The longest wall name an `on` repeats: a loop's every row would repeat it, as `namedWalls` says. */
+const ON_NAME_MAX = 80;
+
 /**
- * How one frame's openings are written: by `relation`, by `on` (a `to jamb` measure on a wall with
- * a written id, RM9.867) or, where neither comes back, by their point. A point puts the centre
- * back, and a later change of `width` would then move the jamb that was measured.
+ * The `on <wall> at <pos>` an opening of this frame wrote, where the document can say it again
+ * (RM9.995): the wall by the name the statement gave it, which reads one wall on the way back as it
+ * did in the source (the document writes every wall's id and category), and the position with its
+ * number evaluated. Not one measured `to jamb`, which {@link placements} writes by its wall's id.
+ */
+function writtenOn(e: Cut): OpeningJson["on"] | undefined {
+  if (!e._on || !e.host || e._relation || e._jamb || e._instance !== undefined) return undefined;
+  return e._on.wall.length <= ON_NAME_MAX ? { wall: e._on.wall, at: e._on.at } : undefined;
+}
+
+/**
+ * How one frame's openings are written: by `relation`, by `on` (the statement's own `on <wall> at
+ * <pos>`, RM9.995, or a `to jamb` measure on a wall with a written id, RM9.867) or, where neither
+ * comes back, by their point. A point puts the centre back: a later change of `width` would then
+ * move the jamb that was measured, and a wall that moves leaves the opening behind.
  *
  * `walls` are all that stood in the frame, the derived ones too. Linear in them and in the
  * elements, both read only when an opening measures to a jamb.
@@ -226,7 +242,8 @@ function placements(elements: readonly ResolvedElement[], walls: readonly RWall[
     for (const kind of ["door", "window", "opening"])
       for (const e of elements) {
         if (e.kind !== kind || !isOpening(e) || !e._jambAnchor || !e.host || e._instance !== undefined) continue;
-        if ((relationTravels(e) || onWall(e)) && !(e._jamb?.opening && out.has(e._jamb.opening))) continue;
+        if ((relationTravels(e) || onWall(e) || writtenOn(e)) && !(e._jamb?.opening && out.has(e._jamb.opening)))
+          continue;
         grid ??= new WallGrid([...walls]);
         if (losesSegment(grid, e, e.host.category)) out.add(e.id);
       }
@@ -234,7 +251,10 @@ function placements(elements: readonly ResolvedElement[], walls: readonly RWall[
   };
   return (e: Cut): Pick<OpeningJson, "relation" | "on"> | undefined => {
     const wall = onWall(e);
-    if (wall === undefined && !relationTravels(e)) return undefined;
+    if (wall === undefined && !relationTravels(e)) {
+      const on = writtenOn(e);
+      return on && { on };
+    }
     if (e._jamb?.opening) {
       lost ??= lostAnchors();
       if (lost.has(e._jamb.opening)) return undefined;
@@ -304,6 +324,45 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
     }
   check(elements, [...walls], placements(storey.elements, walls));
   return out;
+}
+
+/**
+ * The openings written `on <wall> at <pos>` that the document states by their point alone
+ * (RM9.995): a position read off an axis, which the document does not carry, a `to jamb` measure on
+ * a wall with no id of its own, a name or a number the written form cannot repeat. Such an opening
+ * comes back `at (x,y)`, so it no longer follows its wall. One pass over each frame's elements.
+ */
+function pointed(storey: ResolvedPlan, carried: boolean, registry: Registry): string[] {
+  const { elements, walls } = drawnView(storey);
+  const out: string[] = [];
+  const check = (list: readonly ResolvedElement[], travels: ReturnType<typeof placements>, prefix = ""): void => {
+    for (const e of list)
+      if (
+        isOpening(e) &&
+        e._instance === undefined &&
+        e._placement === "attached" &&
+        e.host &&
+        !e._relation &&
+        !travels(e)
+      )
+        out.push(prefix + e.id);
+  };
+  if (carried)
+    for (const [name, { local }] of instanceBodiesOf(storey))
+      check(local, placements(local, bodyWalls(local, registry)), `${name}.`);
+  check(elements, placements(storey.elements, walls));
+  return out;
+}
+
+/**
+ * Is this circular room written as its `circle` (RM9.989)? Where the plan's `grid` would move a
+ * vertex of its 48-gon: written back as a polygon, each vertex would snap again, and the outline
+ * and its area with it. On a plan with no `grid`, or a circle whose every vertex is on it, the
+ * polygon comes back as it is, and the document is what it always was. 48 vertices a room.
+ */
+function circleTravels(r: RRoom, grid: number): boolean {
+  if (!r.circle || !r.poly || !(grid > 0)) return false;
+  return r.poly.some((p) => snapToGrid(p.x, grid) !== p.x || snapToGrid(p.y, grid) !== p.y);
 }
 
 /** An opening an `open between` clause derived: the clause is its row, so `openings` has none. */
@@ -405,6 +464,7 @@ function frameJson(
           ? { polygon: r.poly.map((pt) => ({ x: pt.x, y: pt.y })) }
           : {}),
       area,
+      ...(circleTravels(r, ir.grid) ? { circle: { x: r.circle!.c.x, y: r.circle!.c.y, radius: r.circle!.r } } : {}),
       // The discretised ring (`src/geometry/room-ring.ts`): a circle's 48-gon, as before.
       floor_polygon: roomRing(r).map((pt) => ({ x: pt.x, y: pt.y })),
       ...mark(r),
@@ -428,7 +488,8 @@ function frameJson(
         return arc ? { x: p.x, y: p.y, arc: arcJson(arc) } : { x: p.x, y: p.y };
       }),
       thickness: w.thickness,
-      ...(heights ? { height: w.height } : {}),
+      // Its own `height`, or the storey's it inherits, which is then named as not written (RM9.995).
+      ...(heights ? { height: w.height, ...(w._heightAuthored ? {} : { defaults: ["height" as const] }) } : {}),
       ...(w.status !== undefined ? { status: w.status } : {}),
       // In the frame that wrote it. A placed row has none: a carried instance has it on its component's
       // body, and one that is only flattened (an import, a nested `place`) has it nowhere, like its way back.
@@ -506,13 +567,19 @@ function frameJson(
         if (e.kind === "window" && e._sillAuthored) base.sill = e.sill;
         // The document stands a door on a landing on the floor, so it keeps its own height, up to the
         // host wall's: a `head` may pass its wall only from a landing.
+        // The opening's own height: a landing door's is measured from its landing, not from the floor.
+        const own = e.kind === "door" && e.sill !== undefined ? atMicron(e.head - e.sill) : e.head;
         base.head =
           e.kind === "door" && e.sill !== undefined
-            ? Math.min(atMicron(e.head - e.sill), hostWallHeight(e.host, ir.walls, ir.storeyHeight))
+            ? Math.min(own, hostWallHeight(e.host, ir.walls, ir.storeyHeight))
             : e.head;
         // A `lift vertical` or an `opening` that writes no `head` stays so: written back, the default would come home
         // as the author's, and an opening's, the top of its wall, would be measured from a room's own floor.
         if (e._head === undefined && (e.kind === "opening" || (e.kind === "door" && e.lift))) delete base.head;
+        // Any other default is reported, and named as not written (RM9.995). Not one this document
+        // changed: a landing door's height cut to its wall is no longer the default, and left unwritten
+        // it would come back as the default, above the wall.
+        else if (e._head === undefined && base.head === own) base.defaults = ["head"];
       }
       // Always beside its `head`, which `lift` needs. A door on a landing whose own height was cut to the wall's
       // just above would come home with another depth, so it goes without: `on` is in `dropped` there already.
@@ -596,11 +663,28 @@ function frameJson(
       ...(m && open.has(key) ? { measure: { kind: m.kind, from: { ...m.from }, to: { ...m.to } } } : {}),
     };
   };
+  // A `dim diameter` of a room that travels as its `circle` names it (RM9.989): the room comes back a
+  // circle, which `dims auto` letters itself unless the call-out is known to measure it.
+  const round = new Map(roomEls.filter((r) => circleTravels(r, ir.grid)).map((r) => [r.id, r]));
+  const wording = sheetText(ir.sheetText?.entries);
+  const diameterOf = (d: RDim): string | undefined => {
+    const room = d._curve && d._curve.segment === undefined ? round.get(d._curve.target) : undefined;
+    if (!room?.circle || room._instance !== d._instance || d.offset !== 0) return undefined;
+    // `dim diameter <room>` is all that is written back. One with an `offset` or a `text` of its own
+    // keeps them as its two points and its text, as before the link. But a written text that is the
+    // figure the circle gives is the call-out `dims auto` would draw, and the plan draws the two as
+    // one: it is named too, where the sheet prints that figure as it is written (no decimal mark
+    // changes it), so the statement without its text draws the same.
+    if (!(d as RDim & { _curveTextOverride?: true })._curveTextOverride) return room.id;
+    const derived = diameterText(room.circle.r, fmtMm);
+    return d.text === derived && wording.num(derived) === derived ? room.id : undefined;
+  };
   const dims: DimJson[] = dimEls.map((d) => ({
     from: { x: d.from.x, y: d.from.y },
     to: { x: d.to.x, y: d.to.y },
     offset: d.offset,
     ...(d.text !== undefined ? { text: d.text } : {}),
+    ...(diameterOf(d) !== undefined ? { diameter: diameterOf(d) } : {}),
     // The reflecting `place` frame this dimension crossed (`_mirror`); `offset` above is
     // already the reflected one.
     ...(d._mirror ? { mirror: true } : {}),
@@ -685,7 +769,10 @@ function frameJson(
     ...(ir.fixtureTable ? { schedule_fixtures: true } : {}),
     // Same rule again for the vertical datum: emitted only under the one gate, so
     // a plan that declares no height produces exactly the payload it always did.
-    ...(heights ? { storey_height: ir.storeyHeight } : {}),
+    // The default is named as not written (RM9.995).
+    ...(heights
+      ? { storey_height: ir.storeyHeight, ...(ir._heightWritten ? {} : { defaults: ["storey_height" as const] }) }
+      : {}),
     room_count: rooms.length,
     total_area: totalArea,
     room_types: roomTypes,
@@ -713,7 +800,32 @@ function frameJson(
   // `windowEls` intentionally unused beyond its inclusion in `openings`; keep the
   // binding for symmetry with the resolved-element filters above.
   void windowEls;
+  // An id the plan did not write is named as not written (RM9.1024): a statement of this frame that
+  // writes no `id=`. One pass over the elements and one over the rows.
+  const unwritten = new Set(ir.elements.filter(idUnwritten).map((e) => e.id));
+  if (unwritten.size > 0)
+    for (const rows of [rooms, walls, openings, furniture, outdoor] as Array<Array<IdRow>>)
+      for (const row of rows)
+        if (row.instance === undefined && row.id !== undefined && unwritten.has(row.id))
+          row.defaults = [...(row.defaults ?? []), "id"];
   return out;
+}
+
+/** A row of a list whose `defaults` may name `id`. */
+interface IdRow {
+  id?: string;
+  instance?: string;
+  defaults?: string[];
+}
+
+/** Did the plan's own statement for this element write no id (RM9.1024)? Not a derived element, and
+ *  not one a `place` made, whose id is its instance's name and the body's. */
+function idUnwritten(e: ResolvedElement): boolean {
+  const facets = facetsOf(e.kind);
+  if (!facets?.tracksId || facets.unprojected) return false;
+  if ("_derived" in e && e._derived !== undefined) return false;
+  if ("_instance" in e && e._instance !== undefined) return false;
+  return !("_idAuthored" in e && e._idAuthored === true);
 }
 
 /** The title block, one JSON key per `TITLE_FIELDS` word (`drawn_by`, not `drawnBy`). */
@@ -746,6 +858,8 @@ export type PlanJsonDroppedClause =
   | "wall load_bearing"
   | "door landing"
   | "opening host"
+  /** An opening written `on <wall> at <pos>` that the document states by its point alone. */
+  | "opening on"
   | "dim radius"
   | "circle"
   | "label at"
@@ -860,9 +974,12 @@ function droppedFromStorey(
   add("door landing", raised.length, raised);
   const moved = rehosted(storey, carried, registry);
   add("opening host", moved.length, moved);
+  const byPoint = pointed(storey, carried, registry);
+  add("opening on", byPoint.length, byPoint);
   // `dims auto` draws one leader for an arc a `dim radius` already measures. The document writes the
   // call-out as two points and a text, with no arc to match, so both leaders come back. A `dim
-  // diameter` is not one of these: its circle comes back a polygon, which `dims auto` gives no `φ`.
+  // diameter` is not one of these: its circle comes back a polygon, which `dims auto` gives no `φ`,
+  // or a circle beside the call-out that names it (`DimJson.diameter`, RM9.989).
   if (storey.autoDims && storey.autoDims !== "walls") {
     const auto: RDim[] = [];
     synthCurveDims({ ...storey, walls, elements }, auto, true);
@@ -870,7 +987,10 @@ function droppedFromStorey(
     add("dim radius", shared.length, shared);
   }
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-  const circles = rooms.filter((r) => r.circle !== undefined).map((r) => r.id);
+  // One written as its `circle` comes back a circle (RM9.989): nothing of it is left out.
+  const circles = rooms
+    .filter((r) => r.circle !== undefined && !((carried || r._instance === undefined) && circleTravels(r, storey.grid)))
+    .map((r) => r.id);
   add("circle", circles.length, circles);
   const anchored = rooms.filter((r) => r.labelAt !== undefined).map((r) => r.id);
   add("label at", anchored.length, anchored);
@@ -929,18 +1049,19 @@ function droppedFromStorey(
   // (pinned by `test/plan-json-roundtrip-law.test.ts`), so it is not reported.
   add("outdoor order", earlyGround.size, idsOf(earlyGround));
   add("fence order", earlyFences.size, idsOf(earlyFences));
-  // Every row's `id` is written as `id=…`, so an element whose id the resolver made up comes back
-  // with an authored one (`_idAuthored`, which a lint hint reads to name an element by its id).
-  // An opening's `on <wall> at <pos>` form is not reported beside it, though a hint quotes that form
-  // too: a `to jamb` measure comes back as `on` (`placements`), and any other position is restated by
-  // its result, so `at (x, y)` is the clause the way back has and its hints quote what its author
-  // would edit. An id has no such restatement: written,
-  // it claims an author who did not write it. A wall the point no longer finds is `opening host`.
+  // An id the resolver made up and the document writes as `id=…` comes back an authored one
+  // (`_idAuthored`, which a lint hint reads to name an element by its id): written, it claims an author
+  // who did not write it. That is now only the flattened row of an element a `place` made where its
+  // component is not carried. Every other such id is named in its row's `defaults` and comes back
+  // unwritten (RM9.1024), in the root or in the body of a carried component, so it is not reported.
+  // An opening's `on <wall> at <pos>` travels as `on`, or is reported as `opening on` (RM9.995), and a
+  // wall the point no longer finds as `opening host`; neither is this row's.
   const autoIds = elements
     .filter((e) => {
       const facets = facetsOf(e.kind);
       if (!facets?.tracksId || facets.unprojected) return false;
       if ("_derived" in e && e._derived !== undefined) return false;
+      if (idUnwritten(e) || carried) return false;
       return !("_idAuthored" in e && e._idAuthored === true);
     })
     .map((e) => e.id);
@@ -1374,12 +1495,15 @@ function carryInstances(ir: ResolvedPlan, registry: Registry): CarriedInstances 
 }
 
 /**
- * What two instances' bodies must agree on to be one component: everything but a relational
- * position's text. That may now be a number read off the instance's own arguments, and two numbers
+ * What two instances' bodies must agree on to be one component: everything but the text of a relational
+ * position or of an `on` position (RM9.995). That may now be a number read off the instance's own arguments, and two numbers
  * can snap to one place on the `grid`; the resolved `x`/`y` beside it say whether they did (RM9.563).
  */
 function placedKey(body: PlanBodyJson): string {
-  const openings = body.openings.map((o) => (o.relation ? { ...o, relation: { ...o.relation, at: undefined } } : o));
+  const openings = body.openings.map((o) => {
+    if (o.relation) return { ...o, relation: { ...o.relation, at: undefined } };
+    return o.on ? { ...o, on: { ...o.on, at: undefined } } : o;
+  });
   return JSON.stringify({ ...body, openings });
 }
 

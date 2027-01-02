@@ -247,6 +247,7 @@ export type {
   RoomPlacement,
   OpeningPlacement,
   OpeningRelation,
+  OpeningOn,
   FurniturePlacement,
   FurnitureAuthored,
   RRoom,

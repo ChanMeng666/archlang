@@ -229,6 +229,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
       description:
         "`height <mm>` — the plan's default floor-to-floor storey height in millimetres (default 3000). A vertical fact: it draws nothing at all, because a floor plan is a horizontal cut, and exists so heights are readable facts. A wall's own `height` overrides it. Plan JSON is a single-storey projection, so per-level heights and elevations are not representable here — author those with `level <n> height <mm>` in .arch source.",
     },
+    defaults: {
+      type: "array",
+      items: { enum: ["storey_height"] },
+      description:
+        "The fields of this document whose value the plan did not write: `storey_height` here is the default that applied, reported for a reader. On input it is written back only where nothing else in the document writes a height (a wall's own `height`, a window's `sill`, an opening's own `head`), so the plan still states heights; elsewhere it is not written and stays the default. To set it, remove its name from `defaults`.",
+    },
     room_count: { type: "integer", description: "Output-only: number of rooms." },
     total_area: { type: "number", description: "Output-only: total floor area in square metres." },
     room_types: {
@@ -248,6 +254,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         properties: {
           instance: INSTANCE_MARKER,
           id: { type: "string", description: "Unique room id (referenced by furniture/openings)." },
+          defaults: {
+            type: "array",
+            items: { enum: ["id"] },
+            description:
+              "The fields of this row whose value the plan did not write: `id` named here is the one the plan gave a statement that wrote none. On input it is not written back where the plan would give the statement the same id again; to keep the id as written, remove its name from `defaults`.",
+          },
           label: { type: "string", description: "Human-readable room label drawn in the room." },
           room_type: {
             enum: [...ROOM_TYPES],
@@ -300,6 +312,18 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           y: { type: "number", description: "Top-left corner Y in millimetres." },
           width: { type: "number", description: "Room width in millimetres." },
           height: { type: "number", description: "Room height in millimetres." },
+          circle: {
+            type: "object",
+            additionalProperties: false,
+            required: ["x", "y", "radius"],
+            description:
+              "`circle at (x,y) radius R`: a circular room by its centre and radius. An export writes it, beside the 48-sided `polygon`, where the plan's `grid` would move a vertex of that polygon. On input it is the room: `polygon`, `x`, `y`, `width` and `height` are then not read, so to move or resize the room edit `circle`, or remove it to read the polygon.",
+            properties: {
+              x: { type: "number", description: "Centre X in millimetres." },
+              y: { type: "number", description: "Centre Y in millimetres." },
+              radius: { type: "number", exclusiveMinimum: 0, description: "Radius in millimetres." },
+            },
+          },
           polygon: {
             type: "array",
             minItems: 2,
@@ -428,6 +452,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               "How tall the wall STANDS, in millimetres — a vertical height, NOT a plan extent like a room's `height`. Defaults to the plan's `storey_height` (3000). It draws nothing: a floor plan is a horizontal cut. An opening's `head` may not exceed it.",
           },
+          defaults: {
+            type: "array",
+            items: { enum: ["height", "id"] },
+            description:
+              "The fields of this wall whose value the plan did not write: `height` here is the default that applied, reported for a reader. On input a field named here is not written back, so it stays the default; to set it, remove its name from `defaults`. `id` named here is the one the plan gave a statement that wrote none; on input it is not written back where the plan would give the same id again.",
+          },
           status: {
             type: "string",
             enum: [...WALL_STATUSES],
@@ -490,9 +520,13 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             additionalProperties: false,
             required: ["wall", "at"],
             description:
-              "Wall-attached placement (alternative to x/y): walk `wall` to position `at`. An export writes it, beside `x`, `y` and the host's category in `wall`, for an opening measured `to jamb` on a wall with a written id, so a changed `width` keeps the measured jamb. On input it sets the position: to move the opening, edit `at`, or remove `on` and edit `x` and `y`.",
+              "Wall-attached placement (alternative to x/y): walk `wall` to position `at`. An export writes it, beside `x`, `y` and the host's category in `wall`, for an opening its plan places `on <wall> at <pos>`, so the opening follows its wall, and one measured `to jamb` keeps the measured jamb when `width` changes. On input it sets the position: to move the opening, edit `at`, or remove `on` and edit `x` and `y`.",
             properties: {
-              wall: { type: "string", description: "Host wall id or category to walk." },
+              wall: {
+                type: "string",
+                description:
+                  "Host wall id or category to walk. It names the wall by its `id`: to rename a wall, change the wall's `id` and every `on.wall` that names it together.",
+              },
               at: {
                 type: "string",
                 description:
@@ -589,6 +623,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               "Top of the opening above this storey's floor (beside a room with `floor_offset`, above the higher floor next to it), in millimetres — 2100 for a door or a window. Left out of a cased opening that writes none, which ends at the top of its wall. Must be above `sill` and no higher than the host wall. Draws nothing.",
           },
+          defaults: {
+            type: "array",
+            items: { enum: ["head", "id"] },
+            description:
+              "The fields of this opening whose value the plan did not write: `head` here is the default that applied, reported for a reader. On input a field named here is not written back, so it stays the default; to set it, remove its name from `defaults`. `id` named here is the one the plan gave a statement that wrote none; on input it is not written back where the plan would give the same id again.",
+          },
         },
       },
     },
@@ -607,6 +647,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               "Furniture category, e.g. bed, sofa, wc, basin, stove. The category `id` requires a nonempty id field.",
           },
           id: { type: "string", description: "Unique furniture id." },
+          defaults: {
+            type: "array",
+            items: { enum: ["id"] },
+            description:
+              "The fields of this row whose value the plan did not write: `id` named here is the one the plan gave a statement that wrote none. On input it is not written back where the plan would give the statement the same id again; to keep the id as written, remove its name from `defaults`.",
+          },
           polygon: {
             type: "array",
             items: POINT_SCHEMA,
@@ -753,6 +799,11 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               "True on a dimension inside a reflecting `place` frame: it records the frame's reflection (the side a zero-offset call-out's number reads on). Absent otherwise. Output-only: `planFromJson` refuses `true` with E_JSON_MIRROR.",
           },
+          diameter: {
+            type: "string",
+            description:
+              "`dim diameter <room>`: the id of the circular room this call-out measures, written where that room carries its `circle` and the statement has no `offset` and no `text` but the figure the circle gives. `from`, `to` and `text` are what it came to. On input the statement is written back where a room beside it has that id and a `circle`, and `from`, `to`, `offset` and `text` are then not read; remove `diameter` to draw them as they are. To rename the room, change its `id` and this together.",
+          },
           statement: {
             type: "integer",
             minimum: 1,
@@ -803,6 +854,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         properties: {
           instance: INSTANCE_MARKER,
           id: { type: "string", description: "Unique surface id." },
+          defaults: {
+            type: "array",
+            items: { enum: ["id"] },
+            description:
+              "The fields of this row whose value the plan did not write: `id` named here is the one the plan gave a statement that wrote none. On input it is not written back where the plan would give the statement the same id again; to keep the id as written, remove its name from `defaults`.",
+          },
           kind: {
             enum: [...OUTDOOR_KINDS],
             description: "Which ground surface: decides the hatch, the tint and the CAD layer.",

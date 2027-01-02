@@ -300,6 +300,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Plan JSON (`compile -f json`, then `compile --from-json`) brings more of a plan back as it was written.
+  The format only gains optional fields, and a document written before them is read as before.
+  - A height the plan did not write is named in `defaults` beside it: `storey_height` on the document,
+    `height` on a wall, `head` on an opening. A wall that wrote no `height` used to come back writing
+    `height 3000`, and a window with no `head` writing `head 2100`. They now come back writing none.
+  - A door, window or opening written `on <wall> at <pos>` on a wall with a written id carries `on` and comes
+    back on that wall. It used to come back as a point. One whose position the document cannot say again is
+    written as its point and reported in `dropped` as `opening on`.
+  - A circular room on a plan with a `grid` carries `circle` (its centre and radius) where the grid would move
+    a vertex of its 48-sided polygon, and comes back the same circle with the same area. It used to come back
+    as a polygon snapped to the grid, with another area. Such a room is no longer reported as `circle`.
+  - An id the plan did not write is named in its row's `defaults` and comes back unwritten, so a `lint` hint
+    names the element the way it did before the export. `dropped` reports `auto id` only for an element of
+    an instance exported flattened.
+  - `W_JSON_IGNORED_FIELD` reports a number changed beside a `defaults`, an `on` or a `circle` that sets it,
+    and says which of the two to edit.
+  See [Plan JSON's `dropped` report](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md).
+
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the

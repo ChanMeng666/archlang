@@ -161,6 +161,7 @@ export const opening: ElementDef = {
       ...heights(host),
       span: n.span,
       ...lead?.measured,
+      ...lead?.attached,
       ...(relation ? { _placement: "relational" as const, _relation: relation } : {}),
       ...(lead && host ? leadOf(n, relation !== undefined) : {}),
     };

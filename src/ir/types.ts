@@ -329,6 +329,13 @@ export interface OpeningRelation {
    *  component's parameter. Read by Plan JSON alone (RM9.563). */
   _atValue?: string;
 }
+/** `on <wall> at <pos>` as written on an opening its wall hosts by name (RM9.995): the wall's name
+ *  as the statement writes it (an id or a category that names one wall) and the position with its
+ *  number evaluated. Read by Plan JSON alone, which writes it back. */
+export interface OpeningOn {
+  wall: string;
+  at: string;
+}
 export type FurniturePlacement = "anchored" | "against-wall" | "absolute" | "relational";
 
 /**
@@ -535,6 +542,8 @@ export interface RDoor extends RBase {
    *  r.top at center`), in the frame it is written in: `describe()`, hints and Plan JSON quote
    *  it, never the internal name of its derived host. Internal. */
   _relation?: OpeningRelation;
+  /** The `on <wall> at <pos>` placement as written, in the frame it is written in. Internal. */
+  _on?: OpeningOn;
   /** The `at <pos>` clause a `W_DOORWAY_BLOCKED` move rewrites (card AF9), present only when the
    *  position is a literal offset (`from` names the end of a hosted wall it is measured from).
    *  Internal: lint reads it; nothing draws or reports it. */
@@ -637,6 +646,8 @@ export interface RWindow extends RBase {
   _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;
+  /** See {@link RDoor._on}. */
+  _on?: OpeningOn;
   /** Present only on a window placed `at corner`. Internal: the drawing, `lint()` and `describe()`
    *  read it, and it never reaches the Scene. */
   _corner?: WindowCorner;
@@ -685,6 +696,8 @@ export interface ROpening extends RBase {
   _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;
+  /** See {@link RDoor._on}. */
+  _on?: OpeningOn;
   /** See {@link RDoor._lead}. */
   _lead?: RDoor["_lead"];
   /**

@@ -26,6 +26,7 @@ import type {
   OpeningJson,
   FurnitureJson,
   PlanBodyJson,
+  ComponentJson,
   WallsFromRoomsJson,
   PlanJson,
 } from "./types.js";
@@ -36,15 +37,88 @@ import { num, q } from "./source-tokens.js";
 import { noteUnknownKeys, omitNullOptions } from "./unknown-keys.js";
 import { placeOrder } from "./place-order.js";
 import { renameRepeatedIds, swingConflicts } from "./import-notes.js";
+import { planToJson } from "./to-json.js";
 import { unreadEdits } from "./unread-edits.js";
 
 /** The parameter of a component printed with several bodies (`ComponentJson.variants`). */
 const VARIANT = "variant";
 
-const idAttr = (id: string | undefined): string => (id ? `id=${id} ` : "");
+/** Whether a row that names `id` in its `defaults` is written without one (RM9.1024). Set for one
+ *  emission at a time: `emitArch` is synchronous and sets it on entry. */
+let bare = false;
+/** A row's `id=`: none for one with no id, or whose id the plan gave it where `bare` is set. */
+const idAttr = (row: { id?: string; defaults?: readonly string[] }): string =>
+  row.id && !(bare && row.defaults?.includes("id")) ? `id=${row.id} ` : "";
+
+/** The lists whose rows may name `id` in `defaults`. */
+const ID_LISTS = ["rooms", "walls", "openings", "furniture", "outdoor"] as const;
+const bodiesOf = (c: ComponentJson): PlanBodyJson[] => [c.body, ...(c.variants ?? [])];
+const namesIdDefault = (p: PlanJson): boolean =>
+  [p, ...(p.components ?? []).flatMap(bodiesOf)].some((f) =>
+    ID_LISTS.some((k) => (f[k] ?? []).some((r) => r.defaults?.includes("id"))),
+  );
+
+/**
+ * Does each row of `frame` that names `id` in `defaults` get that id in `back`, the same frame of the
+ * bare source resolved? Row for row among the frame's own rows of a list, which the way back keeps in
+ * order. Only those rows are held: a row with no `id` at all, one a `place` made and any other change
+ * to the document are not this check's to speak of.
+ */
+function sameIds(frame: PlanBodyJson, back: PlanBodyJson): boolean {
+  return ID_LISTS.every((k) => {
+    const own = (rows: ReadonlyArray<{ id?: string; instance?: string; defaults?: readonly string[] }>) =>
+      rows.filter((r) => r.instance === undefined);
+    const got = own(back[k] ?? []);
+    return own(frame[k] ?? []).every((r, i) => !r.defaults?.includes("id") || got[i]?.id === r.id);
+  });
+}
+
+/**
+ * The source of a document, its unwritten ids left unwritten where that gives each such row the id it
+ * has (RM9.1024). The plan numbers a statement with no id by its place among its kind, so a document
+ * whose rows were removed or reordered could come back with other ids, and a reference would then
+ * name another element. So the bare source is resolved once and the ids of those rows are compared,
+ * in the root and in the body of each component the document places (a body is read where its first
+ * instance resolved it, as `unreadEdits` reads it; one that is placed nowhere has no statement
+ * resolved, and nothing to compare). On a difference every id is written, as before, and a warning
+ * says so. A bare source that does not resolve is left to the compile to report, unless writing the
+ * ids is what makes it resolve. One more resolve of a source the step budget bounds, only for a
+ * document that names an `id`.
+ */
+function emitChecked(p: PlanJson): { source: string; note?: Diagnostic } {
+  const written = emitArch(p, false);
+  if (!namesIdDefault(p)) return { source: written };
+  const source = emitArch(p, true);
+  const back = planToJson(source).json;
+  if (!back) return planToJson(written).json ? { source: written, note: ID_NOTE } : { source };
+  const backOf = new Map((back.instances ?? []).map((i) => [i.name, i]));
+  const backBody = new Map((back.components ?? []).map((c) => [c.name, bodiesOf(c)]));
+  const first = new Map<string, PlanBodyJson | undefined>();
+  for (const i of p.instances ?? []) {
+    const key = `${i.variant ?? 0} ${i.component}`;
+    if (!first.has(key)) first.set(key, backBody.get(i.component)?.[backOf.get(i.name)?.variant ?? 0]);
+  }
+  const same =
+    sameIds(p, back) &&
+    (p.components ?? []).every((c) =>
+      bodiesOf(c).every((body, n) => {
+        const got = first.get(`${n} ${c.name}`);
+        return got === undefined || sameIds(body, got);
+      }),
+    );
+  return same ? { source } : { source: written, note: ID_NOTE };
+}
+
+const ID_NOTE: Diagnostic = {
+  severity: "warning",
+  code: "W_JSON_IGNORED_FIELD",
+  message:
+    "plan JSON: a `defaults` that names `id` ignored, because the statements left without an id would not get the ids these rows have. Every id is written, as if the plan had written it. To leave an id unwritten, keep the rows of its list in the order the export wrote them, with none before it removed; to keep the ids as they are and end this warning, remove `id` from each `defaults`.",
+};
 
 /** Emit canonical `.arch` source for a validated {@link PlanJson}. */
-function emitArch(p: PlanJson): string {
+function emitArch(p: PlanJson, unwritten = false): string {
+  bare = unwritten;
   const L: string[] = [];
   L.push(`plan ${q(p.plan ?? "")} {`);
   L.push(`  units mm`);
@@ -68,7 +142,12 @@ function emitArch(p: PlanJson): string {
   // The round-trip half of the vertical datum. Without this line every wall in the
   // re-emitted source silently inherits the 3000 default, and a 2400 storey comes back as
   // a 3000 one with no diagnostic — the `dims auto` failure above, one layer down.
-  if (p.storey_height !== undefined) L.push(`  height ${num(p.storey_height)}`);
+  // A default (`defaults`, RM9.995) is written only where nothing else in the document writes a
+  // height: the plan then still reads as one that states heights, which is what its rows report.
+  // There the number itself is written, so a changed one takes effect; elsewhere it is left out and
+  // `unreadEdits` reports a changed one.
+  if (p.storey_height !== undefined && (!p.defaults?.includes("storey_height") || !writesHeight(p)))
+    L.push(`  height ${num(p.storey_height)}`);
 
   // Each component as its resolved body and each instance as its `place` (PS3.9), printed where
   // its marked rows stand among the root rows (RM3.1, `place-order.ts`): a `place` expands where it
@@ -138,6 +217,25 @@ function emitArch(p: PlanJson): string {
   return L.join("\n");
 }
 
+/**
+ * Does a statement the document comes back as write a height: a wall's own, a window's `sill` or an
+ * opening's own `head`, in the root or in a component's body (placed or not, as the plan is read)?
+ * Where none does, the document's `storey_height` is written even if `defaults` names it. One pass
+ * over the rows.
+ */
+function writesHeight(p: PlanJson): boolean {
+  const frames: PlanBodyJson[] = [p, ...(p.components ?? []).flatMap((c) => [c.body, ...(c.variants ?? [])])];
+  return frames.some(
+    (f) =>
+      (f.walls ?? []).some((w) => own(w) && typeof w.height === "number" && !w.defaults?.includes("height")) ||
+      (f.openings ?? []).some(
+        (o) =>
+          own(o) &&
+          ((o.kind === "window" && o.sill !== undefined) || (o.head !== undefined && !o.defaults?.includes("head"))),
+      ),
+  );
+}
+
 /** A row the source states itself: not a flattened instance row, which its `place` re-creates. */
 const own = (r: InstanceMark): boolean => r.instance === undefined;
 
@@ -163,7 +261,7 @@ function emitRows(
     row();
     const parts = [
       `${prefix(w)}  wall`,
-      `${idAttr(w.id)}${w.category ?? "partition"}`.trim(),
+      `${idAttr(w)}${w.category ?? "partition"}`.trim(),
       `thickness ${num(w.thickness ?? 100)}`,
     ];
     if (w.material && w.material !== DEFAULT_MATERIAL) {
@@ -172,7 +270,8 @@ function emitRows(
       if (typeof w.material_angle === "number") parts.push(`angle ${num(w.material_angle)}`);
     }
     // Last before the body, the grammar's own order.
-    if (typeof w.height === "number") parts.push(`height ${num(w.height)}`);
+    // Not one the wall inherited (`defaults`, RM9.995): written, it would come home the wall's own.
+    if (typeof w.height === "number" && !w.defaults?.includes("height")) parts.push(`height ${num(w.height)}`);
     // Then `status` (B3a), the grammar's own order.
     if (typeof w.status === "string") parts.push(`status ${w.status}`);
     // A measured run stands for the centreline beside it, which it gives again (RM9.928).
@@ -193,13 +292,14 @@ function emitRows(
     row();
     // A polygon room round-trips through its RING, never its bounding box — emitting
     // `at`+`size` for it would quietly turn an L-shaped gallery back into a rectangle.
-    const shape =
-      r.polygon && r.arcs?.some((a) => a !== null)
+    const shape = r.circle
+      ? `circle at (${num(r.circle.x)},${num(r.circle.y)}) radius ${num(r.circle.radius)}`
+      : r.polygon && r.arcs?.some((a) => a !== null)
         ? `polygon ${roomRingSource(r.polygon, r.arcs)}`
         : r.polygon && r.polygon.length >= 3
           ? `polygon ${r.polygon.map((pt) => `(${num(pt.x)},${num(pt.y)})`).join(" ")}`
           : `at (${num(r.x)},${num(r.y)}) size ${num(r.width)}x${num(r.height)}`;
-    let line = `  room ${idAttr(r.id)}${shape}`;
+    let line = `  room ${idAttr(r)}${shape}`;
     if (r.label !== undefined) line += ` label ${q(r.label)}`;
     // After `label`, before `uses`: one of the two places the grammar reads it.
     if (r.floor !== undefined) line += ` floor ${r.floor}`;
@@ -220,7 +320,7 @@ function emitRows(
       o.polygon && o.polygon.length >= 3
         ? `polygon ${o.polygon.map((pt) => `(${num(pt.x)},${num(pt.y)})`).join(" ")}`
         : `at (${num(o.x ?? 0)},${num(o.y ?? 0)}) size ${num(o.width ?? 0)}x${num(o.height ?? 0)}`;
-    let line = `  outdoor ${idAttr(o.id)}${o.kind} ${shape}`;
+    let line = `  outdoor ${idAttr(o)}${o.kind} ${shape}`;
     if (o.label !== undefined) line += ` label ${q(o.label)}`;
     // An empty list is the written `rail none`, a rail that is there and rails nothing.
     if (o.rail) line += ` rail ${o.rail.length > 0 ? o.rail.join(" ") : "none"}`;
@@ -247,17 +347,25 @@ function emitRows(
 
   for (const c of (p.columns ?? []).filter(own)) {
     row();
-    L.push(`  column ${idAttr(c.id)}at (${num(c.x)},${num(c.y)}) size ${num(c.width)}x${num(c.height)}`);
+    L.push(`  column ${idAttr(c)}at (${num(c.x)},${num(c.y)}) size ${num(c.width)}x${num(c.height)}`);
   }
 
   // The fences after the columns (RM3.1): the three share the `furniture` pass.
   for (const f of (p.fences ?? []).filter(own)) {
     row();
     const pts = (f.points ?? []).map((pt) => `(${num(pt.x)},${num(pt.y)})`).join(" ");
-    L.push(`  fence ${idAttr(f.id)}${f.style ?? "picket"} { ${pts}${f.closed ? " close" : ""} }`);
+    L.push(`  fence ${idAttr(f)}${f.style ?? "picket"} { ${pts}${f.closed ? " close" : ""} }`);
   }
 
-  dimLines((p.dims ?? []).filter(own), L, before, left, placed);
+  // A `dim diameter` is written back where this frame has the circular room it names (RM9.989); any
+  // other row with the key is its two points, as before.
+  const round = new Set((p.rooms ?? []).filter((r) => own(r) && r.circle).map((r) => r.id));
+  const dimRows = (p.dims ?? []).filter(own).map((d) => {
+    if (d.diameter === undefined || round.has(d.diameter)) return d;
+    const { diameter: _d, ...points } = d;
+    return points;
+  });
+  dimLines(dimRows, L, before, left, placed);
   // Last: a keep draws nothing and reads the frame it is written in once everything stands.
   for (const k of p.keeps ?? []) L.push(`  ${keepSource(k)}`);
 }
@@ -326,7 +434,7 @@ function usesForRoom(r: RoomJson): UseKind[] {
 
 function emitOpening(o: OpeningJson): string {
   const kw = o.kind;
-  let line = `  ${kw} ${idAttr(o.id)}`;
+  let line = `  ${kw} ${idAttr(o)}`;
   // The KIND word leads, after any `id=` — `door pocket on w1 at 40% width 900`.
   if (o.kind === "door" && o.door_kind) line += `${o.door_kind} `;
   if (o.kind === "window" && o.window_kind) line += `${o.window_kind} `;
@@ -352,7 +460,8 @@ function emitOpening(o: OpeningJson): string {
   // grammar's, so the emitted line re-parses. `sill` is a window's alone; the validator
   // above refuses it anywhere else, so this needs no second check.
   if (o.kind === "window" && o.sill !== undefined) line += ` sill ${num(o.sill)}`;
-  if (o.head !== undefined) line += ` head ${num(o.head)}`;
+  // Not a default (`defaults`, RM9.995).
+  if (o.head !== undefined && !o.defaults?.includes("head")) line += ` head ${num(o.head)}`;
   return line;
 }
 
@@ -366,7 +475,7 @@ function emitSeating(f: FurnitureJson): string {
 }
 
 function emitFurniture(f: FurnitureJson): string {
-  let line = `  furniture ${idAttr(f.id)}${f.category}`;
+  let line = `  furniture ${idAttr(f)}${f.category}`;
   const labelClause = f.label !== undefined ? ` label ${q(f.label)}` : "";
   if (f.polygon) {
     line += ` polygon ${f.polygon.map((p) => `(${num(p.x)},${num(p.y)})`).join(" ")}`;
@@ -449,7 +558,9 @@ export function planJsonToArch(json: unknown): { source?: string; diagnostics: D
   if (!model || val.hasError()) return { diagnostics: val.capped() };
   const renamed = renameRepeatedIds(model);
   if (renamed.note) val.push(renamed.note);
-  const source = emitArch(renamed.model);
+  const emitted = emitChecked(renamed.model);
+  const source = emitted.source;
+  if (emitted.note) val.push(emitted.note);
   const swings = swingConflicts(renamed.model, source);
   if (swings) val.push(swings);
   for (const d of unreadEdits(renamed.model, source)) val.push(d);

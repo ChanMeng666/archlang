@@ -82,7 +82,10 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  * with that undone it reproduces the previous pin `90e952c9…` (`test/dxf-pin-projection.test.ts`).
  */
 // RM9.775 (RM-D400): the exported plan now includes the explicit `north up` in the bay fixture.
-const PLAN_JSON_PIN = "484789de46e84a0b32dd486053eeb55ea31d8af9b1658dc5c3de90fc09c074db";
+// RM9.995, RM9.989, RM9.1024 (owner-approved re-pin, was 484789de on main at dc4a7fdfd): the export gained
+// the optional keys `defaults`, `on` and `circle`. Proof against main's own export of this fixture: with
+// those keys stripped the document is byte for byte main's.
+const PLAN_JSON_PIN = "f9a8366465f8f76a4852e7e7bdb7364049fb19f74fa1d51c5a5f00322f7c82c5";
 // RM9.45: net stamps and updated note (was 34709126); the Bay Bungalow sheet gained one area-basis note (was 6d9f136e; dxf-pin-projection.test.ts).
 // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was ac4d7047).
 const DXF_PIN = "f1f6a9396c0b6a06cd83b7697dddb42d57bf6429b059abe1ccac509f9e95f916"; // RM9.641: omit window masks and retain ARC angles (was e00775b9). RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 4b58f405). RM9.536: no line across a doorway; extents and view; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 59907e7a). RM9.520: the opening on the bay moves 22 mm onto its arc (was 59907e7a). RM9.299: fridge redrawn (was b08eaba3). net room stamps and basis note (was 34709126)
