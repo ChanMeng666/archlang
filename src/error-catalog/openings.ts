@@ -216,9 +216,9 @@ export const OPENINGS_ENTRIES = defineEntries({
   W_OPENING_HOST_TIE: w(
     "A component's opening stands equally near two walls outside it.",
     "A door, window or cased opening written at a point in a `place`d component, on no wall the component draws, is hosted after placement by the nearest wall of the plan within reach. Here segments of two different walls are equally near (two walls drawn on one line, or a point on the joint of two walls). In the plan itself the first wall written hosts; across a component boundary there is no such order to read, so neither wall is cut and the opening keeps what it had. Two segments of one wall are not a tie.",
-    "Write the opening in the plan that draws the walls and add `wall <id>` to choose one, or move it off the joint. The hint gives the placed point and both ids. A component cannot name a wall outside itself.",
+    "Write the opening in the plan that draws the walls and add `wall <id>` to choose one, or move it off the joint, or draw the two walls on different lines. The hint gives the placed point and both ids. A component cannot name a wall outside itself.",
     "component entry() {\n  door at (2000,0) width 900\n}\nwall id=a exterior thickness 200 { (0,0) (4000,0) }\nwall id=b exterior thickness 200 { (0,0) (4000,0) }\nplace entry() as e at (0,0)   # warning: a and b are equally near",
-    "wall id=a exterior thickness 200 { (0,0) (4000,0) }\nwall id=b exterior thickness 200 { (0,0) (4000,0) }\ndoor at (2000,0) width 900 wall a   # fixed: the plan names the wall",
+    "component entry() {\n  door at (2000,0) width 900\n}\nwall id=a exterior thickness 200 { (0,0) (4000,0) }\nwall id=b exterior thickness 200 { (0,3000) (4000,3000) }\nplace entry() as e at (0,0)   # fixed: only a runs under the door",
   ),
   W_OPENING_AT_JUNCTION: w(
     "An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb.",

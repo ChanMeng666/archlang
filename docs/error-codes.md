@@ -6300,7 +6300,7 @@ window on shell at 6000 width 2000   # fixed: clear of the partition
 
 **Cause.** A door, window or cased opening written at a point in a `place`d component, on no wall the component draws, is hosted after placement by the nearest wall of the plan within reach. Here segments of two different walls are equally near (two walls drawn on one line, or a point on the joint of two walls). In the plan itself the first wall written hosts; across a component boundary there is no such order to read, so neither wall is cut and the opening keeps what it had. Two segments of one wall are not a tie.
 
-**Fix.** Write the opening in the plan that draws the walls and add `wall <id>` to choose one, or move it off the joint. The hint gives the placed point and both ids. A component cannot name a wall outside itself.
+**Fix.** Write the opening in the plan that draws the walls and add `wall <id>` to choose one, or move it off the joint, or draw the two walls on different lines. The hint gives the placed point and both ids. A component cannot name a wall outside itself.
 
 ```arch static
 component entry() {
@@ -6314,9 +6314,12 @@ place entry() as e at (0,0)   # warning: a and b are equally near
 **Fixed.**
 
 ```arch static
+component entry() {
+  door at (2000,0) width 900
+}
 wall id=a exterior thickness 200 { (0,0) (4000,0) }
-wall id=b exterior thickness 200 { (0,0) (4000,0) }
-door at (2000,0) width 900 wall a   # fixed: the plan names the wall
+wall id=b exterior thickness 200 { (0,3000) (4000,3000) }
+place entry() as e at (0,0)   # fixed: only a runs under the door
 ```
 
 ## W_OPENING_LONGER_THAN_WALL
