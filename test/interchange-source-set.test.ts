@@ -532,6 +532,94 @@ it("leaves the next edit open where the source gives no reason", async () => {
   });
 });
 
+it("compares places to the same 1 mm on both sides", async () => {
+  // By hand: half of 8001 is 4000.5, and the plan's 1 mm grid puts the window on 4001.
+  const plan = swap(single, "units mm", "units mm\n  grid 1");
+  const set = await sent({ "plan.arch": plan }, release({ next: { width: 8001 } }));
+  const report = await look(set.folder, set.order);
+  expect(report.nextEdit.openings[0]).toEqual({
+    id: "W1",
+    side: "east",
+    agreed: [4000.5, 0],
+    got: [4001, 0],
+    status: "yes",
+  });
+  expect(answers(report)).toEqual(["complete", "yes", "yes", "yes"]);
+  // One more millimetre than that is another place.
+  const order = structuredClone(set.order);
+  order.next.edits[0].openings[0].centre = [3999.9, 0];
+  expect((await look(set.folder, order)).nextEdit.status).toBe("no");
+});
+
+it("compares each folder's name too, in the release and in the list", async () => {
+  for (const [first, second] of [
+    ["Lib/a.json", "lib/b.json"],
+    ["x/Sub/a.json", "x/sub/b.json"],
+    ["Lib", "lib/x.json"],
+    ["lib/x.json", "Lib"],
+    ["Set.json/x.json", ""],
+  ] as const) {
+    const paths = [first, second].filter(Boolean);
+    const last = paths.at(-1);
+    const set = await sent({ "plan.arch": single }, release());
+    const folder = forge(
+      (_dir, list) => list.files.push(...paths.map((path) => ({ path, use: "resource" }))),
+      set.folder,
+    );
+    const report = await look(folder, set.order);
+    expect(report.findings, paths.join()).toEqual([{ code: "path-twice", path: last }]);
+    expect(report.sources.status).toBe("unknown");
+  }
+  // Two files of one folder are no clash.
+  const both = { "plan.arch": single, "lib/a.json": "1", "lib/b.json": "2" };
+  const set = await sent(both, release({ resources: ["lib/a.json", "lib/b.json"] }));
+  expect((await look(set.folder, set.order)).answer).toBe("complete");
+  // On one of these systems the two folders are one, so the sender is stopped on each.
+  const split = { "plan.arch": single, "Lib/a.json": "1", "lib/b.json": "2" };
+  const given = release({ resources: ["Lib/a.json", "lib/b.json"] });
+  await expect(pack(project(split), given, { installed })).rejects.toThrow("lib/b.json is named twice");
+});
+
+it("names every line of the list that differs from the order while the files are right", async () => {
+  const change = async (edit: (list: Json) => void) => {
+    const folder = copy();
+    const list = JSON.parse(readFileSync(join(folder, "set.json"), "utf8"));
+    edit(list);
+    writeFileSync(join(folder, "set.json"), JSON.stringify(list));
+    return look(folder);
+  };
+  for (const [i, { path, use }] of whole.list.files.entries())
+    for (const [field, value, code] of [
+      ["digest", "0".repeat(64), "wrong-digest"],
+      ["size", 1, "wrong-size"],
+      ["note", "approved", "list-differs"],
+    ] as const) {
+      const report = await change((list) => (list.files[i][field] = value));
+      expect(report.findings).toEqual([{ code, path, use }]);
+      expect(answers(report)).toEqual(["refused", "yes", "yes", "yes"]);
+    }
+  for (const field of ["zlib", "note", "next"]) {
+    const report = await change((list) => (list[field] = "other"));
+    expect(report.findings).toEqual([{ code: "list-differs", path: "set.json" }]);
+  }
+});
+
+it("lets no source out as a font or a resource", async () => {
+  const secret = 'plan "Private" {\n  # the owner sells in May\n}\n';
+  const from = project({ "plan.arch": single, "private.arch": secret, "P.ARCH": secret });
+  for (const path of ["private.arch", "P.ARCH"])
+    for (const change of [{ font: path }, { resources: [path] }])
+      await expect(pack(from, release(change), { installed }), path).rejects.toThrow(/is a source/);
+  // An import may have any ending, and holds its comment whatever it is called.
+  const files = {
+    "plan.arch": swap(nested["plan.arch"], "lib/study.arch", "study.txt"),
+    "study.txt":
+      'plan "S" {\n  # the owner sells in May\n  component study_desk() { furniture desk at (0,0) size 1400x700 }\n}\n',
+  };
+  for (const change of [{ font: "study.txt" }, { resources: ["study.txt"] }])
+    await expect(pack(project(files), release(change), { installed })).rejects.toThrow(/study\.txt is a source/);
+});
+
 it("bounds what a hostile set can print", async () => {
   const many = await look(
     forge((_dir, list) => (list.files = Array.from({ length: 5000 }, (_, i) => ({ path: `../${i}`, use: "source" })))),

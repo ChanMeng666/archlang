@@ -114,6 +114,8 @@ sender which file it was. The set and the order give the reason only, under `wit
 | `redraw` | The sources draw each file again, byte for byte |
 | `nextEdit` | Both edits above put each opening where the sender's source put it |
 
+The places of an opening are compared to 1 mm, as everywhere on this page, since a plan's grid moves them that much.
+
 A source that says `at 3000 from start` in place of `at center` gives `redraw` yes and the other two no.
 `answer` is `complete` only when all three are yes and `findings` is empty, and only then is the exit code 0. It is
 `drawings only` when the sender held the sources back, `refused` when something is wrong and `unknown`
@@ -124,9 +126,9 @@ when something could not be checked. `findings` names each file with a `code`:
 | `differs-from-order` | Other bytes than agreed. `listAgrees` is true when somebody worked the digest in the set out again |
 | `missing`, `module-missing` | A file of the order, or one that a source imports, is not there |
 | `wrong-storey` | A drawing is listed under another storey. When its bytes are another storey's, `redraw` gives that storey in `shows` |
-| `path-twice`, `path-leaves-folder`, `path-not-plain`, `link` | Two entries are one file on some system, or a path leads elsewhere. For the first three nothing is opened |
+| `path-twice`, `path-leaves-folder`, `path-not-plain`, `link` | Two entries, or folders above them, are one on some system, or a path leads elsewhere. For the first three nothing is opened |
 | `not-listed`, `file-not-listed`, `not-in-order` | The list, the folder and the order do not name the same files |
-| `wrong-tool`, `wrong-entry`, `wrong-options`, `wrong-use`, `gaps-changed` | The list says something else than the order. The order counts |
+| `wrong-tool`, `wrong-entry`, `wrong-options`, `wrong-use`, `wrong-digest`, `wrong-size`, `gaps-changed`, `list-differs` | The list says something else than the order. The order counts |
 | `list-unreadable`, `not-readable`, `too-many-files`, `too-large` | The set cannot be read within the limits |
 
 The order is the only thing that can show a swap, so an order found inside the folder is refused. From a program,
@@ -134,7 +136,7 @@ The order is the only thing that can show a swap, so an order found inside the f
 
 - Comments and `level` blocks are the only things looked for. Names, labels, a `reason`, unused components and what
   stands outside the `level` blocks leave with the file, and some of it is drawn. Read them before you clear a source.
-- Resources and the font are sent as they are. Nothing looks inside them, and nothing checks the font's licence.
+- An `.arch` file, or any file the plan imports, cannot go as a resource or as the font. Others are sent as they are. Nothing looks inside them, and nothing checks the font's licence.
 - The same version of ArchLang has to redraw the files. With another one `redraw` is `unknown`. An SVG or a DXF
   names its font and does not hold it. Another version of the optional `pdfkit` can give other PDF bytes.
 - `nextEdit` has the limits below, so it stays `unknown` for a plan with storeys. It does not look at heights.

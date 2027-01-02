@@ -12,7 +12,7 @@ import { compile, isOptionalDepError, parse, toDxf, toPdf } from "@chanmeng666/a
 import { isMain } from "../../solver-host/native.mjs";
 import { check } from "../../solver-host/review.mjs";
 import { installedVersion } from "../handoff.mjs";
-import { nextEdits, read } from "./next-edit.mjs";
+import { nextEdits, read, samePlace } from "./next-edit.mjs";
 
 const FORMAT = "interchange-source-set/1";
 const LIST = "set.json";
@@ -37,8 +37,27 @@ export function badPath(path) {
     /^[^\\:*?"<>|\p{C}]+$/u.test(part) && !/[. ]$/.test(part) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(part);
   return path.split("/").every(plain) ? null : "path-not-plain";
 }
-/** Two spellings with one key are one file on some system. */
+/** Two spellings with one key are one file or folder on some system. */
 const pathKey = (path) => path.normalize("NFC").toLowerCase();
+
+/** Asks of each path in turn whether it, or a folder above it, is one seen before in another spelling or kind. */
+function clashes() {
+  const files = new Set([LIST]);
+  const folders = new Map();
+  return (path) => {
+    let clash = false;
+    for (let at = path.indexOf("/"); at >= 0; at = path.indexOf("/", at + 1)) {
+      const folder = path.slice(0, at);
+      const key = pathKey(folder);
+      if (files.has(key) || (folders.get(key) ?? folder) !== folder) clash = true;
+      if (!folders.has(key)) folders.set(key, folder);
+    }
+    const key = pathKey(path);
+    if (files.has(key) || folders.has(key)) clash = true;
+    files.add(key);
+    return clash;
+  };
+}
 
 /** The bytes of a real file under `root`. No folder on the way may be a link. */
 function bytesOf(root, path, max = MAX_BYTES) {
@@ -124,8 +143,8 @@ function readRelease(release) {
     check(!badPath(path), `${show(path)} is not a plain path inside the project`);
   check(!entry.includes("/"), "the project is the folder of the entry, so the entry is a file name");
   check(
-    resources.every((path) => !/\.arch$/i.test(path)),
-    "an .arch file is a source, not a resource",
+    [...resources, font ?? ""].every((path) => !/\.arch$/i.test(path)),
+    "an .arch file is a source, not a resource or a font",
   );
   return release;
 }
@@ -208,12 +227,16 @@ export async function pack(project, given, { installed = installedVersion() } = 
 
   const stopped = [...texts].flatMap(([path, text]) => notCleared(path, text, release));
   const listed = [];
+  const clash = clashes();
   const add = (path, use, bytes, more = {}) => {
-    check(pathKey(path) !== LIST, `${LIST} is the list's own name`);
-    check(![...files.keys()].some((p) => pathKey(p) === pathKey(path)), `${path} is named twice`);
+    check(!clash(path), `${path} is named twice, or a name in it is used in another spelling or for a file`);
     files.set(path, bytes);
     listed.push({ path, use, ...more, size: bytes.length, digest: sha(bytes) });
   };
+  // A file the plan imports may have any ending. It does not leave under another name for its use.
+  const imported = new Set([...texts.keys()].map(pathKey));
+  for (const path of [...release.resources, font ?? ""])
+    check(!imported.has(pathKey(path)), `${path} is a source of the plan, not a resource or a font`);
   if (!stopped.length) for (const [path, bytes] of originals) add(path, "source", bytes);
   for (const path of release.resources) add(path, "resource", load(path));
   if (font !== null) add(font, "font", load(font));
@@ -258,10 +281,9 @@ const USES = ["source", "resource", "font", "product"];
 function listProblems(files) {
   if (!Array.isArray(files) || !files.every(isObject)) return [{ code: "list-unreadable", path: LIST }];
   if (files.length > MAX_FILES) return [{ code: "too-many-files", path: LIST }];
-  const seen = new Set([LIST]);
+  const clash = clashes();
   return files.flatMap(({ path }) => {
-    const code = badPath(path) ?? (seen.has(pathKey(path)) ? "path-twice" : null);
-    if (typeof path === "string" && path.length <= MAX_PATH) seen.add(pathKey(path));
+    const code = badPath(path) ?? (clash(path) ? "path-twice" : null);
     return code ? [{ code, path: show(path) }] : [];
   });
 }
@@ -301,16 +323,22 @@ function readOrder(order) {
 /** What the set's own list says otherwise than the order. The order counts. */
 function listDiffers(list, order) {
   const out = [];
-  for (const [field, code] of Object.entries({ tool: "wrong-tool", entry: "wrong-entry", options: "wrong-options" }))
-    if (!same(list[field], order[field])) out.push({ code, path: LIST });
-  if (!same(list.withheld, order.withheld)) out.push({ code: "gaps-changed", path: LIST });
+  const codes = { tool: "wrong-tool", entry: "wrong-entry", options: "wrong-options", withheld: "gaps-changed" };
+  for (const field of new Set([...Object.keys(order), ...Object.keys(list)]))
+    if (field !== "files" && field !== "next" && !same(list[field], order[field]))
+      out.push({ code: codes[field] ?? "list-differs", path: LIST });
+  if (Object.hasOwn(list, "next")) out.push({ code: "list-differs", path: LIST });
   const wanted = new Map(order.files.map((f) => [f.path, f]));
   const listed = new Map(list.files.map((f) => [f.path, f]));
-  for (const [path, { use, level }] of wanted) {
+  for (const [path, want] of wanted) {
+    const { use, level } = want;
     const row = listed.get(path);
     if (!row) out.push({ code: "not-listed", path, use });
     else if (row.use !== use) out.push({ code: "wrong-use", path, use });
     else if (!same(row.level, level)) out.push({ code: "wrong-storey", path, use, level });
+    else if (row.digest !== want.digest) out.push({ code: "wrong-digest", path, use });
+    else if (row.size !== want.size) out.push({ code: "wrong-size", path, use });
+    else if (!same(row, want)) out.push({ code: "list-differs", path, use });
   }
   for (const path of listed.keys()) if (!wanted.has(path)) out.push({ code: "not-in-order", path });
   return out;
@@ -374,7 +402,8 @@ function followed(order, sources) {
     const ids = [...new Set([...agreed.keys(), ...got.map((o) => o.id)])];
     return ids.map((id) => {
       const [want, have] = [agreed.get(id), got.find((o) => o.id === id)?.got ?? null];
-      const status = want === null ? "no agreement" : want === undefined || !same(want, have) ? "no" : "yes";
+      const status =
+        want === null ? "no agreement" : want === undefined || !have || !samePlace(want, have) ? "no" : "yes";
       return { id, side, agreed: want ?? null, got: have, status, ...(refused && { reason: show(refused) }) };
     });
   });
@@ -440,7 +469,8 @@ export async function receive(folder, sent, { installed = installedVersion() } =
   const there = walk(folder);
   if (!there) return stop([{ code: "too-many-files", path: "." }]);
   const names = new Set([LIST, ...list.files.map((f) => f.path)]);
-  const findings = listDiffers(list, order);
+  const said = listDiffers(list, order);
+  const findings = [];
   for (const { path, link } of there)
     if (link || !names.has(path)) findings.push({ code: link ? "link" : "file-not-listed", path: show(path) });
 
@@ -456,7 +486,8 @@ export async function receive(folder, sent, { installed = installedVersion() } =
     bytes.set(path, got);
     // A list whose digests were worked out again agrees with its own files. That is said, and counts for nothing.
     if (sha(got) !== digest) {
-      const own = list.files.find((f) => f.path === path)?.digest === sha(got);
+      const row = list.files.find((f) => f.path === path);
+      const own = row?.digest === sha(got) && row.size === got.length;
       findings.push({ code: "differs-from-order", path, use, listAgrees: own });
     }
   }
@@ -466,7 +497,11 @@ export async function receive(folder, sent, { installed = installedVersion() } =
   for (const problem of sources.problems.values())
     if (!findings.some((f) => f.path === problem.path && f.code === "missing")) findings.push(problem);
 
+  // What the list says wrongly leaves the files themselves as they are.
   const lost = findings.some((f) => f.use && f.use !== "product");
+  // A digest worked out again is told once, with the file it was worked out from.
+  const again = new Set(findings.filter((f) => f.listAgrees).map((f) => f.path));
+  findings.unshift(...said.filter((f) => f.code !== "wrong-digest" || !again.has(f.path)));
   const original = order.withheld.length ? open("the source was held back") : { status: lost ? "no" : "yes" };
   const parts = [original, drawn, nextEdit].map((p) => p.status);
   const answer =

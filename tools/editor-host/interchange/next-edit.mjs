@@ -181,6 +181,9 @@ const editsOf = (box, width) => {
   ];
 };
 
+/** Two centres this close are one place: a plan's grid and whole millimetres move a centre that much. */
+export const samePlace = (a, b) => a.every((mm, i) => near(mm, b[i], POSITION));
+
 /** What each opening should do, from the source's own words, and what this draft does. */
 export function nextEdits(original, plan, width) {
   return editsOf(original.box, width).map(({ side, to }) => {
@@ -195,7 +198,7 @@ export function nextEdits(original, plan, width) {
     const openings = [...original.openings].map(([id, o]) => {
       const expected = o.relation ? centreBy(o.relation, o.side, next) : null;
       const got = moved?.openings.get(id)?.centre ?? null;
-      const agrees = expected && got ? expected.every((mm, i) => near(mm, got[i], POSITION)) : null;
+      const agrees = expected && got ? samePlace(expected, got) : null;
       return { id, expected, got, agrees };
     });
     return { side, to, ...(refused && { refused }), openings };
