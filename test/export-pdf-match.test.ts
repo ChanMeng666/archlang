@@ -33,7 +33,8 @@ const plan = (theme: string, more = "") => `plan "P" {
 /** An RGB triple as the operands pdfkit writes. */
 const op = (rgb: readonly number[]) => rgb.map((v) => v / 255).join(" ");
 
-describe.skipIf(!HAS_PDFKIT && !process.env.CI)("PDF colours are the SVG's", () => {
+// The first case of a run loads the PDF writer, its fonts and resvg, over the default 5 s on a busy Windows runner.
+describe.skipIf(!HAS_PDFKIT && !process.env.CI)("PDF colours are the SVG's", { timeout: 30_000 }, () => {
   it.each([
     ["rgb(200,0,0)", [200, 0, 0]],
     ["rgb(200 10 20)", [200, 10, 20]],
@@ -210,7 +211,7 @@ function origins(ops: readonly PdfOperator[]): { x: number; y: number; cos: numb
   return out;
 }
 
-describe.skipIf(!HAS_PDFKIT && !process.env.CI)("PDF text sits where the SVG's does", () => {
+describe.skipIf(!HAS_PDFKIT && !process.env.CI)("PDF text sits where the SVG's does", { timeout: 30_000 }, () => {
   /** How far resvg sets a string below its point for `central`, in ems, set as `src/backends/png.ts` sets it. */
   async function central(text: string): Promise<number> {
     const fontFiles = [await bundledFontPath(), (await cjkFont())!.path];
