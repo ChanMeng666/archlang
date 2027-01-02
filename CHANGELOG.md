@@ -27,8 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. Where moving the piece off one face would bring it
-  into the approach from the other, the hint says to move it along the wall. A doorway that such arms touch by no
-  more than 1 mm is now clear, as it is beside a rectangle. Pieces with a `size` read as before.
+  into the approach from the other, the hint says to move it along the wall. Which doorways are reported does not
+  change, and pieces with a `size` read as before.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across

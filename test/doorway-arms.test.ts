@@ -64,7 +64,7 @@ suite("a doorway between an outline's arms (RM9.1010)", () => {
     ["an arm that ends in the wall leaves nothing", open(250, 20), [0, 300]],
     ["arms that start at the jamb miss the doorway", open(250, 250, 2450), null],
     ["arms 1 mm past the jamb touch it, as a rectangle does", open(250, 250, 2449), null],
-    ["arms that reach 1 mm in do too", open(349, 349), null],
+    ["arms that each reach 1 mm in leave all but that", open(349, 349), [299, 1]],
     ["arms 2 mm past the jamb are in the doorway", open(250, 250, 2448), [200, 100]],
   ] as const)("%s", (_, pts, want) => {
     expect(left(plan(WALL, DOOR, island(pts)))).toEqual(want);

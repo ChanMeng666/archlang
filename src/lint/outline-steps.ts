@@ -41,15 +41,19 @@ export function partIn(ctx: LintContext, f: RFurniture, r: BBox): BBox | null {
 /**
  * {@link partIn} of an outline for several places inside `r`: what of it stands in each. The outline is clipped to `r`
  * once, and the clipped ring to each place, so a long outline is paid for once. Nothing is read past a refusal
- * ({@link outlinesUnread}).
+ * ({@link outlinesUnread}). With `touching`, a part too slight to overlap the place as a rectangle would is given too.
  */
-export function partsWithin(ctx: LintContext, poly: readonly Point[], r: BBox): (place: BBox) => BBox | null {
+export function partsWithin(
+  ctx: LintContext,
+  poly: readonly Point[],
+  r: BBox,
+): (place: BBox, touching?: boolean) => BBox | null {
   const take = takeOutline(ctx);
   const ring = take(clipSteps(poly)) ? clipToRect(poly, r) : [];
-  return (place) => {
+  return (place, touching) => {
     if (ring.length === 0 || !take(clipSteps(ring))) return null;
     const part = clippedFootprintBounds(ring, place);
-    return part && rectsOverlap(place, part) ? part : null;
+    return part && (touching || rectsOverlap(place, part)) ? part : null;
   };
 }
 

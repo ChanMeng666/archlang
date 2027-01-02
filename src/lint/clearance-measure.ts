@@ -112,13 +112,16 @@ function approachHit(
   const place = (lo: number, hi: number): BBox => ({ ...landing, [across]: lo, [size]: hi - lo });
   // Twice the depth holds the other side's approach as well, wherever the piece is moved by what it is short.
   const part = partsWithin(ctx, piece.poly, place(from - depth, end + depth));
-  const between = (lo: number, hi: number): BBox | null => part(place(lo, hi));
+  const between = (lo: number, hi: number, touching = false): BBox | null => part(place(lo, hi), touching);
   const hit = between(from, end);
   if (!hit) return null;
   const both = hit[across] < line && hit[across] + hit[size] > line;
-  const low = both ? between(from, line) : hit[across] < line ? hit : null;
-  const high = both ? between(line, end) : low ? null : hit;
-  if (outlinesUnread(ctx) || (!low && !high)) return null;
+  let low = both ? between(from, line) : hit[across] < line ? hit : null;
+  let high = both ? between(line, end) : low ? null : hit;
+  // Two arms that each reach in by a touch are in the approach together: each is read as slight as it is.
+  if (!low && !high) [low, high] = [between(from, line, true), between(line, end, true)];
+  if (outlinesUnread(ctx)) return null;
+  if (!low && !high) return { gap: gapOf(hit) };
   const below = low ? gapOf(low) : Infinity;
   const above = high ? gapOf(high) : Infinity;
   const gap = Math.min(below, above);
