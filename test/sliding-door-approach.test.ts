@@ -8,7 +8,11 @@
  */
 
 import { expect, it } from "vitest";
-import { compile, describe, lint, repair } from "../src/index.js";
+import { compile, describe, lint, repair, resolvePlan } from "../src/index.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { slideUnwritten } from "../src/lint/rules/doors.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 
 const CODES = ["W_DOORWAY_BLOCKED", "W_EXIT_APPROACH_BLOCKED"];
 const FRAMES = ["", " rotate 90", " rotate 180", " rotate 270", " mirror x", " mirror y", " rotate 90 mirror x"];
@@ -173,13 +177,15 @@ it("in a slanting wall it goes unmeasured as any door does, and a curved wall ta
   expect(compile(curved).diagnostics.map((d) => d.code)).toContain("E_DOOR_KIND_CURVED");
 });
 
-it("a door that writes no `slide` is told so, and offered `slide right` only where that clears the warning", () => {
-  const NOTE = "The door writes no `slide`, so the half that opens is the one drawn by default.";
-  const OFFER = `${NOTE} If it is the other half, write \`slide right\`.`;
-  const slides = (d: { hints?: string[] }) => d.hints!.filter((h) => h.includes("`slide"));
-  let offered = 0;
-  let kept = 0;
-  for (const kind of ["sliding", "glazed_sliding"])
+const NOTE = "The door writes no `slide`, so the half that opens is the one drawn by default.";
+const OFFER = `${NOTE} If it is the other half, write \`slide right\`.`;
+const slides = (d: { hints?: string[] }) => d.hints!.filter((h) => h.includes("`slide"));
+
+it.each(["sliding", "glazed_sliding"])(
+  "a %s door that writes no `slide` is told so, and offered `slide right` only where that clears the warning",
+  (kind) => {
+    let offered = 0;
+    let kept = 0;
     for (const [i, frame] of (kind === "sliding" ? FRAMES.slice(0, 4) : FRAMES.slice(4)).entries())
       for (const y of [200, 600])
         for (const [x, w] of [
@@ -201,9 +207,12 @@ it("a door that writes no `slide` is told so, and offered `slide right` only whe
           if (clears) offered++;
           else kept++;
         }
-  expect(offered).toBeGreaterThan(4);
-  expect(kept).toBeGreaterThan(4);
+    expect(offered).toBeGreaterThan(2);
+    expect(kept).toBeGreaterThan(2);
+  },
+);
 
+it("offers the word for every door of a statement or for none, and asks no exit's depth of a balcony door", () => {
   // One statement that draws two doors is offered the word only where it clears them both.
   const loop = (second: string) => `plan "P" {
     wall id=w exterior thickness 200 { (0,0) (12000,0) (12000,6000) (0,6000) close }
@@ -232,4 +241,23 @@ it("a door that writes no `slide` is told so, and offered `slide right` only whe
   // And behind a column.
   const [column] = warnings(hall("sliding at (4500,0) width 1800 wall w", "column at (4600,101) size 700x300"));
   expect(slides(column!)).toEqual([OFFER]);
+});
+
+it("counts what the offer reads: short of steps the line stays and the offer is left out", () => {
+  const src = hall("sliding at (4500,0) width 3000 wall w", "furniture sofa at (4600,200) size 1200x800");
+  const read = (left: number) => {
+    const skips: string[] = [];
+    const planSteps = { left };
+    const base = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, LINT_RULES);
+    const ctx = { ...base, building: { ...base.building, planSteps }, skip: (r: string) => skips.push(r) };
+    const door = ctx.doors.find((d) => d.doorKind === "sliding")!;
+    const sofa = ctx.furniture[0]!;
+    // The same sofa written many times over: more reads than a storey has free.
+    const many = { ...ctx, furniture: Array.from({ length: 4000 }, () => sofa) };
+    return { line: slideUnwritten(many, door), skips, spent: left - planSteps.left };
+  };
+  expect(read(0)).toEqual({ line: [NOTE], skips: ["hint-budget"], spent: 0 });
+  const full = read(5000);
+  expect(full).toMatchObject({ line: [OFFER], skips: [] });
+  expect(full.spent).toBeGreaterThan(0);
 });
