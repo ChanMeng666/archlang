@@ -40,6 +40,44 @@ const GUARDED = `plan "Guard" {
 }`;
 
 describe("repair — circulation guard", () => {
+  const replay = `plan "Walk" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  wall id=mid partition thickness 100 { (0,4000) (6000,4000) }
+  room id=hall at (0,0) size 6000x4000
+  room id=bed at (0,4000) size 6000x2000
+  door id=entry at (4200,0) width 900 wall shell swing out
+  door id=exit at (4100,4000) width 900 wall mid swing in
+  wall id=post partition thickness 100 { (2750,1200) (2750,1850) }
+  furniture table id=l at (150+0,1500) size 2350x400
+  furniture table id=r at (4400+0,1500) size 1450x400
+  furniture armchair id=bench at (2600,1500) size 600x600
+  furniture table id=late at (3300,1500) size 400x400
+  furniture chair id=reader at (2500,3000) size 400x400 facing bench
+}`;
+
+  it("retracts a walk refusal caused by a discarded push, but retains it on a real overlap", () => {
+    const trial = replay.replace("2600,1500", "2800,1500").replace(" facing bench", "");
+    expect(bottleneck(replay, "bed")).toBe(700);
+    expect(bottleneck(trial, "bed")).toBe(700);
+    expect(bottleneck(trial.replace("3300,1500", "3400,1500"), "bed")).toBeUndefined();
+    expect(repair(trial).unresolved.find((u) => u.id === "late")?.reason).toContain('would pinch the walk to "bed"');
+    const r = repair(replay);
+    expect(r.source).toBe(replay);
+    expect(r.unresolved.some((u) => u.id === "bench" && u.reason.includes("E_FACING_MISS"))).toBe(true);
+    expect(r.unresolved.filter((u) => u.id === "late")).toEqual([]);
+  });
+
+  it("reports a real wall fault on a fixture stopped during the discarded trial", () => {
+    const src = replay.replace("table id=late", "wc id=late");
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(lint(r.source).map((d) => d.code)).toContain("W_FIXTURE_FLOATING");
+    expect(r.unresolved.filter((u) => u.id === "late").map((u) => u.reason)).toEqual([
+      "is not against a wall — repair stopped it during a discarded trial. Adjust it manually.",
+    ]);
+  });
+
   it("declines a move that would pinch a room's walk, and reports it", () => {
     // Precondition: the bedroom walk is clear before repair, and the naive fix exists.
     expect(bottleneck(GUARDED, "bed")).toBeGreaterThanOrEqual(700);
