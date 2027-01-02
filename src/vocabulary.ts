@@ -21,10 +21,11 @@
  * token form only ever refuses a spurious substring hit the regex would have taken.
  *
  * The **use** vocabulary also carries a small, closed set of Spanish and Portuguese room words
- * (backlog NR.16, product-roadmap RM-D68), and {@link classifyLabelUses} alone compares tokens
+ * (backlog NR.16, product-roadmap RM-D68), and {@link classifyLabelUses} compares tokens
  * without accents ({@link foldAccents}: "Baño" and "Bano" are one word). Every other reader here —
- * `synonymMatchesLabel` (the concept matcher), `matchVocabulary`, `namesOpenAir`,
- * `nonResidentialWord` — compares exactly, as before. A label word is a convenience: an
+ * `synonymMatchesLabel` (a concept's English words), `matchVocabulary`, `namesOpenAir`,
+ * `nonResidentialWord` — compares exactly, as before. (A concept's es/pt phrases fold too:
+ * `phraseNamesLabel`, `vocabulary-words.ts`.) A label word is a convenience: an
  * authored `uses` is the language-neutral channel and always wins over this table.
  */
 
@@ -58,8 +59,9 @@ function foldAccents(s: string): string {
   return s;
 }
 
-/** {@link tokensOf} with accents folded ({@link foldAccents}): the use classifier's tokens only. */
-const foldedTokensOf = (s: string): string[] => foldAccents(normalizeLabel(s)).split(" ").filter(Boolean);
+/** {@link tokensOf} with accents folded ({@link foldAccents}): the use classifier's tokens, and
+ *  those a concept's Spanish and Portuguese phrases are read in (`phraseNamesLabel`). */
+export const foldedTokensOf = (s: string): string[] => foldAccents(normalizeLabel(s)).split(" ").filter(Boolean);
 
 /** One synonym token, with whether a fused numeric suffix may follow it. */
 interface SynToken {
@@ -359,7 +361,7 @@ const QUARTO_NOT_BEDROOM: readonly (readonly SynToken[])[] = Object.freeze(
 );
 
 /** Whether `run` stands in `labToks` as consecutive tokens from index `at` (each by {@link tokenEq}). */
-function runAt(labToks: readonly string[], at: number, run: readonly SynToken[]): boolean {
+export function runAt(labToks: readonly string[], at: number, run: readonly SynToken[]): boolean {
   if (at + run.length > labToks.length) return false;
   for (let k = 0; k < run.length; k++) if (!tokenEq(run[k]!, labToks[at + k]!)) return false;
   return true;
@@ -419,8 +421,7 @@ export interface LabelClassification {
  * `[bedroom]` (alias flagged), while "Kitchen Store" stays `[kitchen]` and "Family Store"
  * `[living]`, as they were.
  *
- * NR.16: the label's tokens and the table's words are compared without accents ({@link foldAccents}),
- * here alone. One guard is Portuguese: "quarto" gives no bedroom when every "quarto" in the label
+ * NR.16: the label's tokens and the table's words are compared without accents ({@link foldAccents}). One guard is Portuguese: "quarto" gives no bedroom when every "quarto" in the label
  * starts a phrase, read as consecutive words, that names something else ("Quarto de banho" is
  * `[bath]`, "Quarto de arrumos" `[storage]`), so "Quarto de casal com casa de banho" and "Quarto 1
  * / Quarto de banho" are `[bedroom, bath]`, as "Bedroom with en suite" is.

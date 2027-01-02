@@ -6,6 +6,8 @@ import {
   tokensOf,
   synTokens,
   tokensMatch,
+  foldedTokensOf,
+  runAt,
   prepareEntry,
   matchPrepared,
   type VocabEntry,
@@ -17,6 +19,27 @@ import {
  *  "Hallmark", and "Bedroom 2" still matches "bedroom". */
 export function synonymMatchesLabel(syn: string, label: string): boolean {
   return tokensMatch(synTokens(syn), tokensOf(label));
+}
+
+/**
+ * Whether one of `phrases` (Spanish or Portuguese) is what `label` names. Both languages put the
+ * noun first, so a phrase counts only as consecutive words at the start of the label, or of a part
+ * set off by `/`, `+` or `&`, past any token with no letter ("01 Recepción"). Read anywhere, as
+ * {@link synonymMatchesLabel} reads, "quarto principal" would be in "Quarto de banho principal" and
+ * in "Banheiro do quarto principal", which are bathrooms. Accents are folded on both sides.
+ *
+ * `notNext`: words that, straight after the phrase, make it name something else ("Recepción de
+ * mercancías" is a goods entrance).
+ */
+export function phraseNamesLabel(phrases: readonly string[], notNext: readonly string[], label: string): boolean {
+  const runs = phrases.map((p) => synTokens(p, true));
+  const stops = notNext.map((p) => synTokens(p, true));
+  return label.split(/[/+&]/).some((part) => {
+    const toks = foldedTokensOf(part);
+    const at = toks.findIndex((t) => /\p{L}/u.test(t));
+    if (at < 0) return false;
+    return runs.some((r) => runAt(toks, at, r) && !stops.some((s) => runAt(toks, at + r.length, s)));
+  });
 }
 
 /**
