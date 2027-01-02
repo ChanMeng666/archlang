@@ -188,6 +188,7 @@ export const RULES: Readonly<Record<string, ReadonlyArray<readonly [string, Rule
     ["labelAt.x", "own"],
     ["labelAt.y", "own"],
     ["boards.*", "same"],
+    ["floorOffset", "same"],
   ],
   outdoor: [...BOX, ["poly[].x", "coord"], ["poly[].y", "coord"], ["steps.*", "same"]],
   void: [

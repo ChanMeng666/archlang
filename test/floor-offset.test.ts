@@ -68,7 +68,8 @@ suite("`floor_offset` facts, print and Plan JSON", () => {
     const kitchen = d.heights!.rooms!.find((r) => r.id === "kitchen")!;
     expect(kitchen.floor_offset).toBe(300);
     expect(kitchen.elevation).toBe(300);
-    expect(kitchen.clear_height).toBe(2900);
+    // The storey reports no clear height of its own, so the room is given none.
+    expect(kitchen.clear_height).toBeUndefined();
     const living = d.heights!.rooms!.find((r) => r.id === "living")!;
     expect(living.floor_offset).toBe(0);
     expect(living.elevation).toBe(0);

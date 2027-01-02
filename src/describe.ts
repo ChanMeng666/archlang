@@ -50,6 +50,7 @@ import type {
 } from "./ir.js";
 import type { PlanNode, Point } from "./ast.js";
 import type { CeilingFacts } from "./datum.js";
+import { storeyHasFloorOffsets } from "./floor-offset.js";
 import { polygonBounds } from "./geometry/polygon.js";
 import { measuredRingAreaMm2 } from "./geometry/room-ring.js";
 import {
@@ -697,7 +698,7 @@ function summarizeStorey(
   // the resolver found (`groundOf`); here they are only printed, the embedment measured from this
   // storey's elevation by one exact subtraction.
   const terrain = siteBlock(ir)?.terrain;
-  const floorOffsets = ir._floorOffsetsAuthored === true;
+  const floorOffsets = storeyHasFloorOffsets(roomEls);
   const heightsBlock =
     heights ||
     ceiling !== undefined ||
@@ -1144,13 +1145,13 @@ function summarizeStorey(
               ? {
                   rooms: roomEls.map((r) => {
                     const offset = r.floorOffset ?? 0;
-                    const lid = ceiling?.clearHeight ?? ir.storeyHeight;
-                    const clear = lid - offset > 0 ? lid - offset : undefined;
+                    // Only from a clear height the storey itself reports: none is made up for the room.
+                    const clear = ceiling?.clearHeight === undefined ? 0 : ceiling.clearHeight - offset;
                     return {
                       id: r.id,
                       floor_offset: offset,
                       elevation: (datumElevation ?? ir.elevation) + offset,
-                      ...(clear !== undefined ? { clear_height: clear } : {}),
+                      ...(clear > 0 ? { clear_height: clear } : {}),
                     };
                   }),
                 }

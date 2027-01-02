@@ -41,7 +41,7 @@ import type { PlanNode } from "./ast.js";
 import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import type { WallSegment } from "./geometry.js";
-import type { RWall } from "./ir.js";
+import type { RRoom, RWall } from "./ir.js";
 import { fmt3, fmtMessage, plainDigits } from "./num-format.js";
 import { evaluateIn } from "./evaluator.js";
 import { ownStatement } from "./fix-producers.js";
@@ -293,6 +293,19 @@ export interface UnplacedOpening {
   fits?: boolean;
 }
 
+/** How far the lowest of `rooms` lies below the storey floor, in mm; 0 when none is sunken. The rooms of a group
+ *  are final before its openings resolve, so one array is read once. */
+function deepestFloor(rooms: readonly RRoom[]): number {
+  let depth = DEEPEST.get(rooms);
+  if (depth === undefined) {
+    depth = 0;
+    for (const r of rooms) depth = Math.max(depth, -(r.floorOffset ?? 0));
+    DEEPEST.set(rooms, depth);
+  }
+  return depth;
+}
+const DEEPEST = new WeakMap<readonly RRoom[], number>();
+
 /**
  * Resolve one opening's `sill`/`head` against its defaults and refuse anything impossible.
  *
@@ -369,9 +382,13 @@ export function resolveOpeningHeights(
     });
   }
 
+  // A head above the wall from a sunken room's floor can end below its top: `settleOpeningFloors`
+  // (`src/opening-floor.ts`) judges it once the floor it stands on is known.
+  const sunken = head > wallHeight && !unplaced && !onLanding && head <= wallHeight + deepestFloor(ctx.rooms);
+
   // Diagnose both constraints before recovering either height. A default substituted
   // for a refused head must never be reported as the head the author wrote.
-  if (known && !onLanding && headValid && head > wallHeight) {
+  if (known && !onLanding && !sunken && headValid && head > wallHeight) {
     const span = clauses.headSpan ?? stmtSpan;
     const authoredHere = unplaced?.wall?._heightAuthored ?? hostHeightAuthored(host, ctx.walls);
     const fits = sillValid && sill < wallHeight;
@@ -414,7 +431,7 @@ export function resolveOpeningHeights(
     sill = defaults.sill;
     if (sill >= head) head = defaults.head;
   }
-  if (!onLanding && head > wallHeight) {
+  if (!onLanding && !sunken && head > wallHeight) {
     head = wallHeight;
     if (sill >= head) sill = 0;
   }

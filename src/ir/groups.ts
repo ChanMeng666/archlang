@@ -682,7 +682,8 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
         kind: el.kind,
         ownerId: el.id,
         sill: el.kind === "opening" ? 0 : (el.sill ?? 0),
-        head: el.head,
+        // A wall is drawn flat, its openings from the storey floor: one of a sunken room ends at its top at most.
+        head: wall && (el._floor ?? 0) < 0 ? Math.min(el.head, wall.height) : el.head,
         ...(wall ? hostedSegment(el, wall) : {}),
         ...(el.jambs ? { jambs: el.jambs } : {}),
       });

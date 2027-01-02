@@ -686,7 +686,7 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
 }
 
 /** A written `floor_offset`, resolved onto the room; omitted stays absent. */
-function offsetOf(n: RoomNode, id: string, ctx: ResolveCtx): Pick<RRoom, "floorOffset"> {
+export function offsetOf(n: RoomNode, id: string, ctx: ResolveCtx): Pick<RRoom, "floorOffset"> {
   const v = resolveFloorOffset(n, id, ctx);
   return v === undefined ? {} : { floorOffset: v };
 }

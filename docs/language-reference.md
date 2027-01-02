@@ -2036,14 +2036,34 @@ A floor is a drawing fact: `describe()` and `lint()` read the plan as if it were
 JSON carries it as `rooms[].floor`. A word that is not one of the seven draws no pattern and raises
 `W_UNKNOWN_MATERIAL`, a compile warning that `describe --json` and `validate` report and `lint()` does not.
 
-**`floor_offset` raises or lowers the room's floor.** `floor_offset <mm>` is a signed length
-relative to the room's own storey: positive is up, omitted is 0. It is not grid-snapped.
-The storey's `elevation`, the datum, `site { ground }` and `terrain` never set it. A magnitude
-at least the storey height, or one that leaves no clear height, is `E_ROOM_FLOOR_OFFSET`. Overlapping
-rooms at different offsets are `E_ROOM_FLOOR_OFFSET_OVERLAP`. Writing the clause opens
-`describe().heights` and adds `heights.rooms[]` (`id`, `floor_offset`, `elevation`, and
-`clear_height` when known). The plan draws nothing new for the clause: no change-of-level
-line and no level tag (ADR 0021). Plan JSON carries the written value as `rooms[].floor_offset`.
+**`floor_offset` raises or lowers the room's floor.** `floor_offset <mm>` is a signed height from the
+storey's finished floor: positive is up, omitted is 0. It is not grid-snapped, and the storey's `elevation`, the
+datum, `site { ground }` and `terrain` never set it. It stands on every form of `room`, the rooms of a `strip`
+and `from walls at` included. A value beyond ±100,000, or one that raises the floor by the storey's `height` or
+more (3000 where none is written), is `E_ROOM_FLOOR_OFFSET`. A sunken floor has no storey limit.
+
+Two rooms that overlap must stand on one floor (`E_ROOM_FLOOR_OFFSET_OVERLAP`), so a sunken part of a large room is
+a room of its own, and the rest a polygon round it:
+
+```
+room id=living polygon (0,0) (7000,0) (7000,5000) (3000,5000) (3000,2000) (0,2000) label "Living"
+room id=pit at (0,2000) size 3000x3000 label "Pit" floor_offset -400
+```
+
+- **Facts.** On a storey where a room writes it, `describe().heights.rooms[]` lists every room with its `id`,
+  `floor_offset`, `elevation` (the finished floor from the datum) and, only where the storey reports a
+  `clear_height` of its own, that height less the offset. Like `slab` and `clear`, the clause does not count as a
+  written height for lint, Plan JSON or the quantities.
+- **Walls.** A wall's `height` is measured from the storey floor. Its top does not move with a room.
+- **Doors, windows and openings** measure `sill` and `head` from the higher floor of the rooms on their two faces,
+  with one room from that room's floor. With `floor_offset 300`, a window of `sill 900 head 2100` is glass from 1200
+  to 2400 above the storey floor, which is what `describe()` gives. An `opening` with no `head` ends at the wall's top.
+  A head above the wall is `E_OPENING_ABOVE_WALL`, and the roof and lining checks add the offset too. A door on a
+  stair landing stands on the landing.
+- **Headroom and WoFlV** are measured from the storey floor, so a room whose offset is not 0 is left out of both, with
+  the reason `floor-offset`.
+- **The drawing** is unchanged: no change-of-level line and no level tag (ADR 0021). `--view` and the 3D package
+  do not raise a floor yet. Plan JSON carries the written value as `rooms[].floor_offset`.
 
 **Where the name goes.** By default at the room's own centre — the rectangle's, the
 circle's, or [a polygon's area centroid](#polygonal-rooms-v123) — and a name that would

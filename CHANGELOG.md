@@ -99,6 +99,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `room … floor_offset <mm>` raises or lowers the finished floor of one room from its storey's floor, as in a
+  split-level kitchen or a sunken sitting area. Every form of `room` takes it, those of a `strip` and
+  `from walls at` included. `describe()` lists the floors in `heights.rooms[]`, and the `sill` and `head` of a door,
+  window or opening are counted from the higher floor beside it. A head that this puts above its wall is
+  `E_OPENING_ABOVE_WALL`. Headroom and the WoFlV areas leave such a room out and say why. The drawing does not
+  change, a plan that writes no `floor_offset` compiles as before, and the 3D package does not raise a floor yet.
+  [The room clause](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#room),
+  asked for and begun by luhtfiimanal in [#2693](https://github.com/ChanMeng666/archlang/issues/2693).
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.
 

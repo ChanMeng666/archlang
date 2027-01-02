@@ -22,7 +22,8 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
 const EXAMPLES = WHOLE.names.filter((n) => n.startsWith("examples/") && n.endsWith(".arch"));
 
 const INLINE: [digest: string, name: string][] = [
-  ["e64fdc1c7074548ca035741d962d1d92aadc813153deb8a2d96dfb9429ef1401", "every room form"],
+  // Taken again with the clause merged (RM9.975): the integration base without it gives this value too.
+  ["91b21a9bd89b127660b9f5c5099fe78945791b76654d92e0f55fd3beb4d59686", "every room form"],
   ["64c4ad1dd21b09927895ff0e557f4ad37f7bd241b677d299af9703f604814309", "a strip of rooms"],
   ["faf3d217fb1392adeb4f580109d71c3ccb6ac648e249c11c37bcae73515165cb", "id floor_offset"],
   ["74c8afbee76074da9ae8da0aa087ec1474adcb1b02b23c17c8125a173a32069f", "binding floor_offset"],

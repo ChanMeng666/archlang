@@ -400,9 +400,10 @@ export interface HeightFacts {
     ground_omitted?: import("../terrain.js").GroundOmitted;
   }[];
   /**
-   * Every room of this storey, in source order, when any room of the plan wrote `floor_offset`.
+   * Every room of this storey, in source order, when one of them wrote `floor_offset`.
    * `floor_offset` is the signed millimetres relative to the storey floor (0 when omitted);
-   * `elevation` is the storey's elevation plus that offset; `clear_height` is present when known.
+   * `elevation` is the storey's elevation plus that offset; `clear_height` is the storey's own
+   * {@link HeightFacts.clear_height} less the offset, present only where the storey reports one.
    */
   rooms?: {
     id: string;

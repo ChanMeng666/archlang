@@ -592,6 +592,10 @@ export interface RDoor extends RBase {
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */
   _head?: number;
+  /** The floor its heights are measured from, in mm above this storey's floor: the higher `floor_offset` of the
+   *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
+   *  {@link RDoor.head} stays as written. */
+  _floor?: number;
 }
 /** A window run out to a corner of two walls (`at corner <room>.<edge>`): its span ends on the
  *  other wall's outer face, so with the window on that wall no wall stands at the corner. */
@@ -653,6 +657,10 @@ export interface RWindow extends RBase {
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */
   _head?: number;
+  /** The floor its heights are measured from, in mm above this storey's floor: the higher `floor_offset` of the
+   *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
+   *  {@link RWindow.head} stays as written. */
+  _floor?: number;
 }
 export interface ROpening extends RBase {
   _jamb?: import("../opening-measure.js").JambReading;
@@ -700,6 +708,10 @@ export interface ROpening extends RBase {
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */
   _head?: number;
+  /** The floor its heights are measured from, in mm above this storey's floor: the higher `floor_offset` of the
+   *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
+   *  {@link ROpening.head} stays as written. */
+  _floor?: number;
 }
 export interface RFurniture extends RBase {
   /** The actual footprint for a polygon placement. Its extent is stored in at/size. */
@@ -1457,12 +1469,6 @@ export interface ResolvedPlan {
    * Internal: never serialized into the Scene/SVG/exports.
    */
   _heightsAuthored: boolean;
-  /**
-   * Did the SOURCE write `floor_offset` on any room? Opens `describe().heights` and
-   * `heights.rooms[]` without setting {@link _heightsAuthored}, so openings keep their
-   * historical height keys. Whole-plan, as {@link _heightsAuthored} is.
-   */
-  _floorOffsetsAuthored?: true;
   /**
    * The storey has a written, accepted `height`, its own `level` header's or the plan's: {@link storeyHeight}
    * is then no default, so the storey above may be measured from a surface below it
