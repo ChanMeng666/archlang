@@ -15,7 +15,7 @@ const shallow = (t: number) => `${wall(t)}
 room id=a at (0,${t / 2}) size 6000x${t / 2 - 100} uses living
 room id=b at (0,${-3000 - t / 2}) size 6000x3000 uses living`;
 
-function check(body: string, kind: string, between: string[], at: number | string = 3000, room = "a") {
+function check(body: string, kind: string, between: string[], at: number | string = 3000, room = "a", dark = 2) {
   const glass = kind === "door glazed_sliding";
   const src = `plan "Test" {
 ${body}
@@ -31,7 +31,8 @@ schedule openings
   if (kind === "window") {
     expect(s.windows[0]!.room).toBe(room);
     expect(light().windows[0]!.rooms.map((r) => r.room)).toEqual(between);
-    expect(codes).not.toContain("W_HABITABLE_NO_WINDOW");
+    // Both rooms are indoors, so the window lights neither (RM9.936), unless part of it faces undrawn ground.
+    expect(codes.filter((c) => c === "W_HABITABLE_NO_WINDOW")).toHaveLength(dark);
   } else {
     const connector = kind === "opening" ? s.openings[0]! : s.doors[0]!;
     expect(connector.between, src).toEqual(between);
@@ -100,8 +101,9 @@ room id=b at (0,-3200) size 6000x3000 uses living`;
 
 it.each([400, 800, 1000, 1200])("keeps a sole end contact opposite a full hit at %i mm", (t) => {
   // The aperture overlaps a by 350 mm of its 800 clear. Only the opposite room holds its centre, and it runs the
-  // whole clear span: a window lights both and is named by b, the longer.
-  for (const kind of ["door", "opening", "window"]) check(end(t), kind, ["a", "b"], 3100, "b");
+  // whole clear span: a window serves both and is named by b, the longer. The rest of it faces undrawn ground
+  // from b, which it lights. From a it looks into b.
+  for (const kind of ["door", "opening", "window"]) check(end(t), kind, ["a", "b"], 3100, "b", 1);
 });
 
 it("requires positive clear cover and the original end tolerance on the missed face", () => {

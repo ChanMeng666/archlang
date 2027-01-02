@@ -384,9 +384,25 @@ test.describe("home on a phone", () => {
     await hydrated(page);
     await jobs.nth(2).locator("a").click();
     await page.waitForURL(`**${hrefs[2]}`);
-    const heading = page.locator(`${hrefs[2]!.slice(hrefs[2]!.indexOf("#"))} .job__title`);
-    await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThanOrEqual(0);
-    await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(844 / 2);
+    // The address changes before the page does, and the home page's card has the same id: wait for the
+    // list only /use-cases draws, and measure the heading in it.
+    const list = page.locator(".jobs--full");
+    await list.waitFor();
+    const heading = list.locator(`${hrefs[2]!.slice(hrefs[2]!.indexOf("#"))} .job__title`);
+    // The new page shows at the home page's scroll position for a moment before it jumps. So both bounds
+    // are checked on one reading, and only once it equals the reading before it: the page has stopped.
+    let before = Number.NaN;
+    await expect
+      .poll(
+        async () => {
+          const y = (await heading.boundingBox())!.y;
+          const still = y === before;
+          before = y;
+          return still && y >= 0 && y < 844 / 2;
+        },
+        { message: "the job's heading comes to rest in the upper half of the screen" },
+      )
+      .toBe(true);
     for (const href of hrefs) await expect(page.locator(href.slice(href.indexOf("#")))).toHaveCount(1);
   });
 });

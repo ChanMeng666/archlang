@@ -246,6 +246,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `canonical-json.ts` | One text for one JSON value, whatever order its keys arrived in: RFC 8785 (JSON Canonicalization Scheme) for the values JSON.parse makes. No whitespace, keys sorted by UTF-16 code unit, strings and numbers as `JSON.stringify` writes them. | none |
+| `entry.ts` | Whether the server module is what this process was started to run, or was only imported. | none |
 | `json-bytes.ts` | The size of a value's compact JSON, counted without building it: {@link jsonBytesOver} walks the value the way `JSON.stringify` (no replacer, no indent) writes it and adds up the UTF-8 bytes it would write, stopping as soon as the count… | none |
 | `png.ts` | What `compile` says about `format:"png"`, written once. | none |
 | `server.ts` | ArchLang MCP server — a thin stdio Model Context Protocol shim over the `@chanmeng666/archlang` LIBRARY (never a subprocess of the CLI). Every tool wraps one pure, exported function; the core stays zero-dependency — the MCP SDK lives ONLY… | none |
@@ -634,6 +635,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `statement-print.ts` | Text printers for the LEAF (non-block) statement kinds — the element statements and the `set …` settings line. This is the one place `format.ts`'s pretty-printer, an element's own `resolve()` (a lint fix's replacement text) and Plan… | none |
 | `steps-height.ts` | The height of an `outdoor` surface's `steps` (card RM9.432): `describe()` reports it and `W_STAIR_RISER_TOO_HIGH` judges it, both from here. A surface is taken at its storey's floor, unless the foot of another flight reaches it ({@link… | none |
 | `stool-limits.ts` | The two figures of an island's stools that more than `./elements/seating.js` reads: that file loads on demand in the playground, where a number cannot wait for it. | none |
+| `suggest-places.ts` | Other places for an opening `suggest` offers, and other ways to hang its leaf (RM9.986): read only when the first choice, pasted, warns about where it stands. Each stretch of wall is judged by the measures `lint` reports with: the nib… | charges the step meter |
 | `suggest.ts` | `suggestTopology(source)` — topology repair suggestions as DATA, never applied. | charges the step meter |
 | `symbolic-facing.ts` | The facings an intent states by words that depend on the site. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `terrain-above.ts` | How far the ground stands above a level, as `describe()` prints it (`./terrain.ts` reads the ground). Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing reads this. | none |
@@ -710,6 +712,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `daylight.ts` | What lights a room besides a `window` in its walls (card RM9.528): a glazed door to the outside, and a window in the roof over it. Read by the daylight rules (`W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`, `W_ROOM_NOT_EQUATOR_FACING`)… | charges the step meter |
 | `demolished-runs.ts` | The runs a `status demolish` wall leaves open between two rooms, as connectors (`openRunsOf`; preview-and-remodel B3a, card RM9.543). | none |
 | `depends.ts` | `describe --facts depends` (plan-soundness card PS4.1): per element, what it is derived from. Opt-in; a summary that does not ask for it is unchanged by a byte. | charges the step meter |
+| `dim-reports.ts` | Which hand-written dimensions `W_DIM_INSIDE` and `W_DIM_OVERLAP` report (RM9.953). | none |
 | `door-column-width.ts` | How much of a doorway a column leaves open (RM9.503). The walk reads the same exposed parts as the landing check. A part within 1 mm of either face, including one inside the reveal, limits the width right at the threshold. Farther away it… | none |
 | `door-pair-spans.ts` | Where an edge of the access graph is measured, and how much of a pair of leaves is open (`./door-pairs.ts` joins them). Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing reads this. | none |
 | `door-pairs.ts` | A pair of door leaves written by hand is one doorway (RM1.3c, ruling RM-D137): two hinged `door`s on one straight run of wall, each hinged on its outer jamb, whose leaves close onto one shared latch jamb. A person passes through it as… | none |
@@ -1053,10 +1056,12 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `measure.ts` | The measured half of an advisory placement warning: **required, available, shortfall**. | none |
 | `missed-doors.ts` | The hints that name a door or opening a room has already, whose point joins it to nothing across a thick wall (card RM9.141). Shared by `W_ROOM_DISCONNECTED` (its only one) and `W_ROOM_UNREACHABLE` (it has another, to a room that is cut… | none |
 | `open-run-codes.ts` | The warnings that say how a person gets from room to room, or that two rooms are parted: each reads what demolished walls leave open (`openRunsRead`, `src/analyze/demolished-runs.ts`). On a storey where those were too many to read within… | none |
+| `outline-move.ts` | How far a piece drawn by its outline moves to clear a doorway's approach, for the hint of `W_DOORWAY_BLOCKED` (card RM9.1010). What an approach is short by is no such distance: an outline that runs into the wall has to come out of it… | none |
 | `outline-steps.ts` | The work the lint rules spend on furniture outlines, one allowance a storey, and the reads it pays for. | none |
 | `outside-rooms.ts` | The rooms outside a ring, for `src/lint/ring-by-roof.ts`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `overprint-ref.ts` | Which text a `W_ANNOTATION_OVERLAP` warning reports, and what it is printed over (card AL6), kept BESIDE the diagnostic in a `WeakMap`, never on it, as the ruleset reference is (`rule-ref.ts`, RM1.6b): `lint()` returns the same objects… | none |
 | `pair-steps.ts` | The step counts only the pair rules and their fixes read. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
+| `passable-door.ts` | The door widths a person still passes: what a hint may ask a door to become, so it never trades one warning for `W_DOOR_CLEARANCE` or `W_PATH_TOO_NARROW`. Read by the door, stair and circulation rules. | none |
 | `passing-climbs.ts` | The climbs that pass a storey which does not draw them, read by lint's storeys (`src/lint/storeys.ts`). Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads this (card RM9.627). | none |
 | `plan-steps.ts` | The steps one `lint()` run may spend over every storey of a plan (card RM9.151). | none |
 | `provenance.ts` | Where each lint ruleset number comes from, as data: a table parallel to {@link DEFAULT_RULESET} and {@link LINT_PROFILES}, keyed by profile and ruleset key, with the document, clause, edition and verification grade of every number.… | none |
@@ -1154,10 +1159,12 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-types.ts` | Room-type mapping (uses ⇄ RPLAN-style `room_type`) — ONE source of truth for Plan JSON and `describe()`'s `room_type` (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `schema.ts` | The Plan JSON Schema (2020-12), {@link PLAN_JSON_SCHEMA} — ONE source of truth; `scripts/gen-plan-schema.ts` only writes it to `schemas/plan.schema.json` (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `segment-select-text.ts` | The text Plan JSON accepts for a segment selector. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
+| `shared-dims.ts` | The dimensions one statement draws, as Plan JSON states them (RM9.953). | none |
 | `source-tokens.ts` | The two source-token formatters Plan JSON's projector and emitter share: a leaf module (no parser, no validator), so `to-json.ts` can print a token without loading `from-json.ts`. | none |
 | `to-json.ts` | `planToJson` — parse + resolve a plan, then project it OUT to the wire shape with the output-only enrichments (areas, `edges`, `input_graph`, `dropped`) (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `types.ts` | The Plan JSON wire shape (`version: 1`): every row interface and {@link PlanJson} itself. All coordinates are millimetres; areas m² (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `unknown-keys.ts` | The keys of a Plan JSON document that no reader knows (card RM9.548): each is named by `W_JSON_UNKNOWN_KEY`, with the key that was most likely meant, and is ignored as it always was. | none |
+| `unread-edits.ts` | What an edited document says that its way back does not draw (RM9.953). | none |
 
 ## `src/taste/`
 

@@ -406,6 +406,30 @@ describe(".gitleaks.toml: one exception, for digest rows, scoped by rule AND pla
     expect(REPORTED.filter((text) => loose.test(text))).not.toEqual([]);
   });
 
+  /** The lines of `text` that hold an exempt row with a comment after it: the nightly scan reports each one. */
+  const commentedRows = (text: string): number[] =>
+    text.split(/\r?\n/).flatMap((l, i) => {
+      const alone = l.replace(/\s*\/[/*].*$/, "");
+      return alone !== l && line.test(`\n${alone}`) ? [i + 1] : [];
+    });
+
+  it("no `access…` digest row in a top-level test file has a comment after it", () => {
+    // Proof that the reading finds one: each way to write the comment, with and without the comma.
+    for (const key of ["accessible", "examples/accessible.arch", "eval/goldens/accessible-bath.arch"]) {
+      const alone = `  ["${key}", "${hex}"]`;
+      for (const end of [", // was ab12", ",// was ab12", " // was ab12", ", /* was ab12 */"]) {
+        expect(commentedRows(`[\n${alone}${end}\n]`), `${key}${end}`).toEqual([2]);
+      }
+      expect(commentedRows(`[\n  // was ab12\n${alone},\n]`), key).toEqual([]);
+    }
+    const files = readdirSync(resolve(ROOT, "test")).filter((n) => place.test(`test/${n}`));
+    expect(files).toContain("byte-identity-baseline.ts");
+    expect(
+      files.flatMap((f) => commentedRows(read(`test/${f}`)).map((n) => `test/${f}:${n}`)),
+      "the nightly secret scan reads these rows as keys: move each comment to its own line above the row",
+    ).toEqual([]);
+  });
+
   it("every row the exception admits in a top-level test file names a corpus plan that exists", () => {
     // The scanner cannot know which names are plans; the repository can. A row it admits must key a
     // real plan, so a credential spelt as a digest row under an invented name fails here.

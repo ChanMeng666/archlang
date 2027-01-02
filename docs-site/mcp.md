@@ -68,6 +68,8 @@ Claude Code:
 claude mcp add archlang -- npx -y @chanmeng666/archlang-mcp
 ```
 
+To type less, `npx -y archlang-mcp` starts the same server.
+
 Claude Desktop (`claude_desktop_config.json`) and Cursor (`.cursor/mcp.json`):
 
 ```json

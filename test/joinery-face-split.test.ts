@@ -16,6 +16,6 @@ describe("a split with one face a wall (card RM9.570)", () => {
     expect(rows.filter(([, levels]) => levels > 0).length).toBeGreaterThan(60);
     // RM9.630: parallel jambs on curved doorways (was cd908759).
     // RM9.347: both bedroom windows moved (was cd908759).
-    expect(sha256(JSON.stringify(rows))).toBe("d9edabdb4657c7d650b6d58a5850864651e803a0ca985d291ca2ffa9523a2f0b"); // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 3ee8b15e). RM9.510: a free wall end stops on its last point (was 842cd25d).
+    expect(sha256(JSON.stringify(rows))).toBe("88b1c6955c888643134e6903a1426836feabdb2a115c7ead0d6a343012bc9824"); // RM9.949 (was d9edabdb); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 3ee8b15e). RM9.510: a free wall end stops on its last point (was 842cd25d).
   }, 60_000);
 });

@@ -266,11 +266,13 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   ["inline:void-placed", "277dc813a9db82a869fc08032d6e52309b61b16e0b2aa71f57464422abd9ca60"],
   // net room stamps and basis note (was 910eea99)
   // RM9.718 (was e3c27f34). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:void-in-tiling", "5348a4e1a23b91469103a68840ea7a70181c607dfc79920f56e353220c8bf41a"], // RM9.510: a free wall end stops on its last point (was 50ae486a).
+  // RM9.905 (was 5348a4e1). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:void-in-tiling", "7828fb3503f898ad2947da091995745638405fed41394fe4dc296dd20f069df6"], // RM9.510: a free wall end stops on its last point (was 50ae486a).
   // net room stamps and basis note (was 38eeac22)
   ["inline:balcony-rails", "7247143946cae4015d6b5cf92187b8045a9d6a7256d04588be90cd3d57d6d9e6"],
   // RM1.5b: a printed negative half rounds away from zero (was 9d9a1600). net room stamps and basis note (was 7bf19576)
-  ["inline:void-words-as-names", "28dc9253e31f925bb0fdcf54b5289be83055c1dd434bec0c46633a79df7e7019"],
+  // RM9.909 (was 28dc9253). W_BOUNDARY_NO_WALL measures to end-wall faces.
+  ["inline:void-words-as-names", "3dbc60aef8e1e86ccaf427c39be22cc34d88e576fcec3d5cf6d6a13b44b63463"],
   ["inline:void-refusals", "eb1f68a452587766a267b1ca78df2d4fc27aa43f8ae77007c6a8b5e17eb262c7"],
   ["inline:outdoor-polygon-and-rail-refusals", "8ffff9ee262d84a26645191896892c2f158fb4695f11ee045c662bdb644dcffa"],
 ]);
