@@ -222,12 +222,6 @@
       "coverage": "nearby only"
     },
     {
-      "functions": ["src/elements/door.ts:payShare", "src/elements/door.ts:shareOf"],
-      "bound": "shareOf stores the group's share before it pays for reading the rooms, so the payShare it calls finds it and goes no further.",
-      "test": "test/swing-shallow-rooms.test.ts",
-      "coverage": "nearby only"
-    },
-    {
       "functions": ["src/elements/glyphs-living.ts:arcEdges"],
       "bound": "Each split adds one to depth. Depth above 3 falls back to a line.",
       "test": "test/glyphs-living.test.ts",
