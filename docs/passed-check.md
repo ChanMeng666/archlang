@@ -3,28 +3,20 @@
 # What a passed check says, and what it does not
 
 ArchLang can check a floor plan for common mistakes, such as a room with no door or a bedroom with no
-window. A pass means the checks that ran did not find the mistakes they look for. It does not mean the
-home is comfortable to live in, allowed by the building rules where you are, or what you asked for.
+window. A pass means the checks that ran did not find the mistakes they look for. It does not tell you:
 
-Here is a plan that passes. Look at the hall: with the bedroom door open, there is little room left to walk
-by. No check looks for that.
+- whether the home has enough storage or a place to eat
+- whether local building rules allow it
+- whether it is what you asked for
+
+Here is [a plan that passes](https://github.com/ChanMeng666/archlang/blob/main/test/claims/l1.arch). Look at the
+hall: with the bedroom door open, there is little room left to walk by. No check looks for that.
 
 Ask a qualified person to read a plan before anyone builds from it.
 
-The rest of this page says what was checked, what was not, and where to look for yourself. All of it is
-**tested, not proven**. To read this page as plain text, or to give it to an agent, use
+The rest of this page says what was checked, what was not, and where to look for yourself. Where this page names
+a test, the claim is **tested, not proven**. To read this page as plain text, or to give it to an agent, use
 <https://archlang.uk/passed-check.md>.
-
-## What `compile()` does
-
-These hold for ArchLang's own elements. [Plugins](#what-can-make-a-pass-misleading) are your program's code.
-
-| What to expect | Tests that hold it |
-|---|---|
-| **Same input, same drawing.** One version of ArchLang, given the same source and the same options, returns the same bytes. | [recorded digests](../test/while-byte-identity.test.ts), [random plans compiled twice](../test/fuzz.test.ts) |
-| **It stops.** It counts the steps it works and the shapes it will draw. A plan past either count gets an error (`E_STEP_LIMIT`, `E_DRAWING_LIMIT`) and no drawing. The counts are never times, so they do not depend on your computer. | [steps](../test/step-budget.test.ts), [shapes](../test/drawing-budget.test.ts) |
-| **It reads nothing else.** No files, no network and no clock. Your program hands it any file the plan imports. | [the files it is handed](../test/world.test.ts), [a scan of the source](../test/docs-passed-check.test.ts) |
-| **The SVG holds these elements alone:** `svg`, `title`, `desc`, `defs`, `pattern`, `mask`, `g`, `rect`, `line`, `circle`, `path`, `polygon`, `text`, `tspan`. Text from the plan is escaped. There is no script in it. | [hostile text](../test/escape-fuzz.test.ts), [scripts and themes](../test/security.test.ts) |
 
 ## What the checks read
 
@@ -35,45 +27,46 @@ The checks come in 16 families. A family can skip a plan, or part of one, when i
 measure: a plan with no `site` gets no sunlight check. `validate` does not say so. `archlang lint plan.arch --json`
 does: `coverage.families` lists each family as `ran`, `partial` or `skipped`, with the reason.
 
-`ran` is not the same as "would have found it". A family that ran looked for what its row says and for
-nothing else. The [error catalogue](error-codes.md) has every code.
+`ran` is not the same as "would have found it". A family that ran looked for what its row says. The
+[error catalogue](error-codes.md) has every code, with exactly when it is reported.
 
 | Family | What it looks for | Codes |
 |---|---|---|
 | `rooms` | Each room by itself: its size, a door, a window in a bedroom, walls and fixtures where they are needed, and whether a car fits in a garage. | 8 |
-| `furniture` | Where each piece stands and faces: overlaps, walls, windows, stairs, the clear floor it needs, and a few sizes. | 22 |
-| `reachability` | Whether there is a way in, and whether every room can be reached from it without crossing a bedroom to get to a bathroom. | 4 |
-| `doors` | Each doorway: its width, the path of the leaf, what stands in front of it, and the wall beside it. | 9 |
-| `circulation` | The walk from the entrance to each room: how narrow it gets and how far round it goes. | 3 |
+| `furniture` | Where each piece stands and faces: the room it was given to, other pieces, walls, windows, stairs and holes in the floor. Also the clear floor it needs, and a few sizes. | 22 |
+| `reachability` | Whether there is a way in and every room can be reached from it. Also a bathroom reached only through a bedroom, and a door to the outside that opens over the storey below. | 4 |
+| `doors` | Each doorway: its width, the path of the leaf, what stands in front of it, the wall beside it, and a hole in the floor behind it. | 9 |
+| `circulation` | The walk from the entrance to each room: whether furniture leaves a way through, how narrow it gets and how far round it goes. | 3 |
 | `classification` | Whether a room's use had to be guessed from an unusual name. | 1 |
-| `annotation` | What is printed: dimensions, labels and the title block, where they collide, and an `expect` that matches nothing. | 9 |
-| `vertical` | Whether stairs, lifts and escalators line up from one storey to the next. | 3 |
+| `annotation` | What is printed: dimensions, labels and the title block, where they collide, a scale with no paper size, and an `expect` that matches nothing. | 9 |
+| `vertical` | Whether stairs, lifts and escalators line up, and run the same way, from one storey to the next. | 3 |
 | `orientation` | Whether the rooms people live in have a window on the sunnier side, on a plan that says which way that is. | 1 |
 | `outdoor` | Ground drawn over a room, and a balcony with no door. | 2 |
-| `privacy` | A route or a front door that leads through a bedroom or a bathroom, and how bathrooms open. | 4 |
-| `openings` | Doors and windows against their wall: its ends, its corners, each other, and a sloped roof or ceiling above. | 7 |
+| `privacy` | A route or a front door that leads through a bedroom or a bathroom, and how bathrooms open. Also a hall with no door out on a storey whose outside doors all lead to a balcony. | 4 |
+| `openings` | Doors and windows against their wall: its ends, its corners, each other, the rooms on both sides, and a sloped roof or ceiling above. | 7 |
 | `daylight` | Whether a living room, dining room or kitchen has a window. | 1 |
 | `contents` | Whether a furnished room holds the pieces that its use or its name calls for, such as seats at a table. | 3 |
-| `enclosure` | Whether walls close round the rooms, and whether rooms and roofs fit the building's outline. | 8 |
-| `stairs` | Each stair: how steep it is, its landings and headroom, the opening above it, and doors that open onto it. | 10 |
+| `enclosure` | Whether walls close round the rooms, whether rooms and roofs fit the building's outline, and whether two roofs over the same walls disagree about the height. | 8 |
+| `stairs` | Each stair: how steep it is, its landings, headroom and the roof over it, the opening above it, doors that open onto it, and the way from one stair to the next. | 10 |
 
 The limits behind these checks are advice. `archlang lint --rules` gives the source of each number and says
 when the number is ArchLang's own choice.
 
 ## What `lint` does not check by design
 
-Each limit keeps its number. When a limit is lifted its number is retired, so a gap in the list is normal.
+Each limit keeps its number. When a limit is lifted its number is retired and never used again, so a gap in the
+list is normal.
 Behind the numbers is [a folder of small plans](../test/claims), one for each limit that a plan can show.
 A test runs them, so a limit that no longer holds fails until its line is taken off this page.
 
 - **L1** `lint` does not check how much of a corridor's width an open door leaf takes up.
 - **L2** `lint` does not check that the serving side of a reception desk or a bar counter faces the right way. It knows only that the back of the piece belongs at a wall, so a desk turned to face its visitors can bring `W_FIXTURE_BACK_TO_ROOM`.
-- **L3** `lint` reports a tall unit in front of a window (`W_FURNITURE_OVER_WINDOW`), a hob under one (`W_HOB_UNDER_WINDOW`) and the head of a bed against a low one (`W_BED_HEAD_AT_WINDOW`). It does not report other low furniture under a window sill, such as a sofa or the long side of a bed: that is a choice of layout, not a mistake.
-- **L4** By default `lint` measures whether a person can walk through, not whether a wheelchair can. For that, run `archlang lint --profile accessibility-advisory`, which uses stricter numbers for door widths, room areas, the width of a route and the space beside a toilet.
+- **L3** `lint` reports a tall unit in front of a window, or a low piece against a window that reaches the floor (both `W_FURNITURE_OVER_WINDOW`), a hob under a window (`W_HOB_UNDER_WINDOW`) and the head of a bed against a low one (`W_BED_HEAD_AT_WINDOW`). Unless the window reaches the floor, it does not report other low furniture there, such as a sofa or the long side of a bed: that is a choice of layout, not a mistake.
+- **L4** By default `lint` measures whether a person can walk through, not whether a wheelchair can. For that, run `archlang lint --profile accessibility-advisory`, which uses stricter numbers for door widths, room areas, the width of a route, the space beside a toilet, the clear floor inside an exit and a door at the side of a stair. A plan that passes this profile too may still not work for someone who uses a wheelchair.
 - **L5** `dims auto walls` and `dims auto all` write the wall thicknesses, and a figure can stand on a room's floor when there is no clear place outside. That is how the drawing is made, and `lint` does not report it.
 - **L6** `lint` does not ask for a name on every room. A room with no `label` prints its area alone, so give each room a `label` before you issue the drawing.
 - **L7** `lint` checks furniture against the rooms of a home. What a restaurant, clinic or shop needs to work (counters, a commercial kitchen, staff routes, waiting seats) is not checked.
-- **L8** `lint` checks each room for the pieces its use needs. It does not judge whether the whole home lacks storage or a place to eat.
+- **L8** In a room that already has furniture, `lint` looks for the pieces some uses need, such as a bed in a bedroom. It does not judge whether the whole home lacks storage or a place to eat.
 - **L9** `lint` does not judge whether the floor area is shared out well. `archlang describe` gives the area of each room and the total.
 - **L10** `describe` measures a room both to the wall centrelines (`area_m2`) and inside the walls (`net_area_m2`). It cannot tell which one a brief means. The author decides, and `validate --intent` checks the area range the author wrote.
 - **L11** `lint` does not read the brief. `validate --intent` checks the requirements written in an [intent file](intent.md), and nobody checks the rest for you.
@@ -87,6 +80,17 @@ A test runs them, so a limit that no longer holds fails until its line is taken 
 | A plugin element | ArchLang takes the plugin's word for its size and for how much it draws. An exception in the plugin's code reaches your program. | Load plugins you trust. [Write an extension](https://archlang.uk/extend) says what a plugin must report. |
 | A page or app that shows the drawing alone | The SVG carries no warnings. A plan with warnings draws like one without. | Show the result of `lint` beside the drawing. |
 | A file that changed after the check | The result is about the text that was read, not about the file as it is now. | Check again after every edit. `archlang fmt plan.arch --json` prints a `source_hash`, and `archlang fix` and `archlang edit` refuse any other text with exit `4` when you pass it as `--expected-hash`. |
+
+## What to expect from the drawing
+
+These hold for ArchLang's own elements. [Plugins](#what-can-make-a-pass-misleading) are your program's code.
+
+| What to expect | Tests that hold it |
+|---|---|
+| **Same input, same drawing.** One version of ArchLang, given the same source and the same options, draws exactly the same file. | [recorded digests](../test/while-byte-identity.test.ts), [random plans compiled twice](../test/fuzz.test.ts) |
+| **It stops.** It counts the steps it works and the shapes it will draw. A plan past either count gets an error (`E_STEP_LIMIT`, `E_DRAWING_LIMIT`) and no drawing. The counts are never times, so they do not depend on your computer. | [steps](../test/step-budget.test.ts), [shapes](../test/drawing-budget.test.ts) |
+| **It reads nothing else.** No files, no network and no clock. Your program hands it any file the plan imports. | [the files it is handed](../test/world.test.ts), [a scan of the source](../test/docs-passed-check.test.ts) |
+| **The SVG holds these elements alone:** `svg`, `title`, `desc`, `defs`, `pattern`, `mask`, `g`, `rect`, `line`, `circle`, `path`, `polygon`, `text`, `tspan`. Text from the plan is escaped. There is no script in it. | [hostile text](../test/escape-fuzz.test.ts), [scripts and themes](../test/security.test.ts) |
 
 ## What a defect in ArchLang could do
 
@@ -103,10 +107,10 @@ A test runs them, so a limit that no longer holds fails until its line is taken 
 A script counts these from the repository.
 
 - 84 rules raise 95 warning codes in the 16 families above.
-- 102 pairs of small plans each hold one mistake and its repair. `lint` must report the mistake in 95 of them and stay quiet on every repair. It does not report the other 7 yet.
+- 102 pairs of small plans each hold one mistake and its repair. `lint` must report the mistake in 95 of them, and must not report that mistake on the repaired plan, under the default rules. It does not report the other 7. These plans were written to test the rules. They are not a sample of real plans, so the share says nothing about yours.
 - 38 example plans are compared with recorded results whenever the code changes.
-- 10 small plans hold the limits above.
-- Random plans and hostile text are compiled and checked for the promises in the first table.
+- Small plans show ten of the eleven limits above, and a test runs each of them.
+- Random plans and hostile text are compiled and checked for the promises [about the drawing](#what-to-expect-from-the-drawing).
 
 Tests show what happened on the plans they tried. They do not show that nothing else can go wrong.
 

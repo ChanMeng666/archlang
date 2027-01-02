@@ -1,5 +1,5 @@
 # `lint` does not check that the serving side of a reception desk or a bar counter faces the right way. It knows only that the back of the piece belongs at a wall, so a desk turned to face its visitors can bring `W_FIXTURE_BACK_TO_ROOM`.
-# expect: W_FIXTURE_BACK_TO_ROOM only on facing_visitors
+# expect: ran furniture; W_FIXTURE_BACK_TO_ROOM on facing_visitors
 plan "Reception desks" {
   room id=lobby at (0,0) size 6000x5000 label "Reception" uses office
   room id=annex at (6000,0) size 6000x5000 label "Second reception" uses office

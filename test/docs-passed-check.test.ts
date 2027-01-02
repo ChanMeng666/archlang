@@ -49,12 +49,17 @@ describe("docs/passed-check.md", () => {
     expect(() => familyTable(added, FAMILY_READS)).toThrow(/no sentence for the lint family acoustics/);
     const gone = LINT_RULES.filter((r) => r.family !== "daylight");
     expect(() => familyTable(gone, FAMILY_READS)).toThrow(/describes daylight, which no rule declares/);
+    // A code joins or leaves a family: the sentence is read again before the page is written.
+    const grown = [...LINT_RULES, { family: "daylight", codes: ["W_NOISE"] }];
+    expect(() => familyTable(grown, FAMILY_READS)).toThrow(/lint family daylight: W_NOISE is new\. Read its sentence/);
+    const shrunk = LINT_RULES.filter((r) => !r.codes.includes("W_ROOF_CONFLICT"));
+    expect(() => familyTable(shrunk, FAMILY_READS)).toThrow(/lint family enclosure: W_ROOF_CONFLICT is gone/);
     expect(() => fillSlots("{{rules}} {{new}}", { rules: "1" })).toThrow(/\{\{new\}\} has no value/);
     expect(() => fillSlots("{{rules}}", { rules: "1", codes: "2" })).toThrow(/no slot for codes/);
   });
 
   it("prints no typed count: each number before a counted noun comes from a slot", () => {
-    const nouns = "rules|warning codes|families|pairs|worked pairs|example plans|small plans";
+    const nouns = "rules|limits|warning codes|families|pairs|worked pairs|example plans|small plans";
     expect([...read(PASSED_CHECK_TEMPLATE).matchAll(new RegExp(`\\d+ (?:${nouns})\\b`, "g"))]).toEqual([]);
   });
 
@@ -70,9 +75,11 @@ describe("docs/passed-check.md", () => {
     const line = page.split("\n").find((l) => l.includes("pairs of small plans"))!;
     expect(line.match(/\d+/g)!.map(Number)).toEqual([twins.length, twins.length - waiting, waiting]);
     expect(printed("example plans")).toEqual([tracked.filter((f) => /^examples\/[^/]+\.arch$/.test(f)).length]);
-    expect(printed("small plans hold the limits")).toEqual([
-      tracked.filter((f) => f.startsWith(`${CLAIMS_DIR}/`) && f.endsWith(".arch")).length,
-    ]);
+    const shown = tracked.filter((f) => f.startsWith(`${CLAIMS_DIR}/`) && f.endsWith(".arch")).length;
+    const words = "zero one two three four five six seven eight nine ten eleven twelve".split(" ");
+    const said = /Small plans show (\w+) of the (\w+) limits above/.exec(page)!;
+    expect(words.indexOf(said[1]!)).toBe(shown);
+    expect(words.indexOf(said[2]!)).toBe(page.match(/^- \*\*L\d+\*\* /gm)!.length);
     expect(printed("rules raise")).toEqual([new Set(LINT_RULES.map((r) => r.name)).size]);
     // Each row of the shortcut table names the plan handed in at the start of its third cell.
     const rows = read("tools/editor-host/example/shortcuts/README.md").match(/^\|(?:[^|]+\|){2} `[a-z]+\.arch/gm)!;
@@ -85,11 +92,15 @@ describe("docs/passed-check.md", () => {
     expect(links.length).toBeGreaterThan(15);
     expect(links.filter((l) => !existsSync(join(dirname(PASSED_CHECK_PAGE), l)))).toEqual([]);
     expect(page.split("\n## ")[0]).toContain("<https://archlang.uk/passed-check.md>");
+    // The raw text and GitHub show no picture, so the sentence about the plan links to it.
+    expect(page).toContain(
+      `[a plan that passes](https://github.com/ChanMeng666/archlang/blob/main/${CLAIMS_DIR}/l1.arch)`,
+    );
     expect(read("README.md")).toContain("](https://archlang.uk/passed-check)");
   });
 
   it("keeps clear of words the page may not use", () => {
-    expect(page).toContain("**tested, not proven**");
+    expect(page).toContain("the claim is **tested, not proven**.");
     for (const re of [
       /\bfirst-ever\b/i,
       /\bthe only\b/i,

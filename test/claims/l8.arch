@@ -1,5 +1,5 @@
-# `lint` checks each room for the pieces its use needs. It does not judge whether the whole home lacks storage or a place to eat.
-# expect: silent contents
+# In a room that already has furniture, `lint` looks for the pieces some uses need, such as a bed in a bedroom. It does not judge whether the whole home lacks storage or a place to eat.
+# expect: ran contents
 plan "Nowhere to eat" {
   room id=living at (0,0) size 4000x4000 label "Living" uses living
   room id=bed at (4000,0) size 3500x4000 label "Bedroom" uses bedroom

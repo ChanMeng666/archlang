@@ -1,5 +1,5 @@
 # `dims auto walls` and `dims auto all` write the wall thicknesses, and a figure can stand on a room's floor when there is no clear place outside. That is how the drawing is made, and `lint` does not report it.
-# expect: silent annotation
+# expect: ran annotation
 plan "Wall thickness" {
   paper A3 landscape
   scale 1:100

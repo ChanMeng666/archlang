@@ -1,5 +1,5 @@
 # `lint` checks furniture against the rooms of a home. What a restaurant, clinic or shop needs to work (counters, a commercial kitchen, staff routes, waiting seats) is not checked.
-# expect: silent contents partial
+# expect: partial contents
 plan "Cafe with no seats" {
   room id=front at (0,0) size 6000x5000 label "Cafe"
   room id=kitchen at (6000,0) size 3500x5000 label "Kitchen" uses kitchen

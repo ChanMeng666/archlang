@@ -1,5 +1,5 @@
 # `lint` does not judge whether the floor area is shared out well. `archlang describe` gives the area of each room and the total.
-# expect: silent rooms; silent circulation
+# expect: ran rooms; ran circulation; describe rooms.0.area_m2 = 36; describe rooms.1.area_m2 = 18; describe totals.floor_area_m2 = 54
 plan "Large hall" {
   room id=hall at (0,0) size 6000x6000 label "Hall" uses hall
   room id=living at (6000,0) size 3000x6000 label "Living" uses living

@@ -1,5 +1,5 @@
 # `lint` does not check how much of a corridor's width an open door leaf takes up.
-# expect: silent doors; silent circulation
+# expect: ran doors; ran circulation
 plan "Corridor doors" {
   room id=hall at (0,0) size 6000x1400 label "Hall" uses hall
   room id=bed at (0,1400) size 3500x3600 label "Bedroom" uses bedroom
