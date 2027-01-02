@@ -23,6 +23,7 @@ import { boxesMeet, costedOverlapIndex, type GridBox } from "../geometry/grid-in
 import { crossPoints } from "../geometry/joinery.js";
 import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import type { ResolvedPlan, RRoom } from "../ir.js";
+import { pushAll } from "../many.js";
 import { DEFAULT_RULESET } from "../lint/ruleset.js";
 import { buildingOutlines } from "./building-outlines.js";
 import { onFace } from "./connectors.js";
@@ -142,7 +143,7 @@ export function openPorches(
     shells ??= rings();
     const round = shells.filter((s) => boxesMeet(s.box, box)).map((s) => s.loop);
     if (!round.length) return true;
-    for (const e of edges) cover.push(...within(e, round, sky));
+    for (const e of edges) pushAll(cover, within(e, round, sky));
     return gapped();
   };
   const known = new Map<string, boolean>();
