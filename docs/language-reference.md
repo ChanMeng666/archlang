@@ -2550,8 +2550,7 @@ or an `opening` removes the point that would end the span, that span
 is omitted. The other spans in a wall or opening chain remain. Declared
 axes can reach the curve even without rooms. A bay projecting past a
 straight facade keeps the straight facade as the reference. Walls that meet
-end to end count as one wall here, so splitting an outline into several
-`wall` statements changes none of this.
+end to end are read as one run, whether or not the outline has a gap elsewhere.
 
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
