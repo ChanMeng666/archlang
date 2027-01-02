@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { runArch } from "../../../test/helpers/cli.js";
 import { sha256Hex } from "../src/tools.js";
 import { call, codes, connect, TWO_ROOMS, TWO_STOREY } from "./helpers.js";
-import { replyText } from "../src/wording.js";
+import { inToolWords } from "./tool-words.js";
 
 const EXAMPLES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../examples");
 const example = (name: string) => readFileSync(resolve(EXAMPLES, `${name}.arch`), "utf8");
@@ -76,7 +76,9 @@ describe("describe without `room`, `level` or `select`", () => {
       const diagnostics = s.diagnostics.map((d) => diagnosticToJson(source, d));
       const { ok, ...facts } = s;
       const before = { ok, ...(ok ? {} : { error_kind: "source" }), ...facts, diagnostics };
-      expect(await askText({ source }), file).toBe(replyText({ ...before, source_hash: await sha256Hex(source) }));
+      expect(await askText({ source }), file).toBe(
+        JSON.stringify(inToolWords({ ...before, source_hash: await sha256Hex(source) })),
+      );
     }
   }, 60_000);
 });

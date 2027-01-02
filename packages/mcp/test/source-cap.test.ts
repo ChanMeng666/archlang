@@ -9,10 +9,7 @@ import { ERROR_CATALOG } from "@chanmeng666/archlang";
 import { AST_RESPONSE_CAP_BYTES, sha256Hex, STDIO_SOURCE_CAP_BYTES } from "../src/tools.js";
 import { createServer, STDIO_MESSAGE_CAP_BYTES, stdioTransport } from "../src/server.js";
 import { call, connect, payload, TINY } from "./helpers.js";
-import { replyText } from "../src/wording.js";
-
-/** What the CLI answers, in the words this server says it. */
-const inToolWords = <T>(reply: T): T => JSON.parse(replyText(reply)) as T;
+import { inToolWords } from "./tool-words.js";
 
 const read = vi.hoisted(() => ({ calls: [] as string[] }));
 vi.mock("@chanmeng666/archlang", async (importOriginal) => {

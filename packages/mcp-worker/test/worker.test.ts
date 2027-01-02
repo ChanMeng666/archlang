@@ -49,10 +49,7 @@ import {
   WHILE_PROOF_WORK,
 } from "../src/limits.js";
 import { PNG_HOSTED, VIEWER_URI } from "../src/server.js";
-import { replyText } from "../../mcp/src/wording.js";
-
-/** What the CLI answers, in the words this server says it. */
-const inToolWords = <T>(reply: T): T => JSON.parse(replyText(reply)) as T;
+import { inToolWords } from "../../mcp/test/tool-words.js";
 
 // Every call `fix` makes to the core's `while` prover, with the budget it had before and after it.
 const proofCalls = vi.hoisted(() => [] as { before?: number; after?: number; proven: number }[]);

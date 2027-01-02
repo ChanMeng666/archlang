@@ -27,10 +27,7 @@ import {
   STUDY_SHUT,
 } from "./keep-short.js";
 import { CUT_GLYPHS, cutRows } from "../../../test/tables/cut-glyphs.js";
-import { replyText } from "../../mcp/src/wording.js";
-
-/** What the CLI answers, in the words this server says it. */
-const inToolWords = <T>(reply: T): T => JSON.parse(replyText(reply)) as T;
+import { inToolWords } from "../../mcp/test/tool-words.js";
 
 // Node 18 has no global `crypto`, which the MCP transport calls (as in worker.test.ts); the scope
 // tests below call `validate` over `/mcp`.

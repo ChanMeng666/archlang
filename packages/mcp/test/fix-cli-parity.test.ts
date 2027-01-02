@@ -16,10 +16,7 @@ import { runArch } from "../../../test/helpers/cli.js";
 import { settleWorkerRpc, yieldToEventLoop } from "../../../test/helpers/event-loop.js";
 import { WHILE_PROOF_WORK } from "../../mcp-worker/src/limits.js";
 import { call, CLEAN, connect, TWO_STOREY } from "./helpers.js";
-import { replyText } from "../src/wording.js";
-
-/** What the CLI answers, in the words this server says it. */
-const inToolWords = <T>(reply: T): T => JSON.parse(replyText(reply)) as T;
+import { inToolWords } from "./tool-words.js";
 
 const SHELL = "  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\n";
 const plan = (body: string) => `plan "P" {\n${body}\n}\n`;

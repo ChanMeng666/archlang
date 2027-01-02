@@ -26,10 +26,7 @@ import { describe, expect, it } from "vitest";
 import { ECHO_NAME_MAX } from "../src/tools.js";
 import { runArch } from "../../../test/helpers/cli.js";
 import { call, CLEAN, connect, NARROW_DOOR, TINY, TWO_ROOMS } from "./helpers.js";
-import { replyText } from "../src/wording.js";
-
-/** What the CLI answers, in the words this server says it. */
-const inToolWords = <T>(reply: T): T => JSON.parse(replyText(reply)) as T;
+import { inToolWords } from "./tool-words.js";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 

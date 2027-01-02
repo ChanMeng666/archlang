@@ -8,10 +8,7 @@ import { describe, expect, it } from "vitest";
 import { runArch } from "../../../test/helpers/cli.js";
 import { HOSTED_REFUSAL_FIXES, hostedDiagnostic, hostedEntry, hostedFix } from "../src/hosted-fixes.js";
 import { call, connect } from "../../mcp/test/helpers.js";
-import { replyText } from "../../mcp/src/wording.js";
-
-/** What the CLI answers, in the words this server says it. */
-const inToolWords = <T>(reply: T): T => JSON.parse(replyText(reply)) as T;
+import { inToolWords } from "../../mcp/test/tool-words.js";
 
 describe("hosted fix wording", () => {
   it("covers exactly the catalogue fixes that require a shell, including every npx fix", () => {

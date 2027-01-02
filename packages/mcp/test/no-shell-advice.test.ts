@@ -10,23 +10,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { expect, it } from "vitest";
-import { buildManifest, ERROR_CATALOG, lintReport } from "../../../src/index.js";
+import { ERROR_CATALOG, lintReport } from "../../../src/index.js";
 import { replyText, toolWords } from "../src/wording.js";
 import { call, connect } from "./helpers.js";
+import { SHELL } from "./tool-words.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const COMMANDS = buildManifest("0.0.0").commands.flatMap((c) => [c.name, ...(c.aliases ?? [])]);
-
-/** A program to start, a command of the CLI's, or a flag. */
-const SHELL = new RegExp(
-  [
-    String.raw`\bnpx\b`,
-    String.raw`\bnpm (?:i|install|run|exec)\b`,
-    `\\barch(?:lang)? (?:${COMMANDS.join("|")})\\b`,
-    String.raw`(?:^|[^\w-])--[a-z]`,
-    "`[^`]* -[a-z]\\b[^`]*`",
-  ].join("|"),
-);
 
 /** Every sentence in `value`, apart from a plan's own text. */
 function strings(value: unknown, key = ""): string[] {
