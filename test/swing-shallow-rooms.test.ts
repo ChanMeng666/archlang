@@ -233,3 +233,30 @@ it("RM9.1066: floor on both faces still has no inside, and a room beside the doo
   expect([above.codes, below.codes]).toEqual([[], []]);
   expect(above.swing).not.toBe(below.swing);
 });
+
+/** The door's side in a plan, and in the same plan drawn through a component placed in each frame `turn` names. */
+const sides = (body: string): (string | undefined)[] => [
+  read(body).swing,
+  ...["", " rotate 90", " rotate 180", " rotate 270"].map(
+    (turn) => read(`  component c() {\n${body}\n  }\n  place c() as u at (20000,20000)${turn}`).swing,
+  ),
+];
+
+it("RM9.1066: a garage door follows a rectangle that ends short of the probe, and no other", () => {
+  const wall = "wall id=w exterior thickness 200 { (0,0) (6000,0) }";
+  const garage = (room: string) => `  ${wall}\n  room ${room}\n  door garage on w at 50% width 2400`;
+  // A wall drawn to the right has its `out` side above it, so a shallow room there takes the panel.
+  expect(sides(garage("at (0,-150) size 6000x150"))).toEqual(Array(5).fill("out"));
+  expect(sides(garage("at (0,0) size 6000x150"))).toEqual(Array(5).fill("in"));
+  // A deep room stands 250 off the wall's line, past the point 200 off it that is read: as before, no side.
+  const off = "at (0,-3250) size 6000x3000";
+  expect(sides(garage(off))).toEqual(Array(5).fill("in"));
+  expect(read(`  ${wall}\n  room ${off}\n  door on w at 50% width 900 swing inward`).codes).toEqual(["E_SWING_SIDE"]);
+});
+
+it("RM9.1066: a four-panel glazed_sliding door reads the same side", () => {
+  const wall = "wall id=w exterior thickness 200 { (0,0) (6000,0) }";
+  const patio = (room: string) => `  ${wall}\n  room ${room}\n  door glazed_sliding on w at 50% width 2700 slide both`;
+  expect(sides(patio("at (0,-150) size 6000x150"))).toEqual(Array(5).fill("out"));
+  expect(sides(patio("at (0,-3250) size 6000x3000"))).toEqual(Array(5).fill("in"));
+});

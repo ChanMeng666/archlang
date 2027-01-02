@@ -623,6 +623,9 @@ suite("W_LENGTH_IN_METRES on an opening's width and a polygon room (U.2a)", () =
   it("under a grid it stands instead of the snap, and is charged only when it reports", () => {
     expect(raised(wide("door", "0.9", "  grid 100\n"))).toEqual(["W_LENGTH_IN_METRES"]);
     expect(raised(ring("(0,0) (4,0) (4,3) (0,3)", "  grid 2\n"))).toEqual(["W_LENGTH_IN_METRES"]);
+    // A coarse grid also rounds the ring to one point, which is an error of its own and stays beside the warning.
+    const coarse = compile(ring("(0,0) (4,0) (4,3) (0,3)", "  grid 100\n"), { noCache: true });
+    expect(coarse.diagnostics.map((d) => d.code).sort()).toEqual(["E_ROOM_POLY_DEGENERATE", "W_LENGTH_IN_METRES"]);
     expect(stepsOf(wide("door", "0.9")) - stepsOf(wide("door", "900"))).toBe(DIAGNOSTIC_STEPS);
     const r = (p: string) => stepsOf(ring(p));
     expect(r("(0,0) (4,0) (4,3)") - r("(0,0) (4000,0) (4000,3000)")).toBe(DIAGNOSTIC_STEPS);

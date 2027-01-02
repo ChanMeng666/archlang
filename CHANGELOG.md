@@ -11,20 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Behaviour change.** A door, window or opening `width` under 10 mm, such as `width 0.9`, and a `polygon` room with every
   coordinate under 100 mm now raise `W_LENGTH_IN_METRES`, as a room or furniture size does. They were drawn a few
-  millimetres wide without a word. Where the lengths are written as numbers the hint gives the clause in millimetres (`width 900`).
-  A length with its unit, such as `0.9m` or `8mm`, is never reported, and the drawing doesn't change. A plan with such a length
+  millimetres wide and nothing named the unit as the cause. Where the lengths are written as numbers the hint gives the clause in millimetres (`width 900`).
+  A length written with its unit, such as `0.9m` or `8mm`, is not reported. One worked out from it can be (`width 2 * 4mm`). The
+  drawing doesn't change. A plan with such a length
   can now fail `lint --strict`. See [`W_LENGTH_IN_METRES`](https://archlang.uk/error-codes#w_length_in_metres).
 - When no position fits a `sliding` or `glazed_sliding` door, `E_OPENING_NIB` no longer suggests a width under 1520 mm.
   Only half of such a door opens, so a narrower one brought `W_PATH_TOO_NARROW` next. Where the wall has no room for 1520 mm,
   no width is suggested. See [`E_OPENING_NIB`](https://archlang.uk/error-codes#e_opening_nib).
 - `swing inward` and `swing outward` work beside a rectangular room shallower than its wall is thick. They stopped
   with `E_SWING_SIDE`, although `swing into <room>` worked. A `garage` door's open panel follows the same side there.
-  Doors beside deeper rooms draw as before. See [`E_SWING_SIDE`](https://archlang.uk/error-codes#e_swing_side).
-- A three- or four-letter keyword with two neighbouring letters swapped, such as `wlal` or `romo`, now gets a
+  Doors beside rooms at least as deep as the wall is thick draw as before. See [`E_SWING_SIDE`](https://archlang.uk/error-codes#e_swing_side).
+- A three- or four-letter statement or clause word with two neighbouring letters swapped, such as `wlal` or `romo`, now gets a
   "did you mean" hint and a fix. Longer words already did.
-- A statement that cannot be read no longer brings a second report. Where it was all a plan would have drawn,
-  `W_EMPTY_PLAN` came beside its `E_PARSE` and said nothing new. A plan with nothing written in it still gets the
-  warning. See [`W_EMPTY_PLAN`](https://archlang.uk/error-codes#w_empty_plan).
+- Where a statement that cannot be read was all a plan would have drawn, its `E_PARSE` no longer brings
+  `W_EMPTY_PLAN` as well. The warning stays where no drawing was lost: an empty plan, a broken setting such as `units cm`, or a
+  broken statement in a component that is never placed. See [`W_EMPTY_PLAN`](https://archlang.uk/error-codes#w_empty_plan).
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns

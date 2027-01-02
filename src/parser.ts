@@ -8,7 +8,14 @@ import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
 import { describeToken as describe, IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { commitRefSpans, recordIdSpan, recordRoofClause, recordWordSpan, takeRefSpans } from "./id-spans.js";
+import {
+  commitRefSpans,
+  drawsNothing,
+  recordIdSpan,
+  recordRoofClause,
+  recordWordSpan,
+  takeRefSpans,
+} from "./id-spans.js";
 import { LEVEL_MIX_FIX, STRIP_PLACE } from "./level-mix-fix.js";
 import { capDiagnostics, isLimitClass, MAX_DIAGNOSTICS } from "./diagnostics.js";
 import type {
@@ -3198,7 +3205,15 @@ class Parser {
     if (!(e instanceof ParseError)) throw e;
     this.#report(e.diagnostic);
     this.#synchronize(t.start);
-    return { kind: "error", id: "", line: t.line, message: e.message, span: this.#spanFrom(t.start) };
+    const lost: Statement = {
+      kind: "error",
+      id: "",
+      line: t.line,
+      message: e.message,
+      span: this.#spanFrom(t.start),
+    };
+    if (PLAN_WIDE.has(t.value) || t.value === "let" || t.value === "keep") drawsNothing.add(lost);
+    return lost;
   }
 
   #parseBlockBodyInner(components: Map<string, ComponentDef>, selfName?: string): Statement[] {

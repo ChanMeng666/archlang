@@ -2950,7 +2950,8 @@ and `slide` because the leaf travels **up**, not around a jamb and not along the
 `swing` because the panel parks overhead *inside the building*, and which side that is is a
 fact about the plan. For walls at least 400 mm thick, the resolver looks for floor 1 mm
 past each face. If both sides give the same answer, it checks again one wall thickness
-from the centreline. On thinner walls it uses only that second distance. (When neither side is a room — a garage door in
+from the centreline. On thinner walls it uses that second distance, and where it finds no floor there, a
+rectangular room that ends before it. (When neither side is a room — a garage door in
 a garden wall — the projection falls back to the wall's own `+normal` side.) And `open`
 because a sectional door retracts **vertically, out of the plan's cut plane**: there is no
 intermediate position a plan can draw, so a clause that changed nothing would be silent-error

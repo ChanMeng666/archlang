@@ -531,6 +531,12 @@ suite("vertical circulation — byte identity and determinism", () => {
     for (const body of broken) expect(codes(body), body).toEqual(["E_PARSE"]);
     // Nothing was lost: the plan is empty because nothing was written.
     for (const body of ["", "let W = 3000"]) expect(codes(body), body).toEqual(["W_EMPTY_PLAN"]);
+    // Nor by a broken setting, or a broken name: the plan would be empty with them put right.
+    for (const body of ["units cm", "grid x", "theme {", "let = 3", "component c() { romo at (0,0) }"]) {
+      expect(codes(body), body).toContain("E_PARSE");
+      expect(codes(body), body).toContain("W_EMPTY_PLAN");
+    }
+    expect(codes("units cm\n  room id=r at (0,0) sise 3000x3000")).not.toContain("W_EMPTY_PLAN");
   });
 
   it("a stair keeps the plan drawable — `W_EMPTY_PLAN` is not raised for a stair-only plan", () => {

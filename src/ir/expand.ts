@@ -25,7 +25,7 @@ import { moduleBindings, nearest } from "../import.js";
 import { type Registry, setReads } from "../registry.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
-import { roofClauseOf, wordSpanOf } from "../id-spans.js";
+import { drawsNothing, roofClauseOf, wordSpanOf } from "../id-spans.js";
 import { scopeTrace } from "../scope-trace.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
@@ -892,7 +892,7 @@ function expandScopeFrame(
         // A statement that failed to parse — already reported as a diagnostic at
         // parse time. It carries no geometry, so there is nothing to expand, and a plan left
         // empty by it is that error's (no `W_EMPTY_PLAN`, U.5).
-        if (ectx.errorValue) ectx.errorValue.skipped = true;
+        if (ectx.errorValue && !drawsNothing.has(stmt)) ectx.errorValue.skipped = true;
         break;
       case "level":
         // Storeys are partitioned OUT of the body before a level is resolved (see

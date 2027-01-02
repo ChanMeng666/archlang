@@ -1771,7 +1771,7 @@ were not re-run when filing. Re-measure before building on one.
 - U.1 · The balcony door is treated as a place a walk arrives from — done by #698 → archived (lab)
 - U.2 · Metres compile silently — done by #704 → archived (lab)
 
-### U.2a · Metres still compile silently outside a room size and a wall thickness — `todo`
+### U.2a · Metres still compile silently outside a room size and a wall thickness (done; to archive) — `note`
 
 **Observed (AF0 probe on `main` at `7fd0c469`, `arch compile --json` then `arch lint --json`).**
 In one plan with a 200 mm wall, these compiled with `ok: true` and no `W_LENGTH_IN_METRES`:
@@ -1812,7 +1812,7 @@ a new diagnostic moves `lint()` only for plans that write such a label.
 `describe()`/`lint()` over the examples are byte-identical (verify that no example writes a
 label on a drawn symbol). **Size:** S.
 
-### U.5 · A parse error that drops a plan's only drawable statement adds a `W_EMPTY_PLAN` (narrowed) — `todo`
+### U.5 · A parse error that drops a plan's only drawable statement adds a `W_EMPTY_PLAN` (done; to archive) — `note`
 
 **Narrowed (AF0, re-checked against the code).** The rule-6 half is done by PR #790 (CO-1):
 `id=` may follow the kind word of `furniture`, `door`, `window`, `outdoor` and `wall`
