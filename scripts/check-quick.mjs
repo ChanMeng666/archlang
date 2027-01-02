@@ -16,6 +16,7 @@
  * What it runs, all on the files this branch changed (against the merge base with origin/main,
  * plus uncommitted and untracked files), the cheap checks first:
  *   1. Flag stale 3D source hashes (including edits to comments). Biome on the changed files it can read.
+ *      With `CHANGELOG.md` changed, the links of its newest section: a Release copies it, so each is absolute.
  *   2. `check:drift`, unless every change is a test-folder file no generator reads or writes
  *      (`driftWanted`: gen:test-index and gen:surface scan test code, and gen:workspace-seams
  *      reads test/workspace-seams.allow.ts).
@@ -54,6 +55,8 @@
  *      tests whose expectations are written by hand, the snapshots and those named after a changed module that the
  *      rules above left out (`handTests`; within 60 recorded seconds, and besides them each changed module's nearest
  *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
+ *      Last come the tests named after the folder of a changed module (`folderTests`; 80 recorded seconds a folder) and
+ *      those named after what the changed lines speak of (`lineTests`; 50 recorded seconds; card TR62).
  *      `release-compat` runs beyond the cap for changes to .ts files reached from the public core entry or the test itself, including MCP tools.
  *      `public-surface` runs for the core entry graph and its surface map. Tests that check published samples
  *      for warnings run for lint, finish and repair inputs and the sample sources they read. Neither costs a slot.
@@ -74,6 +77,7 @@
  *      overrun and warns under 500 bytes of headroom.
  *      It reuses a `dist/` recorded as built from this source: 7 s, else 36 s (2026-12, four cores; RM9.602).
  *      On a Node the playground's Vite cannot run on (18) it is left to CI, said in the plan and at the end, no failure.
+ * A step that never came up (a command line cmd.exe refuses) is said to have not started, not to have failed (card TR62).
  * Every step runs whatever the ones before it did, and the end names each that failed: a moved pin in the first
  * test run no longer hides the related tests in the last (RM9.573). The exit code is the first failing step's.
  *
@@ -110,8 +114,10 @@ import {
   assetNote,
   digestTableNote,
   driftWanted,
+  FOLDER_SECS,
   generatedArtifacts,
   HAND_SECS,
+  LINE_SECS,
   linkedModules,
   PINS_3D_SECS,
   missingBuild,
@@ -207,6 +213,13 @@ function vitestSteps(name, list, files, reporters) {
 }
 
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+/** The unified diff of `src/`, uncommitted edits included. */
+const gitDiff = (base) =>
+  execFileSync("git", ["diff", "--no-color", "--no-ext-diff", "--unified=3", base, "--", "src"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+  });
 const lines = (s) =>
   s
     .split("\n")
@@ -250,10 +263,11 @@ function preflight() {
   return dist;
 }
 
-/** Run one step to its end; its exit code. */
+/** Run one step to its end; its exit code. `s.onFailedStart` is called when no process came up. */
 function runStep(dist, s) {
   if (s.tooLong) {
     console.error(`${s.name} did not start: the command for ${s.files[0]} alone is too long.`);
+    s.onFailedStart?.();
     return 1;
   }
   return dist.run(s.cmd, s.args, {
@@ -261,6 +275,7 @@ function runStep(dist, s) {
     stdio: "inherit",
     shell: process.platform === "win32",
     env: { ...process.env, ...s.env },
+    onFailedStart: s.onFailedStart,
   });
 }
 
@@ -505,6 +520,17 @@ if (driftDue) {
   });
 }
 
+// The Release copies the newest section of the root CHANGELOG.md, where a relative link has nothing to resolve
+// against. CI's `CHANGELOG under [Unreleased]` job was the first to say so (card TR62).
+if (changed.includes("CHANGELOG.md")) {
+  steps.push({
+    name: "changelog links (the newest section, which a Release copies)",
+    cmd: "node",
+    args: ["scripts/check-changelog-unreleased.mjs", "--links"],
+    onFail: "Write each link it names as the absolute address it gives.",
+  });
+}
+
 steps.push(...typechecks);
 const srcCodeChanged = codeChanged.some((f) => f.startsWith("src/"));
 if (srcCodeChanged) {
@@ -530,6 +556,8 @@ const EXTRA_LABELS = {
   wakeRules: "tests this kind of change has failed in CI",
   publishedSamples: `published samples checked for warnings (${SAMPLE_SECS}s including the public surface)`,
   handTests: "tests whose expectations are written by hand (snapshots, and tests named after a changed module)",
+  folderTests: `tests named after a changed module's folder (within ${FOLDER_SECS}s of recorded time each)`,
+  lineTests: `tests of what the changed lines speak of (within ${LINE_SECS}s of recorded time)`,
   pins3d: `the 3D package's pins this change can move (within ${PINS_3D_SECS}s of recorded time)`,
   corpusPins: `corpus pins reachable from src/ (within ${PIN_SECS}s of recorded time)`,
 };
@@ -551,6 +579,8 @@ if (!flag("--no-tests")) {
     mine,
     files,
     related,
+    // Three context lines: an edit inside a block about plugins need not name one itself.
+    diff: gitDiff(mergeBase),
     gone,
     max: MAX,
     pinSecs: PIN_SECS,
@@ -704,10 +734,27 @@ const slow = [];
 for (const s of steps) {
   const t0 = Date.now();
   console.log(`\n▶ ${s.name}`);
-  const status = await runStep(dist, s.slowTests ? { ...s, env: { ...s.env, SLOW_TESTS_OUT: slowOut } } : s);
+  let started = true;
+  const onFailedStart = () => {
+    started = false;
+  };
+  const env = s.slowTests ? { ...s.env, SLOW_TESTS_OUT: slowOut } : s.env;
+  const status = await runStep(dist, { ...s, env, onFailedStart });
+  // On Windows a shell comes up even when it then refuses the command, so a vitest step counts as started only once
+  // its reporter says so (`<report>.started`).
+  if (s.slowTests && status !== 0 && !existsSync(slowOut) && !existsSync(`${slowOut}.started`)) started = false;
+  rmSync(`${slowOut}.started`, { force: true });
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   if (status === 0) console.log(`✓ ${s.name} (${secs}s)`);
-  else {
+  else if (!started) {
+    const why = s.slowTests
+      ? "No test of it ran, so nothing is known about them. Its own message is above"
+      : "Nothing of it ran. Its own message is above";
+    failed.push({ name: s.name, status, why, started });
+    console.error(`\n✗ ${s.name} did not start (${secs}s). ${why}; the steps after it still run`);
+    rmSync(slowOut, { force: true });
+    continue;
+  } else {
     failed.push({ name: s.name, status, why: s.onFail });
     console.error(`\n✗ ${s.name} failed (${secs}s); the steps after it still run`);
   }
@@ -732,9 +779,16 @@ for (const note of unrunNotes) console.log(`\n${note}`);
 if (tableNote) console.log(`\n! ${tableNote}`);
 if (unsizedNote) console.log(`\n! ${unsizedNote}`);
 if (failed.length > 0) {
+  const unstarted = failed.filter((f) => f.started === false).length;
+  const counts = [
+    ...(failed.length > unstarted ? [`${failed.length - unstarted} of ${steps.length} steps failed`] : []),
+    ...(unstarted > 0 ? [`${unstarted} of ${steps.length} did not start`] : []),
+  ];
   console.error(
-    `\n✗ check:quick: ${failed.length} of ${steps.length} steps failed in ${took}. Fix them before pushing; each one's own output is above.\n` +
-      failed.map((f) => `  ✗ ${f.name}${f.why ? `. ${f.why}` : ""}`).join("\n"),
+    `\n✗ check:quick: ${counts.join(" and ")} in ${took}. Fix them before pushing; each one's own output is above.\n` +
+      failed
+        .map((f) => `  ✗ ${f.name}${f.started === false ? " did not start" : ""}${f.why ? `. ${f.why}` : ""}`)
+        .join("\n"),
   );
   process.exit(failed[0].status);
 }

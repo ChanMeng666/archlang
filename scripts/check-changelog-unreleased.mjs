@@ -9,6 +9,8 @@
  * Rules, read from the full-context diff of `CHANGELOG.md` (`git diff -U… <base>...HEAD`), tracking
  * the `## ` heading each line sits under in the new file (added lines) and the old file (deleted ones):
  *   - in the root file, links touching added prose must be absolute. The release copies it verbatim.
+ *     So must every link of its newest section with an entry, whoever wrote it (`newestSectionLinks`): one that came
+ *     in another way would break on the Release page (card TR62).
  *   - every ADDED line sits under `## [Unreleased]`, or under a `## [x.y.z]` heading the same diff
  *     ADDS (a release PR cutting its section). A line added under an older, already-released heading
  *     fails even in a release PR;
@@ -20,12 +22,16 @@
  * what it would have refused and exits 0.
  *
  *   node scripts/check-changelog-unreleased.mjs [base] [--exempt]    (default base origin/main)
+ *   node scripts/check-changelog-unreleased.mjs --links
+ *
+ * `--links` reads that section alone, in the working tree, uncommitted lines included: `check:quick`'s step, which needs
+ * no base. Where a line sits stays CI's to judge, which knows the label.
  *
  * CI runs it on every pull request with base `HEAD^1`: the checkout is the PR's merge commit, whose
  * first parent is the base branch's tip, so the diff is exactly what merging the PR adds.
  */
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const UNRELEASED = /^## \[Unreleased\]/i;
@@ -232,6 +238,25 @@ function inspectChangelogDiff(diff, file) {
   return { release, violations, placement: placements > 0, links: violations.length > placements };
 }
 
+/**
+ * The relative links of the newest section of the root changelog's `text` that has an entry: `[Unreleased]`, or the
+ * newest `## [x.y.z]` while that is empty, as it is in a release PR. Each is a line for the reader.
+ */
+export function newestSectionLinks(text, file = "CHANGELOG.md") {
+  let rows = [];
+  let inside = false;
+  for (const [i, line] of text.replaceAll("\r\n", "\n").split("\n").entries()) {
+    if (line.startsWith("## ")) {
+      if (rows.some((r) => r.text.trim() !== "" && !r.text.startsWith("#"))) break;
+      rows = [];
+      inside = UNRELEASED.test(line) || RELEASE_HEADING.test(line);
+    } else if (inside) rows.push({ number: i + 1, text: line, added: true });
+  }
+  const violations = [];
+  checkLinks(rows, file, violations);
+  return violations;
+}
+
 /** The exit code and the lines to print for a diff; `exempt` (the PR label) turns a refusal into notices. */
 export function changelogVerdict(diff, { exempt = false, file = "CHANGELOG.md" } = {}) {
   if (diff.trim() === "") return { code: 0, out: [`check-changelog-unreleased: ${file} unchanged.`] };
@@ -269,6 +294,12 @@ export function changelogVerdict(diff, { exempt = false, file = "CHANGELOG.md" }
 
 function main() {
   const args = process.argv.slice(2);
+  const links = newestSectionLinks(readFileSync("CHANGELOG.md", "utf8"));
+  if (args.includes("--links")) {
+    for (const line of links) console.error(line);
+    if (links.length === 0) console.log("check-changelog-unreleased: every link of the newest section is absolute.");
+    process.exit(links.length === 0 ? 0 : 1);
+  }
   const exempt = args.includes("--exempt");
   const base = args.find((a) => !a.startsWith("--")) ?? "origin/main";
   let diff;
@@ -284,7 +315,10 @@ function main() {
   }
   const { code, out } = changelogVerdict(diff, { exempt });
   for (const line of out) (code === 0 ? console.log : console.error)(line);
-  process.exit(code);
+  // A link the diff did not touch: named apart, since the rules above read the diff alone.
+  const older = links.filter((l) => !out.some((o) => o.trim() === l));
+  for (const line of older) (exempt ? console.log : console.error)(line);
+  process.exit(older.length > 0 && !exempt ? 1 : code);
 }
 
 const isEntry = (() => {
