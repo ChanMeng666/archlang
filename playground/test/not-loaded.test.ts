@@ -258,8 +258,11 @@ describe("the Checks tab's suggestions and brief", () => {
     expect(el("intentOutput").textContent).toBe("Loading plan measurements…");
     net.missing = 0;
     edit.replaceDoc(B);
+    await settled();
+    const verdict = el("intentOutput").textContent;
     arrive();
     await settled();
+    expect(el("intentOutput").textContent, "the verdict stays the newest text's").toBe(verdict);
     expect(suggestions(), "no list of a text that is gone").toEqual([]);
     expect(JSON.parse(brief()).totalAreaM2.source, "nor its brief").toBe("around 15 m² total");
   });
