@@ -10,6 +10,7 @@
 import { CLEAR_ZONES, type Point } from "../ast.js";
 import { frontsOfBack } from "../elements/back-line.js";
 import { seatingOf } from "../elements/seating.js";
+import { channelOf } from "../elements/shower-drain.js";
 import type { RBackLine, RColumn, RDoor, RFurniture, RSeating, RWall as RWallFact } from "../ir.js";
 import { clearCorners, measureCorner } from "../furniture-corners.js";
 import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
@@ -54,6 +55,7 @@ export function furnitureSummaries(
       ...(f._facing !== undefined ? { facing: f._facing } : {}),
       ...(f._clear && clearWorld ? { clear: clearFacts(f, f._clear, clearWorld, allowance, pairs, lists, free) } : {}),
       ...(f._seating ? seatingFacts(f, f._seating, clearWorld, pairs) : {}),
+      ...(f._drain ? { drain: drainFact(f) } : {}),
       ...(f.sections
         ? {
             height_mm: f.sections.height,
@@ -82,6 +84,7 @@ export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureS
         ...(s.clear ? { clear: { ...s.clear } } : {}),
         ...(s.clear_omitted ? { clear_omitted: { ...s.clear_omitted } } : {}),
       }));
+    if (row.drain) copy.drain = { ...row.drain, at: { ...row.drain.at } };
     if (row.back) copy.back = { ...row.back, points: row.back.points.map((p) => ({ ...p })) };
     if (row.fronts)
       copy.fronts = row.fronts.map((r) => ({ ...r, from: { ...r.from }, to: { ...r.to }, facing: { ...r.facing } }));
@@ -110,6 +113,18 @@ function backFacts(back: RBackLine, free: readonly number[]): Pick<FurnitureSumm
   return {
     back: { points: back.points.map((p) => ({ ...p })), depth: back.depth, side: back.side },
     fronts: frontsOfBack(back).map((r, i) => ({ ...r, ...(free.length ? { measured: free[i]! } : {}) })),
+  };
+}
+
+/** Where the channel of a shower lies, to a thousandth of a millimetre. */
+function drainFact(f: RFurniture): NonNullable<FurnitureSummary["drain"]> {
+  const { centre, along, length, width } = channelOf(f);
+  return {
+    kind: "channel",
+    at: { x: thousandths(centre.x), y: thousandths(centre.y) },
+    along,
+    length: thousandths(length),
+    width,
   };
 }
 

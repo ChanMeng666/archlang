@@ -101,6 +101,7 @@ import { marksEqual, mirrorNode } from "../elements/glyph-chirality.js";
 import { stepsBox } from "../elements/outdoor-steps.js";
 import type { RenderSizes } from "../scene.js";
 import { seatingOf, symbolCabinet } from "../elements/seating.js";
+import { channelOf } from "../elements/shower-drain.js";
 import { DEFAULT_THEME } from "../theme.js";
 import { treadCount } from "../elements/vertical-glyphs.js";
 import { flightsOf, isBlockStair, type RVertical, tailEdge, travelVector, verticalsOf } from "../vertical.js";
@@ -874,7 +875,7 @@ function furnitureRec(f: RFurniture): Rec<Point> {
   return {
     form: "set",
     label: `furniture ${f.category}`,
-    pts: [...rectRing({ x, y, w, h }), ...stools],
+    pts: [...rectRing({ x, y, w, h }), ...stools, ...(f._drain ? channelOf(f).ring : [])],
     ...(spec && spec.symmetric !== true ? { vec: backVectorOfDeg(f.rotate ?? 0) } : {}),
     ...(handed(f) ? { hand: f._mirror ? -1 : 1 } : {}),
   };

@@ -653,6 +653,9 @@ function frameJson(
       ...(f._facing !== undefined && f._instance === undefined ? { facing: f._facing } : {}),
       ...(f._clear ? clearJson(f._clear) : {}),
       ...(f._seating ? { seating: [seatingJson(f, f._seating)] } : {}),
+      ...(f._drain
+        ? { drain: { kind: "channel" as const, edge: f._drain.edge, offset: f._drain.offset, length: f._drain.length } }
+        : {}),
       ...(f.sections
         ? {
             sections: {

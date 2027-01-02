@@ -50,6 +50,7 @@ import { weightWidth, type RenderSizes, type SceneNode } from "./scene.js";
 import { dashedPattern } from "./elements/glyph-lib.js";
 import type { Theme } from "./theme.js";
 import { fixtureGlyph } from "./elements/fixtures-glyphs.js";
+import { drainSwatch } from "./elements/shower-drain.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { CORE_RATIO } from "./elements/wall-core-band.js";
 import { rectRing } from "./geometry/polygon.js";
@@ -514,7 +515,9 @@ function legendNodes(
     } else if (e.kind === "fixture" && e.category) {
       // The real plan symbol, drawn into the swatch box and re-tagged onto the annotation
       // pass — so the legend can never drift from what the drawing actually paints.
-      const glyph = fixtureGlyph(e.category, box, themes.furniture, sizes);
+      const glyph = e.drain
+        ? drainSwatch(box, themes.furniture, sizes)
+        : fixtureGlyph(e.category, box, themes.furniture, sizes);
       if (glyph) retagged(glyph);
       else d.frame(box.x, box.y, box.w, box.h);
     } else if (e.kind === "opening") {

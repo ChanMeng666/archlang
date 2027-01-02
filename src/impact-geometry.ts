@@ -19,6 +19,7 @@ import {
   sameCoordinate,
   sameFingerprint,
   seatedEdge,
+  drainText,
   seatingText,
   sectionsText,
 } from "./id-deltas.js";
@@ -182,11 +183,18 @@ function sectionsDetail(a: RFurniture, b: RFurniture): string {
   return was === is ? "" : `sections ${was} → ${is}`;
 }
 
-/** A piece's written `clear`, `seating`, `back`, `sections` and `facing`, where they changed. */
+/** A shower's `drain channel`, where it changed. */
+function drainDetail(a: RFurniture, b: RFurniture): string {
+  const [was, is] = [drainText(a), drainText(b)];
+  return was === is ? "" : `drain ${was} → ${is}`;
+}
+
+/** A piece's written `clear`, `seating`, `drain`, `back`, `sections` and `facing`, where they changed. */
 export const pieceDetail = (a: RFurniture, b: RFurniture): string =>
   [
     clearDetail(a, b),
     seatingDetail(a, b),
+    drainDetail(a, b),
     backDetail(a, b),
     sectionsDetail(a, b),
     a._facing === b._facing ? "" : `facing ${a._facing ?? "none"} → ${b._facing ?? "none"}`,

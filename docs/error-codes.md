@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**218 errors** · **155 warnings**
+**219 errors** · **155 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -76,6 +76,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_FURN_AGAINST_DEMOLISHED_WALL`](#e_furn_against_demolished_wall) | error | A piece of furniture backs onto a wall marked `status demolish`. |
 | [`E_FURN_BACK`](#e_furn_back) | error | A piece cannot be drawn from its `back` line. |
 | [`E_FURN_CLEAR`](#e_furn_clear) | error | Invalid furniture `clear` clause. |
+| [`E_FURN_DRAIN`](#e_furn_drain) | error | Invalid `drain channel` on a shower. |
 | [`E_FURN_FLUSH`](#e_furn_flush) | error | `flush` on a placement that touches no edge. |
 | [`E_FURN_POLYGON`](#e_furn_polygon) | error | Furniture needs a simple polygon footprint with positive area. |
 | [`E_FURN_ROOM`](#e_furn_room) | error | Furniture placed `in` an unknown room. |
@@ -1253,6 +1254,24 @@ furniture wardrobe at (0,0) size 1800x600 clear front 0   # error: a clear depth
 
 ```arch static
 furniture wardrobe at (0,0) size 1800x600 clear front 600   # fixed: a positive depth
+```
+
+## E_FURN_DRAIN
+
+*error* — Invalid `drain channel` on a shower.
+
+**Cause.** `drain channel <edge> [offset <mm>] [length <mm>]` says along which side of a `shower` its floor drains. The side is the shower's own `top`, `right`, `bottom` or `left`, read before `mirror` and `rotate`. The channel is 70 mm wide and centred on that side. `offset` is how far inside the side it starts, 0 when left out. `length` is the channel's own, and when left out the side less 100 mm at each end, so a side of 200 mm or less needs one written. The channel has to fit inside the shower. An outline (`polygon`) has no sides to name.
+
+**Fix.** Follow the message: write a `length` or an `offset` that fits, or delete the clause on a piece that is not a shower drawn as a rectangle.
+
+```arch static
+furniture shower at (0,0) size 1000x1400 drain channel top length 1100   # error: the side is 1000 mm long
+```
+
+**Fixed.**
+
+```arch static
+furniture shower at (0,0) size 1000x1400 drain channel top length 900   # fixed: it fits
 ```
 
 ## E_FURN_FLUSH

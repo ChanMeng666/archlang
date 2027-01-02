@@ -308,7 +308,7 @@ Four columns need a word of explanation:
 |---|---|---|---|---|---|
 | `wc` · `toilet` | <img src="../docs-site/public/catalogue/wc.png" width="240" height="90" loading="lazy" alt="wc: its plan symbol, and the 3D preview of the same source"> | a rounded cistern across the back with its flush button, a four-centre **oval** bowl in front, the seat opening and two hinge ticks | 400 × 700 | derived | ✓ |
 | `basin` · `lavatory` | <img src="../docs-site/public/catalogue/basin.png" width="240" height="90" loading="lazy" alt="basin: its plan symbol, and the 3D preview of the same source"> | a rounded vanity top with an inset four-centre **oval** bowl and its floor line, a tap and spout at the back and the waste — **two bowls** on a long enough slab | 600 × 450 | derived | ✓ |
-| `shower` | <img src="../docs-site/public/catalogue/shower.png" width="240" height="90" loading="lazy" alt="shower: its plan symbol, and the 3D preview of the same source"> | a rounded tray with its floor let into the rim, four falls running from the corners to the waste, and the waste — a ring with a disc in it | 900 × 900 | symmetric | ✓ |
+| `shower` | <img src="../docs-site/public/catalogue/shower.png" width="240" height="90" loading="lazy" alt="shower: its plan symbol, and the 3D preview of the same source"> | a rounded tray with its floor let into the rim, four falls running from the corners to the waste, and the waste — a ring with a disc in it. With `drain channel`, a level floor and a channel instead | 900 × 900 | symmetric | ✓ |
 | `bathtub` · `tub` · `bath` | <img src="../docs-site/public/catalogue/bathtub.png" width="240" height="90" loading="lazy" alt="bathtub: its plan symbol, and the 3D preview of the same source"> | a rounded rim and an inset well whose **foot end is a near half-circle** and whose head end is nearly square, two taps on the head deck and the waste beside them | 1700 × 700 | derived | ✓ |
 | `bidet` | <img src="../docs-site/public/catalogue/bidet.png" width="240" height="90" loading="lazy" alt="bidet: its plan symbol, and the 3D preview of the same source"> | one body, **flat at the back** with rounded corners and **round at the front**, a four-centre oval bowl let into it, two valves and the spout between them at the back, the jet from the spout into the bowl, and the waste — a `wc` with no cistern | 400 × 700 | derived | ✓ |
 | `squat_wc` · `squat_toilet` | <img src="../docs-site/public/catalogue/squat_wc.png" width="240" height="90" loading="lazy" alt="squat_wc: its plan symbol, and the 3D preview of the same source"> | the slab set in the floor, a **pan** in the middle that narrows from the wall end to a round front, its waste near the wall, and a grooved **footrest** either side | 450 × 600 | derived | ✓ |
@@ -339,6 +339,29 @@ covers. A bidet is plumbed. A mirror hangs off the wall by definition — the
 `upper_cabinet` case, not the plumbing one. Neither carries a zone that would let it
 stand in for a WC or a basin: `bidet` counts as a wet fixture, `mirror` deliberately does
 not, because a mirror over a console table does not make a room a bathroom.
+
+**A level shower with a channel.** A shower you walk into without a step has a floor that falls to a channel, often near a
+wall. Write `drain channel` and the side it runs along:
+
+```arch
+plan "Bathroom" {
+  room id=bath at (0,0) size 2600x2400 label "Bathroom" uses bath
+  walls from rooms exterior 200 partition 100
+  door on bath.bottom at 1700 from start width 800
+  furniture shower in bath anchor top-left flush size 1000x1400 drain channel top offset 100
+  furniture wc in bath anchor top flush
+  furniture basin in bath anchor top-right flush
+}
+```
+
+- The plan shows the grate, 70 mm wide, and thin lines for the fall of the floor: to the grate from the far side, and
+  behind it too where `offset` leaves a strip of floor there. No rim and no round waste are drawn.
+- `offset` and `length` must stay on the statement's line, as the clause itself does. The full list of rules is under
+  [Furniture](language-reference.md#furniture).
+- `legend all` gives such a shower its own row, beside that of a shower with a tray.
+- `archlang transform --scale` leaves `offset` and `length` as written, as it does the shower's `size`. `archlang repair`
+  keeps the channel on its side when it moves the shower.
+- The 3D preview still shows a tray, and lists that among its assumptions.
 
 ### Kitchen & utility
 

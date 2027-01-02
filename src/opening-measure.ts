@@ -64,8 +64,9 @@ export {
 // So do the place a refused `against wall` piece is offered, and a retaining wall's soil (EMBED-SLIM7).
 export { besideRoom } from "./elements/furniture-beside.js";
 export { bandsOf } from "./elements/soil-band-cuts.js";
-// And what only an island's `seating` clause or a tall cabinet's `sections` runs.
+// And what only an island's `seating` clause, a shower's `drain channel` or a tall cabinet's `sections` runs.
 export * from "./elements/seating.js";
+export * from "./elements/shower-drain.js";
 export {
   backClauses,
   backLineCost,

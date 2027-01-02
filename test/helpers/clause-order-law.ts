@@ -59,7 +59,7 @@ export interface PermuteApi {
 
 /** The statements whose clauses after the placement are permuted, and each one's clause words. */
 export const PERMUTED: Record<string, ReadonlySet<string>> = {
-  furniture: new Set(["size", "label", "rotate", "facing", "mirror", "clear", "seating", "sections", "in"]),
+  furniture: new Set(["size", "label", "rotate", "facing", "mirror", "clear", "seating", "drain", "sections", "in"]),
   room: new Set(["size", "label", "uses", "floor", "floor_offset"]),
   door: new Set(["width", "wall", "hinge", "swing", "slide", "open", "lift", "leaf", "clear", "head"]),
   window: new Set(["width", "wall", "hinge", "sill", "head", "reveal", "frame"]),

@@ -365,6 +365,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A shower can drain to a channel along one side: `furniture shower at (100,100) size 1000x1400 drain channel top offset
+  100`. The plan then shows a level floor, the channel where it lies and the fall to it, in place of a tray with its waste
+  in the middle. `length` sets the grate's length; the grate is 70 mm wide. The channel turns and mirrors with the shower,
+  `in <room> anchor <a>` puts that side at the wall, and `facing` is accepted. `describe()` gives the channel's
+  middle, direction and size as `drain`, `legend all` has a row for it, and `fmt` and Plan JSON keep it. A channel that does
+  not fit is `E_FURN_DRAIN`. The 3D preview still shows a tray and says so. A plan without the clause is unchanged (#2855). See
+  [Bath](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#bath).
 - A window can say where its frame stands in the thickness of its wall
   ([#2859](https://github.com/ChanMeng666/archlang/issues/2859)). `reveal outside 100` is the distance from that face of
   the wall to the near side of the frame (`outside`, `inside`, or the room on that side), and `frame 70` the frame's depth:

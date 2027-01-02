@@ -740,6 +740,10 @@ function rules(): [string, string][] {
       `"seating" rws ( ${SEATING_SIDES.map((s) => `"${s}"`).join(" | ")} | "edge" rws "from" ws point ws "to" ws point ) rws "stools" ws expr ws "overhang" ws expr ( ws "clear" rws "behind" ws expr )?`,
     ],
     // Any piece here, as the parser reads it: resolve keeps the block to the tall cabinets and the heights to their total.
+    [
+      "furn-drain",
+      `"drain" rws "channel" rws ( ${SEATING_SIDES.map((s) => `"${s}"`).join(" | ")} ) ( blank ( "offset" | "length" ) ws expr ( blank ( "offset" | "length" ) ws expr )? )?`,
+    ],
     ["furn-sections", `"sections" rws "height" ws expr ws "{" ws furn-section ( ws furn-section )* ws "}"`],
     ["furn-section", `( ${SECTION_KINDS.map((k) => `"${k}"`).join(" | ")} ) rws "height" ws expr`],
     ["furn-placed", `( furn-at | furn-against | furn-against-edge ) ${anyOrder("furniture-clause")}`],
@@ -762,7 +766,7 @@ function rules(): [string, string][] {
     // ADR 0029 §3), a catalogued code, and an order-free run cannot leave one out without the other.
     [
       "furniture-clause",
-      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( ${CLEAR_ZONES.map((z) => `"${z}"`).join(" | ")} ) ws expr furn-allow* | "clear" rws "corners" furn-allow* | furn-seating | "in" rws ref | furn-sections`,
+      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( ${CLEAR_ZONES.map((z) => `"${z}"`).join(" | ")} ) ws expr furn-allow* | "clear" rws "corners" furn-allow* | furn-seating | furn-drain | "in" rws ref | furn-sections`,
     ],
     // `ident` also takes the furniture clause words the parser refuses (ALLOW_NO_KIND, including
     // `mirror`, `allow` and `within`). The resolver refuses ALLOW_KEPT, a repeated family and

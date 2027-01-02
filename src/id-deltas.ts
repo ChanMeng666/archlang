@@ -5,6 +5,7 @@
  */
 import { frontsOfBack } from "./elements/back-line.js";
 import { seatingOf } from "./elements/seating.js";
+import { channelOf } from "./elements/shower-drain.js";
 import { revealText } from "./elements/reveal.js";
 import type { Binding, ScopeAt, ScopeTrace } from "./scope-trace.js";
 import type { BindingSide } from "./impact-bindings.js";
@@ -152,6 +153,15 @@ export function seatedEdge(f: RFurniture): string {
   return row ? `${fmt3(row.out.x)},${fmt3(row.out.y)}` : "";
 }
 
+/** A shower's `drain channel` in words, on the printed lattice: where the channel lies, whatever the turn of the piece
+ *  and the edge it is written from. */
+export function drainText(f: RFurniture): string {
+  if (!f._drain) return "none";
+  const { centre, along, length } = channelOf(f);
+  const [dx, dy] = [centre.x - f.at.x, centre.y - f.at.y];
+  return `channel ${fmt3(length)} mm along ${along}, its middle ${fmt3(dx)},${fmt3(dy)} mm from the top left of the shower`;
+}
+
 /** A tall cabinet's `sections` in words, on the printed lattice. */
 export const sectionsText = ({ sections: s }: RFurniture): string =>
   s ? `${fmt3(s.height)} mm (${s.items.map((i) => `${i.kind} ${fmt3(i.height)}`).join(", ")})` : "none";
@@ -189,6 +199,7 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
         ...(e._clear?.corners ? { corners: allowKey(e._clear.cornersAllow) } : {}),
         ...(e._back ? { back: backText(e), ...(e.poly ? { poly: walkedOutline(e) } : {}) } : {}),
         ...(e._seating ? { seating: [seatedEdge(e), seatingText(e)] } : {}),
+        ...(e._drain ? { drain: drainText(e) } : {}),
         // In place of the piece's own numbers, so that a sum and the number it comes to are one height.
         ...(e.sections ? { sections: sectionsText(e) } : {}),
         facing: e._facing,

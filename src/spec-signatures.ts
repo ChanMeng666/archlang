@@ -361,7 +361,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "furniture": {
     "forms": [
       {
-        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate <deg> | facing <id>] [mirror] [clear front|sides|left|right <mm> [allow <kind> [within <mm>]]…] [clear corners [allow <kind>]…] [seating (top|right|bottom|left|edge from (x,y) to (x,y)) stools <n> overhang <mm> [clear behind <mm>]] [in <roomId>] [sections height <mm> { drawer|oven|microwave|cabinet height <mm> … }]",
+        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate <deg> | facing <id>] [mirror] [clear front|sides|left|right <mm> [allow <kind> [within <mm>]]…] [clear corners [allow <kind>]…] [seating (top|right|bottom|left|edge from (x,y) to (x,y)) stools <n> overhang <mm> [clear behind <mm>]] [drain channel top|right|bottom|left [offset <mm>] [length <mm>]] [in <roomId>] [sections height <mm> { drawer|oven|microwave|cabinet height <mm> … }]",
         "params": [
           {
             "name": "id",
@@ -422,6 +422,11 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
             ]
           },
           {
+            "name": "drain",
+            "syntax": "channel top|right|bottom|left [offset <mm>] [length <mm>]",
+            "required": false
+          },
+          {
             "name": "in",
             "syntax": "<roomId>",
             "required": false,
@@ -460,6 +465,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_FURN_AGAINST_DEMOLISHED_WALL",
       "E_FURN_BACK",
       "E_FURN_CLEAR",
+      "E_FURN_DRAIN",
       "E_FURN_FLUSH",
       "E_FURN_POLYGON",
       "E_FURN_ROOM",

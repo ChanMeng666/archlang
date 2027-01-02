@@ -483,6 +483,9 @@ export interface FurnitureSummary {
   /** With `seating`: the outline of the cabinets under the worktop, short of it by the overhang on the seated side.
    *  The piece's own outline is the worktop's. */
   cabinet?: Point[];
+  /** Where the floor of a shower drains (`drain channel`): the middle of the grate, the axis its length runs along, and
+   *  its size in mm. Present only when written. */
+  drain?: { kind: "channel"; at: Point; along: "x" | "y"; length: number; width: number };
   /** The line the piece is drawn from (`back`), with no point in the middle of a straight run. Present only when written. */
   back?: { points: Point[]; depth: number; side: "left" | "right" };
   /** With `back`: each edge opposite the line, in the order of the line. */

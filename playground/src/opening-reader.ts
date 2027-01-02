@@ -62,6 +62,14 @@ export const seatingOf: Reader["seatingOf"] = (...args) => required().seatingOf(
 export const symbolCabinet: Reader["symbolCabinet"] = (...args) => required().symbolCabinet(...args);
 export const drawSeating: Reader["drawSeating"] = (...args) => required().drawSeating(...args);
 
+// What only a shower's `drain channel` clause runs (src/elements/shower-drain.ts), in the same way.
+export const channelOf: Reader["channelOf"] = (...args) => required().channelOf(...args);
+export const drainSwatch: Reader["drainSwatch"] = (...args) => required().drainSwatch(...args);
+export const drawDrain: Reader["drawDrain"] = (...args) => required().drawDrain(...args);
+export const readDrain: Reader["readDrain"] = (...args) => required().readDrain(...args);
+export const resolveDrain: Reader["resolveDrain"] = (...args) => required().resolveDrain(...args);
+export const settleDrain: Reader["settleDrain"] = (...args) => required().settleDrain(...args);
+
 // What only a piece drawn from its back line runs (src/elements/back-line.ts), in the same way.
 export const backClauses: Reader["backClauses"] = (...args) => required().backClauses(...args);
 export const backLineCost: Reader["backLineCost"] = (...args) => required().backLineCost(...args);

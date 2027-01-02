@@ -12,12 +12,12 @@ export const mentionsRoof = (source: string) =>
   /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)roof(?:_window)?\b(?!\.)/.test(source) ||
   /\\[\r\n][^\r\n]*(?:\b|\d)roof(?:_window)?\b(?!\.)/.test(source);
 
-// As for jamb. An island's `seating` clause and a tall cabinet's `sections`; after `furniture` each is a kind of piece.
+// As for jamb. An island's `seating` clause, a shower's `drain` and a tall cabinet's `sections`; after `furniture` each is a kind of piece.
 const mentionsHeld = (source: string) => {
-  const rest = source.replace(/furniture[ \t]+(?:seating|sections)\b/g, "");
+  const rest = source.replace(/furniture[ \t]+(?:seating|drain|sections)\b/g, "");
   return (
-    /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)(?:seating|sections)\b/.test(rest) ||
-    /\\[\r\n][^\r\n]*\b(?:seating|sections)\b/.test(rest)
+    /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)(?:seating|drain|sections)\b/.test(rest) ||
+    /\\[\r\n][^\r\n]*\b(?:seating|drain|sections)\b/.test(rest)
   );
 };
 

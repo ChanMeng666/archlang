@@ -18,6 +18,7 @@ import type {
   ExprPoint,
   FloorClause,
   FurnitureAllow,
+  FurnitureDrain,
   FurnitureSeating,
   FurnitureSection,
   FurnitureSections,
@@ -59,6 +60,10 @@ function seatingStr(s: FurnitureSeating): string {
   const behind = s.behind ? ` clear behind ${exprStr(s.behind)}` : "";
   return ` seating ${edge} stools ${exprStr(s.stools)} overhang ${exprStr(s.overhang)}${behind}`;
 }
+
+/** A shower's `drain channel` clause, after a space. */
+const drainStr = (d: FurnitureDrain): string =>
+  ` drain channel ${d.edge}${d.offset ? ` offset ${exprStr(d.offset)}` : ""}${d.length ? ` length ${exprStr(d.length)}` : ""}`;
 
 /**
  * Every {@link Statement} kind {@link statementText} prints — everything except
@@ -346,7 +351,7 @@ export function statementText(s: LeafStatement): Doc {
         return depth === undefined ? "" : ` clear ${zone} ${exprStr(depth)}${allowed(s.clear?.[`${zone}Allow`])}`;
       }).join("");
       const corners = s.clear?.corners ? ` clear corners${allowed(s.clear.cornersAllow)}` : "";
-      const own = `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${corners}${s.seating ? seatingStr(s.seating) : ""}${roomTail}`;
+      const own = `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${corners}${s.seating ? seatingStr(s.seating) : ""}${s.drain ? drainStr(s.drain) : ""}${roomTail}`;
       if (!s.sections) return own;
       const lines: Doc[] = s.sections.items.map(sectionStr);
       const block = lines.length

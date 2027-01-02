@@ -216,6 +216,12 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         doc: "Stools along one side of an `island`, then `stools <n> overhang <mm> [clear behind <mm>]`.",
       },
       {
+        name: "drain",
+        type: "channel top|right|bottom|left",
+        optional: true,
+        doc: "On a `shower`: its floor drains to a channel along that side, `drain channel top [offset <mm>] [length <mm>]`, in place of the tray.",
+      },
+      {
         name: "sections",
         type: "height",
         optional: true,

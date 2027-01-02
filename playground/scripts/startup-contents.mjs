@@ -44,6 +44,7 @@ export const SENTINELS = [
   ["src/elements/roof-dormers.ts", "and no wall for its front to stand on", "opening", "bootAndEmbed"],
   ["src/elements/roof-body.ts", "needs at least 3 points — `roof polygon", "opening", "bootAndEmbed"],
   ["src/elements/seating.ts", "needs an island placed", "opening", "bootAndEmbed"],
+  ["src/elements/shower-drain.ts", "drain channel` needs a rectangle", "opening", "bootAndEmbed"],
   ["src/elements/back-line.ts", "turns straight back along the one before it", "opening", "bootAndEmbed"],
   ["src/elements/cabinet-sections.ts", "A cabinet needs at least one section", "opening", "bootAndEmbed"],
   ["src/roof-circuit.ts", "a standing open exterior wall", "opening", "bootAndEmbed"],

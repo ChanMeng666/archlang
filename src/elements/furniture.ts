@@ -65,6 +65,7 @@ import {
 import { besideRoom } from "./furniture-beside.js";
 import { readSections, resolveSections, startsSections } from "./cabinet-sections.js";
 import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating, symbolCabinet } from "./seating.js";
+import { drawDrain, readDrain, resolveDrain, settleDrain } from "./shower-drain.js";
 import { chargeSteps, indelDistance } from "../expr.js";
 import { OUTSIDE_UNREAD, type Standing } from "../host-spot.js";
 import { COMPASS_DATUM_ALIASES, edgeOfRoom, splitDatum } from "../room-datums.js";
@@ -153,11 +154,15 @@ function resolveFootprint(
   };
 }
 
-/** `f` with the `seating` clause of `n` checked. A `facing` piece has yet to turn, so its sizes wait for `settle`. */
+/** `f` with the `seating` and `drain` clauses of `n` checked. A `facing` piece has yet to turn, so its sizes wait for `settle`. */
 function seated(n: FurnitureNode, f: RFurniture, ctx: ResolveCtx): RFurniture {
   if (n.seating) {
     resolveSeating(n, f, ctx);
     if (f._facing === undefined) settleSeating(f, (d) => ctx.diag(d));
+  }
+  if (n.drain) {
+    resolveDrain(n, f, ctx);
+    if (f._facing === undefined) settleDrain(f, (d) => ctx.diag(d));
   }
   return f;
 }
@@ -357,6 +362,7 @@ export const furniture: ElementDef = {
     let trailingRoom: string | undefined;
     let seating: FurnitureNode["seating"];
     let sections: FurnitureNode["sections"];
+    let drain: FurnitureNode["drain"];
     const clauses: Parameters<typeof readClauses>[2] = [
       {
         word: "size",
@@ -482,6 +488,22 @@ export const furniture: ElementDef = {
         },
       },
       {
+        // `drain channel <edge> [offset <mm>] [length <mm>]`, on the piece's line. Compared and not looked for, as
+        // `sections` is below.
+        word: "drain",
+        rank: 4,
+        at: () => {
+          const t = ctx.peek();
+          return (
+            t.value === "drain" && t.type === "ident" && t.line === ctx.peek(-1).line && !startsStatement(ctx, "drain")
+          );
+        },
+        read(keep) {
+          const d = readDrain(ctx);
+          if (keep) drain = d;
+        },
+      },
+      {
         // Optional trailing `in <roomId>` — declare the owning room (for the absolute
         // `at`/`against` forms; the room-relative form already set it above).
         word: "in",
@@ -514,7 +536,9 @@ export const furniture: ElementDef = {
       back
         ? backClauses(ctx, clauses)
         : polygon
-          ? clauses.map((c) => (["label", "in", "seating"].includes(c.word) ? c : { ...c, read: straightOnly }))
+          ? clauses.map((c) =>
+              ["label", "in", "seating", "drain"].includes(c.word) ? c : { ...c, read: straightOnly },
+            )
           : clauses,
     );
     // A word that begins no statement here, so nothing that parsed is refused.
@@ -549,6 +573,7 @@ export const furniture: ElementDef = {
     if (clear) node.clear = clear;
     if (seating) node.seating = seating;
     if (sections) node.sections = sections;
+    if (drain) node.drain = drain;
     if (node.room === undefined && trailingRoom !== undefined) node.room = trailingRoom;
     recordWordSpan(node, { start: kindTok.start, end: kindTok.end });
     return node;
@@ -680,7 +705,7 @@ export const furniture: ElementDef = {
           code: "E_FACING_CONFLICT",
           span: n.facing.span,
         });
-      } else if (drawingSpec(n.category)?.symmetric === true) {
+      } else if (drawingSpec(n.category)?.symmetric === true && !n.drain) {
         ctx.diag({
           severity: "error",
           message: `${an(n.category, "A")} has no front, so it cannot face anything; drop \`facing\``,
@@ -769,7 +794,7 @@ export const furniture: ElementDef = {
         dh,
         ctx,
         n.span,
-        rotate === undefined && facing === undefined && orientationMatters(n.category),
+        rotate === undefined && facing === undefined && (!!n.drain || orientationMatters(n.category)),
         defaulted,
       );
       // NOT grid-snapped. A coordinate the RESOLVER derived from wall geometry is not a
@@ -825,6 +850,7 @@ export const furniture: ElementDef = {
     if (f._facing === undefined) return;
     settleFacing(f, own, diag);
     if (f._seating) settleSeating(f, diag);
+    if (f._drain) settleDrain(f, diag);
   },
 
   bounds(resolved): Point[] {
@@ -870,6 +896,7 @@ export const furniture: ElementDef = {
     const line = f.poly && f._back && !plain ? drawBackLine(f, theme, sizes) : null;
     if (line) return line;
     if (f.poly) return whole(renderFootprint(f, f.poly, () => drawnOutlinePoint(f.poly!), ctx));
+    if (f._drain && !plain) return drawDrain(f, theme, sizes);
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
     const cy = f.at.y + f.size.h / 2;
@@ -903,11 +930,12 @@ export const furniture: ElementDef = {
   /**
    * A catalogued symbol is a block at the middle of its footprint, which a quarter-turn keeps, in
    * the frame it was drawn in. `rotate` turns clockwise on the sheet. An uncatalogued word draws
-   * its own label in a box, so it stays flat. So does an island with its stools, which are no part of its box.
+   * its own label in a box, so it stays flat. So does an island with its stools, which are no part of its box,
+   * and a shower with a channel, whose block would have the tray's name.
    */
   cadPart(resolved): CadPart | undefined {
     const f = resolved as RFurniture;
-    if (f.poly || f._seating || drawingSpec(f.category) === null) return undefined;
+    if (f.poly || f._seating || f._drain || drawingSpec(f.category) === null) return undefined;
     const deg = f.rotate ?? 0;
     const swap = deg === 90 || deg === 270;
     const name = `FURN-${f.category}-${swap ? f.size.h : f.size.w}x${swap ? f.size.w : f.size.h}`;

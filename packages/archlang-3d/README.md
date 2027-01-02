@@ -142,6 +142,8 @@ Nor are a window's `reveal` and `frame`: its frame stands in the middle of the w
 window has a `window-reveal-unknown` row instead.
 A door that writes `leaf` is built that wide. No door frame fills the gap beside it, and `assumptions` has a
 `door-leaf-frame-omitted` row for it.
+A shower's `drain channel` is not built: the preview stands it on a tray, and `assumptions` has a
+`shower-channel-omitted` row for it.
 
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double

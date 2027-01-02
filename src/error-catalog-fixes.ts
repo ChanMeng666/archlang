@@ -58,6 +58,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_FURN_AGAINST_DEMOLISHED_WALL: "Back the piece onto a wall that stays (`against wall <id>` naming it), place it `at (x,y)` or `in <room> anchor <edge>`, or keep the wall: `status existing` (or no `status` at all).",
   E_FURN_BACK: "Follow the message: write the points it gives, make the short segment longer or the `depth` smaller, delete the clause it names, or draw the piece with `polygon`.",
   E_FURN_CLEAR: "Write one positive depth per zone, e.g. `clear front 600`, keep either `clear sides` or the sides one by one, write `clear front` and a side beside `clear corners`, name a furniture kind after `allow`, or drop the clause.",
+  E_FURN_DRAIN: "Follow the message: write a `length` or an `offset` that fits, or delete the clause on a piece that is not a shower drawn as a rectangle.",
   E_FURN_FLUSH: "Anchor the piece to the edge you want it flush with (`anchor bottom flush`, `anchor top-left flush`), or drop `flush` and keep it centred.",
   E_FURN_POLYGON: "List at least three non-collinear vertices in perimeter order and use a finer grid if points snap together.",
   E_FURN_ROOM: "Use the id of an existing `room id=…`, or drop the `in` clause.",

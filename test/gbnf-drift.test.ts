@@ -516,6 +516,11 @@ const AGREEMENT: [string, string][] = [
       `  furniture tall_cabinet at (0,0) size 600x600 clear front 900\n    sections height 2.4m {\n      drawer height 300\n      oven height 600 microwave height 450\n      cabinet height 1050\n    }`,
     ),
   ],
+  [
+    "furniture drain channel",
+    P(`  furniture shower at (0,0) size 1000x1400 rotate 90 drain channel top offset 10cm length 800 in r1`),
+  ],
+  ["furniture drain channel, no edge", P(`  furniture shower at (0,0) size 1000x1400 drain channel offset 100`)],
   ["furniture sections, no height", P(`  furniture larder at (0,0) size 600x600 sections { oven height 600 }`)],
   ["furniture sections, another kind", P(`  furniture larder at (0,0) sections height 600 { fridge height 600 }`)],
   ["furniture seating, no count", P(`  furniture island at (0,0) size 2000x1000 seating bottom overhang 300`)],

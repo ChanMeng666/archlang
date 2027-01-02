@@ -1254,6 +1254,7 @@ const NOT_WITH_BACK = [
   "clear_right",
   "clear_corners",
   "seating",
+  "drain",
   "sections",
 ] as const;
 
@@ -1275,6 +1276,22 @@ function validateBack(f: Record<string, unknown>, path: string, val: Validator):
   if (f.clear_front !== undefined && !(isNum(f.clear_front) && f.clear_front > 0))
     val.err(`${path}/clear_front`, "expected a positive number");
   clearAllow(f, path, val);
+}
+
+/** `drain`: printed as the clause. Whether the channel fits the shower is the resolver's to say. */
+function validateDrain(d: unknown, path: string, val: Validator): void {
+  if (d === undefined) return;
+  if (!isObj(d)) {
+    val.err(path, "expected an object");
+    return;
+  }
+  if (d.kind !== "channel") val.err(`${path}/kind`, 'expected "channel"');
+  if (!(isStr(d.edge) && (SEATING_SIDES as readonly string[]).includes(d.edge)))
+    val.err(`${path}/edge`, `expected ${enumList(SEATING_SIDES)}`);
+  if (d.offset !== undefined && !(isNum(d.offset) && d.offset >= 0 && d.offset <= MODEL_RANGE_MM))
+    val.err(`${path}/offset`, `expected a number from 0 to ${MODEL_RANGE_MM}`);
+  if (d.length !== undefined && !(isNum(d.length) && d.length > 0 && d.length <= MODEL_RANGE_MM))
+    val.err(`${path}/length`, `expected a positive number, at most ${MODEL_RANGE_MM}`);
 }
 
 /** `sections`: printed as the block, so each row names a kind and a height. Whether they add up is the compiler's. */
@@ -1349,6 +1366,7 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
       "clear_right",
       "clear_corners",
       "clear_allow",
+      "drain",
       "sections",
     ])
       if (f[key] !== undefined) val.err(`${path}/${key}`, "cannot be combined with a furniture polygon");
@@ -1394,6 +1412,7 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
     val.err(`${path}/clear_corners`, "needs `clear_front` and `clear_sides`, `clear_left` or `clear_right`");
   clearAllow(f, path, val);
   validateSeating(f, path, val);
+  validateDrain(f.drain, `${path}/drain`, val);
   validateSections(f.sections, `${path}/sections`, val);
   if (f.rotate !== undefined) {
     const at = `${path}/rotate`;

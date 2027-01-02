@@ -308,6 +308,7 @@ const ASIDE = Object.freeze({
     mirror: e._mirror,
     clear: e._clear,
     seating: e._seating,
+    drain: e._drain,
     back: e._back && backOf(e._back),
     facing: e._facing,
   }),

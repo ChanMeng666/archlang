@@ -3285,6 +3285,7 @@ furniture <kind> [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>"] [in <r
 furniture <kind> [id=<id>] back (x,y) (x,y) … depth <mm> [side left|right] [label "<text>"] [clear front <mm> [allow <kind>]…] [in <room>]
 furniture island … seating top|right|bottom|left stools <n> overhang <mm> [clear behind <mm>]
 furniture island polygon … seating edge from (x,y) to (x,y) stools <n> overhang <mm> [clear behind <mm>]
+furniture shower … drain channel top|right|bottom|left [offset <mm>] [length <mm>]
 furniture <kind> … sections height <mm> { <section> height <mm> … }
 <section> = drawer | oven | microwave | cabinet
 <allow> = allow <kind> [within <mm>]
@@ -3460,6 +3461,26 @@ furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 
 - `describe()` keeps one furniture entry. Its `seating` gives the seated edge and where each stool stands, and `cabinet`
   gives the outline of the cabinets. A `clear behind` adds `seating[].clear`.
 
+**A shower that drains to a channel.** `drain channel` draws a `shower` as level floor that falls to a channel along
+one side, in place of the tray with its waste in the middle.
+
+```arch static
+furniture shower at (100,100) size 1000x1400 drain channel top offset 100
+```
+
+- The side is the shower's own `top`, `right`, `bottom` or `left` at `rotate 0`. It turns with `rotate` and `facing`,
+  and `mirror` swaps left and right.
+- `offset` is how far inside that edge the grate starts. Without it the grate lies along the edge.
+- `length` is the grate's, centred on the edge. Without it the grate stops 100 mm short of each end, so an edge of
+  200 mm or less needs one. The grate is always 70 mm wide.
+- Write the clause, its `offset` and its `length` on the statement's own line.
+- Such a shower has a back, its own `top`. `in <room> anchor <a>` turns that side to the wall, as it does for a `wc`,
+  and `facing` is accepted. A shower without the clause has no back and takes no `facing`.
+- Only a rectangular `shower` takes it. Another kind, a `polygon`, or a channel that does not fit is
+  [`E_FURN_DRAIN`](error-codes.md#e_furn_drain).
+- `describe()` gives the channel's middle, its direction, its length and its width as `drain`. How far the floor falls is
+  not part of the plan.
+
 **Appliances in a tall cabinet.** `sections` lists what a `tall_cabinet`, `pantry` or `larder` holds, from the floor up.
 Write it after the cabinet's place and size, here for an oven with a microwave over it:
 
@@ -3485,7 +3506,7 @@ sections height 2400 {
   front inside one case of that height.
 - Start the block on the piece's line or the next one. A cabinet drawn with `polygon` takes no `sections`.
 
-Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`, `seating`, `sections`). Undeclared,
+Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`, `seating`, `drain`, `sections`). Undeclared,
 lint still reports a chair at a table or desk in the same room drawn with its back to it
 ([`W_SEAT_FACING_AWAY`](error-codes.md)).
 

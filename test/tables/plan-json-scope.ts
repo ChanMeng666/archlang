@@ -207,6 +207,11 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     note: "`seating[]`: `side` or `from`/`to`, `stools`, `overhang`, `clear_behind`",
   },
   {
+    form: "furniture shower … drain channel <edge> [offset <mm>] [length <mm>]",
+    status: "round-trips",
+    note: "`drain`: `kind`, `edge`, `offset` and the channel's own `length`, written or not",
+  },
+  {
     form: "furniture tall_cabinet … sections height <mm> { <section> height <mm> … }",
     status: "round-trips",
     note: "`sections`: `height`, and `items` of `kind` and `height` from the floor up",

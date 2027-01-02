@@ -270,6 +270,7 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
     seating: "-",
     stools: "F",
     behind: "F",
+    drain: "-",
     sections: "-",
   },
   dim: { default: "S", offset: "F", radius: "-", diameter: "-" },
@@ -1234,7 +1235,9 @@ class Reader {
             t.value === "leaf" &&
             prev?.type === "ident" &&
             ["on", "wall", "between", "and", "into"].includes(prev.value));
-        const clause = named ? undefined : (table[t.value] ?? CLAUSES[t.value]);
+        // The `offset` of a shower's `drain channel` stays with the shower's size, where that of `against` scales.
+        const drains = owner.kind === "furniture" && t.value === "offset" && (word === "drain" || word === "length");
+        const clause = named ? undefined : drains ? "F" : (table[t.value] ?? CLAUSES[t.value]);
         const afterOperator = prev !== undefined && OPENERS.has(prev.type);
         // `clear corners` takes no number, and its word is no name.
         if (owner.kind === "furniture" && t.value === "clear" && this.peek(1)?.value === "corners") {

@@ -385,6 +385,8 @@ export interface FurnitureJson extends InstanceMark {
   clear_allow?: { [Z in ClearZone | "corners"]?: ClearAllowJson[] };
   /** The `seating` clause of an island: one row today. */
   seating?: SeatingJson[];
+  /** The `drain channel` clause of a shower. */
+  drain?: DrainJson;
   /** The points of its back line (`back`), which place the piece with `depth` and `side`. `polygon` beside them is the
    *  outline they come to, for a reader, as `x`, `y`, `width`, `height` and `rotate` are. */
   back?: PointJson[];
@@ -411,6 +413,17 @@ export interface SeatingJson {
   stools: number;
   overhang: number;
   clear_behind?: number;
+}
+
+/** `drain channel <edge> [offset <mm>] [length <mm>]`. Where the channel lies is worked out again on import. */
+export interface DrainJson {
+  kind: "channel";
+  /** The shower's own side, read before `mirror` and `rotate`. */
+  edge: SeatingSide;
+  /** From that edge to the near side of the grate; absent is 0. */
+  offset?: number;
+  /** The grate's length; absent is the edge less 100 mm at each end. */
+  length?: number;
 }
 
 /** A kind of piece that may stand in a declared clear zone. */

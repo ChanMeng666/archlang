@@ -1329,6 +1329,42 @@
               }
             }
           },
+          "drain": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "edge"
+            ],
+            "description": "Where the floor of a `shower` drains (`drain channel`): a channel 70 mm wide along one side, centred on it.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "channel"
+                ],
+                "description": "What it drains to."
+              },
+              "edge": {
+                "enum": [
+                  "top",
+                  "right",
+                  "bottom",
+                  "left"
+                ],
+                "description": "The shower's own side the channel runs along: read before `mirror` and `rotate`."
+              },
+              "offset": {
+                "type": "number",
+                "minimum": 0,
+                "description": "From that side to the near side of the channel, in millimetres. Absent: 0."
+              },
+              "length": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Length of the channel in millimetres. Absent: the side less 100 mm at each end."
+              }
+            }
+          },
           "sections": {
             "type": "object",
             "additionalProperties": false,

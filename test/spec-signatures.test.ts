@@ -98,6 +98,12 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     [`(${SEATING_SIDES.join("|")}|edge from (x,y) to (x,y)) stools <n> overhang <mm> [clear behind <mm>]`]:
       "bottom stools 2 overhang 300 clear behind 500",
   },
+  "furniture drain": {
+    "channel top": "channel top",
+    right: "channel right",
+    bottom: "channel bottom",
+    "left [offset <mm>] [length <mm>]": "channel left offset 100 length 800",
+  },
   "furniture sections": {
     [`height <mm> { ${SECTION_KINDS.join("|")} height <mm> … }`]:
       "height 2400 { drawer height 300 oven height 600 microwave height 450 cabinet height 1050 }",
@@ -251,6 +257,7 @@ describe("a statement built from its signature", () => {
             // A door on a landing stands in the wall beside it.
             if (q === placement) return landing ? (["at (21000,0)", "on n at 1000"][i] ?? place) : place;
             if (p.name === "seating" && q.name === "category") return "island";
+            if (p.name === "drain" && q.name === "category") return "shower";
             if (p.name === "sections" && q.name === "category") return "tall_cabinet";
             if (p.name === "seating" && q.name === "size") return "2000x1400";
             // The bed faces the table with its long side; a straight stair is railed along its run.

@@ -38,6 +38,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   E_FURN_AGAINST_DEMOLISHED_WALL: ["furniture"],
   E_FURN_BACK: ["furniture"],
   E_FURN_CLEAR: ["furniture"],
+  E_FURN_DRAIN: ["furniture"],
   E_FURN_FLUSH: ["furniture"],
   E_FURN_POLYGON: ["furniture"],
   E_FURN_ROOM: ["furniture"],

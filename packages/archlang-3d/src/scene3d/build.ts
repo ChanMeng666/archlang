@@ -206,6 +206,11 @@ export interface BuildOptions {
    * `describe()`.
    */
   bent?: ReadonlyArray<ReadonlyMap<string, BackLine>>;
+  /**
+   * Per storey (in `storeys` order), the ids of the showers that write `drain channel`. Omitted: none. `adaptPlan` fills
+   * it from `describe()`.
+   */
+  drained?: ReadonlyArray<ReadonlySet<string>>;
   /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
   headroom?: readonly (HeadroomVerdicts | undefined)[];
 }
@@ -858,6 +863,7 @@ function levelOf(
   steps: ReadonlyMap<string, StepsFact> | undefined,
   seated: ReadonlyMap<string, SeatedSide> | undefined,
   bent: ReadonlyMap<string, BackLine> | undefined,
+  drained: ReadonlySet<string> | undefined,
   hasAbove: boolean,
   roofed: boolean,
   outlines: Beside["outlineOf"][],
@@ -949,6 +955,17 @@ function levelOf(
       value: "`reveal` and `frame` are not built: the frame stands in the middle of its wall, at the default depth",
       provenance: "authored",
       rule: "window-reveal-omitted",
+    });
+  }
+  for (const f of drained?.size ? of("furniture") : []) {
+    if (!drained!.has(f.id)) continue;
+    ledger.push({
+      kind: "furniture",
+      id: f.id,
+      field: "drain",
+      value: "`drain channel` is not built: the shower stands on a tray with a round waste in the middle",
+      provenance: "authored",
+      rule: "shower-channel-omitted",
     });
   }
   for (const d of of("door")) {
@@ -1186,6 +1203,7 @@ export function assembleScene(
       opts.steps?.[i],
       opts.seated?.[i],
       opts.bent?.[i],
+      opts.drained?.[i],
       i + 1 < storeys.length,
       standing.some((roofs) => roofs.length > 0),
       outlines,

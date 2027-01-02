@@ -151,6 +151,8 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
       out.push(row.stools, row.overhang);
       if (row.behind) out.push(row.behind);
     }
+    if (s.drain?.offset) out.push(s.drain.offset);
+    if (s.drain?.length) out.push(s.drain.length);
     if (s.sections) {
       out.push(s.sections.height);
       for (const item of s.sections.items) out.push(item.height);

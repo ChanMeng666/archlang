@@ -77,6 +77,13 @@ export const FURNITURE_ENTRIES = defineEntries({
     "furniture island at (0,0) size 2000x1000 seating bottom stools 6 overhang 300   # error: six stools need 2400 mm",
     "furniture island at (0,0) size 2000x1000 seating bottom stools 3 overhang 300   # fixed: 667 mm each",
   ),
+  E_FURN_DRAIN: e(
+    "Invalid `drain channel` on a shower.",
+    "`drain channel <edge> [offset <mm>] [length <mm>]` says along which side of a `shower` its floor drains. The side is the shower's own `top`, `right`, `bottom` or `left`, read before `mirror` and `rotate`. The channel is 70 mm wide and centred on that side. `offset` is how far inside the side it starts, 0 when left out. `length` is the channel's own, and when left out the side less 100 mm at each end, so a side of 200 mm or less needs one written. The channel has to fit inside the shower. An outline (`polygon`) has no sides to name.",
+    "Follow the message: write a `length` or an `offset` that fits, or delete the clause on a piece that is not a shower drawn as a rectangle.",
+    "furniture shower at (0,0) size 1000x1400 drain channel top length 1100   # error: the side is 1000 mm long",
+    "furniture shower at (0,0) size 1000x1400 drain channel top length 900   # fixed: it fits",
+  ),
   E_FURN_SECTIONS: e(
     "Invalid `sections` on a tall cabinet.",
     "`sections height <mm> { … }` lists what a `tall_cabinet`, `pantry` or `larder` holds, from the floor up. Each line is a `drawer`, an `oven`, a `microwave` or a `cabinet`, then `height <mm>`. The heights must add up to the height of the cabinet: nothing is stretched and no gap is filled. A cabinet takes 1 to 24 sections.",

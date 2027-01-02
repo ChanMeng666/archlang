@@ -269,6 +269,24 @@ export function bentWorktops(
   });
 }
 
+/** Per storey of `levels`, the ids of the showers that write `drain channel`, from the core's public `describe()`. */
+export function drainedShowers(
+  source: string,
+  world: World | undefined,
+  levels: readonly number[],
+): Array<ReadonlySet<string>> {
+  const d = core.describe(source, world ? { world } : {});
+  return levels.map((n) => {
+    const pieces = d.levels ? d.levels.find((l) => l.level === n)?.furniture : d.furniture;
+    return new Set((pieces ?? []).flatMap(({ id, drain }) => (drain ? [id] : [])));
+  });
+}
+
+/** Whether the plan may write one: it holds a shower, and the word is in its text or could be in a file it imports. */
+const mayDrain = (source: string, plan: PlanNode | undefined, storeys: readonly Storey[]): boolean =>
+  (source.includes("drain") || !!plan?.imports.length) &&
+  storeys.some((s) => s.ir.elements.some((e) => e.kind === "furniture" && assetFor(e.category) === "t0:shower"));
+
 /** What a worktop is built with, whatever its outline. */
 const BENT_ASSET = assetFor("worktop");
 
@@ -546,6 +564,15 @@ export function adaptForDrawing(source: string, opts: AdaptOptions, sheet?: Shee
       ...(mayBend(source, res.plan ?? undefined, storeys)
         ? {
             bent: bentWorktops(
+              source,
+              opts.world,
+              storeys.map((s) => s.level),
+            ),
+          }
+        : {}),
+      ...(mayDrain(source, res.plan ?? undefined, storeys)
+        ? {
+            drained: drainedShowers(
               source,
               opts.world,
               storeys.map((s) => s.level),

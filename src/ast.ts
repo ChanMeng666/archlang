@@ -765,6 +765,8 @@ export interface FurnitureNode extends NodeBase {
   clear?: FurnitureClear;
   /** `seating <edge> stools <n> overhang <mm> [clear behind <mm>]`: stools along one side of an island. */
   seating?: FurnitureSeating;
+  /** `drain channel <edge> [offset <mm>] [length <mm>]`: where the floor of a level shower drains. */
+  drain?: FurnitureDrain;
   /** `back (x,y) (x,y)… depth <mm> [side left|right]`: the line its back runs on, in place of every other placement. */
   back?: FurnitureBack;
   /** `sections height <mm> { <kind> height <mm> … }`: what a tall cabinet holds, from the floor up. */
@@ -825,6 +827,17 @@ export interface FurnitureSeating {
   span: Span;
   /** The span of a second `seating` clause, refused at resolve. */
   dupSpan?: Span;
+}
+
+/** The `drain channel` clause of a shower, as written. */
+export interface FurnitureDrain {
+  /** The piece's own side the channel runs along, read before `mirror` and `rotate`. */
+  edge: SeatingSide;
+  /** From that edge to the near side of the grate; none is 0. */
+  offset?: Expr;
+  /** The grate's length; none is the edge less 100 mm at each end. */
+  length?: Expr;
+  span: Span;
 }
 
 /** `against <room>.<edge> [offset <mm>]`, as written. */

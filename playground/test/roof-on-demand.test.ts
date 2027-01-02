@@ -1,6 +1,6 @@
 /**
  * What only a plan with a `roof`, an island with a `seating` clause (`src/elements/seating.ts`), a tall cabinet with
- * `sections` (`src/elements/cabinet-sections.ts`) or a piece drawn from its `back` line (`src/elements/back-line.ts`), runs is not in the compiler chunk but in the opening reader's (`src/elements/roof-body.ts`,
+ * `sections` (`src/elements/cabinet-sections.ts`), a shower with a `drain` (`src/elements/shower-drain.ts`) or a piece drawn from its `back` line (`src/elements/back-line.ts`), runs is not in the compiler chunk but in the opening reader's (`src/elements/roof-body.ts`,
  * `src/elements/roof-window-body.ts`, `playground/src/opening-reader.ts`). Here the page's forwarders stand in the place
  * of those two modules, and of what other files take from `roof-edges.ts` and `geometry/roof-plane.ts`, as in the build, over every plan of the repository: one with no `roof` draws, is
  * described and is linted without the reader, and every other compile either gives what `compile()` gives or ends with
@@ -13,6 +13,7 @@ import { expect, it, vi } from "vitest";
 vi.mock("../../src/elements/roof-body.js", () => import("../src/opening-reader.js"));
 vi.mock("../../src/elements/roof-window-body.js", () => import("../src/opening-reader.js"));
 vi.mock("../../src/elements/seating.js", () => import("../src/opening-reader.js"));
+vi.mock("../../src/elements/shower-drain.js", () => import("../src/opening-reader.js"));
 vi.mock("../../src/elements/back-line.js", () => import("../src/opening-reader.js"));
 vi.mock("../../src/elements/cabinet-sections.js", () => import("../src/opening-reader.js"));
 // The rest of these two is called only beside the code that loads with them.
@@ -56,6 +57,12 @@ for (const where of [
     source: `plan "P" {\n  wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }\n  room id=k at (0,0) size 5000x4000\n  furniture ${where}\n  furniture sofa at (900,900) size 1800x800\n}`,
     opts: {},
   });
+for (const rest of ["rotate 90 drain channel top offset 100", "drain # the channel\n channel left"])
+  plans.push({
+    name: `drained shower ${rest}`,
+    source: `plan "P" {\n  furniture shower at (100,100) size 1000x1400 ${rest}\n  legend all\n}`,
+    opts: {},
+  });
 for (const [what, block] of [
   ["drawn", "sections height 2000 { drawer height 2000/3 oven height 2000/3 cabinet height 2000/3 }"],
   ["refused", "sections height 2000 { drawer height 300 }"],
@@ -90,6 +97,7 @@ it("draws, describes and lints every plan with no roof without the reader, and a
   expect(cold.length).toBeGreaterThan(30);
   expect(cold.filter((p) => p.name.startsWith("seated island"))).toHaveLength(2);
   expect(cold.filter((p) => p.name.startsWith("back line"))).toHaveLength(3);
+  expect(cold.filter((p) => p.name.startsWith("drained shower"))).toHaveLength(2);
   expect(cold.filter((p) => p.name.startsWith("sectioned cabinet"))).toHaveLength(2);
   expect(plans.length - cold.length).toBeGreaterThan(200);
 }, 120_000);
@@ -108,6 +116,9 @@ it("gives what compile() gives once the reader is in", async () => {
   const lines = await vi.importActual<typeof import("../../src/elements/back-line.js")>(
     "../../src/elements/back-line.js",
   );
+  const drains = await vi.importActual<typeof import("../../src/elements/shower-drain.js")>(
+    "../../src/elements/shower-drain.js",
+  );
   const stacks = await vi.importActual<typeof import("../../src/elements/cabinet-sections.js")>(
     "../../src/elements/cabinet-sections.js",
   );
@@ -119,12 +130,22 @@ it("gives what compile() gives once the reader is in", async () => {
   vi.doUnmock("../../src/elements/roof-window-body.js");
   vi.doUnmock("../../src/elements/seating.js");
   vi.doUnmock("../../src/elements/back-line.js");
+  vi.doUnmock("../../src/elements/shower-drain.js");
   vi.doUnmock("../../src/elements/cabinet-sections.js");
   vi.doUnmock("../../src/elements/roof-edges.js");
   vi.doUnmock("../../src/geometry/roof-plane.js");
   vi.resetModules();
   const whole = await import("../../src/index.js");
-  installOpenings("test", { ...body, ...windows, ...seats, ...stacks, ...lines, ...planes, faceOrder } as never);
+  installOpenings("test", {
+    ...body,
+    ...windows,
+    ...seats,
+    ...stacks,
+    ...drains,
+    ...lines,
+    ...planes,
+    faceOrder,
+  } as never);
   expect(cold.length).toBeGreaterThan(30);
   for (const plan of cold) {
     core.clearCache();

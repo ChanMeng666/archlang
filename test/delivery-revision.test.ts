@@ -666,6 +666,12 @@ group("a change nobody asked for", () => {
       "seating top stools 3 overhang 300",
       "seating",
     ],
+    [
+      "furniture shower id=i at (500,500) size 900x900",
+      "drain channel top",
+      "drain channel top offset 100",
+      "drain",
+    ],
     ["furniture worktop id=i back (500,500) (2900,500)", "depth 600", "depth 700", "back"],
     [
       "furniture bed at (3000,3000) size 900x900\n  furniture desk id=i at (500,500) size 1200x600 rotate 0",

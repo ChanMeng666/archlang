@@ -482,6 +482,8 @@ export interface LegendEntry {
   boards?: BoardsLegendField;
   /** The fixture category whose glyph fills the swatch (`fixture` entries only). */
   category?: string;
+  /** The swatch shows a shower with a `drain channel` (its `fixture` entry only). */
+  drain?: true;
   /** The window kind whose symbol fills the swatch; absent on the door's row (`opening` entries). */
   windowKind?: WindowKind;
   /** The route kind whose line fills the swatch (`route` entries only). */
@@ -617,11 +619,15 @@ export function legendEntries(
   if (demolished) out.push({ kind: "demolished", key: "demolish", name: text.word("demolished") });
   if (newWalls) out.push({ kind: "new", key: "new", name: text.word("new") });
   if (loadBearing) out.push({ kind: "load_bearing", key: LOAD_BEARING, name: text.word(LOAD_BEARING) });
-  const present = new Set(fixtures ? furniture.map((f) => f.category) : []);
+  const present = new Set(fixtures ? furniture.flatMap((f) => (f._drain ? [] : f.category)) : []);
+  const channels = fixtures && furniture.some((f) => f._drain);
   for (const cat of FIXTURE_CATEGORIES) {
     if (present.has(cat) && hasFixtureGlyph(cat)) {
       out.push({ kind: "fixture", key: cat, name: text.word(cat), category: cat });
     }
+    // A shower that drains to a channel has a symbol of its own, and is a shower all the same.
+    if (channels && cat === "shower")
+      out.push({ kind: "fixture", key: "shower_channel", name: text.word(cat), category: cat, drain: true });
   }
   const windows = new Set(openings.map((o) => o.windowKind));
   for (const k of WINDOW_KINDS) {

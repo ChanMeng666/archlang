@@ -193,6 +193,7 @@ const REFUSED: Readonly<Record<string, string>> = {
   facing: TURNS,
   mirror: TURNS,
   seating: "it is for an `island`, and a back line draws none",
+  drain: "it is for a `shower`, and a back line draws none",
   sections: "it is what a tall cabinet holds, and a back line draws none",
 };
 

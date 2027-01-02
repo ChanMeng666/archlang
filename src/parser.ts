@@ -731,6 +731,7 @@ class Parser {
       ...(lead === "roof" ? [] : ROOF_CLAUSE_WORDS),
       ...(lead === "outdoor" ? [] : OUTDOOR_STEPS_WORDS),
       ...(lead === "window" ? [] : REVEAL_CLAUSE_WORDS),
+      ...(lead === "furniture" ? [] : ["drain", "channel"]),
       "turn",
       "fill",
       "sections",

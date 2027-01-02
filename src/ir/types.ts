@@ -834,6 +834,9 @@ export interface RFurniture extends RBase {
    *  worked out from the piece as it stands ({@link import("../elements/seating.js").seatingOf}), so a moved, turned
    *  or mirrored piece keeps its stools on the same side. */
   _seating?: RSeating;
+  /** The `drain channel` clause of a shower, checked. Present only when written. Where the channel lies is worked out
+   *  from the piece as it stands ({@link import("../elements/shower-drain.js").channelOf}). */
+  _drain?: RDrain;
   /** What a tall cabinet holds (`sections`), checked: the heights add up to the cabinet's. Present only when written.
    *  Data for `describe()`, Plan JSON and 3D. Nothing in the drawing or the checks reads it. */
   sections?: RSections;
@@ -850,6 +853,18 @@ export interface RFurniture extends RBase {
    *  `place` frame as the piece's own id is. Read only by `describe --facts depends`. Internal. */
   _againstWall?: string;
 }
+/** The channel of a shower, evaluated, in mm. */
+export interface RDrain {
+  /** The piece's own side, read before its `mirror` and `rotate`. */
+  edge: SeatingSide;
+  /** From that edge to the near side of the grate. */
+  offset: number;
+  length: number;
+  /** No `length` was written and the piece has yet to turn. Gone once the piece has settled. */
+  unsized?: true;
+  span: Span;
+}
+
 /** A back line, evaluated, with no point in the middle of a straight run. */
 export interface RBackLine {
   points: Point[];

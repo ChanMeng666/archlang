@@ -1,5 +1,9 @@
 # A shower that drains to a channel
 
+**Where it stands.** Steps 1 and 2 of the [order of work](#order-of-work-after-the-note) are built.
+[The language reference](../../../language-reference.md#furniture) describes the clause as it works today. Written with
+`back`, it is refused under that form's own code, `E_FURN_BACK`. The 3D preview still shows a tray and says so.
+
 **Status:** reviewed on 2027-01-02 in [#2855](https://github.com/ChanMeng666/archlang/pull/2855); the answers are under [Settled in review](#settled-in-review). A design note only: it changes no source byte. Baseline `main` `d6a88989`. Written after planning a real bathroom; the same need had to be met outside the language, see [What works outside the core](#what-works-outside-the-core).
 
 **Recommended:** one clause on the piece that is already there, `furniture shower … drain channel <edge>`. The plan then shows the channel where it is, instead of a waste in the middle of a tray.

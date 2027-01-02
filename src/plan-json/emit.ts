@@ -478,6 +478,12 @@ function emitSeating(f: FurnitureJson): string {
   return ` seating ${edge} stools ${num(s.stools)} overhang ${num(s.overhang)}${behind}`;
 }
 
+function emitDrain({ drain: d }: FurnitureJson): string {
+  if (!d) return "";
+  const offset = d.offset ? ` offset ${num(d.offset)}` : "";
+  return ` drain channel ${d.edge}${offset}${d.length === undefined ? "" : ` length ${num(d.length)}`}`;
+}
+
 function emitSections(f: FurnitureJson): string {
   const s = f.sections;
   if (!s) return "";
@@ -558,7 +564,7 @@ function emitFurniture(f: FurnitureJson): string {
   // infers its wall FACE from, so it has to survive — it used to be suppressed here,
   // which was invisible only because nothing ever emitted `against_wall` alongside it.
   if (!placedIn && f.room) line += ` in ${f.room}`;
-  return line + emitSections(f);
+  return line + emitDrain(f) + emitSections(f);
 }
 
 /**
