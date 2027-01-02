@@ -23,8 +23,8 @@ The Rattle rows are ideas ArchLang has not adopted in full. Some suggested edits
 
 ## Other projects named ArchLang
 
-This site is about [ArchLang by Chan Meng](https://archlang.uk), the open-source floor plan language whose npm packages are published under `@chanmeng666`.
-It is not related to `archlang.dev`, `archlang.org` or other projects named ArchLang or ArchLang 3D. Its own 3D preview is the package `@chanmeng666/archlang-3d`.
+This site is about an open-source floor plan language. Its compiler is the npm package `@chanmeng666/archlang`.
+[ArchLang by Chan Meng](https://archlang.uk) is not related to `archlang.dev`, `archlang.org` or other projects named ArchLang or ArchLang 3D. Its own 3D preview is the package `@chanmeng666/archlang-3d`.
 
 ## Open questions
 

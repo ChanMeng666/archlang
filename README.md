@@ -214,14 +214,14 @@ To draw plans, give it the whole language in one call, or the one-page [`spec.ll
 npx -y @chanmeng666/archlang context
 ```
 
-To change ArchLang itself, clone the repository and point it at [`AGENTS.md`](AGENTS.md).
+To change ArchLang, clone the repository and point it at [`AGENTS.md`](AGENTS.md).
 
-[MCP clients](https://archlang.uk/mcp) · [Agents](https://archlang.uk/agents) · [Full overview](docs/overview.md) · [Language reference](docs/language-reference.md)
+[MCP clients](https://archlang.uk/mcp) · [Agents](https://archlang.uk/agents) · [Overview](docs/overview.md) · [Language reference](docs/language-reference.md)
 
-[What's new](https://archlang.uk/whats-new) · [Related work and open questions](https://archlang.uk/related-work) · [Pin a version and check its build](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built)
+[What's new](https://archlang.uk/whats-new) · [Related work](https://archlang.uk/related-work) · [Pin a version](https://archlang.uk/install#pin-a-version-and-check-where-it-was-built)
 
 <sub>[Release notes](https://github.com/ChanMeng666/archlang/blob/main/CHANGELOG.md) (installed: `node_modules/@chanmeng666/archlang/CHANGELOG.md`) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)</sub>
 
-[ArchLang by Chan Meng](https://archlang.uk) is an open-source language for floor plans. It is not related to `archlang.dev`, `archlang.org` or other projects named ArchLang or ArchLang 3D.
+[ArchLang by Chan Meng](https://archlang.uk) is not related to `archlang.dev`, `archlang.org` or other projects named ArchLang.
 
-<sub>ArchCanvas is a hosted app built on ArchLang. One maintainer; written with AI coding agents and checked in CI. [Governance](GOVERNANCE.md).</sub>
+<sub>Written with AI coding agents, checked in CI. [Governance](GOVERNANCE.md). ArchCanvas is a hosted app built on ArchLang.</sub>

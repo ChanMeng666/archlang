@@ -66,22 +66,17 @@ describe("the public byline", () => {
 });
 
 describe("the sentence on other projects of the name", () => {
-  const SENTENCE =
-    "It is not related to `archlang.dev`, `archlang.org` or other projects named ArchLang or ArchLang 3D.";
+  const SENTENCE = `${LINK} is not related to \`archlang.dev\`, \`archlang.org\` or other projects named ArchLang`;
 
-  it.each(["README.md", "docs/related-work.md"])(
-    "%s says it once, right after the byline, and links none of them",
-    (file) => {
-      const page = read(file);
-      const paragraphs = page.split("\n\n").filter((p) => p.includes(SENTENCE));
-      expect(paragraphs).toHaveLength(1);
-      expect(paragraphs[0]).toContain(LINK);
-      // Every mention is in code marks: VitePress turns a bare `archlang.org` into a link.
-      for (const host of ["archlang.dev", "archlang.org"])
-        expect(page.split(host).length, `${file}: ${host}`).toBe(page.split(`\`${host}\``).length);
-      expect(page).not.toMatch(/archlang\.(?:dev|org)\)|\/\/archlang\.(?:dev|org)/);
-    },
-  );
+  it.each(["README.md", "docs/related-work.md"])("%s says it once and links none of them", (file) => {
+    const page = read(file);
+    const paragraphs = page.split("\n\n").filter((p) => p.includes(SENTENCE));
+    expect(paragraphs).toHaveLength(1);
+    // Every mention is in code marks: VitePress turns a bare `archlang.org` into a link.
+    for (const host of ["archlang.dev", "archlang.org"])
+      expect(page.split(host).length, `${file}: ${host}`).toBe(page.split(`\`${host}\``).length);
+    expect(page).not.toMatch(/archlang\.(?:dev|org)\)|\/\/archlang\.(?:dev|org)/);
+  });
 
   it("stands below the README's last section heading, not on its first screen", () => {
     const readme = read("README.md");
