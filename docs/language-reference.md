@@ -6396,6 +6396,8 @@ opt-in** source-to-source corrector: `archlang repair plan.arch -o fixed.arch` e
 `.arch` with furniture pushed out of walls, off doorway approaches and door swings,
 overlaps separated, and stray fixtures relocated into their room and snapped to a
 wall — plus a change log (see [ADR 0006](adr/0006-solver-as-explicit-transform.md)).
+On plans with more than one storey, the log names the level beside the piece id for moves,
+turns and unresolved problems, so two pieces called `f` on different floors are distinguishable.
 It is deterministic and never guesses topology: it will **not** add a door or window
 (that is a design choice), and a **circulation guard** declines any furniture move
 that would newly pinch a walk below the lint threshold (reporting it in `unresolved`

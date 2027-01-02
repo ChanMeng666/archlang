@@ -248,6 +248,16 @@ export function cmdRepair(args: Args, io: CliIo): number {
       });
       return error ? EXIT.USER : EXIT.OK;
     }
+    // A single explicit level also carries a number. Only qualify ids if the plan has another floor.
+    let multi: boolean | undefined;
+    const piece = ({ id, level }: { id: string; level?: number }) => {
+      if (level === undefined) return id;
+      multi ??= parse(source).plan?.body.some((s) => s.kind === "level" && s.level !== level) ?? false;
+      return multi ? `${id} (level ${level})` : id;
+    };
+    const logUnresolved = () => {
+      for (const u of r.unresolved) io.stderr.write(`  ⚠ ${piece(u)}: ${u.reason}\n`);
+    };
     if (errors.length) {
       if (!fileOutput) writeSourceStdout(io, args, read, source);
       if (!args.quiet) {
@@ -258,13 +268,13 @@ export function cmdRepair(args: Args, io: CliIo): number {
         } else {
           // A renamed entry can close a cycle without any furniture move.
           const cycle = destinationCycle(world, errors);
-          const step = r.changed ? `moving ${r.changes.map((c) => c.id).join(", ")}` : "writing at the destination";
+          const step = r.changed ? `moving ${r.changes.map(piece).join(", ")}` : "writing at the destination";
           io.stderr.write(
             cycle ? `  ${cycle}\n` : `  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`,
           );
         }
         emitDiagnosticsHuman(io, text, errors, args.quiet);
-        for (const u of r.unresolved) io.stderr.write(`  ⚠ ${u.id}: ${u.reason}\n`);
+        logUnresolved();
       }
       return EXIT.USER;
     }
@@ -288,11 +298,11 @@ export function cmdRepair(args: Args, io: CliIo): number {
         const clause = c.via && c.via !== "at" && c.via !== "rotate" ? ` [${c.via}]` : "";
         const what =
           c.kind === "rotated"
-            ? `rotated ${c.id} ${c.fromRotate ?? 0}° → ${c.toRotate ?? 0}°`
-            : `moved ${c.id}${clause} (${c.from.x},${c.from.y}) → (${c.to.x},${c.to.y})`;
+            ? `rotated ${piece(c)} ${c.fromRotate ?? 0}° → ${c.toRotate ?? 0}°`
+            : `moved ${piece(c)}${clause} (${c.from.x},${c.from.y}) → (${c.to.x},${c.to.y})`;
         io.stderr.write(`  ${what} — ${c.reason}\n`);
       }
-      for (const u of r.unresolved) io.stderr.write(`  ⚠ ${u.id}: ${u.reason}\n`);
+      logUnresolved();
       if (!r.changed)
         io.stderr.write(
           r.unresolved.length > 0
