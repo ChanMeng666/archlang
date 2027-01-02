@@ -74,3 +74,47 @@ it("fix checks a hard keep even when earlier warnings fill the report", async ()
   expect((await json(["fix", file])).stopReason).toContain("hard keep");
   expect(readFileSync(file)).toEqual(Buffer.from(src));
 });
+
+const switched = `plan "P" {
+  let W = 6001
+  room id=a at (0,0) size W x 6000
+  if W > 6000 { keep fixed a.right at 6001 }
+  else { keep fixed a.right at 6000 }
+}
+`;
+const scale = ["transform", "p.arch", "--scale", "0.4"];
+
+it("transform refuses a newly active failing hard keep before writing", async () => {
+  writeFileSync(file, switched);
+  expect(await holds()).toEqual([true]);
+  const report = await json([...scale, "--backup"], 2);
+  expect(report).toMatchObject({ reason: "keep-broken", wrote: false, ok: false });
+  expect(report.impact.keeps).toMatchObject({
+    broke: [],
+    added: [{ grade: "hard", residual_mm: { after: -3600 } }],
+    removed: [{ grade: "hard", residual_mm: { before: 0 } }],
+  });
+  expect(readFileSync(file)).toEqual(Buffer.from(switched));
+  expect(existsSync(file + ".bak")).toBe(false);
+});
+
+it.each([
+  ["6000 soft", false],
+  ["2400", true],
+] as const)("transform allows a newly active keep at %s", async (limit, held) => {
+  const src = switched.replace("at 6000 }", `at ${limit} }`);
+  writeFileSync(file, src);
+  expect((await json(scale)).wrote).toBe(true);
+  const expected = src.replace("W = 6001", "W = 2400").replace("W x 6000", "W x 2400").replace("W > 6000", "W > 2400");
+  expect(readFileSync(file)).toEqual(Buffer.from(expected));
+  expect(await holds()).toEqual([held]);
+});
+
+it("transform allows an already failing hard keep when its residual changes", async () => {
+  const src = 'plan "P" { room id=a at (0,0) size 4000x3000 keep fixed a.right at 5000 }';
+  writeFileSync(file, src);
+  expect(await holds()).toEqual([false]);
+  expect((await json(scale)).wrote).toBe(true);
+  expect(readFileSync(file)).toEqual(Buffer.from(src.replace("4000x3000", "1600x1200")));
+  expect(await holds()).toEqual([false]);
+});

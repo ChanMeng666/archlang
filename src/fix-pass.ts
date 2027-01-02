@@ -78,7 +78,7 @@ function newElementError(source: string, applied: readonly FixSuggestion[], befo
 
 /** Pair repeated hard keeps in expansion order, including the ones that hold.
  * A change of residual on a keep that already failed is not a new failure. */
-export function brokenHardKeeps(rows: readonly KeepResult[]): Set<string> {
+function brokenHardKeeps(rows: readonly KeepResult[]): Set<string> {
   const occurrences = new Map<string, number>();
   const broken = new Set<string>();
   for (const r of rows) {
@@ -115,6 +115,24 @@ function warningKeys(source: string, applied: readonly FixSuggestion[], report: 
   return keys;
 }
 
+/** Compare a pair of compiler reports without relying on the aggregate warning count. */
+export function hardKeepChanges(
+  before: readonly Diagnostic[],
+  after: readonly Diagnostic[],
+  source: string,
+  applied: readonly FixSuggestion[],
+) {
+  const oldRows = keepsByReport.get(before);
+  const newRows = keepsByReport.get(after);
+  // If a client copied either list of violations, compare both by location.
+  const measured = newRows && (oldRows || !before.some((d) => d.code === "W_KEEP_VIOLATED"));
+  const now = measured ? brokenHardKeeps(newRows) : warningKeys(source, [], after);
+  const prior = measured ? brokenHardKeeps(oldRows ?? []) : warningKeys(source, applied, before);
+  let broken = 0;
+  for (const key of now) if (!prior.has(key)) broken++;
+  return { broken, beforeCount: prior.size, afterCount: now.size };
+}
+
 /** What keeping this pass would do wrong, if anything. Supply compile diagnostics
  * on both sides. A lint-only error in the original must not hide a new one. */
 export function fixPassRejection(
@@ -130,13 +148,7 @@ export function fixPassRejection(
     const added = newElementError(source, applied, errors, remaining);
     if (added) return `introduce ${added} on an edited element`;
   }
-  const oldRows = keepsByReport.get(before);
-  const newRows = keepsByReport.get(after);
-  // If a client copied either list of violations, compare both by location.
-  const measured = newRows && (oldRows || !before.some((d) => d.code === "W_KEEP_VIOLATED"));
-  const now = measured ? brokenHardKeeps(newRows) : warningKeys(source, [], after);
-  if (!now.size) return;
-  const prior = measured ? brokenHardKeeps(oldRows ?? []) : warningKeys(source, applied, before);
-  if (now.size > prior.size) return `break a hard keep (W_KEEP_VIOLATED ${prior.size} → ${now.size})`;
-  for (const key of now) if (!prior.has(key)) return "break a hard keep (new W_KEEP_VIOLATED)";
+  const { broken, beforeCount, afterCount } = hardKeepChanges(before, after, source, applied);
+  if (afterCount > beforeCount) return `break a hard keep (W_KEEP_VIOLATED ${beforeCount} → ${afterCount})`;
+  if (broken) return "break a hard keep (new W_KEEP_VIOLATED)";
 }
