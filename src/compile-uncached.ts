@@ -53,7 +53,7 @@ export function compileUncached(
         ...(opts.overlays?.includes("woflv") && !opts.drawingOnly ? [woflvTableLayer] : []),
       ];
   const layer = layers.length > 1 ? both(layers) : layers[0];
-  const result = withPluginInput(opts.plugins, (plugins) =>
+  const result = withPluginInput(opts.plugins, (plugins, refused) =>
     compileUncachedWithoutErrorCard(
       source,
       plugins === opts.plugins ? opts : { ...opts, plugins },
@@ -71,6 +71,7 @@ export function compileUncached(
       siteKeepReader,
       WALL_ADVICE,
       KEEP_MEASURES,
+      refused,
       PLUGIN_CHECKS,
     ),
   );

@@ -116,7 +116,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_PARTITION_TOO_SHORT: "Line the two rooms' edges up so they meet at a corner, or make the shared edge at least as long as the wall is thick.",
   E_PLACE_POLY: "Give the room or the fixture explicit `at (x,y)` coordinates (a fixture may add `rotate`), or on a rectilinear ring name a side with one run or a corner that is a vertex of the ring.",
   E_PLACE_REF: "Reference an existing room, and fix the placement error of the room it names.",
-  E_PLUGIN_SHAPE: "Return the built-in kind's whole resolved shape from the plugin's `resolve` (calling the built-in `resolve` and adding to its result is the simplest way), or give the element a kind of the plugin's own.",
+  E_PLUGIN_SHAPE: "For an entry of `plugins`, pass the definition itself: `{ kind, keyword, parse, idPrefix, resolve, bounds, render }`. For a statement, return the built-in kind's whole resolved shape from the plugin's `resolve` (calling the built-in `resolve` and adding to its result is the simplest way), or give the element a kind of the plugin's own.",
   E_PNG_DEPENDENCY: "For PDF run `npm install pdfkit`. For PNG run `npm install @resvg/resvg-js`. Or re-run with `--install` to fetch the required package automatically, or render to SVG/DXF (zero-dependency).",
   E_RANGE_LIMIT: "Use a smaller range, or restructure to avoid materializing it.",
   E_RATE_LIMITED: "Wait a minute and retry, or compile locally, where there is no limit: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`.",

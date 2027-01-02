@@ -21,7 +21,7 @@ import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, P
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr, ParseExprOpts } from "./expr.js";
 import { standingWalls } from "./expr.js";
-import { evaluateIn } from "./evaluator.js";
+import { compilerContextOf, evaluateIn } from "./evaluator.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
 import type { TailClause } from "./clause-order.js";
 import { failExpected } from "./clause-order.js";
@@ -624,7 +624,10 @@ export function resolveOpeningLead(
   const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
   const pos = (n.between ?? n.attach!).pos;
   if (pos.kind === "from" && pos.jamb) {
-    if (!ctx.measureOpening) {
+    // A plugin's own context holds the declared members alone: the reader and the group's openings it
+    // measures from are then the compiler's (RM9.1004).
+    const own = ctx.measureOpening ? ctx : (compilerContextOf(ctx) as (ResolveCtx & PositionAdvice) | undefined);
+    if (!own?.measureOpening) {
       ctx.diag({
         severity: "error",
         code: "E_OPENING_DATUM",
@@ -633,7 +636,8 @@ export function resolveOpeningLead(
       });
       return none;
     }
-    rel.tape = ctx.measureOpening(pos, kind, rawWidth, rel, what);
+    if (own !== ctx) rel.jambs = own.jambs;
+    rel.tape = own.measureOpening(pos, kind, rawWidth, rel, what);
     rel.diag = rel.tape.diag;
   }
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;

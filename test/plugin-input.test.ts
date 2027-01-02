@@ -457,6 +457,7 @@ it("a plugin that is a class instance with private fields is named too", () => {
       return this.#n === 1;
     }
     resolve = boom;
+    bounds = () => [];
     render = () => [];
   }
   expect(everyReader(SRC, new Box() as unknown as ElementDef)[0]!.hints?.[0]).toContain("The `let` statement");

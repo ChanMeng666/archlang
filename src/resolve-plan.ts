@@ -45,13 +45,14 @@ export function resolvePlanWith(
   opts: AnalyzeOptions = {},
   advice: EditAdvice = EDIT_ADVICE,
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
-  const drawn = withPluginInput(opts.plugins, (plugins) => {
+  const drawn = withPluginInput(opts.plugins, (plugins, refused) => {
     const registry = plugins?.length ? createRegistry(plugins) : BUILTIN_REGISTRY;
     const world = opts.world ?? NULL_WORLD;
     const fix = advice.attachPosFix;
+    const parsed = parse(source, registry);
     return resolveParsed(
       source,
-      parse(source, registry),
+      refused.length ? { ...parsed, diagnostics: [...refused, ...parsed.diagnostics] } : parsed,
       registry,
       world,
       (a, r, w) => resolveAllWith(site, a, r, w, fix, KEEP_MEASURES, PLUGIN_CHECKS),

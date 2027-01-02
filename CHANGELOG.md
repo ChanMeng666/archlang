@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** A value in `plugins` that is not an element definition is now reported. A package
+  object, a string, an array inside the array or a definition with a part missing used to be ignored, and the
+  plan was drawn without it; `null` threw. It is now the error `E_PLUGIN_SHAPE` at the start of the source, which
+  names the entry and what it lacks, and nothing is drawn. `lint` reports it too.
+- A plugin that resolves a door, a window or an opening in a context built from the members `ResolveCtx` declares can
+  now place it `from … to jamb`. It used to get `E_OPENING_DATUM`.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across

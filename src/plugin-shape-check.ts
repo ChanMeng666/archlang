@@ -648,3 +648,8 @@ function forPlan({ registry, dropped, refusedIds, quietIds, planId, report, acti
 /** Handed in at all entry points that accept plugins (`ResolveExtras.pluginChecks`, `src/ir.ts`). */
 export const PLUGIN_CHECKS = { forPlan };
 export type PluginChecks = typeof PLUGIN_CHECKS;
+
+/** The functions every element definition has, and those checked only when given: what `registerElement`
+ *  (`src/registry-register.ts`) and the reader of the `plugins` option (`src/plugin-input.ts`) ask. */
+export const ELEMENT_METHODS = ["parse", "idPrefix", "resolve", "bounds", "render"] as const;
+export const OPTIONAL_METHODS = ["transform", "measures", "drawCost", "reads"] as const;

@@ -169,6 +169,7 @@ it.each(FORMS)("%s", (_, body) => {
     },
     idPrefix: () => "b",
     resolve: () => null,
+    bounds: () => [],
     render: () => [],
   };
   const plugins = [box as unknown as ElementDef];

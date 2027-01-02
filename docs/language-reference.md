@@ -7447,6 +7447,39 @@ owns it:
   plugin. `tools/extend-without-fork/` in the repository is a complete example,
   and [Packages built on ArchLang](../docs-site/extend.md) walks through it.
 
+**What `plugins` takes.** An array, each entry one definition: a `kind` and a
+`keyword` (strings that are not empty) and the functions `parse`, `idPrefix`,
+`resolve`, `bounds` and `render`. Anything else is the error `E_PLUGIN_SHAPE` at
+source offset 0. It names the entry by its index and lists what is missing or of
+the wrong type, in `compile()`, `resolvePlan()`, `describe()` and `lint()` alike,
+and nothing is drawn. The check calls nothing in the entry, and reads a getter once.
+It reports the first ten wrong entries.
+
+<!-- plugin-entry:start -->
+
+```js
+import { BUILTIN_REGISTRY, compile } from "@chanmeng666/archlang";
+
+const plan = `plan "P" { room id=a at (0,0) size 4000x3000 }`;
+const column = BUILTIN_REGISTRY.byKind.get("column");
+const kit = { name: "kit", elements: [column] };
+
+for (const plugins of [[kit], [kit.elements], kit.elements]) {
+  const [first] = compile(plan, { plugins }).diagnostics;
+  console.log(first ? `${first.code} ${first.message}` : "drawn");
+}
+```
+
+It prints:
+
+```text
+E_PLUGIN_SHAPE `plugins[0]` is not an element definition: it has no `kind`, `keyword`, `parse`, `idPrefix`, `resolve`, `bounds`, `render`. It holds `name`, `elements`.
+E_PLUGIN_SHAPE `plugins[0]` is not an element definition: it is an array.
+drawn
+```
+
+<!-- plugin-entry:end -->
+
 **`resolve` — reading a value.** `resolve(node, ctx)` is handed a `ResolveCtx`.
 `ctx.evaluate(e)` evaluates an expression against the bindings in scope (a
 `let`, a `for` variable, a component parameter), `ctx.evalPt(p)` a point and
@@ -7455,7 +7488,9 @@ on the plan's grid. The member `ctx.eval` is the same function under its old
 name, deprecated and kept for plugins written against it: the public surface is
 append-only, so it goes only in a major version. New code calls `evaluate`. A
 plugin that builds a `ResolveCtx` itself must provide `evaluate` too, or spread
-the context it was handed. A plugin that wraps a built-in and hands it a
+the context it was handed. What the compiler keeps on its context without declaring it
+(the reader of `from … to jamb`, for one) a built-in finds through the functions handed on,
+so a context built from the declared members alone resolves a door as `compile()` does. A plugin that wraps a built-in and hands it a
 context of its own should replace both members with the same function. A
 built-in honours one replaced alone only while the other is still the
 compiler's own: it then evaluates with the replaced one. When both differ from

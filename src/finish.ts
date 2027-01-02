@@ -223,7 +223,7 @@ export function finish(source: string, opts: FinishOptions = {}): FinishResult {
   }
   const env: AnalyzeOptions = {
     ...(opts.world ? { world: opts.world } : {}),
-    ...(opts.plugins ? { plugins: opts.plugins } : {}),
+    ...(opts.plugins !== undefined ? { plugins: opts.plugins } : {}),
   };
   const memo: CodesMemo = new Map();
   const stages = opts.only !== undefined ? [opts.only] : FINISH_STAGE_ORDER;
