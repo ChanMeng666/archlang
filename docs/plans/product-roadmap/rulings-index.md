@@ -493,3 +493,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D482 | 多边形的抽油烟机怎样画（HUNT-59 第 14 条） | 受托（2027-01-02，协调者，沿用 RM-D437）： | §6.169 |  |  | [↗](rulings.md#rm-d482) |
 | RM-D483 | 几个改图命令接连跑时的三个问题（HUNT-60 Q1 至 Q3） | 受托（2027-01-02，协调者，沿用 RM-D437）： | §6.169 |  |  | [↗](rulings.md#rm-d483) |
 | RM-D484 | `sheet text { decimal }` 管不管剖面、立面和屋顶平面（HUNT-62 第 4 条） | 受托（2027-01-02，协调者，沿用 RM-D437）： | §6.169 |  |  | [↗](rulings.md#rm-d484) |
+| RM-D485 | 通道的净宽算不算两侧的墙（RM9.984） | 受托（2027-01-02，协调者，沿用 RM-D437）： | §6.169 |  |  | [↗](rulings.md#rm-d485) |

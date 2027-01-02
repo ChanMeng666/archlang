@@ -27,7 +27,7 @@
 | 3D | [RM9.968](cards.md#rm9-968)、[969](cards.md#rm9-969)、[982](cards.md#rm9-982)、[983](cards.md#rm9-983)、[967](cards.md#rm9-967)；[RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后（连 [RM9.838](cards.md#rm9-838)） | `packages/archlang-3d/`、`src/geometry/` |
 | 演练场、MCP 与导出 | [RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
 | 公共页面 | [RM9.877](cards.md#rm9-877) | `docs-site/` |
-| 测试 | [TR58](cards.md#tr58)；[RM9.993](cards.md#rm9-993)；[RM9.698](cards.md#rm9-698)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| 测试 | [TR58](cards.md#tr58)、[TR59](cards.md#tr59)；[RM9.993](cards.md#rm9-993)；[RM9.698](cards.md#rm9-698)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 [量具与声明](v3.md#borrow-rattle)（[范围](design/borrow-rattle.md)）后取 TR5、[四页 AF128–AF136](v3.md#four-sheets)、[收图与算量 AF137–AF153](v3.md#quantity-review)。
 

@@ -484,6 +484,7 @@
     {"id":"RM-D481","question":"pdfkit 0.21 升不升（#2818，RM9.966）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d481","supersedes":[],"supersededBy":[]},
     {"id":"RM-D482","question":"多边形的抽油烟机怎样画（HUNT-59 第 14 条）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d482","supersedes":[],"supersededBy":[]},
     {"id":"RM-D483","question":"几个改图命令接连跑时的三个问题（HUNT-60 Q1 至 Q3）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d483","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D484","question":"`sheet text { decimal }` 管不管剖面、立面和屋顶平面（HUNT-62 第 4 条）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d484","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D484","question":"`sheet text { decimal }` 管不管剖面、立面和屋顶平面（HUNT-62 第 4 条）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d484","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D485","question":"通道的净宽算不算两侧的墙（RM9.984）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d485","supersedes":[],"supersededBy":[]}
   ]
 }
