@@ -602,7 +602,9 @@ export function jambs(at: Point, width: number, host: RDoor["host"], straight = 
  *  - `hinged` — `[hinge jamb, far jamb, open leaf's tip]`, the very points `doorSwing` draws;
  *  - `sliding`, `glazed_sliding` — `[slide-side jamb, other jamb, tip]`, the tip one width off the
  *    slide-side jamb on the FIXED PANEL'S TRACK side: `slide` times the wall's left normal,
- *    reversed by `RDoor._mirror`. `swing` draws nothing here, so it is not read;
+ *    reversed by `RDoor._mirror`. `swing` draws nothing here, so it is not read. The exception is
+ *    `glazed_sliding` with `slide both`: its moving pair runs on the `swing` face, so its record is
+ *    `[tip, jamb, jamb]` with the jambs unordered, as a `double` door's;
  *  - `barn` / `bifold` — `[slide-side jamb, other jamb, tip]`, the tip on the `swing` face
  *    (the face the panel hangs on / folds toward);
  *  - `pocket` — `[slide-side jamb, other jamb]`: the cavity's side; the symbol is symmetric
@@ -641,7 +643,8 @@ function doorRec(d: RDoor): Rec<Point> {
   const off = (from: Point, v: Point): Point => ({ x: from.x + v.x * d.width, y: from.y + v.y * d.width });
   // A `slide both` pair (card RM9.144) is symmetric about the door's centre line: a pocket pair
   // across the wall line too, so its record is the unordered jambs; a barn pair is handed only by
-  // its face, the record a `double` door uses.
+  // its face, and a glazed pair only by its moving panels' track, on that same face:
+  // the record a `double` door uses.
   if (both)
     return kind === "pocket"
       ? { form: "set", label, pts: [p, o] }

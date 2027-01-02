@@ -257,6 +257,16 @@ suite("selecting the opening reader before compilation", () => {
     expect(mentionsDeferred("furniture seating at (0,0) size 2400x600 # more seating")).toBe(false);
   });
 
+  it("asks for the reader for a tall cabinet's sections, and not for the kind of piece", () => {
+    for (const clause of [
+      "at (0,0) size 600x600 sections height 2400 {",
+      "size 600x600sections height",
+      "\nsections {",
+    ])
+      expect(mentionsDeferred(`furniture larder ${clause}`), clause).toBe(true);
+    expect(mentionsDeferred("furniture sections at (0,0) size 2400x600 # two sections")).toBe(false);
+  });
+
   it("keeps every to then jamb pair the lexer can read beside a hash or line break", () => {
     for (const newline of ["\n", "\r", "\r\n"]) {
       const inputs = [

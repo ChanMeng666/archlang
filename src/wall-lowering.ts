@@ -41,7 +41,7 @@ import { PointInterner, SNAP_MM, blockCut, loopBBox, loopWinding, openingCut, wa
 import { boxesMeet, costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
 import type { CutLoop, EdgeLoop, WallEndFace, WallEnds } from "./geometry/band.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
-import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
+import { carryWallEnds, wallEndsOf, wallEndsOfPoints } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import type { JoineryCut, JoineryResult, JoineryWall } from "./geometry/joinery.js";
 import { type Around, type KeptJoin, keeping } from "./geometry/joinery-keep.js";
@@ -314,6 +314,7 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(
   whole?: (w: W, v: W) => boolean,
 ): readonly W[] {
   if (!walls.some(isNewWork) || walls.every(isNewWork)) return walls;
+  walls = withWallEnds(walls);
   // Every straight segment of every open or closed wall, as a candidate run for a T or an in-line end.
   interface Seg {
     wall: number;
@@ -381,6 +382,20 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(
     out[i] = { ...w, points: pts };
   });
   return out;
+}
+
+/**
+ * `walls`, each knowing its ends: as they are when they were resolved, and read off the set when nothing is known of
+ * them (a cloned Scene's). For a caller about to move an end, past which the ends no longer meet on one point.
+ */
+function withWallEnds<W extends JoinableWall>(walls: readonly W[]): readonly W[] {
+  if (walls.some((w) => wallEndsOf(w) !== undefined)) return walls;
+  const faces = wallEndFaces(walls);
+  return walls.map((w, i) => {
+    const points = [...w.points];
+    wallEndsOfPoints.set(points, faces?.[i] ?? null);
+    return { ...w, points };
+  });
 }
 
 /** |cos| of the angle between two walls under which {@link throughAt} reads them as perpendicular:
@@ -762,7 +777,7 @@ export function lowerWallSet(
       layer: "wallFill",
       // A `hatch` of the solid material, which the DXF re-files per new wall material
       // (`classifyWallSet`'s `materials`); painted in the wall pen itself, never through a
-      // `<pattern>`, so every backend (the PDF too, which has no patterns) draws the one solid ink.
+      // `<pattern>`, so every backend draws the one solid ink.
       prim: {
         t: "hatch",
         region: loopsToPolygons(freshFill.loops),

@@ -21,6 +21,7 @@ import type { NavStats } from "./analyze/nav-grid.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { carryHint } from "./lint/carried.js";
 import { checkExpectations, expectUnfulfilled, type RoomNames } from "./lint/rules/expectations.js";
+import { checkedOptions, pluginFaultOf } from "./plugin-input.js";
 import { resolutionAsWritten, resolvePlan } from "./resolve-full.js";
 import { protectFixes } from "./publish-fixes.js";
 import { roomUses } from "./analyze/room-uses.js";
@@ -140,7 +141,8 @@ export { LINT_RULES } from "./lint/rules/index.js";
  * when the plan has fatal errors (resolution failed — there is nothing sound to
  * check; compile/validate surfaces those). A `profile` that is no built-in one, a `skip` that names
  * no lint code, or a `ruleset` number no rule can use, is refused as its own error with no rule run
- * (`E_UNKNOWN_PROFILE`, `E_UNKNOWN_LINT_CODE`, `E_RULESET_VALUE`). Never throws.
+ * (`E_UNKNOWN_PROFILE`, `E_UNKNOWN_LINT_CODE`, `E_RULESET_VALUE`). So is a `plugins` entry that is no element
+ * definition, once the plan needs it (`E_PLUGIN_SHAPE`, at source offset 0). Never throws.
  *
  * With `skip`, every other finding stays, though a hint or a fix may differ ({@link LintOptions.skip}).
  * Silence is not a pass for the codes left out, and nothing here says which they were:
@@ -255,12 +257,35 @@ function lintRun(
   /** Filled with the coverage of each report in `additional` that ran. */
   coverages?: Map<string, LintCoverage>,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
+  try {
+    return lintChecked(source, opts, work, additional, standalone, resolved, coverages);
+  } catch (e) {
+    // A drafting rule draws, and called a part a plugin's definition lacks (RM9.1004).
+    const fault = pluginFaultOf(e);
+    if (!fault) throw e;
+    return { diagnostics: [fault], coverage: null, layers: LINT_CODE_LAYERS };
+  }
+}
+
+function lintChecked(
+  source: string,
+  opts: LintOptions,
+  work: LintWork,
+  additional: Map<string, Diagnostic[]> | undefined,
+  standalone: boolean,
+  resolved: ReturnType<typeof resolvePlan> | undefined,
+  coverages: Map<string, LintCoverage> | undefined,
+): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   const { rules, refused: bad } = lintRulesOf(opts);
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
+  opts = checkedOptions(opts);
   const { ir, levels, plan, diagnostics } = resolved
     ? resolutionAsWritten(source, resolved, opts)
     : resolvePlan(source, opts);
-  if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
+  // A wrong `plugins` is the option's fault, as a wrong `skip` is, and lint says so itself. Paired with a
+  // compile, the compile has.
+  const wrongPlugins = (d: Diagnostic) => standalone && d.code === "E_PLUGIN_SHAPE" && d.span?.end === 0;
+  if (!ir) return { diagnostics: diagnostics.filter(wrongPlugins), coverage: null, layers: LINT_CODE_LAYERS };
   // A compile with plugins draws with their registry; so does a drafting rule (AF27).
   const runtime = opts.plugins?.length ? { registry: createRegistry(opts.plugins) } : undefined;
   const notes: SkipNote[] = [];

@@ -396,6 +396,22 @@ function swingBuilding(
   return undefined;
 }
 
+/**
+ * The side a door whose panel reads the building without a word (a `garage`'s, a `glazed_sliding`
+ * pair's inner track) turns to on `host`, the wall found for it after its component was placed
+ * (`src/ir/late-host.ts`). Its component had no wall to read one from. `undefined` for every other
+ * door, and where the wall has floor on both faces or neither: the door then keeps what it has.
+ */
+export function unwrittenSide(
+  door: RDoor,
+  host: WallSegment,
+  rooms: readonly RRoom[],
+  ctx: ResolveCtx,
+): "in" | "out" | undefined {
+  if (door.doorKind !== "garage" && !(door.doorKind === "glazed_sliding" && door.slide === "both")) return undefined;
+  return swingBuilding(undefined, settledPoint(door.at, host, false) ?? door.at, host, rooms, ctx, door.id, undefined);
+}
+
 /** `open` when the author writes none — the drawn rest position of a sliding-family panel. */
 const DEFAULT_OPEN = 0.5;
 
@@ -820,9 +836,9 @@ export const door: ElementDef = {
         ...fixesFrom(reprint(ctx, n, "clause", `clause:${clause}`, () => doorKindClauseFix(n, clause))),
       });
     }
-    // `slide both` parts two leaves, one past each jamb (card RM9.144). Only a `barn` pair (on a
-    // face) and a `pocket` pair (in the wall) can park a leaf past each jamb: a `sliding` or
-    // `glazed_sliding` door's bypass panels stay in the reveal, and `bifold` does not take it for now.
+    // `slide both` parts two leaves from the middle (card RM9.144): a `barn` pair (on a face) and a
+    // `pocket` pair (in the wall) past the jambs, the middle two of a `glazed_sliding` door's four
+    // panels over the outer two. `sliding` and `bifold` do not take it.
     // The kind is the author's choice, so there is no machine fix; the door draws as `slide left`.
     const slideBoth = n.slide === "both" && (DOOR_SLIDE_BOTH_KINDS as readonly string[]).includes(named);
     if (n.slide === "both" && !slideBoth && allowed.slide) {
@@ -893,10 +909,11 @@ export const door: ElementDef = {
     // `swing` (that is `E_DOOR_KIND_CLAUSE` above, and a second error would only repeat it), nor
     // on a refused placement, for the same reason `swing into` is not.
     // A garage has no swing clause. It uses the same floor direction to
-    // park its panel inside, keeping the default if no face wins.
+    // park its panel inside, keeping the default if no face wins. So does a
+    // `glazed_sliding` pair, whose moving panels run on the inner track.
     const word = allowed.swing && lead?.host !== null ? n.swingBuilding : undefined;
     const buildingSwing =
-      word || named === "garage"
+      word || named === "garage" || (named === "glazed_sliding" && slideBoth && lead?.host !== null)
         ? swingBuilding(word, stands, host, ctx.rooms, ctx, id, n.swingBuildingSpan ?? n.span)
         : undefined;
     const swing =
@@ -943,6 +960,7 @@ export const door: ElementDef = {
       ...(flipText ? { _flipHingeText: flipText } : {}),
       ...(n.swingBuilding && allowed.swing ? { _swingBuilding: n.swingBuilding } : {}),
       ...lead?.measured,
+      ...lead?.attached,
       ...(lead?.relation ? { _placement: "relational" as const, _relation: lead.relation } : {}),
       ...(lead?.host ? leadOf(n, lead.relation !== undefined) : {}),
       // Everything below is present ONLY on a non-hinged door, so a plan that names
@@ -999,8 +1017,12 @@ export const door: ElementDef = {
    * far jamb, minor-arc orientation) is computed **once**, by `doorSwing` — every backend
    * (SVG, DXF, PDF) serializes the same `arc` primitive rather than re-deriving it.
    */
-  /** At most 5 primitives (the drawing budget, `MAX_DRAW_UNITS`): the opening cover, then a leaf slab and its swing arc (two of each for a `double` door), or at most four panel strokes for a sliding, barn, bifold, pocket, garage or glazed sliding door; 7 for a `slide both` pair (a pocket pair's four cavity lines and two leaves). */
-  drawCost: (resolved) => ((resolved as RDoor).slide === "both" ? 7 : 5),
+  /** At most 5 primitives (the drawing budget, `MAX_DRAW_UNITS`): the opening cover, then a leaf slab and its swing arc (two of each for a `double` door), or at most four panel strokes for a sliding, barn, bifold, pocket, garage or glazed sliding door; 7 for a `slide both` pair (a pocket pair's four cavity lines and two leaves), 9 for a glazed one (four panels, and a shaft and a head for each of two arrows). */
+  drawCost(resolved) {
+    const { slide, doorKind } = resolved as RDoor;
+    if (slide !== "both") return 5;
+    return doorKind === "glazed_sliding" ? 9 : 7;
+  },
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
     return drawDoor(resolved as RDoor, ctx, true);

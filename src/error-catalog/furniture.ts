@@ -70,6 +70,13 @@ export const FURNITURE_ENTRIES = defineEntries({
     "furniture island at (0,0) size 2000x1000 seating bottom stools 6 overhang 300   # error: six stools need 2400 mm",
     "furniture island at (0,0) size 2000x1000 seating bottom stools 3 overhang 300   # fixed: 667 mm each",
   ),
+  E_FURN_SECTIONS: e(
+    "Invalid `sections` on a tall cabinet.",
+    "`sections height <mm> { … }` lists what a `tall_cabinet`, `pantry` or `larder` holds, from the floor up. Each line is a `drawer`, an `oven`, a `microwave` or a `cabinet`, then `height <mm>`. The heights must add up to the height of the cabinet: nothing is stretched and no gap is filled. A cabinet takes 1 to 24 sections.",
+    "Change the heights until they add up to the cabinet's, or write their total as the cabinet's height. On any other kind of piece, leave the block out.",
+    "furniture tall_cabinet at (0,0) size 600x600\n  sections height 2400 { drawer height 300 oven height 600 cabinet height 1400 }   # error: 2300 mm of 2400",
+    "furniture tall_cabinet at (0,0) size 600x600\n  sections height 2400 { drawer height 300 oven height 600 cabinet height 1500 }   # fixed: 2400 mm",
+  ),
   E_FACING_TARGET: e(
     "`facing` names no rectangle to face.",
     "`facing <id>` derives a piece's quarter-turn from a target in its own plan or component (ADR 0029 §3): another piece of furniture, a rectangular room, or a door, window or opening on a straight axis-aligned wall. An unknown id, the piece itself, a wall, a polygon or circle room, an element that could not be placed, or an element of another component is refused.",

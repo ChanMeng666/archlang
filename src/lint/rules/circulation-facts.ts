@@ -53,7 +53,7 @@ import { accessDigraph, buildDoorAccessGraph, connectorClearWidth, leavesOf } fr
 import { storeyGroundOf } from "../../analyze/ground-walk.js";
 import { storeyWalkDigraph } from "../../analyze/storey-walk.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
-import { edgeConnector, narrowerLeaf } from "../../analyze/door-pair-spans.js";
+import { edgeConnector, narrowerLeaf, opensInMiddle } from "../../analyze/door-pair-spans.js";
 import { WALK_COLUMN } from "../../analyze/door-column-width.js";
 import { edgeNames } from "../edge-names.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
@@ -831,9 +831,11 @@ function widerHint(e: AccessEdge, ctx: LintContext, clears: string): string {
   if (e.leaves) return widerPairHint(e, e.leaves, ctx, clears);
   const derived = openingClauseOf(connectorsById(ctx).get(e.doorId));
   const what = derived ? `the opening ${derived} derives (give it a \`width\`)` : `${e.kind} "${e.doorId}"`;
-  const leaf =
-    edgeLeaves(e, ctx) === 2
-      ? `; ${pairOf(e, ctx).name}, so each ${pairOf(e, ctx).leaf} is ${mm(clearingWidth(e, ctx) / 2)}: a person passes through one`
+  const half = mm(clearingWidth(e, ctx) / 2);
+  const leaf = opensInMiddle(doorOf(e, ctx))
+    ? `; the middle two of its four panels move, so a person passes through half of it, ${half}`
+    : edgeLeaves(e, ctx) === 2
+      ? `; ${pairOf(e, ctx).name}, so each ${pairOf(e, ctx).leaf} is ${half}: a person passes through one`
       : "";
   return `Widen ${what} to \`width ${mm(clearingWidth(e, ctx))}\` (now ${mm(e.nominalWidth)}${leaf})${clears}.`;
 }
@@ -1655,7 +1657,10 @@ function connectorPhrase(e: AccessEdge, ctx: LintContext, view: View): string {
     e.on !== undefined &&
     e.estimatedClearWidth < connectorClearWidth("door", e.nominalWidth, DEFAULT_CLEAR_ALLOWANCE_MM, edgeLeaves(e, ctx));
   const what = `${flight ? "stair to the " : ""}${pair ? pair.name.replace(/^a /, "") : e.kind}`;
-  const leaf = pair && !flight ? ` (one of its two ${pair.leaf === "leaf" ? "leaves" : "panels"})` : "";
+  const open = opensInMiddle(doorOf(e, ctx))
+    ? "the middle two of its four panels"
+    : `one of its two ${pair?.leaf === "leaf" ? "leaves" : "panels"}`;
+  const leaf = pair && !flight ? ` (${open})` : "";
   if (e.exterior) {
     const inside = e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0];
     return `the ${what} from outside into ${name(inside)}${leaf}`;

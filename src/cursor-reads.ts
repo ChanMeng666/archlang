@@ -18,7 +18,7 @@ import {
 } from "./cursor.js";
 import { addStatementIds } from "./analyze/statement-reads.js";
 import { type Expr, MAX_NEST_DEPTH, StepLimitSignal, chargeSteps, currentStepSite, withStepMeter } from "./expr.js";
-import { isPluginStatement } from "./parser.js";
+import { isPluginStatement } from "./while-deprecation.js";
 import type { ElementDef } from "./registry.js";
 
 /** Together the two sets must still cover the entire Statement union. */

@@ -580,3 +580,11 @@ export function capDiagnostics(
     : { severity: "warning", message, code: "W_DIAGNOSTIC_LIMIT", span, hints };
   return [...kept, limit];
 }
+
+/** Thrown internally by the parser's `eat*` helpers (and for a plugin's parser, `src/plugin-input.ts`); always
+ *  caught within the parser. Here and not in `src/parser.ts`, so that `plugin-input.ts` loads no parser. */
+export class ParseError extends Error {
+  constructor(readonly diagnostic: Diagnostic) {
+    super(diagnostic.message);
+  }
+}

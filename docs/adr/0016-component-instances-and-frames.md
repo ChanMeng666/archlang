@@ -112,6 +112,59 @@ frame, then the component's; the wall itself by their composition), which need n
 the grid is 0. So an opening is registered on its wall by the host's wall **id**, never by its
 endpoint coordinates; endpoint equality only chooses among walls sharing an id.
 
+**Exception: an opening with no wall of its own is hosted after placement.** A
+component that draws only a door (an entrance set, a bay of windows) had nothing to host it: the
+door drew on no wall, cut nothing, was `between` no `exterior`, and the plan reported
+`W_NO_ENTRANCE` beside a door drawn on its outer wall. The rule is narrow, and it is a rule about
+where a finished element stands, never about what a component's statements can name:
+
+1. **Who.** A `door`, `window` or `opening` born in an instance and written at a point
+   (`at (x,y)`), which lies on no wall its component could see: the component and its descendants
+   draw no wall, or none of the category it asks for, or the point is past the reach of the
+   nearest one (`onWallReach`, the `W_*_OFF_WALL` test). That is read in the component's own
+   frame, where the opening was resolved, so a `place` at a fractional point cannot change it. One
+   written `on <wall> at …`, `between A and B`, on a stair landing or with `wall <id>` names its
+   host and is untouched, except that a `wall <id>` in a component that draws no wall names
+   nothing and is reported (`W_DOOR_OFF_WALL`, or the window's or opening's). `wall <category>` (`wall exterior`) keeps its meaning: only walls of that
+   category are searched.
+2. **When.** After every instance is carried into the plan and the root has resolved, before the
+   openings are put on their walls' lines and registered. The component's body has finished by
+   then. So its statements still see nothing outside: `swing into <room>` and `swing inward` read
+   the component's own walls and rooms, exactly as before.
+3. **Where.** Over every standing wall of the plan at the opening's placed point: the nearest one
+   (of the category asked for, when one is), where it reaches the point. That is the plan's own
+   order of questions: a nearer wall that does not reach is not passed over for one behind it. A wall being demolished never hosts this way, so a plan that compiled
+   does not gain `E_OPENING_ON_DEMOLISHED_WALL`, and a new wall on a demolished wall's line hosts
+   alone. A curved segment never hosts here: its jambs and width limit are resolved with the
+   statement. The opening then has its `hinge` and `swing` as the frame carried them (a mirrored
+   instance flips `swing`, as it does for a door on the component's own wall). Two doors read
+   the inside of the building without a word, a `garage` door and a `glazed_sliding` pair: they read
+   it again from the plan's rooms, as the same door written in the plan does. Its wall is cut,
+   `between` names both sides, and the entrance checks read it.
+4. **What it leaves behind.** Everything the opening had from the host its component gave it
+   goes: the `W_*_OFF_WALL` warning, a curved host's jambs and its refusals, and the heights. The
+   heights are read again against the new wall, as the statement reads them of its own host: a
+   cased opening's default head is that wall's height, and a head above it is
+   `E_OPENING_ABOVE_WALL`. A door written in a component and hosted this way therefore has the
+   host, the heights and the reports of the same door written in the plan (pinned by a law test).
+5. **A tie is refused, never guessed.** When two different walls are equally near, and both reach the
+   point, (two walls on one line, a point on the joint of two walls), the opening keeps
+   what it had and `W_OPENING_HOST_TIE` names both. The answer does not depend on the order the
+   walls were written in. The hint is a statement that compiles: `wall <category>` added in the
+   component where the two walls differ in category; else the opening written in the plan with
+   `wall <id>`, or `between A and B at center` for a partition derived from rooms. Two segments of
+   ONE wall are not a tie: the wall is cut either way.
+6. **Too far is unchanged.** Where the nearest standing wall does not reach it, the opening keeps what it had: no host
+   and no report in a component that sees no wall, the component's own `W_*_OFF_WALL` otherwise.
+7. **Plan JSON.** A component's row for such an opening carries the `wall` word it wrote (a category, or a
+   name no wall answers to) and never its far host's, so the document reads back to the same hosting.
+8. **Cost.** Each candidate pays two steps per wall segment of the plan before its scans, and a
+   tie pays for the names its report prints, on the evaluator's step meter (`E_STEP_LIMIT`).
+
+**The byte-identity law.** A plan in which every opening born in an instance already lies on a
+wall its component could see compiles to the same SVG, `describe()`, `lint()` and diagnostics,
+byte for byte: the pass finds no candidate and does nothing. Pinned over the corpus.
+
 ### 4. Ids are namespaced; zone membership comes free
 
 Every id born inside an instance becomes `<instance>.<id>`, and auto-id counters restart per

@@ -351,6 +351,9 @@ export function tryTransformElement(
   out = thawed(out);
   out._instance = f.prefix;
   out._component = f.component;
+  // `on <wall> at <pos>` names a wall of the instance's own body, which Plan JSON reads from the local
+  // element. No wall of the plan has that name, so the placed opening does not repeat it.
+  if (out !== el && (out.kind === "door" || out.kind === "window" || out.kind === "opening")) delete out._on;
   return out;
 }
 

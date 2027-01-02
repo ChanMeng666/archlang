@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 845 exports (275 values, 570 types), 498 flagged (64 values).
+Totals: 850 exports (276 values, 574 types), 503 flagged (65 values).
 
 ## `src/algebra/d4.ts`
 
@@ -245,6 +245,8 @@ Totals: 845 exports (275 values, 570 types), 498 flagged (64 values).
 | `FurnitureNode` | type | none |
 | `FurniturePlace` | type | none |
 | `FurnitureSeating` | type | none |
+| `FurnitureSection` | type | none |
+| `FurnitureSections` | type | none |
 | `HEMISPHERES` | value | none |
 | `Hemisphere` | type | none |
 | `IfNode` | type | none |
@@ -303,10 +305,12 @@ Totals: 845 exports (275 values, 570 types), 498 flagged (64 values).
 | `RouteNode` | type | none |
 | `SCHEDULE_SUBJECTS` | value | none |
 | `SEATING_SIDES` | value | none |
+| `SECTION_KINDS` | value | none |
 | `SITE_FIELDS` | value | none |
 | `STRIP_DIRS` | value | none |
 | `ScheduleSubject` | type | none |
 | `SeatingSide` | type | none |
+| `SectionKind` | type | none |
 | `SectionNode` | type | none |
 | `SegmentSelect` | type | none |
 | `SetNode` | type | none |
@@ -488,6 +492,7 @@ Totals: 845 exports (275 values, 570 types), 498 flagged (64 values).
 | `RouteSummary` | type | none |
 | `SceneSummary` | type | `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
 | `SeatingFact` | type | none |
+| `SectionFact` | type | none |
 | `SectionSummary` | type | `packages/archlang-3d` |
 | `SheetSummary` | type | none |
 | `StairFlightSummary` | type | none |

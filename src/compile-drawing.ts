@@ -149,6 +149,7 @@ export function memoised(
     opts.view ?? null,
     // Appended only when set, so every other key keeps its shape.
     ...(opts.drawingOnly ? ["drawingOnly"] : []),
+    ...(opts.plainFurniture ? ["plainFurniture"] : []),
     ...(tag ? [tag] : []),
   ]);
   if (opts.noCache) return uncached(source, opts);

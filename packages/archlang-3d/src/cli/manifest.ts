@@ -44,7 +44,7 @@ const DOORS: Flag = {
   flag: "--doors",
   arg: "<closed|plan>",
   description:
-    "closed (default): every leaf across its doorway; plan: each leaf as the plan draws it, swung or slid to its open (bifold and garage doors stay closed)",
+    "closed (default): every leaf across its doorway; plan: each leaf as the plan draws it, swung or slid to its open (bifold and garage doors, and a glazed_sliding door with slide both, stay closed)",
 };
 
 const SVG_OUT: Flag = {

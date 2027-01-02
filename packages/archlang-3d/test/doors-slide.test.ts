@@ -207,6 +207,24 @@ describe("--doors plan stands a sliding door's leaves where the core draws them"
   });
 });
 
+describe("the four panels of `glazed_sliding … slide both` (card RM9.1063)", () => {
+  it.each([0, 0.5, 1])("are not opened yet: closed under `--doors plan` at `open %s`, and ledgered", (open) => {
+    const { scene } = adapted(ring("glazed_sliding", `slide both open ${open}`));
+    const [plan, closed] = [buildMesh(scene, { doors: "plan" }), buildMesh(scene)];
+    expect(slidLeaves(doorOf(scene), 200_000)).toBeNull();
+    expect(leafNodes(plan, "d").length).toBeGreaterThan(0);
+    expect(leafNodes(plan, "d")).toEqual(leafNodes(closed, "d"));
+    const rule = "door-pose-plan-no-swing";
+    expect(plan.assumptions.filter((a) => a.rule === rule)).toMatchObject([{ id: "d", value: "closed" }]);
+    // Four panels of glass stand in the closed door.
+    expect(leafNodes(closed, "d").find((n) => n.part === "glass")!.shells).toHaveLength(4);
+    for (const m of [plan, closed])
+      expect(m.assumptions.find((a) => a.field === "glazed_mm")).toMatchObject({ id: "d", value: { panels: 4 } });
+    const one = buildMesh(adapted(ring("glazed_sliding", "slide left")).scene);
+    expect(one.assumptions.find((a) => a.field === "glazed_mm")).toMatchObject({ value: { panels: 2 } });
+  });
+});
+
 describe("an open leaf clears the doorway (issue #1605)", () => {
   const WIDTH = 2_000_000;
   const HALF_WALL = 100_000;

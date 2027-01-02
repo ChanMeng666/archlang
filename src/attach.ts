@@ -22,7 +22,7 @@ import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, P
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr, ParseExprOpts } from "./expr.js";
 import { standingWalls } from "./expr.js";
-import { evaluateIn } from "./evaluator.js";
+import { evaluateIn, pluginContext } from "./evaluator.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
 import type { TailClause } from "./clause-order.js";
 import { failExpected } from "./clause-order.js";
@@ -30,11 +30,11 @@ import type { WallLike, WallSegment } from "./geometry.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall } from "./geometry.js";
 import type { Move, PositionAdvice } from "./attach-pos-fix.js";
 import type { UnplacedOpening } from "./datum.js";
-import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
+import type { OpeningOn, OpeningRelation, RWall, WindowCorner } from "./ir.js";
 import { ownStatement } from "./fix-producers.js";
 import { enumList } from "./grammar/tokens.js";
 import { axisRead, EDGE_WORDS } from "./room-datums.js";
-import { fmtMessage, fmt3 as numStr } from "./num-format.js";
+import { fmtMessage, fmt3 as numStr, plainDigits } from "./num-format.js";
 import { hostedDatumDistance, type RelationCtx } from "./opening-run.js";
 import { cornerOnWall } from "./opening-refusals.js";
 import { refuseAxisArithmetic, placeBetween, placeOnEdge, snapOpeningAt } from "./opening-relation.js";
@@ -384,7 +384,7 @@ export function resolveAttachment(
    *  without it an out-of-range position carries no fix. */
   opening?: { parallel: boolean; width: number; report: NonNullable<ResolveCtx["diagWithOpenings"]> },
   unplaced: UnplacedOpening = {},
-): { at: Point; host: WallSegment } | null {
+): { at: Point; host: WallSegment; attached?: { _on: OpeningOn } } | null {
   const { wall: ref, span, pos: p } = attach;
   const matches = wallsNamed(walls, ref);
   if (matches.length !== 1) {
@@ -480,11 +480,31 @@ export function resolveAttachment(
     const segLen = segmentLength(seg);
     if (dist <= acc + segLen || k === segs.length - 1) {
       const along = dist - acc;
-      return { at: snapOpeningAt(p, segmentPointAlong(seg, along), snapPt), host: seg };
+      const at = onText(p, raw);
+      return {
+        at: snapOpeningAt(p, segmentPointAlong(seg, along), snapPt),
+        host: seg,
+        ...(at !== undefined ? { attached: { _on: { wall: ref, at } } } : {}),
+      };
     }
     acc += segLen;
   }
   return null; // unreachable: a non-empty wall always has a final segment
+}
+
+/**
+ * `on <wall> at <pos>` as Plan JSON writes it back (RM9.995): the position with its number as
+ * evaluated, so it reads the same in a document that carries no `let` or loop. `undefined` for a
+ * position the document cannot say (an axis, which it does not carry) or does not read back (a
+ * negative number, which the written form has no sign for).
+ */
+function onText(p: AttachPos, raw: number): string | undefined {
+  if (p.kind === "center") return "center";
+  if (p.kind === "axis" || p.kind === "corner" || p.kind === "default" || !(raw >= 0)) return undefined;
+  const n = plainDigits(raw);
+  if (p.kind === "percent") return `${n}%`;
+  if (p.kind !== "from") return n;
+  return p.jamb ? undefined : `${n} from ${"word" in p.from ? p.from.word : p.from.datum}`;
 }
 
 /**
@@ -531,6 +551,7 @@ export function resolveOpeningLead(
       at: Point;
       host: WallSegment | null;
       relation?: OpeningRelation;
+      attached?: { _on: OpeningOn };
       corner?: WindowCorner;
       measured?: { width: number; _jamb: import("./opening-measure.js").JambReading };
       unplaced?: UnplacedOpening;
@@ -539,7 +560,7 @@ export function resolveOpeningLead(
   if (!n.between && !n.attach) return undefined;
   // Delegate reads to the resolve context, including members inherited by plugin
   // wrappers. Keep this group's walls for advice deferred past the next group.
-  const rel: RelationCtx = Object.create(ctx, {
+  const rel: RelationCtx & PositionAdvice = Object.create(ctx, {
     walls: { value: ctx.walls },
     evaluate: { value: (e: Expr) => evaluateIn(ctx, e) },
     widthSpan: { value: refSpanOf(n, "width") },
@@ -548,7 +569,9 @@ export function resolveOpeningLead(
   const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
   const pos = (n.between ?? n.attach!).pos;
   if (pos.kind === "from" && pos.jamb) {
-    if (!ctx.measureOpening) {
+    // A context a plugin built lacks what measures, and may be frozen (RM9.1004).
+    pluginContext.ready?.(ctx, rel);
+    if (!rel.measureOpening) {
       ctx.diag({
         severity: "error",
         code: "E_OPENING_DATUM",
@@ -557,7 +580,7 @@ export function resolveOpeningLead(
       });
       return none;
     }
-    rel.tape = ctx.measureOpening(pos, kind, rawWidth, rel, what);
+    rel.tape = rel.measureOpening(pos, kind, rawWidth, rel, what);
     rel.diag = rel.tape.diag;
   }
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { toPdf } from "../src/export/pdf.js";
 import { compile, type Scene } from "../src/index.js";
-import { pdfOperators, pdfOrderFaults, readPdf } from "./helpers/pdf-content.js";
+import { type PdfOperator, pdfOperators, pdfOrderFaults, readPdf } from "./helpers/pdf-content.js";
 
 const HAS_PDFKIT = await import("pdfkit" as string).then(
   () => true,
@@ -57,6 +57,40 @@ const TRANSLUCENT =
   'annotation: "#01020380" annotationMuted: "#04050690" ' +
   'roomLabel: "#070809a0" areaLabel: "#0a0b0cb0" dim: "#0d0e0fc0" outdoorStroke: "#101112d0" furnitureLabel: "#131415e0" }';
 
+/**
+ * Which hatch of the Scene each fill in one colour is, as `layer material`, by the outline it is filled
+ * or clipped with; "?" for a fill that is no hatch's.
+ */
+function paintedIn(ops: readonly PdfOperator[], fill: string, scene: Scene): string[] {
+  const named = new Map<string, string>();
+  for (const { layer, prim } of scene.nodes)
+    if (prim.t === "hatch")
+      named.set(
+        prim.region
+          .flat()
+          .map((p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`)
+          .join(" "),
+        `${layer} ${prim.material}`,
+      );
+  const out: string[] = [];
+  let now = "";
+  let outline = "";
+  let points: string[] = [];
+  for (const { op, args } of ops) {
+    if (op === "scn") now = args.join(" ");
+    else if (op === "m" || op === "l") points.push(args.map((a) => Number(a).toFixed(2)).join(" "));
+    // A clip's outline stays for the box filled inside it.
+    else if (op === "W") outline = points.join(" ");
+    else if (PAINTS.has(op)) {
+      if (points.length > 0) outline = points.join(" ");
+      if (op === "f" && now === fill) out.push(named.get(outline) ?? "?");
+      points = [];
+    }
+  }
+  return out;
+}
+const PAINTS = new Set(["f", "S", "B", "n", "f*", "B*"]);
+
 describe.skipIf(!HAS_PDFKIT && !process.env.CI)("translucent colours in a PDF", () => {
   it("the reader finds a misplaced operator, and passes a legal stream", () => {
     const faults = (s: string) => pdfOrderFaults(pdfOperators(s));
@@ -71,20 +105,27 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("translucent colours in a PDF", 
     ["hatch", 'style wall { hatch: "#11223380" }', `${rgb("#112233")} /P1`, 0x80],
     ["hatch in four digits", 'style wall { hatch: "#1238" }', `${rgb("#112233")} /P1`, 0x88],
     ["fill", 'style wall { fill: "#aabbcc40" }', rgb("#aabbcc"), 0x40],
-  ])("a legend swatch under `style wall` with a translucent %s needs PDF 1.4", async (_, style, fill, byte) => {
-    const { version, paints, hasAlpha } = await read(walls(style));
-    expect(hasAlpha).toBe(true);
-    expect(version).toBe("1.4");
-    expect(paints.filter((p) => p.fill === fill && p.fillAlpha === alpha(byte))).toHaveLength(1);
-  });
+  ])(
+    "a wall and its legend swatch under `style wall` with a translucent %s need PDF 1.4",
+    async (_, style, fill, byte) => {
+      const scene = sceneOf(walls(style));
+      const { version, streams, paints, hasAlpha } = readPdf(await toPdf(scene));
+      expect(hasAlpha).toBe(true);
+      expect(version).toBe("1.4");
+      expect(paints.filter((p) => p.fill === fill && p.fillAlpha === alpha(byte))).toHaveLength(2);
+      // RM9.1070: the wall itself and its swatch, and no third object.
+      const ops = streams.find((s) => s.name.startsWith("page"))!.ops;
+      expect(paintedIn(ops, fill, scene)).toEqual(["wallFill brick", "annotations brick"]);
+    },
+  );
 
   it("keeps PDF 1.3 when the walls' own opaque ink replaces a translucent one", async () => {
     const own = 'style wall { fill: "#aabbcc" hatch: "#112233" }';
     const { version, hasAlpha } = await read(walls(`theme { wallHatch: "#11223380" } ${own}`));
     expect({ version, hasAlpha }).toEqual({ version: "1.3", hasAlpha: false });
-    // No legend: the walls' poché is flat, so its ink is never drawn.
+    // No legend: the wall alone draws its ink (RM9.1070).
     const bare = await read(walls('style wall { hatch: "#11223380" }').replace("legend", ""));
-    expect({ version: bare.version, hasAlpha: bare.hasAlpha }).toEqual({ version: "1.3", hasAlpha: false });
+    expect({ version: bare.version, hasAlpha: bare.hasAlpha }).toEqual({ version: "1.4", hasAlpha: true });
   });
 
   it.each([

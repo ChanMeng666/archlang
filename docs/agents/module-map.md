@@ -23,6 +23,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `artifact.ts` | Node-side 3D outputs that never follow a symbolic link at the output path. | none |
 | `browser.ts` | The browser entry for a host page that shows the replay (card A5, the playground's 3D preview tab): build the payload in the page (`replayPayload`) and mount it on a canvas (`mountReplay`). It bundles three.js, so it is a separate entry… | none |
+| `cabinet-limits.ts` | The figure of a tall cabinet's `sections` that the Scene3D validator reads too, without the mesh code. | none |
 | `curves.ts` | Arc discretisation to a chord tolerance (archlang-3d plan §4.1, `--curve-tol`). The core keeps every arc exact (`Edge` `{ t: "arc", arc }`) and tessellates at a fixed 7.5° step for the drawing; a raised wall is seen up close, so the 3D… | none |
 | `glb.ts` | The GLB entry (`./glb`): `writeGlb` and its naming, for a page that writes the GLB bytes without Node (a "Download GLB" button). The bytes are the ones `./node`'s `writeGlb` and `archlang3d build` write for the same Mesh3D: it is the same… | none |
 | `index.ts` | @chanmeng666/archlang-3d — reads a resolved ArchLang plan into a plan-aligned Scene3D. ArchLang itself draws plans; this package is a separate downstream consumer (ADR 0030) of the core's public seam (ADR 0031). Browser-safe: the Node… | none |
@@ -316,6 +317,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `lint-core.ts` | `lint`, which no view-mode render runs (card 3.19b; edit mode, the Checks overlay, a press of Format, Finish or Repair and the DXF and TXT downloads load its chunk): the door edit mode imports statically, and the module the compile job… | none |
 | `lint-panel.ts` | The Lint section of the Checks tab — architectural soundness warnings (habitability rules) for the current plan, under the chosen advisory profile. The repair-button visibility (keyed off the same diagnostics) is wired in actions.ts. | none |
 | `lint-profile-suggest.ts` | Soft lint-profile recommendation from the plan on screen (Priority 3 UX): infer a sensible profile from room uses and storey count so Checks does not leave a first-time visitor guessing. Never picks a jurisdiction profile… | none |
+| `live-source.ts` | A live preview on this machine (e.g. a page that follows a file on disk) frames the playground and sends it the plan on every change: `{ type: "archlang-source", source }`. The first plan opens like a plan picked, fitted to the view; a… | none |
 | `llm-prompt-text.ts` | Assemble a single paste-ready prompt for an AI assistant from the current plan: an intro line, the source in an ```arch fence, the compact `describe()` facts (rooms/areas/adjacency + an access summary), the diagnostics with line/col/fix… | none |
 | `llm-prompt.ts` | The "Open in Claude / ChatGPT" links: the short prompt they prefill and the URL that carries it. The full paste-ready prompt is llm-prompt-text.ts's. Pure, as that is. | none |
 | `main.ts` | The playground's startup module: the view path. It shows the drawing (the one built into the page first, then the compiled one), pans and zooms it, reports its facts, switches storeys and plans (the plan gallery in the header) and runs… | none |
@@ -417,6 +419,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `attach.ts` | Opening attachment (`door\|window\|opening … on <wall> at <pos>`). | none |
 | `axes.ts` | **Positioning axes** (定位轴线) — GB/T 50001's structural datum grid. | none |
 | `builtins.ts` | The global scope binds each name in BUILTIN_NAMES to a `builtin` value. Its original name survives aliasing. Dispatch checks the arity and argument types, reports errors and returns a safe default on failure. | none |
+| `cabinet-limits.ts` | The figure of a tall cabinet's `sections` that more than `./elements/cabinet-sections.js` reads: that file loads on demand in the playground, and Plan JSON takes the number without the evaluator it brings. | none |
 | `catalog-fix.ts` | The catalogued remediation for a diagnostic code: one row of the catalogue's fix column (`CATALOG_FIXES`, generated from `ERROR_CATALOG`). The error card `compile()` draws (`backends/error-svg.ts`) reads it here. It has a module of its… | none |
 | `chrome-layout.ts` | Shared page-chrome layout — the deterministic geometry of the **scale bar** and **title block** in the bottom page margin, and how far the bottom margin must grow to contain them. Both the SVG and PDF backends build their chrome from this… | none |
 | `chrome-rows.ts` | What the WoFlV table asks of the page chrome `chrome-layout.ts` lays out; what lint and `finish()` ask of a title row is `title-fit.ts`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and… | none |
@@ -472,6 +475,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `expectation-targets.ts` | GENERATED by scripts/gen-error-codes.ts from LINT_CODE_CATEGORIES and primary owners. Run npm run gen:errors. Preserve declaration order for spelling suggestions. The index depends only on the catalogue. | none |
 | `expr-source.ts` | `exprToSource(e)` — render an {@link Expr} back to canonical ArchLang source text (single-line, precedence-correct parenthesisation). | none |
 | `expr.ts` | Arithmetic expressions: a small Pratt parser + a pure evaluator. | charges the step meter |
+| `facade-arcs.ts` | Curved walls on a side whose straight facade the probe did not settle, for `dims auto` (`src/facade.ts`): where the arcs put that side (RM9.910, RM9.1008), the bays the walls themselves draw, and the corners at the ends of an arc that… | none |
 | `facade-bays.ts` | Curved bays with a room of their own, for the extent `dims auto` measures (`src/facade.ts`). | none |
 | `facade.ts` | The facade model behind `dims auto`: which wall line each of the four sides reads, the per-axis outline a witness line terminates on, and — the one question both the renderer and `lint()` ask — which openings a side's openings chain… | none |
 | `feet-inches.ts` | Feet and inches as text: the notation a drawing prints (`12'-6 1/2"`), the reading of that notation, square feet, the architectural scale (`1/4" = 1'-0"`) and the source literal (`12ft6in`), all over one integer, the count of sixteenths… | none |
@@ -581,6 +585,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
 | `plan-keeps.ts` | The keeps of a source as measured, for {@link NextInput.keeps}: what `archlang validate` hands `nextDiagnostic`, for a caller that holds only the source (the MCP `validate` tool, PS4.10). | none |
 | `plan-units.ts` | Where a length changes unit. In: {@link planLen} takes a millimetre length into a plan's unit, on the unit's lattice; {@link planTol} and {@link planTol2} take a rounding allowance, unrounded. Out: {@link mmOf} and {@link mm2Of} take a… | none |
+| `plugin-context.ts` | The compiler's own context behind one that a plugin built (RM9.1004). | none |
 | `plugin-input.ts` | What the library says of a plan whose plugin hands back a statement nothing can read (RM9.862). | none |
 | `plugin-shape-check.ts` | The resolved shape a plugin's result must have when it names a built-in kind (RM9.287, RM-D331). | none |
 | `plugin-shape.ts` | What the core itself asks of a plugin's resolved element: whether a `column` has the built-in's rectangle, and the value tests that reads. The full check of a plugin's result (`E_PLUGIN_SHAPE`) is `plugin-shape-check.ts`, which no drawing… | none |
@@ -753,6 +758,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `net-area-omission.ts` | Why a room has no net area, for lint's per-room rules. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `net-area.ts` | **Net internal area** — the part of a room's floor that no wall stands on (`describe().rooms[].net_area_m2`; the rule and why: `docs/adr/0027-net-internal-area.md`). | none |
 | `occupancy.ts` | Room circulation as a fact: can a person actually step through a room's door and reach its floor, or do furniture, fixtures and door swings seal it off? | none |
+| `open-porch.ts` | Which rooms have a side left open to the outside: a porch or a gallery drawn as a `room`, with no wall along part of its edge. Whether a room reads as open air by its NAME is `openAir`'s question (`./room-kinds.ts`). This one reads the… | none |
 | `open-run-widths.ts` | How wide a walk stays where it crosses the runs demolished walls leave open (`openRunsOf`, `src/analyze.ts`; card RM9.543): the one rule the facts, the key routes, the lint re-measures and the circulation overlay all read ({@link runHold}). | none |
 | `open-runs.ts` | Which parts of a wall that comes out (`status demolish`) a wall that stays closes off, for `openRunsOf` (`src/analyze.ts`, card RM9.543). | charges the step meter |
 | `open-shell.ts` | **Open shells:** exterior walls that should enclose a room and do not. `W_EXTERIOR_RING_OPEN` reports them, and `describe()` says which rooms the gross internal area leaves out because of them (`totals.gross_internal_area_leaves_out`)… | none |
@@ -874,6 +880,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `cabinet-sections.ts` | `sections height <mm> { <kind> height <mm> … }` on a `tall_cabinet`: what the one cabinet holds, from the floor up (design: `docs/plans/product-roadmap/design/stacked-appliances.md`). | charges the step meter |
 | `chair-seat.ts` | The box a drawn chair occupies, for the check that a seat is drawn twice. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `column.ts` | `column [id=] at (x,y) size WxH` — a solid structural column. | none |
 | `curved-jambs.ts` | Resolve the jamb direction and width limit of a doorway on a curved wall. | none |
@@ -975,7 +982,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `band.ts` | The **band** of a wall: its two faces, its corners and its caps, as exact edge loops. | charges the step meter |
 | `box-tree.ts` | A packed tree of boxes, for small queries over long thin boxes that stand close together, such as the walls of a storey asked what touches a wall end. A uniform grid (`./grid-index.ts`) sets one cell for every box, so thousands of long… | none |
 | `clipper.ts` | Optional {@link GeometryBackend} adapter over `clipper2-wasm`. | none |
-| `corners.ts` | **Two-end corners**: where exactly two straight wall ends meet, each end's face is the one a bent wall would have there, so two separate walls draw, and measure, the corner of one (ADR 0027 §1). | charges the step meter |
+| `corners.ts` | **Two-end corners**: where exactly two straight wall ends meet, each end's face is the one a bent wall would have there, so two separate walls draw, and measure, the corner of one (ADR 0027 §1). And the one junction of three ends with a… | charges the step meter |
 | `dim-side.ts` | Which side of the building a dimension line reads on, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `door-rects.ts` | The floor a door or doorway needs, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `free-ends.ts` | **Free ends**: a wall end that nothing meets stops flush on its end point, square across the wall (on the radius, for a curve), so a wall is as long as it is written (ADR 0027 §1). | charges the step meter |
@@ -1034,6 +1041,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `expand.ts` | Expansion, the first stage of `resolve()`: a plan body (`let`, assignment, `set`, `for`/`if`/ `while`, component calls, `place`d instances, `strip`, `zone`, `keep`) flattened into the element stream ({@link Entry}) the resolver works on… | charges the step meter |
 | `groups.ts` | Resolution groups and the per-element bookkeeping around them: the expanded stream partitioned by `place` frame (one group per instance, the root last), an instance's view of its descendants, the pre-charge for wall-deriving statements… | charges the step meter |
 | `instance-keeps.ts` | What the keeps a component's body wrote are measured against (plan-soundness PS4.8): one `place`d instance as its own group resolved it, in its LOCAL frame and names, with what its nested instances drew carried into that frame. | charges the step meter |
+| `late-host.ts` | An opening with no wall of its own is hosted after placement (RM9.996, ADR 0016 §3's exception). | charges the step meter |
 | `room-overlap.ts` | Do two rooms overlap? The one answer that `W_ROOM_OVERLAP` (`src/ir/checks.ts`) and `E_ROOM_FLOOR_OFFSET_OVERLAP` (`src/floor-offset.ts`) give. Charges the step meter for the rings it compares. | none |
 | `room-sizes.ts` | The second line of a rectangular room's stamp (`dims auto rooms clear`). The step meter pays for the storey scans, cuts, open lengths, coverage sorts and stamps. wallBodies and roomWallCuts meter their own searches. | charges the step meter |
 | `shared-statements.ts` | Which statements of a multi-storey plan are drawn on more than one storey (RM9.524). | none |

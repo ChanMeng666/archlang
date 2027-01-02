@@ -32,6 +32,7 @@ import { MODULE_CAP_BYTES, utf8ByteLength } from "./input-limit.js";
 import { lex, type Token } from "./lexer.js";
 import { isLexWord } from "./lex-word.js";
 import { lint as lintPlan } from "./lint.js";
+import { checkedOptions } from "./plugin-input.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { clusterCut, clusterEnd, cutBack } from "./text-metrics.js";
 import { NULL_WORLD } from "./world.js";
@@ -843,6 +844,7 @@ const commentTexts = (text: string): string[] => lex(text).comments.map((c) => c
 export function refactor(source: string, request: RefactorRequest, opts: AnalyzeOptions = {}): RefactorResult {
   if (utf8ByteLength(source) > MODULE_CAP_BYTES)
     return refuse("too-large", `the plan is over ${MODULE_CAP_BYTES} bytes, more than a refactoring reads`);
+  opts = checkedOptions(opts);
   const original = compileUncached(source, opts);
   if (!original.ast || errorsOf(original.diagnostics).length > 0)
     return refuse("compile-error", "the plan does not compile, so there is nothing to keep the same", {

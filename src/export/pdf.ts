@@ -22,15 +22,16 @@
  * helpers to keep parity with the SVG output. This duplicates the chrome geometry
  * (also in `backends/svg.ts`) — a deliberate, bounded cost until chrome itself
  * moves into the Scene in a later phase. A `hatch` is the same multi-loop nonzero path a
- * `region` is, so both share one `case` in {@link drawNode}. Two kinds of hatch draw the very
+ * `region` is, so both share one `case` in {@link drawNode}. Three kinds of hatch draw the very
  * pattern the SVG `<defs>` carries, as a PDF tiling pattern read back from the same builder
  * (`hatchPattern`, `src/hatches.ts`; {@link patternCell}): every hatch on the `floor` pass (an
  * `outdoor` surface's pattern over its tint, a room's `floor` over its fill or wash, card RM9.122
  * (1)), stopped short of the labels in it as the SVG's knock-out stops it ({@link knockoutMasks}),
  * and every legend swatch, re-framed as the SVG frames it (card RM9.114 (2): at 1:500 the flat
- * stand-in made the paving, poché and tarmac swatches one colour). Every other pattern (the walls'
- * poché) keeps a flat stand-in: `fillColor` collapses the `url(#…)` ref to {@link Theme.pocheBase},
- * except where `tintUnderPattern` (`src/sheet-table-nodes.ts`) names a colour underneath, which then
+ * stand-in made the paving, poché and tarmac swatches one colour), and the walls' fills of a page
+ * with a hatched wall whose material, scale or angle is not the default (card RM9.1070,
+ * {@link wallPatterns}). Every other pattern (the walls of any other page) keeps a flat stand-in: `fillColor` collapses
+ * the `url(#…)` ref to {@link Theme.pocheBase}, except where `tintUnderPattern` (`src/sheet-table-nodes.ts`) names a colour underneath, which then
  * shows with no fill over it.
  * The `wallFill` layer is exactly one `hatch` primitive, so a switch with no `hatch`
  * case draws every wall hollow; the `default` below is an exhaustiveness guard so a
@@ -50,6 +51,7 @@
  */
 
 import type { Point } from "../ast.js";
+import type { Bounds } from "../geometry.js";
 import type { Paint, PathLoop, Scene, SceneNode } from "../scene.js";
 import { AREA_BASIS_NOTE, RENDER_PASSES } from "../scene.js";
 import { hslToHex, type Theme } from "../theme.js";
@@ -75,8 +77,17 @@ import { importPdfkit } from "../optional-import.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { tintUnderPattern } from "../sheet-table-nodes.js";
 import { isGroundSurfacePattern } from "./ground-pattern.js";
-import { hatchId, hatchPattern, type HatchSpec } from "../hatches.js";
-import { fmt2, fmt4, outOfRangeDiagnostic } from "../num-format.js";
+import {
+  DEFAULT_MATERIAL,
+  hatchId,
+  hatchPattern,
+  type HatchSpec,
+  hatchTileSize,
+  MAX_HATCH_SEGMENTS,
+  META,
+  patternId,
+} from "../hatches.js";
+import { fmt2, fmt4, fmtMessage, outOfRangeDiagnostic } from "../num-format.js";
 import { effDash, knockoutMasks, renderSvg } from "../backends/svg.js";
 import { SHEET_WORDS } from "../sheet-text.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
@@ -488,6 +499,114 @@ function catchUnread(doc: any, reads: PatternCtx["reads"], unread: Set<string>):
   };
 }
 
+/** How many wall materials the density warning lists. */
+const DENSE_LISTED = 8;
+
+/** About how many times a tile of `w` by `h` repeats over a nonzero region: its area over the tile's. */
+function tilesOver(region: readonly Point[][], w: number, h: number): number {
+  // A hole runs against its outer loop, so the signed areas leave the solid. Taken from the loop's
+  // first point, which keeps the figure right far from the origin.
+  let twice = 0;
+  for (const loop of region) {
+    const o = loop[0];
+    for (let i = 1; i + 1 < loop.length; i++) {
+      const [a, b] = [loop[i]!, loop[i + 1]!];
+      twice += (a.x - o!.x) * (b.y - o!.y) - (b.x - o!.x) * (a.y - o!.y);
+    }
+  }
+  return Math.abs(twice) / 2 / w / h;
+}
+
+/** A region's box in the frame its pattern is painted in: moved by `o`, scaled by `1 / z`, turned back by `turn` degrees; times `m`. */
+function turnedBox(region: readonly Point[][], o: Point, z: number, turn: number, m: number): Bounds {
+  const rad = (turn * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (const loop of region) {
+    for (const p of loop) {
+      const u = (p.x - o.x) / z;
+      const v = (p.y - o.y) / z;
+      const x = (u * cos + v * sin) * m;
+      const y = (v * cos - u * sin) * m;
+      box.minX = Math.min(box.minX, x);
+      box.minY = Math.min(box.minY, y);
+      box.maxX = Math.max(box.maxX, x);
+      box.maxY = Math.max(box.maxY, y);
+    }
+  }
+  return box;
+}
+
+/**
+ * The most tiles the boxes {@link drawPatterned} fills for a page's wall materials may hold. The box
+ * spans a material's whole outline, the floor between its walls included, so this is far above
+ * {@link MAX_HATCH_SEGMENTS}, which counts the walls alone. Chosen so that a sheet keeps its patterns:
+ * an A0 filled to its edges with all five at `scale 1` holds 2.6 million at any sheet scale.
+ */
+const MAX_BOX_TILES = 3_000_000;
+
+/** How a wall material's fill is drawn: with its marks or without, and the base they stand on. */
+interface WallPattern {
+  marks: boolean;
+  base: string;
+}
+
+/**
+ * The wall fills drawn with their pattern (card RM9.1070), and their legend swatches with them, so
+ * the legend shows what the walls show. None on a page whose hatched walls all keep the default
+ * material, scale and angle: its walls stay flat, and its bytes are what they always were. Otherwise
+ * every one, the plain poché beside a brick wall too.
+ *
+ * Counted before anything is drawn, by material, the swatches included, against the whole page's
+ * {@link MAX_HATCH_SEGMENTS} (the bound a floor's boards and every DXF hatch are held to) and
+ * {@link MAX_BOX_TILES}. The smallest is served first, so one fine material never takes the room of
+ * the others. One that does not fit is drawn as its plain base and named in `dense`.
+ */
+function wallPatterns(scene: Scene, specs: PatternCtx["specs"]): Pick<PatternCtx, "walls" | "dense"> {
+  const walls = new Map<SceneNode, WallPattern>();
+  const of = new Map<string, { spec: HatchSpec; nodes: SceneNode[]; tiles: number; boxed: number; marks: boolean }>();
+  for (const layer of ["wallFill", "annotations"] as const) {
+    for (const n of scene.nodes) {
+      const fill = n.paint.fill;
+      if (n.layer !== layer || n.prim.t !== "hatch" || !fill?.startsWith("url(#")) continue;
+      const id = fill.slice("url(#".length, -1);
+      const spec = specs.get(id);
+      const meta = spec && META[spec.material];
+      if (!meta) continue;
+      let m = of.get(id);
+      // A swatch of no wall here is a floor's or the ground's.
+      if (!m && layer === "annotations") continue;
+      if (!m) {
+        m = { spec, nodes: [], tiles: 0, boxed: 0, marks: true };
+        of.set(id, m);
+      }
+      m.nodes.push(n);
+      if (spec.material === "none") continue; // Solid: no marks to repeat.
+      const { region } = n.prim;
+      const { w, h } = hatchTileSize(spec, scene.sizes.hatchGap);
+      const box = turnedBox(region, { x: 0, y: 0 }, 1, meta.natural + spec.angle, 1);
+      const pad = 2 * Math.max(w, h);
+      m.tiles += tilesOver(region, w, h);
+      m.boxed += ((box.maxX - box.minX + pad) / w) * ((box.maxY - box.minY + pad) / h);
+    }
+  }
+  if ([...of.keys()].every((id) => id === patternId(DEFAULT_MATERIAL))) return { walls, dense: [] };
+  const share = (m: { tiles: number; boxed: number }): number =>
+    Math.max(m.tiles / MAX_HATCH_SEGMENTS, m.boxed / MAX_BOX_TILES);
+  let [tiles, boxed] = [0, 0];
+  for (const m of [...of.values()].sort((a, b) => share(a) - share(b))) {
+    m.marks = tiles + m.tiles <= MAX_HATCH_SEGMENTS && boxed + m.boxed <= MAX_BOX_TILES;
+    if (m.marks) [tiles, boxed] = [tiles + m.tiles, boxed + m.boxed];
+    const base = m.spec.ink?.base ?? scene.theme.pocheBase;
+    for (const n of m.nodes) walls.set(n, { marks: m.marks, base });
+  }
+  const dense = [...of.values()]
+    .filter((m) => !m.marks)
+    .map(({ spec }) => spec.material + (spec.scale === 1 ? "" : ` scale ${fmtMessage(spec.scale)}`));
+  return { walls, dense };
+}
+
 /** What {@link drawPatterned} reads, built once per {@link toPdf}. */
 interface PatternCtx {
   /** The specs the SVG `<defs>` draws, by the id their `url(#…)` names (the first of an id wins). */
@@ -501,6 +620,10 @@ interface PatternCtx {
   cells: Map<string, { cell: PatternCell | null; pdf?: unknown }>;
   /** A ground surface's or a room floor's knock-out: one clip path per label box, each the mask's frame and that box. */
   holes: Map<SceneNode, string[]>;
+  /** The wall fills and wall swatches drawn with their pattern: see {@link wallPatterns}. */
+  walls: Map<SceneNode, WallPattern>;
+  /** The wall materials drawn plain because they are past the limit. */
+  dense: string[];
   /** See {@link colourReader}. */
   reads: (colour: string) => boolean;
   /** Colours pdfkit does not know, as met: a pattern's here, every other's in {@link catchUnread}. */
@@ -523,6 +646,7 @@ function patternCtx(scene: Scene, unit: number, reads: PatternCtx["reads"]): Pat
     unit,
     cells: new Map(),
     holes: knockouts(scene),
+    ...wallPatterns(scene, specs),
     reads,
     unread: new Set(),
   };
@@ -600,7 +724,7 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
   if (cell === null) return false;
   // A pattern's colour must be one pdfkit can write, or `fill` throws: any other keeps the stand-in
   // and is reported.
-  const marks = cell.ink && ink(cell.ink);
+  const marks = pats.walls.get(node)?.marks === false ? null : cell.ink && ink(cell.ink);
   const clear = alphaHex(marks);
   if (marks && !clear && !pats.reads(marks)) {
     pats.unread.add(marks);
@@ -622,25 +746,10 @@ function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: The
     doc.transform(z, 0, 0, z, o.x, o.y);
     if (cell.rotate !== 0) doc.rotate(cell.rotate);
     doc.transform(1 / m, 0, 0, 1 / m, 0, 0);
-    const rad = (cell.rotate * Math.PI) / 180;
-    const cos = Math.cos(rad);
-    const sin = Math.sin(rad);
-    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const loop of prim.region) {
-      for (const p of loop) {
-        const u = (p.x - o.x) / z;
-        const v = (p.y - o.y) / z;
-        const lx = (u * cos + v * sin) * m;
-        const ly = (v * cos - u * sin) * m;
-        x0 = Math.min(x0, lx);
-        y0 = Math.min(y0, ly);
-        x1 = Math.max(x1, lx);
-        y1 = Math.max(y1, ly);
-      }
-    }
+    const box = turnedBox(prim.region, o, z, cell.rotate, m);
     // A tile of slack: the clip, not this box, is the edge.
     const pad = Math.max(cell.w, cell.h);
-    doc.rect(x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2);
+    doc.rect(box.minX - pad, box.minY - pad, box.maxX - box.minX + pad * 2, box.maxY - box.minY + pad * 2);
     entry.pdf ??= doc.pattern([0, 0, cell.w, cell.h], cell.w, cell.h, cell.ops);
     if (clear) doc.fillOpacity(clear.opacity);
     doc.fill([entry.pdf, clear?.rgb ?? marks]);
@@ -753,12 +862,12 @@ function drawText(
   if (rotate !== undefined || fill) doc.restore();
 }
 
-/** Only floor hatches and legend swatches can use the pattern ink in PDF. */
-function usesPattern(node: SceneNode): boolean {
+/** Only floor hatches, legend swatches and {@link wallPatterns}' walls can use the pattern ink in PDF. */
+function usesPattern(node: SceneNode, pats: PatternCtx): boolean {
   return (
     node.prim.t === "hatch" &&
     node.paint.fill?.startsWith("url(") === true &&
-    (node.layer === "floor" || node.layer === "annotations")
+    (node.layer === "floor" || node.layer === "annotations" || pats.walls.has(node))
   );
 }
 
@@ -769,7 +878,7 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
   // pattern's `url(#…)` reads here as the poché base, which may be `none` under marks that are drawn.
   if (
     prim.t !== "text" &&
-    !usesPattern(node) &&
+    !usesPattern(node, pats) &&
     fillColor(node.paint, theme) === null &&
     strokeColor(node.paint) === null
   )
@@ -788,8 +897,8 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       applyPaint(doc, paint, theme);
       break;
     // A hatch IS a region — the same closed loops under the same nonzero fill rule. The
-    // only difference is its `paint.fill`, an SVG `url(#pattern)` ref: a `floor`-pass one
-    // and a legend swatch's are drawn as that pattern (`drawPatterned`), and every other
+    // only difference is its `paint.fill`, an SVG `url(#pattern)` ref: a `floor`-pass one,
+    // a legend swatch's and a named wall material's are drawn as that pattern (`drawPatterned`), and every other
     // one falls to the flat stand-in `fillColor` collapses it to (the solid poché base).
     // So they share one path rather than growing a second copy of `regionPath`.
     case "region":
@@ -798,14 +907,14 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       // legend swatch draw the SVG's own pattern (cards RM9.114 (2), RM9.122 (1)). One
       // `drawPatterned` declines (a Scene whose `hatches` lack the id, markup the reader refuses, an
       // ink pdfkit cannot write) falls through to the stand-ins below.
-      if (usesPattern(node) && drawPatterned(doc, node, paint, theme, pats)) break;
-      // The stand-ins: the walls' poché, and any pattern `drawPatterned` declined. A pattern
+      if (usesPattern(node, pats) && drawPatterned(doc, node, paint, theme, pats)) break;
+      // The stand-ins: the default walls' poché, and any pattern `drawPatterned` declined. A pattern
       // whose colour underneath shows instead: an `outdoor` surface's own
       // pattern, always drawn over its tint (`isGroundSurfacePattern`), and `tintUnderPattern`
       // (card RM8.7b: a room's `rendered` wash, a `sand` or `soil` ground's tint, the legend swatch
       // included). The poché-base flat fill would cover it, so the pattern's fill is dropped, its
       // stroke (if any) kept, and with no stroke nothing is drawn. Every other pattern keeps its
-      // poché-base fill.
+      // poché-base fill, or a wall material's the base `style wall` gives it, as in the SVG.
       const shows =
         prim.t === "hatch" &&
         paint.fill?.startsWith("url(") === true &&
@@ -813,7 +922,8 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
           tintUnderPattern(prim.material, { room: theme, outdoor: theme }) !== undefined);
       if (shows && !strokeColor(paint)) break;
       doc.path(regionPath(prim.t === "region" ? prim.loops : prim.region));
-      applyPaint(doc, shows ? { ...paint, fill: "none" } : paint, theme);
+      const base = shows ? "none" : pats.walls.get(node)?.base;
+      applyPaint(doc, base === undefined ? paint : { ...paint, fill: base }, theme);
       break;
     }
     case "path":
@@ -1030,6 +1140,18 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
         `PDF cannot draw ${pats.unread.size === 1 ? "the colour" : "the colours"} ${list}, so what uses ${pats.unread.size === 1 ? "it" : "them"} is grey, or a plain fill where it is a pattern's lines.`,
         undefined,
         { hints: ["Write it as hex digits, rgb(…), hsl(…) or a basic CSS name."] },
+      ),
+    );
+  }
+  if (pats.dense.length > 0) {
+    const more = pats.dense.length - DENSE_LISTED;
+    const list = pats.dense.slice(0, DENSE_LISTED).join(", ") + (more > 0 ? ` and ${more} more` : "");
+    opts.onDiagnostic?.(
+      diag(
+        "W_PDF_PATTERN_DENSE",
+        `The walls of ${list} are drawn plain: the patterns of this page's walls are past the limit for a PDF.`,
+        undefined,
+        { hints: ["Write a larger `scale` after the wall's `material`, or compile to SVG or PNG."] },
       ),
     );
   }
