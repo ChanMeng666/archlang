@@ -206,8 +206,16 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     status: "round-trips",
     note: "`seating[]`: `side` or `from`/`to`, `stools`, `overhang`, `clear_behind`",
   },
-  { form: "dim (x,y)->(x,y)", status: "round-trips", note: "`dims[]`" },
-  { form: "dim faces|clear", status: "by-result", note: "its resolved two ends; the law fixtures hold the bytes" },
+  {
+    form: "dim (x,y)->(x,y)",
+    status: "round-trips",
+    note: "`dims[]`; rows of one looped statement share `statement` where a dimension warning depends on it (RM9.953)",
+  },
+  {
+    form: "dim faces|clear",
+    status: "by-result",
+    note: "its resolved two ends; the law fixtures hold the bytes. Where an end has no wall the run as written travels too (`dims[].measure`, RM9.953)",
+  },
   {
     form: "dim radius",
     status: "partial",

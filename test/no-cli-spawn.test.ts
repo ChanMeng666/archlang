@@ -21,6 +21,8 @@ const ALLOWED: Record<string, string> = {
   "test/cli-expected-hash.test.ts": "exit code 4 from the stale-source guard reaching the real process",
   "test/cli-plan-json-roundtrip.test.ts":
     "a real stdin pipe between two processes (`-f json -o -` into `--from-json -`)",
+  "test/short-names-npm.test.ts":
+    "the short npm names' commands: the process's own script, arguments and exit code, over a stand-in for the CLI",
   "test/short-names-python.test.ts": "the Python package starting the command line as its own child process",
   "test/tools-remodel.test.ts": "a Python recipe that runs the CLI as its own child process",
 };

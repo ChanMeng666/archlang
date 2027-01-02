@@ -1,225 +1,127 @@
-/** The npm packages `archlang-mcp` and `archlang-3d` start the real ones, in the folders npm and npx lay out. */
+/** The short npm names (short-names/) only start the package they name, and stay out of the workspaces. */
 
-import { spawn } from "node:child_process";
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startedAsServer } from "../packages/mcp/src/server.js";
+import { afterAll, describe, expect, it } from "vitest";
+import { sha256 } from "./helpers/digest.js";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const windows = process.platform === "win32";
-const version = (folder: string): string =>
-  (JSON.parse(readFileSync(join(ROOT, "packages", folder, "package.json"), "utf8")) as { version: string }).version;
-
-/** The two short-named packages as published (1.0.0): their `cli.js`, and the real package each starts. */
-const SHORT = {
-  "archlang-mcp": {
-    real: "@chanmeng666/archlang-mcp",
-    folder: "mcp",
-    cli: '#!/usr/bin/env node\n// The server itself is @chanmeng666/archlang-mcp.\nimport "@chanmeng666/archlang-mcp/dist/server.js";\n',
-  },
-  "archlang-3d": {
-    real: "@chanmeng666/archlang-3d",
-    folder: "archlang-3d",
-    cli: '#!/usr/bin/env node\n// The command itself is in @chanmeng666/archlang-3d.\nawait import(new URL("./cli.js", import.meta.resolve("@chanmeng666/archlang-3d")).href);\n',
-  },
-} as const;
-type Name = keyof typeof SHORT;
-
-const INITIALIZE = `${JSON.stringify({
-  jsonrpc: "2.0",
-  id: 1,
-  method: "initialize",
-  params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } },
-})}\n`;
-
-interface Run {
-  code: number | null;
-  out: string;
-  err: string;
-}
+const DIR = join(ROOT, "short-names");
+const json = (file: string) => JSON.parse(readFileSync(file, "utf8"));
 
 /**
- * `node <program> <args…>`, what a `bin` link's first line and npm's `.cmd` both run. The server ends when its
- * input does, so the input is closed after its reply; with no `input` it stays open, and the program must end by itself.
+ * Each short name: its dependencies, the file of the real package that is its command, and the files of the version
+ * on npm, by SHA-256. They were read out of the published tarballs, `archlang-mcp` 1.0.0 (shasum
+ * 7b2d4711ee5379ad6c39f400dcbfd66994a6af7b) and `archlang-3d` 1.0.0 (fe427fe60eae1ce92e1e0ab095ab6ca42ca77304).
+ * npm never takes a version twice, so a change here needs a new version.
  */
-function start(program: string, args: string[] = [], input?: string): Promise<Run> {
-  return new Promise((done, fail) => {
-    const child = spawn(process.execPath, [program, ...args]);
-    const run: Run = { code: null, out: "", err: "" };
-    child.stdout.setEncoding("utf8").on("data", (s: string) => {
-      run.out += s;
-      if (input && run.out.endsWith("\n")) child.stdin.end();
-    });
-    child.stderr.setEncoding("utf8").on("data", (s: string) => {
-      run.err += s;
-    });
-    child.stdin.on("error", () => {}); // a program that ended without reading
-    child.on("error", fail).on("close", (code) => done({ ...run, code }));
-    if (input) child.stdin.write(input);
+const NAMES: Record<
+  string,
+  { dep: string; dependencies: Record<string, string>; command: string; version: string; files: Record<string, string> }
+> = {
+  "archlang-3d": {
+    dep: "@chanmeng666/archlang-3d",
+    dependencies: { "@chanmeng666/archlang-3d": ">=0.23.0 <1", "@chanmeng666/archlang": "^1.90.0" },
+    command: "dist/cli.js",
+    version: "1.0.0",
+    files: {
+      LICENSE: "92feb88cd2dd3f85d529911af818afb04f657c1fdc998c3ecb93fb832b083953",
+      "README.md": "d2840fe4dd368ab8b35693d5348009b80f390e9297792b9cb6e317e52f591be0",
+      "cli.js": "e3dc853601970e4e6a56a74a976a8c53723f26a1779a1825796855f70ff48d76",
+      "index.d.ts": "f006b01973db87a2281cbaddd0edc52ba0ce3a9ac33a5b6fd42268af9060aae0",
+      "index.js": "f006b01973db87a2281cbaddd0edc52ba0ce3a9ac33a5b6fd42268af9060aae0",
+      "package.json": "86a8a947b7ab59ab88d368f35c842f0d02ea554c674ec75f572157eaa28e0c18",
+    },
+  },
+  "archlang-mcp": {
+    dep: "@chanmeng666/archlang-mcp",
+    dependencies: { "@chanmeng666/archlang-mcp": ">=0.2.81 <1" },
+    command: "dist/server.js",
+    version: "1.0.0",
+    files: {
+      LICENSE: "92feb88cd2dd3f85d529911af818afb04f657c1fdc998c3ecb93fb832b083953",
+      "README.md": "a90587bc6b39bf2548bab4a7f0337e593420765380dac14f49ffde8d496ebaf5",
+      "cli.js": "f9a9abcf513fea89832c15c9feaed6d68ba22c0a75f2d34940465e3e4686c132",
+      "package.json": "80e06af861e67f9432ec543eaf1738aefd78f43b4da66c9aaf242229af8795cd",
+    },
+  },
+};
+const SOURCE: Record<string, string> = {
+  "archlang-3d": "packages/archlang-3d/package.json",
+  "archlang-mcp": "packages/mcp/package.json",
+};
+
+const temps: string[] = [];
+afterAll(() => {
+  for (const d of temps) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
+it("every npm package in short-names/ is listed here, and none is a workspace", () => {
+  const found = readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== "pypi");
+  expect(found.map((e) => e.name).sort()).toEqual(Object.keys(NAMES));
+  expect(json(join(ROOT, "package.json")).workspaces.join(" ")).not.toContain("short-names");
+});
+
+describe.each(Object.entries(NAMES))("%s", (name, { dep, dependencies, command, version, files }) => {
+  const pkg = json(join(DIR, name, "package.json"));
+
+  it("holds the files of the version on npm, byte for byte", () => {
+    expect(pkg.version).toBe(version);
+    const here = readdirSync(join(DIR, name)).sort();
+    expect(
+      Object.fromEntries(here.map((f) => [f, sha256(readFileSync(join(DIR, name, f)))])),
+      "raise the version in package.json, then pin the new files here",
+    ).toEqual(files);
   });
-}
 
-describe("the short npm names", { timeout: 30_000 }, () => {
-  let dir: string;
-  const built = (name: Name) => join(dir, "built", name);
+  it("depends on the real packages alone, runs no install script and carries the licence", () => {
+    expect(pkg.name).toBe(name);
+    expect(pkg.dependencies).toEqual(dependencies);
+    expect(pkg.scripts).toBeUndefined();
+    expect(readFileSync(join(DIR, name, "LICENSE"), "utf8")).toBe(readFileSync(join(ROOT, "LICENSE"), "utf8"));
+    const real = json(join(ROOT, SOURCE[name] as string));
+    expect(real.name).toBe(dep);
+    expect(Object.values(real.bin)).toContain(command);
+  });
 
-  const write = (file: string, text: string) => {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, text);
-  };
-  /** The real package under `modules`, its `dist/` bundled from this checkout's sources. */
-  const putReal = (name: Name, modules: string) => {
-    const to = join(modules, SHORT[name].real);
-    mkdirSync(join(to, "dist"), { recursive: true });
-    copyFileSync(join(ROOT, "packages", SHORT[name].folder, "package.json"), join(to, "package.json"));
-    for (const f of name === "archlang-mcp" ? ["server.js"] : ["cli.js", "index.js"])
-      copyFileSync(join(built(name), f), join(to, "dist", f));
-    return to;
-  };
-  const putShort = (name: Name, modules: string) => {
-    const to = join(modules, name);
+  it("loads the real command, with its arguments and exit code", () => {
+    const home = mkdtempSync(join(tmpdir(), "short-names-npm-"));
+    temps.push(home);
+    const at = join(home, "node_modules", name);
+    cpSync(join(DIR, name), at, { recursive: true });
+    const real = join(home, "node_modules", dep);
+    const write = (file: string, text: string) => {
+      mkdirSync(dirname(join(real, file)), { recursive: true });
+      writeFileSync(join(real, file), text);
+    };
+    // The real manifest's entry points, so a path its `exports` closes fails here too.
+    const { main, exports } = json(join(ROOT, SOURCE[name] as string));
+    write("package.json", JSON.stringify({ name: dep, version: "1.0.0", type: "module", main, exports }));
+    if (main) write(main, "export const real = true;\n");
     write(
-      join(to, "package.json"),
-      JSON.stringify({ name, version: "1.0.0", type: "module", bin: { [name]: "cli.js" } }),
+      command,
+      `import { fileURLToPath } from "node:url";
+import { realpathSync } from "node:fs";
+const script = realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+console.log(JSON.stringify({ script, args: process.argv.slice(2) }));
+process.exitCode = 7;
+`,
     );
-    write(join(to, "cli.js"), SHORT[name].cli);
-    return to;
-  };
-  /** The link npm makes for a command. Windows has a `.cmd` that names the file instead, so there the file itself. */
-  const bin = (link: string, target: string) => {
-    if (windows) return target;
-    mkdirSync(dirname(link), { recursive: true });
-    symlinkSync(target, link);
-    return link;
-  };
-  /** `npm i -g <name>`: only the package asked for is linked, and what it depends on is inside it. */
-  const installGlobally = (name: Name) => {
-    const prefix = mkdtempSync(join(dir, "global-"));
-    const short = putShort(name, join(prefix, "lib/node_modules"));
-    const real = putReal(name, join(short, "node_modules"));
-    return { prefix, short, real, command: bin(join(prefix, "bin", name), join(short, "cli.js")) };
-  };
-
-  beforeAll(async () => {
-    dir = realpathSync.native(mkdtempSync(join(tmpdir(), "short-npm-")));
-    const src = (p: string) => join(ROOT, p);
-    const common = {
-      bundle: true,
-      platform: "node",
-      format: "esm",
-      target: "node18",
-      external: [
-        "@resvg/resvg-js",
-        "pdfkit",
-        "svg-to-pdfkit",
-        "clipper2-js",
-        "playwright-core",
-        "esbuild",
-        "gltf-validator",
-      ],
-      alias: {
-        "@chanmeng666/archlang/link": src("src/cli/link.ts"),
-        "@chanmeng666/archlang/share": src("src/share.ts"),
-        "@chanmeng666/archlang": src("src/index.ts"),
-      },
-      define: { __ARCHLANG3D_BUILT__: "true" },
-      banner: { js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);' },
-      logLevel: "error",
-    } as const;
-    await Promise.all([
-      build({
-        ...common,
-        entryPoints: [src("packages/mcp/src/server.ts")],
-        outfile: join(built("archlang-mcp"), "server.js"),
-      }),
-      build({
-        ...common,
-        entryPoints: [src("packages/archlang-3d/src/cli/main.ts")],
-        outfile: join(built("archlang-3d"), "cli.js"),
-      }),
-    ]);
-    // `archlang-3d`'s cli.js only asks where the main entry is, and never loads it.
-    write(join(built("archlang-3d"), "index.js"), 'throw new Error("loaded");\n');
+    const r = spawnSync(process.execPath, [join(at, pkg.bin[name]), "平 面.arch", "--json"], {
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+    expect(r.status, r.stderr).toBe(7);
+    // The MCP server has to see that this `cli.js` is not its own file and start all the same: with the real server,
+    // `packages/mcp/test/short-name-entry.test.ts`.
+    expect(JSON.parse(r.stdout)).toEqual({ script: false, args: ["平 面.arch", "--json"] });
+    if (pkg.exports) {
+      const code = `import(${JSON.stringify(name)}).then((m) => console.log(m.real))`;
+      const api = spawnSync(process.execPath, ["-e", code], { cwd: home, encoding: "utf8", timeout: 20_000 });
+      expect(api.stdout.trim(), api.stderr).toBe("true");
+    }
   }, 30_000);
-  afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
-
-  it("archlang-mcp, installed globally, is the server, and answers --help and --version", async () => {
-    const { command } = installGlobally("archlang-mcp");
-    const [served, other, help, short, v] = await Promise.all([
-      start(command, [], INITIALIZE),
-      start(command, ["--verbose"], INITIALIZE),
-      start(command, ["--help"]),
-      start(command, ["-h"]),
-      start(command, ["--version"]),
-    ]);
-    expect([served.code, served.err]).toEqual([0, ""]);
-    const lines = served.out.split("\n");
-    expect(lines, "the one reply, and nothing else on stdout").toHaveLength(2);
-    expect(JSON.parse(lines[0]!)).toMatchObject({ id: 1, result: { serverInfo: { version: version("mcp") } } });
-    expect(other).toEqual(served);
-    expect(help).toMatchObject({ code: 0, err: "", out: expect.stringMatching(/^ArchLang MCP server /) });
-    expect(short).toEqual(help);
-    expect(v).toEqual({ code: 0, err: "", out: `${version("mcp")}\n` });
-  });
-
-  it("archlang-mcp, side by side as npx and a project install it, is the server by either command", async () => {
-    const modules = join(mkdtempSync(join(dir, "npx-")), "node_modules");
-    const short = putShort("archlang-mcp", modules);
-    const real = putReal("archlang-mcp", modules);
-    const runs = await Promise.all([
-      start(bin(join(modules, ".bin/archlang-mcp"), join(real, "dist/server.js")), [], INITIALIZE),
-      start(bin(join(modules, ".bin/short"), join(short, "cli.js")), [], INITIALIZE),
-    ]);
-    for (const r of runs) expect(r).toMatchObject({ code: 0, err: "", out: expect.stringContaining('"serverInfo"') });
-  });
-
-  it("a program that imports the server as a library does not start it", async () => {
-    const { short, real } = installGlobally("archlang-mcp");
-    const says =
-      'import { createServer } from "@chanmeng666/archlang-mcp/dist/server.js";\nconsole.log(typeof createServer);\n';
-    const app = mkdtempSync(join(dir, "app-"));
-    putReal("archlang-mcp", join(app, "node_modules"));
-    write(join(app, "package.json"), JSON.stringify({ name: "my-app", type: "module" }));
-    write(join(app, "cli.js"), says); // the short package's file name, in another package
-    write(join(short, "other.js"), says); // the short package, but not its command
-    const [a, b] = await Promise.all([
-      start(join(app, "cli.js"), ["--help"]),
-      start(join(short, "other.js"), ["--help"]),
-    ]);
-    expect(a).toEqual({ code: 0, out: "function\n", err: "" });
-    expect(b).toEqual(a);
-
-    const self = join(real, "dist/server.js");
-    expect(startedAsServer(self, self)).toBe(true);
-    expect(startedAsServer(join(short, "cli.js"), self)).toBe(true);
-    for (const no of [undefined, join(app, "cli.js"), join(app, "gone.js"), dir])
-      expect(startedAsServer(no, self)).toBe(false);
-    write(join(app, "package.json"), "null");
-    expect(startedAsServer(join(app, "cli.js"), self)).toBe(false);
-  });
-
-  it("archlang-3d, installed globally, is the 3D command", async () => {
-    const { command } = installGlobally("archlang-3d");
-    const [v, help, none] = await Promise.all([
-      start(command, ["--version"]),
-      start(command, ["build", "--help"]),
-      start(command),
-    ]);
-    expect(v).toEqual({ code: 0, err: "", out: `${version("archlang-3d")}\n` });
-    expect(help).toMatchObject({ code: 0, err: "", out: expect.stringMatching(/^archlang3d build: /) });
-    expect(none).toMatchObject({ code: 3, out: "", err: expect.stringMatching(/^archlang3d: no command/) });
-  });
 });

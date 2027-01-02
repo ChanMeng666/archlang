@@ -14,12 +14,13 @@
  * transport. The tools themselves live in `tools.ts`, which the hosted HTTP Worker
  * (`packages/mcp-worker`) registers too.
  */
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { isEntry } from "./entry.js";
 import {
   INSTRUCTIONS,
   JSON_PAGES_NEED_NEWER_CORE,
@@ -199,27 +200,5 @@ async function main(): Promise<void> {
   await createServer().connect(stdioTransport());
 }
 
-/**
- * Whether the program Node was started with (`argv1`, `process.argv[1]`) is this server: this file itself, or the
- * `cli.js` of the short-named npm package `archlang-mcp`, whose one line imports this file.
- *
- * Both packages declare the command `archlang-mcp`. `npx archlang-mcp` installs them side by side and its
- * `.bin/archlang-mcp` is this package's, so this file is the program. `npm i -g archlang-mcp` links only the
- * package it was asked for, so the program is that `cli.js` and this file is a module it imports.
- *
- * Nothing else starts it: a test, a script or a host that imports this file is another program. The short name is
- * read from the `package.json` beside `cli.js`, not from the folder, which a package manager may name as it likes.
- * Links are resolved first, so a `bin` link or a linked prefix matches too; npm's `.cmd` on Windows names the real path.
- */
-export function startedAsServer(argv1: string | undefined, self = fileURLToPath(import.meta.url)): boolean {
-  if (argv1 === undefined) return false;
-  try {
-    const program = realpathSync(argv1);
-    if (program === realpathSync(self)) return true;
-    if (basename(program) !== "cli.js") return false;
-    return JSON.parse(readFileSync(resolve(dirname(program), "package.json"), "utf8"))?.name === "archlang-mcp";
-  } catch {
-    return false;
-  }
-}
-if (startedAsServer(process.argv[1])) void main();
+// Run only as the process's own script (the bin, or the short name's), not when imported.
+if (isEntry(process.argv[1], fileURLToPath(import.meta.url))) void main();

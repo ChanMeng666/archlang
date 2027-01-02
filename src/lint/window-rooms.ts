@@ -8,7 +8,14 @@
  */
 import { roomsOfWindow } from "../analyze/connector-facts.js";
 import { frontage } from "../analyze/frontage.js";
-import { type OtherLight, litOtherwise, otherLight, roofLitRooms } from "../analyze/daylight.js";
+import {
+  type OtherLight,
+  litOtherwise,
+  otherLight,
+  roofLitRooms,
+  windowLacked,
+  windowLights,
+} from "../analyze/daylight.js";
 import type { RRoom, RWindow } from "../ir.js";
 import type { LintContext } from "./context.js";
 import { drawStorey, type StepStop } from "./plan-steps.js";
@@ -42,25 +49,40 @@ export function windowRoomsOf(ctx: LintContext): WindowRooms {
     return { served, other };
   });
   if (plan && allowed) plan.left = Math.min(plan.left, allowed.left);
-  const read = run.stop ? { served: new Map(), other: { glazedDoors: new Map(), roofLit }, stop: run.stop } : run.value;
+  const read = run.stop
+    ? { served: new Map(), other: { glazedDoors: new Map(), roofLit, indoorWindows: new Map() }, stop: run.stop }
+    : run.value;
   READ.set(roomRects, read);
   return read;
 }
 
+/** The windows that bring room `id` daylight: those that serve it and do not look into another room indoors. */
+export function windowsLighting(ctx: LintContext, id: string): RWindow[] {
+  const { served, other } = windowRoomsOf(ctx);
+  return ctx.windows.filter((w) => served.get(w)?.includes(id) && windowLights(other, w, id));
+}
+
+/** What a room no window lights lacks: `plain`, or the window of its own that looks into another room. */
+export const lackedWindow = (ctx: LintContext, id: string, plain: string): string =>
+  windowLacked(
+    ctx.windows.find((w) => windowRoomsOf(ctx).served.get(w)?.includes(id)),
+    plain,
+  );
+
 /**
- * Does any window serve the room? The one window-attribution fact the daylight rules read
+ * Does any window light the room? The one window-attribution fact the daylight rules read
  * (`W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`), and the one `describe().windows[].room` is built from: a
- * window beside the room on its own wall, or on an arc edge that the shape attributes to it (PS0.12). A glazed
- * door to the outside and a roof window over the room's floor count as one ({@link otherLight}). `undefined`
+ * window beside the room on its own wall, or on an arc edge that the shape attributes to it (PS0.12),
+ * and not one that looks into another room indoors. A glazed door to the outside and a roof window over the room's floor count as one ({@link otherLight}). `undefined`
  * when the reading stopped first, which is filed to the coverage report: the room is then not judged. `codes` are
  * the warnings left unfinished, for a rule that raises others too.
  */
 export function roomHasWindow(ctx: LintContext, r: RRoom, codes?: readonly string[]): boolean | undefined {
-  const { served, other, stop } = windowRoomsOf(ctx);
+  const { other, stop } = windowRoomsOf(ctx);
   if (litOtherwise(other, r.id)) return true;
   if (stop) {
     ctx.skip(stop === "budget" ? "enclosure-budget" : stop, r, undefined, undefined, undefined, codes);
     return undefined;
   }
-  return ctx.windows.some((w) => served.get(w)!.includes(r.id));
+  return windowsLighting(ctx, r.id).length > 0;
 }

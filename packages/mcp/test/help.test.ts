@@ -1,4 +1,4 @@
-/** `archlang-mcp --help`, `-h` and `--version` have an answer, nothing else does. As a process: `test/short-names-npm.test.ts`. */
+/** `archlang-mcp --help`, `-h` and `--version` have an answer, nothing else does. As a process: `packages/mcp/test/short-name-entry.test.ts`. */
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { lint, repair } from "../src/index.js";
+import { sourceConflicts } from "../src/repair.js";
+import { compile, lint, repair } from "../src/index.js";
 import { archPlan } from "./helpers/arbitrary-plan.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { HARD_CODES, hardConflicts, newConflicts } from "./helpers/repair-conflicts.js";
@@ -91,6 +92,44 @@ describe("repair — the villa witness", () => {
 });
 
 describe("repair — the no-worse law", () => {
+  it("keeps distinct columns with the same displayed name apart when refusing a move", () => {
+    const prefix = "k".repeat(200);
+    const src = `plan "Columns" {
+  column id=${prefix}1 at (950,1000) size 100x400
+  column id=${prefix}2 at (1450,1000) size 200x400
+  furniture table id=a at (700,1000) size 400x400
+  furniture table id=f at (1000,1000) size 400x400
+}`;
+    expect(compile(src).errors).toEqual([]);
+    expect(newConflicts(src, src.replace("(1000,1000)", "(1100,1000)"))).toEqual([`column||${prefix}2|f`]);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.changes).toEqual([]);
+    expect(r.unresolved.find((u) => u.id === "f" && u.reason.includes("moving it"))?.reason).toContain(
+      `would push it into column "${prefix}…",`,
+    );
+  });
+
+  it("caches the two swing outlines by the full door ids in either declaration order", () => {
+    const prefix = "d".repeat(200);
+    const doors = [1, 2].map(
+      (i) => `door id=${prefix}${i} at (${i === 1 ? 1000 : 4000},0) width 1000 wall w hinge left swing in`,
+    );
+    for (const order of [doors, [...doors].reverse()]) {
+      const src = `plan "D" {
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,5000) (0,5000) close }
+  ${order.join("\n  ")}
+  furniture counter id=c polygon (3700,200) (4000,200) (4000,400) (3700,400)
+}`;
+      expect(compile(src).errors).toEqual([]);
+      expect(lint(src).map((d) => d.code)).toContain("W_SWING_OBSTRUCTED");
+      const conflicts = sourceConflicts(src)!.conflicts;
+      const key = `|swing|${prefix}2|c`;
+      expect([...conflicts.keys()].filter((k) => k.startsWith("|swing|"))).toEqual([key]);
+      expect(conflicts.get(key)!.would("c")).toBe(`put it in door "${prefix}…"'s swing`);
+    }
+  });
+
   it("holds over every corpus plan, and repair stays idempotent there", async () => {
     await settleWorkerRpc();
     const plans = corpus();
@@ -196,9 +235,14 @@ describe("repair — order dependence, stated rather than hidden", () => {
     const r = repair(plan(A, B));
     expect(r.changed).toBe(false);
     expect(r.unresolved.map((u) => u.reason)).toContain(
-      'moving it to (2000,1000) would overlap "c", which the plan does not have now — left in place; adjust manually',
+      'at its final position it overlaps "a" — moving it to (2000,1000) would overlap "c", which the plan does not have now — left in place; adjust manually',
     );
     expect(newConflicts(plan(A, B), r.source)).toEqual([]);
+  });
+
+  it("shortens a named obstacle in the refused move", () => {
+    const src = plan(A, B).replace("id=c ", `id=${"c".repeat(250)} `);
+    expect(repair(src).unresolved.find((n) => n.id === "b")?.reason).toContain(`would overlap "${"c".repeat(200)}…",`);
   });
 
   it("clears the overlap when `b` comes first", () => {

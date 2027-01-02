@@ -1710,7 +1710,7 @@ export const leafAcrossDoorway: LintRule = {
  */
 export function leafOverApproach(
   s: DoorSwing,
-  b: RDoor,
+  b: Pick<RDoor, "at" | "width" | "host">,
   depth: number,
 ): { depth: number; free: number; mid: Point } | null {
   const seg = b.host;

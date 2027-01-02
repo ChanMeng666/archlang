@@ -102,7 +102,7 @@ export interface EditMode {
    * The diagnostics drawer, its count and a live Intent verdict (from main.ts's `render`), and the
    * first-edit event.
    */
-  afterCompile(source: string, diagnostics: Diagnostic[]): void;
+  afterCompile(source: string, diagnostics: Diagnostic[], fittedSheet?: boolean): void;
   /** The newest render ended with no result (main.ts's `renderFailed`): the drawer says the ways back. */
   compileFailed(): void;
   /** Where the compile job loads `lint` from for the editor's requests (lint-core.ts, card 3.19b). */
@@ -207,6 +207,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   /** The text those rows are of, and the Lint section's: their fixes are places in it (`applyFixAt`). */
   let diagSource: string | undefined;
   let lintSource: string | undefined;
+  let fittedSource: string | undefined;
   /** What "Undo my last change" puts back (restore-point.ts, card RM9.232): in memory only. */
   const restore = restorePoint();
   /** Same, for the Lint section's rows (some lint rules carry their own applicable fix). */
@@ -290,20 +291,20 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   }
 
   /**
-   * Apply the best-ranked machine-applicable fix on `rows[index]`, which `source` raised — the same
-   * `rankFixes` → `applyFixes` path `arch fix` takes, so the button and the CLI make the
-   * identical edit. Shared by the diagnostics panel and the Lint section.
+   * Both panels apply one suggestion with the drawing's sheet check.
+   * The CLI also checks whole passes and can roll them back.
    */
   function applyFixAt(rows: Diagnostic[], index: number, source: string | undefined): void {
-    const best = applicableFix(rows[index]);
-    if (!best) return;
     // The text has moved on since those rows were compiled: the fix's place in it may be other text.
     if (source !== currentSource()) {
       flash("The plan changed — press again once the list is of this text");
       ctx.rerender();
       return;
     }
-    const report = applyFixes(currentSource(), [best]);
+    const fitted = fittedSource === source;
+    const best = applicableFix(rows[index], fitted, fitted ? worldFor(source).world : undefined);
+    if (!best) return;
+    const report = applyFixes(source, [best]);
     if (report.applied.length === 0) {
       flash(report.skipped[0]?.reason ?? "Fix no longer applies");
       return;
@@ -437,9 +438,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   });
 
   // Diagnostics drill-down — click a row (or press Enter on its message) to jump to its source span and
-  // reveal the catalogued cause/fix/example. "Apply fix" runs the diagnostic's machine-applicable
-  // fix through the same `applyFixes` the `arch fix` CLI uses, so the playground and the
-  // command line make the identical edit.
+  // reveal the catalogued cause, fix and example. "Apply fix" checks the selected edit in applyFixAt.
   // Where the mouse went down in the list: a click that ends elsewhere was a drag over the words.
   let pressed: { x: number; y: number } | undefined;
   errorsEl.addEventListener("pointerdown", (e) => {
@@ -644,7 +643,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       lastLintRows = rows;
       if (lost) view.focus();
     },
-    afterCompile(source, diagnostics) {
+    afterCompile(source, diagnostics, fittedSheet) {
+      fittedSource = fittedSheet ? source : undefined;
       // Without errors exactly when `compile().errors` is empty: those are its error-severity diagnostics.
       const clean = !diagnostics.some((d) => d.severity === "error");
       firsts.compiled(clean, source, currentSource());
