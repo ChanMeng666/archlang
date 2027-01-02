@@ -54,10 +54,14 @@ if (process.env.FAKE_HANG) {
   require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)"], { stdio: "inherit" });
   return void setTimeout(() => {}, 120000);
 }
-fs.writeFileSync(process.env.FAKE_RECORD, JSON.stringify({ args: process.argv.slice(2), stdin: fs.readFileSync(0, "utf8") }));
-process.stdout.write(process.env.FAKE_STDOUT || "");
-process.stderr.write(process.env.FAKE_STDERR || "");
-process.exitCode = Number(process.env.FAKE_EXIT || 0);
+// Not readFileSync(0): on Windows that throws at the end of a pipe.
+let stdin = "";
+process.stdin.setEncoding("utf8").on("data", (t) => { stdin += t; }).on("end", () => {
+  fs.writeFileSync(process.env.FAKE_RECORD, JSON.stringify({ args: process.argv.slice(2), stdin }));
+  process.stdout.write(process.env.FAKE_STDOUT || "");
+  process.stderr.write(process.env.FAKE_STDERR || "");
+  process.exitCode = Number(process.env.FAKE_EXIT || 0);
+});
 `;
 
 describe.skipIf(!available && !process.env.CI)("the Python entry point", { timeout: 30_000 }, () => {
@@ -174,8 +178,9 @@ except archlang.ArchLangError as e:
   });
 
   it("drops the npm options of a script around it, and keeps the others", () => {
-    const code = "import archlang._run as r; e = r._environment(); print(sorted(k for k in e if 'npm_' in k.lower()))";
-    const npm = { npm_config_workspace: "a", npm_config_call: "b", npm_config_registry: "http://127.0.0.1:9/" };
+    const code =
+      "import archlang._run as r; e = r._environment(); print(sorted(k.lower() for k in e if 'npm_' in k.lower()))";
+    const npm = { npm_config_workspace: "a", NPM_CONFIG_CALL: "b", npm_config_registry: "http://127.0.0.1:9/" };
     const keep = Object.keys(process.env).filter((k) => /npm_/i.test(k));
     const r = run(["-c", code], { env: { ...Object.fromEntries(keep.map((k) => [k, undefined])), ...npm } as never });
     expect(r.stdout.trim(), r.stderr).toBe("['npm_config_registry']");

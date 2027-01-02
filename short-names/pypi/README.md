@@ -24,18 +24,24 @@ archlang compile studio.arch -o studio.svg
 archlang lint studio.arch
 ```
 
-`python -m archlang` does the same. Every argument, standard input and the exit code pass through unchanged,
-so the [CLI reference](https://archlang.uk/cli-reference) describes this command too.
+`python -m archlang` does the same. Arguments, standard input and the exit code pass through unchanged,
+so the [CLI reference](https://archlang.uk/cli-reference) describes this command too. One exception: on Windows an
+argument with a line break in it does not arrive whole. Send such text on standard input or in a file.
 
 The command asks `npx` for `@chanmeng666/archlang@^1.90.0` and runs the copy npx keeps in its own cache. It
-passes over an `archlang` command or package you installed another way, in the project or globally, and does not
-read the project's `.npmrc`. `archlang --version` prints the version of the compiler, not of this package.
+passes over an `archlang` command or package you installed another way, in the project or globally.
+`archlang --version` prints the version of the compiler, not of this package.
 
 If npx comes back to this Python command instead of the compiler, the command says so and ends with exit code 1.
 Run `npx --yes @chanmeng666/archlang` yourself, from another folder.
 
-The npm that came with the first Node.js 18 releases (8.6) expands a `$` inside an argument. A current one
-does not.
+**npm settings.** npm then reads neither the project's `.npmrc` nor the global one (`etc/npmrc` in npm's prefix). Put a
+company registry, proxy or certificate in your own `~/.npmrc`, or in `npm_config_*` environment variables such as
+`npm_config_registry`.
+
+**An old npm runs code in arguments.** The npm that came with the first Node.js 18 releases (8.6) gives arguments
+to the shell unprotected: `$(…)` and backquotes in one are run as commands, and `$NAME` is replaced. Update npm
+before you pass a file name or other text you did not write.
 
 ### New versions, and working offline
 

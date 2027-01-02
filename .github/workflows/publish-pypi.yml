@@ -21,6 +21,11 @@
 #   `publish`: that job takes the files by the artifact's id and checks them against the hashes `build` printed.
 #   `publish` alone holds the OIDC permission, and runs only uv.
 #
+# WHEN AN UPLOAD STOPS HALF WAY
+#   Use "Re-run failed jobs", so `publish` runs again on the same files and skips the one PyPI already has. Not
+#   "Re-run all jobs" and not a new dispatch: PyPI never takes a second, different file under a name it has.
+#   The build is made to repeat byte for byte (its step says how), but a newer runner image could still differ.
+#
 # ATTESTATIONS
 #   uv signs each file with the same OIDC identity (PEP 740). In this uv that is a preview feature, so the
 #   step names it, `always` makes a failure to sign stop the upload, and the last step asks PyPI for the result.
@@ -58,11 +63,23 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/uv"
           "$RUNNER_TEMP/uv/bin/pip" install --require-hashes --only-binary :all: -r .github/publish-tools/pypi.txt
 
-      # The wheel is built from the source archive, so the archive is complete.
+      # A rebuild of the same source gives the same files. setuptools keeps the checkout's times in the source
+      # archive whatever SOURCE_DATE_EPOCH says, so the archive is packed again with that time. The wheel is
+      # built from it, so it is also complete.
       - name: Build
-        run: >-
-          "$RUNNER_TEMP/uv/bin/uv" build short-names/pypi --out-dir "$RUNNER_TEMP/dist"
-          --build-constraints .github/publish-tools/pypi-build.txt --require-hashes
+        env:
+          SOURCE_DATE_EPOCH: "1798848000" # 2027-01-02, never to change for a version already uploaded
+        run: |
+          umask 022
+          build=("$RUNNER_TEMP/uv/bin/uv" build --build-constraints .github/publish-tools/pypi-build.txt --require-hashes)
+          "${build[@]}" --sdist short-names/pypi --out-dir "$RUNNER_TEMP/sdist"
+          archive=$(basename "$RUNNER_TEMP"/sdist/*.tar.gz)
+          mkdir "$RUNNER_TEMP/dist" "$RUNNER_TEMP/unpacked"
+          tar -xzf "$RUNNER_TEMP/sdist/$archive" -C "$RUNNER_TEMP/unpacked"
+          tar -C "$RUNNER_TEMP/unpacked" --format=ustar --sort=name --mtime="@$SOURCE_DATE_EPOCH" \
+            --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX -cf - "${archive%.tar.gz}" \
+            | gzip -9n > "$RUNNER_TEMP/dist/$archive"
+          "${build[@]}" --wheel "$RUNNER_TEMP/dist/$archive" --out-dir "$RUNNER_TEMP/dist"
 
       - name: Record the files' hashes
         id: files

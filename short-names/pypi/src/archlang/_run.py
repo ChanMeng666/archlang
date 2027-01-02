@@ -84,7 +84,7 @@ def _command(args: List[str]) -> List[str]:
     if os.environ.get(MARKER):
         raise ArchLangError(
             "npx started the Python command `archlang` again instead of the npm package {}, so this stopped here. "
-            "Run `npx --yes {}` yourself, from another folder.".format(PACKAGE, PACKAGE),
+            "Run `npx --yes \"{}\"` yourself, from another folder.".format(PACKAGE, PACKAGE),
             EXIT_ENVIRONMENT,
         )
     return (
@@ -165,7 +165,7 @@ def compile(source: str, *, level: Optional[int] = None, timeout: Optional[float
     """
     args = ["compile", "-", "-o", "-"]
     if level is not None:
-        args.append("--level={}".format(level))
+        args.append("--level={}".format(int(level)))
     try:
         process = subprocess.Popen(
             _command(args),
