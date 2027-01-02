@@ -76,13 +76,14 @@ describe("W_BOUNDARY_NO_WALL: a partition is quoted through a door that stands o
     "quotes none through a door that would not stand clean, turn %i",
     (_, t) => {
       const door = (y: number, more = "") => plan(t, `door at ${at(t, 4000, y)} width 900${more}`);
-      const cross = `wall partition thickness 100 { ${at(t, 3000, 3000)} ${at(t, 5000, 3000)} }`;
+      const cross = (y: number) => `wall partition thickness 100 { ${at(t, 3000, y)} ${at(t, 5000, y)} }`;
       for (const [source, why] of [
         [door(2000, " wall shell"), "is written for another wall (`shell`)"],
         [door(500), "less than 100 mm from one"],
         [door(3500), "less than 100 mm from one"],
-        [door(2000, `\n  ${cross}`), "open in more than one place"],
-        [door(2700, `\n  ${cross}`), "less than 100 mm from one"],
+        // The far gap is 3900 - (2940 + 50) = 910 mm.
+        [door(2000, `\n  ${cross(2940)}`), "open in more than one place"],
+        [door(2700, `\n  ${cross(3000)}`), "less than 100 mm from one"],
         [
           plan(t, `door at ${at(t, 4000, 1000)} width 900\n  door at ${at(t, 4000, 1950)} width 900`),
           "less than 100 mm apart",
@@ -166,6 +167,14 @@ ${rooms}
     expect(found(off, "W_BOUNDARY_NO_WALL").hints![0]).toContain("It has none yet");
     expect(pasted(off, "W_BOUNDARY_NO_WALL").rows).toEqual([]);
     expect(quotedIn(found(bare("door at (4000,2000) width 900"), "W_BOUNDARY_NO_WALL"))).toContain("(4000,4000)");
+  });
+  it("still suggests a door in a new partition drawn between end-wall centrelines", () => {
+    const source = plan(TURNS[0]!, "");
+    const gap = found(source, "W_BOUNDARY_NO_WALL");
+    expect(gap.message).toContain("have no wall between them: they meet along 3800 mm");
+    expect(quotedIn(gap)).toContain("{ (4000,0) (4000,4000) }");
+    expect(gap.hints![0]).toContain("and put a `door` in it if the two rooms should connect.");
+    clean(source, "W_BOUNDARY_NO_WALL");
   });
   it("leaves the quote alone where every door on the run stands on a wall", () => {
     const t = TURNS[0]!;

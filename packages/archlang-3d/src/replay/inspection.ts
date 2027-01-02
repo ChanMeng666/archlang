@@ -62,6 +62,7 @@ export function inspectionLayer(
   const capMat = new MeshBasicMaterial({ color: 0x574b40, side: DoubleSide });
   const selectedMat = new MeshBasicMaterial({ color: 0xda503d, side: DoubleSide });
   const bounds = new WeakMap<MeshNode, Box>();
+  const ownRoofs = mesh.nodes.some((n) => n.kind === "roof");
   let state: InspectionState | undefined;
   for (const obj of solids) {
     const key = obj.parent!.name;
@@ -269,6 +270,10 @@ export function inspectionLayer(
     control,
     get active() {
       return !!state;
+    },
+    /** Whether it draws the roofs itself. A mesh without them leaves the replay's own in place. */
+    get roofs() {
+      return !!state && ownRoofs;
     },
     hidden: (key: string) => state?.hidden.has(key),
     dispose() {

@@ -276,32 +276,35 @@ it("keeps the table off an upstairs void", () => {
 
 // Each kitchen has a rejected proposal and separate attempts. Keep the
 // same number of segments, either outside the rooms or along their top edges.
-function wallChecks(near: boolean, divider: boolean) {
+function wallChecks(near: boolean, divider: boolean, upstairs = false) {
   const points = Array.from({ length: 101 }, (_, i) =>
     near ? `(${i % 2 ? 94995 : 5},1+j*4+${i}/50)` : `(${i * 40},6000+j*50)`,
   ).join(" ");
   const kitchens = Array.from({ length: 19 }, (_, i) => `room id=k${i} at (${i * 5000},0) size 5000x4000 uses kitchen`);
   const src = plan(
+    ...(upstairs ? [`level 0 { ${dining} }`, "level 1 {"] : []),
     "for j in 0..20 {",
     `wall partition thickness 1 { ${points} }`,
     "}",
     ...kitchens,
-    "room id=r at (95000,0) size 4000x4000 uses dining",
+    `room id=r at (95000,0) size 4000x4000 uses ${upstairs ? "bedroom" : "dining"}`,
     ...(divider ? [partition(30, "(95000,2000) (99000,2000)")] : []),
     walls,
+    ...(upstairs ? ["}"] : []),
   );
   let submitted = false;
   const result = furnishStage(src, {}, (candidate) => {
     if (candidate.includes("dining_table")) submitted = true;
     return { errors: false, codes: new Map(candidate.includes("kitchen_sink") ? [["W_TEST_BLOCK", 1]] : []) };
   });
-  expect(result.rooms).toBe(kitchens.length + 1);
+  expect(result.rooms).toBe(kitchens.length + (upstairs ? 2 : 1));
   return { result, submitted };
 }
 
 it("keeps the table in the unobstructed dining room", () => {
   const { result } = wallChecks(false, false);
   expect(result.changes.find((c) => c.room === "r")?.text).toContain("dining_table");
+  expect(result.unresolved.filter((n) => n.room === "r")).toEqual([]);
 });
 
 it("still checks the dining room partition after ignoring distant walls", () => {
@@ -315,6 +318,39 @@ it("defers the dining table to the ordinary checks when the wall allowance is sp
   const { result, submitted } = wallChecks(true, true);
   expect(submitted).toBe(true);
   expect(result.changes.find((c) => c.room === "r")?.text).toContain("dining_table in r anchor center");
+  expect(result.unresolved.filter((n) => n.reason.includes("wall check was incomplete"))).toMatchObject([
+    {
+      stage: "furnish",
+      room: "r",
+      reason:
+        'The extra wall check was incomplete for piece 1 (`dining_table`) in "r". Check its footprint against the walls before using this layout.',
+    },
+  ]);
+});
+
+it("identifies each retained piece on its own floor and distinguishes the front strip", () => {
+  const { result } = wallChecks(true, false, true);
+  expect(result.changes.map((c) => [c.level, c.text])).toEqual([
+    [0, "furniture dining_table in r anchor center size 1800x1500 rotate 0"],
+    [1, "furniture bed in r anchor top-left flush size 1500x2000 rotate 0"],
+    [1, "furniture wardrobe in r anchor top-right flush size 1800x600 rotate 0"],
+  ]);
+  expect(result.unresolved.filter((n) => n.reason.includes("wall check was incomplete"))).toMatchObject([
+    { level: 1, room: "r", reason: expect.stringMatching(/piece 1 .*bed.*level 1.*its footprint against/) },
+    {
+      level: 1,
+      room: "r",
+      reason: expect.stringMatching(/piece 2 .*wardrobe.*level 1.*its footprint and the space in front/),
+    },
+  ]);
+});
+
+it("does not ask for a wall check on a floor with no wall", () => {
+  const result = furnish(plan(dining));
+  expect(result.changes.map((c) => c.text)).toEqual([
+    "furniture dining_table in r anchor center size 1800x1500 rotate 0",
+  ]);
+  expect(result.unresolved).toEqual([]);
 });
 
 const gridWalls = "walls from rooms exterior 200 partition 200";
@@ -465,6 +501,30 @@ it("shares the ADR 0025 allowance across uses and wet sets", () => {
   expect(result.source).toBe(source);
   expect(result.unresolved[0]?.reason).toMatch(/tried 3 positions.*bathtub.*W_TEST_BLOCK.*hint.*4 .*sets/);
   expect(result.unresolved[0]?.reason).not.toContain("no position");
+});
+
+it("identifies the unchecked front of a bathtub supplied by the lint hint", () => {
+  const source = plan(room("5000x5000", "bath"), walls);
+  let tubs = 0;
+  const hint = vi.spyOn(defining, "pasteSet");
+  try {
+    const r = furnishStage(source, {}, (candidate) => ({
+      errors: false,
+      codes: new Map(candidate.includes("bathtub") && ++tubs <= 4 ? [["W_TEST_BLOCK", 1]] : []),
+    }));
+    expect(hint).toHaveBeenCalledOnce();
+    expect(compile(r.source).errors).toEqual([]);
+    expect(r.changes.map((c) => c.text)).toEqual([
+      "furniture wc in r anchor top-left flush size 400x700 rotate 0",
+      "furniture basin in r anchor top-right flush size 600x450 rotate 0",
+      "furniture bathtub in r anchor top flush size 1700x700",
+    ]);
+    expect(r.unresolved.map((n) => n.reason)).toEqual([
+      'The extra wall check was incomplete for piece 3 (`bathtub`) in "r". Check the space in front against the walls before using this layout.',
+    ]);
+  } finally {
+    hint.mockRestore();
+  }
 });
 
 it("explains why the hint was not checked when the uses shared the piece checks", () => {

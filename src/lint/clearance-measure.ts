@@ -38,7 +38,7 @@ import { doorLandingRect, spanAxis } from "../geometry/door-rects.js";
 import { pointInRoomBox } from "../analyze.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { outlineSpans, pieceMid } from "../outline-reads.js";
-import { partIn } from "./outline-steps.js";
+import { outlinesUnread, partsWithin } from "./outline-steps.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } from "../ir.js";
 import { type RVertical, verticalRect } from "../vertical.js";
 import type { LintContext } from "./context.js";
@@ -82,15 +82,41 @@ export function piecesInApproach(
   if (!landing) return [];
   const gapOf = gapInto(d, depth);
   return ctx.furniture.flatMap((piece) => {
-    const hit = counts(piece) ? approachHit(ctx, d, piece, landing) : null;
-    return hit ? [{ piece, short: shortfall(depth, gapOf(hit)) }] : [];
+    const gap = counts(piece) ? approachHit(ctx, d, piece, landing, gapOf) : null;
+    return gap !== null ? [{ piece, short: shortfall(depth, gap) }] : [];
   });
 }
 
-function approachHit(ctx: LintContext, d: RDoor | ROpening, piece: RFurniture, landing: BBox): BBox | null {
+/**
+ * What `piece` leaves of the approach of `d`, or `null` when none of it stands there or it is not read. The box of
+ * an outline's part runs from one arm to the other over the clear floor between them, so an outline on both sides
+ * of the wall's line is read on each side by itself, and the nearer part counts.
+ */
+function approachHit(
+  ctx: LintContext,
+  d: RDoor | ROpening,
+  piece: RFurniture,
+  landing: BBox,
+  gapOf: (r: BBox) => number,
+): number | null {
   const box = rectOf(piece);
   if (!rectsOverlap(landing, box) || storedBehind(ctx, d, box)) return null;
-  return partIn(ctx, piece, landing);
+  if (!piece.poly) return gapOf(box);
+  const part = partsWithin(ctx, piece.poly, landing);
+  const hit = part(landing);
+  if (!hit) return null;
+  const [across, size] =
+    spanAxis(d, ctx.rules.doorwayLandingMm) === "x" ? (["y", "h"] as const) : (["x", "w"] as const);
+  const line = d.at[across];
+  if (hit[across] >= line || hit[across] + hit[size] <= line) return gapOf(hit);
+  const reach = landing[size] / 2;
+  const sides = [landing[across], line].map((from): BBox => ({ ...landing, [across]: from, [size]: reach }));
+  let found = sides.flatMap((side) => part(side) ?? []);
+  // Two arms that each reach in by a touch are in the approach together: each is read as slight as it is.
+  if (found.length === 0) found = sides.flatMap((side) => part(side, true) ?? []);
+  // Refused any of these, the outline is not read, as where the whole approach is refused.
+  if (outlinesUnread(ctx)) return null;
+  return minOf((found.length > 0 ? found : [hit]).map(gapOf));
 }
 
 /** The parts of columns in `landing`, the approach of `d`, but for one in the room behind a reach-in closet
@@ -130,9 +156,8 @@ export function blockedApproach(
   if (column) return { ...column, depth, short: shortfall(depth, column.gap) };
   if (raised) return null;
   for (const piece of furniture) {
-    const hit = counts(piece) ? approachHit(ctx, d, piece, landing) : null;
-    if (!hit) continue;
-    const gap = gapOf(hit);
+    const gap = counts(piece) ? approachHit(ctx, d, piece, landing, gapOf) : null;
+    if (gap === null) continue;
     return { blocker: piece, depth, gap, short: shortfall(depth, gap) };
   }
   return null;

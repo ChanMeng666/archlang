@@ -253,7 +253,8 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
 
   // net room stamps and basis note (was 37950219)
   // RM9.952 (was 39bd8027): `W_BOUNDARY_NO_WALL` first hint only.
-  ["test/fixtures/zones-wings.arch", "c69bbb187814fbcfd33f3e871cd8ca1017d4332a6a76806a7cb6c74ddfa0e8ad"],
+  // RM9.909 (was c69bbb18). W_BOUNDARY_NO_WALL measures to the wall faces.
+  ["test/fixtures/zones-wings.arch", "82d980983c075bb28dce4ac92aa54ca9a6de07c4c9f060fb1466b58e26725379"],
 
   // RM9.299: fridge redrawn (was 60969b4e). net room stamps and basis note (was 7b254e04); CV11-examples (was 952eaf92): example source edited (hob landings added)
   ["test/walls-from-rooms/relational.arch", "586babb888e215368c5456e2c2acee955e1d55d230653c9a4f89263fa392b2f9"],

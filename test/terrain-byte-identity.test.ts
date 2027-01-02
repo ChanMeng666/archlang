@@ -388,7 +388,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-narrow-and-double]",
   "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-refusals]",
   "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-parse-refusal]",
-  ["inline:terrain-words-as-names", "490b885875854e785782306ee67b018557186a2707326120e608a24bd898012d"],
+  // RM9.909 (was 490b8858). W_BOUNDARY_NO_WALL measures to end-wall faces.
+  ["inline:terrain-words-as-names", "c66f2c77f6d91515094573e75ccd8462122cc5470d2cf20a53f3409a077319bc"],
   ["inline:terrain-site-without-street", "648648555485fe8ffa273d9752527435a5e8ec1466d531da4263f2df46eab723"], // RM9.510: a free wall end stops on its last point (was abcbb2b5).
 ]);
 

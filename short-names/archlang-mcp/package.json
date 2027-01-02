@@ -1,0 +1,31 @@
+{
+  "name": "archlang-mcp",
+  "version": "1.0.0",
+  "description": "ArchLang's MCP server under its short name. It installs and starts the real package, @chanmeng666/archlang-mcp.",
+  "license": "MIT",
+  "author": "Chan Meng (https://archlang.uk)",
+  "homepage": "https://archlang.uk/mcp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChanMeng666/archlang.git"
+  },
+  "bugs": "https://github.com/ChanMeng666/archlang/issues",
+  "keywords": [
+    "archlang",
+    "floor-plan",
+    "architecture"
+  ],
+  "type": "module",
+  "bin": {
+    "archlang-mcp": "cli.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "cli.js"
+  ],
+  "dependencies": {
+    "@chanmeng666/archlang-mcp": ">=0.2.81 <1"
+  }
+}

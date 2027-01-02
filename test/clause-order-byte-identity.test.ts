@@ -210,7 +210,8 @@ const BASELINE: [string, string, string][] = [
     // CO.1: the parse holds the 3 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was db3a5d1e)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 664292dc)
     // RM1.5b: hillside-villa writes its garage door `at 2800`, was 2750: the same place (was 924a6a28). SR7.73: lounger drawn along its length (was 95c0d952); CV14: example source edited (stairwell void added) (was b122bb73); CV11-examples (was 4b224a4d): example source edited (hob landings added)
-    "a907639c44860ea6d78517f9bf66083333447a9e0028440e6fd56c9ad4a54d9b",
+    // RM9.936 (RM-D487, was a907639c): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    "963a206bf79e7af779c6ab841a466c45efc48fc1ba48049db70ddef98e981b1a",
     "examples/hillside-villa.arch",
   ],
   [
