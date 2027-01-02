@@ -49,7 +49,7 @@ import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-catalog.js";
-import { cutPlaneLayer, frontClearanceMm, requiresWall } from "../fixtures-catalog-facts.js";
+import { cutPlaneLayer, frontClearanceMm, requiresWall, servedAtBack, wallSideOf } from "../fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { arcOffset, arcPointAt, arcSteps } from "../geometry/arc.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
@@ -502,8 +502,10 @@ function misturned(ctx: LintContext, p: FrontOf): boolean {
     const backed = orientationMatters(p.category) ? backedOf(ctx, p) : null; // a shower has no back to turn
     facts.misturned =
       backed !== null &&
-      backed[backEdgeOfDeg(p.rotate)] === null &&
-      Object.values(backed).some((wall) => wall !== null);
+      backed[wallSideOf(p.category, p.rotate)] === null &&
+      (servedAtBack(p.category)
+        ? backed[backEdgeOfDeg(p.rotate)] !== null
+        : Object.values(backed).some((wall) => wall !== null));
   }
   return facts.misturned;
 }
