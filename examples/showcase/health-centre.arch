@@ -98,11 +98,11 @@ plan "Health Centre" {
   opening id=o_wait_corr on w_west at 6200 width 2000
   door id=d_exit on r_corr.right at center width 1200 swing outward
   door id=d_office between r_office and r_corr at 1500 from start width 1000 swing into r_office
-  door id=d_wc1 sliding between r_wc1 and r_corr at 2300 from start width 1000 slide left
-  door id=d_wc2 sliding between r_wc2 and r_entry at 1650 from start width 1000 slide left
+  door id=d_wc1 pocket between r_wc1 and r_corr at 2300 from start width 1000 slide left
+  door id=d_wc2 pocket between r_wc2 and r_entry at 1650 from start width 1000 slide left
   door id=d_treat double between r_treat and r_corr at 2100 from start width 1600 swing into r_treat
-  door id=d_tr_rec sliding between r_treat and r_recov at 3800 from start width 1200
-  door id=d_recov sliding between r_recov and r_corr at 1500 from start width 1200
+  door id=d_tr_rec pocket between r_treat and r_recov at 3800 from start width 1200
+  door id=d_recov sliding between r_recov and r_corr at 1500 from start width 2000
   door id=d_staff between r_staff and r_corr at 1000 from start width 1000 swing into r_staff
   door id=d_store between r_store and r_corr at 700 from start width 1000 swing into r_store
   door id=d_plant on r_plant.right at 1800 from start width 1000 swing outward

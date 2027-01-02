@@ -192,6 +192,9 @@ describe("PS0.10 — the main entrance", () => {
     // Lint is main's: the bedroom's own narrow door already sets its walk.
     ["n8a-token600.arch", { door: "d_front", basis: "entry-room", candidates: ["d_front"] }, null],
   ];
+  // The café's 1000 mm sliding WC door: one panel of two moves (RM9.949).
+  const ACCESSIBLE_WC_440 =
+    'W_PATH_TOO_NARROW: The walk from the entrance to "Accessible WC" squeezes to 440 mm (260 mm below the 700 mm minimum) — the bottleneck is the sliding door between "Cafe seating" and "Accessible WC" (one of its two panels), 440 mm clear.';
   it.each(probes)("probe %s: the fact, and lint as before", (name, fact, lintAsBefore) => {
     const src = read(`${FIX}/${name}`);
     expect(describePlan(src).access.mainEntrance).toEqual(fact);
@@ -205,7 +208,7 @@ describe("PS0.10 — the main entrance", () => {
             (m.startsWith("W_PATH_TOO_NARROW") && !name.startsWith("n8a")) ||
             m.includes("From the main entrance"),
         ),
-      ).toEqual([]);
+      ).toEqual(name.startsWith("p4") ? [ACCESSIBLE_WC_440] : []);
   });
 
   // A room blocked from the main entrance but holding its own door from outside is the mask

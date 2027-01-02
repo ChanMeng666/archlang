@@ -29,9 +29,9 @@
  *   has neither sill nor board. At a mitred end (a window run to a corner) a sill or a board stops
  *   on the mitre, past no jamb, and an end that would stand in a neighbour's doorway, casing, sill
  *   or board stops at its jamb (`window-sill-horn-omitted`); on a curved host the reveals follow the
- *   arc and the sill and the board stay inside the cut. Where the host is no thicker than the frame is
- *   deep there is no room in the cut: they stand proud of the faces along the arc, as far as a
- *   straight wall's do, and end at the jambs (card RM9.1011).
+ *   arc and the sill and the board stay inside the cut. Where that would leave them 1 mm deep or less
+ *   (a host up to 62 mm thick, the frame being 60 mm deep) they stand proud of the faces along the arc,
+ *   as far as a straight wall's do, and end at the jambs (cards RM9.1011 and RM9.1021).
  *
  * A storey's trim is decided all at once (`storeyTrim`), never in the order the plan writes its
  * openings: every casing before any sill or board (a casing beats a horn), and two casing legs, or
@@ -1226,6 +1226,8 @@ function planWindow(
     return { kind: "none", result };
   }
   const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm, o.hostCircle);
+  // A curved host whose frame fills it from face to face, or all but 1 mm of each half: nothing has room in the cut.
+  const proud = sector !== null && half - ff <= MM;
   const ends = sector ? null : cutEnds(o, f.w);
   const hasSill = o.sill > 0;
   const zs = e + o.sill;
@@ -1240,7 +1242,7 @@ function planWindow(
   // corner and has no jamb.
   const reveal = (boardBuilt: boolean): void => {
     const shells: Array<Shell | null> = [];
-    if (half - ff >= MM) {
+    if (half - ff >= MM && !proud) {
       for (const s of sides) {
         const [v0, v1] = s > 0 ? [ff, half] : [-half, -ff];
         const base = boardBuilt ? zs + bt : zs;
@@ -1303,8 +1305,6 @@ function planWindow(
   }
   const sIn = inside;
   const sOut = -inside as 1 | -1;
-  // The frame fills a host this thin from face to face: nothing of a sill or a board has room inside the cut.
-  const proud = sector !== null && half <= ff;
   if (sector && !proud) {
     const k = sectorSign(o, sector);
     const band = (s: 1 | -1): [number, number] =>
@@ -1332,10 +1332,10 @@ function planWindow(
     const [va, vb] = s > 0 ? [ff, half + reach] : [-half - reach, -ff];
     return bandBetween(f, va, vb, u0, u1);
   };
-  /** The same along the arc of a thin curved host, from jamb to jamb, its corners on the frame's. */
+  /** The same along the arc of a thin curved host, from jamb to jamb. */
   const bandAt = (arc: CutSector, s: 1 | -1, reach: number): Polygon => {
     const k = sectorSign(o, arc);
-    const [a, b] = [half * s * k, (half + reach) * s * k].sort((x, y) => x - y) as [number, number];
+    const [a, b] = [ff * s * k, (half + reach) * s * k].sort((x, y) => x - y) as [number, number];
     return sectorBand(arc, Math.max(-arc.r, a), b);
   };
   const jamb0 = (v: number): number => (ends?.mitred[0] ? ends.u(0, v) : 0);
