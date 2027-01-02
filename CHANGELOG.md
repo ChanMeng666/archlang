@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
+  as published, with a test that holds them to those files and runs each one offline.
+
+### Changed
+
+- The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
+  page `npx -y archlang-3d`.
+
 ## [1.91.0] - 2027-01-02
 
 ### Added

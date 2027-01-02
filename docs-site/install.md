@@ -31,6 +31,10 @@ archlang --version
 
 The second line prints a version number when the install worked.
 
+If you work in Python, `pip install archlang` gives you the same `archlang` command and an
+`archlang.compile()` function. It needs Python 3.9 or later and the Node.js from step 1, and its first run
+downloads `@chanmeng666/archlang`. The rest of this page is about the npm install.
+
 To try ArchLang without a global install, replace the `archlang` command with
 `npx -y @chanmeng666/archlang`. For the drawing in step 3, run
 `npx -y @chanmeng666/archlang compile plan.arch`. The `npx` tool comes with npm. It downloads
