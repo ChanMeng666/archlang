@@ -187,11 +187,11 @@ export function frontNeedMm(rules: LintRuleset, category: string): number {
 /** Is this category a WC (the `wc` family: `wc`, `toilet`)? */
 export const isWc = (category: string): boolean => canonicalFixture(category) === "wc";
 
-/** A counter, worktop or bar counter: standing across a cased opening, it is a servery hatch, which
+/** A counter, worktop, bar counter or reception desk: standing across a cased opening, it is a servery hatch, which
  *  `W_DOORWAY_BLOCKED` does not read as blocking the opening (PS2.11e). */
 export const isServiceCounter = (category: string): boolean => {
   const family = canonicalFixture(category);
-  return family === "counter" || family === "bar_counter";
+  return family === "counter" || family === "bar_counter" || family === "reception_desk";
 };
 
 /** Is this category a cooking surface (the `stove` family: `stove`, `hob`, `cooktop`)? */

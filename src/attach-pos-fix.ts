@@ -21,7 +21,8 @@ import type { RDoor, ResolvedElement, ROpening, RRoom, RWall, RWindow } from "./
 import { fmt3 as numStr } from "./num-format.js";
 import { meetingWalls, wallPoints, type RelationCtx } from "./opening-relation.js";
 
-/** An internal resolver service. A read-only preview has no edit clients. */
+/** An internal resolver service. A read-only preview has no edit clients. None of it is declared on `ResolveCtx`,
+ *  so a plugin's own context lacks it: the search past a wall's end comes to its caller as {@link Move} instead. */
 export interface PositionAdvice {
   attachPosFix?: PositionFix;
   jambs?: RelationCtx["jambs"];
@@ -44,6 +45,11 @@ interface OutOfRange {
   width: number;
   rel: RelationCtx;
 }
+
+/** What the resolver hands the answer to `ResolveCtx.diagWithOpenings`, after the two arguments that type declares
+ *  (card RM9.822): the search for the fix, `false` where the statement draws several elements, and the statements of
+ *  the opening's group, in which that search looks for a column. */
+export type Move = [search: PositionFix | false | undefined, entries: Entries | undefined];
 
 /** Walk a printed whole-wall station back onto a particular run. The
  * attachment fix and topology suggestions both verify the snapped result.
@@ -114,6 +120,7 @@ const SPOT_TRIES = 3;
 export function attachPosFix(
   f: OutOfRange,
   others: readonly Standing[],
+  entries: Entries | undefined,
   checks?: WallChecks,
 ): { code: "E_ATTACH_POS_RANGE"; fixes: FixSuggestion[]; stands: Standing } | undefined {
   const { attach, wall, segs, total, past, rel } = f;
@@ -154,8 +161,7 @@ export function attachPosFix(
       const at = f.unit === "mm" ? text : `${text}%`;
       const kind = f.door ? "door" : f.parallel ? "opening" : "window";
       const note = checks
-        ? checks.front({ ...rel.leaf, kind, width: f.width }, p, host, (rel as PositionAdvice).entries ?? []) +
-          checks.choice(wall, segs, all)
+        ? checks.front({ ...rel.leaf, kind, width: f.width }, p, host, entries ?? []) + checks.choice(wall, segs, all)
         : UNCHECKED;
       const fix: FixSuggestion = {
         title: `move it to ${at}, the nearest position where it fits${note}`,
@@ -183,7 +189,11 @@ export function attachPosFix(
 /** The two searches a resolution is handed: the fix for a position past the wall's end, and the last word on
  *  attaching an opening that was off its wall, by the title it adds to the edit: `null` refuses the place. `meant`
  *  is absent where the edit already waits for a person. */
-export type PositionFix = ((f: OutOfRange, others: readonly Standing[]) => ReturnType<typeof attachPosFix>) & {
+export type PositionFix = ((
+  f: OutOfRange,
+  others: readonly Standing[],
+  entries?: Entries,
+) => ReturnType<typeof attachPosFix>) & {
   stands(
     o: RDoor | RWindow | ROpening,
     at: Point,
@@ -200,7 +210,7 @@ export type PositionFix = ((f: OutOfRange, others: readonly Standing[]) => Retur
 
 /** Both as the playground's page has them before its editor loads: every edit waits for review. */
 export const POSITION_ADVICE: PositionFix = Object.assign(
-  (...[f, others]: Parameters<PositionFix>) => attachPosFix(f, others),
+  (...[f, others]: Parameters<PositionFix>) => attachPosFix(f, others, undefined),
   {
     stands: () => UNCHECKED,
     key: "|unchecked",

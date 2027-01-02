@@ -281,7 +281,7 @@ suite("a chunk that is stuck", () => {
     delete published[TOOLS_KEY];
     const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
     vi.resetModules();
-    vi.doMock("../src/keep-measures-core.js", () => never);
+    vi.doMock("../src/tools-core.js", () => never);
     try {
       const page = await import("../src/tools-page.js");
       expect(page.toolsLeft(4000)).toBe(4000);
@@ -292,7 +292,7 @@ suite("a chunk that is stuck", () => {
       clock.mockReturnValue(9000);
       expect(page.toolsLeft(4000)).toBe(0);
     } finally {
-      vi.doUnmock("../src/keep-measures-core.js");
+      vi.doUnmock("../src/tools-core.js");
       clock.mockRestore();
       published[TOOLS_KEY] = tools;
     }
@@ -419,7 +419,7 @@ suite("the page's own compiles", () => {
 
   it("the key is spelled alike where the chunk publishes it and where it is read", () => {
     const key = (f: string) => /^(?:export )?const TOOLS_KEY = "([\w$]+)";$/m.exec(text(f))?.[1];
-    expect(key("keep-measures-core.ts")).toBe(TOOLS_KEY);
+    expect(key("tools-core.ts")).toBe(TOOLS_KEY);
     expect(key("tools-page.ts")).toBe(TOOLS_KEY);
     // The worker imports these two, and no literal `import()` may run there.
     const LITERAL = /(?<!typeof )\bimport\("\.\//;

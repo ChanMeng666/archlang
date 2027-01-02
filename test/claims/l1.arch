@@ -1,0 +1,14 @@
+# `lint` does not check how much of a corridor's width an open door leaf takes up.
+# expect: ran doors; ran circulation
+plan "Corridor doors" {
+  room id=hall at (0,0) size 6000x1400 label "Hall" uses hall
+  room id=bed at (0,1400) size 3500x3600 label "Bedroom" uses bedroom
+  room id=study at (3500,1400) size 2500x3600 label "Study" uses office
+  walls from rooms exterior 200 partition 100
+  door id=front on hall.left at center width 900 swing into hall
+  door id=b between hall and bed at center width 800 swing into hall
+  door id=s between hall and study at center width 800 swing into study
+  window on bed.bottom at center width 1400
+  window on study.bottom at center width 1200
+  furniture bed in bed anchor bottom-left flush size 1000x2000
+}

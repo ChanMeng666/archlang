@@ -21,7 +21,7 @@ import { widthOf } from "../src/drawing/style.js";
 import { drawRoofPlan, planExtent } from "../src/roofplan/draw.js";
 import { type CountShares, type RoofPlan, roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
 import type { Pt, Scene3D } from "../src/scene3d/types.js";
-import { levelFigure, zeroOf } from "../src/section/draw.js";
+import { AS_PRINTED, levelFigure, zeroOf } from "../src/section/draw.js";
 import { surfacesOf, visibleDetails } from "./roof-plan-oracle.js";
 import { REPO, WORLD } from "./corpus.js";
 import { readSheet, type Sheet, type SvgLine, type SvgText } from "./drawing-oracle.js";
@@ -234,7 +234,7 @@ function faultsOf(svg: string, x: Drawn): Array<[Fault, string]> {
   const figures = s.texts.filter((t) => FIGURE.test(t.text));
   const used = new Set<SvgText>();
   for (const m of rp.marks) {
-    const fig = levelFigure(m.z - x.zero);
+    const fig = levelFigure(m.z - x.zero, AS_PRINTED);
     const text = m.kind === "wall-top" ? `${m.wall?.id} ${fig}` : fig;
     const [px, py] = toSheet(m.at);
     const reach = 1.5 * widthOf(text, 2.5) + 7;
@@ -556,7 +556,7 @@ describe("labels on their own surfaces", () => {
         const marks = rp.marks.filter(
           (m) => m.roof?.level === f.roof.level && m.roof.roof === f.roof.roof && m.plane === f.plane,
         );
-        for (const text of [`${f.pitch}°`, ...marks.map((m) => levelFigure(m.z - zero))]) {
+        for (const text of [`${f.pitch}°`, ...marks.map((m) => levelFigure(m.z - zero, AS_PRINTED))]) {
           const index = labels.findIndex((t) => {
             if (t.text !== text) return false;
             const [x0, y0, x1, y1] = rectOf(t);
@@ -1219,7 +1219,7 @@ describe("the low cellar walls of #1734", () => {
     expect(full.rp.looks).toBeLessThan(MAX_VIEW_LOOKS);
     expect(roofPlanLooks(full.scene)).toBe(full.rp.looks);
     expect(full.rp).toEqual({ ...bare.rp, looks: full.rp.looks });
-    expect(full.rp.marks.map((m) => [m.kind, levelFigure(m.z)])).toEqual([
+    expect(full.rp.marks.map((m) => [m.kind, levelFigure(m.z, AS_PRINTED)])).toEqual([
       ["ridge", "+8.115"],
       ["eaves", "+4.950"],
       ["eaves", "+4.950"],

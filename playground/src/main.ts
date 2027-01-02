@@ -1590,6 +1590,14 @@ placeWalk.addEventListener("click", async () => {
 /** The editor's last compile, kept for the 3D tab (`undefined` under a theme override). */
 let lastDrawn: { source: string; drawn: import("./preview3d.js").Drawn } | undefined;
 const drawnFor = (source: string) => (lastDrawn?.source === source ? lastDrawn.drawn : undefined);
+const plan3dPage = {
+  source: currentSource,
+  level: previewLevel,
+  drawn: drawnFor,
+  visible: in3d,
+  load: loadActions,
+  flash,
+};
 document.getElementById("tab-preview3d")?.addEventListener("click", () => {
   preview3d ??= import("./preview3d.js").then(
     (m) =>
@@ -1623,20 +1631,10 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
       inspectRequest = undefined;
       const point = entry;
       entry = undefined;
-      try {
-        await (await loadActions()).withPlan(source, () => {
-          if (source === currentSource() && in3d()) p?.show(source, previewLevel(), drawnFor(source));
-        });
-      } catch (err) {
-        const { message } = err as Error;
-        flash(message);
-        if (source === currentSource()) p?.failed(source, previewLevel(), message);
-        return;
-      }
-      if (source !== currentSource() || !in3d()) return;
-      if (request && p && in3d() && !p.inspectSource(request.text, request.offset))
+      if (!(await p?.open(source, plan3dPage))) return;
+      if (request && !p!.inspectSource(request.text, request.offset))
         flash("Place the cursor on an element drawn in 3D.");
-      if (point && p && in3d() && !p.enterAt(point)) {
+      if (point && !p!.enterAt(point)) {
         openTab("preview");
         flash("Choose open floor away from walls and furniture.");
       }
@@ -1985,7 +1983,7 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   // gallery wait for the compiler. The awaits below still report a failure to up().
   // A plan from a link or a draft may need the tables, the keeps' measures and the edit checks: they load beside
   // the compiler, and a render that misses them says so. The built-in plan needs none of them (drawing-tools.ts).
-  void Promise.allSettled([compilerPending, jobsPending, built || import("./keep-measures-core.js")]);
+  void Promise.allSettled([compilerPending, jobsPending, built || import("./tools-core.js")]);
   const examples = await loadExamples();
   const { DEFAULT_EXAMPLE, EXAMPLES } = examples;
   fillGallery(examples);
