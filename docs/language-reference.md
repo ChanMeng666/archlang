@@ -7343,6 +7343,10 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   the page a plan without `paper` gets; a plan on `paper` keeps its sheet's text and pen sizes.
   For a picture of the plan shown beside something else, such as the 3D preview's plan image.
   **Default output is byte-identical** without it; `describe()` and `lint()` never take it.
+- `plainFurniture` — draw each piece of furniture as its plain box instead of its symbol, for a
+  program that draws its own symbols over the plan. See
+  [Plain boxes for your own symbols](furniture.md#plain-boxes-for-your-own-symbols).
+  **Default output is byte-identical** without it; `describe()` and `lint()` never take it.
 - `onError` — set to `"svg"` to render a **broken** plan as a deterministic, self-describing
   error-card SVG (severity, code, `line:col`, message, catalogued fix) instead of returning
   an empty `svg`. Errors, diagnostics, and exit codes are unchanged; **without this opt-in a
@@ -7351,7 +7355,7 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   (see [ADR 0009](adr/0009-ai-first-context-and-distribution.md)).
 
 Every option that changes the SVG is opt-in: `width`, `theme`, `annotate`, `overlays`, `accessible`,
-`drawingOnly`, `onError: "svg"` and the deprecated `view`, and the ones that supply what a plan
+`drawingOnly`, `plainFurniture`, `onError: "svg"` and the deprecated `view`, and the ones that supply what a plan
 names or imports (`plugins`, `hatches`, `themes`, `world`). `noCache` changes no output. The default
 `compile(source)` is byte-stable and snapshot-tested.
 

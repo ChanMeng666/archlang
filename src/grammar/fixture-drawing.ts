@@ -29,7 +29,7 @@ export const FIXTURE_DRAWING: readonly DrawingFacts[] = [
   {}, // oven
   { footprint: { along: 600, depth: 600 }, oriented: true }, // dishwasher
   {}, // island
-  { footprint: { along: 600, depth: 350 }, oriented: true }, // upper_cabinet
+  { footprint: { along: 600, depth: 350 }, oriented: true, overhead: true }, // upper_cabinet
   { footprint: { along: 600, depth: 600 }, oriented: true }, // washer
   { footprint: { along: 600, depth: 600 }, oriented: true }, // dryer
   { symmetric: true }, // plant
@@ -63,8 +63,8 @@ export const FIXTURE_DRAWING: readonly DrawingFacts[] = [
   { footprint: { along: 400, depth: 350 }, oriented: true }, // urinal
   { footprint: { along: 600, depth: 500 }, oriented: true }, // laundry_sink
   { footprint: { along: 600, depth: 600 }, oriented: true }, // water_heater
-  { footprint: { along: 900, depth: 50 }, oriented: true }, // mirror
-  { footprint: { along: 900, depth: 500 }, oriented: true }, // range_hood
+  { footprint: { along: 900, depth: 50 }, oriented: true, overhead: true }, // mirror
+  { footprint: { along: 900, depth: 500 }, oriented: true, overhead: true }, // range_hood
   { footprint: { along: 500, depth: 400 }, oriented: true }, // microwave
   { footprint: { along: 1800, depth: 600 }, oriented: true }, // bar_counter
   { footprint: { along: 1000, depth: 2000 }, oriented: true }, // bunk_bed
@@ -105,7 +105,7 @@ export const FIXTURE_DRAWING: readonly DrawingFacts[] = [
   { footprint: { along: 600, depth: 1000 }, oriented: true }, // server_rack
   { footprint: { along: 1000, depth: 2200 }, oriented: true }, // hospital_bed
   {}, // workstation
-  { footprint: { along: 900, depth: 250 }, oriented: true }, // wall_ac
+  { footprint: { along: 900, depth: 250 }, oriented: true, overhead: true }, // wall_ac
   { footprint: { along: 850, depth: 350 }, oriented: true }, // condenser
   { footprint: { along: 1100, depth: 650 }, oriented: true }, // chest_freezer
   { footprint: { along: 600, depth: 600 }, oriented: true }, // wine_fridge
@@ -116,7 +116,7 @@ export const FIXTURE_DRAWING: readonly DrawingFacts[] = [
   {}, // garden_gate
   { symmetric: true }, // gazebo
   {}, // greenhouse
-  { footprint: { along: 900, depth: 50 }, oriented: true }, // wall_art
+  { footprint: { along: 900, depth: 50 }, oriented: true, overhead: true }, // wall_art
   { footprint: { along: 1200, depth: 300 }, oriented: true }, // climber
   { footprint: { along: 2000, depth: 600 } }, // bamboo
   { symmetric: true }, // potted_tree

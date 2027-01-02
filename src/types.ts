@@ -89,6 +89,18 @@ export interface CompileOptions {
    */
   drawingOnly?: boolean;
   /**
+   * Draw each piece of furniture as its plain box instead of its symbol: the rectangle (or the written
+   * `polygon`) at its size, place and turn, with its `label` when it has one that fits, as a word the
+   * catalogue does not know is drawn. For a program that draws its own symbols over the plan. What is
+   * above the cut plane keeps its dashed, unfilled outline and a rug stays unfilled, so neither hides what
+   * it overlaps; an island's stools are boxes too; `legend all` lists no furniture. A rectangle's first two
+   * points are the ends of its back. SVG, DXF and PDF follow, since it changes the Scene.
+   * **Opt-in**: when absent or `false`, every byte is what it was before the option existed; folded
+   * into the compile cache key, and a Scene drawn with it is never shared with `lint()`.
+   * `describe()` and `lint()` take no such option.
+   */
+  plainFurniture?: boolean;
+  /**
    * What to render when the plan has fatal errors. Default (unset): `svg` is
    * left `""` — the historical, byte-identical behavior. `"svg"` opts in to a
    * self-describing **error card** SVG (the card `renderErrorSvg` draws) listing every

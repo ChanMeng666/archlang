@@ -726,6 +726,26 @@ its category — because a character grid has no room for a symbol. The CLI turn
 box; a *library* caller passing a Scene built without `compile(src, { annotate: true })`
 gets no marker at all for a drawn piece.
 
+## Plain boxes for your own symbols
+
+`compile(source, { plainFurniture: true })` draws each piece as its box: the rectangle, or the
+outline of a `polygon`, at its size, place and turn. The plan, `describe()` and `lint()` stay as
+they are, so the checks still know what every piece is. SVG, DXF and PDF all follow it.
+
+- A written `label` is drawn where it fits, as on a word the catalogue does not know.
+- A wall cabinet, a hood or a mirror keeps its dashed outline and a rug has no fill, so neither
+  hides what it overlaps.
+- The stools of an island's `seating` are boxes too.
+- `legend all` lists no furniture, since no symbol is drawn.
+- In DXF a piece with no label is still a block named for its kind and size, turned with the piece.
+- A room's name may stand elsewhere, since it keeps clear of what is drawn.
+
+A box does not show which way the piece faces. With `annotate`, each box carries the piece's id in
+`data-arch-id`. `describe().furniture` gives that id its `rotate`: 0 when absent, which is the back
+at the top of the page, then clockwise. The front is opposite. The first two points of a rectangle are also
+the two ends of its back. Plan JSON (`planToJson`) gives `x`, `y`, `width`, `height` and `rotate`,
+and `mirror: true` for a piece that is handed the other way. A `polygon` has no front.
+
 ## Sizes: catalogued footprints and the fixture library
 
 The **Footprint** column above is what every placement uses when you omit `size`, so the
