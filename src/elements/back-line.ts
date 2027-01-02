@@ -15,6 +15,7 @@
 
 import type { ExprPoint, FurnitureBack, FurnitureClear, FurnitureNode, Point } from "../ast.js";
 import { failNear, isClause, startsStatement, type TailClause } from "../clause-order.js";
+import { DIM_LENGTH } from "../dimension.js";
 import { evaluateIn } from "../evaluator.js";
 import { chargeSteps } from "../expr.js";
 import type { Axis } from "../furniture-facing.js";
@@ -447,9 +448,16 @@ export function resolveBackLine(
     });
   else {
     const name = `Furniture "${ctx.id}"`;
+    // A depth that says its unit, or a name bound to one, is never metres, as a door's `width` is not (`noteWidth`).
     const metric = ([v]: readonly number[]): boolean => v! < METRE_FURNITURE_SIDE_MM;
-    if (!(metric([written]) && noteMetres(ctx, name, "depth", [written], b.depthSpan, metric)))
-      noteSnap(ctx, name, "depth", [written], [depth], b.depthSpan);
+    const inMetres =
+      metric([written]) &&
+      ctx.dimOf?.(b.depth) !== DIM_LENGTH &&
+      noteMetres(ctx, name, "depth", [written], b.depthSpan, metric, {
+        metres: () => true,
+        literal: b.depth.t === "num",
+      });
+    if (!inMetres) noteSnap(ctx, name, "depth", [written], [depth], b.depthSpan);
     noteSquare(ctx, name, "a piece's `depth`", b.depth, written, b.depthSpan);
   }
   const back: RBackLine = { points: line, depth, side, span: b.span };

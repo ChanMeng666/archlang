@@ -5,7 +5,7 @@
 import { describe as group, expect, it } from "vitest";
 import { scaleSource } from "../src/cli/transform.js";
 import { compareScaled } from "../src/cli/transform-check.js";
-import { compile, describe, format, parse, planFromJson, planToJson } from "../src/index.js";
+import { compile, describe, format, impact, parse, planFromJson, planToJson } from "../src/index.js";
 import type { FurnitureSummary } from "../src/describe.js";
 
 const plan = (body: string, head = ""): string => `plan "P" {\n units mm\n ${head}\n ${body}\n}`;
@@ -88,6 +88,61 @@ group("the outline", () => {
         .sort();
     expect(marks(drawing(a!)).length).toBeGreaterThan(8);
     expect(marks(drawing(b!))).toEqual(marks(drawing(a!)));
+  });
+
+  it("is no change, nor one a lock refuses, written from the other end with the other side", () => {
+    const to = (before: string, after: string) => {
+      const r = impact(
+        ...([before, after].map((w) => plan(line(w).replace("worktop", "worktop id=u"))) as [string, string]),
+        {
+          lock: ["u"],
+        },
+      );
+      return [r.changed.length, r.lock?.ok];
+    };
+    for (const [one, other, moved] of [
+      [
+        "(100,2700) (100,100) (3700,100) depth 600",
+        "(3700,100) (100,100) (100,2700) depth 600 side right",
+        "(3700,100) (100,100) (100,2800) depth 600 side right",
+      ],
+      [
+        "(100,2500) (100,100) (3700,100) (3700,2500) depth 600",
+        "(3700,2500) (3700,100) (100,100) (100,2500) depth 600 side right",
+        "(3700,2500) (3700,100) (100,100) (100,2500) depth 650 side right",
+      ],
+    ] as const) {
+      expect(to(one, other)).toEqual([0, true]);
+      expect(to(other, one)).toEqual([0, true]);
+      expect(to(one, moved)).toEqual([1, false]);
+    }
+    // The same line with the piece on its other side is another piece.
+    expect(
+      to("(900,2700) (900,900) (3700,900) depth 600", "(900,2700) (900,900) (3700,900) depth 600 side right"),
+    ).toEqual([1, false]);
+  });
+
+  it.each([
+    ["a depth with its unit", "", "worktop back (0,0) (2000,0) depth 8mm", "", []],
+    ["a name bound to one", "let d = 8mm", "worktop back (0,0) (2000,0) depth d", "", []],
+    ["metres", "", "worktop back (0,0) (2000,0) depth 0.6", "", ["If you meant metres, write `depth 600`."]],
+    [
+      "a name of metres",
+      "let d = 0.6",
+      "worktop back (0,0) (2000,0) depth d",
+      "",
+      ["If you meant metres, write millimetres where this value is set."],
+    ],
+    ["feet", "", "worktop back (0,0) (2000,0) depth 2", "units ft", ["If you meant feet, write `depth 2ft`."]],
+    ["inches", "", "worktop back (0,0) (2000,0) depth 9", "units in", ["If you meant inches, write `depth 9in`."]],
+  ])("reads %s as `width` and `size` are read", (_, head, piece, units, hints) => {
+    const source = (p: string) => plan(`furniture ${p}`, head).replace("units mm", units || "units mm");
+    const metres = (p: string) =>
+      compile(source(p)).diagnostics.flatMap((d) => (d.code === "W_LENGTH_IN_METRES" ? (d.hints ?? []) : []));
+    expect(metres(piece)).toEqual(hints);
+    // Followed, the hint is not given again.
+    const clause = /`(depth [^`]+)`/.exec(hints[0] ?? "")?.[1];
+    if (clause) expect(metres(piece.replace(/depth \S+/, clause))).toEqual([]);
   });
 
   it.each([

@@ -3,6 +3,7 @@
  * Written as it stands, a size that no longer fits would turn the hint into an `E_DOOR_LEAF`.
  */
 
+import { fmtMessage } from "./num-format.js";
 import { leavesAcross } from "./opening-junctions.js";
 
 /** The sizes a door writes of its own; each absent where it does not. */
@@ -11,6 +12,15 @@ export interface DoorSizes {
   leaf?: number;
   clearOpening?: number;
 }
+
+/** A door's `leaf` and `clear opening` as its statement writes them, each number as it prints; `none` with neither. */
+export const ownSizes = (d: DoorSizes | undefined): string =>
+  [d?.leaf ? `leaf ${fmtMessage(d.leaf)}` : "", d?.clearOpening ? `clear opening ${fmtMessage(d.clearOpening)}` : ""]
+    .filter(Boolean)
+    .join(" ") || "none";
+
+/** The two sizes of one door before and after an edit, for `impact` and `diff`. */
+export const sizesChange = (was: string, is: string): string => `leaf sizes: ${was} → ${is}`;
 
 /** One leaf's share of a written `clear opening`, which on a `double` door is the width with both open. */
 export const leafClearOpening = (d: DoorSizes): number | undefined =>

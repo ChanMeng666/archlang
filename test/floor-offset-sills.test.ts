@@ -121,6 +121,43 @@ suite("the sill of a window between two floors", () => {
     }
   });
 
+  it("measures a worktop drawn from its back line at each of its segments, from the floor it stands on", () => {
+    // Two floor-length windows, one behind each arm, and a second L in the room across the partition.
+    const src = (a: number, b: number) => `plan "L" {
+  height 6000
+  room id=a at (0,0) size 4000x4000 uses living floor_offset ${a}
+  room id=b at (4000,0) size 4000x4000 uses living floor_offset ${b}
+  wall id=w exterior thickness 100 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+  wall id=p partition thickness 100 { (4000,0) (4000,4000) }
+  window id=n at (2500,0) width 1000 wall w sill 0 head 2000
+  window id=m at (4000,2200) width 1000 wall p sill 0 head 2000
+  furniture worktop id=u back (1000,50) (3950,50) (3950,3000) depth 600
+  furniture worktop id=v back (4050,3000) (4050,50) (6500,50) depth 600
+}
+`;
+    const low = (a: number, b: number) =>
+      describe(src(a, b), { facts: ["clearances"] }).clearances!.low_units!.map((f) => [
+        f.id,
+        f.windows.map((w) => w.window),
+      ]);
+    expect(low(0, 0)).toEqual([
+      ["u", ["n", "m"]],
+      ["v", ["m"]],
+    ]);
+    // The window between the rooms is written from the higher floor, so it has a sill over the lower one.
+    expect(low(0, 400)).toEqual([
+      ["u", ["n"]],
+      ["v", ["m"]],
+    ]);
+    expect(low(400, 0)).toEqual([["u", ["n", "m"]]]);
+    for (const [a, b, n] of [
+      [0, 0, 3],
+      [0, 400, 2],
+      [400, 0, 2],
+    ] as const)
+      expect(found(src(a, b))).toHaveLength(n);
+  });
+
   it("gives a bed above the sill no height below 0", () => {
     const bed = (offset: number) =>
       `plan "B" {\n  height 3000\n  room id=a at (0,0) size 4000x4000 uses living floor_offset ${offset}\n  walls from rooms exterior 200 partition 100\n  window on a.right at center width 1500 sill 300 head 1500\n  furniture bed id=f at (4100,1250) size 2000x1500 rotate 270\n}\n`;

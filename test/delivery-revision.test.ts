@@ -683,6 +683,15 @@ group("a change nobody asked for", () => {
     expect(s.problems.map((p: Any) => p.no).join(" ")).toMatch(new RegExp(`change\\.1\\.\\w+\\.i\\.${field}( |$)`));
   });
 
+  it("gives a door's own sizes in mm, as its width", () => {
+    const door = (rest: string) => plan(`${shell}\n  door id=i on w at 2000 width 1000 ${rest}`);
+    const s = pair(door("leaf 838 clear opening 800"), door("leaf 826"));
+    expect(s.changes.map((c: Any) => [c.field, c.before_shown, c.after_shown, c.unit])).toEqual([
+      ["leaf", "838 mm", "826 mm", "mm"],
+      ["clearOpening", "800 mm", "none", "mm"],
+    ]);
+  });
+
   it("reads a back line written from its other end as the same piece", () => {
     const line = (rest: string) => plan(`${shell}\n  furniture worktop id=i back ${rest}`);
     const turned = pair(

@@ -137,6 +137,14 @@ export function backText({ _back: back }: RFurniture): string {
   return `facing ${ways.sort().join(", ")} depth ${fmt3(back.depth)} mm`;
 }
 
+/** The outline of a back line with a bend, which starts where the line does: walked with the piece on the line's left, so
+ *  that the same piece written from the other end with the other `side` is the same outline. At most 12 corners. */
+function walkedOutline({ _back: back, poly }: RFurniture): RFurniture["poly"] {
+  const ends = back!.points.length;
+  if (back!.side !== "right" || poly!.length !== 2 * ends) return poly;
+  return [...poly!.slice(0, ends).reverse(), ...poly!.slice(ends).reverse()];
+}
+
 /** Which edge is seated, whatever corner the outline starts from and wherever the piece stands: no two edges of an
  *  outline that turns one way face the same way. */
 export function seatedEdge(f: RFurniture): string {
@@ -179,7 +187,7 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
           ? { allow: CLEAR_ZONES.map((zone) => allowKey(e._clear?.[`${zone}Allow`])) }
           : {}),
         ...(e._clear?.corners ? { corners: allowKey(e._clear.cornersAllow) } : {}),
-        ...(e._back ? { back: backText(e) } : {}),
+        ...(e._back ? { back: backText(e), ...(e.poly ? { poly: walkedOutline(e) } : {}) } : {}),
         ...(e._seating ? { seating: [seatedEdge(e), seatingText(e)] } : {}),
         // In place of the piece's own numbers, so that a sum and the number it comes to are one height.
         ...(e.sections ? { sections: sectionsText(e) } : {}),

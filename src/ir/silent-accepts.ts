@@ -62,8 +62,9 @@ function imperialHint(
   const text = span ? m.src.slice(span.start, span.end) : "";
   // A side already in millimetres (`1800x0.9`) is no count of feet either.
   if (!/^[\d.]+(\s*x\s*[\d.]+)?$/.test(text) || values.some((v) => v >= METRE_ROOM_SIDE_MM)) return [];
-  // A room's `size` or `clear`, and a door's `width` or size of its own, is in feet after `units ft` whatever its number.
-  const size = ["size", "clear", "width", "leaf", "clear opening"].includes(what);
+  // A room's `size` or `clear`, a door's `width` or size of its own, and the `depth` of a back line are in feet after
+  // `units ft` whatever the number.
+  const size = ["size", "clear", "width", "leaf", "clear opening", "depth"].includes(what);
   const feet = m.unit === "ft" && (size || values[0]! < 1);
   const mm = values.map((v) => v * (feet ? 304.8 : 25.4));
   if (again(mm)) return [];

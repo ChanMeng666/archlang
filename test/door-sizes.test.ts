@@ -13,6 +13,7 @@ import {
   describe as describePlan,
   diffPlans,
   format,
+  impact,
   lint,
   planFromJson,
   planToJson,
@@ -491,6 +492,20 @@ suite("every format carries both sizes", () => {
         .join("\n");
     expect(bad({ leaf: 0 })).toContain("greater than 0");
     expect(bad({ door_kind: "pocket" })).toContain("only a hinged or double door");
+  });
+
+  it("`impact` says what it was and what it is, alone, beside a width, a move or a head", () => {
+    const detail = (a: string, b: string) =>
+      impact(inner(a), inner(b)).changed.flatMap((c) => (c.id === "d" ? [c.detail] : []));
+    const was = "width 900 leaf 826";
+    expect(detail(was, "width 900 leaf 800")).toEqual(["leaf sizes: leaf 826 → leaf 800"]);
+    expect(detail(was, "width 900")).toEqual(["leaf sizes: leaf 826 → none"]);
+    expect(detail("width 900", `${was} clear opening 765`)).toEqual(["leaf sizes: none → leaf 826 clear opening 765"]);
+    expect(detail(was, "width 950 leaf 876")).toEqual(["width 900 mm → 950 mm; leaf sizes: leaf 826 → leaf 876"]);
+    expect(detail(was, "width 900 leaf 800 head 2000")).toEqual([
+      "leaf sizes: leaf 826 → leaf 800; its other fields changed",
+    ]);
+    expect(detail(was, was)).toEqual([]);
   });
 
   it("`diff` says what it was and what it is, beside a width or alone", () => {

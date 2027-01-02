@@ -294,7 +294,7 @@ function heading(a, b) {
 }
 
 const RENAMED = { at: "position", points: "line" };
-const IN_MM = new Set(["position", "size", "width", "thickness", "height", "sill", "head", "line", "headWritten"]);
+const IN_MM = new Set("position size width leaf clearOpening thickness height sill head line headWritten".split(" "));
 
 /** A back line, walked with the piece on its left: written from its other end with the other `side`, it is the same. */
 const backOf = ({ points, depth, side }) => ({ line: side === "right" ? [...points].reverse() : points, depth });

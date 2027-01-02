@@ -30,7 +30,7 @@ import { reportedSpaces } from "./analyze/access-graph.js";
 import { EXTERIOR_NODE } from "./analyze/rooms.js";
 import { roomAreaMm2, roomCurveCount } from "./geometry/room-ring.js";
 import { chargeSteps } from "./expr.js";
-import { fmtMessage, roundArea, roundAway, roundHundredths } from "./num-format.js";
+import { roundArea, roundAway, roundHundredths } from "./num-format.js";
 import type { RRoom } from "./ir.js";
 import type {
   DescribeOptions,
@@ -46,6 +46,7 @@ import { indexStatements } from "./analyze/depends.js";
 import { PlacementRules, type RuleChange, ruleDetail, type RuleSide } from "./analyze/placement-rule.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { type DiffFabric, diffFabricOf } from "./describe/fabric.js";
+import { ownSizes, sizesChange } from "./door-sizes.js";
 import { REVEAL_FACES, revealChange, revealText } from "./elements/reveal.js";
 import {
   diffRoofs,
@@ -757,11 +758,7 @@ interface OpeningLike {
   clear_opening?: number;
 }
 
-/** A door's `leaf` and `clear opening` as its statement writes them; `none` with neither. */
-const ownSizes = (o: OpeningLike): string =>
-  [o.leaf ? `leaf ${fmtMessage(o.leaf)}` : "", o.clear_opening ? `clear opening ${fmtMessage(o.clear_opening)}` : ""]
-    .filter(Boolean)
-    .join(" ") || "none";
+const sizesOf = (o: OpeningLike): string => ownSizes({ leaf: o.leaf, clearOpening: o.clear_opening });
 
 /** A window's `reveal` and `frame` as its statement writes them, each number as it prints; `none` with neither. */
 function framePlace(r: WindowSummary["reveal"], room: (id: string) => string): string {
@@ -834,7 +831,7 @@ function diffOpenings(
     const [wasPlaced, isPlaced] = placementChanged && !written ? [rule.before, rule.after] : relations;
     const now = framePlace(b.reveal, (id) => id);
     const revealMoved = framePlace(a.reveal, hosts.roomAfter) !== now;
-    const sizes = [ownSizes(a), ownSizes(b)] as const;
+    const sizes = [sizesOf(a), sizesOf(b)] as const;
     const resized = sizes[0] !== sizes[1];
     const extra: Partial<OpeningChange> = {
       ...(placementChanged ? { placementChanged: true as const } : {}),
@@ -1305,7 +1302,7 @@ export function diffSides(
       if (o.betweenBefore !== undefined)
         base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between)}`);
       if (o.revealBefore !== undefined) base.summary.push(`${who} ${revealChange(o.revealBefore, o.revealAfter!)}`);
-      if (o.sizesBefore !== undefined) base.summary.push(`${who} leaf sizes: ${o.sizesBefore} → ${o.sizesAfter}`);
+      if (o.sizesBefore !== undefined) base.summary.push(`${who} ${sizesChange(o.sizesBefore, o.sizesAfter!)}`);
       // Only diffPlans publishes these arrays. Added and removed rows already have the wire spelling.
       if (!areas) {
         if (o.betweenBefore) o.betweenBefore = reportedSpaces(o.betweenBefore);

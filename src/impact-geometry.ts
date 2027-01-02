@@ -7,6 +7,7 @@ import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
 import { type WallSegment, hasClosingSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
+import { ownSizes, sizesChange } from "./door-sizes.js";
 import { revealChange, revealText } from "./elements/reveal.js";
 import type { RClearAllow, RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
 import {
@@ -178,7 +179,13 @@ export function revealDetail(a: ResolvedElement | undefined, b: ResolvedElement 
   return was === is ? [] : [revealChange(was!, is!)];
 }
 
-/** What changed of the fields `writtenAside` (`src/id-deltas.ts`) adds to an element's key. */
+/** A door's own `leaf` and `clear opening`, where they changed. */
+export function sizesDetail(a: ResolvedElement | undefined, b: ResolvedElement | undefined): string[] {
+  const [was, is] = [a, b].map((d) => ownSizes(d?.kind === "door" ? d : undefined));
+  return was === is ? [] : [sizesChange(was!, is!)];
+}
+
+/** What changed of a door's own sizes and of the fields `writtenAside` (`src/id-deltas.ts`) adds to an element's key. */
 export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
   const parts = (): string[] => {
     if (a.kind === "furniture" && b.kind === "furniture") return [...mirrorDetail(a, b), pieceDetail(a, b)];
@@ -194,7 +201,7 @@ export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
     if (a.kind === "route" && b.kind === "route")
       return nowDetail(!!a._shown, !!b._shown, "now shown", "no longer shown");
     if (a.kind === "door" && b.kind === "door")
-      return [faceDetail(a, b) ?? "", ...writtenDetail("head", a._head, b._head)];
+      return [faceDetail(a, b) ?? "", ...writtenDetail("head", a._head, b._head), ...sizesDetail(a, b)];
     if (a.kind === "opening" && b.kind === "opening") return writtenDetail("head", a._head, b._head);
     if (a.kind === "window" && b.kind === "window") {
       const [p, q] = [a._corner?.at, b._corner?.at];
