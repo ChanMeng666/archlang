@@ -498,8 +498,38 @@ suite("RM9.984: what the lint says of it", () => {
   });
 
   it("leaves furniture in a passage to the furniture's own reading", () => {
-    const src = source(house(2050)).replace(/}$/, "furniture cabinet at (23000,20100) size 800x1300\n}");
-    expect(clear(src)).toBe(940);
+    // 900 is the clearance field's own figure beside the cabinet, and it is the same where no passage rule applies.
+    for (const uses of ["circulation", "living"]) {
+      const src = source(house(2050, {}, uses)).replace(/}$/, "furniture cabinet at (23000,20100) size 800x1300\n}");
+      expect(clear(src)).toBe(900);
+    }
+  });
+
+  it("finds the way along a passage so narrow that its slanted walls take a part of every cell", () => {
+    for (const left of [200, 250, 300, 400])
+      for (let degrees = 0; degrees < 90; degrees += 15) {
+        const src = source(house(left + 150), by(degrees));
+        expect([left, degrees, clear(src), narrow(src).length]).toEqual([left, degrees, left, 1]);
+      }
+  });
+
+  it("holds the doorway's cells in a slanted wall past its jamb", () => {
+    // Turned 10 degrees. The nib's near corner is (2550,550); the jamb is (2644,1440) in the face 125 in front of the
+    // wall's middle at 1565: the shortest line to that face is 1440 - 864 = 576, a foot beside the jamb.
+    const at = by(10);
+    const pt = (x: number, y: number): string => at([x, y]).map(num).join(",");
+    const ring = (...ps: P[]): string => ps.map(([x, y]) => `(${pt(x, y)})`).join(" ");
+    const src = `plan "D" {
+      units mm
+      wall id=ext exterior thickness 200 { ${ring([0, 0], [5000, 0], [5000, 4565], [0, 4565])} close }
+      wall id=p partition thickness 250 { ${ring([0, 1565], [5000, 1565])} }
+      wall partition thickness 100 { ${ring([2687, 0], [2687, 864])} }
+      room id=corr polygon ${ring([0, 0], [5000, 0], [5000, 1565], [0, 1565])} uses hall
+      room id=bed polygon ${ring([0, 1565], [5000, 1565], [5000, 4565], [0, 4565])} uses bedroom
+      door on ext at 1000 width 1000
+      door on p at 3066 width 844
+    }`;
+    expect(clear(src)).toBe(576);
   });
 
   it("is the same with the walls written in feet and inches", () => {

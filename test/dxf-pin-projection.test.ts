@@ -178,11 +178,14 @@ const BEFORE = {
   // RM9.299: fridge redrawn (was 90e952c9)
   bayDxf: "7ddf9fd0cce8674230a17b67333374e28fee6c840e5260156edc4de3646e1e9c", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 4038ac3c)
   arc: [
-    "e0c7cbb66bd610e94514fe26f066a27b0d3a18382db8c98c6980b86ab68fd36a", // RM1.5b: a printed negative half rounds away from zero (was 416e2ecf)
+    // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was e0c7cbb6).
+    "97be80735f139307cdee1425a9bf96ad4dc13b283267fdee1feaee5a748b4fc8", // RM1.5b: a printed negative half rounds away from zero (was 416e2ecf)
     // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 464d18af; with the cut back at the opening's own point it returns).
-    "01bbd7d292bc395597a3a7ccf75317911a6c68395a9f0006650d5f4d554dcdcd", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was b80888ef)
+    // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 01bbd7d2).
+    "43fe660f54ca689c3392d998f89d182e8a5c9bb0e8286f7323699b98858014a1", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was b80888ef)
     "d28a2228527b3de71a4e444f6ed1284a8ad7b7f1520caa86aca550f3056764a4",
-    "bf0c0532b3ca6519cadb74ca3451f40853d13c894a0adde99d52ca491097f569",
+    // RM9.923 F2, the walk's cells stand in the middle of the plan (was bf0c0532).
+    "659873495d17a84e7b7ce51ad3017f37b86e68b44492ff66abc5fb22f96545cb",
   ],
 };
 
@@ -220,11 +223,14 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
       "6159e0dec8332638f30f7e95bede908f19ae5c03601c1cdc9338d65c94123047", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 9e3a9e84)
     ]);
     expect(STRAIGHT_ROWS.map(({ src }) => arcOpeningsLawDigest(arcApi(toDxf), src))).toEqual([
-      "5e3b2be14636dbf6a131905b15f9f6997ce49e8ac622f8f422ac2f055c5f8f4d", // RM1.5b: a printed negative half rounds away from zero (was 2738c0e8)
+      // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 5e3b2be1).
+      "f5767b520d31b5c38c44ac2ee6ff4d926326af3fc6dfcf6522095b69b322f6ae", // RM1.5b: a printed negative half rounds away from zero (was 2738c0e8)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was a20604d7; with the cut back at the opening's own point it returns).
-      "f5dfc27e36e7d509a0303f37a6e25d3419a8d5bf65671135443f7154e3699f58", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 6beaef2f)
+      // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was f5dfc27e).
+      "223375c87a0944f4143fe5fe0ceafb4436ee2e34b67f816b383c74a2b022a668", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 6beaef2f)
       "6d7adf504129f0475cb76f75159e5ca3f295694614024e1eb4c80ac49031819e",
-      "3d5461ede0645e95c96ae23d23e731051cae3b88e0dd6567f479f04d943e7c20",
+      // RM9.923 F2, the walk's cells stand in the middle of the plan (was 3d5461ed).
+      "7dc3dedc51fed817d0783751b89dbdb6dec1bd048e4e38d2df4c1416d3457f4f",
     ]);
   });
 
@@ -245,11 +251,14 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     expect(sha256(original(bay))).toBe("3f88149a8f7740cf839bc0e9b26ec943bb77a7522ccefb016cc32cddefcd1e80"); // RM9.520: the opening on the bay moves 22 mm onto its arc (was 1a6936e0)
     const api = arcApi(original);
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
-      "2e4e9afa4d41286fb7943ad4ba88bcee3a24ee4cbd94b138e0ad7926c557cb56", // RM1.5b: a printed negative half rounds away from zero (was ac4dfc7e)
+      // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 2e4e9afa).
+      "c4df2b0a00c642514f0a512d0f39e3fa8c3174dbb31aa54fc2ecd1bd1143644c", // RM1.5b: a printed negative half rounds away from zero (was ac4dfc7e)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was d820448b; with the cut back at the opening's own point it returns).
-      "f699b5a8ae4b88b01f99915ad78c3ac786e6de2ef1e1b2d3a1d70a834fc65cd9", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was fd4e7282)
+      // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was f699b5a8).
+      "c226294a447c6a68a655dba39d8429ed499c3202971218e0410f01207a5684a5", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was fd4e7282)
       "68f5872f58fd73ffc305dcdde5c80dd92ee5ef00b0c9c761c584260c0ad7a41b",
-      "ed11b716c7f458816d7956e5d8e0c6eeab995eb0967377ced197468cc2c2f276",
+      // RM9.923 F2, the walk's cells stand in the middle of the plan (was ed11b716).
+      "4cd89c113edb13be5996084dcde79d216849d29f825b276f594644c6a361e25d",
     ]);
   });
 
@@ -274,11 +283,14 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
   it("stripping it recovers every pre-RM9.45 arc-openings law digest", () => {
     const api = arcApi((scene) => withoutAreaBasis(toDxf(scene), OLD_NOTE));
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
-      "033d7a94f62eed67f419dc71e0930a61152726e1215193e6c5275f20c3b8b979", // RM1.5b: a printed negative half rounds away from zero (was 7eea3c86)
+      // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 033d7a94).
+      "3ae3c3c5d25e49bcf5a966a5514504faaf22399ff36a9205527ef0382e8c6024", // RM1.5b: a printed negative half rounds away from zero (was 7eea3c86)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was dd3c62b2; with the cut back at the opening's own point it returns).
-      "6d458ef44e535c454f54f55971ebbe44ad0c3847378e0bb27c802975b65855b8", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 4f7e2689)
+      // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 6d458ef4).
+      "caf36eadd9e7c4cd2fb3deb864321919d9966d1485b437f07a4852c6e83f79d0", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 4f7e2689)
       "d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc",
-      "3ed1c9ef525162741f7615044430bb47aa544c25398f956692afb1b0304121e5",
+      // RM9.923 F2, the walk's cells stand in the middle of the plan (was 3ed1c9ef).
+      "0931b4b3829d46fe251380317c7eade05ba1fd06f76bd2d4b5824edf77f5a81d",
     ]);
   });
 });
@@ -314,10 +326,13 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
       },
     };
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
-      "5e5eb2c4aa0d18d3cceea372ffad1780cbb159a6b1ed5d71e4f9eb59519a4363", // RM1.5b: a printed negative half rounds away from zero (was fe66f4b2)
-      "3bc16922cfce095b6490fbabbb3921a5c9cbfad51c38b2c0fb1fa900d22d5aa4", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175)
+      // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 5e5eb2c4).
+      "18407b05458047d36c49c22bb663e826e331d438d4a2ebf5cad916163d8b48ec", // RM1.5b: a printed negative half rounds away from zero (was fe66f4b2)
+      // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 3bc16922).
+      "413822d4e64f9934d60525bd2a9cf1b71f34e2ce23d27005c0a2b351cc41f793", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175)
       "f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab",
-      "422cb988bd37f0a690d8dd232465611f1235c868acda18bf5689b04219fb414c",
+      // RM9.923 F2, the walk's cells stand in the middle of the plan (was 422cb988).
+      "e6e131fc9b45afb6f2f5a88a027ed378f4d227c3e4b29e819e6f87fc90cd085f",
     ]);
   });
 

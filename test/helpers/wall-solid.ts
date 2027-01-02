@@ -191,6 +191,8 @@ export interface Census {
    * like the vertex disc — never a residual.
    */
   centrelineCover: number;
+  /** Cells blocked because a straight wall stands in them, though it misses their centre. */
+  bodyCover: number;
   /** Free wall ends, whose surroundings are compared like any run's. */
   freeEnds: number;
   /** Disagreeing and NOT on a face. Every one of these is a finding. */
@@ -257,6 +259,40 @@ function thinCentrelineTouches(walls: readonly RWall[], cell: number, x: number,
 }
 
 /**
+ * Is some of a straight wall's drawn body inside this cell's open square? One of its faces then runs through
+ * the square, for the centre is not in the wall. Read from the drawn loops, not through the rasteriser's own
+ * predicate. A face along the square's side does not count. `curved`: the straight faces of a wall with a
+ * curve in it count too. Its straight runs block their cells whole, and its curves by the centre alone.
+ */
+function straightBodyInside(bands: readonly Band[], cell: number, x: number, y: number, curved: boolean): boolean {
+  const h = cell / 2 - EPS_MM;
+  return bands.some(
+    (b) =>
+      (curved || !b.w.arcs?.some(Boolean)) &&
+      b.loops.some((loop) =>
+        loop.some((e) => {
+          if (e.t !== "line") return false;
+          const [p, q] = [e.a, e.b];
+          let [lo, hi] = [0, 1];
+          for (const [d, from] of [
+            [q.x - p.x, p.x - x],
+            [q.y - p.y, p.y - y],
+          ] as const) {
+            if (d === 0) {
+              if (Math.abs(from) >= h) return false;
+              continue;
+            }
+            const [s, t] = [(-h - from) / d, (h - from) / d];
+            lo = Math.max(lo, Math.min(s, t));
+            hi = Math.min(hi, Math.max(s, t));
+          }
+          return lo < hi;
+        }),
+      ),
+  );
+}
+
+/**
  * Walk one storey: the mask against the solid, cell by cell, over the union of the per-wall
  * windows. Cells outside every window are blocked by neither predicate, so restricting to
  * them is sound and complete.
@@ -283,6 +319,7 @@ export function censusOf(s: Storey): Census | null {
     onBoundary: 0,
     maxOnBoundaryOffsetMm: 0,
     centrelineCover: 0,
+    bodyCover: 0,
     freeEnds: 0,
     inexplicable: [],
   };
@@ -358,19 +395,26 @@ export function censusOf(s: Storey): Census | null {
             break;
           }
         }
-        if (blocked === drawn) {
+        // A cell a straight wall stands in is blocked, though the wall misses its centre (RM9.923).
+        const bodyInside = !(drawn && blocked) && straightBodyInside(bands, ex.cell, x, y, blocked);
+        if (blocked === drawn && !bodyInside) {
           out.agree++;
           continue;
         }
         let residualMm = Infinity;
         for (const b of bands) residualMm = Math.min(residualMm, distToFace(p, b.loops));
-        if (residualMm <= EPS_MM) {
+        // A cell left open with a straight wall in it is a finding, wherever its centre falls.
+        if (residualMm <= EPS_MM && (blocked || !bodyInside)) {
           out.onBoundary++;
           if (residualMm > out.maxOnBoundaryOffsetMm) out.maxOnBoundaryOffsetMm = residualMm;
           continue;
         }
         if (blocked && thinCentrelineTouches(walls, ex.cell, x, y)) {
           out.centrelineCover++;
+          continue;
+        }
+        if (blocked && bodyInside) {
+          out.bodyCover++;
           continue;
         }
         out.inexplicable.push({ x, y, kind: blocked ? "over" : "under", residualMm });

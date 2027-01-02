@@ -89,7 +89,8 @@ const BASELINE: [string, string][] = [
   ["8ba988b79ce3ada1e4f4d543d35273ea5edcac41a906bbd6ba5344196277229a", "inline:af9-flush-jamb"],
   ["561e8848a8da4eb84ba181e8b2bae8349b3acd5dfd7a300d9d0e6c8172d04d69", "inline:af9-tee-bays"],
   ["0213e2ca2996c8929559d6d1da0b2c981397fccc5cfc67078efbb0d8c9ea50d8", "inline:af9-edge-two-walls"],
-  ["b4b65d912eccff3a41a2c7a6c6131b83929dd73f0fe339c43b94b1757f847977", "inline:af9-edge-exterior"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was b4b65d91).
+  ["0ca0ca15d85887cb9adfd2b2b804fe02cf5271482e3d75234eedc9377a9c801f", "inline:af9-edge-exterior"],
   ["9f764bb379ed37d097257b44ef1cd07dcf4d36f6766523defd86a379cec070a2", "inline:af9-datum-through-end"],
   ["1c64135d994348595828b6ab010463045a65cb4f87aaf4811c91ffabc81a6aad", "inline:af9-one-exterior-edge"],
   ["91f2d13ac445d2053a79d6c3b89b3c858fb0ab9a2f4c264cbc29d625e9d9927b", "inline:af9-doorway-clear"], // RM9.552: door hints offer only what fits (was 7ab41bae). RM9.496: swing gap wording (was 6637eb23). RM9.777: under the 900 mm minimum the hint widens both doors, for door `d` at 960 mm would stand partly behind the wc (was 469fea8494b7f6af8a442c3c37d38e657a8f78802ca84747b629f2f2ed1900c1).

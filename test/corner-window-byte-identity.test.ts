@@ -223,7 +223,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   ["inline:the-word-corner", "b54619c6dcd5341a8aba201dbc99ceffed70f708726df6cc92009b89254f07b2"],
   // net room stamps and basis note (was 8ce0fb7c); CV-F1 (was a0ad5260): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was df5e514e). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:open-whole-and-narrow", "e95b49de685a4bcdff86bde953969bb6e703ac3b22643515266907d0a84418a1"],
+  // RM9.923 F6: under `accessibility-advisory` `W_PATH_TOO_NARROW` (840 mm) is told of "Hall", not "Living". RM-D488: "Living"'s `detourRatio` 1.4 -> 1.39 (was e95b49de).
+  ["inline:open-whole-and-narrow", "11af289f4b88c82d626597f0001e0293a301e2986f711bc8f4c64efda4f2ab8d"],
   // net room stamps and basis note (was 68aed91c); CV-F1 (was a039c78e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was f89f9460). W_HABITABLE_NO_WINDOW hint only.
   ["inline:opening-between", "a35826f77b160aa18deeafcd617d1f09bf9a89e149f7918421f128336ca1417f"],

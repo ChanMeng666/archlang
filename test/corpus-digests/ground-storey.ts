@@ -18,11 +18,13 @@ export const GROUND_STOREY = digestTable("GROUND_STOREY", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7c7eaab2). Net stamp precision (was d8a1bac0). single rounding of room stamps (was 7c7eaab2); net room stamps and basis note (was b523d020); PS2.10 dims fixed (byte-identity-baseline.ts); PS2.11e, see the header of test/outdoor-byte-identity.test.ts; PS2.11e, see the header of test/roof-void-byte-identity.test.ts
   // RM9.667: round deducted stamps once (was ebfe663b).
-  ["979aa9db1482bb41ebf5c149e6f99ca9ab27a429ee52bf80a52c4b7fd67a2e23", "examples/gallery-l.arch"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 979aa9db).
+  ["f5c3939c577c20e427ac5bacba6381c6c4c34f55a97800906587e8c4b16a1fbc", "examples/gallery-l.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 157360bb). RM1.5b: the north arrow's last decimal rounds a half away from zero (was eb509b2d); RM9.299: fridge redrawn (was 843da0f2). net room stamps and basis note (was bf4ed552); PS2.11e, see the header of test/outdoor-byte-identity.test.ts; CV13 (was 230ec0c6): example source edited (chairs added); CV11-examples (was 5fba9a6c): example source edited (hob landings added); Both laneway-house rows re-measured 2026-10-20 (PS2.17): its kitchen gained a worktop; the new compiler on the previous source, the worktop finding removed, reproduces 1e163ea9… and f3afd6b5….; PS2.11e, see the header of test/roof-void-byte-identity.test.ts
   ["09e86e75e8dc0220d71af44e9b2e38009287e6a26ed62dd174082e415d9544bd", "examples/laneway-house.arch"],
 
   // RM9.299: fridge redrawn (was 0dada0d4). net room stamps and basis note (was 4d32ce0a); PS2.11e, see the header of test/outdoor-byte-identity.test.ts; CV11-examples (was 7dac86ce): example source edited (hob landings added); PS2.11e, see the header of test/roof-void-byte-identity.test.ts
-  ["bc4a2c36092f46bad91f7d020082b5b8f9c51a270d97bd8a32efca57c9a041da", "examples/studio.arch"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was bc4a2c36).
+  ["ee7a323d5c37cae43a908b5bdea5243bb53a4d6bf07d781e2f2a24dfe64fe3e6", "examples/studio.arch"],
 ]);

@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** A room written as a `polygon`, an L-shaped room too, could miss `W_PATH_TOO_NARROW`
+  where a piece stood at its door: a 291 mm gap read as a 700 mm walk. It now reads as the rectangle does,
+  300 mm and no way in.
+- **Behaviour change.** A half turn or a mirror no longer changes what the walk says of a plan whose sides are
+  not whole multiples of the grid cell (100 mm in a dwelling): a 400 mm gap beside a cabinet was no way in, and
+  a 700 mm walk in the plan turned round. The cells now stand in the middle of the plan, and a straight wall
+  takes every cell it stands in. Most walks in `describe().circulation` that move read about 100 mm less, and
+  some move by a few cells. The walk drawn by `--overlay circulation` moves too. A width quoted by
+  `W_PATH_TOO_NARROW` can be less than the gap drawn (a 300 mm gap as 200 mm). Existing plans can gain
+  `W_PATH_TOO_NARROW` or `W_CIRCUITOUS_PATH` and fail `lint --strict`.
+- **Behaviour change.** `detourRatio` in `describe().circulation`, which `W_CIRCUITOUS_PATH` reads, now takes the
+  walk and the straight line from the inner face of the entrance's wall, not from the middle of the first grid
+  cell. It reads the same or a little less. The limit of 3 is unchanged.
+- **Behaviour change.** `W_ROOM_NO_CLEAR_PATH` now reports a rectangular room whose doorway is closed from
+  jamb to jamb, as it did for a polygon. A door with floor open beside the piece is no longer called
+  closed because its middle is covered. Existing plans can gain or lose this warning, and one that gains
+  it fails `lint --strict`. A room whose doorways are too much to read is skipped, and the coverage
+  report says so.
+- **Behaviour change.** `W_PATH_TOO_NARROW` no longer gives more or fewer findings when the `room`
+  statements are reordered. The room with the most narrow doors on its way names them first, then the nearest
+  room, and a room that has no other door to add is not reported. Every narrow door is still named. Most plans
+  written from the entrance inwards get fewer findings, but a door can now be named under another room, and a
+  plan whose order hid a finding can gain one and fail `lint --strict`.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the

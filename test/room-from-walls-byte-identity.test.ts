@@ -35,52 +35,76 @@ const subdirectories: [string, string][] = [
   ["examples/lib/doors.arch", "2928de3e901a805e594f4e34f83086fdbc055368af8b00649f4c165e1c5140d1"],
   ["examples/lib/fixtures.arch", "80a8255096c22f8c00b13eefce68f55a6e24b13213b93859d77a3050699d9987"],
   ["examples/lib/furniture.arch", "d580f515d7820f3c06a1e8828099e15c67248dbf43c9b0b35932b744c2be8d1c"],
-  ["examples/showcase/cafe-bakery.arch", "3a844229d1e0550b90d6528e2f7e7c0f2dfd312fe2914c4114a0239e4b77ccdd"],
-  ["examples/showcase/city-apartment.arch", "6207c9e5edf5c3c671e58089a28956019e7b53653a1601525fc4b7d3ad26b6e4"],
-  ["examples/showcase/courtyard-home.arch", "54b6ba7a09bdcba4ad90ac70e1d899c0421a1193e6a9558db74be2faaa7031e8"],
-  ["examples/showcase/drafting-sheets.arch", "bd481bc5de3a8c8571d4d3f420084f5a53f819024856d039d1ebb07c62807b08"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 3a844229).
+  ["examples/showcase/cafe-bakery.arch", "3d356dd160692cb5bcb6d224decbc5d2942f6716a337da9af70c6c8c36843061"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 6207c9e5).
+  ["examples/showcase/city-apartment.arch", "a82faffd4becccc329ad2e60024f19837b2a0deb69ff3c4d59b6f65fb2ea7710"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 54b6ba7a).
+  ["examples/showcase/courtyard-home.arch", "6b05053dca45f7c82c4e6b76e1fd5d2ca81196ad1476ffd0eda15d350b3a1f45"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was bd481bc5).
+  ["examples/showcase/drafting-sheets.arch", "88193ff6fbd9f2ecb8ece0b588f61ef88ccc53651d4f9d8c1f33a2f306139d51"],
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
-    "4609eaa960e496033ecefea964bd7a55b789bb29d3c122d7917b8ee26d20d9d8",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was 4609eaa9).
+    "66082042f27d146247549cbc45bc933c51e8de3f7f6472d2f0944e25945fdfb1",
   ],
-  ["examples/showcase/drafting-sheets.dark.arch", "8717e952b31659d7e7f350541595a30fe397b3c2c322978240997c9a0b28ebc6"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 8717e952).
+  ["examples/showcase/drafting-sheets.dark.arch", "4300c4feb2ce005721dae80c59f83f3e68232aba1fe86027d4ca44377bef9a10"],
   [
     "examples/showcase/drafting-sheets.materials.arch",
-    "2228629adbdd0f16333af23e3be219dcb7be2af4c1517961ad8d1ee206d7beef",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was 2228629a).
+    "ff8ac602fd6138d132d5bc2f378b070f2b799ef8c38873047b9e70208b14bb12",
   ],
-  ["examples/showcase/drafting-sheets.mono.arch", "e221a941eb2abe690dfb4a46d517feb11ff5d2b77da33e62dff0740ad609664e"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was e221a941).
+  ["examples/showcase/drafting-sheets.mono.arch", "e7802f0c96bb90cafd31d1eea86db76d0922eb7675f73740e3614c4aeb7978f2"],
   [
     "examples/showcase/drafting-sheets.presentation.arch",
-    "07fab16b1f3ebb23b17a0baf90a6db8c62e52973721925dea962eb8fc162164b",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was 07fab16b).
+    "502db3c6ebce6a8da642b4820f575a883e72f14ebd77f3e0e0c5d124307eebea",
   ],
   [
     "examples/showcase/drafting-sheets.rendered.arch",
-    "5384ec1ade7c66970f823e2d38e0f10462b892b914f839981b22f33659b469c4",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was 5384ec1a).
+    "1f10fe1dc6a58ff39e93a8cf7f8150e1769eb86815c5b8abe604d979b1ce8518",
   ],
   [
     "examples/showcase/drafting-sheets.theme-from.arch",
-    "ff8b2828f7ae8e5c1b3ac45ec307ae67d64cd141a0c4a915ab3cc0aea287518a",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was ff8b2828).
+    "fd14c274fd6d9652e6f5dc76885020ac8c2617269f60e5c5f94f3d48a5a44d3a",
   ],
   [
     "examples/showcase/drafting-sheets.theme-override.arch",
-    "b440b16760f28cda0aacc4d5c3b890577252b317f68233c9fc4285e3df603f75",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was b440b167).
+    "9c845eb1af66b25bd1e5dcbe51339a7c14b0b6d52a96cbf4efaf220b39d598ac",
   ],
-  ["examples/showcase/ferry-terminal.arch", "8ad6818cdc90aae5635a3205fe621ac36c265d8b23f731e444d35c3a3cb6c88c"],
-  ["examples/showcase/first-room.arch", "c40ed6c26ab5ecdd53481ba1ce3a0861eb43bd0fa0231fd958145daa186b744f"],
-  ["examples/showcase/garden-cottage.arch", "e81ba305fbf00ebd946e63551204c346865ca3084b739aba9979c1b42244fd21"],
-  ["examples/showcase/garden-courtyard.arch", "46676283c8c70ba2648936250373aef4c2945944db7dd6f1357c79f38e2d71f1"],
-  ["examples/showcase/health-centre.arch", "efbc2e627a5c74ebcfa07c4098f7211ec47390ac7f70e1e59ad3b4189f7d5175"],
-  ["examples/showcase/kit-of-parts.arch", "c0d6e21c8d5837f776122e9d98d46ea9206b3415e2543c82b17fc0a3a6abaaf1"],
-  ["examples/showcase/kit-of-parts.inline.arch", "6d11f60c8f66bbae71ce6d966be418b40a5edf19c0fb141e42679e6cae36ffe8"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 8ad6818c).
+  ["examples/showcase/ferry-terminal.arch", "d4d1522f0fd4ffaf2152dfe2513e549e4eff3fab561eca4312668a984fca41a1"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was c40ed6c2).
+  ["examples/showcase/first-room.arch", "bf9db92c3dc967b981ed21a7cc100b24e0ed076ab577400ea0bfc13535965038"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was e81ba305).
+  ["examples/showcase/garden-cottage.arch", "0716a702a88be2dc3b0bd968ae5c11bed74550f79e153b9320a9f3d03f06d711"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 46676283).
+  ["examples/showcase/garden-courtyard.arch", "bfb2648007f1c99cec0435707afa7ad252ff669cfc5eaecc662194b4a4fdae57"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was efbc2e62).
+  ["examples/showcase/health-centre.arch", "ccf41dfbbb6d775802a85135982a2e41eddd8558e4dc3c990a2613ce80a1c1a0"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was c0d6e21c).
+  ["examples/showcase/kit-of-parts.arch", "8f54429caacc809d9c1d88fde66079a92f6a6727373a84612396d360ab8ede2c"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 6d11f60c).
+  ["examples/showcase/kit-of-parts.inline.arch", "1db69dad750046b68d327b7db00907d035e719d0ca844180fafaea2aba701c15"],
   ["examples/showcase/lib/bathrooms.arch", "586c739e8035a7139f8af511fbefb5cd37e1322943896e56c81ce703a73a58ad"],
   ["examples/showcase/lib/furniture-sets.arch", "9f46c15f1abb958af709acbfc5136b248ce2b4d294cc314cf32222d6105fea8c"],
   ["examples/showcase/lib/kitchens.arch", "821a0a3cb90eaca179be9591bf1341a36f77f52e6f9f50223165bda3672dcb30"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 74b0331b).
   // RM9.984: the walk from the lending hall to the children's library is held to the 555 mm between the drum and a door jamb, so its widest way is the cafe's and reads 840 (was 940); describe() only (was 74b0331b).
-  ["examples/showcase/library-pavilion.arch", "d9a6146f515109b0ef39f448b26e832f01765729c3d7a1091cd56029a9bcfe33"],
-  ["examples/showcase/renovation.arch", "bd0627e9b408c03868560ba4a2508c56db91fa9528c15e92d37955aa013d4b54"],
-  ["examples/showcase/riverside-house.arch", "5530f616ccc513d94e65069e678df987850905dccd781ac98425fa33b4b35b5d"],
-  ["examples/showcase/row-houses.arch", "455d3204b88365cb11b4a72b5f73e5e46e390c689593815902c6103c76e5596a"],
-  ["examples/showcase/studio-office.arch", "8150b7f388a1e1b03126ca900fe763a122f04357a425cfff2a1aab2a8e3288f4"],
+  ["examples/showcase/library-pavilion.arch", "0408bcfe32452cde7bc08bad120ae0ea41318786026b1027d16fb878dd5288dd"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was bd0627e9).
+  ["examples/showcase/renovation.arch", "10048b9e4f5bfff8c7bc3e8d00677577687b8912b70d11f0c16507117709a1d8"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 5530f616).
+  ["examples/showcase/riverside-house.arch", "5d880ae04ba83cf2cf81a7fa2b0e9f0762597e3816711aa69c8e0fd984ef4ac2"],
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 455d3204).
+  ["examples/showcase/row-houses.arch", "87e214fb32a5ca6301fbea8c26eb930eeef6db0667769d5e733783171c7fc33e"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 8150b7f3).
+  ["examples/showcase/studio-office.arch", "4e00ff873892e518c4fc28fcef012a4626b70eb045fbe07c112f9a47fd7b0c7c"],
 ];
 
 it("covers the entire examples tree together with the clear-room law", () => {

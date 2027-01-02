@@ -67,9 +67,10 @@ describe("the walk goes round a free wall end where it is drawn", () => {
       false,
     ]);
     // A run along y 3000 to x 3000, then 100 mm of a circle of 505 whose centre is (3000,3505). The end face
-    // passes (3100,3010) along that radius: at y 2850 it is at x 3132, at y 3150 at x 3072.
+    // passes (3100,3010) along that radius: at y 2850 it is at x 3132, at y 3100 at x 3082. So the wall stands in
+    // the cell from (3100,2800), and stops short of the one from (3100,3100).
     const lip = blocks("thickness 600 { (1000,3000) (3000,3000) arc (3100,3010) radius 505 cw }");
-    expect([lip(3050, 2850), lip(3050, 3150), lip(3150, 2850), lip(3150, 3150), lip(3250, 2950)]).toEqual([true, true, false, false, false]); // biome-ignore format: a cell and its answer
+    expect([lip(3050, 2850), lip(3050, 3150), lip(3150, 2850), lip(3150, 3150), lip(3250, 2950)]).toEqual([true, true, true, false, false]); // biome-ignore format: a cell and its answer
   });
 
   it("a cell centre on a curve's end face answers alike in a plan and its mirror image", () => {

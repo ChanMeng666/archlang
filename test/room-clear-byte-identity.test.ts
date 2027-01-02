@@ -69,7 +69,8 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   "examples/clinic.arch",
   "examples/corner-cafe.arch",
   // RM9.347: courtyard-family bedroom window moved along the wall (was 143ac7b5).
-  ["examples/courtyard-family.arch", "17ecb639a09cac466cbf51df765581e03b7e994982ce59fe58764d2c798657e4"], // RM9.613: a door onto a walled-in court is no entrance (was 4491d901)
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was 17ecb639).
+  ["examples/courtyard-family.arch", "c17ae27bc90d53f990060f1a00386f70789440422625130395ad51aacf8f8d97"], // RM9.613: a door onto a walled-in court is no entrance (was 4491d901)
   "examples/courtyard-house.arch",
   "examples/furnished-flat.arch",
   "examples/gallery-l.arch",

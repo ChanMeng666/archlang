@@ -95,10 +95,14 @@ import { censusOf, EPS_MM, shippedStoreys, type Census } from "./helpers/wall-so
  * planted 80 mm partition: the leak law is red on the centre-only rule and green with the
  * cover, and the census names the covered cells.
  *
- * (Blocking every cell the whole BAND passes through was measured and rejected: a square
- * predicate puts the drum fixture of `test/circulation-hand-derived.test.ts` exactly on its
- * decision boundary — its faces are tangent to lattice lines — so a 1 mm nudge moves a
- * hand-derived walk, 16100 → 16300.)
+ * ## A straight wall's whole body (RM9.923)
+ *
+ * A straight wall now blocks every cell its body is inside, as well as those whose centre it covers.
+ * The census counts them as `bodyCover`, read off the drawn faces, and a cell left open with a straight
+ * wall in it is a finding. A cell a face or a corner only touches stays open. A curve keeps the centre
+ * rule: with the whole body, the drum fixture of `test/circulation-hand-derived.test.ts` stands exactly
+ * on its decision boundary — its faces are tangent to lattice lines — and a 1 mm nudge moves a
+ * hand-derived walk, 16100 → 16300.
  *
  * ## If this test goes red
  *
@@ -160,6 +164,11 @@ describe("G.11 — the nav grid's walls agree with the drawn walls", () => {
     expect(worst).toBeLessThan(1e-9);
     // ...and it must not be empty, or the classification is dead code hiding real findings.
     expect(measured.reduce((n, c) => n + c.onBoundary, 0)).toBeGreaterThan(0);
+  });
+
+  it("a cell a straight wall stands in is blocked though the wall misses its centre, and no other is", () => {
+    // Read off the drawn faces. A cell blocked without one in it, or left open with one in it, is an offender above.
+    expect(measured.reduce((n, c) => n + c.bodyCover, 0)).toBeGreaterThan(1000);
   });
 });
 
@@ -281,6 +290,32 @@ describe("RM9.600 — the mask stops at a free wall end, as the drawing does", (
     });
   }
 
+  it("a cell the corner of a slanted wall's cut end only touches stays open (RM9.923)", () => {
+    // The wall runs 3 across to 4 down and is 500 wide, so its end corners are 250 x (4, 3) / 5 = (200, 150) off its
+    // ends: (800,1150) and (4200,4850). Both stand on a cell's side, halfway along it: one cell holds the corner's
+    // wall and its neighbour is only touched.
+    const at = (wall: string): ((x: number, y: number) => boolean) => {
+      const { ir } = resolvePlan(planOf(wall));
+      const ex = navExtent(ir!.elements.filter((e): e is RRoom => e.kind === "room"))!;
+      expect([ex.cell, ex.minX, ex.minY]).toEqual([100, 0, 0]);
+      const cells = new Set<number>();
+      rasteriseWallSegments(
+        ex,
+        ir!.walls.filter((w) => w.id === "w"),
+        (k) => cells.add(k),
+      );
+      return (x, y) => cells.has(Math.floor(y / 100) * ex.nx + Math.floor(x / 100));
+    };
+    for (const points of ["(1000,1000) (4000,5000)", "(4000,5000) (1000,1000)"]) {
+      const blocks = at(`partition thickness 500 { ${points} }`);
+      expect([blocks(850, 1150), blocks(750, 1150)], points).toEqual([true, false]);
+      expect([blocks(4150, 4850), blocks(4250, 4850)], points).toEqual([true, false]);
+    }
+    // Its mirror image about x 3000.
+    const mirror = at("partition thickness 500 { (5000,1000) (2000,5000) }");
+    expect([mirror(5150, 1150), mirror(5250, 1150)]).toEqual([true, false]);
+  });
+
   it("the end face of a curve tighter than half its wall goes no further in than the centre (RM9.609)", () => {
     // A quarter circle of 150 mm in a 600 mm wall. Its outer face is 150 + 300 = 450 mm from the centre and its
     // inner one is the centre itself, so the drawn wall is a quarter disc of 450 mm. The cells are 100 mm with
@@ -330,7 +365,9 @@ describe("RM9.600 — the mask stops at a free wall end, as the drawing does", (
       Array.from({ length: 2 * n + 1 }, (_, j) => `${3050 - 100 * i},${3050 + 100 * (j - n)}`),
     );
     const joined = cells("partition thickness 600 { (3050,3050) arc (3200,3200) radius 150 cw (3200,3800) }");
-    expect([...new Set(joined)]).toEqual([...new Set([...quarter(1), ...run, ...end])].sort());
+    // The run's round start reaches 300 mm from (3200,3200), into the cell whose nearest corner, (3400,3000), is 283 off.
+    const corner = ["3450,2950"];
+    expect([...new Set(joined)]).toEqual([...new Set([...quarter(1), ...run, ...end, ...corner])].sort());
   });
 
   it("free ends are compared in the shipped examples too", () => {

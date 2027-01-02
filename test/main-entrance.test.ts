@@ -43,7 +43,7 @@ describe("PS0.10 — the main entrance", () => {
     );
     const [d] = narrow(src);
     expect(d!.message).toBe(narrow(masked)[0]!.message);
-    expect(d!.message).toContain('"Laundry" squeezes to 400 mm and stops there');
+    expect(d!.message).toContain('"Laundry" squeezes to 200 mm and stops there');
     expect(d!.message).not.toContain("d_front");
     expect(d!.hints!.at(-1)).toBe(
       "Measured from the main entrance `d_front` (the door into the entry, hall or circulation space). `d_bal` opens onto a balcony, which is no way in.",

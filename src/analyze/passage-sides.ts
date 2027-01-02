@@ -65,7 +65,7 @@ export interface PassagePinch {
   /** The run of wall or column face each side is on: the stretches a doorway leaves of one are the same run, and so
    *  are faces in one line that meet end to end, of one wall or of several ({@link runsOf}). At a corner, both runs. */
   faces: readonly [readonly string[], readonly string[]];
-  /** The doorway each end stands at the jamb of, where it does. */
+  /** The doorway each end stands at or beside the jamb of, where it does. */
   jambs: readonly [Jamb | undefined, Jamb | undefined];
 }
 
@@ -180,20 +180,30 @@ function inCut(p: Point, loop: EdgeLoop): boolean {
 
 interface Cut {
   door: Jamb;
+  /** Its wall, by its index, and how far along it {@link jambAt} looks. */
+  host: number;
+  reach: number;
   loop: EdgeLoop;
   box: Box;
 }
 
-/** The doorway whose jamb the point `p` of a face is at. */
-const jambAt = (p: Point, cuts: readonly Cut[]): Jamb | undefined =>
-  cuts.find(
-    ({ box, loop }) =>
-      !apart(box, { x0: p.x, y0: p.y, x1: p.x, y1: p.y }, CUT_OVER_MM) &&
-      loop.some((e) => {
-        const q = nearestOn(e, p);
-        return Math.hypot(p.x - q.x, p.y - q.y) < CUT_OVER_MM / 2;
-      }),
-  )?.door;
+/** How far past a jamb the cells of a slanted doorway can stand in its wall, over the wall's thickness. */
+const PAST_JAMB_MM = 300;
+
+/** The nearest doorway of the same wall whose cells can stand about the point `p` of a face. */
+function jambAt(p: Point, { wall }: PassageSide, cuts: readonly Cut[]): Jamb | undefined {
+  let best: Jamb | undefined;
+  let d = Number.POSITIVE_INFINITY;
+  for (const { door, loop, box, host, reach } of cuts) {
+    if (host !== wall || apart(box, { x0: p.x, y0: p.y, x1: p.x, y1: p.y }, reach)) continue;
+    for (const e of loop) {
+      const q = nearestOn(e, p);
+      const g = Math.hypot(p.x - q.x, p.y - q.y);
+      if (g <= reach && g < d) [best, d] = [door, g];
+    }
+  }
+  return best;
+}
 
 /** A stretch a demolished wall leaves open, as {@link AccessConnector} gives it. */
 export type RunGap = Pick<AccessConnector, "at" | "width" | "host">;
@@ -465,13 +475,14 @@ export function passagePinches(
     const b = boxOf([...w.points, ...(w.arcs ?? []).flatMap((a) => (a ? arcExtremes(a) : []))]);
     return near({ x0: b.x0 - h, y0: b.y0 - h, x1: b.x1 + h, y1: b.y1 + h }) ? [{ w, wall }] : [];
   });
-  const byId = new Map<string, RWall[]>();
-  for (const { w } of held) byId.set(w.id, [...(byId.get(w.id) ?? []), w]);
+  const byId = new Map<string, typeof held>();
+  for (const at of held) byId.set(at.w.id, [...(byId.get(at.w.id) ?? []), at]);
   const cuts: Cut[] = [];
   for (const o of doorways) {
     const host = o.host;
-    const w = host && byId.get(host.wallId)?.find((x) => x.points.length > host.index);
-    if (!w) continue;
+    const on = host && byId.get(host.wallId)?.find(({ w }) => w.points.length > host.index);
+    if (!on) continue;
+    const { w, wall } = on;
     if (!pay(8 * w.points.length)) return null;
     const loop = openingCut(
       w,
@@ -482,6 +493,8 @@ export function passagePinches(
     if (loop && loop.length > 0)
       cuts.push({
         door: { id: o.id, middle: o.at },
+        host: wall,
+        reach: w.thickness + PAST_JAMB_MM,
         loop,
         box: boxOf(loop.flatMap((e) => (e.t === "line" ? [e.a, e.b] : arcExtremes(e.arc)))),
       });
@@ -574,7 +587,7 @@ export function passagePinches(
           sides: [f.side, g.side],
           ends,
           faces: [runsAt(f, from), runsAt(g, to)],
-          jambs: [jambAt(from, cuts), jambAt(to, cuts)],
+          jambs: [jambAt(from, f.side, cuts), jambAt(to, g.side, cuts)],
         });
       }
     }

@@ -990,9 +990,9 @@ group("side changes in one comparison", () => {
     );
     expect(all[1]!.result.goal?.[0]).toMatchObject({ mm: 3750, spareMm: 150 });
     expect(all[2]!.result.original).toEqual({ rewritten: ["entry study-area"] });
-    // The door is the living room's; the new warning is the study's.
+    // The door is the living room's; the new warning is the lounge's, the nearer of the rooms behind it.
     const added = all[3]!.result.fresh?.comparison;
-    expect(added && !("why" in added) && added.added.map((f) => f.message.split(":")[0])).toEqual(["study"]);
+    expect(added && !("why" in added) && added.added.map((f) => f.message.split(":")[0])).toEqual(["lounge"]);
   });
 });
 

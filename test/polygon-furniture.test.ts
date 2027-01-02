@@ -478,14 +478,21 @@ describe("polygonal furniture", () => {
   // Measured on f62f98624, before polygon furniture. Use small batches so the corpus
   // law stays within the local gate's per-test time limit.
   it.each([
-    [0, "f826f5784402128691c7011e7c25b2f979c727a6258d5d7b978c12a94c465155"],
-    [6, "67df19712f2911f535dae11c3e73d719741be00a304e8906a012eae70096fa65"],
+    // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was f826f578).
+    [0, "dca6e703c51d949354ddac47ac13d722453d5ea6d3edc43511f9a47d2b71995c"],
+    // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 67df1971).
+    [6, "cbe0a57d6f13026881fbef69647ac0f2daa2c3542c7f6c3b037296cfe6f9fc1e"],
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was 5ec43720).
     // RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-    [12, "0758890c7d01eb20a05d45a69c2eb1097cfc38935d783dc173afca98f07cf44c"],
-    [18, "c4d4112c15fa49ff6f2f594d1cc7f05e0644eb2782791cdf5e1ca52a7e83e3c1"],
-    [24, "bc90edc6c10ecda0cbd484fcc3a657672d0a46b1a6d466e9b1f6a78fce42030d"],
-    [30, "c4d2c3cf0db55ba5024d0c2c5364cfc4a2b89834d81e0c751a6f94d9d38464c1"],
-    [36, "ce4e4d1c6d44964651b9e232ec5ec65ab0f5bdfd189aa56d1b70b706f66d66ea"],
+    [12, "ddfb3836158a22ecbf78befe3e6241e7f89babdba7137a4d0f1d9d83edc37598"],
+    // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was c4d4112c).
+    [18, "699549ff7158a8a2cf4a3357c4ce3bd465ad1076035ded5c431bb025c46b75c8"],
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was bc90edc6).
+    [24, "a913ac5fb76a86661c31fd1cb4402dc9e4cbd3a0f4e5109e49b006f210bde9e0"],
+    // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was c4d2c3cf).
+    [30, "5489814bdd0226e74ded91ab366880fbbcce5ad647adfb36aada91bb4dbdc576"],
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was ce4e4d1c).
+    [36, "7f5a012474da9083a1881dce15fc004261454b972699de012b23257acc0ead72"],
   ] as const)(
     "holds the SVG, describe and lint bytes of the shipped examples from index %i",
     { timeout: 60_000 },

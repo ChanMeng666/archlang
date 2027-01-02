@@ -150,7 +150,8 @@ const BASELINE: [string, string][] = [
 
   ["test/fixtures/axes-grid.arch", "1626eb58f325f38389f0d0b8a0b36305c00e9328b3fcbfa8b2788807ddd6905d"],
 
-  ["test/fixtures/chain30.arch", "3373f25c72186b71474811277990f99e50a352791054fb556cfa8f386188c760"],
+  // RM9.923 F6, a narrow door is named once (was 3373f25c).
+  ["test/fixtures/chain30.arch", "18c0b430e49306845b53dac0489de21f50a79dc1e062f61f5ae18aac42d5c8c2"],
 
   ["test/fixtures/corner-window/corner-window.arch", "9821248b16418a2b7e373d5718892aa2e6b974ebe884f9ad1e270d2623a4bace"],
 

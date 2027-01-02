@@ -6447,7 +6447,7 @@ interface CirculationModel {
     roomId: string;
     walkDistanceMm: number;        // NEAREST entrance → room, over the eroded grid
     bottleneckClearWidthMm: number;// narrowest unavoidable clear width, widest way in from any entrance
-    detourRatio: number;           // walkDistance ÷ straight-line from its own entrance (≥ ~1)
+    detourRatio: number;           // walk ÷ straight line, both from its entrance's inner wall face (≥ ~1)
     entranceId?: string;           // that nearest entrance — only when the plan has several
   }[];
   routes: {             // key functional routes (kitchen→living, bedroom→bath)

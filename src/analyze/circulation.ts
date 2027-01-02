@@ -106,8 +106,8 @@ export interface RoomCirculation {
   /** Narrowest unavoidable clear width (mm) on the widest route from ANY entrance into
    *  the room — a modeled door width, or a furniture pinch. Coarse and grid-quantized. */
   bottleneckClearWidthMm: number;
-  /** walkDistance ÷ straight-line (the room's own entrance threshold → room target).
-   *  ≥ ~1; 2 dp. */
+  /** The walk over the straight line to the room's target, both with the way from the entrance's inner wall
+   *  face to the walk's first cell added. ≥ ~1; 2 dp. */
   detourRatio: number;
   /** The entrance this room's walk is measured from: the nearest one, ties to the
    *  lowest entrance index. **Present only when the plan has more than one entrance**,
@@ -827,14 +827,12 @@ export function computeCirculation(
     const way = pred && wayTo(widest, pred, starts, roomCells[ri]!);
     if (way && way.width === roomWidest[ri]) share.ways?.set(rooms[ri]!.id, way);
     if (pred) noteSides(rooms[ri]!.id, pinchOn(g, widest, pred, roomCells[ri]!, starts));
-    // Walk & straight-line share the threshold origin: this room's own entrance (the
-    // nearest of its seed cells, when it seeds both sides of a lattice line).
-    const straight = aim.straight(a, from[a]!);
     roomFacts.push({
       roomId: rooms[ri]!.id,
       walkDistanceMm: Math.round(walkExact),
       bottleneckClearWidthMm: clearOf(held.room(ri, rooms[ri]!.id, roomWidest[ri]!)),
-      detourRatio: straight > 0 ? r2(walkExact / straight) : 1,
+      // Walk and straight line share their start: the inner face of this room's own entrance (RM-D488).
+      detourRatio: aim.detour(walkExact, a, from[a]!),
       ...(perRoomEntrance ? { entranceId: sourceIds[from[a]!]! } : {}),
     });
   }
