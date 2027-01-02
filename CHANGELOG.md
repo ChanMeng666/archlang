@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the merge train, gate selection and main sync tests now copy shared Git
   fixtures into private directories to avoid rebuilding the same history for each case.
 - In the repository only: a test reads the lockfile and fails when a package under the core's optional
-  dependencies leaves out the oldest Node the core supports. npm skips such a dependency without an error.
+  dependencies leaves out the oldest Node the core supports, or the npm that Node came with. npm skips such a dependency without an error.
 
 ### Fixed
 
@@ -60,9 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `W_PDF_COLOR_UNSUPPORTED` names a colour a PDF cannot draw, such as `oklch()`, and draws it in grey.
 - PDF export now writes each colour, line width and dash before the path it is for. They used to stand between the path
   and its paint, where the PDF standard allows none. A drawing looks the same, but the file's bytes change.
-- **Behaviour change.** Furniture, fixtures and stairs drawn with a colour that has alpha digits, such as
-  `style furniture { stroke: "#33669980" }`, or beside walls that do, now get their darker outline as opaque ones do,
-  with the furniture colour's own alpha. The outline used to be as light as the detail lines.
+- **Behaviour change.** Furniture, fixtures, stairs, elevators and escalators drawn with a colour that has alpha
+  digits, such as `style furniture { stroke: "#33669980" }`, or beside walls that do, now get the same outline colour
+  as with the digits left off, and keep the alpha of their own colour. The outline used to be in the colour of the
+  detail lines. It still is where the walls are wholly transparent.
 - **Behaviour change.** PDF text now sits at the same height as in the PNG, in every font and at every angle. It was
   about 0.16 em too low in Latin letters and 0.27 em in Chinese, Japanese and Korean, enough for a
   Chinese dimension text to touch its line.
