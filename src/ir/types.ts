@@ -889,7 +889,7 @@ export interface RDim extends RBase {
    * the wall being pointed at is somewhere else entirely, and a witness line drawn
    * from the endpoint begins over blank page. `dims auto` therefore hands each
    * synthesized chain the facade point every tick should terminate on (see
-   * `facadeAt` in `scene-build.ts`); `from`/`to` stay on the baseline, so the
+   * `witnessAt` in `facade.ts`); `from`/`to` stay on the baseline, so the
    * dimension line, its ticks and its measured text are untouched.
    *
    * Set only by `dims auto` synthesis — a written `dim` statement never carries it
