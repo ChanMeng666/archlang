@@ -14,7 +14,7 @@ flowchart LR
   Q["The author's answers<br/>unit · origin · direction · zero height<br/>which layer is what · wall thickness"] --> R
   R -->|"yes, and answered"| M["MAPPED<br/>terrain faces → site terrain tri<br/>one closed parcel → site boundary<br/>closed building outline → wall … status existing"]
   R -->|"a form exists,<br/>an answer is missing"| U["TO CONFIRM<br/>open or several parcel lines<br/>outline with no thickness<br/>retaining wall faces<br/>a layer nobody named"]
-  R -->|"no form in ArchLang"| S["SKIPPED<br/>contours, spot heights, text<br/>four-cornered sloping faces<br/>hatches, paper space"]
+  R -->|"no form in ArchLang"| S["SKIPPED<br/>contours, spot heights, text<br/>faces with four different corners<br/>hatches, paper space"]
   M --> A[".arch source<br/>+ one georeference comment"]
   U --> L["Report: every entity counted once<br/>read = mapped + to confirm + skipped"]
   S --> L
@@ -209,8 +209,8 @@ be counted again (271 faces, 158 corners, from the fixture): this session's netw
 
 ### 5.3 A file that does not say enough
 
-Take the synthetic file, set `$INSUNITS` to 0 and put everything on layer `0`. Nothing can be mapped, and the
-report asks for exactly this:
+Take the synthetic file, set `$INSUNITS` to 0 and put everything on layer `0`. Nothing can be mapped, so
+nothing is written. The first run asks for 1 to 4. The fifth question comes only once a terrain layer is named, as § 2 says:
 
 1. **The unit.** "The drawing is 29.6 × 26.2 units. Metres make a 29.6 m site, millimetres a 30 mm one." Both readings are shown; neither is chosen.
 2. **The origin**, as before.
@@ -218,7 +218,7 @@ report asks for exactly this:
    area, so the author can write `--map boundary=#10`.
 4. **Which faces are the ground.** `3DFACE` can be a roof. The height range is shown, with `--map terrain=0`: a role
    takes only the entity types it can use, so this maps the two faces and not the outlines.
-5. **Which elevation is ±0.** The faces run from 680.510 to 683.010. Nothing in the file says where the floor is.
+5. **Which elevation is ±0**, on the run that names the terrain. The faces run from 680.510 to 683.010. Nothing in the file says where the floor is.
 
 ## 6. Rules for each form
 
@@ -266,16 +266,17 @@ Layers that are off or frozen are read like the others and marked.
   against the existing `MAX_EVAL_STEPS`. Past it: `E_IMPORT_LIMIT`, nothing written. Vertices of a skipped polyline are counted, never kept. No limit
   is raised.
 - **The report is bounded too.** It groups by layer, type and reason, lists at most 20 handles a group and "and N more", at most 20
-  quoted texts of 80 characters with control characters removed, and at most 200 groups before one summary line. Counts are always complete.
-- **Hostile text.** Layer names and texts are data. They go to the report through the CLI's existing `displayName`, never to
-  the source, a path or a command.
+  quoted texts of 80 characters, and at most 200 groups before one summary line. Counts are always complete.
+- **Hostile text.** Layer names and texts are data. They go to the report only, never to the source, a path or a command.
+  The CLI's `displayName` cuts a name to 80 characters but keeps control characters, so the report first replaces every control character
+  (`\p{Cc}`) with `?` and then cuts. This holds for layer names, quoted texts and diagnostics; `--map` still matches the name as the file has it.
 
 **Where the code goes.** `src/import/dxf-read.ts` (pairs to entities) and `src/import/dxf-site.ts` (entities, answers, account, source), pure
 and synchronous like the OpenPlan3D importer. The CLI command decodes bytes and prints. No new package export until somebody
 needs one. The size gates must show that the playground's first-use and embed bundles do not grow.
 
-**Codes.** `W_IMPORT_DROPPED`, `E_IMPORT_FORMAT`, `E_IMPORT_LIMIT` and `E_OUT_OF_RANGE` are reused; their catalogue texts, which
-speak of OpenPlan3D only, are widened. New: `E_IMPORT_UNCONFIRMED` (a whole-file answer is missing, nothing written) and
+**Codes.** `W_IMPORT_DROPPED`, `E_IMPORT_FORMAT`, `E_IMPORT_LIMIT` and `E_OUT_OF_RANGE` are reused. The catalogue texts of the first three speak
+of OpenPlan3D only and are widened; `E_OUT_OF_RANGE` is already general and stays as it is. New: `E_IMPORT_UNCONFIRMED` (a whole-file answer is missing, nothing written) and
 `W_IMPORT_UNCONFIRMED` (source written, something is waiting for an answer; the message gives the flag). One message per layer, type and reason.
 
 **Not touched:** the language, `spec.llm.md`, `compile()`, `describe()`, `lint()`, every drawing and every golden.
@@ -312,10 +313,11 @@ document here states.
    order, number for number. Control points A and B are asserted from the values typed in § 4.1, not read from the fixture.
 2. Dropped into the fixture's garage plan, that terrain makes `describe --json` report `ground_at` 1036.398, 5455.323, 5361.187, 786.353.
 3. The account of the real file is § 5.1's. Only terrain is mappable in this card, so the six outlines are to confirm with the reason "not read yet". The totals are also checked
-   against a count made by a different method: a plain scan of the group-0 lines between `ENTITIES` and `ENDSEC`.
+   against a count made by a different method: a plain scan of the group-0 records between `ENTITIES` and its `ENDSEC`,
+   leaving out `VERTEX`, `SEQEND`, `ATTRIB` and the `ENDSEC` itself (§ 5). That gives 484. The `VERTEX` and `SEQEND` records, counted apart, give the `parts`: 30,412 and 90.
 4. The synthetic file: z −450, 800, 2050, 50 with `--zero 680.960`; `datum 680960 "DHHN2016"` only when the system is named. Until card B
    the lot is to confirm, and the corners are those of an unturned page.
-5. § 5.3's file writes nothing, exits 2 and asks for the unit, the origin, the terrain layer and, once that is named, ±0. No existing output file is touched.
+5. § 5.3's file writes nothing, exits 2 and asks for the unit, the origin and the terrain layer, and not for ±0. With those three answered it still writes nothing and asks for ±0 alone. No existing output file is touched.
 6. Each answer changes the result: another origin moves every corner by exactly that much, another zero every height; the same file in millimetres gives the same plan.
 7. Refused with the catalogued code and a line number: binary DXF, a DWG, a cut-off file, a non-numeric coordinate, an unknown code page. An `ANSI_1252` file
    with a layer `Höhe` is read, and `--map terrain=Höhe` finds it.
@@ -329,11 +331,14 @@ document here states.
 
 ## 9. What this does not show
 
-- **One real survey.** Every layer name and habit here comes from one German extract. The full survey had its spot
-  heights as block attributes and its parcels as lines; neither was seen.
+- **One real survey.** The real layer names here (`TERRAIN_TIN`, `SPOT_HEIGHT` and the others of § 5.1) come from one anonymised extract and are
+  English. The German ones (`FLURSTUECK`, `GEBAEUDE`, `DGM`, `FESTPUNKT`, `BESCHRIFTUNG`) belong to the made-up file of § 4.2 and are no evidence of what
+  surveyors write. [#1106](https://github.com/ChanMeng666/archlang/issues/1106) says that the full survey has its spot heights as block attributes and also holds parcel lines. That file was
+  not seen, and which entity type the parcel lines are is not known.
 - **No editing claim.** That exported DXF opens in CAD is separate evidence. Whether a receiver can go on working in CAD
   needs a record of someone doing it. This importer says nothing about either.
-- **Demand.** One person asked, and has since moved their plan over without the importer.
+- **Demand.** One person asked. They have since [reported](https://github.com/ChanMeng666/archlang/issues/1106#issuecomment-7708633700) a plan of their own
+  whose 646-triangle `terrain` comes partly from a surveyor's net, so they got it in without this importer.
 
 ## 10. Decisions
 
