@@ -134,12 +134,6 @@ export interface BuildOptions {
    */
   mirroredDoors?: ReadonlyArray<ReadonlySet<string> | null>;
   /**
-   * Per storey (in `storeys` order), the ids of the windows that write `reveal` or `frame`, or `null` where that is
-   * unknown (card RM9.1112): neither clause is built, and `assumptions` says so. Omitted: the plan writes neither.
-   * `adaptPlan` fills it from the core's Plan JSON.
-   */
-  revealed?: ReadonlyArray<ReadonlySet<string> | null>;
-  /**
    * The storey the plan's `datum level <n>` names, whose floor is ±0 for `site { ground }`
    * (`meta.groundZ`). Omitted: ±0 is the lowest storey's floor, as in the core. `adaptPlan` fills
    * it from the core's parsed plan.
@@ -650,8 +644,7 @@ function wallsAndOpenings(
     if (op.jambs === "parallel") wallPoint = chordPoint;
     const jambs = jambsOf(at, op.width, hosted?.host ?? null, op.jambs);
     const leaves = door
-      ? // Hung in the middle of the wall, where the door's lining is built: its `reveal` is not built yet.
-        doorLeaves({ ...door, at, _reveal: undefined } as RDoor).map(
+      ? doorLeaves(at === op.at ? door : { ...door, at }).map(
           (l) => [point(l.hinge), point(l.farJamb), point(l.leafEnd)] as [Pt, Pt, Pt],
         )
       : [];
@@ -683,6 +676,7 @@ function wallsAndOpenings(
       ...(door ? { hinge: door.hinge, swing: door.swing } : {}),
       ...(door?.slide ? { slide: door.slide } : {}),
       ...(door ? slidOpen(door, mirroredDoors) : {}),
+      ...frameOf(hosted),
       ...(door?.lift ? { lift: liftOf(door.lift, um(head) - um(sill)) } : {}),
     });
     cutsOf.set(cut.wall, [...(cutsOf.get(cut.wall) ?? []), id]);
@@ -799,6 +793,13 @@ function inCut(at: Point, host: RDoor["host"], loop: EdgeLoop): Point {
   return Math.abs(v) <= 0.0075 ? at : { x: at.x + nx * v, y: at.y + ny * v };
 }
 
+/** The frame of an opening that says where it stands in its wall. A core before the clauses has no such answer. */
+function frameOf(el: RDoor | RWindow | ROpening | undefined): Pick<Opening, "frame"> {
+  const { openingFrame } = core as Partial<typeof core>;
+  const at = el && openingFrame?.(el);
+  return at ? { frame: { offset: um(at.offset), depth: um(at.depth) } } : {};
+}
+
 /**
  * An opening's two jambs on its host's centreline: the core's own chord through the doorway (on a
  * curved host the two ends of the joinery's cut, where the core draws the jambs and hangs a door's
@@ -837,7 +838,6 @@ function levelOf(
   tol: number,
   mirrored: ReadonlySet<string> | null,
   mirroredDoors: ReadonlySet<string> | null,
-  revealed: ReadonlySet<string> | null | undefined,
   slab: number | undefined,
   heightAuthored: BuildOptions["heightAuthored"],
   valleys: RoofValleys | undefined,
@@ -913,30 +913,6 @@ function levelOf(
       value: `${r.floorOffset} mm, not drawn: the room's floor, doors and windows stand on the storey floor`,
       provenance: "authored",
       rule: "room-floor-offset-omitted",
-    });
-  }
-  for (const w of of("window")) {
-    if (revealed === undefined) break;
-    if (revealed === null) {
-      ledger.push({
-        kind: "window",
-        id: w.id,
-        field: "reveal",
-        value:
-          "not known whether the window writes `reveal` or `frame`, which are not built: the frame stands in the middle of its wall, at the default depth",
-        provenance: "default",
-        rule: "window-reveal-unknown",
-      });
-      continue;
-    }
-    if (!revealed.has(w.id)) continue;
-    ledger.push({
-      kind: "window",
-      id: w.id,
-      field: "reveal",
-      value: "`reveal` and `frame` are not built: the frame stands in the middle of its wall, at the default depth",
-      provenance: "authored",
-      rule: "window-reveal-omitted",
     });
   }
   for (const d of of("door")) {
@@ -1164,7 +1140,6 @@ export function assembleScene(
       tol,
       opts.mirrored?.[i] ?? null,
       opts.mirroredDoors?.[i] ?? null,
-      opts.revealed?.[i],
       opts.slabs?.[i],
       opts.heightAuthored,
       opts.valleys?.[i],

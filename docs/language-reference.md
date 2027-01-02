@@ -3257,7 +3257,7 @@ leaf is set back from the face of the wall, so check by hand that the handle can
 the clauses as `reveal: { from, mm }` and `frame`. Both clauses are read only on the statement's own line, and only as far as
 they are not followed by `=` or `(`, so a binding or a component may have either name. On a window they change nothing but the drawing and
 these facts: no lint rule reads them. `transform --scale` leaves them as they are, as it leaves the wall's thickness. A cased opening
-takes neither, and the 3D package still builds the frame in the middle of the wall.
+takes neither. The 3D package builds the frame, the glass and the leaf there too.
 
 ### Opening (v1.3)
 

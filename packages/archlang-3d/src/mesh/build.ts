@@ -217,7 +217,16 @@ import {
 import { LEAF_MM } from "./door-leaf.js";
 import { type LiftSection, liftSections } from "./door-lift.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
-import { cutEnds, OPENING_DETAIL, storeyTrim, type TrimInput, windowSides } from "./openings.js";
+import {
+  cutEnds,
+  frameJambs,
+  leafDepth,
+  OPENING_DETAIL,
+  sectorSign,
+  storeyTrim,
+  type TrimInput,
+  windowSides,
+} from "./openings.js";
 import { plinthValue, STAIR_PLINTH_RULE, stairPlinth } from "./stair-plinth.js";
 import { climbFrom, climbsFromLower, stopAbove } from "./stair-climb.js";
 import { slabOver } from "./stair-rail-slab.js";
@@ -3370,7 +3379,7 @@ function levelNodes(
   lv.openings.forEach((o, i) => {
     if (closed.has(o.id) || fromBelow(o)) return;
     moveBy = downOf(o);
-    const [j0, j1] = o.jambs;
+    const [j0, j1] = frameJambs(o);
     // A landing door continued upstairs has a single full-height leaf on this level.
     const head = Math.min(o.head, (hostTop(o) ?? Infinity) - moveBy);
     const extras = { host: o.host, width_mm: o.width / MM, sill_mm: o.sill / MM, head_mm: o.head / MM };
@@ -3404,9 +3413,24 @@ function levelNodes(
     }
     if (o.kind === "door") {
       const z0 = e + o.sill;
+      const leafMm = leafDepth(o) / MM;
+      // `door-leaf-40` speaks for every other leaf: a bypass panel, a pocket's leaf in a thin wall or one in a
+      // frame shallower than it is thinner, and says so for its door.
+      const thinner = (value: number): void => {
+        if (value !== LEAF_MM)
+          ledger.push({
+            kind: "door",
+            id: o.id,
+            field: "leaf_mm",
+            value,
+            provenance: "default",
+            rule: "door-leaf-thinner",
+          });
+      };
       const swung = o.leaves?.every((l) => l.length === 3) ? (o.leaves as Array<[Pt, Pt, Pt]>) : undefined;
       if (doors === "plan" && swung) {
-        const open = swung.map(([h, f, end]) => openLeaf(h, f, end, LEAF_MM * MM));
+        thinner(leafMm);
+        const open = swung.map(([h, f, end]) => openLeaf(h, f, end, leafMm * MM));
         // The plan swings this leaf through a wall: reproduced as drawn, never silently.
         const through = open.some((leaf) => leafThroughWall(leaf, lv.walls));
         if (through) {
@@ -3435,21 +3459,11 @@ function levelNodes(
         if (slid) {
           const z1 = e + head;
           const pose = { ...extras, door_kind: o.doorKind ?? "hinged", pose: "plan", open: o.open ?? 0 };
-          // `door-leaf-40` speaks for every other leaf: a bypass panel, or a pocket's leaf in a thin
-          // wall, is thinner, and says so for its door.
-          const depth = slid[0]?.depth ?? LEAF_MM * MM;
-          if (depth !== LEAF_MM * MM) {
-            ledger.push({
-              kind: "door",
-              id: o.id,
-              field: "leaf_mm",
-              value: depth / MM,
-              provenance: "default",
-              rule: "door-leaf-thinner",
-            });
-          }
+          thinner((slid[0]?.depth ?? leafMm * MM) / MM);
           if (o.doorKind === "glazed_sliding") {
-            const panels = slid.map((l) => glazedPanel(l, z0, z1, GLAZED_FRAME_MM * MM, GLASS_MM * MM));
+            const panels = slid.map((l) =>
+              glazedPanel(l, z0, z1, GLAZED_FRAME_MM * MM, Math.min(GLASS_MM * MM, l.depth)),
+            );
             for (const part of ["glass", "frame"] as const) {
               const pieces = panels.flatMap((p) => p[part]);
               node(
@@ -3465,7 +3479,11 @@ function levelNodes(
               kind: "door",
               id: o.id,
               field: "glazed_mm",
-              value: { frame: [GLAZED_FRAME_MM, BYPASS_LEAF_MM], glass: GLASS_MM, panels: 2 },
+              value: {
+                frame: [GLAZED_FRAME_MM, (slid[0]?.depth ?? BYPASS_LEAF_MM * MM) / MM],
+                glass: GLASS_MM,
+                panels: 2,
+              },
               provenance: "default",
               rule: "door-glazed-frame-default",
             });
@@ -3505,6 +3523,7 @@ function levelNodes(
           rule: "door-pose-plan-no-swing",
         });
       }
+      thinner(leafMm);
       // A `slide both` pair (card RM9.431) closes as two leaves of half the width that meet at the
       // doorway's middle, the one at its first jamb first, as `slidLeaves` orders them.
       const mid: Pt = [roundUm((j0[0] + j1[0]) / 2), roundUm((j0[1] + j1[1]) / 2)];
@@ -3527,7 +3546,8 @@ function levelNodes(
         // Ledgered per door.
         const z1 = e + head;
         const fw = GLAZED_FRAME_MM * MM;
-        const depth = LEAF_MM * MM;
+        const depth = leafMm * MM;
+        const glass = Math.min(GLASS_MM * MM, depth);
         const mid = (h: Pt, f: Pt): Pt => [roundUm((h[0] + f[0]) / 2), roundUm((h[1] + f[1]) / 2)];
         node(
           "door",
@@ -3536,8 +3556,8 @@ function levelNodes(
           leaves.flatMap(([h, f]) => {
             const m = mid(h, f);
             return [
-              prism(slab2d(along(h, f, fw), along(m, h, fw), GLASS_MM * MM), z0 + fw, z1 - fw),
-              prism(slab2d(along(m, f, fw), along(f, h, fw), GLASS_MM * MM), z0 + fw, z1 - fw),
+              prism(slab2d(along(h, f, fw), along(m, h, fw), glass), z0 + fw, z1 - fw),
+              prism(slab2d(along(m, f, fw), along(f, h, fw), glass), z0 + fw, z1 - fw),
             ];
           }),
           closed,
@@ -3566,7 +3586,7 @@ function levelNodes(
           kind: "door",
           id: o.id,
           field: "glazed_mm",
-          value: { frame: [GLAZED_FRAME_MM, LEAF_MM], glass: GLASS_MM, panels: 2 * leaves.length },
+          value: { frame: [GLAZED_FRAME_MM, leafMm], glass: GLASS_MM, panels: 2 * leaves.length },
           provenance: "default",
           rule: "door-glazed-frame-default",
         });
@@ -3586,7 +3606,7 @@ function levelNodes(
           provenance: "default",
           rule: "door-lift-sections",
         });
-        const panel = slab2d(j0, j1, LEAF_MM * MM);
+        const panel = slab2d(j0, j1, leafMm * MM);
         node(
           "door",
           o.id,
@@ -3600,7 +3620,7 @@ function levelNodes(
         "door",
         o.id,
         i,
-        leaves.map(([h, f]) => prism(slab2d(h, f, LEAF_MM * MM), z0, e + head)),
+        leaves.map(([h, f]) => prism(slab2d(h, f, leafMm * MM), z0, e + head)),
         closed,
       );
     } else if (o.kind === "window") {
@@ -3617,7 +3637,8 @@ function levelNodes(
           provenance: "derived",
           rule: "window-rails-reduced",
         });
-      const fd = FRAME_DEPTH_MM * MM;
+      const fd = o.frame?.depth ?? FRAME_DEPTH_MM * MM;
+      const pane = Math.min(GLASS_MM * MM, fd);
       const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm, o.hostCircle);
       if (sector) {
         // A curved host (red-team round 1): the jambs are the cut's two ends on the centreline (core
@@ -3628,10 +3649,11 @@ function levelNodes(
         const thickness = hostOf.get(o.host)?.thickness ?? fd;
         const band = (depth: number, f0?: number, f1?: number): Polygon => {
           const half = Math.min(depth, thickness) / 2;
-          return sectorBand(sector, -half, half, f0, f1);
+          const at = o.frame ? o.frame.offset * sectorSign(o, sector) : 0;
+          return sectorBand(sector, at - half, at + half, f0, f1);
         };
         const f = Math.min(0.5, fw / (sector.r * Math.abs(sector.sweep)));
-        node("window", o.id, i, [prism(band(GLASS_MM * MM), z0, z1)], extras, "glass");
+        node("window", o.id, i, [prism(band(pane), z0, z1)], extras, "glass");
         node(
           "window",
           o.id,
@@ -3653,7 +3675,7 @@ function levelNodes(
       };
       // A mitred end meets the other pane, with no jamb there to clip away.
       const mitred = o.jambForm === "parallel" ? undefined : cutEnds(o, o.width)?.mitred;
-      node("window", o.id, i, [fit(slab2d(j0, j1, GLASS_MM * MM), z0, z1)], extras, "glass");
+      node("window", o.id, i, [fit(slab2d(j0, j1, pane), z0, z1)], extras, "glass");
       node(
         "window",
         o.id,

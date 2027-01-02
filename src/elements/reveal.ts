@@ -13,6 +13,7 @@ import { evaluateIn } from "../evaluator.js";
 import type { Expr } from "../expr.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import { fmtMessage } from "../num-format.js";
+import type { ResolvedElement } from "../ir.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
 
 /** A written frame's width along the wall, mm: the 3D preview's `FRAME_WIDTH_MM`. */
@@ -37,6 +38,16 @@ export interface Reveal {
   drawn?: true;
   /** The frame's centre off the wall's centreline along its normal, mm. Absent until settled. */
   off?: number;
+}
+
+/**
+ * Where the frame of a resolved window or door stands in the thickness of its wall, mm: its middle `offset` off the
+ * wall's centreline, along the wall's normal (the side `swing in` opens to), and its `depth`. `undefined` where the
+ * statement writes neither `reveal` nor `frame`, or one that was refused: the opening then stands in the middle.
+ */
+export function openingFrame(el: ResolvedElement): { offset: number; depth: number } | undefined {
+  const r = el.kind === "window" || el.kind === "door" ? el._reveal : undefined;
+  return r?.off === undefined ? undefined : { offset: r.off, depth: r.frame };
 }
 
 /** The two clauses, each read only on the line of the word before it, its value on that line too. */

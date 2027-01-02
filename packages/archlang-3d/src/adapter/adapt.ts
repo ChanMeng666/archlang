@@ -3,7 +3,7 @@
  * `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed
  * content is present. Some facts the resolved plan keeps only in underscore fields come from the
  * core's other public outputs, and only for a plan that needs them: a reflected piece's `mirror`
- * (Plan JSON, `mirroredIds`), which windows write a `reveal` or `frame` (Plan JSON, `revealedWindows`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
+ * (Plan JSON, `mirroredIds`), a reflected sliding door's (its drawing, `mirroredDoors`), a storey's `slab`
  * (`describe()`, `authoredSlabs`) and the wall a flat `roof overhang` or a joined wing's follows (`describe()`, `followedWalls`)
  * and the height of an `outdoor` surface's `steps` (`describe()`, `stepsFacts`). So do the stools of an island
  * (`describe()`, `seatedIslands`). A plan the
@@ -83,23 +83,6 @@ const hasHanded = (storeys: readonly Storey[]): boolean =>
 export function mirroredIds(source: string, world: World | undefined, n: number): Array<ReadonlySet<string> | null> {
   return idsOfPages(source, world, n, (j) =>
     j.furniture.flatMap((f) => (f.mirror === true && f.id !== undefined ? [f.id] : [])),
-  );
-}
-
-/**
- * Per storey, the ids of the windows that write `reveal` or `frame` (card RM9.1112), read from the core's Plan JSON
- * as {@link mirroredIds} reads a reflection, and `null` (unknown) where that is. Called only for a plan that writes
- * one of the two ({@link writesReveal}). A core without the clauses writes neither field.
- */
-export function revealedWindows(
-  source: string,
-  world: World | undefined,
-  n: number,
-): Array<ReadonlySet<string> | null> {
-  return idsOfPages(source, world, n, (j) =>
-    j.openings.flatMap((o) =>
-      o.kind === "window" && o.id !== undefined && ("reveal" in o || "frame" in o) ? [o.id] : [],
-    ),
   );
 }
 
@@ -295,17 +278,6 @@ export function writesMirror(plan: PlanNode | undefined): boolean {
   return writes(plan, (n) => "mirror" in n && n.mirror !== undefined);
 }
 
-/** Whether the parsed plan, its components and imports included, writes a window's `reveal` or `frame` anywhere. */
-export function writesReveal(plan: PlanNode | undefined): boolean {
-  return writes(
-    plan,
-    (n) =>
-      "kind" in n &&
-      n.kind === "window" &&
-      (("reveal" in n && n.reveal !== undefined) || ("frame" in n && n.frame !== undefined)),
-  );
-}
-
 /** Whether `is` holds for any node of the parsed plan. */
 function writes(plan: PlanNode | undefined, is: (node: object) => boolean): boolean {
   const seen = new Set<object>();
@@ -474,7 +446,6 @@ export function adaptForDrawing(source: string, opts: AdaptOptions, sheet?: Shee
               : storeys.map(() => new Set<string>()),
           }
         : {}),
-      ...(writesReveal(res.plan ?? undefined) ? { revealed: revealedWindows(source, opts.world, storeys.length) } : {}),
       heightAuthored: writtenHeights(res.plan ?? undefined, sheet?.written),
       sheet,
       // Only a roof with planes below another storey can reach it (card RM9.420).

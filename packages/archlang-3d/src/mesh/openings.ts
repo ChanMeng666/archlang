@@ -92,6 +92,36 @@ interface JambFrame {
   quad: (u0: number, u1: number, v0: number, v1: number) => Polygon;
 }
 
+/** How deep a door's leaf is built (µm): its own 40 mm, or the whole of a shallower `frame`. */
+export const leafDepth = (o: Opening): number =>
+  Math.min(OPENING_DETAIL.slot * MM, o.frame?.depth ?? Number.POSITIVE_INFINITY);
+
+/**
+ * Where an opening's frame stands across its wall, `half` its half thickness (µm, `v` of the jamb frame): what its
+ * `frame` says, inside the wall, or `deep` either side of the middle.
+ */
+export function frameSides(o: Opening, half: number, deep: number): [lo: number, hi: number] {
+  if (!o.frame) return [-Math.min(deep, half), Math.min(deep, half)];
+  const lo = Math.max(-half, Math.round(o.frame.offset - o.frame.depth / 2));
+  return [lo, Math.min(half, lo + o.frame.depth)];
+}
+
+/**
+ * The two jambs, moved across the wall to where the opening's `frame` stands; the jambs themselves without one. A
+ * mitred end (a window run to a corner) reaches as far as the frame does there, for its cut to clip.
+ */
+export function frameJambs(o: Opening): [Pt, Pt] {
+  const f = o.frame && jambFrame(o);
+  if (!f || !o.frame) return o.jambs;
+  const { offset, depth } = o.frame;
+  const ends = o.jambForm === "parallel" ? null : cutEnds(o, f.w);
+  const at = (end: 0 | 1): number[] => [offset - depth / 2, offset + depth / 2].map((v) => ends?.u(end, v) ?? 0);
+  return [
+    f.at(ends?.mitred[0] ? Math.min(...at(0)) : 0, offset),
+    f.at(ends?.mitred[1] ? Math.max(...at(1)) : f.w, offset),
+  ];
+}
+
 function jambFrame(o: Opening): JambFrame | null {
   const [j0, j1] = o.jambs;
   const dx = j1[0] - j0[0];
@@ -1008,6 +1038,11 @@ function planDoor(
   const l = OPENING_DETAIL.lining(tm) * MM;
   const slot = (OPENING_DETAIL.slot * MM) / 2;
   const half = t / 2;
+  const [near, far] = frameSides(o, half, half);
+  const leafAt = o.frame?.offset ?? 0;
+  // At a written frame the lining is the stop the leaf closes on: none on the side a swung leaf opens to, where it
+  // would stand in the leaf's way.
+  const opens = o.frame && o.leaves?.length ? (o.swing === "out" ? -1 : 1) : 0;
   const z0 = e + o.sill;
   const zh = e + head;
   const withHead = head < top;
@@ -1025,12 +1060,12 @@ function planDoor(
   const stands: [boolean, boolean] = [bare[0] === null, bare[1] === null];
   // A door's lining is in two halves either side of its leaf's slot; a cased opening's is whole.
   const bands: Array<[number, number]> = door
-    ? half - slot >= MM
-      ? [
-          [-half, -slot],
-          [slot, half],
-        ]
-      : []
+    ? (
+        [
+          [near, leafAt - slot, -1],
+          [leafAt + slot, far, 1],
+        ] as const
+      ).flatMap(([a, b, s]): Array<[number, number]> => (b - a >= MM && s !== opens ? [[a, b]] : []))
     : [[-half, half]];
   // What the row says is what was built: no head where the sides leave no room for one (card RM9.1058).
   let headBuilt = false;
@@ -1061,7 +1096,14 @@ function planDoor(
     kind,
     id: o.id,
     field: "lining_mm",
-    value: built ? { thickness: l / MM, ...(door ? { slot: OPENING_DETAIL.slot } : {}), head: headBuilt } : "omitted",
+    value: built
+      ? {
+          thickness: l / MM,
+          ...(door ? { slot: OPENING_DETAIL.slot } : {}),
+          head: headBuilt,
+          ...(o.frame ? { depths: bands.map(([a, b]) => (b - a) / MM) } : {}),
+        }
+      : "omitted",
     provenance: "default",
     rule: built ? "door-lining-default" : "door-lining-omitted",
   });
@@ -1082,6 +1124,11 @@ function planDoor(
     const name: Face["name"] = s > 0 ? "+face" : "-face";
     if (s === panel) {
       omitted.push(`${name}:barn`);
+      continue;
+    }
+    // A casing covers the joint of a frame flush with its face, and there is none round a frame set back.
+    if ((s > 0 ? half - far : half + near) >= MM) {
+      omitted.push(`${name}:set back`);
       continue;
     }
     const [v0, v1] = s > 0 ? [half, half + p] : [-half - p, -half];
@@ -1210,7 +1257,10 @@ function planWindow(
   if (!f) return { kind: "none", result };
   const tm = t / MM;
   const half = t / 2;
-  const ff = Math.min(OPENING_DETAIL.frameHalfDepth * MM, half);
+  const [near, far] = frameSides(o, half, OPENING_DETAIL.frameHalfDepth * MM);
+  /** The frame's face toward side `s` of the wall, and the wall left beyond it there. */
+  const ff = (s: 1 | -1): number => (s > 0 ? far : -near);
+  const room = (s: 1 | -1): number => half - ff(s);
   const inside = sideOf(o, t);
   ledger.push({
     kind: "window",
@@ -1234,8 +1284,8 @@ function planWindow(
     return { kind: "none", result };
   }
   const sector = cutSector(o.cut, o.jambs, o.centre, o.jambForm, o.hostCircle);
-  // A curved host whose frame fills it from face to face, or all but 1 mm of each half: nothing has room in the cut.
-  const proud = sector !== null && half - ff <= MM;
+  // A curved host whose frame is flush with a face, or all but 1 mm: no sill or board has room in the cut there.
+  const proud = sector !== null && (room(1) <= MM || room(-1) <= MM);
   const ends = sector ? null : cutEnds(o, f.w);
   const hasSill = o.sill > 0;
   const zs = e + o.sill;
@@ -1252,15 +1302,15 @@ function planWindow(
     const shells: Array<Shell | null> = [];
     // What the row says is what was built: no side or head a micrometre deep that rounded away (card RM9.1049).
     let headBuilt = false;
-    if (half - ff >= MM && !proud) {
-      for (const s of sides) {
-        const [v0, v1] = s > 0 ? [ff, half] : [-half, -ff];
+    for (const s of sides) {
+      if (sector ? room(s) > MM : room(s) >= MM) {
+        const [v0, v1] = s > 0 ? [ff(s), half] : [-half, -ff(s)];
         const base = boardBuilt ? zs + bt : zs;
         if (sector) {
           // A millimetre off the frame: the arc's chords differ between the two bands, and the reveal
           // would otherwise overlap the frame by a sliver in the plane of its head.
           const k = sectorSign(o, sector);
-          const [a, b] = s > 0 ? [ff + MM, half] : [-half, -ff - MM];
+          const [a, b] = s > 0 ? [ff(s) + MM, half] : [-half, -ff(s) - MM];
           const band = [a * k, b * k].sort((x, y) => x - y) as [number, number];
           // One band: its two sides, then its head.
           const built = curvedLining(sector, rl, [band], base, zh, withHead, prism);
@@ -1316,7 +1366,7 @@ function planWindow(
   if (sector && !proud) {
     const k = sectorSign(o, sector);
     const band = (s: 1 | -1): [number, number] =>
-      (s > 0 ? [ff * k, half * k] : [-half * k, -ff * k]).sort((a, b) => a - b) as [number, number];
+      (s > 0 ? [ff(s) * k, half * k] : [-half * k, -ff(s) * k]).sort((a, b) => a - b) as [number, number];
     const [o0, o1] = band(sOut);
     const [i0, i1] = band(sIn);
     reveal(true);
@@ -1337,13 +1387,13 @@ function planWindow(
   const over = OPENING_DETAIL.boardOverhang(tm) * MM;
   /** A slab on side `s` from the frame's face to `reach` past the wall's, its ends at `u0`/`u1`. */
   const quadAt = (s: 1 | -1, reach: number, u0: (v: number) => number, u1: (v: number) => number): Polygon => {
-    const [va, vb] = s > 0 ? [ff, half + reach] : [-half - reach, -ff];
+    const [va, vb] = s > 0 ? [ff(s), half + reach] : [-half - reach, -ff(s)];
     return bandBetween(f, va, vb, u0, u1);
   };
   /** The same along the arc of a thin curved host, from jamb to jamb. */
   const bandAt = (arc: CutSector, s: 1 | -1, reach: number): Polygon => {
     const k = sectorSign(o, arc);
-    const [a, b] = [ff * s * k, (half + reach) * s * k].sort((x, y) => x - y) as [number, number];
+    const [a, b] = [ff(s) * s * k, (half + reach) * s * k].sort((x, y) => x - y) as [number, number];
     return sectorBand(arc, Math.max(-arc.r, a), b);
   };
   const jamb0 = (v: number): number => (ends?.mitred[0] ? ends.u(0, v) : 0);
@@ -1479,7 +1529,7 @@ function planWindow(
  * On a curved host, how the frame's `+v` reads radially: `+1` when `+v` points away from the arc's
  * centre at the opening (a band at `r + d` is then on the `+v` side for `d > 0`), else `−1`.
  */
-function sectorSign(o: Opening, sector: CutSector): 1 | -1 {
+export function sectorSign(o: Opening, sector: CutSector): 1 | -1 {
   const [j0, j1] = o.jambs;
   const [dx, dy] = [j1[0] - j0[0], j1[1] - j0[1]];
   const [nx, ny] = [-dy, dx];

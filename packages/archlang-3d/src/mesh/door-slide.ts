@@ -22,7 +22,7 @@
 import type { Opening, Polygon, Pt } from "../scene3d/types.js";
 import { slab2d } from "./extrude.js";
 import { roundUm } from "../units.js";
-import { OPENING_DETAIL } from "./openings.js";
+import { frameJambs, leafDepth, OPENING_DETAIL } from "./openings.js";
 
 const MM = 1000;
 
@@ -30,6 +30,9 @@ const MM = 1000;
 export const BYPASS_LEAF_MM = 18;
 /** A bypass panel's track off the wall's centreline (mm). */
 const BYPASS_OFFSET_MM = OPENING_DETAIL.slot / 2 - BYPASS_LEAF_MM / 2;
+
+/** The share of its wall's thickness a glazed door's panels are drawn with in the plan, the core's `PANELS_DEEP`. */
+const PANELS_DEEP = 0.6;
 
 /** One leaf as it stands: its two ends on its own centreline (in the wall's direction) and its thickness, µm. */
 export interface SlidLeaf {
@@ -41,11 +44,13 @@ export interface SlidLeaf {
 /**
  * The leaves of a sliding door at its `open`, the one toward the wall's start first for a pair and the
  * fixed one first for a bypass; `null` when the door has no such pose (another kind, the four panels of a
- * `glazed_sliding` pair, or a Scene3D without `open`). `thickness` is the host wall's, µm.
+ * `glazed_sliding` pair, or a Scene3D without `open`). `host` is the host wall's thickness, µm.
  */
-export function slidLeaves(o: Opening, thickness: number): SlidLeaf[] | null {
+export function slidLeaves(o: Opening, host: number): SlidLeaf[] | null {
+  // The plan's panels at a written `frame` are those of a wall whose panels would be as deep as it (`door-panels.ts`).
+  const thickness = Math.min(host, o.frame ? o.frame.depth / PANELS_DEEP : host);
   const { open } = o;
-  const [j0, j1] = o.jambs;
+  const [j0, j1] = frameJambs(o);
   const w = Math.hypot(j1[0] - j0[0], j1[1] - j0[1]);
   if (open === undefined || !(w > 0)) return null;
   const [ux, uy] = [(j1[0] - j0[0]) / w, (j1[1] - j0[1]) / w];
@@ -57,17 +62,19 @@ export function slidLeaves(o: Opening, thickness: number): SlidLeaf[] | null {
     depth,
   });
   const way = o.slide === "right" ? 1 : -1;
-  const full = OPENING_DETAIL.slot * MM;
+  // At a written `frame` the panels are as deep as it, within their own sizes; the plan draws them so too.
+  const full = leafDepth(o);
+  const scale = full / (OPENING_DETAIL.slot * MM);
 
   if (o.doorKind === "glazed_sliding" && o.slide === "both") return null;
   if (o.doorKind === "sliding" || o.doorKind === "glazed_sliding") {
     const len = 0.55 * w;
     // The fixed panel's track is `slide` times the wall's normal, which a reflection reverses.
-    const v = (o.mirror ? -way : way) * BYPASS_OFFSET_MM * MM;
+    const v = (o.mirror ? -way : way) * BYPASS_OFFSET_MM * MM * scale;
     const rest = way * (w / 2 - len / 2);
     return [
-      leaf(w / 2 + rest, len / 2, v, BYPASS_LEAF_MM * MM),
-      leaf(w / 2 - rest + way * (w - len) * open, len / 2, -v, BYPASS_LEAF_MM * MM),
+      leaf(w / 2 + rest, len / 2, v, BYPASS_LEAF_MM * MM * scale),
+      leaf(w / 2 - rest + way * (w - len) * open, len / 2, -v, BYPASS_LEAF_MM * MM * scale),
     ];
   }
   if (o.doorKind !== "barn" && o.doorKind !== "pocket") return null;

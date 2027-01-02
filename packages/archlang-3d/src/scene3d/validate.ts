@@ -215,6 +215,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         open: share,
         mirror: oneOf(true),
         lift: object({ rises: index, depth: index }),
+        frame: object({ offset: integer, depth: index }),
       },
     ),
   ),

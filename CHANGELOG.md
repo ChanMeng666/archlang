@@ -367,7 +367,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `bifold` door move too and are as deep as the frame. On a `barn` or a `garage` door either clause is `E_DOOR_KIND_CLAUSE`,
   with a fix that deletes both. `describe()` gives the depths as `windows[].reveal` and `doors[].reveal`, and Plan JSON, `diff` and `impact` carry the clauses. A face the plan does not single out is
   `E_REVEAL_SIDE`, and a distance and a frame deeper than the wall `E_REVEAL_DEPTH`. A plan without the clauses
-  is drawn as before. A cased opening takes neither, and the 3D preview does not build them yet.
+  is drawn as before. A cased opening takes neither. The package exports `openingFrame(element)`:
+  the frame's `offset` from the middle of the wall and its `depth`, in millimetres.
 - **L-shaped and U-shaped worktops, drawn from their back line**
   ([#2836](https://github.com/ChanMeng666/archlang/issues/2836), LB-Mike's idea):
   `furniture worktop back (100,2700) (100,100) (3700,100) depth 600 clear front 1000`. Write where the back runs and how

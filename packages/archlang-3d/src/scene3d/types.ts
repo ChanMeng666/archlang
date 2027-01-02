@@ -176,6 +176,13 @@ export interface Opening {
    * up to the panel's height, `head` − `sill`. The panel is built closed, in sections (`mesh/door-lift.ts`).
    */
   lift?: { rises: Um; depth: Um };
+  /**
+   * Where the frame of a window or a door stands in the thickness of its wall, only where the plan says so with
+   * `reveal` or `frame` (card RM9.1114): its middle `offset` off the line of the jambs toward their normal (the side
+   * a door's `swing in` opens to), and its `depth` across the wall. `jambs`, `centre` and `cut` stay where they are;
+   * a door's `leaves` already hang at the frame.
+   */
+  frame?: { offset: Um; depth: Um };
 }
 
 export interface Furniture {

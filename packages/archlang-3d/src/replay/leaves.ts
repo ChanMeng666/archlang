@@ -10,12 +10,24 @@ import type { WalkPose } from "./walk.js";
 const point = ([x, z]: Pt) => new Vector3(x / 1000, 0, z / 1000);
 const axis = new Vector3(0, 1, 0);
 
+/** The jambs, moved across the wall to where the opening's `frame` stands. */
+function jambLine({ jambs, frame }: Opening): [Pt, Pt] {
+  if (!frame) return jambs;
+  const [a, b] = jambs;
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const by = frame.offset / (Math.hypot(dx, dy) || 1);
+  return [
+    [a[0] - dy * by, a[1] + dx * by],
+    [b[0] - dy * by, b[1] + dx * by],
+  ];
+}
+
 interface Sash {
   windowKind?: string;
   hinge?: "left" | "right";
 }
 export function leafMotion(o: Opening, index: number, sash?: Sash) {
-  const [a, b] = o.jambs.map(point) as [Vector3, Vector3];
+  const [a, b] = jambLine(o).map(point) as [Vector3, Vector3];
   const leaf = o.leaves?.[index];
   if (leaf?.length === 3) {
     const pivot = point(leaf[0]);

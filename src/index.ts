@@ -736,6 +736,7 @@ export type { Edge, EdgeLoop } from "./geometry/band.js";
 export type { Arc } from "./geometry/arc.js";
 export { doorLeaves, doorSwing } from "./geometry.js";
 export type { DoorLike, DoorSwing } from "./geometry.js";
+export { openingFrame } from "./elements/reveal.js";
 export type { DoorHinge, DoorSwingDir } from "./grammar/tokens.js";
 
 /**

@@ -137,9 +137,10 @@ A GLB draws every wall in one material: a `wall … material brick` is not in th
 A room's `floor_offset` is not drawn yet: the room, its doors and its windows stand on the storey floor, and
 `assumptions` has a `room-floor-offset-omitted` row for each such room. A section or an elevation also says so in a
 note, with the level the plan gives each of these floors. It names up to eight rooms and counts the rest.
-Nor are a window's `reveal` and `frame`: its frame stands in the middle of the wall, and `assumptions` has a
-`window-reveal-omitted` row for it. Where the core cannot write the plan as Plan JSON, each
-window has a `window-reveal-unknown` row instead.
+A window or a door that writes `reveal` or `frame` has its frame, glass and leaf there in the wall, as deep as the plan
+says. The outer sill and the inner board run from the frame, so a frame near the outer face leaves a deep ledge inside. A
+door's leaf closes on a lining behind it, as deep as the rest of the frame, and only a face the frame is flush with has a
+casing. `archlang3d section` cuts them there. The splayed sides of an opening, a rebate and shutters are not built.
 A door that writes `leaf` is built that wide. No door frame fills the gap beside it, and `assumptions` has a
 `door-leaf-frame-omitted` row for it.
 

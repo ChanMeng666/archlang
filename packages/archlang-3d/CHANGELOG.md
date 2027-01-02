@@ -19,9 +19,11 @@
 - A `glazed_sliding` door with `slide both`, which the plan draws as four panels, is built as four closed panels.
   The preview does not open its middle two yet: its panels stand still in the walk, and with `--doors plan` it stays closed
   and `assumptions` has a `door-pose-plan-no-swing` row for it (card RM9.1063).
-- `assumptions` has a `window-reveal-omitted` row for each window that writes `reveal` or `frame`: the preview does not
-  build them yet, so the frame stands in the middle of its wall. Where the core cannot write the plan as Plan JSON, which
-  says which windows these are, each window has a `window-reveal-unknown` row instead (card RM9.1112).
+- A window or a door that writes `reveal` or `frame` is built where the plan puts it in the thickness of its wall, and
+  `archlang3d section` cuts it there. The outer sill and the inner board meet the frame, a door's lining is as deep as
+  its frame, and only a face the frame is flush with has a casing. An opening in the Scene3D has a new optional `frame`
+  (`offset` from the middle of the wall, and `depth`). A plan that writes neither clause is built as before
+  (#2859, card RM9.1114).
 - A door that writes `leaf` is built that wide. The preview builds no door frame, so the gap beside the leaf stays open, and
   `assumptions` has a `door-leaf-frame-omitted` row for each such door (#2857).
 
