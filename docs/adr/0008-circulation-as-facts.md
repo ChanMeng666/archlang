@@ -389,7 +389,9 @@ can move from one doorway of it to the next without touching a wall or a column.
 - **One warning for each narrow place.** Two places between the same two walls are both reported; one stretch of even
   width is reported once, for the first room past it.
 - **The work is counted.** All the grids of a run, over all its storeys, share 3,000,000 reads, paid for before they are made. Past them the
-  storey's lines are left out whole, `circulation.sides_omitted` says so, and `lint` files `plan-budget`.
+  storey's lines are left out whole, `circulation.sides_omitted` says so, and `lint` files `plan-budget`. Every storey
+  is read once first, lowest first, in `lint` as in `describe()`. Reading a storey again with a door wider, to check a
+  hint, comes out of what is left (RM9.1046).
 
 Not included: furniture in a passage against a wall (a later step, after the examples it would report are
 corrected), and the walls of every other room, where many of the reports would be false.

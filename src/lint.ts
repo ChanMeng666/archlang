@@ -17,7 +17,7 @@
  */
 
 import { repeatedOfStools } from "./seating-stools.js";
-import type { NavStats } from "./analyze/nav-grid.js";
+import { type NavStats, readStoreysFirst } from "./analyze/nav-grid.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { carryHint } from "./lint/carried.js";
 import { checkExpectations, expectUnfulfilled, type RoomNames } from "./lint/rules/expectations.js";
@@ -35,6 +35,7 @@ import {
   type BuildingContext,
   buildLintContext,
   type LintCategory,
+  type LintContext,
   type LintLayer,
   type LintRule,
   type LintStage,
@@ -43,6 +44,7 @@ import { foldCoverage, type LintCoverage, type LintUnclassifiedRoom, type SkipNo
 import { ONCE_PER_PLACEMENT_CODES } from "./lint/rules/dims.js";
 import { provenForAll, unfitForAll } from "./lint/fix-for-all.js";
 import { additionalSwingFindings } from "./lint/rules/doors.js";
+import { readStoreyPassages } from "./lint/rules/circulation-facts.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { carryOverprint } from "./lint/overprint-ref.js";
 import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
@@ -341,7 +343,15 @@ function lintRun(
   return out;
 }
 
+/** A storey's context, and the rule running on it, under whose family a skip is filed. */
+interface OpenStorey {
+  ctx: LintContext;
+  rule: LintRule;
+}
+
 interface StoreyPass {
+  /** The storey, where it was opened before its turn. */
+  open?: () => OpenStorey;
   offWall?: ReturnType<typeof offWallReports>;
   checks?: readonly LintRule[];
   /** The codes the caller left out ({@link LintOptions.skip}). The context keeps every rule: a hint of
@@ -411,10 +421,20 @@ function lintResolved(
       if (shared.size) for (const { building } of storeys) if (building) building.sharedDims = shared;
     }
     shareDoorStatements(storeys);
-    const out = storeys.flatMap((st) => {
+    // The passages of every storey are read before any of them is read again with its doors wider, so each is read as
+    // far as `describe()` reads it. One context a storey: what was read for it is there when its rules run.
+    const open = storeys.map((st) => {
+      let it: OpenStorey | undefined;
+      return () => (it ??= openStorey(st.ir, rules, LINT_RULES, st.building, notes, work, st.level, runtime));
+    });
+    const stats: NavStats = work;
+    readStoreysFirst(stats, () => {
+      for (const o of open) readStoreyPassages(o().ctx);
+    });
+    const out = storeys.flatMap((st, i) => {
       pushAll(unclassified, unclassifiedRooms(st.ir, st.level));
-      return lintStorey(st.ir, rules, st.building, notes, work, st.level, runtime, pass).map((d) =>
-        carry(d, { ...d, level: st.level }),
+      return lintStorey(st.ir, rules, st.building, notes, work, st.level, runtime, { ...pass, open: open[i]! }).map(
+        (d) => carry(d, { ...d, level: st.level }),
       );
     });
     return {
@@ -592,6 +612,43 @@ function withoutFixes(d: Diagnostic): Diagnostic {
   return rest;
 }
 
+/** The context of one resolved plan, for {@link lintOne}. */
+function openStorey(
+  ir: ResolvedPlan,
+  rules: LintRuleset,
+  checks: readonly LintRule[],
+  building: BuildingContext | undefined,
+  notes: SkipNote[],
+  work: LintWork,
+  level?: number,
+  runtime?: Runtime,
+): OpenStorey {
+  const open = { rule: LINT_RULES[0]! } as OpenStorey;
+  // The coverage seam: a rule's `ctx.skip(...)` is filed under the family of the rule
+  // running, which the fold — not the rule — supplies.
+  open.ctx = buildLintContext(
+    ir,
+    rules,
+    checks,
+    building,
+    (reason, room, cap, host, inRun, codes) =>
+      notes.push({
+        rule: open.rule.name,
+        family: open.rule.family,
+        reason,
+        ...(room ? { room } : {}),
+        ...(level !== undefined ? { level } : {}),
+        ...(cap ? { cap } : {}),
+        ...(host && !host.arc ? { straightHost: true } : {}),
+        ...(inRun ? { inRun } : {}),
+        ...(codes ? { codes } : {}),
+      }),
+    work,
+    runtime,
+  );
+  return open;
+}
+
 /** Fold the ordered rule list over one resolved plan (one storey, or the whole plan). */
 function lintOne(
   ir: Parameters<typeof buildLintContext>[0],
@@ -604,29 +661,8 @@ function lintOne(
   pass?: StoreyPass,
 ): Diagnostic[] {
   const checks = pass?.checks ?? LINT_RULES;
-  // The coverage seam: a rule's `ctx.skip(...)` is filed under the family of the rule
-  // running, which the fold — not the rule — supplies.
-  let current = LINT_RULES[0]!;
-  const ctx = buildLintContext(
-    ir,
-    rules,
-    checks,
-    building,
-    (reason, room, cap, host, inRun, codes) =>
-      notes.push({
-        rule: current.name,
-        family: current.family,
-        reason,
-        ...(room ? { room } : {}),
-        ...(level !== undefined ? { level } : {}),
-        ...(cap ? { cap } : {}),
-        ...(host && !host.arc ? { straightHost: true } : {}),
-        ...(inRun ? { inRun } : {}),
-        ...(codes ? { codes } : {}),
-      }),
-    work,
-    runtime,
-  );
+  const open = pass?.open?.() ?? openStorey(ir, rules, checks, building, notes, work, level, runtime);
+  const { ctx } = open;
   if (pass?.roomNames && expectedWarnings.has(ir)) pass.roomNames.set(level, ctx.nameOf);
   const out: Diagnostic[] = [];
   // Only standalone reports need this compile warning. A distant point can still have a
@@ -662,7 +698,7 @@ function lintOne(
   const carried = carryHint(ctx);
   const repeated = repeatedOfStools(ctx.furniture);
   for (const rule of checks) {
-    current = rule;
+    open.rule = rule;
     const unwanted = pass?.skip?.size ? rule.codes.filter((c) => pass.skip!.has(c)) : [];
     if (unwanted.length > 0) {
       const none = unwanted.length === rule.codes.length;
