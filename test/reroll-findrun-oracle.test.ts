@@ -32,7 +32,7 @@ import {
   rerollWith,
 } from "../src/reroll.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
-import { runs } from "./setup/fast-check.js";
+import { fuzzOptions, runs } from "./setup/fast-check.js";
 
 // ======================================================================================
 // ORACLE — verbatim from src/reroll.ts before the linear findRun (feat/math-robustness
@@ -465,7 +465,7 @@ const syntheticList: fc.Arbitrary<Statement[]> = fc
 // ---- the properties -------------------------------------------------------------------
 
 describe("findRun — linear forward pass equals the old shrinking search", () => {
-  it("parsed sources: equal at every start index of every statement list", { timeout: 30_000 }, () => {
+  it("parsed sources: equal at every start index of every statement list", fuzzOptions(30_000), () => {
     let found = 0;
     let trimmed = 0;
     fc.assert(
@@ -493,43 +493,47 @@ describe("findRun — linear forward pass equals the old shrinking search", () =
     expect(trimmed).toBeGreaterThan(0);
   });
 
-  it("synthetic trees (NaN, ±Infinity, −0, key/length/leaf-type differences): equal at every start", {
-    timeout: 30_000,
-  }, () => {
-    let found = 0;
-    fc.assert(
-      fc.property(syntheticList, (stmts) => {
-        for (let i = 0; i < stmts.length; i++) {
-          const want = oracleFindRun(stmts, i);
-          expect(newFindRun(stmts, i)).toEqual(want);
-          if (want) found++;
-        }
-      }),
-      // Seeded: the claim after the call is a non-vacuity one (test/fast-check-policy.test.ts).
-      { numRuns: runs(5000), seed: 20261111 },
-    );
-    expect(found).toBeGreaterThan(0);
-  });
+  it(
+    "synthetic trees (NaN, ±Infinity, −0, key/length/leaf-type differences): equal at every start",
+    fuzzOptions(30_000),
+    () => {
+      let found = 0;
+      fc.assert(
+        fc.property(syntheticList, (stmts) => {
+          for (let i = 0; i < stmts.length; i++) {
+            const want = oracleFindRun(stmts, i);
+            expect(newFindRun(stmts, i)).toEqual(want);
+            if (want) found++;
+          }
+        }),
+        // Seeded: the claim after the call is a non-vacuity one (test/fast-check-policy.test.ts).
+        { numRuns: runs(5000), seed: 20261111 },
+      );
+      expect(found).toBeGreaterThan(0);
+    },
+  );
 
-  it("lemma: collectSlots(n0…nL) is non-null iff every collectSlots([n0, ni]) is, with the same slots", {
-    timeout: 30_000,
-  }, () => {
-    fc.assert(
-      fc.property(syntheticList, (stmts) => {
-        if (stmts.length < 2) return;
-        const whole = newCollectSlots(stmts);
-        const pairs = stmts.slice(1).map((s) => newCollectSlots([stmts[0], s]));
-        expect(whole === null).toBe(pairs.some((p) => p === null));
-        if (whole === null) return;
-        const rebuilt = whole.map((_, k) => [pairs[0]![k]![0]!, ...pairs.map((p) => p![k]![1]!)]);
-        for (const p of pairs) expect(p!.length).toBe(whole.length);
-        expect(rebuilt).toEqual(whole);
-      }),
-      { numRuns: runs(5000) },
-    );
-  });
+  it(
+    "lemma: collectSlots(n0…nL) is non-null iff every collectSlots([n0, ni]) is, with the same slots",
+    fuzzOptions(30_000),
+    () => {
+      fc.assert(
+        fc.property(syntheticList, (stmts) => {
+          if (stmts.length < 2) return;
+          const whole = newCollectSlots(stmts);
+          const pairs = stmts.slice(1).map((s) => newCollectSlots([stmts[0], s]));
+          expect(whole === null).toBe(pairs.some((p) => p === null));
+          if (whole === null) return;
+          const rebuilt = whole.map((_, k) => [pairs[0]![k]![0]!, ...pairs.map((p) => p![k]![1]!)]);
+          for (const p of pairs) expect(p!.length).toBe(whole.length);
+          expect(rebuilt).toEqual(whole);
+        }),
+        { numRuns: runs(5000) },
+      );
+    },
+  );
 
-  it("lemma: isArithmeticProgression is prefix-closed (every prefix of length ≥ 2)", { timeout: 30_000 }, () => {
+  it("lemma: isArithmeticProgression is prefix-closed (every prefix of length ≥ 2)", fuzzOptions(30_000), () => {
     const vals = fc.oneof(
       fc.array(numValue, { minLength: 2, maxLength: 12 }),
       fc
@@ -558,7 +562,7 @@ describe("findRun — linear forward pass equals the old shrinking search", () =
 });
 
 describe("reroll() — identical suggestions with the new finder and with the oracle", () => {
-  it("generated sources", { timeout: 300_000 }, async () => {
+  it("generated sources", { timeout: 120_000 }, async () => {
     // The equality law runs unseeded: a fresh sample on every run.
     await fc.assert(
       fc.asyncProperty(archSource, async (src) => {
@@ -569,7 +573,7 @@ describe("reroll() — identical suggestions with the new finder and with the or
     );
   });
 
-  it("generated sources — the seeded sample offers at least one suggestion", { timeout: 300_000 }, async () => {
+  it("generated sources — the seeded sample offers at least one suggestion", { timeout: 120_000 }, async () => {
     // Unseeded, ~0.5 % of 60-case runs offer nothing (no defect), so the non-vacuity
     // check pins a seed that is known to offer.
     let offered = 0;

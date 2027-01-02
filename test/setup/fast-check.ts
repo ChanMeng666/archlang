@@ -24,6 +24,12 @@ export const FC_SCALE = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 /** `n` runs at the current scale, never fewer than 1. */
 export const runs = (n: number): number => Math.max(1, Math.round(n * FC_SCALE));
 
+/** Keep the runner's own default (including coverage) unless the property draws extra cases. */
+export function fuzzOptions(baseMs?: number, scale = FC_SCALE) {
+  if (baseMs === undefined && scale <= 1) return {};
+  return { timeout: Math.min(120_000, Math.round((baseMs ?? 5_000) * Math.max(1, scale))) };
+}
+
 /**
  * A non-vacuity floor that counts what the runs produced ("at least 40 of 50 plans had faces")
  * follows the run count down: `floorAt(40)` is 40 at scale 1 and above (a PR, nightly), and below

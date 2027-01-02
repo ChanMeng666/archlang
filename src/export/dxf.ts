@@ -17,6 +17,9 @@
  * layer to a DXF layer name. DXF's Y axis points up while ArchLang's points down,
  * so every Y is negated to keep plans right-side-up in CAD.
  *
+ * Of the page chrome, the north arrow and the title block are written, each on a layer of its own
+ * (`./dxf-sheet-marks.ts`), and the scale bar is not.
+ *
  * The HEADER declares the drawing unit (`$INSUNITS` 4 = millimetres, `$MEASUREMENT` 1 =
  * metric), so a CAD program inserts the plan at its true size instead of guessing.
  *
@@ -77,6 +80,7 @@ import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 import { ROUTE_KINDS, type RouteKind } from "../ast.js";
 import { minorArcDegrees } from "../geometry/dim-side.js";
+import { NORTH_ARROW_LAYER, sheetMarks, TITLE_BLOCK_LAYER } from "./dxf-sheet-marks.js";
 import { type BoardsField, boardsSeamPoint, DEFAULT_MATERIAL, type HatchSpec, NEW_WORK_FILL } from "../hatches.js";
 import { dxfPatternName, hatchHairlineMm, isSolidFill } from "./hatch-facts.js";
 import {
@@ -848,6 +852,14 @@ const HEADROOM_DXF_LAYER: DxfLayer = { name: HEADROOM_LAYER, color: 8, pen: "ext
 const WOFLV_DXF_LAYER: DxfLayer = { name: WOFLV_TABLE_LAYER, color: 8, pen: "thin" };
 
 /**
+ * The sheet marks' layers, one each so a CAD user freezes either alone: the north arrow and the title
+ * block, `thin` and grey as the rest of `A-ANNO`. Each is declared only on a drawing that draws its
+ * mark ({@link sheetMarks}).
+ */
+const NORTH_DXF_LAYER: DxfLayer = { name: NORTH_ARROW_LAYER, color: 8, pen: "thin" };
+const TITLE_DXF_LAYER: DxfLayer = { name: TITLE_BLOCK_LAYER, color: 8, pen: "thin" };
+
+/**
  * The opt-in layers written apart, after every other entity and table row, in this order: each one's
  * entities, then its row, so a layer earlier in the list numbers as it does without the later ones.
  */
@@ -876,6 +888,7 @@ function layerRows(used: ReadonlySet<string>): DxfLayer[] {
     ...rail,
     ...routes,
     ...extra,
+    ...[NORTH_DXF_LAYER, TITLE_DXF_LAYER].filter((l) => used.has(l.name)),
   ];
 }
 
@@ -1790,10 +1803,10 @@ function emit(b: DxfBuilder, node: SceneNode): void {
 }
 
 /** The CAD file leaves the scale bar to the plotted sheet, so its band normally holds the note.
- * A pinned label or a rotated dimension may reach into that band. In that case fit the note
- * into the free horizontal space between the actual text boxes in either sheet margin.
- * Returns the box the file's extents have to hold for it. */
-function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box {
+ * A pinned label, a rotated dimension or a sheet mark may reach into that band. In that case fit the
+ * note into the free horizontal space between the actual text boxes, and the marks, in either sheet
+ * margin. Returns the box the file's extents have to hold for it. */
+function writeAreaNote(out: DxfBuilder, scene: Scene, note: string, marks: readonly SceneNode[]): Box {
   const { bounds, sizes, chrome } = scene;
   const page = scene.sheet?.page ?? {
     x: bounds.minX - (chrome?.margin.left ?? sizes.margin),
@@ -1809,6 +1822,11 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box {
   const band = chrome ? chrome.scaleBar.y0 + chrome.scaleBar.hgt : bottom - fs;
   const row = Math.max(page.y + fs, Math.min(bottom - fs, band));
   const boxes = scene.nodes.flatMap(({ prim }) => (prim.t === "text" ? [textBox(prim, inkExtent(prim).w).box] : []));
+  for (const mark of marks) {
+    const box = emptyBox();
+    growNode(box, mark);
+    boxes.push(box);
+  }
   const spans = boxes.sort((a, b) => a.minX - b.minX);
   let best = { x: inset, y: row, size: 0 };
   // Each tested row is outside the plan, or in the band the chrome reserved below the dimensions.
@@ -1903,6 +1921,13 @@ export function toDxf(
     if (write) write(b);
     else emit(lastOf(node) ?? b, node);
   }
+  // The north arrow and the title block, after everything the plan draws so that they renumber none of
+  // it. They stand round a drawing: a plan that draws nothing has neither.
+  const marks = extents.minX <= extents.maxX ? sheetMarks(scene) : [];
+  for (const mark of marks) {
+    growNode(extents, mark);
+    emit(b, mark);
+  }
   // The tables are built after the entities so the LAYER table can declare exactly the
   // conditional layers they referenced, and the tables exactly the blocks they made. Handles
   // follow one fixed order: the objects every file holds and the linetypes, the block records,
@@ -1929,7 +1954,7 @@ export function toDxf(
   // Allocate the optional note last, so existing entity and table handles keep their identities.
   const footer = new DxfBuilder(b.used, undefined, scene.sizes.hatchGap);
   const note = scene[AREA_BASIS_NOTE] ?? ((scene.walls ?? scene.hatches) as { areaBasisNote?: string })?.areaBasisNote;
-  if (note) growBox(extents, writeAreaNote(footer, scene, note));
+  if (note) growBox(extents, writeAreaNote(footer, scene, note, marks));
   const drawn = extents.minX <= extents.maxX ? extents : undefined;
   footer.pair(0, "ENDSEC");
   const endEntities = placeEntities(footer.toString(), ids.modelRecord, h);

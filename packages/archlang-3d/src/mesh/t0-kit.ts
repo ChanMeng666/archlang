@@ -130,6 +130,26 @@ export const P = (
   more: Partial<Part> = {},
 ): Part => ({ x0, x1, z0, z1, y0, y1, mat, ...more });
 
+/** A part thinner than this (mm) on any axis is left out: a detail the footprint has no room for. */
+const MIN_PART_MM = 1;
+
+/**
+ * `p` clipped to the footprint (half-extents `hw`, `hd`) and to the heights `y0..y1`, or `null` when the
+ * clip leaves it thinner than `MIN_PART_MM`. Symmetric about x = 0, so a mirrored pair stays one.
+ */
+export function clipPart(p: Part, hw: number, hd: number, y0: number, y1: number): Part | null {
+  const q: Part = {
+    ...p,
+    x0: Math.max(p.x0, -hw),
+    x1: Math.min(p.x1, hw),
+    z0: Math.max(p.z0, -hd),
+    z1: Math.min(p.z1, hd),
+    y0: Math.max(p.y0, y0),
+    y1: Math.min(p.y1, y1),
+  };
+  return q.x1 - q.x0 >= MIN_PART_MM && q.z1 - q.z0 >= MIN_PART_MM && q.y1 - q.y0 >= MIN_PART_MM ? q : null;
+}
+
 /**
  * `n` intervals across `[-half, half]`, `gap` apart, symmetric by construction: interval `n-1-k`
  * is interval `k` negated exactly, so a row of doors or cushions is its own mirror image.
