@@ -18,7 +18,7 @@
 
 import type { CompileOptions } from "../types.js";
 import type { Diagnostic } from "../diagnostics.js";
-import { importResvg } from "../optional-import.js";
+import { importResvg, optionalDepError } from "../optional-import.js";
 import type { Scene } from "../scene.js";
 import { BUNDLED_FONT_FAMILY, bundledFontPath, glyphDiagnostics, planFonts } from "./font.js";
 import { renderSvg } from "./svg.js";
@@ -122,10 +122,8 @@ export async function renderPngFromSvg(svg: string, opts: PngOptions = {}): Prom
   let Resvg: typeof import("@resvg/resvg-js").Resvg;
   try {
     ({ Resvg } = await importResvg());
-  } catch {
-    throw new Error(
-      "PNG export needs the optional dependency '@resvg/resvg-js'. Install it: npm install @resvg/resvg-js",
-    );
+  } catch (e) {
+    throw optionalDepError("PNG", e);
   }
 
   // Roboto has no CJK glyphs. resvg falls back glyph by glyph across the

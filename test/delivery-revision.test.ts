@@ -666,6 +666,7 @@ group("a change nobody asked for", () => {
       "seating top stools 3 overhang 300",
       "seating",
     ],
+    ["furniture worktop id=i back (500,500) (2900,500)", "depth 600", "depth 700", "back"],
     [
       "furniture bed at (3000,3000) size 900x900\n  furniture desk id=i at (500,500) size 1200x600 rotate 0",
       "",
@@ -680,6 +681,29 @@ group("a change nobody asked for", () => {
   it.each(aside.filter(([, , , field]) => field))("reads `%s` with `%s` and with `%s`", (line, from, to, field) => {
     const s = pair(plan(`${shell}\n  ${line} ${from}`), plan(`${shell}\n  ${line} ${to}`));
     expect(s.problems.map((p: Any) => p.no).join(" ")).toMatch(new RegExp(`change\\.1\\.\\w+\\.i\\.${field}( |$)`));
+  });
+
+  it("gives a door's own sizes in mm, as its width", () => {
+    const door = (rest: string) => plan(`${shell}\n  door id=i on w at 2000 width 1000 ${rest}`);
+    const s = pair(door("leaf 838 clear opening 800"), door("leaf 826"));
+    expect(s.changes.map((c: Any) => [c.field, c.before_shown, c.after_shown, c.unit])).toEqual([
+      ["leaf", "838 mm", "826 mm", "mm"],
+      ["clearOpening", "800 mm", "none", "mm"],
+    ]);
+  });
+
+  it("reads a back line written from its other end as the same piece", () => {
+    const line = (rest: string) => plan(`${shell}\n  furniture worktop id=i back ${rest}`);
+    const turned = pair(
+      line("(500,2500) (500,500) (2900,500) depth 600"),
+      line("(2900,500) (500,500) (500,2500) depth 600 side right"),
+    );
+    expect(turned.changes).toEqual([]);
+    const moved = pair(
+      line("(500,2500) (500,500) (2900,500) depth 600"),
+      line("(3000,500) (500,500) (500,2500) depth 600 side right"),
+    );
+    expect(nos(moved.changes).join(" ")).toContain("furniture.i.back");
   });
 
   it("does not let an asked line vouch for what else is written in it", () => {

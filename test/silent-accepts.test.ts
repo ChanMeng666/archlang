@@ -653,6 +653,25 @@ suite("W_LENGTH_IN_METRES on an opening's width and a polygon room (U.2a)", () =
       expect(found(plan(`${shell}  ${on} width 0.9`)), on).toHaveLength(1);
   });
 
+  it("a door's `leaf` and `clear opening` are judged as its `width` is, each on its own", () => {
+    const sized = (sizes: string, more = "", w = "900") => wide("door", `${w} ${sizes}`, more);
+    const [d, ...rest] = found(sized("leaf 0.8"));
+    expect(rest).toEqual([]);
+    expect(d!.message).toContain("leaf 0.8 is read as 0.8 mm: lengths are millimetres");
+    expect(d!.hints).toEqual(["If you meant metres, write `leaf 800`."]);
+    expect(hints(sized("clear opening 0.7"))).toEqual([["If you meant metres, write `clear opening 700`."]]);
+    const all = sized("leaf 0.8 clear opening 0.7", "", "0.9");
+    expect(found(all).map((x) => all.slice(x.span!.start, x.span!.end))).toEqual(["0.9", "0.8", "0.7"]);
+    clean(sized("leaf 800 clear opening 700"));
+    for (const quiet of ["leaf 10", "leaf 0.8m", "leaf 8mm", "clear opening 10", "clear opening 0.7m"])
+      expect(found(sized(quiet)), quiet).toEqual([]);
+    expect(hints(sized("leaf L", "  let L = 0.8\n"))).toEqual([WHERE_SET]);
+    // A size that does not fit is that error alone, and neither goes to the grid.
+    expect(found(sized("leaf 9", "", "8mm"))).toEqual([]);
+    expect(raised(sized("leaf 826", "  grid 100\n"))).toEqual([]);
+    expect(hints(sized("leaf 2.75").replace("units mm", "units ft"))[0]![0]).toContain("`leaf 2.75ft`");
+  });
+
   it("a polygon room written in metres gives its ring in millimetres, and the ring pasted in clears it", () => {
     const src = ring('(0,0) (4,0) (4,3.25) (2,3.25) (-1.5,3) label "L"');
     const [d, ...rest] = found(src);

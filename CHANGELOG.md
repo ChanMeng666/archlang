@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A door, window or opening `width` under 10 mm, such as `width 0.9`, and a `polygon` room with every
   coordinate under 100 mm now raise `W_LENGTH_IN_METRES`, as a room or furniture size does. They were drawn a few
   millimetres wide and nothing named the unit as the cause. Where the lengths are written as numbers the hint gives the clause in millimetres (`width 900`).
+  A door's `leaf` and `clear opening` are read by the same rule (`leaf 0.8`), and so is the `depth` of furniture drawn from
+  its `back` line (`depth 0.6`).
   A length written with its unit, such as `0.9m` or `8mm`, is not reported. One worked out from it can be (`width 2 * 4mm`). The
   drawing doesn't change. A plan with such a length
   can now fail `lint --strict`. See [`W_LENGTH_IN_METRES`](https://archlang.uk/error-codes#w_length_in_metres).
@@ -60,6 +62,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reports `E_INTENT_INFEASIBLE`. `SYNONYMS_VERSION` is 2: never compare
   scores or evaluation rates from before and after this change. Drawings, `describe` and `lint` are unchanged. See
   [concept matching](https://github.com/ChanMeng666/archlang/blob/main/docs/intent.md#concept-matching).
+- The MCP `lint` tool says which checks did not run on the plan, and why, in a new `skipped_checks` field (the same
+  rows as `validate` gives with `strict`). Without it an empty list read as a clean plan.
+- The MCP `edit` tool gives an `error` with each refusal: a sentence on what stopped it and the next step. It gave
+  only the `reason` code.
+- The hints, fixes and reasons the MCP servers return are in the words of their own tools, `explain` included. They
+  named commands and flags of the command line, which an MCP client may not have. The command line's own words, and
+  every code, position and edit, are unchanged.
+- **Behaviour change.** `compile()` reports an option it cannot use: a name it does not know, or a value of the wrong
+  kind, such as `theme: "blueprint"` where it takes `THEMES.blueprint`. The report is the new warning
+  `W_COMPILE_OPTION`, and the plan is still drawn. It used to say nothing, so a program in plain JavaScript can now
+  see a warning it did not have; TypeScript already refused these calls.
+- Input validation of the `source` argument: a wrong call now gets a sentence that names what was passed and what to
+  pass instead. `archlang.compile()` in Python does the same from its next release.
+- `toPdf` and `renderPng` ask for `pdfkit` or `@resvg/resvg-js` to be installed only where Node.js does not find it. In
+  a web page or a Worker, and where the installed package does not load, they give the reason and say where the export
+  runs.
+- [Embed a floor plan](https://archlang.uk/embed) says what a Cloudflare Worker needs, and no longer gives an outdated
+  size for the standalone element. The programs on
+  [the JavaScript page](https://archlang.uk/javascript) also check in a strict `.ts` file, and a plan with a mistake
+  stops them with that mistake.
+- Joining a drawing's walls holds less memory, and what it indexes stays bounded. No limit moves and no drawing changes.
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
@@ -356,12 +379,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depths as `windows[].reveal`, and Plan JSON, `diff` and `impact` carry the clauses. A face the plan does not single out is
   `E_REVEAL_SIDE`, and a distance and a frame deeper than the wall `E_REVEAL_DEPTH`. A plan without the clauses
   is drawn as before. Doors and cased openings do not take them yet, and the 3D preview does not build them yet.
+- **L-shaped and U-shaped worktops, drawn from their back line**
+  ([#2836](https://github.com/ChanMeng666/archlang/issues/2836), LB-Mike's idea):
+  `furniture worktop back (100,2700) (100,100) (3700,100) depth 600 clear front 1000`. Write where the back runs and how
+  deep the piece is, and ArchLang works out the front. `side right` puts it on the other side of the line. It works for
+  `worktop`, `counter` and words that are not a catalogued kind, with up to five segments at right angles. Every segment has its own
+  front: `clear front` is measured from each, the opposite arm of a U counts, and the piece has one warning, for the shortest depth.
+  `describe()` lists the `back` and the `fronts`, and Plan JSON carries `back`, `depth` and `side`. Sofas, other
+  kinds and other angles are refused for now, and the message says what works ([guide](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#drawn-from-the-back-line)).
 - A tall cabinet can list what it holds from the floor up, such as a wall oven with a microwave over it:
   `furniture tall_cabinet … sections height 2400 { drawer height 300 oven height 600 microwave height 450 cabinet
   height 1050 }`. A section is a `drawer`, an `oven`, a `microwave` or a `cabinet`, and a `tall_cabinet`, `pantry` or
   `larder` takes up to 24 of them. Their heights must add up to the cabinet's, or `E_FURN_SECTIONS` gives both totals.
   The plan draws the same one cabinet, and the checks and the fixture schedule count it once. `describe()` reports
   `height_mm` and `sections`, and Plan JSON and `arch fmt` keep the block. A plan without it is unchanged (#2782).
+- A `hinged` or `double` door can state its own sizes beside the hole in the wall: `leaf <mm>`, the door that hangs
+  in it, and `clear opening <mm>`, what it leaves to walk through (`door on w at 1500 width 900 leaf 826 clear
+  opening 765`). The leaf is drawn, and swings, at its own size, centred in the hole. `W_DOOR_CLEARANCE` and the
+  swing rules read the leaf, and the walking checks read the clear opening in place of their estimate. On a
+  `double` door `leaf` is one leaf and `clear opening` is the width with both open, of which the
+  checks read half, one leaf. Sizes that do not fit are the new error `E_DOOR_LEAF`.
+  `describe()`, Plan JSON, `format`, `diff` and `schedule openings` carry both. A plan that writes neither draws, describes
+  and lints as before. ([#2839](https://github.com/ChanMeng666/archlang/issues/2839))
 - `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
   documentation is, and `--version` (or `-V`) prints its version. It used to print nothing and wait for a client. Started any
   other way, the server is unchanged.
@@ -420,6 +459,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   How high a door between two floors steps is not checked, and a stair still climbs the storey's height.
   [The room clause](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#room),
   asked for and begun by luhtfiimanal in [#2693](https://github.com/ChanMeng666/archlang/issues/2693).
+  `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW` and `W_BED_HEAD_AT_WINDOW` read the sill of a window between two
+  floors from the floor the piece stands on. `archlang diff`, `impact` and `--lock` take `floor_offset 0` and no
+  clause as the same floor, and report every other change of it.
 - `W_OVERALL_NOT_DIMENSIONED`, a new lint warning, says when `dims auto overall` or `dims auto all` leaves an overall
   dimension out because it cannot read where a curved outline ends. It was left out in silence. A `dim` of your own
   across the building ends the warning. A building whose walls are all arcs, which shows its radii instead, is not

@@ -56,7 +56,9 @@ function simplified(ring: Vertex[]): Vertex[] {
   return out;
 }
 
-export function roomAsRewritten(room: RRoom) {
+/** `floor_offset 0` is the floor a room stands on without the clause (RM9.1100), so it is as if not written. */
+export function roomAsRewritten(written: RRoom) {
+  const room = written.floorOffset === 0 ? { ...written, floorOffset: undefined } : written;
   if (!room.poly || room.circle) return room;
   // The exact boundary determines the bounds. Their drift can compound two
   // small endpoint errors, so compare the independent coordinates only.

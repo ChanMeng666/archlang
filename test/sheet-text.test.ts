@@ -96,10 +96,12 @@ suite("sheet text: the keys", () => {
     // that wall's `load_bearing` draws the annotation's row (RM9.63);
     // `schedule outdoor` draws the OUTDOOR SCHEDULE's caption and headings (RM9.80). Nor are the
     // route rows (RM9.79): a route of each kind, each kind shown, draws all four. Nor is the roof window's
-    // row (RM9.146): a roof window over the ground floor draws it.
+    // row (RM9.146): a roof window over the ground floor draws it. Nor are the schedule's LEAF and CLEAR: a door
+    // that writes both sizes draws them.
     const every = (head: string): string =>
       everyWord(head)
         .replace("  schedule openings\n", "  schedule openings\n  schedule outdoor\n  schedule fixtures\n")
+        .replace("width 800 wall partition", "width 800 leaf 726 clear opening 665 wall partition")
         .replace('label "Living"', 'label "Living" floor tile')
         .replace("wall id=pa partition thickness 100 {", "wall id=pa partition thickness 100 status new load_bearing {")
         .replace(

@@ -15,6 +15,7 @@ import type { Point } from "../ast.js";
 import type { AccessEdge } from "../analyze.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { RDoor } from "../ir.js";
+import { clearOf } from "./clear-width.js";
 
 /** A hinged leaf on a straight run: its latch jamb, and the way from there to its hinge. */
 interface Leaf {
@@ -35,6 +36,12 @@ const closeOntoOne = (p: Leaf, q: Leaf): boolean =>
   Math.hypot(p.latch.x - q.latch.x, p.latch.y - q.latch.y) <= VERTEX_EPS &&
   p.toHinge.x * q.toHinge.x + p.toHinge.y * q.toHinge.y < 0 &&
   Math.abs(p.toHinge.x * q.toHinge.y - p.toHinge.y * q.toHinge.x) / Math.hypot(p.toHinge.x, p.toHinge.y) <= VERTEX_EPS;
+
+/** The clear width of a pair: that of the leaf that leaves more, and what it was read from. */
+const widerOf = (a: AccessEdge, b: AccessEdge): Pick<AccessEdge, "estimatedClearWidth" | "clearOpening"> => {
+  const { estimatedClearWidth, clearOpening } = clearOf(b) > clearOf(a) ? b : a;
+  return { estimatedClearWidth, ...(clearOpening !== undefined ? { clearOpening } : {}) };
+};
 
 /**
  * `edges` with the two leaves of each pair joined into one edge, at the first leaf's place and with
@@ -78,11 +85,13 @@ export function pairLeaves(
         const first = there!.splice(at, 1)[0]!.i;
         const a = edges[first]!;
         const b = edges[i]!;
+        // The written figure, if any, is the one of the leaf read.
+        const { clearOpening: _, ...rest } = a;
         joined.set(first, {
-          ...a,
+          ...rest,
           leaves: [a.doorId, b.doorId],
           nominalWidth: a.nominalWidth + b.nominalWidth,
-          estimatedClearWidth: Math.max(a.estimatedClearWidth, b.estimatedClearWidth),
+          ...widerOf(a, b),
         });
         dropped.add(i);
         return;

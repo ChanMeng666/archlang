@@ -105,6 +105,8 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
     out.push(s.width);
     if (s.open !== undefined) out.push(s.open);
     if (s.liftHigh !== undefined) out.push(s.liftHigh);
+    if (s.leaf !== undefined) out.push(s.leaf);
+    if (s.clearOpening !== undefined) out.push(s.clearOpening);
     if (s.head !== undefined) out.push(s.head);
   },
   window: (s, out) => {
@@ -123,6 +125,10 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
   furniture: (s, out) => {
     pushPoint(out, s.at);
     for (const p of s.polygon ?? []) pushPoint(out, p);
+    if (s.back) {
+      for (const p of s.back.points) pushPoint(out, p);
+      out.push(s.back.depth);
+    }
     if (s.against) {
       if (s.against.segment !== undefined) out.push(s.against.segment);
       if (s.against.offset !== undefined) out.push(s.against.offset);

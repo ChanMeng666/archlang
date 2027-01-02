@@ -48,6 +48,8 @@ function openingClause(o: OpeningJson): string | undefined {
 
 /** The clause that places a fixture, in the order the emitter reads them. */
 function pieceClause(f: FurnitureJson): string | undefined {
+  // `back` is compared by itself: it gives the whole outline.
+  if (f.back) return undefined;
   if (f.polygon) return undefined;
   if (f.against_edge) return "against_edge";
   if (f.against_wall) return "against_wall";
@@ -82,7 +84,7 @@ const reports: Partial<Record<RowKey, (row: never) => boolean>> = {
   openings: (o: OpeningJson) => placed(o) || defaultHead(o),
   walls: defaultHeight,
   furniture: (f: FurnitureJson) =>
-    ((pieceClause(f) ?? f.facing) !== undefined && isNum(f.x) && isNum(f.y)) || selected(f),
+    f.back !== undefined || ((pieceClause(f) ?? f.facing) !== undefined && isNum(f.x) && isNum(f.y)) || selected(f),
   dims: (d: DimJson) => d.measure !== undefined || d.diameter !== undefined,
   rooms: (r: RoomJson) => curved(r) || r.circle !== undefined,
 };
@@ -109,6 +111,7 @@ class Found {
   readonly segment: Differs[] = [];
   readonly box: Differs[] = [];
   readonly measure: Differs[] = [];
+  readonly back: Differs[] = [];
   readonly unwritten: Differs[] = [];
   readonly round: Differs[] = [];
   readonly across: Differs[] = [];
@@ -152,6 +155,25 @@ class Found {
         });
     });
     pairs("furniture", (f: FurnitureJson, back: FurnitureJson, path) => {
+      if (f.back) {
+        const ring = (r: FurnitureJson): string => (r.polygon ?? []).map((p) => at(p.x, p.y)).join(" ");
+        const [said, drawn] = [f.polygon ?? [], back.polygon ?? []];
+        const off: string[] = [];
+        if (f.polygon && (said.length !== drawn.length || said.some((p, i) => moved(p, drawn[i]!))))
+          off.push("polygon");
+        for (const k of ["x", "y", "width", "height"] as const) if (isNum(f[k]) && !near(f[k], back[k]!)) off.push(k);
+        if (isNum(f.rotate) && f.rotate !== (back.rotate ?? 0)) off.push("rotate");
+        if (off.length === 0) return;
+        const box = `\`x\` ${fmt3(back.x!)}, \`y\` ${fmt3(back.y!)}, \`width\` ${fmt3(back.width!)}, \`height\` ${fmt3(back.height!)}`;
+        const turn = f.rotate !== undefined || back.rotate ? `, \`rotate\` ${back.rotate ?? 0}` : "";
+        const keeps = off.includes("polygon")
+          ? drawn.length
+            ? `\`polygon\` ${ring(back)}`
+            : "no `polygon`"
+          : `${box}${turn}`;
+        this.back.push({ path, says: `${named(path, f)} comes to ${keeps}`, keeps });
+        return;
+      }
       const clause = pieceClause(f);
       if (selected(f) && f.segment !== back.segment)
         this.segment.push({
@@ -323,6 +345,12 @@ export function unreadEdits(model: PlanJson, source: string): Diagnostic[] {
     "x",
     "`x`, `y`, `width` and `height` ignored because `polygon` sets another extent",
     "them to move or resize the room: edit `polygon` and `arcs`, or remove the four numbers",
+  );
+  say(
+    found.back,
+    "back",
+    "`polygon`, `x`, `y`, `width`, `height` and `rotate` ignored because `back` draws another outline",
+    "them to move or reshape the piece: edit `back`, `depth` or `side`, or remove `back`, `depth` and `side` to draw the outline",
   );
   say(
     found.unwritten,

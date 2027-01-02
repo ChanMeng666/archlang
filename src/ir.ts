@@ -266,6 +266,7 @@ export type {
   ROpening,
   RClearAllow,
   RFurniture,
+  RBackLine,
   RSeating,
   RSections,
   RDim,
@@ -3041,6 +3042,7 @@ function resolveBody(
               diag: (d) => diagnostics.push(stampProvenance(d, entry.frame, entry.file)),
             },
             entry.node as import("./ast.js").DoorNode | import("./ast.js").OpeningNode,
+            el.kind === "door" ? el : undefined,
           );
         }
         rehosted.set(el, seg);

@@ -63,6 +63,7 @@ import {
   TWO_STOREY,
   withheldPositions,
 } from "./helpers.js";
+import { inToolWords } from "./tool-words.js";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -865,7 +866,7 @@ describe("fix tool (bounded fixpoint)", () => {
     expect(unfixed).toContainEqual(
       expect.objectContaining({
         code: "W_DOOR_OFF_WALL",
-        reason: expect.stringContaining("needs review (--unsafe): "),
+        reason: expect.stringContaining("needs review (`unsafe:true`): "),
       }),
     );
     const dir = mkdtempSync(join(tmpdir(), "mcp-fix-unfixed-"));
@@ -877,7 +878,7 @@ describe("fix tool (bounded fixpoint)", () => {
       // Compile's warnings and lint's alike, as the CLI lists them (RM9.126 (7); until then this tool
       // listed the compile diagnostics alone).
       const arch = (JSON.parse(cli.stdout) as { unfixedWarnings: Unfixed[] }).unfixedWarnings;
-      expect(unfixed).toEqual(arch);
+      expect(unfixed).toEqual(inToolWords(arch));
       expect(unfixed.map((w) => w.code)).toContain("W_ROOM_DISCONNECTED");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -1650,7 +1651,7 @@ describe("link tool", () => {
         severity: "error",
         code: "E_INPUT_TOO_LARGE",
         message: expect.stringMatching(/1048577.*1048576/),
-        fix: ERROR_CATALOG.E_INPUT_TOO_LARGE!.fix,
+        fix: inToolWords(ERROR_CATALOG.E_INPUT_TOO_LARGE!).fix,
       },
     ]);
     expect(over).not.toHaveProperty("playground");
@@ -2052,7 +2053,7 @@ describe("impact tool (AF25)", () => {
     const before = await call(client, "impact", { source: WIDE, against: broken });
     expect(before).toMatchObject({ ok: false, error_kind: "source", argument: "against" });
     expect(codes(before)).toContain("E_PARSE");
-    expect(asCli(before)).toEqual((await cliImpact(WIDE, [], broken)).out);
+    expect(asCli(before)).toEqual(inToolWords((await cliImpact(WIDE, [], broken)).out));
     const after = await call(client, "impact", { source: broken, against: WIDE });
     expect(after).toMatchObject({ ok: false, error_kind: "source", argument: "source" });
     const setBroken = await call(client, "impact", { source: broken, set: "W=1" });
@@ -2562,7 +2563,7 @@ describe("fmt and ast tools (AF25)", () => {
     const out = await call(client, "fmt", { source: UGLY });
     const c = await cli("fmt", UGLY);
     expect(c.status).toBe(0);
-    expect(asCli(out, c.out)).toEqual(c.out);
+    expect(asCli(out, c.out)).toEqual(inToolWords(c.out));
     expect(out).toMatchObject({ ok: true, parsed: true, changed: true });
     expect(out.error_kind).toBeUndefined();
     expect(out.output_hash).toBe(sha256(out.formatted as string));
@@ -2576,7 +2577,7 @@ describe("fmt and ast tools (AF25)", () => {
     const out = await call(await connect(), "fmt", { source: BROKEN });
     const c = await cli("fmt", BROKEN);
     expect(c.status).toBe(2);
-    expect(asCli(out, c.out)).toEqual(c.out);
+    expect(asCli(out, c.out)).toEqual(inToolWords(c.out));
     expect(out).toMatchObject({ ok: false, parsed: false, changed: false, formatted: BROKEN, error_kind: "source" });
     expect(codes(out)).toContain("E_PARSE");
   }, 30000);
@@ -2586,13 +2587,13 @@ describe("fmt and ast tools (AF25)", () => {
     const out = await call(client, "ast", { source: UGLY });
     const c = await cli("ast", UGLY);
     expect(c.status).toBe(0);
-    expect(asCli(out, c.out)).toEqual(c.out);
+    expect(asCli(out, c.out)).toEqual(inToolWords(c.out));
     expect(out).toMatchObject({ ok: true });
     expect(JSON.stringify(out.ast)).toContain('"span"');
     const bad = await call(client, "ast", { source: BROKEN });
     const cb = await cli("ast", BROKEN);
     expect(cb.status).toBe(2);
-    expect(asCli(bad, cb.out)).toEqual(cb.out);
+    expect(asCli(bad, cb.out)).toEqual(inToolWords(cb.out));
     expect(bad).toMatchObject({ ok: false, error_kind: "source" });
     expect(codes(bad)).toContain("E_PARSE");
   }, 30000);

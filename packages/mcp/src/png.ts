@@ -50,7 +50,7 @@ export function fitPngWidth(requested: number, page: { w: number; h: number } | 
 }
 
 /** Where the server was installed from npm and the renderer is missing. */
-export const PNG_NEEDS_RENDERER = `png needs the optional renderer: npm i ${PNG_RENDERER} beside this server, or use format "svg".`;
+export const PNG_NEEDS_RENDERER = `png needs the optional renderer: install the package ${PNG_RENDERER} beside this server, or use format "svg".`;
 
 /** The `.mcpb` bundle: it ships without the renderer, so png can never work there. */
 export const PNG_NOT_IN_BUNDLE = `format "png" is unavailable in this bundle, which ships without the optional renderer ${PNG_RENDERER}; use format "svg".`;
@@ -75,4 +75,4 @@ export const pngUnavailable = (inBundle: boolean = IN_MCPB_BUNDLE): string =>
 export const compilePngSentence = (inBundle: boolean = IN_MCPB_BUNDLE): string =>
   inBundle
     ? PNG_NOT_IN_BUNDLE
-    : `format "png" returns text (\`levels\` for multiple storeys) and one image (lowest or \`level\`, sized by \`width\`). Only that page gets render warnings; it needs the optional renderer ${PNG_RENDERER}, and without it the call returns ok:false with an error saying how to install it.`;
+    : `format "png" returns text (\`levels\` for multiple storeys) and one image (lowest or \`level\`, sized by \`width\`). Only that page gets render warnings; it needs the optional renderer ${PNG_RENDERER}, and without it the call returns ok:false with an error saying so.`;

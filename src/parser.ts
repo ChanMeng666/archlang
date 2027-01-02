@@ -6,7 +6,7 @@ import { EXPECTABLE_CODES, expectationTargets, INELIGIBLE_WARNINGS, NON_ELEMENT_
 import { echoName } from "./element-name.js";
 import { COMPONENT_KEEP_REFUSED, mayStandInComponent } from "./keep-forms.js";
 import type { LexResult, Token } from "./lexer.js";
-import { describeToken as describe, IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
+import { describeToken as describe, IMPERIAL_FORMS, lex, lexUnmemoised, requireText } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import {
   commitRefSpans,
@@ -348,6 +348,7 @@ export function clearParseCache(): void {
 }
 
 export function parse(src: string, registry: Registry = BUILTIN_REGISTRY): ParseResult {
+  requireText(src);
   const key = `${fnv1a(src)}|${idToken(registry)}`;
   const hit = parseCache.get(key);
   if (hit && hit.src === src) return hit.out;

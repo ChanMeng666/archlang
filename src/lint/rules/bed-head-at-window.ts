@@ -6,7 +6,7 @@ import { rectOf } from "../../analyze/size-rect.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps } from "../../expr.js";
 import { fmtWritten } from "../../num-format.js";
-import { bedHead, windowBehindHead } from "../clearance-measure.js";
+import { bedHead, floorUnder, sillOver, windowBehindHead } from "../clearance-measure.js";
 import type { LintRule } from "../context.js";
 import { meteredFixtureCheck } from "../fixture-paste.js";
 import { PAIR_WARNING_STEPS, pairReads } from "../pair-steps.js";
@@ -31,20 +31,23 @@ export const bedHeadAtWindow: LintRule = {
     const out: Diagnostic[] = [];
     let slide: ReturnType<typeof slideSearch> | undefined;
     let roomSteps: number | undefined;
+    const readFor = new Set<number>();
     beds: for (const f of ctx.furniture) {
       if (!pairs.take(1)) break;
       if (f.poly) continue;
       const head = bedHead(f.category, rectOf(f), f.rotate);
       if (!head || transposedFootprint(f)) continue;
-      // Read the hosts once, including those after the first match. File each
-      // unsupported shape just once, regardless of the number of beds.
-      if (roomSteps === undefined) {
+      const floor = floorUnder(f, ctx, chargeSteps);
+      // Read the hosts once for each floor a bed stands on, including those after the first match.
+      // File each unsupported shape just once, regardless of the number of beds.
+      if (roomSteps === undefined || !readFor.has(floor)) {
+        readFor.add(floor);
         if (!pairs.take(ctx.windows.length + ctx.rooms.length)) break;
         let curved = false;
         let angled = false;
         for (const w of ctx.windows) {
           const s = w.host;
-          if (s?.category !== "exterior" || w.sill >= high) continue;
+          if (s?.category !== "exterior" || sillOver(w, floor) >= high) continue;
           if (s.arc) curved = true;
           else if (s.a.x !== s.b.x && s.a.y !== s.b.y) angled = true;
         }
@@ -54,17 +57,20 @@ export const bedHeadAtWindow: LintRule = {
       }
       for (const w of ctx.windows) {
         if (!pairs.take(1)) break beds;
-        const covered = windowBehindHead(head, w, high);
+        const covered = windowBehindHead(head, w, high, floor);
         if (covered === 0) continue;
         if (!pairs.take(PAIR_WARNING_STEPS + roomSteps)) break beds;
         const where = inRoomPhrase(f, ctx);
+        const sill = sillOver(w, floor);
+        // A bed in no room stands on the storey floor, which can be above the sill of a sunken room's window.
+        const height = sill < 0 ? "below the floor the bed stands on" : `${fmtWritten(sill)} mm above the floor`;
         const fallback = "Move the bed so its whole headboard rests against a solid stretch of wall.";
         out.push(
           cite(ctx.rules, "bedHeadSillMm", {
             severity: "warning",
             code: "W_BED_HEAD_AT_WINDOW",
             ...ctx.at(f),
-            message: `The head of the bed${where} overlaps ${fmtWritten(covered)} mm of ${an(fmtWritten(w.width))} mm window with a sill ${fmtWritten(w.sill)} mm above the floor.`,
+            message: `The head of the bed${where} overlaps ${fmtWritten(covered)} mm of ${an(fmtWritten(w.width))} mm window with a sill ${height}.`,
             hints: offer(fallback, () => {
               if (!slide) {
                 chargeSteps(ctx.rooms.length);

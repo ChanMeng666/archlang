@@ -73,6 +73,8 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "door head": { "<mm>": "2100" },
   // `standard` and `high` read the door's own head, so their samples write one.
   "door lift": { standard: "standard head 2100", "high <mm>": "high 900 head 2100" },
+  "door leaf": { "<mm>": "826" },
+  "door clear": { "opening <mm>": "opening 765" },
   "opening head": { "<mm>": "2100" },
   "door on": { "<stair>.landing [<n>]": "st1.landing" },
   "furniture category": { "<category>": "bed" },
@@ -348,7 +350,7 @@ describe("a statement built from its signature", () => {
     const plain = form.params.find((p) => p.name === "kind")!.default;
     expect(plain).toBe(topic === "door" ? "hinged" : undefined);
     expect(limited.map((p) => p.name)).toEqual(
-      topic === "door" ? ["hinge", "swing", "slide", "open", "lift"] : ["hinge"],
+      topic === "door" ? ["hinge", "swing", "slide", "open", "lift", "leaf", "clear"] : ["hinge"],
     );
     for (const p of limited)
       for (const kind of [undefined, ...kinds])

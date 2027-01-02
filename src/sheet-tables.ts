@@ -700,6 +700,8 @@ export interface LegendTableBox extends TableBox {
 /** The DOOR & WINDOW SCHEDULE (`schedule openings`): one row per tagged opening. */
 export interface OpeningTableBox extends TableBox {
   cols: TableColumn[];
+  /** The columns after WIDTH for the sizes a door states of its own, each only where some door does. */
+  sizes?: ("leaf" | "clear")[];
   rows: OpeningRow[];
 }
 
@@ -1334,10 +1336,12 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
       input.roomNames && text.has("exterior")
         ? roomsColumnBound(input.roomNames, outside, (n, raw) => at(n, cell(raw)), plain, fs)
         : roomCells.reduce(at, plain);
+    const sizes = (["leaf", "clear"] as const).filter((k) => openingData.some((r) => r[k] !== undefined));
     const cols: TableColumn[] = [
       col("tag", COL_TAG, "middle"),
       { heading: text.word("rooms"), w: roomsW, align: "start" },
       col("width", COL_WIDTH, "end"),
+      ...sizes.map((k) => col(k === "leaf" ? "leaf" : "clear_opening", COL_WIDTH, "end")),
       col(
         "type",
         typeColumn(openingData),
@@ -1347,16 +1351,22 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
       col("hand", COL_HAND, "start", ["left", "right"]),
     ];
     // A figure that would start left of its column widens it, as a long TYPE word does: never cut.
-    for (const r of openingData) cols[2]!.w = Math.max(cols[2]!.w, inkWidth(text.num(r.width), fs) + fs);
+    for (const r of openingData)
+      [r.width, ...sizes.map((k) => r[k] ?? "")].forEach((v, i) => {
+        cols[2 + i]!.w = Math.max(cols[2 + i]!.w, inkWidth(text.num(v), fs) + fs);
+      });
     captionHeld(cols, "opening_schedule");
     const box = placed(cols, openingRowCount(openingData.length), "opening_schedule", gap);
     openings = {
       ...box,
       cols,
+      ...(sizes.length > 0 ? { sizes } : {}),
       rows: openingData.map((r, i) => ({
         ...r,
         rooms: fitted(roomCells[i]!, roomsW, box.pad, fs),
         width: text.num(r.width),
+        ...(r.leaf !== undefined ? { leaf: text.num(r.leaf) } : {}),
+        ...(r.clear !== undefined ? { clear: text.num(r.clear) } : {}),
         type: text.word(r.type),
         hand: text.word(r.hand),
       })),

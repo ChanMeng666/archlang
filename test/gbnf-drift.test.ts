@@ -758,6 +758,9 @@ const AGREEMENT: [string, string][] = [
       `  stair id=s dir up width 1000 { flight at (0,0) size 2700x1000 landing at (2700,0) size 1000x1000 winders 4\n  turn\n  right\n }`,
     ),
   ],
+  // `leaf (…)` is a call of a component of that name.
+  ["door leaf, a parenthesis first", P(`  door at (0,0) width 900 leaf (900 - 74)`)],
+  ["door leaf, a parenthesis later", P(`  door at (0,0) width 900 leaf 2 * (400 + 13) clear opening (800 - 35)`)],
   // `floor_offset (…)` is a call of a component of that name.
   ["floor_offset, a parenthesis first", P(`  room id=a at (0,0) size 3000x3000 floor_offset (100 + 200)`)],
   ["floor_offset, a parenthesis later", P(`  room id=a at (0,0) size 3000x3000 floor_offset -(100 + 200) * 2`)],

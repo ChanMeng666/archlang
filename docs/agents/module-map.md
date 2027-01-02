@@ -248,11 +248,13 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `canonical-json.ts` | One text for one JSON value, whatever order its keys arrived in: RFC 8785 (JSON Canonicalization Scheme) for the values JSON.parse makes. No whitespace, keys sorted by UTF-16 code unit, strings and numbers as `JSON.stringify` writes them. | none |
+| `edit-refusals.ts` | What `edit` says of each refusal, and what to do next (RM9.1067). The CLI has its own sentences, in its own flags (`src/cli/commands-edit.ts`). | none |
 | `entry.ts` | Whether the server module is what this process was started to run, or was only imported. | none |
 | `json-bytes.ts` | The size of a value's compact JSON, counted without building it: {@link jsonBytesOver} walks the value the way `JSON.stringify` (no replacer, no indent) writes it and adds up the UTF-8 bytes it would write, stopping as soon as the count… | none |
 | `png.ts` | What `compile` says about `format:"png"`, written once. | none |
 | `server.ts` | ArchLang MCP server — a thin stdio Model Context Protocol shim over the `@chanmeng666/archlang` LIBRARY (never a subprocess of the CLI). Every tool wraps one pure, exported function; the core stays zero-dependency — the MCP SDK lives ONLY… | none |
 | `tools.ts` | The ArchLang MCP TOOL SET, transport-agnostic: every tool and resource the server offers, registered on any `McpServer` the caller built. It reads nothing from disk and starts no transport, so the stdio server (`server.ts`, the npm bin)… | none |
+| `wording.ts` | What this server's replies say where the core speaks of the command line (RM9.1067). | none |
 
 ## `packages/web-component/src/`
 
@@ -459,6 +461,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `diff.ts` | `diffPlans(sourceA, sourceB)` — a pure, structural semantic diff of two plans. | charges the step meter |
 | `dimension.ts` | The dimension a number is proven to have (AF10 step 2): how many lengths were multiplied to make it. Carried on the number {@link Value} that arithmetic allocates in any case (its `d`), so tracking it allocates nothing and costs no… | none |
 | `doc.ts` | A tiny Wadler/Prettier "Doc" intermediate representation and printer. | none |
+| `door-sizes.ts` | What a door's own `leaf` and `clear opening` have to come down to when a hint asks for a narrower doorway or leaf. Written as it stands, a size that no longer fits would turn the hint into an `E_DOOR_LEAF`. | none |
 | `draw-budget.ts` | The drawing budget: before `toScene()` runs, the primitives a plan will draw are estimated over EVERY storey (a multi-storey compile holds all its pages at once), and a plan past {@link MAX_DRAW_UNITS} is one `E_DRAWING_LIMIT` instead of… | none |
 | `draw-meter.ts` | The drawing's meter (card RM9.123 (c), RM-D227; ADR 0022, third addendum): work `compile()` does WHILE it draws, which the drawing budget's estimate (`MAX_DRAW_UNITS`, `src/draw-budget.ts`, made from the IR before anything is drawn)… | none |
 | `drawn-runs.ts` | The floor a symbol covers where its drawing leaves part of its `size` open: today the L-sofa (`sofa_l`, `corner_sofa`), whose empty quadrant is floor. The checks that read a furniture outline (`furniture <kind> polygon …`) read this one… | none |
@@ -582,6 +585,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `pair-openings.ts` | Doors, windows and cased openings with no written id, paired by the place they stand (RM9.509), for `impact` and `diffPlans` alike (RM9.575). What only an order pairs is marked `by_number`. The step meter pays for comparing the openings… | charges the step meter |
 | `parser.ts` | Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. | none |
 | `pdf-path.ts` | A build entry, not a package export (backlog U.18), the playground's sixth (after `src/compile-path.ts`, `src/describe-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts` and `src/lint-path.ts`): the vector PDF exporter, which the… | none |
+| `piece-faces.ts` | A piece of furniture as the rectangles whose fronts, or whose backs, are its own. What a back line with a bend needs is in `src/elements/back-line.ts`, which the playground loads only for a plan that writes one: nothing of it is called… | none |
 | `pinch-compare.ts` | Is a warning of one report already in another, where the plan was edited in between (RM9.1073)? One `W_PATH_TOO_NARROW` stands for every room a narrow door or passage holds, and the room it is put on follows the way in, so such a warning… | none |
 | `pipeline.ts` | The one `compile()` pipeline: parse → link → resolve → render. | none |
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
@@ -721,6 +725,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `charged-slabs.ts` | The exact slab reads of `src/geometry/slab-area.ts`, each charged to the step meter right before it runs (`RING_READS_PER_STEP` reads to a step): what the clear-height measurement (`src/analyze/headroom.ts`) and the carried roof… | none |
 | `circulation-overlay.ts` | Circulation overlay geometry: the routes and room marks `--overlay circulation` draws, moved verbatim from `src/analyze/circulation.ts`. Opt-in render only. | none |
 | `circulation.ts` | Circulation as FACTS: not just "can you reach this room?" (that is the door access graph in analyze.ts and the per-room reachable-floor flood-fill in occupancy.ts) but **how far, how wide and how direct** the walk is — from the building's… | charges the step meter |
+| `clear-width.ts` | Which of a doorway's clear widths a check reads. A module of its own, so that the access graph and the pairs it joins (`door-pairs.ts`) can both read it. | none |
 | `column-inside.ts` | Which pieces stand in a column, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `column-parts.ts` | Where a storey's columns stand on the floor, for the checks that ask what is in the way: a door's leaf, the walking grid and a piece of furniture (card RM9.469). | none |
 | `connector-checks.ts` | What a door's leaf, landing or window does to the rooms beside it, for `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |
@@ -883,6 +888,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `back-line.ts` | `furniture <kind> back (x,y) (x,y)… depth <mm> [side left\|right]`: a piece drawn from the line its back runs on (design: `docs/plans/product-roadmap/design/worktop-back-line.md`). | charges the step meter |
 | `cabinet-sections.ts` | `sections height <mm> { <kind> height <mm> … }` on a `tall_cabinet`: what the one cabinet holds, from the floor up (design: `docs/plans/product-roadmap/design/stacked-appliances.md`). | charges the step meter |
 | `chair-seat.ts` | The box a drawn chair occupies, for the check that a seat is drawn twice. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `column.ts` | `column [id=] at (x,y) size WxH` — a solid structural column. | none |
@@ -891,7 +897,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `dim.ts` | `dim [faces\|clear] (x,y)->(x,y) [offset N] [text "…"]` — dimension line with ticks + length, or `dim radius <wallId> [segment <n>]` / `dim diameter <roomId>` — a GB/T curve call-out whose geometry and text are DERIVED from the referenced… | charges the step meter |
 | `door-landing.ts` | `door … on <stair>.landing [<n>]`: the door stands on a landing of a turning stair, not on the storey's floor (card RM9.478). | charges the step meter |
 | `door-panels.ts` | How each NON-HINGED door kind is drawn in its reveal. | none |
-| `door.ts` | `door [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [swing <dir>] [slide <dir>] [open <0..1>] [lift standard\|high <mm>\|vertical] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged kind)… | charges the step meter |
+| `door.ts` | `door [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [swing <dir>] [slide <dir>] [open <0..1>] [lift standard\|high <mm>\|vertical] [leaf <mm>] [clear opening <mm>] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing… | charges the step meter |
 | `drawing-facets.ts` | The part of the element table used on the drawing path. | none |
 | `elevator.ts` | `elevator [id=] at (x,y) size WxH` — a lift shaft, drawn as the car rectangle with the conventional crossed diagonals. | none |
 | `escalator.ts` | `escalator [id=] at (x,y) size WxH dir up\|down` — a moving stair, drawn as parallel chevrons along the run plus the UP/DN direction arrow. | none |
@@ -901,7 +907,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `fixtures-glyphs.ts` | The fixture vocabulary and the dispatch to each category's drawn plan symbol. | none |
 | `furniture-beside.ts` | Where along a wall a piece refused by `against wall` would stand beside its room: what the hint of that one refusal (`E_FURN_AGAINST`, `src/elements/furniture.ts`) works out. In a file of its own because the playground loads it with the… | none |
 | `furniture-frame.ts` | Where a piece's drawn seats, hob and symbol lie on the plan, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
-| `furniture.ts` | `furniture [id=] <category> [id=] at (x,y) size WxH [label "…"]` — outlined fill + label; the clauses after the placement come in any order (`src/clause-order.ts`). | charges the step meter |
+| `furniture.ts` | `furniture [id=] <category> [id=] at (x,y) size WxH [label "…"]` — outlined fill + label; the clauses after the placement come in any order (`src/clause-order.ts`). `furniture <kind> back (x,y) (x,y)… depth <mm>` reads the line its back… | charges the step meter |
 | `glyph-chirality.ts` | The handedness of a drawn fixture symbol, and what a mirrored `place` does to it. | none |
 | `glyph-lib.ts` | The drawing vocabulary every fixture glyph is built from. | none |
 | `glyph-poly.ts` | The faceted shape helpers of the fixture glyphs: closed polygons that approximate an ellipse and eased corners. The symbols draw true arcs now (`glyph-lib.ts`), and no glyph calls these; `test/glyph-lib.test.ts` holds the first. Apart… | none |
@@ -1001,6 +1007,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `min-rect.ts` | The exact minimum-area enclosing rectangle of a point set on the 0.001 mm lattice (plan-soundness PS5.1b; taste criteria R9 and R18). | none |
 | `opening-jambs.ts` | Measure to the nearer jamb along one resolved horizontal or vertical run. Stations are x or y in the run's frame, even when a wall was drawn backwards. | charges the step meter; Two body scans, one standing-segment scan, one junction scan and one step per contributing ID. |
 | `outline-point.ts` | The one point a furniture outline is known by: the room that holds it is the piece's room, and the piece's label stands there. It is the SHAPE's point: turning or mirroring the outline by any of the eight symmetries of the square… | none |
+| `packed-cells.ts` | The buckets of a {@link GridIndex} (`./grid-index.ts`) held as numbers in typed arrays, for an index that is filled first and asked afterwards: the wall joinery's (card RM9.1065). A bucket of its own array under a map's key takes some… | none |
 | `polygon-extra.ts` | Ring readings no drawing takes. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `polygon.ts` | Simple-polygon math for **polygonal rooms**. | charges the step meter |
 | `rect.ts` | Shared axis-aligned rectangle math for the analysis/repair layer. | none |

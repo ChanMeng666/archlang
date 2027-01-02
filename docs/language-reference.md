@@ -2132,7 +2132,8 @@ room id=pit at (0,2000) size 3000x3000 label "Pit" floor_offset -400
   with one room from that room's floor. With `floor_offset 300`, a window of `sill 900 head 2100` is glass from 1200
   to 2400 above the storey floor, which is what `describe()` gives. An `opening` with no `head` ends at the wall's top.
   A head above the wall is `E_OPENING_ABOVE_WALL`, and the roof and lining checks add the offset too. A door on a
-  stair landing stands on the landing.
+  stair landing stands on the landing. Between two floors the sill is higher above the lower one: the warnings on
+  a tall unit, a low piece, a cooking surface or a bed at a window read it from the floor the piece stands on.
 - **Headroom and WoFlV** are measured from the storey floor, so a room whose offset is not 0 is left out of both, with
   the reason `floor-offset`.
 - **Between two floors.** A door or an opening between rooms on different floors is a single threshold. How high it
@@ -2140,8 +2141,11 @@ room id=pit at (0,2000) size 3000x3000 label "Pit" floor_offset -400
 - **Still from the storey floor.** A stair climbs the storey's height, whatever room it starts or ends in. An `outdoor`
   surface and the `drop` of its `steps` are measured from the storey floor too, not from the room beside them.
 - **The drawing** is unchanged: no change-of-level line and no level tag (ADR 0021). `--view` and the 3D package
-  do not raise a floor yet; the package's `assumptions` list each such room as `room-floor-offset-omitted`. Plan JSON
-  carries the written value as `rooms[].floor_offset`, and `archlang impact` and `diff` report a change of it.
+  do not raise a floor yet; the package's `assumptions` list each such room as `room-floor-offset-omitted`, and its
+  sections and elevations say so in a note with the level each floor should be at. Plan JSON
+  carries the written value as `rooms[].floor_offset`, and `archlang impact` and `diff` report a change of it. Writing
+  `floor_offset 0` or leaving it out is no change. An opening beside the room has no row of its own: what is written
+  on it, counted from that floor, is the same.
 - **The value** is a number, a name or an expression that does not open with a parenthesis: `floor_offset (a + b)`
   reads as a call of a component of that name. Bind it with `let` first.
 
@@ -3060,6 +3064,42 @@ door's `width`, the nominal share of one panel of two, as they read one leaf of 
 1500 mm `sliding` door is estimated at 690 mm clear: 750 less the 60 mm allowance. For one panel that
 leaves the whole doorway free, write `pocket` or `barn`: both keep the whole `width`.
 
+**The sizes of a swinging leaf: `leaf <mm>` and `clear opening <mm>`.** A door schedule often gives three
+widths: the hole in the wall, the door that hangs in it, and what is left to walk through. `width` is the
+first. A `hinged` or `double` door may write the other two, both or either, on its own line and in any order:
+
+| written | what it says | left out |
+| --- | --- | --- |
+| `leaf <mm>` | the door itself. It is drawn and swings at this size, centred in the hole, so each side gives up the same | the leaf fills the hole |
+| `clear opening <mm>` | what the door leaves to walk through, as its maker or designer states it. It draws nothing | the clear width is estimated, one leaf less 60 mm |
+
+On a `double` door `leaf` is **one** leaf and `clear opening` is the width with **both** open, so `width 1800
+leaf 850 clear opening 1580`. The checks read **one** leaf, half of that, since the second leaf is often bolted:
+790 here. The plan itself, `describe()` and the schedule keep the figure as written. The sizes have to fit: a
+leaf wider than the hole or a clear opening wider than the leaf (two leaves together, for both, on a `double`
+door) is [`E_DOOR_LEAF`](error-codes.md#e_door_leaf), and so is a size of 0. Any other kind refuses them with
+[`E_DOOR_KIND_CLAUSE`](error-codes.md#e_door_kind_clause). Neither is moved to the `grid`: a maker's size is not
+on one.
+
+The rules about the leaf, its swing and [`W_DOOR_CLEARANCE`](error-codes.md#w_door_clearance) among them, read
+`leaf`. The ones about getting through, such as [`W_PATH_TOO_NARROW`](error-codes.md#w_path_too_narrow), read
+`clear opening` where it is written and the estimate where it is not. `describe --json` gives `leaf` and
+`clear_opening` on the door, and `clearOpening` beside `estimatedClearWidth` on its edge of the access graph.
+`schedule openings` gains a LEAF and a CLEAR column when some door writes them.
+
+```arch
+plan "Door sizes" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  wall id=p partition thickness 100 { (3000,0) (3000,4000) }
+  room id=living at (0,0) size 3000x4000 label "Living"
+  room id=bed at (3000,0) size 3000x4000 label "Bedroom"
+  door id=front on shell at 1500 width 1000 leaf 926 swing inward
+  door id=inner at (3000,2500) width 900 leaf 826 clear opening 765 wall p hinge left swing in
+  schedule openings
+}
+```
+
 **What `width` means.** On every kind, `width` is the **structural opening**: the gap cut through
 the wall from jamb to jamb, along the wall's line. It is the figure `describe --json` reports. It
 is not the moving leaf and not the clear glass. A `sliding` or `glazed_sliding` panel is drawn at
@@ -3265,6 +3305,7 @@ furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
 … [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [clear corners [<allow>]…] [in <room>]
 furniture <kind> [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>"] [in <room>]
+furniture <kind> [id=<id>] back (x,y) (x,y) … depth <mm> [side left|right] [label "<text>"] [clear front <mm> [allow <kind>]…] [in <room>]
 furniture island … seating top|right|bottom|left stools <n> overhang <mm> [clear behind <mm>]
 furniture island polygon … seating edge from (x,y) to (x,y) stools <n> overhang <mm> [clear behind <mm>]
 furniture <kind> … sections height <mm> { <section> height <mm> … }
@@ -3285,6 +3326,11 @@ the page, `side left` is inside. With `in <room>` instead of `side`, the room pi
 A `polygon` placement takes its footprint from at least three vertices in perimeter order.
 Coordinates accept expressions, and the last edge closes back to the first vertex. A polygon
 accepts `label` and `in <room>`. See [polygonal footprints](furniture.md#polygonal-footprints).
+
+A `back` placement draws an L-shaped, U-shaped or straight `worktop` or `counter`, or a kind ArchLang has no symbol for,
+from the line its back runs on. Write two to six points with right angles between them, then the `depth`. `side` means
+what it means after `against wall`, and the default is `left`. Every segment has its own front, and `clear front` is
+measured from each. See [drawn from the back line](furniture.md#drawn-from-the-back-line).
 
 For rectangular placements, omit `size` only for a kind with a catalogued footprint, even at an absolute point.
 For example, `furniture wc at (0,0)` uses 400 × 700 mm. A sofa needs a size.
@@ -5484,7 +5530,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `room_schedule` `no` `name` `area` `net_area` | `ROOM SCHEDULE` `NO.` `NAME` `AREA (CENTRELINE, m²)` `NET AREA (m²)` | The room schedule's caption and headings |
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
 | `woflv_areas` `woflv_from_2` `woflv_1_to_2` `woflv_under_1` `woflv_counted` | `WoFlV AREAS (m²)` `FROM 2 m` `1–2 m` `UNDER 1 m` `COUNTED (WoFlV)` | The caption and area headings of the living-area table drawn with `--overlay woflv`. It shares `name`, `total` and `decimal` with the room schedule. |
-| `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
+| `opening_schedule` `tag` `rooms` `width` `leaf` `clear_opening` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `LEAF` `CLEAR` `TYPE` `HAND` | The door and window schedule's caption and headings |
 | `fixture_schedule` `fixture_room` `family` `label` `count` | `FIXTURE SCHEDULE` `ROOM` `FAMILY` `LABEL` `COUNT` | The fixture table uses the canonical family key for each known family and `total` for its closing row. |
 | `outdoor_schedule` `kind` `outdoor_area` | `OUTDOOR SCHEDULE` `KIND` `AREA (m²)` | The outdoor schedule's caption and headings. Its `NAME` heading and its closing rows use `name`, `subtotal`, `total` and `no_zone` |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
@@ -6958,7 +7004,8 @@ The returned `PlanDiff` reports:
   the same spaces gives `changed`, even if the centre stays put. A move that changes only the rule's numbers
   has no row: [`impact`](analysis.md) lists it as `moved`, and a lock reports it. Such a `changed` row carries
   `placementChanged: true`. A window whose `reveal` or `frame` changed is `changed` too, with `revealBefore` and
-  `revealAfter` (`reveal outside 100 frame 70`, or `none`). A `resized` row whose rule also changed carries it too.
+  `revealAfter` (`reveal outside 100 frame 70`, or `none`), and a door whose `leaf` or `clear opening` changed, with
+  `sizesBefore` and `sizesAfter` (`leaf 826 clear opening 765`, or `none`). A `resized` row whose rule also changed carries it too.
   `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
@@ -7538,6 +7585,10 @@ Every option that changes the SVG is opt-in: `width`, `theme`, `annotate`, `over
 `drawingOnly`, `plainFurniture`, `onError: "svg"` and the deprecated `view`, and the ones that supply what a plan
 names or imports (`plugins`, `hatches`, `themes`, `world`). `noCache` changes no output. The default
 `compile(source)` is byte-stable and snapshot-tested.
+
+An option `compile()` does not know, or a value of the wrong kind (`theme: "blueprint"` for
+`theme: THEMES.blueprint`), is the warning `W_COMPILE_OPTION` at source offset 0, and the plan is still
+drawn. `null` and `undefined` count as left out for an option it knows. Input validation also covers `source`, which is a string.
 
 ### Source anchors (annotate mode)
 

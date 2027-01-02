@@ -36,6 +36,8 @@ import {
   hobName,
   hobSideGap,
   isCookingSurface,
+  bandsByFloor,
+  floorLengthFor,
   isFloorLength,
   isLowUnit,
   isShort,
@@ -53,7 +55,6 @@ import {
   wcHalf,
   wcWorld,
   type WindowBand,
-  windowBands,
   type WindowCover,
   windowCover,
 } from "../clearance-measure.js";
@@ -409,10 +410,10 @@ export const furnitureOverWindow: LintRule = {
   stage: "fixtures",
   codes: ["W_FURNITURE_OVER_WINDOW"],
   check: meteredFixtureCheck("windows behind furniture", (ctx, offer) => {
-    const floorLength = ctx.windows.some(isFloorLength);
-    const pieces = ctx.furniture.filter((f) => isTallUnit(f.category) || (floorLength && isLowUnit(f.category)));
+    const reached = floorLengthFor(ctx, chargeSteps);
+    const pieces = ctx.furniture.filter((f) => isTallUnit(f.category) || (isLowUnit(f.category) && reached(f)));
     if (pieces.length === 0 || ctx.windows.length === 0) return [];
-    const bands = windowBands(ctx.windows, () => ctx.skip("curved-window-host"));
+    const bandsFor = bandsByFloor(ctx, chargeSteps, () => ctx.skip("curved-window-host"));
     const tol = ctx.rules.fixtureWallTolMm;
     const slide = slideSearch(ctx);
     const take = takeOutline(ctx);
@@ -422,9 +423,9 @@ export const furnitureOverWindow: LintRule = {
       // One slide is worked out per piece, on its first window: each reads every other piece, so
       // a pile of windows in one place would otherwise cost a cube of the plan.
       let slideOwed = !f.poly;
-      for (const band of bands) {
+      for (const band of bandsFor(f)) {
         const { w } = band;
-        if (!tall && !isFloorLength(w)) continue;
+        if (!tall && !isFloorLength(band)) continue;
         const cover = (tall ? windowCover : lowUnitCover)(band, footprintOf(f), tol, take);
         if (cover === null) continue;
         const name = pieceName(f);
@@ -459,7 +460,7 @@ export const furnitureOverWindow: LintRule = {
           hints: hints(
             "stand it on a stretch of wall with no window",
             (move) =>
-              `"${f.id}" covers ${covered} mm of window "${w.id}" on ${wallRef(ctx.ir.walls, w.host!)}: ${move}, or move the window${isFloorLength(w) ? "" : `, or stand a unit no higher than the sill (${mm(w.sill)} mm) there instead`}.`,
+              `"${f.id}" covers ${covered} mm of window "${w.id}" on ${wallRef(ctx.ir.walls, w.host!)}: ${move}, or move the window${isFloorLength(band) ? "" : `, or stand a unit no higher than the sill (${mm(band.sill)} mm${band.sill === w.sill ? "" : " above this floor"}) there instead`}.`,
           ),
         };
         out.push(citeValues(found, values));
@@ -626,13 +627,13 @@ export const hobUnderWindow: LintRule = {
   check: meteredFixtureCheck("windows over hobs", (ctx, offer) => {
     const hobs = ctx.furniture.filter(cooksOn);
     if (hobs.length === 0 || ctx.windows.length === 0) return [];
-    const bands = windowBands(ctx.windows, () => ctx.skip("curved-window-host"));
+    const bandsFor = bandsByFloor(ctx, chargeSteps, () => ctx.skip("curved-window-host"));
     const tol = ctx.rules.fixtureWallTolMm;
     const slide = slideSearch(ctx);
     const out: Diagnostic[] = [];
     for (const f of hobs) {
       let slideOwed = !f.poly; // One slide per hob, as for `furnitureOverWindow`.
-      for (const band of bands) {
+      for (const band of bandsFor(f)) {
         const cover = pieceHobCover(band, f, tol, takeOutline(ctx));
         if (cover === null) continue;
         const { w } = band;

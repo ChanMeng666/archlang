@@ -25,6 +25,8 @@ import {
 } from "./connectors.js";
 import { outsideRooms, outwardProbe } from "./outward-probe.js";
 import { roomsByConnector } from "./room-index.js";
+import { clearOf } from "./clear-width.js";
+import { leafClearOpening } from "../door-sizes.js";
 import { pairLeaves } from "./door-pairs.js";
 import { leavesAcross } from "../opening-junctions.js";
 
@@ -46,6 +48,10 @@ export interface AccessEdge {
   /** Clear opening width: a door loses the leaf/stop allowance from its active leaf (half a
    *  `double` door's width); an opening keeps it all. */
   estimatedClearWidth: number;
+  /** What the door says it leaves to walk through (`clear opening <mm>`), present only on one that does: half of it
+   *  on a `double` door, since a person passes one leaf.
+   *  The checks read it in place of the estimate ({@link clearOf}). No more than a landing door's flight. */
+  clearOpening?: number;
   /** Category of the host wall, if any (`"exterior"`, `"partition"`, …). */
   hostCategory?: string;
   /** Id of the host wall, if any (answers "which wall is this opening on?"). */
@@ -166,6 +172,15 @@ export function connectorClearWidth(
 export const leavesOf = (c: { kind: string; doorKind?: string }): number =>
   c.kind === "door" ? leavesAcross(c.doorKind) : 1;
 
+/** A connector's clear width by the allowance: one leaf's own width where the door writes `leaf`. */
+export const estimatedClear = (
+  c: { kind: AccessConnector["kind"]; width: number; doorKind?: string; leaf?: number },
+  clearAllowanceMm: number = DEFAULT_CLEAR_ALLOWANCE_MM,
+): number =>
+  c.leaf === undefined
+    ? connectorClearWidth(c.kind, c.width, clearAllowanceMm, leavesOf(c))
+    : connectorClearWidth(c.kind, c.leaf, clearAllowanceMm);
+
 /**
  * One {@link AccessEdge} per connector, in connector order: the two leaves of a pair are still two
  * here ({@link pairLeaves} joins them, for every access graph). An opening keeps its full
@@ -195,15 +210,14 @@ export function connectorEdges(
     // edge joins nothing (the `""` end every reader already skips), and `onto` says why.
     const ends = onto || closed !== undefined ? between.map((n) => (n === EXTERIOR_NODE ? "" : n)) : between;
     const exterior = ends.includes(EXTERIOR_NODE);
+    const own = leafClearOpening(c);
     return {
       doorId: c.id,
       kind: c.kind,
       between: [ends[0] ?? "", ends[1] ?? ""] as [string, string],
       nominalWidth: c.width,
-      estimatedClearWidth: Math.min(
-        connectorClearWidth(c.kind, c.width, clearAllowanceMm, leavesOf(c)),
-        c._foot?.width ?? Infinity,
-      ),
+      estimatedClearWidth: Math.min(estimatedClear(c, clearAllowanceMm), c._foot?.width ?? Infinity),
+      ...(own !== undefined ? { clearOpening: Math.min(own, c._foot?.width ?? Infinity) } : {}),
       ...(c.host?.category !== undefined ? { hostCategory: c.host.category } : {}),
       ...(c.host?.wallId !== undefined ? { hostWallId: c.host.wallId } : {}),
       exterior,
@@ -404,7 +418,7 @@ export function accessGraphOf(
     : [[EXTERIOR_NODE, Infinity]];
   const best = bestPaths(g, {
     s: MAX_MIN,
-    weight: (e) => e.estimatedClearWidth,
+    weight: clearOf,
     sources: widthSources,
     rank: (id) => rank.get(id) ?? order.length,
   }).value;

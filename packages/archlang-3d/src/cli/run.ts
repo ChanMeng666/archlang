@@ -32,7 +32,7 @@ import { PLAYWRIGHT_MISSING } from "../replay/chromium.js";
 import { type KeyFrame, renderReplay, type VideoReport } from "../replay/video.js";
 import { ARCHLANG_3D_VERSION } from "../scene3d/build.js";
 import { meshWarnings } from "../scene3d/terrain.js";
-import { cliStoreys, doorPose, HANDLERS, parseFlags, parseStorey, Usage } from "./commands.js";
+import { cliStoreys, doorPose, HANDLERS, parseFlags, parseStorey, refusalText, Usage } from "./commands.js";
 import { COMMANDS, renderCommandHelp, renderHelp } from "./manifest.js";
 
 export const VIEW_USAGE =
@@ -157,7 +157,7 @@ async function view(args: Args): Promise<number> {
   const r = adaptPlan(source, { world, ...(args.curveTol !== undefined ? { curveTolMm: args.curveTol } : {}) });
   if (!r.ok) {
     if (args.json) process.stdout.write(`${JSON.stringify({ ok: false, refusal: r.refusal }, null, 2)}\n`);
-    say(`archlang3d: ${r.refusal.code}: ${r.refusal.message}`);
+    say(`archlang3d: ${refusalText(r.refusal, args.input)}`);
     return 2;
   }
   const built = buildMesh(r.scene, { doors: args.doors, roofShown: args.roof });

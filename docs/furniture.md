@@ -156,6 +156,44 @@ a fixture, a fixture's back to the room, the sides of a WC, the worktop beside a
 swing, a stair or the wrong room, `unresolved` names the piece: rewrite the points of its `polygon`. A plan with more
 outline comparisons than `repair` has steps for is returned unchanged, and `unresolved` says so.
 
+### Drawn from the back line
+
+For an L-shaped or U-shaped worktop, write where its back runs and how deep it is. ArchLang works out the front.
+([LB-Mike's idea](https://github.com/ChanMeng666/archlang/issues/2836).)
+
+```arch
+plan "Kitchen" {
+  wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+  room id=k at (0,0) size 5000x4000 label "Kitchen"
+  furniture worktop back (100,2700) (100,100) (3700,100) depth 600 clear front 1000 in k
+}
+```
+
+- **Points.** Two to six, at right angles: each segment runs straight across or straight down the page. Another
+  angle is refused for now, and the message says where the point would go. A point in the middle of a straight run is
+  dropped. The points and `depth` follow `grid`.
+- **Side.** The piece lies on the left of the line as you walk along it, as `side left` does after `against wall`. Write
+  `side right` for the other side: the same points backwards with `side right` give the same piece.
+- **Kinds.** `worktop`, `counter`, and a word that is not a catalogued kind, which draws its outline and its label.
+  Any other catalogued kind is refused, and the message names the ones that work.
+- **Too short.** A bend inward takes one `depth` off the front on each side of it, so a middle segment between two
+  such bends has to be longer than twice the `depth`. The message gives the length.
+- **With it.** `id`, `label`, `in <room>` and `clear front`. The clauses that place, size or turn a piece
+  (`at`, `size`, `rotate`, `facing`, …) are refused, since the points and `side` already say it. A component that holds the
+  piece can be turned and mirrored.
+- **One segment** is the same piece as the rectangle in its place.
+
+Each segment has a front, and **`clear front`** is measured from every one. The piece's depth is the least, and a chair in the inner
+corner is reported once. The opposite arm of a U counts: with arms 900 mm apart, `clear front 1000` warns that
+"its own opposite arm leaves 900 mm". The open ends have no clear zone yet, so `clear sides`, `left`, `right` and `corners` are
+refused. Without a written `clear front`, a worktop's catalogue depth is asked of every front, and opposite arms are not measured against each other.
+
+One segment along a wall is enough to stand against it, so the free arm of a peninsula is fine. `describe()` gives the row
+its `polygon`, the `back` line, and its `fronts`: both ends, the direction each faces and its measured depth.
+Plan JSON keeps `back`, `depth` and `side`. `archlang transform --scale` scales the points, and `depth` stays as
+written. `archlang repair` leaves the piece where it is and says to rewrite its points. In 3D it is a plain
+block for now, which also fills the inside of the L or U, as for a `polygon`.
+
 
 ## Relations: `facing`, `against <room>.<edge>`, `clear`
 

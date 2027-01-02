@@ -24,7 +24,7 @@ import {
   type Words,
 } from "../drawing/annotate.js";
 import { chooseSheet, type Sheet } from "../drawing/sheet.js";
-import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
+import { fitText, MARGIN, type PenName, POCHE, TEXT } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import { BESIDE_PARTIAL_ROOF, BESIDE_ROOF } from "../mesh/roof-beside.js";
 import {
@@ -615,6 +615,42 @@ function hasGable(level: Level, ids: ReadonlySet<string>, roofs: readonly Roof[]
 
 const hasDormer = (r: Roof): boolean => r.planes?.some((p) => p.dormer) ?? false;
 
+/** The most rooms {@link floorOffsetNote} names, and the widest one's name may be, in mm at the notes' size. */
+const MOST_ROOMS_NAMED = 8;
+const ROOM_NAME_MM = 40;
+
+/**
+ * The rooms whose floor the plan lifts or sinks from the storey's (`floor_offset`), which no sheet draws yet (card
+ * RM9.1096), with the level each floor should be at; `undefined` where there is none. Said of every room of the
+ * storeys the sheet tells of, whether or not the section line meets it: a door or a window of one shows from outside.
+ */
+function floorOffsetNote(
+  storeys: readonly Storey[],
+  told: Scene3D["levels"],
+  zero: Um,
+  num: DrawnNumber,
+): Words | undefined {
+  const at: string[] = [];
+  let more = 0;
+  for (const { level, elevation } of told)
+    for (const e of storeys.find((s) => s.level === level)?.ir.elements ?? []) {
+      if (e.kind !== "room" || !e.floorOffset) continue;
+      if (at.length === MOST_ROOMS_NAMED) {
+        more++;
+        continue;
+      }
+      const name = fitText(e.label?.replace(/\s+/g, " ").trim() || e.id, TEXT.note, ROOM_NAME_MM);
+      at.push(`"${name}" ${levelFigure(elevation + um(e.floorOffset) - zero, num)}`);
+    }
+  if (at.length === 0) return undefined;
+  // Commas between figures that hold commas would run together.
+  const [zhAt, enAt] = [at.join("、"), at.join(num(".") === "," ? "; " : ", ")];
+  return {
+    zh: `未画平面图抬高或降低的房间地面：${zhAt}${more > 0 ? `，另有 ${more} 间` : ""}。这些房间及其旁的门窗都按本层楼面画出。`,
+    en: `Not drawn: the floors of rooms the plan puts above or below the storey's: ${enAt}${more > 0 ? `; and ${more} more` : ""}. Those rooms, and the doors and windows beside them, are drawn from the storey floor.`,
+  };
+}
+
 /** What the sheet's reader is told: what is not there, and what the plan does not say. */
 function notesOf(
   c: CollectedMesh,
@@ -1130,6 +1166,10 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     dug,
     scene.levels.some((l) => l.outdoor.some((o) => o.steps)),
   );
+  // An elevation says nothing of a storey wholly below the ground: the earth is in front of it.
+  const told = scene.levels.filter((l) => section || l.elevation + l.storeyHeight > ground);
+  const offsets = floorOffsetNote(storeys, told, zero, num);
+  if (offsets) notes.push(offsets);
   // A line at the ground's own height is the ground line's, not the building's.
   if (!shown.some((l) => l.z0 < ground || l.z1 > ground))
     return refuse(
@@ -1318,8 +1358,6 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   if (shown.length !== lines.length || shown.some((l, i) => l !== lines[i]))
     assume("below_ground", "omitted outside the building", "section-omits-below-ground");
 
-  // An elevation says nothing of a storey wholly below the ground: the earth is in front of it.
-  const told = scene.levels.filter((l) => section || l.elevation + l.storeyHeight > ground);
   const floors = told.map((l) => ({
     z: l.elevation,
     name: l.name ?? (scene.levels.length > 1 ? `层 Level ${l.level}` : "室内地面 Floor"),

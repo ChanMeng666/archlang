@@ -22,6 +22,8 @@ import { pointInRoomBox } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { rectInRoomBox, outlineInRoomBox } from "../../analyze/room-kind-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { frontPhrase } from "../../elements/back-line.js";
+import { backsOf } from "../../piece-faces.js";
 import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixture-families.js";
 import { drawnSeatLanes } from "../../elements/furniture-frame.js";
 import { sofaLRunDepth } from "../../elements/glyphs-living.js";
@@ -250,8 +252,8 @@ function keepsSeats(ctx: LintContext, group: readonly RFurniture[], there: reado
 function keepsBacks(ctx: LintContext, group: readonly RFurniture[], there: readonly RFurniture[]): boolean {
   const corners = ctx.rooms.reduce((n, r) => n + (r.poly?.length ?? 0), 0);
   return group.every((f, i) => {
-    if (f.poly || !(requiresWall(f.category) || orientationMatters(f.category))) return true;
-    chargeSteps(4 * pairReads(4 * ctx.wallSegs.length + corners) + ctx.wallSegs.length);
+    if ((f.poly && !f._back) || !(requiresWall(f.category) || orientationMatters(f.category))) return true;
+    chargeSteps(backsOf(f).length * (4 * pairReads(4 * ctx.wallSegs.length + corners) + ctx.wallSegs.length));
     const found = (piece: RFurniture): string[] => {
       const at = { ...ctx, furniture: [piece], skip: () => {}, work: newLintWork() };
       at.building = { ...ctx.building, planSteps: undefined };
@@ -370,7 +372,23 @@ export const furnClearDeclared: LintRule = {
         const m = measureClear(f, zone, declared, world, allowance, pairs);
         if (!m) break zones;
         if (m.measured >= declared || m.by === null) continue;
-        named.add(obstacleOf(m.by));
+        if (m.by.kind !== "own") named.add(obstacleOf(m.by));
+        const which = m.front === undefined ? undefined : frontPhrase(f, m.front);
+        if (m.by.kind === "own") {
+          const { required, available, short } = deficitMm(declared, m.measured);
+          const found: Diagnostic = {
+            severity: "warning",
+            code: "W_FURN_CLEAR_FRONT",
+            ...at(f),
+            message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${required} mm clear in front, but its own opposite arm leaves ${available} mm (${short} mm short).`,
+            hints: [
+              `Move the points of its \`back\` so that the two arms stand ${pasted(gridMove(Number(short), ir.grid))} mm further apart, or lower \`clear front\` on "${f.id}" if less will do.`,
+              `The depth is measured from ${which}.`,
+            ],
+          };
+          out.push(citeValues(found, { subject: f, measured: available, limit: required, residual: short, other: f }));
+          continue;
+        }
         const o = obstaclePhrase(m.by, ctx);
         const past = m.pastWithin;
         let why = "";
@@ -413,6 +431,7 @@ export const furnClearDeclared: LintRule = {
             // Whether a column can move is not in the plan, so only the piece is offered.
             `Move ${m.by.kind === "column" ? `"${f.id}" ${distance} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${distance} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
             ...(edge === zone ? [] : [`The ${zone} of "${f.id}" is its ${edge} edge on the page.`]),
+            ...(which === undefined ? [] : [`The depth is measured from ${which}.`]),
           ],
         };
         const other = obstacleCited(ir.walls, m.by);
