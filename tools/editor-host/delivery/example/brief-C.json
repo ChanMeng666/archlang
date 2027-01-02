@@ -1,0 +1,45 @@
+{
+  "revision": "C",
+  "parent": "B",
+  "reason": "Put the partition back at 4500 and keep the wider door",
+  "selected": "2a3d5f220273fde51787082470fcaf49baaa09ab97300f7c84aabaa9ca109d1e",
+  "parent_hash": "b9650ceb317293c6b2648afa68e1912a480ff72f5211989698407922c2ade0d8",
+  "changes": [
+    {
+      "parameter": "split",
+      "from": 5000,
+      "to": 4500
+    }
+  ],
+  "keep": [
+    {
+      "object": "entry"
+    },
+    {
+      "object": "east"
+    },
+    {
+      "object": "inside",
+      "field": "width",
+      "value": 1049
+    }
+  ],
+  "sheets": [
+    {
+      "no": "A101",
+      "shows": "plan"
+    },
+    {
+      "no": "D201",
+      "shows": [
+        {
+          "object": "inside"
+        }
+      ]
+    },
+    {
+      "no": "Q301",
+      "shows": "quantities"
+    }
+  ]
+}
