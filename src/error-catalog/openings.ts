@@ -56,8 +56,8 @@ export const OPENINGS_ENTRIES = defineEntries({
     "`open` must be between 0 and 1.",
     "`open <f>` is the fraction of its travel a sliding-family panel is DRAWN at — 0 is closed, 1 fully open — so a value outside `[0,1]` names a position the panel cannot reach. It is a drawing fact only: nothing measured (`lint`, `describe`, the intent channel) reads it, so a half-open door can never silence a clearance warning.",
     "Give `open` a fraction in `[0,1]`; `archlang fix` clamps it to the nearer end for you, unless the statement draws several doors from a computed `open`. Omit it entirely for the default 0.5.",
-    "door sliding on w1 at 50% width 1200 open 1.5   # error: outside [0,1]",
-    "wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\ndoor sliding on w1 at 50% width 1200 open 1   # fixed: within [0,1]",
+    "door sliding on w1 at 50% width 1600 open 1.5   # error: outside [0,1]",
+    "wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\ndoor sliding on w1 at 50% width 1600 open 1   # fixed: within [0,1]",
   ),
   E_DOOR_LIFT: e(
     "Garage doors with `lift standard` or `lift high` need a `head`, and `lift high` a length below it. `lift vertical` needs neither.",

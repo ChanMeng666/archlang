@@ -12,15 +12,20 @@
  */
 
 import type { RDim, ResolvedPlan } from "../ir.js";
-import { buildLintContext } from "../lint/context.js";
-import { DEFAULT_RULESET } from "../lint/ruleset.js";
+import {
+  dimBuilding,
+  dimKey,
+  dimSizes,
+  insideReports,
+  overlapReports,
+  reportKey,
+  type DimStorey,
+} from "../analyze/dim-reports.js";
+import { roomBox } from "../analyze/rooms.js";
+import { segmentsOfWall } from "../geometry.js";
 import { pushAll } from "../many.js";
-import { dimInside, dimOverlap, reportKey } from "../lint/rules/dims.js";
 import type { DimJson } from "./types.js";
 import { num, q } from "./source-tokens.js";
-
-/** The statement a dimension was drawn by: its file and span. */
-export const dimStatement = (d: RDim): string => `${d._file ?? ""}:${d.span?.start}:${d.span?.end}`;
 
 const memo = new WeakMap<ResolvedPlan, boolean>();
 
@@ -47,7 +52,7 @@ function writtenAlone(ir: ResolvedPlan): { plan: ResolvedPlan; shared: boolean; 
     let start: number;
     if (e._instance === undefined) start = root++;
     else {
-      const row = `${n} ${dimStatement(e)}`;
+      const row = `${n} ${dimKey(e)}`;
       start = inBody.get(row) ?? inBody.size;
       inBody.set(row, start);
     }
@@ -61,9 +66,13 @@ function writtenAlone(ir: ResolvedPlan): { plan: ResolvedPlan; shared: boolean; 
 function statementsMatter(ir: ResolvedPlan): boolean {
   const known = memo.get(ir);
   if (known !== undefined) return known;
+  // How many reports each rule makes, by the judgement `lint()` asks.
   const reports = (plan: ResolvedPlan): string => {
-    const ctx = buildLintContext(plan, DEFAULT_RULESET, []);
-    return `${dimInside.check(ctx).length} ${dimOverlap.check(ctx).length}`;
+    const dims = plan.elements.filter((e): e is RDim => e.kind === "dim");
+    const roomRects = new Map(plan.elements.flatMap((e) => (e.kind === "room" ? [[e.id, roomBox(e)] as const] : [])));
+    const storey: DimStorey = { ir: plan, roomRects, wallSegs: plan.walls.flatMap((w) => segmentsOfWall(w)) };
+    const inside = insideReports(dims, dimBuilding(storey)).length;
+    return `${inside} ${overlapReports(dims, dimSizes(storey)).reports.length}`;
   };
   const alone = writtenAlone(ir);
   const matter = alone.shared && (alone.count > MAX_ASKED || reports(ir) !== reports(alone.plan));
@@ -80,7 +89,7 @@ export function statementNumbers(rows: readonly RDim[], ir: ResolvedPlan): Map<s
   const last = new Map<string, number>();
   const many = new Set<string>();
   rows.forEach((d, i) => {
-    const key = dimStatement(d);
+    const key = dimKey(d);
     if (last.has(key)) many.add(key);
     last.set(key, i);
   });
@@ -90,7 +99,7 @@ export function statementNumbers(rows: readonly RDim[], ir: ResolvedPlan): Map<s
   let end = -1;
   rows.forEach((d, i) => {
     if (!files.has(d._file)) files.set(d._file, files.size);
-    const key = dimStatement(d);
+    const key = dimKey(d);
     if (many.has(key)) end = Math.max(end, last.get(key)!);
     if (i <= end && !held.has(key)) held.set(key, d);
   });

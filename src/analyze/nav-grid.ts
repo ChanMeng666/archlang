@@ -55,6 +55,7 @@ import {
   whatStands,
 } from "./entrance-left.js";
 import { roomUses } from "./room-uses.js";
+import { isBypass } from "../opening-junctions.js";
 import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";
 import {
@@ -2183,10 +2184,10 @@ export function buildNav(
     } else {
       if (roomCells[ri]!.length === 0) continue;
       const d = connectorById.get(id);
-      // Either half of a glazed slider can provide the start. Only one leaf
+      // Either half of a bypass door can provide the start. Only one leaf
       // contributes to the width stamped below.
       const span =
-        d?.kind === "door" && d.doorKind === "glazed_sliding"
+        d?.kind === "door" && isBypass(d.doorKind)
           ? edge.nominalWidth
           : (pairSpan(edge, connectorById) ?? doubleSpan(edge, connectorById) ?? clear);
       const narrower = readsLeaves(g) ? narrowerLeaf(edge, connectorById) : undefined;
