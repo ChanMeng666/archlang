@@ -31,6 +31,7 @@ import { cross3 } from "../geometry/polygon.js";
 import { isOpenBoundary, segmentLength, segmentPointAlong, wallFaceProbes } from "../geometry.js";
 import type { WallSegment } from "../geometry.js";
 import type { RWall } from "../ir.js";
+import { pushAll } from "../many.js";
 import { wallEndsOf } from "../ir/side-tables.js";
 
 /** A stretch of a wall's run, mm from its first point along the wall itself. */
@@ -268,7 +269,7 @@ export function closedAcross(run: Band, segs: readonly Band[], parts: readonly P
       open = b;
       if (b > a) inGap.push([a, b]);
     }
-    if (Math.max(widest, lo - open) >= sliver) out.push(...inGap);
+    if (Math.max(widest, lo - open) >= sliver) pushAll(out, inGap);
     if (hi < Infinity) out.push([lo, hi]);
     from = hi;
   }
