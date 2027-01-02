@@ -1,0 +1,101 @@
+/** `fixtureSizes()` / `manifest --fixtures` (RM9.1034): the catalogue's figures as data, held to what the compiler and `lint` do with each word. */
+
+import { describe as suite, expect, it } from "vitest";
+import { buildManifest, compile, describe, fixtureSizes, lint, planToJson } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
+
+const sizes = fixtureSizes();
+const sole = (clause: string) => `plan "F" { room id=r at (0,0) size 20000x20000 furniture id=f ${clause} }`;
+
+suite("fixtureSizes", () => {
+  it("has one row for each word the manifest names", () => {
+    expect(sizes.fixtures.map((f) => f.category).sort()).toEqual([...buildManifest("0").fixtureCategories].sort());
+  });
+
+  it("the default size, its absence and the front are what a compiled plan shows, for every word", () => {
+    const sized = { yes: 0, no: 0, front: 0 };
+    for (const f of sizes.fixtures) {
+      const src = sole(`${f.category} at (5000,5000)`);
+      const s = describe(src, { facts: ["clearances"] });
+      if (f.default_size === null) {
+        sized.no++;
+        expect(
+          s.diagnostics.map((d) => d.code),
+          f.category,
+        ).toContain("E_FURN_SIZE");
+        continue;
+      }
+      sized.yes++;
+      expect(s.ok, f.category).toBe(true);
+      const { width: w, height: h } = planToJson(src).json!.furniture[0]!;
+      expect({ along: w, depth: h }, f.category).toEqual(f.default_size);
+      const row = s.clearances!.furniture!.find((c) => c.id === "f")!;
+      expect(row.catalogue_front_mm ?? null, f.category).toBe(f.front_clear);
+      if (f.front_clear !== null) sized.front++;
+    }
+    expect(sized.yes).toBeGreaterThan(100);
+    expect(sized.no).toBeGreaterThan(10);
+    expect(sized.front).toBeGreaterThan(10);
+  }, 30_000);
+
+  it("an alias has the figures of its family", () => {
+    const by = new Map(sizes.fixtures.map((f) => [f.category, f]));
+    const aliases = sizes.fixtures.filter((f) => f.alias_of !== undefined);
+    expect(aliases.length).toBeGreaterThan(50);
+    for (const { category, alias_of, ...figures } of aliases) {
+      const { category: _c, ...family } = by.get(alias_of!)!;
+      expect(figures, category).toEqual(family);
+    }
+  });
+
+  it("`size_limits` are the sizes the compiler takes and refuses", () => {
+    const { over, up_to } = sizes.size_limits;
+    const codes = (w: number) =>
+      compile(`plan "F" { furniture id=f desk at (0,0) size ${w}x600 }`).diagnostics.map((d) => d.code);
+    expect(codes(up_to)).not.toContain("E_OUT_OF_RANGE");
+    expect(codes(up_to + 1)).toContain("E_OUT_OF_RANGE");
+    expect(codes(over)).toContain("E_FURN_SIZE");
+    expect(codes(over + 1)).not.toContain("E_FURN_SIZE");
+  });
+
+  const codesOf = (clause: string) => lint(sole(clause)).map((d) => d.code);
+
+  it("`long_side` and `smallest` are where `lint` warns, for every word", () => {
+    const n = { long: 0, small: 0 };
+    for (const f of sizes.fixtures) {
+      if (f.long_side) n.long++;
+      const [long, short] = [1250, 1000];
+      const turned = f.long_side === "along" ? `${short}x${long}` : `${long}x${short}`;
+      expect(
+        codesOf(`${f.category} at (5000,5000) size ${turned}`).includes("W_FOOTPRINT_TRANSPOSED"),
+        f.category,
+      ).toBe(f.long_side !== undefined);
+      const { length, width } = f.smallest ?? { length: 300, width: 200 };
+      const under = (l: number, w: number) =>
+        codesOf(`${f.category} at (5000,5000) size ${w}x${l}`).includes("W_BED_UNDERSIZED");
+      if (f.smallest) n.small++;
+      expect(under(length, width), `${f.category} at its smallest`).toBe(false);
+      expect(under(length - 1, width), f.category).toBe(f.smallest !== undefined);
+      expect(under(length, width - 1), f.category).toBe(f.smallest !== undefined);
+    }
+    expect(n.long).toBeGreaterThan(20);
+    expect(n.small).toBeGreaterThan(0);
+  }, 30_000);
+
+  it("hands out its own objects, so a caller cannot change the catalogue", () => {
+    fixtureSizes().fixtures[0]!.default_size!.along = 1;
+    expect(fixtureSizes()).toEqual(sizes);
+  });
+});
+
+suite("manifest --fixtures", () => {
+  it("prints the library's figures, and the plain manifest is the one it was", async () => {
+    const json = await runArch(["manifest", "--fixtures", "--json"]);
+    expect(json.status).toBe(0);
+    expect(JSON.parse(json.stdout)).toEqual(sizes);
+    const text = (await runArch(["manifest", "--fixtures"])).stdout.trimEnd().split("\n");
+    expect(text).toHaveLength(sizes.fixtures.length + 1);
+    expect(text.find((l) => l.startsWith("wc "))).toMatch(/400x700, 450 clear in front/);
+    expect(JSON.parse((await runArch(["manifest", "--json"])).stdout)).not.toHaveProperty("fixtures");
+  });
+});

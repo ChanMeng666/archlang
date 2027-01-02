@@ -275,6 +275,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
         netFloorRings: args.json && facts.includes("quantities"),
         world: makeNodeWorld(baseDirOf(io, input)),
         ...(facts.length > 0 ? { facts: facts as DescribeFact[] } : {}),
+        ...(args.sources ? { sources: true } : {}),
         ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
       },
       args.level,
@@ -319,7 +320,10 @@ export function cmdDescribe(args: Args, io: CliIo): number {
         ...summary,
         diagnostics: summary.diagnostics.map((d) => diagnosticToJson(source, d)),
       };
-      const shaped = selected ? describeKeys(base, selected) : base;
+      // `--sources` names one key by itself, so `--select` never drops it.
+      const shaped = selected
+        ? { ...describeKeys(base, selected), ...(summary.sources ? { sources: summary.sources } : {}) }
+        : base;
       // The markers ride OUTSIDE `--select` — a narrowed read must always be able to
       // tell that it is narrowed.
       emitJson(
@@ -421,6 +425,16 @@ function factLines(s: SceneSummary): string[] {
     const hints = storeys.reduce((n, p) => n + (p.hints?.length ?? 0), 0);
     out.push(
       `provenance: ${rows.length} element(s)${storeys.length > 1 ? ` on ${storeys.length} storeys` : ""}: ${count("literal")} at written numbers, ${count("computed")} computed, ${count("relative")} relative, ${count("derived")} derived${count("unknown") > 0 ? `, ${count("unknown")} unknown` : ""}; ${walls} derived wall(s); ${hints} room(s) a relation would place exactly${storeys.some((p) => p.omitted) ? "; lists omitted on some rows (step budget)" : ""} (--json for the rows)`,
+    );
+  }
+  if (s.sources) {
+    const storeys = s.levels ? s.levels.flatMap((l) => l.sources ?? []) : [s.sources];
+    const rows = storeys.flatMap((p) => p.elements);
+    const repeats = rows.filter((e) => e.repeats).length;
+    const files = new Set(rows.flatMap((e) => e.file ?? [])).size;
+    const unknown = rows.filter((e) => e.written_as === "unknown").length;
+    out.push(
+      `sources: ${rows.length} element(s)${storeys.length > 1 ? ` on ${storeys.length} storeys` : ""}, ${repeats} from a statement in a loop or a component${files > 0 ? `, ${files} imported file(s)` : ""}${unknown > 0 ? `, ${unknown} whose statement is not known` : ""}${storeys.some((p) => p.omitted) ? "; some rows have no span (step budget)" : ""} (--json for the spans)`,
     );
   }
   if (s.clearances) {

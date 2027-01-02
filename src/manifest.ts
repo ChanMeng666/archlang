@@ -841,6 +841,11 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
           "report this storey of a multi-storey plan as the top-level facts (a DISPLAY filter — `ok` and the exit code still weigh the whole plan)",
       },
       FACTS_FLAG,
+      {
+        flag: "--sources",
+        description:
+          "also say where each element is written: `sources` gives a span in UTF-16 code units, and the file when it was imported. `--select` keeps it, and `--room` and `--zone` do not narrow it",
+      },
       WASTE_FLAG,
       IMPORT_ROOT_FLAG,
       JSON_FLAG,
@@ -849,6 +854,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     input: "<file.arch|->",
     output: "facts (JSON or a summary), narrowed by --room/--zone/--select/--level",
     examples: [
+      {
+        cmd: "archlang describe plan.arch --sources --select furniture --json",
+        note: "each piece with the span of its statement and of the clause that places it, to write a change back",
+      },
       {
         cmd: "archlang describe plan.arch --json",
         note: "rooms, areas, adjacency, door connections, caption, freedom — confirm the plan means what you intended",
@@ -1369,11 +1378,22 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     name: "manifest",
     aliases: ["capabilities"],
     summary: "the CLI manifest, the whole CLI API as structured data",
-    flags: [JSON_FLAG],
+    flags: [
+      {
+        flag: "--fixtures",
+        description:
+          "print the furniture catalogue instead: for each word its default size, the clear floor asked in front of it and the limits on a written size, in mm",
+      },
+      JSON_FLAG,
+    ],
     input: "none",
     output: "the manifest (JSON or a summary)",
     examples: [
       { cmd: "archlang manifest --json", note: "discover every command, flag, format, and error code in one call" },
+      {
+        cmd: "archlang manifest --fixtures --json",
+        note: "how large each piece of furniture is by default, before placing one: `fixtures[]` has `default_size`, `front_clear`, `long_side` and `smallest`",
+      },
     ],
   },
   {

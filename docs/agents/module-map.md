@@ -484,6 +484,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `fixture-layers.ts` | The furniture a walk goes round. Apart because the playground takes whole files (`src/compile-path.ts`), and only a drawing with an overlay reads this. | none |
 | `fixture-orientation.ts` | Which way does a fixture face, and which of a rectangle's edges have a wall behind them. | none |
 | `fixture-schedule.ts` | The per-storey FIXTURE SCHEDULE. Read the three furniture facts that describe() reports, before drawing or measuring the sheet. No spatial search or clearance measurements. The step meter charges both scans, the expanded key lengths and… | charges the step meter |
+| `fixture-sizes.ts` | The fixture catalogue's figures as data (card RM9.1034): for each word `furniture` draws a symbol for, the size it takes when none is written, the limits a written size is held to, and the clear floor asked in front of it. For a program… | none |
 | `fixtures-catalog-facts.ts` | What the checks and the furnisher ask of the fixture catalogue. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `fixtures-catalog.ts` | Frozen fixture catalog — tacit architectural knowledge about furniture/fixtures as pure, deterministic data. Today it records which fixtures conventionally sit **against a wall** (plumbing fixtures and kitchen runs need a wall behind them… | none |
 | `format.ts` | `arch fmt` — a deterministic, comment-preserving source formatter. | charges the step meter |
@@ -721,6 +722,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `edge-ids.ts` | The doors one access edge stands for. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads them. | none |
 | `egress-walk.ts` | The way out of a storey (`describe({ facts: ["egress"] })`, card RM1.2b), and where a new door on a room's edge would open onto closed ground. Neither a drawing nor the default summary reads either, so they stay out of `analyze.ts`, which… | charges the step meter |
 | `egress.ts` | EGRESS FACTS: `describe(src, { facts: ["egress"] })`. Opt-in (card RM1.2b, backlog M.16). | charges the step meter |
+| `element-sources.ts` | `describe(src, { sources: true })`, `describe --sources` (card RM9.1033): where each element is written. Opt-in; a summary that does not ask for it is unchanged by a byte. | none |
 | `entrance-left.ts` | How wide a door from outside is left by what stands just inside it (RM9.777): furniture, columns, flights and lifts. Read by the walk (`./nav-grid.ts`) for entrances alone. | charges the step meter |
 | `entrance.ts` | A storey's ways in from outside, and its MAIN entrance (plan-soundness PS0.10). | none |
 | `exterior-tree.ts` | **The exterior walls as a tree of loops**: one storey's `exterior` walls joined as the drawing joins them, before any opening is cut, and the joined outline's loops nested. Three readers: the gross internal area and the open-shell reading… | none |

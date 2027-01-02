@@ -99,6 +99,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `archlang manifest --fixtures` and `fixtureSizes()` give the furniture catalogue's figures as data: each word's
+  default size, the clear floor `lint` asks in front of it, and the limits on a written size.
+  See [the sizes as data](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#the-sizes-as-data).
+- `archlang describe --sources` and `describe(src, { sources: true })` say where each element is written: a span,
+  the imported file it is in, and for an opening or a piece of furniture the clause that places it. An element made in a
+  loop or a component says that its statement can make others. Without the option the output does not change.
+  See [Sources](https://github.com/ChanMeng666/archlang/blob/main/docs/analysis.md#sources--where-each-element-is-written).
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.
 
