@@ -6,6 +6,7 @@ import type { Point } from "../ast.js";
 import { clipToRect } from "../furniture-relation.js";
 import { distPointToRect, WALL_COLLISION_SLACK_MM } from "../lint/measure.js";
 import { type Arc, arcTangentAt } from "./arc.js";
+import { maxOf, minOf } from "../many.js";
 import { polygonArea, VERTEX_EPS } from "./polygon.js";
 import { DOORWAY_WIDTH_MM, rectsOverlap } from "./rect.js";
 import type { BBox, OpeningBlock } from "./rect.js";
@@ -131,7 +132,7 @@ export function approachStretch(d: Passage, strip: BBox, axis: "x" | "y", depth:
     const both = [landing, pastBow(d, depth)].filter((r): r is BBox => r !== null && rectsOverlap(r, strip));
     if (both.length === 0) return null;
     const [lo, size] = axis === "x" ? (["x", "w"] as const) : (["y", "h"] as const);
-    return [Math.min(...both.map((r) => r[lo])), Math.max(...both.map((r) => r[lo] + r[size]))];
+    return [minOf(both.map((r) => r[lo])), maxOf(both.map((r) => r[lo] + r[size]))];
   }
   if (d.host?.arc) {
     const off = distPointToRect(d.at, { ...strip, ...(axis === "x" ? { x: d.at.x, w: 0 } : { y: d.at.y, h: 0 }) });
@@ -143,11 +144,11 @@ export function approachStretch(d: Passage, strip: BBox, axis: "x" | "y", depth:
   const ring = slantedLanding(d, depth);
   if (!ring) return null;
   const on = ring.map((p) => p[axis]);
-  const [lo, hi] = [Math.min(...on), Math.max(...on)];
+  const [lo, hi] = [minOf(on), maxOf(on)];
   const part = clipToRect(ring, { ...strip, ...(axis === "x" ? { x: lo, w: hi - lo } : { y: lo, h: hi - lo }) });
   if (polygonArea(part) <= VERTEX_EPS) return null;
   const at = part.map((p) => p[axis]);
-  return [Math.min(...at), Math.max(...at)];
+  return [minOf(at), maxOf(at)];
 }
 
 /**
