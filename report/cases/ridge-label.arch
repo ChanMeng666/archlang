@@ -1,0 +1,7 @@
+plan "P" {
+  units mm
+  wall id=s exterior thickness 230 { (0,0) (9150,0) (9150,6300) (0,6300) close }
+  room id=r at (0,0) size 9150x6300 label "R"
+  roof overhang 550 ridge y pitch 29 eaves 2890 right eaves 1730
+  roof_window id=rw at (2686,2930) width 990 length 900
+}

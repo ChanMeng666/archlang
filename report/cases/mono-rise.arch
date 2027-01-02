@@ -1,0 +1,6 @@
+plan "Mono" {
+  units mm
+  wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "R"
+  roof polygon (-100,-100) (6100,-100) (6100,4100) (-100,4100) rise down pitch 10
+}

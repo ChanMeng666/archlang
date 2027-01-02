@@ -1,0 +1,9 @@
+plan "D" {
+  units mm
+  sheet text { decimal "," }
+  schedule rooms
+  wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "R"
+  section A (3000,-900)->(3000,4900) look east
+  roof overhang 300 ridge x pitch 30.5
+}
