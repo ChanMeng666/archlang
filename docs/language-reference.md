@@ -7571,7 +7571,8 @@ lacks or holds of the wrong type:
 - An optional function (`settle`, `contextual`) that is something else is reported
   when the compiler calls it, and an empty value such as `false` counts as none.
   `toDxf()` gives no diagnostics, so for a wrong `cadPart` it throws an error that
-  says the same. A wrong `reads` counts as one that declares nothing.
+  says the same. For a wrong `reads`, the `depends` fact of `describe()` lists the
+  element under `unknown` as `reads-invalid`.
 - `null`, `undefined` and an entry that cannot be read are reported at once, and so
   is a `plugins` that is no array by `compile()`. The other functions pass over a
   value with no length until the source writes a word that nobody defines.

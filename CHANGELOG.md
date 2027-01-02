@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     whatever the plan says.
   - An optional function of a definition that holds something else (`settle: 5`) is reported when the compiler calls
     it. An empty value (`settle: false`) counts as none. Two differ: `toDxf()` gives no diagnostics, so for a wrong
-    `cadPart` it throws an error that says the same, and a wrong `reads` counts as one that declares nothing.
+    `cadPart` it throws an error that says the same, and for a wrong `reads` the `depends` fact of `describe()` lists the
+    element under `unknown` as `reads-invalid`.
   - A plan that was drawn in spite of such an entry is drawn as before, byte for byte, with two exceptions. A list of
     more than 100,000 entries, and an object that has a length and is no array (a `Uint8Array`), are refused.
 - A plugin that resolves a door, a window or an opening in a context built from the members `ResolveCtx` declares can

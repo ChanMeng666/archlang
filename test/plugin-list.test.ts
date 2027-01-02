@@ -384,14 +384,22 @@ group("what the check does to a definition", () => {
     },
   );
 
-  it("a wrong `cadPart` is thrown by the DXF writer, which gives no diagnostics, and a wrong `reads` declares nothing", () => {
+  it("a wrong `cadPart` is thrown by the DXF writer, which gives no diagnostics, and a wrong `reads` is listed as invalid", () => {
     const cad = compile(USED, { plugins: [{ ...own, cadPart: 5 } as unknown as ElementDef], noCache: true });
     expect([cad.errors, cad.svg]).toEqual([[], compile(USED, { plugins: [own] }).svg]);
     expect(() => toDxf(cad.scene!)).toThrow(wrongPart("cadPart"));
     const facts = ["depends" as const];
-    const read = { ...own, reads: 5 } as unknown as ElementDef;
-    expect(errorsBy(USED, [read])("compile")).toEqual([]);
-    expect(describe(USED, { plugins: [read], facts }).ok).toBe(true);
+    // With its statement's span, or the fact cannot tell which statement to ask (`no-statement`).
+    const spanned = { ...own, resolve: (n: any, ctx: ResolveCtx) => ({ ...own.resolve(n, ctx), span: n.span }) };
+    for (const [reads, reason] of [
+      [5, "reads-invalid"],
+      [undefined, "reads-undeclared"],
+    ]) {
+      const plugins = [{ ...spanned, reads } as unknown as ElementDef];
+      expect(errorsBy(USED, plugins)("compile")).toEqual([]);
+      const said = describe(USED, { plugins, facts });
+      expect([said.ok, said.depends?.unknown?.map((u) => u.reason)]).toEqual([true, [reason]]);
+    }
   });
 
   it("keeps an option that is inherited", () => {
