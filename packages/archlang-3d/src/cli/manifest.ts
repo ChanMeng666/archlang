@@ -270,3 +270,31 @@ export function buildManifest() {
     },
   };
 }
+
+/** `archlang3d --help`: the manifest as text, so it lists what the commands take. */
+export function renderHelp(): string {
+  const m = buildManifest();
+  const flagOf = (f: Flag): string => `${f.flag}${f.alias ? `, ${f.alias}` : ""}${f.arg ? ` ${f.arg}` : ""}`;
+  const commands = m.commands.flatMap((c) => [
+    `  ${c.name}${c.input === "none" ? "" : ` ${c.input}`}`,
+    `      ${c.summary}`,
+    `      flags: ${c.flags.map(flagOf).join(" · ")}`,
+  ]);
+  return [
+    `${m.name} ${m.version}`,
+    m.description,
+    "",
+    `usage: ${m.invoke} <command> [input] [flags]`,
+    "",
+    "commands:",
+    ...commands,
+    "",
+    "examples:",
+    ...m.commands.slice(0, 3).map((c) => `  ${c.examples[0]!.cmd}`),
+    "",
+    "exit codes: 0 ok · 1 IO or environment · 2 the plan is refused or a check failed · 3 bad usage",
+    `${m.invoke} manifest --json says what each flag does; ${m.invoke} --version | -V prints the version.`,
+    "Documentation: https://archlang.uk/3d",
+    "",
+  ].join("\n");
+}

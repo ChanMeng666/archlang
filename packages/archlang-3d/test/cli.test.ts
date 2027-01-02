@@ -186,6 +186,22 @@ describe("archlang3d manifest", () => {
     expect(buildManifest().version).toBe(pkg.version);
   });
 
+  it("--help (and -h) prints the usage on stdout and exits 0, naming every command and flag (RM9.1042)", async () => {
+    const r = await cli(["--help"]);
+    expect([r.code, r.err]).toEqual([0, ""]);
+    expect(await cli(["-h"])).toEqual(r);
+    expect(r.out).toContain("usage: archlang3d <command> [input] [flags]\n");
+    const blocks = r.out
+      .slice(r.out.indexOf("commands:"), r.out.indexOf("\nexamples:"))
+      .split(/\n {2}(?=\S)/)
+      .slice(1);
+    expect(blocks.map((b) => b.split(/\s/)[0])).toEqual(COMMANDS.map((c) => c.name));
+    for (const [i, c] of COMMANDS.entries()) {
+      const words = blocks[i]!.split(/[\s,]+/);
+      for (const f of c.flags) for (const w of [f.flag, f.alias]) if (w) expect(words, c.name).toContain(w);
+    }
+  });
+
   it("schema prints Scene3D's JSON Schema", async () => {
     const r = await cli(["schema", "scene3d"]);
     expect(r.code).toBe(0);

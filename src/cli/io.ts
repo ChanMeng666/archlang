@@ -81,6 +81,8 @@ export interface CliIo {
   readStdin(): Buffer;
   cwd(): string;
   env: Readonly<Record<string, string | undefined>>;
+  /** Whether a person may be reading: stdout or stderr is a terminal. Absent: no. */
+  terminal?: boolean;
 }
 
 /**
@@ -96,6 +98,7 @@ export function nodeIo(): CliIo {
     readStdin: () => readFileSync(0),
     cwd: () => process.cwd(),
     env: process.env,
+    terminal: Boolean(process.stdout.isTTY || process.stderr.isTTY),
   };
 }
 
@@ -122,6 +125,8 @@ export interface Args {
   jobs?: number;
   /** `-s/--scale`: raster scale for PNG (`preview` defaults to 2). */
   scale?: number;
+  /** Not a flag: `archlang.compile()` of the Python package asked ({@link fromPythonCompile}). */
+  python?: boolean;
   /** `--install`: auto-install a missing optional render dep, then retry. */
   install?: boolean;
   /** `--overlay <name[,name…]>` (repeatable, joined with commas): draw opt-in overlays (`circulation`, `headroom`: RM9.74's lines, `woflv`: RM9.75's table). */
@@ -825,6 +830,32 @@ export function echoList(items: readonly (string | number)[]): string {
   const shown = items.slice(0, ECHO_CAP);
   const more = items.length - shown.length;
   return `${shown.join(", ")}${more > 0 ? `, … (+${more} more)` : ""}`;
+}
+
+/**
+ * Whether `archlang.compile()` of the Python package started this run. The package sets
+ * `ARCHLANG_PYTHON_ENTRY` for its `archlang` command too, whose user types flags, so the arguments must be
+ * exactly the ones `compile()` passes, with both outputs captured (`short-names/pypi/src/archlang/_run.py`).
+ */
+export function fromPythonCompile(argv: readonly string[], io: CliIo): boolean {
+  if (!io.env.ARCHLANG_PYTHON_ENTRY || io.terminal) return false;
+  const [cmd, input, out, target, level, ...rest] = argv;
+  if (cmd !== "compile" || input !== "-" || out !== "-o" || target !== "-" || rest.length > 0) return false;
+  return level === undefined || /^--level=-?\d+$/.test(level);
+}
+
+/** A storey problem of `archlang.compile()`, worded with its `level` argument: exit 3, as on the command line. */
+export function pythonLevelError(io: CliIo, want: number | undefined, levels: readonly number[]): number {
+  const have = echoList(levels);
+  const msg =
+    want === undefined
+      ? `this plan has ${levels.length} levels (${have}), and one SVG holds one storey — pass \`level\` to draw one of them, as in \`level=${levels[0]}\``
+      : levels.length === 0
+        ? `level=${want} was given but this plan declares no \`level\` blocks (it is single-storey) — leave \`level\` out`
+        : `unknown level=${want} (plan has ${have})`;
+  const code = usageError(io, msg);
+  io.stderr.write("usage: archlang.compile(source, *, level=None, timeout=None)\n");
+  return code;
 }
 
 /** The exit-3 usage error for a `--level <n>` that the plan does not declare. */

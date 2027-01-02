@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ARCH_ARGV } from "./helpers/cli.js";
 
 const PKG = fileURLToPath(new URL("../short-names/pypi/", import.meta.url));
 const windows = process.platform === "win32";
@@ -48,6 +49,11 @@ if (process.env.FAKE_BACK) {
   // What npx does when it finds no command in the package: it runs the \`archlang\` on the PATH, this one.
   const [python, ...args] = JSON.parse(process.env.FAKE_BACK);
   process.exit(require("node:child_process").spawnSync(python, args, { stdio: "inherit" }).status);
+}
+if (process.env.FAKE_CLI) {
+  // The repository's own command line, given what follows \`-- archlang\`.
+  const args = [...JSON.parse(process.env.FAKE_CLI), ...process.argv.slice(process.argv.indexOf("--") + 2)];
+  process.exit(require("node:child_process").spawnSync(process.execPath, args, { stdio: "inherit" }).status);
 }
 if (process.env.FAKE_HANG) {
   // A process of its own that holds the pipes, as the command that npx starts does.
@@ -175,6 +181,28 @@ except archlang.ArchLangError as e:
   it("compile() raises with the diagnostics as its text", () => {
     const r = run(["-c", CATCH], { env: { FAKE_EXIT: "2", FAKE_STDERR: "error[E_PARSE]: 图\n" } });
     expect(r.stdout.replaceAll("\r\n", "\n"), r.stderr).toBe("2 error[E_PARSE]: 图\n");
+  });
+
+  it("compile() on a plan with levels says `level=`, from the real command line", () => {
+    const code = `import archlang, concurrent.futures, json
+PLAN = 'plan "Two" { level 1 "G" { room at (0,0) size 5000x4000 } level 2 "F" { room at (0,0) size 5000x4000 } }'
+def one(level):
+    try:
+        return archlang.compile(PLAN, level=level)[:4]
+    except archlang.ArchLangError as e:
+        return [e.returncode, str(e).splitlines()]
+with concurrent.futures.ThreadPoolExecutor() as pool:
+    print(json.dumps(list(pool.map(one, [None, 7, 2]))))`;
+    const r = run(["-c", code], { env: { FAKE_CLI: JSON.stringify(ARCH_ARGV) } });
+    const usage = "usage: archlang.compile(source, *, level=None, timeout=None)";
+    expect(JSON.parse(r.stdout || "null"), r.stderr).toEqual([
+      [3, [expect.stringContaining("as in `level=1`"), usage]],
+      [3, ["error: unknown level=7 (plan has 1, 2)", usage]],
+      "<svg",
+    ]);
+    // What the usage line names is what the function takes.
+    const signature = run(["-c", "import archlang, inspect; print(*inspect.signature(archlang.compile).parameters)"]);
+    expect(signature.stdout.trim()).toBe("source level timeout");
   });
 
   it("drops the npm options of a script around it, and keeps the others", () => {

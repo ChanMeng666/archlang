@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `npx archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
+  documentation is, and `--version` prints its version. It used to print nothing and wait for a client. Started any other way, the
+  server is unchanged.
+
+### Fixed
+
+- `archlang.compile()` of the Python package words a storey problem in Python. A plan with `level` blocks asks for
+  `level=1`, not for `--level <n>` or `-o <file>`. The command line's own messages are unchanged, and the Python package
+  needs no update: the words come with the compiler it downloads.
+
 ## [1.91.0] - 2027-01-02
 
 ### Added
