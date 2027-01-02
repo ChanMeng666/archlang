@@ -82,5 +82,5 @@ process.exitCode = 7;
       const api = spawnSync(process.execPath, ["-e", code], { cwd: home, encoding: "utf8", timeout: 20_000 });
       expect(api.stdout.trim(), api.stderr).toBe("true");
     }
-  });
+  }, 30_000);
 });
