@@ -137,6 +137,7 @@ import {
   stairsOf,
   type VoidMove,
 } from "../stair-redraw.js";
+import type { LawnDrop } from "../lawn-ground.js";
 import { pieceName } from "../../element-name.js";
 
 /** The clear depth a door's swing must leave at the foot of a flight in a dwelling: Approved
@@ -420,6 +421,12 @@ export const swingOverStair: LintRule = {
 
 // ── W_STAIR_NO_LANDING ──────────────────────────────────────────────────────
 
+/** Why a lawn over written roofs is no floor, in both heights over the floor the roof is written from (RM9.947). */
+const lawnNote = (d: LawnDrop | undefined): string =>
+  d
+    ? ` (over the floor of level ${d.level} the lawn is at ${mm(d.lawn)} mm and the flat roof under it at ${mm(d.roof)} mm, ${mm(d.lawn - d.roof)} mm lower)`
+    : "";
+
 export const stairNoLanding: LintRule = {
   name: "stair-no-landing",
   family: "stairs",
@@ -447,9 +454,8 @@ export const stairNoLanding: LintRule = {
         const step = stepPhrase(l);
         const what =
           "noFloor" in b.what
-            ? m.available === "0"
-              ? "there is no floor"
-              : `the floor ends ${m.available} mm ${step}`
+            ? (m.available === "0" ? "there is no floor" : `the floor ends ${m.available} mm ${step}`) +
+              lawnNote(b.what.drop)
             : "void" in b.what
               ? `a void opens ${m.available} mm ${step}`
               : "ownPiece" in b.what
@@ -482,6 +488,7 @@ export const stairNoLanding: LintRule = {
           });
           return;
         }
+        const drop = "noFloor" in b.what ? b.what.drop : undefined;
         // Off the winders a stair ends on, the way is square to the last flight: a shorter flight leaves it as it is.
         out.push({
           severity: "warning",
@@ -494,6 +501,11 @@ export const stairNoLanding: LintRule = {
               : "noFloor" in b.what && b.what.ground
                 ? `Extend the ground beyond the ${l.end} of \`${v.id}\`, or move the stair, so ${m.required} mm of it, ${mm(l.width)} mm wide, stands clear beyond its ${l.end}; a flight is stepped off straight ahead, not into a wall or a turn.`
                 : `${l.end === "head" && isBlockStair(v) && v.landings.at(-1)?.exit ? "Move" : "Move or shorten"} \`${v.id}\`${blocker} so ${m.required} mm of floor, ${mm(l.width)} mm wide, stands clear beyond its ${l.end}; a flight is stepped off straight ahead, not into a wall or a turn.`,
+            ...(drop
+              ? [
+                  `If that roof does come up to the lawn, write its height: \`eaves ${mm(drop.lawn)}\` on the \`roof\` of level ${drop.level}.`,
+                ]
+              : []),
           ],
         });
       });

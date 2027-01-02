@@ -111,6 +111,8 @@ export const headroomLineType = (t: number): LineType => (t === 0 ? "continuous"
 const WHY: Record<Exclude<HeadroomOmitted, "roof-outline">, string> = {
   "slab-above-too-thick": "the slab above leaves no clear height",
   "no-lining": "no finished roof lining covers it, so its headroom is unmeasured",
+  "roof-demolished":
+    "the roof over it is marked `status demolish` and no other covers it, so its headroom is unmeasured",
   "roof-not-carried": "a lower storey's roof reaches this floor, but only rectangular patches can be carried up",
   "curved-room": "it is round or has an arc edge, which the headroom is not measured over",
   "curved-wall": "a curved wall runs over it, which the headroom is not measured past",
@@ -140,6 +142,9 @@ const SLAB_HINT =
 
 const NO_LINING_HINT =
   "If a roof covers the room, write `ceiling <mm>` on it; if none is drawn there, declare one. Otherwise treat its headroom as unmeasured.";
+
+const REMOVED_HINT =
+  "If a new roof takes the old one's place, write it with `status new` and its `ceiling <mm>`. Otherwise treat the room's headroom as unmeasured.";
 
 /** The storey's clear height is one figure for its flat ceiling: it never says that this ceiling covers the room. */
 const flatHint = (clear: number): string =>
@@ -235,7 +240,8 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       const unlined = m.omitted === undefined && m.carried === "unlined";
       if (!unlined && m.omitted === undefined) return;
       const room = elements[k]!;
-      if (m.omitted === "no-lining" && (!scope || isOpenAirForHeadroom(room))) return;
+      const noLining = m.omitted === "no-lining" || m.omitted === "roof-demolished";
+      if (noLining && (!scope || isOpenAirForHeadroom(room))) return;
       // A slab can prevent a reading even on a covered terrace. Check actual roof reach there.
       if (m.omitted === "slab-above-too-thick" && (!scope || isOpenAirForHeadroom(room))) {
         if (!m.carried && !reaches(room)) return;
@@ -286,7 +292,12 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
               `The room is \`${m.id}\`; \`describe --facts headroom\` reports it with \`omitted: "${m.omitted}"\`.`,
               ...(outlined ? [OUTLINE_HINT] : []),
               ...(m.omitted === "slab-above-too-thick" ? [SLAB_HINT] : []),
-              ...(m.omitted === "no-lining" ? [NO_LINING_HINT, ...(clear !== undefined ? [flatHint(clear)] : [])] : []),
+              ...(noLining
+                ? [
+                    m.omitted === "no-lining" ? NO_LINING_HINT : REMOVED_HINT,
+                    ...(clear !== undefined ? [flatHint(clear)] : []),
+                  ]
+                : []),
             ],
         ...(related.length > 0 ? { relatedSpans: related } : {}),
         // A room placed from an imported file: its span indexes that file's text, so the file is named.
