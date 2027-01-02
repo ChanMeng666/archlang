@@ -91,15 +91,19 @@ it("covers the entire examples tree together with the clear-room law", () => {
   expect([...rootRows, ...subdirectories.map(([name]) => name)].sort()).toEqual(paths.sort());
 });
 
-it.each(subdirectories)("%s keeps its pre-inference drawing, analyses and steps", { timeout: 60_000 }, (name, digest) => {
-  const file = join(ROOT, name);
-  const src = readFileSync(file, "utf8");
-  expect(src).not.toMatch(/from\s+walls\s+at\b/);
-  // lawDigest asks for the same uncached drawing twice (Scene and SVG).
-  // Use one fresh compile per file for both, keeping the pinned payload.
-  const world = makeNodeWorld(dirname(file));
-  const drawing = compile(src, { noCache: true, world });
-  expect(drawing.errors).toEqual([]);
-  const api: LawApi = { compile: () => drawing, describe: describePlan, lint, stepsOf };
-  expect(lawDigest(api, src, world)).toBe(digest);
-});
+it.each(subdirectories)(
+  "%s keeps its pre-inference drawing, analyses and steps",
+  { timeout: 60_000 },
+  (name, digest) => {
+    const file = join(ROOT, name);
+    const src = readFileSync(file, "utf8");
+    expect(src).not.toMatch(/from\s+walls\s+at\b/);
+    // lawDigest asks for the same uncached drawing twice (Scene and SVG).
+    // Use one fresh compile per file for both, keeping the pinned payload.
+    const world = makeNodeWorld(dirname(file));
+    const drawing = compile(src, { noCache: true, world });
+    expect(drawing.errors).toEqual([]);
+    const api: LawApi = { compile: () => drawing, describe: describePlan, lint, stepsOf };
+    expect(lawDigest(api, src, world)).toBe(digest);
+  },
+);
