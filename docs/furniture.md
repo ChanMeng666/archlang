@@ -140,6 +140,8 @@ corners to draw a rectangular island without a sink or hob. A polygon can take a
 optional `label` and `in <room>`. Set orientation and placement in the vertices.
 
 Lint reads the shape you drew, so a doorway, a window or a `clear` zone in the empty corner of an L is clear.
+For a thin diagonal strip of overlap, lint measures its horizontal and vertical extents, even when the
+strip is narrower than 1 mm across its slope.
 A piece drawn this way has no front, back or sides. The checks that need one leave it out: the space in front of
 a fixture, a fixture's back to the room, the sides of a WC, the worktop beside a hob, and the way a seat faces.
 `in <room>` allows it the same 100 mm past the room's edge as a rectangle. A U-shaped worktop in front of a sink, basin or
