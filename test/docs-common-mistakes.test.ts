@@ -173,7 +173,7 @@ describe(PAGE, () => {
   it("distinguishes a blocked approach from a blocked swing", async () => {
     expect(page).toContain("A sliding or pocket door still needs a clear approach.");
     for (const [kind, narrow] of [
-      ["sliding", ["W_DOOR_CLEARANCE"]], // 900 wide: 450 for its one moving panel
+      ["sliding slide right", ["W_DOOR_CLEARANCE"]], // 900 wide: 450 for its one moving panel, and the piece stands before it
       ["pocket", []],
     ] as const) {
       const result = await validate(swing(1000, kind), 2);
