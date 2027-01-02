@@ -7,6 +7,8 @@ import { expect, it } from "vitest";
 import { type CompileOptions, compile, describe, format, lint, repair, resolvePlan, THEMES } from "../src/index.js";
 
 const PLAN = readFileSync(new URL("../examples/studio.arch", import.meta.url), "utf8");
+/** The plan with `text` first in its body, after the brace that opens it. */
+const opened = (text: string): string => PLAN.replace(/^plan "[^"]*" \{/m, (head) => `${head} ${text} `);
 const plain = compile(PLAN);
 const given = (opts: unknown) => compile(PLAN, opts as CompileOptions);
 /** What `opts` adds to the plan's own diagnostics. */
@@ -32,7 +34,7 @@ it("reports a theme given by name, known or not, and draws the plan in its own c
   // What the hint says to write works.
   expect(said({ theme: THEMES.blueprint })).toEqual([]);
   expect(given({ theme: THEMES.blueprint }).svg).not.toBe(plain.svg);
-  expect(compile(PLAN.replace("{", "{ theme blueprint ")).svg).not.toBe(plain.svg);
+  expect(compile(opened("theme blueprint")).svg).not.toBe(plain.svg);
 });
 
 it("reports an unknown name, with the near one, and each value of the wrong kind", () => {
@@ -83,7 +85,7 @@ it("does not read the value of an option it does not know", () => {
 });
 
 it("keeps the report out of the memo, and names at most ten options", () => {
-  const source = PLAN.replace("{", "{ # another source\n");
+  const source = opened("# another source\n");
   expect(compile(source, { nope: 1 } as CompileOptions).diagnostics[0]!.code).toBe("W_COMPILE_OPTION");
   expect(compile(source).diagnostics.some((d) => d.code === "W_COMPILE_OPTION")).toBe(false);
   expect(said(Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`zzz${i}`, 1])))).toHaveLength(10);
