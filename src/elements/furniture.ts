@@ -8,6 +8,7 @@
  * The hint for a side that cannot be inferred charges its reads first and is left out without steps.
  */
 
+import { drawnLabelPoint } from "../label-anchor.js";
 import { demolishedWallPhrase } from "../wall-phrase.js";
 import { an } from "../article.js";
 import { determinant, innerProduct, pointAt, translated } from "../algebra/coordinates.js";
@@ -47,7 +48,6 @@ import {
   effectiveVertices,
   pointInPolygon,
   polygonBounds,
-  polygonLabelPoint,
   polygonSelfIntersects,
   rectInsidePolygon,
 } from "../geometry/polygon.js";
@@ -792,7 +792,7 @@ export const furniture: ElementDef = {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
     const whole = (own: SceneNode[]): SceneNode[] => (f._seating ? drawSeating(f, own, theme, sizes) : own);
-    if (f.poly) return whole(renderFootprint(f, f.poly, polygonLabelPoint(f.poly), ctx));
+    if (f.poly) return whole(renderFootprint(f, f.poly, drawnLabelPoint(f.poly), ctx));
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
     const cy = f.at.y + f.size.h / 2;

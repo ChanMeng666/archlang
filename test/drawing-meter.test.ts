@@ -31,6 +31,7 @@ import {
   chargeLabelSetup,
   drawStorey,
   FREE_LABEL_SETUP,
+  labelSetupAsked,
   labelSteps,
   labelsStopped,
   MAX_JOINERY_SPLIT_WORK,
@@ -45,6 +46,7 @@ import {
   storeyDrawn,
 } from "../src/draw-meter.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { pointInPolygon, polygonCentroid, polygonLabelPoint } from "../src/geometry/polygon.js";
 import * as band from "../src/geometry/band.js";
 import { GridIndex } from "../src/geometry/grid-index.js";
 import { clearCache, compile, describe, lint, lintWithCoverage } from "../src/index.js";
@@ -306,12 +308,15 @@ const whole = (src: string, total: readonly number[] = [0, 0]) => {
   );
 };
 
+/** The most label setup one storey {@link measureStoreys} drew asked for, its free reads among them. */
+const askedMost = { setup: 0 };
 /** Each storey of `src` drawn as `compile()` draws it, under a meter started at `start`: what each counted. */
 function* measureStoreys(src: string, start: readonly number[] = [0, 0], world: World = NULL_WORLD) {
   const res = resolveAll(parse(src, BUILTIN_REGISTRY).plan!, BUILTIN_REGISTRY, world);
   for (const ir of res.levels.length > 0 ? res.levels.map((l) => l.ir) : [res.ir]) {
     yield meterDraw(() => {
       drawScene(ir, {}, BUILTIN_RUNTIME, undefined, SHEET_RENDERERS);
+      askedMost.setup = Math.max(askedMost.setup, labelSetupAsked());
     }, start);
   }
 }
@@ -344,6 +349,7 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     let splitTotal = 0;
     let labels = 0;
     let labelsTotal = 0;
+    askedMost.setup = 0;
     const take = (ms: { used: number[] }[]): void => {
       labels = Math.max(labels, ...ms.map((m) => m.used[3]!));
       labelsTotal = Math.max(
@@ -395,6 +401,9 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     // `tower24`'s 24 storeys sum to 73,088,840, the largest whole plan.
     expect(labels, "no corpus plan relocates a label").toBeGreaterThan(100_000);
     expect(MAX_LABEL_WORK).toBeGreaterThanOrEqual(10 * labels);
+    // The setup's free reads (card RM9.184) keep the same margin, so no corpus plan's count moves with it.
+    expect(askedMost.setup).toBeGreaterThan(0);
+    expect(FREE_LABEL_SETUP).toBeGreaterThanOrEqual(10 * askedMost.setup);
     expect(MAX_LABEL_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * labelsTotal, MAX_LABEL_WORK));
   }, 120_000);
 
@@ -946,6 +955,59 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     });
     expect(again.used[3]).toBe(7);
   });
+
+  // A label on a ring that bends round its own centroid stands at a point searched for, charged as setup
+  // is. Past the cap it stands at the centroid, in the element and in the
+  // relocation alike.
+  it("the search for a label's point is charged once a storey, and past the cap the label stands at the centroid", async () => {
+    await settleWorkerRpc();
+    const c = "(0,0) (9000,0) (9000,1000) (1000,1000) (1000,8000) (9000,8000) (9000,9000) (0,9000)";
+    for (const el of [`room polygon ${c} label "Bent"`, `outdoor deck polygon ${c} label "Bent"`]) {
+      const src = `plan "B" {\n  units mm\n  ${el}\n}\n`;
+      const at = (before: number, start: number) => {
+        let p: unknown;
+        let asked = 0;
+        const m = meterDraw(() => {
+          chargeLabelSetup(before);
+          const scene = drawScene(ir(src), {}, BUILTIN_RUNTIME, undefined, SHEET_RENDERERS);
+          for (const n of scene.nodes) if (n.prim.t === "text" && n.prim.value === "Bent") p = n.prim.at;
+          asked = labelSetupAsked() - before;
+        }, [0, 0, 0, start]);
+        return { m, asked, ...(p as { x: number; y: number }) };
+      };
+      const plain = at(0, 0);
+      expect(plain.asked, el).toBeGreaterThan(3_000);
+      expect(plain.asked, el).toBeLessThan(40_000);
+      const ring = [...c.matchAll(/\((\d+),(\d+)\)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
+      let searched = 0;
+      const point = polygonLabelPoint(ring, (n) => {
+        searched += n;
+      });
+      // Once, though the element and the relocation both ask; the rest is the walls', boxes' and lines'.
+      expect(plain.asked - searched, el).toBeLessThan(searched);
+      expect(plain.x, el).toBe(point.x);
+      const past = at(FREE_LABEL_SETUP, MAX_LABEL_WORK - 100);
+      expect(past.m.signal, el).toBeUndefined();
+      expect(past.m.stops, el).toEqual([{ whole: false, prior: 0 }]);
+      // A surface's label stays there. A room's, off its floor, is then put back on it by `fitLabels`,
+      // on a count of its own.
+      if (el.startsWith("outdoor")) expect(past.x, el).toBe(polygonCentroid(ring).x);
+      else expect(pointInPolygon(past.x, past.y, ring), el).toBe(true);
+      expect(past.x, el).not.toBe(point.x);
+    }
+    // Through `compile()` and `lint()`: many such rings past the cap, drawn and said once.
+    await yieldToEventLoop();
+    const bent = Array.from({ length: 64 }, (_, k) => {
+      const t = 0.15 + ((k < 32 ? k : 63 - k) * 4.7) / 31;
+      const r = k < 32 ? 500 : 420;
+      return `(i * 1200 + ${Math.round(500 + r * Math.cos(t))},${Math.round(500 + r * Math.sin(t))})`;
+    });
+    const many = `plan "M" {\n  units mm\n  for i in 0..1600 { outdoor deck polygon ${bent.join(" ")} label "D" }\n}\n`;
+    const out = compile(many, { noCache: true });
+    expect(out.errors).toEqual([]);
+    expect(out.diagnostics.filter((d) => d.code === "W_LABEL_LIMIT")).toHaveLength(1);
+    expect(out.svg).not.toMatch(/NaN|Infinity/);
+  }, 60_000);
 
   // The 2,000 labelled rooms the card measured, three stores 5 m off widening the grid's cells:
   // `compile()` relocates them all (about 470,000,000 reads, 4 to 5 s on one machine); `lint()` stops

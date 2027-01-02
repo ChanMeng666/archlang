@@ -24,6 +24,7 @@ import {
   type Entry,
   firstSitesRed,
   firstUnpaid,
+  labelPointEntries,
   meanExtentEntries,
   OVERLAP_BOXES,
   overlapIndexEntries,
@@ -178,5 +179,15 @@ describe("the room-label relocation charges its setup before it does it (RM9.184
     ]);
     expect(firstUnpaid(entries)).toBeUndefined();
     expect(firstSitesRed(entries, ["strokes", "insert"])).toEqual(red(["strokes", "insert"]));
+  });
+
+  it("the search for a label's point on a polygon: the ring, each run of edges and each containment test", () => {
+    const entries = labelPointEntries();
+    const work = entries.flatMap((e) => ("work" in e ? [e.work] : []));
+    expect(work[0]).toBe("ring");
+    expect(work).not.toContain("unpaid");
+    expect(work.filter((w) => w === "edges").length).toBeGreaterThan(100);
+    expect(firstUnpaid(entries)).toBeUndefined();
+    expect(firstSitesRed(entries, ["ring"])).toEqual(red(["ring"]));
   });
 });

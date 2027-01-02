@@ -42,7 +42,7 @@ import {
   type GridBox,
   GridIndex,
 } from "../../src/geometry/grid-index.js";
-import { RING_READS_PER_STEP } from "../../src/geometry/polygon.js";
+import { polygonLabelPoint, RING_READS_PER_STEP } from "../../src/geometry/polygon.js";
 import type { BBox } from "../../src/geometry/rect.js";
 import type { ResolvedPlan, RRoom } from "../../src/ir.js";
 import { chargeLabelSetup, drawStorey, FREE_LABEL_SETUP, meterDraw, storeyDrawn } from "../../src/draw-meter.js";
@@ -644,4 +644,47 @@ export function strokeIndexEntries(): { entries: Entry[]; eager: number } {
     restore();
   }
   return { entries: ledger.entries, eager };
+}
+
+/**
+ * The search for a label's point on a ring whose centroid is off its floor (`polygonLabelPoint`, card
+ * RM9.184), its `pay` recorded. Work, each seen at the first vertex read since the last charge: the ring's
+ * own facts, then each run of edges and each containment test, at what was charged for it. `unpaid` is a
+ * vertex's coordinate read past what the charge before it covers.
+ */
+export function labelPointEntries(): Entry[] {
+  const ledger = new Ledger();
+  const corners = [
+    [0, 0],
+    [9000, 0],
+    [9000, 1000],
+    [1000, 1000],
+    [1000, 8000],
+    [9000, 8000],
+    [9000, 9000],
+    [0, 9000],
+  ] as const;
+  let charged = 0;
+  let reads = 0;
+  let charges = 0;
+  const read = (): void => {
+    reads++;
+    const kind = charges === 1 ? "ring" : charged === 8 * corners.length ? "contains" : "edges";
+    if (reads === 1) ledger.work(kind, charged);
+    else if (reads > charged) ledger.work("unpaid", 1);
+  };
+  const ring = corners.map(([x, y]) => ({
+    get x() {
+      read();
+      return x;
+    },
+    y,
+  }));
+  polygonLabelPoint(ring, (n) => {
+    ledger.pay(n);
+    charges++;
+    charged = n;
+    reads = 0;
+  });
+  return ledger.entries;
 }

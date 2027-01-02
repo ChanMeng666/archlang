@@ -75,7 +75,7 @@
  * A fourth count, {@link MAX_LABEL_WORK}, is the room-label relocation (`relocateLabels`,
  * `src/label-placement.ts`; card RM9.152), in reads at the rate the step meter's ring reads are
  * charged (`RING_READS_PER_STEP`, `src/geometry/polygon.ts`): each place scored, each floor test, each
- * grid cell and box its sums read, each charged before it is done. Its setup (the walls' bands, the
+ * grid cell and box its sums read, each charged before it is done. Its setup (each label's point on a polygon, `src/label-anchor.ts`, the walls' bands, the
  * boxes' mean extent and the index of the lines a label keeps off; card RM9.184) is charged to it too,
  * past a fixed number of free reads a storey ({@link FREE_LABEL_SETUP}). `lint()`'s own drawing is held
  * to it ({@link meterDraw}'s `hold`) as to the other counts. `compile()` is never refused by it: past
@@ -88,6 +88,7 @@
  * its own, so `reroll()` charges each proof both.
  */
 
+import type { Point } from "./ast.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 
 /** The joinery classification work one storey may take, in the units `classify()` charges. */
@@ -218,6 +219,8 @@ let limit: number[] = [...CAPS];
 let holdLabels = false;
 /** The reads of label setup this storey has asked for, its free ones among them. */
 let setup = 0;
+/** The label point found for each ring this storey draws a label on ({@link storeyAnchor}). */
+let anchors = new Map<readonly Point[], Point>();
 /** The storeys of this drawing whose room-label relocation stopped, in the order drawn. */
 let stops: LabelStop[] = [];
 
@@ -245,7 +248,7 @@ export function chargeDraw(k: DrawCount, n: number): void {
 }
 
 /**
- * Charge `n` reads of the room-label relocation's setup (the walls' bands, the mean of the boxes' extents,
+ * Charge `n` reads of the room labels' setup (the search for a label's point on a polygon, the walls' bands, the mean of the boxes' extents,
  * the index of the lines a label keeps off) before they are made: nothing for the storey's first
  * {@link FREE_LABEL_SETUP}, then each to the relocation's count as {@link chargeDraw} does.
  */
@@ -255,6 +258,19 @@ export function chargeLabelSetup(n: number): void {
   setup += n;
   const due = Math.max(0, setup - FREE_LABEL_SETUP) - past;
   if (due > 0) chargeDraw(LABELS, due);
+}
+
+/** The reads of label setup the storey being drawn has asked for, its free ones among them. */
+export const labelSetupAsked = (): number => setup;
+
+/** `find`'s point for `ring`, found once a storey; outside a drawing, found each time. */
+export function storeyAnchor(ring: readonly Point[], find: () => Point): Point {
+  if (!used) return find();
+  const known = anchors.get(ring);
+  if (known) return known;
+  const p = find();
+  anchors.set(ring, p);
+  return p;
 }
 
 /** Whether the storey being drawn stopped its room-label relocation ({@link LabelStopSignal}). */
@@ -271,6 +287,7 @@ export function drawStorey(level?: number): void {
   spent = spent.map((v, k) => v + used![k]! - from[k]!);
   used = [...from];
   setup = 0;
+  anchors = new Map();
   storey = level;
   limit = limits();
 }
@@ -290,7 +307,7 @@ export function meterDraw(
   total: readonly number[] = ZERO,
   hold = false,
 ): { used: number[]; signal?: DrawLimitSignal; stops: LabelStop[] } {
-  const outer = [used, from, spent, storey, limit, holdLabels, stops, setup] as const;
+  const outer = [used, from, spent, storey, limit, holdLabels, stops, setup, anchors] as const;
   // A caller's offsets name the counts it knows; the rest start at 0.
   start = ZERO.map((z, k) => start[k] ?? z);
   total = ZERO.map((z, k) => total[k] ?? z);
@@ -301,6 +318,7 @@ export function meterDraw(
   holdLabels = hold;
   stops = [];
   setup = 0;
+  anchors = new Map();
   limit = limits();
   const out = (signal?: DrawLimitSignal) => ({
     used: spent.map((v, k) => v + used![k]! - start[k]! - total[k]!),
@@ -314,7 +332,7 @@ export function meterDraw(
     if (e instanceof DrawLimitSignal) return out(e);
     throw e;
   } finally {
-    [used, from, spent, storey, limit, holdLabels, stops, setup] = outer;
+    [used, from, spent, storey, limit, holdLabels, stops, setup, anchors] = outer;
   }
 }
 

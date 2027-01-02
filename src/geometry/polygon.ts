@@ -280,6 +280,15 @@ export const LABEL_GRID = 10;
 export const LABEL_REFINE_ROUNDS = 3;
 /** Samples either side of the incumbent, per axis, in each refinement round. */
 export const LABEL_REFINE_STEPS = 5;
+/** The reads a candidate of the label-point search costs besides its edges, those of each edge it is
+ *  measured against, and how many edges are paid for at a time. */
+const LABEL_TRY_READS = 4;
+const LABEL_EDGE_READS = 6;
+const LABEL_EDGE_RUN = 8;
+/** Each vertex read by the containment test, which measures its distance to every edge first. */
+const LABEL_INSIDE_READS = 8;
+/** Each vertex read by the centroid, its containment test and the extent, before any candidate. */
+const LABEL_RING_READS = 18;
 
 /**
  * Where a room's label and area text belong: the **area centroid when it is on the
@@ -300,8 +309,13 @@ export const LABEL_REFINE_STEPS = 5;
  * pure function of the vertex ring, with no state, no randomness and no stop condition.
  * A ring so thin that not one candidate lands on it keeps the centroid (nothing better is
  * available, and the caller's `W_ROOM_*` diagnostics already speak to a degenerate floor).
+ *
+ * `pay`, when given, is told the reads each step costs before it is taken (card RM9.184): the ring's
+ * centroid, containment and extent, each candidate, each run of {@link LABEL_EDGE_RUN} edges it is
+ * measured against, and the containment test of one that would win.
  */
-export function polygonLabelPoint(pts: readonly Point[]): Point {
+export function polygonLabelPoint(pts: readonly Point[], pay?: (reads: number) => void): Point {
+  pay?.(LABEL_RING_READS * pts.length);
   const centroid = polygonCentroid(pts);
   if (pointInPolygon(centroid.x, centroid.y, pts)) return centroid;
   const b = polygonBounds(pts);
@@ -313,9 +327,11 @@ export function polygonLabelPoint(pts: readonly Point[]): Point {
   // win then, on the floor or off it), and the containment test, whose cost is the whole ring, only
   // for a candidate that would win (card RM9.184).
   const consider = (x: number, y: number): void => {
+    pay?.(LABEL_TRY_READS);
     const p = { x, y };
     let d = Infinity;
     for (let k = 0; k < pts.length; k++) {
+      if (pay && k % LABEL_EDGE_RUN === 0) pay(LABEL_EDGE_READS * Math.min(LABEL_EDGE_RUN, pts.length - k));
       const i = (near + k) % pts.length;
       d = Math.min(d, distPointToSegment(p, pts[i]!, pts[(i + 1) % pts.length]!));
       if (d <= bestDist) {
@@ -323,6 +339,7 @@ export function polygonLabelPoint(pts: readonly Point[]): Point {
         return;
       }
     }
+    pay?.(LABEL_INSIDE_READS * pts.length);
     if (!pointInPolygon(x, y, pts)) return;
     bestDist = d;
     best = p;

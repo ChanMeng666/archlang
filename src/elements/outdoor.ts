@@ -74,6 +74,7 @@
  * drawn past the surface, so `bounds()`, `measures()` and `drawCost()` add theirs; the area stays the surface's.
  */
 
+import { drawnLabelPoint } from "../label-anchor.js";
 import { pointAt } from "../algebra/coordinates.js";
 import type { ExprPoint, OutdoorKind, OutdoorNode, Point, RailEdge, RailSide } from "../ast.js";
 import { OUTDOOR_KINDS, RAIL_EDGES, RAIL_SIDES } from "../ast.js";
@@ -93,7 +94,6 @@ import {
   effectiveVertices,
   pointInPolygon,
   polygonBounds,
-  polygonLabelPoint,
   polygonSelfIntersects,
   rectRing,
 } from "../geometry/polygon.js";
@@ -135,7 +135,7 @@ export const OUTDOOR_LAYERS: readonly string[] = [PLANTING_LAYER, SITE_LAYER, BA
  * apart and move a label by the difference.
  */
 export function outdoorLabelAnchor(o: ROutdoor): Point {
-  return o.poly ? polygonLabelPoint(o.poly) : pointAt(o.at.x + o.size.w / 2, o.at.y + o.size.h / 2);
+  return o.poly ? drawnLabelPoint(o.poly) : pointAt(o.at.x + o.size.w / 2, o.at.y + o.size.h / 2);
 }
 
 /** The ring an `outdoor` label must stay inside — its own polygon, or its rectangle. */

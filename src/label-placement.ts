@@ -737,6 +737,19 @@ export function wallBands(ir: ResolvedPlan, clear: number, pay?: (reads: number)
 }
 
 /**
+ * The walls' bands as the label passes of one drawing share them: {@link wallBands} with no clearance,
+ * built by the first pass that asks and charged to it when it says how (`pay`). Each pass grows them by
+ * its own clearance.
+ */
+export type LabelWalls = (pay?: (reads: number) => void) => readonly BBox[];
+
+/** {@link LabelWalls} of `ir`. */
+export function labelWalls(ir: ResolvedPlan): LabelWalls {
+  let bands: readonly BBox[] | undefined;
+  return (pay) => (bands ??= wallBands(ir, 0, pay));
+}
+
+/**
  * Every wall segment's band as the turned rectangle it is ({@link segmentRectangle}), in the order
  * {@link wallBands} boxes them; what a route's label is read against (`placeRouteLabels`).
  *
@@ -861,13 +874,25 @@ export function labelLines(value: string, n: number, bases = textBases(value)): 
  * centred) and gains a `block`; the area figure moves down by half the added height, so it
  * stays one line-gap under the last line. A `label … at (x,y)` group wraps the same way
  * about its pinned anchor. The name as data never changes — only the drawn lines.
+ *
+ * The walls' bands, shared with the relocation (`walls`), are charged here when this step builds them
+ * (card RM9.184); where `compile()`'s count stops there, no name is wrapped, and the relocation moves none.
  */
 export function wrapLabels(
   nodes: SceneNode[],
   groups: readonly LabelGroup[],
   ir: ResolvedPlan,
   sizes: RenderSizes,
+  walls: LabelWalls = labelWalls(ir),
 ): void {
+  try {
+    wrap(nodes, groups, sizes, walls);
+  } catch (e) {
+    if (!(e instanceof LabelStopSignal)) throw e;
+  }
+}
+
+function wrap(nodes: SceneNode[], groups: readonly LabelGroup[], sizes: RenderSizes, walls: LabelWalls): void {
   let bands: GridIndex<BBox> | undefined;
   for (const g of groups) {
     if (!g.wrap) continue;
@@ -879,7 +904,8 @@ export function wrapLabels(
     const area = areaNode.prim;
     if (name.t !== "text" || area.t !== "text" || name.block || name.rotate !== undefined) continue;
     if (!bands) {
-      const list = wallBands(ir, sizes.roomFont * CLEARANCE);
+      const clear = sizes.roomFont * CLEARANCE;
+      const list = walls(chargeLabelSetup).map((b) => inflate(b, clear));
       bands = new GridIndex<BBox>(meanExtent(list));
       for (const b of list) bands.insert({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }, b);
     }
@@ -1083,9 +1109,10 @@ export function relocateLabels(
   sizes: RenderSizes,
   work?: CompileWork,
   chains?: ChainLines,
+  walls: LabelWalls = labelWalls(ir),
 ): void {
   try {
-    relocate(nodes, groups, ir, sizes, work, chains);
+    relocate(nodes, groups, walls, sizes, work, chains);
   } catch (e) {
     if (!(e instanceof LabelStopSignal)) throw e;
   }
@@ -1095,7 +1122,7 @@ export function relocateLabels(
 function relocate(
   nodes: SceneNode[],
   groups: readonly LabelGroup[],
-  ir: ResolvedPlan,
+  walls: LabelWalls,
   sizes: RenderSizes,
   work?: CompileWork,
   chains?: ChainLines,
@@ -1118,7 +1145,7 @@ function relocate(
   for (const g of groups) for (let i = g.from; i < g.to; i++) own.add(i);
 
   // Walls come from the IR, per segment (`wallBands`).
-  const obstacleList: BBox[] = wallBands(ir, clear, chargeLabelSetup);
+  const obstacleList: BBox[] = walls(chargeLabelSetup).map((b) => inflate(b, clear));
   // Everything else that is already drawn: furniture and its labels, door leaves and
   // swings, window panes, opening covers, stair/elevator symbols, axis bubbles and —
   // the reason this pass runs where it does — the `dims auto` numbers. `floor` is what

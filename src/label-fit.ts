@@ -165,7 +165,8 @@ import {
   unionBBox,
   W_DISTANCE,
   WRAP_TRIES,
-  wallBands,
+  labelWalls,
+  type LabelWalls,
 } from "./label-placement.js";
 import type { RenderSizes, SceneNode, ScenePrim } from "./scene.js";
 import {
@@ -446,6 +447,7 @@ function marksOf(
   groups: readonly LabelGroup[],
   drawn: readonly ElementNodes[],
   plan: ResolvedPlan,
+  walls: LabelWalls,
 ): Mark[] {
   const mark = (kind: Mark["kind"], box: BBox, shapes: Point[][] = [], owner = -1): Mark => ({
     kind,
@@ -455,7 +457,7 @@ function marksOf(
     stale: false,
     seen: 0,
   });
-  const marks = wallBands(plan, 0).map((b) => mark("wall", b));
+  const marks = walls().map((b) => mark("wall", b));
   for (const el of plan.elements) {
     if (el.kind !== "door") continue;
     // Frozen at the tangent leaves on a curve (`tangentDoorLeaves`, card ARC1c), so no label moves.
@@ -565,9 +567,10 @@ export function fitLabels(
   sizes: RenderSizes,
   leaders?: DrawnLeader[],
   counts?: CompileWork,
+  walls: LabelWalls = labelWalls(plan),
 ): number {
   if (!groups.some((g) => g.wrap && !g.fixed)) return 0;
-  const marks = marksOf(nodes, groups, drawn, plan);
+  const marks = marksOf(nodes, groups, drawn, plan, walls);
   const grid = new GridIndex<Mark>(meanExtent(marks.map((m) => m.box)));
   for (const m of marks) grid.insert(gridBox(m.box), m);
 
