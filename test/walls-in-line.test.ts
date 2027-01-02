@@ -82,4 +82,33 @@ describe("one wall and the same wall in two", () => {
         found(plan(`${wall("w1", 1400, "(0,6000)", "(0,3000)")}\n  ${wall("w2", 100, on)}`, 940, (p) => p)).length,
       ).toBeGreaterThan(0);
   });
+
+  it("placed by a component, turned or mirrored, on two storeys, and written by its face", () => {
+    const face = `wall id=w1 exterior thickness 1400 face left { (700,3000) (700,6000) }
+    wall id=w2 exterior thickness 1400 face right { (700,3000) (700,0) }`;
+    const two = `${wall("w1", 1400, "(0,6000)", "(0,3000)")}\n  ${wall("w2", 1400, "(0,3000)", "(0,0)")}`;
+    for (const west of [face, two])
+      for (const [stop, count] of [
+        [940, 0],
+        [2000, 2],
+      ] as const) {
+        const flat = plan(west, stop, (p) => p);
+        expect(found(flat)).toHaveLength(count);
+        const body = flat.slice(flat.indexOf("wall id=rest"), flat.lastIndexOf("}"));
+        for (const turn of [
+          "",
+          " rotate 90",
+          " rotate 180",
+          " rotate 270",
+          " mirror x",
+          " mirror y",
+          " rotate 90 mirror x",
+        ]) {
+          const src = `plan "C" {\n  units mm\n  component flat() {\n  ${body}}
+  level 0 height 3000 { place flat() as g at (0,0)${turn} }
+  level 1 height 3000 { place flat() as g at (0,0)${turn} }\n}`;
+          expect([west, turn, found(src).map((f) => f[1])]).toEqual([west, turn, Array(2 * count).fill("1300")]);
+        }
+      }
+  });
 });

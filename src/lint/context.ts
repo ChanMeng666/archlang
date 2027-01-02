@@ -608,7 +608,11 @@ export function buildLintContext(
         segmentsOfWall(w).map((s, i, segs) => {
           if (isOpenBoundary(w)) return { ...s, openRun: true };
           const before = continuingFrom(s, segs[i - 1] ?? segs[segs.length - 1]!);
-          return before ? { ...s, before } : s;
+          if (!before) return s;
+          // Written out, not spread, so that these segments keep one plain shape on every engine, Node 18 and 20 too
+          // (pinned by `test/tools-dishwasher-door.test.ts`). One with a `before` has no `arc` (`continuingFrom`).
+          const { a, b, thickness, category, wallId, index } = s;
+          return { a, b, thickness, category, wallId, index, ...(s.arcWall ? { arcWall: true as const } : {}), before };
         }),
       ),
     ),

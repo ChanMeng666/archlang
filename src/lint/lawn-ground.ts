@@ -5,8 +5,9 @@
  *
  * A height speaks only where every figure it needs is written (RM9.947): the roof is flat with its `eaves`, and each
  * storey from the roof's own up to the one below the lawn's has a `height`. Then
- *  - over no footprint, a roof level with the lawn holds it up. So does a pitched roof or an outline with no height
- *    (RM9.1001): it may be level with the lawn there, so nothing is claimed;
+ *  - over no footprint, a roof level with the lawn holds it up. So does a roof at no known
+ *    height (RM9.1001), being pitched, an outline with no height, or under a storey with none: it may be level with
+ *    the lawn there, so nothing is claimed. The default storey height is no figure the author gave;
  *  - over one, a lawn whose roofs all stand lower hangs in the air. Those read are the roofs of the highest storey with a
  *    footprint there and of each storey between it and the lawn. A pitched roof among them, an outline with no height
  *    or a storey with none leaves the lawn held up, as no one height is known.
@@ -82,7 +83,7 @@ export function lawnReader(levels: readonly ResolvedLevel[], costs: readonly num
         const { level, ir } = levels[j]!;
         if (eaves === undefined || j <= unwritten) {
           if (covered) return false;
-          if (eaves === undefined) unknown = true;
+          unknown = true;
           continue;
         }
         const rise = levels[i]!.ir.elevation - ir.elevation;

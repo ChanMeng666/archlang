@@ -720,6 +720,54 @@ describe("a wall that stays is read to the faces it is drawn with (RM9.1005)", (
     expect(width(whole)).toEqual([300]);
   });
 
+  const EIGHT: [string, (p: P) => P][] = [
+    ["as drawn", (p) => p],
+    ["rotate 90", ([x, y]) => [-y, x]],
+    ["rotate 180", ([x, y]) => [-x, -y]],
+    ["rotate 270", ([x, y]) => [y, -x]],
+    ["mirror x", ([x, y]) => [-x, y]],
+    ["mirror y", ([x, y]) => [x, -y]],
+    ["rotate 90 and mirror x", ([x, y]) => [y, x]],
+    ["rotate 90 and mirror y", ([x, y]) => [-y, -x]],
+  ];
+  it.each(EIGHT)("a cap that stands in the middle of the run parts it in two, %s", (_, map) => {
+    // `k` stops 300 short of the line; `q` touches its cap, so it is drawn 100 past the line, over y 1600 to 2400.
+    const src = (q: string) => pair(`wall id=k partition thickness 800 { (0,2000) (3700,2000) }\n  ${q}`, map);
+    expect(width(src("wall id=q partition thickness 100 { (3800,2300) (3800,3200) }"))).toEqual([1500, 1500]);
+    expect(width(src(""))).toEqual([3800]);
+  });
+
+  it("placed by a component, turned or mirrored, on two storeys, and written by its face", () => {
+    const body = `wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+    wall id=old partition thickness 100 status demolish { (4000,0) (4000,800) }
+    WALL
+    wall id=q partition thickness 100 { (4300,600) (8000,600) }
+    room id=hall at (0,0) size 4000x4000 uses hall
+    room id=bed at (4000,0) size 4000x4000 uses bedroom`;
+    const written = ["{ (4000,800) (4000,4000) }", "face left { (4400,800) (4400,4000) }"];
+    for (const wall of written) {
+      const inner = body.replace("WALL", `wall id=k partition thickness 800 ${wall}`);
+      expect(width(`plan "F" {\n  units mm\n${inner}\n}`)).toEqual([300]);
+      for (const turn of [
+        "",
+        " rotate 90",
+        " rotate 180",
+        " rotate 270",
+        " mirror x",
+        " mirror y",
+        " rotate 90 mirror x",
+      ]) {
+        const src = `plan "C" {\n  units mm\n  component flat() {\n${inner}\n  }
+  level 0 height 3000 { place flat() as g at (0,0)${turn} }
+  level 1 height 3000 { place flat() as g at (0,0)${turn} }\n}`;
+        const d = describePlan(src);
+        expect(d.diagnostics.filter((x) => x.severity === "error")).toEqual([]);
+        const got = d.levels?.map((l) => l.access.edges.filter((e) => !e.exterior).map((e) => e.estimatedClearWidth));
+        expect([wall, turn, got]).toEqual([wall, turn, [[300], [300]]]);
+      }
+    }
+  });
+
   it("three ends on one point, and a curve that runs on from it, keep the cap", () => {
     const arms = ["(8000,800)", "(0,800)"].map((to, i) => `wall id=q${i} partition thickness 100 { (4000,800) ${to} }`);
     expect(width(inLine(arms.join("\n  ")))).toEqual([300]);

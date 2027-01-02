@@ -46,7 +46,7 @@ import {
   type FaceReading,
   JAMB_PROBE_INSET_MM,
 } from "./connectors.js";
-import { closedAcross, partsOf, stationOn, type Stretch } from "./open-runs.js";
+import { closedAcross, partsOf, standsAcross, stationOn, type Stretch } from "./open-runs.js";
 import { pointOnRoomEdge, roomBox, type RoomBox, roomRing } from "./rooms.js";
 
 /** A run left open; its `openRun.between` is what every access graph reads. */
@@ -215,6 +215,8 @@ interface Around {
   rooms: Map<string, RoomBox>;
   /** The walls that stay across `run`, as stretches of it. */
   closed(run: Run): Stretch[];
+  /** Does a wall that stays, as drawn, stand across any of `run`? */
+  blocked(run: Run): boolean;
 }
 
 const grownBox = (s: Run, by: number): GridBox => {
@@ -248,7 +250,7 @@ function openBetween(line: Line, p: Piece, q: Piece, around: Around): boolean {
   const gap = q.lo - p.hi;
   if (gap <= TOUCH_MM) return true;
   const run = line.cut(p.hi, q.lo, Math.max(p.thickness, q.thickness));
-  if (around.closed(run).length > 0) return false;
+  if (around.blocked(run)) return false;
   if (gap <= SLIVER_MM) return true;
   const length = gap - 2 * Math.min(JAMB_PROBE_INSET_MM, gap / 4);
   const all = (f: FaceReading, id: string): boolean => f.cover.length === 1 && f.cover[0]!.id === id;
@@ -341,18 +343,15 @@ function readRuns(ir: ResolvedPlan, demolished: readonly WallSegment[], tol: num
     }),
     charge,
   );
+  const across = (run: Run) => {
+    const box = grownBox(run, Math.max(run.thickness, 1));
+    return [near(box).map((i) => standing[i]!), partsNear(box).map((i) => parts[i]!)] as const;
+  };
   const around: Around = {
     tol,
     rooms,
-    closed: (run) => {
-      const box = grownBox(run, Math.max(run.thickness, 1));
-      return closedAcross(
-        run,
-        near(box).map((i) => standing[i]!),
-        partsNear(box).map((i) => parts[i]!),
-        SLIVER_MM,
-      );
-    },
+    closed: (run) => closedAcross(run, ...across(run), SLIVER_MM),
+    blocked: (run) => standsAcross(run, ...across(run)),
   };
   const found: ReturnType<typeof connectorOf>[] = [];
   for (const line of linesOf(demolished)) {

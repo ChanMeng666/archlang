@@ -80,9 +80,9 @@ plan "Townhouse" {
     # The pocket. `slide left` runs the panel back toward the spine's first point,
     # (3200,0) — north, into solid wall — not south toward the corner 800 mm away.
     door id=d_wc pocket on spine at 5800 width 800 slide left
-    # The patio slider: two bypass leaves in one 1.2 m reveal, nothing swept, nothing
-    # parked on the wall. `slide right` is west here, so the western leaf is the fixed one.
-    door id=d_back sliding at (4200,D) width 1200 wall shell slide right
+    # The patio slider: two bypass leaves in one 1.7 m reveal, one of them 850 mm and
+    # moving, nothing swept, nothing parked on the wall. `slide right` is west here, so the western leaf is the fixed one.
+    door id=d_back sliding at (4050,D) width 1700 wall shell slide right
 
     opening id=o_kitchen at (4200,BACK) width 1200 wall w_back
 

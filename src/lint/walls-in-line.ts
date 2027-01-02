@@ -4,6 +4,8 @@
  * only touches the end of each, as it does a wall that stops there; so each such end is given the point the other
  * wall runs on to (`PerimeterSegment.before`, `.after`), as a vertex within one wall has it.
  *
+ * One line is one centreline: a thick wall and a thin one that share only a face are two walls here.
+ *
  * Linear in the walls: an end asks for the one that leaves its point the opposite way by key, never the others.
  */
 
@@ -42,11 +44,26 @@ export function runningOn(segs: readonly PerimeterSegment[]): PerimeterSegment[]
       if (!(length <= (leaving.get(key)?.length ?? 0))) leaving.set(key, { far, length });
     }
   return segs.map((s, i) => {
-    let out = s;
+    let { before, after } = s;
     for (const { which, at, x, y } of ends[i]!) {
-      const on = leaving.get(keyOf(at, -x, -y));
-      if (on && !out[which]) out = { ...out, [which]: on.far };
+      const far = leaving.get(keyOf(at, -x, -y))?.far;
+      if (which === "before") before ??= far;
+      else after ??= far;
     }
-    return out;
+    if (before === s.before && after === s.after) return s;
+    // Written out, not spread, for one plain shape on every engine (`wallSegs`, `./context.ts`). `endsOf` gives a
+    // curve and an open run no end, so there is no `arc` or `openRun` here to lose.
+    const { a, b, thickness, category, wallId, index } = s;
+    return {
+      a,
+      b,
+      thickness,
+      category,
+      wallId,
+      index,
+      ...(s.arcWall ? { arcWall: true as const } : {}),
+      ...(before ? { before } : {}),
+      ...(after ? { after } : {}),
+    };
   });
 }

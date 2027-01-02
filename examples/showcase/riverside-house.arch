@@ -49,8 +49,8 @@ plan "Riverside House" {
 
     # ---- doors ----
     door id=d_front on r_hall.top at 4100 from start width 1000 swing inward
-    door id=d_shower sliding between r_hall and r_shower at 1000 from start width 800
-    door id=d_cloak barn between r_hall and r_cloak at 700 from start width 800 swing into r_hall
+    door id=d_shower between r_hall and r_shower at 1150 from start width 800 hinge near end swing into r_hall
+    door id=d_cloak between r_hall and r_cloak at 700 from start width 800 hinge near start swing into r_cloak
     opening id=o_hall_living between r_hall and r_living at 1800 from start width 1200
     door id=d_study between r_living and r_study at 900 from start width 800 swing into r_study
     door id=d_utility between r_kitchen and r_utility at 1400 from start width 800 swing into r_utility

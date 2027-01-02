@@ -103,7 +103,7 @@ ${upper}
     expect(json.fixes).toBeUndefined();
     const hint = json.hints?.[1];
     expect(hint).toBe(
-      "A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace or to a balcony; plain `sliding` is a solid panel. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light well or a light in a flat roof lights the room.",
+      "A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace, to a balcony or to a light well or courtyard; plain `sliding` is a solid panel. It does not count where another wall stands within 300 mm of it with an indoor room behind. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light in a flat roof lights the room.",
     );
     expect(json.fix).toBe(
       [

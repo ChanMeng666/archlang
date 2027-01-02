@@ -245,10 +245,16 @@ export function partsOf(w: RWall): Part[] {
   return out;
 }
 
+/** Does any standing segment, or any part it is drawn with past its ends, stand across some of the run? */
+export const standsAcross = (run: Band, segs: readonly Band[], parts: readonly Part[]): boolean =>
+  closedStretches(run, segs).length > 0 || closedStretches(run, parts).length > 0;
+
 /**
  * {@link closedStretches} of the standing segments near a run and of the {@link partsOf} near it. A gap between the
- * segments that the parts would leave less than `sliver` mm of anywhere is kept as written: two walls a crack apart
- * are drawn as one, and the crack is what there is to say.
+ * segments that the parts would leave less than `sliver` mm of anywhere is kept as written, on purpose: its author
+ * wrote an opening there, and to report none, because two thick ends are drawn over it, would hide that. So
+ * `describe()` can give a width where the drawing shows solid wall. Only the width of a way through is read so;
+ * whether something stands between two of them is {@link standsAcross}.
  */
 export function closedAcross(run: Band, segs: readonly Band[], parts: readonly Part[], sliver: number): Stretch[] {
   const written = closedStretches(run, segs);

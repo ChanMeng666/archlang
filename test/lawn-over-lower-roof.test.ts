@@ -126,7 +126,6 @@ suite("over no lower storey's rooms", () => {
     ["nor a higher one", { mid: roof("eaves 2900") }, 1],
     ["nor one that comes out", { mid: roof("eaves 2400 status demolish") }, 1],
     ["nor one beside the landing", { mid: roof("eaves 2400", [-3000, 0, 3400, 1000]) }, 1],
-    ["nor one at a level no storey height confirms", { mid: roof("eaves 2400"), heights: ["3000", "", "3000"] }, 1],
   ])("%s", (_, parts, count) => {
     const found = landings(house(parts));
     expect(found).toHaveLength(count);
@@ -144,6 +143,10 @@ suite("over no lower storey's rooms, a roof at no known height (RM9.1001)", () =
     ["a pitched roof, no storey height written", { mid: roof("ridge x pitch 20 eaves 1000"), heights: [] }, 0],
     ["an outline two storeys down", { low: roof("") }, 0],
     ["an outline beside a lower flat roof", { mid: roof("eaves 1000") + roof("") }, 0],
+    // Reported until RM9.1001: with a storey's height left out the roof may be level with the lawn, so nothing is known.
+    ["a flat roof on a storey with no height", { mid: roof("eaves 2400"), heights: ["3000", "", "3000"] }, 0],
+    ["such a storey between it and the lawn", { low: roof("eaves 5400"), heights: ["3000", "", "3000"] }, 0],
+    ["a storey with no height below the roof's is not asked", { mid: roof("eaves 2000"), heights: ["", "2400"] }, 1],
     ["an outline that comes out", { mid: roof("status demolish") }, 1],
     ["an outline beside the landing", { mid: roof("", [-3000, 0, 3400, 1000]) }, 1],
     ["an outline on the lawn's own storey", { top: roof("") }, 1],
