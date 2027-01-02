@@ -561,4 +561,18 @@ suite("RM9.984: what the lint says of it", () => {
     const skipped = JSON.stringify(lintWithCoverage(many).coverage!.families.find((f) => f.family === "circulation"));
     expect(skipped).toContain("plan-budget");
   });
+
+  it("calls a passage without a label by what it is", () => {
+    const src = `plan "P" {
+      units mm
+      wall id=ext exterior thickness 200 { (0,0) (8000,0) (8000,4800) (0,4800) close }
+      wall id=p partition thickness 100 { (0,800) (8000,800) }
+      room id=corr at (0,0) size 8000x800 uses hall
+      room id=bed at (0,800) size 8000x4000 label "Bed" uses bedroom
+      door on ext at 1000 width 1000
+      door on p at 7000 width 1000
+    }`;
+    const message = lint(src).find((d) => d.code === "W_PATH_TOO_NARROW")!.message;
+    expect(message).toContain("the bottleneck is the hall, 650 mm clear between");
+  });
 });

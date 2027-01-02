@@ -425,7 +425,9 @@ interface Pinch {
 /** The passage a walk is held in, as the message names it. */
 const passagePhrase = (ctx: LintContext, { roomId }: PassageHold): string => {
   const room = ctx.rooms.find((r) => r.id === roomId);
-  return `the passage ${room ? ctx.nameOf(room) : `"${roomId}"`}`;
+  const name = room ? ctx.nameOf(room) : `"${roomId}"`;
+  // A room without a label is named by what it is: "the hall".
+  return name.startsWith('"') ? `the passage ${name}` : name;
 };
 
 /** The two sides the walk is held between, and where. */
