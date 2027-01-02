@@ -29,8 +29,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retry
 
 const PYTHON = process.platform === "win32" ? "python" : "python3";
 const run = promisify(execFile);
-const python = (script: string) =>
-  run(PYTHON, [`tools/remodel/${script}`], {
+const python = (script: string, ...args: string[]) =>
+  run(PYTHON, [`tools/remodel/${script}`, ...args], {
     env: { ...process.env, ARCHLANG_CLI: cli },
     maxBuffer: 1 << 26,
   });
@@ -55,8 +55,28 @@ suite.skipIf(!HAS_PYTHON && !process.env.CI)("tools/remodel", () => {
     expect(stdout).toContain("Rejected five corruptions.");
   }, 120_000);
 
-  it("check_status.py derives every hand-written record, the design note's table included (RM9.606)", async () => {
-    const { stdout } = await python("check_status.py");
-    expect(stdout).toContain("Derived 76 pairs of plans as written by hand.");
-  }, 120_000);
+  // In four shares: all 76 in one test passed its limit on a slow Windows runner (card TR62). Together they are every
+  // case, each once, which the test after them reads off the cases each share says it checked.
+  const checked: string[] = [];
+  it.each([1, 2, 3, 4])(
+    "check_status.py derives every hand-written record, the design note's table included (RM9.606), part %i of 4",
+    async (part) => {
+      const { stdout } = await python("check_status.py", "--part", `${part}/4`);
+      checked.push(...[...stdout.matchAll(/^case \d+: .+$/gm)].map((m) => m[0].trim()));
+      expect(stdout).toContain("Derived 19 of 76 pairs of plans as written by hand.");
+      expect(stdout.includes("Refused four tolerances and two broken answers.")).toBe(part === 1);
+    },
+    120_000,
+  );
+
+  it("the four shares of check_status.py are its 76 cases, each once", () => {
+    const numbers = checked.map((line) => Number(line.slice("case ".length, line.indexOf(":"))));
+    expect(numbers.sort((a, b) => a - b)).toEqual(Array.from({ length: 76 }, (_, i) => i + 1));
+    expect(new Set(checked.map((line) => line.slice(line.indexOf(":")))).size).toBe(76);
+  });
+
+  it("check_status.py refuses a share that is not one", async () => {
+    for (const args of [["--part"], ["--part", "0/4"], ["--part", "5/4"], ["--part", "1/99"], ["--case", "1/4"]])
+      await expect(python("check_status.py", ...args), args.join(" ")).rejects.toThrow("usage: check_status.py");
+  }, 30_000);
 });

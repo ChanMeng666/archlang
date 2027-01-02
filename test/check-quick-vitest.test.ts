@@ -51,6 +51,8 @@ it("batches by command length, runs each filter once and retains the first faile
       const files = ${JSON.stringify([...long, ...short, ...ALWAYS_GUARDS])};
       const ran = files.filter(f => args.some(a => a.endsWith(".test.ts") && f.includes(a)) && !args.includes("--exclude=" + f));
       fs.appendFileSync(".git/calls", JSON.stringify({ args, ran }) + "\\n");
+      // A command line the shell refuses: nothing ran, and no reporter wrote a word.
+      if (process.env.REFUSE && ran.includes(${JSON.stringify(long[1])})) process.exit(1);
       if (process.env.SLOW_TESTS_OUT) fs.writeFileSync(process.env.SLOW_TESTS_OUT, "[]");
       const prefix = "--outputFile.json=";
       const out = args.find(a => a.startsWith(prefix));
@@ -59,11 +61,12 @@ it("batches by command length, runs each filter once and retains the first faile
     `,
     );
     const path = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
-    const run = (...args: string[]) => {
+    const run = (...args: string[]) => gateWith({}, ...args);
+    const gateWith = (extra: NodeJS.ProcessEnv, ...args: string[]) => {
       put(".git/calls");
       const r = spawnSync(process.execPath, [gate, ...args], {
         cwd,
-        env: { ...process.env, [path]: bin + delimiter + process.env[path] },
+        env: { ...process.env, ...extra, [path]: bin + delimiter + process.env[path] },
         encoding: "utf8",
       });
       const calls = readFileSync(join(bin, "calls"), "utf8")
@@ -74,6 +77,12 @@ it("batches by command length, runs each filter once and retains the first faile
       return { ...r, calls };
     };
     const full = run("--base", "HEAD", "--no-drift");
+    const refused = gateWith({ REFUSE: "1" }, "--base", "HEAD", "--no-drift");
+    expect(refused.status, refused.stderr).toBe(1);
+    expect(refused.stderr).toMatch(/✗ vitest: [^\n]*batch \d+ of \d+\) did not start \(/);
+    expect(refused.stderr).toMatch(/check:quick: 1 of \d+ did not start in /);
+    expect(refused.stderr).not.toMatch(/✗ vitest: [^\n]* failed/);
+    expect(refused.stderr).not.toContain("steps failed");
     for (const f of short) put(f);
     for (const r of [full, run("--only", ...long)]) {
       expect(r.status, r.stderr).toBe(7);
@@ -100,9 +109,14 @@ it("reports a failed start separately from a test failure", async () => {
     try {
       for (const name of [join(cwd, "missing"), "invalid\0command"]) {
         error.mockClear();
-        expect(await dist.run(name, [], { cwd })).toBe(1);
+        const onFailedStart = vi.fn();
+        expect(await dist.run(name, [], { cwd, onFailedStart })).toBe(1);
+        expect(onFailedStart).toHaveBeenCalledTimes(1);
         expect(error.mock.calls.flat().join()).toContain("did not start");
       }
+      const onFailedStart = vi.fn();
+      expect(await dist.run(process.execPath, ["-e", "process.exit(3)"], { cwd, onFailedStart })).toBe(3);
+      expect(onFailedStart).not.toHaveBeenCalled();
     } finally {
       error.mockRestore();
     }
