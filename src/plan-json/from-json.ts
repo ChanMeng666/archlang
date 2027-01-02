@@ -657,7 +657,10 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
     }
     if (r.arcs !== undefined) val.err(`${path}/arcs`, "a `circle` room has no `arcs`: remove one of the two");
     if (r.polygon !== undefined && !Array.isArray(r.polygon)) val.err(`${path}/polygon`, "expected an array of points");
-    else if (Array.isArray(r.polygon)) r.polygon.forEach((p, i) => reqPoint(p, `${path}/polygon/${i}`, val));
+    else if (Array.isArray(r.polygon))
+      r.polygon.forEach((p, i) => {
+        reqPoint(p, `${path}/polygon/${i}`, val);
+      });
     for (const key of ["x", "y", "width", "height"])
       if (r[key] !== undefined && !isNum(r[key])) val.err(`${path}/${key}`, "expected a number");
   } else if (r.polygon !== undefined) {
