@@ -78,6 +78,7 @@ export function readTags(dxf: string): Reading {
       }
       case "TEXT": {
         if (layer === "A-ANNO-DIMS") break; // The printed numbers left by exploded dimensions.
+        if (layer === "A-ANNO-NRTH" || layer === "A-ANNO-TTLB") break; // The sheet's marks, not the plan's.
         const text = (value(1) ?? "").replaceAll("\\U+00B2", "²");
         const kind = text.startsWith("Room areas ") ? "note" : "labels";
         items[kind].push([layer, text]);
