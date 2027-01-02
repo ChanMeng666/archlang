@@ -10,6 +10,10 @@ import { resolve } from "node:path";
 import { withVersion } from "../site-markdown.mjs";
 // An indented code block renders as an untagged fenced block (card SR6.2; the module says why).
 import { indentedCodeAsFence } from "../indented-code.mjs";
+import { compile, describe } from "@chanmeng666/archlang";
+import { fenceDrawings } from "./fence-drawings.js";
+
+const drawings = fenceDrawings({ compile, describe });
 
 // The ArchLang TextMate grammar — generated from the single source of truth
 // (scripts/gen-grammars.ts → editors/archlang.tmLanguage.json, the same grammar
@@ -895,6 +899,11 @@ export default defineConfig({
     // Escape hatch: a fence with an extra `static` info token (```arch static)
     // stays a plain highlighted block. `arch` is still the first info token so
     // Shiki highlights it as ArchLang either way.
+    // Every live fence carries the drawing made here, at build time (fence-drawings.ts).
+    preConfig(md) {
+      const render = md.render.bind(md);
+      md.render = (src, env) => drawings.withDrawings(render(src, env));
+    },
     config(md) {
       // A page names the core's version as `%ARCHLANG_VERSION%` (the `/embed` page's pinned
       // jsDelivr URL), never as a typed number: substituted before parsing, so fences get it too.
@@ -949,6 +958,7 @@ export default defineConfig({
     // route VitePress documents for overriding an internal component, done as a resolveId hook
     // rather than a regex alias so the alias block above stays the plain object the seam test reads.
     plugins: [
+      drawings.plugin,
       {
         name: "archlang-theme-overrides",
         enforce: "pre",

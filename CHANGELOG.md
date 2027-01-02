@@ -145,6 +145,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The [language reference](https://archlang.uk/reference) and the other pages with editable examples show each
+  example's drawing as soon as the page opens, without scripts too, and when printed. An example becomes an editor
+  as you come near it, and the page no longer moves when it does.
 - The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
   Next.js, a plugin for Rollup and two flags for esbuild.
   [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
