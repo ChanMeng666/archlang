@@ -203,21 +203,23 @@ const FREE_READS = 256;
 function shareOf(rooms: readonly RRoom[]): { reads: number; ring: boolean } {
   let share = shares.get(rooms);
   if (!share) {
-    share = { reads: 0, ring: false };
+    share = { reads: rooms.length, ring: false };
     shares.set(rooms, share);
-    payShare(rooms, rooms.length);
+    chargeSteps(stepsPast(share.reads));
     share.ring = rooms.some((r) => r.poly);
   }
   return share;
 }
 
+/** The whole steps `reads` of them cost, past the free ones. */
+const stepsPast = (reads: number): number => Math.floor(Math.max(0, reads - FREE_READS) / RING_READS_PER_STEP);
+
 /** Charge `more` reads of a group's rooms before they are made: past the free ones, each step as it fills. */
 function payShare(rooms: readonly RRoom[], more: number): void {
   const share = shareOf(rooms);
-  const steps = (reads: number): number => Math.floor(Math.max(0, reads - FREE_READS) / RING_READS_PER_STEP);
-  const before = steps(share.reads);
+  const before = stepsPast(share.reads);
   share.reads += more;
-  chargeSteps(steps(share.reads) - before);
+  chargeSteps(stepsPast(share.reads) - before);
 }
 
 /** The first floor past each drawn face of `host`, as far out as {@link openingSides} reads. */
