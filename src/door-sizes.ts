@@ -23,12 +23,14 @@ export const leafClearOpening = (d: DoorSizes): number | undefined =>
 export function sizesToMatch(d: DoorSizes, to: { width: number } | { leaf: number }): string {
   const leaves = leavesAcross(d.doorKind);
   const narrower = "leaf" in to;
-  const leaf = narrower ? to.leaf : Math.min(d.leaf ?? Infinity, to.width / leaves);
+  const each = narrower ? to.leaf : to.width / leaves;
+  // A leaf that has to come down is written in whole millimetres, and two of those are what the clear opening fits.
+  const leaf = narrower || d.leaf === undefined ? each : d.leaf > each ? Math.floor(each) : d.leaf;
   const parts: string[] = [];
   const over = (word: string, now: number | undefined, most: number): void => {
     if (now !== undefined && now > most) parts.push(`\`${word}\` ${Math.floor(most)} or less`);
   };
-  if (!narrower) over("leaf", d.leaf, leaf);
+  if (!narrower) over("leaf", d.leaf, each);
   over("clear opening", d.clearOpening, leaves * leaf);
   return parts.length > 0 ? `, with ${parts.join(" and ")}` : "";
 }

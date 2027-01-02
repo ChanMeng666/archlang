@@ -354,6 +354,32 @@ suite("a hint names every size that has to change", () => {
     expect(plain.fixes).toHaveLength(1);
   });
 
+  it("a double door on that curve: two whole-millimetre leaves are what its clear opening has to fit", () => {
+    // `2 * r - 200` is the inner circle, and the doorway one millimetre less: 839, 841, 843 and the even 840.
+    for (const [r, width, leaf, clear] of [
+      [520, 839, 419, 838],
+      [521, 841, 420, 840],
+      [522, 843, 421, 842],
+      [520.5, 840, 420, 840],
+    ] as const) {
+      const src = (w: number, l: number, c: number) =>
+        `plan "C" { units mm wall id=w exterior thickness 200 { (0,0) arc (1000,0) radius ${r} cw } door double id=d on w at 50% width ${w} leaf ${l} clear opening ${c} }`;
+      expect(hintOf(src(900, 440, 860), "E_ARC_DOORWAY_WIDTH"), `${r}`).toContain(
+        `\`width ${width}\` at most (mm), with \`leaf\` ${leaf} or less and \`clear opening\` ${clear} or less.`,
+      );
+      expect(errors(src(width, leaf, clear)), `${r}`).toEqual([]);
+    }
+    // With no leaf written nothing is rounded: the whole 839 may be clear. A leaf that fits keeps its size.
+    const said = (sizes: string) =>
+      hintOf(
+        `plan "C" { units mm wall id=w exterior thickness 200 { (0,0) arc (1000,0) radius 520 cw } door double id=d on w at 50% width 900 ${sizes} }`,
+        "E_ARC_DOORWAY_WIDTH",
+      );
+    expect(said("clear opening 860")).toContain("at most (mm), with `clear opening` 839 or less.");
+    expect(said("clear opening 839")).toContain("at most (mm).");
+    expect(said("leaf 419.5 clear opening 839")).toContain("at most (mm).");
+  });
+
   /** Walls meet the partition at 1000, 2000 and 3200. The widest bay, 2050 to 3150, is 1100 clear, less 100 at each side. */
   const bays = (at: string, clauses: string): string =>
     plan(
