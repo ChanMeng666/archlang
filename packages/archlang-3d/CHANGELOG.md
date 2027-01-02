@@ -10,6 +10,16 @@
 
 ### Fixed
 
+- The 3D preview now decides which side of a window is inside as the plan does for its sill, on a wall of any
+  thickness, and so whether the window has a sill, board and reveal. In a curved room beside a wall under 400 mm
+  thick, or where a room's edge was a few micrometres from the place the plan looks, 3D could show boards the
+  plan does not, or leave out the ones it does. `floorSide` is now written for any window where the two
+  readings differ. Needs ArchLang core 1.89.0 or later, as before; an older one still uses the floor polygons.
+- On a thick wall written in feet and inches, 3D could show a sill and board where the plan draws none. Both now read
+  the floor by the lengths as drawn.
+- A window over half a circle now follows its curve: the frame, glass, sill, board and reveal were built
+  straight across between its two jambs. Just under or over half a circle, its curve could stand centimetres or more off
+  the wall.
 - A roof plan writes the level of a mono-pitch roof's high side when the roof is written with `edges` too
   (`edges eave verge verge verge`). Only `rise` had it. A roof set at an angle has it too, where
   corners in whole millimetres leave that side a little off level. Scene3D and the 3D preview do not change.
