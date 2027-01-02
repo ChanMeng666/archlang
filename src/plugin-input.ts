@@ -44,6 +44,10 @@ const HOOKS = [
   "yieldsWalls",
   "yieldsElements",
   "rewall",
+  "authoredChildIds",
+  "expansionCharge",
+  "auditGroup",
+  "wallsToCome",
   "nameOf",
   "cadPart",
   "annotationFootprint",
@@ -214,9 +218,11 @@ function entryAt(given: readonly unknown[], i: number): PluginEntry {
   }
   for (const k of [...OPTIONAL_METHODS, ...HOOKS]) {
     const value = read(k);
-    // An empty value stands for none, as it always has; what reads `transform` and `reads` reports them itself.
+    // An empty value stands for none, and `?.()` would call any but `null` and `undefined`. What reads `reads`
+    // takes anything but a function for none declared.
     if (unread.has(k)) own.set(k, missing);
-    else if (value && typeof value !== "function" && k !== "transform" && k !== "reads") {
+    else if (!value && !nil(value)) own.set(k, undefined);
+    else if (value && typeof value !== "function" && k !== "reads") {
       wrong.push(`its \`${k}\` is ${sortOf(value)}, not a function`);
       own.set(k, missing);
     }

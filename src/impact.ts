@@ -219,6 +219,8 @@ import {
   emptyAreas,
   type OpeningChange,
   type RoomChange,
+  type FloorChange,
+  floorChange,
   type RoomPair,
   type StoreyDiff,
   type WallChange,
@@ -264,7 +266,7 @@ import { roomAsRewritten } from "./room-rewriting.js";
 import { hasClosingSegment } from "./geometry.js";
 import { asideDetail, geometryChange, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
-import { fmt6, fmtHalfLattice, plainDigits, roundArea } from "./num-format.js";
+import { fmt6, fmtMessage, fmtHalfLattice, plainDigits, roundArea } from "./num-format.js";
 import {
   idRows,
   type IdRow,
@@ -1071,7 +1073,12 @@ const openingNames = (o: OpeningChange): number =>
     ...(o.betweenBefore ? [spaces(o.between)] : []),
   ].reduce((n, s) => n + (s?.length ?? 0), 0);
 
-function roomDetail(r: RoomChange, pair: RoomPair, alsoChanged = false, label = ""): string {
+/** `floor_offset 0 → 300 mm`. */
+const floorDetail = ([before, after]: FloorChange): string =>
+  `floor_offset ${fmtMessage(before)} → ${fmtMessage(after)} mm`;
+
+/** `others`: what else changed in the room, for a row that is not about its shape. */
+function roomDetail(r: RoomChange, pair: RoomPair, others = "", label = ""): string {
   if (r.change === "moved") return `moved ${offsetPhrase(r.offset!)}`;
   if (r.change === "resized") {
     const edges = Object.entries(r.edges!)
@@ -1079,16 +1086,20 @@ function roomDetail(r: RoomChange, pair: RoomPair, alsoChanged = false, label = 
       .map(([k, v]) => `${k} edge ${v > 0 ? "+" : ""}${mm(v)}`);
     return `resized (${m2(pair.beforeMm2!)} → ${m2(pair.afterMm2!)}${edges.length > 0 ? `; ${edges.join(", ")}` : ""})`;
   }
-  if (r.change === "relabeled") return `relabeled ${label}${alsoChanged ? "; its other fields changed" : ""}`;
-  if (r.change === "changed" && alsoChanged) return "its other fields changed";
+  if (r.change === "relabeled") return `relabeled ${label}${others && `; ${others}`}`;
+  if (r.change === "changed" && others) return others;
   return r.change;
 }
 
-/** A room's fingerprint without its label. */
-const unlabeled = (side: Side, id: string): string => {
-  const room = side.rooms.get(side.traced.get(id) ?? id);
+/** A side's room, by the id the report gives it. */
+const roomOf = (side: Side, id: string): RRoom | undefined => side.rooms.get(side.traced.get(id) ?? id);
+
+/** A room's fingerprint without its label, and without its `floor_offset` where a row says that by itself. */
+const unlabeled = (side: Side, id: string, floorSaid = false): string => {
+  const room = roomOf(side, id);
   const plugin = side.pluginKinds.has("room");
-  return keyOf({ ...(room && !plugin ? roomAsRewritten(room) : room), label: undefined }, plugin);
+  const rest = { ...(room && !plugin ? roomAsRewritten(room) : room), label: undefined };
+  return keyOf(floorSaid ? { ...rest, floorOffset: undefined } : rest, plugin);
 };
 
 /** `fits` false leaves out the walls and rooms it would name. */
@@ -2122,9 +2133,10 @@ function buildChanges(
     if (kind === "room" && roomById.has(id)) {
       const r = roomById.get(id)!;
       // `diffPlans` stops at the new label. What else changed is said too, and holds its dependants (RM9.458).
+      const plugin = A.pluginKinds.has(kind) || B.pluginKinds.has(kind);
       const also =
         (r.change === "relabeled" || r.change === "changed") &&
-        !sameFingerprint(unlabeled(A, id), unlabeled(B, id), A.pluginKinds.has(kind) || B.pluginKinds.has(kind));
+        !sameFingerprint(unlabeled(A, id), unlabeled(B, id), plugin);
       if (also) alsoChanged.add(id);
       // Nor does a move or a new size say that the label changed with it (RM9.458).
       // Read from the diff's own two rooms: under a shifted number this id was another room's.
@@ -2132,7 +2144,12 @@ function buildChanges(
       const renamed = (r.change === "moved" || r.change === "resized" || r.change === "reshaped") && pair.relabeled;
       const fits = !(renamed || r.change === "relabeled") || quotes(id, r.label?.length ?? 0);
       const label = fits ? `"${r.label ?? ""}"` : NOT_LISTED;
-      const said = renamed ? `${roomDetail(r, pair)}; relabeled ${label}` : roomDetail(r, pair, also, label);
+      const floor = pair.floor && floorDetail(pair.floor);
+      // With a `floor_offset` to report, "its other fields" are the ones besides it.
+      const rest = also && (!floor || !sameFingerprint(unlabeled(A, id, true), unlabeled(B, id, true), plugin));
+      const others = also ? [floor, rest && "its other fields changed"].filter(Boolean).join("; ") : "";
+      const shape = renamed ? `${roomDetail(r, pair)}; relabeled ${label}` : roomDetail(r, pair, others, label);
+      const said = floor && !also ? `${shape}; ${floor}` : shape;
       const rule =
         r.placementBefore !== undefined
           ? ruleText(id, { before: r.placementBefore, after: r.placementAfter! })
@@ -2233,7 +2250,13 @@ function buildChanges(
     if (kind !== "room" && sa && sb && (sa.w !== sb.w || sa.h !== sb.h))
       set("resized", `resized (${mm(sa.w)} × ${mm(sa.h)} → ${mm(sb.w)} × ${mm(sb.h)})`, "resized");
     else if (kind !== "room" && move) set("moved", move);
-    else set("changed", asideOnly(A.aside.get(id), B.aside.get(id)) ?? "changed", "changed");
+    else if (kind === "room") {
+      // No row of the diff: its shape, its label and the rule that places it are as they were.
+      const { floor } = floorChange(roomOf(A, id), roomOf(B, id));
+      const plugin = A.pluginKinds.has(kind) || B.pluginKinds.has(kind);
+      const rest = floor && !sameFingerprint(unlabeled(A, id, true), unlabeled(B, id, true), plugin);
+      set("changed", floor ? `${floorDetail(floor)}${rest ? "; its other fields changed" : ""}` : "changed", "changed");
+    } else set("changed", asideOnly(A.aside.get(id), B.aside.get(id)) ?? "changed", "changed");
     if (kind === "furniture" && A.calls) {
       const piece = A.bodies.get(id);
       if (piece?.kind === "furniture" && A.calls.has(piece) && piece.id !== B.traced.get(id)) {

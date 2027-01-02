@@ -5,6 +5,7 @@
  * code no default summary runs (card RM9.285).
  */
 import { dependsFacts, type DependsSpent, indexStatements, onDependsBudget } from "../analyze/depends.js";
+import { elementSources } from "../analyze/element-sources.js";
 import { egressFacts } from "../analyze/egress.js";
 import {
   headroomCaps,
@@ -14,7 +15,7 @@ import {
   measureHeadroom,
 } from "../analyze/headroom.js";
 import { keepFacts } from "../analyze/keep-facts.js";
-import { indexProvenance, provenanceFacts } from "../analyze/placement-written.js";
+import { indexProvenance, type ProvenanceSpent, provenanceFacts } from "../analyze/placement-written.js";
 import { quantityFacts } from "../analyze/quantities.js";
 import { stairUnderRoofFacts } from "../analyze/stair-headroom.js";
 import { symmetryFacts } from "../analyze/symmetry.js";
@@ -43,6 +44,8 @@ export interface FactReaders {
   };
   /** The `provenance` fact: the plan's statements as it reads them, and each storey's rows. */
   provenance: { index: typeof indexProvenance; storey: typeof provenanceFacts };
+  /** Each storey's element sources (`DescribeOptions.sources`), read through {@link provenance}'s index. */
+  sources: typeof elementSources;
   clearances: typeof clearanceFacts;
   quantities: typeof quantityFacts;
   /** Each stair's treads and risers (the `stairs` fact). */
@@ -67,6 +70,7 @@ const READERS: FactReaders = {
   syntax: syntaxFacts,
   depends: { index: indexStatements, storey: dependsFacts, onBudget: onDependsBudget, keeps: keepFacts },
   provenance: { index: indexProvenance, storey: provenanceFacts },
+  sources: elementSources,
   clearances: clearanceFacts,
   quantities: quantityFacts,
   stairSteps: stairStepFacts,
@@ -86,18 +90,20 @@ export const optInFacts =
     const readers: FactReaders = { ...READERS, ...read };
     const { quantities } = readers;
     const wantDepends = opts.facts?.includes("depends");
+    const wantProvenance = opts.facts?.includes("provenance");
     const statements =
-      plan && (wantDepends || opts.facts?.includes("provenance"))
-        ? readers.depends.index(plan, opts.plugins)
-        : undefined;
+      plan && (wantDepends || wantProvenance || opts.sources) ? readers.depends.index(plan, opts.plugins) : undefined;
     const symmetry = opts.facts?.includes("symmetry") ? analysisMeter() : undefined;
     const syntax = opts.facts?.includes("syntax") ? analysisMeter() : undefined;
     const dependsSpent: DependsSpent = { steps: 0 };
     // AF17: the `provenance` fact, on a budget of its own, last among the storey's analyses.
+    // RM9.1033: the element sources read the same index, each fact charging it to its own budget.
     const placed =
-      statements && plan && opts.facts?.includes("provenance")
-        ? { index: readers.provenance.index(plan, statements, source), spent: { steps: 0 } }
+      statements && plan && (wantProvenance || opts.sources)
+        ? readers.provenance.index(plan, statements, source)
         : undefined;
+    const provenanceSpent: ProvenanceSpent = { steps: 0 };
+    const sourcesSpent: ProvenanceSpent = { steps: 0 };
     const storey = (ir: ResolvedPlan, access: SceneSummary["access"]): StoreyOptInFacts => {
       const result: StoreyOptInFacts = {};
       if (symmetry) {
@@ -110,7 +116,8 @@ export const optInFacts =
         result.syntax = "value" in run ? run.value : { ...run, k: 0, cycleRank: 0, rooms: [] };
       }
       if (statements && wantDepends) result.depends = readers.depends.storey(ir, statements, dependsSpent);
-      if (placed) result.provenance = readers.provenance.storey(ir, placed.index, placed.spent);
+      if (placed && wantProvenance) result.provenance = readers.provenance.storey(ir, placed, provenanceSpent);
+      if (placed && opts.sources) result.sources = readers.sources(ir, placed, sourcesSpent);
       return result;
     };
 

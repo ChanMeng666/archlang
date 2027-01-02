@@ -1,0 +1,14 @@
+{
+  "unit": null,
+  "walls": "A-WALL",
+  "windows": {
+    "layer": "A-GLAZ",
+    "blocks": ["WIN-12"]
+  },
+  "ignore": [],
+  "known": {
+    "from": [0, 0],
+    "to": [6200, 0],
+    "mm": 6200
+  }
+}

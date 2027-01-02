@@ -134,6 +134,9 @@ because a roof can extend from one storey into another.
 A GLB draws every wall in one material: a `wall … material brick` is not in the file, and `build --json` has a
 `wall-material-not-in-glb` row under `assumptions` for each such word.
 
+A room's `floor_offset` is not drawn yet: the room, its doors and its windows stand on the storey floor, and
+`assumptions` has a `room-floor-offset-omitted` row for each such room.
+
 What a plan does not state is assumed, and `--json` lists each value under `assumptions`. Doors are
 closed unless you pass `--doors plan`, which opens them as the plan draws them: a hinged or double
 door at its swing, a sliding, barn or pocket door at its `open`. Bifold and garage doors stay closed.
@@ -149,6 +152,9 @@ The sill and the board stay inside a curved wall's opening. Where the wall is 62
 there, and stand out from its faces between the jambs.
 At a thick wall beside a narrow curved room, the preview uses the plan's curved
 floor edge to decide which side gets the sill.
+
+The number of parts one model's furniture is built of is bounded. Past the bound every piece is a plain box, from its own
+underside to its own top, and `assumptions` says how many and why (`furniture-parts-over-limit`).
 
 A `stove` is built with an oven under its burners. For a cooking surface set in a worktop, with the oven
 somewhere else, write `hob` or `cooktop`: the same burners over a base cabinet with doors.

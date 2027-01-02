@@ -197,7 +197,9 @@ export function compileUncachedWithoutErrorCard(
   const { linked, resolved } = resolveWritten(
     source,
     parsed,
-    resolvedBy(registry, world, (a, r, w) => resolveAllWith(site, a, r, w, advice?.attachPosFix, keeps, checks)),
+    resolvedBy(registry, world, (a, r, w, unread) =>
+      resolveAllWith(site, a, r, w, (unread && advice?.attachPosFix.unread) || advice?.attachPosFix, keeps, checks),
+    ),
   );
   // A terrain no wall stands on yields to an error the stages report (parse, import, resolve; RM9.112,
   // RM9.124 (1)): any of them may have dropped the wall that stands on it, and they are the errors

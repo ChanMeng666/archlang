@@ -7,7 +7,14 @@
 
 import { readFileSync, existsSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
-import { buildManifest, ERROR_CATALOG, explain, LINT_CATEGORY_MEANINGS, LINT_CODE_CATEGORIES } from "../index.js";
+import {
+  buildManifest,
+  ERROR_CATALOG,
+  explain,
+  fixtureSizes,
+  LINT_CATEGORY_MEANINGS,
+  LINT_CODE_CATEGORIES,
+} from "../index.js";
 // The zero-dep levenshtein behind every "did you mean" hint the CLI prints.
 import { closest } from "../expr.js";
 import { expectationExample } from "../diagnostics-format.js";
@@ -30,8 +37,42 @@ import {
 } from "./io.js";
 import { DEFAULT_TEMPLATE, listTemplates } from "./templates.js";
 
+/** Where a piece marked as under others or off the floor sits, as `manifest --fixtures` prints it. */
+const SITS_TEXT = {
+  underlay: "lies under other pieces",
+  hung: "hangs clear of the floor",
+  overhead: "hangs above",
+} as const;
+
+/** `manifest --fixtures`: the catalogue's sizes, one line a word. */
+function cmdManifestFixtures(args: Args, io: CliIo): number {
+  const sizes = fixtureSizes();
+  if (args.json) {
+    emitJson(io, sizes);
+    return EXIT.OK;
+  }
+  const width = maxOf(sizes.fixtures.map((f) => f.category.length));
+  const lines = sizes.fixtures.map((f) => {
+    const facts = [
+      f.default_size ? `${f.default_size.along}x${f.default_size.depth}` : "no default size, write one",
+      ...(f.front_clear !== null ? [`${f.front_clear} clear in front`] : []),
+      ...(f.sits !== "floor" ? [SITS_TEXT[f.sits]] : []),
+      ...(f.long_side ? [`longer ${f.long_side === "along" ? "along its back" : "from back to front"}`] : []),
+      ...(f.smallest ? [`at least ${f.smallest.length} long and ${f.smallest.width} wide`] : []),
+      ...(f.alias_of !== undefined ? [`same as ${f.alias_of}`] : []),
+    ];
+    return `${f.category.padEnd(width)}  ${facts.join(", ")}`;
+  });
+  const { over, up_to } = sizes.size_limits;
+  io.stdout.write(
+    `default size along the back x depth, in mm; a written side is over ${over} and at most ${up_to}\n${lines.join("\n")}\n`,
+  );
+  return EXIT.OK;
+}
+
 /** `manifest` — the whole CLI API surface as one structured document for agents. */
 export function cmdManifest(args: Args, io: CliIo): number {
+  if (args.fixtures) return cmdManifestFixtures(args, io);
   const m = buildManifest(VERSION);
   if (args.json) {
     emitJson(io, m);

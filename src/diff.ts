@@ -31,6 +31,7 @@ import { EXTERIOR_NODE } from "./analyze/rooms.js";
 import { roomAreaMm2, roomCurveCount } from "./geometry/room-ring.js";
 import { chargeSteps } from "./expr.js";
 import { roundArea, roundAway, roundHundredths } from "./num-format.js";
+import type { RRoom } from "./ir.js";
 import type { DescribeOptions, DiffHostFact, DiffWallFact, RoomSummary, SceneSummary } from "./describe.js";
 import { diffRoomsOf, describeWithAutoIds } from "./describe/diff-summary.js";
 import { checkedOptions } from "./plugin-input.js";
@@ -864,6 +865,17 @@ export interface RoomPair {
   beforeMm2?: number;
   afterMm2?: number;
   relabeled?: true;
+  /** The two rooms' `floor_offset`, when it changed. */
+  floor?: FloorChange;
+}
+
+/** @internal A `floor_offset` before and after, 0 where none is written. */
+export type FloorChange = readonly [before: number, after: number];
+
+/** @internal */
+export function floorChange(a: RRoom | undefined, b: RRoom | undefined): { floor?: FloorChange } {
+  const [before, after] = [a?.floorOffset ?? 0, b?.floorOffset ?? 0];
+  return before === after ? {} : { floor: [before, after] };
 }
 
 /**
@@ -981,6 +993,7 @@ function diffStorey(
         ...(a && row.areaBeforeM2 !== undefined ? { beforeMm2: measured(roomsBefore, a.id) } : {}),
         ...(b && row.areaAfterM2 !== undefined ? { afterMm2: measured(roomsAfter, b.id) } : {}),
         ...(a && b && (a.label ?? "") !== (b.label ?? "") ? { relabeled: true as const } : {}),
+        ...(a && b ? floorChange(roomsBefore.get(a.id), roomsAfter.get(b.id)) : {}),
       });
   }
   function pushRoomChange(a: RoomSummary | null, b: RoomSummary | null): void {

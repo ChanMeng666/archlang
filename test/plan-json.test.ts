@@ -972,3 +972,61 @@ describe("wire keys and parsed plan settings (RM9.648)", () => {
     expect(lint(back.source!).map((d) => d.code)).toEqual(lint(src).map((d) => d.code));
   });
 });
+
+describe("the schema says where each `offset` is measured from and which way is positive (RM9.1035)", () => {
+  const items = (key: "dims" | "furniture") =>
+    (PLAN_JSON_SCHEMA.properties[key].items.properties as unknown as Record<string, { description: string }>).offset!
+      .description;
+  const shell = {
+    version: 1,
+    units: "mm",
+    walls: [
+      {
+        id: "w",
+        category: "exterior",
+        thickness: 200,
+        points: [
+          { x: 4000, y: 0 },
+          { x: 0, y: 0 },
+        ],
+        closed: false,
+      },
+    ],
+    rooms: [{ id: "a", x: 0, y: 0, width: 4000, height: 3000 }],
+  };
+  const drawn = (more: object) => {
+    const { source, diagnostics } = planJsonToArch({ ...shell, ...more });
+    expect(diagnostics).toEqual([]);
+    return compile(source!);
+  };
+
+  it("`dims`: below a dimension that runs right, to the left of one that runs down", () => {
+    expect(items("dims")).toContain("positive is below a dimension that runs left to right");
+    expect(items("dims")).toContain("to the left of one that runs down");
+    const textAt = (to: { x: number; y: number }, offset: number) => {
+      const nodes = drawn({ dims: [{ from: { x: 0, y: 0 }, to, offset, text: "D" }] }).scene!.nodes;
+      const text = nodes.find((n) => n.prim.t === "text" && n.prim.value === "D")!.prim;
+      if (text.t !== "text") throw new Error("no text");
+      return text.at;
+    };
+    expect(textAt({ x: 4000, y: 0 }, 500).y).toBeGreaterThan(500);
+    expect(textAt({ x: 4000, y: 0 }, -500).y).toBeLessThan(-500);
+    expect(textAt({ x: 0, y: 4000 }, 500).x).toBeLessThan(-500);
+  });
+
+  it("`furniture`: along the wall from its first point, along the edge from its left or top end", () => {
+    expect(items("furniture")).toContain("from the segment's first point towards its second");
+    expect(items("furniture")).toContain("from the edge's left end");
+    const centre = (row: object) => {
+      const f = planToJson(
+        planJsonToArch({ ...shell, furniture: [{ category: "desk", width: 1000, height: 500, ...row }] }).source!,
+      ).json!.furniture![0]!;
+      return [f.x! + f.width! / 2, f.y! + f.height! / 2];
+    };
+    // The wall is written from x 4000 to x 0, so 700 along it is x 3300.
+    expect(centre({ against_wall: "w", offset: 700, room: "a" })[0]).toBe(3300);
+    expect(centre({ against_wall: "w", room: "a" })[0]).toBe(2000);
+    expect(centre({ against_edge: "a.top", offset: 700 })[0]).toBe(700);
+    expect(centre({ against_edge: "a.left", offset: 700 })[1]).toBe(700);
+  });
+});

@@ -20,6 +20,7 @@ import {
   reroll,
   type ResolveCtx,
   resolvePlan,
+  toDxf,
 } from "../src/index.js";
 import { allStoreysDigestWithDiagnostics, type CompilerApi } from "./helpers/byte-identity-digest.js";
 import { importSource } from "./helpers/tmp.js";
@@ -319,23 +320,78 @@ group("a wrong entry the plan does not need", () => {
 });
 
 group("what the check does to a definition", () => {
-  const HOOKS = ["contextual", "settle", "yieldsWalls", "yieldsElements", "rewall", "nameOf", "cadPart"];
-  const CHECKED = ["kind", "keyword", "parse", "idPrefix", "resolve", "bounds", "render"]
-    .concat(["transform", "measures", "drawCost", "reads", "annotationFootprint"])
-    .concat(HOOKS);
+  const PLACED = `plan "P" {
+  component c() { post (500,500) }
+  room id=a at (0,0) size 4000x3000
+  place c() as u at (1000,1000)
+}
+`;
+  const DERIVED = `plan "P" {
+  walls from rooms exterior 200 partition 100
+  room id=a at (0,0) clear 4000x3000
+  outdoor patio id=o at (4200,0) size 2000x2000
+}
+`;
+  const builtin = (kind: string) => BUILTIN_REGISTRY.byKind.get(kind)!;
+  const REPORTED = ["compile", "describe", "lint", "planToJson"] as const;
+  /** Each optional function, a plan that calls it, whose definition it is of, and who calls it. */
+  const OPTIONAL: [string, string, ElementDef, readonly (typeof REPORTED)[number][]][] = [
+    ...["contextual", "settle", "yieldsWalls", "yieldsElements", "authoredChildIds", "expansionCharge", "nameOf"]
+      .concat("measures")
+      .map((k): (typeof OPTIONAL)[number] => [k, USED, own, REPORTED]),
+    ["transform", PLACED, own, REPORTED],
+    ["rewall", DERIVED, builtin("outdoor"), REPORTED],
+    ["auditGroup", DERIVED, builtin("walls"), REPORTED],
+    ["wallsToCome", DERIVED, builtin("walls"), REPORTED],
+    // Only a drawing asks these two.
+    ["drawCost", USED, own, ["compile", "lint"]],
+    ["annotationFootprint", USED, own, ["compile", "lint"]],
+  ];
+  const CHECKED = ["kind", "keyword", "parse", "idPrefix", "resolve", "bounds", "render", "reads", "cadPart"].concat(
+    OPTIONAL.map(([k]) => k),
+  );
+  const wrongPart = (k: string) =>
+    `\`plugins[0]\` is not an element definition: its \`${k}\` is a number, not a function.`;
+  const errorsBy = (source: string, plugins: ElementDef[]) => {
+    const all = {
+      compile: compile(source, { plugins, noCache: true }).diagnostics,
+      describe: describe(source, { plugins }).diagnostics,
+      lint: lint(source, { plugins }),
+      planToJson: planToJson(source, { plugins }).diagnostics,
+    };
+    return (k: (typeof REPORTED)[number]) => all[k].filter((d) => d.severity === "error").map((d) => d.message);
+  };
 
-  it.each([...HOOKS, "annotationFootprint"])("a `%s` that is no function is reported or never called", (k) => {
-    const plugins = [{ ...own, [k]: 5 } as unknown as ElementDef];
-    const message = `\`plugins[0]\` is not an element definition: its \`${k}\` is a number, not a function.`;
-    const seen = [
-      compile(USED, { plugins, noCache: true }).diagnostics,
-      describe(USED, { plugins }).diagnostics,
-      lint(USED, { plugins }).filter((d) => d.code === "E_PLUGIN_SHAPE"),
-      planToJson(USED, { plugins }).diagnostics,
-    ].map((ds) => ds.filter((d) => d.severity === "error"));
-    for (const ds of seen) if (ds.length) expect(ds[0]!.message).toBe(message);
-    if (["contextual", "settle", "yieldsWalls"].includes(k)) expect(seen[0]![0]?.message).toBe(message);
-    expect(compile(PLAN, { plugins, noCache: true }).svg).toBe(compile(PLAN).svg);
+  it.each(OPTIONAL)("a `%s` that is no function is reported by all that call it", (k, source, def, callers) => {
+    expect(compile(source, { plugins: [def], noCache: true }).errors).toEqual([]);
+    const errors = errorsBy(source, [{ ...def, [k]: 5 } as ElementDef]);
+    for (const by of REPORTED) expect(errors(by)[0], by).toBe(callers.includes(by) ? wrongPart(k) : undefined);
+    const unused = compile(PLAN, { plugins: [{ ...own, [k]: 5 } as ElementDef], noCache: true });
+    expect([unused.diagnostics, unused.svg]).toEqual([[], compile(PLAN).svg]);
+  });
+
+  it.each([...OPTIONAL, ["cadPart", USED, own, REPORTED], ["reads", USED, own, REPORTED]] as typeof OPTIONAL)(
+    "a `%s` that is empty counts as none",
+    (k, source, def) => {
+      const run = (value: unknown) => {
+        const opts = { plugins: [{ ...def, [k]: value } as ElementDef], noCache: true };
+        const c = compile(source, opts);
+        const facts = { ...opts, facts: ["depends" as const] };
+        return [c.svg, c.diagnostics, describe(source, facts), lint(source, opts), c.scene && toDxf(c.scene)];
+      };
+      const none = run(undefined);
+      for (const empty of [false, 0, "", Number.NaN, null]) expect(run(empty), String(empty)).toEqual(none);
+    },
+  );
+
+  it("a wrong `cadPart` is thrown by the DXF writer, which gives no diagnostics, and a wrong `reads` declares nothing", () => {
+    const cad = compile(USED, { plugins: [{ ...own, cadPart: 5 } as unknown as ElementDef], noCache: true });
+    expect([cad.errors, cad.svg]).toEqual([[], compile(USED, { plugins: [own] }).svg]);
+    expect(() => toDxf(cad.scene!)).toThrow(wrongPart("cadPart"));
+    const facts = ["depends" as const];
+    const read = { ...own, reads: 5 } as unknown as ElementDef;
+    expect(errorsBy(USED, [read])("compile")).toEqual([]);
+    expect(describe(USED, { plugins: [read], facts }).ok).toBe(true);
   });
 
   it("keeps an option that is inherited", () => {
