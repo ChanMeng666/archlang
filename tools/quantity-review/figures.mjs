@@ -33,6 +33,20 @@ export const isText = (v) =>
 /** Two names a reader or a spreadsheet would take for one. */
 export const folded = (v) => v.normalize("NFKC").toLowerCase().replace(/\s+/g, " ");
 
+/** One row for each method written in a second way, such as Net beside net. Each way would get its own sum. */
+export function respelled(rows) {
+  const first = new Map();
+  const seen = new Set();
+  const found = [];
+  for (const row of rows) {
+    const k = folded(row.method);
+    if (!first.has(k)) first.set(k, row);
+    else if (row.method !== first.get(k).method && !seen.has(row.method)) found.push([row, first.get(k)]);
+    seen.add(row.method);
+  }
+  return found;
+}
+
 /** A key that would do nothing is refused, not skipped. */
 export function fields(object, name, required, optional = []) {
   check(object && typeof object === "object" && !Array.isArray(object), `${name}: expected an object`);

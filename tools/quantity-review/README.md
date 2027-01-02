@@ -375,11 +375,12 @@ is only one. No unit is converted. Write a figure as text, `"3.60"`, so that it 
 | `provisional` | An estimate | A `measured` or `manual` row that stands in for it |
 | `no evidence` | No `source`, nobody behind it, or a reading off a drawing given as planned or as built | The missing one |
 | `stale` | The counted rows no longer make the confirmed `value` | A new confirmation |
-| `conflict` | Two confirmations count different rows | One of them withdrawn |
+| `conflict` | Two confirmations count different rows, even if one of them leaves a row out | One of them withdrawn |
 
 An open item leaves the total of its own stage, method and unit null, with `countedSoFar` beside it. A row that is not on
-the list, or a confirmation across two items, leaves every total null. Nothing is added across stages, methods
-or units. `history` returns each row as it was written, with its `use`.
+the list, a confirmation across two items, or one method spelled in two ways, such as `net` and `Net`, leaves every total null. Nothing is added across stages, methods
+or units. `excluded` lists the items that were left out, in whole or in part, and each line names the rows that
+say so. `history` returns each row as it was written, with its `use`.
 
 Sending a row or a confirmation again changes nothing. The same id with other content is refused, and so is a list
 that holds one thing twice, or one side of a part beside `both` or a null side.
@@ -434,7 +435,8 @@ Every share comes from the record. The script never works out how to split a lin
 | `split piece` | A window or another whole piece is shared in fractions |
 | `other unit` | A share is not in the unit of the line |
 | `withdrawn share changed` | What a withdrawn group held was moved, dropped or added to |
-| `two views` | A group is in two views, so a phase would be added to a trade |
+| `two views` | A group is in two views, so a phase may be added to a trade. Each of those views is asked about |
+| `method spelling` | Its method differs from another only in capitals, spaces or character width |
 | `unknown line`, `unknown group` | The share points nowhere |
 
 With a rest the CSV is still printed and the command exits 1. With any other fault in the view there is no CSV.
@@ -445,9 +447,15 @@ Each share stands in one of the last three columns, so you can add up every colu
 `withdrawn` together make `original`. Filter by `method` and `unit` first. Keep one view in a sheet, because each
 view holds every line.
 
-Import `line` and the four quantities as text if their ending matters. A spreadsheet that reads them as
-numbers turns line 1.10 into 1.1 and 4.80 into 4.8. A name that starts with `=`, `+`, `-` or `@` is refused,
-because a spreadsheet may run it as a formula.
+`within` names every group that holds this one, from the outside in, such as `P2 > P2 east`. To order for P2, take the
+rows where `group` is P2 and the rows where `within` has it. Match the whole name, because a search for P2 also
+finds P20. In the JSON, `own` is what the group was given itself
+and `withInner` adds everything within it. Do not add up `withInner`, because an inner share is in several of them.
 
-A record is limited to 262,144 characters, 1000 lines, eight views, 200 groups and 50 revisions, with 5000 shares in all
+Import `line`, `group` and `within` as text. As numbers, `1.1` and `1.10` become the same line. Import the four
+quantities as numbers with a decimal point. `SUM` skips text and gives 0. Then 4.80 may show as 4.8, which is the same quantity.
+A name that starts with `=`, `+`, `-` or `@` is refused, because a spreadsheet
+may run it as a formula.
+
+A record is limited to 262,144 characters, 1000 lines, eight views, 200 groups in six levels and 50 revisions, with 5000 shares in all
 revisions of a view. The [tests](../../test/quantity-review-allocation.test.ts) read the CSV back and add it up again.

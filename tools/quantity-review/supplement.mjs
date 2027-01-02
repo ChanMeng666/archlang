@@ -4,7 +4,20 @@
 // nothing here, and an item that is left open leaves its total open.
 import { isMain } from "../solver-host/native.mjs";
 import { check } from "../solver-host/review.mjs";
-import { amount, clip, decimal, fields, folded, list, load, small, texts, total, unitOf } from "./figures.mjs";
+import {
+  amount,
+  clip,
+  decimal,
+  fields,
+  folded,
+  list,
+  load,
+  respelled,
+  small,
+  texts,
+  total,
+  unitOf,
+} from "./figures.mjs";
 
 const limits = { drafts: 100, expected: 500, rows: 1000, confirmations: 1000, named: 50 };
 const stages = ["planned", "drawn", "as built"];
@@ -149,6 +162,14 @@ export function supplement(record) {
   if (!items.length)
     ask("no list", {}, "nobody said what has to be measured", "the list of items, made without looking at these rows");
 
+  for (const [item, first] of respelled(items))
+    ask(
+      "method spelling",
+      { items: [first.id, item.id] },
+      `${item.id} has ${item.method}, and ${first.id} has ${first.method}`,
+      "one spelling, if they are one method, or two names that differ in more than that",
+    );
+
   const byThing = new Map(items.map((item) => [keyOf({ ...item, project }), item]));
   // The same list with one property left out each time, to say what a stray row differs in.
   const nearly = about.map((name) => {
@@ -207,17 +228,21 @@ export function supplement(record) {
     const names = found.map((r) => r.id);
     const open = (status, reason, settledBy) => {
       ask(status, { item: item.id, ...clip("rows", names) }, reason, settledBy);
-      return { ...item, status, value: null, counted: [] };
+      return { ...item, status, value: null, counted: [], excluded: [] };
     };
     const count = (counted, by) => {
-      for (const row of found) use.set(row.id, counted.includes(row) ? "counted" : "replaced");
+      const out = counted.filter((r) => r.kind === "excluded");
+      const kept = counted.filter((r) => r.kind !== "excluded");
+      for (const row of found)
+        use.set(row.id, out.includes(row) ? "excluded" : kept.includes(row) ? "counted" : "replaced");
       const figures = counted.filter((r) => kinds[r.kind].figure).map((r) => r.value);
-      const status = figures.length ? "counted" : counted.every((r) => r.kind === "excluded") ? "excluded" : "zero";
+      const status = figures.length ? "counted" : kept.length ? "zero" : "excluded";
       return {
         ...item,
         status,
         value: status === "excluded" ? null : decimal(total(figures), figures),
-        counted: counted.map((r) => r.id),
+        counted: kept.map((r) => r.id),
+        excluded: out.map((r) => r.id),
         ...(by && { confirmedBy: by }),
       };
     };
@@ -239,21 +264,22 @@ export function supplement(record) {
         return open("part", `${row.id} covers only part of it`, "the other parts, confirmed together");
       return count([row]);
     }
+    // Every one that speaks about this draft has a say, also one that leaves out a row.
+    if (new Set(active.map((c) => JSON.stringify([...c.counts].sort()))).size > 1)
+      return open(
+        "conflict",
+        `${active
+          .slice(0, 3)
+          .map((c) => c.id)
+          .join(" and ")} count different rows`,
+        "one of them withdrawn",
+      );
     const all = active.filter((c) => names.every((id) => c.counts.includes(id) || c.insteadOf.includes(id)));
     if (!all.length)
       return open(
         "open",
         active.length ? "a confirmation leaves out some of these rows" : "nobody said which of these rows count",
         "a confirmation that names every one of these rows",
-      );
-    if (new Set(all.map((c) => JSON.stringify([...c.counts].sort()))).size > 1)
-      return open(
-        "conflict",
-        `${all
-          .slice(0, 3)
-          .map((c) => c.id)
-          .join(" and ")} count different rows`,
-        "one of them withdrawn",
       );
     const [chosen] = all;
     const counted = chosen.counts.map((id) => rows.get(id));
@@ -269,7 +295,7 @@ export function supplement(record) {
         "the one figure that counts, or parts only",
       );
     const line = count(counted, chosen.by);
-    const stale = all.find((c) =>
+    const stale = active.find((c) =>
       line.value === null || c.value === null ? line.value !== c.value : total([c.value]) !== total([line.value]),
     );
     if (!stale) return line;
@@ -293,7 +319,7 @@ export function supplement(record) {
     const { stage, method, unit } = group[0];
     const figures = group.filter((l) => l.value !== null).map((l) => l.value);
     const sum = decimal(total(figures), figures);
-    const excluded = group.filter((l) => l.status === "excluded").map((l) => l.id);
+    const excluded = group.filter((l) => l.excluded.length).map((l) => l.id);
     const open = group.filter((l) => l.value === null && l.status !== "excluded").map((l) => l.id);
     return {
       stage,

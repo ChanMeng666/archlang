@@ -81,12 +81,17 @@ it("shares 14.40 into 9.60 and 4.80, and the other view still makes 14.40", () =
         not_allocated: "0.00",
         withdrawn: "0.00",
         byGroup: [
-          { group: "P1", in_scope: "9.60" },
-          { group: "P2", in_scope: "4.80" },
+          { group: "P1", own: "9.60", withInner: "9.60" },
+          { group: "P2", own: "4.80", withInner: "4.80" },
         ],
       },
     ],
-    [expect.objectContaining({ in_scope: "14.40", byGroup: [{ group: "Boarding", in_scope: "14.40" }] })],
+    [
+      expect.objectContaining({
+        in_scope: "14.40",
+        byGroup: [{ group: "Boarding", own: "14.40", withInner: "14.40" }],
+      }),
+    ],
   ]);
   for (const name of ["phases", "trades"]) {
     const rows = table(csv(r, name));
@@ -158,7 +163,7 @@ it("withdraws what stands within a withdrawn group", () => {
   const withdraw = [{ group: "P2", by: "Client" }];
   const r = record(wall, view([rev("A", shares), rev("B", shares, { replaces: "A", withdraw })], groups));
   expect(allocate(r).views[0].totals[0]).toMatchObject({ in_scope: "9.60", withdrawn: "4.80" });
-  expect(table(csv(r)).find((x) => x.withdrawn)).toMatchObject({ group: "P2 attic", within: "P2 east" });
+  expect(table(csv(r)).find((x) => x.withdrawn)).toMatchObject({ group: "P2 attic", within: "P2 > P2 east" });
   // The inner group was not withdrawn itself, so restoring it would do nothing.
   const c = rev("C", shares, { replaces: "B", restore: [{ group: "P2 attic", by: "Client" }] });
   const all = r.views[0].revisions;
@@ -209,15 +214,109 @@ it("does not add a phase to a trade", () => {
     record(wall, phases, trades, sumOf([...two, s("1", "Boarding", "14.40")])),
     "two views",
     "1",
-    /P1 is a group of phases as well/,
+    /P1 is a group of all as well/,
   );
   expect(all.toClarify.find((q: Json) => q.kind === "too much")).toMatchObject({ view: "all", line: "1" });
-  expect(all.views.map((v: Json) => v.csv !== null)).toEqual([true, true, false]);
+  expect(all.views.map((v: Json) => v.csv !== null)).toEqual([false, false, false]);
   // Half of each comes to the right total and is still two answers to two questions.
   const half = [s("1", "P1", "7.20"), s("1", "Boarding", "7.20")];
   fault(record(wall, phases, trades, sumOf(half)), "two views", "1", /as well/);
   const spare = view([rev("A", two)], [...phase, { id: "boarding" }]);
-  fault(record(wall, trades, spare), "two views", null, /boarding is a group of trades/);
+  const asked = allocate(record(wall, trades, spare)).toClarify;
+  expect(asked.map((q: Json) => [q.kind, q.view, q.line])).toEqual([
+    ["two views", "trades", "1"],
+    ["two views", "phases", null],
+  ]);
+});
+
+it("asks every view that shares a group name, in whatever order the views come", () => {
+  const phase = [{ id: "P1" }, { id: "P2" }];
+  const trade = [{ id: "Boarding" }];
+  const half = [s("1", "P1", "7.20"), s("1", "Boarding", "7.20")];
+  const all = view([rev("A", half)], [...phase, ...trade], "all");
+  const phases = view([rev("A", two)], phase);
+  const trades = view([rev("A", [s("1", "Boarding", "14.40")])], trade, "trades");
+  const at = join(mkdtempSync(join(tmpdir(), "views-")), "r.json");
+  for (const views of [
+    [all, phases, trades],
+    [phases, trades, all],
+    [trades, all, phases],
+  ]) {
+    const report = allocate(record(wall, ...views));
+    writeFileSync(at, JSON.stringify(record(wall, ...views)));
+    for (const { name } of views) {
+      const asked = report.toClarify.filter((q: Json) => q.kind === "two views" && q.view === name);
+      expect(asked.length, name).toBeGreaterThan(0);
+      expect(asked[0].line).toBe("1");
+      expect(report.views.find((v: Json) => v.name === name)).toMatchObject({ csv: null, totals: null });
+      const out = vi.fn();
+      expect(main([at, name], out, vi.fn())).toBe(1);
+      expect(out).not.toHaveBeenCalled();
+    }
+  }
+});
+
+it("holds a withdrawn group to all it had, if the earlier revision gave it two shares", () => {
+  const a = rev("A", [s("1", "P1", "4.80"), s("1", "P2", "4.80"), s("1", "P2", "4.80")]);
+  const b = (shares: Json[]) => rev("B", shares, { replaces: "A", withdraw: [{ group: "P2", by: "Client" }] });
+  const slip = b([s("1", "P1", "9.60"), s("1", "P2", "4.80")]);
+  fault(record(wall, view([a, slip])), "withdrawn share changed", "1", /held 9.60 m2 of it .* now 4.80 m2/);
+  const kept = allocate(record(wall, view([a, b([s("1", "P1", "4.80"), s("1", "P2", "9.60")])])));
+  expect(kept).toMatchObject({ settled: true, views: [{ totals: [{ in_scope: "4.80", withdrawn: "9.60" }] }] });
+  // Another unit is another quantity, even with the same digits.
+  const metres = b([s("1", "P1", "4.80"), s("1", "P2", "9.60", "m")]);
+  fault(record(wall, view([a, metres])), "withdrawn share changed", "1", /9.60 m2/);
+});
+
+it("gives a group its own shares and the sum with everything within it", () => {
+  const groups = [{ id: "P1" }, { id: "P2b", within: "P2a" }, { id: "P2a", within: "P2" }, { id: "P2" }, { id: "P3" }];
+  const lines = ["1", "2", "3"].map((id) => line(id, ["9.60", "4.80", "1.20"][Number(id) - 1]!));
+  const shares = [s("1", "P2", "9.60"), s("2", "P2a", "4.80"), s("3", "P2b", "1.20")];
+  const r = record(lines, view([rev("A", shares)], groups));
+  expect(allocate(r).views[0].totals[0].byGroup).toEqual([
+    { group: "P2b", own: "1.20", withInner: "1.20" },
+    { group: "P2a", own: "4.80", withInner: "6.00" },
+    { group: "P2", own: "9.60", withInner: "15.60" },
+  ]);
+  const given = table(csv(r)).filter((x) => x.entry === "share");
+  expect(given.map((x) => x.within)).toEqual(["", "P2", "P2 > P2a"]);
+  // A spreadsheet finds the same 15.60 from the two columns.
+  const inP2 = given.filter((x) => x.group === "P2" || x.within!.split(" > ").includes("P2"));
+  expect(sum(inP2, "in_scope")).toBe(15.6);
+  // A group with no share of its own is listed for what stands within it. A withdrawn one is not.
+  const only = record([line("1", "1.20")], view([rev("A", [s("1", "P2b", "1.20")])], groups));
+  expect(allocate(only).views[0].totals[0].byGroup.at(-1)).toEqual({ group: "P2", own: "0.00", withInner: "1.20" });
+  const gone = rev("B", shares, { replaces: "A", withdraw: [{ group: "P2a", by: "Client" }] });
+  expect(allocate(record(lines, view([rev("A", shares), gone], groups))).views[0].totals[0].byGroup).toEqual([
+    { group: "P2", own: "9.60", withInner: "9.60" },
+  ]);
+  expect(() => allocate(record(wall, view([rev("A", [])], [{ id: "P2 > a" }])))).toThrow(/ > /);
+  const deep = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `g${i}`, ...(i && { within: `g${i - 1}` }) }));
+  expect(() => allocate(record(wall, view([rev("A", [s("1", "g5", "14.40")])], deep(6))))).not.toThrow();
+  expect(() => allocate(record(wall, view([rev("A", [])], deep(7))))).toThrow(/six levels/);
+});
+
+it("asks about two methods that differ only in capitals or spaces", () => {
+  const lines = [line("1", "1"), line("2", "2", "m2", { method: "Net" }), line("3", "3", "m2", { method: "gross" })];
+  const shares = lines.map((l) => s(l.line, "P1", l.value));
+  const other = view(
+    [
+      rev(
+        "A",
+        shares.map((x) => ({ ...x, group: "T" })),
+      ),
+    ],
+    [{ id: "T" }],
+    "trades",
+  );
+  const report = fault(
+    record(lines, view([rev("A", shares)]), other),
+    "method spelling",
+    "2",
+    /its method is Net, and line 1 has net/,
+  );
+  expect(report.views.map((v: Json) => v.csv)).toEqual([null, null]);
+  expect(report.toClarify.map((q: Json) => q.view)).toEqual(["phases", "trades"]);
 });
 
 it("keeps line numbers, units and decimals through a CSV in any order", () => {

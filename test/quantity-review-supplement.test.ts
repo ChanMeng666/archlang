@@ -291,34 +291,66 @@ it("refuses a record it would have to guess at", () => {
   ).toThrow(/too large/);
 });
 
+it("asks when two confirmations count different rows, whichever of them names every row", () => {
+  // `drawn` for `hand` and the estimate, and `hand` for `drawn`. Only the first one names all three.
+  const rows = [hand(["A", "B"], "5.00"), drawn(), row("extra", "estimate", "4.00", ["B"])];
+  const first = swap({ id: "c1", insteadOf: ["hand", "extra"] });
+  const second = swap({ id: "c2", counts: ["hand"], insteadOf: ["drawn"], value: "5.00" });
+  for (const both of [
+    [first, second],
+    [second, first],
+  ])
+    held(record(rows, both), "conflict", /c1 and c2|c2 and c1/);
+  expect(totals(record(rows, [first]))).toEqual(["3.60"]);
+  // The same row with another figure is no agreement either.
+  held(record(rows, [first, swap({ id: "c3", value: "3.50" })]), "stale", /c3 was given for 3.50/);
+});
+
+it("names what was excluded beside a drawn part", () => {
+  const { value: _, ...out } = row("out", "excluded", "1", ["B"], { covers: "part" });
+  const part = drawn(["B"], "2.00", { covers: "part" });
+  const both = swap({ counts: ["drawn", "out"], insteadOf: [], value: "2.00" });
+  const report = supplement(record([part, out], [both]));
+  expect(report.totals[0]).toMatchObject({ total: "2.00", excluded: ["item 102"] });
+  expect(report.lines[0]).toMatchObject({ status: "counted", value: "2.00", counted: ["drawn"], excluded: ["out"] });
+  expect(report.history.map((h: Json) => h.use)).toEqual(["counted", "excluded"]);
+  // One that was replaced is no longer left out.
+  const back = supplement(record([{ ...out, covers: "whole" }, drawn()], [swap({ insteadOf: ["out"] })]));
+  expect([back.totals[0].excluded, back.lines[0].excluded]).toEqual([[], []]);
+});
+
+it("asks about two methods that differ only in capitals or spaces", () => {
+  for (const method of ["Net", "NET", "ｎｅｔ"]) {
+    const expected = [item("102"), item("103", { method })];
+    const rows = [drawn(), drawn(["B"], "1.00", { id: "other", of: of("103", { method }) })];
+    const report = held(record(rows, [], { expected }), "method spelling", /item 103 has .*, and item 102 has net/);
+    expect(report.totals).toHaveLength(2);
+  }
+  const expected = [item("102"), item("103", { method: "gross" })];
+  const rows = [drawn(), drawn(["B"], "1.00", { id: "other", of: of("103", { method: "gross" }) })];
+  expect(supplement(record(rows, [], { expected })).settled).toBe(true);
+});
+
 /**
- * A literal second reading for whole rows and no stale or missing evidence. It tries every way of counting
- * one row and keeps the ones somebody allowed.
+ * A second reading for whole rows with a source and the confirmed figure. It puts each row forward as the
+ * answer in turn. The row stands if nobody who spoke about this draft chose another, and one person
+ * struck out every rival. Nothing is grouped or compared as a set.
  */
 function byHand(r: Json, part: string): string | null {
   const now = r.drafts.indexOf(r.draft);
-  const rows = r.rows.filter((x: Json) => x.of.part === part);
   const here = (x: Json) => x.drafts.some((d: string) => d === r.draft);
   const past = (x: Json) => x.kind !== "measured" && x.drafts.some((d: string) => r.drafts.indexOf(d) <= now);
-  const rivals = rows.filter((x: Json) => here(x) || past(x));
-  const allowed = rows.filter(
-    (x: Json) =>
-      here(x) &&
-      x.kind !== "estimate" &&
-      (rivals.length === 1 ||
-        r.confirmations.some(
-          (c: Json) => c.counts[0] === x.id && rivals.every((y: Json) => y === x || c.insteadOf.includes(y.id)),
-        )),
-  );
-  // An estimate that somebody confirmed is as good as another answer: it leaves the item open.
-  const claimed = rows
-    .filter((x: Json) => x.kind === "estimate" && here(x) && rivals.length > 1)
-    .filter((x: Json) =>
-      r.confirmations.some(
-        (c: Json) => c.counts[0] === x.id && rivals.every((y: Json) => y === x || c.insteadOf.includes(y.id)),
-      ),
-    );
-  return allowed.length === 1 && !claimed.length ? allowed[0].value : null;
+  const rows = r.rows.filter((x: Json) => x.of.part === part);
+  const said = r.confirmations.filter((c: Json) => rows.some((x: Json) => x.id === c.counts[0] && here(x)));
+  const stands = (x: Json) => {
+    if (!here(x) || x.kind === "estimate") return false;
+    if (said.some((c: Json) => c.counts[0] !== x.id)) return false;
+    const rivals = rows.filter((y: Json) => y.id !== x.id && (here(y) || past(y)));
+    return !rivals.length || said.some((c: Json) => !rivals.some((y: Json) => !c.insteadOf.includes(y.id)));
+  };
+  const standing = rows.filter(stands);
+  expect(standing.length).toBeLessThan(2);
+  return standing[0]?.value ?? null;
 }
 
 it("agrees with a slow second reading on records put together at random", () => {
@@ -327,7 +359,7 @@ it("agrees with a slow second reading on records put together at random", () => 
     seed = (seed * 48271) % 2147483647;
     return seed % n;
   };
-  const seen = { counted: 0, open: 0, replaced: 0 };
+  const seen = { counted: 0, open: 0, replaced: 0, conflict: 0 };
   for (let n = 0; n < 1500; n++) {
     const parts = ["102", "103"];
     const rows = Array.from({ length: 1 + any(5) }, (_, i) =>
@@ -341,7 +373,7 @@ it("agrees with a slow second reading on records put together at random", () => 
         },
       ),
     );
-    const confirmations = Array.from({ length: any(4) }, (_, i) => {
+    const confirmations = Array.from({ length: any(6) }, (_, i) => {
       const one = rows[any(rows.length)]!;
       const rest = rows.filter((x) => x !== one && x.of.part === one.of.part && any(4));
       return { id: `c${i}`, counts: [one.id], insteadOf: rest.map((x) => x.id), value: (one as Json).value, by: "Ann" };
@@ -362,9 +394,10 @@ it("agrees with a slow second reading on records put together at random", () => 
     // Every row comes back once, as it was written.
     expect(report.history.map(({ use, ...x }: Json) => x)).toEqual(rows);
     for (const v of want) seen[v === null ? "open" : "counted"]++;
+    seen.conflict += report.lines.filter((l: Json) => l.status === "conflict").length;
     seen.replaced += report.history.filter((h: Json) => h.use === "replaced").length;
   }
-  expect(Math.min(seen.counted, seen.open, seen.replaced)).toBeGreaterThan(200);
+  expect(Math.min(seen.counted, seen.open, seen.replaced, seen.conflict)).toBeGreaterThan(100);
 });
 
 it("prints the example in the README and fails the command while an item is open", () => {

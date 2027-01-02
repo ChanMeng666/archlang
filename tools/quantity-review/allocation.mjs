@@ -13,6 +13,7 @@ import {
   list,
   load,
   millionths,
+  respelled,
   small,
   texts,
   total,
@@ -20,6 +21,9 @@ import {
 } from "./figures.mjs";
 
 const limits = { lines: 1000, views: 8, groups: 200, revisions: 50, shares: 5000 };
+const levels = 6;
+// What `within` holds between the outer group and the inner one.
+const inside = " > ";
 const columns = ["project", "view", "revision", "line", "description", "method", "unit", "entry", "group", "within"];
 // Each share stands in one of the last three columns, so each column can be added up by itself.
 const amounts = ["original", "in_scope", "not_allocated", "withdrawn"];
@@ -65,6 +69,10 @@ function validate(record) {
     for (const group of list(view.groups, `${view.name}.groups`, limits.groups, 1)) {
       fields(group, "group", ["id"], ["within"]);
       plain(group, "group", Object.keys(group));
+      check(
+        !group.id.includes(inside),
+        `${view.name}: ${group.id} has "${inside}" in it, which stands between two groups`,
+      );
     }
     unique(
       view.groups.map((g) => g.id),
@@ -112,6 +120,7 @@ function nesting({ name, groups }) {
     for (let here = group; here; here = byId.get(here.within)) {
       check(!chain.includes(here.id), `${name}: ${group.id} stands within itself`);
       chain.push(here.id);
+      check(chain.length <= levels, `${name}: ${group.id} is more than six levels deep`);
       check(here.within === undefined || byId.has(here.within), `${name}: ${here.id} is within an unknown group`);
     }
     above.set(group.id, chain);
@@ -132,7 +141,12 @@ function inOrder({ name, revisions }) {
   return chain;
 }
 
-const shareKey = (line, group) => JSON.stringify([line, group]);
+/** Every figure of one group and line, in one unit. */
+function gather(shares) {
+  const map = new Map();
+  for (const s of shares) add(map, JSON.stringify([s.line, s.group, s.unit]), s.value);
+  return map;
+}
 
 /**
  * Which groups are withdrawn today, and the shares they held when they were. A withdrawal stands in every
@@ -179,7 +193,7 @@ function share(record, view, ask) {
   const above = nesting(view);
   const chain = inOrder(view);
   const current = chain.at(-1);
-  const { out, held } = withdrawals(view, chain, above);
+  const { out, held: before } = withdrawals(view, chain, above);
   const lines = new Map(record.lines.map((l) => [l.line, l]));
   const byLine = new Map();
   const wrong = (kind, line, reason, settledBy, groups) =>
@@ -194,18 +208,19 @@ function share(record, view, ask) {
   }
 
   // A withdrawn group keeps what it held. Anything else moves a quantity in or out of the order unseen.
-  const now = new Map();
-  for (const s of current.shares) if (out.has(s.group)) add(now, shareKey(s.line, s.group), s);
-  const were = new Map([...held.values()].flat().map((s) => [shareKey(s.line, s.group), s]));
-  for (const k of new Set([...were.keys(), ...now.keys()])) {
-    const [line, group] = JSON.parse(k);
-    const was = were.get(k);
-    const is = now.get(k)?.[0];
-    if (was && is && was.unit === is.unit && millionths(was.value) === millionths(is.value)) continue;
+  // Sums, because an earlier revision may have given one group two shares of a line.
+  const held = gather([...before.values()].flat());
+  const now = gather(current.shares.filter((s) => out.has(s.group)));
+  for (const k of new Set([...held.keys(), ...now.keys()])) {
+    const [line, group, unit] = JSON.parse(k);
+    const was = held.get(k) ?? [];
+    const is = now.get(k) ?? [];
+    if (total(was) === total(is)) continue;
+    const said = (figures) => (figures.length ? `${decimal(total(figures), figures)} ${unit}` : "none");
     wrong(
       "withdrawn share changed",
       line,
-      `${group} held ${was ? `${was.value} ${was.unit}` : "none"} of it when it was withdrawn, and now ${is ? `${is.value} ${is.unit}` : "none"}`,
+      `${group} held ${said(was)} of it when it was withdrawn, and now ${said(is)}`,
       `restore ${group} before its shares are changed`,
       [group],
     );
@@ -232,7 +247,13 @@ function share(record, view, ask) {
       if (line.unit === "piece" && millionths(s.value) % 1_000_000n)
         say("split piece", `${s.group} gets ${s.value} of a whole piece`, "whole pieces", [s.group]);
       const status = out.has(s.group) ? "withdrawn" : "in_scope";
-      entries.push({ line, entry: "share", group: s.group, within: above.get(s.group)[1], [status]: s.value });
+      entries.push({
+        line,
+        entry: "share",
+        group: s.group,
+        within: above.get(s.group).slice(1).reverse().join(inside),
+        [status]: s.value,
+      });
     }
     for (const group of groups) {
       const outer = above
@@ -262,7 +283,7 @@ function share(record, view, ask) {
       entries.push({ line, entry: "rest", not_allocated: left });
     }
   }
-  return { entries, current, out, changes: changesOf(chain.at(-2), current) };
+  return { entries, above, current, out, changes: changesOf(chain.at(-2), current) };
 }
 
 /** What the last revision moved, line by line. */
@@ -281,20 +302,32 @@ function changesOf(before, after) {
 }
 
 /** Sums by method and unit. Two methods or two units are never added. */
-function sums(entries) {
+function sums({ entries, above }) {
   const groups = new Map();
   for (const e of entries) add(groups, JSON.stringify([e.line.method, e.line.unit]), e);
   return [...groups.values()].map((own) => {
     const { method, unit } = own[0].line;
     const figures = own.flatMap((e) => amounts.map((a) => e[a]).filter((v) => v !== undefined));
     const sum = (name, list = own) => decimal(total(list.map((e) => e[name]).filter((v) => v !== undefined)), figures);
-    const byGroup = new Map();
-    for (const e of own) if (e.in_scope !== undefined) add(byGroup, e.group, e);
+    const direct = new Map();
+    const all = new Map();
+    for (const e of own) {
+      if (e.in_scope === undefined) continue;
+      add(direct, e.group, e);
+      for (const g of above.get(e.group)) add(all, g, e);
+    }
     return {
       method,
       unit,
       ...Object.fromEntries(amounts.map((a) => [a, sum(a)])),
-      byGroup: [...byGroup].map(([group, list]) => ({ group, in_scope: sum("in_scope", list) })),
+      // `withInner` holds the shares of every group within it as well, so never add those up.
+      byGroup: [...above.keys()]
+        .filter((group) => all.has(group))
+        .map((group) => ({
+          group,
+          own: sum("in_scope", direct.get(group) ?? []),
+          withInner: sum("in_scope", all.get(group)),
+        })),
     };
   });
 }
@@ -312,44 +345,50 @@ export function allocate(record) {
   small(record);
   validate(record);
   const questions = [];
-  // One name in two views is how a phase and a trade get added together.
-  const home = new Map();
-  for (const view of record.views)
+  // One name in two views is how a phase and a trade get added together. Nothing says which view is the
+  // mixed one, so each of them is asked about.
+  const homes = new Map();
+  for (const view of record.views) for (const { id } of view.groups) add(homes, folded(id), view.name);
+  const spelled = respelled(record.lines);
+  for (const view of record.views) {
+    const used = new Map();
+    for (const s of view.revisions.flatMap((r) => r.shares))
+      used.set(s.group, (used.get(s.group) ?? new Set()).add(s.line));
     for (const { id } of view.groups) {
-      const other = home.get(folded(id));
-      if (!other) {
-        home.set(folded(id), view.name);
-        continue;
-      }
-      const used = new Set(
-        view.revisions
-          .flatMap((r) => r.shares)
-          .filter((s) => s.group === id)
-          .map((s) => s.line),
-      );
-      for (const line of used.size ? used : [null])
+      const others = homes.get(folded(id)).filter((name) => name !== view.name);
+      if (!others.length) continue;
+      for (const line of used.get(id) ?? [null])
         questions.push({
           kind: "two views",
           view: view.name,
           line,
           groups: [id],
-          reason: `${id} is a group of ${other} as well, and the two views hold the same quantity`,
+          reason: `${id} is a group of ${others[0]} as well, and the two views hold the same quantity`,
           settledBy: "one name for each group, and one view for each way of sharing",
         });
     }
+    for (const [line, first] of spelled)
+      questions.push({
+        kind: "method spelling",
+        view: view.name,
+        line: line.line,
+        reason: `its method is ${line.method}, and line ${first.line} has ${first.method}`,
+        settledBy: "one spelling, if they are one method, or two names that differ in more than that",
+      });
+  }
   const views = record.views.map((view) => {
     const own = [];
     const found = share(record, view, (q) => own.push(q));
     questions.push(...own);
-    const mixed = questions.some((q) => q.kind === "two views" && q.view === view.name);
+    const named = questions.some((q) => q.view === view.name && q.kind !== "not allocated");
     // A rest is a quantity of its own and can be shown. Any other fault would make the columns add up wrong.
-    const sound = !mixed && own.every((q) => q.kind === "not allocated");
+    const sound = !named;
     return {
       name: view.name,
       revision: found.current.id,
       withdrawn: [...found.out],
       changes: found.changes,
-      totals: sound ? sums(found.entries) : null,
+      totals: sound ? sums(found) : null,
       csv: sound ? csvOf(record, view, found) : null,
     };
   });
