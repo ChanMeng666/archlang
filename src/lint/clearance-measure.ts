@@ -197,8 +197,8 @@ export const isServiceCounter = (category: string): boolean => {
 /** Is this category a cooking surface (the `stove` family: `stove`, `hob`, `cooktop`)? */
 export const isCookingSurface = (category: string): boolean => canonicalFixture(category) === "stove";
 
-/** What {@link hobRect} reads off a piece: its word, footprint, turn and reflection. */
-export type HobSource = Pick<RFurniture, "category" | "at" | "size" | "rotate" | "_mirror" | "poly">;
+/** What {@link hobRect} reads off a piece: its word, footprint, turn and reflection, and a seated island's clause. */
+export type HobSource = Pick<RFurniture, "category" | "at" | "size" | "rotate" | "_mirror" | "poly" | "_seating">;
 
 /**
  * The rectangle piece `f` cooks on, which the kitchen rules measure (`W_HOB_UNDER_WINDOW`,
@@ -769,13 +769,14 @@ export function clearancesClear(
   const need = ctx.rules.wcSideClearanceMm;
   pay?.(ctx.furniture.length);
   const others = ctx.furniture.filter((f) => f !== self);
-  // The piece as it would stand: a moved piece keeps its reflection, which places an island's plate.
+  // The piece as it would stand: a moved piece keeps its reflection and its seats, which place an island's plate.
   const probe = {
     at: { x: fr.x, y: fr.y },
     size: { w: fr.w, h: fr.h },
     rotate,
     category,
     ...(self?._mirror ? { _mirror: true as const } : {}),
+    ...(self?._seating ? { _seating: self._seating } : {}),
   } as RFurniture;
   const hob = hobRect(probe);
   if (need !== null) {

@@ -65,7 +65,7 @@ import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
-import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating } from "./seating.js";
+import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating, symbolCabinet } from "./seating.js";
 import { chargeSteps, indelDistance, tryChargeAdvice } from "../expr.js";
 import { alongHost, OUTSIDE_UNREAD, type Standing, type Stretch } from "../host-spot.js";
 import { JUNCTION_EPS, openBoundaryIds, sameSeg } from "../opening-junctions.js";
@@ -785,6 +785,7 @@ export const furniture: ElementDef = {
     const pw = swap ? f.size.h : f.size.w;
     const ph = swap ? f.size.w : f.size.h;
     const rect = { x: f.at.x, y: f.at.y, w: pw, h: ph };
+    // At most: a hob or sink that does not fit a seated island's cabinets is not drawn.
     return (fixtureGlyph(f.category, rect, DEFAULT_THEME, COUNT_SIZES)?.length ?? 2) + seats;
   },
 
@@ -808,7 +809,7 @@ export const furniture: ElementDef = {
     // and the room furniture alike, since the glyph layer landed. An uncatalogued word
     // (`furniture hammock …`) falls back to the labelled rectangle below, which is now the
     // ONLY path that renders a furniture `label` at all.
-    let nodes = fixtureGlyph(f.category, rect, theme, sizes);
+    let nodes = fixtureGlyph(f.category, rect, theme, sizes, symbolCabinet(f, rect));
     // A REFLECTED piece (its own `mirror`, or `place … mirror`) draws the symbol's mirror image,
     // about the footprint's own vertical centre line and BEFORE the quarter-turn — the two together
     // are the exact factorisation of the frame (`elements/glyph-chirality.ts`). A symbol

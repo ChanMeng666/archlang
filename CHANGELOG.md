@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
+  above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
+  and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island
+  without `seating` is unchanged. See [stools at an island](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#furniture).
+- `W_SEAT_SPACING`, and `W_FURN_CLEAR_FRONT` for the floor behind stools, name their island by its id, so two islands
+  in one plan can be told apart.
+
 ## [1.91.0] - 2027-01-02
 
 ### Added
