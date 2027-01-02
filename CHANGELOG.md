@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
+- In the repository only: `check:quick` now selects the argument spread guard for TypeScript changes
+  under `packages/archlang-3d/src/` as it does under `src/`. It also finds source scans that use a
+  directory constant or a filtered file walk.
 
 ## [1.90.0] - 2027-01-01
 

@@ -2949,6 +2949,22 @@ ${added}`.split("\n");
       expect(got).toContain(`test/${name}.test.ts`);
   });
 
+  it("keeps direct scans ahead of inferred ones when only one fits", () => {
+    const direct = "test/recursion-audit.test.ts";
+    const inferred = "test/id-readers.test.ts";
+    const pair = [inferred, direct];
+    const pick = (slots: number, seconds: number) =>
+      files_(treeGuards(ROOT, ["src/new.ts"], pair, slots, seconds, { [direct]: 2, [inferred]: 1 }, inputs));
+    expect(pick(2, 3)).toEqual([direct, inferred]);
+    expect(pick(1, 3)).toEqual([direct]);
+    expect(pick(2, 2)).toEqual([direct]);
+  });
+
+  it("keeps the spread scan once when the same edit reaches both trees and fills the scanner slots", () => {
+    const got = files_(treeGuards(ROOT, files, files, TREE_MAX_FILES, TREE_MAX_SECS, undefined, inputs));
+    expect(got.filter((f) => f === "test/no-argument-spread.test.ts")).toHaveLength(1);
+  });
+
   it("selects the workspace seam guard exactly once for a package change", () => {
     const p = plan(["packages/mcp/src/server.ts"], []);
     expect(p.picked.filter((f) => f === "test/workspace-seams.test.ts")).toHaveLength(1);
