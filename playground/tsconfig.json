@@ -41,6 +41,8 @@
       "archlang/lint-path": ["../src/lint-path.ts"],
       // The keep measures' build entry, likewise (card RM9.627).
       "archlang/keep-measures-path": ["../src/keep-measures-path.ts"],
+      // The edit advice's build entry, likewise (card RM9.822).
+      "archlang/edit-advice-path": ["../src/edit-advice-path.ts"],
       "archlang/opening-measure": ["../src/opening-measure.ts"],
       "archlang/annotation-settle": ["../src/annotation-settle.ts"],
       "archlang/scene-annotations": ["../src/scene-annotations.ts"],

@@ -386,7 +386,7 @@ suite("a roof carried across storeys — the byte-identity law", () => {
   });
 
   it("pins every roof plane except the gable with flues, plus the original refusals", () => {
-    expect(allRows.size).toBe(625); // RM9.703 and RM9.800 add eight Haus plans without roofs (was 617). RM9.347 adds two plans without roofs (was 615). ST.4: a stair that ends on winders, no roof (was 614); RM9.376: two appliance pairs (was 610)
+    expect(allRows.size).toBe(635); // The ten plans of `test/claims` have no roof (was 625). RM9.703 and RM9.800 add eight Haus plans without roofs (was 617). RM9.347 adds two plans without roofs (was 615). ST.4: a stair that ends on winders, no roof (was 614); RM9.376: two appliance pairs (was 610)
     const due = [...allRows.keys()].filter(planedOrRefused);
     expect(CLEAR_HEIGHT_ROWS.map(([name]) => name)).toEqual(due.filter((name) => name !== GABLE));
     expect(due.filter((name) => !CLEAR.has(name))).toEqual([GABLE]);

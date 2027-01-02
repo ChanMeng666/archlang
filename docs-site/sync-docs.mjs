@@ -75,6 +75,7 @@ const PAGES = [
   ["docs/edit-one-room.md", "edit-one-room.md"],
   ["docs/common-mistakes.md", "common-mistakes.md"],
   ["docs/says-no.md", "says-no.md"],
+  ["docs/passed-check.md", "passed-check.md"],
   ["docs/repair-a-room.md", "repair-a-room.md"],
   ["docs/whats-new.md", "whats-new.md"],
   ["docs/related-work.md", "related-work.md"],

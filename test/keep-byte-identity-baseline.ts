@@ -12,6 +12,9 @@
  *
  * Taken: RM9.905 on 929118011 with main 0bbe59260, original 359 inputs. Only the W_HABITABLE_NO_WINDOW hint and JSON fix move, in 23 rows: they name a light well, a courtyard and a wall close in front of the door.
  * Restoring the old wording recovers every previous digest. All step counts match.
+ * Before that: RM9.985 on eb953abf5, original 359 inputs. One moves, by lint() alone; its SVG, describe() and steps stay.
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/6-clinic.arch. The reception desk placed against waiting.left has its visitor side at the wall, and W_FIXTURE_BACK_TO_ROOM now says so.
+ * Previous digest 9fdfcd270f68ec3aad6525a111d48307d1328a46e26101e1ed63876a72fedd08.
  * Before that: RM9.777, original 359 inputs. Three move, by the width furniture leaves of a door from outside. Their steps stay.
  * test/defect-corpus/clearances/exit-approach-blocked.arch. The sofa leaves 781 mm of the door, not 1140.
  * Previous digest 9ba803cad758871aabb115031c41974a5b6b216ab9d61a5b34b1402653b1de3d.
@@ -2004,7 +2007,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/6-clinic.arch",
-    "9fdfcd270f68ec3aad6525a111d48307d1328a46e26101e1ed63876a72fedd08",
+    "4a8c3f08ef7d6688273f0ee3fd8df931022db792bab48ecc582e67bc53d071ff",
     2138,
   ],
   [

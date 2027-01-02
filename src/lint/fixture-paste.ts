@@ -40,7 +40,7 @@ import {
 } from "../analyze.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { rectInRoomBox } from "../analyze/room-kind-checks.js";
-import { wallBackedEdges } from "../fixture-backing.js";
+import { drawnAcross, wallBackedEdges } from "../fixture-backing.js";
 import { frontClearanceRect } from "../analyze/fixture-clearance.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { diag } from "../diag.js";
@@ -49,7 +49,7 @@ import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-catalog.js";
-import { cutPlaneLayer, frontClearanceMm, requiresWall } from "../fixtures-catalog-facts.js";
+import { cutPlaneLayer, frontClearanceMm, requiresWall, servedAtBack, wallSideOf } from "../fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { arcOffset, arcPointAt, arcSteps } from "../geometry/arc.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
@@ -61,7 +61,7 @@ import { doorLandingRect } from "../geometry/door-rects.js";
 import { arcIntrusionDepth, wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom } from "../ir.js";
 import { fmt2, snapToGrid } from "../num-format.js";
-import { backEdgeOfDeg } from "../algebra/d4.js";
+import { backEdgeOfDeg, oppositeSide } from "../algebra/d4.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import {
   clearStrips,
@@ -502,8 +502,12 @@ function misturned(ctx: LintContext, p: FrontOf): boolean {
     const backed = orientationMatters(p.category) ? backedOf(ctx, p) : null; // a shower has no back to turn
     facts.misturned =
       backed !== null &&
-      backed[backEdgeOfDeg(p.rotate)] === null &&
-      Object.values(backed).some((wall) => wall !== null);
+      (servedAtBack(p.category) && drawnAcross(p.size, p.rotate)
+        ? Object.values(backed).some((wall) => wall !== null)
+        : backed[wallSideOf(p.category, p.rotate)] === null &&
+          (servedAtBack(p.category)
+            ? backed[backEdgeOfDeg(p.rotate)] !== null
+            : Object.values(backed).some((wall) => wall !== null)));
   }
   return facts.misturned;
 }
@@ -963,8 +967,17 @@ export function pasteFixture(
   const sizeOn = (edge: RectEdge) => (edge === "top" || edge === "bottom" ? { w: A, h: D } : { w: D, h: A });
   const printed = (edge: RectEdge) =>
     edge === "top" || edge === "bottom" ? `${fmt2(along)}x${fmt2(depth)}` : `${fmt2(depth)}x${fmt2(along)}`;
+  // A reception desk stands with its staff side at the wall: the half turn from any other piece's, which
+  // neither an anchor nor `against` derives, so its statement always writes the `rotate`.
+  const served = servedAtBack(category);
+  const turnOn = (edge: RectEdge) => rotateForBackEdge(served ? oppositeSide(edge) : edge);
   const face = (rect: BBox, edge: RectEdge) =>
     innerFaceOfRoomEdge(rect, edge, ctx.ir.walls, FIXTURE_WALL_TOL_MM, ctx.wallSegs);
+  const quote = (fr: BBox, edge: RectEdge) => {
+    const rotate = turnOn(edge);
+    const stmt = `furniture ${category} at (${fmt2(fr.x)},${fmt2(fr.y)}) size ${printed(edge)}${rotate === 0 ? "" : ` rotate ${rotate}`} in ${room.id}`;
+    return { stmt, rect: fr, rotate };
+  };
   const box = ctx.roomRects.get(room.id);
   // On the room's floor, its back on a wall (what `W_FIXTURE_FLOATING`/`_BACK_TO_ROOM` read),
   // and clear of everything else.
@@ -972,8 +985,8 @@ export function pasteFixture(
     box !== undefined &&
     rectInRoomBox(fr, box) &&
     backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) !== null &&
-    placementClear(by, fr, category, rotateForBackEdge(edge)) &&
-    (!zone || zoneClearIn(ctx, room, fr, category, rotateForBackEdge(edge)));
+    placementClear(by, fr, category, turnOn(edge)) &&
+    (!zone || zoneClearIn(ctx, room, fr, category, turnOn(edge)));
   let walled = false;
   let offGrid = false;
   // The anchored positions only a fixed piece refuses ({@link frontBlockers}, RM9.438).
@@ -1003,9 +1016,9 @@ export function pasteFixture(
         // A piece the resolver derives no turn for stands at rotate 0 (back on the top edge), so
         // that turn goes unsaid; any other is written out.
         const turn =
-          (derived.length === 1 && derived[0] === edge) || (derived.length !== 1 && rotateForBackEdge(edge) === 0)
+          !served && ((derived.length === 1 && derived[0] === edge) || (derived.length !== 1 && turnOn(edge) === 0))
             ? ""
-            : ` rotate ${rotateForBackEdge(edge)}`;
+            : ` rotate ${turnOn(edge)}`;
         const f = (e: RectEdge) => (ANCHOR_BACK_EDGES[a].includes(e) ? face(rect, e) : null);
         const x =
           a === "top-left" || a === "left" || a === "bottom-left"
@@ -1023,7 +1036,7 @@ export function pasteFixture(
           return {
             stmt: `furniture ${category} in ${room.id} anchor ${a} flush size ${printed(edge)}${turn}`,
             rect: { x, y, w, h },
-            rotate: rotateForBackEdge(edge),
+            rotate: turnOn(edge),
           };
         if (fits({ x, y, w, h }, edge, loose)) refused.push({ edge, fr: { x, y, w, h } });
       }
@@ -1042,11 +1055,15 @@ export function pasteFixture(
         if (back === null || Math.abs(back - stands) > VERTEX_EPS) continue;
         if (!takeSlide(ctx, room, own)) return { failure: "unverified" };
         if (!fits(at, edge)) continue;
+        if (served) {
+          if (snap(at.x) !== at.x || snap(at.y) !== at.y) continue; // `against` takes no turn, and `at` snaps
+          return quote(at, edge);
+        }
         const offset = start + span / 2 - (across ? rect.x : rect.y);
         return {
           stmt: `furniture ${category} against ${room.id}.${edge} offset ${fmt2(offset)} size ${fmt2(along)}x${fmt2(depth)} in ${room.id}`,
           rect: at,
-          rotate: rotateForBackEdge(edge),
+          rotate: turnOn(edge),
         };
       }
     }
@@ -1061,11 +1078,6 @@ export function pasteFixture(
   // rounded into the room, and let the checks pick.
   const onGrid = (v: number, mode: "near" | "up" | "down") =>
     mode === "near" ? snap(v) : g > 0 ? (mode === "up" ? Math.ceil(v / g) : Math.floor(v / g)) * g : v;
-  const quote = (fr: BBox, edge: RectEdge) => {
-    const rotate = rotateForBackEdge(edge);
-    const stmt = `furniture ${category} at (${fmt2(fr.x)},${fmt2(fr.y)}) size ${printed(edge)}${rotate === 0 ? "" : ` rotate ${rotate}`} in ${room.id}`;
-    return { stmt, rect: fr, rotate };
-  };
   for (let i = 0; i < ring.length; i++) {
     const p = ring[i]!;
     const q = ring[(i + 1) % ring.length]!;

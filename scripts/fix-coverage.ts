@@ -264,48 +264,73 @@ function namedFunctions(n: ts.Node): { name: string; node: ts.Node }[] {
   return out;
 }
 
-function parsed(root: string): { file: string; sf: ts.SourceFile }[] {
-  return sourceFiles(join(root, "src")).map((path) => ({
-    file: relative(root, path).replace(/\\/g, "/"),
-    sf: ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true),
-  }));
+/** What one source file holds: its fix sites and its `applicability` properties. */
+interface FileScan {
+  text: string;
+  sites: readonly FixSite[];
+  literals: readonly ApplicabilityLiteral[];
+}
+
+/**
+ * The last scan of each file, by its path under the root. A scan depends on the file's path and text and
+ * nothing else, so it is taken again only when the text differs: a caller that reads `src/` and then copies
+ * of it with one file changed (`test/fixable-codes.test.ts`) parses the unchanged files once. Every file is
+ * still read from its own root each time.
+ */
+const scans = new Map<string, FileScan>();
+
+function scanned(root: string): FileScan[] {
+  return sourceFiles(join(root, "src")).map((path) => {
+    const file = relative(root, path).replace(/\\/g, "/");
+    const text = readFileSync(path, "utf8");
+    const held = scans.get(file);
+    if (held?.text === text) return held;
+    const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+    const scan = { text, sites: fixSites(file, sf), literals: literalsOf(file, sf) };
+    scans.set(file, scan);
+    return scan;
+  });
+}
+
+/** Every place in one file that attaches fixes. */
+function fixSites(file: string, sf: ts.SourceFile): FixSite[] {
+  const sites: FixSite[] = [];
+  const visit = (n: ts.Node): void => {
+    const literal = ts.isObjectLiteralExpression(n) && attachesFixes(n, sf);
+    if (literal || mutatesFixes(n, sf)) {
+      const codeProp = literal ? n.properties.find((p) => propName(p) === "code") : undefined;
+      let codes = codeProp ? stringLiterals(codeProp) : [];
+      // `{ code: "E_X", …(ok ? { fixes: [...] } : {}) }`: the inner literal belongs to the
+      // diagnostic literal it is spread into.
+      for (let p = n.parent; literal && codes.length === 0 && p; p = p.parent) {
+        if (ts.isFunctionLike(p)) break;
+        if (ts.isObjectLiteralExpression(p)) {
+          const outer = p.properties.find((q) => propName(q) === "code");
+          if (outer) codes = stringLiterals(outer);
+        }
+      }
+      if (codes.length === 0) {
+        const fn = enclosingFunction(n);
+        if (fn) codes = codeComparisons(fn);
+      }
+      sites.push({
+        file,
+        line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
+        text: n.getText(sf).replace(/\s+/g, " "),
+        codes: [...new Set(codes)].sort(),
+        fns: functionNames(n),
+        expanded: expand(n, sf),
+        fnText: namedFunctions(n)[0]?.node.getText(sf) ?? "",
+      });
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return sites;
 }
 
 export function fixCoverage(root: string = REPO): FixCoverage {
-  const sites: FixSite[] = [];
-  for (const { file, sf } of parsed(root)) {
-    const visit = (n: ts.Node): void => {
-      const literal = ts.isObjectLiteralExpression(n) && attachesFixes(n, sf);
-      if (literal || mutatesFixes(n, sf)) {
-        const codeProp = literal ? n.properties.find((p) => propName(p) === "code") : undefined;
-        let codes = codeProp ? stringLiterals(codeProp) : [];
-        // `{ code: "E_X", …(ok ? { fixes: [...] } : {}) }`: the inner literal belongs to the
-        // diagnostic literal it is spread into.
-        for (let p = n.parent; literal && codes.length === 0 && p; p = p.parent) {
-          if (ts.isFunctionLike(p)) break;
-          if (ts.isObjectLiteralExpression(p)) {
-            const outer = p.properties.find((q) => propName(q) === "code");
-            if (outer) codes = stringLiterals(outer);
-          }
-        }
-        if (codes.length === 0) {
-          const fn = enclosingFunction(n);
-          if (fn) codes = codeComparisons(fn);
-        }
-        sites.push({
-          file,
-          line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
-          text: n.getText(sf).replace(/\s+/g, " "),
-          codes: [...new Set(codes)].sort(),
-          fns: functionNames(n),
-          expanded: expand(n, sf),
-          fnText: namedFunctions(n)[0]?.node.getText(sf) ?? "",
-        });
-      }
-      ts.forEachChild(n, visit);
-    };
-    visit(sf);
-  }
+  const sites = scanned(root).flatMap((f) => f.sites);
   const catalogued = Object.keys(ERROR_CATALOG).sort();
   const credited = new Set(sites.flatMap((s) => s.codes));
   const inCatalog = new Set(catalogued);
@@ -369,25 +394,28 @@ function isApplicabilityKey(name: ts.PropertyName): boolean {
  * A computed key that is not a string literal (`[KEY]`) is not seen.
  */
 export function applicabilityLiterals(root: string = REPO): ApplicabilityLiteral[] {
+  return scanned(root).flatMap((f) => f.literals);
+}
+
+/** {@link applicabilityLiterals} of one file. */
+function literalsOf(file: string, sf: ts.SourceFile): ApplicabilityLiteral[] {
   const out: ApplicabilityLiteral[] = [];
-  for (const { file, sf } of parsed(root)) {
-    const visit = (n: ts.Node): void => {
-      const assign = ts.isPropertyAssignment(n) && isApplicabilityKey(n.name);
-      const shorthand = ts.isShorthandPropertyAssignment(n) && n.name.text === "applicability";
-      if (assign || shorthand) {
-        const values = assign ? writtenOut((n as ts.PropertyAssignment).initializer) : null;
-        out.push({
-          file,
-          line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
-          fns: functionNames(n),
-          literal: values !== null,
-          values: [...new Set(values ?? [])].sort(),
-        });
-      }
-      ts.forEachChild(n, visit);
-    };
-    visit(sf);
-  }
+  const visit = (n: ts.Node): void => {
+    const assign = ts.isPropertyAssignment(n) && isApplicabilityKey(n.name);
+    const shorthand = ts.isShorthandPropertyAssignment(n) && n.name.text === "applicability";
+    if (assign || shorthand) {
+      const values = assign ? writtenOut((n as ts.PropertyAssignment).initializer) : null;
+      out.push({
+        file,
+        line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
+        fns: functionNames(n),
+        literal: values !== null,
+        values: [...new Set(values ?? [])].sort(),
+      });
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
   return out;
 }
 

@@ -6,6 +6,8 @@ import {
   coreFiles,
   DESCRIBE_ENTRY,
   describeFiles,
+  EDIT_ADVICE_ENTRY,
+  editAdviceFiles,
   ENTRY,
   FIRST_USE_ENTRY,
   firstUseFiles,
@@ -69,7 +71,12 @@ describe("the embed page's own modules (RM9.598)", () => {
 
   it("neither page reaches the keeps' measures statically, nor the gallery the compiler (RM9.926)", () => {
     for (const entry of ["embed.ts", "main.ts", "actions.ts", "compile-worker.ts", "examples.ts"])
-      expect(reachSrc(entry).has("keep-measures-core.ts"), `${entry} statically reaches the measures`).toBe(false);
+      for (const door of ["keep-measures-core.ts", "tools-core.ts"])
+        expect(reachSrc(entry).has(door), `${entry} statically reaches ${door}`).toBe(false);
+    // The embed shows a plan and offers no edit: what checks one is not in the chunk it loads (RM9.822).
+    expect(reachSrc("tools-core.ts")).toContain("keep-measures-core.ts");
+    const embeds = readFileSync(join(REPO, "playground/src/keep-measures-core.ts"), "utf8");
+    expect(embeds).not.toMatch(/from "[^"]*(?:edit-advice|tools-core)/);
     // The gallery shows before the compiler is in, and tools-page.ts rides with it.
     const gallery = reachSrc("examples.ts");
     expect(gallery).toContain("tools-page.ts");
@@ -162,6 +169,28 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     expect([...over(files)]).toEqual([KEEP_MEASURES_ENTRY, "chunk-K.js"]);
     const { [KEEP_MEASURES_ENTRY]: _entry, ...without } = files;
     expect(() => over(without)).toThrow(/keep-measures-path\.js is missing/);
+    expect([...over({})]).toEqual([]);
+  });
+
+  it("editAdviceFiles is edit-advice-path.js and what neither the compiler nor the measures hold", () => {
+    // Card RM9.822: the embed loads the measures and offers no edit.
+    const files: Record<string, string> = {
+      "index.js": 'import { compile } from "./chunk-A.js";\nexport { compile };\n',
+      [EDIT_ADVICE_ENTRY]: 'import { advice } from "./chunk-P.js";\nexport { advice };\n',
+      "chunk-A.js": "var compile = 1;\nexport { compile };\n",
+      "chunk-K.js": "var k = 2;\nexport { k };\n",
+      "chunk-P.js":
+        'import { compile } from "./chunk-A.js";\nimport { k } from "./chunk-K.js";\nvar advice = 3;\nexport { advice };\n',
+    };
+    const over = (f: Record<string, string>) =>
+      editAdviceFiles(
+        (rel) => f[rel]!,
+        (rel) => rel in f,
+        new Set(["index.js", "chunk-A.js", "chunk-K.js"]),
+      );
+    expect([...over(files)]).toEqual([EDIT_ADVICE_ENTRY, "chunk-P.js"]);
+    const { [EDIT_ADVICE_ENTRY]: _entry, ...without } = files;
+    expect(() => over(without)).toThrow(/edit-advice-path\.js is missing/);
     expect([...over({})]).toEqual([]);
   });
 
