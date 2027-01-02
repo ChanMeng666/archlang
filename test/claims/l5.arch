@@ -1,0 +1,15 @@
+# `dims auto walls` and `dims auto all` write the wall thicknesses, and a figure can stand on a room's floor when there is no clear place outside. That is how the drawing is made, and `lint` does not report it.
+# expect: ran annotation
+plan "Wall thickness" {
+  paper A3 landscape
+  scale 1:100
+  axes { y at 0, 6000, 8000 }
+  dims auto all
+  room id=living at (0,0) size 4500x6000 label "Living" uses living
+  room id=study at (4500,0) size 4500x6000 label "Study" uses office
+  walls from rooms exterior 200 partition 100
+  door on living.bottom at center width 900
+  door between living and study at 5000 from start width 800
+  window on living.top at center width 1800
+  window on study.top at center width 1500
+}

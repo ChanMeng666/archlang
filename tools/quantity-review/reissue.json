@@ -1,0 +1,106 @@
+{
+  "project": "Yard house",
+  "expected": ["A-1", "S-1", "D-5"],
+  "issues": [
+    { "sheet": "A-1", "revision": "P1", "received": true },
+    { "sheet": "S-1", "revision": "P1", "received": true },
+    { "sheet": "D-5", "revision": "A", "received": true },
+    { "sheet": "D-5", "revision": "B", "received": true, "replaces": { "sheet": "D-5", "revision": "A" } }
+  ],
+  "objects": [
+    { "id": "beam-1", "level": 1, "mark": "B1" },
+    { "id": "beam-2", "level": 1, "mark": "B1" },
+    { "id": "beam-3", "level": 2, "mark": "B1" }
+  ],
+  "drawn": [
+    { "object": "beam-1", "in": { "sheet": "A-1", "revision": "P1", "at": "grid A" } },
+    { "object": "beam-1", "in": { "sheet": "S-1", "revision": "P1", "at": "line 1" } },
+    { "object": "beam-2", "in": { "sheet": "A-1", "revision": "P1", "at": "grid B" } },
+    { "object": "beam-3", "in": { "sheet": "A-1", "revision": "P1", "at": "upper, grid A" } }
+  ],
+  "references": [
+    {
+      "object": "beam-1",
+      "in": { "sheet": "S-1", "revision": "P1", "at": "line 1" },
+      "to": { "sheet": "D-5", "at": "detail 5" }
+    },
+    {
+      "object": "beam-2",
+      "in": { "sheet": "A-1", "revision": "P1", "at": "grid B" },
+      "to": { "sheet": "D-5", "at": "detail 5" }
+    },
+    {
+      "object": "beam-3",
+      "in": { "sheet": "A-1", "revision": "P1", "at": "upper, grid A" },
+      "to": { "sheet": "D-5", "at": "detail 6" }
+    }
+  ],
+  "moves": [],
+  "statements": [
+    {
+      "id": "five-A",
+      "in": { "sheet": "D-5", "revision": "A", "at": "detail 5" },
+      "property": "layers",
+      "value": 1,
+      "unit": "layer",
+      "kind": "note",
+      "scope": { "referring": true }
+    },
+    {
+      "id": "six-A",
+      "in": { "sheet": "D-5", "revision": "A", "at": "detail 6" },
+      "property": "layers",
+      "value": 1,
+      "unit": "layer",
+      "kind": "note",
+      "scope": { "referring": true }
+    },
+    {
+      "id": "five-B",
+      "in": { "sheet": "D-5", "revision": "B", "at": "detail 5" },
+      "property": "layers",
+      "value": 2,
+      "unit": "layer",
+      "kind": "note",
+      "scope": { "referring": true }
+    },
+    {
+      "id": "six-B",
+      "in": { "sheet": "D-5", "revision": "B", "at": "detail 6" },
+      "property": "layers",
+      "value": 1,
+      "unit": "layer",
+      "kind": "note",
+      "scope": { "referring": true }
+    }
+  ],
+  "confirmations": [
+    {
+      "id": "c1",
+      "object": "beam-1",
+      "property": "layers",
+      "value": 1,
+      "unit": "layer",
+      "by": "estimator",
+      "saw": [{ "sheet": "D-5", "revision": "A", "at": "detail 5" }]
+    },
+    {
+      "id": "c2",
+      "object": "beam-2",
+      "property": "layers",
+      "value": 1,
+      "unit": "layer",
+      "by": "estimator",
+      "saw": [{ "sheet": "D-5", "revision": "A", "at": "detail 5" }]
+    },
+    {
+      "id": "c3",
+      "object": "beam-3",
+      "property": "layers",
+      "value": 1,
+      "unit": "layer",
+      "by": "estimator",
+      "saw": [{ "sheet": "D-5", "revision": "A", "at": "detail 6" }]
+    }
+  ]
+}

@@ -231,6 +231,16 @@ describe("arch transform --scale: which numbers scale", () => {
       "  furniture bed at (1000, 2000) size 900x2000 clear front 700 clear sides 600 clear corners rotate 180",
       "  furniture bed at (500, 1000) size 900x2000 clear front 700 clear sides 600 clear corners rotate 180",
     ],
+    [
+      "furniture: a seated side stays",
+      "  furniture island at (1000, 2000) size 2000x1000 seating bottom stools 3 overhang 300 clear behind 900",
+      "  furniture island at (500, 1000) size 2000x1000 seating bottom stools 3 overhang 300 clear behind 900",
+    ],
+    [
+      "furniture: the ends of a seated edge move with the outline",
+      "  furniture island polygon (0, 0) (8000, 0) (8000, 2000) seating edge from (0, 0) to (8000, 0) stools 2 overhang 300",
+      "  furniture island polygon (0, 0) (4000, 0) (4000, 1000) seating edge from (0, 0) to (4000, 0) stools 2 overhang 300",
+    ],
     ["column: size stays", "  column at (3000, 3000) size 300x300", "  column at (1500, 1500) size 300x300"],
     [
       "stair: footprint stays",

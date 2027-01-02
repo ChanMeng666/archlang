@@ -116,6 +116,7 @@ const CATEGORY: Readonly<Record<string, LintCategory>> = {
   W_SEAT_FACING_WALL: "suspicious",
   W_CORRIDOR_DRAWN_INSIDE: "pedantic",
   W_SEAT_DRAWN_TWICE: "suspicious",
+  W_SEAT_SPACING: "suspicious",
   W_HOB_NO_LANDING: "suspicious",
   W_SCALE_WITHOUT_PAPER: "style",
   W_WALL_OUTSIDE_SHELL: "suspicious",

@@ -51,7 +51,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 Each `lint` warning code has one, declared by its rule; `explain` returns it as `category`. A diagnostic does not carry it.
 
 - `correctness` (5 codes): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it
-- `suspicious` (75 codes): very likely a mistake, though a deliberate plan can look like this
+- `suspicious` (76 codes): very likely a mistake, though a deliberate plan can look like this
 - `style` (7 codes): a drafting convention that sound plans also break
 - `pedantic` (8 codes): a strict or heuristic reading that is often not a defect
 
