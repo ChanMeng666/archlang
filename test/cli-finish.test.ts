@@ -318,3 +318,26 @@ describe("arch finish — a plan with `level` blocks", () => {
     expect(r.stderr).toContain(`"r" (level 1) is outside the furnish table`);
   }, 30000);
 });
+
+describe("finish: a note about a room of an imported file (RM9.964 F5)", () => {
+  const unit = "component box() { room id=r at (0,0) size 4000x4000 }";
+
+  it("gives no span, which would be read in the file being edited", async () => {
+    const source = 'plan "P" { import "lib.arch": box box() }\n';
+    writeFileSync(join(dir, "lib.arch"), `plan "L" { ${unit} }\n`, "utf8");
+    writeFileSync(file, source, "utf8");
+    const r = await run(["finish", file, "--only", "furnish", "--dry-run", "--json"]);
+    expect(r.status).toBe(0);
+    const notes = JSON.parse(r.stdout).unresolved.filter((n: { room?: string }) => n.room === "r");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).not.toHaveProperty("span");
+  });
+
+  it("keeps the span of the same room written here", async () => {
+    const source = `plan "P" { ${unit} box() }\n`;
+    writeFileSync(file, source, "utf8");
+    const r = await run(["finish", file, "--only", "furnish", "--dry-run", "--json"]);
+    const [note] = JSON.parse(r.stdout).unresolved.filter((n: { room?: string }) => n.room === "r");
+    expect(source.slice(note.span.start, note.span.end)).toBe("room id=r at (0,0) size 4000x4000");
+  });
+});

@@ -497,8 +497,10 @@ suite("the drawing", () => {
   const dashed = (src: string) => nodes(src).filter((n) => n.prim.t === "line" && n.lineType === "dashed");
 
   it("marks the cabinets' face with one dashed line, in place of the symbol's own, and draws round stools", () => {
-    const src = plan("furniture island at (1500,1700) size 2000x1400 seating top stools 3 overhang 250");
-    expect(dashed(src).map((n) => n.prim)).toEqual([{ t: "line", a: { x: 1500, y: 1950 }, b: { x: 3500, y: 1950 } }]);
+    const src = plan("furniture island at (1500,1700) size 2000x1400 seating bottom stools 3 overhang 250");
+    expect(dashed(src).map((n) => n.prim)).toEqual([{ t: "line", a: { x: 3500, y: 2850 }, b: { x: 1500, y: 2850 } }]);
+    const top = dashed(src.replace("seating bottom", "seating top"));
+    expect(top.map((n) => n.prim)).toEqual([{ t: "line", a: { x: 1500, y: 1950 }, b: { x: 3500, y: 1950 } }]);
     // The symbol keeps the rest of itself: all but its own overhang line, the one straight line across the whole top.
     const all = nodes(src.replace(/seating.*/, ""));
     const rest = all.filter((n) => !(n.prim.t === "line" && Math.abs(n.prim.b.x - n.prim.a.x) > 1500));

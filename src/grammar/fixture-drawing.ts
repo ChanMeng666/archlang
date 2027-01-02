@@ -121,4 +121,5 @@ export const FIXTURE_DRAWING: readonly DrawingFacts[] = [
   { footprint: { along: 2000, depth: 600 } }, // bamboo
   { symmetric: true }, // potted_tree
   {}, // stepping_stones
+  { footprint: { along: 450, depth: 600 }, oriented: true }, // squat_wc
 ];

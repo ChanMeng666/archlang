@@ -433,22 +433,64 @@ export function drawDishwasher(r: Rect, g: GlyphCtx): SceneNode[] {
  * is cooked on where it is drawn: the kitchen rules measure the plate ({@link islandHobPlate}), not
  * the island.
  *
- * Prim count: 11 (long), 6 (compact).
+ * Under a `seating` clause the cabinets stop short of one side, and `cabinet` is what is left of `r`. The
+ * hob or the sink stands there whole ({@link ontoCabinet}), or is not drawn.
+ *
+ * Prim count: 11 (long), 6 (compact), 2 with no fitting.
  */
-export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
+export function drawIsland(r: Rect, g: GlyphCtx, cabinet?: Rect): SceneNode[] {
   const s = shortSide(r);
   g.rounded(r, s * 0.015);
   across(g, r, r.y + r.h * 0.76);
-  const plate = islandHobPlate(r);
-  if (plate !== null) {
+  const plate = islandHobPlate(r, cabinet);
+  const sink = islandSink(r, cabinet);
+  if (plate) {
     g.roundedDetail(plate, s * 0.02);
     drawBurners(g, insetRect(plate, 0.06), true);
-  } else {
-    const bowl: Rect = rectangle(r.x + r.w * 0.1, r.y + r.h * 0.22, r.w * 0.38, r.h * 0.46);
+  } else if (sink) {
+    const { bowl, base } = sink;
     sinkBowl(g, bowl);
-    tap(g, pointAt(bowl.x + bowl.w / 2, r.y + r.h * 0.1), s * 0.03, bowl.y + bowl.h * 0.15);
+    tap(g, base, s * 0.03, bowl.y + bowl.h * 0.15);
   }
   return g.nodes;
+}
+
+/** What float noise may add to a length that fits exactly, in mm. */
+const FIT_EPS_MM = 1e-6;
+
+/**
+ * How far to move `fitting`, drawn in a worktop whose back is at `back`, so that all of it stands on `cabinet`: not at
+ * all where it does already, else just past the edge it crossed, by the gap it keeps from the back or half of what is
+ * spare. `null` where the cabinet is too small for it: a fitting is never drawn smaller than it is.
+ */
+function ontoCabinet(fitting: Rect, back: number, cabinet: Rect | undefined): Point | null {
+  if (!cabinet) return pointAt(0, 0);
+  const gap = fitting.y - back;
+  const move = (at: number, size: number, from: number, room: number): number | null => {
+    const spare = room - size;
+    if (spare < -FIT_EPS_MM) return null;
+    if (at >= from - FIT_EPS_MM && at + size <= from + room + FIT_EPS_MM) return 0;
+    const margin = Math.min(gap, Math.max(0, spare) / 2);
+    return (at < from ? from + margin : from + room - margin - size) - at;
+  };
+  const x = move(fitting.x, fitting.w, cabinet.x, cabinet.w);
+  const y = move(fitting.y, fitting.h, cabinet.y, cabinet.h);
+  return x === null || y === null ? null : pointAt(x, y);
+}
+
+/** The bowl and the tap's base {@link drawIsland} draws into a compact island, moved as one; `null` with no sink. */
+function islandSink(r: Rect, cabinet?: Rect): { bowl: Rect; base: Point } | null {
+  if (islandKind(r) !== "kitchen_sink") return null;
+  const bowl: Rect = rectangle(r.x + r.w * 0.1, r.y + r.h * 0.22, r.w * 0.38, r.h * 0.46);
+  const base = pointAt(bowl.x + bowl.w / 2, r.y + r.h * 0.1);
+  const top = base.y - shortSide(r) * 0.03;
+  const by = ontoCabinet(rectangle(bowl.x, top, bowl.w, bowl.y + bowl.h - top), r.y, cabinet);
+  return (
+    by && {
+      bowl: rectangle(bowl.x + by.x, bowl.y + by.y, bowl.w, bowl.h),
+      base: pointAt(base.x + by.x, base.y + by.y),
+    }
+  );
 }
 
 /**
@@ -457,13 +499,16 @@ export function drawIsland(r: Rect, g: GlyphCtx): SceneNode[] {
  * ({@link islandFitting}). The one rectangle the drawing and the kitchen rules share: the plate is
  * the island's cooking surface, so `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, the hob facts and the
  * placement check measure it (`drawnHobPlate`, `elements/furniture.ts`, carries it to the plan as
- * the symbol is carried), never the island's whole footprint.
+ * the symbol is carried), never the island's whole footprint. On a seated island it stands on `cabinet`
+ * ({@link ontoCabinet}), and is `null` where that is too small for it.
  */
-export function islandHobPlate(r: Rect): Rect | null {
-  if (islandFitting(r) !== "stove") return null;
+export function islandHobPlate(r: Rect, cabinet?: Rect): Rect | null {
+  if (islandKind(r) !== "stove") return null;
   const ah = r.h * 0.6;
   const pw = Math.min(r.w * 0.34, ah * 1.15);
-  return rectangle(r.x + hobEndGap(r.w, pw), r.y + r.h * 0.08, pw, ah);
+  const plate = rectangle(r.x + hobEndGap(r.w, pw), r.y + r.h * 0.08, pw, ah);
+  const by = ontoCabinet(plate, r.y, cabinet);
+  return by && rectangle(plate.x + by.x, plate.y + by.y, pw, ah);
 }
 
 /**
@@ -475,7 +520,8 @@ export function islandHobPlate(r: Rect): Rect | null {
  * rather than a kitchen's island) keeps the 6% gap, the guard {@link CABINET_PITCH_MM}'s
  * ticks have, so the symbol degrades to its proportional drawing rather than centring the plate,
  * which would also drop the end it says the hob is at. Strictly more, so the plate is never exactly
- * centred and the symbol stays handed at every footprint.
+ * centred and the symbol stays handed at every footprint. {@link ontoCabinet} may then move the plate of a
+ * seated island, and keeps neither.
  */
 function hobEndGap(w: number, pw: number): number {
   const end = Math.max(w * 0.06, HOB_LANDING_MM);
@@ -484,11 +530,20 @@ function hobEndGap(w: number, pw: number): number {
 
 /**
  * The kitchen family whose fitting {@link drawIsland} draws into an island of footprint `r` (the
- * frame the symbol is drawn in, before its turn): a hob (`stove`) on a long island, aspect 1.8 or
- * over (`r.w * 10 >= r.h * 18`), else a sink (`kitchen_sink`). The one predicate the drawing and
- * the lint's reading of it share, so the two cannot disagree.
+ * frame the symbol is drawn in, before its turn), or `null` where a seated island's `cabinet` is too small
+ * for it, `cabinet` measured from the corner of `r`. The drawing and the lint's reading of it share this, so the two cannot disagree.
  */
-export function islandFitting(r: { w: number; h: number }): "stove" | "kitchen_sink" {
+export function islandFitting(size: { w: number; h: number }, cabinet?: Rect): "stove" | "kitchen_sink" | null {
+  const r = rectangle(0, 0, size.w, size.h);
+  if (islandHobPlate(r, cabinet)) return "stove";
+  return islandSink(r, cabinet) && "kitchen_sink";
+}
+
+/**
+ * Which of the two an island of footprint `r` takes, read off the whole worktop: a hob (`stove`) on a long island, aspect 1.8 or
+ * over (`r.w * 10 >= r.h * 18`), else a sink (`kitchen_sink`).
+ */
+function islandKind(r: { w: number; h: number }): "stove" | "kitchen_sink" {
   return r.w * 10 >= r.h * 18 ? "stove" : "kitchen_sink";
 }
 

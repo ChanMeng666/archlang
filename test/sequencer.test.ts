@@ -11,7 +11,13 @@ import { failures } from "../scripts/nightly-matrix.mjs";
 import NightlyFilesReporter, { mergeReports } from "../scripts/nightly-reports.mjs";
 // @ts-expect-error — zero-dependency .mjs script without type declarations.
 import SlowTestsReporter from "../scripts/slow-tests-reporter.mjs";
-import DurationsReporter, { durationsOf, type FileTiming, fileSeconds } from "./durations-reporter.js";
+import DurationsReporter, {
+  durationsOf,
+  type FileTiming,
+  fileSeconds,
+  OLD_NODE_FACTOR,
+  oldNodeTimeouts,
+} from "./durations-reporter.js";
 import { withTmpDir } from "./helpers/tmp.js";
 import DurationSequencer, {
   assignShards,
@@ -576,6 +582,42 @@ describe("test/durations-reporter.ts", () => {
     const table = durationsOf(files, ROOT);
     expect(Object.keys(table)).toEqual(["packages/mcp/test/a.test.ts", "test/b.test.ts"]);
     expect(table).toEqual({ "packages/mcp/test/a.test.ts": 3, "test/b.test.ts": 6 });
+  });
+
+  it("says what Node 22 takes for a file whose test timed out on an older Node, and nothing otherwise (TR59)", () => {
+    const timedOut = (name: string, ms: number, duration = ms, what = "Test") => ({
+      name,
+      result: { duration, errors: [{ message: `${what} timed out in ${ms}ms.\nIf this is a long-running test, …` }] },
+    });
+    const at = (path: string, ...tasks: object[]) => ({ name: path, filepath: join(ROOT, path), tasks }) as never;
+    const files = [
+      at("test/a.test.ts", { name: "a group", tasks: [timedOut("slow there", 30_000), { name: "fine" }] }),
+      at("test/b.test.ts", timedOut("returned late", 5_000, 61_000)),
+      at("test/c.test.ts", timedOut("always long", 30_000)),
+      at("test/d.test.ts", timedOut("new", 5_000, 5_000, "Hook")),
+      at("test/e.test.ts", { name: "wrong", result: { errors: [{ message: "expected 1 to be 2" }] } }),
+    ];
+    const recorded = { "test/a.test.ts": 3, "test/b.test.ts": 3, "test/c.test.ts": 20, "test/e.test.ts": 1 };
+    const lines = oldNodeTimeouts(files, ROOT, recorded, "v18.20.8");
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe(
+      "test/a.test.ts > a group > slow there: over 30.0 s on Node 18. Node 22 is recorded at 3 s for the whole file. " +
+        "At least 10 times slower: likely code that Node 18 runs slowly, not a flaky runner.",
+    );
+    expect(lines[1]).toContain(
+      "over 61.0 s on Node 18. Node 22 is recorded at 3 s for the whole file. At least 20 times",
+    );
+    expect(lines[2]).toContain("a busy runner can explain it");
+    expect(lines[3]).toContain("No Node 22 time is recorded for this file");
+    expect(oldNodeTimeouts(files, ROOT, recorded, "v20.19.0")).toHaveLength(4);
+    expect(oldNodeTimeouts(files, ROOT, recorded, "v22.12.0")).toEqual([]);
+    expect(30 / 20).toBeLessThan(OLD_NODE_FACTOR);
+    // Both old legs run the reporter.
+    const yml = readFileSync(resolve(ROOT, ".github/workflows/ci.yml"), "utf8").replaceAll("\r\n", "\n");
+    for (const id of ["node-18-tests", "node-20-tests"]) {
+      const job = yml.split(`\n  ${id}:\n`)[1]!.split(/\n {2}[\w-]+:\n/)[0];
+      expect(job, id).toContain("--reporter=github-actions --reporter=./test/durations-reporter.ts\n");
+    }
   });
 
   it("writes the map to TEST_DURATIONS_OUT, relative to the run's root", () => {

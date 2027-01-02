@@ -50,8 +50,11 @@ import {
   clearWorldOf,
   type DeclaredWorld,
   facingTurn,
+  TURNS,
+  type Turn,
   frontOf,
   frontRayHit,
+  outlineRaySteps,
   measureClear,
   ownSideEdge,
 } from "../../furniture-relation.js";
@@ -76,7 +79,7 @@ import { filePairSkips, fixtureBackToRoom, fixtureFloating, offsetSearch, SEPARA
 import { onRun } from "./openings.js";
 import { solidFurniture } from "../../fixture-layers.js";
 import { maxOf, minOf, pushAll } from "../../many.js";
-import { echoLabel, pieceName } from "../../element-name.js";
+import { echoLabel, echoName, pieceName } from "../../element-name.js";
 
 /** The room a piece is in, as a person names it: its declared room, else the room whose floor
  *  holds its centre; `""` when none does. */
@@ -90,6 +93,10 @@ export function inRoomPhrase(f: RFurniture, ctx: LintContext, forHint = false): 
   // A message names an unlabelled room by what it is; a hint by its id, the handle to edit by.
   return room ? ` in ${echoLabel(room) ?? (forHint ? room.id : ctx.nameOf(room))}` : "";
 }
+
+/** The seated island a warning about its stools is of, by the id its author gave it: two islands may share a label.
+ *  An id the compiler made up stays out of a message (PS2.22). */
+const seatedName = (f: RFurniture): string => (f._idAuthored === true ? `island "${echoName(f.id)}"` : "the island");
 
 /** What stands in a clear zone, in prose (no id) and in a hint (with one). */
 function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string; hint: string } {
@@ -482,7 +489,7 @@ export const furnClearDeclared: LintRule = {
         severity: "warning",
         code: "W_FURN_CLEAR_FRONT",
         ...at({ ...f, span: f._seating!.span }),
-        message: `${who} leaves ${measured} mm behind the stools. You asked for ${limit} mm.`,
+        message: `${who} leaves ${measured} mm behind the stools. You asked for ${limit} mm at ${seatedName(f)}.`,
         hints: [
           `Move ${by.kind === "column" ? `"${f.id}" further from ${o.hint}` : `${o.hint} or "${f.id}" further apart`}${m.measured > 0 ? `, ${short} mm straight out from that side` : ""}, or lower \`clear behind\` if less will do.`,
         ],
@@ -525,7 +532,7 @@ export const seatSpacing: LintRule = {
         severity: "warning",
         code: "W_SEAT_SPACING",
         ...ctx.at({ ...f, span: s.stoolsSpan }),
-        message: `${s.stools} ${one ? "stool" : "stools"} on this ${pasted(Math.min(Math.round(length), Math.ceil(need * s.stools) - 1))} mm edge ${one ? "leaves" : "leave"} ${measured} mm per person. Allowing ${limit} mm${one ? "" : " each"} would take ${pasted(need * s.stools)} mm.`,
+        message: `${s.stools} ${one ? "stool" : "stools"} on this ${pasted(Math.min(Math.round(length), Math.ceil(need * s.stools) - 1))} mm edge of ${seatedName(f)} ${one ? "leaves" : "leave"} ${measured} mm per person. Allowing ${limit} mm${one ? "" : " each"} would take ${pasted(need * s.stools)} mm.`,
         hints: [fits > 0 ? `Try \`stools ${fits}\`, or choose a longer edge.` : "Choose a longer edge."],
       });
       out.push(citeValues(found, { subject: f, measured, limit }));
@@ -723,12 +730,24 @@ export const seatFacingAway: LintRule = {
       }
       if (!nearest) continue;
       if (!seatWarning(ctx, pairs)) break;
-      const res = facingTurn(rect, rectOf(nearest));
-      // A turn toward the box can still point along a notch or fall short of the table.
-      let aim = res.kind === "turn" ? res.turn : null;
-      if (nearest.poly && aim !== null) {
+      let aim: Turn | null;
+      if (nearest.poly) {
+        // The turn `facing` itself would derive, read off the outline and never its box (HUNT-59,
+        // item 2): the one turn whose front ray enters the table within reach is the nearest of all.
+        // Four passes of the ring, which is what the one clip reserved here costs.
         if (!pairs.take(clipSteps(nearest.poly))) break;
-        if (!facesOutline(rect, aim, reach, nearest.poly)) aim = null;
+        const poly = nearest.poly;
+        const toward = TURNS.filter((t) => facesOutline(rect, t, reach, poly));
+        aim = toward.length === 1 ? toward[0]! : null;
+        if (toward.length > 1) {
+          // Several arms within reach: `facing` takes the nearest, unless two are equally near.
+          if (!pairs.take(outlineRaySteps(poly.length))) break;
+          const res = facingTurn(rect, poly);
+          aim = res.kind === "turn" ? res.turn : null;
+        }
+      } else {
+        const res = facingTurn(rect, rectOf(nearest));
+        aim = res.kind === "turn" ? res.turn : null;
       }
       const sameGroup = s._instance === nearest._instance;
       const localId =

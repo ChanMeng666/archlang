@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { LINT_PROFILE_NAMES, NEXT_TIERS, TASTE_PROFILE_NAMES } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import { ECHO_NAME_MAX } from "../src/tools.js";
+import { runArch } from "../../../test/helpers/cli.js";
 import { call, CLEAN, connect, NARROW_DOOR, TINY, TWO_ROOMS } from "./helpers.js";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -92,6 +93,23 @@ describe("validate · next", () => {
       }
     });
   }, 120_000);
+
+  it("says with `strict` what was not checked, as the CLI does, and nothing without it (RM9.998)", async () => {
+    const source = `plan "S" {
+  site { street south hemisphere north }
+  wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,2900) (0,2900) close }
+  room id=a at (0,0) size 3000x2900 label "Bedroom" uses bedroom
+}`;
+    const client = await connect();
+    for (const profile of [undefined, "cn-residential-advisory", "uk-residential-advisory"]) {
+      const flags = ["-", "--json", "--strict", ...(profile ? ["--profile", profile] : [])];
+      const cli = JSON.parse((await runArch(["validate", ...flags], { input: source })).stdout);
+      const mcp = await call(client, "validate", { source, strict: true, profile });
+      expect(cli.skipped_checks.length, profile).toBeGreaterThan(0);
+      expect(mcp.skipped_checks, profile).toEqual(cli.skipped_checks);
+    }
+    expect(await call(client, "validate", { source })).not.toHaveProperty("skipped_checks");
+  }, 30000);
 
   it("a broken soft keep is the CLI's next and the tool's alike (PS4.10)", async () => {
     await inTempDir(async (dir) => {

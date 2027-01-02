@@ -501,7 +501,7 @@ place c() as k at (${x},0) ${frame}
     // `seat-facing-wall` and `corridor-drawn-inside`, SR7.8's `seat-drawn-twice`, RM9.6's `hob-no-landing`,
     // RM9.41's `scale-without-paper`, RM9.42's `wall-outside-shell` and `opening-longer-than-wall`, RM9.95's
     // `opening-past-wall-end`, RM9.76's `opening-head-slope`, RM9.199's `room-past-roof` and RM9.298's
-    // `stair-under-roof`, `stair-no-transfer`, then `stair-dir-mismatch`, `door-onto-void`, `bed-head-at-window`, `seat-spacing` and `expect-unfulfilled`); the full order is pinned
+    // `stair-under-roof`, `stair-no-transfer`, then `stair-dir-mismatch`, `door-onto-void`, `bed-head-at-window`, `seat-spacing`, `accessible-wc-no-seat` and `expect-unfulfilled`); the full order is pinned
     // by test/lint-rule-order.test.ts.
     const at = LINT_RULES.findIndex((r) => r.name === "furniture-on-void");
     expect(LINT_RULES.slice(at + 1).map((r) => r.name)).toEqual([
@@ -528,6 +528,7 @@ place c() as k at (${x},0) ${frame}
       "door-onto-void",
       "bed-head-at-window",
       "seat-spacing",
+      "accessible-wc-no-seat",
       "expect-unfulfilled",
     ]);
     expect(LINT_RULES[at]!.codes).toEqual([CODE]);

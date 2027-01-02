@@ -20,7 +20,7 @@ const limits = {
 };
 
 // Lengths and areas compare after conversion. Counts never turn into lengths.
-const units = {
+export const units = {
   mm: ["length", 1],
   m: ["length", 1000],
   in: ["length", 25.4],
@@ -41,8 +41,8 @@ const where = ({ sheet, revision, at }) => `${at} on ${sheet} revision ${revisio
 
 // ---- Reading the record ----
 
-const isText = (s) => typeof s === "string" && s.length > 0 && s.length <= 80 && !/\p{Cc}/u.test(s);
-function fields(object, name, required, optional = []) {
+export const isText = (s) => typeof s === "string" && s.length > 0 && s.length <= 80 && !/\p{Cc}/u.test(s);
+export function fields(object, name, required, optional = []) {
   check(object && typeof object === "object" && !Array.isArray(object), `${name}: expected an object`);
   for (const field of required) check(Object.hasOwn(object, field), `${name}.${field} missing`);
   const extra = Object.keys(object).find((f) => !required.includes(f) && !optional.includes(f));

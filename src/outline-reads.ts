@@ -6,7 +6,8 @@
 import { rectOf } from "./analyze/size-rect.js";
 import type { Point } from "./ast.js";
 import { clipToRect } from "./furniture-relation.js";
-import { polygonEdges, polygonLabelPoint, RING_READS_PER_STEP, VERTEX_EPS } from "./geometry/polygon.js";
+import { polygonEdges, RING_READS_PER_STEP, VERTEX_EPS } from "./geometry/polygon.js";
+import { outlinePoint } from "./geometry/outline-point.js";
 import type { BBox } from "./geometry/rect.js";
 import type { RFurniture } from "./ir.js";
 
@@ -118,8 +119,8 @@ export function outlineSpans(
 
 const MIDS = new WeakMap<object, Point>();
 
-/** A point on the piece that says which room it is in: a rectangle's centre, or the point of an
- *  outline its label would stand at, never the middle of its bounding box. */
+/** A point on the piece that says which room it is in: a rectangle's centre, or an outline's
+ *  own point (`outlinePoint`), which turns with the piece, never the middle of its bounding box. */
 export function pieceMid(f: Pick<RFurniture, "at" | "size" | "poly">): Point {
   if (!f.poly) {
     const { x, y, w, h } = rectOf(f);
@@ -127,7 +128,7 @@ export function pieceMid(f: Pick<RFurniture, "at" | "size" | "poly">): Point {
   }
   let mid = MIDS.get(f.poly);
   if (!mid) {
-    mid = polygonLabelPoint(f.poly);
+    mid = outlinePoint(f.poly);
     MIDS.set(f.poly, mid);
   }
   return mid;

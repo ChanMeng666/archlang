@@ -203,6 +203,7 @@ describe("the Checks tab's suggestions and brief", () => {
   const mount = () => {
     edit = mountEditMode({
       doc: A,
+      facts: null,
       inspectAt() {},
       onDocChanged() {},
       loadSource: (source) => edit.replaceDoc(source),

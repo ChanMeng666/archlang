@@ -2016,6 +2016,31 @@ describe("spec.llm.md — the stair line's entry sentence (issue #370)", () => {
   });
 });
 
+describe("spec.llm.md — the dim line's offset sentence (TR64)", () => {
+  it("a positive offset lands right of from→to as drawn, a negative one left, whichever way it runs", () => {
+    const dimLine = specText()
+      .split("\n")
+      .find((l) => l.startsWith("dim "));
+    expect(dimLine).toContain(
+      "A positive offset lands RIGHT of from→to as drawn, a negative one LEFT; inside the building: `W_DIM_INSIDE`.",
+    );
+    const inside = (ends: string, offset: number): boolean =>
+      lint(
+        plan(
+          `  room id=r at (0,0) size 4000x4000\n  walls from rooms exterior 200 partition 100\n` +
+            `  dim ${ends} offset ${offset}`,
+        ),
+      ).some((d) => d.code === "W_DIM_INSIDE");
+    // Each run has the building on its left: north side going west, east going north, and so on.
+    for (const ends of ["(4000,0)->(0,0)", "(4000,4000)->(4000,0)", "(0,4000)->(4000,4000)", "(0,0)->(0,4000)"]) {
+      expect(
+        [600, -600].map((o) => inside(ends, o)),
+        ends,
+      ).toEqual([false, true]);
+    }
+  });
+});
+
 describe("spec.llm.md — the lead example and every fence", () => {
   /** Every ```arch fence of a Markdown page, in order. */
   const archFences = (doc: string): string[] =>

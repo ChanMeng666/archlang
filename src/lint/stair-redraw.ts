@@ -35,6 +35,7 @@ import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RDoor, ResolvedPlan, RStair, RVoid } from "../ir.js";
 import { isBlockStair, isVertical, piecesOf, type RVertical } from "../vertical.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./context.js";
+import { outlinesUnread, partIn } from "./outline-steps.js";
 import type { PassingClimb } from "./passing-climbs.js";
 import { climbRise, climbsTo, type ShaftStop } from "./shaft-neighbours.js";
 import { doorStatement } from "./door-statements.js";
@@ -320,7 +321,13 @@ function stands(r: BBox, { ctx, v }: Stop, beside: Beside): boolean {
   const meets = (b: BBox): boolean => rectsOverlap(r, b);
   return (
     ctx.wallSegs.some((s) => wallIntrusionDepth(r, s, []) > VERTEX_EPS) ||
-    ctx.furniture.some((f) => !isUnderlay(f.category) && meets(rectOf(f))) ||
+    // An outline by what of it is in `r`, never its box: the empty corner of an L stands nowhere.
+    // One that went unread for want of steps is taken by its box, as before.
+    ctx.furniture.some(
+      (f) =>
+        !isUnderlay(f.category) &&
+        (partIn(ctx, f, r) !== null || (f.poly !== undefined && outlinesUnread(ctx) && meets(rectOf(f)))),
+    ) ||
     ctx.columns.some((c) => hasColumnBox(c) && meetsColumn(r, c)) ||
     ctx.verticals.some((x) => x.id !== v.id && besideNow(x, beside).some(meets))
   );

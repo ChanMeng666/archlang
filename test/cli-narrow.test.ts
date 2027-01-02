@@ -117,7 +117,7 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
       }
       keep fixed r1.left at 0
     }`,
-      { facts: DESCRIBE_FACTS },
+      { facts: DESCRIBE_FACTS, sources: true },
     );
     const multi = describe(`plan "M" {
       units mm

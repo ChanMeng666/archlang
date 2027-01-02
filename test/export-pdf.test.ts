@@ -1183,6 +1183,22 @@ describe("PDF export", () => {
       });
     }
 
+    it("paints a wash written with alpha digits in the SVG's colour and opacity (RM9.999)", async () => {
+      const room = `  room id=a at (0,0) size 8000x5000 label "A" floor timber`;
+      const themed = (c: string) => `  theme rendered\n  style room { fill: "${c}" }\n`;
+      const [clear, solid] = [planOf(sheet(room, themed("#aabbcc88"))), planOf(sheet(room, themed("#aabbcc")))];
+      const fillOf = (s: ReturnType<typeof planOf>) =>
+        s.nodes.find((n) => n.layer === "floor" && n.prim.t === "polygon")!.paint.fill!;
+      const wash = fillOf(solid);
+      expect(wash).not.toBe("#aabbcc");
+      expect(fillOf(clear)).toBe(`${wash}88`);
+      const pdf = await toPdf(clear);
+      // The room and its legend swatch, as the opaque room's sheet paints them.
+      expect(fills(pageOps(pdf), wash)).toBe(2);
+      expect(fills(pageOps(await toPdf(solid)), wash)).toBe(2);
+      expect(Buffer.from(pdf).toString("latin1")).toContain("/ca 0.533333\n");
+    });
+
     it("an older floor word, and a floor-only word with no wash, draw their pattern, never a flat poché fill", async () => {
       const room = `  room id=a at (0,0) size 8000x5000 label "A"`;
       const cases: [string, string | undefined][] = [

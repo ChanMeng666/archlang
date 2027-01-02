@@ -428,6 +428,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_PLACE_POLY",
       "E_PLACE_REF",
       "E_SEGMENT_SELECT",
+      "W_ACCESSIBLE_WC_NO_SEAT",
       "W_ACCESSIBLE_WC_SIDE_WALL",
       "W_BED_HEAD_AT_WINDOW",
       "W_BED_UNDERSIZED",

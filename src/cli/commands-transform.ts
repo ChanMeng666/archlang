@@ -215,6 +215,7 @@ export function cmdTransform(args: Args, io: CliIo): number {
         max_error_mm: compared.max_error_mm,
         tolerance_mm: compared.tolerance_mm,
         off_grid_tolerance_mm: compared.off_grid_tolerance_mm,
+        wider: compared.wider,
         not_compared: notCompared,
       },
       impact: report,
@@ -240,8 +241,12 @@ export function cmdTransform(args: Args, io: CliIo): number {
   if (diff) io.stderr.write(diff);
   const lines = [head];
   lines.push(
-    `  compared with the plan: ${plural(compared.compared, "element")} on ${plural(compared.storeys, "storey")}, every coordinate within ${compared.max_error_mm} mm of the old one × ${factor} (allowed: ${compared.tolerance_mm} mm${compared.off_grid_tolerance_mm === compared.tolerance_mm ? "" : `, ${compared.off_grid_tolerance_mm} mm for a thing written off the grid`})`,
+    `  compared with the plan: ${plural(compared.compared, "element")} on ${plural(compared.storeys, "storey")}, every coordinate${compared.wider.length > 0 ? " but those below" : ""} within ${compared.max_error_mm} mm of the old one × ${factor} (allowed: ${compared.tolerance_mm} mm${compared.off_grid_tolerance_mm === compared.tolerance_mm ? "" : `, ${compared.off_grid_tolerance_mm} mm for a thing written off the grid`})`,
   );
+  for (const n of compared.wider)
+    lines.push(
+      `  farther off: ${n.what} (${n.count}), up to ${n.max_error_mm} mm (allowed: ${n.tolerance_mm} mm): ${n.why}`,
+    );
   for (const n of notCompared) lines.push(`  not compared: ${n.what} (${n.count}): ${n.why}`);
   if (draft.unchecked.length > 0)
     lines.push(
