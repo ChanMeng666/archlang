@@ -585,7 +585,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             type: "number",
             exclusiveMinimum: 0,
             description:
-              "What the door leaves to walk through, in mm, as its maker or designer states it: with both leaves open on a `double` door. Hinged and double doors only; no wider than `leaf`, or the two leaves together. The checks read it in place of their estimate.",
+              "What the door leaves to walk through, in mm, as its maker or designer states it: with both leaves open on a `double` door. Hinged and double doors only; no wider than `leaf`, or the two leaves together. The checks read it in place of their estimate, and half of it on a `double` door, one leaf.",
           },
           sill: {
             type: "number",

@@ -508,6 +508,7 @@ function resolveLeaf(
   n: DoorNode,
   allowed: (typeof DOOR_KIND_CLAUSES)[DoorKind],
   width: number,
+  written: number,
   id: string,
   ctx: ResolveCtx,
 ): Pick<RDoor, "leaf" | "clearOpening"> {
@@ -517,13 +518,13 @@ function resolveLeaf(
   const mm = (v: number): string => `${fmtMessage(v)} mm`;
   const read = (
     clause: "leaf" | "clear opening",
-    written: Expr | undefined,
+    value: Expr | undefined,
     span: Span | undefined,
     most: number,
     past: string,
   ): number | undefined => {
-    if (written === undefined || !allowed[clause]) return undefined;
-    const v = evaluateIn(ctx, written);
+    if (value === undefined || !allowed[clause]) return undefined;
+    const v = evaluateIn(ctx, value);
     if (v > 0 && v <= most + VERTEX_EPS) return Math.min(v, most);
     ctx.diag({
       severity: "error",
@@ -539,19 +540,16 @@ function resolveLeaf(
     return undefined;
   };
   const each = pair ? width / 2 : width;
-  const leaf = read(
-    "leaf",
-    n.leaf,
-    n.leafSpan,
-    each,
-    pair ? `and two of them are wider than its \`width\` of ${mm(width)}` : `wider than its \`width\` of ${mm(width)}`,
-  );
+  // A width the grid moved is a number nobody wrote: say where it comes from.
+  const snapped = width === written ? "" : `, which \`grid ${fmtMessage(ctx.grid)}\` makes of ${mm(written)}`;
+  const itsWidth = `its \`width\` of ${mm(width)}${snapped}`;
+  const leaf = read("leaf", n.leaf, n.leafSpan, each, `${pair ? "and two of them are " : ""}wider than ${itsWidth}`);
   const clearOpening = read(
     "clear opening",
     n.clearOpening,
     n.clearOpeningSpan,
     leaf === undefined ? width : pair ? 2 * leaf : leaf,
-    `wider than ${leaf === undefined ? `its \`width\` of ${mm(width)}` : pair ? `its two leaves of ${mm(leaf)} together` : `its \`leaf\` of ${mm(leaf)}`}`,
+    `wider than ${leaf === undefined ? itsWidth : pair ? `its two leaves of ${mm(leaf)} together` : `its \`leaf\` of ${mm(leaf)}`}`,
   );
   return { ...(leaf !== undefined ? { leaf } : {}), ...(clearOpening !== undefined ? { clearOpening } : {}) };
 }
@@ -862,7 +860,11 @@ export const door: ElementDef = {
     // wall (with the off-wall check kept for the point form only).
     let at: Point;
     let host: WallSegment | null;
-    const lead = resolveOpeningLead(n, "door", width, ctx, `Door "${id}"`, wv);
+    const sizes = resolveLeaf(n, DOOR_KIND_CLAUSES[n.doorKind ?? "hinged"], width, wv, id, ctx);
+    const lead = resolveOpeningLead(n, "door", width, ctx, `Door "${id}"`, wv, {
+      ...(n.doorKind !== undefined ? { doorKind: n.doorKind } : {}),
+      ...sizes,
+    });
     if (lead) {
       at = lead.at;
       host = lead.host;
@@ -1008,9 +1010,10 @@ export const door: ElementDef = {
       lead?.unplaced,
     );
     const lift = allowed.lift ? resolveLift(n, heads._head, id, ctx) : undefined;
-    const sizes = resolveLeaf(n, allowed, width, id, ctx);
     const door: RDoor = {
-      ...(doorKind === undefined || doorKind === "double" ? doorwayJambs(host, width, ctx, n) : {}),
+      ...(doorKind === undefined || doorKind === "double"
+        ? doorwayJambs(host, width, ctx, n, { ...(doorKind ? { doorKind } : {}), ...sizes })
+        : {}),
       kind: "door",
       id,
       at,

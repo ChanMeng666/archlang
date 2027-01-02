@@ -57,14 +57,7 @@ import {
 } from "./entrance-left.js";
 import { roomUses } from "./room-uses.js";
 import { isBypass } from "../opening-junctions.js";
-import {
-  doubleSpan,
-  edgeConnector,
-  type NarrowerLeaf,
-  narrowerLeaf,
-  oneLeafClear,
-  pairSpan,
-} from "./door-pair-spans.js";
+import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";
 import {
   type Arc,
@@ -1469,8 +1462,6 @@ function buildGrid(
     span?: number;
     /** The width it is probed across where furniture leaves less than `clear` of its middle: a `double` door's whole span. */
     beside?: number;
-    /** What one leaf leaves, where `clear` is the width of two ({@link oneLeafClear}). */
-    oneLeaf?: number;
     /** The whole doorway of two leaves, which `span` and `beside` are clear widths of. */
     doorway?: number;
     /** An unequal pair's narrower leaf, whose clear width is less than `clear`. */
@@ -1626,10 +1617,6 @@ function buildGrid(
   /** The clearance of a cell the furniture leaves free. */
   const clearanceOf = (k: number): number => (D[k]! >= 0 ? centreFreedomToClearWidth(D[k]!, cell, bodyRadius) : BIG);
 
-  /** Does furniture keep a body's centre from the floor in front of a threshold's point? */
-  const crowded = (p: Point, bandMm: number): boolean =>
-    cellsAt(g, p).some((k) => D[k]! >= 0 && D[k]! * cell <= bandMm + bodyRadius + cell);
-
   // Stitch: carve a threshold through the wall band at each internal connector,
   // recording the connector's clear width at the (grid-degenerate) carved cells.
   const clearAt = new Map<number, number>();
@@ -1713,9 +1700,7 @@ function buildGrid(
     const spots = (end: 0 | -1): Point[] => ways.flat().map((p) => centreOf(g, end === 0 ? p.from : p.cells.at(-1)!));
     const own =
       c.narrower && readsLeaves(g) && ([0, -1] as const).some((end) => c.narrower!.isLeft(spots(end), bodyRadius));
-    // Both leaves of a `double` are a way through where no furniture keeps the walk from a part of them.
-    const half = c.oneLeaf !== undefined && ways.some((paths, i) => paths.length === 0 && crowded(pts[i]!, c.bandMm));
-    const clear = Math.min(own ? c.narrower!.clear : half ? c.oneLeaf! : c.clear, c.columnGap ?? Infinity);
+    const clear = Math.min(own ? c.narrower!.clear : c.clear, c.columnGap ?? Infinity);
     if (own && c.id !== undefined) noteNarrowLeaf(g, c.id);
     for (const paths of ways) {
       for (const p of paths) apply(p.cells, clear);
@@ -2039,7 +2024,6 @@ export function buildNav(
       columnGap: columnGap(e),
       span: pairSpan(e, connectorById),
       beside: doubleSpan(e, connectorById),
-      oneLeaf: oneLeafClear(e, connectorById),
       doorway: e.nominalWidth,
       narrower: narrowerLeaf(e, connectorById),
       bandMm: bandOf(e.hostWallId),

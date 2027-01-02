@@ -122,7 +122,8 @@ export interface DoorSummary {
   width: number;
   /** One leaf's own width in mm, present only on a door that writes `leaf`; `width` is then the hole alone. */
   leaf?: number;
-  /** What the door leaves to walk through in mm, as written (`clear opening`), with both leaves open on a `double` door.
+  /** What the door leaves to walk through in mm, as written (`clear opening`), with both leaves open on a `double` door
+   *  (`access` has one leaf's).
    *  Absent otherwise: `access` then has the estimate alone. */
   clear_opening?: number;
   /**

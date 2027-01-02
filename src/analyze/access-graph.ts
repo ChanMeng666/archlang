@@ -26,6 +26,7 @@ import {
 import { outsideRooms, outwardProbe } from "./outward-probe.js";
 import { roomsByConnector } from "./room-index.js";
 import { clearOf } from "./clear-width.js";
+import { leafClearOpening } from "../door-sizes.js";
 import { pairLeaves } from "./door-pairs.js";
 import { leavesAcross } from "../opening-junctions.js";
 
@@ -47,7 +48,8 @@ export interface AccessEdge {
   /** Clear opening width: a door loses the leaf/stop allowance from its active leaf (half a
    *  `double` door's width); an opening keeps it all. */
   estimatedClearWidth: number;
-  /** What the door says it leaves to walk through (`clear opening <mm>`), present only on one that does.
+  /** What the door says it leaves to walk through (`clear opening <mm>`), present only on one that does: half of it
+   *  on a `double` door, since a person passes one leaf.
    *  The checks read it in place of the estimate ({@link clearOf}). No more than a landing door's flight. */
   clearOpening?: number;
   /** Category of the host wall, if any (`"exterior"`, `"partition"`, …). */
@@ -208,13 +210,14 @@ export function connectorEdges(
     // edge joins nothing (the `""` end every reader already skips), and `onto` says why.
     const ends = onto || closed !== undefined ? between.map((n) => (n === EXTERIOR_NODE ? "" : n)) : between;
     const exterior = ends.includes(EXTERIOR_NODE);
+    const own = leafClearOpening(c);
     return {
       doorId: c.id,
       kind: c.kind,
       between: [ends[0] ?? "", ends[1] ?? ""] as [string, string],
       nominalWidth: c.width,
       estimatedClearWidth: Math.min(estimatedClear(c, clearAllowanceMm), c._foot?.width ?? Infinity),
-      ...(c.clearOpening !== undefined ? { clearOpening: Math.min(c.clearOpening, c._foot?.width ?? Infinity) } : {}),
+      ...(own !== undefined ? { clearOpening: Math.min(own, c._foot?.width ?? Infinity) } : {}),
       ...(c.host?.category !== undefined ? { hostCategory: c.host.category } : {}),
       ...(c.host?.wallId !== undefined ? { hostWallId: c.host.wallId } : {}),
       exterior,

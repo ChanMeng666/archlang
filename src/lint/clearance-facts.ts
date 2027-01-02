@@ -17,6 +17,7 @@
  * as the messages round them ({@link mm}). Reads only; `lint()` never sees it.
  */
 
+import { leafClearOpening } from "../door-sizes.js";
 import { outlinesUnread, takeOutline, partsAlong } from "./outline-steps.js";
 import { estimatedClear } from "../analyze/access-graph.js";
 import { clearOf } from "../analyze/clear-width.js";
@@ -360,7 +361,7 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
   const depth = ctx.rules.doorwayLandingMm;
   const clear = new Map(ctx.access().edges.map((e) => [e.doorId, clearOf(e)] as const));
   // Each leaf of a pair has a row of its own, so its own clear width, not the doorway's.
-  const widths = new Map(ctx.doors.map((d) => [d.id, d.clearOpening ?? estimatedClear(d)]));
+  const widths = new Map(ctx.doors.map((d) => [d.id, leafClearOpening(d) ?? estimatedClear(d)]));
   for (const e of ctx.access().edges)
     for (const id of e.leaves ?? []) {
       const w = widths.get(id);

@@ -16,6 +16,7 @@
  * fix for a position off the run its reads of the group's walls and openings (`attachPosFix`).
  */
 
+import type { DoorSizes } from "./door-sizes.js";
 import { noteIdUse, pendRefSpan, refSpanOf } from "./id-spans.js";
 import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
@@ -604,6 +605,7 @@ export function resolveOpeningLead(
   ctx: ResolveCtx & PositionAdvice,
   what: string,
   rawWidth: number,
+  doorSizes?: DoorSizes,
 ):
   | {
       at: Point;
@@ -622,6 +624,7 @@ export function resolveOpeningLead(
     evaluate: { value: (e: Expr) => evaluateIn(ctx, e) },
     widthSpan: { value: refSpanOf(n, "width") },
     leaf: { value: n.doorKind ? { doorKind: n.doorKind, ...(n.slide ? { slide: n.slide } : {}) } : undefined },
+    doorSizes: { value: doorSizes },
   });
   const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
   const pos = (n.between ?? n.attach!).pos;

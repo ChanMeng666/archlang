@@ -315,6 +315,8 @@ export function clauseWordCallHint(name: string): string | undefined {
     return `\`${name}\` is also a roof clause: written with its value in parentheses it reads as a call. Write the value without them (\`${ROOF_CLAUSE_EXAMPLES[name]}\`), on the roof's line`;
   if (name === "within")
     return "`within` also belongs to a furniture `allow`: written with its value in parentheses it reads as a call. Write the value without them (`within 600`), on the line of its `allow`";
+  if (name === "leaf")
+    return "`leaf` is also a door's clause: with a parenthesis straight after it, it reads as a call. Write the value without one (`leaf 826`), on the door's line";
   if (!Object.hasOwn(EXPRESSION_CLAUSE_EXAMPLES, name)) return undefined;
   return `\`${name}\` is also a clause word: written out of a statement's old clause order with its value in parentheses, it reads as a call. Write the value without them (\`${EXPRESSION_CLAUSE_EXAMPLES[name]}\`)`;
 }

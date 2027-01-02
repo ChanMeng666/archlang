@@ -142,8 +142,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in it, and `clear opening <mm>`, what it leaves to walk through (`door on w at 1500 width 900 leaf 826 clear
   opening 765`). The leaf is drawn, and swings, at its own size, centred in the hole. `W_DOOR_CLEARANCE` and the
   swing rules read the leaf, and the walking checks read the clear opening in place of their estimate. On a
-  `double` door `leaf` is one leaf and `clear opening` is the width with both open. Sizes that do not fit are the
-  new error `E_DOOR_LEAF`.
+  `double` door `leaf` is one leaf and `clear opening` is the width with both open, of which the
+  checks read half, one leaf. Sizes that do not fit are the new error `E_DOOR_LEAF`.
   `describe()`, Plan JSON, `format` and `schedule openings` carry both. A plan that writes neither draws, describes
   and lints as before. ([#2839](https://github.com/ChanMeng666/archlang/issues/2839))
 - `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its

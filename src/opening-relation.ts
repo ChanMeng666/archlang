@@ -37,6 +37,7 @@
  * make there. What is not a true corner of two walls refuses (`E_WINDOW_CORNER`).
  */
 
+import { type DoorSizes, sizesToMatch } from "./door-sizes.js";
 import { an } from "./article.js";
 import { noteIdUse } from "./id-spans.js";
 import type { AttachPos, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
@@ -173,6 +174,8 @@ export interface RelationCtx {
   diagWithOpenings?: ResolveCtx["diagWithOpenings"];
   /** The opening's door kind and slide, as written; absent: hinged, or no door. */
   leaf?: Pick<Standing, "doorKind" | "slide">;
+  /** The sizes a door writes of its own; absent: none. */
+  doorSizes?: DoorSizes;
 }
 
 type Cause = NonNullable<Diagnostic["cause"]>;
@@ -1476,6 +1479,8 @@ function placeOnRun(
       // On a pair with several runs, `at center` would not pick this one.
       const centered = !single || c === mid ? 0 : fittingWidth(checkNibs(mid, width, fit, flushOk, run), ctx.grid);
       const target = editable && ctx.widthSpan;
+      /** What else has to come down in a doorway that wide. One edit cannot say it, so none is offered then. */
+      const sized = (w: number): string => (ctx.doorSizes ? sizesToMatch(ctx.doorSizes, { width: w }) : "");
       if (!ctx.diagWithOpenings) ctx.diag(d);
       else
         ctx.diagWithOpenings(d, (others, inInstance) => {
@@ -1511,12 +1516,16 @@ function placeOnRun(
           const stands = widest(c, here);
           const text = `width ${plainDigits(stands?.width ?? 0)}`;
           const outside = inInstance ? OUTSIDE_UNREAD : "";
-          const title = stands ? `The widest fit here is \`${text}\`.${stands.note}${outside}` : noFit;
-          if (stands && target) moves.push({ span: target, text, title });
+          const title = stands
+            ? `The widest fit here is \`${text}\`${sized(stands.width)}.${stands.note}${outside}`
+            : noFit;
+          if (stands && target && !sized(stands.width)) moves.push({ span: target, text, title });
           const hints = [title];
           const middle = centered > here ? widest(mid, centered) : undefined;
           if (middle && middle.width > (stands?.width ?? 0) && (!middle.note || !stands || stands.note))
-            hints.push(`For more width, use \`at center width ${plainDigits(middle.width)}\`.${middle.note}${outside}`);
+            hints.push(
+              `For more width, use \`at center width ${plainDigits(middle.width)}\`${sized(middle.width)}.${middle.note}${outside}`,
+            );
           return { code: "E_OPENING_NIB", hints, ...fixesFrom(openingMoveFix(moves)), stands: stands?.opening };
         });
     }

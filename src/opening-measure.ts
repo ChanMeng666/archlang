@@ -8,6 +8,7 @@ import type { PositionAdvice } from "./attach-pos-fix.js";
 import type { AttachPos, OpeningAttach, Point } from "./ast.js";
 import { inDecimals, isDecimal, onDecimals } from "./decimal-reading.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
+import { sizesToMatch } from "./door-sizes.js";
 import { echoName } from "./element-name.js";
 import { chargeSteps, numberSpelling, standingWalls, tryChargeAdvice } from "./expr.js";
 import { ownStatement } from "./fix-producers.js";
@@ -296,7 +297,10 @@ export function measureOpening(pos: Offset, kind: Kind, width: number, ctx: Rela
             }
             cap = roundTo(cap);
             const text = cap > 0 && cap < width && check(tick(near + (direction * cap) / 2), cap);
-            if (text) hints.push(`At \`${text}\` the widest fit is \`width ${plainDigits(cap)}\`.${note()}`);
+            if (text)
+              hints.push(
+                `At \`${text}\` the widest fit is \`width ${plainDigits(cap)}\`${ctx.doorSizes ? sizesToMatch(ctx.doorSizes, { width: cap }) : ""}.${note()}`,
+              );
           };
           const passes = (ctx as PositionAdvice).hasColumns?.() ? [true, false] : [true];
           for (const offer of [moves, narrower])

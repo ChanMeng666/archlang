@@ -512,7 +512,7 @@ export interface RDoor extends RBase {
    */
   leaf?: number;
   /** What the door leaves to walk through, mm, as written (`clear opening`): with both leaves open, on a `double` door.
-   *  The checks read it in place of the estimate. */
+   *  The checks read it in place of the estimate, one leaf's share of it ({@link import("../door-sizes.js").leafClearOpening}). */
   clearOpening?: number;
   /**
    * This door's instance frame REFLECTS (`place … mirror`). XOR-composed by `door.transform`.

@@ -72,22 +72,9 @@ export function doubleSpan(
 ): number | undefined {
   const d = byId.get(e.doorId);
   if (e.leaves || e.on || d?.doorKind !== "double") return undefined;
-  // Written, it is the width of both leaves open already.
-  if (e.clearOpening !== undefined) return undefined;
-  if (d.leaf !== undefined) return d.leaf + e.estimatedClearWidth;
+  if (d.leaf !== undefined || e.clearOpening !== undefined)
+    return (d.leaf ?? e.nominalWidth / 2) + (e.clearOpening ?? e.estimatedClearWidth);
   return e.nominalWidth - (e.nominalWidth / 2 - e.estimatedClearWidth);
-}
-
-/**
- * What one leaf of a `double` door leaves of its written `clear opening`, which is the width with both open: half
- * of it. The walk reads this where furniture stands before part of the doorway. `undefined` for any other door.
- */
-export function oneLeafClear(
-  e: Pick<AccessEdge, "doorId" | "clearOpening" | "on">,
-  byId: { get(id: string): (LeafWidths & { doorKind?: string }) | undefined },
-): number | undefined {
-  if (e.on || e.clearOpening === undefined || byId.get(e.doorId)?.doorKind !== "double") return undefined;
-  return e.clearOpening / 2;
 }
 
 /** The narrower leaf of an unequal pair ({@link narrowerLeaf}). */

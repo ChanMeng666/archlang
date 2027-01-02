@@ -169,7 +169,7 @@ suite("door enums — the generators fail loudly, not silently", () => {
     expect(g).toContain(`slide-val ::= "left" | "right"`);
     expect(g).toContain(`door-kind ::= "hinged" | "sliding" | "barn" | "bifold" | "pocket" | "garage"`);
     expect(g).toContain(
-      `door-clause ::= "hinge" rws hinge-val | "swing" rws swing-val | "slide" rws slide-val | "open" ws expr | "lift" rws lift-val | "leaf" ws expr | "clear" rws "opening" ws expr | "head" ws expr`,
+      `door-clause ::= "hinge" rws hinge-val | "swing" rws swing-val | "slide" rws slide-val | "open" ws expr | "lift" rws lift-val | "leaf" ws offset-first ( ws offset-op ws unary-expr )* | "clear" rws "opening" ws expr | "head" ws expr`,
     );
     expect(g).toContain(`lift-val ::= "standard" | "high" rws expr | "vertical"`);
     // The kind word LEADS the statement (it is not a clause), which is what makes the

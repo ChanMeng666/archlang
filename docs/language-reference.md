@@ -2976,9 +2976,8 @@ first. A `hinged` or `double` door may write the other two, both or either, on i
 | `clear opening <mm>` | what the door leaves to walk through, as its maker or designer states it. It draws nothing | the clear width is estimated, one leaf less 60 mm |
 
 On a `double` door `leaf` is **one** leaf and `clear opening` is the width with **both** open, so `width 1800
-leaf 850 clear opening 1580`. Left out, the clear width is still estimated on one leaf. Where furniture stands
-before part of such a door inside the plan, a walk reads half the written width, one leaf's. The sizes have to fit:
-a leaf wider than the hole or a clear opening wider than the leaf (two leaves together, for both, on a `double`
+leaf 850 clear opening 1580`. The checks read **one** leaf, half of that, since the second leaf is often bolted:
+790 here. The plan itself, `describe()` and the schedule keep the figure as written. The sizes have to fit: a leaf wider than the hole or a clear opening wider than the leaf (two leaves together, for both, on a `double`
 door) is [`E_DOOR_LEAF`](error-codes.md#e_door_leaf), and so is a size of 0. Any other kind refuses them with
 [`E_DOOR_KIND_CLAUSE`](error-codes.md#e_door_kind_clause). Neither is moved to the `grid`: a maker's size is not
 on one.
