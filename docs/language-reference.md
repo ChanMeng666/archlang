@@ -3250,7 +3250,7 @@ the line into the building, across labels and poché — the advisory
 endpoints for you. The swap mirrors the line *across the segment being measured*,
 so it is offered only when that actually reaches the outside: a dimension whose
 run cuts through the plan reads inside either way, and keeps the warning with no
-automatic edit. If the drawing fits its sheet and swapping would introduce
+automatic edit. If the plan compiles, the drawing fits its sheet and swapping would introduce
 [`W_DRAWING_OVERFLOW`](error-codes.md#w_drawing_overflow), `archlang fix` leaves the
 dimension in place and can still apply other edits. In `--json`, look for the reason
 in `skipped` and the remaining `W_DIM_INSIDE` in `unresolved`. Try a smaller offset
@@ -5396,7 +5396,8 @@ is broken, or could not be checked, is the same `W_KEEP_VIOLATED`.
 other compile warnings, and `finish`, `furnish`, `repair` and `fix` refuse a rewrite that
 breaks one. By default, `fix` rolls back the pass even if it also heals another hard keep.
 `fix --force` overrides this rollback. It still skips edits that would put a fitting
-drawing off the sheet with `W_DRAWING_OVERFLOW`.
+drawing off the sheet with `W_DRAWING_OVERFLOW`. A plan with errors has no reliable
+fit measurement. Its corrections can reveal an overflow when it first compiles.
 
 `archlang transform --scale` refuses a new hard failure with `keep-broken` (exit 2),
 including a failing keep in a newly selected branch. A keep that already failed

@@ -2,6 +2,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect, it } from "vitest";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { STEPS_PER_CHARACTER } from "../src/publish-fixes.js";
 import { runArch } from "./helpers/cli.js";
 import { mkTmp } from "./helpers/tmp.js";
 
@@ -226,4 +228,72 @@ it("fix protects the shared sheet on the upper storey even with --force", async 
     expect.objectContaining({ code: "W_DIM_INSIDE", level: 2, reason: expect.stringContaining("W_DRAWING_OVERFLOW") }),
   );
   expect(readFileSync(file)).toEqual(Buffer.from(src));
+});
+
+it("fix restores a misspelled outdoor statement before judging whether the yard fits", async () => {
+  const src = `plan "g" { units mm paper A4 portrait scale 1:100
+  wall id=s exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  room id=r at (0,0) size 4000x3000 label "R" uses living
+  outdor id=y lawn at (0,3500) size 4000x40000 label "Yard"
+}`;
+  writeFileSync(file, src);
+  expect((await json(["compile", file], 2)).diagnostics).toContainEqual(expect.objectContaining({ code: "E_PARSE" }));
+  expect(await json(["fix", file])).toMatchObject({ wrote: true, applied: [{ code: "E_PARSE" }] });
+  expect(readFileSync(file)).toEqual(Buffer.from(src.replace("outdor", "outdoor")));
+  expect(await codes("compile")).toEqual(["W_DRAWING_OVERFLOW"]);
+});
+
+it("fix clamps a sliding door before judging the axes omitted from the partial drawing", async () => {
+  const src = `plan "P" {
+  paper A4 landscape
+  scale 1:50
+  axes { x at 0, 20000 y at 0, 4000 }
+  room at (0,0) size 4000x3000
+  wall id=w partition thickness 100 { (0,0) (4000,0) }
+  door sliding on w at 50% width 900 open 1.5
+}`;
+  writeFileSync(file, src);
+  expect((await json(["compile", file], 2)).diagnostics).toContainEqual(
+    expect.objectContaining({ code: "E_DOOR_OPEN_RANGE" }),
+  );
+  expect(await json(["fix", file])).toMatchObject({ wrote: true, applied: [{ code: "E_DOOR_OPEN_RANGE" }] });
+  expect(readFileSync(file)).toEqual(Buffer.from(src.replace("open 1.5", "open 1")));
+  expect(await codes("compile")).toEqual(["W_DRAWING_OVERFLOW"]);
+});
+
+const bottom = "dim (0,0)->(5000,0) offset 600";
+const top = "dim (5000,7000)->(0,7000) offset 600";
+const pair = issued.replace(risky, bottom + "\n  " + top);
+
+it("fix keeps the first of two safe swaps when only their combination overflows", async () => {
+  const first = pair.replace(bottom, "dim (5000, 0)->(0, 0) offset 600");
+  const second = pair.replace(top, "dim (0, 7000)->(5000, 7000) offset 600");
+  writeFileSync(file, first.replace(top, "dim (0, 7000)->(5000, 7000) offset 600"));
+  expect(await codes("compile")).toEqual(["W_DRAWING_OVERFLOW"]);
+  for (const fitting of [first, second, pair]) {
+    writeFileSync(file, fitting);
+    expect(await codes("compile")).toEqual([]);
+  }
+  const report = await json(["fix", file]);
+  expect(report).toMatchObject({ wrote: true, applied: [{ code: "W_DIM_INSIDE" }], unresolved: ["W_DIM_INSIDE"] });
+  expect(report.skipped).toContainEqual({
+    code: "W_DIM_INSIDE",
+    reason: expect.stringContaining("W_DRAWING_OVERFLOW"),
+  });
+  expect(readFileSync(file)).toEqual(Buffer.from(first));
+  expect(await codes("compile")).toEqual([]);
+});
+
+it("fix keeps unverified edits unresolved with bounded work", async () => {
+  const src = pair + "#" + "x".repeat(Math.ceil(MAX_EVAL_STEPS / STEPS_PER_CHARACTER)) + "\n";
+  writeFileSync(file, src);
+  const skipped = { code: "W_DIM_INSIDE", reason: expect.stringContaining("could not verify sheet fit") };
+  expect(await json(["fix", file, "--backup"])).toMatchObject({
+    wrote: false,
+    applied: [],
+    skipped: [skipped, skipped],
+    unresolved: ["W_DIM_INSIDE"],
+  });
+  expect(readFileSync(file).equals(Buffer.from(src))).toBe(true);
+  expect(existsSync(file + ".bak")).toBe(false);
 });

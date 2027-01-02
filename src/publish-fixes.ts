@@ -52,7 +52,10 @@ export function publishFixes(
   }
   reconcileArcFixes(diagnostics);
   if (resolved && trial) proveSpelling(source, plan, diagnostics, registry, world, trial, evaluationSteps(resolved));
-  protectFixes(source, plan, diagnostics, undefined, resolved?.ir.sheet?.drawingFits);
+  // A partial resolution can omit whole statements or the axes. Only a
+  // successful compile establishes that the original drawing fits.
+  const fitted = resolved?.ir.sheet?.drawingFits && !diagnostics.some((d) => d.severity === "error");
+  protectFixes(source, plan, diagnostics, undefined, fitted);
 }
 
 const isCapped = (d: Diagnostic): boolean => d.code === "E_DIAGNOSTIC_LIMIT";
