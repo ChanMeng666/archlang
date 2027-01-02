@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line, and otherwise at the corner they measure. No figure changes, and plans that are square or clearly sloped draw
   as before.
   [Language reference](https://archlang.uk/language-reference).
+- Beside an outside wall slightly off square, `dims auto walls` no longer marks a partition on a facade the partition
+  stops short of. Its chain there read as if the partition ran on to the outside wall. Plans that are square
+  or clearly sloped draw as before. [Language reference](https://archlang.uk/language-reference).
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
