@@ -188,6 +188,10 @@ function canMove(
   }
   if (!held) return false;
   const there = { ...piece, at: { x: moved.x, y: moved.y } };
+  if (piece.poly) {
+    chargeSteps(piece.poly.length);
+    there.poly = piece.poly.map(({ x, y }) => ({ x: x + u.x * distance, y: y + u.y * distance }));
+  }
   const alone = { furniture: [there], segments: [], swings: [], columns: [] };
   return (
     furniture.every((g) => g === piece || !g._clear || zonesFree(g, alone)) &&

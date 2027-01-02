@@ -64,3 +64,44 @@ furniture island id=i polygon (-100,-200) (1100,-200) (1100,800) (1050,800)
   expect(sides(src)[0]!.hints).toContain('On "b", change `allow island within 500` to `allow island within 800`.');
   expect(sides(plan(body.replace("within 500", "within 800")))).toEqual([]);
 });
+
+const corner = (
+  y: number,
+  next: number,
+) => `furniture bench id=a at (0,${y}) size 1000x1000 clear front 800 clear right 800 clear corners
+furniture bench id=b at (1500,${next}) size 300x400 rotate 180 clear front 700`;
+const square = (y: number) =>
+  footprints(`(1500,${y}) (1800,${y}) (1800,${y + 300}) (1500,${y + 300})`, `at (1500,${y}) size 300x300`);
+
+it.each(frames)("checks the moved outline against the next bench in frame %i", (frame) => {
+  for (const shape of square(1500)) {
+    const furniture = (y: number, next: number) => plan(`${corner(y, next)}\nfurniture island id=i ${shape}`, frame);
+    const hint = sides(furniture(0, 2500))[0]!.hints![0]!;
+    expect(hint).toMatch(/^Move "u\.a" 300 mm up (the page|in component "kit"), away from "u\.i"/);
+    const moved = furniture(-300, 2500);
+    expect(lint(moved).filter((d) => d.code?.startsWith("W_FURN_CLEAR"))).toEqual([]);
+    expect(describe(moved)!.furniture[1]!.clear!.front!.measured).toBe(700);
+    expect(sides(furniture(0, 2800))[0]!.hints![0]).toMatch(/^Move "u\.i" 300 mm down /);
+  }
+});
+
+it("distinguishes a blocked move from one ending at the limit", () => {
+  for (const shape of square(1800)) {
+    for (const next of [2500, 2800]) {
+      const src = plan(`${corner(0, next)}\nfurniture island id=i ${shape}`);
+      expect(describe(src)!.furniture[1]!.clear!.front!.measured).toBe(next - 2100);
+      expect(lint(src).filter((d) => d.code === "W_FURN_CLEAR_FRONT")).toHaveLength(next === 2500 ? 1 : 0);
+      expect(sides(src)).toEqual([]);
+    }
+  }
+});
+
+it("leaves a safe move available when only the empty notch would enter the next strip", () => {
+  const benches = corner(0, 2600).replace("(1500,2600)", "(1600,2600)");
+  const src = (y: number) =>
+    plan(`${benches}
+furniture island id=i polygon (1500,${y}) (1800,${y}) (1800,${y + 100})
+  (1600,${y + 100}) (1600,${y + 300}) (1500,${y + 300})`);
+  expect(sides(src(1500))[0]!.hints![0]).toContain('Move "i" 300 mm down the page');
+  expect(lint(src(1800)).filter((d) => d.code?.startsWith("W_FURN_CLEAR"))).toEqual([]);
+});
