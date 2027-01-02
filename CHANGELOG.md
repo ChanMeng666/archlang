@@ -33,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that had `W_DOORWAY_BLOCKED` can now have `W_EXIT_APPROACH_BLOCKED`, for a run that crosses the way out farther in. The
   piece's `size`, its label and the drawing do not change. A door's swing is still checked against the whole rectangle, and
   `suggest` still keeps clear of the whole rectangle.
+- A plan that draws only the lot line of its `site { boundary … }` or its positioning `axes` is no
+  longer reported as empty (`W_EMPTY_PLAN`). Of several storeys, an empty one is reported
+  unless its page draws the lot line or the axes. On a single-storey plan, a `boundary` that is refused now
+  gives its own error alone. The other fields of a `site` draw nothing, so a plan with only those is still reported.
+- `W_EMPTY_PLAN` no longer says "nothing to draw". A plan with only a shown `route` or `notes` does draw them, and is
+  still reported. The message now says that it draws no element, lot line or axes, and that those two do not count.
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island

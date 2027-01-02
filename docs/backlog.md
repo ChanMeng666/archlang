@@ -3052,7 +3052,7 @@ Each entry is residue the coordinator carded from that session's reviews; split 
 5. `W_PATH_TOO_NARROW` and `W_DOOR_CLEARANCE` should cross-reference each other in their messages.
 6. #1068: the 3D command table has no structured `required` field; the OpenAI ZIP check derives required flags from
    the text `(required` in a description.
-(`north <deg>` in `spec.llm.md` is already in RM9.33.)
+(`north <deg>` in `spec.llm.md` is done: RM9.33.)
 
 ### SR.33 · Stair-landing residue (#1067) — `todo`
 

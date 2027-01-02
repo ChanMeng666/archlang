@@ -2783,7 +2783,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 删掉或合并依赖诊断：每个依赖保留自己的报告并指向根因，是 RM9.4 的设计（`test/root-cause-first.test.ts`、`CHANGELOG.md` 钉着"不丢掉任何一条"），推翻它要所有者裁定，残留归 `docs/backlog.md` SR.3；改 `E_ROOMS_NOT_TILING` 里"点名第二部分"的措辞（只许加提示）；为了少报而吞掉真错。
 
-**余下（#2383）。** (3)：`spec.llm.md` 里的 `north <deg>`。
+**余下：** 无。(1)(2) 由 #2383 合入；(3) 已做完：`spec.llm.md` 的 `north` 一行写着 `|<deg ≥0, clockwise>`，1.76.0 的版本里就有。
 
 <a id="rm9-34"></a>
 

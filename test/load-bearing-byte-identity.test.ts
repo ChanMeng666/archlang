@@ -453,11 +453,11 @@ const BASELINE: [string, string][] = [
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 250d412a).
   ["examples/laneway-house.arch", "f0782cc351fb5a06d5901a165642718875e1775cf02496a2907206d5f2e47b40"], // RM9.949 (was 900880d1); RM9.621: the wall-thickness figures leave the floor for one line of words (was ee2ecc1c). RM1.5b: a printed negative half rounds away from zero (was ddfbcd18)
 
-  ["examples/lib/doors.arch", "0c4f4d715db8324c7c4ff39c02f6a1a63502d1df275491cf16940aec24d577a3"],
+  ["examples/lib/doors.arch", "9e57c747048d009299a4febd815da83e26aeae9f145ef333df2c6876e4b8d4e6"],
 
-  ["examples/lib/fixtures.arch", "3b769ae12daeb64e22a53f5bfa1d4fb54f2ea27027be94f45a6a0d1925ee0802"],
+  ["examples/lib/fixtures.arch", "c214b54b77ba913fcd4fc5adf4ec713dabacb3f08a95e888bac87241cdfdbb5a"],
 
-  ["examples/lib/furniture.arch", "6aafcd726095ba99cf2fbad59e5c2d00134dfe88d24a1dba72aad7a369eef6b5"],
+  ["examples/lib/furniture.arch", "252dbfed395bfef4acd9909912e3f64609da53b9cca1e122695ade2c521f02d7"],
 
   // RM9.630: parallel jambs on curved doorways (was 9565a275).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was f8f15fe0).
@@ -589,11 +589,11 @@ const BASELINE: [string, string][] = [
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was a19dbecb).
   ["examples/showcase/kit-of-parts.inline.arch", "b97e70a5a3326888e3e3415fe3cc605dfdef0f1f5ba694b1d1b78e4669040bd2"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 60ce3577). RM9.516: a default sill is marked `sill_default` (was d9b8850a)
 
-  ["examples/showcase/lib/bathrooms.arch", "05856f83a8f93873fd8e112087617444b130bdb8d1c4648aff5134000caec9ee"],
+  ["examples/showcase/lib/bathrooms.arch", "97584879f18030f7175a04333b956d0cbb2b982c38718429c237ddc27511187e"],
 
-  ["examples/showcase/lib/furniture-sets.arch", "1256f68fe55ae6907786ffa379fe8081c719d17bea5322e0d2880d02fcc550e9"],
+  ["examples/showcase/lib/furniture-sets.arch", "28107d41cb2b01706b8822e8cc4984c0386e2523daa3916d6724596392f55b7b"],
 
-  ["examples/showcase/lib/kitchens.arch", "e151ccbbe1b53fad18d20cf67f787c7ea1d8e5d5581555cce800617a30b1a10b"],
+  ["examples/showcase/lib/kitchens.arch", "2d20149f2b9102d6f6d10922c869535f33283dc682c23e6705c522fe86cb5ae8"],
 
   // RM9.630: parallel jambs on curved doorways (was fb7a8f7d).
   // RM9.667: round deducted stamps once (was 40a7b19f).
