@@ -38,7 +38,10 @@ jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A clock on the job, not a check. The JavaScript leg has 45 minutes: since codeql-action 4.39.7 (#2790) a run
+    # on `main` also builds the overlay-base database, which took it from about 12 minutes to 18-30 (card TR68).
+    # Six runs on 2027-01-02 were cancelled at 30, after the results and that database were uploaded.
+    timeout-minutes: ${{ matrix.language == 'javascript-typescript' && 45 || 30 }}
     permissions:
       contents: read
       security-events: write # upload the SARIF results to code scanning

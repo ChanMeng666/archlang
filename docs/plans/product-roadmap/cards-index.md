@@ -121,6 +121,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | TR65 | Windows 上门禁的锁改名失败时，测试会红 | `todo` | 依赖 无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr65) |
 | TR66 | 发布时等新版本上 npm，两处都等得太短 | `todo` | 依赖 无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr66) |
 | TR67 | 重取 `test/.durations.json` | `todo` | 依赖 无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr67) |
+| TR68 | `main` 上 CodeQL 的 JavaScript 检查超过 30 分钟被中断 | `doing` | 依赖 无 |  | 第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开… | [↗](cards.md#tr68) |
 | AF10 | 量纲：先管过大，再数维度 | `done` | 依赖无（第二步的警告也不依赖；升为错误要等 AF15） |  | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af10) |
 | AF11 | lint 的可信度类别（RM-D60） | `done` | 依赖无 | RM-D60 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af11) |
 | AF12 | 源内的 `expect <CODE> reason "…"`（RM-D60） | `done` |  | RM-D60 RM-D457 | 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分 | [↗](cards.md#af12) |

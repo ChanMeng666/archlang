@@ -114,6 +114,7 @@
     {"id":"TR65","title":"Windows 上门禁的锁改名失败时，测试会红","status":"todo","depends":"依赖 无","rulings":[],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr65"},
     {"id":"TR66","title":"发布时等新版本上 npm，两处都等得太短","status":"todo","depends":"依赖 无","rulings":[],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr66"},
     {"id":"TR67","title":"重取 `test/.durations.json`","status":"todo","depends":"依赖 无","rulings":[],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr67"},
+    {"id":"TR68","title":"`main` 上 CodeQL 的 JavaScript 检查超过 30 分钟被中断","status":"doing","depends":"依赖 无","rulings":[],"topic":"第 9 轨 · CI 吞吐（RM-D37，2026-11-14 加；出处与重开…","anchor":"tr68"},
     {"id":"AF10","title":"量纲：先管过大，再数维度","status":"done","depends":"依赖无（第二步的警告也不依赖；升为错误要等 AF15）","rulings":[],"topic":"第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分","anchor":"af10"},
     {"id":"AF11","title":"lint 的可信度类别（RM-D60）","status":"done","depends":"依赖无","rulings":["RM-D60"],"topic":"第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分","anchor":"af11"},
     {"id":"AF12","title":"源内的 `expect <CODE> reason \"…\"`（RM-D60）","status":"done","depends":"","rulings":["RM-D60","RM-D457"],"topic":"第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见… / B 波 · 修复推进到语义失分","anchor":"af12"},
