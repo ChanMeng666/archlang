@@ -716,8 +716,7 @@ function placed(
  * RM9.958; `sectionedCabinet`). The whole piece turns as `t0Shells` turns it, so every front and handle faces
  * the cabinet's front. `assumptions` are its ledger rows. `null` at a turn that is not a quarter turn; a list
  * that does not make up `height` throws a `RangeError`, which no `.arch` text reaches: the core refuses such a
- * list with a diagnostic. Under a reflecting `place` the case stays as it is, as its symbol does: a microwave's
- * controls do not change sides, so the scene records no `mirror` for it.
+ * list with a diagnostic. The cabinet is its own mirror image, so a reflecting `place` needs nothing here.
  */
 export function sectionedCabinetShells(
   f: Pick<Furniture, "id" | "centre" | "size" | "yawDeg" | "mirror">,

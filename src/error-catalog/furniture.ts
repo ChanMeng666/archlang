@@ -74,8 +74,8 @@ export const FURNITURE_ENTRIES = defineEntries({
     "Invalid `sections` on a tall cabinet.",
     "`sections height <mm> { … }` lists what a `tall_cabinet`, `pantry` or `larder` holds, from the floor up. Each line is a `drawer`, an `oven`, a `microwave` or a `cabinet`, then `height <mm>`. The heights must add up to the height of the cabinet: nothing is stretched and no gap is filled. A cabinet takes 1 to 24 sections.",
     "Change the heights until they add up to the cabinet's, or write their total as the cabinet's height. On any other kind of piece, leave the block out.",
-    "furniture tall_cabinet at (0,0) size 600x600\n  sections height 2400 { drawer height 300 oven height 600 cabinet height 1400 }   # error: 2300 mm of 2400",
-    "furniture tall_cabinet at (0,0) size 600x600\n  sections height 2400 { drawer height 300 oven height 600 cabinet height 1500 }   # fixed: 2400 mm",
+    "furniture oven at (0,0) size 600x600\n  sections height 900 { drawer height 300 oven height 600 }   # error: an oven is no tall cabinet",
+    "furniture oven at (0,0) size 600x600   # fixed: a `tall_cabinet` is the piece that takes `sections`",
   ),
   E_FACING_TARGET: e(
     "`facing` names no rectangle to face.",

@@ -1,5 +1,5 @@
 /**
- * `furniture tall_cabinet … sections height <mm> { <kind> height <mm> … }`: what one tall cabinet holds, from the floor
+ * `sections height <mm> { <kind> height <mm> … }` on a `tall_cabinet`: what the one cabinet holds, from the floor
  * up (design: `docs/plans/product-roadmap/design/stacked-appliances.md`).
  *
  * The plan draws and checks one cabinet, with the block or without it. The heights are data for `describe()`, Plan JSON

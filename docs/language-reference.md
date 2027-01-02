@@ -3041,7 +3041,7 @@ furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<de
 furniture <kind> [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>"] [in <room>]
 furniture island … seating top|right|bottom|left stools <n> overhang <mm> [clear behind <mm>]
 furniture island polygon … seating edge from (x,y) to (x,y) stools <n> overhang <mm> [clear behind <mm>]
-furniture tall_cabinet … sections height <mm> { <section> height <mm> … }
+furniture <kind> … sections height <mm> { <section> height <mm> … }
 <section> = drawer | oven | microwave | cabinet
 <allow> = allow <kind> [within <mm>]
 ```
@@ -3209,15 +3209,15 @@ furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 
   gives the outline of the cabinets. A `clear behind` adds `seating[].clear`.
 
 **Appliances in a tall cabinet.** `sections` lists what a `tall_cabinet`, `pantry` or `larder` holds, from the floor up.
+Write it after the cabinet's place and size, here for an oven with a microwave over it:
 
-```arch static
-furniture tall_cabinet at (4623,0) size 650x915 rotate 90 clear front 900
-  sections height 2400 {
-    drawer height 300
-    oven height 600
-    microwave height 450
-    cabinet height 1050
-  }
+```
+sections height 2400 {
+  drawer height 300
+  oven height 600
+  microwave height 450
+  cabinet height 1050
+}
 ```
 
 - `sections height` is the height of the whole cabinet over the finished floor. Here the oven starts at 300 mm and the
