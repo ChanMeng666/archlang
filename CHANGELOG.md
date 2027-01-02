@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   6600 or 6700 mm, depending on which walls were marked `exterior`. It reads 6200 mm, to the straight facade, as it
   did without the room. A rectangular bay with its own room is still measured to the bay's outer face. In a plan
   that marks no wall `exterior`, the width can still be missing.
+- **Behaviour change.** `W_OVERALL_NOT_DIMENSIONED`, a new lint warning, says when `dims auto overall` or
+  `dims auto all` leaves an overall dimension out because it cannot read where a curved outline ends. It was left
+  out in silence. A `dim` of your own across the building ends the warning. A building whose walls are all arcs,
+  which shows its radii instead, is not reported.
+  An existing plan can gain it and fail `lint --strict`.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the

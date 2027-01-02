@@ -103,6 +103,7 @@ const EXPECTED_ORDER = [
   "door-onto-void",
   "bed-head-at-window",
   "seat-spacing",
+  "overall-not-dimensioned",
   "expect-unfulfilled",
 ];
 

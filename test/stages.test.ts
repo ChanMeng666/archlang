@@ -96,8 +96,9 @@ describe("the stage ladder and the per-rule table", () => {
     // RM9.199's `W_ROOM_PAST_ROOF` at walls, as `W_ROOM_OUTSIDE_SHELL`; RM9.298's `W_STAIR_PAST_ROOF` and
     // `W_STAIR_HEADROOM_LOW` at rooms, as `W_STAIR_TOO_STEEP`.
     // RM9.957's `W_SEAT_SPACING` at fixtures, as `W_SEAT_FACING_AWAY`.
+    // RM9.1052's `W_OVERALL_NOT_DIMENSIONED` at drafting, as `W_OPENING_NOT_DIMENSIONED`.
     // W_ROOF_CONFLICT adds one enclosure check at walls; RM9.226 adds the transfer between flights once the openings are known.
-    expect(counts).toEqual({ brief: 0, rooms: 13, walls: 10, openings: 34, fixtures: 30, drafting: 9 });
+    expect(counts).toEqual({ brief: 0, rooms: 13, walls: 10, openings: 34, fixtures: 30, drafting: 10 });
   });
 
   it("the drafting layer is exactly the drafting stage, and no lint code is a brief finding", () => {

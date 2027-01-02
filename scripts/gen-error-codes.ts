@@ -254,7 +254,7 @@ const owners: readonly [readonly ElementKind[], readonly string[]][] = [
       "W_HOB_NO_LANDING",
     ],
   ],
-  [["wall"], ["W_WALL_END_SHORT", "W_EXTERIOR_RING_OPEN", "W_DIM_THICKNESS_UNPLACED", "W_WALL_OUTSIDE_SHELL"]],
+  [["wall"], ["W_WALL_END_SHORT", "W_EXTERIOR_RING_OPEN", "W_DIM_THICKNESS_UNPLACED", "W_WALL_OUTSIDE_SHELL", "W_OVERALL_NOT_DIMENSIONED"]],
   [["outdoor"], ["W_OUTDOOR_OVERLAPS_ROOM", "W_BALCONY_NO_DOOR"]],
   [["dim"], ["W_DIM_INSIDE", "W_DIM_OVERLAP"]],
   [

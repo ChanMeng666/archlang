@@ -537,6 +537,8 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   "stair-dir-mismatch": "invariant",
   "door-onto-void": "invariant",
   "bed-head-at-window": "invariant",
+  // RM9.1052: the facade model over shapes turned or mirrored together; a tie goes to the wall written first.
+  "overall-not-dimensioned": "invariant",
   "expect-unfulfilled": "invariant",
 };
 
