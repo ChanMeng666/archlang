@@ -251,7 +251,8 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   ["test/fixtures/zones-levels.arch", "c7f59a307241b34c9bffce2308c512728493b23d3118fd33baf43bbb79b054ea"],
 
   // net room stamps and basis note (was 37950219)
-  ["test/fixtures/zones-wings.arch", "39bd802763113be5df8ba29a69402764d2f6762d775cf45d71546e113cd151b2"],
+  // RM9.909 (was 39bd8027). W_BOUNDARY_NO_WALL measures to faces and picks the longer side of two doors.
+  ["test/fixtures/zones-wings.arch", "6c0d742014cf9eb869f3ec7f2aa205b26a891c811da068cbe4bd38b0cc40c77f"],
 
   // RM9.299: fridge redrawn (was 60969b4e). net room stamps and basis note (was 7b254e04); CV11-examples (was 952eaf92): example source edited (hob landings added)
   ["test/walls-from-rooms/relational.arch", "586babb888e215368c5456e2c2acee955e1d55d230653c9a4f89263fa392b2f9"],

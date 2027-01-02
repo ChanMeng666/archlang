@@ -6,7 +6,8 @@ import { sharedWall, wallCases } from "./helpers/shared-wall.js";
 
 // semanticDigestWith on 0fe8f4526, before introducing the indexes.
 it.each([
-  ["rotated", "c4dcc4d6885356363091a2d6d34efde9fa6196b95903d587574fbb9f5aaf7f8a"],
+  // RM9.909 (was c4dcc4d6). W_BOUNDARY_NO_WALL measures to end-wall faces.
+  ["rotated", "3fb91523a41229c03e065c5260a54a24338b630c5c62fbec154f9489f6a37c3e"],
   ["arc", "8b161b9280b629fb19ab3ddb2f5a8daefdf9293e3f803b8d1ade583d62f515f2"],
   ["polygon", "62ba5d8021b36c632d5c10a5e35b51911529252b58b1fa2a77331112d62427ff"],
 ] as const)("keeps the %s plan byte-identical", (key, digest) => {

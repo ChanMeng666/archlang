@@ -242,9 +242,11 @@ describe("a ten-storey apartment building", () => {
     expect(before).toHaveLength(491);
     // SHA-256 of the others with their hints and fixes taken out (RM9.347, was 9a44c221).
     const bare = JSON.stringify(before, (key, value) => (/^(hints|fix|fixes)$/.test(key) ? undefined : value));
-    expect(sha256(bare)).toBe("2585f5c11bf4959d53572184797e77ab3cb61ae2189e188c74a3b5f6c5aaf85f");
+    // RM9.909 (was 2585f5c1). W_BOUNDARY_NO_WALL measures to the end faces.
+    expect(sha256(bare)).toBe("15c9dce691527f1663d9291f8a4d52112c259e11055c55d6aed6545b75d44670");
     // And whole (RM9.347, was 83661b69).
-    expect(sha256(JSON.stringify(before))).toBe("3e2a5a250da576cdc697e28f089178f4a6f16a91a05aa332015412fecf4a6f94"); // RM9.551 (was 9fac44e7)
+    // RM9.909 (was 3e2a5a25). W_BOUNDARY_NO_WALL measures to the end faces.
+    expect(sha256(JSON.stringify(before))).toBe("75c83de5c0b94214eb44ac3668da56127d11e46100670ae2bed26f962e06135f"); // RM9.551 (was 9fac44e7)
     expect(JSON.stringify(coverage)).not.toContain("plan-budget");
   }, 30_000);
 });

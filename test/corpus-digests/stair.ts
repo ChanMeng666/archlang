@@ -330,7 +330,8 @@ export const STAIR = digestTable("STAIR", [
   ["5febcfb91b9a3e7bc23705df313a0ac218fb64f35aae5a19b607b313ddca79fb", "test/fixtures/zones-levels.arch"],
 
   // net room stamps and basis note (was ee9f057b)
-  ["644b6767eb35576b1662676d01c7bfeeaaa60c16a0f86b11da14f6ebc91fb778", "test/fixtures/zones-wings.arch"],
+  // RM9.909 (was 644b6767). W_BOUNDARY_NO_WALL measures to faces and picks the longer side of two doors.
+  ["3bb8f15960e0b934b0ac91d12c1d444062b8af10fae8b72051a066b286480b23", "test/fixtures/zones-wings.arch"],
 
   // RM9.551: lint hints name a change that was tried (was a2f304e2); RM9.299: fridge redrawn (was 21acf53f). net room stamps and basis note (was f4434d35); AF9 (was edc62a57): under `accessibility-advisory` (a 450 mm landing) `W_DOORWAY_BLOCKED` gains a maybe-incorrect move of the door; SVG, describe(), the diagnostics, the default lint() and the steps are unchanged, and with that fix taken out the old digest returns; CV11-examples (was 61565f38): example source edited (hob landings added)
   ["1ca9cf0446ace1aed8382710b873ae988e806abd546afc0ab3fcbe7821ddb871", "test/walls-from-rooms/relational.arch"],
@@ -390,7 +391,8 @@ export const STAIR = digestTable("STAIR", [
   ["ca2f11f54cbe3911ae422771a72a7267daf4824a02af4f35f41547a04a951915", "inline:floor-macro"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 83010434). net room stamps and basis note (was 3b98a4cd)
-  ["73224087b18e623c3fa6378a04ad1f819e2325fdde1e53c581fad327b8e85f56", "inline:floor-on-the-next-line"],
+  // RM9.909 (was 73224087). The 900 mm clear opening no longer raises W_BOUNDARY_NO_WALL.
+  ["098a68cb61d7fd60e10a9a06b9970c94f7c362c22ce0d78c37f8ee147a5f5daf", "inline:floor-on-the-next-line"],
 
   // RM1.5b: a printed negative half rounds away from zero (was e39d2a28). net room stamps and basis note (was b635ccc8)
   ["24b0e503f9ab2bf6987a00bd07f6f640aee8cb49900f2dc497095f602059a4a2", "inline:floor-word-as-names"],

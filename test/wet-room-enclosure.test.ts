@@ -252,6 +252,97 @@ suite("a partition short of a shared edge's end wall", () => {
     }
   });
 
+  function corner(thickness: number, end: number, reverse: boolean, extra = false) {
+    const run = (points: string) => (reverse ? points.split(" ").reverse().join(" ") : points);
+    const shell = "(0,0) (8000,0) (8000,4000) (4000,4000) (4000,7000) (0,7000)";
+    return `wall exterior thickness ${thickness} { ${run(extra ? shell + " (0,4000)" : shell)} close }
+      wall partition thickness 100 { ${run(`(0,4000) (${end},4000)`)} }
+      room id=a at (0,0) size 8000x4000 uses office
+      room id=b at (0,4000) size 4000x3000 uses bath`;
+  }
+
+  it.each(transforms)("counts the joined return and a split end wall under %s", (transform) => {
+    for (const backwards of [false, true]) {
+      const src = placed(corner(1400, 3060, backwards), transform);
+      expect(warnings(src)).toEqual([]);
+      const ds = warnings(src, 239);
+      expect(ds.map((d) => d.code).sort()).toEqual(["W_BOUNDARY_NO_WALL", "W_ROOM_NOT_ENCLOSED"]);
+      for (const d of ds) expect(d.message).toContain("240 mm");
+      const split = body(5060, backwards)
+        .replace("(6000,0) (6000,7000)", "(6000,0) (6000,4000) (6000,7000)")
+        .replace("(6000,7000) (6000,0)", "(6000,7000) (6000,4000) (6000,0)");
+      expect(warnings(placed(split, transform))).toEqual([]);
+    }
+  });
+
+  it("leaves 850 mm before a 200 mm return, with or without a vertex on the opposite wall", () => {
+    for (const backwards of [false, true]) {
+      for (const extra of [false, true]) {
+        const src = plan(corner(200, 3050, backwards, extra));
+        expect(warnings(src, 850)).toEqual([]);
+        const ds = warnings(src, 849);
+        expect(ds.map((d) => d.code).sort()).toEqual(["W_BOUNDARY_NO_WALL", "W_ROOM_NOT_ENCLOSED"]);
+        for (const d of ds) expect(d.message).toContain("850 mm");
+      }
+    }
+  });
+
+  it("describes an empty run between faces and draws to both centrelines", () => {
+    for (const t of [200, 201]) {
+      const src = plan(
+        corner(t, 3050, false, true)
+          .split("\n")
+          .filter((line) => !line.includes("wall partition"))
+          .join("\n"),
+      );
+      const ds = warnings(src);
+      const gap = ds.find((d) => d.code === "W_BOUNDARY_NO_WALL")!;
+      expect(gap.message).toContain(`have no wall between them: they meet along ${4000 - t} mm`);
+      expect(ds.find((d) => d.code === "W_ROOM_NOT_ENCLOSED")?.message).toContain(`~${4000 - t} mm`);
+      const stmt = gap.hints![0]!.split("`")[1]!;
+      expect(stmt).toBe("wall partition thickness 100 { (0,4000) (4000,4000) }");
+      expect(warnings(src.replace("room id=a", stmt + "\nroom id=a"), 0)).toEqual([]);
+    }
+  });
+
+  it("slices a 3:4:5 return in both wall orders, even when the room edge is subdivided", () => {
+    // The half-thickness reaches 700 × 5/4 = 875 along y 4000. The inner face is at x 3125.
+    for (const reverse of [false, true]) {
+      const body = corner(1400, 2885, reverse)
+        .replace("(4000,7000)", "(6250,7000)")
+        .replace("at (0,4000) size 4000x3000", "polygon (0,4000) (2500,4000) (4000,4000) (6250,7000) (0,7000)");
+      const ds = warnings(plan(body), 239);
+      expect(ds.map((d) => d.code).sort()).toEqual(["W_BOUNDARY_NO_WALL", "W_ROOM_NOT_ENCLOSED"]);
+      for (const d of ds) expect(d.message).toContain("240 mm");
+      expect(warnings(plan(body), 240)).toEqual([]);
+    }
+  });
+
+  it("rounds a half millimetre the same way at an inward 3:4:5 return", () => {
+    for (const reverse of [false, true]) {
+      const body = corner(100, 2150, reverse)
+        .replace("(4000,7000)", "(1750,7000)")
+        .replace("at (0,4000) size 4000x3000", "polygon (0,4000) (4000,4000) (1750,7000) (0,7000)");
+      // 4000 - 2150 - 50 × 5/4 = 1787.5.
+      const ds = warnings(plan(body));
+      expect(ds.map((d) => d.code).sort()).toEqual(["W_BOUNDARY_NO_WALL", "W_ROOM_NOT_ENCLOSED"]);
+      for (const d of ds) expect(d.message).toContain("1788 mm");
+    }
+  });
+
+  it("measures to the circular face where an arc crosses the shared end", () => {
+    const src = plan(`wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      wall partition thickness 100 { (0,2000) (4950,2000) }
+      wall partition thickness 400 { (4000,0) arc (4000,4000) radius 2000 cw }
+      room at (0,0) size 6000x2000 uses office
+      room at (0,2000) size 6000x2000 uses bath`);
+    // The semicircle reaches x 6000 at its crown. Its inner radius is 1800.
+    const ds = warnings(src, 849);
+    expect(ds.map((d) => d.code).sort()).toEqual(["W_BOUNDARY_NO_WALL", "W_ROOM_NOT_ENCLOSED"]);
+    for (const d of ds) expect(d.message).toContain("850 mm");
+    expect(warnings(src, 850)).toEqual([]);
+  });
+
   it.each([200, 1200, 1201, 1400])("keeps the same face test across thicknesses (%i mm)", (thickness) => {
     const end = 6000 - thickness / 2 - 900;
     const src = plan(body(end, false, thickness));
@@ -275,13 +366,22 @@ suite("a partition short of a shared edge's end wall", () => {
     for (const d of ds) expect(d.message).toContain("925 mm");
   });
 
+  it("does not round a half-millimetre face into a gap in a pasted extension", () => {
+    const src = plan(body(4300, false, 1401));
+    const gap = warnings(src).find((d) => d.code === "W_BOUNDARY_NO_WALL")!;
+    expect(gap.message).toContain("open for 1000 mm");
+    const move = /from `([^`]+)` to `([^`]+)`/.exec(gap.hints![0]!)!;
+    expect(move.slice(1)).toEqual(["(4300,4000)", "(6000,4000)"]);
+    expect(warnings(src.replace(move[1]!, move[2]!), 0)).toEqual([]);
+  });
+
   it("reports the clear stretch and closes it at the quoted point", () => {
     for (const end of [4350, 4399]) {
       const src = plan(body(end));
       const boundary = warnings(src).find((d) => d.code === "W_BOUNDARY_NO_WALL");
       expect(boundary?.message).toContain(`open for ${5300 - end} mm (y 4000, x ${end}–5300)`);
       const move = /from `([^`]+)` to `([^`]+)`/.exec(boundary!.hints![0]!)!;
-      expect(move.slice(1)).toEqual([`(${end},4000)`, "(5300,4000)"]);
+      expect(move.slice(1)).toEqual([`(${end},4000)`, "(6000,4000)"]);
       expect(warnings(src.replace(move[1]!, move[2]!), 0)).toEqual([]);
     }
     expect(warnings(plan(body(4400))).map((d) => d.code)).toEqual(["W_ROOM_NOT_ENCLOSED"]);

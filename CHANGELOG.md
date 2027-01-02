@@ -95,8 +95,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A wall marked `status demolish` can still leave a passage between rooms,
   but its corner no longer hides a gap beside that passage. A wet room with such a gap can now
   raise `W_ROOM_NOT_ENCLOSED` and fail `lint --strict`.
-- **Behaviour change.** Where a straight wall crosses the end of an edge shared by two rooms,
-  `W_BOUNDARY_NO_WALL` now measures the opening to the wall's face, as `W_ROOM_NOT_ENCLOSED` does.
+- **Behaviour change.** `W_BOUNDARY_NO_WALL` and `W_ROOM_NOT_ENCLOSED` measure a gap to the
+  face of an end wall, including at a joined corner or a curved end. A vertex on a straight
+  wall no longer hides its thickness. The suggested partition still reaches the centreline.
   A gap of 240 mm beside a 1400 mm wall used to read as 940 mm and trigger a warning. It now
   passes both checks at their default settings.
 

@@ -21,8 +21,8 @@
  * (centreline ± half its thickness, plus {@link WALL_BODY_SLACK_MM}) meets the gap between the
  * edges (`edgeWallCover` with a body test), the span of every door and cased opening on it, and the extent of
  * every fixed counter that straddles the line, which closes a stretch only when what it leaves
- * open there is no wider than a doorway. A curved wall backs no straight run (its chord is not
- * a wall). Walled faces and
+ * open there is no wider than a doorway. A curved end wall contributes its actual face,
+ * never its chord. Walled faces and
  * the outside are the holes and the exterior of the joined wall bands (`src/analyze/wall-faces.ts`),
  * measured in closed form against the rooms' own shapes — arcs and circle rooms included. A
  * bounding box only skips what cannot meet.
@@ -57,7 +57,7 @@ import { buildingOutlines } from "../../analyze/building-outlines.js";
 import { arcCurve, curvesOfLoop, lineBox } from "../../analyze/net-area.js";
 import { shellCrossings } from "../../analyze/shell-crossings.js";
 import { type AccessConnector, type RoomBox, pointInRoomBox, roomRing } from "../../analyze.js";
-import { edgeWallCover } from "../../analyze/edge-cover.js";
+import { edgeWallCover, type PerimeterSegment, sharedEndFaces, type WallBodyTest } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { roomUses } from "../../analyze/room-uses.js";
 import {
@@ -198,7 +198,10 @@ export interface OpenStretch {
   /** Along-run interval (mm from `run.p`). */
   lo: number;
   hi: number;
-  /** Nothing at all stands on the run: no wall, door, opening or counter anywhere on it. */
+  /** The same gap before clipping to the end walls. Draw partitions to the centrelines. */
+  drawLo: number;
+  drawHi: number;
+  /** Only end walls can stand here, with no partition, door, opening or counter between them. */
   bare: boolean;
   /** A door or cased opening stands somewhere on the run. */
   connector: boolean;
@@ -254,12 +257,13 @@ function gapsOf(covered: Array<[number, number]>, len: number): Array<[number, n
 
 /**
  * What {@link openStretches} measures a run against, built once per storey and rule run: the
- * straight wall segments (`wallSegs` order), the doors, cased openings and open runs (in that
- * order), and the corners of every closing counter, with an index over the first two.
+ * straight segments, connectors and corners of every closing counter. Curves only trim
+ * the ends of gaps left by these, so they are read separately when there is such a gap.
  *
- * The index is a filter only, and an exact one: every wall segment or connector that can put an
- * interval on a run lies within a bound of the run's line segment, so a box query returns all of
- * them, in their scan order. A parallel wall counts when its line is within its half thickness,
+ * The index is a filter only, and an exact one: every straight wall segment or connector
+ * that can put an interval on a run lies within a bound of the run's line segment, so a
+ * box query returns all of them, in their scan order. A parallel
+ * wall counts when its line is within its half thickness,
  * the slack and half the gap of the run and its extent overlaps the run's; a crossing wall when
  * its body, clipped to the strip half the gap wide, lands inside the run; a connector when its
  * centre is within its half thickness, the slack and half the gap across and its width overlaps
@@ -273,7 +277,8 @@ function gapsOf(covered: Array<[number, number]>, len: number): Array<[number, n
  * for `test/lint-index-superset.test.ts`.
  */
 export interface RunCandidates {
-  straight: WallSegment[];
+  straight: PerimeterSegment[];
+  curves?: PerimeterSegment[];
   links: Array<RDoor | ROpening | AccessConnector>;
   /** The positions in {@link straight} and {@link links} a run is measured against, ascending. */
   hits(run: SharedRun): { segs: number[]; links: number[] };
@@ -295,7 +300,12 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
   // The storey's wall segments, connectors, open runs and furniture, each read once below; each
   // index's build and every query are charged by the index itself (`costedOverlapIndex`).
   chargeBoundaryReads(ctx.wallSegs.length + ctx.connectors.length + ctx.openRuns.length + ctx.furniture.length);
-  const straight = ctx.wallSegs.filter((s) => !s.arc);
+  const curves: PerimeterSegment[] = [];
+  const straight = ctx.wallSegs.filter((s) => {
+    if (!s.arc) return true;
+    curves.push(s);
+    return false;
+  });
   const links = [...ctx.connectors, ...ctx.openRuns];
   const grow = (minX: number, minY: number, maxX: number, maxY: number, by: number): GridBox => ({
     minX: minX - by,
@@ -326,6 +336,7 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
   const linksNear = costedOverlapIndex(linkBoxes, chargeBoundaryReads, COLUMNS_TOO);
   return {
     straight,
+    curves,
     links,
     hits: (run) => {
       const box = runBox(run, pad);
@@ -455,46 +466,73 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
   const across = (x: Point): number => (x.x - p.x) * n.x + (x.y - p.y) * n.y;
   // Only what stands within reach of the run can cover it (see {@link RunCandidates}).
   const hit = near.hits(run);
-  const straight = hit.segs.map((i) => near.straight[i]!);
-  const links = hit.links.map((i) => near.links[i]!);
-  ctx.work.boundaryRunTests += straight.length + links.length + near.counters.length;
   // Each element read against the run, charged before it is read (the index queries that found
   // the walls and connectors charged themselves): a wall's crossing test builds and clips its
   // body, and every closing counter on the storey is read, wherever it stands.
   // The stretches covered (at most two a wall and one a connector) are then sorted.
+  // End faces only trim the result, so a joint adds no interval to that sort.
   chargeBoundaryReads(
-    BOUNDARY_SEGMENT_READS * straight.length +
-      BOUNDARY_LINK_READS * links.length +
+    BOUNDARY_SEGMENT_READS * hit.segs.length +
+      BOUNDARY_LINK_READS * hit.links.length +
       BOUNDARY_COUNTER_READS * near.counters.length +
-      sortReads(2 * straight.length + links.length),
+      sortReads(2 * hit.segs.length + hit.links.length),
   );
-  const covered = edgeWallCover(p, q, straight, ctx.rules.tolMm, { halfGap: sep / 2, slack: WALL_BODY_SLACK_MM });
-  // A wall CROSSING the run (not parallel to it) stands on it where its body spans the gap
+  // If every candidate is parallel there is no return to index.
+  const curves = near.curves ?? [];
+  let canTurn = curves.length > 0;
+  const segments = hit.segs.map((i) => {
+    const s = near.straight[i]!;
+    if (u.x * (s.b.y - s.a.y) !== u.y * (s.b.x - s.a.x)) canTurn = true;
+    return s;
+  });
+  const links = hit.links.map((i) => near.links[i]!);
+  ctx.work.boundaryRunTests += segments.length + links.length + near.counters.length;
+  // End walls bound the clear length but do not divide the rooms. Keep the
+  // unclipped opening for the drawing advice, including its original endpoints.
+  let start = 0;
+  let finish = len;
+  const endCover = (lo: number, hi: number): boolean => {
+    if (lo <= EPS) start = Math.max(start, hi);
+    if (hi >= len - EPS) finish = Math.min(finish, lo);
+    return lo <= EPS || hi >= len - EPS;
+  };
+  const outside: WallBodyTest["outside"] = [];
+  const covered = edgeWallCover(p, q, segments, ctx.rules.tolMm, {
+    halfGap: sep / 2,
+    slack: WALL_BODY_SLACK_MM,
+    endCover,
+    ...(canTurn ? { outside } : {}),
+  });
+  // For separated rooms a crossing wall stands on the run where its body spans the gap
   // between the room edges: its body is clipped to that strip and its extent along the run
   // counts. One that only reaches the line from one side does not cross it.
-  for (const s of straight) {
-    const dx = s.b.x - s.a.x;
-    const dy = s.b.y - s.a.y;
-    const sl = Math.hypot(dx, dy);
-    if (sl < EPS || Math.abs(u.x * dy - u.y * dx) / sl <= 1e-9) continue;
-    const h = s.thickness / 2;
-    const sn = { x: (-dy / sl) * h, y: (dx / sl) * h };
-    const quad = [
-      { x: s.a.x + sn.x, y: s.a.y + sn.y },
-      { x: s.b.x + sn.x, y: s.b.y + sn.y },
-      { x: s.b.x - sn.x, y: s.b.y - sn.y },
-      { x: s.a.x - sn.x, y: s.a.y - sn.y },
-    ];
-    const acr = quad.map(across);
-    const half = sep / 2;
-    if (!(minOf(acr) < -half - EPS && maxOf(acr) > half + EPS)) continue;
-    const clipped = clipStrip(quad, across, half);
-    if (clipped.length === 0) continue;
-    const al = clipped.map(along);
-    // An end wall covers only the part inside the run, just as it does on a wet-room edge.
-    const lo = Math.max(0, minOf(al));
-    const hi = Math.min(len, maxOf(al));
-    if (hi > lo) covered.push([lo, hi]);
+  if (sep > 0) {
+    for (const s of segments) {
+      if (s.openRun) continue;
+      const a = s.before && Math.abs(across(s.a)) <= sep / 2 + EPS ? s.before : s.a;
+      const dx = s.b.x - a.x;
+      const dy = s.b.y - a.y;
+      const sl = Math.hypot(dx, dy);
+      if (sl < EPS || Math.abs(u.x * dy - u.y * dx) / sl <= 1e-9) continue;
+      const h = s.thickness / 2;
+      const sn = { x: (-dy / sl) * h, y: (dx / sl) * h };
+      const quad = [
+        { x: a.x + sn.x, y: a.y + sn.y },
+        { x: s.b.x + sn.x, y: s.b.y + sn.y },
+        { x: s.b.x - sn.x, y: s.b.y - sn.y },
+        { x: a.x - sn.x, y: a.y - sn.y },
+      ];
+      const acr = quad.map(across);
+      const half = sep / 2;
+      if (!(minOf(acr) < -half - EPS && maxOf(acr) > half + EPS)) continue;
+      const clipped = clipStrip(quad, across, half);
+      if (clipped.length === 0) continue;
+      const al = clipped.map(along);
+      // An end wall covers only the part inside the run, just as it does on a wet-room edge.
+      const lo = Math.max(0, minOf(al));
+      const hi = Math.min(len, maxOf(al));
+      if (hi > lo && !endCover(lo, hi)) covered.push([lo, hi]);
+    }
   }
   let connector = false;
   // A run a demolished wall leaves open (B3a) joins the two rooms as an opening does.
@@ -522,7 +560,19 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
   }
   const bareRun = covered.length === 0 && counters.length === 0;
   const out: OpenStretch[] = [];
-  for (const [lo, hi] of gapsOf(covered, len)) {
+  // End faces can only shorten an opening. Wait for the first gap the
+  // straight walls and connectors leave, including any trim at either end.
+  let checkEnds = curves.length > 0 || outside.length > 0;
+  for (const [drawLo, drawHi] of gapsOf(covered, len)) {
+    if (checkEnds && Math.min(finish, drawHi) > Math.max(start, drawLo)) {
+      chargeBoundaryReads(BOUNDARY_SEGMENT_READS * curves.length + outside.length);
+      ctx.work.boundaryRunTests += curves.length;
+      sharedEndFaces(p, q, segments, curves, outside, endCover, chargeBoundaryReads);
+      checkEnds = false;
+    }
+    const lo = Math.max(start, drawLo);
+    const hi = Math.min(finish, drawHi);
+    if (hi <= lo) continue;
     const inGap = counters
       .map(([a, b]): [number, number] => [Math.max(a, lo), Math.min(b, hi)])
       .filter(([a, b]) => b > a)
@@ -531,7 +581,7 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
       const leftOpen = gapsOf(inGap, hi - lo).reduce((t, [a, b]) => t + (b - a), 0);
       if (leftOpen <= ctx.rules.maxBoundaryGapMm + EPS) continue;
     }
-    out.push({ run, lo, hi, bare: bareRun, connector, segs: straight, links });
+    out.push({ run, lo, hi, drawLo, drawHi, bare: bareRun, connector, segs: segments, links });
   }
   return out;
 }
@@ -607,8 +657,8 @@ function closingHint(s: OpenStretch, walls: ReadonlyMap<string, RWall>, stmt: st
       const end = first ? seg.a : seg.b;
       const at = first ? a : b;
       const out = at - (first ? b : a) > 0 ? 1 : -1;
-      if (Math.abs(at - (out > 0 ? s.lo : s.hi)) > EPS) continue;
-      const by = s.hi - s.lo;
+      if (Math.abs(at - (out > 0 ? s.drawLo : s.drawHi)) > EPS) continue;
+      const by = s.drawHi - s.drawLo;
       const to = { x: end.x + u.x * out * by, y: end.y + u.y * out * by };
       const name = w._idAuthored ? `wall \`${w.id}\`` : `the ${w.category} wall`;
       const move =
@@ -807,23 +857,25 @@ export function boundaryNoWallPairs(
       const u = { x: (run.q.x - run.p.x) / run.len, y: (run.q.y - run.p.y) / run.len };
       // The open stretch's two ends, west/north end first, so the quoted wall reads the way
       // a person writes one whatever direction the room's ring runs.
-      const ends = [worst.lo, worst.hi]
-        .map((s) => ({ x: run.p.x + u.x * s, y: run.p.y + u.y * s }))
-        .sort((m, k) => Math.round(m.x) - Math.round(k.x) || m.y - k.y);
-      const g0 = ends[0]!;
-      const g1 = ends[1]!;
+      const point = (s: number): Point => ({ x: run.p.x + u.x * s, y: run.p.y + u.y * s });
+      const ends = (lo: number, hi: number): [Point, Point] => {
+        const m = point(lo);
+        const k = point(hi);
+        return (Math.round(m.x) - Math.round(k.x) || m.y - k.y) <= 0 ? [m, k] : [k, m];
+      };
+      const [g0, g1] = ends(worst.lo, worst.hi);
+      const [d0, d1] = ends(worst.drawLo, worst.drawHi);
       const na = ctx.nameOf(a);
       const nb = ctx.nameOf(b);
       const reason = (it: string): string =>
         worst.connector
           ? `A door or opening on the run joins them, but through ${it} they are one space, so privacy and enclosure are read as if it were walled.`
           : `Through ${it} they are one space that anyone walks through, but no door or opening joins them in the plan, so routes, privacy and enclosure are read as if it were walled.`;
-      const message =
-        worst.bare && Math.abs(gapLen - run.len) <= EPS
-          ? `${capFirst(na)} and ${nb} have no wall between them: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)} with no wall, door or opening anywhere on it, wider than ${an(mm(max))} mm doorway. ${reason("that boundary")}`
-          : `The boundary between ${na} and ${nb} is open for ${mm(gapLen)} mm (${runWords(g0, g1).replace(/^on the line /, "")}), wider than ${an(mm(max))} mm doorway: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)}, and that stretch has no wall, door or opening. ${reason("that stretch")}`;
+      const message = worst.bare
+        ? `${capFirst(na)} and ${nb} have no wall between them: they meet along ${mm(gapLen)} mm ${runWords(g0, g1)} with no wall, door or opening anywhere on it, wider than ${an(mm(max))} mm doorway. ${reason("that boundary")}`
+        : `The boundary between ${na} and ${nb} is open for ${mm(gapLen)} mm (${runWords(g0, g1).replace(/^on the line /, "")}), wider than ${an(mm(max))} mm doorway: they meet along ${mm(run.len)} mm ${runWords(run.p, run.q)}, and that stretch has no wall, door or opening. ${reason("that stretch")}`;
       const thick = run.sep > EPS ? run.sep : Number.isFinite(thinnest) ? thinnest : DEFAULT_PARTITION_MM;
-      const stmt = `wall partition thickness ${mm(thick)} { (${mm(g0.x)},${mm(g0.y)}) (${mm(g1.x)},${mm(g1.y)}) }`;
+      const stmt = `wall partition thickness ${mm(thick)} { (${mm(d0.x)},${mm(d0.y)}) (${mm(d1.x)},${mm(d1.y)}) }`;
       out.push(
         cite(ctx.rules, "maxBoundaryGapMm", {
           severity: "warning",
