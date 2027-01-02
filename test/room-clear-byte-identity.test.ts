@@ -108,7 +108,8 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   // RM1.5b: a printed negative half rounds away from zero (was 6e0bab74)
   // RM9.737 hint text only (was 02acbfc8).
   // RM9.869: "a exterior wall" reads "an exterior wall", nothing else (was aedb0f3d).
-  ["inline:the-words-as-they-were", "a669cea649fa48eea67e2d3d975b9a078ddd054c017baeef1c05958ca4ee19ac"],
+  // RM9.909 (was a669cea6). W_BOUNDARY_NO_WALL measures to end-wall faces.
+  ["inline:the-words-as-they-were", "2a95dc0d412a572675625f1338c9d6dbf5ced3c1d2c5256d1b846cbf76f4a146"],
   ["inline:the-words-on-a-room-line", "4aa3564cce6d5ced1e1b1e1d9832f464257f4a9abb0cc22dcdfab73af4414562"],
   // RM1.5b: a printed negative half rounds away from zero (was fc46b95c)
   ["inline:component-and-storeys", "fcd55f03540507a62798aa4e4fe41926bbcf9a9d9e289afbe094bd0458a95d84"],

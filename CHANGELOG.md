@@ -216,6 +216,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the program: automatic wall ids, the order of a placement's words, how a room's name wraps, which
   roof words `W_ROOF_WORD_PLACED` covers, when `finish` adds `schedule rooms`, what `--level` and
   `--select` return, and the 1 mm a piece may enter a doorway's clear floor.
+- **Behaviour change.** A wall marked `status demolish` can still leave a passage between rooms,
+  but its corner no longer hides a gap beside that passage. A wet room with such a gap can now
+  raise `W_ROOM_NOT_ENCLOSED` and fail `lint --strict`.
+- **Behaviour change.** `W_BOUNDARY_NO_WALL` and `W_ROOM_NOT_ENCLOSED` measure a gap to the
+  face of an end wall, including at a joined corner or a curved end. A vertex on a straight
+  wall no longer hides its thickness. The suggested partition still reaches the centreline.
+  A gap of 240 mm beside a 1400 mm wall used to read as 940 mm and trigger a warning. It now
+  passes both checks at their default settings.
 
 ### Added
 

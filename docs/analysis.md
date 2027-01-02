@@ -2642,7 +2642,7 @@ Held (2):
   wall p stayed at x 4000 while a.right / b.left moved to x 4500 (500 mm)
   wall shell stayed at x 8000 while b.right moved to x 8500 (500 mm)
 Broke (3):
-  W_BOUNDARY_NO_WALL on b: "Living" and "Bed" have no wall between them: …
+  W_BOUNDARY_NO_WALL on b: "Living" and "Bed" have no wall between them: they meet along 4800 mm …
   W_ROOM_DISCONNECTED on b: Room "Bed" has no door or opening — it can't be entered.
   W_ROOM_OUTSIDE_SHELL on b: Room "Bed" has 2 m² of its floor outside the building's walls, …
 Healed (0): none
@@ -2945,10 +2945,12 @@ door and the only way in reads as the balcony. It reports; it does not read the 
 
 The enclosure rules compare the rooms with the walls. `W_BOUNDARY_NO_WALL` fires when two
 rooms share an edge and more than a doorway's width of it (900 mm) has no wall, door, cased
-opening or fixed counter on it, measured to where the room edges end (the centreline of a wall
-the rooms are drawn to, not its face); two rooms that are each kitchen, dining or living are an
-open-plan pair and are exempt. An outlined counter closes only the stretches where it crosses
-the shared edge. The pairs are compared in source order under a count of the
+opening or fixed counter on it. The clear width ends at the wall face, including where
+a partition turns along the shared edge or meets a curved end wall. With only end walls,
+the rooms still have no wall between them. The suggested partition reaches the wall
+centreline so rounding cannot leave a sliver open. Two rooms that are each kitchen,
+dining or living are an open-plan pair and are exempt. An outlined counter closes only
+the stretches where it crosses the shared edge. The pairs are compared in source order under a count of the
 storey's own (the evaluator's 5,000,000 steps); past it, which hundreds of rooms that overlap
 one another reach, or a storey whose walls, openings and furniture cost that much to index, the
 warnings already found stand and the pairs left are not judged: the coverage report records

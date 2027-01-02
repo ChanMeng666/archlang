@@ -774,7 +774,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 22711bde, main's value at 92e5dd90c).
   // RM9.952 (was af3597da): `W_BOUNDARY_NO_WALL` first hint only.
-  ["test/fixtures/zones-wings.arch", "2c5b83d9c9c37c9a800cda813d0fc3ddad76a5d5d0a61444a7c890f88cea884d"],
+  // RM9.909 (was 2c5b83d9). W_BOUNDARY_NO_WALL measures to the wall faces.
+  ["test/fixtures/zones-wings.arch", "6a17bf35c5dbe617629b4b0259029ddb890675f4571abc5b702135378798e09a"],
 
   // RM9.667: round deducted stamps once (was 3c6ec179).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6c17a5af).

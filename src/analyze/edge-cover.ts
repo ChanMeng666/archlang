@@ -24,12 +24,30 @@ import { MITER_LIMIT } from "../scene.js";
 export interface WallBodyTest {
   halfGap: number;
   slack: number;
+  /** In the shared-room rule only, count the faces at the ends separately from partitions. */
+  endCover?: EndCover;
+  /** Parallel walls that can turn into a gap, including at either end of the shared edge. */
+  returns?: ReturnWall[];
 }
 
+/** True when the interval trims an end rather than splitting the run. */
+type EndCover = (lo: number, hi: number) => boolean;
+type ReturnWall = [wall: Run, start: number, end: number];
 type CoverBasis = "wall" | "centreline";
 /** A deliberately open span can back its own edge, but has no solid body crossing another. */
-export type PerimeterSegment = WallSegment & { openRun?: true };
-type Run = Pick<PerimeterSegment, "a" | "b" | "thickness" | "arc" | "openRun">;
+export type PerimeterSegment = WallSegment & {
+  openRun?: true;
+  /** The previous point when the same straight wall continues through a redundant vertex. */
+  before?: Point;
+};
+type Run = Pick<PerimeterSegment, "a" | "b" | "thickness" | "arc" | "openRun" | "before">;
+
+/** A collinear vertex within one authored wall is not a pair of free caps. */
+export function continuingFrom(s: WallSegment, previous: WallSegment): Point | undefined {
+  if (s.arc || previous.arc || previous.b !== s.a || cross3(previous.a, s.a, s.b) !== 0) return;
+  const dot = (s.a.x - previous.a.x) * (s.b.x - s.a.x) + (s.a.y - previous.a.y) * (s.b.y - s.a.y);
+  return dot > 0 ? previous.a : undefined;
+}
 
 /**
  * A wet-room edge can meet either the usual centreline tolerance or the wall itself.
@@ -147,6 +165,8 @@ function cornerEnds(segs: readonly Run[], pay?: CornerMeter): Ends {
   pay?.(2 * segs.length, true);
   const ends: Ends = new Map();
   for (const wall of segs) {
+    // A passage backs its own span, but only standing walls form corners (ADR 0027).
+    if (wall.openRun) continue;
     const dx = wall.b.x - wall.a.x;
     const dy = wall.b.y - wall.a.y;
     const length = Math.hypot(dx, dy);
@@ -186,6 +206,7 @@ function crossingCover(
   len: number,
   s: Run,
   turn: number,
+  endCover?: EndCover,
 ): void {
   if (s.openRun || !s.thickness) return;
   const sx = s.b.x - s.a.x;
@@ -197,14 +218,17 @@ function crossingCover(
   const dot = (b.x - a.x) * sx + (b.y - a.y) * sy;
   let lo = 0;
   let hi = len;
-  if (dot === 0) {
-    if (start >= 0 || end <= 0) return;
+  const sl = Math.hypot(sx, sy);
+  // Reconstructing the shared line can displace a perpendicular cap by
+  // float dust. These projections use the unnormalised wall direction.
+  const eps = VERTEX_EPS * sl;
+  if (Math.abs(dot) <= eps) {
+    if (start > eps || (start >= -eps && !s.before) || end <= eps) return;
   } else {
     lo = Math.max(0, ((dot > 0 ? start : end) * len) / dot);
     hi = Math.min(len, ((dot > 0 ? end : start) * len) / dot);
     if (hi <= lo) return;
   }
-  const sl = Math.hypot(sx, sy);
   const cos = dot / (len * sl);
   const sin = Math.abs(turn) / sl;
   const station = dx * ux + dy * uy;
@@ -212,7 +236,7 @@ function crossingCover(
   const k = s.thickness / 2;
   lo = Math.max(lo, station - faceReach(k, -d, cos, sin));
   hi = Math.min(hi, station + faceReach(k, d, cos, sin));
-  if (hi > lo) covered.push([lo, hi]);
+  if (hi > lo && !endCover?.(lo, hi)) covered.push([lo, hi]);
 }
 
 /**
@@ -222,7 +246,7 @@ function crossingCover(
  * The mitre tip is only the answer at y = -h. At a free end there is no join.
  */
 function joinedCover(
-  covered: Array<[number, number]>,
+  covered: Array<[number, number]> | EndCover,
   ends: Ends,
   wall: Run,
   at: Point,
@@ -234,6 +258,7 @@ function joinedCover(
   len: number,
   pay?: CornerMeter,
 ): void {
+  if (wall.openRun) return;
   if (dir > 0 ? station >= len : station <= 0) return;
   const bucket = ends.get(pointKey(at));
   if (!bucket || bucket.length < 2) return;
@@ -288,14 +313,62 @@ function joinedCover(
     if (!(hi > lo)) continue;
     const from = Math.max(0, station + (dir > 0 ? lo : -hi));
     const to = Math.min(len, station + (dir > 0 ? hi : -lo));
-    if (to > from) covered.push([from, to]);
+    if (!(to > from)) continue;
+    if (typeof covered === "function") covered(from, to);
+    else covered.push([from, to]);
   }
+}
+
+/** Only a run with an opening needs its curved faces and joined returns.
+ * Keep at most one widened span per parallel wall, even at a many-way joint.
+ * The caller prepaid the segments and possible returns. */
+export function sharedEndFaces(
+  a: Point,
+  b: Point,
+  straight: readonly Run[],
+  curves: readonly Run[],
+  returns: readonly ReturnWall[],
+  trim: EndCover,
+  pay: CornerMeter,
+): Array<[number, number]> {
+  const widened: Array<[number, number]> = [];
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const ux = (b.x - a.x) / len;
+  const uy = (b.y - a.y) / len;
+  for (const s of curves) {
+    if (!s.arc || s.openRun) continue;
+    const intervals: Array<[number, number]> = [];
+    arcCover(intervals, a, b, ux, uy, len, s.arc, s.thickness / 2);
+    for (const [lo, hi] of intervals) trim(lo, hi);
+  }
+  if (!returns.length) return widened;
+  if (curves.length) pay(straight.length + curves.length);
+  const ends = cornerEnds(curves.length ? straight.concat(curves) : straight, pay);
+  for (const [s, t1, t2] of returns) {
+    const dir = t1 < t2 ? 1 : -1;
+    const left = Math.min(t1, t2);
+    const right = Math.max(t1, t2);
+    let lo = left;
+    let hi = right;
+    const extend = (from: number, to: number): boolean => {
+      if (trim(from, to)) return true;
+      // A detached slice across an offset edge cannot extend this wall.
+      if (from > right + VERTEX_EPS || to < left - VERTEX_EPS) return false;
+      lo = Math.min(lo, from);
+      hi = Math.max(hi, to);
+      return true;
+    };
+    joinedCover(extend, ends, s, s.a, a, ux, uy, t1, -dir, len, pay);
+    joinedCover(extend, ends, s, s.b, a, ux, uy, t2, dir, len, pay);
+    if (lo < left || hi > right) widened.push([lo, hi]);
+  }
+  return widened;
 }
 
 /**
  * The runs of a straight edge `a`→`b` backed by walls, clipped to the edge,
  * as intervals in mm from `a` (unmerged, in `segs` order). Wet rooms and captions use
- * {@link perimeterReach} for parallel walls. Only wet rooms count crossings.
+ * {@link perimeterReach} for parallel walls. Wet rooms also count crossings.
  * A {@link WallBodyTest} instead measures the strip between
  * two rooms for `W_BOUNDARY_NO_WALL` and related checks, independently of `tol`.
  */
@@ -313,6 +386,7 @@ export function edgeWallCover(
   const uy = (b.y - a.y) / len;
   const covered: Array<[number, number]> = [];
   const wet = test === "wall" || test === "axis";
+  const endCover = typeof test === "object" ? test.endCover : undefined;
   let joins: Ends | undefined;
   pay?.(segs.length);
   for (const s of segs) {
@@ -339,7 +413,10 @@ export function edgeWallCover(
       const sl = Math.hypot(sx, sy);
       if (sl < VERTEX_EPS) continue;
       if (Math.abs(turn) / sl > 1e-9) {
-        if (test === "wall") crossingCover(covered, a, b, ux, uy, len, s, turn);
+        // A common line needs exactly the wet-room slice. Widening it to
+        // a strip by even an epsilon changes rounding at a sloping face.
+        if (test === "wall" || (test.halfGap === 0 && endCover))
+          crossingCover(covered, a, b, ux, uy, len, s, turn, endCover);
         continue;
       }
       if (test === "wall") {
@@ -348,6 +425,13 @@ export function edgeWallCover(
     }
     const t1 = (s.a.x - a.x) * ux + (s.a.y - a.y) * uy;
     const t2 = (s.b.x - a.x) * ux + (s.b.y - a.y) * uy;
+    if (
+      typeof test === "object" &&
+      test.returns &&
+      across <= s.thickness / 2 &&
+      (Math.min(t1, t2) > 0 || Math.max(t1, t2) < len)
+    )
+      test.returns.push([s, t1, t2]);
     if (wet && across <= perimeterReach(s.thickness, tol) && (Math.min(t1, t2) > 0 || Math.max(t1, t2) < len)) {
       joins ??= cornerEnds(segs, pay);
       const dir = t1 < t2 ? 1 : -1;
