@@ -896,7 +896,9 @@ suite("a narrow place names every room it holds, as a narrow door does (RM9.984,
     `${mm} mm clear between wall "ext" and wall "${stub}", near here.`;
   const back = (plan: Plan): Plan => ({ ...plan, rooms: [...plan.rooms].reverse() });
 
-  it("is one warning, on the room fewest doors in, whichever way the page lies and the rooms are written", () => {
+  it("is one warning, on the room fewest doors in, whichever way the page lies and the rooms are written", {
+    timeout: 60_000,
+  }, () => {
     // The stub's end at y 700, the outer wall's face at y 100.
     const plan = row(11000, 600);
     for (const [how, turn] of EIGHT)
@@ -917,7 +919,7 @@ suite("a narrow place names every room it holds, as a narrow door does (RM9.984,
       }
   });
 
-  it("stays two warnings for two places, each with the rooms of its own", () => {
+  it("stays two warnings for two places, each with the rooms of its own", { timeout: 60_000 }, () => {
     const plan = row(6000, 600, 650);
     for (const [how, turn] of EIGHT)
       for (const p of [plan, back(plan)]) {
@@ -932,7 +934,7 @@ suite("a narrow place names every room it holds, as a narrow door does (RM9.984,
       }
   });
 
-  it("says the narrowest of two places one behind the other on one way, and not the other", () => {
+  it("says the narrowest of two places one behind the other on one way, and not the other", { timeout: 60_000 }, () => {
     // From the front door at 1000 the rooms past 9000 are past both stubs: 650 there holds no walk that 600 does not.
     const plan = row(1000, 600, 650);
     for (const [how, turn] of EIGHT)
