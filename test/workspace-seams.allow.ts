@@ -86,6 +86,11 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "playground/tsconfig.json",
+    specifier: "paths archlang/edit-advice-path",
+    why: "types for the edit checks' build entry come from src/: the build emits no declaration for dist/edit-advice-path.js (card RM9.822)",
+  },
+  {
+    file: "playground/tsconfig.json",
     specifier: "paths archlang/describe-path",
     why: "types for the describe door's build entry come from src/: the build emits no declaration for dist/describe-path.js (card RM9.285)",
   },
@@ -163,6 +168,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/vite.config.js",
     specifier: "alias archlang/keep-measures-path",
     why: "the keep measures' door reads KEEP_MEASURES from its build entry (dist/keep-measures-path.js), which dist/index.js does not export, so the compiler chunk carries none of it (card RM9.627); listed before the bare name (prefix match)",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/edit-advice-path",
+    why: "the page's door to the drawing tools reads EDIT_ADVICE from its build entry (dist/edit-advice-path.js), which dist/index.js does not export, so the embed page loads none of it with the keep measures (card RM9.822); listed before the bare name (prefix match)",
   },
   {
     file: "playground/vite.config.js",
@@ -455,6 +465,11 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias archlang/keep-measures-path",
     why: "the playground's keep measures door imports its build entry by name; to src/keep-measures-path.ts, listed before the bare name (prefix match)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias archlang/edit-advice-path",
+    why: "the playground's door to the drawing tools imports the edit checks' build entry by name; to src/edit-advice-path.ts, listed before the bare name (prefix match)",
   },
   {
     file: "vitest.config.ts",

@@ -77,7 +77,7 @@ import { markNativeEvaluator } from "./evaluator.js";
 import type { ResolveCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./registry.js";
 import type { indexedRooms, StoreyRooms } from "./keep-naming.js";
-import type { PositionAdvice } from "./attach-pos-fix.js";
+import type { Move, PositionAdvice } from "./attach-pos-fix.js";
 import type { KeepMeasures } from "./keep-measure.js";
 import type { PluginChecks } from "./plugin-shape-check.js";
 import type { World } from "./world.js";
@@ -453,15 +453,7 @@ export const siteExtras = (
   attachPosFix?: PositionAdvice["attachPosFix"],
   keeps?: KeepMeasures,
   checks?: PluginChecks,
-): ResolveExtras | undefined =>
-  site || attachPosFix || keeps || checks
-    ? {
-        attachPosFix,
-        ...(site ? { siteReader: site } : {}),
-        ...(keeps ? { keepMeasures: keeps } : {}),
-        ...(checks ? { pluginChecks: checks } : {}),
-      }
-    : undefined;
+): ResolveExtras => ({ siteReader: site, attachPosFix, keepMeasures: keeps, pluginChecks: checks });
 
 /** A preview can lack measures or position advice. Neither result can answer an editor. */
 const servicesKey = (keeps: KeepMeasures | undefined, move: PositionAdvice["attachPosFix"]) =>
@@ -529,33 +521,19 @@ export function resolveAllWith(
   const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}${servicesKey(keeps, attachPosFix)}`;
   return memoised(levelsCache, key, site, keeps, () =>
     twoReadings((before) =>
-      before !== undefined
-        ? resolveLevelsImpl(
-            site,
-            ast,
-            blocks,
-            registry,
-            world,
-            resolveImpl,
-            makeLevelPlan,
-            before,
-            attachPosFix,
-            keeps,
-            checks,
-          )
-        : resolveLevelsImpl(
-            site,
-            ast,
-            blocks,
-            registry,
-            world,
-            resolveCached,
-            levelPlanFor,
-            0,
-            attachPosFix,
-            keeps,
-            checks,
-          ),
+      resolveLevelsImpl(
+        site,
+        ast,
+        blocks,
+        registry,
+        world,
+        before === undefined ? resolveCached : resolveImpl,
+        before === undefined ? levelPlanFor : makeLevelPlan,
+        before,
+        attachPosFix,
+        keeps,
+        checks,
+      ),
     ),
   );
 }
@@ -730,8 +708,8 @@ export function resolveLevelsImpl(
         adviceBefore: probeAdvice,
         probe: true,
         attachPosFix,
-        ...(keepMeasures ? { keepMeasures } : {}),
-        ...(pluginChecks ? { pluginChecks } : {}),
+        keepMeasures,
+        pluginChecks,
         ...keepsBeforeOf(probeKeeps),
         ...wallsBelowOf(probes[probes.length - 1]?.ir),
       });
@@ -838,8 +816,9 @@ export function resolveLevelsImpl(
       level: stampOf(b),
       storeyCount: blocks.length,
       attachPosFix,
-      ...(keepMeasures ? { keepMeasures } : {}),
-      ...(pluginChecks ? { pluginChecks } : {}),
+      keepMeasures,
+      pluginChecks,
+      siteReader: site,
       ...(sheet ? { sheet, openingTags: extents[i]!.tagsAt(sheet.denom) } : {}),
       elevation: elevationOf(heightsBelow),
       heightsAuthored,
@@ -848,7 +827,6 @@ export function resolveLevelsImpl(
       ...keepsBeforeOf(keeps),
       ...(rootStacked.length > 0 ? { keepAuthored: true } : {}),
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
-      ...(site ? { siteReader: site } : {}),
       ...(i === 0 && siteBlock(ast)?.terrain ? { terrain: true } : {}),
       ...(i > 0 && terrainSound ? { terrainSound: true } : {}),
       ...wallsBelowOf(under),
@@ -1264,17 +1242,15 @@ function resolveCached(
   ast: PlanNode,
   registry: Registry,
   world: World,
-  extras?: ResolveExtras,
+  extras: ResolveExtras,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
   // Extras that hold what is handed in alone are a plain plan's: its key is the one it has with none.
-  const { siteReader, attachPosFix, keepMeasures, pluginChecks: _checks, ...rest } = extras ?? {};
+  const { siteReader, attachPosFix, keepMeasures, pluginChecks: _checks, ...rest } = extras;
   const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${extrasKey(Object.keys(rest).length > 0 ? rest : undefined)}${servicesKey(keepMeasures, attachPosFix)}`;
   return memoised(resolveCache, key, siteReader, keepMeasures, () => {
     // A storey is read again with its building (`resolveAllWith`), never alone.
-    if (extras?.level) return resolveImpl(ast, registry, world, extras);
-    return twoReadings((before) =>
-      resolveImpl(ast, registry, world, before !== undefined ? { ...extras, stepsBefore: before } : extras),
-    );
+    if (extras.level) return resolveImpl(ast, registry, world, extras);
+    return twoReadings((stepsBefore) => resolveImpl(ast, registry, world, { ...extras, stepsBefore }));
   });
 }
 
@@ -1699,7 +1675,12 @@ function resolveBody(
   const afterHosting: (() => void)[] = [];
   /** The reports of the group resolving now whose fix or hint waits for its openings (RM9.564,
    *  `ResolveCtx.diagWithOpenings`): answered, and emptied, after the group's passes. */
-  let openingFixes: { d: Diagnostic; answer: Parameters<NonNullable<ResolveCtx["diagWithOpenings"]>>[1] }[] = [];
+  type OpeningAnswer = Parameters<NonNullable<ResolveCtx["diagWithOpenings"]>>[1];
+  let openingFixes: [
+    Diagnostic,
+    (...args: [...Parameters<OpeningAnswer>, ...Move]) => ReturnType<OpeningAnswer>,
+    Move[0],
+  ][] = [];
   /** How many of this storey's elements each statement draws: built when a fix first asks. */
   let drawnBy: Map<Entry["node"], number> | undefined;
   const ctx: ResolveCtx & PositionAdvice = {
@@ -1747,7 +1728,9 @@ function resolveBody(
     diag: pushDiag,
     rootDiag: evalDiag,
     diagWithOpenings: (d, answer) => {
-      openingFixes.push({ d: pushDiag(d), answer });
+      // A plugin's own context has the declared members alone, and may leave out the one asked here: the search is
+      // handed to the answer and never read off the context.
+      openingFixes.push([pushDiag(d), answer, extras.attachPosFix && !ctx.sharedStatement!() && extras.attachPosFix]);
     },
     diagAfterHosting: (d, answer) => {
       const out = pushDiag(d);
@@ -2248,8 +2231,8 @@ function resolveBody(
       if (openingFixes.length === 0 || !tryChargeAdvice(entries.length)) return;
       const standing = descendantOpenings(grp, groups, placed, registry);
       for (const { resolved: r } of grp.entries) if (r) pushAll(standing, openingsOf(r, registry));
-      for (const { d, answer } of openingFixes) {
-        const got = answer(standing, grp.frame !== undefined);
+      for (const [d, answer, search] of openingFixes) {
+        const got = answer(standing, grp.frame !== undefined, search, grp.entries);
         if (!got) continue;
         if (got.hints) d.hints = got.hints;
         publishFixes(d, got);

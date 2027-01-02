@@ -29,6 +29,8 @@ export default defineConfig({
       "archlang/lint-path": resolve(__dirname, "src/lint-path.ts"),
       // Its keep measures door's, likewise (card RM9.627).
       "archlang/keep-measures-path": resolve(__dirname, "src/keep-measures-path.ts"),
+      // What checks the page's edits, likewise (card RM9.822).
+      "archlang/edit-advice-path": resolve(__dirname, "src/edit-advice-path.ts"),
       "archlang/opening-measure": resolve(__dirname, "src/opening-measure.ts"),
       "archlang/annotation-settle": resolve(__dirname, "src/annotation-settle.ts"),
       "archlang/scene-annotations": resolve(__dirname, "src/scene-annotations.ts"),

@@ -78,6 +78,8 @@
     "!dist/site-keeps-path.js.map",
     "!dist/keep-measures-path.js",
     "!dist/keep-measures-path.js.map",
+    "!dist/edit-advice-path.js",
+    "!dist/edit-advice-path.js.map",
     "!dist/opening-measure.js",
     "!dist/opening-measure.js.map",
     "!dist/scene-annotations.js",

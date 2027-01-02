@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dependencies leaves out the oldest Node the core supports. npm skips such a dependency without an error.
 - In the repository only: a test reads the lockfile and fails when a package under the core's optional
   dependencies leaves out the oldest Node the core supports, or the npm that Node came with. npm skips such a dependency without an error.
+- The playground's embed page no longer downloads the code that checks suggested edits, which it never shows, when a
+  plan writes a `keep` or a table.
 
 ### Fixed
 
@@ -109,6 +111,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `against` with no `rotate` puts the visitor side at the wall. The statement a hint offers for a missing reception
   desk now puts its staff side at the wall. A reception desk across a cased opening no longer gets
   `W_DOORWAY_BLOCKED`, as a counter there does not. No drawing changes.
+- A plugin that wraps a door, a window or an opening and resolves it in a context of its own, built from the members
+  `ResolveCtx` declares, now gets the edit that moves an opening from past the end of its wall back onto it, as
+  `compile()` gives it. Such a context hands the `answer` of `diagWithOpenings` on as it was given.
 
 ### Added
 
