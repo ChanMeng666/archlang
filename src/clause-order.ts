@@ -268,6 +268,14 @@ export function isClause(ctx: ParseCtx, word: string): boolean {
   return after !== "equals" && after !== "lparen";
 }
 
+/** `word` as a clause that may also start the line after its statement: no statement of the language begins with it
+ *  there but a plugin's own, an assignment or a call, and each of those stays one. On the statement's line it reads
+ *  as {@link isClause} does. */
+export function isWrappingClause(ctx: ParseCtx, word: string): boolean {
+  if (!ctx.isKeyword(word)) return false;
+  return ctx.peek().line === ctx.peek(-1).line ? isClause(ctx, word) : !startsStatement(ctx, word);
+}
+
 /**
  * `roof`'s clauses, each with an example of its own. {@link isClause} leaves a
  * word followed by `(` to be a statement, so `eaves (2400)` reads as a call of a component of that name.

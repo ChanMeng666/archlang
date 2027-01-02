@@ -185,9 +185,12 @@ suite("the clause in the grammar", () => {
     expect(out.diagnostics.find((d) => d.code === "E_PARSE")?.message).toContain("takes no axis");
   });
 
-  it("stands on the piece's line: on the next one it is the refused statement it was", () => {
-    const out = compile(plan("furniture sofa_l at (500,500) size 2600x1600\n  mirror"));
-    expect(out.diagnostics.find((d) => d.code === "E_PARSE")?.message).toContain('"mirror"');
+  it("may start the next line, where an assignment or a call of the name stays a statement (RM9.1111)", () => {
+    const piece = "furniture sofa_l at (500,500) size 2600x1600";
+    expect(compile(plan(`${piece}\n  mirror`)).svg).toBe(compile(plan(`${piece} mirror`)).svg);
+    const named = compile(plan(`let mirror = 1\n  ${piece}\n  mirror = 2`));
+    expect(named.errors).toEqual([]);
+    expect(named.svg).toBe(compile(plan(piece)).svg);
   });
 
   it("leaves `x` on the next line a statement", () => {

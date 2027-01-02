@@ -332,6 +332,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leaves it out of R7 and R12. A porch is open when more than 300 mm of one edge has no wall at least as high as a
   door's head, no other indoor room stands there, and the gap is outside every closed ring of exterior walls. A
   porch drawn with walls all round still counts as indoors.
+- Some clauses can now start a line of their own, as the others could: a room's `floor_offset`, the size after
+  `floor boards`, `mirror` on a piece of furniture and `turn` on a stair landing. They stopped with `E_PARSE`, and the
+  language reference did not say they had to stay on the line. `floor` and its pattern still go on one line, and the error
+  now says so. So does the error for other clauses that must stay on their statement's line, such as a door's `lift` or a
+  surface's `steps`. The reference [lists them all](https://archlang.uk/language-reference#line-breaks-inside-a-statement).
+  Plans that compiled before draw the same.
 
 ### Added
 

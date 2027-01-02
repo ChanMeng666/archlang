@@ -72,7 +72,7 @@ import {
   USE_KINDS,
 } from "./ast.js";
 import { furnitureKinds } from "./elements/furniture.js";
-import { FLOOR_MATERIALS, KNOWN_MATERIALS } from "./hatches.js";
+import { BOARDS_MATERIAL, FLOOR_MATERIALS, KNOWN_MATERIALS } from "./hatches.js";
 import type { Expr } from "./expr.js";
 import type { ExprTokens } from "./expr.js";
 import {
@@ -112,6 +112,7 @@ import {
   type TailClause,
 } from "./clause-order.js";
 import {
+  ALLOW_WORDS,
   ATTRIBUTE_KEYWORDS,
   OUTDOOR_STEPS_WORDS,
   REVEAL_CLAUSE_WORDS,
@@ -277,6 +278,25 @@ const STRAY_CLAUSE_HINTS: ReadonlyMap<string, string> = new Map([
       "written on the window's own line. Only a window takes it for now: not a door, a cased opening or a roof window",
   ]),
 ]);
+
+/**
+ * The clause words each statement reads only on the line of the word before them, since the next line may begin a
+ * statement or the reference keeps them there: written on a line of their own they are an unknown statement, whose
+ * hint says so. A window's have one in {@link STRAY_CLAUSE_HINTS}; a kind word begins the
+ * next statement by design, and a roof's clauses are refused as they always were (pinned by its byte-identity law).
+ */
+const OWN_LINE_CLAUSES: Readonly<Record<string, readonly string[]>> = {
+  room: ["faces"],
+  door: ["lift", "on"],
+  furniture: ALLOW_WORDS,
+  stair: ["rail"],
+  roof_window: ["status"],
+  outdoor: OUTDOOR_STEPS_WORDS,
+  dims: ["clear"],
+  height: ["clear"],
+  scale: ["hidden"],
+  north: ["hidden"],
+};
 
 /** The plan body's own scope (AF4). */
 const PLAN_SCOPE: BodyScope = { block: false, component: false };
@@ -683,6 +703,13 @@ class Parser {
   #parseHints(t: Token): string[] | undefined {
     if (t.type === "minus" && this.#lastIdSpan && t.start === this.#lastIdSpan.end) {
       return ["ids are letters, digits and `_` (not `-`); write `my_room`, not `my-room`"];
+    }
+    // `floor` and its pattern on two lines: the word alone may begin a statement, so it is not the clause.
+    if (t.type === "ident" && t.value === "floor" && this.toks[this.#indexOf(t) + 1]!.line !== t.line) {
+      const [word, after] = [this.toks[this.#indexOf(t) + 1]!, this.toks[this.#indexOf(t) + 2]?.type];
+      const pattern = word.value === BOARDS_MATERIAL || (FLOOR_MATERIALS as readonly string[]).includes(word.value);
+      if (pattern && word.type === "ident" && after !== "equals" && after !== "lparen")
+        return [`\`floor\` and its pattern stand on one line: join the two lines, \`floor ${word.value}\``];
     }
     if (t.type === "comma" && this.#afterUses(t, false)) {
       return ["separate uses with spaces: `uses living dining`"];
@@ -3161,7 +3188,7 @@ class Parser {
     // expand (E_UNKNOWN_COMPONENT), not here. `components`/`selfName` retained
     // for clarity of intent.
     if (this.#peek(1).type === "lparen") return this.#parseInstance();
-    const stray = STRAY_CLAUSE_HINTS.get(t.value);
+    const stray = STRAY_CLAUSE_HINTS.get(t.value) ?? this.#ownLineHint(t);
     // After a `uses` list on its line, a use is what the room would still have read (AF2, AF4).
     const expected = [...this.#statementExpected(scope), ...(this.#afterUses(t, true) ? USE_KINDS : [])];
     this.#fail(`Unknown statement "${t.value}"`, t, {
@@ -3170,6 +3197,14 @@ class Parser {
       hint: stray,
       expected,
     });
+  }
+
+  /** The hint for a clause word of the statement above that started a line ({@link OWN_LINE_CLAUSES}). */
+  #ownLineHint({ line, value }: Token): string | undefined {
+    const lead = this.#lead;
+    if (this.#peek(-1).line === line || !Object.hasOwn(OWN_LINE_CLAUSES, lead)) return undefined;
+    if (!OWN_LINE_CLAUSES[lead]!.includes(value)) return undefined;
+    return `\`${value}\` belongs to the \`${lead}\` above it and is read only on the line of the word before it: join the two lines`;
   }
 
   /** Parse a `{ … }` block of body statements (with per-statement recovery). */

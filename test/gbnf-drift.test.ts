@@ -747,6 +747,17 @@ const AGREEMENT: [string, string][] = [
     "outdoor steps",
     P(`  outdoor paving at (0,0) size 1200x1500 label "P" steps down left risers 2 going 300 drop 340`),
   ],
+  // The clauses that may start a line, and `floor`, whose pattern may not (RM9.1111).
+  ["floor_offset on the next line", P(`  room id=a at (0,0) size 3000x3000\n  floor_offset\n  -150`)],
+  ["floor boards, its size on the next line", P(`  room id=a at (0,0) size 3000x3000 floor boards\n  150x2000`)],
+  ["floor, its pattern on the next line", P(`  room id=a at (0,0) size 3000x3000 floor\n  tile`)],
+  ["mirror on the next line", P(`  furniture sofa_l at (500,500) size 2600x1600\n  mirror`)],
+  [
+    "turn on the next line",
+    P(
+      `  stair id=s dir up width 1000 { flight at (0,0) size 2700x1000 landing at (2700,0) size 1000x1000 winders 4\n  turn\n  right\n }`,
+    ),
+  ],
   // `floor_offset (…)` is a call of a component of that name.
   ["floor_offset, a parenthesis first", P(`  room id=a at (0,0) size 3000x3000 floor_offset (100 + 200)`)],
   ["floor_offset, a parenthesis later", P(`  room id=a at (0,0) size 3000x3000 floor_offset -(100 + 200) * 2`)],

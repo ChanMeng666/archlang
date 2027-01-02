@@ -281,13 +281,17 @@ describe("`turn` stays a name", () => {
     expect(JSON.stringify(e)).not.toContain("`turn`");
     expect(e.flatMap((d) => d.fixes ?? [])).toEqual([]);
   });
-  it("only on the landing's own line", () => {
-    const wrapped = plan(stair("top", " winders 4\n      turn left"));
-    const [e] = errors(wrapped);
+  it("the clause may start a line, and its side another (RM9.1111)", () => {
+    const one = plan(stair("top", " winders 4 turn left"));
+    for (const clause of [" winders 4\n      turn left", " winders 4\n      turn\n      left"]) {
+      const wrapped = plan(stair("top", clause));
+      expect(errors(wrapped)).toEqual([]);
+      expect(facts(wrapped)).toEqual(facts(one));
+    }
+    // Where the line holds neither a piece nor the clause, the words that fit list all of them.
+    const [e] = errors(plan(stair("top", " winders 4\n      turnn left")));
     expect(e!.code).toBe("E_PARSE");
-    // There the words that fit are the ones they were.
-    expect(e!.expected).toContain("landing");
-    expect(e!.expected).not.toContain("turn");
+    expect(e!.expected).toEqual(expect.arrayContaining(["flight", "landing", "turn"]));
   });
 });
 

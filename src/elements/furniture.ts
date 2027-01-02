@@ -85,6 +85,7 @@ import {
   startsStatement,
   idAfterKind,
   isClause,
+  isWrappingClause,
   parseIdWithSpan,
   readClauses,
 } from "../clause-order.js";
@@ -104,14 +105,6 @@ const COUNT_SIZES: RenderSizes = {
 };
 
 const ANCHOR_SET: ReadonlySet<string> = new Set<FurnitureAnchor>(FURNITURE_ANCHORS);
-
-/** `mirror` as a clause, on the piece's line: a statement that starts with the word (`mirror = 2`, `mirror()`) stays one.
- *  The line first, so the word is looked for only where it would be the clause (AF4, `expected`). */
-function isMirrorClause(ctx: ParseCtx): boolean {
-  if (ctx.peek().line !== ctx.peek(-1).line || !ctx.isKeyword("mirror")) return false;
-  const after = ctx.peek(1).type;
-  return after !== "equals" && after !== "lparen";
-}
 
 function resolveFootprint(
   n: FurnitureNode,
@@ -374,7 +367,7 @@ export const furniture: ElementDef = {
       {
         word: "mirror",
         rank: 3,
-        at: () => isMirrorClause(ctx),
+        at: () => isWrappingClause(ctx, "mirror"),
         read(keep) {
           const m = ctx.next();
           if (keep) turn.mirror = true;

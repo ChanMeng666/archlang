@@ -11,7 +11,7 @@ import { roomsOverlap } from "./ir/room-overlap.js";
 import type { RRoom } from "./ir/types.js";
 import { fmtMessage } from "./num-format.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
-import { isClause, type TailClause } from "./clause-order.js";
+import { isWrappingClause, type TailClause } from "./clause-order.js";
 
 /** The resolved offset of a room, 0 when the clause was omitted. */
 export const floorOffsetOf = (r: { floorOffset?: number }): number => r.floorOffset ?? 0;
@@ -21,8 +21,8 @@ export const storeyHasFloorOffsets = (rooms: readonly { floorOffset?: number }[]
   rooms.some((r) => r.floorOffset !== undefined);
 
 /**
- * `floor_offset <mm>` on a room line. The word and its value stand on one line, and the
- * word is never read before `=` or `(`, so a binding or a call of that name stays itself.
+ * `floor_offset <mm>` on a room. The clause may start a line of its own, as `label` may. The word
+ * is never read before `=` or `(`, so a binding or a call of that name stays itself.
  */
 export function floorOffsetClause(
   ctx: ParseCtx,
@@ -32,7 +32,7 @@ export function floorOffsetClause(
   return {
     word: "floor_offset",
     rank,
-    at: () => isClause(ctx, "floor_offset"),
+    at: () => isWrappingClause(ctx, "floor_offset"),
     read(keep) {
       const kw = ctx.next();
       const value = ctx.parseExpr();

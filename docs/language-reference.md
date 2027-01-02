@@ -45,6 +45,28 @@ plan "My Home" {
 }
 ```
 
+## Line breaks inside a statement
+
+A statement may run over several lines. A line can break before any clause and before its value, except in these
+places, where the word at the start of the next line would be read as a new statement:
+
+| Statement | Stays on the line of the word before it |
+|---|---|
+| `room` | the pattern after `floor` (`floor tile`, `floor boards`); `clear <W>x<D>`; `faces <edge> <class>` |
+| `wall` | `face left\|right` |
+| `door` | a kind word among the clauses; `lift` and its value; `on <stair>.landing` |
+| `window` | a kind word among the clauses; `reveal` and `frame` with their values |
+| `furniture` | `allow <kind>` and `within` |
+| `stair` | `rail` and its sides |
+| `roof` | every clause after the `polygon`'s points or the `overhang`, but `wall <id>` |
+| `roof_window` | `roof`; `status` |
+| `outdoor` | `steps` and all its words |
+| `zone` | `fill` |
+| Settings | `hidden` after `scale`, `north` or `title`; `clear` after `height` or `dims auto rooms`; `route` after `show` |
+
+A clause word that starts a line with `=` or `(` after it is an assignment or a component call, never the clause.
+`archlang fmt` puts each statement's clauses back on one line.
+
 ## Line endings and source edits
 
 An LF or CRLF ends a line. In a file with CR and no LF, CR ends a line instead.
