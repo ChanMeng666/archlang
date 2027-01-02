@@ -108,10 +108,10 @@ interface Face {
   e: Edge;
   box: Box;
   side: PassageSide;
-  /** Its run ({@link PassagePinch.faces}), before any doorway is cut in it. */
-  run: string;
+  /** Its runs ({@link PassagePinch.faces}), before any doorway is cut in it. */
+  runs: readonly string[];
   /** The runs of the faces that meet it at its two corners, as it is drawn. */
-  corners: ReadonlyArray<readonly [Point, string]>;
+  corners: ReadonlyArray<readonly [Point, readonly string[]]>;
   /** The middle of the wall or column behind a point of the face. */
   core: (p: Point) => Point;
 }
@@ -340,9 +340,9 @@ function before({ e }: Face, g: Face): boolean {
 }
 
 /** The runs at the point `p` of a face. */
-const runsAt = ({ run, corners }: Face, p: Point): string[] => [
-  run,
-  ...corners.flatMap(([q, other]) => (Math.hypot(p.x - q.x, p.y - q.y) < TOUCH_MM ? [other] : [])),
+const runsAt = ({ runs, corners }: Face, p: Point): string[] => [
+  ...runs,
+  ...corners.flatMap(([q, other]) => (Math.hypot(p.x - q.x, p.y - q.y) < TOUCH_MM ? other : [])),
 ];
 
 /** A curved face in turns no wider than {@link MAX_TURN}. */
@@ -399,11 +399,12 @@ function runsOn(a: Line, b: Line): boolean {
   });
 }
 
-/** The name of each face's run: that of the first face of it. Faces in one line, or round one centre, are one run where
+/** The names of each face's run: that of the first face of it. Faces in one line, or round one centre, are one run where
  *  they meet end to end or overlap, as two walls drawn end to end do by half their thickness; apart they are two. So is
  *  a curve with the straight tail its wall's square end leaves of it, and with no other straight: the arms either side
- *  of a bay with round corners are two places, and so are the crests of a wall that waves. `null` when `pay` refuses. */
-function runsOf(edges: readonly Band[], pay: (reads: number) => boolean): string[] | null {
+ *  of a bay with round corners are two places, and so are the crests of a wall that waves. A tail lying in a line that
+ *  another wall draws has that line's name as well: the curve runs on from it there. `null` when `pay` refuses. */
+function runsOf(edges: readonly Band[], pay: (reads: number) => boolean): string[][] | null {
   const first = edges.map((_, i) => i);
   const root = (i: number): number => {
     let at = i;
@@ -423,8 +424,9 @@ function runsOf(edges: readonly Band[], pay: (reads: number) => boolean): string
     return Math.hypot(p.x - q.x, p.y - q.y) < TOUCH_MM && dot2(u, v) > 0 && Math.abs(cross2(u, v)) < SMOOTH;
   };
   const before = new Map(edges.map(({ next }, i) => [next, i]));
-  /** The straight faces taken as the tail of a curve: one is its curve's, and no part of a line it lies in. */
-  const tails = new Set<number>();
+  /** The straight faces taken as the tail of a curve, each with the faces of the lines it lies in: it is its curve's, and
+   *  joins neither those lines to the curve nor one curve to another. */
+  const tails = new Map<number, number[]>();
   for (const [i, { e, next, thickness }] of edges.entries()) {
     const f = edges[next]!.e;
     if (e.t === f.t) continue;
@@ -434,13 +436,11 @@ function runsOf(edges: readonly Band[], pay: (reads: number) => boolean): string
     const beyond = e.t === "line" ? before.get(i) : next;
     if (beyond !== undefined && smooth(beyond)) continue;
     join(i, next);
-    tails.add(e.t === "line" ? i : next);
+    tails.set(e.t === "line" ? i : next, []);
   }
   const lines = new Map<number, Line>();
   const arcs = new Map<number, Arc>();
-  for (const [i, { e }] of edges.entries())
-    if (e.t === "arc") arcs.set(i, e.arc);
-    else if (!tails.has(i)) lines.set(i, e);
+  for (const [i, { e }] of edges.entries()) e.t === "line" ? lines.set(i, e) : arcs.set(i, e.arc);
 
   const turn = (i: number): number => {
     const { a, b } = lines.get(i)!;
@@ -464,7 +464,13 @@ function runsOf(edges: readonly Band[], pay: (reads: number) => boolean): string
     for (const x of spans) {
       if (!pay(1 + open.length)) return null;
       open = open.filter(({ hi }) => hi >= x.lo);
-      for (const y of open) if (runsOn(lines.get(x.i)!, lines.get(y.i)!)) join(x.i, y.i);
+      for (const y of open) {
+        const [s, t] = [tails.get(x.i), tails.get(y.i)];
+        if ((s && t) || !runsOn(lines.get(x.i)!, lines.get(y.i)!)) continue;
+        if (s) s.push(y.i);
+        else if (t) t.push(x.i);
+        else join(x.i, y.i);
+      }
       open.push(x);
     }
   }
@@ -488,7 +494,7 @@ function runsOf(edges: readonly Band[], pay: (reads: number) => boolean): string
         // The furthest can run on past the half turn the angles start at, into the first.
         if (to(far) - 2 * Math.PI >= from(order[0]!) - by) join(far, order[0]!);
       }
-  return edges.map((_, i) => edges[root(i)]!.name);
+  return edges.map((_, i) => [...new Set([i, ...(tails.get(i) ?? [])].map((k) => edges[root(k)]!.name))]);
 }
 
 /** The point of a wall's centreline nearest to `p`. */
@@ -624,7 +630,7 @@ export function passagePinches(
       if (!near(edgeBox(part), TOUCH_MM)) continue; // Nor is any piece of it.
       for (const x of outside(part, cuts)) {
         const box = edgeBox(x);
-        if (near(box)) faces.push({ e: x, box, side: { wall }, run: runs[i]!, corners, core });
+        if (near(box)) faces.push({ e: x, box, side: { wall }, runs: runs[i]!, corners, core });
       }
     }
   }
@@ -641,7 +647,7 @@ export function passagePinches(
       for (const x of outside({ t: "line", a, b: ring[(no + 1) % 4]! }, cuts)) {
         const box = edgeBox(x);
         if (near(box))
-          faces.push({ e: x, box, side: { column }, run: `column ${column} ${no}`, corners: [], core: () => mid });
+          faces.push({ e: x, box, side: { column }, runs: [`column ${column} ${no}`], corners: [], core: () => mid });
       }
     });
   });

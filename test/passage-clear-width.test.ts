@@ -1052,6 +1052,38 @@ suite("RM9.984: several narrow places in one passage", () => {
       ]);
   });
 
+  it("says one even stretch once where a curve drawn as a wall of its own runs on from its straight wall", () => {
+    // 600 along the straight wall, to where the curve leaves its line at 6000. "B" is past the curve.
+    const src = `plan "Curve" {
+      units mm
+      wall id=ext exterior thickness 200 { (0,0) (10000,0) (10000,6000) (0,6000) close }
+      wall id=p partition thickness 100 { (0,750) (6000,750) }
+      wall id=c partition thickness 100 { (6000,750) arc (7000,1750) radius 1000 cw }
+      wall id=q partition thickness 100 { (7000,1750) (7000,3000) (10000,3000) }
+      wall id=m partition thickness 100 { (5900,750) (5900,6000) }
+      room id=hall polygon (0,0) (10000,0) (10000,3000) (7000,3000) (7000,1750) arc (6000,750) radius 1000 ccw (0,750) uses hall
+      room id=a polygon (0,750) (5900,750) (5900,6000) (0,6000) label "A" uses office
+      room id=b polygon (5900,750) (6000,750) arc (7000,1750) radius 1000 cw (7000,3000) (10000,3000) (10000,6000) (5900,6000) label "B" uses office
+      door on ext at 800 width 1000
+      door at (4500,750) width 1000 wall p
+      door at (8500,3000) width 1000 wall q
+    }`;
+    const other = (by: (x: number, y: number) => [number, number]): string =>
+      src
+        .replace(/\((\d+),(\d+)\)/g, (_, x, y) => `(${by(Number(x), Number(y)).join()})`)
+        .replace(/radius 1000 (c?cw)/g, (_, way) => `radius 1000 ${way === "cw" ? "ccw" : "cw"}`);
+    const lies = {
+      "as written": src,
+      mirrored: other((x, y) => [10000 - x, y]),
+      flipped: other((x, y) => [x, 6000 - y]),
+    };
+    for (const [how, plan] of Object.entries(lies)) {
+      const found = narrow(plan);
+      expect([how, found.length]).toEqual([how, 1]);
+      expect(found[0]).toMatch(/"A" squeezes to 600 mm .* The walk to "B" meets the same bottleneck\.$/);
+    }
+  });
+
   /** Turned on the page, its points written in whole millimetres, one stretch is still one, and the hall's. */
   const onceTurned = (how: string, src: string): void => {
     for (const degrees of [6.3, 21.3, 46.3, 121.3, 171.3, 186.3, 276.3]) {

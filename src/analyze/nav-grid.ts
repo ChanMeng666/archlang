@@ -1380,9 +1380,9 @@ function runsOnTo(
  * analogue of the segment distance used beside it — no tessellation either side.
  *
  * Separated from {@link buildGrid} for `test/nav-grid-residual.test.ts`, which runs this
- * exact pass into a mask of its own and compares it against the DRAWN wall solid. The
- * callback (rather than an out-array) is what keeps `buildGrid`'s allocation profile
- * unchanged: it passes `(k) => { free[k] = 0; }`, exactly the assignment that was here.
+ * exact pass into a mask of its own and compares it against the DRAWN wall solid.
+ * {@link wallCells} runs it once for every grid of a run that stands on the same walls, and
+ * `buildGrid` blocks the cells that kept.
  */
 export function rasteriseWallSegments(
   ex: NavExtent,
