@@ -1110,12 +1110,12 @@ describe("PDF export", () => {
       const ops = pageOps(await toPdf(s));
       const poche = `${rgbOp(s.theme.pocheBase)} scn`;
       const at = ops.indexOf(poche);
-      // pdfkit builds the path first, then selects the colour and fills — so the poche
-      // path is everything between the previous fill op and this colour op.
-      const path = ops.slice(ops.lastIndexOf("\nf\n", at) + 3, at);
-      expect((path.match(/ m\n/g) ?? []).length, "one moveto per poche loop").toBe(loops);
+      // The colour is selected, then the whole path, then the fill (RM9.914) — so the poche path
+      // is every path op straight after this colour op.
+      const path = /^\n((?:\S+ \S+ [ml]\n|h\n)+)(.*)\n/.exec(ops.slice(at + poche.length))!;
+      expect((path[1]!.match(/ m\n/g) ?? []).length, "one moveto per poche loop").toBe(loops);
       // `f`, the NONZERO fill — an even-odd `f*` would punch the wall's own outline out.
-      expect(ops.slice(at + poche.length)).toMatch(/^\nf\n/);
+      expect(path[2]).toBe("f");
     });
   });
 

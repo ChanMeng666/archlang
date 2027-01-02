@@ -267,6 +267,37 @@ describe("glyph-lib — the derived symbol ink", () => {
     expect(symbolInk("#000000", "#000000")).toBe("#000000");
   });
 
+  it("mixes a colour with alpha digits by its red, green and blue, and keeps the furniture's alpha", () => {
+    const opaque = symbolInk("#336699", "#1b1b1b");
+    // (0x33·4 + 0x1b·3) / 7 = 40.7, (0x66·4 + 0x1b·3) / 7 = 69.9, (0x99·4 + 0x1b·3) / 7 = 99.
+    expect(opaque).toBe("#294663");
+    expect(symbolInk("#33669980", "#1b1b1b")).toBe("#29466380");
+    expect(symbolInk(" #3698 ", "#1B1B1BFF")).toBe("#29466388");
+    expect(symbolInk("#336699FF", "#1b1b1b")).toBe("#294663ff");
+    expect(symbolInk("#33669900", "#1b1b1b")).toBe("#29466300");
+    // See-through walls leave opaque furniture opaque.
+    expect(symbolInk("#336699", "#1b1b1b40")).toBe(opaque);
+    // Still no colour: five or seven digits, and a name beside a colour that is one.
+    for (const bad of ["#12345", "#1234567", "#33669980x"]) expect(symbolInk(bad, "#1b1b1b")).toBe(bad);
+    expect(symbolInk("#33669980", "black")).toBe("#33669980");
+  });
+
+  it("draws see-through furniture in two tones, as the opaque drawing does", () => {
+    const draw = (alpha: string, word: string) => {
+      const { svg, errors } = compile(
+        `plan "P" { style furniture { stroke: "#336699${alpha}" } room at (0,0) size 4000x4000 ${word} }`,
+      );
+      expect(errors).toEqual([]);
+      return svg;
+    };
+    for (const word of ["furniture bed at (500,500) size 1500x2000", "furniture stove at (500,500) size 600x600"]) {
+      const opaque = draw("", word);
+      expect(opaque).toContain('"#336699"');
+      expect(opaque).toContain('"#294663"');
+      expect(draw("80", word)).toBe(opaque.replaceAll(/#(336699|294663)/g, "#$180"));
+    }
+  });
+
   it("a `style furniture { stroke … }` override keeps its hue in the outline ink", () => {
     const nodesOf = (stroke: string): SceneNode[] =>
       compile(
