@@ -133,3 +133,11 @@ describe("no text under 12 px on a phone (ruling MP-D2)", () => {
     expect(underFloor(`${phone} .b:is(.c, .d) { font-size: 11px; }`)).toHaveLength(1);
   });
 });
+
+it("the Suggest panel's note is smaller than its heading, and a muted colour (RM9.1056)", () => {
+  const css = read("src/styles/panels.css");
+  const px = (selector: string) =>
+    Number.parseFloat(sizes(css).find((d) => d.selectors.includes(selector))?.size ?? "Infinity");
+  expect(px(".repair-note")).toBeLessThan(px(".repair-head strong"));
+  expect(/^\.repair-note \{([^}]*)\}/m.exec(css)?.[1]).toContain("color: var(--ink-muted)");
+});

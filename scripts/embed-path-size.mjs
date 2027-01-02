@@ -36,6 +36,20 @@ const BASELINE = join(ROOT, "playground", "e2e", "startup-chunks.baseline.json")
 const NEAR_BYTES = 500;
 
 const args = process.argv.slice(2);
+if (args.includes("--help") || args.includes("-h")) {
+  console.log(`Usage: npm run size:embed -- [flags]
+
+Builds the playground and measures its three startup paths against their budgets (minutes, not seconds).
+
+  --no-build     measure the playground/dist there is, build nothing
+  --reuse-dist   keep a dist/ recorded as built from this source, build the playground alone
+  --brief        one line a path
+  --json         one JSON object on stdout
+  --help, -h     print this and run nothing
+
+Exit: 0 within every budget, 1 over one or a forbidden marker, 2 nothing to measure.`);
+  process.exit(0);
+}
 const FLAGS = ["--no-build", "--reuse-dist", "--json", "--brief"];
 const unknown = args.filter((a) => !FLAGS.includes(a));
 if (unknown.length) {
