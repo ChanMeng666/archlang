@@ -24,6 +24,7 @@ import {
   notOffered,
   numbered,
   onlyLike,
+  severalNumbered,
   spelling,
 } from "./expr.js";
 import { hasClosingSegment, wallHasArc } from "./geometry.js";
@@ -86,16 +87,21 @@ export function nearNames<T>(
     if (other !== undefined) like.push(own + other);
     return [];
   }
-  if (near.unique) return [own + near.word];
+  // The nearest may be one of several things of a series written without its number: the question names them all.
+  const series = (): string[] => {
+    if (near.tie === undefined) return [];
+    chargeSteps(all.length);
+    return severalNumbered(word, all);
+  };
+  const named = (ids: string[]): string[] => ids.sort().map((id) => own + id);
+  if (near.unique) return named([near.word, ...series().filter((id) => id !== near.word)]);
   const far = (id: string): number => {
     chargeSteps((word.length + 1) * (id.length + 1));
     return indelDistance(word.toLowerCase(), id.toLowerCase());
   };
   const least = far(near.word);
-  return all
-    .filter((id) => spelling(word, [id]) && far(id) === least)
-    .sort()
-    .map((id) => own + id);
+  const ties = all.filter((id) => spelling(word, [id]) && far(id) === least);
+  return named(ties.length > 1 ? ties : [near.word, ...series().filter((id) => id !== near.word)]);
 }
 
 /** The question a did-you-mean asks, or undefined with no name to offer. */

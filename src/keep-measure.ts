@@ -335,14 +335,9 @@ const idOf = (r: KeepRef): string | undefined => (r.t === "room" ? r.room : r.t 
 const renamed = (r: KeepRef, word: string): KeepRef =>
   r.t === "room" ? { ...r, room: word } : r.t === "el" ? { ...r, id: word } : r;
 
-/** `node` with its first reference to `id` written `word`. */
+/** `node` with every reference to `id` written `word`. */
 function rewritten(node: KeepNode, id: string, word: string): KeepNode {
-  let done = false;
-  const put = (r: KeepRef): KeepRef => {
-    if (done || idOf(r) !== id) return r;
-    done = true;
-    return renamed(r, word);
-  };
+  const put = (r: KeepRef): KeepRef => (idOf(r) === id ? renamed(r, word) : r);
   switch (node.form) {
     case "align":
     case "equal":
@@ -406,8 +401,8 @@ function lookup(
     const label = axisRead(id);
     const refs = refsOf(ix.node!);
     chargeSteps(refs.length);
-    // A name that would make this reference one the keep has already, and one the keep cannot read, are passed over.
-    const mine = refs.find((r) => idOf(r) === id);
+    // A name that would make a reference to the lost one a reference the keep has already, and one the keep cannot read, are passed over.
+    const mine = refs.filter((r) => idOf(r) === id);
     const written = new Set(refs.map(keepRefText));
     let offer: string | undefined;
     const hint =
@@ -419,7 +414,7 @@ function lookup(
           offer = word;
           return `did you mean \`${word}\`?`;
         },
-        (c) => mine !== undefined && written.has(keepRefText(renamed(mine, c))),
+        (c) => mine.some((r) => written.has(keepRefText(renamed(r, c)))),
       );
     return {
       code: "E_KEEP_TARGET",

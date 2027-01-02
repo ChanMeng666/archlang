@@ -1513,7 +1513,7 @@ export const numbered = (name: string, c: string): boolean =>
   /\d/.test(name) && numbersOf(name) !== numbersOf(c) && unnumbered(name) === unnumbered(c);
 
 /** The numbered names of the series written without its number, where there are two or more (`hall1`, `hall2` for `hall`). */
-function severalNumbered(name: string, names: Iterable<string>): string[] {
+export function severalNumbered(name: string, names: Iterable<string>): string[] {
   if (/\d/.test(name)) return [];
   const all = [...names].filter((c) => /\d/.test(c) && unnumbered(c) === name.toLowerCase());
   return all.length > 1 ? all : [];

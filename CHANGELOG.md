@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Text printed to be pasted into a plan now clears its warning without bringing another in five more places.
   `W_BOUNDARY_NO_WALL` quotes the partition right through a door that stands on no wall, where it
-  stopped at the door's jamb. It quotes none, and says why, where that door is written for another wall or
+  stopped at the door's jamb. It quotes none, and says why, where that door is written for another wall, is in a placed component that draws no such wall, or
   would stand in or too near a wall that meets this one, where the boundary is open in two places, and on a storey
   with no wall whose doors and windows a first one would leave off it. The WC that `W_ROOM_MISSING_DEFINING` and
   `W_ROOM_NO_FIXTURE` place in a room labelled accessible stands beside a side wall, as

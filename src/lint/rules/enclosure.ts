@@ -605,12 +605,23 @@ const ringLength = (b: RoomBox): number => (b.poly ? b.poly.length : 4);
 const FIRST_WALL_HINT =
   "Draw the walls of this storey, this partition among them. It has none yet, and the first one drawn would leave the doors and windows that are not on it off every wall, so none is offered alone.";
 
+/** An authored wall on the line of a stretch that ends at it, and the move of that end that closes the gap. */
+interface Extension {
+  wall: RWall;
+  /** How far beside the run its line lies. */
+  beside: number;
+  first: boolean;
+  end: Point;
+  to: Point;
+  by: number;
+}
+
 /**
- * Why a wall of thickness `thick` over `s.wall` would not stand clean, or undefined where it would (RM9.952): a door
- * or cased opening that has no wall now would be left off this one, or stand in or too near a wall that meets it.
- * Reads each wall and opening near the run once more.
+ * Why a wall of thickness `thick` over `s.wall`, or the wall `ext` extends over it, would not stand clean, or
+ * undefined where it would (RM9.952): a door or cased opening that has no wall now would be left off this one, or
+ * stand in or too near a wall that meets it. Reads each wall and opening near the run once more.
  */
-function inTheWay(ctx: LintContext, s: OpenStretch, thick: number): string | undefined {
+function inTheWay(ctx: LintContext, s: OpenStretch, thick: number, ext: Extension | undefined): string | undefined {
   const [lo, hi] = s.wall;
   const { p, q, len } = s.run;
   const u = { x: (q.x - p.x) / len, y: (q.y - p.y) / len };
@@ -623,9 +634,15 @@ function inTheWay(ctx: LintContext, s: OpenStretch, thick: number): string | und
   if (links.length === 0) return undefined;
   for (const { c } of links) {
     const what = "kind" in c && c.kind === "opening" ? "a cased opening" : "a door";
-    if ("_hostNamed" in c && c._hostNamed)
+    // An opening stands only in the walls of its own group and of the instances placed in it.
+    const group = "_instance" in c ? c._instance : undefined;
+    const home = ext?.wall._instance;
+    if (group !== undefined && home !== group && !home?.startsWith(`${group}.`))
+      return `${what} on its line is in the component placed as \`${group}\`, whose openings stand only in walls drawn there: draw the partition in that component`;
+    if ("_hostNamed" in c && c._hostNamed && (!ext || c.host?.wallId !== ext.wall.id))
       return `${what} on its line is written for another wall${c.host ? ` (\`${c.host.wallId}\`)` : ""}, and would still stand on none: give it this wall, or leave the \`wall\` out`;
-    if (Math.abs(across(c.at)) > onWallReach(thick)) return `${what} beside its line would still stand on no wall`;
+    if (Math.abs(across(c.at) - (ext?.beside ?? 0)) > onWallReach(thick))
+      return `${what} beside its line would still stand on no wall`;
   }
   const { minJunctionNibMm, junctionNibThicknessRatio, minCornerNibRatio } = ctx.rules;
   const need = Math.max(minJunctionNibMm, thick * junctionNibThicknessRatio);
@@ -658,14 +675,12 @@ function inTheWay(ctx: LintContext, s: OpenStretch, thick: number): string | und
 }
 
 /**
- * How to close stretch `s` (RM9.551). Where a wall on the line ends at the gap, that wall is extended: a second
- * wall drawn on from it would leave a door placed `between` the two rooms with two walls to stand in
- * (`E_OPENING_HOST_AMBIGUOUS`). Only an authored wall's own first or last point can be moved so: a closed ring,
- * a wall that turns a corner there and one `walls from rooms` derives have none, and then the new statement
- * `stmt` is quoted, with what such a door needs. It reads the walls near the run once, which the stretch's own
+ * The wall on the line of stretch `s` that can be extended over it (RM9.551), and whether any wall is on that line.
+ * Only an authored wall's own first or last point can be moved so: a closed ring, a wall that turns a corner there
+ * and one `walls from rooms` derives have none. It reads the walls near the run once, which the stretch's own
  * measure was charged for.
  */
-function closingHint(s: OpenStretch, walls: ReadonlyMap<string, RWall>, stmt: string): string {
+function extensionOf(s: OpenStretch, walls: ReadonlyMap<string, RWall>): { ext?: Extension; onLine: boolean } {
   const { p, q, len } = s.run;
   const u = { x: (q.x - p.x) / len, y: (q.y - p.y) / len };
   const along = (x: Point): number => (x.x - p.x) * u.x + (x.y - p.y) * u.y;
@@ -690,15 +705,29 @@ function closingHint(s: OpenStretch, walls: ReadonlyMap<string, RWall>, stmt: st
       if (Math.abs(at - (out > 0 ? lo : hi)) > EPS) continue;
       const by = hi - lo;
       const to = { x: end.x + u.x * out * by, y: end.y + u.y * out * by };
-      const name = w._idAuthored ? `wall \`${w.id}\`` : `the ${w.category} wall`;
-      const move =
-        w._instance === undefined
-          ? `from \`(${mm(end.x)},${mm(end.y)})\` to \`(${mm(to.x)},${mm(to.y)})\``
-          : `by ${mm(by)} mm, in the component placed as \`${w._instance}\``;
-      const moves =
-        w.openings.length > 0 ? " A door or window placed by `center`, a percentage or that end moves with it." : "";
-      return `Extend ${name} to close the gap: move its ${first ? "first" : "last"} point ${move}.${s.wall[0] < s.lo || s.wall[1] > s.hi ? "" : " Put a `door` in it if the two rooms should connect."}${moves}`;
+      return { ext: { wall: w, beside: across(seg.a), first, end, to, by }, onLine };
     }
+  }
+  return { onLine };
+}
+
+/**
+ * How to close stretch `s` (RM9.551). Where a wall on the line ends at the gap, that wall is extended: a second
+ * wall drawn on from it would leave a door placed `between` the two rooms with two walls to stand in
+ * (`E_OPENING_HOST_AMBIGUOUS`). Where none can be ({@link extensionOf}), the new statement `stmt` is quoted, with
+ * what such a door needs.
+ */
+function closingHint(s: OpenStretch, { ext, onLine }: ReturnType<typeof extensionOf>, stmt: string): string {
+  if (ext) {
+    const { wall: w, first, end, to, by } = ext;
+    const name = w._idAuthored ? `wall \`${w.id}\`` : `the ${w.category} wall`;
+    const move =
+      w._instance === undefined
+        ? `from \`(${mm(end.x)},${mm(end.y)})\` to \`(${mm(to.x)},${mm(to.y)})\``
+        : `by ${mm(by)} mm, in the component placed as \`${w._instance}\``;
+    const moves =
+      w.openings.length > 0 ? " A door or window placed by `center`, a percentage or that end moves with it." : "";
+    return `Extend ${name} to close the gap: move its ${first ? "first" : "last"} point ${move}.${s.wall[0] < s.lo || s.wall[1] > s.hi ? "" : " Put a `door` in it if the two rooms should connect."}${moves}`;
   }
   const between = onLine && s.links.some((c) => "_relation" in c && c._relation !== undefined);
   const door =
@@ -923,9 +952,12 @@ export function boundaryNoWallPairs(
           t.hi - t.lo > max + EPS &&
           !(t.run === run && t.lo >= worst.wall[0] - EPS && t.hi <= worst.wall[1] + EPS),
       );
+      const firstWall = strands(w0, w1, thick);
+      const closing = firstWall || second ? undefined : extensionOf(worst, wallsById());
+      const ext = closing?.ext;
       const why = second
         ? "the boundary is open in more than one place, and a wall in one would leave the others: draw one in each"
-        : inTheWay(ctx, worst, thick);
+        : closing && inTheWay(ctx, worst, ext ? ext.wall.thickness : thick, ext);
       out.push(
         cite(ctx.rules, "maxBoundaryGapMm", {
           severity: "warning",
@@ -933,11 +965,11 @@ export function boundaryNoWallPairs(
           ...ctx.at(b, undefined, a.id),
           message,
           hints: [
-            strands(w0, w1, thick)
+            firstWall
               ? FIRST_WALL_HINT
               : why !== undefined
                 ? `Draw the missing partition between the two rooms. None is quoted, because ${why}.`
-                : closingHint(worst, wallsById(), stmt),
+                : closingHint(worst, closing!, stmt),
             `If they are one space by design, draw that wall with a cased \`opening\` across the gap, so the plan says how they join.`,
             `Accept it if the boundary is closed by something the plan does not draw (a fixed screen, a balustrade, a level change).`,
             `The rooms are "${a.id}" and "${b.id}".`,
