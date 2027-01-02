@@ -115,8 +115,8 @@ process.exitCode = 7;
       timeout: 20_000,
     });
     expect(r.status, r.stderr).toBe(7);
-    // The real MCP server starts only when it is the process's own script. Version 1.0.0 does not make it that, so a
-    // global install of `archlang-mcp` does nothing (short-names/README.md). The 3D command runs when loaded.
+    // The MCP server has to see that this `cli.js` is not its own file and start all the same: with the real server,
+    // `packages/mcp/test/short-name-entry.test.ts`.
     expect(JSON.parse(r.stdout)).toEqual({ script: false, args: ["平 面.arch", "--json"] });
     if (pkg.exports) {
       const code = `import(${JSON.stringify(name)}).then((m) => console.log(m.real))`;

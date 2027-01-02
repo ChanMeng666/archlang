@@ -11,10 +11,12 @@ of them is part of the core: they are not npm workspaces, and a release neither 
 
 The two npm folders hold the published files, byte for byte.
 
-**A fault in `archlang-mcp` 1.0.0.** `npx archlang-mcp` and an install inside a project work, because there npm
-links the command of the same name in the real package. After `npm i -g archlang-mcp` the command is this package's
-own `cli.js`, and it ends at once without starting the server: the real server starts only as the process's own
-script. Do not recommend the global install until a later version fixes it.
+**A fault after `npm i -g archlang-mcp`, fixed in the real package.** With `@chanmeng666/archlang-mcp` 0.2.82 or
+older, that command ends at once and starts no server. A global install runs this folder's own `cli.js`, which only
+imports the real server, and the server started only as the process's own script. From the first release after
+0.2.82 the server also starts for the `cli.js` of the package named `archlang-mcp` (`packages/mcp/src/entry.ts`).
+`archlang-mcp` 1.0.0 needs no new version: install it again and npm brings the newer server. `npx archlang-mcp` and
+an install inside a project always worked, because there npm links the real package's command of the same name.
 
 There is no `arch-lang` on npm. npm refused it (403, "Package name too similar to existing package archlang"), so
 nobody else can take it either. That existing `archlang` on npm belongs to someone else and has nothing to do

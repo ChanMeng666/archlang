@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
   page `npx -y archlang-3d`.
 
+### Fixed
+
+- `@chanmeng666/archlang-mcp`: after `npm i -g archlang-mcp`, the command ended at once without starting the server.
+  It starts now; install `archlang-mcp` again to get it. `npx archlang-mcp` was not affected.
+
 ## [1.91.0] - 2027-01-02
 
 ### Added
