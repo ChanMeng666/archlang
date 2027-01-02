@@ -2996,7 +2996,9 @@ door and the only way in reads as the balcony. It reports; it does not read the 
 The enclosure rules compare the rooms with the walls. `W_BOUNDARY_NO_WALL` fires when two
 rooms share an edge and more than a doorway's width of it (900 mm) has no wall, door, cased
 opening or fixed counter on it. The clear width ends at the wall face, including where
-a partition turns along the shared edge or meets a curved end wall. With only end walls,
+a partition turns along the shared edge or meets a curved end wall. A wall that
+meets the shared line square and ends on it closes its thickness of it, as it would 10 mm past it. Where
+the two rooms are drawn to a partition's faces, that line is midway between them. With only end walls,
 the rooms still have no wall between them. The suggested partition reaches the wall
 centreline so rounding cannot leave a sliver open. Two rooms that are each kitchen,
 dining or living are an open-plan pair and are exempt. An outlined counter closes only

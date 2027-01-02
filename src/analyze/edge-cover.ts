@@ -193,11 +193,19 @@ function faceReach(k: number, d: number, cos: number, sin: number): number {
 }
 
 /**
+ * An end written on the line, square to it, is read as at least this far past it (mm): a T-joint is
+ * written with its end on the other wall's centreline. Square means that this much closes the whole thickness.
+ */
+const END_PAST_MM = 10;
+
+/**
  * Cut a non-parallel wall by the edge line. In edge coordinates a wall
  * through (station, -d) meets the line between its two offset faces.
  * First clip to the square ends by projecting onto the wall direction
- * without normalising it. A cap resting on the line does not
- * cross it. Intentional open runs only back their own boundary.
+ * without normalising it. A square end written on the line counts
+ * as {@link END_PAST_MM} past it, unless `joined` names that point (the joint is measured by
+ * {@link joinedCover}). A sloping end covers the part of its section that is there.
+ * Intentional open runs only back their own boundary.
  */
 function crossingCover(
   covered: Array<[number, number]>,
@@ -208,6 +216,7 @@ function crossingCover(
   len: number,
   s: Run,
   turn: number,
+  joined: ReadonlySet<string>,
   endCover?: EndCover,
 ): void {
   if (s.openRun || !s.thickness) return;
@@ -215,8 +224,8 @@ function crossingCover(
   const sy = s.b.y - s.a.y;
   const dx = s.a.x - a.x;
   const dy = s.a.y - a.y;
-  const start = dx * sx + dy * sy;
-  const end = (s.b.x - a.x) * sx + (s.b.y - a.y) * sy;
+  let start = dx * sx + dy * sy;
+  let end = (s.b.x - a.x) * sx + (s.b.y - a.y) * sy;
   const dot = (b.x - a.x) * sx + (b.y - a.y) * sy;
   let lo = 0;
   let hi = len;
@@ -224,6 +233,20 @@ function crossingCover(
   // Reconstructing the shared line can displace a perpendicular cap by
   // float dust. These projections use the unnormalised wall direction.
   const eps = VERTEX_EPS * sl;
+  const cos = dot / (len * sl);
+  const sin = Math.abs(turn) / sl;
+  const k = s.thickness / 2;
+  if (k * Math.abs(cos) <= END_PAST_MM * sin) {
+    // How far past the line each end is, along the wall. Only the nearer one can be the joint.
+    const first = (sl * (dx * uy - dy * ux)) / turn;
+    const last = sl - first;
+    const past = Math.min(first, last);
+    const at = first <= last ? s.a : s.b;
+    if (past >= -VERTEX_EPS && past < END_PAST_MM && ((at === s.a ? s.before : s.after) || !joined.has(pointKey(at)))) {
+      if (at === s.a) start -= (END_PAST_MM - past) * sl;
+      else end += (END_PAST_MM - past) * sl;
+    }
+  }
   if (Math.abs(dot) <= eps) {
     if (start > eps || (start >= -eps && !s.before) || end < -eps || (end <= eps && !s.after)) return;
   } else {
@@ -231,11 +254,8 @@ function crossingCover(
     hi = Math.min(len, ((dot > 0 ? end : start) * len) / dot);
     if (hi <= lo) return;
   }
-  const cos = dot / (len * sl);
-  const sin = Math.abs(turn) / sl;
   const station = dx * ux + dy * uy;
   const d = Math.sign(turn) * (dx * uy - dy * ux);
-  const k = s.thickness / 2;
   lo = Math.max(lo, station - faceReach(k, -d, cos, sin));
   hi = Math.min(hi, station + faceReach(k, d, cos, sin));
   if (hi > lo && !endCover?.(lo, hi)) covered.push([lo, hi]);
@@ -369,7 +389,7 @@ export function sharedEndFaces(
 
 /**
  * The runs of a straight edge `a`→`b` backed by walls, clipped to the edge,
- * as intervals in mm from `a` (unmerged, in `segs` order). Wet rooms and captions use
+ * as intervals in mm from `a` (unmerged, crossing walls last). Wet rooms and captions use
  * {@link perimeterReach} for parallel walls. Wet rooms also count crossings.
  * A {@link WallBodyTest} instead measures the strip between
  * two rooms for `W_BOUNDARY_NO_WALL` and related checks, independently of `tol`.
@@ -390,6 +410,7 @@ export function edgeWallCover(
   const wet = test === "wall" || test === "axis";
   const endCover = typeof test === "object" ? test.endCover : undefined;
   let joins: Ends | undefined;
+  const crossing: Array<[wall: Run, turn: number]> = [];
   pay?.(segs.length);
   for (const s of segs) {
     if (s.arc) {
@@ -405,7 +426,7 @@ export function edgeWallCover(
     } else if (test === "axis") {
       // Retain the rectangle rule's absolute parallel test and midpoint.
       if (Math.abs(turn) >= 1e-6) {
-        crossingCover(covered, a, b, ux, uy, len, s, turn);
+        crossing.push([s, turn]);
         continue;
       }
       const fixed = ux ? a.y : a.x;
@@ -417,8 +438,7 @@ export function edgeWallCover(
       if (Math.abs(turn) / sl > 1e-9) {
         // A common line needs exactly the wet-room slice. Widening it to
         // a strip by even an epsilon changes rounding at a sloping face.
-        if (test === "wall" || (test.halfGap === 0 && endCover))
-          crossingCover(covered, a, b, ux, uy, len, s, turn, endCover);
+        if (test === "wall" || (test.halfGap === 0 && endCover)) crossing.push([s, turn]);
         continue;
       }
       if (test === "wall") {
@@ -444,6 +464,13 @@ export function edgeWallCover(
     const hi = Math.min(len, Math.max(t1, t2));
     if (hi > lo) covered.push([lo, hi]);
   }
+  if (!crossing.length) return covered;
+  // In the shared-room rule a wall that turns off the run keeps its drawing endpoint at the joint:
+  // `sharedEndFaces` measures that turn, but for a demolished run, which has no joint.
+  const joined = new Set<string>();
+  if (typeof test === "object")
+    for (const [s] of test.returns ?? []) if (!s.openRun) joined.add(pointKey(s.a)).add(pointKey(s.b));
+  for (const [s, turn] of crossing) crossingCover(covered, a, b, ux, uy, len, s, turn, joined, endCover);
   return covered;
 }
 

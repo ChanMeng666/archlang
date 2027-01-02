@@ -131,7 +131,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the plan is turned or mirrored. Where the middle of such a piece is off the piece and it stands across a room line, it
   could count in one room as drawn and in the next one under `rotate 180`, and `W_ROOM_MISSING_DEFINING` then named the other room.
   Its `label` stands at the same point of the piece too, unless the text does not fit there. Such a piece can count in the other
-  room than before, and its label can move. Room labels do not move.
+  room than before, and its label can move. The point a room's own label starts from does not change.
+- **Behaviour change.** `W_BOUNDARY_NO_WALL` and `W_ROOM_NOT_ENCLOSED` now count a wall that ends exactly on the
+  line they measure, which is how a T-joint is normally written. Before, it counted only if it ran past the line.
+  A 200 mm wall ending in the middle of a 1500 mm opening leaves 650 mm on each side. The first check is now
+  silent there and the second says 1300 mm. A gap that stops at such a wall is given to its face, so a reported
+  length can be shorter by half a wall thickness at each end. A wall that ends on the line at a clear slope
+  counts as before: the part of it that is on the line. Where the two rooms are drawn to a partition's faces,
+  `W_BOUNDARY_NO_WALL` counts a wall that ends on the partition's centreline too.
+  [Analysis](https://archlang.uk/analysis).
 
 ### Added
 
