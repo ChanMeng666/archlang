@@ -439,7 +439,7 @@ const BASELINE: [string, string][] = [
   ["examples/hexagon-pavilion.arch", "d1c5fca808cd70c307fcc14208da88dd66a6bae6bb1d86f7cda5bd1562008a83"], // RM9.949 (was 061a1c19); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b00f94c8).
-  ["examples/hillside-villa.arch", "51e84d9a7f7339b614effe42cb470a4cf56356b8983c3ccb35b78eb3b6ca44b7"], // RM9.820: overall size rounded to 0.01 mm (was 5be35231). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
+  ["examples/hillside-villa.arch", "4db3044804bdbfd58e3ae39089cdc8723f54ea3f7d355ec3d87c9c814f57d767"], // RM9.949 (was 5be35231): a sliding door is read by its one moving panel, or the example door changed; RM9.820: overall size rounded to 0.01 mm (was 5be35231). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
@@ -781,7 +781,7 @@ const BASELINE: [string, string][] = [
 
   // RM9.667: round deducted stamps once (was 3c6ec179).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6c17a5af).
-  ["test/stair-facts-fixtures/haus_winders.arch", "ff7be6101556e43474452acc97dc6816308197a4702349f0058d0d525f3d5d29"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c8bba84). RM9.516: a default sill is marked `sill_default` (was 71eaf509)
+  ["test/stair-facts-fixtures/haus_winders.arch", "0c7844d75b1a75bc932b0585a47b30c039662b40f12dfb65e86799f69da35ee5"], // RM9.949 (was ff7be610): a sliding door is read by its one moving panel, or the example door changed; RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c8bba84). RM9.516: a default sill is marked `sill_default` (was 71eaf509)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6ce68c5d).
   ["inline:load-bearing-words-as-names", "5ffcc4c4db8ab656100574855801d1f175df48b44f63744c618aa834d538bea5"],

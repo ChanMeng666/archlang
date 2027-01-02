@@ -70,7 +70,8 @@ export const STAIR = digestTable("STAIR", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 85976218). RM9.594: `W_DOORWAY_BLOCKED` names the second piece in the approach, `sun_lounger`, under the accessibility profile (was 025065cf); RM9.551: lint hints name a change that was tried (was 1df930f9); RM9.552: door hints offer only what fits (was 2237773d); RM9.520: window_10 moves 28.3 mm onto its arc (was 7b093921); RM9.496: swing gap wording (was 282174c2); RM9.299: dishwasher, dryer, fridge redrawn (was d9ba5869). net room stamps and basis note (was 9a79dc59); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 0bade3f4); SR7.73: lounger drawn along its length (was 02886ed9); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f7b5023); SR7.1 (was 17c592eb; chains stand off the building, not the ground); SR7.37 (was b82eb6d4; label mask); H10: +32 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; RM1.3b, see test/byte-identity-baseline.ts; RM1.3b overlay, see test/byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header of test/block-stair-byte-identity.test.ts (was 6a0a3529); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c9f89e9a); CV11-examples (was 2ddd96e7): example source edited (hob landings added); see the header of test/corner-window-byte-identity.test.ts (was 6a0a3529); see the header of test/gaps-byte-identity.test.ts (was 6a0a3529); see the header of test/shared-grid-byte-identity.test.ts (was 6a0a3529); see the header of test/sheet-text-byte-identity.test.ts (was 6a0a3529); see the header of test/void-rail-byte-identity.test.ts (was 6a0a3529); see the header of test/window-kinds-byte-identity.test.ts (was 6a0a3529); see the header of test/floor-materials-byte-identity.test.ts (was 6a0a3529); see the header of test/slab-clear-byte-identity.test.ts (was 6a0a3529)
   // RM9.820: overall size rounded to 0.01 mm (was 8fa6dc6e).
-  ["e16f5a421f570641e5be4f75920cb654ab73fc694686c470d94ff27dc3ee941a", "examples/hillside-villa.arch"],
+  // RM9.949 (was 8fa6dc6e): a sliding door is read by its one moving panel, or the example door changed.
+  ["b957aa542b24029f802ff1d224347139cebf001a32afe3d0f443f5f9bd721a05", "examples/hillside-villa.arch"],
 
   // RM9.552: door hints offer only what fits (was d6ba2984); RM9.496: swing gap wording (was 1b98f00a). net room stamps and basis note (was 8fa9d598); CV11-examples (was 943cb8db): example source edited (hob landings added)
   ["05aa1792db585e01cbde151ead44eb38cf055893c8d15a4dbdf0bf64f0a5e524", "examples/imports.arch"],
@@ -258,8 +259,9 @@ export const STAIR = digestTable("STAIR", [
   ],
 
   // net room stamps and basis note (was 8f2476a7)
+  // RM9.949 (was 8e570be0): a sliding door is read by its one moving panel, or the example door changed.
   [
-    "8e570be00c4e646bfca76dc464a9fdf2a2b021e946b3f71e6960b1ee63d8c934",
+    "5d601b49b1f95aee00dbfdf6716e335288e2f48c0df03432821ce1b3b8b8e682",
     "test/defect-corpus/stair-safety/swing-at-stair-foot.arch",
   ],
 
@@ -270,8 +272,9 @@ export const STAIR = digestTable("STAIR", [
   ],
 
   // net room stamps and basis note (was c3caa0da)
+  // RM9.949 (was 98aa570b): a sliding door is read by its one moving panel, or the example door changed.
   [
-    "98aa570b74b84039d399117f9f03602936b0700bec7f2c48818701ab09341d83",
+    "c5d2fefb11bdbecd5ed5027e2eae7d5c752c4de107666b202638474120c1ba9b",
     "test/defect-corpus/stair-safety/swing-over-stair.arch",
   ],
 
@@ -391,7 +394,8 @@ export const STAIR = digestTable("STAIR", [
   // RM9.718 (was adc92e08). W_HABITABLE_NO_WINDOW hint only.
   // RM9.952 (was 1ee601aa): `W_OPENING_OVERLAP` also points at the other opening.
   // RM9.905 (was 85d0926d). W_HABITABLE_NO_WINDOW hint only.
-  ["a70527c807f7da6443faa1ea56d384f3b88d2347f624f7e30a25805c75153c14", "inline:door-positions"],
+  // RM9.949 (was 85d0926d): a sliding door is read by its one moving panel, or the example door changed.
+  ["07a117e7042b2fccb5bad807cecb1b9cd0beae2028d99bbd7b9b7506a46abd5e", "inline:door-positions"],
 
   // refused as it was, in the same steps: `E_UNKNOWN_REF` and `E_DATUM_UNPLACED` now name the room the line wrote, not `.top` (#401 residue); AF2 (was b699986d): `E_LAYOUT_REF` on room e is spanned on its unknown id `nowhere`, not the statement, and the search for a near room id charges 8 steps (1027 -> 1035); SVG, lint() and every other diagnostic are unchanged, and main's span and steps put back give b699986d; AF9 (was 49ed81b6): `E_OPENING_DATUM` on d4 (no position) and d5 (`at 800`, no datum) gains a has-placeholders fix and `E_OPENING_NIB` on d7 a maybe-incorrect move to `at 600 from start`, in `compile().diagnostics` and `describe().diagnostics`, and the refusal paths' search charges 49 steps (1035 -> 1084); SVG, lint(), every message and hint are unchanged, and with those fixes taken out and main's steps put back the old digest returns
   // RM9.657 (was b5fc44cd): d5's bare offset gets two checked ends in compile and describe.

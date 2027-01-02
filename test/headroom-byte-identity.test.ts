@@ -72,7 +72,7 @@ const BASELINE: [string, string][] = [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 87c812dd). RM9.299: dishwasher, dryer, fridge redrawn (was 11d02fc0)
   // RM9.820: overall size rounded to 0.01 mm (was 5853b8e1).
-  ["230b7c76c1755c63c3181ed630c7b6d18f2207fa54cbfc5ae90e8a7e4b78c252", "examples/hillside-villa.arch"],
+  ["a16e42dd2aa6d36a9bee85a49249a9b612aba0416d49a4350670d893d1712338", "examples/hillside-villa.arch"], // RM9.949 (was 5853b8e1): a sliding door is read by its one moving panel, or the example door changed
 
   ["b5f12eb41bdf007abfdcf33bf3348d67d0eb381d8760e5a4adb1553745716572", "examples/imports.arch"],
 

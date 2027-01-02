@@ -75,7 +75,7 @@ const BASELINE: [string, string][] = [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was f9122914). RM9.299: dishwasher, dryer, fridge redrawn (was aa47d59c)
   // RM9.820: overall size rounded to 0.01 mm (was 7350d953).
-  ["6d0592187e69923e8c2f85792d464f901037a5a575b3af162e32f042b5614461", "examples/hillside-villa.arch"],
+  ["1a5b41e0375bcbf90fcc8a4049032be3c106eaa370d7e474ed50cd22eca5c356", "examples/hillside-villa.arch"], // RM9.949 (was 7350d953): a sliding door is read by its one moving panel, or the example door changed
 
   ["a904a0c59a28698c81228b3da7a617202f0130b14b47840781ccea9f1e59c42d", "examples/imports.arch"],
 
@@ -199,7 +199,7 @@ const BASELINE: [string, string][] = [
 
   ["c33adbc037203fc63077ab6d5416d366ae67283f50723c4a3da073c7e10740ab", "inline:woflv-terrace"],
 
-  ["65c636a9a80332c8b598520677a346146c16cc405b06a7cf4373cbb8bf73a47e", "inline:woflv-stair"],
+  ["3a8b6e129f9a2ebf793a6bb227a4a49483117dc35bf13738760753c3fbd35b85", "inline:woflv-stair"], // RM9.949 (was 65c636a9): a sliding door is read by its one moving panel, or the example door changed
 
   ["3680a378bc5c1827f1456d393139073fc91d57cb189ace6ef6b00e309ffd9672", "inline:woflv-column"], // RM9.469: overlay walk goes round columns (was ae1e87a7)
 

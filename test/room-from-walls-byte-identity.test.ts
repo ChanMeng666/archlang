@@ -36,7 +36,7 @@ const subdirectories: [string, string][] = [
   ["examples/lib/fixtures.arch", "80a8255096c22f8c00b13eefce68f55a6e24b13213b93859d77a3050699d9987"],
   ["examples/lib/furniture.arch", "d580f515d7820f3c06a1e8828099e15c67248dbf43c9b0b35932b744c2be8d1c"],
   ["examples/showcase/cafe-bakery.arch", "3a844229d1e0550b90d6528e2f7e7c0f2dfd312fe2914c4114a0239e4b77ccdd"],
-  ["examples/showcase/city-apartment.arch", "6207c9e5edf5c3c671e58089a28956019e7b53653a1601525fc4b7d3ad26b6e4"],
+  ["examples/showcase/city-apartment.arch", "8632c738d53215c164f0589b201a261a5944e8d22d114410d5e315fd244d7551"], // RM9.949 (was 6207c9e5): a sliding door is read by its one moving panel, or the example door changed
   // RM9.820: overall size rounded to 0.01 mm (was 54b6ba7a).
   ["examples/showcase/courtyard-home.arch", "e5e87768a201d7b20670bf9acb00e06017f1c266a720a4a3fe8f9295d80e6d23"],
   ["examples/showcase/drafting-sheets.arch", "bd481bc5de3a8c8571d4d3f420084f5a53f819024856d039d1ebb07c62807b08"],

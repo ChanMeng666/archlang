@@ -149,7 +149,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   [
     "test/main-entrance-fixtures/n3-street-bedroom.arch",
     // RM9.905 (was 0ce9bd0f). W_HABITABLE_NO_WINDOW hint only.
-    "872226b6beacca3c1560b3e94951163277475afe6f470185c20a766720086e9f",
+    "ab1ff11571373513ef05cb5b9d3c52990fe5e02d2f05db65dbe28014e9204359", // RM9.949 (was 0ce9bd0f): a sliding door is read by its one moving panel, or the example door changed
   ],
   // net room stamps and basis note (was b70663aa)
   [

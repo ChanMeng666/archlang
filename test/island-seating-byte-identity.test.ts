@@ -46,7 +46,7 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
 const PLAN_JSON: [digest: string, row: string][] = [
   ["d513a50a2f5fbb78f048bfb2fbbc44caaf6e29689073908c39e4695fbcc504de", "examples/furnished-flat.arch"],
   ["ba0b88d4acfe8a6b2118f29a01392029411d02ca97357e39fa2bf65f7ce553f7", "examples/hillside-villa.arch"],
-  ["2fcca709ec8cc239f1b4514e562f98636981196219489ef5ee62a814d5577131", "examples/showcase/riverside-house.arch"],
+  ["775629a83562a9e59f3ca35ac290848c5ed66e731d0ffaa6fbbb2b39270215fe", "examples/showcase/riverside-house.arch"], // RM9.949 (was 2fcca709): a sliding door is read by its one moving panel, or the example door changed
   ["bdb55bfaca560fdaa4d8606780dcbb7c8749ca914161da6ba2443c8c2135bb8e", "ids seating, stools, behind and edge"],
   ["acc4c9eb26f50c13ce1694b148590ae7849311a8f187b6782ae680a18dc9c095", "component seating called after an island"],
   ["9e74b6aac78ba732c33ef6776bb1b87b389fc4cc98d648d90623cc69a7c2309a", "binding seating set after an island"],

@@ -73,7 +73,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96602d89). RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
   // RM9.820: overall size rounded to 0.01 mm (was 3779f8e0).
-  ["08e845172e3b51c6ab0105396672530177df0e3f8c8c215b79eaccbf6e2ce8bc", "examples/hillside-villa.arch"],
+  // RM9.949 (was 3779f8e0): a sliding door is read by its one moving panel, or the example door changed.
+  ["1c762d74234e4c6c61d570f9101d62d1a64ae69c3f7ca21f2ec14413044d41fc", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -476,7 +477,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 28ef220e). RM9.516: a default sill is marked `sill_default` (was 472f0eff). single rounding of room stamps (was c3d281ef); net room stamps and basis note (was dfa69983); CV11 (was a0f32331): W_HOB_NO_LANDING registered; CV11 (was eaf13d29): the Kueche hint now says the landed set's check spent the clearance allowance (landing-unverified), not no run here. RM9.45 round 4: half-up net rounding (was e7e473cb); RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
   // RM9.667: round deducted stamps once (was 6b1b6ba2).
-  ["7356d79ebae4c2ac3492b161a7a9df2914204c3ef2cef15b92a47eb1b84d5a20", "test/stair-facts-fixtures/haus_winders.arch"],
+  // RM9.949 (was 7356d79e): a sliding door is read by its one moving panel, or the example door changed.
+  ["7a1bc04fad998dffa3aa6db9c04f6a02987527786340666819c09fbba1c26faa", "test/stair-facts-fixtures/haus_winders.arch"],
 
   ["ffd6838397e46cf3c96b41cb00a4fc55f9d3839b9f962646bb3e41b219b5e799", "inline:datum-and-theme-from-once"],
 
@@ -1020,8 +1022,9 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.718 (was 4b213c7d). W_HABITABLE_NO_WINDOW hint only.
   // RM9.952 (was 19cc1f49): `W_OPENING_OVERLAP` also points at the other opening.
   // RM9.905 (was d77acb32). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.949 (was d77acb32): a sliding door is read by its one moving panel, or the example door changed.
   [
-    "a3d2838aefb9c5ec3ea1d289ecdfb33b1c2479c53441a29db230d1fbb67f7589",
+    "a2c2f8a7b82f1aa21c0c410d7dae5bbc3df6cafa2835eaa84fde55147e626a5b",
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:door-positions]",
   ],
 
@@ -1863,23 +1866,26 @@ export const WHOLE = digestTable("WHOLE", [
   // RM1.5b: a printed negative half rounds away from zero (was ad29ef7a)
   // RM9.718 (was 362a4ed6). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 50a9bbcc). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.949 (was 50a9bbcc): a sliding door is read by its one moving panel, or the example door changed.
   [
-    "bf0d910e05d282efbc08e0ddf8fd9a5badaafb73d3cbd06eeb0d5dac8654a2be",
+    "cb29cd37bc2d3a6e9d791922707db6d0fd67ea52f89e53b8a1929fc3a2bf8608",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-every-older-kind]",
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 0114fea3)
   // RM9.718 (was f80c0df7). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 65ec1357). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.949 (was 65ec1357): a sliding door is read by its one moving panel, or the example door changed.
   [
-    "0d4b8bdabb0371ff9c0171bed943c05879cd9c841c8a5df442fb8645f32ea846",
+    "6e486d1d4c6ec135a4b28e76c1d930b28ede22573241ec8955b72d533952c53b",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-narrow-and-double]",
   ],
 
   // RM9.718 (was daa4259a). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 35f4e564). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.949 (was 35f4e564): a sliding door is read by its one moving panel, or the example door changed.
   [
-    "8f50ca4d3b08abbb1f33e069b4b10e940e97bfec824ef5446eab3d1dc21f5c30",
+    "57934923815ad3276cd5c39456c259c27d14f2496ae7068d3509a7b8e37557d0",
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-sliding-mirrored]",
   ],
 

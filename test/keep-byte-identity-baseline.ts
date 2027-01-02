@@ -10,7 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.820 on integration/batch-0102g ed273b822. describe() prints the overall size (bbox, bbox_outer) to 0.01 mm. Ten rows move by that alone:
+ * Taken: RM9.949 merged with RM9.905 and RM9.820, on main 32b839f5b. Three causes, none of them keep code: a sliding door is read by its one moving panel (describe, lint and the error texts validate prints, the stair hint included) and the example plans whose sliding door was too narrow changed it (RM9.949); the W_HABITABLE_NO_WINDOW hint (RM9.905, below); overall sizes round to 0.01 mm (RM9.820). Every row that one card moves alone has the digest it has on that card's own tree. All step counts match.
+ * Before that: RM9.820 on integration/batch-0102g ed273b822. describe() prints the overall size (bbox, bbox_outer) to 0.01 mm. Ten rows move by that alone:
  * with the rounding taken out every previous digest returns. No SVG, lint() or step count moves. Widths and heights below are bbox_outer, in mm.
  * examples/gallery-l.arch. w 12361.260851889278 is 12361.26, h 14361.260851889278 is 14361.26. Previous digest a23df70d.
  * examples/hillside-villa.arch. h 11071.71431429143 is 11071.71. Previous digest bb236a1e.
@@ -22,6 +23,8 @@
  * test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.clean.arch. The same two. Previous digest 4706c7c4.
  * test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch. h 5716.685226452118 is 5716.69. Previous digest c164bc6b.
  * test/plans/plan-soundness/repro/gallery-bench-pinch.arch. h 20333.370452904237 is 20333.37. Previous digest e44af01d.
+ * Before that: RM9.905 on 929118011 with main 0bbe59260, original 359 inputs. Only the W_HABITABLE_NO_WINDOW hint and JSON fix move, in 23 rows: they name a light well, a courtyard and a wall close in front of the door.
+ * Restoring the old wording recovers every previous digest. All step counts match.
  * Before that: RM9.985 on eb953abf5, original 359 inputs. One moves, by lint() alone; its SVG, describe() and steps stay.
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/6-clinic.arch. The reception desk placed against waiting.left has its visitor side at the wall, and W_FIXTURE_BACK_TO_ROOM now says so.
  * Previous digest 9fdfcd270f68ec3aad6525a111d48307d1328a46e26101e1ed63876a72fedd08.
@@ -517,7 +520,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "ab8afe713890a6857df09b8a0f517b56fc0f4e9d88d4984700688a48282e9b3c",
+    "61ef07ba168f345c4c7672c94f840c3c3faa3297ecd274a83af2ff01db8792fc",
     5404,
   ],
   [
@@ -1311,7 +1314,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/daylight/living-bay-no-window.arch",
-    "55e91e812375a2accfb909d521c917172b613f5ca4e13e7153c6a0e5ef14db16",
+    "e5101371e30db34552ee2ff6abf2e1e5f85305f2583a4ddd04f675ac296a3229",
     59,
   ],
   [
@@ -1409,7 +1412,6 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "e28282db811e61b67652547f2634a789aedfdcd2022f991b1fadf3059a45e66c",
     144,
   ],
-  // RM9.952 (was cd946500): `W_OPENING_OVERLAP` also points at the other opening.
   [
     "test/defect-corpus/openings-ignore-walls/bifold-overlaps-window.arch",
     "78aec9c701bf6fd0dac34fe1fb0d0cf7ee6627db12ce408ea8caa6ce545874c4",
@@ -1470,7 +1472,6 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "8ba692d8152b01c5f5a4ef75827a58c805a290176dcb4ea7d948b07e0ec780ef",
     92,
   ],
-  // RM9.952 (was 6f793664): `W_OPENING_OVERLAP` also points at the other opening.
   [
     "test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.arch",
     "1e4d44491b8645e43c3bede602fe73f6dd3a7ab62c922e6ffc41a915c79ea2c2",
@@ -1481,7 +1482,6 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "06509b8581e37671d7f05fc1bfd5e48aab926f072f5a6f958eae609f3c0afd89",
     81,
   ],
-  // RM9.952 (was eb49a615): `W_OPENING_OVERLAP` also points at the other opening.
   [
     "test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.arch",
     "bcddca7c73302b3d90defa36c3e829c8579bc89c658a716eba4885a6299554ed",
@@ -1502,7 +1502,6 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "139d2b8a2c686199d607e5e71ac894477afc5ceebb62774b64caafc49a48c03e",
     159,
   ],
-  // RM9.952 (was 7f477d94): `W_OPENING_OVERLAP` also points at the other opening.
   [
     "test/defect-corpus/openings-ignore-walls/fa-window-overlaps-entry.arch",
     "868f5a81a1fb55d90d10e2e6082cc20c8433eb39a1b8aba12e1e4f5c6cbe166a",
@@ -1543,7 +1542,6 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "d59ab589c5d46397aa75c660420c4cb54a3a502d2f7e99647575af3755454e2e",
     194,
   ],
-  // RM9.952 (was 65a5f5c0): `W_OPENING_OVERLAP` also points at the other opening.
   [
     "test/defect-corpus/openings-ignore-walls/window-overlaps-door.arch",
     "d2e77feb6df6d3791a9b3b52d0e2affd2e07940bdf81e5d1f9e6b75093153c0b",
@@ -1586,7 +1584,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch",
-    "afe3019ca5612e06ff33521fd5b7a4fe84b4c219c88f5cf018b81cafaa320189",
+    "2db70d21a54181d16b2ff217837043ae3139670f5fe88d50b90deecd9e66eaa0",
     99,
   ],
   [
@@ -1766,7 +1764,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/swing-at-stair-foot.arch",
-    "921c81f101c1708e8cc36f853533104399d2b4b7eb6df26c4dbd0f453cf8c5de",
+    "5c3d50187c2510cf8acfc52a5283abd54c1085041a153975e0cb727be5ae3d8c",
     142,
   ],
   [
@@ -1776,7 +1774,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/swing-over-stair.arch",
-    "135dc2bb183753bc26e33ba3e092b79361447db10fb8a2e3c08f1626184b93b1",
+    "33950b3fa5d5b0f7a0028a367ee32176ed6e13ce33fcd9180bf626eaed4e4e80",
     186,
   ],
   [
@@ -1987,7 +1985,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/5-townhouse.arch",
     // RM9.347 bed-head warning and RM9.631 stair void guidance (was 8d3f97a2 and 812bcf95).
-    "ea50e7c92564e32965989073a34686614330bd2d5772faf61f3fba4fc38f39d0",
+    "30d2354fb17eb1169374e56b4e0d9fdc340885556f083ae97dc7bd1de8a6d8d5",
     5274,
   ],
   [
@@ -2022,7 +2020,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/6-clinic.arch",
-    "4a8c3f08ef7d6688273f0ee3fd8df931022db792bab48ecc582e67bc53d071ff",
+    "1e142cb14aaa7a178c05625120796d9db8b253fbb5b95519a4a6e0ef2eefac17",
     2138,
   ],
   [
@@ -2048,7 +2046,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/5-townhouse.arch",
     // RM9.347 bed-head warning and RM9.631 stair void guidance (was 42fdf6c9 and a2b4ffd0).
-    "ee5c4b064e346ef905a4ee79c2d587e34b50ea770aeb81d6b472fff3f6aa0562",
+    "6d49a2a558da34034468ab34659af008b8b10c8d0648a1614ed0e33db6be97a9",
     3706,
   ],
   [
@@ -2172,7 +2170,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/5-townhouse.arch",
-    "60b8f7c4e462328e1010d1815ba84696a6461662135e93abbd4d96d38c231e04",
+    "d3e3a2748550546b2dd31a5c117977e4c392b7d016f89a9954de7dde4daa8bba",
     4982,
   ],
   [
@@ -2218,10 +2216,9 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "20658c0babb13963b7d395e6336a41d300e9d0815520ac7f9c1bb33425427c47",
     500,
   ],
-  // RM9.952 (was 02abbce6): `W_OPENING_OVERLAP` also points at the other opening.
   [
     "test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch",
-    "f67e151b19ce9a7eea67f20ebd569ec1cbce80fbc159d69849cbcfe7607783a5",
+    "494105c5fe21c980bdf4800e0185c786966a8abc9a201dced15fdf97ff42cc30",
     1813,
   ],
   [
@@ -2234,19 +2231,16 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "f30785be955bda3fa6e16fa04959492700071bac3a05ad1d587f90f23348241a",
     1388,
   ],
-  // RM9.952 (was dd453218): `W_OPENING_OVERLAP` also points at the other opening.
   [
     "test/plans/plan-soundness/repro/door-beside-tee-window-overlap.arch",
     "8f833ed674cda7bbd646e69410db73260b013e07e3a5ded99d418fff2b845b08",
     104,
   ],
-  // RM9.952 (was 223dd2c6): `W_OPENING_OVERLAP` also points at the other opening.
   [
     "test/plans/plan-soundness/repro/door-on-tee.arch",
     "31871494492e391354978b0db2b72c6bc3f6b88b266d09c7671097e1492bfc16",
     104,
   ],
-  // RM9.952 (was c7bd3331): `W_OPENING_OVERLAP` also points at the other opening.
   [
     "test/plans/plan-soundness/repro/family-apartment.arch",
     "b68863820d397112874ae7542f1bb503af403dca7ded1682413484889c27ce83",
@@ -2254,7 +2248,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/gallery-bench-pinch.arch",
-    "63cad53d1c61b9d9d301bd27c341ee211bad87501ad99da0e9c8e7d07feaf74f",
+    "78a1ad78c215184a3c0c2b6143ccf9bf82586c156d3cfaed69c383a630e38de3",
     2039,
   ],
   [

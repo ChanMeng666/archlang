@@ -99,7 +99,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0eec775a). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14231 to 17480, for the index's columns (was 742778c4)
   // RM9.820: overall size rounded to 0.01 mm (was 91b369b5).
-  ["examples/hillside-villa.arch", "7de0f71f7ceadb908183bb9437bbcea4bf817f465dafdcaa3dc4231895418d9b"],
+  ["examples/hillside-villa.arch", "bad6f4f590ca854b76a16c3d2160914ab4ea5c14f49446fa8c62819acc273f75"], // RM9.949 (was 91b369b5): a sliding door is read by its one moving panel, or the example door changed
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 926 to 1157, for the index's columns (was 0d6e470b)
   ["examples/imports.arch", "0d2a0c75325dbcf30a42a0cacb581e5cdb46d2f8021687dec643a13bc86d5ebf"],
