@@ -544,7 +544,7 @@ export function windowCover(
           reach: measure === "against" ? w.host!.thickness / 2 + WALL_COLLISION_SLACK_MM : Infinity,
           nearest: Infinity,
         };
-  const spans = "w" in r ? [] : outlineSpans(local, front, "x", take, contact);
+  const spans = "w" in r ? [] : outlineSpans(local, front, "x", take, contact ?? "full");
   if (spans === null) return null;
   if (contact && !("w" in r)) {
     if (spans.length === 0) return null;
@@ -589,10 +589,10 @@ export function hobWindowCover(
 ): WindowCover | null {
   // An outlined cooking surface or low unit is its own body. A rectangular
   // island's inset plate still uses the island itself for wall contact.
-  if (!("w" in body)) return windowCover(band, body, tol, take, "against");
-  return hobNearHost(band, body) <= band.w.host!.thickness / 2 + WALL_COLLISION_SLACK_MM
-    ? windowCover(band, r, tol, take)
-    : null;
+  if ("w" in body && hobNearHost(band, body) > band.w.host!.thickness / 2 + WALL_COLLISION_SLACK_MM) return null;
+  const cover = "w" in body ? windowCover(band, r, tol, take) : windowCover(band, body, tol, take, "against");
+  // A point-like contact must not produce a warning for zero whole millimetres.
+  return cover && cover.covered >= 0.5 ? cover : null;
 }
 
 /**

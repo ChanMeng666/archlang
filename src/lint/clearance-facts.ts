@@ -106,8 +106,8 @@ export type LowUnitFact = TallUnitFact;
 
 /** A window a cooking surface covers, and whether it stands against that window's host. */
 export interface HobWindowFact extends WindowCoverFact {
-  /** The side nearest the host of the piece the hob is in (an island's footprint, not its plate),
-   *  past the host's face (0 when on or into it). */
+  /** Distance past the host face (0 on or into it). For an outline, measure the nearest
+   *  solid part in this window's band. For an inset plate, measure its supporting island. */
   off_face_mm: number;
   /** Covered and against the host: `W_HOB_UNDER_WINDOW` reads it as under the window. */
   under: boolean;
@@ -333,6 +333,8 @@ function hobFacts(ctx: LintContext): HobFact[] {
         if (c === null) return [];
         const near = "w" in body ? hobNearHost(b, body) : c.nearest!;
         const under = pieceHobCover(b, f, tol, takeOutline(ctx));
+        // A refused second read leaves contact unknown. Do not publish it as under: false.
+        if (f.poly && outlinesUnread(ctx)) return [];
         return [
           {
             ...coverFact(b.w, under ?? c),

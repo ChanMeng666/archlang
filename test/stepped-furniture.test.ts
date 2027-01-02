@@ -1,6 +1,13 @@
 /** Local clearance at a step in a furniture outline (RM9.960). */
-import { expect, it } from "vitest";
-import { compile, describe, lint, makeVirtualWorld, repair } from "../src/index.js";
+import { expect, it, vi } from "vitest";
+import { buildLintContext } from "../src/lint/context.js";
+import { exitApproachBlocked } from "../src/lint/rules/doors.js";
+import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import * as allowance from "../src/lint/storey-allowance.js";
+import { lintStoreys } from "../src/lint/storeys.js";
+import { sourceConflicts } from "../src/repair.js";
+import { outlineSpans } from "../src/outline-reads.js";
+import { compile, describe, lint, makeVirtualWorld, repair, resolvePlan } from "../src/index.js";
 
 const plan = (body: string) => `plan "Kitchen" {\n${body}\n}`;
 const placed = (body: string, turn: number, mirror: boolean) =>
@@ -54,13 +61,111 @@ it("keeps the opening clear in repair and counts the remaining blocker only once
 });
 
 it("leaves the gap between two deep ends, even with an extra point along the lip", () => {
-  const points = "(800,100) (1400,100) (1400,349) (1400.5,349) (2700,349) (2700,100) (3100,100) (3100,900) (800,900)";
+  const points = "(800,100) (1399.5,100) (1400,100) (1400,349) (2700,349) (2700,100) (3100,100) (3100,900) (800,900)";
   const boxes = `${opening}furniture island at (800,100) size 600x800
     furniture island at (1400,349) size 1300x551
     furniture island at (2700,100) size 400x800`;
   for (const body of [boxes, atDoor(points), atDoor(reverse(points))]) {
     expect(passage(plan(body))).toEqual({ clear: 1300, warnings: 0 });
   }
+});
+
+it("joins the last half millimetre even before straight vertices are simplified", () => {
+  const ring = [
+    { x: 800, y: 100 },
+    { x: 1399.5, y: 100 },
+    { x: 1400, y: 100 },
+    { x: 1400, y: 900 },
+    { x: 800, y: 900 },
+  ];
+  expect(outlineSpans(ring, { x: 700, y: -350, w: 2600, h: 700 }, "x", () => true)).toEqual([
+    { x: 800, y: 100, w: 600, h: 250 },
+  ]);
+});
+
+const slope = "(800,100) (1300,100) (1549,349) (3100,349) (3100,900) (800,900)";
+const returns = "(700,-900) (3100,-900) (3100,-349) (900,-349) (900,349) (3100,349) (3100,900) (700,900)";
+
+it.each(frames)("stops at the inset on an angled edge, turn $turn mirror $mirror", ({ turn, mirror }) => {
+  for (const ring of [slope, reverse(slope)]) {
+    const src = placed(atDoor(ring), turn, mirror);
+    expect(passage(src)).toEqual({ clear: 1751, warnings: 0 });
+    expect(repair(src).unresolved).toEqual([]);
+  }
+  const blocked = placed(atDoor(lip(348)), turn, mirror);
+  expect(repair(blocked).unresolved.map((r) => r.id)).toEqual(["a.i"]);
+  expect([...sourceConflicts(blocked)!.conflicts.keys()]).toContainEqual(expect.stringContaining("|doorway|"));
+});
+
+it.each(frames)("leaves air between opposite returns, turn $turn mirror $mirror", ({ turn, mirror }) => {
+  const boxes = `${opening}furniture island at (700,-900) size 200x1800
+    furniture island at (900,-900) size 2200x551
+    furniture island at (900,349) size 2200x551`;
+  for (const body of [boxes, atDoor(returns), atDoor(reverse(returns))]) {
+    const src = placed(body, turn, mirror);
+    expect(passage(src)).toEqual({ clear: 2400, warnings: 0 });
+    // The crossbar also straddles the wall. Check repair's doorway verdict in isolation.
+    const keys = [...sourceConflicts(src)!.conflicts.keys()];
+    expect(keys.filter((k) => k.includes("|doorway|"))).toEqual([]);
+  }
+});
+
+it("cuts a faceted corner between its vertices", () => {
+  const corner = "(800,100) (1300,100) (1500,200) (1600,400) (1600,900) (800,900)";
+  // At y = 349 the second facet reaches x = 1574.5.
+  expect(passage(plan(atDoor(corner)))).toEqual({ clear: 1726, warnings: 0 });
+});
+
+const exit = (dy = 0) => `room id=r at (0,0) size 4000x3000
+wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+door on w at 2000 width 1000
+furniture island id=i polygon (1400,${900 + dy}) (2000,${900 + dy}) (2000,${500 + dy}) (2600,${500 + dy}) (2600,${1500 + dy}) (1400,${1500 + dy})`;
+
+it.each(frames)("moves the closest step clear of the exit, turn $turn mirror $mirror", ({ turn, mirror }) => {
+  const check = (dy: number) => {
+    const src = placed(exit(dy), turn, mirror);
+    expect(compile(src).errors).toEqual([]);
+    return lint(src).filter((d) => d.code === "W_EXIT_APPROACH_BLOCKED");
+  };
+  const warnings = check(0);
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]!.message).toContain("stands 400 mm inside");
+  expect(warnings[0]!.hints?.[0]).toContain('Move "a.i" 514 mm further');
+  expect(check(514)).toEqual([]);
+  expect(check(512)).toHaveLength(1);
+});
+
+it("keeps source order when another piece stands closer to the exit", () => {
+  const src = plan(`${exit()}\nfurniture bench id=j at (1700,420) size 200x60`);
+  expect(compile(src).errors).toEqual([]);
+  const warning = lint(src).find((d) => d.code === "W_EXIT_APPROACH_BLOCKED");
+  expect(warning?.hints?.[0]).toContain('Move "i" 514 mm further');
+});
+
+const boundary = `room id=a at (0,0) size 4000x3000
+room id=b at (0,3000) size 4000x3000`;
+function missingWall(body: string) {
+  const src = plan(body);
+  expect(compile(src).errors).toEqual([]);
+  return lint(src).filter((d) => d.code === "W_BOUNDARY_NO_WALL");
+}
+
+it("counts only the part of a counter that crosses the shared room edge", () => {
+  const step = "(0,2400) (4000,2400) (4000,3000) (600,3000) (600,3100) (0,3100)";
+  const boxes = "furniture counter at (0,2400) size 600x700\nfurniture counter at (600,2400) size 3400x600";
+  for (const body of [boxes, `furniture counter polygon ${step}`, `furniture counter polygon ${reverse(step)}`]) {
+    expect(missingWall(`${boundary}\n${body}`)).toHaveLength(1);
+  }
+  expect(missingWall(`${boundary}\nfurniture counter at (0,2400) size 4000x700`)).toEqual([]);
+});
+
+it("distinguishes touching a diagonal shared edge from crossing it", () => {
+  // The shared edge runs along (7,24). Its unit normal has no exact binary representation.
+  const rooms = `room id=a polygon (0,0) (1120,3840) (-1760,4680) (-2880,840)
+room id=b polygon (-2880,840) (-1760,4680) (-4640,5520) (-5760,1680)
+furniture counter polygon (-2304,672) (-1184,4512)`;
+  expect(missingWall(`${rooms} (-1760,4680) (-2880,840)`)).toHaveLength(1);
+  expect(missingWall(`${rooms} (-1856,4708) (-2976,868)`)).toEqual([]);
 });
 
 const glass = `wall id=w exterior thickness 200 { (0,0) (4000,0) }
@@ -150,4 +255,58 @@ it("uses the local span on each floor and each imported placement", () => {
   expect(levels[1]!.clearances!.low_units!.map((u) => u.windows[0]!.covered_mm)).toEqual([400, 400]);
   const warnings = lint(src, { world }).filter((d) => d.code === "W_FURNITURE_OVER_WINDOW");
   expect(warnings.map((d) => d.level)).toEqual([1, 1]);
+});
+
+it("does not report a contact that rounds to zero millimetres", () => {
+  const diamond = "(2500,129.9) (2900,529.9) (2500,929.9) (2100,529.9)";
+  cover(plan(atGlass(diamond)), 0);
+  const hob = plan(atGlass(diamond, "hob"));
+  expect(facts(hob).hobs[0]!.windows[0]!.under).toBe(false);
+  expect(lint(hob).filter((d) => d.code === "W_HOB_UNDER_WINDOW")).toEqual([]);
+  cover(plan(`${glass}furniture bench at (1400.2,100) size 600x500`), 0);
+  cover(plan(`${glass}furniture bench at (1400.5,100) size 600x500`), 1);
+  cover(plan(atGlass(diamond.replace("129.9", "129.5"))), 1, 171);
+});
+
+it("flags an unread opening and keeps the pieces it did measure", () => {
+  const src = plan(`${atDoor(slope)}\nfurniture bench id=j at (2200,100) size 1100x600`);
+  expect(facts(src).doorways[0]!.stretch).toMatchObject({ clear_mm: 651, pieces: ["i", "j"] });
+  const real = allowance.pairAllowance;
+  const limited = vi.spyOn(allowance, "pairAllowance").mockImplementation(() => real({ left: 0 }, 54));
+  try {
+    const partial = facts(src);
+    expect(partial.outlines_unread).toBe(true);
+    expect(partial.doorways[0]!.stretch).toMatchObject({ clear_mm: 1500, pieces: ["j"] });
+  } finally {
+    limited.mockRestore();
+  }
+});
+
+it("reports an unread outline instead of asserting a hob stands clear", () => {
+  const src = plan(atGlass(step(2400, 250), "hob"));
+  expect(facts(src).hobs[0]!.windows[0]!.under).toBe(true);
+  const real = allowance.pairAllowance;
+  const limited = vi.spyOn(allowance, "pairAllowance").mockImplementation(() => real({ left: 0 }, 80));
+  try {
+    const partial = facts(src);
+    expect(partial.outlines_unread).toBe(true);
+    expect(partial.hobs[0]!.windows).toEqual([]);
+  } finally {
+    limited.mockRestore();
+  }
+});
+
+it("files the missed exit read without naming a doorway blocker twice", () => {
+  const { ir, levels } = resolvePlan(plan(exit(-150)));
+  const [storey] = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm);
+  const skipped: string[] = [];
+  const ctx = buildLintContext(storey!.ir, DEFAULT_RULESET, [], storey!.building, (reason) => skipped.push(reason));
+  const real = allowance.pairAllowance;
+  const limited = vi.spyOn(allowance, "pairAllowance").mockImplementation(() => real({ left: 0 }, 80));
+  try {
+    expect(exitApproachBlocked.check(ctx)).toEqual([]);
+    expect(skipped).toContain("plan-budget");
+  } finally {
+    limited.mockRestore();
+  }
 });
