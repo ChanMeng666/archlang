@@ -1378,7 +1378,7 @@ export function main(argv, opts = {}) {
           for (const l of cl.out) log(`#${c.number}: ${l}`);
           dropped.push({
             number: c.number,
-            reason: "CHANGELOG lines outside `[Unreleased]` once merged (a release moved its entry)",
+            reason: cl.reason,
             files: cl.bad,
             with: ["main"],
           });

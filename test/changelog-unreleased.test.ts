@@ -6,7 +6,7 @@ import { changelogVerdict, checkChangelogDiff } from "../scripts/check-changelog
 
 /**
  * `scripts/check-changelog-unreleased.mjs` (CI, every pull request): a PR's CHANGELOG lines land
- * under `## [Unreleased]` or a new release heading. Added links must be absolute. The diffs below
+ * under `## [Unreleased]` or a new release heading. Added links in the root file must be absolute. The diffs below
  * are synthetic full-context diffs (`git diff -U1000000`), one hunk from line 1.
  */
 
@@ -69,7 +69,7 @@ describe("check-changelog-unreleased", () => {
     expect(changelogVerdict(entry("../other.md"), { exempt: true }).out.join("\n")).toContain("relative link");
   });
 
-  it("checks release additions, images, reference definitions, fragments and nested changelogs", () => {
+  it("checks release additions, images, reference definitions, and fragments", () => {
     for (const [text, path] of [
       ["[tool](tools/receiver/)", "tree/main/tools/receiver/"],
       ["![plot](/img/plot.png)", "blob/main/img/plot.png"],
@@ -81,8 +81,73 @@ describe("check-changelog-unreleased", () => {
       expect(changelogVerdict(d).code, text).toBe(1);
       expect(checkChangelogDiff(d).violations[0]).toContain(`https://github.com/ChanMeng666/archlang/${path}`);
     }
-    const pkg = diff([...HEAD, ["+", "[guide](../guide.md)"]]);
-    expect(checkChangelogDiff(pkg, "packages/x/CHANGELOG.md").violations[0]).toContain("blob/main/packages/guide.md");
+  });
+
+  it("applies the Release link rule only to the root, keeping placement checks everywhere", () => {
+    const entry = diff([...HEAD, ["+", "[guide](../guide.md)"]]);
+    expect(checkChangelogDiff(entry).violations[0]).toContain("blob/main/guide.md");
+    for (const file of ["packages/x/CHANGELOG.md", "editors/vscode/CHANGELOG.md"]) {
+      expect(changelogVerdict(entry, { file }).code).toBe(0);
+      const misplaced = diff([...HEAD, [" ", "## [1.0.0]"], ["+", "[guide](../guide.md)"]]);
+      const verdict = changelogVerdict(misplaced, { file });
+      expect(verdict.code).toBe(1);
+      expect(verdict.out.join("\n")).toContain(file);
+      expect(verdict.out.join("\n")).not.toContain("absolute");
+    }
+  });
+
+  it.each([
+    ["+", " ", 7],
+    [" ", "+", 8],
+    ["+", "+", 7],
+  ] as const)("reports a folded link once at its first added line (%s, %s)", (a, b, line) => {
+    const entry = (target: string) =>
+      diff([...HEAD, [a, "- [testing"], [b, `  guide](${target})`]]).replaceAll("\n", "\r\n");
+    const { violations } = checkChangelogDiff(entry("docs/testing.md"));
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain(`CHANGELOG.md:${line}: relative link`);
+    const url = "https://github.com/ChanMeng666/archlang/blob/main/docs/testing.md";
+    expect(violations[0]).toContain(url);
+    expect(checkChangelogDiff(entry(url)).violations).toEqual([]);
+  });
+
+  it("counts a new middle line and ignores untouched links in the same paragraph", () => {
+    const d = diff([
+      ...HEAD,
+      [" ", "- [existing](old.md) [testing"],
+      ["+", "  and debugging"],
+      [" ", "  guide](docs/testing.md) followed by [old](old.md)"],
+      ["+", "  extra words"],
+    ]);
+    const { violations } = checkChangelogDiff(d);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain("CHANGELOG.md:8");
+    expect(violations[0]).toContain("blob/main/docs/testing.md");
+  });
+
+  it("keeps a backslash literal at the end of a code span", () => {
+    const code = diff([...HEAD, ["+", "`[sample](ignored.md) dir\\`"]]);
+    expect(checkChangelogDiff(code).violations).toEqual([]);
+  });
+
+  it("still checks prose after a code span ending in a backslash", () => {
+    const prose = diff([...HEAD, ["+", "`dir\\` [real](docs/testing.md) and `next`"]]);
+    expect(checkChangelogDiff(prose).violations[0]).toContain("blob/main/docs/testing.md");
+  });
+
+  it("distinguishes reference destinations from footnotes and bracketed prose", () => {
+    const d = diff([
+      ...HEAD,
+      ["+", "[^1]: docs/testing.md"],
+      ["+", "[core]: 文字"],
+      ["+", "[core]: normal prose."],
+      ["+", "[guide]: docs/testing.md"],
+      ["+", "[^2]: see [other](README.md)"],
+    ]);
+    const { violations } = checkChangelogDiff(d);
+    expect(violations).toHaveLength(2);
+    expect(violations[0]).toContain("CHANGELOG.md:10");
+    expect(violations[1]).toContain("CHANGELOG.md:11");
   });
 
   it("reads fences in new-file context and distinguishes examples from links beside them", () => {
