@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A roof plan writes the level of a mono-pitch roof's high side when the roof is written with `edges` too
+  (`edges eave verge verge verge`). Only `rise` had it. Scene3D and the 3D preview do not change.
+
 ## [0.23.0] - 2027-01-01
 
 ### Added
