@@ -470,7 +470,7 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
   // the walls and connectors charged themselves): a wall's crossing test builds and clips its
   // body, and every closing counter on the storey is read, wherever it stands.
   // The stretches covered (at most two a wall and one a connector) are then sorted.
-  // End faces only trim the result, so a joint adds no interval to that sort.
+  // Joined faces trim the result separately, leaving the drawing endpoints intact.
   chargeBoundaryReads(
     BOUNDARY_SEGMENT_READS * hit.segs.length +
       BOUNDARY_LINK_READS * hit.links.length +
@@ -496,12 +496,12 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
     if (hi >= len - EPS) finish = Math.min(finish, lo);
     return lo <= EPS || hi >= len - EPS;
   };
-  const outside: WallBodyTest["outside"] = [];
+  const returns: WallBodyTest["returns"] = [];
   const covered = edgeWallCover(p, q, segments, ctx.rules.tolMm, {
     halfGap: sep / 2,
     slack: WALL_BODY_SLACK_MM,
     endCover,
-    ...(canTurn ? { outside } : {}),
+    ...(canTurn ? { returns } : {}),
   });
   // For separated rooms a crossing wall stands on the run where its body spans the gap
   // between the room edges: its body is clipped to that strip and its extent along the run
@@ -562,16 +562,25 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
   const out: OpenStretch[] = [];
   // End faces can only shorten an opening. Wait for the first gap the
   // straight walls and connectors leave, including any trim at either end.
-  let checkEnds = curves.length > 0 || outside.length > 0;
+  let checkEnds = curves.length > 0 || returns.length > 0;
+  let widened: Array<[number, number]> = [];
+  let next = 0;
   for (const [drawLo, drawHi] of gapsOf(covered, len)) {
     if (checkEnds && Math.min(finish, drawHi) > Math.max(start, drawLo)) {
-      chargeBoundaryReads(BOUNDARY_SEGMENT_READS * curves.length + outside.length);
+      chargeBoundaryReads(BOUNDARY_SEGMENT_READS * curves.length + returns.length);
       ctx.work.boundaryRunTests += curves.length;
-      sharedEndFaces(p, q, segments, curves, outside, endCover, chargeBoundaryReads);
+      widened = sharedEndFaces(p, q, segments, curves, returns, endCover, chargeBoundaryReads);
+      chargeBoundaryReads(widened.length + sortReads(widened.length));
+      widened.sort((a, b) => a[0] - b[0]);
       checkEnds = false;
     }
+    // Each return touches an already covered wall, so it can trim a gap
+    // only from one side. Walk both lists in order, also past door spans.
+    while (next < widened.length && widened[next]![0] <= drawLo + EPS) {
+      start = Math.max(start, widened[next++]![1]);
+    }
     const lo = Math.max(start, drawLo);
-    const hi = Math.min(finish, drawHi);
+    const hi = Math.min(finish, drawHi, widened[next]?.[0] ?? len);
     if (hi <= lo) continue;
     const inGap = counters
       .map(([a, b]): [number, number] => [Math.max(a, lo), Math.min(b, hi)])
