@@ -98,6 +98,7 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
     if (s.label) out.push(s.label);
     pushPoint(out, s.labelAt);
     pushFloor(out, s.floor);
+    if (s.floorOffset) out.push(s.floorOffset);
   },
   door: (s, out) => {
     openingLead(out, s);

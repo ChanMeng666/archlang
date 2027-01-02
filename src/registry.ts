@@ -239,6 +239,11 @@ export interface ResolveCtx {
    */
   unplacedWall?(ref: string): boolean;
   /**
+   * Does a room of this storey, in any component of it, write `floor_offset`? Optional (append-only); absent
+   * means no.
+   */
+  floorsVary?(): boolean;
+  /**
    * The plan's `north`, for an element that turns a compass word into a page direction (a
    * `section`'s `look`). Optional (append-only); absent means `up`.
    */
