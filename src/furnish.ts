@@ -168,6 +168,13 @@ const DETAIL: Readonly<Record<string, Detail>> = {
   shower: { tall: true },
 };
 
+function pendingWallCheck(body: boolean | undefined, front: boolean | undefined): Placed["unchecked"] {
+  if (body === undefined) return front === undefined ? "its footprint and the space in front" : "its footprint";
+  return front === undefined ? "the space in front" : undefined;
+}
+
+const frontDepth = (category: string): number => Math.max(frontClearanceMm(category), DETAIL[category]?.front ?? 0);
+
 const hasRun = (use: UseKind): boolean => (FURNISH_TABLE[use] ?? []).some((i) => DETAIL[i.category]?.run);
 
 /** Does `item`, tried as `category`, spill ({@link Detail.spill})? Only a required piece does. */
@@ -760,9 +767,8 @@ export function furnishStage(
         if (body === false) return false;
         const front = p.strip ? offWalls(p.strip) : true;
         if (front === false) return false;
-        if (body === undefined)
-          p.unchecked = front === undefined ? "its footprint and the space in front" : "its footprint";
-        else if (front === undefined) p.unchecked = "the space in front";
+        const unchecked = pendingWallCheck(body, front);
+        if (unchecked) p.unchecked = unchecked;
         return true;
       };
       const reportedUses = new Set<UseKind>();
@@ -914,17 +920,20 @@ export function furnishStage(
         if (!floor) return "the hint did not pass the floor and wall checks";
         // The room had no declarations. The hint is the last one inserted here.
         let wall: boolean | undefined;
+        let front = false;
         for (const e of floor.elements) {
           if (e.kind !== "furniture" || e.room !== room.id) continue;
           wall = offWalls(footOf(e));
+          front = segs.length > 0 && frontDepth(e.category) > 0;
           if (wall === false) return "the hint did not pass the floor and wall checks";
         }
-        // The hint has no geometry of the stage's own. Keep its check result alongside its text.
+        // The hint bypasses Site.fits. Its footprint check says nothing about the front strip.
+        const unchecked = pendingWallCheck(wall, front ? undefined : true);
         return {
           item,
           use,
           text,
-          ...(wall === undefined ? { unchecked: "its footprint" } : {}),
+          ...(unchecked ? { unchecked } : {}),
           rect: { x: 0, y: 0, w: 0, h: 0 },
           strip: null,
           edge: null,
@@ -2307,7 +2316,7 @@ class Site {
     along: number,
     depth: number,
   ): Unowned {
-    const clear = Math.max(frontClearanceMm(category), DETAIL[category]?.front ?? 0);
+    const clear = frontDepth(category);
     const strip: BBox | null =
       clear <= 0
         ? null

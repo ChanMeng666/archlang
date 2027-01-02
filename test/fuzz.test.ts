@@ -32,7 +32,7 @@ import {
 } from "./helpers/arbitrary-plan.js";
 import { NAMED_ADVICE, unnamedAdviceGains } from "./helpers/finish-furnish-shared.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
-import { runs } from "./setup/fast-check.js";
+import { fuzzOptions, runs } from "./setup/fast-check.js";
 
 /**
  * Property-based guards over `compile()` and the source-to-source transforms.
@@ -85,7 +85,7 @@ import { runs } from "./setup/fast-check.js";
 // ---------------------------------------------------------------------------
 
 describe("compile — hostile input", () => {
-  it("never throws and always returns a well-formed result on arbitrary input", () => {
+  it("never throws and always returns a well-formed result on arbitrary input", fuzzOptions(), () => {
     fc.assert(
       fc.property(fc.string(), (s) => {
         const r = compile(s, { noCache: true });
@@ -101,7 +101,7 @@ describe("compile — hostile input", () => {
     );
   });
 
-  it("is deterministic for arbitrary plan-wrapped bodies", () => {
+  it("is deterministic for arbitrary plan-wrapped bodies", fuzzOptions(), () => {
     // Retained deliberately: the ERROR path has to be deterministic too (an error card,
     // a diagnostic order, a span). What it does NOT establish is determinism of the
     // rendering path — that is the next block's job, and this one cannot reach it.
@@ -128,7 +128,7 @@ const errorsOf = (src: string): Diagnostic[] =>
   compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
 
 describe("the grammar-aware arbitrary is honest about what it emits", () => {
-  it("emits only plans that render — no error diagnostic, real geometry", async () => {
+  it("emits only plans that render — no error diagnostic, real geometry", fuzzOptions(60_000), async () => {
     // THE non-vacuity gate for everything below. If the arbitrary ever starts leaking
     // error cases, every law after this point silently degrades toward the old
     // `fc.string()` behaviour — asserting things about `svg === ""` — so this runs first
@@ -145,9 +145,9 @@ describe("the grammar-aware arbitrary is honest about what it emits", () => {
       }),
       { numRuns: runs(200) },
     );
-  }, 60_000);
+  });
 
-  it("reaches the forms it claims to cover", () => {
+  it("reaches the forms it claims to cover", fuzzOptions(), () => {
     // "Coverage over cleverness": an arbitrary that only ever emits one rectangular room
     // proves nothing, and nothing else in this file would notice if it degenerated into
     // that. A fixed seed keeps the assertion stable — it is a statement about the
@@ -210,7 +210,7 @@ describe("the grammar-aware arbitrary is honest about what it emits", () => {
 // ---------------------------------------------------------------------------
 
 describe("compile — determinism on rendering plans", () => {
-  it("is byte-identical across two calls", async () => {
+  it("is byte-identical across two calls", fuzzOptions(30_000), async () => {
     await fc.assert(
       fc.asyncProperty(archPlan, async (src) => {
         await yieldToEventLoop();
@@ -222,9 +222,9 @@ describe("compile — determinism on rendering plans", () => {
       }),
       { numRuns: runs(200) },
     );
-  }, 30_000);
+  });
 
-  it("is transparent to the memo cache", async () => {
+  it("is transparent to the memo cache", fuzzOptions(30_000), async () => {
     // `cache.test.ts` establishes hit/eviction mechanics by example; nothing asserted
     // the thing that actually matters to a caller — that a cached answer is the SAME
     // answer. A memo keyed on too little would show up here and nowhere else.
@@ -238,7 +238,7 @@ describe("compile — determinism on rendering plans", () => {
       }),
       { numRuns: runs(150) },
     );
-  }, 30_000);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -251,7 +251,7 @@ describe("byte-identity under an unrelated addition", () => {
   // generalisation: the control is a feature-free plan from the arbitrary and the
   // treatment is the same plan plus a form that draws nothing.
 
-  it("a `site` block changes no bytes", async () => {
+  it("a `site` block changes no bytes", fuzzOptions(30_000), async () => {
     await fc.assert(
       fc.asyncProperty(planSpec, siteClause, async (spec, site) => {
         await yieldToEventLoop();
@@ -262,9 +262,9 @@ describe("byte-identity under an unrelated addition", () => {
       }),
       { numRuns: runs(120) },
     );
-  }, 30_000);
+  });
 
-  it("wrapping every drawable statement in a `zone` changes no bytes", async () => {
+  it("wrapping every drawable statement in a `zone` changes no bytes", fuzzOptions(30_000), async () => {
     await fc.assert(
       fc.asyncProperty(planSpec, zoneId, async (spec, zone) => {
         await yieldToEventLoop();
@@ -275,9 +275,9 @@ describe("byte-identity under an unrelated addition", () => {
       }),
       { numRuns: runs(120) },
     );
-  }, 30_000);
+  });
 
-  it("the control really is feature-free (so the law is not comparing two treated plans)", () => {
+  it("the control really is feature-free (so the law is not comparing two treated plans)", fuzzOptions(), () => {
     fc.assert(
       fc.property(featureFreePlan, (src) => {
         expect(src).not.toMatch(/^\s*site\b/m);
@@ -293,7 +293,7 @@ describe("byte-identity under an unrelated addition", () => {
 // ---------------------------------------------------------------------------
 
 describe("format — round-trip", () => {
-  it("is idempotent", () => {
+  it("is idempotent", fuzzOptions(), () => {
     fc.assert(
       fc.property(archPlan, (src) => {
         const once = format(src);
@@ -303,7 +303,7 @@ describe("format — round-trip", () => {
     );
   });
 
-  it("preserves the drawing", async () => {
+  it("preserves the drawing", fuzzOptions(30_000), async () => {
     // ┌─────────────────────────────────────────────────────────────────────────────┐
     // │ THIS PROPERTY FOUND A REAL, SHIPPED BUG ON ITS FIRST RUN. Read before        │
     // │ deleting it as slow.                                                        │
@@ -329,7 +329,7 @@ describe("format — round-trip", () => {
       }),
       { numRuns: runs(120) },
     );
-  }, 30_000);
+  });
 
   it("keeps every door kind and its clauses (the regression that property found)", () => {
     // The property above is the general law; this is the specific defect, named, so a
@@ -404,7 +404,7 @@ describe("repair — round-trip", () => {
     );
   }, 120_000);
 
-  it("never breaks a plan it corrects", async () => {
+  it("never breaks a plan it corrects", fuzzOptions(30_000), async () => {
     await fc.assert(
       fc.asyncProperty(archPlan, async (src) => {
         await yieldToEventLoop();
@@ -416,9 +416,9 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(60) },
     );
-  }, 30_000);
+  });
 
-  it("is deterministic and moves no room", async () => {
+  it("is deterministic and moves no room", fuzzOptions(60_000), async () => {
     // `repair` corrects FURNITURE (ADR 0006). A pass that silently moved a wall or a
     // room would be a much larger claim than the transform makes, and the change log
     // would not mention it.
@@ -432,7 +432,7 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(60) },
     );
-  }, 60_000);
+  });
 });
 
 describe("finish — round-trip", () => {
@@ -532,7 +532,7 @@ function fixPass(src: string): string | null {
 describe("applyFixes — convergence", () => {
   const MAX_PASSES = 8;
 
-  it("reaches a fixpoint, and never introduces an error on the way", async () => {
+  it("reaches a fixpoint, and never introduces an error on the way", fuzzOptions(30_000), async () => {
     // Measured over 400 generated plans: 265 need zero passes, 130 need one, 5 need two.
     // MAX_PASSES 8 is therefore slack, not a threshold tuned to pass.
     //
@@ -564,7 +564,7 @@ describe("applyFixes — convergence", () => {
       }),
       { numRuns: runs(60) },
     );
-  }, 30_000);
+  });
 
   it("settles on the plan whose W_DIM_INSIDE fix used to 2-cycle", () => {
     // The regression pin for the 2-cycle, kept on the EXACT plan that failed. Its

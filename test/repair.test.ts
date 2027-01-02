@@ -461,6 +461,144 @@ describe("arch repair", () => {
     ]);
   });
 
+  it("keeps the statement name but finds the resolved blocker of an unnamed piece", () => {
+    const src = SANDWICH.replace("id=b ", "");
+    const r = repair(src);
+    expect(compile(src).errors).toEqual([]);
+    expect(r.source).toBe(src);
+    expect(r.unresolved).toMatchObject([
+      { id: "widget#1", reason: expect.stringContaining('at its final position it overlaps "a" — moving it') },
+    ]);
+  });
+
+  const throughCall = (src: string) =>
+    src
+      .replace("  furniture armchair", "  component Unit() {\n  furniture armchair")
+      .replace("\n}", "\n  }\n  Unit()\n}");
+  for (const [where, draw] of [
+    ["at the root", (s: string) => s],
+    ["in a directly called component", throughCall],
+  ] as const) {
+    it(`keeps the real overlap of the unnamed table ${where}`, () => {
+      const src = draw(
+        seat.replace("table id=late at (3100+0,1500) size 400x400", "table at (2900,1500) size 400x600"),
+      );
+      expect(compile(src).errors).toEqual([]);
+      const r = repair(src);
+      expect(r.source).toBe(src);
+      expect(has(r.source, "W_FURNITURE_OVERLAP")).toBe(true);
+      const table = r.unresolved.filter((u) => u.id === "table#1");
+      expect(table).toMatchObject([{ reason: 'at its final position it overlaps "bench" — adjust manually' }]);
+      expect(src.slice(table[0]!.span!.start, table[0]!.span!.end)).toContain("table at (2900,1500)");
+    });
+
+    it(`withdraws the overlap from an unnamed seat's discarded move ${where}`, () => {
+      const src = draw(
+        seat
+          .replace("armchair id=bench", "armchair")
+          .replace("600x600", "600x600 facing reader")
+          .replace("3100+0", "3350+0")
+          .replace("(2500,3000) size 400x400 facing bench", "(2750,3000) size 300x300"),
+      );
+      expect(compile(src).errors).toEqual([]);
+      const r = repair(src);
+      expect(r.source).toBe(src);
+      expect(has(r.source, "W_FURNITURE_OVERLAP")).toBe(false);
+      expect(r.unresolved.some((u) => u.id === "late")).toBe(false);
+      expect(r.unresolved.find((u) => u.id === "armchair#1" && u.reason.includes("E_FACING_MISS"))?.reason).toContain(
+        'at its final position it penetrates wall "post"',
+      );
+    });
+  }
+
+  it.each([
+    ["W_FIXTURE_FLOATING", "wc", "", "", "is not against a wall"],
+    [
+      "W_DOORWAY_BLOCKED",
+      "table",
+      "wall id=side partition thickness 100 { (3950,0) (3950,4000) }\n  door on side at 1500 width 850 swing out",
+      "",
+      "blocks the clear approach through a door",
+    ],
+    [
+      "W_FURNITURE_ON_STAIR",
+      "table",
+      "stair id=flight at (3600,0) size 900x3100 dir up",
+      "",
+      "stands on a stair's flight or landing",
+    ],
+    [
+      "W_FIXTURE_BACK_TO_ROOM",
+      "wc",
+      "wall id=back partition thickness 100 { (3250,1250) (3900,1250) }",
+      " rotate 180",
+      "has its back to the room (the wall is on its top side)",
+    ],
+  ] as const)("reports %s on the neighbour after replay", (code, kind, obstacle, turn, fault) => {
+    const src = seat.replace(
+      "furniture table id=late at (3100+0,1500) size 400x400",
+      `${obstacle}\n  furniture ${kind} id=late at (3350+0,1300) size 400x400${turn}`,
+    );
+    expect(compile(src).errors).toEqual([]);
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.unresolved.some((u) => u.id === "bench" && u.reason.includes("E_FACING_MISS"))).toBe(true);
+    const codes = lint(r.source).map((d) => d.code);
+    expect(codes).toContain(code);
+    expect(codes).not.toContain("W_FURNITURE_OVERLAP");
+    expect(r.unresolved.filter((u) => u.id === "late").map((u) => u.reason)).toEqual([
+      `${fault} — its coordinates are expressions, so rewriting them would discard that arithmetic — adjust the source`,
+    ]);
+  });
+
+  it("keeps a measured wall when the rest of the check is incomplete", () => {
+    const ir = resolvePlan(seat).ir!;
+    const pieces = ir.elements.filter((f): f is RFurniture => f.kind === "furniture");
+    const check = (left: number) =>
+      finalBlockers(ir, pieces, (n) => {
+        left -= n;
+        return left >= 0;
+      })(pieces[0]!);
+    const partial = Array.from({ length: 80 }, (_, i) => check(i)).filter((s) => s?.includes("work limit"));
+    expect(partial.some((s) => s?.includes('penetrates wall "post"'))).toBe(true);
+    expect(partial.some((s) => s?.includes('has its front against wall "front"'))).toBe(true);
+    expect(check(80)).toBe(
+      'at its final position it penetrates wall "post" and has its front against wall "front" and overlaps "late"',
+    );
+  });
+
+  it("charges only the openings on runs that reach the seat front", () => {
+    const src = seat.replace(
+      "  furniture armchair",
+      "  wall id=remote partition thickness 100 { (0,9000) (24000,9000) }\n  for i in 0..20 { opening on remote at (i*1000+500) width 400 }\n  furniture armchair",
+    );
+    expect(compile(src).errors).toEqual([]);
+    const ir = resolvePlan(src).ir!;
+    const pieces = ir.elements.filter((f): f is RFurniture => f.kind === "furniture");
+    let left = 512;
+    const answer = finalBlockers(ir, pieces, (n) => {
+      left -= n;
+      return left >= 0;
+    })(pieces[0]!);
+    expect(answer).toBe(
+      'at its final position it penetrates wall "post" and has its front against wall "front" and overlaps "late"',
+    );
+  });
+
+  it("quotes each shortened wall and furniture name in the final and trial explanations", () => {
+    const name = "w".repeat(250);
+    const quoted = `wall "${"w".repeat(200)}…"`;
+    const src = seat.replace("id=post", `id=${name}`).replace("id=late", `id=${name}t`);
+    expect(compile(src).errors).toEqual([]);
+    const notes = repair(src).unresolved.map((u) => u.reason);
+    expect(notes).toContain(`proposed move: pushed clear of ${quoted}`);
+    const refusal = notes.find((s) => s.includes("E_FACING_MISS"));
+    expect(refusal).toContain(`penetrates ${quoted} and has its front`);
+    expect(refusal).toContain(`overlaps "${"w".repeat(200)}…"`);
+    const held = repair(SANDWICH.replace("id=w ", `id=${name} `));
+    expect(held.unresolved[0]?.reason).toContain(`would push it into ${quoted},`);
+  });
+
   it("charges the final check before reading the returned floor", () => {
     const ir = resolvePlan(seat).ir!;
     const pieces = ir.elements.filter((f): f is RFurniture => f.kind === "furniture");

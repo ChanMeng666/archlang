@@ -36,7 +36,7 @@
  * micrometres once placed.
  */
 import type { MaterialSlot } from "../materials.js";
-import type { Furniture, Pt } from "../scene3d/types.js";
+import type { Assumption, Furniture, Pt, Um } from "../scene3d/types.js";
 import { C16, S16 } from "./c16.js";
 import { degenerateHoles, prism } from "./extrude.js";
 import {
@@ -44,6 +44,7 @@ import {
   canSeat,
   cabinet,
   clamp,
+  clipPart,
   MAX_DOORS,
   P,
   type Part,
@@ -57,7 +58,7 @@ import {
 import { T0_LIVING } from "./t0-living.js";
 import { T0_OFFICE } from "./t0-office.js";
 import { T0_OUTDOOR } from "./t0-outdoor.js";
-import { T0_UTILITY } from "./t0-utility.js";
+import { type CabinetSection, sectionedCabinet, T0_UTILITY } from "./t0-utility.js";
 import type { Shell } from "./types.js";
 import { minOf } from "../many.js";
 
@@ -613,14 +614,11 @@ function loftShell(p: Part, table: NonNullable<Part["loft"]>): Shell | null {
   return { positions, indices };
 }
 
-/** A part thinner than this (mm) on any axis is left out: a detail the footprint has no room for. */
-const MIN_PART_MM = 1;
-
 /**
  * A family's parts for a piece `W` × `D` mm (local frame), or `null` for a family without a
  * generator (or a seated one beside a core that does not say where its seats are, `seatingUnread`). Every part is clipped to the footprint and to the family's ledgered height, so no ink
  * leaves either on a small or thin piece, and a part the clip leaves thinner than `MIN_PART_MM`
- * is left out. The clip is symmetric about x = 0, so a mirror-symmetric generator stays so.
+ * is left out (`clipPart`). The clip is symmetric about x = 0, so a mirror-symmetric generator stays so.
  */
 export function t0LocalParts(family: string, W: number, D: number): Part[] | null {
   const parts = GENERATORS[family]?.(W, D);
@@ -629,16 +627,8 @@ export function t0LocalParts(family: string, W: number, D: number): Part[] | nul
   const mount = T0_MOUNT_MM[family];
   const out: Part[] = [];
   for (const p of parts) {
-    const q: Part = {
-      ...p,
-      x0: Math.max(p.x0, -hw),
-      x1: Math.min(p.x1, hw),
-      z0: Math.max(p.z0, -hd),
-      z1: Math.min(p.z1, hd),
-      y0: Math.max(p.y0, mount ?? 0),
-      y1: Math.min(p.y1, H),
-    };
-    if (q.x1 - q.x0 >= MIN_PART_MM && q.z1 - q.z0 >= MIN_PART_MM && q.y1 - q.y0 >= MIN_PART_MM) out.push(q);
+    const q = clipPart(p, hw, hd, mount ?? 0, H);
+    if (q) out.push(q);
   }
   // A piece always stands on the floor: when the parts that reach it were left out (a plinth with
   // no room), the lowest parts kept are carried down to it. A wall-hung piece hangs instead.
@@ -678,8 +668,16 @@ export function t0Shells(f: Furniture, floor: number): { shells: Array<Shell | n
     family && cs
       ? t0LocalParts(family, (turned ? f.size.d : f.size.w) / 1000, (turned ? f.size.w : f.size.d) / 1000)
       : null;
-  if (!parts || !cs) return null;
-  const [c, s] = cs;
+  return parts && cs ? placed(parts, f, cs, floor) : null;
+}
+
+/** Local parts turned by the quarter turn `cs` about `f`'s centre and stood at `floor` (`t0Shells`). */
+function placed(
+  parts: readonly Part[],
+  f: Pick<Furniture, "centre" | "mirror">,
+  [c, s]: [number, number],
+  floor: number,
+): { shells: Array<Shell | null>; holesDropped: number } {
   const [cx, cy] = f.centre;
   const flip = f.mirror === true;
   const dropped = { holes: 0 };
@@ -702,6 +700,29 @@ export function t0Shells(f: Furniture, floor: number): { shells: Array<Shell | n
     return { positions, indices, ...(local.slot ? { slot: local.slot } : {}) };
   });
   return { shells, holesDropped: dropped.holes };
+}
+
+/**
+ * A tall cabinet `f` built as `sections`, listed from the floor up, in one case `height` µm high (card
+ * RM9.958; `sectionedCabinet`). The whole piece turns as `t0Shells` turns it, so every front and handle faces
+ * the cabinet's front. `assumptions` are its ledger rows. `null` at a turn that is not a quarter turn; a list
+ * that does not make up `height` throws a `RangeError`. No `.arch` text reaches this yet: the written form is
+ * a later card's, and `buildMesh` never calls it.
+ */
+export function sectionedCabinetShells(
+  f: Pick<Furniture, "id" | "centre" | "size" | "yawDeg" | "mirror">,
+  floor: number,
+  height: Um,
+  sections: readonly CabinetSection[],
+): { shells: Array<Shell | null>; holesDropped: number; assumptions: Assumption[] } | null {
+  const cs = quarter(-f.yawDeg);
+  const [w, d] = cs !== null && cs[1] !== 0 ? [f.size.d, f.size.w] : [f.size.w, f.size.d];
+  const { parts, defaults } = sectionedCabinet(w / 1000, d / 1000, height, sections);
+  if (!cs) return null;
+  return {
+    ...placed(parts, f, cs, floor),
+    assumptions: defaults.map((row) => ({ kind: "furniture", id: f.id, ...row, provenance: "default" })),
+  };
 }
 
 const worktops = new Set(["t0:counter", "t0:kitchen_sink", "t0:stove", "t0:cooktop", "t0:dishwasher"]);

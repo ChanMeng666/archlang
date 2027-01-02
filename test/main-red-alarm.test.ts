@@ -301,6 +301,21 @@ describe("main-red.yml: a green run closes the issue", () => {
     expect(await closes({ step: RECORDS, runs: { 1: red }, greens: { 2: RECORDS } })).toBe(false);
   });
 
+  it("a records run does not while a run it leans on, back to the last full one, is not green, listed or not (TR26)", async () => {
+    const o = { step: RECORDS, runs: { 1: green } };
+    expect(await closes({ ...o, greens: { 8: RECORDS, 7: CODE } })).toBe(true);
+    expect(await closes({ ...o, greens: { 8: RECORDS }, reds: [7] })).toBe(false);
+    expect(await closes({ ...o, greens: { 7: CODE }, reds: [8] })).toBe(false);
+    // Behind the anchor, or newer than the records run: not what it leans on.
+    expect(await closes({ ...o, greens: { 8: CODE }, reds: [7] })).toBe(true);
+    expect(await closes({ ...o, greens: { 8: CODE }, reds: [10] })).toBe(true);
+    // No anchor to be found, or no list.
+    expect(await closes({ ...o, greens: { 8: RECORDS, 7: RECORDS } })).toBe(false);
+    expect(await closes({ ...o, greens: null })).toBe(false);
+    // A code run leans on nothing.
+    expect(await closes({ step: CODE, runs: { 1: red }, reds: [8] })).toBe(true);
+  });
+
   it("a listed run that cannot be read leaves the issue open, without failing the alarm", async () => {
     expect(await closes({ step: RECORDS })).toBe(false);
   });
