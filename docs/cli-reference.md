@@ -415,6 +415,7 @@ semantic facts: rooms, areas, adjacency, what doors connect
 | `--select <key[,key…]>` | emit only these top-level keys of the --json object (rooms, doors, totals, access, circulation, freedom, …); the ok/plan/units/diagnostics envelope is always kept |
 | `--level <n>` | report this storey of a multi-storey plan as the top-level facts (a DISPLAY filter — `ok` and the exit code still weigh the whole plan) |
 | `--facts <symmetry\|syntax\|depends\|clearances\|quantities\|stairs\|headroom\|woflv\|walls\|provenance\|egress[,…]>` | also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings; and the front clearance the catalogue lists for each piece of furniture) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, the riser on the storey height when the plan authors heights, and in `under_roof` the clear height at the head and along the footprint of a stair that arrives under a sloped roof, or `clear_height_omitted` if the slab above prevents measurement) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known) and `walls` (per storey, every wall as drawn, one row a wall in the order of `heights.walls[]`: its centreline points, thickness, category and status, and on a piece `walls from rooms` derived, the `derived_walls[]` name it is a piece of and its ring or its two rooms; a run `open between` voids over its whole clear span is a row too, marked `open.whole`, though no wall is built there; an empty list on a storey with no wall) and `provenance` (per storey and element, how its position was written: at written numbers, computed from names or room edges, relative to another element, or derived; the loop, component and placed instance around it; and each room written at numbers that stands exactly where a relation would put it, with the clause to write) and `egress` (for the whole building, rooms point into `nodes` for compulsory crossings and `steps` for the shortest route and any pair that shares no door, opening or flight; a balcony, a roof deck or an enclosed courtyard is not the outside, a lift is not walked, nothing inside a room is read, and nothing is measured against a code); absent by default |
+| `--sources` | also say where each element is written: `sources` gives a span in UTF-16 code units, and the file when it was imported. `--select` keeps it, and `--room` and `--zone` do not narrow it |
 | `--waste <pct>` | with the `quantities` fact, also report `floor_area_with_waste_m2` = the net floor area × (1 + pct/100), pct from 0 to 100; absent unless given |
 | `--import-root <dir>` | read `import`ed .arch files up to 1 MiB under this directory (default: working directory) or the entry directory (working directory for stdin). Paths outside both roots, other extensions and larger files are refused |
 | `--json` | structured result on stdout, messages on stderr |
@@ -425,6 +426,9 @@ semantic facts: rooms, areas, adjacency, what doors connect
 ```bash
 # rooms, areas, adjacency, door connections, caption, freedom — confirm the plan means what you intended
 $ archlang describe plan.arch --json
+
+# each piece with the span of its statement and of the clause that places it, to write a change back
+$ archlang describe plan.arch --sources --select furniture --json
 
 # describe source piped on stdin, no temp file
 $ archlang describe - --json < plan.arch
@@ -859,6 +863,7 @@ the CLI manifest, the whole CLI API as structured data
 
 | Flag | Does |
 | --- | --- |
+| `--fixtures` | print the furniture catalogue instead: for each word its default size, the clear floor asked in front of it and the limits on a written size, in mm |
 | `--json` | structured result on stdout, messages on stderr |
 
 **Examples**
@@ -866,6 +871,9 @@ the CLI manifest, the whole CLI API as structured data
 ```bash
 # discover every command, flag, format, and error code in one call
 $ archlang manifest --json
+
+# how large each piece of furniture is by default, before placing one: `fixtures[]` has `default_size`, `front_clear`, `long_side` and `smallest`
+$ archlang manifest --fixtures --json
 ```
 
 ### `archlang doctor`

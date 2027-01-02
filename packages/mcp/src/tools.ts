@@ -548,7 +548,11 @@ const DESCRIBE_ENVELOPE: readonly string[] = ["ok", "plan", "units", "diagnostic
 /** Why `select` is refused before any work, or `undefined`: an unknown field as the CLI finds it, with every real name. */
 function selectRefusal(core: NarrowingCore, keys: readonly string[], cutsStoreys: boolean): string | undefined {
   if (keys.length === 0) return "`select` names no field: give one, or several with commas";
-  const optIn: readonly string[] = DESCRIBE_FACTS;
+  // `sources` is opt-in too, by an option of its own (`describe --sources`).
+  const optIn: readonly string[] = [...DESCRIBE_FACTS, "sources"];
+  // Before the names are read: a core older than the option does not know this one.
+  if (keys.includes("sources"))
+    return "`sources`, where each element is written, is an extra this tool does not compute; `archlang describe --sources` on the command line does";
   const bad = core.unknownDescribeKey(keys);
   if (bad) {
     // No hint towards a fact this tool would then refuse.

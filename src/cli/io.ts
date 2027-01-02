@@ -226,6 +226,10 @@ export interface Args {
   listTemplates?: boolean;
   /** `--check-updates`: (doctor) also ask the npm registry for the latest version. */
   checkUpdates?: boolean;
+  /** `--sources`: (describe) say where each element is written. */
+  sources?: boolean;
+  /** `--fixtures`: (manifest) print the fixture catalogue's sizes instead. */
+  fixtures?: boolean;
   /** `--help`/`-h`: print the command's help instead of running it (handled in `runCli`). */
   help?: boolean;
   /** First malformed value, kept even if a later occurrence would overwrite it. Help still wins. */
@@ -335,6 +339,8 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--rules": { key: "rules", kind: "boolean" },
   "--template": { key: "template", kind: "string" },
   "--list": { key: "listTemplates", kind: "boolean" },
+  "--sources": { key: "sources", kind: "boolean" },
+  "--fixtures": { key: "fixtures", kind: "boolean" },
   "--check-updates": { key: "checkUpdates", kind: "boolean" },
 };
 

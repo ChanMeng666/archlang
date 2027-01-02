@@ -51,7 +51,7 @@ import type {
   NextInput,
   NextItem,
 } from "../index.js";
-import { DESCRIBE_KEYS } from "../describe/select-keys.js";
+import { DESCRIBE_KEYS, SOURCES_KEY } from "../describe/select-keys.js";
 import { diffReport } from "../diff-report.js";
 import { keepResultsOf } from "../ir/side-table-reads.js";
 import { withSee } from "../spec-reference.js";
@@ -261,6 +261,9 @@ export function cmdDescribe(args: Args, io: CliIo): number {
     const flag = missingSelection ? "--select" : "--waste";
     return usageError(io, `${flag} requires more facts, ${action} --facts ${[...needed].join(",")}`);
   }
+  // The same for the sources, which a flag of their own asks for.
+  if (selected?.includes(SOURCES_KEY) && !args.sources)
+    return usageError(io, `--select ${SOURCES_KEY} requires --sources, add it`);
   // `--waste` feeds the quantities fact alone; asked for without it, it would silently do nothing.
   if (args.waste !== undefined) {
     const bad = wasteError(args.waste);
@@ -275,6 +278,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
         netFloorRings: args.json && facts.includes("quantities"),
         world: makeNodeWorld(baseDirOf(io, input)),
         ...(facts.length > 0 ? { facts: facts as DescribeFact[] } : {}),
+        ...(args.sources ? { sources: true } : {}),
         ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
       },
       args.level,
@@ -421,6 +425,16 @@ function factLines(s: SceneSummary): string[] {
     const hints = storeys.reduce((n, p) => n + (p.hints?.length ?? 0), 0);
     out.push(
       `provenance: ${rows.length} element(s)${storeys.length > 1 ? ` on ${storeys.length} storeys` : ""}: ${count("literal")} at written numbers, ${count("computed")} computed, ${count("relative")} relative, ${count("derived")} derived${count("unknown") > 0 ? `, ${count("unknown")} unknown` : ""}; ${walls} derived wall(s); ${hints} room(s) a relation would place exactly${storeys.some((p) => p.omitted) ? "; lists omitted on some rows (step budget)" : ""} (--json for the rows)`,
+    );
+  }
+  if (s.sources) {
+    const storeys = s.levels ? s.levels.flatMap((l) => l.sources ?? []) : [s.sources];
+    const rows = storeys.flatMap((p) => p.elements);
+    const repeats = rows.filter((e) => e.repeats).length;
+    const files = new Set(rows.flatMap((e) => e.file ?? [])).size;
+    const unknown = rows.filter((e) => e.written_as === "unknown").length;
+    out.push(
+      `sources: ${rows.length} element(s)${storeys.length > 1 ? ` on ${storeys.length} storeys` : ""}, ${repeats} from a statement in a loop or a component${files > 0 ? `, ${files} imported file(s)` : ""}${unknown > 0 ? `, ${unknown} whose statement is not known` : ""}${storeys.some((p) => p.omitted) ? "; some rows have no span (step budget)" : ""} (--json for the spans)`,
     );
   }
   if (s.clearances) {

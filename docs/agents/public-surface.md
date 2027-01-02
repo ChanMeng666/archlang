@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 837 exports (274 values, 563 types), 492 flagged (64 values).
+Totals: 843 exports (275 values, 568 types), 496 flagged (64 values).
 
 ## `src/algebra/d4.ts`
 
@@ -95,6 +95,14 @@ Totals: 837 exports (274 values, 563 types), 492 flagged (64 values).
 | `EgressPlaceKind` | type | none |
 | `EgressRoom` | type | `test` |
 | `EgressStep` | type | `test` |
+
+## `src/analyze/element-sources.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `ElementSource` | type | `test` |
+| `ElementSources` | type | none |
+| `SourceRange` | type | none |
 
 ## `src/analyze/gross-area.ts`
 
@@ -683,6 +691,14 @@ Totals: 837 exports (274 values, 563 types), 492 flagged (64 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `FixtureScheduleRow` | type | `test` |
+
+## `src/fixture-sizes.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `FixtureSize` | type | none |
+| `FixtureSizes` | type | none |
+| `fixtureSizes` | value | `src/cli`, `test` |
 
 ## `src/format.ts`
 

@@ -746,6 +746,36 @@ written, laid along the one walled edge the anchor names (the rule is under
 [the placement modes](#three-placement-modes)). A kind with no footprint needs an explicit `size` under every
 placement ([`E_FURN_SIZE`](error-codes.md)).
 
+### The sizes as data
+
+A program that places furniture can read the catalogue's figures before it writes a plan:
+
+```sh
+archlang manifest --fixtures --json
+```
+
+In JavaScript, `fixtureSizes()` returns the same object. Both are read from the catalogue the compiler and `lint`
+use. There is one row a word, in `fixtures`:
+
+```json
+{ "category": "toilet", "alias_of": "wc", "default_size": { "along": 400, "depth": 700 }, "front_clear": 450, "long_side": "depth" }
+```
+
+| Field | Meaning |
+|---|---|
+| `default_size` | the footprint used when `size` is left out: `along` the back, `depth` out from it, in mm. `null` when the kind has none and `size` must be written |
+| `front_clear` | the clear floor [`W_FURN_CLEARANCE`](error-codes.md) asks in front by default, on the side opposite the back. `null` when it asks none. A lint profile can set another figure |
+| `long_side` | the side that is the longer one in every model. A size with the other side longer by 5 to 4 or more is [`W_FOOTPRINT_TRANSPOSED`](error-codes.md). Absent for a kind sold in both shapes |
+| `smallest` | the least `length` and `width` before [`W_BED_UNDERSIZED`](error-codes.md). Only some beds have it: the catalogue sets no other least or greatest size |
+| `alias_of` | the first name of the family, when this word is another name for it |
+
+`size_limits` holds for every kind: each side is more than `over` and at most `up_to` mm.
+
+Every size here is the one before the plan's `grid` rounds it, and the limits are checked after. On `grid 50` a written
+side of 20 becomes 0, which is refused ([`E_FURN_SIZE`](error-codes.md)), and the default 80 of a kind becomes 100.
+
+### The fixture libraries
+
 Two importable libraries package the standard pieces at typical residential sizes, for
 when you would rather call a component than write a footprint:
 
