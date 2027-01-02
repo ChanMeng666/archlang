@@ -83,6 +83,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- In the repository only: [a check to copy into your own project](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/example/projects/README.md)
+  that says whether a changed plan makes the agreed wall move and nothing else. It needs the npm package and four files.
+  One call gives an exit status, the differences in words and a JSON answer, and a check that did not run is
+  never a refusal. Another project changes the data, not the code. `tools/editor-host/wall-move.mjs` now also
+  takes a position written with a unit, such as `4.5m`.
 - In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md)
   lists what is known of each door, part by part: opening, frame, leaf, hinge, handle and floor level. Each
   figure carries its unit, method, revision and the file and line it comes from. What nobody supplied stays unknown.
