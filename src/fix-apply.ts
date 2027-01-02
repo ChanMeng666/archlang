@@ -165,18 +165,21 @@ const editMagnitude = (s: FixSuggestion): number =>
  * 3. earliest edit start offset ({@link firstEditStart});
  * 4. original array index — a stable tie-break.
  *
- * On a singleton array this is the identity. AF9's moves are the first producer
- * to emit several alternatives on one diagnostic (all `maybe-incorrect`, over one
- * span), so among them the shorter replacement text comes first.
+ * Where every alternative moves one opening along its wall (`opening-move`), 2 and 3 are left out: what
+ * counts is how far it goes, and the producer (`openingMoveFix`, `./fix-producers.ts`) lists the nearer
+ * move first, then the shorter edit. An array order, not a field, so that a copy or a JSON reply of the
+ * fixes ranks as the report itself does (RM9.1095).
+ *
+ * On a singleton array this is the identity.
  */
 export function rankFixes(fixes: FixSuggestion[]): FixSuggestion[] {
+  const listed = fixes.every((f) => f.fixId === "opening-move");
   return fixes
     .map((fix, index) => ({ fix, index }))
     .sort(
       (a, b) =>
         APPLY_RANK[a.fix.applicability] - APPLY_RANK[b.fix.applicability] ||
-        editMagnitude(a.fix) - editMagnitude(b.fix) ||
-        firstEditStart(a.fix) - firstEditStart(b.fix) ||
+        (listed ? 0 : editMagnitude(a.fix) - editMagnitude(b.fix) || firstEditStart(a.fix) - firstEditStart(b.fix)) ||
         a.index - b.index,
     )
     .map(({ fix }) => fix);

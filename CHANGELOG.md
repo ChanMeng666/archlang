@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `fix --unsafe`, and the `fix` tool of the MCP server, move a door or window to the nearer of two places that fit. They took
+  the one written with fewer digits: with 950 and 2050 offered for a door at 1525, it went to 950. Of two places as near,
+  the shorter edit is taken. See [`E_OPENING_NIB`](https://archlang.uk/error-codes#e_opening_nib).
 - **Behaviour change.** `W_DOORWAY_BLOCKED` and `W_EXIT_APPROACH_BLOCKED` read the part of a `sliding` or `glazed_sliding`
   door that opens, not the whole doorway: the half its panel slides away from, or the middle half of a `glazed_sliding` door
   with `slide both`.

@@ -1524,6 +1524,7 @@ export function refuseOnRun(
       ? {
           ...atEdit(clause, text),
           title: `move it to \`${where} at ${text}\` (centre at ${alongText(run, s)})${note}${replaces(pos)}`,
+          by: Math.abs(s - c),
         }
       : undefined;
   const move = (t: number, host?: WallSegment, note?: string) => {

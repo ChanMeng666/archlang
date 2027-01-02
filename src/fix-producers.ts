@@ -774,6 +774,8 @@ export interface PosEdit {
   span: Span;
   text: string;
   title: string;
+  /** How far the edit moves the opening, mm, where it moves one. */
+  by?: number;
 }
 
 const editsOf = (e: PosEdit) => [{ span: e.span, newText: e.text }];
@@ -781,20 +783,23 @@ const editsOf = (e: PosEdit) => [{ span: e.span, newText: e.text }];
 /**
  * AF9: the moves for a relational opening refused at its position (`E_OPENING_NIB`,
  * `E_OPENING_HOST_AMBIGUOUS` on a room's edge), each a position the compiler's own check passes,
- * nearer first. Always `maybe-incorrect`: the catalogue's other remedies (narrow it, move the wall)
+ * nearer first and, of two as near, the shorter edit: the order `rankFixes` keeps (RM9.1095).
+ * Always `maybe-incorrect`: the catalogue's other remedies (narrow it, move the wall)
  * stay open, and the nib is enforced, never slid (ADR 0028 §5). `null` with no position to offer.
  */
 export function openingMoveFix(moves: readonly PosEdit[]): FixSuggestion[] | null {
   return moves.length === 0
     ? null
-    : moves.map(
-        (m): FixSuggestion => ({
-          title: m.title,
-          applicability: "maybe-incorrect",
-          fixId: "opening-move",
-          edits: editsOf(m),
-        }),
-      );
+    : [...moves]
+        .sort((a, b) => Math.round(1e3 * ((a.by ?? 0) - (b.by ?? 0))) || a.text.length - b.text.length)
+        .map(
+          (m): FixSuggestion => ({
+            title: m.title,
+            applicability: "maybe-incorrect",
+            fixId: "opening-move",
+            edits: editsOf(m),
+          }),
+        );
 }
 
 /**

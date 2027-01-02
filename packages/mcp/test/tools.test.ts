@@ -600,8 +600,7 @@ const PLACEHOLDER_ONLY = `plan "Ph" {
 /**
  * A door written 25 mm past a meeting wall (card SR.17): `E_OPENING_NIB` carries two
  * `maybe-incorrect` moves over one span, nearer first (`at 2050`, 525 mm away, then `at 950`,
- * 575 mm away), and `rankFixes` orders them the other way (the shorter edit first). So array
- * order and ranked order disagree on the first alternative, which is what tells the two apart.
+ * 575 mm away), and `rankFixes` keeps that order (RM9.1095) though the second is the shorter edit.
  */
 const NIB_TWO_WAYS = `plan "nib-two-ways" {
   units mm
@@ -720,7 +719,7 @@ describe("fix tool (bounded fixpoint)", () => {
   it("(v) of two alternatives on one diagnostic, applies the one `archlang fix --unsafe` takes (SR.17)", async () => {
     const client = await connect();
     // Precondition, read off the `compile` tool: one diagnostic, two alternatives, and
-    // `rankFixes` puts the second first.
+    // `rankFixes` takes the nearer one, which is not the shorter edit.
     type JsonFix = Omit<FixSuggestion, "edits"> & { edits: Array<{ span: [number, number]; newText: string }> };
     const diags = (
       (await call(client, "compile", { source: NIB_TWO_WAYS })).diagnostics as Array<{
@@ -737,7 +736,9 @@ describe("fix tool (bounded fixpoint)", () => {
     );
     const texts = (fs: FixSuggestion[]) => fs.map((f) => f.edits.map((e) => e.newText).join());
     expect(texts(fixes)).toEqual(["at 2050 from start", "at 950 from start"]);
-    expect(texts(rankFixes(fixes))).toEqual(["at 950 from start", "at 2050 from start"]);
+    expect(texts(rankFixes(fixes))).toEqual(["at 2050 from start", "at 950 from start"]);
+    // The control: ranked by the edit alone, as any other fix is, the farther one would come first.
+    expect(texts(rankFixes(fixes.map((f) => ({ ...f, fixId: "other" }))))[0]).toBe("at 950 from start");
 
     const out = await call(client, "fix", { source: NIB_TWO_WAYS, unsafe: true });
     const dir = mkdtempSync(join(tmpdir(), "mcp-fix-ranked-"));
@@ -755,7 +756,7 @@ describe("fix tool (bounded fixpoint)", () => {
       expect(out.skipped).toEqual(arch.skipped);
       expect(out.skipped).toEqual([]);
       expect(out.output_hash).toBe(arch.output_hash);
-      expect(out.source as string).toContain("door between a and b at 950 from start width 800");
+      expect(out.source as string).toContain("door between a and b at 2050 from start width 800");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

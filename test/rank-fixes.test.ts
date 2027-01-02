@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { l1Fixes, l1Pipeline } from "../eval/l1.js";
+import { openingMoveFix } from "../src/fix-producers.js";
 import { applyFixes, compile, rankFixes } from "../src/index.js";
 import type { Applicability, Diagnostic, FixEdit, FixSuggestion } from "../src/index.js";
 
@@ -12,6 +13,7 @@ import type { Applicability, Diagnostic, FixEdit, FixSuggestion } from "../src/i
  *   2. total edit magnitude (UTF-16 code units removed plus inserted — smallest wins)
  *   3. earliest edit start offset
  *   4. original array index (stability)
+ * Alternatives that all move one opening (`opening-move`) skip 2 and 3: their producer lists the nearer first (RM9.1095).
  * It is pure (returns a new array, never mutates) and the identity on singletons.
  */
 
@@ -101,6 +103,36 @@ describe("rankFixes", () => {
   });
 });
 
+describe("rankFixes on the moves of one opening (RM9.1095)", () => {
+  const move = (title: string, newText: string): FixSuggestion => ({
+    ...sug(title, [edit(10, 14, newText)], "maybe-incorrect"),
+    fixId: "opening-move",
+  });
+  const moves = [move("near", "at 2050"), move("far", "at 950")];
+
+  it("keeps the order the report lists them in, nearer first, also in a JSON copy", () => {
+    expect(titles(moves)).toEqual(["near", "far"]);
+    expect(titles(JSON.parse(JSON.stringify(moves)) as FixSuggestion[])).toEqual(["near", "far"]);
+  });
+
+  it("still puts the safer one first", () => {
+    expect(titles([moves[0]!, { ...moves[1]!, applicability: "machine-applicable" }])).toEqual(["far", "near"]);
+  });
+
+  it("leaves any other set by the size of the edit: a word, or a move beside another remedy", () => {
+    const word = (title: string, newText: string) => ({ ...move(title, newText), fixId: "opening-datum" });
+    expect(titles([word("long", "from start"), word("short", "from end")])).toEqual(["short", "long"]);
+    expect(titles([moves[0]!, word("short", "x")])).toEqual(["short", "near"]);
+  });
+
+  it("the producer lists by distance, then by the shorter edit", () => {
+    const at = (text: string, by?: number) => ({ span: { start: 0, end: 4 }, text, title: text, by });
+    const listed = openingMoveFix([at("10450", 850), at("1000", 850), at("4", 5150), at("10440", 840)])!;
+    expect(listed.map((f) => f.title)).toEqual(["10440", "1000", "10450", "4"]);
+    expect(titles(listed)).toEqual(["10440", "1000", "10450", "4"]);
+  });
+});
+
 describe("cmdFix pick-one reduction (rankFixes + applyFixes)", () => {
   // `cmdFix` now collects, per diagnostic, only `rankFixes(d.fixes)[0]` — the single
   // top-ranked alternative — before handing the batch to applyFixes. This is the
@@ -178,8 +210,7 @@ describe("L1's pick (l1Fixes): the fix cmdFix takes, never every alternative (SR
   });
 
   it("on AF9's two moves (E_OPENING_NIB), picks the one arch fix ranks first, and applies neither", () => {
-    // A door 25 mm past a meeting wall: two moves, the nearer first in the array, the shorter
-    // edit first once ranked (`packages/mcp/test/tools.test.ts` drives the same plan through MCP).
+    // A door 25 mm past a meeting wall: two moves, and the nearer one is the longer edit (`packages/mcp/test/tools.test.ts` drives the same plan through MCP).
     const plan = [
       'plan "nib-two-ways" {',
       "  units mm",
@@ -196,7 +227,7 @@ describe("L1's pick (l1Fixes): the fix cmdFix takes, never every alternative (SR
       ["at 2050 from start", "at 950 from start"],
     ]);
     const picked = l1Fixes(nib);
-    expect(picked.map((f) => f.edits[0]!.newText)).toEqual(["at 950 from start"]);
+    expect(picked.map((f) => f.edits[0]!.newText)).toEqual(["at 2050 from start"]);
     expect(picked).toEqual(cmdFixPick(nib));
     // AF9's moves are maybe-incorrect and L1 applies machine-applicable fixes only (RM-D70 Q2).
     expect(l1Pipeline(plan).fixesApplied).toBe(0);
