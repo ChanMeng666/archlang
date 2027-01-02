@@ -743,7 +743,7 @@ export const windowEl: ElementDef = {
       ...kindFacts,
       ...(host?.arc ? { jambs: "radial" as const } : {}),
       ...heights(host),
-      ...resolveReveal(n, ctx),
+      ...resolveReveal(n, ctx, host?.thickness),
       span: n.span,
       ...lead?.measured,
       ...lead?.attached,

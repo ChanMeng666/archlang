@@ -338,6 +338,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now says so. So does the error for other clauses that must stay on their statement's line, such as a door's `lift` or a
   surface's `steps`. The reference [lists them all](https://archlang.uk/language-reference#line-breaks-inside-a-statement).
   Plans that compiled before draw the same.
+- **Behaviour change.** A window's `reveal` or `frame` written in metres, such as `reveal outside 0.1 frame 0.07`, now
+  raises `W_LENGTH_IN_METRES`, as a `width` does. The frame was drawn a fraction of a millimetre deep without a word. Where the
+  length is written as a number and would fit the wall, the hint gives it in millimetres. A length with its unit, such as
+  `0.1m`, is not reported. See [`W_LENGTH_IN_METRES`](https://archlang.uk/error-codes#w_length_in_metres).
 
 ### Added
 
