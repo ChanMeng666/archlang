@@ -279,6 +279,45 @@ export function noteWidth(
   if (kind !== "Opening") noteSnapLength(ctx, kind, e, written, drawn, span);
 }
 
+/**
+ * A window's `reveal` distance or `frame` depth under this (mm) may be metres: none is drawn so thin, and written in
+ * metres each is a part of a wall's thickness, so well under 2. From 2 on it is a real reveal (`reveal outside 5`).
+ */
+const METRE_REVEAL_MM = 2;
+const revealLooksMetric: LooksMetric = ([v]) => v! > 0 && v! < METRE_REVEAL_MM;
+
+/**
+ * The written `reveal <face> <mm>` and `frame <mm>` of a window, each said out loud where it reads as metres
+ * (`W_LENGTH_IN_METRES`), as {@link noteWidth} does for a width: a length that says its unit is never metres, and a
+ * name or a sum gets no clause to paste. `thickness` is the wall's, where it is known: a length that as metres is
+ * deeper than the wall was not meant as metres, and is quiet. Where the two together would not fit as metres, the
+ * hint gives no clause either.
+ */
+export function noteRevealMetres(
+  ctx: ResolveCtx,
+  clauses: readonly { what: string; e: Expr; written: number }[],
+  thickness: number | undefined,
+  span: Span | undefined,
+): void {
+  const room = ctx.unitMeant || thickness === undefined ? Infinity : thickness;
+  const metric = clauses.map(
+    (c) => revealLooksMetric([c.written]) && c.written * 1000 <= room && ctx.dimOf?.(c.e) !== DIM_LENGTH,
+  );
+  const meant = clauses.reduce((sum, c, i) => sum + (metric[i] ? c.written * 1000 : c.written), 0);
+  for (const [i, { what, e, written }] of clauses.entries())
+    if (metric[i])
+      noteMetres(
+        ctx,
+        `Window "${cutName(ctx.id)}"`,
+        what,
+        [written],
+        wordSpanOf(e) ?? span,
+        revealLooksMetric,
+        // Half a micrometre of float noise (`0.1` and `0.38` of a 480 wall) is no excess.
+        { metres: () => true, literal: e.t === "num" && meant <= room + 0.0005 },
+      );
+}
+
 /** The most corners a hint writes out in millimetres: a longer ring is told what to do to each. */
 const RING_HINT_POINTS = 12;
 

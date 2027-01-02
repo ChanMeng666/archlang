@@ -4,7 +4,7 @@
  *
  * | code | trigger | fixture |
  * |---|---|---|
- * | `W_LENGTH_IN_METRES` | a room `size` with both sides under 100 mm, a wall thickness under 10 mm (U.2), a furniture `size` with both sides under 10 mm or one fractional side under it (RM9.927), a door, window or opening `width` under 10 mm, a `polygon` room with every coordinate under 100 mm (U.2a) | `test/silent-accepts/length-in-metres.arch` |
+ * | `W_LENGTH_IN_METRES` | a room `size` with both sides under 100 mm, a wall thickness under 10 mm (U.2), a furniture `size` with both sides under 10 mm or one fractional side under it (RM9.927), a door, window or opening `width` under 10 mm, a `polygon` room with every coordinate under 100 mm (U.2a), a window's `reveal` or `frame` under 2 mm (RM9.1126) | `test/silent-accepts/length-in-metres.arch` |
  * | `W_GRID_SNAPPED` | `grid` moved a room or furniture size, wall thickness, room vertex or radius, or door or window width or `at (x,y)` (PS0.25, 6.10, RM1.4c) | `test/silent-accepts/grid-snapped.arch`, `test/grid-snapped.test.ts` |
  * | `W_SET_VALUE_WORD` | a `set` key the kind does not read (RM9.555), or a bare word its key does not (PS0.16; an error at 2.0, RM-D6) | `test/silent-accepts/set-value-word.arch` |
  * | `W_UNKNOWN_FURNITURE` | an unlabelled furniture word near a catalogued kind (U.3) | `test/silent-accepts/unknown-furniture.arch` |
@@ -486,6 +486,98 @@ suite("W_LENGTH_IN_METRES on furniture (RM9.927)", () => {
 
   it("is charged to the step meter only when it reports", () => {
     expect(stepsOf(at("1.8x0.9")) - stepsOf(at("1800x900"))).toBe(DIAGNOSTIC_STEPS);
+  });
+});
+
+suite("W_LENGTH_IN_METRES on a window's `reveal` and `frame` (RM9.1126)", () => {
+  const house = (clauses: string, head = "", wall = 480) =>
+    plan(
+      `${head}  room id=r at (0,0) size 6000x5000 uses living\n  walls from rooms exterior ${wall} partition 100\n  window on r.top at center width 1200 ${clauses}`,
+    );
+  const all = (src: string) => compile(src, { noCache: true }).diagnostics;
+  const found = (src: string) => all(src).filter((d) => d.code === "W_LENGTH_IN_METRES");
+  const WHERE_SET = ["If you meant metres, write millimetres where this value is set."];
+  /** Every warning's hint pasted over what it points at, the last first; the clause word stands before the span. */
+  const pasted = (src: string): string => {
+    let out = src;
+    for (const d of found(src).sort((a, b) => b.span!.start - a.span!.start)) {
+      const [, word, mm] = /`((?:reveal \w+|frame)) (\S+)`/.exec(d.hints![0]!)!;
+      expect(src.slice(0, d.span!.start).endsWith(`${word} `)).toBe(true);
+      out = out.slice(0, d.span!.start) + mm + out.slice(d.span!.end);
+    }
+    return out;
+  };
+
+  it("says so for each clause, and the hints pasted in clear it", () => {
+    const src = house("reveal outside 0.1 frame 0.07");
+    expect(found(src).map((d) => [d.message.replace(/^Window "[^"]*" /, ""), d.hints, d.severity])).toEqual([
+      [
+        "reveal outside 0.1 is read as 0.1 mm: lengths are millimetres",
+        ["If you meant metres, write `reveal outside 100`."],
+        "warning",
+      ],
+      ["frame 0.07 is read as 0.07 mm: lengths are millimetres", ["If you meant metres, write `frame 70`."], "warning"],
+    ]);
+    expect(found(src).map((d) => src.slice(d.span!.start, d.span!.end))).toEqual(["0.1", "0.07"]);
+    expect(all(pasted(src)).filter((d) => d.severity === "error" || d.code === "W_LENGTH_IN_METRES")).toEqual([]);
+    expect(pasted(src)).toContain("reveal outside 100 frame 70");
+    for (const one of ["reveal inside 0.38", "reveal r 0.2", "frame 0.48", "reveal outside 100 frame 0.07"]) {
+      expect(found(house(one)), one).toHaveLength(1);
+      const fixed = all(pasted(house(one)));
+      expect(
+        fixed.filter((d) => d.severity === "error" || d.code === "W_LENGTH_IN_METRES"),
+        one,
+      ).toEqual([]);
+    }
+  });
+
+  it("is quiet on a length with its unit, on 0, and on one that is no length in metres", () => {
+    for (const c of [
+      "reveal outside 100 frame 70",
+      "reveal outside 0.1m frame 0.07m",
+      "reveal outside 0.5mm frame 70",
+      "reveal outside 0 frame 70",
+      "reveal outside 2 frame 70",
+      "reveal outside 5 frame 70",
+      // As metres each is deeper than the 480 wall, so neither was meant as metres.
+      "reveal outside 1 frame 70",
+      "reveal outside 0.5 frame 70",
+    ])
+      expect(found(house(c)), c).toEqual([]);
+    expect(found(house("frame F", "  let F = 1.5mm\n"))).toEqual([]);
+    // 0 and a negative depth are their own errors.
+    for (const c of ["frame 0", "frame -0.07", "reveal outside -0.1"]) {
+      expect(found(house(c)), c).toEqual([]);
+      expect(all(house(c)).map((d) => d.code)).toContain("E_REVEAL_DEPTH");
+    }
+  });
+
+  it("gives no clause where a name or a sum set the value, or where the two would not fit the wall", () => {
+    expect(found(house("frame F", "  let F = 0.07\n")).map((d) => d.hints)).toEqual([WHERE_SET]);
+    expect(found(house("frame 0.03 + 0.04")).map((d) => d.hints)).toEqual([WHERE_SET]);
+    expect(found(house("reveal outside 0.4 frame 0.1")).map((d) => d.hints)).toEqual([WHERE_SET, WHERE_SET]);
+    // Exactly the wall fits, float noise or not.
+    for (const c of ["reveal outside 0.38 frame 0.1", "reveal outside 0.41 frame 0.07"])
+      expect(
+        found(house(c)).every((d) => d.hints![0]!.includes("`")),
+        c,
+      ).toBe(true);
+    // Too little to be a length in metres either: no hint gives a clause that would be reported again.
+    expect(found(house("frame 0.001")).map((d) => d.hints)).toEqual([undefined]);
+  });
+
+  it("in a placed component, at every turn: a literal gets its clause, a parameter does not", () => {
+    for (const turn of [0, 90, 180, 270])
+      for (const flip of ["", " mirror x", " mirror y"]) {
+        const src = plan(
+          `  component c(F) {\n  room id=r at (0,0) size 6000x5000 uses living\n  wall id=w exterior thickness 480 { (0,0) (6000,0) (6000,5000) (0,5000) close }\n` +
+            `  window on w at 2000 from start width 1200 reveal outside 0.1 frame F\n  }\n  place c(0.07) as u at (9000,9000) rotate ${turn}${flip}`,
+        );
+        expect(
+          found(src).map((d) => d.hints),
+          `${turn}${flip}`,
+        ).toEqual([["If you meant metres, write `reveal outside 100`."], WHERE_SET]);
+      }
   });
 });
 

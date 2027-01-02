@@ -12,6 +12,7 @@ import { failExpected, isClause, type TailClause } from "../clause-order.js";
 import { evaluateIn } from "../evaluator.js";
 import type { Expr } from "../expr.js";
 import { noteIdUse, pendRefSpan } from "../id-spans.js";
+import { noteRevealMetres, parseSnapLength } from "../ir/silent-accepts.js";
 import { fmtMessage } from "../num-format.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
 
@@ -41,7 +42,7 @@ export function revealClauses(ctx: ParseCtx, out: RevealClauses, rank: number): 
   const at = (word: string) => () => isClause(ctx, word) && !ctx.isStatementStart(word);
   const length = (after: string): Expr => {
     if (!sameLine()) ctx.fail(`Expected a length after \`${after}\`, on the same line`, ctx.peek(-1));
-    return ctx.parseExpr();
+    return parseSnapLength(ctx);
   };
   /** Keep one clause's span, and the two together where nothing stands between them. */
   const written = (own: "revealSpan" | "frameSpan", start: number, before: number): void => {
@@ -96,15 +97,26 @@ export const revealInOrder = (r: RevealClauses): RevealClauses => ({
   ...(r.bothSpan ? { bothSpan: r.bothSpan } : {}),
 });
 
-/** The clauses as numbers; nothing where neither is written. */
-export function resolveReveal(n: WindowNode, ctx: ResolveCtx): { _reveal?: Reveal } {
+/** The clauses as numbers; nothing where neither is written. `thickness` is the host wall's, where there is one. */
+export function resolveReveal(n: WindowNode, ctx: ResolveCtx, thickness?: number): { _reveal?: Reveal } {
   const { reveal: r, frame } = n;
   if (!r && frame === undefined) return {};
   if (r && !REVEAL_FACES.includes(r.from)) noteIdUse("room", r.from, n, "reveal");
+  const mm = r && evaluateIn(ctx, r.mm);
+  const depth = frame !== undefined ? evaluateIn(ctx, frame) : FRAME_DEPTH;
+  noteRevealMetres(
+    ctx,
+    [
+      ...(r ? [{ what: `reveal ${r.from}`, e: r.mm, written: mm! }] : []),
+      ...(frame !== undefined ? [{ what: "frame", e: frame, written: depth }] : []),
+    ],
+    thickness,
+    n.span,
+  );
   return {
     _reveal: {
-      ...(r ? { from: r.from, mm: evaluateIn(ctx, r.mm) } : {}),
-      frame: frame !== undefined ? evaluateIn(ctx, frame) : FRAME_DEPTH,
+      ...(r ? { from: r.from, mm: mm! } : {}),
+      frame: depth,
       ...(frame !== undefined ? { drawn: true as const } : {}),
     },
   };

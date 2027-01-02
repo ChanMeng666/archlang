@@ -3222,6 +3222,7 @@ either clause and whose wall is marked `status demolish` is drawn in the standin
 |------|------|
 | [`E_REVEAL_SIDE`](error-codes.md#e_reveal_side) | `outside` or `inside` in a wall with floor on both faces or on neither, or a room that is not on exactly one side of the wall |
 | [`E_REVEAL_DEPTH`](error-codes.md#e_reveal_depth) | a distance below 0, a frame of 0 or less, or the two together deeper than the wall. Equal is allowed |
+| [`W_LENGTH_IN_METRES`](error-codes.md#w_length_in_metres) | a distance or a frame under 2 mm, without a unit, that would fit the wall as metres: `frame 0.07` |
 
 `describe --json` gives the three depths as [`windows[].reveal`](analysis.md), and Plan JSON carries
 the clauses as `reveal: { from, mm }` and `frame`. Both clauses are read only on the window's own line, and only as far as
