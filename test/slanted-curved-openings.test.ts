@@ -108,6 +108,19 @@ group("a wide doorway in a tight curve", () => {
     expect(doorSkips(exit(-340))).not.toContain("curved-approach");
   });
 
+  it("says nothing of an empty hall, whatever its size", () => {
+    for (const r of [1500, 2350, 3170, 4000])
+      for (const width of [1000, 1100, 1200, 1350]) {
+        // No grid: the middle of the door is then a rounding off the axis, and its width too.
+        const source = checked(`wall id=w exterior thickness 200 {
+            (${2 * r},${r}) arc (0,${r}) radius ${r} arc (${2 * r},${r}) radius ${r} }
+          room id=r circle at (${r},${r}) radius ${r} label "Hall" uses hall
+          door on w at 25% width ${width}`).replace("grid 1", "");
+        expect(doorSkips(source), `${r} ${width}`).toEqual([]);
+        expect(doorways(source).approach).not.toBeNull();
+      }
+  });
+
   it("does not say a parked leaf near a jamb is out of the way", () => {
     // The leaf of the side door parks along y = hinge, from x=700 to -100: 500 of the 1200 mm is left.
     const leaf = (hinge: number) =>

@@ -34,10 +34,10 @@ import { nearby } from "../../analyze/room-index.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import { type BBox, rectsOverlap } from "../../geometry/rect.js";
 import {
-  blockIn,
   bowOf,
   DOORWAY_WIDTH_MM,
   doorLandingRect,
+  narrowsExit,
   onCentreSide,
   openingBlock,
   spanAxis,
@@ -2142,7 +2142,7 @@ function exitUnsure(
   const axis = horiz ? "x" : "y";
   const all = withBow(strip, past);
   const rects = partsAlong(ctx, pieces, all, axis).map((p) => p.rect);
-  return blockIn(d, axis, all, rects).stretch < Math.min(d.width, DOORWAY_WIDTH_MM);
+  return narrowsExit(d, axis, all, rects);
 }
 
 /** Would `alt`, a changed `d`, be reported by {@link exitApproachBlocked} where `d` is not? Only a ruleset whose pull

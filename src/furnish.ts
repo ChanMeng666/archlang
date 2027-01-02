@@ -88,9 +88,9 @@ import { wallIntrusionDepth } from "./geometry/wall-intrusion.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import {
   approachAt,
-  blockIn,
   DOORWAY_WIDTH_MM,
   doorLandingRect,
+  narrowsExit,
   openingBlock,
   withBow,
 } from "./geometry/door-rects.js";
@@ -2419,8 +2419,7 @@ class Site {
     unsure ||= this.exits.some((x) => {
       if (!x.past || !rectsOverlap(x.past, p.rect)) return false;
       const rects = [p.rect, ...placed.map((q) => q.rect)];
-      const { stretch } = blockIn(x.door, x.horiz ? "x" : "y", withBow(x.strip, x.past), rects);
-      return stretch < Math.min(x.door.width, DOORWAY_WIDTH_MM);
+      return narrowsExit(x.door, x.horiz ? "x" : "y", withBow(x.strip, x.past), rects);
     });
     if (unsure && blocked) blocked.curves = (blocked.curves ?? 0) + 1;
     return !unsure;

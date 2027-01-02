@@ -167,6 +167,13 @@ export function openingBlock(o: Passage, depth: number, rects: readonly BBox[]):
   return blockIn(o, spanAxis(o, depth)!, landing, rects);
 }
 
+/** Do the pieces in `landing` leave less of an exit's width clear than a way out needs? An empty one never does,
+ *  though the width worked out from its ends can come out a rounding short of `o.width`. */
+export function narrowsExit(o: Passage, axis: "x" | "y", landing: BBox, rects: readonly BBox[]): boolean {
+  const { inside, stretch } = blockIn(o, axis, landing, rects);
+  return inside.length > 0 && stretch < Math.min(o.width, DOORWAY_WIDTH_MM) - VERTEX_EPS;
+}
+
 /** {@link openingBlock}'s reading of the pieces that stand in `landing`. */
 export function blockIn(o: Passage, axis: "x" | "y", landing: BBox, rects: readonly BBox[]): OpeningBlock {
   const inside: number[] = [];
