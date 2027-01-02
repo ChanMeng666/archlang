@@ -86,7 +86,7 @@ import { resolvePlan } from "./resolve-full.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { frontNeedMm, isServiceCounter } from "./lint/clearance-measure.js";
 import { exitApproachStrips } from "./lint/rules/doors.js";
-import { inApproach, placementClear } from "./lint/fixture-paste.js";
+import { placementClear } from "./lint/fixture-paste.js";
 import { inReachIn, landingFor, reachInRooms, storedBehind } from "./lint/reach-in-closet.js";
 import { wallOf, type WallKey } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
@@ -135,7 +135,14 @@ import { withRise } from "./lint/climb-rise.js";
 import { verticalsOf } from "./vertical.js";
 import { type ArrivingRun, arrivalRuns } from "./vertical-links.js";
 import { mergedLength, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "./geometry/door-rects.js";
+import {
+  approachAt,
+  DOORWAY_WIDTH_MM,
+  doorLandingRect,
+  openingBlock,
+  pastBow,
+  spanAxis,
+} from "./geometry/door-rects.js";
 import { polygonWallIntrusionDepth, wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
 import {
   distPointToWallSegment,
@@ -148,7 +155,7 @@ import {
 import { sectorIntersectsRect, swingMeetsPolygon } from "./geometry/swing-overlap.js";
 import { vecInCone } from "./geometry/swing-pair.js";
 import { costedOverlapIndex } from "./geometry/grid-index.js";
-import { pointInPolygon } from "./geometry/polygon.js";
+import { pointInPolygon, VERTEX_EPS } from "./geometry/polygon.js";
 import { clippedFootprintBounds } from "./furniture-relation.js";
 import { clipSteps, outlineSpans } from "./outline-reads.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
@@ -1851,6 +1858,8 @@ interface Refusal {
   refused: RepairChange["kind"];
   /** What refused it, apart from the advice, for the report on a piece that stopped there. */
   stop?: string;
+  /** Where the piece stood when its move was refused: `stop` explains its final place only while it stands there. */
+  stood?: Point;
   /** The remaining disagreement when just one part of a shared edit stands. */
   afterTurn?: string;
 }
@@ -1867,9 +1876,14 @@ type NoteReason = string | Refusal | PairNote;
 type TrialStep = "moved" | "layout" | { peer: string };
 /** How the note of a refused move ends. */
 const LEFT_IN_PLACE = " — left in place; adjust manually";
-/** A move refused because of `stop`. */
-const heldPosition = (stop: string, reason = stop): Refusal => ({ reason, refused: "moved", stop });
-const leftInPlace = (stop: string): Refusal => heldPosition(stop, `${stop}${LEFT_IN_PLACE}`);
+/** A move refused because of `stop`, from where the piece `stood`. */
+const heldPosition = (stop: string, reason = stop, stood?: Point): Refusal => ({
+  reason,
+  refused: "moved",
+  stop,
+  ...(stood ? { stood: { x: stood.x, y: stood.y } } : {}),
+});
+const leftInPlace = (stop: string, stood?: Point): Refusal => heldPosition(stop, `${stop}${LEFT_IN_PLACE}`, stood);
 
 /** Pieces held where a run found them, keyed `${level}|${resolved id}`. */
 type Pins = Map<string, Refusal>;
@@ -2892,8 +2906,18 @@ function noteDependentPlacements(
           remember(ref, reason);
         };
         const blocked = neighbour?.blocked;
-        const refusal = proposals.get(withdrawn);
-        const stop = !neighbour && refusal && "refused" in refusal ? refusal.stop : undefined;
+        const refusal = neighbour ? undefined : proposals.get(withdrawn);
+        // A later move can have carried the piece on from where that one was refused. A move is written on the
+        // grid, so it can stand a part of a module from there.
+        const off = Math.max(st.ir.grid, VERTEX_EPS);
+        const stop =
+          refusal &&
+          "refused" in refusal &&
+          refusal.stood &&
+          Math.abs(f.at.x - refusal.stood.x) < off &&
+          Math.abs(f.at.y - refusal.stood.y) < off
+            ? refusal.stop
+            : undefined;
         const advice = blocked ?? (stop === undefined ? "adjust manually" : `${stop}; adjust manually`);
         if (actual) report(`${actual} — ${advice}`);
         // Even a neighbour that no longer overlaps can still obstruct an approach or need a wall.
@@ -3628,7 +3652,7 @@ function agreeStoreys(
       if (refused.kind === "moved") {
         positions ??= disagreement(true);
         const suffix = " — its position is left as written";
-        const pin = heldPosition(proposal + suffix);
+        const pin = heldPosition(proposal + suffix, undefined, refused.from);
         pin.afterTurn = `proposed move: ${refused.reason} — ${positions}${suffix}`;
         note(id, pin, span, level);
         held.set(`${level ?? ""}|${e.ref}`, pin);
@@ -3732,7 +3756,7 @@ function placementChecks(
   const unmeasured: (RDoor | ROpening)[] = [];
   const landingOf = (c: RDoor | ROpening): Landing[] => {
     const at = doorLandingRect(c, DEFAULT_RULESET.doorwayLandingMm);
-    if (!at && c.host?.arc) {
+    if (c.host && (!at || pastBow(c, DEFAULT_RULESET.doorwayLandingMm))) {
       // One entry per passage at most, bounded by the storey's element count.
       curveReads--;
       unmeasured.push(c);
@@ -4228,6 +4252,8 @@ function repairStorey(
     const pin = pins.get(spanKeyFor(rf.id));
     if (pin !== undefined) {
       p.stuck = true;
+      // A verdict on a finished plan names the piece alone; this is where it holds it.
+      pin.stood ??= { ...p.orig };
       note(p.id, pin, spanOf(p.id, f.span));
     }
     pieces.push(p);
@@ -4626,14 +4652,29 @@ function repairStorey(
       }
       if (unmeasured.length) {
         const candidate = { ...at, ...next };
-        const unsafe = (c: RDoor | ROpening) =>
-          !(c.kind === "opening" && isServiceCounter(p.f.category)) &&
-          inApproach(c, candidate, DEFAULT_RULESET.doorwayLandingMm) &&
-          !storedBehind(lintCtx, c, candidate);
-        if (!payCurves(unmeasured.length) || unmeasured.some(unsafe)) {
+        // The approach in a wall at a slant is read as it lies, so a piece in it already may move about in it.
+        const unsafe = (c: RDoor | ROpening): boolean => {
+          if (c.kind === "opening" && isServiceCounter(p.f.category)) return false;
+          const to = approachAt(c, candidate, DEFAULT_RULESET.doorwayLandingMm);
+          const into = c.host?.arc
+            ? to === "unmeasured"
+            : to === "blocked" && approachAt(c, at, DEFAULT_RULESET.doorwayLandingMm) === "clear";
+          return into && !storedBehind(lintCtx, c, candidate);
+        };
+        const allowed = payCurves(unmeasured.length);
+        const near = allowed ? unmeasured.find(unsafe) : undefined;
+        if (!allowed || near) {
           note(
             p.id,
-            heldPosition("cannot rule out blocking an unmeasured approach on a curved wall"),
+            heldPosition(
+              near && !near.host?.arc
+                ? `would block the clear approach through ${near.kind} "${echoName(near.id)}" in a wall at a slant`
+                : near || unmeasured.some((c) => c.host?.arc)
+                  ? "cannot rule out blocking an unmeasured approach on a curved wall"
+                  : "cannot check every doorway in a wall at a slant within the work limit",
+              undefined,
+              p.cur,
+            ),
             spanOf(p.id, p.f.span),
           );
           p.stuck = true;
@@ -4650,7 +4691,7 @@ function repairStorey(
           const pinch = `pinch the walk to "${labelOf.get(pinched) ?? pinched}" below ${minPathClear} mm`;
           note(
             p.id,
-            heldPosition(`a further move would ${pinch}`, `would ${pinch}${LEFT_IN_PLACE}`),
+            heldPosition(`a further move would ${pinch}`, `would ${pinch}${LEFT_IN_PLACE}`, p.cur),
             spanOf(p.id, p.f.span),
           );
           p.stuck = true;
@@ -4679,7 +4720,11 @@ function repairStorey(
       if (p.heldNote !== undefined) note(p.id, p.heldNote, spanOf(p.id, p.f.span));
       continue;
     }
-    const pin = heldPosition(STAIR_UNDONE, `${STAIR_PROBLEM}, and ${STAIR_UNDONE} — left in place; move it by hand`);
+    const pin = heldPosition(
+      STAIR_UNDONE,
+      `${STAIR_PROBLEM}, and ${STAIR_UNDONE} — left in place; move it by hand`,
+      p.orig,
+    );
     undone.set(spanKeyFor(irFurniture[p.ord]!.id), pin);
     p.cur = { ...p.orig };
     p.reasons = [];
@@ -4724,7 +4769,7 @@ function repairStorey(
         if (lost) {
           const must = inWall && shut === undefined && narrowed!.to > 0 && narrowed!.from < minPathClear;
           if (!must) {
-            const pin = leftInPlace(`moving it to (${to.x},${to.y}) would ${lost}`);
+            const pin = leftInPlace(`moving it to (${to.x},${to.y}) would ${lost}`, p.orig);
             trial(irFurniture[p.ord]!.id, "layout");
             undone.set(spanKeyFor(irFurniture[p.ord]!.id), pin);
             p.reasons = [];

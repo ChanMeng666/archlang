@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wall. It is left out too where the same statement draws another piece, a `facing` or `keep` names the piece, or a
   chair would end up facing away from its table. Other hints of the warning stay. The hint that moves a piece out of a
   clear corner now reads all of these too. The walks through the plan are not measured again.
+- A wide doorway in a tightly curved wall is no longer said to be clear when something stands too near
+  one of its jambs. `W_DOORWAY_BLOCKED`, `W_EXIT_APPROACH_BLOCKED` and `W_LEAF_ACROSS_DOORWAY` measure from the
+  wall's face at the middle of the opening, and on the side the wall curves round the face at the
+  jambs is nearer. Lint coverage now reports `curved-approach` there, and `describe --facts clearances` gives
+  the doorway `approach: null` with `unmeasured: "host"`. Which doorways are reported as blocked does not change.
+  [Analysis](https://archlang.uk/analysis).
+- `finish`, `repair` and the positions quoted in furniture hints keep the floor in front of a doorway in a
+  slanting wall clear. They used to put a bed or a dining table there.
+- Where the only free places for a fixture stand near a doorway in a curved wall whose clear floor is not
+  measured, the hint says so. It used to say that no position was clear of the doors.
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island
@@ -54,7 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - When two moves run into each other, one is still made if the plan is better for it. Before, both were refused.
   - A walk that is too narrow already is not made narrower, unless a piece has to come out of a wall. The report
     then gives both widths. Nor is a room sealed off at its own door. Only the piece that would do it stays behind.
-  - The report gives the real reason a piece stopped instead of "repair's fixpoint ended". It names a new warning
+  - The report gives the real reason a piece stopped, such as a walk it would narrow or a doorway in a curved
+    wall, instead of "repair's fixpoint ended". It names a new warning
     that a move brought: a bath with no free place along its wall, for one, can end away from it.
   - "Swap W and H" comes with the `at`, `size` and `rotate` to write, where one of the places tried is clear.
   - A piece that ends where it began keeps your own statement.

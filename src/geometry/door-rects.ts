@@ -3,8 +3,11 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
 import type { Point } from "../ast.js";
-import { WALL_COLLISION_SLACK_MM } from "../lint/measure.js";
+import { clipToRect } from "../furniture-relation.js";
+import { distPointToRect, WALL_COLLISION_SLACK_MM } from "../lint/measure.js";
 import { type Arc, arcTangentAt } from "./arc.js";
+import { maxOf, minOf } from "../many.js";
+import { VERTEX_EPS } from "./polygon.js";
 import { DOORWAY_WIDTH_MM, rectsOverlap } from "./rect.js";
 import type { BBox, OpeningBlock } from "./rect.js";
 
@@ -28,8 +31,9 @@ export function spanAxis({ host, at, width }: Passage, depth: number): "x" | "y"
 }
 
 /**
- * A landing follows the local axis chosen by {@link spanAxis}. This is approximate for wide
- * doors on tight curves. A 1200 mm chord on R1500 stands about 125 mm off the arc at its centre.
+ * A landing follows the local axis chosen by {@link spanAxis}, from the face at the middle of the
+ * opening. On a tight curve the face at the jambs stands nearer the floor on the centre's side:
+ * {@link pastBow} is the floor the landing leaves out there.
  * The straight walk-through approach extends `depth` mm on each side, measured from the
  * wall's FACE on that side (plan-soundness PS2.54): jamb to jamb along the wall, and across it
  * from `depth` past one face to `depth` past the other, the wall's own body between. A person
@@ -49,6 +53,130 @@ export function doorLandingRect(d: Passage, depth: number): BBox | null {
     : { x: d.at.x - reach, y: d.at.y - halfW, w: reach * 2, h: d.width };
 }
 
+/** How much nearer the inner face of a curved wall comes at the jambs than at the middle of the opening, or 0
+ *  within the allowance of {@link spanAxis}. */
+export function bowOf({ host, width }: Passage): number {
+  if (!host?.arc) return 0;
+  const r = Math.max(0, host.arc.r - (host.thickness ?? 0) / 2);
+  const bow = r - Math.sqrt(Math.max(0, r * r - (width * width) / 4));
+  return bow > WALL_COLLISION_SLACK_MM ? bow : 0;
+}
+
+/** Does `p` stand on the side of the landing of `d` the wall curves round? */
+export function onCentreSide({ host, at }: Passage, axis: "x" | "y", p: Point): boolean {
+  if (!host?.arc) return false;
+  const c = host.arc.center;
+  return axis === "x" ? c.y > at.y === p.y > at.y : c.x > at.x === p.x > at.x;
+}
+
+/** The floor just past a landing that reaches `depth` from the face on the centre's side of a tight curve: within
+ *  `depth` of the face at a jamb, though not of the face at the middle. What stands there is neither in the way nor
+ *  clear of it. `null` where the curve is slight ({@link bowOf}), or the landing itself is not measured. */
+export function pastBow(d: Passage, depth: number): BBox | null {
+  const bow = bowOf(d);
+  const landing = bow > 0 ? doorLandingRect(d, depth) : null;
+  if (!landing) return null;
+  const { center } = d.host!.arc!;
+  return spanAxis(d, depth) === "x"
+    ? { ...landing, y: center.y > d.at.y ? landing.y + landing.h : landing.y - bow, h: bow }
+    : { ...landing, x: center.x > d.at.x ? landing.x + landing.w : landing.x - bow, w: bow };
+}
+
+/** `r` and the floor of {@link pastBow} together: both are as wide as the opening and stand in line. */
+export function withBow(r: BBox, past: BBox): BBox {
+  const x = Math.min(r.x, past.x);
+  const y = Math.min(r.y, past.y);
+  return { x, y, w: Math.max(r.x + r.w, past.x + past.w) - x, h: Math.max(r.y + r.h, past.y + past.h) - y };
+}
+
+/** The corners of the landing of an opening in a straight wall at a slant, or `null` in any other. */
+function slantedLanding({ host, at, width }: Passage, depth: number): Point[] | null {
+  if (!host || host.arc) return null;
+  const len = Math.hypot(host.b.x - host.a.x, host.b.y - host.a.y);
+  if (len === 0) return null;
+  const u = { x: (host.b.x - host.a.x) / len, y: (host.b.y - host.a.y) / len };
+  const reach = depth + (host.thickness ?? 0) / 2;
+  const corner = (s: number, t: number): Point => ({
+    x: at.x + (s * u.x * width) / 2 - t * u.y * reach,
+    y: at.y + (s * u.y * width) / 2 + t * u.x * reach,
+  });
+  return [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+}
+
+/** Does the slanted landing `ring` overlap `fr` by more than 1 mm, the allowance of {@link rectsOverlap}? Read across
+ *  the sides of both, so that no shorter move would part them. */
+function ringOverlaps(ring: readonly Point[], fr: BBox): boolean {
+  const box = [
+    { x: fr.x, y: fr.y },
+    { x: fr.x + fr.w, y: fr.y },
+    { x: fr.x + fr.w, y: fr.y + fr.h },
+    { x: fr.x, y: fr.y + fr.h },
+  ];
+  const [o, along, , across] = ring as [Point, Point, Point, Point];
+  const sides = [
+    { x: 1, y: 0 },
+    { x: 0, y: 1 },
+    { x: along.x - o.x, y: along.y - o.y },
+    { x: across.x - o.x, y: across.y - o.y },
+  ];
+  return sides.every((v) => {
+    const len = Math.hypot(v.x, v.y);
+    // Taken from a corner of the landing, so that a plan far from the origin reads the same.
+    const on = (ps: readonly Point[]) => ps.map((p) => ((p.x - o.x) * v.x + (p.y - o.y) * v.y) / len);
+    const [a, b] = [on(ring), on(box)];
+    return Math.min(maxOf(a), maxOf(b)) - Math.max(minOf(a), minOf(b)) > 1 + VERTEX_EPS;
+  });
+}
+
+/** The circle that holds the landing of an opening in a curved wall whichever way it lies. */
+const arcReach = (d: Passage, depth: number): number =>
+  Math.hypot(d.width / 2, depth + (d.host!.thickness ?? 0) / 2 + bowOf(d));
+
+/** How a piece at `fr` stands to the approach of `d`. In a straight wall at a slant the approach is read as it lies.
+ *  `"unmeasured"`: near an opening in a curved wall, where it can be told neither clear nor in the way. */
+export function approachAt(d: Passage, fr: BBox, depth: number): "clear" | "blocked" | "unmeasured" {
+  const landing = doorLandingRect(d, depth);
+  if (landing) {
+    if (rectsOverlap(landing, fr)) return "blocked";
+    const past = pastBow(d, depth);
+    return past && rectsOverlap(past, fr) ? "unmeasured" : "clear";
+  }
+  if (d.host?.arc) return distPointToRect(d.at, fr) < arcReach(d, depth) ? "unmeasured" : "clear";
+  const ring = slantedLanding(d, depth);
+  return ring && ringOverlaps(ring, fr) ? "blocked" : "clear";
+}
+
+/** More than any plan covers, for a strip with no end. */
+export const EVERYWHERE: BBox = { x: -1e10, y: -1e10, w: 2e10, h: 2e10 };
+
+/** The stretch along `axis` that a piece in `strip`, which runs that way without end, keeps out of to stand clear of
+ *  the approach of `d` ({@link approachAt}), or `null` when the strip misses it. */
+export function approachStretch(d: Passage, strip: BBox, axis: "x" | "y", depth: number): [number, number] | null {
+  const landing = doorLandingRect(d, depth);
+  if (landing) {
+    const both = [landing, pastBow(d, depth)].filter((r): r is BBox => r !== null && rectsOverlap(r, strip));
+    if (both.length === 0) return null;
+    const [lo, size] = axis === "x" ? (["x", "w"] as const) : (["y", "h"] as const);
+    return [minOf(both.map((r) => r[lo])), maxOf(both.map((r) => r[lo] + r[size]))];
+  }
+  if (d.host?.arc) {
+    const off = distPointToRect(d.at, { ...strip, ...(axis === "x" ? { x: d.at.x, w: 0 } : { y: d.at.y, h: 0 }) });
+    const r = arcReach(d, depth);
+    if (off >= r) return null;
+    const half = Math.sqrt(r * r - off * off);
+    return [d.at[axis] - half, d.at[axis] + half];
+  }
+  const ring = slantedLanding(d, depth);
+  if (!ring) return null;
+  const on = ring.map((p) => p[axis]);
+  const [lo, hi] = [minOf(on), maxOf(on)];
+  const part = clipToRect(ring, { ...strip, ...(axis === "x" ? { x: lo, w: hi - lo } : { y: lo, h: hi - lo }) });
+  const over = part.map((p) => p[axis === "x" ? "y" : "x"]);
+  if (part.length === 0 || maxOf(over) - minOf(over) <= 1 + VERTEX_EPS) return null;
+  const at = part.map((p) => p[axis]);
+  return [minOf(at), maxOf(at)];
+}
+
 /**
  * Is a cased opening blocked by the footprints `rects` (plan-soundness PS2.11e)? An opening up to
  * a doorway's width ({@link DOORWAY_WIDTH_MM}) is judged as a door is: any piece in its landing
@@ -62,11 +190,23 @@ export function doorLandingRect(d: Passage, depth: number): BBox | null {
 export function openingBlock(o: Passage, depth: number, rects: readonly BBox[]): OpeningBlock | null {
   const landing = doorLandingRect(o, depth);
   if (!landing) return null;
+  return blockIn(o, spanAxis(o, depth)!, landing, rects);
+}
+
+/** Do the pieces in `landing` leave less of an exit's width clear than a way out needs? An empty one never does,
+ *  though the width worked out from its ends can come out a rounding short of `o.width`. */
+export function narrowsExit(o: Passage, axis: "x" | "y", landing: BBox, rects: readonly BBox[]): boolean {
+  const { inside, stretch } = blockIn(o, axis, landing, rects);
+  return inside.length > 0 && stretch < Math.min(o.width, DOORWAY_WIDTH_MM) - VERTEX_EPS;
+}
+
+/** {@link openingBlock}'s reading of the pieces that stand in `landing`. */
+export function blockIn(o: Passage, axis: "x" | "y", landing: BBox, rects: readonly BBox[]): OpeningBlock {
   const inside: number[] = [];
   rects.forEach((r, i) => {
     if (rectsOverlap(landing, r)) inside.push(i);
   });
-  const horiz = spanAxis(o, depth) === "x";
+  const horiz = axis === "x";
   const lo = (horiz ? o.at.x : o.at.y) - o.width / 2;
   const hi = lo + o.width;
   const covers = inside

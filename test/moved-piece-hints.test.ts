@@ -3,8 +3,10 @@
  * (cards RM9.1009 and RM9.1022). Each hint is followed by writing the piece where it says and reading the plan again.
  */
 import { describe as suite, expect, it } from "vitest";
-import { compile, type Diagnostic, lint, repair, resolvePlan } from "../src/index.js";
+import { compile, type Diagnostic, lint, lintWithCoverage, repair, resolvePlan } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
+import { takeOutline } from "../src/lint/outline-steps.js";
+import { keepsExits } from "../src/lint/rules/doors.js";
 import { furnClearDeclared } from "../src/lint/rules/furniture-relations.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
@@ -29,6 +31,14 @@ function gained(before: string, after: string): string[] {
   const had = new Set(read(before));
   return read(after).filter((d) => !had.has(d));
 }
+const skips = (src: string): string[] =>
+  lintWithCoverage(src).coverage!.families.flatMap((f) => (f.skipped ?? []).map((s) => s.reason));
+/** A wall of radius 1500 round (0,0), with its inner face at 1400: 1400 up from there at the middle of the 1200 mm
+ *  doorway, 1265 at its jambs. So what it asks for ends 135 mm further down at a jamb, and is not measured between. */
+const CURVE = [
+  "wall id=w exterior thickness 200 { (1200,-900) arc (-1200,-900) radius 1500 ccw }",
+  "door id=d1 at (0,-1500) width 1200 wall w swing in",
+];
 function random(seed: number) {
   let at = seed;
   const next = (): number => {
@@ -124,6 +134,55 @@ suite("a piece past its `within` moves back only where that brings no warning (R
     expect(gained(src(1000), src(1000, 300))).toEqual([]);
     expect(gained(src(950), src(950, 300))).toEqual(["W_EXIT_APPROACH_BLOCKED d"]);
     expect(back(src(950))).toBeUndefined();
+  });
+
+  it("not onto the floor of an exit in a tight curve that is not measured", () => {
+    // 914 mm inside the door end at -486 in the middle and at -351 by a jamb.
+    const src = (to: number, up: number, more = ""): string =>
+      plan(
+        ...CURVE,
+        'room id=r at (-1200,-1500) size 2400x2400 label "Hall"',
+        `furniture bed id=b at (-1600,${to}) size 1000x1600 clear sides 750 allow side_table within 400`,
+        `furniture side_table id=t at (-550,${to + 300 - up}) size 200x400`,
+        more,
+      );
+    expect(back(src(-340, 0))).toContain('"t" back 300 mm');
+    expect(skips(src(-340, 300))).not.toContain("curved-approach");
+    expect(skips(src(-480, 0))).not.toContain("curved-approach");
+    expect(gained(src(-480, 0), src(-480, 300))).toEqual([]);
+    expect(skips(src(-480, 300))).toContain("curved-approach");
+    expect(back(src(-480, 0))).toBeUndefined();
+    // Not measured already, for the pot by the other jamb: the move takes nothing from that.
+    const pot = "furniture plant id=p at (400,-480) size 190x50";
+    expect(skips(src(-480, 0, pot))).toContain("curved-approach");
+    expect(back(src(-480, 0, pot))).toContain('"t" back 300 mm');
+  });
+
+  it("says so where the pieces inside an exit could not be read", () => {
+    const at = (x: number): string =>
+      `furniture table id=t polygon (${x},400) (${x + 600},400) (${x + 600},800) (${x},800)`;
+    const { ir, levels } = resolvePlan(plan(...KITCHEN, "door id=d at (3000,0) width 900 wall e", at(5000)));
+    const read = (spent: boolean) => {
+      const [storey] = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm);
+      const skipped: string[] = [];
+      const ctx = buildLintContext(storey!.ir, DEFAULT_RULESET, [], storey!.building, (reason) => skipped.push(reason));
+      if (spent) takeOutline({ ...ctx, skip: () => {} })(1e9);
+      const [piece] = ctx.furniture;
+      const there = {
+        ...piece!,
+        at: { ...piece!.at, x: 200 },
+        poly: piece!.poly!.map((p) => ({ ...p, x: p.x - 4800 })),
+      };
+      const near = { ...there, at: { ...there.at, x: 2700 }, poly: there.poly.map((p) => ({ ...p, x: p.x + 2500 })) };
+      return {
+        away: keepsExits(ctx, [piece!], [there]),
+        before: [...skipped],
+        near: keepsExits(ctx, [piece!], [near]),
+        skipped,
+      };
+    };
+    expect(read(false)).toEqual({ away: true, before: [], near: false, skipped: [] });
+    expect(read(true)).toEqual({ away: true, before: [], near: false, skipped: ["hint-budget"] });
   });
 
   it("not where it leaves a hob without its worktop, or a fixture without its wall", () => {
@@ -262,6 +321,35 @@ suite("an outline in a doorway moves only where that brings no warning (RM9.1022
     expect(gained(at([0, 0]), at([0, 320]))).toEqual(["W_EXIT_APPROACH_BLOCKED d1"]);
     expect(hint(at([0, 0]))).toBe('Move "table" 850 mm right along the wall, clear of the opening.');
     expect(gained(at([0, 0]), at([850, 0]))).toEqual([]);
+  });
+
+  it("slides along a tight curve, where the floor past the approach is not measured", () => {
+    const at = (x: number, w: number, y = -1200, room = ""): string =>
+      plan(
+        ...CURVE,
+        room,
+        `furniture table id=t polygon ${ring(
+          shift(
+            [
+              [0, 0],
+              [w, 0],
+              [w, 300],
+              [0, 300],
+            ],
+            x,
+            y,
+          ),
+        )}`,
+      );
+    // 100 mm down the page ends the warning, and leaves the piece where nothing is known of it.
+    expect(gained(at(400, 150), at(400, 150, -1100))).toEqual([]);
+    expect(skips(at(400, 150, -1100))).toContain("curved-approach");
+    expect(hint(at(400, 150))).toBe('Move "table" 200 mm right along the wall, clear of the opening.');
+    expect(found(at(600, 150)).map((d) => d.code)).not.toContain("W_DOORWAY_BLOCKED");
+    expect(skips(at(600, 150))).not.toContain("curved-approach");
+    // Too wide to stand beside the doorway: it would be in the wall.
+    const hall = 'room id=r at (-1200,-1500) size 2400x2400 label "Hall"';
+    expect(hint(at(-250, 500, -1200, hall))).toBe('Move "table" until it is clear of the opening.');
   });
 
   it("leaves a hob its worktop", () => {

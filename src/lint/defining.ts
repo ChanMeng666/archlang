@@ -21,6 +21,7 @@ import { isCookingSurface, isWc } from "./clearance-measure.js";
 import {
   outlined,
   type PasteFailure,
+  noPlace,
   pasteFixture,
   pasteLandingRun,
   placementsSpent,
@@ -165,13 +166,13 @@ export function withClearances(
   // A run can put the hob outside the sink's front strip when all single anchors fail.
   // The worktops may still enter that strip. Verify the run with the clearance allowance.
   // In a set the run is placed before the other pieces, which are then tried round it (card RM9.529).
-  if (!("stmts" in main) && main.failure === "no-room" && isCookingSurface(main.item.category)) {
+  if (!("stmts" in main) && noPlace(main.failure) && isCookingSurface(main.item.category)) {
     const run = landingRun(ctx, room, items);
     if (!run || run.pieces[1]!.category !== main.item.category) return main;
     const zone = items.length > 1 && ctx.furniture.some((f) => isWc(f.category));
     const got = pasteSetOf(ctx, room, items, run, zone, true);
     // Another piece has no place beside the run: the hob is still the one the hint is about.
-    if (items.length > 1 && !("stmts" in got) && got.failure === "no-room") return main;
+    if (items.length > 1 && !("stmts" in got) && noPlace(got.failure)) return main;
     if (!("stmts" in got) && got.failure === "unverified") return { ...got, failure: "stove-unverified" };
     return "stmts" in got ? { stmts: got.stmts, rects: got.rects } : got;
   }
@@ -262,8 +263,11 @@ function pasteSetOf(
       }
       if (paste.slidable) tries.push({ w, fp, slide: true });
       // A place left unchecked for a later word outweighs "no room" for an earlier one.
-      if (!first || ((first.failure === "no-room" || first.failure === "side-wall") && paste.failure === "unverified"))
+      if (!first || (paste.failure === "unverified" && (noPlace(first.failure) || first.failure === "side-wall")))
         first = { footprint: fp, failure: paste.failure };
+      // The hint names the first word, so its footprint stays.
+      else if (paste.failure === "approach-unmeasured" && first.failure === "no-room")
+        first = { footprint: first.footprint, failure: paste.failure };
     }
     if (!placed)
       return {
