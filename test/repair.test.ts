@@ -437,6 +437,19 @@ describe("arch repair", () => {
     check(seat.replace("table id=late", "rug id=late"), [post, front], [hit, seatWall]);
   });
 
+  it("withdraws the neighbour's trial-only overlap and keeps a real one", () => {
+    const source = seat.replace("3100+0", "3350+0");
+    expect(compile(source).errors).toEqual([]);
+    const r = repair(source);
+    expect(r.source).toBe(source);
+    expect(has(r.source, "W_FURNITURE_OVERLAP")).toBe(false);
+    expect(r.unresolved.some((n) => n.id === "late")).toBe(false);
+    const left = repair(seat).unresolved.filter((n) => n.id === "late");
+    expect(left).toMatchObject([
+      { reason: expect.stringContaining('overlaps "bench" — its coordinates are expressions') },
+    ]);
+  });
+
   it("charges the final check before reading the returned floor", () => {
     const ir = resolvePlan(seat).ir!;
     const pieces = ir.elements.filter((f): f is RFurniture => f.kind === "furniture");

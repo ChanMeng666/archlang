@@ -919,8 +919,7 @@ export function furnishStage(
           wall = offWalls(footOf(e));
           if (wall === false) return "the hint did not pass the floor and wall checks";
         }
-        // Only `text` and `use` are read from here on (accept, and the next settle question);
-        // the geometry fields describe no candidate of the stage's own and are left empty.
+        // The hint has no geometry of the stage's own. Keep its check result alongside its text.
         return {
           item,
           use,

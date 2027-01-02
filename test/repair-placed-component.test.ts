@@ -803,6 +803,7 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
       { level: 0, kind: "moved", from: { x: 4000, y: 4500 }, to: { x: 4032, y: 4500 } },
     ]);
     expect(r.unresolved.filter((u) => u.id === "g.f1")).toMatchObject([
+      { level: 0, reason: 'at its final position it overlaps "g.f2" — adjust manually' },
       { level: 0, reason: "floats too far from any wall to snap automatically" },
     ]);
     expect(r.unresolved.some((u) => u.id === "h.f1")).toBe(false);
