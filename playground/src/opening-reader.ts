@@ -72,6 +72,10 @@ export const onWrittenFaces: Reader["onWrittenFaces"] = (...args) => required().
 export const resolvedOn: Reader["resolvedOn"] = (...args) => required().resolvedOn(...args);
 export const writtenRoomsOf: Reader["writtenRoomsOf"] = (...args) => required().writtenRoomsOf(...args);
 
+// What only `dims auto` runs on a side of a building that an arc has to tell (src/facade-arcs.ts). No word of the source
+// shows it, so the preflight does not ask for it, and the first such plan is drawn again once the reader is in.
+export const readArcs: Reader["readArcs"] = (...args) => required().readArcs(...args);
+
 // Why an opening placed by relation is refused, and what to write instead (src/opening-refusals.ts, EMBED-SLIM7). A
 // source asks for `placeCorner` by its words. The compile that meets another ends, loads the reader and runs once more.
 export const cornerOnWall: Reader["cornerOnWall"] = (...args) => required().cornerOnWall(...args);

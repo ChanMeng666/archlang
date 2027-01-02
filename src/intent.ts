@@ -1351,6 +1351,15 @@ function checkRoomWindows(
   // By element: one window, glazed door or roof window may light two rooms of the concept.
   const found = tally(assigned, windowOffers(assigned, summary, letter, light));
   const pass = missBy(p, found) === 0;
+  // Too few, with a room that looks onto a porch: light comes in there, and how far is not worked out.
+  if (!pass && light && found.windows + found.doors + found.roof < p.min) {
+    chargeSteps(assigned.length);
+    const wanted = new Set(assigned);
+    const onto = (r: RoomSummary, k: number) =>
+      wanted.has(r) && light[k]?.ontoPorch.get(r.id)?.some((f) => letter === undefined || f === letter);
+    if (storeysOf(summary).some((s, k) => light[k]?.ontoPorch.size && s.rooms.some((r) => onto(r, k))))
+      return { predicate: p, pass: false, unread: true, detail: ONTO_PORCH };
+  }
   const want = p.max !== undefined ? `${p.min}–${p.max}` : `${p.min}`;
   const also = [
     ...(found.doors > 0 ? [`${found.doors} glazed door(s)`] : []),
@@ -1817,6 +1826,8 @@ export function checkPredicates(
   return checkWithPlan(preds, summary, plan);
 }
 
+const ONTO_PORCH =
+  "windows: not measured: a window or glazed door looks onto a room with an open side, and how far daylight reaches there is not worked out";
 const INTENT_BUDGET = "not measured: the intent check reached its step budget";
 const UNRESOLVED_ACCESS = "not measured: the plan did not resolve";
 
