@@ -450,7 +450,8 @@ it("measures to the straight facade when the one room behind a bay is no wider t
           angle % 180 ? "6200" : "4200",
         );
   // One straight leg is enough. Thicker legs give their own face.
-  const corner = "wall exterior thickness 200 { (0,0) arc (4000,0) radius 2500 cw (6000,0) (6000,4000) (0,4000) close }";
+  const corner =
+    "wall exterior thickness 200 { (0,0) arc (4000,0) radius 2500 cw (6000,0) (6000,4000) (0,4000) close }";
   overall(drawing(`${corner}\nroom at (1000,1000) size 1500x1500 label ""`), "6200", "4200");
   const thick = split.replaceAll("200 { (0,4000)", "400 { (0,4000)").replaceAll("200 { (4000,0)", "400 { (4000,0)");
   expect(thick.match(/thickness 400/g)).toHaveLength(2);

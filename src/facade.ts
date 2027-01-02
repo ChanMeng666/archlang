@@ -14,7 +14,16 @@ import type { Opening, ResolvedPlan, RRoom, RWall } from "./ir.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import { distPointToWallSegment, emptyBounds, extendBounds, segmentFaceExtremes, segmentsOfWall } from "./geometry.js";
 import { roomCorners, roomEdges, roomExtent } from "./geometry/room-ring.js";
-import { type Arc, arcContainsRay, arcExtremes, arcTangentAt, arcOffset, arcOpeningSpan, spanArc, jambHalf } from "./geometry/arc.js";
+import {
+  type Arc,
+  arcContainsRay,
+  arcExtremes,
+  arcTangentAt,
+  arcOffset,
+  arcOpeningSpan,
+  spanArc,
+  jambHalf,
+} from "./geometry/arc.js";
 import {
   PointInterner,
   wallBand,

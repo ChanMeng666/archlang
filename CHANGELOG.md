@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** Automatic overall dimensions of a house with a curved bay now stop at the straight facade
+  beside the bay when the only room behind it is no wider than the bay, or when the bay is part of a room that is
+  no wider. They ran to the tip: 4581.97 mm instead of 4200 in the case we checked.
+- **Behaviour change.** Where an outline ends in an arc that curves into the building, and the arc is a wall
+  statement of its own, the automatic overall dimension now ends at the corners the sheet draws: 6240 mm instead
+  of 6200 or 6160 in the case we checked. One statement with the same points has mitred corners and still reads 6438.1.
+- **Behaviour change.** A room whose only window or `door glazed_sliding` looks onto another room with a side left
+  open, such as a roofed porch, is no longer reported as having no window. Light comes in there, and ArchLang does
+  not work out how far, so `lint` lists the room in its coverage report as `window-onto-open-porch`. `suggest` offers
+  no window for it, a brief's `windows` reports `E_INTENT_UNMEASURED`, and taste leaves it out of R7 and R12.
+  A side is open when more than 300 mm of one edge has no wall at least as high as a door's head and no other
+  indoor room stands there. A porch drawn with walls all round still counts as indoors.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the

@@ -1539,7 +1539,8 @@ function suggestStorey(
     if (
       isBedroom(room) &&
       !windows.some((w) => windowLights(light, w, room.id) && windowServesRoom(w, room.id, roomRects, tol, wallSegs)) &&
-      !litOtherwise(light, room.id)
+      !litOtherwise(light, room.id) &&
+      !light.ontoPorch.has(room.id)
     ) {
       const raw: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {

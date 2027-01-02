@@ -38,6 +38,7 @@ export const PLAN_SKIPS = Object.freeze([
   "no-orientation",
   "single-storey",
   "arc-window-unattributed",
+  "window-onto-open-porch",
   "non-rectangular-room",
   "no-entrance",
   "no-brief",
