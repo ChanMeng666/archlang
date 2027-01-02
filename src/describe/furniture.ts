@@ -16,12 +16,14 @@ import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { roundAway } from "../num-format.js";
 import type { PlanSteps } from "../lint/plan-steps.js";
 import { type StoreyAllowance, pairAllowance, storeyAllowance } from "../lint/storey-allowance.js";
+import { measureBehind } from "../seating-clear.js";
+import { withStools } from "../seating-stools.js";
 import type { ClearFact, FurnitureSummary } from "./types.js";
 import { instanceOf } from "./shared-rows.js";
 
 /** One summary per piece, in element order; `walls`, `doorEls` and `columns` are the obstacles of the `clear` world. */
 export function furnitureSummaries(
-  furnEls: readonly RFurniture[],
+  furnEls: RFurniture[],
   walls: readonly RWallFact[],
   doorEls: readonly RDoor[],
   columns: readonly RColumn[],
@@ -30,7 +32,9 @@ export function furnitureSummaries(
 ): FurnitureSummary[] {
   // The `clear` measure's obstacle world, built only when a piece declares a zone, so a plan
   // without one does no new work.
-  const clearWorld = furnEls.some((f) => f._clear) ? clearWorldOf(furnEls, walls, doorEls, columns) : undefined;
+  const clearWorld = furnEls.some((f) => f._clear || f._seating?.behind !== undefined)
+    ? clearWorldOf(withStools(furnEls), walls, doorEls, columns)
+    : undefined;
   const allowance = storeyAllowance(plan);
   const pairs = pairAllowance(plan);
   const lists = pairAllowance(listPlan);
@@ -45,7 +49,7 @@ export function furnitureSummaries(
     ...(f._relation !== undefined ? { relation: f._relation } : {}),
     ...(f._facing !== undefined ? { facing: f._facing } : {}),
     ...(f._clear && clearWorld ? { clear: clearFacts(f, f._clear, clearWorld, allowance, pairs, lists) } : {}),
-    ...(f._seating ? seatingFacts(f, f._seating) : {}),
+    ...(f._seating ? seatingFacts(f, f._seating, clearWorld, pairs) : {}),
   }));
   return furniture;
 }
@@ -62,6 +66,8 @@ export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureS
         to: { ...s.to },
         stools: s.stools.map((p) => ({ ...p })),
         facing: { ...s.facing },
+        ...(s.clear ? { clear: { ...s.clear } } : {}),
+        ...(s.clear_omitted ? { clear_omitted: { ...s.clear_omitted } } : {}),
       }));
     if (!row.clear) return copy;
     const clear: NonNullable<FurnitureSummary["clear"]> = {};
@@ -84,7 +90,14 @@ export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureS
 const thousandths = (v: number): number => roundAway(v * 1000) / 1000 + 0;
 
 /** The seated side of an island, to a thousandth of a millimetre; the direction keeps its digits. */
-function seatingFacts(f: RFurniture, s: RSeating): Pick<FurnitureSummary, "seating" | "cabinet"> {
+function seatingFacts(
+  f: RFurniture,
+  s: RSeating,
+  world: DeclaredWorld | undefined,
+  pairs: StoreyAllowance,
+): Pick<FurnitureSummary, "seating" | "cabinet"> {
+  const declared = s.behind;
+  const free = world && declared !== undefined ? measureBehind(f, world, pairs) : undefined;
   const { from, to, out, centres, cabinet } = seatingOf(f)!;
   const at = (p: Point): Point => ({ x: thousandths(p.x), y: thousandths(p.y) });
   return {
@@ -95,6 +108,8 @@ function seatingFacts(f: RFurniture, s: RSeating): Pick<FurnitureSummary, "seati
         overhang: s.overhang,
         stools: centres.map(at),
         facing: { x: 0 - out.x, y: 0 - out.y },
+        ...(free && declared !== undefined ? { clear: { declared, measured: thousandths(free.measured) } } : {}),
+        ...(free === null && declared !== undefined ? { clear_omitted: { declared, reason: pairs.stop! } } : {}),
       },
     ],
     cabinet: cabinet.map(at),

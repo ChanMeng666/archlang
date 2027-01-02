@@ -5,13 +5,13 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**211 errors** · **148 warnings**
+**211 errors** · **149 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
 - **correctness** (5): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
-- **suspicious** (75): very likely a mistake, though a deliberate plan can look like this.
+- **suspicious** (76): very likely a mistake, though a deliberate plan can look like this.
 - **style** (7): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
 
@@ -345,6 +345,7 @@ Errors can never be expected.
 | [`W_SEAT_DRAWN_TWICE`](#w_seat_drawn_twice) | warning | A chair or stool stands on a seat another piece already draws. |
 | [`W_SEAT_FACING_AWAY`](#w_seat_facing_away) | warning | A chair at a table faces away from it. |
 | [`W_SEAT_FACING_WALL`](#w_seat_facing_wall) | warning | A sofa or armchair has its front against a wall. |
+| [`W_SEAT_SPACING`](#w_seat_spacing) | warning | The stools of an island stand closer than 600 mm a person. |
 | [`W_SETTING_REPEATED`](#w_setting_repeated) | warning | A setting written twice: the later one silently overrides its value. |
 | [`W_SET_VALUE_WORD`](#w_set_value_word) | warning | A key or a bare word in `set <kind>(…)` is not read and does nothing. |
 | [`W_SHAFT_FOOTPRINT_MISMATCH`](#w_shaft_footprint_mismatch) | warning | A shaft's runs on two neighbouring storeys do not stand over each other. |
@@ -5515,7 +5516,7 @@ furniture sofa at (0,1500) size 2000x900   # fixed: the stove front is clear
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured. A piece of a kind the zone names with `allow <kind>` does not count; a `clear front` with an `allow` leaves `W_FURN_CLEARANCE` running at any depth.
+**Cause.** The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured. A piece of a kind the zone names with `allow <kind>` does not count; a `clear front` with an `allow` leaves `W_FURN_CLEARANCE` running at any depth. An island's `seating … clear behind <mm>` is judged the same way, from the outer face of each stool straight out across that side, and the warning gives the least depth behind any stool.
 
 **Fix.** Move the obstruction or the piece apart by the shortfall the warning quotes, or lower the declared depth if less will do.
 
@@ -6853,7 +6854,7 @@ room at (0,0) size 4000x3000
 
 **Expect.** Write `expect W_SEAT_DRAWN_TWICE reason "Explain why"` before the flagged standalone furniture.
 
-**Cause.** Some symbols draw their own seats inside their footprint, which is the whole zone, seats included: a `dining_table`'s and a `meeting_table`'s chairs (one at each end, more along the sides), a `workstation`'s desk chairs along its two long sides, a `reception_desk`'s staff chair inside its L, and a `bar_counter`'s stools along its front. A separate `chair`, `office_chair`, `outdoor_chair` or `stool` (`barstool`) whose footprint overlaps one of those drawn seats, or stands within `seatTableReachMm` (600 mm) behind it where a second seat would be pulled up to the same place, is drawn twice. Which pieces draw seats, and where, is read off the seat layout each one's symbol is drawn by, so a seat at a side the symbol leaves free (a desk pod's end, a bar's back, a visitor's side of the reception desk) is never reported. Seat and piece must stand in the same room (or both in none). `seatTableReachMm: null` turns the rule off.
+**Cause.** Some symbols draw their own seats inside their footprint, which is the whole zone, seats included: a `dining_table`'s and a `meeting_table`'s chairs (one at each end, more along the sides), a `workstation`'s desk chairs along its two long sides, a `reception_desk`'s staff chair inside its L, and a `bar_counter`'s stools along its front. A separate `chair`, `office_chair`, `outdoor_chair` or `stool` (`barstool`) whose footprint overlaps one of those drawn seats, or stands within `seatTableReachMm` (600 mm) behind it where a second seat would be pulled up to the same place, is drawn twice. Which pieces draw seats, and where, is read off the seat layout each one's symbol is drawn by, so a seat at a side the symbol leaves free (a desk pod's end, a bar's back, a visitor's side of the reception desk) is never reported. A seat that shares floor with a stool an `island`'s `seating` places is drawn twice too, in whichever room it stands. For the others, seat and piece must stand in the same room (or both in none). `seatTableReachMm: null` turns the rule off.
 
 **Fix.** Delete the separate seat if safe. The fix is for a single unnamed seat. It is withheld if deleting seats could break a `facing` reference or shift an automatic id onto a later written furniture id. Alternatively, keep the seats and draw the place with a piece that draws none of its own: a `table` for a dining or meeting table or a bar counter, a `desk` for a workstation. For a bar, a `counter` needs a wall behind it and clear floor where the stools stand, and a long `island` draws a hob. The fix is `maybe-incorrect`: which of the two is meant is the author's call.
 
@@ -6915,6 +6916,28 @@ furniture loveseat at (750,-900) size 1500x850   # lint: its front on the wall
 ```arch static
 wall id=w partition thickness 100 { (0,0) (3000,0) }
 furniture loveseat at (750,-900) size 1500x850 rotate 180   # fixed: its back on the wall
+```
+
+## W_SEAT_SPACING
+
+*warning* — The stools of an island stand closer than 600 mm a person.
+
+**Category.** suspicious
+
+**Expect.** Write `expect W_SEAT_SPACING reason "Explain why"` before the flagged standalone furniture.
+
+**Cause.** An island's `seating` gives each stool an equal stretch of its side. Here that is less than 600 mm (`seatPlaceWidthMm`), so people sit elbow to elbow. It is a planning allowance, not a code requirement. Under 400 mm a stool the plan is an error, `E_FURN_SEATING`.
+
+**Fix.** Write the count the hint gives, or seat a longer side.
+
+```arch static
+furniture island at (0,0) size 1500x900 seating bottom stools 3 overhang 300   # lint: 500 mm each
+```
+
+**Fixed.**
+
+```arch static
+furniture island at (0,0) size 1500x900 seating bottom stools 2 overhang 300   # fixed: 750 mm each
 ```
 
 ## W_SETTING_REPEATED

@@ -3188,9 +3188,17 @@ furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 
 - `stools` takes a whole number from 1 to 100. The stools stand outside the worktop against that side, evenly spaced,
   each on 400 by 400 mm of floor. Less than 400 mm of side for each is an error.
 - The clause needs an island placed `at (x,y) size WxH` or drawn with `polygon`. Don't count the stools in `size`.
+- Lint reads the worktop and each stool, by its own outline, wherever a piece of furniture is read: overlaps, walls,
+  doors, stairs, voids and the width of a walk. `repair` moves the stools with their island.
+- Less than 600 mm of side for each stool is [`W_SEAT_SPACING`](error-codes.md#w_seat_spacing), which says how many fit.
+- `clear behind <mm>` asks for free floor behind the stools. It is measured from each stool's outer face straight out
+  from that side, at any angle, to the nearest wall, piece of furniture, column or door swing.
+  [`W_FURN_CLEAR_FRONT`](error-codes.md#w_furn_clear_front) says when less is left. Without it nothing is measured there.
+- A `stool` or chair you write on top of one of these stools is
+  [`W_SEAT_DRAWN_TWICE`](error-codes.md#w_seat_drawn_twice).
 - One island takes one seated side for now. A second clause is [`E_FURN_SEATING`](error-codes.md#e_furn_seating).
 - `describe()` keeps one furniture entry, with the worktop's numbers and, in `seating`, the seated edge and where each
-  stool stands. `cabinet` is the outline of the cabinets.
+  stool stands. `cabinet` is the outline of the cabinets. A `clear behind` adds `seating[].clear`.
 
 Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`, `seating`). Undeclared,
 lint still reports a chair at a table or desk in the same room drawn with its back to it

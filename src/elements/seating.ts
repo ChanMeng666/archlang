@@ -35,7 +35,7 @@ import { FAMILY_OF, fixtureGlyph } from "./fixtures-glyphs.js";
 import { glyphCtx } from "./glyph-lib.js";
 
 /** The side of the square of floor one stool takes, in mm. */
-const STOOL_MM = 400;
+export const STOOL_MM = 400;
 
 /** Where a seated side is and what follows from it, in the plan's coordinates. */
 export interface SeatedEdge {

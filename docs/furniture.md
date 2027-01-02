@@ -321,9 +321,11 @@ symbol gained a seating overhang along one side, which is a distinguishable fron
 catalog flag came off to keep the data true. Nothing observable changed with it — an
 island still derives no rotation and still never trips
 [`W_FIXTURE_BACK_TO_ROOM`](error-codes.md), because that needs `requiresWall` or
-`directional` and an island is neither. Seating round it is a `stool`, a separate kind
-with its own symbol; the stools drawn *inside* a `bar_counter` are a different piece with
-a different footprint.
+`directional` and an island is neither. To seat people at it, write the side and the count,
+`furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 300`
+([Stools at an island](language-reference.md#furniture)): the stools stand outside the worktop.
+The stools drawn *inside* a `bar_counter` are a different piece with a different footprint. A `stool`
+can also be placed by itself.
 
 **Four symbols read their own footprint and draw a different appliance either side of a
 threshold**, because the fixture word alone cannot tell them apart and inventing one
@@ -904,8 +906,9 @@ furniture and fixture rules (each documented in the [error catalog](error-codes.
 | `W_FURN_CLEARANCE` | furniture blocks the space in front of a fixture. A kitchen sink, basin or WC also needs clearance from a washer, dryer, dishwasher, fridge or stove, unless walls hide it completely. Another sanitary fixture, a worktop or a `column` counts only when it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`), so a compact bathroom or a galley kitchen stays quiet. Pieces and columns that touch are read as one. At a WC an edge on the centreline counts; at a sink or basin the piece must pass the middle. Where a curved wall crosses the middle of the space, no other sanitary fixture or worktop there is judged; an appliance or a `column` is not judged where a curved wall could hide the whole of it (`curved-front-wall` in the coverage report). Underlays and overhead pieces are exempt. If the sink, basin or WC overlaps the blocker, that pair gets only `W_FURNITURE_OVERLAP` |
 | `W_ROOM_NO_FIXTURE` | a bath / WC / kitchen room with none of the relevant fixtures |
 | `W_SWING_OBSTRUCTED` | a door leaf or swing arc sweeping onto a fixture or into a `column` |
-| `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` depth / a declared `clear sides`, `clear left` or `clear right` depth, or a `clear corners` area, with a solid piece, a wall body, a door swing or a column inside it |
+| `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` depth / a declared `clear sides`, `clear left` or `clear right` depth, or a `clear corners` area, with a solid piece, a wall body, a door swing or a column inside it. `W_FURN_CLEAR_FRONT` also judges the `clear behind` of an island's stools |
 | `W_FURNITURE_ON_VOID` | a piece, a rug as much as a wardrobe, standing on a `void` of its own storey, a lift shaft or an escalator: there is no floor there |
+| `W_SEAT_SPACING` | the stools of an island's `seating` with less than 600 mm of its side each (`seatPlaceWidthMm`) |
 | `W_SEAT_FACING_AWAY` | a chair, office chair or outdoor chair within 600 mm of a table or desk whose front faces away from every one of them (`seatTableReachMm`) |
 | `W_FOOTPRINT_TRANSPOSED` | a piece of a family that comes in one shape (`wc`, `bathtub`, `bed`, `sofa_l`, `bidet`, `mirror`, `bar_counter`, `bunk_bed`, `crib`, `loveseat`, `tv`, `treadmill`, `console_table`, `towel_rail`, `slide`, `whiteboard`, `hospital_bed`, `wall_ac`, `wall_art`) whose symbol frame has its long side where the catalogue footprint has its short one, by at least 5:4, so it draws turned a quarter: `sofa_l … size 900x2400` with no `rotate`. A family sold in both shapes (wardrobe, filing cabinet, locker, sink) is not judged |
 

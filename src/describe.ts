@@ -77,6 +77,7 @@ import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, type NavStats, walkedFromShafts } from "./analyze/circulation.js";
 import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
+import { withStools } from "./seating-stools.js";
 import { arrivalAccess, entranceInputs, withMainEntrance } from "./analyze/entrance.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
 import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
@@ -946,8 +947,11 @@ function summarizeStorey(
   const allowance = known ? undefined : storeyAllowance(walks?.plan);
   const walk =
     known ??
-    walkSolids(furnEls, columnEls, { rooms: roomEls, walls: ir.walls, doors: doorEls, openings: openingEls }, (n) =>
-      allowance!.take(n),
+    walkSolids(
+      withStools(furnEls),
+      columnEls,
+      { rooms: roomEls, walls: ir.walls, doors: doorEls, openings: openingEls },
+      (n) => allowance!.take(n),
     );
   const unread = known ? known.omitted : walk.short ? allowance!.stop : undefined;
   walks?.byStorey.set(ir, { ...walk, omitted: unread });

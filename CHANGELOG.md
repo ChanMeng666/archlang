@@ -13,7 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stools 3 overhang 300 clear behind 900`. An island drawn with `polygon` names the two corners of one edge,
   `seating edge from (x,y) to (x,y)`. The size or outline you write is the finished worktop: the cabinets under it stop
   `overhang` short of that side. The plan draws the stools and a dashed line at the cabinets, and `describe()` and
-  Plan JSON carry them. One island takes one seated side for now; a second is `E_FURN_SEATING`. An island
+  Plan JSON carry them. Lint and `repair` read each stool like any other piece, by its own outline.
+  `W_SEAT_SPACING` is new: it warns below 600 mm of side a stool (`seatPlaceWidthMm` in the ruleset). `clear behind`
+  asks for free floor behind the stools, which `W_FURN_CLEAR_FRONT` judges, and `W_SEAT_DRAWN_TWICE` names a stool
+  written on top of one of these. One island takes one seated side for now; a second is `E_FURN_SEATING`. An island
   without the clause is unchanged. The outline must have no corner that turns inward.
 
 ### Changed

@@ -30,7 +30,8 @@ import {
   obstacleOf,
 } from "../../furniture-corners.js";
 import type { WallSegment } from "../../geometry.js";
-import { VERTEX_EPS } from "../../geometry/polygon.js";
+import { polygonsOverlap, rectRing, VERTEX_EPS } from "../../geometry/polygon.js";
+import { polygonsOverlapCost } from "../../geometry/polygon-extra.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
 import {
   type Axis,
@@ -44,7 +45,10 @@ import {
   ownSideEdge,
   clippedFootprintBounds,
 } from "../../furniture-relation.js";
+import { seatingOf } from "../../elements/seating.js";
 import type { RFurniture } from "../../ir.js";
+import { measureBehind } from "../../seating-clear.js";
+import { cite } from "../rule-ref.js";
 import { furnitureNames, keepStateOfIr, prefixedElements } from "../../ir/side-tables.js";
 import { refsOf } from "../../keep.js";
 import { wallRef } from "../../wall-ref.js";
@@ -57,7 +61,7 @@ import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
 import type { LintWork } from "../work.js";
 import { drawStorey } from "../plan-steps.js";
-import { filePairSkips, offsetSearch } from "./furniture.js";
+import { filePairSkips, offsetSearch, SEPARATE_SEATS } from "./furniture.js";
 import { onRun } from "./openings.js";
 import { maxOf, minOf, pushAll } from "../../many.js";
 import { echoLabel, pieceName } from "../../element-name.js";
@@ -101,6 +105,8 @@ function movedTo(
   clear: ReturnType<typeof offsetSearch>["clear"],
 ): BBox | undefined {
   if (piece._placement !== undefined && piece._placement !== "absolute") return;
+  // An island and its stools move together, and only the one piece would be tried here.
+  if (piece._seat || piece._seating) return;
   const fr = rectOf(piece);
   const moved = { ...fr, x: fr.x + u.x * distance, y: fr.y + u.y * distance };
   const room = piece.room && ctx.roomRects.get(piece.room);
@@ -226,7 +232,7 @@ export const furnClearDeclared: LintRule = {
   codes: ["W_FURN_CLEAR_FRONT", "W_FURN_CLEAR_SIDES"],
   check(ctx: LintContext): Diagnostic[] {
     const { furniture, ir, doors, columns, at } = ctx;
-    if (!furniture.some((f) => f._clear)) return [];
+    if (!furniture.some((f) => f._clear || f._seating?.behind !== undefined)) return [];
     const world = clearWorldOf(furniture, ir.walls, doors, columns);
     if (world.columns.length < columns.length) ctx.skip("unsized-column");
     const out: Diagnostic[] = [];
@@ -332,8 +338,76 @@ export const furnClearDeclared: LintRule = {
         });
       }
     }
+    for (const f of furniture) {
+      const declared = f._seating?.behind;
+      if (declared === undefined) continue;
+      const m = pairs.stop ? null : measureBehind(f, world, pairs);
+      if (!m) break;
+      if (m.by === null || m.measured > declared - VERTEX_EPS) continue;
+      const { by } = m;
+      const o = obstaclePhrase(by, ctx);
+      const who =
+        by.kind === "wall"
+          ? "The wall"
+          : by.kind === "furniture"
+            ? `The ${pieceName(by.piece)}`
+            : by.kind === "swing"
+              ? "A door's swing"
+              : "A column";
+      // To the nearest millimetre, but never the depth asked for.
+      const left = Math.min(Math.round(m.measured), Math.ceil(declared - VERTEX_EPS) - 1);
+      const short = pasted(Math.max(1, Math.ceil(declared - m.measured - VERTEX_EPS)));
+      out.push({
+        severity: "warning",
+        code: "W_FURN_CLEAR_FRONT",
+        ...at({ ...f, span: f._seating!.span }),
+        message: `${who} leaves ${pasted(left)} mm behind the stools. You asked for ${pasted(declared)} mm.`,
+        hints: [
+          `Move ${by.kind === "column" ? `"${f.id}" further from ${o.hint}` : `${o.hint} or "${f.id}" further apart`}${m.measured > 0 ? `, ${short} mm straight out from that side` : ""}, or lower \`clear behind\` if less will do.`,
+        ],
+      });
+    }
     for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "front-budget" : stop);
     filePairSkips(ctx.skip, pairs);
+    return out;
+  },
+};
+
+/**
+ * Stools closer together than a person needs (issue #2780): an island's `seating` gives each stool an equal stretch of
+ * its side, and under `seatPlaceWidthMm` (600 mm) of it people sit elbow to elbow. Read before rounding, and a figure
+ * that rounds up to the one asked for is printed below it. Under 400 mm the stools overlap and the plan does not compile.
+ */
+export const seatSpacing: LintRule = {
+  name: "seat-spacing",
+  family: "furniture",
+  layer: "validity",
+  category: "suspicious",
+  stage: "fixtures",
+  codes: ["W_SEAT_SPACING"],
+  check(ctx: LintContext): Diagnostic[] {
+    const need = ctx.rules.seatPlaceWidthMm;
+    if (need === null) return [];
+    const out: Diagnostic[] = [];
+    for (const f of ctx.furniture) {
+      const s = f._seating;
+      if (!s) continue;
+      const { length } = seatingOf(f)!;
+      const each = length / s.stools;
+      if (each >= need - VERTEX_EPS) continue;
+      const fits = Math.floor((length + VERTEX_EPS) / need);
+      const per = Math.min(Math.round(each), Math.ceil(need) - 1);
+      const one = s.stools === 1;
+      out.push(
+        cite(ctx.rules, "seatPlaceWidthMm", {
+          severity: "warning",
+          code: "W_SEAT_SPACING",
+          ...ctx.at({ ...f, span: s.stoolsSpan }),
+          message: `${s.stools} ${one ? "stool" : "stools"} on this ${pasted(Math.round(length))} mm edge ${one ? "leaves" : "leave"} ${pasted(per)} mm per person. Allowing ${pasted(need)} mm${one ? "" : " each"} would take ${pasted(need * s.stools)} mm.`,
+          hints: [fits > 0 ? `Try \`stools ${fits}\`, or choose a longer edge.` : "Choose a longer edge."],
+        }),
+      );
+    }
     return out;
   },
 };
@@ -381,6 +455,19 @@ function seatRooms(ctx: LintContext, pairs: StoreyAllowance) {
     rooms.set(f, null);
     return null;
   };
+}
+
+/** The island whose placed stool the written seat `s` shares floor with, if any. */
+function onPlacedStool(s: RFurniture, placed: readonly RFurniture[], pairs: StoreyAllowance): RFurniture | undefined {
+  if (placed.length === 0 || !pairs.take(pairReads(placed.length))) return;
+  const box = rectOf(s);
+  for (const p of placed) {
+    const other = rectOf(p);
+    if (!boxesOverlap(box, other)) continue;
+    const [a, b] = [s.poly ?? rectRing(box), p.poly ?? rectRing(other)];
+    if (!pairs.take(a.length + b.length + polygonsOverlapCost(a, b, VERTEX_EPS))) return;
+    if (polygonsOverlap(a, b, VERTEX_EPS)) return p._seat!.of;
+  }
 }
 
 /** The room name in a warning can require a declared-id scan and a point test in every room. */
@@ -499,9 +586,6 @@ export const seatFacingAway: LintRule = {
   },
 };
 
-/** The separate seats `W_SEAT_DRAWN_TWICE` judges, by family (aliases included: `barstool` is a
- *  `stool`): the chairs {@link SEATS} and a stool. */
-const SEPARATE_SEATS: ReadonlySet<string> = new Set([...SEATS, "stool"]);
 /** Read the same catalogue as the drawer before looking for nearby seats. */
 const SEAT_HOSTS: ReadonlySet<string> = new Set(seatDrawingFamilies());
 
@@ -548,9 +632,12 @@ export const seatDrawnTwice: LintRule = {
   codes: ["W_SEAT_DRAWN_TWICE"],
   readsFurniture: true,
   check(ctx: LintContext): Diagnostic[] {
-    const { furniture, rules, at } = ctx;
+    const { rules, at } = ctx;
     const reach = rules.seatTableReachMm;
     if (reach === null) return [];
+    const furniture = ctx.furniture.filter((f) => !f._seat);
+    // The stools an island places: a seat is on one when the two share floor, whichever room either is in.
+    const placed = ctx.furniture.slice(furniture.length);
     const seats = furniture.filter((f) => SEPARATE_SEATS.has(canonicalFixture(f.category) ?? ""));
     if (seats.length === 0) return [];
     const pairs = pairAllowance(ctx.building.planSteps);
@@ -571,11 +658,12 @@ export const seatDrawnTwice: LintRule = {
       hosts.push({ piece: f, lanes, room });
       laneReads += 1 + lanes.length;
     }
-    if (pairs.stop || (hosts.length > 0 && !pairs.take(pairReads(2 * furniture.length)))) {
+    const any = hosts.length > 0 || placed.length > 0;
+    if (pairs.stop || (any && !pairs.take(pairReads(2 * furniture.length)))) {
       filePairSkips(ctx.skip, pairs);
       return [];
     }
-    if (hosts.length === 0) return [];
+    if (!any) return [];
     // assignIds numbers all furniture together in expansion order, independently inside each
     // place. Deleting an earlier piece shifts even a different category's automatic id.
     const faced = new Set<string>();
@@ -657,9 +745,12 @@ export const seatDrawnTwice: LintRule = {
       const rect = rectOf(s);
       const home = roomOf(s);
       if (home === undefined || !pairs.take(pairReads(laneReads))) break;
-      const host = hosts.find(
+      let host = hosts.find(
         (h) => h.room === home && h.lanes.some((l) => boxesOverlap(l, rect) && (!s.poly || partIn(ctx, s, l))),
       )?.piece;
+      const seated = host ? undefined : onPlacedStool(s, placed, pairs);
+      if (pairs.stop) break;
+      host ??= seated;
       if (host === undefined) continue;
       if (!seatWarning(ctx, pairs)) break;
       const family = canonicalFixture(host.category) ?? host.category;
@@ -676,7 +767,7 @@ export const seatDrawnTwice: LintRule = {
         severity: "warning",
         code: "W_SEAT_DRAWN_TWICE",
         ...where,
-        message: `${an(pieceName(s), "A")}${inRoomPhrase(s, ctx)} stands on a seat the ${pieceName(host)} already draws: its symbol draws its own seats, so the plan shows two.`,
+        message: `${an(pieceName(s), "A")}${inRoomPhrase(s, ctx)} stands on a seat the ${pieceName(host)} already ${seated ? "has: its `seating` places a stool there" : "draws: its symbol draws its own seats"}, so the plan shows two.`,
         hints: [
           referenced
             ? faced.has(s.id)
@@ -684,7 +775,7 @@ export const seatDrawnTwice: LintRule = {
               : "Deleting this seat renumbers a later piece. Give that piece an explicit id and update its `facing` references first."
             : conflict
               ? "Deleting seats here could duplicate an id. Give the later automatically numbered piece a unique id first."
-              : `Delete "${s.id}"${prefixes ? ` and its expect prefix${prefixes.length > 1 ? "es" : ""}` : ""}: ${an(`\`${family}\``)} draws its seats inside its own footprint, which is the whole zone, seats included.`,
+              : `Delete "${s.id}"${prefixes ? ` and its expect prefix${prefixes.length > 1 ? "es" : ""}` : ""}: ${seated ? `the \`seating\` of "${host.id}" places its stools itself` : `${an(`\`${family}\``)} draws its seats inside its own footprint, which is the whole zone, seats included`}.`,
           ...(plain
             ? [
                 `Or keep the separate seats and write the ${pieceName(host)} as ${an(`\`${plain}\``)}, which draws no seat of its own.`,

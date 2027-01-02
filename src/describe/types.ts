@@ -459,6 +459,10 @@ export interface SeatingFact {
   stools: Point[];
   /** The way a sitter looks, as a unit vector: straight in, across the side. */
   facing: Point;
+  /** `clear behind <mm>`: the floor asked for behind the stools, and how much of it is free. Omitted with none. */
+  clear?: { declared: number; measured: number };
+  /** The floor behind the stools was not measured: the storey's or the plan's count of steps ended first. */
+  clear_omitted?: { declared: number; reason: "budget" | "plan-budget" };
 }
 
 /** One corner of `clear corners`: its two depths, as `clear` declares them, and how far the worst obstacle

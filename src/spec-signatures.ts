@@ -447,6 +447,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "W_SEAT_DRAWN_TWICE",
       "W_SEAT_FACING_AWAY",
       "W_SEAT_FACING_WALL",
+      "W_SEAT_SPACING",
       "W_TABLE_NO_SEAT",
       "W_UNKNOWN_FURNITURE",
       "W_WC_SIDE_CLEARANCE"

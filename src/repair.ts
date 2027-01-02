@@ -135,6 +135,7 @@ import { polygonsOverlapCost } from "./geometry/polygon-extra.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
+import { sameIsland, stoolsOf, withStools } from "./seating-stools.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
 import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js";
 import { PAIR_WARNING_STEPS } from "./lint/pair-steps.js";
@@ -1572,6 +1573,8 @@ function hardConflictsOf(
     return was;
   };
   const rect = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
+  /** A piece, or one stool of an island, whose stools share its id. */
+  const name = (f: RFurniture): string => (f._seat ? `${f.id}#${f._seat.i}` : f.id);
   const overlapSeen = (f: RFurniture, b: BBox): boolean => {
     const view = viewOf(f);
     const target = view.rect(b);
@@ -1596,7 +1599,7 @@ function hardConflictsOf(
     for (let j = i + 1; j < furniture.length; j++) {
       const a = furniture[i]!;
       const b = furniture[j]!;
-      if (!collidesInPlan(a.category, b.category)) continue;
+      if (!collidesInPlan(a.category, b.category) || sameIsland(a, b)) continue;
       if (a.poly || b.poly) {
         if (!rectsOverlap(rect(a), rect(b))) continue;
         const meet = (): boolean => {
@@ -1606,7 +1609,7 @@ function hardConflictsOf(
           pay(polygonsOverlapCost(p, q, VERTEX_EPS));
           return polygonsOverlap(p, q, VERTEX_EPS);
         };
-        if (!(a.poly && b.poly ? once(`overlap|${a.id}|${b.id}`, meet) : meet())) continue;
+        if (!(a.poly && b.poly ? once(`overlap|${name(a)}|${name(b)}`, meet) : meet())) continue;
       } else if (!overlapSeen(a, rect(b))) continue;
       const [p, q] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
       out.set(`overlap|${p}|${q}`, { refs: [p, q], would: (me) => `overlap "${me === p ? q : p}"` });
@@ -1641,7 +1644,9 @@ function hardConflictsOf(
       return segs.some((s) => polygonWallIntrusionDepth(poly, fr, s, openings, pay) > SLACK_MM);
     };
     if (
-      f.poly ? once(`wall|${f.id}`, outlined(f.poly)) : segs.some((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM)
+      f.poly
+        ? once(`wall|${name(f)}`, outlined(f.poly))
+        : segs.some((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM)
     )
       out.set(`wall|${f.id}`, { refs: [f.id], would: intoWall });
   }
@@ -1657,14 +1662,14 @@ function hardConflictsOf(
         landing &&
         !open &&
         !(d.kind === "opening" && isServiceCounter(f.category)) &&
-        (f.poly ? once(`doorway|${d.id}|${f.id}`, () => overlapSeen(f, landing)) : overlapSeen(f, landing)) &&
+        (f.poly ? once(`doorway|${d.id}|${name(f)}`, () => overlapSeen(f, landing)) : overlapSeen(f, landing)) &&
         !stored(d, rect(f))
       )
         out.set(`doorway|${d.id}|${f.id}`, {
           refs: [f.id],
           would: () => `block the clear approach through ${d.kind} "${d.id}"`,
         });
-      if (f.poly ? once(`swing|${d.id}|${f.id}`, () => inSwing(f, leaves)) : inSwing(f, leaves))
+      if (f.poly ? once(`swing|${d.id}|${name(f)}`, () => inSwing(f, leaves)) : inSwing(f, leaves))
         out.set(`swing|${d.id}|${f.id}`, { refs: [f.id], would: () => `put it in door "${d.id}"'s swing` });
     }
   }
@@ -1752,6 +1757,7 @@ function conflictsOf(source: string, opts: AnalyzeOptions, withStairs: boolean, 
     const level = `${st.level ?? ""}`;
     const furniture = st.ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
     for (const f of furniture) at.set(`${level}|${f.id}`, f.at);
+    const standing = withStools(furniture);
     const doors = st.ir.elements.filter((e): e is RDoor => e.kind === "door");
     const cased = st.ir.elements.filter((e): e is ROpening => e.kind === "opening");
     const all = st.ir.elements.filter((e): e is RColumn => e.kind === "column");
@@ -1764,7 +1770,7 @@ function conflictsOf(source: string, opts: AnalyzeOptions, withStairs: boolean, 
     const stairs = floors.get(st.level) ?? [];
     const views = viewsOf(st.ir);
     for (const [k, c] of hardConflictsOf(
-      furniture,
+      standing,
       st.ir.walls,
       doors,
       cased,
@@ -2178,6 +2184,8 @@ const PLACEMENT_WARNINGS = new Set([
 /** Why a piece drawn by its outline stays where it is. */
 const FIXED_OUTLINE = "repair does not move a piece drawn by its outline — rewrite the points of its `polygon`";
 
+const SEATED = "its worktop or its stools stand there — move the island, or change its `seating`, by hand";
+
 /** The lint code behind each kind of {@link HardConflict} a piece can be in. */
 export const CONFLICT_CODE: Readonly<Record<string, string>> = {
   overlap: "W_FURNITURE_OVERLAP",
@@ -2256,7 +2264,8 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals, 
     const take = ownAllowance();
     for (const [ord, f] of pieces.entries()) {
       const span = original(f);
-      if (f.poly) {
+      // What an island's stools are left in is no pass's to put right: the passes move the worktop by its own faults.
+      if (f.poly || (f._seating && span && !noted.has(key(st.level, span)))) {
         // No pass moves an outline, and most of these findings stand at the door or the other piece.
         if (!left) {
           left = new Map();
@@ -2276,10 +2285,10 @@ function noteDependentPlacements(result: RepairResult, { book, world, refusals, 
           result.unresolved.push({
             id: f.id,
             ...(span ? { span } : {}),
-            reason: `${[...codes].join(", ")} — ${FIXED_OUTLINE}`,
+            reason: `${[...codes].join(", ")} — ${f.poly ? FIXED_OUTLINE : SEATED}`,
             ...(st.level !== undefined ? { level: st.level } : {}),
           });
-        continue;
+        if (f.poly) continue;
       }
       if (!span) continue;
       const at = key(st.level, span);
@@ -3033,12 +3042,27 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
       ...(room ? { room } : {}),
     };
   };
+  /** Every occupant, each island's stools beside it where it stands now: they move with it. */
+  const solids = (): Occupant[] => {
+    if (!standing.some((f) => f._seating)) return occupants;
+    return occupants.flatMap((o) => {
+      const rf = standing[o.ord]!;
+      const at = rectOfOccupant(o);
+      return [
+        o,
+        ...stoolsOf(rf).map((s) => {
+          const own = occupantOf(s, o.ord);
+          return { ...own, rect: { ...own.rect, x: own.rect.x + at.x - rf.at.x, y: own.rect.y + at.y - rf.at.y } };
+        }),
+      ];
+    });
+  };
   /** Everything placed before `ord` that a piece of `category` can collide with
    *  ({@link collidesInPlan}, the predicate `W_FURNITURE_OVERLAP` reads), at its live position —
    *  what the piece yields to. A sofa does not yield to the rug under it, nor a wall-hung TV to
    *  the sideboard under it: lint reads neither pair as an overlap, so the mover must not either. */
   const earlierThan = (ord: number, category: string, view: OriginView): RepairFootprint[] =>
-    occupants
+    solids()
       .filter((o) => o.ord < ord && collidesInPlan(category, o.category))
       .map((o) => ({
         id: o.ref,
@@ -3115,6 +3139,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     polyRoomEls,
     occupants,
     occupantOf,
+    solids,
     around,
     payCurves,
     unmeasured,
@@ -3178,6 +3203,7 @@ function repairStorey(
     polyRoomEls,
     occupants,
     occupantOf,
+    solids,
     around,
     payCurves,
     unmeasured,
@@ -3333,7 +3359,7 @@ function repairStorey(
   );
   // Furniture NOT under repair's control (against-wall / scripted / expression-placed)
   // stays put; the movable pieces contribute their live position instead.
-  const staticFurniture = occupants.filter((o) => !o.piece).map((o) => irFurniture[o.ord]!);
+  const staticFurniture = withStools(occupants.filter((o) => !o.piece).map((o) => irFurniture[o.ord]!));
   const guardActive = access.hasEntrance || arrivals.length > 0;
   // The columns the walk goes around, as `describe()` and lint read them. No move changes them.
   const columnPieces = guardActive
@@ -3349,9 +3375,11 @@ function repairStorey(
   const closets = reachInRooms(lintCtx);
   type Readings = Pick<CirculationModel, "rooms" | "routes">;
   const circWith = (overrideIdx: number, pos: { x: number; y: number }): Readings | null => {
-    const dyn: RFurniture[] = pieces.map((p, i) => {
+    const moving = pieces.map((p, i): RFurniture => {
       const at = i === overrideIdx ? pos : p.cur;
+      const rf = irFurniture[p.ord]!;
       return {
+        ...(rf._seating ? rf : {}),
         kind: "furniture",
         id: p.id,
         category: p.f.category,
@@ -3359,6 +3387,7 @@ function repairStorey(
         size: { w: p.w, h: p.h },
       };
     });
+    const dyn = withStools(moving);
     const measure = (furniture: RFurniture[], deadEnds?: ReadonlySet<string>): CirculationModel | null =>
       computeCirculation(
         roomEls,
@@ -3416,7 +3445,7 @@ function repairStorey(
       const view = viewFor(p.own);
       const home = at && roomBox(view.room(at));
       return (
-        occupants.every(
+        solids().every(
           (o) =>
             o.ord === p.ord ||
             !collidesInPlan(p.f.category, o.category) ||

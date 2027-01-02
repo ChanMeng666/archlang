@@ -755,9 +755,9 @@ export interface RFurniture extends RBase {
    *  worked out from the piece as it stands ({@link import("../elements/seating.js").seatingOf}), so a moved, turned
    *  or mirrored piece keeps its stools on the same side. */
   _seating?: RSeating;
-  /** Set on a stool that {@link RFurniture._seating} places, never on a written piece: the island it belongs to
-   *  (`src/seating-stools.ts`). Such a stool is in no plan's `elements`. */
-  _seatOf?: RFurniture;
+  /** Set on a stool that {@link RFurniture._seating} places, never on a written piece: the island it belongs to and
+   *  its place along the side (`src/seating-stools.ts`). Such a stool is in no plan's `elements`. */
+  _seat?: { of: RFurniture; i: number };
   /** The author wrote this piece's `id=` (set only then). Read by lint's seat hint. Internal. */
   _idAuthored?: true;
   /** `against wall <id|category>`: the id of the one wall it resolved to, namespaced by a
