@@ -1761,7 +1761,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Apply machine-applicable diagnostic fixes",
       annotations: { ...TOOL_ANNOTATIONS, title: "Apply machine-applicable diagnostic fixes" },
       description:
-        "Apply machine-applicable compile and lint fixes as `archlang fix` does, choosing one alternative per diagnostic. It can attach openings, clamp positions and write inferred room uses. `unsafe:true` also applies `maybe-incorrect` fixes. Runs up to 4 passes. A pass that raises the error count, adds an error code on an edited element or breaks a hard `keep` rolls back. Returns { ok, passes, applied, skipped, source } with `stopReason` on rollback. " +
+        "Apply machine-applicable compile and lint fixes as `archlang fix` does. It can attach openings, clamp positions and write inferred room uses. `unsafe:true` also applies `maybe-incorrect` fixes. Runs up to 4 passes. A pass that raises the error count, adds an error code on an edited element or breaks a hard `keep` rolls back. Returns { ok, passes, applied, skipped, source } with `stopReason` on rollback, `canContinue:true` if more remain. " +
         "Use it after `compile` reports fixable diagnostics; `repair` moves furniture, and `suggest` proposes doors and windows. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
         '`passes:0` with an empty `applied` means nothing was applied: no fix was machine-applicable, or the pass was rolled back; `unfixedWarnings` then lists each warning left with its `reason`, as `archlang fix --json` does. When errors remain the result is `ok:false` with `error_kind` "source" and those errors in `diagnostics`, beside the edited `source`: they need a hand edit. The same call returns the same result.',
@@ -1784,8 +1784,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       let stopReason: string | undefined;
       // The last pass's diagnostics: `declined` is keyed by their fix objects.
       let last: Diagnostic[] = [];
-      // `current`'s compile diagnostics, once a pass is kept and until the next one reads it afresh.
-      let kept: Diagnostic[] | undefined;
+      // Whether the last pass was kept, so `current` is a text no pass has read.
+      let unread = false;
       // Every fix-bearing diagnostic, as `archlang fix` reads them: the compile diagnostics, then the
       // lint warnings (some carry a machine-applicable fix, e.g. `W_ALIAS_MATCH`). `lint()` is silent
       // on a plan that does not resolve, so that is the compile diagnostics alone. A deprecated `while`
@@ -1809,10 +1809,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           return fix ? { ...d, fixes: [fix] } : d;
         });
       };
-      for (let pass = 0; pass < 4; pass++) {
-        const diagnostics = diagsOf(current);
-        last = diagnostics;
-        kept = undefined;
+      // One selection and rollback policy for a pass and for the look past the last one, as the CLI's `propose`.
+      const propose = (diagnostics: Diagnostic[]) => {
         const fixes: FixSuggestion[] = [];
         const codeOf = new Map<FixSuggestion, string | undefined>();
         for (const d of diagnostics) {
@@ -1823,24 +1821,39 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           fixes.push(chosen);
           codeOf.set(chosen, d.code);
         }
-        if (fixes.length === 0) break;
+        if (fixes.length === 0) return;
         const report = applyFixes(current, fixes, { maxApplicability });
+        const changed = report.output !== current;
+        const rejection = changed
+          ? fixPassRejection(
+              current,
+              report.applied,
+              compiledBefore,
+              compile(report.output, { noCache: true }).diagnostics,
+            )
+          : undefined;
+        return { report, codeOf, changed, rejection };
+      };
+      for (let pass = 0; pass < 4; pass++) {
+        last = diagsOf(current);
+        unread = false;
+        const proposal = propose(last);
+        if (!proposal) break;
+        const { report, codeOf, changed, rejection } = proposal;
         // Recorded whatever the pass comes to, as the CLI does: a pass that applies nothing is when a
         // caller most needs the reason.
         for (const s of report.skipped) {
           skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
           declined.set(s.suggestion, s.reason);
         }
-        if (report.output === current) break; // Even an accepted edit can replace text with itself.
-        const after = compile(report.output, { noCache: true }).diagnostics;
-        const rejection = fixPassRejection(current, report.applied, compiledBefore, after);
+        if (!changed) break; // Even an accepted edit can replace text with itself.
         if (rejection) {
           stopReason = `pass ${pass + 1} would ${rejection}; rolled back`;
           break;
         }
         const before = current;
         current = report.output;
-        kept = after;
+        unread = true;
         passes++;
         for (const f of report.applied) {
           // A productive pass can also contain no-ops. Spans refer to the pre-pass text.
@@ -1853,8 +1866,11 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       }
       // Unless the fourth pass was kept, `current` is what the last pass read, so its diagnostics stand, as
       // the CLI's do (a fresh compile need not return the same fix objects once a memo has evicted them).
-      // After a kept fourth pass only the errors are read: its re-check has compile's, and lint's are added.
-      const final = kept ? [...kept, ...lint(current).filter((d) => d.severity === "error")] : last;
+      const final = unread ? diagsOf(current) : last;
+      // As the CLI's `canContinue`: a look at what a fifth pass would do, never applied or counted. A run
+      // that came back to its own input would only repeat itself.
+      const next = unread && current !== source ? propose(final) : undefined;
+      const canContinue = next?.changed && !next.rejection;
       const remaining = final.filter((d) => d.severity === "error");
       // As `archlang fix --json`: only when nothing applied, and only when a warning remains, compile's
       // and lint's alike.
@@ -1880,6 +1896,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         source: current,
         ...(stopReason ? { stopReason } : {}),
         ...(unfixed.length ? { unfixedWarnings: unfixed } : {}),
+        ...(canContinue ? { canContinue: true } : {}),
       };
       if (remaining.length > 0) return failed("source", { ...fields, diagnostics: toJson(current, remaining) });
       return json({ ok: true, ...fields });
