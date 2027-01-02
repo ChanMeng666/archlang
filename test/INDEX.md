@@ -132,7 +132,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/cli-exit-parse.test.ts` — impact and fmt exit 2 on a plan that does not parse; fmt returns it verbatim and says it refused (EH1.18, AF6). Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`.
 - `test/cli-expected-hash.test.ts` — --expected-hash: a stale read refuses before anything is computed or written; --expected-hash: a matching read writes, and reports the revisions; --expected-has… Imports `src/cli/commands-author.ts`, `src/cli/io.ts`, `src/cli/source-hash.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/digest.ts`.
 - `test/cli-finish.test.ts` — arch finish — the write boundary; arch finish — exit codes; arch finish — a plan with `level` blocks. Imports `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
-- `test/cli-fix-backup.test.ts` — arch fix — safe retries (--backup / diff preview). Imports `test/helpers/cli.ts`.
+- `test/cli-fix-backup.test.ts` — arch fix — safe retries (--backup / diff preview). Imports `src/cli/commands-author.ts`, `test/helpers/cli.ts`.
 - `test/cli-fix-suggest.test.ts` — arch fix; arch suggest. Imports `src/index.ts`, `src/repair-check.ts`, `src/repair.ts`, `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
 - `test/cli-flag-matrix.test.ts` — the flag matrix — every (command, flag) has an exercising test; import; batch; compile; md; preview; new; spec; fix and repair. Imports `src/cli/commands-import.ts`, `src/cli/io.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/tables/cli-flags-exercised.ts`.
 - `test/cli-flush.test.ts` — CLI — stdout is flushed before the process exits.

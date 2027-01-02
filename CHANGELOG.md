@@ -190,6 +190,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   column only where less than 1200 mm of it would stay clear, as `lint` reads it. The edits for an opening
   off its wall or past the wall's end now see a column that a placed component draws, and wait for a person.
   No plan that compiled is refused: a position you wrote is reported by `lint`, as before.
+- `finish` keeps consecutive comment lines with the `scale` they precede when adding `paper`.
+  The title's insertion offset now accounts for spaces and tabs before the closing brace.
+  On multi-storey plans, `repair` names the floor in the log for changes and unresolved pieces.
+  When `fix` reaches its pass limit with another automatic edit available, it suggests running
+  again on the result and adds `canContinue: true` to the JSON report.
 
 ### Added
 

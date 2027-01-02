@@ -251,6 +251,16 @@ export function cmdRepair(args: Args, io: CliIo): number {
       });
       return error ? EXIT.USER : EXIT.OK;
     }
+    // A single explicit level also carries a number. Only qualify ids if the plan has another floor.
+    let multi: boolean | undefined;
+    const piece = ({ id, level }: { id: string; level?: number }) => {
+      if (level === undefined) return id;
+      multi ??= parse(source).plan?.body.some((s) => s.kind === "level" && s.level !== level) ?? false;
+      return multi ? `${id} (level ${level})` : id;
+    };
+    const logUnresolved = () => {
+      for (const u of r.unresolved) io.stderr.write(`  ⚠ ${piece(u)}: ${u.reason}\n`);
+    };
     if (errors.length) {
       if (!fileOutput) writeSourceStdout(io, args, read, source);
       if (!args.quiet) {
@@ -261,13 +271,13 @@ export function cmdRepair(args: Args, io: CliIo): number {
         } else {
           // A renamed entry can close a cycle without any furniture move.
           const cycle = destinationCycle(world, errors);
-          const step = r.changed ? `moving ${r.changes.map((c) => c.id).join(", ")}` : "writing at the destination";
+          const step = r.changed ? `moving ${r.changes.map(piece).join(", ")}` : "writing at the destination";
           io.stderr.write(
             cycle ? `  ${cycle}\n` : `  ${step} would produce ${errors[0]!.code} — ${errors[0]!.message}\n`,
           );
         }
         emitDiagnosticsHuman(io, text, errors, args.quiet);
-        for (const u of r.unresolved) io.stderr.write(`  ⚠ ${u.id}: ${u.reason}\n`);
+        logUnresolved();
       }
       return EXIT.USER;
     }
@@ -291,11 +301,11 @@ export function cmdRepair(args: Args, io: CliIo): number {
         const clause = c.via && c.via !== "at" && c.via !== "rotate" ? ` [${c.via}]` : "";
         const what =
           c.kind === "rotated"
-            ? `rotated ${c.id} ${c.fromRotate ?? 0}° → ${c.toRotate ?? 0}°`
-            : `moved ${c.id}${clause} (${c.from.x},${c.from.y}) → (${c.to.x},${c.to.y})`;
+            ? `rotated ${piece(c)} ${c.fromRotate ?? 0}° → ${c.toRotate ?? 0}°`
+            : `moved ${piece(c)}${clause} (${c.from.x},${c.from.y}) → (${c.to.x},${c.to.y})`;
         io.stderr.write(`  ${what} — ${c.reason}\n`);
       }
-      for (const u of r.unresolved) io.stderr.write(`  ⚠ ${u.id}: ${u.reason}\n`);
+      logUnresolved();
       if (!r.changed)
         io.stderr.write(
           r.unresolved.length > 0
@@ -305,6 +315,13 @@ export function cmdRepair(args: Args, io: CliIo): number {
     }
     return EXIT.OK;
   });
+}
+
+const MAX_FIX_PASSES = 4;
+
+/** A deterministic rerun on the original text would repeat the same cycle. */
+export function shouldPreviewNextFix(source: string, current: string, passes: number, brokenImport: boolean): boolean {
+  return passes === MAX_FIX_PASSES && !brokenImport && current !== source;
 }
 
 /**
@@ -335,7 +352,6 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
 
   const world = makeNodeWorld(baseDirOf(io, input));
   const maxApplicability = args.unsafe ? ("maybe-incorrect" as const) : ("machine-applicable" as const);
-  const MAX_PASSES = 4;
 
   // Every fix-bearing diagnostic for a source: compile-stage (resolve) diagnostics plus
   // the architectural-soundness lint warnings (some of which now carry a machine-applicable
@@ -376,9 +392,8 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   let lastDiags: Diagnostic[] = [];
   const declined = new Map<FixSuggestion, string>();
 
-  for (let pass = 0; pass < MAX_PASSES; pass++) {
-    const diagnostics = diagsOf(current);
-    lastDiags = diagnostics;
+  // Use the same selection, edit checks and rollback policy for a pass and for the final hint.
+  const propose = (diagnostics: Diagnostic[]) => {
     const fixes: FixSuggestion[] = [];
     const codeOf = new Map<FixSuggestion, string | undefined>();
     for (const d of diagnostics) {
@@ -390,9 +405,20 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       fixes.push(chosen);
       codeOf.set(chosen, d.code);
     }
-    if (fixes.length === 0) break;
+    if (fixes.length === 0) return;
 
     const report = applyFixes(current, fixes, { maxApplicability });
+    const changed = report.output !== current;
+    const after = changed ? compilePass(report.output).diagnostics : undefined;
+    const rejection = after && !args.force && fixPassRejection(current, report.applied, compiledBefore, after);
+    return { report, codeOf, changed, rejection };
+  };
+
+  for (let pass = 0; pass < MAX_FIX_PASSES; pass++) {
+    lastDiags = diagsOf(current);
+    const proposal = propose(lastDiags);
+    if (!proposal) break;
+    const { report, codeOf, changed, rejection } = proposal;
     // Record WHY a suggestion was declined before deciding whether the pass made progress.
     // A pass where every fix is skipped is precisely the case an author most needs the
     // reason for — "this fix belongs to imported module X, edit that file" — and reporting
@@ -401,10 +427,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
       declined.set(s.suggestion, s.reason);
     }
-    if (report.output === current) break; // Even an accepted edit can replace text with itself.
-
-    const after = compilePass(report.output).diagnostics;
-    const rejection = !args.force && fixPassRejection(current, report.applied, compiledBefore, after);
+    if (!changed) break; // Even an accepted edit can replace text with itself.
     if (rejection) {
       stopReason = `pass ${pass + 1} would ${rejection}; rolled back (use --force to keep it)`;
       break;
@@ -447,6 +470,9 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     }
     finalDiags = diagsOf(current, compiled);
   }
+  // Inspect only. Never commit or count a proposed edit beyond the pass limit.
+  const next = shouldPreviewNextFix(source, current, passes, brokenImport) ? propose(finalDiags) : undefined;
+  const canContinue = next?.changed && !next.rejection;
   const unfixedWarnings = applied.length
     ? []
     : explainUnfixed(finalDiags, { declined, unsafe: !!args.unsafe, stopReason });
@@ -491,6 +517,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     if (stopReason) out.stopReason = stopReason;
     if (cycle) out.error = cycle;
     if (unfixedWarnings.length) out.unfixedWarnings = unfixedWarnings;
+    if (canContinue) out.canContinue = true;
     emitJson(io, out);
   } else {
     if (target === "-" && !args.dryRun) writeSourceStdout(io, args, read, current);
@@ -512,6 +539,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
       if (cycle) io.stderr.write(`  ${cycle}\n`);
       else if (brokenImport) io.stderr.write("  nothing written: an import does not resolve\n");
       if (unresolved.length) io.stderr.write(`  unresolved: ${unresolved.join(", ")}\n`);
+      if (canContinue) io.stderr.write("  more fixes are available — run fix again on the result\n");
     }
   }
   return ok ? EXIT.OK : EXIT.USER;

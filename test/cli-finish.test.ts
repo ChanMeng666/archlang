@@ -44,6 +44,53 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("arch finish — the write boundary", () => {
+  it.each([
+    ["empty", 'plan "P" {   }\n', "\n", true],
+    ["one line", 'plan "P" { room at (0,0) size 4000x4000 }', "\n", true],
+    ["inline", 'plan "P" {\n  room at (0,0) size 4000x4000   }\n', "\n", true],
+    ["indented", 'plan "家" {\n  room at (0,0) size 4000x4000\n    }\n', "\n", false],
+    ["CRLF", 'plan "P" {\r\n  room at (0,0) size 4000x4000\r\n\t}\r\n', "\r\n", false],
+  ] as const)("replays sheet insertions byte for byte (%s)", async (_, source, eol, inline) => {
+    writeFileSync(file, source);
+    const result = await run(["finish", file, "--only", "sheet", "--json"]);
+    expect(result.status).toBe(0);
+    const { changes, source: output } = JSON.parse(result.stdout);
+    expect(changes.at(-1)).toMatchObject({ statement: "title" });
+    // The log gives statements without indentation or line breaks. These plans
+    // use two spaces and the settings and title appear in source order.
+    const inlineRoom = source.includes("{ room");
+    let replay: string = source;
+    let shift = 0;
+    for (const [i, { statement, span, text }] of changes.entries()) {
+      expect(span.end).toBe(span.start);
+      const title = statement === "title";
+      // The inline room keeps its original space. The last setting supplies the other one.
+      const beforeRoom = inlineRoom && changes[i + 1]?.statement === "title" ? `${eol} ` : "";
+      const bytes = `${title && !inline ? "" : eol}  ${text}${title ? eol : beforeRoom}`;
+      const at = span.start + shift;
+      replay = replay.slice(0, at) + bytes + replay.slice(at);
+      shift += bytes.length;
+    }
+    expect(replay).toBe(output);
+    expect(readFileSync(file)).toEqual(Buffer.from(replay));
+  });
+
+  it.each(["\n", "\r\n", "\r"])("keeps the adjacent comment block with scale on %j lines", async (eol) => {
+    const header = ['plan "P" {', "  # General note", "  "].join(eol) + eol;
+    const scale = ["  # Keep this scale", "\t# 打印", "\tscale 1:50"].join(eol);
+    const source = header + scale + eol + "  room at (0,0) size 4000x4000" + eol + "}" + eol;
+    writeFileSync(file, source);
+    const result = await run(["finish", file, "--only", "sheet", "--json"]);
+    expect(result.status).toBe(0);
+    const { changes, source: output } = JSON.parse(result.stdout);
+    expect(changes[0]).toMatchObject({
+      statement: "paper",
+      span: { start: header.length, end: header.length },
+    });
+    expect(output.startsWith(header + "\tpaper A4 landscape" + eol + scale + eol)).toBe(true);
+    expect(readFileSync(file)).toEqual(Buffer.from(output));
+  });
+
   it("rewrites the input in place, prints the diff and the change log on stderr, exits 0", async () => {
     const r = await run(["finish", file]);
     expect(r.status).toBe(0);

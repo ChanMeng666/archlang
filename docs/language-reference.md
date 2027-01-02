@@ -6474,6 +6474,8 @@ opt-in** source-to-source corrector: `archlang repair plan.arch -o fixed.arch` e
 `.arch` with furniture pushed out of walls, off doorway approaches and door swings,
 overlaps separated, and stray fixtures relocated into their room and snapped to a
 wall — plus a change log (see [ADR 0006](adr/0006-solver-as-explicit-transform.md)).
+On plans with more than one storey, the log names the level beside the piece id for moves,
+turns and unresolved problems, so two pieces called `f` on different floors are distinguishable.
 It is deterministic and never guesses topology: it will **not** add a door or window
 (that is a design choice), and a **circulation guard** declines any furniture move
 that would newly pinch a walk below the lint threshold (reporting it in `unresolved`
@@ -6574,7 +6576,15 @@ sheet furniture is left out, so the stamps keep their figures and `*` and the ba
 An authored `dim`, `axes`, `north` or title block is never rewritten. The fit is the compiler's
 own rule (the one behind `describe().sheet.fits`), measured on the largest storey of a
 multi-storey plan. Comments and formatting survive, because the statements are inserted into
-the source rather than the plan being re-printed.
+the source rather than the plan being re-printed. When `scale` starts a line, `finish` inserts
+the missing `paper` above the consecutive comment lines immediately before `scale`. A blank line
+or a comment after code ends that block.
+
+In `--json`, each added sheet statement has a zero-width `changes[].span` at its insertion
+point in the original source, measured in UTF-16 code units. The `text` gives the statement
+without surrounding indentation or line breaks. A title goes before the closing brace's
+leading spaces or tabs. In an empty one-line body it shares the settings' insertion point
+right after the opening brace.
 
 An authored sheet is kept. If the drawing would not fit it with every statement added,
 `finish` leaves out the tables first, then `dims auto`, then the title, and names each one in
