@@ -240,6 +240,25 @@ export function keepMeasuresFiles(read, exists, compiler) {
   return exists("index.js") ? new Set([KEEP_MEASURES_ENTRY, ...files]) : files;
 }
 
+/** The build entry whose imports beyond the compiler and keep-measures chunks are the `edit-advice` chunk
+ * (src/edit-advice-path.ts). */
+export const EDIT_ADVICE_ENTRY = "edit-advice-path.js";
+
+/**
+ * The built core's files that make the playground's `edit-advice` chunk (card RM9.822), with the page's door to them
+ * (playground/src/tools-core.ts): what checks an edit, which the embed page, loading the keep measures, never
+ * offers. Pure over `read`/`exists`.
+ *
+ * @param {(rel: string) => string} read the text of a file under dist/, by its relative path
+ * @param {(rel: string) => boolean} exists whether that file exists
+ * @param {ReadonlySet<string>} loaded the compiler and keep-measures chunks' files
+ * @returns {Set<string>} the relative paths, in walk order
+ */
+export function editAdviceFiles(read, exists, loaded) {
+  const files = entryFiles(EDIT_ADVICE_ENTRY, "the edit-advice chunk", read, exists, loaded);
+  return exists("index.js") ? new Set([EDIT_ADVICE_ENTRY, ...files]) : files;
+}
+
 /**
  * The built file that holds `settleAnnotations` (src/annotation-settle.ts, card RM9.713), which every drawing of the
  * main page runs: of the keep-measures chunk's files, the one that defines it. No build entry names it, since one

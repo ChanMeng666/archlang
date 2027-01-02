@@ -43,6 +43,8 @@ export default defineConfig({
   // loads it with the first source that writes one. Not exported, not in the tarball.
   // `src/keep-measures-path.ts` (card RM9.627) names what measures every other keep, handed in the same way: the
   // embed page loads it with the first source that writes one. Not exported, not in the tarball.
+  // `src/edit-advice-path.ts` (card RM9.822) splits what checks an edit off those measures, since the embed page
+  // offers none. Not exported, not in the tarball.
   // `src/describe-path.ts` (card RM9.285) splits `describe()` off the first: the playground's own page
   // runs it on every render, the embed page never does. Not exported, not in the tarball.
   // Expose the existing resolver as a build boundary so a wall click can use
@@ -64,6 +66,7 @@ export default defineConfig({
     "src/pdf-path.ts",
     "src/site-keeps-path.ts",
     "src/keep-measures-path.ts",
+    "src/edit-advice-path.ts",
     // Isolate the near-jamb calculation for the playground (RM9.845).
     "src/opening-measure.ts",
     // Keep the shared roof helpers apart from the lazy reader (EMBED-SLIM6).

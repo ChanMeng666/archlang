@@ -2330,10 +2330,10 @@ test.describe("startup chunks", () => {
     expect(JSON.stringify(built!.describe!(BEDROOM, { noCache: true })), "the built describe is the core's").toBe(
       JSON.stringify((core as unknown as { describe: Facts }).describe(BEDROOM, { noCache: true })),
     );
-    // The keep-measures chunk, run the same way (RM9.926): under the key drawing-tools.ts reads, its own URL and
-    // the real tools. The lint chunk above has run it, so a query runs it again.
+    // The drawing tools' chunk, run the same way (RM9.926, RM9.822): under the key drawing-tools.ts reads, its own URL
+    // and the real tools. The lint chunk above has run it, so a query runs it again.
     const TOOLS = "__archlangTools";
-    const toolsChunk = one(/^keep-measures-[\w-]{8}\.js$/, "one keep-measures chunk");
+    const toolsChunk = one(/^edit-advice-[\w-]{8}\.js$/, "one edit-advice chunk");
     expect(
       reach([workerChunk]).some((f) => readFileSync(join(DIST, f), "utf8").includes(TOOLS)),
       "the worker reads the tools under the chunk's key",
@@ -2343,7 +2343,7 @@ test.describe("startup chunks", () => {
     await import(toolsUrl);
     type Published = Record<"EDIT_ADVICE" | "KEEP_MEASURES" | "SHEET_RENDERERS", Record<string, unknown>>;
     const tools = published[TOOLS] as (Published & { url: string }) | undefined;
-    expect(tools?.url, "the built keep-measures chunk publishes its own URL").toBe(toolsUrl);
+    expect(tools?.url, "the built edit-advice chunk publishes its own URL").toBe(toolsUrl);
     for (const [kit, name] of [
       ["EDIT_ADVICE", "attachPosFix"],
       ["EDIT_ADVICE", "publishFixes"],
@@ -2377,12 +2377,17 @@ test.describe("startup chunks", () => {
     expect(embedPath, "the keep measures are not on the embed path").not.toContain(keepMeasures);
     expect(firstUsePath, "the keep measures are not on the first use's path").not.toContain(keepMeasures);
     expect(reach([workerChunk]), "the compile worker does not import them").not.toContain(keepMeasures);
-    expect(viewDynamic, "a shared plan's visit asks for them beside the compiler").toContain(keepMeasures);
+    // What checks an edit is a chunk beside them: the page asks for it, and it imports them (RM9.822).
+    expect(viewDynamic, "a shared plan's visit asks for them beside the compiler").toContain(toolsChunk);
+    expect(reach([toolsChunk]), "with the tools come the keep measures").toContain(keepMeasures);
+    expect(reach([keepMeasures]), "the embed's measures bring no edit checks").not.toContain(toolsChunk);
+    expect(imports(embedChunk, DYNAMIC), "the embed asks for no edit checks").not.toContain(toolsChunk);
     for (const file of viewPath)
-      expect(reach([keepMeasures]), `the worker runs the measures, which import ${file}`).not.toContain(file);
+      expect(reach([toolsChunk]), `the worker runs the tools, which import ${file}`).not.toContain(file);
     const consumers: Record<string, string[]> = {
       describe: describeReach,
       keep: [keepMeasures],
+      advice: [toolsChunk],
       opening: [opening],
       card: cardReach,
       fix: reach([fixText]),

@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
   embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that
   code and it does not load, the page says so and does not draw the plan without it.
+- The playground's embed page no longer downloads the code that checks suggested edits, which it never shows, when a
+  plan writes a `keep` or a table.
 - In the repository only: Windows and Node 18 CI shards assign and start test files using their
   own recorded durations. Each shard uploads a timing map for future refreshes.
 - In the repository only: the merge train, gate selection and main sync tests now copy shared Git
@@ -66,6 +68,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a push to `main` that changes only records now reads the CI runs behind it back to the
   last full one, when it starts and when it ends. If one of them was run again and is not green, the push runs
   every leg or fails, and it no longer closes the issue that says `main` is red.
+- A plugin that wraps a door, a window or an opening and resolves it in a context of its own, built from the members
+  `ResolveCtx` declares, now gets the edit that moves an opening from past the end of its wall back onto it, as
+  `compile()` gives it. A context that wraps `diagWithOpenings` should hand the `answer` function on as it was given.
 
 ## [1.90.0] - 2027-01-01
 
