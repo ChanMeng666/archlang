@@ -289,6 +289,12 @@ function paramOn(c: Curve, p: Point): number | null {
   }
   const arc = c.arc;
   if (Math.abs(distanceBetween(p, arc.center) - arc.r) > ON_MM) return null;
+  return arcParam(arc, p);
+}
+
+// For a cut on a shared circle only its position along the sweep matters.
+// The centre and radius can each differ by the support tolerance.
+function arcParam(arc: Arc, p: Point): number | null {
   const t = arcAngleOffset(arc, p) / Math.abs(arc.sweep);
   const slack = ON_MM / (arc.r * Math.abs(arc.sweep));
   if (t <= 1 + slack) return Math.min(1, t);
@@ -608,6 +614,42 @@ function joinedLine(a: Curve, b: Curve): Curve | undefined {
   return { t: "line", a: start, b: end, box: lineBox(start, end) };
 }
 
+function splitArcEnds(arc: Arc, other: Arc, cuts: Split[]): void {
+  for (const p of [other.a, other.b]) {
+    const t = arcParam(arc, p);
+    if (t !== null) addT(cuts, t, p);
+  }
+}
+
+interface ArcCuts {
+  displaced: boolean;
+  rows: Split[][];
+  count: number;
+}
+
+type SplitRows = readonly (readonly Split[])[] & { shared?: Map<number, ArcCuts> };
+
+/** Include every candidate before reserving the walk, even cuts outside this sweep. */
+export function cutCount(splits: SplitRows, i: number): number {
+  const group = splits.shared?.get(i);
+  return group?.displaced ? group.count : splits[i]!.length;
+}
+
+function cutsOn(splits: SplitRows, i: number, c: Curve): Split[] {
+  const group = splits.shared?.get(i);
+  if (!group?.displaced || c.t !== "arc") return [...splits[i]!];
+  const cuts: Split[] = [];
+  // Only non-empty rows are stored. Each candidate has already been charged
+  // as a piece, before projecting, allocating or sorting the shared cuts.
+  for (const row of group.rows) {
+    for (const { p } of row) {
+      const t = arcParam(c.arc, p);
+      if (t !== null) addT(cuts, t, p);
+    }
+  }
+  return cuts;
+}
+
 /**
  * Split every curve at every crossing with every other (the first half of
  * {@link regionBoundary}), so a caller can count the pieces ({@link pieceCount}) and charge the
@@ -619,8 +661,10 @@ export function splitCurves(
   merge?: LineUnion,
   arcMm = ON_MM,
 ): Split[][] {
-  const splits: Split[][] = curves.map(() => []);
+  const splits: Split[][] & SplitRows = curves.map(() => []);
+  const tolerance = degrees ? SAME_MM : arcMm;
   for (let i = 0; i < curves.length; i++) {
+    const member = splits.shared?.has(i);
     // Fold each overlapping run into its later index. That index will
     // still meet every remaining run, including a bridge between two.
     // Keep the original splits for the stamp and inside-test charge.
@@ -645,11 +689,34 @@ export function splitCurves(
       const a = curves[i]!;
       const b = curves[j]!;
       if (!boxesMeet(a.box, b.box, ON_MM)) continue;
+      // A third curve may touch just one copy of a shared edge. Keep
+      // both solves, including genuine shallow crossings. Match only
+      // against the first member to avoid chaining the tolerance.
+      if (a.t === "arc" && b.t === "arc" && sameSupport(a, b, tolerance)) {
+        splitArcEnds(a.arc, b.arc, splits[i]!);
+        splitArcEnds(b.arc, a.arc, splits[j]!);
+        if (!member && !splits.shared?.has(j)) {
+          splits.shared ??= new Map();
+          const shared = splits.shared;
+          const group = shared.get(i) ?? { displaced: false, rows: [], count: 0 };
+          group.displaced ||= !sameSupport(a, b, 0);
+          shared.set(i, group);
+          shared.set(j, group);
+        }
+        continue;
+      }
       // Every boundary walk needs the same tangent cut, at the foot
       // on a line or on the line of centres for two arcs. Otherwise
       // rounding can leave the only contact at a piece's probe.
       const net = !!degrees || a.t === "arc" || b.t === "arc";
       curveCrossings(a, b, splits[i]!, splits[j]!, arcMm, net);
+    }
+    // This row has now met every other curve, including earlier rows.
+    const group = splits.shared?.get(i);
+    const row = splits[i]!;
+    if (group?.displaced && row.length) {
+      group.rows.push(row);
+      group.count += row.length;
     }
   }
   return splits;
@@ -658,7 +725,7 @@ export function splitCurves(
 /** The pieces {@link regionBoundary} walks over `splits`, at most: each curve's crossings + 1. */
 export function pieceCount(splits: readonly (readonly Split[])[]): number {
   let n = 0;
-  for (const s of splits) n += s.length + 1;
+  for (let i = 0; i < splits.length; i++) n += cutCount(splits, i) + 1;
   return n;
 }
 
@@ -706,7 +773,7 @@ export function regionBoundary(
   for (const [i, c] of curves.entries()) {
     const ts: Split[] = [
       { t: 0, p: curvePoint(c, 0) },
-      ...[...splits[i]!].sort((p, q) => p.t - q.t),
+      ...cutsOn(splits, i, c).sort((p, q) => p.t - q.t),
       { t: 1, p: curvePoint(c, 1) },
     ];
     for (let k = 0; k + 1 < ts.length; k++) {
@@ -843,7 +910,7 @@ export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], adm
     if (admit && !admit(resplit, resplit)) return { ok: false, gross, reason: "plan-budget", curves: original };
     const joined: Curve[] = [];
     for (const [i, curve] of curves.entries()) {
-      originalPieces += splits[i]!.length + 1;
+      originalPieces += cutCount(splits, i) + 1;
       const replacement = merge.replacements[i];
       if (replacement !== null) joined.push(replacement ?? curve);
     }
@@ -858,7 +925,7 @@ export function netAreaDetail(r: NetAreaRoom, bands: readonly NetAreaBand[], adm
   let visits = netAreaPairWork(curves.length) + curves.length;
   let pieces = 0;
   for (let i = 0; i < splits.length; i++) {
-    const n = splits[i]!.length + 1;
+    const n = cutCount(splits, i) + 1;
     pieces += n;
     visits += (1 + n) * degrees[i]!;
   }

@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - What reads and works out a `roof` and a `roof_window` now loads with the code for dormers and measured jambs.
   The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
-  embed page loads it only for a plan that needs it. Every drawing is the same as before. If a plan needs that
+  embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that
   code and it does not load, the page says so and does not draw the plan without it.
 
 ### Fixed
@@ -45,7 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
 - **Behaviour change.** Where two circular wall faces touch, `describe` can now give the full net
-  perimeter, wall face length and closed floor outlines. A missing arc could shorten both lengths.
+  perimeter, wall face length and closed floor outlines. The net perimeter of a round room can
+  also change where its edge touches a circular wall face. A shared arc could be missed or counted twice.
   Where a round room touches the inside of a circular hall, `lint` can now report the remaining
   floor with `W_FLOOR_UNASSIGNED`.
 

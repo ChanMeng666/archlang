@@ -36,7 +36,7 @@ import { pointInPolygon, polygonInsideTest, VERTEX_EPS } from "../src/geometry/p
 import type { RRoom } from "../src/ir.js";
 import { sharedFloor } from "../src/analyze/shared-floor.js";
 import { wallFaces } from "../src/analyze/wall-faces.js";
-import { faceCover } from "../src/analyze/face-cover.js";
+import { faceCover, roomInFace } from "../src/analyze/face-cover.js";
 import { oracleNetArea } from "./helpers/net-area-oracle.js";
 import { runs } from "./setup/fast-check.js";
 
@@ -89,6 +89,52 @@ room id=r at (${100 + gap},100) size 5800x3800`);
   let charges = 0;
   expect(sharedFloor(square(0), square(3999.99999), () => ++charges < 3)).toBeUndefined();
   expect(charges).toBe(3);
+});
+
+it("counts the arc shared by a room and a wall once when another wall touches it", () => {
+  const R = 2900.3;
+  const height = (x: number) => Math.sqrt(R ** 2 - x ** 2);
+  // The straight partition replaces a short arc with its two sides and cap.
+  const arc = R * (Math.acos(1900 / R) - Math.acos(2100 / R));
+  const sides = height(1900) + height(2100) - 3000;
+  const perimeter = 2 * Math.PI * R - arc + sides + 200 + 4 * Math.PI * 1000.3;
+  // Integrate the circular strip between the partition's two sides.
+  const primitive = (x: number) => (x * height(x) + R ** 2 * Math.asin(x / R)) / 2;
+  const strip = primitive(2100) - primitive(1900) - 200 * 1500;
+  const large = Math.PI * (R ** 2 - 1100.3 ** 2) - strip;
+  const small = Math.PI * 900.3 ** 2;
+  const walls = [
+    "wall exterior thickness 200 { (-3000.3,0) arc (3000.3,0) radius 3000.3 cw arc (-3000.3,0) radius 3000.3 cw }",
+    "wall partition thickness 200 { (0,-2800.3) arc (0,-799.7) radius 1000.3 cw arc (0,-2800.3) radius 1000.3 cw }",
+    "wall partition thickness 200 { (2000,-2200) (2000,-1500) }",
+  ];
+  for (const offset of [1e-9, 5e-9, 5e-7, 1e-6, 1e-4]) {
+    for (const order of [walls, [...walls].reverse()]) {
+      for (const mirror of [false, true]) {
+        const body = `${order.join("\n")}\nroom id=r circle at (0,-${offset.toFixed(9)}) radius 2900.3`;
+        const src = plan(
+          mirror ? body.replaceAll(/\(([-\d.]+),/g, (_, x) => `(${-Number(x)},`).replaceAll(" cw", " ccw") : body,
+        );
+        const facts = describePlan(src, { facts: ["quantities"], netFloorRings: true });
+        expect(facts.ok, src).toBe(true);
+        const q = facts.quantities!.rooms[0]!;
+        expect.soft(q.perimeter_net_mm, src).toBe(Math.round(perimeter));
+        if (offset <= 1e-6) {
+          expect.soft(facts.rooms[0]!.net_area_m2, src).toBe(Number(((large + small) / 1e6).toFixed(2)));
+          expect.soft(q.net_floor_rings, src).toBeDefined();
+        }
+        const { ir } = resolvePlan(src);
+        const rooms = ir!.elements.filter((e): e is RRoom => e.kind === "room");
+        const wf = wallFaces(ir!.walls, rooms, rooms);
+        if (!wf || "refused" in wf) throw new Error(src);
+        const areas = wf.faces.map((_, i) => roomInFace(wf, i, rooms[0]!, () => true)).sort((a, b) => a! - b!);
+        expect(areas, src).toHaveLength(2);
+        expect.soft(areas[0], src).toBeCloseTo(small, 4);
+        // The shift can remove at most a diameter times the offset.
+        expect.soft(Math.abs(areas[1]! - large), src).toBeLessThan(2 * R * offset + 0.001);
+      }
+    }
+  }
 });
 
 it("keeps the drawing's net perimeter when a partition leaves a sub-millimetre strip", () => {
