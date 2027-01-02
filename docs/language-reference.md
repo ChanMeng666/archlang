@@ -2572,7 +2572,8 @@ With a straight partition in a circular building, the overall spans reach
 the outside faces even with a courtyard ring inside or a drum drawn as two
 matching semicircles. Radius 3000 mm and wall thickness 200 mm give 6200 mm
 in both directions. If adjoining arcs leave a gap and the end cannot be
-determined, that overall span is omitted. Where there is no parallel straight facade,
+determined, that overall span is omitted and lint reports
+`W_OVERALL_NOT_DIMENSIONED`. Where there is no parallel straight facade,
 the overall span and `dims auto walls` reach the outside of the curved
 exterior wall, including an arc between two chamfers. A semicircle of
 radius 2500 mm with a straight return and 200 mm walls measures 5200 by

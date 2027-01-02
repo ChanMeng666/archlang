@@ -39,7 +39,7 @@ does: `coverage.families` lists each family as `ran`, `partial` or `skipped`, wi
 | `doors` | Each doorway: its width, the path of the leaf, what stands in front of it, the wall beside it, and a hole in the floor behind it. | 9 |
 | `circulation` | The walk from the entrance to each room: whether furniture leaves a way through, how narrow it gets and how far round it goes. | 3 |
 | `classification` | Whether a room's use had to be guessed from an unusual name. | 1 |
-| `annotation` | What is printed: dimensions, labels and the title block, where they collide, a scale with no paper size, and an `expect` that matches nothing. | 9 |
+| `annotation` | What is printed: dimensions, labels and the title block, where they collide, a scale with no paper size, and an `expect` that matches nothing. | 10 |
 | `vertical` | Whether stairs, lifts and escalators line up, and run the same way, from one storey to the next. | 3 |
 | `orientation` | Whether the rooms people live in have a window on the sunnier side, on a plan that says which way that is. | 1 |
 | `outdoor` | Ground drawn over a room, and a balcony with no door. | 2 |
@@ -107,7 +107,7 @@ These hold for ArchLang's own elements. [Plugins](#what-can-make-a-pass-misleadi
 
 A script counts these from the repository.
 
-- 85 rules raise 96 warning codes in the 16 families above.
+- 86 rules raise 97 warning codes in the 16 families above.
 - 102 pairs of small plans each hold one mistake and its repair. `lint` must report the mistake in 95 of them, and must not report that mistake on the repaired plan, under the default rules. It does not report the other 7. These plans were written to test the rules. They are not a sample of real plans, so the share says nothing about yours.
 - 38 example plans are compared with recorded results whenever the code changes.
 - Small plans show ten of the eleven limits above, and a test runs each of them.
