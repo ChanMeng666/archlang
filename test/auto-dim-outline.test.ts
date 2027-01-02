@@ -275,6 +275,40 @@ it("keeps the straight facade beside a bay whose legs are statements of their ow
     }
 });
 
+it("measures to an arc past the wall on its chord, however the two are written", () => {
+  // Half-chord 2000, radius 2500: the arc stands 1000 past x=6000. Plus the two 100 faces.
+  const arc = "(6000,0) arc (6000,4000) radius 2500 cw";
+  for (const category of ["exterior", "partition"]) {
+    const wall = (points: string) => `wall ${category} thickness 200 { ${points} }`;
+    const house = wall("(5900,0) (0,0) (0,4000) (5900,4000)");
+    for (const end of [
+      `${wall("(6000,0) (6000,4000)")} ${wall(arc)}`,
+      `${wall("(6000,4000) (6000,1000) (6000,0)")} ${wall(arc)}`,
+      wall(`${arc} (6000,0)`),
+    ])
+      for (const room of ["", "room at (0,0) size 6000x4000"]) {
+        // Without a straight exterior facade beside a room, the sharp joints of the one statement count: the
+        // 2600 face meets the chord's at x=5900, sqrt(2600^2 - 1400^2) either side of the centre.
+        const sharp = end.includes(`${arc} (6000,0)`) && !(category === "exterior" && room);
+        const height = sharp ? "4381.78" : "4200";
+        overall(drawing(`${house} ${end}\n${room}`), "7200", height);
+        for (const turn of ["rotate 90", "rotate 180 mirror x"]) {
+          const scene = drawing(`component wing() { ${house} ${end} ${room} }
+            place wing() as w at (15000.25,8000.5) ${turn}`);
+          overall(scene, turn === "rotate 90" ? height : "7200", turn === "rotate 90" ? "7200" : height);
+        }
+      }
+  }
+  // Legs on either side of the arc's feet are a facade with a bay (RM-D93).
+  const leg =
+    "wall exterior thickness 200 { (0,0) (6000,0) (6000,1000) arc (6000,3000) radius 1250 cw (6000,4000) (0,4000) close }";
+  overall(drawing(leg), "6200", "4200");
+  // An arc written beside a house that is whole without it is a bay on that house.
+  const apart = `wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    wall exterior thickness 200 { ${arc} }`;
+  overall(drawing(apart), "6200", "4200");
+});
+
 it("reads the same walls chains whichever way a wall on decimal coordinates is written", () => {
   // -2600.5 + (657.1 + 2600.5) is just short of 657.1, so the curved east end hid the corner.
   const rest = `wall exterior thickness 304.8 { (0,-3000.5) (5000.5,-3000.5) }
@@ -352,6 +386,24 @@ it("keeps that mitre as the step, the thickness, the grid and the unit change", 
   // The vertices round by up to 5 mm. The walls stand on the grid.
   const { walls, corners } = step(200, 600);
   overall(drawing(`grid 10\n${walls}\n${inner(corners)}`), "6425", step(200).height);
+});
+
+it("leaves a garden wall off the building of a room drawn to the centrelines", () => {
+  const shell = (h: number) => `wall exterior thickness ${h} { (0,0) (6000,0) (6000,4000) (0,4000) close }`;
+  const room = "room at (0,0) size 6000x4000";
+  for (const grid of ["", "grid 1"])
+    for (const points of ["(3000,-100) (5000,-190)", "(3000,0) (5000,-250)", "(3000,-90) (5000,-195)"])
+      overall(drawing(`${grid}\n${shell(200)}\n${room}\nwall exterior thickness 200 { ${points} }`), "6200", "4200");
+  // A thick wall laid across a thin one: 143 past the line is more than half its own 200.
+  const across = "wall exterior thickness 200 { (1000,-46) (6000,-143) }";
+  for (const r of [room, "room at (50,50) size 5900x3900"])
+    overall(drawing(`${shell(100)}\n${r}\n${across}`), "6100", "4100");
+  // At half its thickness it counts, for both rooms: its square cap adds 100 along the slope and 100 across it.
+  const near = "wall exterior thickness 200 { (1000,0) (5000,-80) }";
+  for (const r of [room, "room at (100,100) size 5800x3800"]) {
+    const height = 4100 + 80 + (0.02 * 100 + 100) / Math.hypot(1, 0.02);
+    expect(figures(drawing(`${shell(200)}\n${r}\n${near}`))).toEqual(["6200", String(+height.toFixed(2))]);
+  }
 });
 
 it("leaves a slope that no room face meets off the building", () => {

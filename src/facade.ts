@@ -131,9 +131,9 @@ interface Chain {
 /**
  * Every chain holding an arc, once in each direction. An open chain starts at its
  * own end, wherever its arc stands, so the statements it is split into cannot matter.
- * Also collects the walls in them. Each run is visited at most twice.
+ * Links the walls of a chain with a straight leg. Each run is visited at most twice.
  */
-function arcChains(runs: FacadeProfile["runs"], linked: Set<RWall>): Chain[] {
+function arcChains({ runs, linked }: FacadeProfile): Chain[] {
   const chains: Chain[] = [];
   const seen = new Set<Run>();
   for (const starts of runs.values())
@@ -147,11 +147,12 @@ function arcChains(runs: FacadeProfile["runs"], linked: Set<RWall>): Chain[] {
       }
       const first = more ? start : tail.back!;
       const edges: EdgeLoop = [];
+      const walls: RWall[] = [];
       let straight = false;
       let run: Run | undefined = first;
       while (run && !seen.has(run)) {
         seen.add(run);
-        linked.add(run.wall);
+        walls.push(run.wall);
         for (const e of run.faces) {
           if (edges.length) edges.push({ t: "line", a: edgeEnd(edges.at(-1)!), b: edgeStart(e) });
           edges.push(e);
@@ -159,6 +160,7 @@ function arcChains(runs: FacadeProfile["runs"], linked: Set<RWall>): Chain[] {
         }
         run = nextRun(runs, run);
       }
+      if (straight) for (const w of walls) linked.add(w);
       chains.push({ edges, closed: run === first, straight });
     }
   return chains;
@@ -176,6 +178,8 @@ export interface FacadeProfile {
   rings: EdgeLoop[];
   /** Uncapped faces of open exterior runs, including separate returns. */
   runs: Map<string, Run[]>;
+  /** Walls that stand in one ring or chain with an arc. */
+  linked: Set<RWall>;
 }
 
 /**
@@ -184,6 +188,7 @@ export interface FacadeProfile {
  * axis, so {@link curveReachAt} can say how far out the band stands at a given along coordinate.
  */
 export interface ProfileCurve {
+  wall: RWall;
   lo: number;
   hi: number;
   arc: Arc;
@@ -206,7 +211,7 @@ export interface ProfileCurve {
 export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeProfile {
   const alongOf = (p: Point): number => (axis === "h" ? p.x : p.y);
   const crossOf = (p: Point): number => (axis === "h" ? p.y : p.x);
-  const profile: FacadeProfile = { segs: [], curves: [], rings: [], runs: new Map() };
+  const profile: FacadeProfile = { segs: [], curves: [], rings: [], runs: new Map(), linked: new Set() };
   const marked = walls.some((w) => w.category === "exterior");
   const curves = axis === "h" && walls.some((w) => w.arcs);
   for (const w of walls) {
@@ -219,7 +224,10 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
     const shell = w.category === "exterior";
     if (curves && outer && (!marked || shell)) {
       if (hole) {
-        if (w.arcs) profile.rings.push(outer);
+        if (w.arcs) {
+          profile.rings.push(outer);
+          profile.linked.add(w);
+        }
       } else {
         const a = pointKey(f.segs![0]!.a);
         const b = pointKey(f.segs!.at(-1)!.b);
@@ -238,7 +246,7 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
         // Closed-form band extremes (endpoints + any axis extreme inside the sweep),
         // so the bulge is inside the declined span, not just the chord.
         const pts = [s.a, s.b, ...segmentFaceExtremes(s, s.thickness)].map(alongOf);
-        profile.curves.push({ lo: minOf(pts), hi: maxOf(pts), arc: s.arc, half: s.thickness / 2, axis });
+        profile.curves.push({ wall: w, lo: minOf(pts), hi: maxOf(pts), arc: s.arc, half: s.thickness / 2, axis });
         return;
       }
       const a0 = alongOf(s.a);
@@ -561,11 +569,49 @@ export function probeSide(
 }
 
 /**
+ * Does a straight leg on the outer face `o` stand beside the curves it is joined to, as it
+ * does at a bay? A run behind such an arc is its chord, and the arc is the end of the
+ * building there. Sorted once, so the work grows with the legs and the arcs, not their product.
+ */
+function besideArcs(profile: FacadeProfile, linked: Set<RWall>, side: Side, mid: number, o: number): boolean {
+  const out = SIDE_OUT[side];
+  const cross = crossKey(side);
+  const along = cross === "x" ? "y" : "x";
+  const legs = profile.segs.filter(
+    (s) =>
+      (s.shell || linked.has(s.wall)) &&
+      !s.m &&
+      out * (s.c0 - mid) > 0 &&
+      Math.abs(s.c0 + out * s.half - o) <= CONTACT_EPS,
+  );
+  if (legs.some((s) => !linked.has(s.wall))) return true;
+  const lines = new Set(legs.map((s) => Math.round(s.c0 * 1e3)));
+  const chords = profile.curves.flatMap(({ wall, arc }) => {
+    const { a, b } = arc;
+    const at = a[cross];
+    return linked.has(wall) &&
+      Math.abs(b[cross] - at) <= CONTACT_EPS &&
+      lines.has(Math.round(at * 1e3)) &&
+      arcExtremes(arc).some((p) => out * (p[cross] - at) > CONTACT_EPS)
+      ? [{ lo: Math.min(a[along], b[along]), hi: Math.max(a[along], b[along]) }]
+      : [];
+  });
+  const byStart = (p: { lo: number }, q: { lo: number }) => p.lo - q.lo;
+  chords.sort(byStart);
+  let i = 0;
+  return legs.sort(byStart).some((s) => {
+    while (i < chords.length && chords[i]!.hi <= s.lo + CONTACT_EPS) i++;
+    return i === chords.length || chords[i]!.lo >= s.hi - CONTACT_EPS;
+  });
+}
+
+/**
  * Is the room drawn to this slope's inner face? Then that face lies within the edge, or
  * the centreline lies between those of the `hosts` at the edge's two ends. The wall and
  * the room can each snap to the grid, so they may overlap by two steps of `snap`. A gap
- * gets one. Beside a parallel host the face also has to start or end at the room's line,
- * nearer to it than the centreline is, and can rise past it by half the wall.
+ * gets one. Beside a parallel host the face also has to end at the room's line, or rise
+ * past it by up to half the wall. It can rise only when the room stops at the inner face of
+ * the host whose line is `onFace`: a garden wall can start at a room's centreline.
  */
 function facesRoom(
   s: ProfileSeg,
@@ -575,6 +621,7 @@ function facesRoom(
   hosts: [number, number],
   snap: number,
   hosted: boolean,
+  onFace: number | null,
 ): boolean {
   if (s.m === 0) return false;
   const [p, q] = s.faces as [number[], number[]];
@@ -591,7 +638,10 @@ function facesRoom(
   const to = at(a2);
   const near = Math.min(from, to);
   const far = Math.max(from, to);
-  return near <= snap && far <= s.half + snap && (near >= -Math.max(on, s.half / 2) || Math.abs(far) <= on);
+  if (near > snap || far > s.half + snap) return false;
+  // Read from the host's centreline, this is the limit a room drawn to that line gets.
+  const end = Math.max(out * s.c0, out * s.c1);
+  return Math.abs(far) <= on || (onFace !== null && Math.abs(end - out * onFace) <= s.half + snap);
 }
 
 /**
@@ -613,6 +663,8 @@ function outlineOuter(
   grid: number,
   hasRooms: boolean,
   hosts: [number, number],
+  onFace: number | null,
+  drawnInside: boolean,
 ): number {
   const out = SIDE_OUT[side];
   const base = sideLines(ext)[side];
@@ -620,7 +672,7 @@ function outlineOuter(
   let best = probe && hasRooms ? out * probe.line + probe.half : out * base;
   for (const s of profile.segs) {
     const snap = Math.max(1, Math.min(grid / 2, s.half, probe?.half ?? s.half)) + CONTACT_EPS;
-    const inside = hasRooms && facesRoom(s, out, base, [lo, hi], hosts, snap, !!probe);
+    const inside = drawnInside && facesRoom(s, out, base, [lo, hi], hosts, snap, !!probe, onFace);
     if (probe && hasRooms) {
       if (Math.min(hi, s.hi) - Math.max(lo, s.lo) <= CONTACT_EPS) continue;
       const end = Math.max(out * s.c0, out * s.c1);
@@ -664,12 +716,20 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
   const mixed = h.curves.length && (h.segs.length || v.segs.length);
   const straight = !hasRooms && mixed ? wallCorners(ir) : ext;
   // The legs of a bay can be statements of their own.
-  const linked = new Set<RWall>();
-  const chains = mixed ? arcChains(h.runs, linked) : [];
+  const chains = mixed ? arcChains(h) : [];
   for (const s of SIDES) probes[s] = probeSide(ir.walls, ext, s, profiles[SIDE_AXIS[s]]);
   const at = (s: Side) => probes[s]?.line ?? base[s];
+  // Does the room stop nearer to this host's inner face than to its centreline?
+  const onFace = (s: Side) => {
+    const p = probes[s];
+    return hasRooms && !!p && SIDE_OUT[s] * (p.line - base[s]) > p.half / 2;
+  };
   const missed = SIDES.filter((s) => {
     const profile = profiles[SIDE_AXIS[s]];
+    const ends: [Side, Side] = profile === h ? ["left", "right"] : ["top", "bottom"];
+    // A building with no square side has no host to tell by.
+    const drawnInside =
+      onFace(s) || ends.some(onFace) || (hasRooms && !probes[s] && !probes[ends[0]] && !probes[ends[1]]);
     o[s] = outlineOuter(
       profile,
       s,
@@ -677,7 +737,9 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
       probes[s],
       ir.grid,
       hasRooms,
-      profile === h ? [at("left"), at("right")] : [at("top"), at("bottom")],
+      [at(ends[0]), at(ends[1])],
+      onFace(s) ? at(s) : null,
+      drawnInside,
     );
     // The cap of a perpendicular run can project past the written end.
     const across = profile === h ? v : h;
@@ -690,15 +752,9 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     // also put its opposite return within probe distance. Only a straight
     // run on this side can take precedence over the curve (RM-D93).
     const [lo, hi] = sideSpan(ext, profile === h ? "v" : "h");
-    return !profile.segs.some(
-      (seg) =>
-        (seg.shell || linked.has(seg.wall)) &&
-        !seg.m &&
-        sign * (seg.c0 - (lo + hi) / 2) > 0 &&
-        Math.abs(seg.c0 + sign * seg.half - o[s]) <= CONTACT_EPS,
-    );
+    return mixed && !besideArcs(profile, h.linked, s, (lo + hi) / 2, o[s]);
   });
-  if (mixed && missed.length) {
+  if (missed.length) {
     // Only rooms on an unresolved boundary can supply it. Reserve the
     // ring/room comparisons and winding reads before doing the work.
     let cost = 0;

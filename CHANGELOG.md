@@ -232,11 +232,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** Automatic overall dimensions now include shallow wall ends and the
   outside corners of sloping steps. A snapped inner face can meet a short run on a fractional
   grid. A coarse grid no longer joins a separate run across a gap wider than the host's half thickness.
-- **Behaviour change.** Automatic dimensions no longer depend on how many `wall` statements draw a curved
-  outline that has a gap in it. Written as a straight run, an arc and a straight run, it lost the span that
-  ends at the arc. It now prints the figure of the single statement, 6678.13 mm in the case we checked. A bay
-  drawn by walls with no `exterior` among them also keeps its straight facade when its legs are separate statements.
-  Beside a curved wall, `dims auto walls` also no longer drops a chain because a wall on decimal coordinates was written from its other end.
+- **Behaviour change.** A curved outline with a gap in it, written as a straight run, an arc bulging outwards and a
+  straight run, no longer loses the automatic span that ends at the arc. It prints the figure of the single
+  statement, 6678.13 mm in the case we checked. A bay drawn by walls with no `exterior` among them also keeps its
+  straight facade when its legs are separate statements. Two splits can still print another figure, or none: an arc
+  that curves into the building, split at its ends, and an outline with no `exterior` wall split where a partition meets it.
+- **Behaviour change.** An arc closed by a wall on its chord now ends the overall span at the arc. The
+  chord was taken for the facade: 7200 mm instead of 6200 in the case we checked.
+- Beside a curved wall, `dims auto walls` no longer drops a chain because a wall on decimal coordinates was written from its other end.
 - **Behaviour change.** With rooms drawn to the inner wall faces, automatic overall dimensions now include a
   shallow sloping step in the facade, as they did for rooms drawn to the centrelines: 4733.58 mm instead of 4450 in the case we checked.
 - **Behaviour change.** Where there is no parallel straight facade, automatic overall and wall
