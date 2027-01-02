@@ -20,6 +20,7 @@ export { runPicks } from "./room-tiling.js";
 export { openBoundaryPhraseOf } from "./wall-phrase.js";
 export { DOORWAY_WIDTH_MM } from "./geometry/rect.js";
 export { an } from "./article.js";
+export { sizesToMatch } from "./door-sizes.js";
 // And what the checks read of `src/elements/seating.ts`, in that same built file.
 export { STOOL_MM } from "./stool-limits.js";
 export { FAMILY_OF } from "./elements/fixtures-glyphs.js";
