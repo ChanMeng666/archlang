@@ -86,8 +86,8 @@ export const FURNITURE_ENTRIES = defineEntries({
   ),
   E_FACING_TIE: e(
     "Two fronts of the piece point at its `facing` target equally near.",
-    "Two pieces whose footprints do not overlap can have at most one turn whose front ray enters the other, so a tie means the piece overlaps its target (ADR 0029 §3). The compiler will not choose between the turns.",
-    "Move the piece off its target so that one side faces it.",
+    "Against a rectangle, at most one turn's front ray enters a target the piece does not overlap, so a tie means the piece overlaps its target (ADR 0029 §3). Against an outline (`polygon`), a piece in the inside corner of an L can also stand equally far from both arms. The compiler will not choose between the turns.",
+    "Move the piece off its target so that one side faces it; in the corner of an outline, move it nearer one arm or write `rotate` in place of `facing`.",
     "furniture id=t table at (0,0) size 800x800\nfurniture chair at (175,175) size 450x450 facing t   # error: the chair stands inside the table",
     "furniture id=t table at (0,0) size 800x800\nfurniture chair at (175,850) size 450x450 facing t   # fixed: the chair stands south of the table",
   ),
@@ -106,9 +106,9 @@ export const FURNITURE_ENTRIES = defineEntries({
     "furniture id=c chair at (0,0) size 450x450\nfurniture table at (0,900) size 800x800   # fixed: facing dropped from the piece with no front",
   ),
   E_FACING_TRANSPOSED: e(
-    "Facing the target would put the piece's back on its short side.",
-    "A catalogued piece with a non-square footprint has a back on a long side (a wardrobe is 1800 along x 600 deep). When the turn that faces the target would put the back on a short side, the `size` was written the wrong way round, and the symbol would be drawn stretched (ADR 0029 §3).",
-    "Swap the `size` (the message gives it), so that the footprint's long side runs across the direction the piece faces.",
+    "Facing the target would put the piece's back on the wrong side of its footprint.",
+    "A catalogued piece with a non-square footprint has its back on one pair of sides: the long ones for a wardrobe (1800 along x 600 deep), the short ones for a WC (400 along x 700 deep). When the turn that faces the target would put the back on the other pair, the footprint (`size`, or the catalogue's) lies the wrong way, and the symbol would be drawn stretched (ADR 0029 §3).",
+    "Swap the `size` (the message gives it), so that the side its back belongs on runs across the direction the piece faces.",
     "furniture id=b bed at (0,0) size 1500x2000\nfurniture tv_unit at (2500,800) size 1500x450 facing b   # error: write size 450x1500",
     "furniture id=b bed at (0,0) size 1500x2000\nfurniture tv_unit at (2500,800) size 450x1500 facing b   # fixed: the long side across the facing",
   ),

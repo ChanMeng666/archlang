@@ -40,7 +40,7 @@ export interface FixtureSpec {
   zones?: readonly FixtureZone[];
   /**
    * The canonical category whose job this piece does in a room, beside its own family's: a
-   * `double_bed` serves `bed`, a `urinal` serves `wc`, a bare `sink` serves `basin`. Read
+   * `double_bed` serves `bed`, a `urinal` and a `squat_wc` serve `wc`, a bare `sink` serves `basin`. Read
    * only by `finish`, to decide whether a room that holds furniture lacks a piece its use
    * requires (`src/furnish.ts`). Nothing draws, measures or lints it. The words of a family
    * carry the same value unless their `zones` differ (`sink` is wet as well as kitchen, so it
@@ -1068,6 +1068,25 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   potted_tree: { requiresWall: false, symmetric: true },
   indoor_tree: { requiresWall: false, symmetric: true },
   stepping_stones: { requiresWall: false, place: true },
+  // A squat pan does a WC's job (`serves`), but is a family of its own: the WC rules' figures were read
+  // for a seated pan (`isWc`). Its footprint is a convention, not read from a standard, and its front
+  // clearance is the one `wc` and `urinal` carry.
+  squat_wc: {
+    requiresWall: true,
+    fixedAspect: true,
+    clearanceMm: 450,
+    footprint: { along: 450, depth: 600 },
+    zones: ["wet"],
+    serves: "wc",
+  },
+  squat_toilet: {
+    requiresWall: true,
+    fixedAspect: true,
+    clearanceMm: 450,
+    footprint: { along: 450, depth: 600 },
+    zones: ["wet"],
+    serves: "wc",
+  },
 });
 
 /** All catalogued categories (aliases included), in declaration order. */

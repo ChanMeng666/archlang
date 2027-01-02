@@ -145,8 +145,13 @@ On a nonrectangular floor, a separate opening can fit inside the bend of an L-sh
 Where a slab cuts a window short, the frame rails shrink to leave glass visible as long as
 the sill is below the slab. The linings, sills and boards of paired corner windows
 meet on a diagonal. On a curved wall, the frame and glass are at most as deep as the wall.
+The sill and the board stay inside a curved wall's opening. Where the wall is 62 mm thick or less they have no room
+there, and stand out from its faces between the jambs.
 At a thick wall beside a narrow curved room, the preview uses the plan's curved
 floor edge to decide which side gets the sill.
+
+The number of parts one model's furniture is built of is bounded. Past the bound every piece is a plain box, from its own
+underside to its own top, and `assumptions` says how many and why (`furniture-parts-over-limit`).
 
 A `stove` is built with an oven under its burners. For a cooking surface set in a worktop, with the oven
 somewhere else, write `hob` or `cooktop`: the same burners over a base cabinet with doors.

@@ -65,6 +65,7 @@ import {
   chargeFixtureReads,
   checksAppliances,
   frontBlockers,
+  outlineFrontGap,
   liesUnder,
   noFloorFor,
   opensWithout,
@@ -558,7 +559,10 @@ export const furnClearance: LintRule = {
           if (collision === undefined) break;
           if (collision) continue;
         }
-        const distance = frontGapMm(rectOf(f), zone, rect, clear);
+        let distance = frontGapMm(rectOf(f), zone, rect, clear);
+        // The depth an outline leaves is that of the parts `frontBlockers` found in the way: an arm
+        // that is near beside the middle is not what stands in it, as a rectangle there is not (RM9.990).
+        if (g.kind === "furniture" && poly) distance = outlineFrontGap(metered, f, clear, g) ?? distance;
         const name = g.kind === "column" ? "column" : pieceName(g);
         if (g.kind !== "column" && (!beside || distance < beside.gap)) beside = { piece: g, gap: distance };
         // At equal depths a piece is named before a column (columns come last), and pieces by the

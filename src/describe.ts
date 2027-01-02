@@ -176,6 +176,7 @@ export type {
   ProvenanceHint,
   ProvenanceHow,
 } from "./analyze/placement-written.js";
+export type { ElementSource, ElementSources, SourceRange } from "./analyze/element-sources.js";
 export type {
   ApproachFact,
   ClearanceFacts,
@@ -306,6 +307,9 @@ export interface DescribeOptions extends AnalyzeOptions {
   wastePct?: number;
   /** With the quantities fact, include the closed net floor rings of each room in mm. */
   netFloorRings?: boolean;
+  /** Say where each element is written, as {@link SceneSummary.sources}: a UTF-16 span and its file. Absent or false
+   *  (the default), the summary is byte-identical to one written before the option existed. */
+  sources?: boolean;
 }
 
 /** The largest waste percentage {@link DescribeOptions.wastePct} accepts. */
@@ -337,7 +341,7 @@ const HANDED_IN_FACTS = DESCRIBE_FACTS;
 type HandedInFact = (typeof HANDED_IN_FACTS)[number];
 
 /** The opt-in facts of one storey's own rows, which follow its other facts on it. */
-export type StoreyOptInFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends" | "provenance">;
+export type StoreyOptInFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends" | "provenance" | "sources">;
 
 /** The summary {@link OptInRun.finish} adds the other opt-in facts to: the top level, the storeys, and what they were read from. */
 export interface OptInTarget {
@@ -374,12 +378,15 @@ export interface OptInRun {
 export type OptInFacts = (opts: DescribeOptions, plan: PlanNode | undefined, source?: string) => OptInRun;
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
- * {@link HANDED_IN_FACTS} and the net floor rings. */
-export interface DescribeWithoutClearHeightsOptions extends Omit<DescribeOptions, "facts" | "netFloorRings"> {
+ * {@link HANDED_IN_FACTS}, the net floor rings and the element sources. */
+export interface DescribeWithoutClearHeightsOptions
+  extends Omit<DescribeOptions, "facts" | "netFloorRings" | "sources"> {
   /** {@link DescribeOptions.facts}, but never one of the {@link HANDED_IN_FACTS}. */
   facts?: readonly Exclude<DescribeFact, HandedInFact>[];
   /** Never asked for here. */
   netFloorRings?: never;
+  /** Never asked for here. */
+  sources?: never;
 }
 
 /** {@link HeightFacts}' `slab` and clear-height keys, from one storey's resolved facts. */
@@ -490,7 +497,7 @@ function lotFacts(ring: readonly Point[] | undefined): Pick<SiteFacts, "lot_area
   const b = polygonBounds(ring);
   return {
     lot_area_m2: roundArea(measuredRingAreaMm2(ring)),
-    lot_bbox: { x: b.x, y: b.y, w: b.w, h: b.h },
+    lot_bbox: { x: b.x, y: b.y, ...extent(b.w, b.h) },
   };
 }
 
@@ -586,6 +593,9 @@ function buildFreedom(
 function inst(instance: string | undefined): { instance?: string } {
   return instance === undefined ? {} : { instance };
 }
+
+/** Width and height are readings. Keep the coordinates that produced them at model precision. */
+const extent = (w: number, h: number) => ({ w: roundHundredths(w), h: roundHundredths(h) });
 
 /** Build the summary from a fully resolved plan. */
 /**
@@ -997,11 +1007,11 @@ function summarizeStorey(
     ext(rect.x, rect.y);
     ext(rect.x + rect.w, rect.y + rect.h);
   }
-  const bbox = minX === Infinity ? { w: 0, h: 0 } : { w: maxX - minX, h: maxY - minY };
+  const bbox = minX === Infinity ? { w: 0, h: 0 } : extent(maxX - minX, maxY - minY);
   // The drawing already knows where each pair of straight wall ends meets.
   // Read those faces without changing the sheet's square-cap fit calculation.
   const ob = outerFaceBounds(ir.walls, [...drawnRects.values()], "drawn");
-  const bbox_outer = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
+  const bbox_outer = Number.isFinite(ob.minX) ? extent(ob.maxX - ob.minX, ob.maxY - ob.minY) : { w: 0, h: 0 };
 
   const union = ir._roomUnions;
   const netFloor = netRoomTotal(rooms, (r) => r.net_area_m2, union?.all);
@@ -1213,6 +1223,7 @@ export function describeWithoutClearHeights(
   const missing = HANDED_IN_FACTS.find((f) => asked.includes(f));
   if (missing) throw new RangeError(`describe: this build has no reader of the "${missing}" fact`);
   if (opts.netFloorRings) throw new RangeError("describe: this build has no reader of netFloorRings");
+  if (opts.sources) throw new RangeError("describe: this build has no reader of sources");
   return describeSource(source, opts, undefined, site, advice);
 }
 

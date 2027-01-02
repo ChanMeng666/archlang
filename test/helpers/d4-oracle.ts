@@ -520,6 +520,7 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   "seat-drawn-twice": "invariant",
   // RM9.957: the length of an island's seated side over its stools.
   "seat-spacing": "invariant",
+  "accessible-wc-no-seat": "invariant",
   // RM9.6 (CV11): a hob's side landings, counters abutting its side faces read off the footprints and
   // the straight wall bodies turned or mirrored together; no compass, no sheet.
   "hob-no-landing": "invariant",
@@ -1146,8 +1147,8 @@ const rectT = (f: Frame, r: Rect): Rect => {
  * Quantise every number in a geometric fact to the 1e-6 mm comparison quantum (the same
  * one T3 compares primitives at). The frame is an exact integer isometry, but a fact
  * DERIVED after it — an angled wall's outer face, a `sqrt` — is computed in absolute
- * float coordinates, and a translation by 20 m moves its last bit: `gallery-l`'s
- * `bbox_outer.h` reads …889278 at the origin and …889281 twenty metres away. That is
+ * float coordinates, and a translation by 20 m moves its last bit: `gallery-l`'s outer
+ * height came to …889278 at the origin and …889281 twenty metres away. That is
  * float non-associativity, not a group fact, so geometric facts compare at 1e-6; the
  * INVARIANT facts (areas, counts, spans) stay exact.
  */

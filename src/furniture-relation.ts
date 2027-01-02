@@ -28,6 +28,7 @@ export {
   type Axis,
   frontOf,
   frontRayHit,
+  outlineRaySteps,
   type FacingResult,
   facingTurn,
   openingBody,

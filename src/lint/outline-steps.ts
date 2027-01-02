@@ -2,8 +2,9 @@
 
 import { drawnRuns, runsIn } from "../drawn-runs.js";
 import { rectOf } from "../analyze/size-rect.js";
-import { clippedFootprintBounds } from "../furniture-relation.js";
+import { clippedFootprintBounds, clipToRect } from "../furniture-relation.js";
 import { type BBox, rectsOverlap } from "../geometry/rect.js";
+import type { Point } from "../ast.js";
 import type { RFurniture } from "../ir.js";
 import { clipSteps, outlineSpans } from "../outline-reads.js";
 import type { LintContext } from "./context.js";
@@ -39,6 +40,25 @@ export function partIn(ctx: LintContext, f: RFurniture, r: BBox): BBox | null {
   if (!poly) return box;
   const part = takeOutline(ctx)(clipSteps(poly)) ? clippedFootprintBounds(poly, r) : null;
   return part && rectsOverlap(r, part) ? part : null;
+}
+
+/**
+ * {@link partIn} of an outline for several places inside `r`: what of it stands in each. The outline is clipped to `r`
+ * once, and the clipped ring to each place, so a long outline is paid for once. Nothing is read past a refusal
+ * ({@link outlinesUnread}). With `touching`, a part too slight to overlap the place as a rectangle would is given too.
+ */
+export function partsWithin(
+  ctx: LintContext,
+  poly: readonly Point[],
+  r: BBox,
+): (place: BBox, touching?: boolean) => BBox | null {
+  const take = takeOutline(ctx);
+  const ring = take(clipSteps(poly)) ? clipToRect(poly, r) : [];
+  return (place, touching) => {
+    if (ring.length === 0 || !take(clipSteps(ring))) return null;
+    const part = clippedFootprintBounds(ring, place);
+    return part && (touching || rectsOverlap(place, part)) ? part : null;
+  };
 }
 
 /** The rectangles `pieces` cover in `r`, each with its piece: a rectangle's own, a drawn L's

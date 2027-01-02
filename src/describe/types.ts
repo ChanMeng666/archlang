@@ -16,6 +16,7 @@ import type { AccessGraph, BBox } from "../analyze.js";
 import type { PaperOrientation, PaperSize } from "../sheet.js";
 import type { CirculationModel } from "../analyze/circulation.js";
 import type { EgressFacts } from "../analyze/egress.js";
+import type { ElementSources } from "../analyze/element-sources.js";
 import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
@@ -977,7 +978,8 @@ export interface SceneSummary {
    * Overall drawing extent in mm, measured on wall **centerlines** (the union of raw
    * wall points and room rectangles). This is the coordinate space the source is
    * written in — a room's `at`/`size`, a door's `at`, a wall point — so it is the
-   * number to reason with when placing elements. Normative and unchanged.
+   * number to reason with when placing elements. Normative. Printed to 0.01 mm, as a
+   * dimension is; a room's own `bbox` keeps the model's precision.
    */
   bbox: { w: number; h: number };
   /**
@@ -989,7 +991,7 @@ export interface SceneSummary {
    * from the drawn outline. At T joints, junctions of three or more ends, in-line
    * walls and walls too short for a mitre the square caps match the drawing but
    * can differ from `dims auto`.
-   * Use `bbox` for authoring coordinates and `bbox_outer` for the building's size.
+   * Use `bbox` for authoring coordinates and `bbox_outer` for the building's size. Printed to 0.01 mm.
    */
   bbox_outer: { w: number; h: number };
   /**
@@ -1296,6 +1298,11 @@ export interface SceneSummary {
    * (`facts: ["egress"]`). See {@link EgressFacts}.
    */
   egress?: EgressFacts;
+  /**
+   * Where each element of the storey is written: a UTF-16 span, and the imported file it is in.
+   * Present **only when requested** (`sources: true`). See {@link ElementSources}.
+   */
+  sources?: ElementSources;
   /**
    * What each element is derived from: the ids it reads (`on`) and the bound names its
    * expressions read (`params`), sorted by element id; the derived walls in their own list.

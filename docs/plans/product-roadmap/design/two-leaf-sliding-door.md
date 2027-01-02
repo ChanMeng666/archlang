@@ -9,6 +9,10 @@ This note is in English for the contributor who asked in [issue #1605](https://g
 - The issue's door (two 1000 mm leaves parked on the wall face either side of a 2000 mm opening) is a surface-hung pair: a `barn` door with two leaves. Its in-wall twin is a pocket pair.
 - Two 1000 mm `barn` doors side by side do not model it: `archlang lint` reports `W_OPENING_OVERLAP` (a 0 mm pier) and `describe()` lists two 1000 mm doorways, not one of 2000 mm (checked on the baseline).
 
+**Since RM9.949.** Lint and `describe()` read half the `width` of a `sliding` door, as they do for
+`glazed_sliding`: one of the two panels always stands in the doorway. A `barn` or `pocket` door, with one
+leaf or `slide both`, still keeps its whole `width`.
+
 ## Options
 
 | Label | Form | Spec units |

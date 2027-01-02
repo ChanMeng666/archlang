@@ -650,7 +650,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           },
           offset: {
             type: "number",
-            description: "Distance (mm) along the segment (for against_wall) or the room edge (for against_edge).",
+            description:
+              "Distance (mm) to the piece's centre, never negative. For against_wall, from the segment's first point towards its second. For against_edge, from the edge's left end (top, bottom; positive to the right) or top end (left, right; positive down). Absent: the middle.",
           },
           side: { enum: ["left", "right"], description: "Which wall face to back onto (for against_wall)." },
           against_edge: {
@@ -736,12 +737,34 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           instance: INSTANCE_MARKER,
           from: { ...POINT_SCHEMA, description: "Start point." },
           to: { ...POINT_SCHEMA, description: "End point." },
-          offset: { type: "number", description: "Perpendicular offset of the dimension line in millimetres." },
+          offset: {
+            type: "number",
+            description:
+              "Distance (mm) of the dimension line from the line through `from` and `to`, at right angles to it. With y down, positive is below a dimension that runs left to right and to the left of one that runs down; swapping `from` and `to`, or a negative value, gives the other side.",
+          },
           text: { type: "string", description: "Override text; defaults to the measured length." },
           mirror: {
             type: "boolean",
             description:
               "True on a dimension inside a reflecting `place` frame: it records the frame's reflection (the side a zero-offset call-out's number reads on). Absent otherwise. Output-only: `planFromJson` refuses `true` with E_JSON_MIRROR.",
+          },
+          statement: {
+            type: "integer",
+            minimum: 1,
+            description:
+              "Rows with one number were drawn by one `dim` statement in a loop. Written only where the dimension warnings depend on it. On input they are written back as one `dim` in a `for`, so they are not reported as drawn over each other.",
+          },
+          measure: {
+            type: "object",
+            additionalProperties: false,
+            required: ["kind", "from", "to"],
+            description:
+              "`dim faces|clear` with its two points as written, where one of them has no wall to measure to (W_DIM_NO_WALL). On input it sets the dimension and the row's own `from` and `to` are not read: move the dimension here, or remove `measure` and edit `from` and `to`.",
+            properties: {
+              kind: { enum: ["faces", "clear"], description: "Measure to the outer faces or to the clear faces." },
+              from: { ...POINT_SCHEMA, description: "Start point as written." },
+              to: { ...POINT_SCHEMA, description: "End point as written." },
+            },
           },
         },
       },

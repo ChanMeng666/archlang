@@ -14,12 +14,13 @@
  * transport. The tools themselves live in `tools.ts`, which the hosted HTTP Worker
  * (`packages/mcp-worker`) registers too.
  */
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { isEntry } from "./entry.js";
 import {
   INSTRUCTIONS,
   JSON_PAGES_NEED_NEWER_CORE,
@@ -157,20 +158,47 @@ export function stdioTransport(stdin?: Readable, stdout?: Writable): StdioServer
   return new StdioServerTransport(stdin, stdout, { maxBufferSize: STDIO_MESSAGE_CAP_BYTES });
 }
 
-/** Start the server over stdio (the bin entry). */
+const HELP = `ArchLang MCP server ${SHIM_VERSION}
+
+An MCP client, such as Claude or Cursor, starts this program and talks to it over standard input
+and output. Run by hand it prints nothing and waits for a client.
+
+Claude Code:
+  claude mcp add archlang -- npx -y @chanmeng666/archlang-mcp
+
+A client that reads a JSON configuration with "mcpServers" (Claude Desktop, Cursor):
+  {
+    "mcpServers": {
+      "archlang": {
+        "command": "npx",
+        "args": ["-y", "@chanmeng666/archlang-mcp"]
+      }
+    }
+  }
+
+Options:
+  -h, --help      print this text
+  -V, --version   print the version
+
+Documentation: https://archlang.uk/mcp
+`;
+
+/** What the bin prints instead of serving: for `--help`, `-h`, `--version` or `-V` as its first argument, else nothing. */
+export function printedAnswer(argv: readonly string[]): string | undefined {
+  if (argv[0] === "--help" || argv[0] === "-h") return HELP;
+  if (argv[0] === "--version" || argv[0] === "-V") return `${SHIM_VERSION}\n`;
+  return undefined;
+}
+
+/** Start the server over stdio (the bin entry), unless the arguments only ask about it. */
 async function main(): Promise<void> {
+  const answer = printedAnswer(process.argv.slice(2));
+  if (answer !== undefined) {
+    process.stdout.write(answer);
+    return;
+  }
   await createServer().connect(stdioTransport());
 }
 
-// Run only when executed directly as the bin — not when imported by a test.
-// realpath both sides so a `node_modules/.bin` symlink still matches.
-const invokedDirectly = (() => {
-  try {
-    return (
-      process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
-    );
-  } catch {
-    return false;
-  }
-})();
-if (invokedDirectly) void main();
+// Run only as the process's own script (the bin, or the short name's), not when imported.
+if (isEntry(process.argv[1], fileURLToPath(import.meta.url))) void main();

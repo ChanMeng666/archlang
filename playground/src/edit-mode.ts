@@ -40,7 +40,7 @@ import { countEvent, eventCodes, pageEvents } from "./telemetry.js";
 import { firstEdits, setFromOutside } from "./first-edits.js";
 import { isNarrow, type MobileViewsHandle } from "./mobile-views.js";
 import { briefFromPlan, renderIntent, STARTER_INTENT } from "./intent-panel.js";
-import { renderSuggest, suggestionActions } from "./suggest-panel.js";
+import { offersSuggest, renderSuggest, suggestionActions } from "./suggest-panel.js";
 import { prosePlain } from "./prose.js";
 import { COPY_FAILED, undoable } from "./notice-core.js";
 import { restorePoint } from "./restore-point.js";
@@ -50,6 +50,8 @@ import { suggestLintProfile } from "./lint-profile-suggest.js";
 export interface EditCtx {
   /** The document the editor opens on (the plan on screen). */
   doc: string;
+  /** What `describe()` said of that plan, on the storey on screen; null while it is not in. */
+  facts: SceneSummary | null;
   inspectAt: (offset: number) => void;
   /** Told of every document change (an edit, an undo, a replacement). */
   onDocChanged: (source: string) => void;
@@ -69,6 +71,12 @@ export interface EditCtx {
   marks: MarkCtx;
 }
 
+/** A Lint list, and the profile it was made under. */
+export interface LintedPlan {
+  diagnostics: Diagnostic[];
+  profile: string;
+}
+
 export interface EditMode {
   /** The editor's whole document. */
   getDoc(): string;
@@ -86,8 +94,9 @@ export interface EditMode {
   selectRange(from: number, to: number): void;
   /**
    * Describe (the Facts tab) and Lint (the Checks tab) for `source` (from main.ts's `updateAnalysis`).
-   * `lintDiags` is `lint()` of it under the selected profile, run with the compile (in the worker,
-   * card MP6); null when that compile was made before the editor was here, and this runs it.
+   * `linted` is `lint()` of it and the profile its request named, run with the compile (in the worker,
+   * card MP6); null when that compile was made before the editor was here, and this runs it. Where the
+   * selector names another profile by now, this asks for the render again.
    * `summary` is null when `describe()` did not load for it: Lint still follows, and Describe says so.
    */
   updatePanels(
@@ -95,14 +104,14 @@ export interface EditMode {
     ok: boolean,
     summary: SceneSummary | null,
     activeLevel: number | null,
-    lintDiags: Diagnostic[] | null,
+    linted: LintedPlan | null,
     whole?: SceneSummary,
   ): void;
   /**
    * The diagnostics drawer, its count and a live Intent verdict (from main.ts's `render`), and the
    * first-edit event.
    */
-  afterCompile(source: string, diagnostics: Diagnostic[]): void;
+  afterCompile(source: string, diagnostics: Diagnostic[], fittedSheet?: boolean): void;
   /** The newest render ended with no result (main.ts's `renderFailed`): the drawer says the ways back. */
   compileFailed(): void;
   /** Where the compile job loads `lint` from for the editor's requests (lint-core.ts, card 3.19b). */
@@ -146,6 +155,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   }
   /** Soft suggestion from the plan's traits (Priority 3 UX); never a jurisdiction profile. */
   let suggestedProfile: ReturnType<typeof suggestLintProfile> = null;
+  /** The text and profile `updatePanels` last asked a list for itself. */
+  let askedFor: { source: string; profile: string } | undefined;
   /** True once we have applied an automatic pre-select for this editor mount (no saved preference). */
   let appliedSuggestion = false;
   function syncLintCaption() {
@@ -207,6 +218,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   /** The text those rows are of, and the Lint section's: their fixes are places in it (`applyFixAt`). */
   let diagSource: string | undefined;
   let lintSource: string | undefined;
+  let fittedSource: string | undefined;
   /** What "Undo my last change" puts back (restore-point.ts, card RM9.232): in memory only. */
   const restore = restorePoint();
   /** Same, for the Lint section's rows (some lint rules carry their own applicable fix). */
@@ -219,6 +231,26 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     lintProfileSelect.value = savedProfile!;
     syncLintCaption();
   }
+  /** The profile the plan's facts recommend: marked, and selected once where the visitor has saved none. */
+  function recommendProfile(facts: SceneSummary | null): void {
+    if (facts)
+      suggestedProfile = suggestLintProfile({
+        rooms: facts.rooms.map((r) => ({ uses: r.uses, label: r.label })),
+        storeys: facts.levels,
+      });
+    paintSuggestionMarks();
+    if (!hadSavedProfile && !appliedSuggestion && suggestedProfile) {
+      const opt = [...lintProfileSelect.options].find((o) => o.value === suggestedProfile!.profile);
+      if (opt) {
+        lintProfileSelect.value = suggestedProfile.profile;
+        appliedSuggestion = true;
+        // Do not write storage until the visitor chooses: a soft default stays soft.
+      }
+    }
+    syncLintCaption();
+  }
+  // Before the editor's first render asks for its Lint list, which is then of the profile selected here.
+  recommendProfile(ctx.facts);
 
   // The first-edit events (first-edits.ts, card RM9.117): `example_open` the first time this load's
   // editor holds a bundled plan or the link's plan; `edit_ok` for the first compile without errors
@@ -290,20 +322,20 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   }
 
   /**
-   * Apply the best-ranked machine-applicable fix on `rows[index]`, which `source` raised — the same
-   * `rankFixes` → `applyFixes` path `arch fix` takes, so the button and the CLI make the
-   * identical edit. Shared by the diagnostics panel and the Lint section.
+   * Both panels apply one suggestion with the drawing's sheet check.
+   * The CLI also checks whole passes and can roll them back.
    */
   function applyFixAt(rows: Diagnostic[], index: number, source: string | undefined): void {
-    const best = applicableFix(rows[index]);
-    if (!best) return;
     // The text has moved on since those rows were compiled: the fix's place in it may be other text.
     if (source !== currentSource()) {
       flash("The plan changed — press again once the list is of this text");
       ctx.rerender();
       return;
     }
-    const report = applyFixes(currentSource(), [best]);
+    const fitted = fittedSource === source;
+    const best = applicableFix(rows[index], fitted, fitted ? worldFor(source).world : undefined);
+    if (!best) return;
+    const report = applyFixes(source, [best]);
     if (report.applied.length === 0) {
       flash(report.skipped[0]?.reason ?? "Fix no longer applies");
       return;
@@ -437,9 +469,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   });
 
   // Diagnostics drill-down — click a row (or press Enter on its message) to jump to its source span and
-  // reveal the catalogued cause/fix/example. "Apply fix" runs the diagnostic's machine-applicable
-  // fix through the same `applyFixes` the `arch fix` CLI uses, so the playground and the
-  // command line make the identical edit.
+  // reveal the catalogued cause, fix and example. "Apply fix" checks the selected edit in applyFixAt.
   // Where the mouse went down in the list: a click that ends elsewhere was a drag over the words.
   let pressed: { x: number; y: number } | undefined;
   errorsEl.addEventListener("pointerdown", (e) => {
@@ -576,7 +606,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       });
       view.focus();
     },
-    updatePanels(source, ok, summary, activeLevel, given, whole) {
+    updatePanels(source, ok, summary, activeLevel, linted, whole) {
       if (summary) {
         const { diagnostics: _d, ...facts } = summary;
         renderDescribe(describeEl, facts, ok, whole);
@@ -585,21 +615,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       // Soft profile recommendation from the plan's rooms (Priority 3 UX). Pre-select once when
       // there was no saved preference; always mark the option and refresh the caption. Manual
       // override stays a single select change.
-      if (summary)
-        suggestedProfile = suggestLintProfile({
-          rooms: summary.rooms.map((r) => ({ uses: r.uses, label: r.label })),
-          storeys: summary.levels,
-        });
-      paintSuggestionMarks();
-      if (!hadSavedProfile && !appliedSuggestion && suggestedProfile) {
-        const opt = [...lintProfileSelect.options].find((o) => o.value === suggestedProfile!.profile);
-        if (opt) {
-          lintProfileSelect.value = suggestedProfile.profile;
-          appliedSuggestion = true;
-          // Do not write storage until the visitor chooses: a soft default stays soft.
-        }
-      }
-      syncLintCaption();
+      recommendProfile(summary);
 
       // Lint — architectural soundness warnings (habitability rules), under the chosen
       // advisory profile. Run over the WHOLE plan, always: `ok`, the status text and the
@@ -607,7 +623,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       // verdict (the law `arch describe --level` obeys).
       const lintDiags = !ok
         ? []
-        : (given ??
+        : (linted?.diagnostics ??
           lint(source, {
             profile: lintProfileSelect.value,
             includeExpectationReason: true,
@@ -616,15 +632,29 @@ export function mountEditMode(ctx: EditCtx): EditMode {
           } as LintOptions & {
             noCache?: boolean;
           }));
+      // The selector names another profile than the list's: the pre-select above, or a change made while it was on
+      // its way (RM9.1017). Once this render is done, ask for the same text again. A text the document has left is not
+      // asked for: its successor's render is on its way, and lands here too. One ask per text and profile: a render
+      // that fails shows the old list again, and asking at each showing would never end.
+      const profile = lintProfileSelect.value;
+      if (
+        linted &&
+        linted.profile !== profile &&
+        source === currentSource() &&
+        (askedFor?.source !== source || askedFor.profile !== profile)
+      ) {
+        askedFor = { source, profile };
+        queueMicrotask(ctx.rerender);
+      }
       // `repair` only corrects furniture-placement faults — offer it exactly when one
       // is present (ADR 0006: an explicit, reviewable transform, never auto-applied).
       const repairable = lintDiags.some((d) => /FURNITURE|FIXTURE|DOORWAY|SWING/.test(d.code ?? ""));
       if (repairBtn) repairBtn.hidden = !repairable;
       if (!repairable && repairPanel) repairPanel.hidden = true;
 
-      // `suggest` covers the two faults repair deliberately won't touch — adding a door or a
+      // `suggest` covers the faults repair deliberately won't touch — adding a door or a
       // window is a design choice, so it proposes statements instead of applying them.
-      const suggestable = lintDiags.some((d) => d.code === "W_ROOM_UNREACHABLE" || d.code === "W_BEDROOM_NO_WINDOW");
+      const suggestable = offersSuggest(lintDiags);
       if (suggestBtn) suggestBtn.hidden = !suggestable;
       if (!suggestable && suggestPanel) suggestPanel.hidden = true;
       // Openings on show were ranked by the profile just left, whoever changed it: the reader, or the pre-select above.
@@ -644,7 +674,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       lastLintRows = rows;
       if (lost) view.focus();
     },
-    afterCompile(source, diagnostics) {
+    afterCompile(source, diagnostics, fittedSheet) {
+      fittedSource = fittedSheet ? source : undefined;
       // Without errors exactly when `compile().errors` is empty: those are its error-severity diagnostics.
       const clean = !diagnostics.some((d) => d.severity === "error");
       firsts.compiled(clean, source, currentSource());

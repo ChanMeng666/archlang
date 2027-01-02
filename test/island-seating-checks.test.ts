@@ -31,7 +31,10 @@ suite("`clear behind`: the floor between the stools and the nearest thing", () =
     expect(behind(src)).toEqual({ declared: 900, measured: expect.closeTo(878.65, 2) });
     const ds = found(src);
     expect(ds.map((d) => [d.code, d.message])).toEqual([
-      ["W_FURN_CLEAR_FRONT", "The wall leaves 879 mm behind the stools. You asked for 900 mm."],
+      [
+        "W_FURN_CLEAR_FRONT",
+        'The wall leaves 879 mm behind the stools. You asked for 900 mm at island "kitchen_island".',
+      ],
     ]);
     expect(src.slice(ds[0]!.span!.start, ds[0]!.span!.end)).toMatch(/^seating .* clear behind 900$/);
   });
@@ -92,7 +95,7 @@ suite("`clear behind`: the floor between the stools and the nearest thing", () =
     expect(depths).toEqual([expect.closeTo(1200 - Math.sqrt(800 ** 2 - 200 ** 2), 2), 900]);
     const swung = depths[0] === behind(src)!.measured ? src : other;
     expect(found(swung).map((d) => d.message)).toContain(
-      "A door's swing leaves 425 mm behind the stools. You asked for 900 mm.",
+      'A door\'s swing leaves 425 mm behind the stools. You asked for 900 mm at island "isl".',
     );
   });
 
@@ -129,7 +132,7 @@ suite("`clear behind`: the floor between the stools and the nearest thing", () =
       found(plan(`component kit() {\n    ${body}\n  }\n  place kit() as a at (9000,9000) ${turn}`))
         .filter((d) => d.code === "W_FURN_CLEAR_FRONT")
         .map((d) => d.message);
-    const want = ["The bench leaves 500 mm behind the stools. You asked for 900 mm."];
+    const want = ['The bench leaves 500 mm behind the stools. You asked for 900 mm at island "a.isl".'];
     const ring = ["(0,0)", "(2400,0)", "(2400,1000)", "(0,1000)"];
     const outlined = (ps: string[], from: string, to: string) =>
       `furniture island id=isl polygon ${ps.join(" ")} seating edge from ${from} to ${to} stools 3 overhang 300 clear behind 900`;
@@ -146,7 +149,7 @@ suite("`clear behind`: the floor between the stools and the nearest thing", () =
   it("never prints the depth asked for as the depth left", () => {
     const src = plan(`${BOX} ${SEATS} clear behind 900\n  furniture sofa at (0,2299.8) size 2400x900`);
     expect(found(src).map((d) => d.message)).toEqual([
-      "The sofa leaves 899 mm behind the stools. You asked for 900 mm.",
+      'The sofa leaves 899 mm behind the stools. You asked for 900 mm at island "isl".',
     ]);
   });
 
@@ -254,7 +257,8 @@ suite("W_SEAT_SPACING: 600 mm of side for each person", () => {
     expect(rest).toEqual([]);
     expect(d).toMatchObject({
       code: SPACING,
-      message: "3 stools on this 1329 mm edge leave 443 mm per person. Allowing 600 mm each would take 1800 mm.",
+      message:
+        '3 stools on this 1329 mm edge of island "kitchen_island" leave 443 mm per person. Allowing 600 mm each would take 1800 mm.',
       hints: ["Try `stools 2`, or choose a longer edge."],
     });
     expect(src.slice(d!.span!.start, d!.span!.end)).toBe("stools 3");
@@ -272,7 +276,8 @@ suite("W_SEAT_SPACING: 600 mm of side for each person", () => {
     expect(found(wide(500, 1))).toMatchObject([
       {
         code: SPACING,
-        message: "1 stool on this 500 mm edge leaves 500 mm per person. Allowing 600 mm would take 600 mm.",
+        message:
+          "1 stool on this 500 mm edge of the island leaves 500 mm per person. Allowing 600 mm would take 600 mm.",
         hints: ["Choose a longer edge."],
       },
     ]);
@@ -630,7 +635,9 @@ suite("the same kitchen placed twice, turned and mirrored, on two storeys", () =
       "W_FURN_CLEAR_FRONT",
       "W_SEAT_SPACING",
     ]);
-    expect(on(1).sort()).toEqual(on(0).sort());
+    const named = (level: number, id: string) =>
+      on(level).map(([c, m]) => [c, m!.replace(`island "${id}.kitchen_island"`, "the island")]);
+    expect(named(1, "b").sort()).toEqual(named(0, "a").sort());
     expect(found(body("(1,2402) (-939,1463)")).map((d) => d.code)).not.toContain("W_FURN_CLEAR_FRONT");
   });
 });
@@ -693,7 +700,7 @@ suite("repair", () => {
       {
         id: "isl",
         reason:
-          "moving it to (2000,100) would leave a stool of it in a wall, which the plan does not have now — left in place; adjust manually",
+          'at its final position it penetrates wall "w" — moving it to (2000,100) would leave a stool of it in wall "w", which the plan does not have now — left in place; adjust manually',
       },
     ]);
     // With the room for both, it is moved and nothing is left.
@@ -708,7 +715,10 @@ suite("repair", () => {
     const out = repair(src);
     expect(out.changes).toEqual([]);
     expect(out.unresolved.map((u) => [u.id, u.reason])).toEqual([
-      ["isl", 'moving it to (2000,1900) would leave a stool of it in "s" — left in place; adjust manually'],
+      [
+        "isl",
+        'at its final position it overlaps "s" — moving it to (2000,1900) would leave a stool of it in "s" — left in place; adjust manually',
+      ],
       ["isl", "W_FURNITURE_OVERLAP — its stools stand there — move the island, or change its `seating`, by hand"],
     ]);
     expect(repair(src.replace(` ${SEATS}`, "")).changes).toHaveLength(1);

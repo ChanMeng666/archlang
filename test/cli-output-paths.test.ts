@@ -722,10 +722,14 @@ describe("source imports after -o moves the entry file (RM9.739)", () => {
   );
 
   it("explains in human output why a partial fix with a missing import wrote nothing", async () => {
-    const cwd = project(FIXABLE.replace("units mm", 'units mm\n  import "missing.arch" as c'));
+    // A clause the door's kind has no meaning for is deleted whatever could not be read. An opening off its wall
+    // would wait for review here (RM9.992).
+    const cwd = project(
+      'plan "P" {\n  units mm\n  import "missing.arch" as c\n  wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\n  door id=d sliding on w1 at 50% width 900 swing in\n}\n',
+    );
     const r = await runArch(["fix", "main.arch", "-o", target], { cwd });
     expect(r.status).toBe(2);
-    expect(r.stderr).toContain("applied [W_DOOR_OFF_WALL]");
+    expect(r.stderr).toContain("applied [E_DOOR_KIND_CLAUSE]");
     expect(r.stderr).toContain("nothing written: an import does not resolve");
     expect(r.stderr).toContain("E_IMPORT_NOT_FOUND");
     expect(existsSync(join(cwd, target))).toBe(false);

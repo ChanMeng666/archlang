@@ -69,7 +69,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `mesh/slab.ts` checks a polygon opening against accepted
   cells with `BoxTree.intersects`. In `mesh/build.ts`, a window shortened by a slab uses the
   same rail sizing as a written short window. Curved frames and glass stay within
-  the host thickness. Furniture placement and trim clearance share the named room's
+  the host thickness. On a curved host at most 2 mm thicker than the frame is deep, the sill and the board stand proud
+  of the faces; reading them against their neighbours has its own allowance (`Chimneys.atTrim`). Furniture placement and trim clearance share the named room's
   lift or the highest finish under the centre. Outdoor wall fixtures move with the
   wall and report their underside above the local finish at each fixture's centre.
 - `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`, and what of an `outdoor` surface lies over
@@ -77,7 +78,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
   (body + sill + lintel per opening, meeting vertex to vertex; cut along the edge of the slab above,
   `cutUnder`, so the part under it stops at its underside; `plan-index.ts` spares it the points and edges
-  that cannot matter, and `slab-cuts.ts` limits a build's work on it; `shared-cuts.ts` parts the openings that overlap along their wall, so each part is filled once (card RM9.968); `box-tree.ts` finds what stands near a box where thousands of
+  that cannot matter, and `slab-cuts.ts` limits a build's work on it; `parts-budget.ts` bounds the parts of a model's furniture, counted by `t0PartCount` before any is built (card RM9.1049); `shared-cuts.ts` parts the openings that overlap along their wall, so each part is filled once (card RM9.968); `box-tree.ts` finds what stands near a box where thousands of
   things stand in one row, and `edge-points.ts` the vertex on a cap triangle's edge, within `MAX_CAP_SPLIT_WORK`, card RM9.570), demolished walls as translucent
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
   `door:<id>:glass`/`:frame`; under `--doors plan` a sliding, barn or pocket door's leaves stand at

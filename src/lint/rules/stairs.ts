@@ -96,6 +96,7 @@ import { openingClauseOf, wallRef } from "../../wall-ref.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingName, wallPhrase, withStorey } from "../element-phrases.js";
 import { deficitMm, mm, pasted } from "../measure.js";
+import { slidesClear } from "../passable-door.js";
 import { climbRise, climbsTo } from "../shaft-neighbours.js";
 import { endsHere } from "../shaft-climbs.js";
 import { surfaceNames } from "./outdoor.js";
@@ -412,7 +413,7 @@ export const swingOverStair: LintRule = {
             double
               ? `Open ${ref} to the other side of its wall — \`swing ${written === "in" ? "out" : "in"}\`${sideClears ? " (this clears the stair)" : ""}.`
               : `Open ${ref} to the other side of its wall — \`swing ${written === "in" ? "out" : "in"}\`${sideClears ? " (this clears the stair)" : ""} — or hang it on the other jamb (the other \`hinge\`)${hingeClears ? " (this clears the stair)" : ""}.`,
-            `Or move ${ref} along its wall, or the stair \`${v.id}\`, so the swing stays off ${on ? "the flights that meet its landing" : "the flight and its landings"}; a \`sliding\` or \`pocket\` door sweeps nothing.`,
+            `Or move ${ref} along its wall, or the stair \`${v.id}\`, so the swing stays off ${on ? "the flights that meet its landing" : "the flight and its landings"}; ${slidesClear(d.width, ctx.rules) ? "a `sliding` or `pocket` door" : "a `pocket` door"} sweeps nothing.`,
           ],
         });
       }

@@ -336,7 +336,8 @@ describe("largestPerimeterGap", () => {
   });
 
   it("reports the open run when a wall is missing on one edge", () => {
-    // Three sides only — the right edge (x=3000) is unwalled.
+    // Three sides only — the right edge (x=3000) is unwalled. The two walls that end on its line each
+    // close half their thickness of it (RM9.1053).
     const open = wall(
       [
         { x: 3000, y: 0 },
@@ -346,6 +347,6 @@ describe("largestPerimeterGap", () => {
       ],
       false,
     );
-    expect(largestPerimeterGap(room, [open], 200)).toBeCloseTo(3000);
+    expect(largestPerimeterGap(room, [open], 200)).toBeCloseTo(3000 - 2 * (open.thickness / 2));
   });
 });

@@ -115,7 +115,7 @@ const PINS: ReadonlyArray<readonly [string, string]> = [
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was ffc68175).
   // RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was c1cef25f).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was e7c7263b).
-  ["5636d32df5706442df209f33f2fb43cda6598ff0640a0edc903689065b8fc6cd", "inline:oblique-wall"], // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175). net room stamps and basis note (was a20604d7)
+  ["e7f837e691b2169b173b437893dfb7643c92a2795a2f94a9481251d27645e12e", "inline:oblique-wall"], // RM9.820: overall size rounded to 0.01 mm (was 5636d32d). RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175). net room stamps and basis note (was a20604d7)
   // RM9.45: net stamps and updated note (was 6d7adf50); one DXF room-area note (was d5065369).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was f99c1f28).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was ed57002b).
@@ -127,7 +127,7 @@ const PINS: ReadonlyArray<readonly [string, string]> = [
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was 422cb988).
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was c8a7c428)
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was eee91eb4).
-  ["cb450ff36db91adfac16b18da7b77f4ab8563a44ff8f6eb066c08cc3d0f5b913", "inline:straight-runs-of-a-curved-wall"], // net room stamps and basis note (was 3d5461ed)
+  ["79fa6b5fa5bc2209e97eb1876bfc484d34e322277d94bceb65407709ad14af79", "inline:straight-runs-of-a-curved-wall"], // RM9.820: overall size rounded to 0.01 mm (was cb450ff3). net room stamps and basis note (was 3d5461ed)
 ];
 
 type Hosted = RDoor | RWindow | ROpening;

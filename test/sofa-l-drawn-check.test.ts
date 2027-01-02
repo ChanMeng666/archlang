@@ -478,6 +478,23 @@ suite("the two runs as two rectangles are the oracle too, and repair agrees with
   });
 });
 
+suite("what repair says of a piece it leaves in place", () => {
+  it("names no wall that stands in the open corner of the L alone", () => {
+    // The box ends at y 2544 and the run along the back at 944 + 0.56 * 1600 = 1840: the wall stops between.
+    const src = `plan "P" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (4600,0) (4600,4200) (0,4200) close }
+  room id=r at (0,0) size 4600x4200 label "L"
+  door id=d at (3264,4200) width 900 wall w
+  wall id=n partition thickness 100 { (3483,4200) (3336,2064) }
+  furniture plant id=t at (1093,1184) size 700x600
+  furniture sofa_l id=q at (835,944) size 2600x1600 rotate 0
+}`;
+    const said = repair(src).unresolved.find((u) => u.id === "q")?.reason;
+    expect(said).toMatch(/^at its final position it overlaps "t" — /);
+  });
+});
+
 suite("the drawing", () => {
   it("has the inner corner of the checked L, in every turn and hand", () => {
     for (const turn of [0, 90, 180, 270])

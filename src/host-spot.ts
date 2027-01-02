@@ -135,12 +135,15 @@ export function straightRun(host: WallSegment, segs: readonly WallSegment[], voi
   };
 }
 
+/** The wall a jamb needs beside it, as the lint ruleset names the figures. */
+type NibRules = { minJunctionNibMm: number; junctionNibThicknessRatio: number; minCornerNibRatio: number };
+
 /**
  * Every stretch of `host` an opening keeps out of: past its ends, each wall meeting its straight run
  * with the nib a jamb needs beside it, for a door the corner nib of `W_DOOR_NEAR_CORNER`, and each
  * opening of `others` with a mullion's width. `panel` is what the opening itself slides into past its
  * jambs: wall of `host` with no opening in it. Reads each of `segs` at most seven times and each of
- * `others` once: the caller charges for them.
+ * `others` once: the caller charges for them. `nibs` are the reader's own rules, or the defaults.
  */
 export function keepOuts(
   host: WallSegment,
@@ -151,11 +154,12 @@ export function keepOuts(
   panel: Panel = { a: 0, b: 0 },
   chord = door,
   moving?: RDoor | RWindow | ROpening,
+  nibs: NibRules = { ...JUNCTION_NIB_DEFAULTS, minCornerNibRatio: 1 },
 ): Stretch[] {
   const len = segmentLength(host);
   const inner = host.arc ? 1 - host.thickness / (2 * host.arc.r) : 1;
   const scale = chord ? inner : 1;
-  const need = requiredOpeningNib(host.thickness) / scale;
+  const need = requiredOpeningNib(host.thickness, nibs) / scale;
   const out: Stretch[] = [
     { lo: -Infinity, hi: panel.a },
     { lo: len - panel.b, hi: Infinity },
@@ -177,9 +181,9 @@ export function keepOuts(
       out.push(strip);
     }
   if (door) {
-    if (isCorner(run, "a", segs, owns)) out.push({ lo: -Infinity, hi: host.thickness / scale - offset });
-    if (isCorner(run, "b", segs, owns))
-      out.push({ lo: segmentLength(run) - offset - host.thickness / scale, hi: Infinity });
+    const corner = (host.thickness * nibs.minCornerNibRatio) / scale;
+    if (isCorner(run, "a", segs, owns)) out.push({ lo: -Infinity, hi: corner - offset });
+    if (isCorner(run, "b", segs, owns)) out.push({ lo: segmentLength(run) - offset - corner, hi: Infinity });
   }
 
   for (const o of others) {

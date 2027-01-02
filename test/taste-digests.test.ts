@@ -410,7 +410,8 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was c5be8c8f)
   ["11e16cdb7f4d85079013653615f7feb67201ff5157b69fc071735766550b0fa1", "generic", "examples/hexagon-pavilion.arch"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was cad9d8ca). RM9.510: a free wall end stops on its last point (was 11e16cdb). RM9.41 (was 4177b958): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was bf52c1d6)
-  ["11b8df0ed7afebd33004123576fbdb1562983a44d060230938e6a2d272cea256", "generic", "examples/hillside-villa.arch"],
+  // RM9.936 (RM-D487, was 11b8df0e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  ["7c05b4022d118b7e02cf030630d4985379451d0a79aa19242f46d45aa45cc0ef", "generic", "examples/hillside-villa.arch"],
   // RM9.21 (was c3ef0fdc)
   ["d525950a34a14c27adb4f040e340d555ba81863b9d8dc95079ec0cdd10319213", "generic", "examples/imports.arch"], // RM9.41 (was d1e9e2ae): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was 6773eab8)
@@ -439,7 +440,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 71d768f5)
   ["b9cc2970f4a7093943f03c13b6d4fa200cf2c0d159b1663faaad5ddc82183193", "generic", "examples/remodel.arch"], // RM9.41 (was f49ddf8f): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was 34a0e504)
-  ["fc7f1e8b6ad081d99a15906851bc7b35d161f24f6262f4b6d2dcc098c7eb3fa9", "generic", "examples/sheet-notes.arch"],
+  ["ad46e60d1fb5fc9b8b9b9f172527dcbf9061c29273d23b7e3ce26dbbbdd20e82", "generic", "examples/sheet-notes.arch"], // RM9.949 (was fc7f1e8b)
   // RM9.21 (was 72e115c8)
   ["1c93cd6e33e796bb8e00ed7fcc4007df53e1280666d95c5357cce3e85e8db08d", "generic", "examples/studio.arch"], // RM9.41 (was 1bb2e70e): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was c38f8ffd)
@@ -640,13 +641,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 25002080)
   [
-    "e40c8a1431e7b6ce88ab206ea00655f113537f9d1aa17c53c495dbd886837e31",
+    "453b7488159d3295bb82bd2e18d5c84380720e9d02b46d4d7d6945dbcb6b8adf", // RM9.949 (was e40c8a14)
     "generic",
     "test/defect-corpus/circulation-privacy/fire-door-inward.arch",
   ],
   // RM9.21 (was 25002080)
   [
-    "e40c8a1431e7b6ce88ab206ea00655f113537f9d1aa17c53c495dbd886837e31",
+    "453b7488159d3295bb82bd2e18d5c84380720e9d02b46d4d7d6945dbcb6b8adf", // RM9.949 (was e40c8a14)
     "generic",
     "test/defect-corpus/circulation-privacy/fire-door-inward.clean.arch",
   ],
@@ -1950,7 +1951,8 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was bc1c7715)
   [
-    "96be813bd4c330d6b97fce9f574e80b5b6c039b577029be2ad0fffaa433b13bf",
+    // RM9.936 (RM-D487, was 96be813b): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    "fcf0eb5317cd7e6e97938460badd098072cefc61206192f7eae16f6fec3c8a35",
     "cn-residential-advisory",
     "examples/hillside-villa.arch",
   ],
@@ -2035,7 +2037,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 7d70296a)
   [
-    "e66101c9ba628e9eccaf5b57fa9b54b1ba3d3e0474b054b614fd75162d4138ed",
+    "32f3e2010c3c24903b71a7dd4ab1bfd8ac09855217236a2cab67b309239a21f6", // RM9.949 (was e66101c9)
     "cn-residential-advisory",
     "examples/sheet-notes.arch",
   ],
@@ -2275,13 +2277,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 91a654ad)
   [
-    "7ae69cadad64aadbba4bc46b99ed5c285a9344f97a5ae70eb8ab414f74c360f6",
+    "2a839ad78c1e4680747eca32fc86430b86a8dd9e4f75da3d0dc5fc3ccf198bb4", // RM9.949 (was 7ae69cad)
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.arch",
   ],
   // RM9.21 (was 91a654ad)
   [
-    "7ae69cadad64aadbba4bc46b99ed5c285a9344f97a5ae70eb8ab414f74c360f6",
+    "2a839ad78c1e4680747eca32fc86430b86a8dd9e4f75da3d0dc5fc3ccf198bb4", // RM9.949 (was 7ae69cad)
     "cn-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.clean.arch",
   ],
@@ -3585,7 +3587,8 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was d4fc52d5)
   [
-    "e76d1df02bc9837c39e42be2ad5c64ac305a45bb819942ef5d84fa2297bcfd5c",
+    // RM9.936 (RM-D487, was e76d1df0): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    "cadc22bce51c7c62b19122e43fe9a6d65c992317cbba21b91bc5667de0bb7458",
     "us-residential-advisory",
     "examples/hillside-villa.arch",
   ],
@@ -3670,7 +3673,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 4db392d6)
   [
-    "e511fc356628292a5adcb8451a1cddfb8d93d005ad4cdaf8d8d214035d3b2883",
+    "668b37168bc17de9ad39679b008605d875a567a630ec0dd3724b048b07cb0070", // RM9.949 (was e511fc35)
     "us-residential-advisory",
     "examples/sheet-notes.arch",
   ],
@@ -3910,13 +3913,13 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was b459354b)
   [
-    "94d2a7250e01095a2538bc90b7d65ac7396d4fffdfedc42625d9ada7a5a77e53",
+    "acfb75b57431cbc18069ccebebfb5922a1c40c79ec38ae4ccbfc0a4bd5926060", // RM9.949 (was 94d2a725)
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.arch",
   ],
   // RM9.21 (was b459354b)
   [
-    "94d2a7250e01095a2538bc90b7d65ac7396d4fffdfedc42625d9ada7a5a77e53",
+    "acfb75b57431cbc18069ccebebfb5922a1c40c79ec38ae4ccbfc0a4bd5926060", // RM9.949 (was 94d2a725)
     "us-residential-advisory",
     "test/defect-corpus/circulation-privacy/fire-door-inward.clean.arch",
   ],
@@ -5184,11 +5187,16 @@ describe("taste digests", () => {
       const g = taste(s.src, { world: TASTE_WORLD });
       const u = taste(s.src, { world: TASTE_WORLD, profile: UK_INHERITS });
       expect({ ...u, profile: g.profile, advisory: g.advisory }, s.name).toEqual(g);
-      const base = lint(s.src, { world: TASTE_WORLD });
+      // Each default warning cancels one: a profile can judge one garage twice, for width and for depth.
+      const left = lint(s.src, { world: TASTE_WORLD });
       const extra = lint(s.src, {
         world: TASTE_WORLD,
         profile: UK_INHERITS,
-      }).filter((d) => d.severity === "warning" && !base.some((b) => same(b, d)));
+      }).filter((d) => {
+        const at = left.findIndex((b) => same(b, d));
+        if (at >= 0) left.splice(at, 1);
+        return d.severity === "warning" && at < 0;
+      });
       const counts: Array<{ code: string; warnings: number }> = [];
       for (const d of extra) {
         const row = counts.find((c) => c.code === d.code);

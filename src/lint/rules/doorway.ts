@@ -23,6 +23,7 @@ import {
 import type { LintContext, LintRule } from "../context.js";
 import { doorwayMoveFix, doorwayMoves } from "../doorway-move.js";
 import { openingName } from "../element-phrases.js";
+import { type ClearingMove, clearingMove } from "../outline-move.js";
 import { mm, shortfall } from "../measure.js";
 import { fileClosets, storedBehind } from "../reach-in-closet.js";
 import { cite } from "../rule-ref.js";
@@ -91,8 +92,8 @@ export const doorwayBlocked: LintRule = {
           ...ctx.at(d),
           message: `Doorway is blocked — the approach needs ${mm(depth)} mm clear on each side but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
           hints: [
-            moveClear(`"${gn}"`, blocker, short, others),
-            ...othersToo(blocker, others),
+            moveClear(ctx, d, `"${gn}"`, blocker, short, others),
+            ...othersToo(ctx, d, blocker, others),
             ...shrinks(
               ctx,
               d,
@@ -139,8 +140,8 @@ export const doorwayBlocked: LintRule = {
           ...ctx.at(o),
           message: `${name[0]!.toUpperCase()}${name.slice(1)} is blocked — the approach needs ${mm(depth)} mm clear on each side but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
           hints: [
-            moveClear(ref, blocker, short, others),
-            ...othersToo(blocker, others),
+            moveClear(ctx, o, ref, blocker, short, others),
+            ...othersToo(ctx, o, blocker, others),
             ...shrinks(
               ctx,
               o,
@@ -176,18 +177,40 @@ type PieceShort = ReturnType<typeof piecesInApproach>[number];
 const MAX_OTHERS_NAMED = 3;
 
 /** The line that moves `f`, which the source calls `ref`, `short` mm clear of the opening. An island and its stools move
- *  as one, as far as the one of them that is furthest in, and `repair` moves an island by its worktop alone. */
-function moveClear(ref: string, f: RFurniture, short: number, others: readonly PieceShort[]): string {
+ *  as one, as far as the one of them that is furthest in, and `repair` moves an island by its worktop alone. An outline
+ *  moves by what clears it ({@link clearingMove}), and `repair` never moves one. */
+function moveClear(
+  ctx: LintContext,
+  c: RDoor | ROpening,
+  ref: string,
+  f: RFurniture,
+  short: number,
+  others: readonly PieceShort[],
+): string {
   const own = others.filter((o) => sameIsland(o.piece, f));
-  if (!f._seat && own.length === 0)
+  const alone = !f._seat && own.length === 0;
+  const island = (): string => islandOf(f) ?? `island "${f.id}" and its stools`;
+  const most = maxOf([short, ...own.map((o) => o.short)]);
+  const move = clearingMove(ctx, c, f, most);
+  if (move !== undefined) {
+    const what = alone && !f._seating ? ref : island();
+    if (move?.along && move.astride)
+      return `Move ${what} ${moveWords(move)}, clear of the opening: it stands on both sides of the wall, so moving it off one face brings it nearer the other.`;
+    const to = move === null ? "until it is" : `${moveWords(move)}${move.way ? "," : ""}`;
+    return `Move ${what} ${to} clear of the opening${alone ? "" : ", or seat another side of it"}.`;
+  }
+  if (alone)
     return `Move ${ref} ${mm(short)} mm clear of the opening — \`${CLI_NAME} repair\` computes the smallest clearing shift.`;
-  const by = mm(maxOf([short, ...own.map((o) => o.short)]));
-  return `Move ${islandOf(f) ?? `island "${f.id}" and its stools`} ${by} mm clear of the opening, or seat another side of it.`;
+  return `Move ${island()} ${mm(most)} mm clear of the opening, or seat another side of it.`;
 }
+
+/** How far and which way, as in "850 mm right along the wall". */
+const moveWords = ({ by, way, along }: ClearingMove): string =>
+  `${mm(by)} mm${way ? ` ${way}` : ""}${along ? " along the wall" : ""}`;
 
 /** The line that names the pieces in the approach besides `f`, the one the warning is about: with that one moved, each of
  *  them would be the next (RM9.594). None where there is no other. An island is named once for all its stools. */
-function othersToo(f: RFurniture, all: readonly PieceShort[]): string[] {
+function othersToo(ctx: LintContext, c: RDoor | ROpening, f: RFurniture, all: readonly PieceShort[]): string[] {
   const others: PieceShort[] = [];
   for (const o of all) {
     if (sameIsland(o.piece, f)) continue;
@@ -196,7 +219,10 @@ function othersToo(f: RFurniture, all: readonly PieceShort[]): string[] {
     else if (o.short > others[k]!.short) others[k] = o;
   }
   if (others.length === 0) return [];
-  const named = others.slice(0, MAX_OTHERS_NAMED).map(({ piece, short }) => `${pieceRef(piece)} ${mm(short)} mm`);
+  const named = others.slice(0, MAX_OTHERS_NAMED).map(({ piece, short }) => {
+    const move = clearingMove(ctx, c, piece, short);
+    return `${pieceRef(piece)}${move === null ? "" : ` ${move ? moveWords(move) : `${mm(short)} mm`}`}`;
+  });
   const rest = others.length - named.length;
   const list = [...named, ...(rest > 0 ? [`${rest} other piece${rest > 1 ? "s" : ""}`] : [])];
   return [
@@ -324,7 +350,7 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
     ...ctx.at(o),
     message: `${name[0]!.toUpperCase()}${name.slice(1)} is blocked — "${gn}"${more.length > 1 ? `, ${more[0]} and ${more[1]}` : more.length > 0 ? ` and ${more[0]}` : ""} in its ${mm(depth)} mm approach leave${more.length > 0 ? "" : "s"} ${mm(block.stretch)} mm of its ${mm(o.width)} mm clear, under the ${mm(DOORWAY_WIDTH_MM)} mm a doorway needs (${mm(short)} mm short).`,
     hints: [
-      `Move ${islandOf(blocker) ?? ref} out of the opening's approach (${mm(depth)} mm past each face of the wall) or along it, so ${mm(DOORWAY_WIDTH_MM)} mm of the opening stays clear${seated ? "" : ` — \`${CLI_NAME} repair\` clears the whole approach`}.`,
+      `Move ${islandOf(blocker) ?? ref} out of the opening's approach (${mm(depth)} mm past each face of the wall) or along it, so ${mm(DOORWAY_WIDTH_MM)} mm of the opening stays clear${seated || inside.some((f) => f.poly) ? "" : ` — \`${CLI_NAME} repair\` clears the whole approach`}.`,
       o._derived
         ? "The opening is derived by `open between` and spans the rooms' shared edge, so the pieces are what move."
         : `Or widen the opening, or move it along its wall (\`on <wall> at <pos>\`), so a ${mm(DOORWAY_WIDTH_MM)} mm stretch of it misses ${mover}.`,

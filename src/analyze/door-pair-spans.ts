@@ -43,7 +43,7 @@ export function pairSpan(
 /**
  * {@link pairSpan} of a `door … double`, walked only where furniture leaves less than one leaf's
  * width of its middle (card RM9.519).
- * `undefined` for any other door: only one panel of a `glazed_sliding` door is open at a time.
+ * `undefined` for any other door: only one panel of a `sliding` or `glazed_sliding` door is open at a time.
  */
 export function doubleSpan(
   e: Pick<AccessEdge, "doorId" | "leaves" | "nominalWidth" | "estimatedClearWidth" | "on">,

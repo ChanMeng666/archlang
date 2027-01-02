@@ -39,6 +39,7 @@ import type { Diagnostic } from "../diagnostics.js";
 import { DOOR_KIND_CLAUSES, TITLE_FIELDS } from "../grammar/tokens.js";
 import { edgeRoomName } from "../attach.js";
 import { roomAreaMm2, DEFAULT_TOL, type AccessGraph, type AnalyzeOptions } from "../analyze.js";
+import { dimKey } from "../analyze/dim-reports.js";
 import { buildDoorAccessGraph } from "../analyze/access-graph.js";
 import { roomUses } from "../analyze/room-uses.js";
 import { atMicron, hostWallHeight } from "../datum.js";
@@ -86,6 +87,7 @@ import { verticalsJson, voidsJson } from "./footprints.js";
 import { siteBlock } from "../site-block.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { synthCurveDims } from "../elements/dim.js";
+import { statementNumbers } from "./shared-dims.js";
 import { placeOrder } from "./place-order.js";
 
 /** The pair clauses of a `walls from rooms` statement, as Plan JSON (absent when none). */
@@ -342,13 +344,14 @@ export function resolvedToJson(
 }
 
 /** {@link resolvedToJson} of one frame. `among` are all the walls an opening could stand on there:
- *  a component's body lists in `ir` only the ones it writes. */
+ *  a component's body lists in `ir` only the ones it writes, and `storey` is the plan it stands in. */
 function frameJson(
   ir: ResolvedPlan,
   among: readonly RWall[],
   tol: number = DEFAULT_TOL,
   carried?: CarriedInstances,
   keeps: readonly KeepJson[] = [],
+  storey: ResolvedPlan = ir,
 ): PlanJson {
   // A row born in a `place`d instance names it, but only in a payload that carries the
   // instances (PS3.9): everywhere else the key is absent, so those payloads are unchanged.
@@ -576,6 +579,21 @@ function frameJson(
     };
   });
 
+  // One number a statement that draws several rows, and the run as written of each `dim faces|clear` whose
+  // statement left an end without a wall (RM9.953).
+  const ownDims = dimEls.filter((d) => d._instance === undefined);
+  const open = new Set(ownDims.filter((d) => d._measure?.open).map(dimKey));
+  const statements = statementNumbers(ownDims, storey);
+  const shared = (d: RDim): Pick<DimJson, "statement" | "measure"> => {
+    if (d._instance !== undefined) return {};
+    const key = dimKey(d);
+    const statement = statements.get(key);
+    const m = d._measure;
+    return {
+      ...(statement !== undefined ? { statement } : {}),
+      ...(m && open.has(key) ? { measure: { kind: m.kind, from: { ...m.from }, to: { ...m.to } } } : {}),
+    };
+  };
   const dims: DimJson[] = dimEls.map((d) => ({
     from: { x: d.from.x, y: d.from.y },
     to: { x: d.to.x, y: d.to.y },
@@ -584,6 +602,7 @@ function frameJson(
     // The reflecting `place` frame this dimension crossed (`_mirror`); `offset` above is
     // already the reflected one.
     ...(d._mirror ? { mirror: true } : {}),
+    ...shared(d),
     ...mark(d),
   }));
 
@@ -1372,7 +1391,7 @@ function bodyJson(
 ): PlanBodyJson {
   const walls = local.filter((e): e is RWall => e.kind === "wall" && e.points.length > 0);
   const body = { ...ir, elements: [...local], walls, drawn: undefined, instances: undefined };
-  const j = frameJson(body, bodyWalls(local, registry));
+  const j = frameJson(body, bodyWalls(local, registry), DEFAULT_TOL, undefined, [], ir);
   return {
     rooms: j.rooms,
     walls: j.walls,

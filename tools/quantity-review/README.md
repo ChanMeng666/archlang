@@ -8,6 +8,9 @@ record gives none.
 A second example lists [the walls to check again when the plan did not change](#the-plan-is-the-same-what-about-the-walls).
 A third measures [one face of one wall](#how-much-of-this-wall-face).
 A fourth finds [which objects a reissued detail reaches](#a-detail-was-reissued-who-relied-on-it).
+A fifth counts [a quantity once when a figure by hand is later drawn](#it-was-measured-by-hand-and-now-it-is-drawn).
+A sixth shares [measured lines out by phase or by trade](#now-it-is-wanted-by-phase).
+A seventh says [which earlier checks a new draft leaves standing](#the-draft-changed-which-checks-still-hold).
 
 From the repository root with workspace dependencies installed, run
 
@@ -323,3 +326,219 @@ also cover callouts in a circle, one page out of three and a detail number that 
 limited to 262,144 characters, 500 objects, 1000 statements, 5000 facts and 50 statements about one
 property of one object. Longer lists are cut at 20. `valuesLeftOut`, `sourcesLeftOut`, `withdrawnLeftOut`
 and `drawnLeftOut` say how many are not shown.
+
+## It was measured by hand, and now it is drawn
+
+Wall 102 was not in the first draft, so somebody scaled 3.60 m² off a sheet and wrote it down. The next
+draft shows the wall, and its figure is 3.60 m² too. Wall 103 also measures 3.60 m². The order needs 102 once and
+103 as well, and the figures alone cannot tell you that.
+
+```sh
+node tools/quantity-review/supplement.mjs tools/quantity-review/supplement.json
+```
+
+The command prints JSON and writes no files. It exits 1 while anything is open, or for a record it
+cannot read. For [supplement.json](supplement.json) it exits 1, because two of the three totals are open.
+
+| `stage` | Items | `total` |
+| --- | --- | --- |
+| `drawn` | Walls 101, 102 and 103 at 3.60 each. The figure by hand for 102 is kept in `history` as `replaced` | 10.80 |
+| `planned` | Wall 101, an estimate of 3.60 | None, an estimate is not a confirmed figure |
+| `as built` | Wall 101, nothing received | None, although the other two stages say 3.60 |
+
+### What the record holds
+
+- `expected`, the list of what has to be measured. Make it without looking at the rows, or whatever the
+  rows forgot is missing from the list too. Without a list there is no total.
+- `drafts` in the order they came, and `draft`, the one to count. Name an earlier one to go back to it.
+- `rows`, each with one figure `of` one thing, and the `drafts` it was read from or checked against.
+- `confirmations`. `counts` names the rows that count, `insteadOf` the ones they stand in for, and `value` what
+  the counted rows came to when `by` looked.
+
+A thing is a `project`, `scope`, `part`, `side`, `method`, `unit` and `stage`. All seven have to match an item on
+the list, letter by letter. Otherwise the row is asked about, and the question says which one differs when it
+is only one. No unit is converted. Write a figure as text, `"3.60"`, so that it keeps its decimals.
+
+| `kind` | Meaning |
+| --- | --- |
+| `measured` | Read off the draft. It goes when the draft goes, and answers only the `drawn` stage |
+| `manual` | Taken by a person. It stays until a confirmation names it |
+| `estimate` | Provisional. No confirmation turns it into a counted figure |
+| `zero`, `excluded` | Somebody looked and there is none, or left it out of the order. Neither has a value |
+
+### When an item stays open
+
+| `status` | Why | What ends it |
+| --- | --- | --- |
+| `missing` | Nothing was received, or the only figure was not checked for this draft | A figure, or a look at the old one |
+| `open` | Two rows are about one item and no confirmation names them all | One that does |
+| `part` | The row says `covers` is `part` | The other parts, counted together in one confirmation |
+| `provisional` | An estimate | A `measured` or `manual` row that stands in for it |
+| `no evidence` | No `source`, nobody behind it, or a reading off a drawing given as planned or as built | The missing one |
+| `stale` | The counted rows no longer make the confirmed `value` | A new confirmation |
+| `conflict` | Two confirmations count different rows, even if one of them leaves a row out | One of them withdrawn |
+
+An open item leaves the total of its own stage, method and unit null, with `countedSoFar` beside it. A row that is not on
+the list, a confirmation across two items, or one method spelled in two ways, such as `net` and `Net`, leaves every total null. Nothing is added across stages, methods
+or units. `excluded` lists the items that were left out, in whole or in part, and each line names the rows that
+say so. `history` returns each row as it was written, with its `use`.
+
+Sending a row or a confirmation again changes nothing. The same id with other content is refused, and so is a list
+that holds one thing twice, or one side of a part beside `both` or a null side.
+
+The script compares names and knows no geometry. If a wall got a new name and the list holds both, both
+are counted. A record is limited to 262,144 characters, 500 items, 1000 rows and 1000 confirmations. The
+[tests](../../test/quantity-review-supplement.test.ts) compare it with a slower second reading.
+
+## Now it is wanted by phase
+
+The quantities are done. Then an addendum asks for them in two phases, and the trades want their own list. The 14.40 m²
+of the north wall become 9.60 and 4.80 in one view and stay 14.40 in the other. The measured line does not change.
+
+```sh
+node tools/quantity-review/allocation.mjs tools/quantity-review/allocation.json
+node tools/quantity-review/allocation.mjs tools/quantity-review/allocation.json phases
+```
+
+The first command prints the whole check as JSON. The second prints one view as CSV. Neither writes a file.
+Both exit 1 with the lines to look at if something does not add up.
+
+In [allocation.json](allocation.json) the client has withdrawn phase 2. Its share stays in sight and out of the order.
+
+| `phases`, line 1 | `original` | `in_scope` | `not_allocated` | `withdrawn` |
+| --- | --- | --- | --- | --- |
+| The line as measured | 14.40 | | | |
+| Phase 1 | | 9.60 | | |
+| Phase 2 | | | | 4.80 |
+
+### Do you need this?
+
+If every line goes to one phase as a whole, put a phase column beside your lines and use a pivot table. That is
+enough, and quicker. This script helps when one line is split between groups, when the shares are revised,
+or when a phase is taken out and somebody will ask later where its quantity went.
+
+### What the record holds
+
+- `lines`, each with its own number, method, unit and value as text.
+- `views`, one for each way of sharing. Each has its `groups` and `revisions`.
+- A revision holds every share of its view, not only the changed ones. `replaces` names the one before it. `changes`
+  in the report lists the lines whose shares differ between the last two.
+- `withdraw` takes a group out, with everything `within` it. It stays out in later revisions until `restore` names it.
+
+Every share comes from the record. The script never works out how to split a line.
+
+| `kind` | What is wrong with the line |
+| --- | --- |
+| `not allocated` | Its shares come to less than the line. The rest is shown in a row of its own |
+| `too much` | Its shares come to more |
+| `given twice` | One group has two shares of it |
+| `overlap` | A group and another one within it both have a share |
+| `split piece` | A window or another whole piece is shared in fractions |
+| `other unit` | A share is not in the unit of the line |
+| `withdrawn share changed` | What a withdrawn group held was moved, dropped or added to |
+| `two views` | A group is in two views, so a phase may be added to a trade. Each of those views is asked about |
+| `method spelling` | Its method differs from another only in capitals, spaces or character width |
+| `unknown line`, `unknown group` | The share points nowhere |
+
+With a rest the CSV is still printed and the command exits 1. With any other fault in the view there is no CSV.
+
+### In a spreadsheet
+
+Each share stands in one of the last three columns, so you can add up every column. `in_scope`, `not_allocated` and
+`withdrawn` together make `original`. Filter by `method` and `unit` first. Keep one view in a sheet, because each
+view holds every line.
+
+`within` names every group that holds this one, from the outside in, such as `P2 > P2 east`. To order for P2, take the
+rows where `group` is P2 and the rows where `within` has it. Match the whole name, because a search for P2 also
+finds P20. In the JSON, `own` is what the group was given itself
+and `withInner` adds everything within it. Do not add up `withInner`, because an inner share is in several of them.
+
+Import `line`, `group` and `within` as text. As numbers, `1.1` and `1.10` become the same line. Import the four
+quantities as numbers with a decimal point. `SUM` skips text and gives 0. Then 4.80 may show as 4.8, which is the same quantity.
+A name that starts with `=`, `+`, `-` or `@` is refused, because a spreadsheet
+may run it as a formula.
+
+A record is limited to 262,144 characters, 1000 lines, eight views, 200 groups in six levels and 50 revisions, with 5000 shares in all
+revisions of a view. The [tests](../../test/quantity-review-allocation.test.ts) read the CSV back and add it up again.
+
+## The draft changed. Which checks still hold?
+
+An estimator checked five lines of draft A. Draft B moves the window, draws one detail with two layers in place of one
+and takes the shed out of the order. This script goes through the earlier checks line by line.
+
+```sh
+node tools/quantity-review/recheck.mjs tools/quantity-review/face.arch tools/quantity-review/recheck-before.json tools/quantity-review/recheck-after.arch tools/quantity-review/recheck-after.json tools/quantity-review/recheck-log.json
+```
+
+It prints JSON and writes no files. It exits 1 while any line has to be looked at, or for a record it cannot read.
+
+| Line | `verdict` | Why |
+| --- | --- | --- |
+| `north net` | `check again` | The window moved, `change.1.window.W1.position`. The area is still 14.40 |
+| `north length` | `for reference` | A window does not change the length of its wall |
+| `east gross` | `check again` | Detail 5 says two layers now. The wall itself is as it was, so `geometry` stays `for reference` |
+| `south gross` | `for reference` | Its detail 6 was reissued with the same words |
+| `shed net` | `check again` | Its scope was withdrawn. It is not under `toCheck` or `handOver`, and its row stays in `history` |
+
+`for reference` means that nothing the check looked at has changed. It is not an approval of the new draft.
+`cannot tell` means that the files do not settle it. Treat it like `check again`.
+
+### What to give it
+
+Two drafts, a host file for each, and a log. A host file holds
+
+- `quantities`, a record as for [the count by hand](#it-was-measured-by-hand-and-now-it-is-drawn), and `items`, how many
+  items its list has. If the two differ, the file was cut short.
+- `faces`, for an item the `request` of [one wall face](#how-much-of-this-wall-face) with one basis, and whether its
+  figure is the `length`, `gross` or `net`. An item without one can be referred to only while the plan is the same text.
+  A figure by hand is not compared with its face, so such a line is `cannot tell`.
+- `relies`, for each item the facts it rests on, as an `object` and a `property`. Write `[]` if there are none.
+- `evidence`, a record as for [the reissued detail](#a-detail-was-reissued-who-relied-on-it), or null.
+- `methods`, each with its `revision` and `rule`.
+- `commission`, the `scopes` in force with what each `covers`, and those `withdrawn`.
+
+The log has `checks` and `materials`. A check names its `line`, its `value`, the `parts` somebody looked at and, in `saw`,
+the digests of the plan and the host file. The report prints them under `seen`. To take a check back, add
+`{ "id": "w1", "kind": "withdrawn", "check": "c1", "by": "estimator" }`.
+
+`materials` lists every version of the host file between the two, each `from` one digest `to` the next. Give the `text` of
+any version that is not the last. They are taken as [the editor host](../editor-host/README.md) takes its events. Write
+null if you do not know whether there were others.
+
+### What each part looks at
+
+| Part | Goes back when |
+| --- | --- |
+| `geometry` | The figure, its openings, the wall, a wall an end stops at or the request is different, or the written figure is not the plan's. For an area also when a roof, or a column or anything else that `face.mjs` does not read, changed on that storey, or its `clear` height or a `slab` did. For a net area also when any opening without an id did |
+| `construction` | A fact is different, is stated in other words, lost its confirmation, or went and came back. So is anything else the sheets now state of the same object |
+| `method` | The rule has another revision or other words |
+| `scope` | The scope covers something else, or was not in force before |
+| `record` | Another row, source or person stands behind the figure, or no check stands |
+
+A part nobody looked at goes back too. So does a check that was withdrawn, whatever the order of the log and however
+often the check is sent again, and a check that looked at another draft or named another value.
+
+### When the whole list goes back
+
+`wholeList` gives the reasons. Then no line is `for reference` and no total is given.
+
+- A plan cannot be read, has another name or has a storey that the other lacks.
+- A draft lies between the two, the later one is not the last, or two plans share one draft name.
+- A version of the host file is missing, out of order or unknown.
+- Nobody said which scopes are in force or which sheets to expect, or a scope is gone without being withdrawn.
+- The list was cut short, or a row is about something that is not on it. A version in between is held to this too.
+- A withdrawal names a check that is not in the log.
+
+A missing sheet alone sends back only the lines that rest on a detail.
+
+Both drafts are measured whole each time. `handOver` gives the totals of what is still commissioned, and a total waits
+while one of its lines does. A line that left the list, or went to another stage, method or unit, holds back the total it
+left, and that total stays in sight if it was the only line. A line moved into a withdrawn scope goes back: it is
+withdrawn only if the scope it came from was withdrawn too. `revision` holds the rows of the [revision sheet](../editor-host/delivery/REVISIONS.md)
+that a line names, and `revisionOthers` counts the rest. Look through that sheet too: a change where no line measures
+sends nothing back. A changed `clear` or `slab` has no row there.
+
+It does not know whether you listed every detail a line rests on. A host file is limited to 262,144 characters,
+100 faces and 20 versions in between. The log is limited to 1000 checks and to 262,144 characters, and the `text` of every
+version in between counts toward them. The [tests](../../test/quantity-review-recheck.test.ts)
+work out the same lines by hand.

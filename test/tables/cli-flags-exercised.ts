@@ -142,6 +142,7 @@ export const EXERCISED: Record<string, string> = {
   "describe --select": "test/cli-levels.test.ts",
   "describe --level": "test/cli-levels.test.ts",
   "describe --facts": "test/cli-narrow.test.ts",
+  "describe --sources": "test/element-sources.test.ts",
   "describe --waste": "test/describe-quantities.test.ts",
   "describe --import-root":
     "TODO: parsed for every compiling command (import-rooted.test.ts drives compile and lint only); no test passes it here",
@@ -239,6 +240,7 @@ export const EXERCISED: Record<string, string> = {
     "TODO: parsed for every compiling command (import-rooted.test.ts drives compile and lint only); no test passes it here",
   "suggest --json": "test/cli-fix-suggest.test.ts",
   "suggest --quiet": "TODO: no test passes --quiet to this command and asserts the stderr summary is gone",
+  "manifest --fixtures": "test/fixture-sizes.test.ts",
   "manifest --json": "test/cli-commands.test.ts",
   "spec --json": "test/cli-flag-matrix.test.ts",
   "context --level": "test/context-starter.test.ts",

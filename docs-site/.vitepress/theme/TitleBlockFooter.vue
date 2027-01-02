@@ -32,7 +32,7 @@ const ECOSYSTEM = [
       <div class="tblock__ident">
         <img class="tblock__mark" src="/brand/archlang-icon-plum.svg" alt="" width="26" height="26" />
         <div>
-          <p class="tblock__name"><b>Arch</b>Lang</p>
+          <p class="tblock__name"><a href="https://archlang.uk"><b>Arch</b>Lang by Chan Meng</a></p>
           <p class="tblock__line">Designs that compile.</p>
           <p class="tblock__blurb">{{ CANONICAL_LINE }}</p>
         </div>
@@ -120,6 +120,14 @@ const ECOSYSTEM = [
   font-size: 18px;
   font-weight: 600;
   color: var(--ink);
+}
+.tblock__name a {
+  color: inherit;
+  text-decoration: none;
+  transition: color var(--dur-press) var(--ease-out);
+}
+.tblock__name a:hover {
+  color: var(--redline-ink);
 }
 .tblock__name b {
   color: var(--redline-ink);

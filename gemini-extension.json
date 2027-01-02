@@ -1,7 +1,7 @@
 {
   "name": "archlang",
-  "version": "1.90.0",
-  "description": "ArchLang turns a short text file into a floor plan with exact sizes, and points out problems such as a room with no way in. Change one number and it redraws.",
+  "version": "1.92.0",
+  "description": "ArchLang turns a short text file into a floor plan with exact sizes, and points out problems such as a room with no way in. Change one number and it redraws. ArchLang by Chan Meng (https://archlang.uk).",
   "contextFileName": "integrations/copilot/copilot-instructions.md",
   "mcpServers": {
     "archlang": {

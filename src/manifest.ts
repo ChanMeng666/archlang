@@ -796,7 +796,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures?, feedback?, scope? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual; `scope` { checked, satisfied, holds, unmet, unmeasured, coverage, bases } says what was checked apart from the score: `holds` is false on an empty brief, `coverage` of the original brief is always unknown, `bases` say what each area or size band reads; not under --stage), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }; a `keep site` row adds sides?, unknown?, omitted?, open_walls?, courts_left_out?, unread_rings?, outside_lot?, and for coverage and far unit `ratio`, measured?, limit, residual?, their residual_mm being 0), then `next`: the one item to fix first { tier, code, message, span?, hint?, see? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info; `see` names the spec topics that teach its code, for `context --for`). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`",
+      "diagnostics (plus a graph{} report with --graph and an intent{ ok, satisfied, total, subscores, violations, measures?, feedback?, scope? } block with --intent; `measures` lists each brief-bound size with its measured value and signed residual; `scope` { checked, satisfied, holds, unmet, unmeasured, coverage, bases } says what was checked apart from the score: `holds` is false on an empty brief, `coverage` of the original brief is always unknown, `bases` say what each area or size band reads; not under --stage), with --strict `skipped_checks` (each rule family that did not fully run { family, status, skipped[] { reason, why } }; empty when all ran, absent on an error), then `keeps` when the plan declares one (each { keep, grade, level?, holds, residual_mm, at?, measured_mm?, span }; a `keep site` row adds sides?, unknown?, omitted?, open_walls?, courts_left_out?, unread_rings?, outside_lot?, and for coverage and far unit `ratio`, measured?, limit, residual?, their residual_mm being 0), then `next`: the one item to fix first { tier, code, message, span?, hint?, see? } or null (tiers: error, warning, validity, drafting, intent, profile, taste, info; at --stage drafting, a plan that writes no `north` gets an info item with code null, ranked above taste and info; `see` names the spec topics that teach its code, for `context --for`). Each diagnostic and intent violation carries its authoring `stage`; with --stage, an `at_stage` { stage, held_back, clean } block precedes `keeps`",
     examples: [
       {
         cmd: "archlang validate plan.arch --strict --json",
@@ -841,6 +841,11 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
           "report this storey of a multi-storey plan as the top-level facts (a DISPLAY filter — `ok` and the exit code still weigh the whole plan)",
       },
       FACTS_FLAG,
+      {
+        flag: "--sources",
+        description:
+          "also say where each element is written: `sources` gives a span in UTF-16 code units, and the file when it was imported. `--select` keeps it, and `--room` and `--zone` do not narrow it",
+      },
       WASTE_FLAG,
       IMPORT_ROOT_FLAG,
       JSON_FLAG,
@@ -852,6 +857,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang describe plan.arch --json",
         note: "rooms, areas, adjacency, door connections, caption, freedom — confirm the plan means what you intended",
+      },
+      {
+        cmd: "archlang describe plan.arch --sources --select furniture --json",
+        note: "each piece with the span of its statement and of the clause that places it, to write a change back",
       },
       { cmd: "archlang describe - --json < plan.arch", note: "describe source piped on stdin, no temp file" },
       {
@@ -868,7 +877,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       {
         cmd: "archlang describe house.arch --level 2 --json",
-        note: "the upper storey's rooms/areas/access as the top-level facts (`levels[]` carries every storey)",
+        note: "the upper storey's rooms/areas/access as the top-level facts (`levels[]` holds that storey alone)",
       },
       {
         cmd: "archlang describe plan.arch --facts symmetry,syntax --json",
@@ -1060,7 +1069,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         flag: "--force",
         description:
-          "keep a pass even if it raises the error count, adds an error code on an edited element or breaks a hard keep",
+          "keep a pass even if it raises the error count, adds an error code on an edited element or breaks a hard keep that held. Sheet-fit skips still apply",
       },
       {
         flag: "--refactor",
@@ -1075,7 +1084,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). When a pass is rolled back, --json reports why in stopReason. At the pass limit, if another automatic edit is available, stderr suggests running fix again on the result and --json adds canContinue: true. A rerun need not resolve every problem. With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, lossless?, written_hash?, output_hash }. A refusal has ok false with reason, message, refactor, wrote (false), source_hash, lossless? and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply. An invalid-text refusal includes error and lossless: false",
+      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). A pass that breaks a hard keep rolls back even if another keep starts holding. When a pass is rolled back, --json reports why in stopReason. If the original plan compiles and its drawing fits the sheet, an edit that would introduce W_DRAWING_OVERFLOW is skipped. See skipped for the reason and unresolved for the remaining codes. At the pass limit, if another automatic edit is available, stderr suggests running fix again on the result and --json adds canContinue: true. A rerun need not resolve every problem. With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, lossless?, written_hash?, output_hash }. A refusal has ok false with reason, message, refactor, wrote (false), source_hash, lossless? and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply. An invalid-text refusal includes error and lossless: false",
     examples: [
       {
         cmd: "archlang fix plan.arch --dry-run",
@@ -1267,7 +1276,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "the scaled source (to the input file or -o), with a unified diff, the count of numbers rewritten and the `impact` summary on stderr. Comments, `let` names and layout are kept: only numbers change, and a quoted text that holds a number is listed, not rewritten. Before anything is written the plan and the text about to be written are compiled and compared storey by storey, and what the comparison has no rule for is refused (`unregistered`). Every corner of a room, outdoor surface, void, wall, fence and route, every axis, dimension, section mark, arc, instance and site boundary point, the middle of every door, window and opening on its wall, and the place of every piece of furniture, column, stair, elevator, escalator and roof window is the old one times the factor within half the `grid` (0.5 mm without one; a thing written off the grid is allowed the factor times half the `grid` more, and both figures are printed); corners that shared a coordinate still share it; sizes that stay, texts and settings are unchanged; rooms that shared an edge still share one and none newly overlap. Not compared, and listed with each answer under `geometry.not_compared`: furniture placed in a room by an anchor; a window at a corner; the wall segment an opening stands on; a wall's list of openings; a roof's heights; a roof window's heights on the slope; the sheet; the site boundary as written; the neighbours of a round room; the text of a radius or diameter dimension; how a dimension's text is laid out; the compiler's own notes on an element. A number rewritten where nothing is compiled (a component never placed, a branch never taken) is listed under `unchecked`. A scaled number is rounded to the fineness it was written with (the `grid`, a whole millimetre, or its decimals); a room's `size` is rounded by where its far edge lands, so rooms that met still meet. A stair of flights moves as one piece with its first corner, and a void exactly over a stair keeps the stair's size. Refused with nothing written (exit 2), naming the storey, the element and the distance where there is one: a plan or a result that does not compile (a door that no longer clears a corner is the usual cause), a result that is not the plan times the factor (`not-uniform`, `fixed-changed`, `edge-parted`, `new-overlap`), a void over a stair that is not the stair's size (`stair-void`), a broken hard `keep`, a name read both as a length that scales and as a size that stays (`mixed-use`; a name a `keep` reads stays), a number times a name where nothing says which is the length (`ambiguous-product`), an `import`, an imperial literal, `site terrain`, a wall drawn by `face` or a gap measured `to jamb`. --json prints one object, with `ok`, `changed`, `wrote`, `numbers`, `lets: { scaled, fixed, unread, follows }`, `changes`, `unchecked`, `texts`, `geometry`, `impact`, `diff`, `source` and the hashes. Here `impact.diagnostics` lists at most 50 rows each under `broke` and `healed`, errors first, and counts the rest in `broke_omitted` and `healed_omitted` (absent when all are listed; `and N more` in the summary); the `impact` command lists them all. A refusal has `ok: false`, `reason`, `error` and where known `line`, `level`, `id`, `off_mm` and `impact`, with no new source",
+      "the scaled source (to the input file or -o), with a unified diff, the count of numbers rewritten and the `impact` summary on stderr. Comments, `let` names and layout are kept: only numbers change, and a quoted text that holds a number is listed, not rewritten. Before anything is written the plan and the text about to be written are compiled and compared storey by storey, and what the comparison has no rule for is refused (`unregistered`). Every corner of a room, outdoor surface, void, wall, fence and route, every axis, dimension, section mark, arc, instance and site boundary point, the middle of every door, window and opening on its wall, and the place of every piece of furniture, column, stair, elevator, escalator and roof window is the old one times the factor within half the `grid` (0.5 mm without one; a thing written off the grid is allowed the factor times half the `grid` more, and both figures are printed); corners that shared a coordinate still share it; sizes that stay, texts and settings are unchanged; rooms that shared an edge still share one and none newly overlap. Allowed to be farther off, because a wall's thickness, a roof's reach past the walls and a roof window's size stay, and counted under `geometry.wider` with the farthest found and the most allowed (`geometry.max_error_mm` leaves those out): a dimension placed by what it measures; a roof's outline; a roof window's outline. Not compared, and listed with each answer under `geometry.not_compared`: furniture placed in a room by an anchor; a window at a corner; the wall segment an opening stands on; a wall's list of openings; a roof's heights; a roof window's heights on the slope; the sheet; the site boundary as written; the neighbours of a round room; the text of a radius or diameter dimension; how a dimension's text is laid out; the compiler's own notes on an element. A number rewritten where nothing is compiled (a component never placed, a branch never taken) is listed under `unchecked`. A scaled number is rounded to the fineness it was written with (the `grid`, a whole millimetre, or its decimals); a room's `size` is rounded by where its far edge lands, so rooms that met still meet. A stair of flights moves as one piece with its first corner, and a void exactly over a stair keeps the stair's size. Refused with nothing written (exit 2), naming the storey, the element and the distance where there is one: a plan or a result that does not compile (a door that no longer clears a corner is the usual cause), a result that is not the plan times the factor (`not-uniform`, `fixed-changed`, `edge-parted`, `new-overlap`), a void over a stair that is not the stair's size (`stair-void`), a newly failing hard `keep` (including one activated by a branch change, but excluding an existing failure), a name read both as a length that scales and as a size that stays (`mixed-use`; a name a `keep` reads stays), a number times a name where nothing says which is the length (`ambiguous-product`), an `import`, an imperial literal, `site terrain`, a wall drawn by `face` or a gap measured `to jamb`. --json prints one object, with `ok`, `changed`, `wrote`, `numbers`, `lets: { scaled, fixed, unread, follows }`, `changes`, `unchecked`, `texts`, `geometry`, `impact`, `diff`, `source` and the hashes. With stdin and no output file, --json returns the candidate in `source` with `wrote: false`. Here `impact.diagnostics` lists at most 50 rows each under `broke` and `healed`, errors first, and counts the rest in `broke_omitted` and `healed_omitted` (absent when all are listed; `and N more` in the summary); the `impact` command lists them all. A refusal has `ok: false`, `reason`, `error` and where known `line`, `level`, `id`, `off_mm` and `impact`, with no new source",
     examples: [
       {
         cmd: "archlang transform plan.arch --scale 0.9 --dry-run",
@@ -1369,11 +1378,22 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     name: "manifest",
     aliases: ["capabilities"],
     summary: "the CLI manifest, the whole CLI API as structured data",
-    flags: [JSON_FLAG],
+    flags: [
+      {
+        flag: "--fixtures",
+        description:
+          "print the furniture catalogue instead: for each word its default size, the clear floor asked in front of it and the limits on a written size, in mm",
+      },
+      JSON_FLAG,
+    ],
     input: "none",
     output: "the manifest (JSON or a summary)",
     examples: [
       { cmd: "archlang manifest --json", note: "discover every command, flag, format, and error code in one call" },
+      {
+        cmd: "archlang manifest --fixtures --json",
+        note: "how large each piece of furniture is by default, before placing one: `fixtures[]` has `default_size`, `front_clear`, `long_side` and `smallest`",
+      },
     ],
   },
   {
