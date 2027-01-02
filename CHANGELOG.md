@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outline and cross behind the stair's fill when another `void` was written earlier in the plan, because the SVG
   draws each CAD layer as one group. An element of any layer that belongs over something in a later group now goes in
   a further group of its layer, such as `A-FLOR-OVHD-2` with the `inkscape:label` `A-FLOR-OVHD`, as ground surfaces
-  already did. A drawing with no such overlap is byte-identical. Of the examples, the upper floors of
-  `hillside-villa` and `showcase/library-pavilion` change.
+  already did. A room's floor over a ground surface, and two ground surfaces that share an edge, stand as before.
+  A drawing with no such overlap is byte-identical. Of the examples, the upper floors of `hillside-villa` and
+  `showcase/library-pavilion` change.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
