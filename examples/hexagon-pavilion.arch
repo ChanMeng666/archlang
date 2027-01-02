@@ -135,7 +135,7 @@ plan "Hexagon Pavilion" {
   # The entrance slides. Leaves on hinges would sweep across the middle of the one room
   # that has to stay clear; a `sliding` door sweeps nothing at all, so no swing rule applies
   # to it and the entrance keeps its own floor. One of its two 1 m panels moves.
-  door id=d_main sliding on shell at 31500 width 2000 slide left
+  door id=d_main sliding on shell at 31500 width 2000 slide right
 
   window id=win_ne on shell at 3750  width 2400
   window id=win_n  on shell at 10500 width 2400

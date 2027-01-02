@@ -1127,10 +1127,10 @@
 <polygon points="3372.69,6772.69 2524.16,7621.21 2481.73,7578.79 3330.26,6730.26" fill="#ffffff" stroke="#555555" stroke-width="23.4"/>
 <circle cx="3351.47" cy="6751.47" r="75" fill="#ffffff" stroke="#555555" stroke-width="18"/>
 <polygon points="10100,7450 7700,7450 7700,7750 10100,7750" fill="none"/>
-<polygon points="10100,7690 8780,7690 8780,7615 10100,7615" fill="#ffffff" stroke="#3a6ea5" stroke-width="23.4"/>
-<polygon points="9560,7585 8240,7585 8240,7510 9560,7510" fill="#ffffff" stroke="#3a6ea5" stroke-width="23.4"/>
-<line x1="8570" y1="7547.5" x2="9230" y2="7547.5" stroke="#555555" stroke-width="18"/>
-<polygon points="9230,7547.5 9080,7585 9080,7510" fill="#555555" stroke="#555555" stroke-width="23.4"/>
+<polygon points="9020,7585 7700,7585 7700,7510 9020,7510" fill="#ffffff" stroke="#3a6ea5" stroke-width="23.4"/>
+<polygon points="9560,7690 8240,7690 8240,7615 9560,7615" fill="#ffffff" stroke="#3a6ea5" stroke-width="23.4"/>
+<line x1="9230" y1="7652.5" x2="8570" y2="7652.5" stroke="#555555" stroke-width="18"/>
+<polygon points="8570,7652.5 8720,7615 8720,7690" fill="#555555" stroke="#555555" stroke-width="23.4"/>
 <polygon points="4600,3450 6200,3450 6200,3350 4600,3350" fill="none"/>
 </g>
 <g id="A-GLAZ" inkscape:groupmode="layer" inkscape:label="A-GLAZ">
