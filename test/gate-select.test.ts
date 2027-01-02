@@ -4088,6 +4088,11 @@ describe("tests named after the subject of a change (TR62)", () => {
       p.extras.filter((e) => ["folderTests", "lineTests"].includes(e.rule ?? "")).map((e) => e.file),
     );
     expect(added.size).toBeGreaterThan(1);
+    for (const rule of ["folderTests", "lineTests"])
+      expect(
+        p.extras.some((e) => e.rule === rule),
+        rule,
+      ).toBe(true);
     // The new picks are the last extras, so every rule before them chose without knowing of them.
     const rules = p.extras.map((e) => ["folderTests", "lineTests"].includes(e.rule ?? ""));
     expect(rules.lastIndexOf(false)).toBeLessThan(rules.indexOf(true));
