@@ -233,10 +233,12 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   ["inline:window-placed-and-curved", "325d96e40576c7a07122578fe079cce6b7d2270a48b4222623ec40b23adf75c3"], // RM9.510: a free wall end stops on its last point (was ec0597f1).
   // RM1.5b: a printed negative half rounds away from zero (was c6ca1598). net room stamps and basis note (was 7eec576f); SR7.37 (was f4212dfd; tag fill)
   // RM9.718 (was 847479f0). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:door-every-older-kind", "7570924a77159ba3d315857c107031aa84490f18c6595c8501a6d10c0055aade"], // RM9.949 (was 987125ed)
+  // RM9.905 (was 987125ed). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:door-every-older-kind", "dd04c0bb8dc6a8ad7b19f282a1b91b4634ffa24018de6543c4df14b279ef564c"],
   // net room stamps and basis note (was c98fbf32)
   // RM9.718 (was 66490593). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:door-sliding-mirrored", "612b7017cf68b1854d6b1af7d02ed11d96578fcd9e6cab34c2f81dcb3521d0a2"], // RM9.949 (was b7a19612)
+  // RM9.905 (was b7a19612). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:door-sliding-mirrored", "fc3ee2a17f1162d7276331bd4d72637e14bbe6440a8029d2a430c5f1ec95a82d"],
   // Card CO-1: this row writes `outdoor balcony id=one …`, which was an E_PARSE (the two balconies
   // were dropped) until `id=` became legal after the kind word. The digest below is the OLD tree's
   // (`main` at `3ca9556b`) for the same plan with `id=` before the kind (`outdoor id=one balcony`,
@@ -245,7 +247,8 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   ["inline:balcony-windows", "7694f1d60b361baf57eb91079bc2c20844f2713e13ff78171ebe031fbcb8dd14"],
   // RM1.5b: a printed negative half rounds away from zero (was 21b494e0). net room stamps and basis note (was e17bbe82)
   // RM9.718 (was f2e5ea1c). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:door-narrow-and-double", "58ef50de4dc781c22594c8897e6dbe5e392424260087dca149b91a59a66e3240"], // RM9.949 (was cd6c6e87)
+  // RM9.905 (was cd6c6e87). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:door-narrow-and-double", "c54a41ec8ba40c8fe17fd041c2597ff8b120013f0612747179ce7158cd001789"],
   // RM9.637b (was f795d756). No window edit at (8000,5000). Both straight runs stop at the proposed centre.
   // RM9.675 (was a709231b). Hint only for the window at the (8000,5000) turn.
   ["inline:window-refusals", "0d622f7dc0659ae7996b9a691cb5df5e506745fe1117ce24f689807a6f3d4692"],

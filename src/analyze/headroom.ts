@@ -38,6 +38,7 @@
  *
  * A room is measured or omitted with its reason, never given zeros: `slab-above-too-thick` (the slab above
  * reaches the floor and no clear height was written), `no-lining` (no patch over it),
+ * `roof-demolished` (none, and the one roof of its storey over it is marked `status demolish`),
  * `roof-outline` (no patch over it, and a roof with no planes, of its own storey or one between, keeps a roof
  * below from being carried over it: `src/analyze/carried-roof.ts`, `settledOver`), `roof-not-carried`
  * (a nonrectangular roof patch prevents that carry), `curved-room` (a circle or
@@ -76,6 +77,7 @@ import {
   type Outline,
   type PlanBox,
   type RoofLayers,
+  onlyRemovedOver,
   settledOver,
   underOf,
   underDormerLining,
@@ -95,6 +97,7 @@ export const HEADROOM_THRESHOLDS_MM: readonly number[] = [1000, 2000];
 export type HeadroomOmitted =
   | "slab-above-too-thick"
   | "no-lining"
+  | "roof-demolished"
   | "roof-outline"
   | "roof-not-carried"
   | "curved-room"
@@ -1091,6 +1094,7 @@ export function measureHeadroom(
       let st: Storey | undefined;
       let layers: RoofLayers | undefined;
       let read = i === 0;
+      let onlyRemoved: ReturnType<typeof onlyRemovedOver> | undefined;
       for (const e of ir.elements) {
         if (e.kind !== "room") continue;
         const room = e as RRoom;
@@ -1115,7 +1119,12 @@ export function measureHeadroom(
               out.push({ ...m, omitted: missing ? "roof-not-carried" : m.omitted, notCarried });
               continue;
             }
-            const outlined = outlines && missing ? { omitted: "roof-outline" as const, outlines, hidden } : {};
+            const outlined: Partial<HeadroomMeasure> =
+              outlines && missing ? { omitted: "roof-outline", outlines, hidden } : {};
+            if (m.omitted === "no-lining" && !outlined.omitted) {
+              onlyRemoved ??= onlyRemovedOver(ir);
+              if (onlyRemoved(ring ?? roomRing(room))) m = { ...m, omitted: "roof-demolished" };
+            }
             out.push({ ...m, ...outlined, ...carriedAs(over, ring), ...(over.length > 0 ? { under: over } : {}) });
             continue;
           } catch (signal) {

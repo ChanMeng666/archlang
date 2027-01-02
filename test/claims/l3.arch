@@ -1,0 +1,28 @@
+# `lint` reports a tall unit in front of a window, or a low piece against a window that reaches the floor (both `W_FURNITURE_OVER_WINDOW`), a hob under a window (`W_HOB_UNDER_WINDOW`) and the head of a bed against a low one (`W_BED_HEAD_AT_WINDOW`). Unless the window reaches the floor, it does not report other low furniture there, such as a sofa or the long side of a bed: that is a choice of layout, not a mistake.
+# expect: ran furniture; W_FURNITURE_OVER_WINDOW on wardrobe; W_FURNITURE_OVER_WINDOW on low_shelf; W_HOB_UNDER_WINDOW on hob; W_BED_HEAD_AT_WINDOW on head_on
+plan "Under the windows" {
+  room id=living at (0,0) size 6000x4000 label "Living" uses living
+  room id=kitchen at (6000,0) size 4000x4000 label "Kitchen" uses kitchen
+  room id=first at (0,4000) size 4500x4000 label "First bedroom" uses bedroom
+  room id=second at (4500,4000) size 5500x4000 label "Second bedroom" uses bedroom
+  walls from rooms exterior 200 partition 100
+  door on living.left at 3200 from start width 1000
+  door between living and kitchen at 3200 from start width 900 swing into kitchen
+  door between living and first at 3700 from start width 900 swing into first
+  door between living and second at 900 from start width 900 swing into second
+  window on living.top at 1600 from start width 1800
+  window on living.top at 4600 from start width 1600 sill 0
+  window on kitchen.top at center width 1800
+  window on first.left at center width 1600
+  window on first.bottom at 3500 from start width 1600
+  window on second.bottom at center width 1600 sill 400
+  furniture id=sofa sofa at (600,100) size 2000x900
+  furniture id=low_shelf tv at (4000,100) size 1200x400
+  furniture id=hob stove at (7700,100) size 600x600
+  furniture counter at (6900,100) size 800x600
+  furniture counter at (8300,100) size 600x600
+  furniture sink at (8900,100) size 800x600
+  furniture id=side_on bed at (100,4050) size 1500x2000
+  furniture id=wardrobe wardrobe at (2900,7300) size 1200x600 rotate 180
+  furniture id=head_on bed at (6500,5900) size 1500x2000 rotate 180
+}

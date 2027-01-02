@@ -16,6 +16,33 @@ The script sorts the 340 by what the new finding says:
 
 Nothing here changes the compiler, a hint or a fix. Each finding needs its own card.
 
+## After RM9.952
+
+RM9.952 took up findings 1, 3, 5, 6 and 7. RM9.704 had already made the fix of finding 2 `maybe-incorrect`, and
+finding 4 is RM9.864's. The rest of this page is the first run, as it was. The same command (`--draws 3`) before and
+after the change, both on the code of commit `92e5dd90` (which prints more texts than the first run did):
+
+| Code | Text | Before: pasted, cleared, cleared with a new finding, stays | After |
+|---|---|---|---|
+| W_BOUNDARY_NO_WALL | hints | 4, 1, 2, 1 | 2, 2, 0, 0 |
+| W_ROOM_MISSING_DEFINING | hints | 6, 5, 1, 0 | 6, 6, 0, 0 |
+| W_ROOM_MISSING_DEFINING | next | 5, 4, 1, 0 | 5, 5, 0, 0 |
+| E_UNKNOWN_REF | name | 464, 151, 313, 0 | 420, 135, 285, 0 |
+| E_KEEP_TARGET | name | 4, 1, 1, 2 | 1, 1, 0, 0 |
+| W_OPENING_OVERLAP | clause | 2, 2, 0, 0, and 2 with no place | 4, 4, 0, 0 |
+| W_SWING_ROOM_NOT_ADJACENT | fixes (maybe) | 18, 17, 0, 1 | 20, 20, 0, 0 |
+| E_FURN_ROOM | fixes (maybe) | 250, 250, 0, 0 | 298, 298, 0, 0 |
+
+All texts: 1,118 before, 1,120 after. Ids offered once per slip: 99 before, 20 of them not the renamed id; 88 after, 6 of
+them not the renamed id.
+
+What is left in these codes:
+
+- All but 53 of the 285 `E_UNKNOWN_REF` names show only the next use of the same wrong name. The 53 are names whose plan has
+  other uses of the lost room in clauses the first error was hiding.
+- A deleted room whose name is one letter from another's (`r_corr` beside `r_wcorr`) is still offered: nothing in the source
+  tells it from a slip of the pen.
+
 ## Findings
 
 Every input was replayed through `archlang validate --json` by pasting the quoted text before the plan's last `}`,

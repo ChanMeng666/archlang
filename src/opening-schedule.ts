@@ -176,7 +176,8 @@ export function windowSide(host: WallSegment, at: Point, boxes: readonly RoomBox
 /** The rooms a ROOM(S) cell is probed against, and how it names the spaces an opening joins. */
 export function cellNamer(elements: readonly ResolvedElement[], text: SheetText) {
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-  const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
+  // A room meets a wall by its written lengths here as it does in `describe()`.
+  const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r._contact ?? r._onFaces ?? r)]));
   const nameOf = new Map(rooms.map((r) => [r.id, nameOrId(r)]));
   const named = (ids: readonly string[]): string =>
     ids.length === 0
@@ -220,8 +221,11 @@ export function openingTypeRows(elements: readonly ResolvedElement[]): OpeningRo
  * at the original tolerance, `4e`; on each of the two
  * faces a containment test (`2e`), the ring (`e`) and, on each leg of the face path, `e` crossing
  * tests, a sort of at most `2e + 2` cuts (counted as their square) and a containment test (`2e`)
- * per piece between cuts, at most `2e + 1` of them: `2(16e² + 25e + 8)`; and the face bookkeeping, `4`.
- * Over `r` rooms, a face's holders each look up their cover among the rest, `r²` per face. Quadratic
+ * per piece between cuts, at most `2e + 1` of them: `2(16e² + 25e + 8)`; the face bookkeeping, `4`;
+ * and for a room shallower than the wall, on each face, one more box check and crossing scan, `3e + 1`
+ * (`withShallowRooms`), and its place among the nearest, `2`: `6e + 6`.
+ * Over `r` rooms, a face's holders each look up their cover among the rest, `r²` per face, and each room touched is
+ * looked up in the other face's holders and cover, `2r²` more. Quadratic
  * in a room's points, so a comb-shaped room makes the charge large, as the work is. It is loose: on
  * the plans measured it charged 47 to 6,437 times the reads made, the price of a bound for any ring.
  */
@@ -232,11 +236,11 @@ export function exteriorDoorCellSteps(elements: readonly ResolvedElement[]): num
   for (const e of elements) {
     if (e.kind === "room") {
       const n = e.poly?.length ?? 4;
-      reads += 32 * n * n + 57 * n + 20;
+      reads += 32 * n * n + 63 * n + 26;
       rooms++;
     } else if (e.kind === "door" && e.host?.category === "exterior") doors++;
   }
-  return elements.length + doors * (1 + Math.ceil((reads + 2 * rooms * rooms) / RING_READS_PER_STEP));
+  return elements.length + doors * (1 + Math.ceil((reads + 6 * rooms * rooms) / RING_READS_PER_STEP));
 }
 
 /** The steps a building may spend on {@link exteriorDoorCells}, shared by its storeys. */

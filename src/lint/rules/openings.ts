@@ -76,6 +76,8 @@ import {
   type FaceReading,
   JAMB_PROBE_INSET_MM,
 } from "../../analyze.js";
+import { withShallowRooms } from "../../analyze/connectors.js";
+import { roomsAtPoint } from "../../analyze/rooms.js";
 import { buildDoorAccessGraph } from "../../analyze/access-graph.js";
 import { storeyGroundOf } from "../../analyze/ground-walk.js";
 import { faceLengthInRoom } from "../../analyze/connector-checks.js";
@@ -1729,6 +1731,11 @@ export const openingOverlap = {
           ...ctx.at(later.el, undefined, earlier.el.id),
           message: `${cap(nameL)} ${overlap > EPS ? "overlaps" : "almost meets"} ${nameE} on ${wallPhrase(later.seg)} — ${fact}. ${reason}`,
           hints,
+          // The other opening, which the hints that begin "Or move" are for (RM9.952). Two a loop writes
+          // stand at one statement.
+          ...(earlier.el.span && (earlier.el.span.start !== later.el.span?.start || earlier.el._file !== later.el._file)
+            ? { relatedSpans: [{ ...ctx.at(earlier.el), span: earlier.el.span, message: `the other ${kE}` }] }
+            : {}),
         };
         // A pier under a mullion is the ruleset's `minMullionMm`; an overlap is geometry alone.
         out.push(overlap > EPS ? diag : cite(ctx.rules, "minMullionMm", diag));
@@ -1822,15 +1829,18 @@ export const connectorAmbiguous: LintRule = {
       const e = edges.get(c.id);
       if (!e) return;
       if (!e.ambiguous && !e.straddles) return;
-      const faces = connectorFaces(c, ctx.roomRects, undefined, ctx.rules.tolMm);
-      if (!faces || !c.host) return;
+      const probed = connectorFaces(c, ctx.roomRects, undefined, ctx.rules.tolMm);
+      if (!probed || !c.host) return;
+      const touching = roomsAtPoint(c.at, ctx.roomRects, ctx.rules.tolMm);
+      const faces = withShallowRooms(c, probed, touching, ctx.roomRects, ctx.rules.tolMm);
       const o = all.find((x) => x.el === c);
       const js = o ? jsOf(o) : [];
       if (!e.ambiguous && o && !straddlesRooms(ctx, o, faces, js)) return;
       const word = KIND_WORD[c.kind];
       const exteriorHost = c.host.category === "exterior";
       // Which face is the outside one, when one face holds no room behind an exterior wall.
-      const isOuter = (i: 0 | 1): boolean => exteriorHost && faces[i].cover.length === 0;
+      const isOuter = (i: 0 | 1): boolean =>
+        exteriorHost && faces[i].cover.length === 0 && faces[i].holders.length === 0;
       const sideName = (i: 0 | 1): string =>
         isOuter(i)
           ? "its outer side"
@@ -1843,11 +1853,14 @@ export const connectorAmbiguous: LintRule = {
       for (const i of [0, 1] as const) {
         const f = faces[i];
         const nm = sideName(i);
-        if (f.cover.length > 1) {
+        // A room shallower than the wall holds the centre with no part of the probed span on it: it is what
+        // the door opens into, whatever deeper rooms stand beside it.
+        const unseen = f.holders.some((id) => f.cover.every((x) => x.id !== id));
+        if (f.cover.length > 1 && !unseen) {
           sides.push(`${nm} spans ${f.cover.map((x) => `${label(x.id)} (${mm(x.mm)} mm)`).join(" and ")}`);
         } else if (f.holders.length > 1) {
           sides.push(`${nm} is centred on the boundary between ${list(f.holders)}`);
-        } else if (f.cover.length === 1) {
+        } else if (f.cover.length === 1 && !unseen) {
           sides.push(`${nm} opens into ${label(f.cover[0]!.id)}`);
         } else if (f.holders.length === 1) {
           sides.push(`${nm} opens into ${label(f.holders[0]!)}`);

@@ -342,4 +342,11 @@ suite("the site keeps' reader is on no path that only draws or describes", () =>
     expect(reach("src/site-keeps-path.ts")).toContain("src/terrain.ts");
     expect(reach("src/keep-measures-path.ts")).toContain("src/keep-clear.ts");
   });
+
+  it("the measures' entry, which the embed page loads, does not reach what checks an edit (RM9.822)", () => {
+    for (const f of ["src/publish-fixes.ts", "src/attach-pos-fix.ts"]) {
+      expect(reach("src/keep-measures-path.ts"), f).not.toContain(f);
+      expect(reach("src/edit-advice-path.ts"), f).toContain(f);
+    }
+  });
 });

@@ -204,7 +204,7 @@ What each does in full and how to start it: [the whole list](https://archlang.uk
 
 Plan drawings in the core, not permit drawings. It does not read images. Clearances are advisory.
 
-"3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours, and the terrain a plan writes; any other ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM."
+"3D preview: walls, openings, floors, stairs, furniture, outdoor surfaces and fences in plain colours, and the terrain a plan writes; any other ground is the viewer's, not part of the building and not in the file; the viewer hides the roof until you show it, and it is pitched where the plan declares its slopes; no sections, elevations or BIM." [Check limits](https://archlang.uk/passed-check).
 
 ## For your agent
 

@@ -138,7 +138,9 @@ import {
   stairsOf,
   type VoidMove,
 } from "../stair-redraw.js";
+import type { LawnDrop } from "../lawn-ground.js";
 import { pieceName } from "../../element-name.js";
+import { islandOf } from "../../seating-stools.js";
 
 /** The clear depth a door's swing must leave at the foot of a flight in a dwelling: Approved
  *  Document K (2013) 1.24 and Diagram 1.8, "at least 400mm" across the flight's width [V]. */
@@ -421,6 +423,14 @@ export const swingOverStair: LintRule = {
 
 // ── W_STAIR_NO_LANDING ──────────────────────────────────────────────────────
 
+/** Why a lawn over written roofs is no floor, in both heights over the floor the roof is written from (RM9.947). The
+ *  difference is that of the two figures as printed. */
+const lawnNote = (d: LawnDrop | undefined): string => {
+  if (!d) return "";
+  const [lawn, roof] = [mm(d.lawn), mm(d.roof)];
+  return ` (over the floor of level ${d.level} the lawn is at ${lawn} mm and the flat roof under it at ${roof} mm, ${mm(Number(lawn) - Number(roof))} mm lower)`;
+};
+
 export const stairNoLanding: LintRule = {
   name: "stair-no-landing",
   family: "stairs",
@@ -448,9 +458,8 @@ export const stairNoLanding: LintRule = {
         const step = stepPhrase(l);
         const what =
           "noFloor" in b.what
-            ? m.available === "0"
-              ? "there is no floor"
-              : `the floor ends ${m.available} mm ${step}`
+            ? (m.available === "0" ? "there is no floor" : `the floor ends ${m.available} mm ${step}`) +
+              lawnNote(b.what.drop)
             : "void" in b.what
               ? `a void opens ${m.available} mm ${step}`
               : "ownPiece" in b.what
@@ -483,6 +492,7 @@ export const stairNoLanding: LintRule = {
           });
           return;
         }
+        const drop = "noFloor" in b.what ? b.what.drop : undefined;
         // Off the winders a stair ends on, the way is square to the last flight: a shorter flight leaves it as it is.
         out.push({
           severity: "warning",
@@ -495,6 +505,11 @@ export const stairNoLanding: LintRule = {
               : "noFloor" in b.what && b.what.ground
                 ? `Extend the ground beyond the ${l.end} of \`${v.id}\`, or move the stair, so ${m.required} mm of it, ${mm(l.width)} mm wide, stands clear beyond its ${l.end}; a flight is stepped off straight ahead, not into a wall or a turn.`
                 : `${l.end === "head" && isBlockStair(v) && v.landings.at(-1)?.exit ? "Move" : "Move or shorten"} \`${v.id}\`${blocker} so ${m.required} mm of floor, ${mm(l.width)} mm wide, stands clear beyond its ${l.end}; a flight is stepped off straight ahead, not into a wall or a turn.`,
+            ...(drop
+              ? [
+                  `If that roof does come up to the lawn, write its height: \`eaves ${pasted(drop.lawn)}\` on the \`roof\` of level ${drop.level}.`,
+                ]
+              : []),
           ],
         });
       });
@@ -2227,6 +2242,7 @@ export const furnitureOnStair: LintRule = {
         const r = hit.rect;
         const span = `x ${mm(r.x)}–${mm(r.x + r.w)}, y ${mm(r.y)}–${mm(r.y + r.h)}`;
         const stair = stairName(sf.v, ctx);
+        const moved = piece._seat ? `Move ${islandOf(piece)} or seat another side of it,` : "Move or resize it";
         const { ox, oy } = rectOverlapAmounts(footprint, r);
         const covered = `Furniture "${name}" stands on ${stair}: it covers ${mm(ox)} × ${mm(oy)} mm of`;
         out.push({
@@ -2241,10 +2257,10 @@ export const furnitureOnStair: LintRule = {
                 : `Furniture "${name}" stands on the landing at the ${hit.where} of ${stair}: a landing as long as the flight is wide, ${mm(sf.needs[hit.landing!]!)} mm, stays clear of furniture.`,
           hints: [
             hit.where === "flight"
-              ? `Move or resize it so it clears ${sf.well ? `the stairwell of \`${sf.v.id}\`` : `the part of \`${sf.v.id}\` with too little headroom to stand under`} (${span}), or move the stair.`
+              ? `${moved} so it clears ${sf.well ? `the stairwell of \`${sf.v.id}\`` : `the part of \`${sf.v.id}\` with too little headroom to stand under`} (${span}), or move the stair.`
               : hit.where === "mid"
-                ? `Move or resize it so it clears ${sf.well ? "the stairwell" : endsOn(sf.v, hit.piece!) ? "the winders" : "the landing"} of \`${sf.v.id}\` (${span}), or move the stair.`
-                : `Move or resize it so it clears the floor beyond the ${hit.where} of \`${sf.v.id}\` (${span}), or move the stair.`,
+                ? `${moved} so it clears ${sf.well ? "the stairwell" : endsOn(sf.v, hit.piece!) ? "the winders" : "the landing"} of \`${sf.v.id}\` (${span}), or move the stair.`
+                : `${moved} so it clears the floor beyond the ${hit.where} of \`${sf.v.id}\` (${span}), or move the stair.`,
           ],
         });
       }

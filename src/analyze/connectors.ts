@@ -199,12 +199,13 @@ export function thickHost(c: HostedPoint, tol: number) {
   return c.host && c.host.thickness >= 2 * tol && isOnHost(c) ? c.host : null;
 }
 
-/** A full thickness can skip a shallow room. Take both the distance and the
+/** A full thickness can skip a shallow room. A near probe goes past the face by the same slack an opening
+ * reaches it with ({@link openingReach}). Take both the distance and the
  * exact host arc from the same eligibility check, once for both faces. */
 export function faceProbe(c: HostedPoint, tol: number | "beyond") {
   const host = tol === "beyond" ? null : thickHost(c, tol);
   const far = Math.max(c.host!.thickness, 1);
-  return { dist: host ? host.thickness / 2 + 1 : far, arc: host?.arc, exact: !!host, far };
+  return { dist: host ? host.thickness / 2 + 1 + slopeSlack(host) : far, arc: host?.arc, exact: !!host, far };
 }
 
 /**
@@ -212,6 +213,8 @@ export function faceProbe(c: HostedPoint, tol: number | "beyond") {
  * A swing needs one direction: keep a decisive near reading, otherwise
  * use the far pair. A schedule returns room order plus one, zero for no
  * floor. Direction does not establish contact across a gap.
+ * `met` reads the same floor for a room drawn off the face its written lengths
+ * meet (`src/written-faces.ts`): it stands beside the wall as one drawn there does.
  */
 export function openingSides<T>(
   host: WallSegment,
@@ -220,14 +223,20 @@ export function openingSides<T>(
   swing = false,
   tol = DEFAULT_TOL,
   beyond?: number,
+  met?: (p: (gap: number) => Point) => T,
 ) {
   const { dist, exact, far } = faceProbe({ host, at }, tol);
   const n = normal(segmentDirAt(host, at));
   const read = (d: number) => floor(translated(at, n, d), exact);
+  const on = (side: 1 | -1) => met?.((gap) => translated(at, n, side * (host.thickness / 2 + 1 + gap)));
   const d = beyond ?? far;
   if (exact) {
-    const plus = read(dist);
-    const minus = read(-dist);
+    const near = (side: 1 | -1): T => {
+      const drawn = read(side * dist);
+      return drawn || (on(side) ?? drawn);
+    };
+    const plus = near(1);
+    const minus = near(-1);
     if (!swing) return { n, plus: plus || read(d), minus: minus || read(-d) };
     if (!!plus !== !!minus) return { n, plus, minus };
   }
@@ -441,6 +450,39 @@ export function roomOfFace(f: FaceReading, endContacts?: readonly string[]): str
 }
 
 /**
+ * The faces of a straight wall with the rooms shallower than the probe's own distance put back: where no floor
+ * holds a face's centre, the first floor the normal meets before the probe among `touching`, leaving out the
+ * rooms of the other face. Otherwise a closet no deeper than its exterior wall is thick would read as the
+ * outside, whatever deeper room stands beside it.
+ */
+export function withShallowRooms(
+  c: HostedPoint,
+  faces: [FaceReading, FaceReading],
+  touching: readonly string[],
+  roomRects: Map<string, RoomBox>,
+  tol: number,
+  pay?: (reads: number) => void,
+): [FaceReading, FaceReading] {
+  if (!c.host || c.host.arc) return faces;
+  const { n } = wallFaceProbes(c.host, c.at, 1);
+  const read = (i: 0 | 1): FaceReading => {
+    const [face, other] = [faces[i], faces[1 - i]!];
+    if (face.holders.length > 0) return face;
+    const near = touching
+      .filter((id) => !other.holders.includes(id) && other.cover.every((x) => x.id !== id))
+      .map((id) => {
+        const only = new Map([[id, roomRects.get(id)!]]);
+        const dir = mul(n, i === 0 ? -1 : 1);
+        return { id, d: firstFloor(c.at, dir, only, 1, faceProbe(c, tol).dist, undefined, pay).distance };
+      });
+    const first = near.reduce((d, x) => Math.min(d, x.d), Infinity);
+    if (first === Infinity) return face;
+    return { holders: near.filter((x) => x.d <= first + VERTEX_EPS).map((x) => x.id), cover: face.cover };
+  };
+  return [read(0), read(1)];
+}
+
+/**
  * Every room a face's clear span covers, over each face that covers more than one, in
  * `roomRects` order — or `undefined` when no face does. Never suppressed for equalling
  * `between`: a wall running into the opening is the fact, whichever rooms it divides.
@@ -464,7 +506,8 @@ function straddledRooms(faces: readonly FaceReading[], roomRects: Map<string, Ro
  *  - A host, ≤2 rooms touching: the room on each face of the host wall
  *    ({@link faceConnection}) — never the centre point's edge touch alone, which hands an
  *    exterior door on a T-junction or beside a partition's end to the two rooms inside.
- *    A face's room counts only if the point touches it. When the faces do not name two
+ *    A face's room counts only if the point touches it, and a room shallower than the probe is
+ *    found before it ({@link withShallowRooms}). When the faces do not name two
  *    different spaces, use the near floors for a thick host and edge contacts otherwise.
  *  - A host, 3+ rooms touching at the original tolerance: resolved by `policy` ({@link AmbiguityPolicy}); when that
  *    cannot decide the edge is `ambiguous`. On a thick host a split face with its centre in a gap is ambiguous too.
@@ -505,16 +548,17 @@ export function connectorConnection(
   // Only the thick-wall probes can override edge contacts at a gap.
   // Keep straddles for reporting on every wall.
   const thickStraddle = hits.length && straddles;
-  const split = thickStraddle && faces!.some((f) => f.cover.length > 1 && !f.holders.length);
+  const sides = faces && onHost ? withShallowRooms(c, faces, touching, roomRects, tol, pay) : faces;
+  const split = thickStraddle && sides!.some((f) => f.cover.length > 1 && !f.holders.length);
   const many = touching.length >= 3;
   // The 3+ policy requires unique centre probes, even on a boundary.
   // With fewer original contacts the clear span can break a boundary tie.
   const pair =
     !split &&
-    faces &&
-    (many ? policy === "probe" && faces.every((f) => f.holders.length <= 1) : onHost) &&
+    sides &&
+    (many ? policy === "probe" && sides.every((f) => f.holders.length <= 1) : onHost) &&
     faceConnection(
-      faces,
+      sides,
       c.host!.category,
       (id) => many || touching.includes(id) || onNormal(id, !!c.host?.arc),
       roomRects,
@@ -543,8 +587,14 @@ export function isOnHost(c: Pick<AccessConnector, "at" | "host">): boolean {
  *  to a distant free opening gives it no extra reach. Room adjacency keeps its own tolerance. */
 export function openingReach(c: Pick<AccessConnector, "at" | "host">, tol: number): number {
   const host = thickHost(c, tol);
-  return host ? wallReach(host.thickness, tol) : tol;
+  return host ? wallReach(host.thickness, tol) + slopeSlack(host) : tol;
 }
+
+/** On a sloping wall the points of the wall and of a room drawn to its face are each rounded to a whole
+ *  millimetre, half a diagonal at most, so the two can stand a diagonal further apart than they were meant to.
+ *  Square to the page a whole-millimetre edge is exact. */
+export const slopeSlack = ({ a, b, arc }: NonNullable<AccessConnector["host"]>): number =>
+  arc || Math.abs(a.x - b.x) <= VERTEX_EPS || Math.abs(a.y - b.y) <= VERTEX_EPS ? 0 : Math.SQRT2;
 
 type HostedPoint = Pick<AccessConnector, "at" | "host">;
 type FloorHit = { distance: number; box?: RoomBox; point?: Point };
@@ -601,7 +651,7 @@ export function firstFloor(
 export function openingFloors(c: HostedPoint, rooms: Map<string, RoomBox>, tol: number): FloorHit[] {
   const host = thickHost(c, tol);
   if (!host) return [];
-  const reach = wallReach(host.thickness, tol);
+  const reach = openingReach(c, tol);
   const { n } = wallFaceProbes(host, c.at, reach);
   const hits = [n, mul(n, -1)].map((dir) => firstFloor(c.at, dir, rooms, tol, reach));
   // An opening entirely inside one floor has not found a new perimeter.

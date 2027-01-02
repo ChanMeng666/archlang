@@ -68,7 +68,8 @@ const K3_DIGESTS: [string, string][] = [
   ["loops", "30b88405c83c79f690bbc60d62d32a9a59afc8594457fb443a4ae10ee9970703"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 9e6d4833)
   ["min-clear-arcbbox", "35ac9ad42c2a35f5e902b3839f0ff02eb3c2232922fd3cabf3b3925713cfb22b"], // RM9.510: a free wall end stops on its last point (was 55acb01f). #367, see the header; RM9.568: catalogue Fix text only; lint verdicts unchanged (was 0c2e5d95)
   // RM9.718 (was 50217fb4). W_HABITABLE_NO_WINDOW hint and JSON fix only.
-  ["min-clear-derived", "311bbe94226b53e45359a7dd161e299e4383f57ad46b52cf9341f0961ec63aeb"],
+  // RM9.905 (was 311bbe94). W_HABITABLE_NO_WINDOW hint only.
+  ["min-clear-derived", "b83a42d9a15386dd8a74286b4bac488c1a597b3362d45100350fa1330f944265"],
   // RM9.15: W_KEEP_VIOLATED suffix (was e2bd5fe2).
   ["min-clear-joins", "9d6306dee8f8e2011bcef78b02615fc912d6a200307c4a862c4d5100e69f77ed"], // overlap warning quotes the net stamp (was 27c1b91a); round 2: the `skipped` reasons; #367 and AL3b, see the header // AF7 (RM-D69): only added related notes (was b3c96b56, AF7_MAIN); SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was 4b5fb812); SR7.71c: the same Fix text gives the remedies for a number over the outdoor name (alone or with the area figure) and over the area figure alone apart; lint verdicts unchanged (was f558bdfa); RM9.568: catalogue Fix text only; lint verdicts unchanged (was 52c4fe0a)
   // RM9.15: W_KEEP_VIOLATED suffix (was 1a329c07).
@@ -87,9 +88,11 @@ const K3_DIGESTS: [string, string][] = [
   ["offset-fixed", "05f9811f55fdf453d60a96a9abe5c316ae90d10777d913530f809c2fda9af5d0"], // AF7 (RM-D69): only added related notes (was 08450960, AF7_MAIN)
   // RM9.15: W_KEEP_VIOLATED suffix (was fa54ca81).
   // RM9.718 (was fbbed23c). W_HABITABLE_NO_WINDOW hint and JSON fix only.
-  ["on-axis", "0df505d2398f49791d17cd6f1d99e698daac539f8b80962a34dc20cff0b94e53"], // AF7 (RM-D69): only added related notes (was 1a2d6ca6, AF7_MAIN)
+  // RM9.905 (was 0df505d2). W_HABITABLE_NO_WINDOW hint only.
+  ["on-axis", "6c65aa47752223935dc35c42b225e3e06c233391afba62bc3406412d00a27d31"], // AF7 (RM-D69): only added related notes (was 1a2d6ca6, AF7_MAIN)
   // RM9.718 (was e9ae2934). W_HABITABLE_NO_WINDOW hint and JSON fix only.
-  ["paper", "e169fb9825e2168cf0510b0c80181324b16dc6e2b82c2ca550b610e73e12ef50"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was b676836d). RM9.528: what lights a room, stair arrivals and slides that fit (was e9c7b5c4). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was eb8f3fea). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 84a84bf7)
+  // RM9.905 (was e169fb98). W_HABITABLE_NO_WINDOW hint only.
+  ["paper", "3107b2e748c1d4c70ff154097b151384ed8f1b982b787aaf80ca11dd50d454a7"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was b676836d). RM9.528: what lights a room, stair arrivals and slides that fit (was e9c7b5c4). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was eb8f3fea). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 84a84bf7)
   ["refused-limit", "8744e79cb97e882640c5f1feda1291407d108e8e1348b5b7075df6a2df182a9f"],
   ["refused-placement", "a54c926667dd5d3c3e815c8150d0ab89373a4ee031be63c8aee78c22f5c356d2"], // RM2.3: a keep in a component is accepted (was 7b35c19d, see the header) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 8f764cae)
   ["refused", "6cef484f7bdc41f15c34025e8e3b10b393a92d47c3581f1a0f51332d87b33cda"], // round 1: numbers through num-format // AF7 (RM-D69): only added related notes (was 99ea1ef2, AF7_MAIN) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was b09fe496)
@@ -99,10 +102,12 @@ const K3_DIGESTS: [string, string][] = [
   // Restoring the suffix gives ab12d89b, the fix gives 1a4d91e0, and both give 7ea57d2b.
   // RM9.347: bed-head warning added (was 7ea57d2b).
   // RM9.718 (was 079b614d). W_HABITABLE_NO_WINDOW hint and JSON fix only.
-  ["widen-after", "a0ba690a1c7721ef40ffa5b4168f610cdfad0391efc3fca92df968637fb5596f"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 7ea57d2b)
+  // RM9.905 (was a0ba690a). W_HABITABLE_NO_WINDOW hint only.
+  ["widen-after", "15600f548f5a966f197f64215c3f30f2dbe3adccff52f79c1cdb3162de984637"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 7ea57d2b)
   // RM9.347: bed-head warning added (was 56eacd44).
   // RM9.718 (was c9d28538). W_HABITABLE_NO_WINDOW hint and JSON fix only.
-  ["widen-before", "29643d7b93a819b8de506e458c2f2c7980ea0568335ed194cd9b03c7297848f9"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a4620b68). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 56eacd44)
+  // RM9.905 (was 29643d7b). W_HABITABLE_NO_WINDOW hint only.
+  ["widen-before", "713c797475d85d1f7723b8d6c774bc3f7686f5de1dec8450efe8fbbac712d870"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a4620b68). RM9.631: catalogue fix of W_STAIR_NO_VOID (was 56eacd44)
 ];
 
 /** AF7 (RM-D69): `main`'s K3 digest of each row AF7 re-measured; `k3DigestOf` with AF7's related
@@ -130,14 +135,16 @@ const AF7_MAIN: [string, string][] = [
   ["offset-fixed", "9001c0e81bdca0ff002bce7bd638fd70ff74aa2900a5ec12fb2dbe406d765f67"],
   // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was 1a2d6ca6).
   // RM9.718 (was c2e3e82c). W_HABITABLE_NO_WINDOW hint and JSON fix only.
-  ["on-axis", "d6cebdd62baff5a3b31dc2c9f2ab198628a8a041af73d24dad0b0328a795158e"],
+  // RM9.905 (was d6cebdd6). W_HABITABLE_NO_WINDOW hint only.
+  ["on-axis", "f7421fea7e07f6bbb730cda16ff79b33e67ab3659396803798d52d0d24808ff6"],
   ["refused", "af0204c4528cc834b8eebbc41a35ba6eff8ea3ce5462ed3f43045f2ae3df9ff3"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 99ea1ef2)
   // RM9.15: W_KEEP_VIOLATED suffix without AF7 notes (was e0aeced7).
   // INT-2: RM9.631 changes the W_STAIR_NO_VOID fix in validate. RM9.15 changes the W_KEEP_VIOLATED suffix.
   // Restoring the suffix gives a4ed4751, the fix gives 061494ce, and both give e0aeced7.
   // RM9.347: bed-head warning added (was e0aeced7).
   // RM9.718 (was acb3ad03). W_HABITABLE_NO_WINDOW hint and JSON fix only.
-  ["widen-after", "387dcd8518afa0416d288c057017c6f21524739efca104366ad482c68de4cd44"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7). RM9.631: catalogue fix of W_STAIR_NO_VOID (was e0aeced7)
+  // RM9.905 (was 387dcd85). W_HABITABLE_NO_WINDOW hint only.
+  ["widen-after", "39af76a3ac766e7ddc7dae00e160d782bc5cac42458052abf85b8aec6660fd42"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7). RM9.631: catalogue fix of W_STAIR_NO_VOID (was e0aeced7)
 ];
 
 suite("keep · K3, the keep rows: a digest table over the corpus", () => {

@@ -1,0 +1,16 @@
+# By default `lint` measures whether a person can walk through, not whether a wheelchair can. For that, run `archlang lint --profile accessibility-advisory`, which uses stricter numbers for door widths, room areas, the width of a route, the space beside a toilet, the clear floor inside an exit and a door at the side of a stair. A plan that passes this profile too may still not work for someone who uses a wheelchair.
+# expect: ran circulation; W_DOOR_CLEARANCE on to_wc under accessibility-advisory; W_ROOM_TOO_SMALL on wc under accessibility-advisory; W_PATH_TOO_NARROW on wc under accessibility-advisory; W_WC_SIDE_CLEARANCE on pan under accessibility-advisory; W_EXIT_APPROACH_BLOCKED on front under accessibility-advisory; W_STAIR_SIDE_ENTRY on to_store under accessibility-advisory
+plan "Stricter numbers" {
+  room id=living at (0,0) size 6000x5000 label "Living" uses living
+  room id=wc at (6000,0) size 2000x2000 label "WC" uses wc
+  room id=store at (6000,2000) size 2000x3000 label "Store" uses storage
+  walls from rooms exterior 200 partition 100
+  door id=front on living.bottom at 1500 from start width 1000
+  door id=to_wc between living and wc at 1000 from start width 800 swing into wc
+  door id=to_store between living and store at 1500 from start width 1000 swing into store
+  window on living.left at center width 1800
+  furniture id=table side_table at (1200,3400) size 600x300
+  furniture id=pan wc at (7280,100) size 400x700
+  furniture id=basin basin at (7500,1500) size 400x400 rotate 90
+  stair id=up at (4150,700) size 1000x3000 dir up
+}

@@ -60,6 +60,7 @@ import { outlinesUnread, partIn, partsAlong } from "../outline-steps.js";
 import { jambsFit } from "../../geometry/arc.js";
 import { junctionLookup, keepouts, moveUnit, type OnRun, onRun, openingsOnRuns } from "./openings.js";
 import { pieceName } from "../../element-name.js";
+import { islandOf, sameIsland } from "../../seating-stools.js";
 
 /** A second cause on the same door shares the first report's remedy. Keep this beside
  *  the diagnostic so it survives lint's copies without changing the public JSON. */
@@ -265,11 +266,15 @@ export const swingObstructed: LintRule = {
       const place = d._relation ? relationText(d._relation) : derived ? "at (x,y)" : "on <wall> at <pos>";
       const placeWidth = d._relation ? fmt3(d.width) : "<mm>";
       // Repair runs with zero swing clearance. It cannot promise a shift for a near miss.
+      const seats = [...new Set(hits.flatMap(({ f }) => (f._seat ? [`"${f.id}"`] : [])))];
+      const along = seats.length > 0 ? ` (a stool moves with its island, ${seats.join(" or ")})` : "";
       const movePiece = missedPiece
-        ? `, or move the furniture at least ${fmtMessage(clr)} mm from the swing`
+        ? `, or move the furniture at least ${fmtMessage(clr)} mm from the swing${along}`
         : posts.length > 0 && hits.length === 0
           ? ""
-          : `, or the obstruction — \`${CLI_NAME} repair\` computes the smallest clearing shift`;
+          : along
+            ? `, or the obstruction${along}`
+            : `, or the obstruction — \`${CLI_NAME} repair\` computes the smallest clearing shift`;
       const hung = hang.hinge || hang.swing || hang.both;
       const unhung = hung ? [] : [noHangingFound("the door", double, hang, bare)];
       // Named by the property that solves THIS warning (a panel that sweeps nothing) and by a statement
@@ -2022,15 +2027,24 @@ function exitStripOf(ctx: LintContext, d: RDoor, roomId: string, push: number, p
   return { door: d, room: roomId, strip, depth, line, half, horiz };
 }
 
-/** What {@link exitApproachBlocked} reports of a strip: the first piece of `rects` it names, and the stretch left.
- *  `null` for clear, `undefined` when unread columns leave the answer unknown. Furniture alone
+/** What {@link exitApproachBlocked} reports of a strip: the first eligible piece, its nearest gap and the stretch left.
+ *  `null` for clear, `undefined` when unread parts leave the answer unknown. Furniture alone
  *  can prove the strip too narrow even then, with its stretch an upper bound. */
 function exitBlocker(
   ctx: LintContext,
-  { door: d, strip, depth, horiz }: ExitApproachStrip,
+  { door: d, strip, depth, horiz, line, half }: ExitApproachStrip,
   pieces: readonly RFurniture[],
 ):
-  | { piece: RFurniture; rect: BBox; stretch: number; need: number; column: boolean; unread: boolean }
+  | {
+      piece: RFurniture;
+      gap: number;
+      /** Nearest part of the same island that moves with the named piece, if any. */
+      companionGap: number | undefined;
+      stretch: number;
+      need: number;
+      column: boolean;
+      unread: boolean;
+    }
   | null
   | undefined {
   const parts = partsAlong(ctx, pieces, strip, horiz ? "x" : "y").filter((p) => rectsOverlap(strip, p.rect));
@@ -2040,18 +2054,46 @@ function exitBlocker(
   const block = openingBlock(d, depth, inside);
   if (!block) return null;
   const columns = approachColumns(ctx);
-  const gap = columns.gap(d, inside);
+  const columnGap = columns.gap(d, inside);
   if (columns.unread()) columns.file();
   const unread = missed || columns.unread();
-  const stretch = Math.min(block.stretch, gap ?? d.width);
+  const stretch = Math.min(block.stretch, columnGap ?? d.width);
   // The door's width, up to a doorway's: a wide garden door keeps a way out while a
   // doorway's width of it is clear, as a wide cased opening does (`openingBlock`).
   const need = Math.min(d.width, DOORWAY_WIDTH_MM);
   if (stretch >= need) return unread ? undefined : null;
   // The sibling's landing, on the inside: a piece in it is `W_DOORWAY_BLOCKED`'s.
-  const own = doorLandingRect(d, ctx.rules.doorwayLandingMm);
-  const by = parts.find((p) => !own || !(p.piece.poly ? partIn(ctx, p.piece, own) : rectsOverlap(own, p.rect)));
-  return by === undefined ? null : { ...by, stretch, need, column: stretch < block.stretch, unread };
+  const landing = doorLandingRect(d, ctx.rules.doorwayLandingMm);
+  // partsAlong groups the spans of each piece. Check the sibling once per piece.
+  let by: RFurniture | undefined;
+  let sibling: RFurniture | undefined;
+  for (const { piece } of parts) {
+    if (piece === sibling) continue;
+    if (landing && rectsOverlap(landing, rectOf(piece))) {
+      if (!piece.poly || partIn(ctx, piece, landing)) {
+        sibling = piece;
+        continue;
+      }
+      if (outlinesUnread(ctx)) return undefined;
+    }
+    by = piece;
+    break;
+  }
+  if (!by) return null;
+
+  // The message measures the named piece. The move also clears its island's other
+  // parts. Stools follow all written furniture, so scan the full strip in either case.
+  let gap = depth;
+  let companionGap: number | undefined;
+  for (const { piece, rect } of parts) {
+    if (piece !== by && !sameIsland(piece, by)) continue;
+    const near = horiz
+      ? approachGapMm(line, half, rect.y, rect.y + rect.h, depth)
+      : approachGapMm(line, half, rect.x, rect.x + rect.w, depth);
+    if (piece === by) gap = Math.min(gap, near);
+    else companionGap = Math.min(companionGap ?? depth, near);
+  }
+  return { piece: by, gap, companionGap, stretch, need, column: stretch < block.stretch, unread };
 }
 
 /** Would `alt`, a changed `d`, be reported by {@link exitApproachBlocked} where `d` is not? Only a ruleset whose pull
@@ -2122,18 +2164,16 @@ export const exitApproachBlocked: LintRule = {
     const pieces = solidFurniture(ctx.furniture);
     const out: Diagnostic[] = [];
     for (const strip of exitApproachStrips(ctx, push, pull)) {
-      const { door: d, depth, line, half, horiz } = strip;
+      const { door: d, depth } = strip;
       const block = exitBlocker(ctx, strip, pieces);
       if (!block) continue;
-      const { need, piece: blocker, rect: br } = block;
-      const gap = horiz
-        ? approachGapMm(line, half, br.y, br.y + br.h, depth)
-        : approachGapMm(line, half, br.x, br.x + br.w, depth);
+      const { need, piece: blocker, gap, companionGap } = block;
       const gn = pieceName(blocker);
       const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
       const name = openingName(ctx, d);
       const doorRef = d._idAuthored === true ? `door "${d.id}"` : name;
-      const short = shortfall(depth, gap);
+      const short = shortfall(depth, Math.min(gap, companionGap ?? gap));
+      const mover = islandOf(blocker) ?? (companionGap !== undefined ? `island "${blocker.id}" and its stools` : ref);
       // The pull side's own key only where it set a different depth (a strip's depth is one of the two).
       out.push(
         cite(ctx.rules, depth === push ? "exitApproachMm" : "exitApproachPullMm", {
@@ -2142,7 +2182,7 @@ export const exitApproachBlocked: LintRule = {
           ...ctx.at(d),
           message: `"${gn}" stands ${mm(gap)} mm inside ${name} and${block.column ? ", with the column at the threshold," : ""} leaves ${block.unread ? "at most " : ""}${mm(block.stretch)} mm of its ${mm(d.width)} mm width clear: a way out needs ${mm(depth)} mm of clear floor in front of it, ${d.width > need ? `${mm(need)} mm wide` : "the door's full width"}.`,
           hints: [
-            `Move ${ref} ${mm(short)} mm further from the wall, so it stands ${mm(depth)} mm clear of the doorway, or slide it along the wall clear of the door's span.`,
+            `Move ${mover} ${mm(short)} mm further from the wall, so it stands ${mm(depth)} mm clear of the doorway, or slide it along the wall clear of the door's span.`,
             ...(block.column ? ["Check the remaining span between columns at the threshold too."] : []),
             `Or move ${doorRef} along its wall (\`on <wall> at <pos>\`) so the floor in front of it is clear.`,
             `The ${mm(depth)} mm is the clear landing inside an exterior door: the International Residential Code R311.3's 36 in (914 mm) by default; under \`accessibility-advisory\`, the 2010 ADA Standards' Table 404.2.4.1 front approach, 1220 mm on the push side and 1525 mm on the pull side.`,

@@ -80,6 +80,17 @@ export interface FixtureSpec {
    */
   directional?: boolean;
   /**
+   * The edge the symbol draws as its back is the side **people are served at**, and whoever works
+   * there stands at its drawn front: a reception desk draws its transaction ledge along the back
+   * edge and the staff chair inside the L. Against a wall it is therefore the other way round from
+   * every other {@link directional} piece: its drawn front belongs at the wall and its drawn back to
+   * the room. Read through `wallSideOf` (`src/fixtures-catalog-facts.ts`) by `W_FIXTURE_BACK_TO_ROOM`
+   * and by `repair`; the drawing and the turn an anchor or `against` derives do not read it. Set on
+   * `reception_desk` alone: a `bar_counter` draws its stools, the side people are served at, along
+   * its front.
+   */
+  servedAtBack?: boolean;
+  /**
    * The piece lies flat on the floor and is **walked on rather than walked round** — a rug, a
    * carpet. Other furniture stands ON it, which is the whole reason it is there.
    *
@@ -787,7 +798,13 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   // Symmetric for the reason `dining_table`, `island` and `outdoor_table` are: it is approached
   // and sat at from every side, so it has no back to find and no single frontal clearance.
   meeting_table: { requiresWall: false, symmetric: true, footprint: { along: 2400, depth: 1200 } },
-  reception_desk: { requiresWall: false, directional: true, footprint: { along: 2400, depth: 900 }, serves: "desk" },
+  reception_desk: {
+    requiresWall: false,
+    directional: true,
+    servedAtBack: true,
+    footprint: { along: 2400, depth: 900 },
+    serves: "desk",
+  },
   filing_cabinet: { requiresWall: false, directional: true, clearanceMm: 600, footprint: { along: 450, depth: 600 } },
   locker: { requiresWall: false, directional: true, tall: true, footprint: { along: 1200, depth: 450 } },
   pool_table: { requiresWall: false, symmetric: true, footprint: { along: 2500, depth: 1400 } },

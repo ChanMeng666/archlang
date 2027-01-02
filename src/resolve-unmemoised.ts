@@ -19,14 +19,16 @@ import type { KeepMeasures } from "./keep-measure.js";
 import type { PluginChecks } from "./plugin-shape-check.js";
 import type { Registry } from "./registry.js";
 import type { World } from "./world.js";
+import { stepsBeforeIn } from "./written-faces.js";
 
-/** `stepsBefore`: the evaluation steps already spent, so that several resolutions can share one budget. */
+/** `stepsBefore`: the evaluation steps already spent, so that several resolutions can share one budget. Not given,
+ *  it is what `world` carries, as for a reading of the written lengths (`startingAt`, `src/written-faces.ts`). */
 export function resolveAllUnmemoisedWith(
   site: SiteKeepReader | undefined,
   ast: PlanNode,
   registry: Registry,
   world: World,
-  stepsBefore: number | undefined,
+  stepsBefore = stepsBeforeIn(world),
   attachPosFix: PositionFix | undefined,
   keeps: KeepMeasures | undefined,
   checks: PluginChecks | undefined,
@@ -35,11 +37,11 @@ export function resolveAllUnmemoisedWith(
   if (blocks.length)
     return twoReadings<PlanResolution>((before = stepsBefore) =>
       // biome-ignore format: one line per call, as the other entries write it
-      resolveLevelsImpl(site, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before ?? 0, attachPosFix, keeps, checks),
+      resolveLevelsImpl(site, ast, blocks, registry, world, resolveImpl, makeLevelPlan, before, attachPosFix, keeps, checks),
     );
   const extras = siteExtras(site, attachPosFix, keeps, checks);
   return twoReadings<PlanResolution>((before = stepsBefore) => ({
-    ...resolveImpl(ast, registry, world, before === undefined ? extras : { ...extras, stepsBefore: before }),
+    ...resolveImpl(ast, registry, world, { ...extras, stepsBefore: before }),
     levels: [],
   }));
 }

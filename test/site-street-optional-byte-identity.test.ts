@@ -146,7 +146,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.718 (was 299e43ef). W_HABITABLE_NO_WINDOW hint only.
   [
     "test/main-entrance-fixtures/n3-street-bedroom.arch",
-    "b8401e4729f60bfafa07aaaf9b08fa42478f399167ba10e99a2f14ac277332fd", // RM9.949 (was 0ce9bd0f)
+    // RM9.905 (was 0ce9bd0f). W_HABITABLE_NO_WINDOW hint only.
+    "872226b6beacca3c1560b3e94951163277475afe6f470185c20a766720086e9f",
   ],
   // net room stamps and basis note (was b70663aa)
   [

@@ -765,6 +765,18 @@ export const PAGE_PICTURES = [
     show: { strip: [{ after: "## The same plan, in each" }] },
   },
   {
+    page: "docs/passed-check.md",
+    key: "hall",
+    at: "Ask a qualified person",
+    first: true,
+    fit: 360,
+    alt: [
+      "A hall with a bedroom and a study below it. The bedroom door opens into the hall and its leaf reaches most of the way across.",
+    ],
+    caption: "This plan passes. No check looks at how far the open bedroom door reaches across the hall.",
+    show: { strip: [{ plan: "test/claims/l1.arch" }] },
+  },
+  {
     page: "docs/related-work.md",
     key: "mirror",
     at: "| Part and source |",
