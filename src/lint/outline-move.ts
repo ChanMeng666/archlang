@@ -2,22 +2,34 @@
  * How far a piece drawn by its outline moves to clear a doorway's approach, for the hint of `W_DOORWAY_BLOCKED`
  * (card RM9.1010). What an approach is short by is no such distance: an outline that runs into the wall has to come
  * out of it first, and one with an arm on each side brings the other arm in.
+ *
+ * Step meter (`MAX_EVAL_STEPS`): checking where a move would leave the piece charges each piece, wall, door, room and
+ * corner it reads, to one allowance a run of its own. So a hint takes nothing from what the warnings are found with.
  */
 
+import { pointInRoomBox } from "../analyze.js";
 import { rectOf } from "../analyze/size-rect.js";
+import { outlineInRoomBox } from "../analyze/room-kind-checks.js";
 import type { Point } from "../ast.js";
-import type { WallSegment } from "../geometry.js";
+import { chargeSteps } from "../expr.js";
+import { clearWorldOf } from "../furniture-relation.js";
+import { doorLeaves, type WallSegment } from "../geometry.js";
 import { doorLandingRect, spanAxis } from "../geometry/door-rects.js";
-import { RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
+import { polygonEdges, rectRing, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
+import { sectorIntersectsRect, swingGap, swingMeetsPolygon } from "../geometry/swing-overlap.js";
 import { polygonWallIntrusionDepth, wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RDoor, RFurniture, ROpening } from "../ir.js";
 import { maxOf, minOf } from "../many.js";
-import { outlineSpans } from "../outline-reads.js";
+import { outlineSpans, pieceMid } from "../outline-reads.js";
 import { sameIsland } from "../seating-stools.js";
 import type { LintContext } from "./context.js";
+import { inApproach, placementClear } from "./fixture-paste.js";
 import { WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { outlinesUnread, partIn, takeOutline } from "./outline-steps.js";
+import { pairReads } from "./pair-steps.js";
+import { drawStorey } from "./plan-steps.js";
+import { keepsSeats, keepsZones, movesAlone, shifted } from "./rules/furniture-relations.js";
 
 type Axis = "x" | "y";
 type Stretch = readonly [number, number];
@@ -40,9 +52,10 @@ interface Move {
 
 /**
  * The move that clears the approach of `d` for `f` and, where it is an island or a stool of one, for all that moves
- * with it. They leave the approach `short` mm short. Of the ways across the wall and along it, the least that puts
- * none of them in a wall it does not stand in already; the least of all where each does. `undefined` when none of
- * them is an outline: a rectangle moves by its shortfall. `null` when an outline is not read (the skip is filed).
+ * with it. They leave the approach `short` mm short. Of the ways across the wall and along it, the least that brings
+ * no warning of a placement rule ({@link settles}), so the distance holds when it is followed. `undefined` when none of
+ * them is an outline: a rectangle moves by its shortfall. `null` when no such move is found, or an outline is not
+ * read (the skip is filed): the hint then gives no distance.
  */
 export function clearingMove(
   ctx: LintContext,
@@ -70,12 +83,13 @@ export function clearingMove(
     ends(landing, along),
   );
 
+  const fits = (m: Move): boolean => !meetsWall(ctx, group, m) && settles(ctx, group, m);
   try {
     // All of it past one face: it moves off that face by what it is short, and its outline is read no further.
     const low = boxes.every((b) => ends(b, across)[1] <= line - half);
     if (low || boxes.every((b) => ends(b, across)[0] >= line + half)) {
       const off: Move = { axis: across, by: low ? -short : short };
-      const move = shortest([off, ...slides.map((by) => ({ axis: along, by }))]).find((m) => !meetsWall(ctx, group, m));
+      const move = shortest([off, ...slides.map((by) => ({ axis: along, by }))]).find(fits);
       if (move)
         return {
           by: Math.abs(move.by),
@@ -90,7 +104,8 @@ export function clearingMove(
       ...clearing(off, ends(landing, across)).map((by) => ({ axis: across, by })),
       ...slides.map((by) => ({ axis: along, by })),
     ]);
-    const move = moves.find((m) => !meetsWall(ctx, group, m)) ?? moves[0]!;
+    const move = moves.find(fits);
+    if (!move) return null;
     const astride = off.some(([, b]) => b <= line) && off.some(([a]) => a >= line);
     return { by: Math.abs(move.by), way: wayOn(move), along: move.axis === along, astride };
   } catch (e) {
@@ -141,6 +156,108 @@ function meetsWall(ctx: LintContext, group: readonly RFurniture[], { axis, by }:
       (ring ? polygonWallIntrusionDepth(ring, r, s, wallOpenings, pay) : wallIntrusionDepth(r, s, wallOpenings, pay)) >
       WALL_COLLISION_SLACK_MM;
     return walls.some((s) => into(s, to, poly) && !into(s, box, g.poly));
+  });
+}
+
+/** What the checks of moves have spent: one count for all the storeys of a run, which share their steps, or for the
+ *  one storey, whose wall list every copy of its context shares. */
+const SPENT = new WeakMap<object, { steps: number; stopped: boolean }>();
+
+/** Would `group`, moved so, stand clear of all the placement rules read? An outline is read by the boxes of its parts
+ *  between corners, each of which holds the part: a slanted one is so refused some places where it would fit. */
+function settles(ctx: LintContext, group: readonly RFurniture[], { axis, by }: Move): boolean {
+  const run = ctx.building.planSteps ?? ctx.wallSegs;
+  const purse = SPENT.get(run) ?? { steps: 0, stopped: false };
+  SPENT.set(run, purse);
+  if (purse.stopped) {
+    ctx.skip("hint-budget");
+    return false;
+  }
+  const read = drawStorey(undefined, purse.steps, () => {
+    if (!movesAlone(ctx, group)) return false;
+    const there = group.map((g) => shifted(g, { x: 0, y: 0, [axis]: by }));
+    // It stays in the room it is in: another has a use and pieces of its own.
+    const inRooms = (g: RFurniture): string => {
+      if (g.poly) chargeSteps(pairReads(g.poly.length ** 2));
+      const mid = pieceMid(g);
+      return ctx.rooms
+        .filter(({ id }) => {
+          const room = ctx.roomRects.get(id);
+          chargeSteps(pairReads(room?.poly?.length ?? 4));
+          return room !== undefined && pointInRoomBox(mid, room);
+        })
+        .map(({ id }) => id)
+        .join(" ");
+    };
+    if (group.some((g, i) => inRooms(g) !== inRooms(there[i]!))) return false;
+    chargeSteps(2 * ctx.furniture.length);
+    const others = ctx.furniture.filter((f) => !group.includes(f));
+    // A leaf the group meets where it stands has its warning, which the move need not end; its doorway still counts.
+    const met = ctx.doors.filter((d) => !d.on && group.some((g) => inSwing(ctx, d, g)));
+    const doors = ctx.doors.filter((d) => !met.includes(d));
+    const near = { ...ctx, doors, furniture: others, skip: () => {}, payPlacement: chargeSteps };
+    for (const g of there) {
+      const room = g.room === undefined ? undefined : ctx.roomRects.get(g.room);
+      if (room) {
+        const ring = g.poly ?? rectRing(rectOf(g));
+        const read = (reads: number): boolean => {
+          chargeSteps(pairReads(reads));
+          return true;
+        };
+        if (!outlineInRoomBox(ring, room, read)) return false;
+      }
+      for (const part of partsOf(g)) {
+        chargeSteps(met.length);
+        if (met.some((d) => inApproach(d, part, ctx.rules.doorwayLandingMm))) return false;
+        if (!placementClear(near, part, g.category, g.rotate ?? 0, g)) return false;
+      }
+    }
+    chargeSteps(ctx.wallSegs.length + ctx.doors.length + ctx.columns.length);
+    const world = clearWorldOf(ctx.furniture, ctx.ir.walls, ctx.doors, ctx.columns);
+    return keepsZones(ctx, group, there, world) && keepsSeats(ctx, group, there);
+  });
+  purse.steps += read.spent;
+  if (read.stop) {
+    purse.stopped = true;
+    ctx.skip("hint-budget");
+    return false;
+  }
+  return read.value;
+}
+
+/** Does a leaf of `d` meet `f`, as `W_SWING_OBSTRUCTED` reads it? */
+function inSwing(ctx: LintContext, d: RDoor, f: RFurniture): boolean {
+  const clr = ctx.rules.swingClearanceMm;
+  const box = rectOf(f);
+  chargeSteps(1);
+  return doorLeaves(d).some((s) => {
+    if (!f.poly) return sectorIntersectsRect(s, box, clr);
+    if (swingGap(s, box) > clr) return false;
+    chargeSteps(12 * f.poly.length);
+    return swingMeetsPolygon(s, f.poly, clr);
+  });
+}
+
+/** Boxes that cover a piece: between each two heights a corner stands at, one round each stretch of it. */
+function partsOf(f: RFurniture): BBox[] {
+  if (!f.poly) return [rectOf(f)];
+  const n = f.poly.length;
+  chargeSteps(n * (1 + Math.ceil(Math.log2(n))));
+  const at = [...new Set(f.poly.map((p) => p.y))].sort((a, b) => a - b);
+  chargeSteps(pairReads(at.length * n));
+  const edges = polygonEdges(f.poly);
+  return at.slice(1).flatMap((to, i) => {
+    const from = at[i]!;
+    // No edge starts or ends between the two, so those over it bound its stretches, two and two.
+    const over = edges
+      .filter(([a, b]) => a.y <= from !== b.y <= from)
+      .map(([a, b]) => [from, to].map((y) => a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y)) as [number, number])
+      .sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+    return over.flatMap((low, k) => {
+      if (k % 2 === 1) return [];
+      const x = minOf(low);
+      return [{ x, y: from, w: maxOf(over[k + 1]!) - x, h: to - from }];
+    });
   });
 }
 
