@@ -381,16 +381,21 @@ lengths and another for the written ones, the room and wall are read as drawn.
 An edge drawn further from the face than half the wall's thickness is also read
 as drawn. If the written lengths give a storey another number of rooms or of wall
 segments, that whole storey is read as drawn. The comparison is bounded work: a
-plan past its step budget is read as drawn.
+plan past its step budget, or that spends more than a fifth of it as drawn, is read as drawn.
+
+`compile()` reads the same contact where it has to know which room a wall meets: `flush`, a
+fixture's derived rotation, the side a door opens to, and the rooms named in the
+opening schedule. An edge with an `arc` is read on a wall that curves with it about
+the same centre. On an edge shared with another room, only the part beside the wall
+is read on its face; the two rooms still share the line as drawn. A piece placed `flush`
+in such a polygon room can stand on the wall's face, a millimetre outside the floor as drawn.
 
 This needs feet and inches in the source. A plan written in millimetres, or
 converted to them by `fmt` or Plan JSON, is read as drawn, so the same 1 mm is a
-gap. So is a room polygon with an `arc` edge, and an edge shared with another
-room. These also use the rounded lengths: the opening schedule on the sheet,
-`flush`, a fixture's derived rotation, the side a door's swing takes from its
-rooms, the language server's diagnostics, the 3D model and the
-`--overlay circulation` drawing. The overlay can therefore leave out part of a
-walk that `describe().circulation` reports for the same plan.
+gap. These also use the rounded lengths: the sizes in the opening schedule, where a door's
+swing is drawn, the face a window's sill is drawn on, the language server's diagnostics,
+the 3D model and the `--overlay circulation` drawing. The overlay can therefore
+leave out part of a walk that `describe().circulation` reports for the same plan.
 
 **After demolition.** Even for a thick `status demolish` wall, the access graph
 samples one former wall thickness from its centreline on both sides. Two different

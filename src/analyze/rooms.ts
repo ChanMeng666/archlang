@@ -53,6 +53,11 @@ export function roomBox(r: FloorShape & { _contact?: FloorShape }): RoomBox {
   return box;
 }
 
+/** The box of a room as it is drawn. What two rooms share is one line there, where their faces on a
+ * wall that runs beside part of it step (`src/analyze/written-contacts.ts`). */
+export const drawnRoomBox = ({ at, size, poly, circle, edges }: FloorShape): RoomBox =>
+  roomBox({ at, size, poly, circle, edges });
+
 /**
  * The room's floor as a ring: its polygon, or its rectangle's four corners. Takes a
  * {@link RoomBox} (`x`/`y`/`w`/`h` plus `poly`). The room-ring seam's `roomRing`

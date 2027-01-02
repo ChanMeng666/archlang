@@ -84,7 +84,9 @@ import {
   innerFaceOfRoomEdge,
   type RectEdge,
   rotateForBackEdge,
+  type SegmentGap,
 } from "../fixture-orientation.js";
+import { writtenGapOf } from "../written-faces.js";
 import { mod360 } from "../algebra/d4.js";
 import { DEFAULT_THEME } from "../theme.js";
 import {
@@ -1228,6 +1230,7 @@ function placeInRoom(
   // the author did not ask for `flush` or because that edge has no wall behind it.
   if (place.flush && ANCHOR_BACK_EDGES[a].length === 0) flushWithoutEdge(id, place, ctx, span);
   const walls = standingWalls(ctx);
+  const gap = gapOf(ctx, room);
   let turned = false;
   if (turnable && derive)
     ({ w, h, turned } = footprintOntoBackedEdge(
@@ -1235,11 +1238,11 @@ function placeInRoom(
       h,
       ANCHOR_BACK_EDGES[a],
       walls,
-      (e) => backingWallForRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM) !== null,
+      (e) => backingWallForRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM, undefined, gap) !== null,
     ));
   const face = (e: RectEdge): number | null =>
     place.flush && ANCHOR_BACK_EDGES[a].includes(e)
-      ? innerFaceOfRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM)
+      ? innerFaceOfRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM, undefined, gap)
       : null;
   let x: number;
   if (a === "top-left" || a === "left" || a === "bottom-left") x = (face("left") ?? x0) + inset;
@@ -1257,9 +1260,16 @@ function placeInRoom(
   // its back. A single walled edge in both = one answer; anything else = no rotation.
   const shape = backCandidateEdges({ w, h }, defaultFootprint(category));
   const backed = ANCHOR_BACK_EDGES[a].filter(
-    (e) => shape.includes(e) && backingWallForRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM) !== null,
+    (e) =>
+      shape.includes(e) && backingWallForRoomEdge(roomRect, e, walls, FIXTURE_WALL_TOL_MM, undefined, gap) !== null,
   );
   return backed.length === 1 ? { at, rotate: rotateForBackEdge(backed[0]!), ...sized } : { at, ...sized };
+}
+
+/** Both anchor questions count a wall the written lengths put behind the room's edge (RM9.945). */
+function gapOf(ctx: ResolveCtx, room: RRoom): SegmentGap | undefined {
+  const gap = writtenGapOf(ctx.rooms);
+  return gap && ((s) => gap(room, s));
 }
 
 /**
@@ -1411,6 +1421,15 @@ function placeInRing(
   if (typeof runs === "string") return refuse(`on polygon room "${room.id}", ${runs}`);
   const inset = place.inset !== undefined ? evaluateIn(ctx, place.inset) : 0;
   const walls = standingWalls(ctx);
+  const gapOfWall = gapOf(ctx, room);
+  let met = false;
+  const gap: SegmentGap | undefined =
+    gapOfWall &&
+    ((wl) => {
+      const by = gapOfWall(wl);
+      met ||= by !== undefined;
+      return by;
+    });
   const edges = ANCHOR_BACK_EDGES[a];
   let points = 0;
   for (const wl of walls) points += wl.points.length;
@@ -1423,18 +1442,25 @@ function placeInRing(
       h,
       edges,
       walls,
-      (e) => backingWallForRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs) !== null,
+      (e) => backingWallForRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs, gap) !== null,
     ));
   const face = (e: RectEdge): number | null =>
-    place.flush ? innerFaceOfRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs) : null;
+    place.flush ? innerFaceOfRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs, gap) : null;
   const at = anchoredAt(runs, w, h, inset, face);
-  if (!rectInRing({ x: at.x, y: at.y, w, h }, ring))
+  // On a face the floor is drawn short of (RM9.945), the piece is held to the floor from its drawn edge.
+  const drawnFace = (e: RectEdge): number | null => {
+    const [f, { c }] = [face(e), runs[e]!];
+    return f === null ? null : e === "top" || e === "left" ? Math.max(f, c) : Math.min(f, c);
+  };
+  const held = met ? anchoredAt(runs, w, h, inset, drawnFace) : at;
+  if (!rectInRing({ x: held.x, y: held.y, w, h }, ring))
     return refuse(`${an(fmt3(w))}x${fmt3(h)} piece there leaves the floor of polygon room "${room.id}"`);
   const sized = turnable ? { size: { w, h }, turned } : {};
   if (!derive) return { at, ...sized };
   const shape = backCandidateEdges({ w, h }, defaultFootprint(category));
   const backed = edges.filter(
-    (e) => shape.includes(e) && backingWallForRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs) !== null,
+    (e) =>
+      shape.includes(e) && backingWallForRoomEdge(runRect(runs[e]!), e, walls, FIXTURE_WALL_TOL_MM, segs, gap) !== null,
   );
   return backed.length === 1 ? { at, rotate: rotateForBackEdge(backed[0]!), ...sized } : { at, ...sized };
 }

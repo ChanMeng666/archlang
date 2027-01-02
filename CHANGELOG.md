@@ -66,6 +66,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a push to `main` that changes only records now reads the CI runs behind it back to the
   last full one, when it starts and when it ends. If one of them was run again and is not green, the push runs
   every leg or fails, and it no longer closes the issue that says `main` is red.
+- **Behaviour change.** On a thick wall drawn in feet and inches, `compile` now goes by the lengths as written,
+  as `describe` and `lint` do. A room that stands on the face of a `16in` wall could be drawn 1 mm off it. Then the
+  opening schedule left the room out of ROOM(S), a door could open to the other side or stop with `E_SWING_SIDE`,
+  `flush` measured from the room's edge, and a fixture was not turned to its wall. Room edges with an `arc` and
+  edges partly shared with another room are now read this way too, also by `describe` and `lint`. A plan whose `if`
+  chooses a place by the rounded length is read as drawn, also with three branches, where `describe` used to
+  report a contact that was not there. So is a plan that alone spends more than a fifth of the evaluation step
+  budget, which no ordinary plan does. Plans in millimetres are unchanged.
 
 ## [1.90.0] - 2027-01-01
 

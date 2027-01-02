@@ -383,7 +383,15 @@ export interface RRoom extends RBase {
   _clearSize?: readonly [string, string];
   /** The shape the analysis reads where the written lengths put an edge on a wall's face and the
    *  rounded ones do not (`src/analyze/written-contacts.ts`). Never drawn, never printed. */
-  _contact?: { at: Point; size: { w: number; h: number }; poly?: Point[]; circle?: { c: Point; r: number } };
+  _contact?: {
+    at: Point;
+    size: { w: number; h: number };
+    poly?: Point[];
+    circle?: { c: Point; r: number };
+    edges?: EdgeLoop;
+  };
+  /** The same shape on a plan `compile()` draws, which only the opening schedule's ROOM(S) cells read there. */
+  _onFaces?: RRoom["_contact"];
   /** `floor <pattern>`, read only by the drawing and the legend. Never reaches `describe()` or `lint()`. */
   floor?: FloorMaterial;
   /** `floor boards …`, read only by the drawing and the legend, as {@link RRoom.floor}. */

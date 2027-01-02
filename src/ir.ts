@@ -38,7 +38,8 @@ import { statementIds } from "./analyze/statement-reads.js";
 import { ELEMENT_EXPRS, readRow } from "./cursor.js";
 import { numberAxes } from "./axes.js";
 import type { Frame } from "./frame.js";
-import { tryTransformElement } from "./frame.js";
+import { nsId, tryTransformElement } from "./frame.js";
+import { noteAsked, segKey, setWrittenGap, writtenAnswers } from "./written-faces.js";
 import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnostics.js";
 import type { Env, Expr, Value } from "./expr.js";
 import type { Dim } from "./dimension.js";
@@ -1897,6 +1898,9 @@ function resolveBody(
     ((f: Frame, local: ResolvedElement, e: Entry) =>
       dropped.has(e) ? ("none" as const) : tryTransformElement(f, local, registry.byKind.get(local.kind)));
 
+  /** Where the written lengths of an imperial plan meet and its drawn ones do not, once known. */
+  const onFaces = ast.imperial ? writtenAnswers(world, extras.level?.level) : undefined;
+  let askedWritten = false;
   const resolveGroup = (
     grp: ResolveGroup,
     grpWalls: RWall[],
@@ -1929,6 +1933,12 @@ function resolveBody(
     ctx.roofWallIndex = () => (roofWalls ??= indexRoofWalls(grpWalls));
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
     ctx.rooms = grpRooms;
+    if (ast.imperial)
+      setWrittenGap(grpRooms, (room, seg) => {
+        askedWritten = true;
+        const id = (x: string): string => (grp.frame ? nsId(grp.frame, x) : x);
+        return onFaces?.get(id(room.id))?.gaps.get(segKey(id(seg.wallId), seg.index));
+      });
     delete ctx.datums;
     if (refusals.length > 0) refusals = [];
     openingFixes = [];
@@ -2796,6 +2806,12 @@ function resolveBody(
     for (const w of keptWalls) walls.push(w);
   }
   const elements = outside.size > 0 ? resolvedElements.filter((e) => !outside.has(e)) : resolvedElements;
+  if (onFaces) {
+    for (const e of elements) {
+      const shape = e.kind === "room" ? onFaces.get(e.id)?.shape : undefined;
+      if (shape) (e as RRoom)._onFaces = shape;
+    }
+  }
 
   // 3b'. Where two straight wall ends meet, the face each stops on (`geometry/corners.ts`), and the end
   //     point a free end stops on (`geometry/free-ends.ts`, which reads the exterior walls below too):
@@ -3080,6 +3096,7 @@ function resolveBody(
     ...afterDemolition(elements, walls, rehosted),
     ...(instances.length > 0 ? { instances } : {}),
   };
+  if (askedWritten) noteAsked(ir);
   // A door on a stair landing: is the foot of its stair hard against a wall nobody walks through?
   // The room that door joins is read at that edge (`footRoom`), and the readers that ask have no
   // walls. Asked of the plan AFTER the demolition: a demolished wall stands across nothing, and a

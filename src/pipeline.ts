@@ -59,6 +59,7 @@ import type { CompileError, CompileOptions, CompilePage, CompileResult } from ".
 import { THEMES } from "./theme.js";
 import { closest } from "./expr.js";
 import { analysis } from "./analysis-tally.js";
+import { onWrittenFaces } from "./written-reading.js";
 import { withoutTerrainMissOnError } from "./terrain-diagnostics.js";
 import { pushAll } from "./many.js";
 
@@ -190,9 +191,13 @@ export function compileUncachedWithoutErrorCard(
   // resolve (AST→IR, the single place semantics live) → render. `resolveAll` is the
   // level-aware resolve: one ResolvedPlan per `level` block (none → one plan, as before).
   const linked = plan ? link(plan, world, registry) : null;
-  const resolved = linked
-    ? resolveAllWith(site, linked.plan, registry, world, advice?.attachPosFix, keeps, checks)
-    : null;
+  const resolve = (a: PlanNode, r: typeof registry, w: typeof world): PlanResolution =>
+    resolveAllWith(site, a, r, w, advice?.attachPosFix, keeps, checks);
+  const asDrawn = linked && resolve(linked.plan, registry, world);
+  const sound = ![...parseDiags, ...(linked?.diagnostics ?? [])].some((d) => d.severity === "error");
+  // What `flush`, a derived turn, a swing and the ROOM(S) cells read off a wall goes by the lengths as written.
+  const resolved =
+    linked && asDrawn && sound ? onWrittenFaces(source, linked.plan, registry, world, asDrawn, resolve) : asDrawn;
   // A terrain no wall stands on yields to an error the stages report (parse, import, resolve; RM9.112,
   // RM9.124 (1)): any of them may have dropped the wall that stands on it, and they are the errors
   // `resolvePlan()` sees too. The errors only `compile()` adds below, from its options and budgets (a

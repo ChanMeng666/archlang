@@ -17,6 +17,7 @@ import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "..
 import type { PerimeterSegment } from "../analyze/edge-cover.js";
 import { openRunsRead } from "../analyze/demolished-runs.js";
 import { roomBox } from "../analyze.js";
+import { drawnRoomBox } from "../analyze/rooms.js";
 import { buildDoorAccessGraph } from "../analyze/access-graph.js";
 import { storeyGroundOf } from "../analyze/ground-walk.js";
 import { roomUses } from "../analyze/room-uses.js";
@@ -291,6 +292,8 @@ export interface LintContext {
   openRunsStop?: StepStop;
   /** Per-room extent: bbox, plus the floor ring for a `room polygon`. */
   roomRects: Map<string, RoomBox>;
+  /** The same rooms as drawn, for what two of them share (`drawnRoomBox`). Most often the same map. */
+  drawnRects: Map<string, RoomBox>;
   /** Every wall segment, hoisted once (several rules scan them per room/fixture). */
   wallSegs: PerimeterSegment[];
   wallOpenings: Array<{ at: { x: number; y: number }; width: number }>;
@@ -544,6 +547,9 @@ export function buildLintContext(
     return namingMemo;
   };
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
+  const drawnRects = rooms.some((r) => r._contact)
+    ? new Map<string, RoomBox>(rooms.map((r) => [r.id, drawnRoomBox(r)]))
+    : roomRects;
   const { runs: openRuns, stop: openRunsStop } = openRunsRead(ir, rules.tolMm);
   const access = (): AccessGraph =>
     (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, storeyGroundOf(ir)));
@@ -591,6 +597,7 @@ export function buildLintContext(
     openRuns,
     ...(openRunsStop ? { openRunsStop } : {}),
     roomRects,
+    drawnRects,
     wallSegs: ir.walls.flatMap((w) =>
       segmentsOfWall(w).map((s) => (isOpenBoundary(w) ? { ...s, openRun: true } : { ...s })),
     ),

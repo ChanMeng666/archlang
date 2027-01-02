@@ -3,10 +3,9 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and `compile()` runs these steps itself (`src/pipeline.ts`).
  */
 import { parse, type ParseResult } from "./parser.js";
-import { StepLimitSignal } from "./expr.js";
 import { link } from "./import.js";
 import { EDIT_ADVICE, type EditAdvice, publishFixes } from "./publish-fixes.js";
-import { resolveAllWith, type PlanResolution, type ResolvedLevel, type ResolvedPlan } from "./ir.js";
+import { resolveAllWith, type PlanResolution, type ResolvedLevel, type ResolvedPlan, type RRoom } from "./ir.js";
 import type { SiteKeepReader } from "./keep.js";
 import { KEEP_MEASURES } from "./keep-measure.js";
 import type { PlanNode } from "./ast.js";
@@ -18,7 +17,7 @@ import type { AnalyzeOptions } from "./analyze.js";
 import { withPluginInput } from "./plugin-input.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
-import { readingOf, withWrittenContacts, worldOver } from "./analyze/written-contacts.js";
+import { onWrittenFaces, resolvedOn, writtenRoomsOf } from "./written-reading.js";
 import { evaluationSteps } from "./ir/evaluation-steps.js";
 
 /**
@@ -64,7 +63,7 @@ export function resolvePlanWith(
 const read = new WeakMap<ResolvedPlan, number>();
 
 /**
- * A resolution with its rooms on the wall faces the written lengths meet (`withWrittenContacts`). For
+ * A resolution with its rooms on the wall faces the written lengths meet (`src/written-reading.ts`). For
  * {@link resolvePlanWith}, and for an analysis handed the resolution `compile()` drew from.
  */
 export function readAsWritten<
@@ -84,38 +83,23 @@ export function readAsWritten<
     noteAnalysisSteps(before);
     return drawn;
   }
-  let noted = 0;
-  const note = (steps: number): void => {
-    noted += steps;
-    noteAnalysisSteps(steps);
-  };
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
   const world = opts.world ?? NULL_WORLD;
-  // Work the drawing's own count knows nothing of, so it is noted for a caller that budgets a `describe()`.
-  const resolve = (a: PlanNode, r: Registry, w: World) => {
-    const res = resolveAllWith(site, a, r, w, advice.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
-    note(evaluationSteps(res));
-    return res;
-  };
-  const found = withWrittenContacts(
-    { ir, levels, diagnostics },
-    (reading) => {
-      const { text, world: modules, origin } = readingOf(source, world, reading);
-      try {
-        const twin = resolveParsed(text, parse(text, registry), registry, modules, resolve);
-        return twin.ir && { res: { ...twin, ir: twin.ir }, origin };
-      } catch (e) {
-        // A plugin that took the drawn lengths may throw at the written ones: the drawn reading stands.
-        if (!opts.plugins?.length || e instanceof StepLimitSignal) throw e;
-        return null;
-      }
-    },
-    // A world of its own is a stage key of its own, so this resolution is shared with nobody.
-    () => resolve(plan, registry, worldOver(world)),
-    note,
-  );
-  read.set(found.ir, noted);
-  return { ...drawn, ir: found.ir, levels: found.levels };
+  const resolve = (a: PlanNode, r: Registry, w: World) =>
+    resolveAllWith(site, a, r, w, advice.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
+  const { rooms, steps } = writtenRoomsOf(source, plan, registry, world, { ir, levels, diagnostics }, resolve);
+  if (!rooms) {
+    read.set(ir, steps);
+    return drawn;
+  }
+  // What the stage memo holds, and what a compile drew, is shared and never marked.
+  const fresh = resolvedOn(rooms, plan, registry, world, resolve);
+  const again = evaluationSteps(fresh);
+  noteAnalysisSteps(again);
+  for (const { elements } of fresh.levels.length ? fresh.levels.map((l) => l.ir) : [fresh.ir])
+    for (const e of elements) if (e.kind === "room" && e._onFaces) (e as RRoom)._contact = e._onFaces;
+  read.set(fresh.ir, steps + again);
+  return { ...drawn, ir: fresh.ir, levels: fresh.levels };
 }
 
 /** Shared link, resolve and diagnostic handling for analysis and unmemoised repair trials. `trial` is for a
@@ -130,7 +114,12 @@ export function resolveParsed(
   trial?: (ast: PlanNode, stepsBefore: number) => PlanResolution,
 ): ReturnType<typeof resolvePlanWith> {
   const linked = plan ? link(plan, world, registry, parseModule) : null;
-  const resolved = linked ? resolve(linked.plan, registry, world) : null;
+  const asDrawn = linked ? resolve(linked.plan, registry, world) : null;
+  const sound = ![...parseDiags, ...(linked?.diagnostics ?? [])].some((d) => d.severity === "error");
+  const resolved =
+    linked && asDrawn && sound
+      ? onWrittenFaces(source, linked.plan, registry, world, asDrawn, resolve, parseModule)
+      : asDrawn;
   // Capped as `compile()` caps them (EH-D8): at most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT`;
   // a terrain no wall stands on yields to every error, a parse or import error included (RM9.112).
   const diagnostics: Diagnostic[] = capDiagnostics(
