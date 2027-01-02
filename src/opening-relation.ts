@@ -1404,17 +1404,17 @@ function placeOnRun(
       reportThenColumns(d, kind, ctx, () => {
         const clear = clearFit(c, fit, host, run, kind, width, met, ctx, true);
         if (clear === fit) return undefined;
-        const unread = { code: "E_OPENING_NIB", hints: [UNREAD_HINT], fixes: [] };
-        if (!clear) return unread;
+        const say = (hint: string, moves: readonly PosEdit[]) => ({
+          code: "E_OPENING_NIB",
+          hints: [hint],
+          fixes: openingMoveFix(moves) ?? [],
+        });
+        if (!clear) return say(UNREAD_HINT, []);
         const at = nearestLegal(c, width, clear, flushOk, ctx.grid, run);
         const alone = at !== undefined && (bodies.length === 1 || bodiesUnder(bodies, at, width, run).length === 1);
-        if (!alone && clear.partial) return unread;
-        const found = alone ? offer(clear, at) : offer(fit, legal, COLUMN_NOTE);
-        return {
-          code: "E_OPENING_NIB",
-          hints: [alone ? found.hint : `${found.hint} A column stands in front of it there.`],
-          fixes: openingMoveFix(found.moves) ?? [],
-        };
+        if (!alone && clear.partial) return say(UNREAD_HINT, []);
+        const { hint, moves } = alone ? offer(clear, at) : offer(fit, legal, COLUMN_NOTE);
+        return say(alone ? hint : `${hint} A column stands in front of it there.`, moves);
       });
     } else if (fit.partial) ctx.diag(nibRefusal(fault, host, what, span, ctx, [UNREAD_HINT]));
     else {
