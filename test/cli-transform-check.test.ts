@@ -687,6 +687,12 @@ describe("arch transform --scale: what stands off what scales (RM9.964 F4)", () 
     }
   });
 
+  it("allows `dim clear` the same: it ends on the inner faces", async () => {
+    const { status, out } = await run(walled(faces.replace("faces", "clear")), "--scale", "2");
+    expect([status, out.reason]).toEqual([0, undefined]);
+    expect(out.geometry.wider).toMatchObject([{ count: 1, max_error_mm: 100, tolerance_mm: 100.5 }]);
+  });
+
   it("gives one verdict whatever stands between `dim` and `faces`", async () => {
     const [bare, noted] = [walled(faces), walled(faces.replace(" faces", " # face note\n  faces"))];
     const [a, b] = [await run(bare, "--scale", "2"), await run(noted, "--scale", "2")];
