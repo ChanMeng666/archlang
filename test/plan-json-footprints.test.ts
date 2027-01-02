@@ -147,7 +147,17 @@ function stripped(src: string): [docs: number, sha: string] {
     const rooms = rest.rooms.map(own).map(({ circle: _c, ...room }) => room);
     const furniture = rest.furniture.map(own);
     const outdoor = rest.outdoor?.map(own);
-    return { ...rest, rooms, walls, openings, furniture, ...(outdoor ? { outdoor } : {}) } as PlanJson;
+    // And less the `diameter` of a call-out that names its circular room (RM9.989).
+    const dims = rest.dims?.map(({ diameter: _r, ...dim }) => dim);
+    return {
+      ...rest,
+      rooms,
+      walls,
+      openings,
+      furniture,
+      ...(dims ? { dims } : {}),
+      ...(outdoor ? { outdoor } : {}),
+    } as PlanJson;
   };
   const r = exampleJson(src);
   const docs = r.json ? [r.json, ...(r.pages ?? []).map((p) => p.json)] : [];
