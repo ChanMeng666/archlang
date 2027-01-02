@@ -262,7 +262,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its limit. An element is `{ kind, id, authored }`, but an `open between` boundary (`open-boundary`) has no `id`, and
   `authored: false` marks an id the compiler assigned, which is
   not one to edit by. Each code declares its fields in
-  `ERROR_CATALOG[code].values`, listed in [error codes](docs/error-codes.md) and by `explain --json`. The messages and
+  `ERROR_CATALOG[code].values`, listed in [error codes](https://github.com/ChanMeng666/archlang/blob/main/docs/error-codes.md) and by `explain --json`. The messages and
   what `lint()` returns are unchanged.
 - In the library, `diagnosticToJson(source, d, { values: diagnosticValues })` adds the same key. It is read where
   `lint()` ran, as `rule` is, since a copy of a diagnostic has none. `codeActions` takes the same options as a fourth
