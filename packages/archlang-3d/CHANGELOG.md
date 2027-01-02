@@ -6,6 +6,8 @@
 
 - A roof plan writes the level of a mono-pitch roof's high side when the roof is written with `edges` too
   (`edges eave verge verge verge`). Only `rise` had it. Scene3D and the 3D preview do not change.
+- A ridge's level on the roof plan moves to the other side of the ridge when a roof window takes the first. It was
+  left out "for lack of space".
 
 ## [0.23.0] - 2027-01-01
 

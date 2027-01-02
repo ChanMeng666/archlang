@@ -47,3 +47,31 @@ describe("the high side of a mono-pitch roof written with `edges`", () => {
     expect(levels(plan("edges eave verge eave verge pitch 10"))).toEqual(["+3.000", "+3.000", "+3.370"]);
   });
 });
+
+describe("the ridge's level beside a roof window", () => {
+  const plan = (windows: string) => `plan "P" {
+  units mm
+  wall id=s exterior thickness 230 { (0,0) (9150,0) (9150,6300) (0,6300) close }
+  room id=r at (0,0) size 9150x6300 label "R"
+  roof overhang 550 ridge y pitch 29 eaves 2890 right eaves 1730
+  ${windows}
+}`;
+  const LEFT = "roof_window id=a at (2686,2930) width 990 length 900";
+  const RIGHT = "roof_window id=b at (4300,2930) width 990 length 900";
+  // Faces 9380 mm apart, tan 29° = 0.554309: the slopes meet (1730 - 2890 + 9380 × 0.554309) / (2 × 0.554309)
+  // = 3643.7 mm in from the left face, at 2890 + 3643.7 × 0.554309 = 4909.7.
+  const LEVELS = ["+1.730", "+2.890", "+4.910"];
+  it.each([
+    ["no window", ""],
+    ["a window left of the ridge", LEFT],
+    ["a window right of it", RIGHT],
+  ])("%s: written, with nothing omitted", (_, windows) => {
+    expect(levels(plan(windows))).toEqual(LEVELS);
+    expect(omitted(plan(windows))).toEqual([]);
+  });
+  it("stands on the free side of the ridge", () => {
+    const at = (windows: string) => texts(plan(windows)).find((t) => t.text === "+4.910")?.x as number;
+    // The ridge runs up the sheet; the window on its left sends the figure to its right.
+    expect(at(LEFT)).toBeGreaterThan(at(RIGHT));
+  });
+});

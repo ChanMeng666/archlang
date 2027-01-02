@@ -591,6 +591,21 @@ function placeLabels(
       },
     };
   };
+  /** The plane that meets the mark's own along its ridge: another of the same roof with an edge through the mark. */
+  const acrossRidge = (m: LevelMark): number | undefined => {
+    const level = budget.find(scene.levels, (l) => l.level === m.roof?.level);
+    const planes = level?.roofs[m.roof?.roof as number]?.planes ?? [];
+    for (const [i, { ring }] of planes.entries())
+      if (
+        i !== m.plane &&
+        budget.find(
+          ring.map((p, k) => [p, ring[(k + 1) % ring.length] as Pt] as const),
+          ([a, b]) => lies(m.at, a, b),
+        )
+      )
+        return i;
+    return undefined;
+  };
   const P = (p: Pt): [number, number] => [laid.x(p[0]), laid.y(p[1])];
   const seg = (a: Pt, b: Pt): Seg => [...P(a), ...P(b)];
 
@@ -744,7 +759,12 @@ function placeLabels(
       m.kind === "eaves" && m.roof
         ? (x: number, y: number): boolean => !covered(laid.back(x, y), m.z, m.roof as RoofRef)
         : undefined;
-    const placed = placer.beside(ax, ay, v, slide, text, TEXT.dim, onPlane(m.roof, m.plane), ok);
+    const beside = (plane?: number): Mark | undefined =>
+      placer.beside(ax, ay, v, slide, text, TEXT.dim, onPlane(m.roof, plane), ok);
+    let placed = beside(m.plane);
+    // A ridge is as much its other plane's: with no place on the first, the level stands on the far side of the line.
+    const other = placed || m.kind !== "ridge" ? undefined : acrossRidge(m);
+    if (other !== undefined) placed = beside(other);
     if (placed) marks.push(placed);
     else
       assume(
