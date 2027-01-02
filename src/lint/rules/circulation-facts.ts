@@ -2399,8 +2399,7 @@ export const pathTooNarrow: LintRule = {
                       ...mainEntranceHint(ctx, viewOf(r.id), unreached),
                     ],
         },
-        gap?.places ??
-          (sides ? sidePlaces(ctx, sides) : (met ?? []).map((e) => ({ id: e.doorId, how: NARROW_PLACE }))),
+        gap?.places ?? (sides ? sidePlaces(ctx, sides) : (met ?? []).map((e) => ({ id: e.doorId, how: NARROW_PLACE }))),
       );
     }
     for (const r of rooms) {

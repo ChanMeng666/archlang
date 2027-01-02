@@ -2147,11 +2147,7 @@ function passagesOf(
   LINES.set(work, storeys);
   const widest = Math.min(
     MAX_PASSAGE_MM,
-    maxOf([
-      0,
-      ...access.edges.map(clearOf),
-      ...shafts.map((a) => runWidth(a.flight, a.edges[0]!)),
-    ]),
+    maxOf([0, ...access.edges.map(clearOf), ...shafts.map((a) => runWidth(a.flight, a.edges[0]!))]),
   );
   const passages = halls.map((room) => ({ box: roomBox(rooms[room]!), widest }));
   const known = storeys.get(storey.walls) ?? new Map<string, PassageLines[] | null>();
