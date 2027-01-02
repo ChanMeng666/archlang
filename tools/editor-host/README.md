@@ -10,6 +10,7 @@ follows is [editing a door in a document](../../docs/plans/product-roadmap/desig
 For edits across processes, see [handing over a draft](#handing-a-draft-to-a-second-process)
 and [keeping a confirmed door width when the partition moves](#keeping-a-confirmed-door-width).
 For two plans that draw the same and part at the next edit, see [interchange](interchange/README.md).
+To send a drawing with the sources you cleared, see [send the sources along](interchange/README.md#send-the-sources-along).
 
 To check a changed plan in a project of your own, with four files to copy and no code to write, see
 [was only the agreed change made?](example/projects/README.md)

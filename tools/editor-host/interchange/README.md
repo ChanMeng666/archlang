@@ -78,6 +78,68 @@ stay the same and the wall is listed with a `deltaMm` of 300.
 node next-edit.mjs centred.arch taller.arch 8000
 ```
 
+## Send the sources along
+
+A drawing can also travel with its sources, in a plain folder. The sender says in a
+[release](release.json) what may leave. The receiver holds the folder against an order that came another
+way, such as by message. From this folder, with a new folder of your own in place of `../../../../studio-set`:
+
+```sh
+node source-set.mjs pack . release.json ../../../../studio-set > ../../../../studio-order.json
+node source-set.mjs receive ../../../../studio-set ../../../../studio-order.json
+```
+
+Windows PowerShell 5.1 saves what `>` catches as UTF-16, which `receive` cannot read. Run the first line
+through `cmd /c "..."` there.
+
+| In the release | Says |
+| --- | --- |
+| `entry`, `sources` | The plan, a file directly in the project folder, and every `.arch` file that may leave |
+| `comments` | `true` lets sources with comments out |
+| `levels` | The storeys that may leave, and are drawn. Empty for a plan without `level` blocks |
+| `resources`, `font` | Other files to send as they are, and the font to put in the PDF, or `null` |
+| `options`, `products` | `width`, `overlays` and `drawingOnly` of `compile()`, and which of `svg`, `dxf` and `pdf` to draw |
+| `next` | The width of the next edit to agree on |
+
+`pack` follows the imports itself. If the plan needs a file that is not in `sources`, or one source has a comment
+or a storey that was not cleared, all the sources stay behind and only the cleared drawings, resources and font go.
+Nothing is cut out of a source, since the rest would be another file. `pack` then exits 1 and tells the
+sender which file it was. The set and the order give the reason only, under `withheld`.
+
+`receive` answers three questions apart:
+
+| Answer | `yes` means |
+| --- | --- |
+| `sources` | Every source, resource and font is the one in the order, byte for byte |
+| `redraw` | The sources draw each file again, byte for byte |
+| `nextEdit` | Both edits above put each opening where the sender's source put it |
+
+A source that says `at 3000 from start` in place of `at center` gives `redraw` yes and the other two no.
+`answer` is `complete` only when all three are yes and `findings` is empty, and only then is the exit code 0. It is
+`drawings only` when the sender held the sources back, `refused` when something is wrong and `unknown`
+when something could not be checked. `findings` names each file with a `code`:
+
+| `code` | What it means |
+| --- | --- |
+| `differs-from-order` | Other bytes than agreed. `listAgrees` is true when somebody worked the digest in the set out again |
+| `missing`, `module-missing` | A file of the order, or one that a source imports, is not there |
+| `wrong-storey` | A drawing is listed under another storey. When its bytes are another storey's, `redraw` gives that storey in `shows` |
+| `path-twice`, `path-leaves-folder`, `path-not-plain`, `link` | Two entries are one file on some system, or a path leads elsewhere. For the first three nothing is opened |
+| `not-listed`, `file-not-listed`, `not-in-order` | The list, the folder and the order do not name the same files |
+| `wrong-tool`, `wrong-entry`, `wrong-options`, `wrong-use`, `gaps-changed` | The list says something else than the order. The order counts |
+| `list-unreadable`, `not-readable`, `too-many-files`, `too-large` | The set cannot be read within the limits |
+
+The order is the only thing that can show a swap, so an order found inside the folder is refused. From a program,
+`handTo(folder, order)` receives in a new process without your environment variables.
+
+- Comments and `level` blocks are the only things looked for. Names, labels, a `reason`, unused components and what
+  stands outside the `level` blocks leave with the file, and some of it is drawn. Read them before you clear a source.
+- Resources and the font are sent as they are. Nothing looks inside them, and nothing checks the font's licence.
+- The same version of ArchLang has to redraw the files. With another one `redraw` is `unknown`. An SVG or a DXF
+  names its font and does not hold it. Another version of the optional `pdfkit` can give other PDF bytes.
+- `nextEdit` has the limits below, so it stays `unknown` for a plan with storeys. It does not look at heights.
+- A set holds up to 64 files of 16 MiB each and 32 MiB together. It is not signed, packed into one file or encrypted.
+
 ## Limits
 
 Each plan is one file of up to 65,536 characters with a paper size, one storey without a `level`

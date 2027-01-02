@@ -102,6 +102,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.
 
+- In the repository only: [send the sources along](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md#send-the-sources-along)
+  puts a drawing and the sources you cleared into a plain folder, and checks such a folder against an order sent
+  another way. It says apart whether the sources came back, whether they draw the same files and whether the next
+  edit goes as agreed. Sources with a comment or a storey you did not clear stay behind, and the drawings still go.
+
 ### Changed
 
 - The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and

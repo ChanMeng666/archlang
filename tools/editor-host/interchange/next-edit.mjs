@@ -98,14 +98,19 @@ function centreBy(relation, side, box) {
   return [round(x + box.west), round(y + box.north)];
 }
 
-export function read(source) {
+/** `world` serves the imported files, when the plan has any. */
+export function read(source, world) {
   check(typeof source === "string" && source.length <= maxText, "missing or oversized source");
-  const { plan, ir, levels, diagnostics } = resolvePlan(source);
+  const { plan, ir, levels, diagnostics } = resolvePlan(source, { world });
   const error = diagnostics.find((d) => d.severity === "error");
   check(ir && !error, `does not resolve${error ? `: ${error.code}` : ""}`);
   check(!levels?.length, "expected one storey with no level block");
   const box = outline(ir.walls);
   const found = statements(plan);
+  const rooms = ir.elements.filter((e) => e.kind === "room");
+  // A span from an imported file would point at some other text of this one.
+  const own = (e) => !e.span || found.has(`${e.span.start}:${e.span.end}`);
+  check(!world || [...ir.walls, ...rooms].every(own), "a wall or a room comes from an imported file");
   const openings = new Map();
   for (const e of ir.elements) {
     if (!kinds.has(e.kind)) continue;
@@ -138,7 +143,7 @@ export function read(source) {
       head: height("head"),
     });
   }
-  return { source, box, openings, rooms: ir.elements.filter((e) => e.kind === "room"), walls: ir.walls };
+  return { source, world, box, openings, rooms, walls: ir.walls };
 }
 
 // ---- The next edit ----
@@ -162,7 +167,7 @@ export function moveSide(now, side, to) {
       : text.replace(wall, point);
     source = source.slice(0, start) + edited + source.slice(end);
   }
-  const moved = read(source);
+  const moved = read(source, now.world);
   check(JSON.stringify(moved.box) === JSON.stringify(next), `cannot move the ${side} side by its numbers alone`);
   return moved;
 }
@@ -177,7 +182,7 @@ const editsOf = (box, width) => {
 };
 
 /** What each opening should do, from the source's own words, and what this draft does. */
-function nextEdits(original, plan, width) {
+export function nextEdits(original, plan, width) {
   return editsOf(original.box, width).map(({ side, to }) => {
     const next = { ...original.box, [side]: to };
     let moved;
