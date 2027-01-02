@@ -44,17 +44,18 @@ const pending = {
   openingTagNodes: unavailable,
   place: unavailable,
   openingRows: unavailable,
+  keepOnPage: unavailable,
   sceneLegend: unavailable,
 };
 export const sheetRenderersNow = (): Tools["SHEET_RENDERERS"] => loaded?.SHEET_RENDERERS ?? pending;
 
 /**
  * Load the shared chunk for keeps, measured openings, tables and outdoor layers.
- * Return undefined for other sources or after loading. A failed load is forgotten, so the next call asks again: the caller compiles without
+ * Return undefined for other sources, unless `force`d, or after loading. A failed load is forgotten, so the next call asks again: the caller compiles without
  * them meanwhile, and the core reports each `hard` keep as not checked, never as holding.
  */
-export function keepMeasuresFor(source: string): Promise<KeepMeasures> | undefined {
-  if (loaded || !needsSheetRenderers(source)) return undefined;
+export function keepMeasuresFor(source: string, force = false): Promise<KeepMeasures> | undefined {
+  if (loaded || !(force || needsSheetRenderers(source))) return undefined;
   loading ??= import("./keep-measures-core.js").then(
     (m) => {
       loaded = m;

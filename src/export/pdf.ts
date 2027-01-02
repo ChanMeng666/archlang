@@ -66,7 +66,7 @@ import {
   titleRows,
 } from "../chrome-layout.js";
 import { plainText } from "../text-safe.js";
-import { textLines } from "../text-layout.js";
+import { placedLines } from "./text-lines.js";
 import { northBearingDeg } from "../algebra/d4.js";
 import { BUNDLED_FONT_FAMILY, type FontPlan, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
 import { diag } from "../diag.js";
@@ -742,7 +742,7 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
       const mixedBlock = !!ctx.pick && prim.block?.lines.some((s) => typeof ctx.pick!(pdfLine(s)) === "function");
       // One call per drawn line (`textLines`): a wrapped name's lines land where the SVG's
       // `<tspan>`s and the DXF's TEXT entities do.
-      for (const line of textLines(prim)) {
+      for (const line of placedLines(prim)) {
         drawText(
           doc,
           ctx,

@@ -87,7 +87,16 @@ import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { thicknessRows } from "./thickness-note.js";
-import { type Box, boxesMeet, emptyBox, grow, LABEL_LINE_PITCH, type TextBox, textBox } from "./text-layout.js";
+import {
+  type Box,
+  boxesMeet,
+  emptyBox,
+  grow,
+  LABEL_LINE_PITCH,
+  type TextBox,
+  textBox,
+  textLeaves,
+} from "./text-layout.js";
 import { curveOnSheet, dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
@@ -287,6 +296,9 @@ export function carryDrawnAutoDims(from: object, to: object, copy: (laid: DrawnA
   const laid = DRAWN_AUTO_DIMS.get(from);
   if (laid) DRAWN_AUTO_DIMS.set(to, copy(laid));
 }
+
+/** The `W_DRAWING_OVERFLOW` message of a page that grew past its paper to hold a text (`keepOnPage`). */
+export const TEXT_PAST_SHEET = new WeakMap<object, string>();
 
 /** {@link drawnLeaders} beside the Scene that drew them: data kept off the Scene, so its bytes are unchanged. */
 export const DRAWN_LEADERS = new WeakMap<object, readonly DrawnLeader[]>();
@@ -1271,6 +1283,7 @@ export function drawScene(
   work: CompileWork | undefined,
   {
     sheetTableNodes,
+    keepOnPage,
     openingRows,
     openingTagNodes,
     sceneLegend,
@@ -1761,7 +1774,17 @@ export function drawScene(
   // Page chrome (scale bar + title block) sits below the dimension band; the page
   // margins grow per-side so neither the chrome nor any dimension clips (shared with
   // the SVG/PDF backends via the one layoutChrome source).
-  let chrome = chromeOf(nodes);
+  const lay = () => {
+    const chrome = chromeOf(nodes);
+    const content = contentOf(chrome.margin);
+    return { chrome, content, page: paper ? pageFor(content, paper) : content, below: chrome.scaleBar.y0 };
+  };
+  let laid = lay();
+  // A text that page's edge would cut moves or wraps (card RM9.950).
+  let past: string | undefined;
+  if (nodes.some((n) => textLeaves(n.prim, laid.page)))
+    ({ laid, warning: past } = keepOnPage(ir, nodes, drawnElements, leaders, laid, lay));
+  let { chrome, content } = laid;
   let m = chrome.margin;
 
   // The page. Without a sheet it is the content box (drawing + grown margins) — the
@@ -1769,18 +1792,10 @@ export function drawScene(
   // denominator) and the content box is centred on it; if the laid-out content is
   // bigger than the sheet (an authored scale we warned about with `W_SCALE_OVERFLOW`)
   // the page grows to contain it, so a drawing is never clipped to make a sheet fit.
-  let content = contentOf(m);
   let sheet: SceneSheet | undefined;
   if (ir.sheet && paper) {
-    const pageW = Math.max(paper.w, content.w);
-    const pageH = Math.max(paper.h, content.h);
-    const page = {
-      x: content.x + (content.w - pageW) / 2,
-      y: content.y + (content.h - pageH) / 2,
-      w: pageW,
-      h: pageH,
-    };
-    const grown = pageW > paper.w || pageH > paper.h;
+    const { page } = laid;
+    const grown = page.w > paper.w || page.h > paper.h;
     sheet = { ...ir.sheet, page, grown };
     // On a sheet the bottom chrome belongs in the sheet's corners, not beside the plan —
     // but only when the corner band is provably clear of the drawing (see the helper).
@@ -1906,7 +1921,15 @@ export function drawScene(
   attachSceneParts(scene, drawnElements, autoDims, registry);
   DRAWN_AUTO_DIMS.set(scene, { dims: autoDims.map((e) => e.el as RDim), unplaced: unplacedThickness });
   DRAWN_LEADERS.set(scene, leaders);
+  if (sheet?.grown && past) TEXT_PAST_SHEET.set(scene, past);
   return scene;
+}
+
+/** The `paper` centred on the laid-out `content`, grown where that is larger. */
+function pageFor(content: BBox, paper: { w: number; h: number }): BBox {
+  const w = Math.max(paper.w, content.w);
+  const h = Math.max(paper.h, content.h);
+  return { x: content.x + (content.w - w) / 2, y: content.y + (content.h - h) / 2, w, h };
 }
 
 /** A node every annotation pass reads as nothing: on the `floor` pass (under the labels), with no point. */

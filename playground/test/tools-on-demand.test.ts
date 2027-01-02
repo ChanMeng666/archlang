@@ -60,10 +60,11 @@ const NAMED = {
   lawn: plan("outdoor lawn at (4200,0) size 4000x3000"),
   keep: plan("keep fixed a.left at 50 hard"),
 };
-/** Plans whose words do not, and that need it all the same: each has an edit to check. */
+/** Plans whose words do not, and that need it all the same: each has an edit to check, or a text the page would cut. */
 const UNNAMED = {
   misspelt: plan('room id=b at (4100,0) size 3000x3000 lable "B"'),
   "off the wall": plan("window on a.top at 9000 from start width 800"),
+  "past the page": plan(`dim (0,0)->(900,0) offset -900 text "${"long words ".repeat(30)}"`),
 };
 
 // First: nothing has loaded the chunk in this file, and no import above does.

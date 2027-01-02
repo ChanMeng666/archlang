@@ -32,6 +32,7 @@ const indoor: SheetRenderers = {
   openingTagNodes: unavailable,
   place: unavailable,
   openingRows: unavailable,
+  keepOnPage: unavailable,
   sceneLegend: unavailable,
 };
 

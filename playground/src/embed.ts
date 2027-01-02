@@ -25,7 +25,7 @@ import {
   pendingMeasures,
 } from "./keep-measures-page.js";
 import { siteKeepsNow, soon, terrainUnchecked, uncheckedNotice } from "./site-keeps.js";
-import { withOpeningRetry } from "./opening-reader.js";
+import { OPENING_FAILED, withOpeningRetry } from "./opening-reader.js";
 import { openingsReady } from "./openings-page.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { readShared, SHARED_PLAN_NOTICE_SHORT, shareIdFromHash } from "./embed-share.js";
@@ -109,6 +109,15 @@ function render(source: string, refit: boolean, retry?: () => undefined): void {
     if (!result) return;
   } catch (error) {
     if (!drawingPending(error)) throw error;
+    // No word of the source shows that a long name needs the chunk (RM9.950): load it now, and draw again.
+    if (error !== OPENING_FAILED) {
+      keepMeasuresFor(source, true)?.then(
+        () => {
+          if (renders.current(at)) renderWhenReady(source, refit);
+        },
+        () => {},
+      );
+    }
     showLastGood();
     errEl.hidden = false;
     errEl.textContent = error.message + (shownPlan ? " Showing the previous plan." : "");

@@ -601,6 +601,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `segment-select.ts` | Segment selectors (plan card PS3.5): `segment north\|south\|east\|west` and `segment containing <room>.<edge>`, written wherever `segment <n>` is. A selector is an ALIAS: it resolves to the one segment index the number would name, and from… | charges the step meter |
 | `setting-slots.ts` | The settings a plan may write once, by slot. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `share.ts` | `@chanmeng666/archlang/share`: the browser-safe half of the playground's `#z=` share link, `#z=<base64url(deflate-raw(utf8))>`, for every consumer with no `zlib` (the playground page and its short-link Worker, the hosted MCP Worker, the… | none |
+| `sheet-edge.ts` | Card RM9.950: a long room or ground name, or a long `dim … text`, never runs off the page. | none |
 | `sheet-renderers.ts` | The drawing functions an unannotated indoor plan without tables never calls. | none |
 | `sheet-spec.ts` | The sheet a `paper` and `scale` give, for a library caller. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `sheet-table-nodes.ts` | Draw a sheet's laid-out tables. The resolver still measures them in sheet-tables.ts. Keeping the primitives here lets a drawing with no tables leave their renderer unloaded. | none |
@@ -927,6 +928,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `ground-pattern.ts` | Which drawing patterns are a ground surface's, for the PDF. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `hatch-facts.ts` | What the DXF export reads of a material's hatch. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `pdf.ts` | PDF export backend — a **true vector** serializer of the {@link Scene}. | none |
+| `text-lines.ts` | The lines of a text as a file that places each line by itself draws them (`dxf.ts`, `pdf.ts`). | none |
 
 ## `src/geometry/`
 

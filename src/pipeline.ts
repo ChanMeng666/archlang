@@ -21,7 +21,7 @@ import type { SiteKeepReader } from "./keep.js";
 import type { KeepMeasures } from "./keep-measure.js";
 import type { PluginChecks } from "./plugin-shape-check.js";
 import type { PlanResolution, ResolvedPlan } from "./ir.js";
-import { drawScene, planTheme } from "./scene-build.js";
+import { drawScene, planTheme, TEXT_PAST_SHEET } from "./scene-build.js";
 import type { Captions } from "./describe/caption.js";
 import type { CirculationWalks } from "./overlays/circulation.js";
 import { DEFAULT_TOL } from "./analyze/rooms.js";
@@ -305,6 +305,15 @@ export function compileUncachedWithoutErrorCard(
         true,
       );
       if (!whole) offerScene(ir, opts, runtime, scene);
+      const past = TEXT_PAST_SHEET.get(scene);
+      if (past)
+        all.push({
+          severity: "warning",
+          code: "W_DRAWING_OVERFLOW",
+          message: past,
+          span: plan?.paperSpan,
+          ...(levels.length ? { level } : {}),
+        });
       if (!layerError)
         draw?.(
           i,

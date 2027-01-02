@@ -98,7 +98,8 @@ import { MODEL_RANGE_MM, makeNumFmt, fmt4 as num } from "../num-format.js";
 import { fmtLiteral } from "../num-format-literal.js";
 import { plainText } from "../text-safe.js";
 import { clusterEnd, inkWidth } from "../text-metrics.js";
-import { type Box, emptyBox, grow, inkExtent, textBox, textLines } from "../text-layout.js";
+import { type Box, emptyBox, grow, inkExtent, textBox } from "../text-layout.js";
+import { placedLines } from "./text-lines.js";
 import type { ClassedWallSet } from "../wall-lowering.js";
 import { classifyWallSet } from "../wall-classify.js";
 import { keptFor } from "../geometry/joinery-keep.js";
@@ -1781,7 +1782,7 @@ function emit(b: DxfBuilder, node: SceneNode): void {
     case "text":
       // A TEXT entity is one line, so a wrapped name is one entity per line, at the
       // positions every backend reads from `textLines`.
-      for (const line of textLines(prim)) {
+      for (const line of placedLines(prim)) {
         b.text(layer, line.at, prim.size, line.value, prim, lt);
       }
       break;
