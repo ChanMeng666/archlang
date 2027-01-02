@@ -141,6 +141,11 @@ recogniser that puts a wall 300 mm off produces a sound plan of a different buil
 `archlang describe` with what you know of the original (room count, areas, which rooms touch) and
 confirm a few lengths on site.
 
+To do that object by object, list what should be there, measure a few points on the original and run the
+[comparison example](https://github.com/ChanMeng666/archlang/tree/main/tools/editor-host/interchange#is-this-draft-really-that-sheet).
+It finds a window that is 300 mm off or missing, and lists what it could not check. The list and the
+measurements have to come from the original, not from the recogniser that wrote the plan.
+
 ## Tips for the recogniser's author
 
 - Write millimetres, and snap to a grid (50 or 100 mm) before writing. Rooms that should share an

@@ -229,6 +229,47 @@ suite("reading a `circle`", () => {
   });
 
   // Second review: `dim diameter <room>` is all the link writes back, so a call-out with more stays points.
+  // Closing read: a text that is the figure the circle gives is the call-out `dims auto` draws, one
+  // drawing with it. As points it came back beside the automatic one: two figures, nothing reported.
+  it("a `dim diameter` whose text is the derived figure is named, and drawn once both ways", () => {
+    const figures = (svg: string): number => svg.split(">φ4000<").length - 1;
+    const src = plan(`${DRUM}\n  dim diameter drum text "φ4000"`, "  grid 100\n  dims auto overall\n");
+    const { json: doc, dropped } = exported(src);
+    expect(dropped).toEqual([]);
+    expect(doc.dims![0]).toMatchObject({ offset: 0, text: "φ4000", diameter: "drum" });
+    const { source, said } = read(doc);
+    expect(said).toEqual([]);
+    expect(source).toContain("dim diameter drum");
+    expect([figures(compile(src).svg), figures(compile(source!).svg)]).toEqual([1, 1]);
+    expect(compile(source!).svg).toBe(compile(src).svg);
+    // Where the sheet prints the figure otherwise, the written text is not what the statement alone gives.
+    const comma = plan(
+      '  room id=c circle at (3000,3000) radius 2000.5\n  dim diameter c text "φ4001"',
+      '  sheet text { decimal "," }\n  grid 100\n',
+    );
+    expect(compile(comma).errors).toEqual([]);
+    const other = exported(comma).json.dims![0]!;
+    expect(other.text).toBe("φ4001");
+    expect(other.diameter).toBeUndefined();
+  });
+
+  it("an `offset` set beside `diameter` is reported, not dropped in silence", () => {
+    const { json: doc } = exported(plan(`${DRUM}\n  dim diameter drum`));
+    const copy: PlanJson = JSON.parse(JSON.stringify(doc));
+    copy.dims![0]!.offset = 500;
+    const { source, said } = read(copy);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("`from`, `to`, `offset` and `text` ignored because `diameter` names");
+    expect(said[0]).toContain("offset 500");
+    expect(said[0]).toContain("remove `diameter` to draw the points, the offset and the text as they are");
+    expect(source).toContain("dim diameter drum");
+    // Following the hint.
+    delete copy.dims![0]!.diameter;
+    const points = read(copy);
+    expect(points.said).toEqual([]);
+    expect(points.source).toContain("offset 500");
+  });
+
   it.each([
     ["offset 500", { offset: 500, text: "φ4000" }],
     ['text "Hall"', { offset: 0, text: "Hall" }],
@@ -244,6 +285,7 @@ suite("reading a `circle`", () => {
     expect(source).not.toContain("dim diameter");
     const again = planToJson(source!).json!.dims![0]!;
     expect([again.offset, again.text]).toEqual([want.offset, want.text]);
+    expect(compile(source!).svg).toBe(compile(src).svg);
   });
 
   it("reads a `circle` alone, as a hand would write it", () => {

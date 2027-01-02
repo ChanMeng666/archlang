@@ -29,6 +29,7 @@ import { backEdgeForRotate } from "../fixture-orientation.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { kindsWith } from "../elements/facets.js";
 import { groundRoute, groundWalkable, outdoorRing } from "../elements/outdoor.js";
+import { chargeSteps } from "../expr.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall, type WallLike } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
 import { pointInPolygon, polygonBounds } from "../geometry/polygon.js";
@@ -57,9 +58,10 @@ export interface StoreyGround {
    * balcony, water, or not read (past the cap). Each closed region has a key of its own: the id of the
    * first of its surfaces in element order, and where one surface gives its name to several regions
    * (a fence cuts a lawn in two), `#1`, `#2` … after it. {@link groundName} is the id for a sentence.
-   * `onUncertain` is called where `p` could lie on closed ground a work limit left unread.
+   * `onUncertain` is called where `p` could lie on closed ground a work limit left unread: with `true` where
+   * that is a court the storey's walls close in, which on a storey with a street only a gate onto water shuts.
    */
-  closedAt(p: Point, onUncertain?: () => void): string | undefined;
+  closedAt(p: Point, onUncertain?: (court: boolean) => void): string | undefined;
   /**
    * Which stretches of the straight line `a`–`b` lie in a closed region: `[from, to]` as parameters on
    * it, and the region's key. For a hint that sites a door nobody drew. Read only where the cap also
@@ -186,11 +188,11 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
         const top = topmost(surfaces, p);
         // Onto a balcony or water another rule reads the door, as below.
         if (top !== undefined && !isPlainGround(surfaces[top]!.o)) return undefined;
-        if (onUncertain && read().uncertainAt?.(p)) onUncertain();
+        if (onUncertain && read().uncertainAt?.(p, chargeSteps)) onUncertain(true);
         return read().at(p);
       },
       closedAlong: (a, b, pay, onUnread) => {
-        if (onUnread && read().uncertainAt?.({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })) onUnread();
+        if (onUnread && read().uncertainAt?.({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pay)) onUnread();
         return read().along(a, b, pay, onUnread);
       },
     };
@@ -200,32 +202,37 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
     // A court whose only gates open onto water is shut, whatever is drawn in it, as `egress` reads it (RM9.777).
     const anyWater = outdoors.some((o) => !groundWalkable(o.surface));
     let courts: WalledCourts | undefined;
-    const wetCourts = (): WalledCourts | undefined => {
-      if (!anyWater) return undefined;
-      courts ??= walledCourts(ir, outdoors, floorOf(ir), MAX_GROUND_WORK);
-      return courts.wetKeys?.size ? courts : undefined;
+    const readCourts = (): WalledCourts | undefined => {
+      if (anyWater) courts ??= walledCourts(ir, outdoors, floorOf(ir), MAX_GROUND_WORK);
+      return courts;
     };
+    const wetCourts = (): WalledCourts | undefined => (readCourts()?.wetKeys?.size ? courts : undefined);
     const wetCourt = (key: string): boolean => wetCourts()?.wetKeys?.has(key) === true;
     const wetAt = (p: Point): string | undefined => {
       const key = wetCourts()?.at(p);
       return key !== undefined && wetCourt(key) ? key : undefined;
     };
-    const known = new Map<string, string | undefined>();
-    const closedAt = (p: Point, onUncertain?: () => void): string | undefined => {
-      const key = `${p.x},${p.y}`;
-      if (onUncertain && read() === NO_REGIONS) {
-        const top = topmost(surfaces, p);
-        if (top !== undefined && isPlainGround(surfaces[top]!.o)) onUncertain();
-      }
-      if (known.has(key)) return known.get(key);
+    /** The closed ground at `p`, and whether a walled court may be it there. */
+    const closedOn = (p: Point): { id: string | undefined; court: boolean } => {
       const top = topmost(surfaces, p);
       const on = top === undefined ? undefined : surfaces[top]!.o;
       // A door onto a route is on the way in; onto a balcony or water, another rule reads it.
-      const id =
-        (on && isPlainGround(on) ? read().at(p) : undefined) ??
-        (!on || isPlainGround(on) || groundRoute(on.surface) ? wetAt(p) : undefined);
-      known.set(key, id);
-      return id;
+      const court = !on || isPlainGround(on) || groundRoute(on.surface);
+      return { id: (on && isPlainGround(on) ? read().at(p) : undefined) ?? (court ? wetAt(p) : undefined), court };
+    };
+    const known = new Map<string, { id: string | undefined; court: boolean }>();
+    const closedAt = (p: Point, onUncertain?: (court: boolean) => void): string | undefined => {
+      const key = `${p.x},${p.y}`;
+      if (onUncertain && read() === NO_REGIONS) {
+        const top = topmost(surfaces, p);
+        if (top !== undefined && isPlainGround(surfaces[top]!.o)) onUncertain(false);
+      }
+      const had = known.get(key) ?? closedOn(p);
+      known.set(key, had);
+      // A court left unread may be one a gate onto water shuts (RM9.1017).
+      if (onUncertain && had.court && had.id === undefined && readCourts()?.uncertainAt?.(p, chargeSteps))
+        onUncertain(true);
+      return had.id;
     };
     g = {
       outdoors,
@@ -241,6 +248,7 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       closedAt,
       closedAlong: (a, b, pay, onUnread) => {
         const spans = read().along(a, b, pay, onUnread);
+        if (onUnread && readCourts()?.uncertainAt?.({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pay)) onUnread();
         const wet = wetCourts();
         if (!wet) return spans;
         const more = wet.along(a, b, pay, onUnread).filter((s) => wetCourt(s.key));

@@ -1402,6 +1402,7 @@ describe("V5, V6: the catalogue's names", () => {
       "potted_tree",
       "stepping_stones",
     ],
+    "RM9.1031": ["squat_wc"],
   };
   for (const [card, families] of Object.entries(BATCHES)) {
     it(`builds every family of ${card}, and every alias of each, from a T0 generator`, () => {

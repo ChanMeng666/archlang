@@ -199,8 +199,8 @@ export { describeLevel, PER_STOREY_OPTIONAL_KEYS } from "./describe.js";
 // `describeRooms(summary, ids)` narrows a summary to the named rooms and what touches them, the
 // filter behind `archlang describe --room` and the MCP `describe` tool's `room`.
 export { describeRooms } from "./describe/select-rooms.js";
-// `describeKeys(summary, keys)` keeps the named top-level fields and the envelope, the filter behind
-// `--select` and the tool's `select`; `unknownDescribeKey(keys)` finds a name no summary has.
+// `describeKeys(summary, keys)` keeps the named top-level fields, the envelope and `sources` when it was asked for, the
+// filter behind `--select` and the tool's `select`; `unknownDescribeKey(keys)` finds a name no summary has.
 export { describeKeys, unknownDescribeKey } from "./describe/select-keys.js";
 // The opt-in derived facts `describe(src, { facts })` can add (`symmetry`, `syntax`).
 export { DESCRIBE_FACTS, MAX_WASTE_PCT } from "./describe.js";
@@ -357,7 +357,14 @@ export type {
   EgressPlaceKind,
   EgressRoom,
   EgressStep,
+  ElementSource,
+  ElementSources,
+  SourceRange,
 } from "./describe.js";
+// The fixture catalogue's default sizes, size limits and front clearances, as data (card RM9.1034).
+export { fixtureSizes } from "./fixture-sizes.js";
+export type { FixtureSize, FixtureSizes } from "./fixture-sizes.js";
+export type { FixtureSits } from "./fixture-sits.js";
 // A roof carried up to the storeys above its own, as the surface over them.
 export { carriedRoofs } from "./analyze/carried-roof.js";
 // How far each `dir up` stair climbs, storey by storey (card RM9.576): the figure `lint()` and
@@ -547,6 +554,7 @@ export type {
   LintCoverage,
   LintCoverageFamily,
   LintCoverageSkip,
+  SkippedCheck,
   LintFamily,
   LintSkipReason,
   LintUnclassifiedRoom,

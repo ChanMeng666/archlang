@@ -43,18 +43,21 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
     "2f3e73ca88d82b868703f942d8f68235c0818588969c5c8eabd28defdee6a5eb",
   ],
 ]);
-// RM9.995, RM9.989, RM9.1024 (owner-approved re-pin): nine rows moved because the export gained the
-// optional keys `defaults`, `on` and `circle`, and its `dropped` report, which this digest covers, no
-// longer lists an unwritten id as `auto id` or a travelling `on` as `opening host`. With the new keys
-// stripped every example's document keeps its earlier digest (`test/plan-json-footprints.test.ts`).
-// Were d513a50a, fda6d90c, 775629a8, acc4c9eb, 9e74b6aa, 46e16964, 3a8998f0, 682a9a2d and 756a6dc9;
-// `ids seating, stools, behind and edge` did not move.
+// RM9.995, RM9.989, RM9.1024 (owner-approved re-pin, retaken on the tree joined with main at dc4a7fdfd):
+// nine rows moved because the export gained the optional keys `defaults`, `on` and `circle`, and its
+// `dropped` report, which this digest covers, no longer lists an unwritten id as `auto id`. Proof, row
+// by row against main's own export of the same source: with those keys stripped the documents
+// (`json`, every page, `diagnostics`) are byte for byte main's, and `dropped` differs by the `auto id`
+// rows alone. On main the nine were d513a50a, fda6d90c, 381b0ad1, acc4c9eb, 9e74b6aa, 46e16964,
+// 3a8998f0, 682a9a2d and 756a6dc9; `ids seating, stools, behind and edge` writes every id and did not move.
 const PLAN_JSON: [digest: string, row: string][] = [
   ["d8f3713f87264aeffc95deb1e8ee50dee9e9b9cd95c034c2a4cc13699b6415f0", "examples/furnished-flat.arch"],
   // RM9.936 (RM-D487, was ba0b88d4): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   ["eb25b5b5d68d1c73da0162eb945d07f9c31abe0ca80b06db3e7b60172111d2d8", "examples/hillside-villa.arch"],
   // RM9.949 (was 2fcca709): a sliding door is read by its one moving panel, or the example door changed.
-  ["c171828fd0f37c6654ebd639223423a8a52a40957ebb329d92c1d9176736e070", "examples/showcase/riverside-house.arch"],
+  // Was 775629a8…: two cased openings that write no `head` no longer carry the wall's 3000 (RM9.975), nothing else.
+  // Then 381b0ad1… on main, before the keys named above.
+  ["810c5c112acf0c1cf404763eea1ed0a28188b715e0d337da739de6d777c96041", "examples/showcase/riverside-house.arch"],
   ["bdb55bfaca560fdaa4d8606780dcbb7c8749ca914161da6ba2443c8c2135bb8e", "ids seating, stools, behind and edge"],
   ["6e51d6b40d592937a051b8e3c4aaa1774fff5b7d17b253503db5a6fab5b6fa03", "component seating called after an island"],
   ["d65c4ed146bbf133432ee59de81f33941dfe2bea9b476702547280f163a05af9", "binding seating set after an island"],

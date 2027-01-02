@@ -9,7 +9,7 @@
 
 import { seatingOf } from "../elements/seating.js";
 import { resolvePlan } from "../resolve-full.js";
-import { roundArea, snapToGrid } from "../num-format.js";
+import { fmtMm, roundArea, snapToGrid } from "../num-format.js";
 import { outlineRoomTotal } from "../analyze/room-union.js";
 import type { TitleNode } from "../ast.js";
 import { CLEAR_ZONES, TITLE_FIELD_KEY } from "../ast.js";
@@ -43,7 +43,8 @@ import { dimKey } from "../analyze/dim-reports.js";
 import { buildDoorAccessGraph } from "../analyze/access-graph.js";
 import { roomUses } from "../analyze/room-uses.js";
 import { atMicron, hostWallHeight } from "../datum.js";
-import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
+import { SHEET_DECIMAL_KEY, sheetText } from "../sheet-text.js";
+import { diameterText } from "../geometry/arc.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
 import { openRunsOf } from "../analyze/access-graph.js";
 import { storeyGroundOf } from "../analyze/ground-walk.js";
@@ -436,6 +437,7 @@ function frameJson(
       // As written (RM3.1): the key exists only on a room that writes `floor`, so every other
       // payload is unchanged.
       ...(r.floor !== undefined ? { floor: r.floor } : {}),
+      ...(r.floorOffset !== undefined ? { floor_offset: r.floorOffset } : {}),
       ...(r.boards
         ? {
             floor_boards: {
@@ -571,8 +573,9 @@ function frameJson(
           e.kind === "door" && e.sill !== undefined
             ? Math.min(own, hostWallHeight(e.host, ir.walls, ir.storeyHeight))
             : e.head;
-        // A `lift vertical` that writes no `head` stays so: written back, the default would come home as the author's.
-        if (e.kind === "door" && e.lift && e._head === undefined) delete base.head;
+        // A `lift vertical` or an `opening` that writes no `head` stays so: written back, the default would come home
+        // as the author's, and an opening's, the top of its wall, would be measured from a room's own floor.
+        if (e._head === undefined && (e.kind === "opening" || (e.kind === "door" && e.lift))) delete base.head;
         // Any other default is reported, and named as not written (RM9.995). Not one this document
         // changed: a landing door's height cut to its wall is no longer the default, and left unwritten
         // it would come back as the default, above the wall.
@@ -663,12 +666,18 @@ function frameJson(
   // A `dim diameter` of a room that travels as its `circle` names it (RM9.989): the room comes back a
   // circle, which `dims auto` letters itself unless the call-out is known to measure it.
   const round = new Map(roomEls.filter((r) => circleTravels(r, ir.grid)).map((r) => [r.id, r]));
+  const wording = sheetText(ir.sheetText?.entries);
   const diameterOf = (d: RDim): string | undefined => {
     const room = d._curve && d._curve.segment === undefined ? round.get(d._curve.target) : undefined;
+    if (!room?.circle || room._instance !== d._instance || d.offset !== 0) return undefined;
     // `dim diameter <room>` is all that is written back. One with an `offset` or a `text` of its own
-    // keeps them as its two points and its text, as before the link.
-    const plain = d.offset === 0 && !(d as RDim & { _curveTextOverride?: true })._curveTextOverride;
-    return room && plain && room._instance === d._instance ? room.id : undefined;
+    // keeps them as its two points and its text, as before the link. But a written text that is the
+    // figure the circle gives is the call-out `dims auto` would draw, and the plan draws the two as
+    // one: it is named too, where the sheet prints that figure as it is written (no decimal mark
+    // changes it), so the statement without its text draws the same.
+    if (!(d as RDim & { _curveTextOverride?: true })._curveTextOverride) return room.id;
+    const derived = diameterText(room.circle.r, fmtMm);
+    return d.text === derived && wording.num(derived) === derived ? room.id : undefined;
   };
   const dims: DimJson[] = dimEls.map((d) => ({
     from: { x: d.from.x, y: d.from.y },
@@ -1040,16 +1049,13 @@ function droppedFromStorey(
   // (pinned by `test/plan-json-roundtrip-law.test.ts`), so it is not reported.
   add("outdoor order", earlyGround.size, idsOf(earlyGround));
   add("fence order", earlyFences.size, idsOf(earlyFences));
-  // Every row's `id` is written as `id=…`, so an element whose id the resolver made up comes back
-  // with an authored one (`_idAuthored`, which a lint hint reads to name an element by its id).
-  // An opening's `on <wall> at <pos>` form is not reported beside it, though a hint quotes that form
-  // too: a `to jamb` measure comes back as `on` (`placements`), and any other position is restated by
-  // its result, so `at (x, y)` is the clause the way back has and its hints quote what its author
-  // would edit. An id has no such restatement: written,
-  // it claims an author who did not write it. A wall the point no longer finds is `opening host`.
-  // One named in its row's `defaults` comes back unwritten (RM9.1024), in the root or in the body of a
-  // carried component. So only the others are reported: an element a `place` made where its component
-  // is not carried, whose flattened row writes its id.
+  // An id the resolver made up and the document writes as `id=…` comes back an authored one
+  // (`_idAuthored`, which a lint hint reads to name an element by its id): written, it claims an author
+  // who did not write it. That is now only the flattened row of an element a `place` made where its
+  // component is not carried. Every other such id is named in its row's `defaults` and comes back
+  // unwritten (RM9.1024), in the root or in the body of a carried component, so it is not reported.
+  // An opening's `on <wall> at <pos>` travels as `on`, or is reported as `opening on` (RM9.995), and a
+  // wall the point no longer finds as `opening host`; neither is this row's.
   const autoIds = elements
     .filter((e) => {
       const facets = facetsOf(e.kind);

@@ -308,6 +308,7 @@ function emitRows(
       line += ` floor boards ${num(b.width)}x${num(b.length)} joint ${num(b.joint)} along ${num(b.along)} origin (${num(b.origin.x)},${num(b.origin.y)})`;
     const uses = usesForRoom(r);
     if (uses.length > 0) line += ` uses ${uses.join(" ")}`;
+    if (r.floor_offset !== undefined) line += ` floor_offset ${num(r.floor_offset)}`;
     L.push(line);
   }
 

@@ -30,17 +30,17 @@
  * including the 1 x 10000 and 10000 x 1 rects the fuzz corpus feeds it. Pure and deterministic:
  * no clock, no randomness, no state; the curve builders are closed-form.
  *
- * Mirror symmetry: the `wc`, the `basin`, the `shower`, the `bidet` and the `urinal` are
+ * Mirror symmetry: the `wc`, the `squat_wc`, the `basin`, the `shower`, the `bidet` and the `urinal` are
  * symmetric about their centre line (`test/glyph-chirality.test.ts` holds a mirrored `wc` and
  * `shower` to the plain one's exact bytes). The `bathtub` is handed — its taps are at one end —
  * and so is the `mirror`, whose reflection ticks all lean the same way.
  */
 
 import { pointAt, rectangle } from "../algebra/coordinates.js";
-import type { SceneNode } from "../scene.js";
+import type { PathLoop, SceneNode } from "../scene.js";
 import type { GlyphCtx, Rect } from "./glyph-lib.js";
 import { rectRing } from "../geometry/polygon.js";
-import { clamp, insetRect, ovalPath, rectPoly, shortSide } from "./glyph-lib.js";
+import { bulgeArc, clamp, insetRect, ovalPath, rectPoly, shortSide } from "./glyph-lib.js";
 
 /**
  * The WC: the cistern along the back with its flush button, the bowl in front of it, the seat
@@ -291,6 +291,62 @@ export function drawUrinal(r: Rect, g: GlyphCtx): SceneNode[] {
   g.poly(rectPoly(rectangle(inner.x, r.y, inner.w, plateH)), g.body);
   g.dot(pointAt(cx, r.y + r.h * 0.6), s * 0.045);
   return g.nodes;
+}
+
+/**
+ * A squat WC: the ceramic slab set in the floor, the tapered pan in the middle of it with its floor
+ * and waste, and a grooved footrest either side.
+ *
+ * - **Slab** (body fill, outline pen): the whole footprint, corners eased, the first node.
+ * - **Pan** (white, outline pen) and its **floor** (white, detail pen): {@link squatPan}, broad at the
+ *   back and narrowing to a round front. Its width is held by both sides of the footprint, so the
+ *   front stays inside a wide, shallow one.
+ * - **Waste** (detail pen): a ring and a disc on the centre line, near the back.
+ * - **Footrests** (detail pen): a rounded rectangle each side of the pan, three grooves across it.
+ *
+ * The back is the end that stands at the wall. Pans differ in which way a person faces, so the symbol
+ * does not say. Mirror-symmetric about the centre line. Prim count: 13.
+ */
+export function drawSquatWc(r: Rect, g: GlyphCtx): SceneNode[] {
+  const cx = r.x + r.w / 2;
+  const s = shortSide(r);
+  g.rounded(r, s * 0.06);
+
+  const half = Math.min(r.w * 0.21, r.h * 0.2);
+  g.path(squatPan(cx, half, r.y + r.h * 0.14, r.y + r.h * 0.76), g.basin);
+  g.path(squatPan(cx, half * 0.6, r.y + r.h * 0.19, r.y + r.h * 0.74), g.basin, "extraThin");
+  const waste = pointAt(cx, r.y + r.h * 0.28);
+  const radius = half * 0.28;
+  g.ring(waste, radius, "extraThin");
+  g.dot(waste, radius * 0.4);
+
+  const restW = r.w * 0.17;
+  const restH = r.h * 0.4;
+  const restY = r.y + r.h * 0.34;
+  for (const side of [-1, 1]) {
+    const mid = cx + side * r.w * 0.355;
+    g.roundedDetail(rectangle(mid - restW / 2, restY, restW, restH), Math.min(restW, restH) * 0.25);
+    for (const f of [0.25, 0.5, 0.75]) g.horizontal(restY + restH * f, mid - restW * 0.32, mid + restW * 0.32);
+  }
+  return g.nodes;
+}
+
+/** A squat pan's outline, clockwise: a shallow bow across the back at `back`, straight sides drawing in
+ *  to three quarters of the width at `front`, and a semicircle beyond it. */
+function squatPan(cx: number, half: number, back: number, front: number): PathLoop {
+  const start = pointAt(cx - half, back);
+  const backRight = pointAt(cx + half, back);
+  const frontRight = pointAt(cx + half * 0.75, front);
+  const frontLeft = pointAt(cx - half * 0.75, front);
+  return {
+    start,
+    edges: [
+      ...bulgeArc(start, backRight, half * 0.25),
+      { t: "line", to: frontRight },
+      ...bulgeArc(frontRight, frontLeft, half * 0.75),
+      { t: "line", to: start },
+    ],
+  };
 }
 
 /**

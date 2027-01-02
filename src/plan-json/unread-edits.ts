@@ -210,11 +210,18 @@ class Found {
       const ends = (p: { from: PointJson; to: PointJson }): string =>
         `${at(p.from.x, p.from.y)}->${at(p.to.x, p.to.y)}`;
       if (d.diameter !== undefined && back.diameter === d.diameter) {
-        if (moved(d.from, back.from) || moved(d.to, back.to) || (d.text !== undefined && d.text !== back.text))
+        // `dim diameter <room>` writes none of them back: each is compared with what the room gives.
+        const offset = isNum(d.offset) && !near(d.offset, back.offset ?? 0);
+        if (
+          moved(d.from, back.from) ||
+          moved(d.to, back.to) ||
+          offset ||
+          (d.text !== undefined && d.text !== back.text)
+        )
           this.across.push({
             path,
-            says: `${path} says ${ends(d)}${d.text === undefined ? "" : ` "${d.text}"`}, and the diameter of \`${d.diameter}\` comes to ${ends(back)} "${back.text ?? ""}"`,
-            keeps: ends(back),
+            says: `${path} says ${ends(d)}${isNum(d.offset) ? ` offset ${fmt3(d.offset)}` : ""}${d.text === undefined ? "" : ` "${d.text}"`}, and the diameter of \`${d.diameter}\` comes to ${ends(back)} offset ${fmt3(back.offset ?? 0)} "${back.text ?? ""}"`,
+            keeps: `${ends(back)}, offset ${fmt3(back.offset ?? 0)}`,
           });
         return;
       }
@@ -335,9 +342,9 @@ export function unreadEdits(model: PlanJson, source: string): Diagnostic[] {
   say(
     found.across,
     "from",
-    "`from`, `to` and `text` ignored because `diameter` names the circular room they measure",
-    "them: move or resize the room's `circle`, or remove `diameter` to draw the points and the text as they are",
-    "`from`, `to` and `text`",
+    "`from`, `to`, `offset` and `text` ignored because `diameter` names the circular room they measure",
+    "them: move or resize the room's `circle`, or remove `diameter` to draw the points, the offset and the text as they are",
+    "`from`, `to`, `offset` and `text`",
   );
   say(
     found.measure,

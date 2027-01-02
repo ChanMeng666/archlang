@@ -110,8 +110,10 @@ suite("a WC drawn up to thick walls (#2642)", () => {
   wall partition thickness 100 { (0,300) (0,3300) (4000,3300) (4000,300) }
   room at (0,300) size 4000x3000 uses wc
 }`;
-      expect(gaps(src)).toEqual(["~2000 mm"]);
-      expect(gaps(src.replace(top, ""))).toEqual(["~4000 mm"]);
+      // One wall, whether its end is written on the line or 10 mm past it (RM9.1053):
+      // each partition that ends at a top corner covers half its 100 mm.
+      expect(gaps(src)).toEqual(["~1950 mm"]);
+      expect(gaps(src.replace(top, ""))).toEqual(["~3900 mm"]);
     }
   });
 });
@@ -526,7 +528,9 @@ suite("an independently rounded wall face (RM9.809)", () => {
 }`;
     expect(gaps(src)).toEqual([]);
     expect(gaps(src.replace("25in", "635"))).toEqual([]);
-    expect(gaps(src.replace("25in", "634"))).toEqual(["~3318 mm"]);
+    // One wall, whether its end is written on the line or 10 mm past it (RM9.1053):
+    // the 200 mm wall `s` ends at the far corner and covers 100.
+    expect(gaps(src.replace("25in", "634"))).toEqual(["~3218 mm"]);
     const open = src.replace("(0,0) (0,-3000)", "(0,0) }\n  wall partition thickness 25in { (0,-1) (0,-3000)");
     expect(gaps(open)).toEqual(["~319 mm"]);
   });

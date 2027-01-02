@@ -141,6 +141,8 @@ export interface RoomJson extends InstanceMark {
   /** `floor boards …`: the board field, as resolved (plan frame, the direction in
    *  [0, 180)). Emitted only on a room that writes one; honoured on input. Never beside `floor`. */
   floor_boards?: FloorBoardsJson;
+  /** `floor_offset <mm>`: signed height relative to this storey's floor. Omitted when not written. */
+  floor_offset?: number;
   /** Output-only: floor area in m² (2 dp) — exact (shoelace) for a polygon. Ignored on input. */
   area?: number;
   /** Output-only: the room's floor ring — the rectangle's four corners, or the polygon. */
@@ -294,7 +296,8 @@ export interface OpeningJson extends InstanceMark {
    * somewhere; honoured on input.
    */
   sill?: number;
-  /** Top of the opening above this storey's floor, in mm. Same gating; must sit
+  /** Top of the opening above this storey's floor, in mm; beside a room with `floor_offset`, above the higher floor
+   *  next to it. Same gating, and never on an `opening` that writes none: it ends at the top of its wall. Must sit
    *  above {@link OpeningJson.sill} and no higher than the host wall. */
   head?: number;
   /** The fields above whose value the plan did not write (RM9.995): `head` named here is the
@@ -418,7 +421,7 @@ export interface DimJson extends InstanceMark {
   measure?: DimMeasureJson;
   /**
    * `dim diameter <room>` (RM9.989): the id of the circular room this call-out measures, where that room
-   * carries its `circle` and the statement writes no `offset` and no `text`. `from`, `to` and `text` are what it came to. On input the statement is written
+   * carries its `circle` and the statement writes no `offset` and no `text` but the figure the circle gives. `from`, `to` and `text` are what it came to. On input the statement is written
    * back where a room of this frame has that id and a `circle`, so `dims auto` letters the circle once;
    * `from`, `to`, `offset` and `text` are then not read.
    */

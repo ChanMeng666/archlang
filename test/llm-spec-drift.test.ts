@@ -97,6 +97,40 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     }
   });
 
+  it("keeps, once, each fact whose repeats or longer wording TR64 cut", () => {
+    // The cut is safe only while the one sentence left still says it. Move a sentence here when it moves there.
+    const spec = renderLlmSpec(exampleSources());
+    for (const fact of [
+      "An L is one `room polygon` of horizontal and vertical edges; `walls from rooms` keeps it one room.",
+      "(× the scale denominator)",
+      "`paper` without `scale` auto-fits the",
+      "keeps your scale and warns `W_SCALE_OVERFLOW`.",
+      "`cw`: the other circle; `major`: the long way round;",
+      "so on a south wall drawn west to east `out` opens INTO the building;",
+      "`width` = wall opening, half of it passes.",
+      "past its jamb, else W_POCKET_RUN.",
+      "(stair well, atrium, double-height room)",
+      "`dims auto` adds an R per distinct arc, a φ per circular room;",
+      "Both annotate only: no structural or retaining-capacity check",
+      "`style <kind> { key: value }` overrides keys of one element kind",
+      "not on the floor, on the storey where it is `dir up`; `head` counts from there",
+      "`sill 0`: floor-length; sill >= head: E_SILL_ABOVE_HEAD",
+      "`faces` moves each endpoint out to the outer face of the wall it runs into, `clear` in to the inner face.",
+      "it reaches the other storey, no front door needed there;",
+      "Not walkable (its edge is). The containing room's area still INCLUDES it: subtract the extent in `voids[]`",
+      "not in `rooms[]`, `totals.floor_area_m2` or the access graph; obstructs NOTHING.",
+      "omitted: every edge with no wall along it.",
+      "their shared cross size is `height` (right/left) or `width` (down/up). Plan level only",
+      "Nests: zone `galleries` inside `west` is `west.galleries`.",
+      "draws INLINE, in the caller's coords and id space",
+      "loop over integers, `hi` excluded.",
+      "`NAME = expr` reassigns an existing binding (`W_REASSIGN_DEPRECATED`; bind a new name);",
+      "`while cond { … }` (`W_WHILE_DEPRECATED`; use `for`).",
+      "compile (whenever `ok` is false, edit by each `diagnostics[].fix` at its `line`/`col`/`span`, recompile)",
+    ])
+      expect(spec.split(fact).length - 1, fact).toBe(1);
+  });
+
   it("stays under its character cap (UTF-16 units of the rendered spec), so it fits a system prompt", () => {
     const spec = renderLlmSpec(exampleSources());
     // ~4 chars/token. What the cap is FOR: `spec.llm.md` is injected VERBATIM into agent
@@ -143,6 +177,8 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // `context --section cli` and `archlang://capabilities` (pinned below), freeing room for BW15.
     // RM9.447 (29,998 → 29,252) cut repeats and longer wordings, and the embedded example's opening
     // comment, freeing room for the entrance steps' height facts and 3D treads (RM9.432).
+    // TR64 (29,959 → 29,445) cut repeats and longer wordings again, for the two forms queued behind the cap;
+    // the test above pins the sentence each fact was left in.
     //
     // The cap is asserted on the in-memory render, in UTF-16 code units, so neither a CRLF
     // checkout nor multi-byte characters count against it. Headroom came from trimming

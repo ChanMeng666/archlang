@@ -81,6 +81,8 @@ export interface CliIo {
   readStdin(): Buffer;
   cwd(): string;
   env: Readonly<Record<string, string | undefined>>;
+  /** Whether a person may be reading: stdout or stderr is a terminal. Absent: no. */
+  terminal?: boolean;
 }
 
 /**
@@ -96,6 +98,7 @@ export function nodeIo(): CliIo {
     readStdin: () => readFileSync(0),
     cwd: () => process.cwd(),
     env: process.env,
+    terminal: Boolean(process.stdout.isTTY || process.stderr.isTTY),
   };
 }
 
@@ -122,6 +125,8 @@ export interface Args {
   jobs?: number;
   /** `-s/--scale`: raster scale for PNG (`preview` defaults to 2). */
   scale?: number;
+  /** Not a flag: `archlang.compile()` of the Python package asked, or a run just like it ({@link fromPythonCompile}). */
+  python?: boolean;
   /** `--install`: auto-install a missing optional render dep, then retry. */
   install?: boolean;
   /** `--overlay <name[,name…]>` (repeatable, joined with commas): draw opt-in overlays (`circulation`, `headroom`: RM9.74's lines, `woflv`: RM9.75's table). */
@@ -226,6 +231,10 @@ export interface Args {
   listTemplates?: boolean;
   /** `--check-updates`: (doctor) also ask the npm registry for the latest version. */
   checkUpdates?: boolean;
+  /** `--sources`: (describe) say where each element is written. */
+  sources?: boolean;
+  /** `--fixtures`: (manifest) print the fixture catalogue's sizes instead. */
+  fixtures?: boolean;
   /** `--help`/`-h`: print the command's help instead of running it (handled in `runCli`). */
   help?: boolean;
   /** First malformed value, kept even if a later occurrence would overwrite it. Help still wins. */
@@ -335,6 +344,8 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--rules": { key: "rules", kind: "boolean" },
   "--template": { key: "template", kind: "string" },
   "--list": { key: "listTemplates", kind: "boolean" },
+  "--sources": { key: "sources", kind: "boolean" },
+  "--fixtures": { key: "fixtures", kind: "boolean" },
   "--check-updates": { key: "checkUpdates", kind: "boolean" },
 };
 
@@ -825,6 +836,38 @@ export function echoList(items: readonly (string | number)[]): string {
   const shown = items.slice(0, ECHO_CAP);
   const more = items.length - shown.length;
   return `${shown.join(", ")}${more > 0 ? `, … (+${more} more)` : ""}`;
+}
+
+/**
+ * Whether `archlang.compile()` of the Python package started this run. The package sets
+ * `ARCHLANG_PYTHON_ENTRY` for its `archlang` command too, whose user types flags, so the arguments must be
+ * exactly the ones `compile()` passes, with no terminal on either output (`short-names/pypi/src/archlang/_run.py`).
+ * That user can still type exactly those with both outputs redirected, which nothing here tells apart.
+ */
+export function fromPythonCompile(argv: readonly string[], io: CliIo): boolean {
+  if (!io.env.ARCHLANG_PYTHON_ENTRY || io.terminal) return false;
+  const [cmd, input, out, target, level, ...rest] = argv;
+  if (cmd !== "compile" || input !== "-" || out !== "-o" || target !== "-" || rest.length > 0) return false;
+  return level === undefined || /^--level=-?\d+$/.test(level);
+}
+
+/**
+ * A storey problem of `archlang.compile()`: exit 3, as on the command line. Without a terminal, the package's
+ * `archlang compile - -o -` with its output redirected (a CI step) looks the same ({@link fromPythonCompile}), so
+ * the message and the usage give both spellings.
+ */
+export function pythonLevelError(io: CliIo, want: number | undefined, levels: readonly number[]): number {
+  const have = echoList(levels);
+  const spelled = (n: number | undefined): string => `\`level=${n}\` in Python, \`--level ${n}\` on the command line`;
+  const msg =
+    want === undefined
+      ? `this plan has ${levels.length} levels (${have}), and one SVG holds one storey — name the one to draw: ${spelled(levels[0])}`
+      : levels.length === 0
+        ? `level ${want} was asked for (${spelled(want)}), but this plan declares no \`level\` blocks (it is single-storey) — leave it out`
+        : `unknown level ${want} (plan has ${have}) — name one of them: ${spelled(levels[0])}`;
+  const code = usageErrorFor(io, "compile", msg);
+  io.stderr.write("usage in Python: archlang.compile(source, *, level=None, timeout=None)\n");
+  return code;
 }
 
 /** The exit-3 usage error for a `--level <n>` that the plan does not declare. */

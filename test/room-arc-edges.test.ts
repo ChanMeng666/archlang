@@ -82,9 +82,9 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  * with that undone it reproduces the previous pin `90e952c9…` (`test/dxf-pin-projection.test.ts`).
  */
 // RM9.775 (RM-D400): the exported plan now includes the explicit `north up` in the bay fixture.
-// RM9.995, RM9.989, RM9.1024 (owner-approved re-pin, was 484789de): the export gained the optional keys
-// `defaults`, `on` and `circle`; with them stripped an example's document keeps its earlier digest
-// (`test/plan-json-footprints.test.ts`).
+// RM9.995, RM9.989, RM9.1024 (owner-approved re-pin, was 484789de on main at dc4a7fdfd): the export gained
+// the optional keys `defaults`, `on` and `circle`. Proof against main's own export of this fixture: with
+// those keys stripped the document is byte for byte main's.
 const PLAN_JSON_PIN = "f9a8366465f8f76a4852e7e7bdb7364049fb19f74fa1d51c5a5f00322f7c82c5";
 // RM9.45: net stamps and updated note (was 34709126); the Bay Bungalow sheet gained one area-basis note (was 6d9f136e; dxf-pin-projection.test.ts).
 // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was ac4d7047).

@@ -36,7 +36,7 @@ import type { Diagnostic, PlanNode, SceneSummary } from "archlang";
 import type { ActionsHandle } from "./actions.js";
 import type { CompileClient, CompileRequest, CompileResult, DrawingFrame, PlanFacts } from "./compile-worker.js";
 import type { ChecksPanel } from "./checks-panel.js";
-import type { EditMode } from "./edit-mode.js";
+import type { EditMode, LintedPlan } from "./edit-mode.js";
 import { createPreview } from "./preview.js";
 import {
   type LevelPage,
@@ -672,6 +672,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
     ([m, c]) => {
       edit = m.mountEditMode({
         doc: currentSource(),
+        facts: analysis?.ok && analysis.source === currentSource() ? lastSummary : null,
         inspectAt(offset) {
           inspectRequest = { text: currentSource(), offset };
           selectStorey("all");
@@ -932,7 +933,7 @@ const showingAll = () => in3d() && selectedLevel === null && (lastPages?.length 
  * `whole` is null while that drawing's facts are owed: `describe()` had not loaded when it was made.
  */
 let analysis:
-  | { seq: number; source: string; ok: boolean; whole: SceneSummary | null; lint: Diagnostic[] | null }
+  | { seq: number; source: string; ok: boolean; whole: SceneSummary | null; lint: LintedPlan | null }
   | undefined;
 /** The facts of the drawing on screen are still to come, or did not; undefined once they are in. */
 let factsOwed: "pending" | "failed" | undefined;
@@ -1393,7 +1394,8 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
       refit ? p?.show(source, previewLevel(), drawnFor(source)) : p?.update(source, previewLevel(), drawnFor(source)),
     );
   if (analysis?.source !== source || levelWas !== activeLevel) statusDismissed = false;
-  analysis = { seq: req.seq, source, ok, whole: result.whole, lint: result.lint };
+  analysis = { seq: req.seq, source, ok, whole: result.whole, lint: null };
+  if (result.lint) analysis.lint = { diagnostics: result.lint, profile: req.lintProfile! };
   setFactsOwed(result.whole ? undefined : "pending");
   updateAnalysis();
   if (!result.whole) loadFacts(req.seq);

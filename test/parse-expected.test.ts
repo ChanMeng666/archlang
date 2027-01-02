@@ -204,7 +204,7 @@ suite("expected at each kind of failure", () => {
 
   it("on a statement's line, the clauses the statement would still have read, and the hinted word", () => {
     const d = parseError(plan('room id=r at (0,0) size 10x10 lable "x"'));
-    expect(d.expected).toEqual([...PLAN_WORDS, "<name>", "}", "size", "label", "floor", "uses"]);
+    expect(d.expected).toEqual([...PLAN_WORDS, "<name>", "}", "size", "label", "floor", "floor_offset", "uses"]);
     expect(d.hints).toEqual(["did you mean `label`?"]);
     // After a `uses` list, any use, on any line.
     const after = parseError(plan("room id=r at (0,0) size 10x10 uses living", ","));

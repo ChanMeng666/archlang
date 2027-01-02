@@ -81,16 +81,21 @@ suite("a default is not written back as the author's", () => {
     expect(lower(again)).toEqual(lower(CARD));
   });
 
-  it("a cased opening's default head follows its wall after the way back", () => {
+  // A cased opening that writes no `head` carries none (RM9.975), so there is nothing to name a default.
+  it("a cased opening's default head is left out, and follows its wall after the way back", () => {
     const src = (h: number) =>
       plan(
         `  wall id=p partition thickness 100 height ${h} { (0,0) (4000,0) }\n  opening id=o on p at center width 900`,
       );
     const { json } = exported(src(2600));
-    expect(opening(json, "o")).toMatchObject({ head: 2600, defaults: ["head"] });
+    expect(opening(json, "o").head).toBeUndefined();
+    expect(opening(json, "o").defaults).toBeUndefined();
     const again = back(json);
     expect(again).not.toContain("head");
-    expect(opening(planToJson(again.replace("height 2600", "height 2300")).json!, "o").head).toBe(2300);
+    // Nothing of the opening's is written, so it follows whatever its wall becomes.
+    expect(again).toContain("height 2600");
+    expect(compile(again).svg).toBe(compile(src(2600)).svg);
+    expect(compile(again.replace("height 2600", "height 2300")).svg).toBe(compile(src(2300)).svg);
   });
 
   it("does not write the default storey height where another statement writes a height", () => {

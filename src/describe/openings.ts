@@ -8,6 +8,7 @@
 import type { StepStop } from "../lint/plan-steps.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RWindow } from "../ir.js";
+import { headAboveStorey, sillAboveStorey } from "../opening-floor.js";
 import { relationText } from "../opening-relation.js";
 import { connectorConnection, type RoomBox } from "../analyze.js";
 import { reportedSpaces } from "../analyze/access-graph.js";
@@ -64,7 +65,7 @@ export function doorSummaries(
       ...(heights && d.sill !== undefined
         ? { sill: atMicron(d.sill), head: atMicron(d.head), level: atMicron(floor + d.sill) }
         : heights
-          ? { head: d.head }
+          ? { head: headAboveStorey(d) }
           : {}),
       ...centrelineAt(d),
     };
@@ -106,7 +107,13 @@ export function windowSummaries(
       ...(w._corner?.with !== undefined ? { corner_with: w._corner.with } : {}),
       facing: toCompass(facingPage, northTurns),
       ...(northTurns !== 0 ? { facingPage } : {}),
-      ...(heights ? { sill: w.sill, ...(w._sillAuthored ? {} : { sill_default: true as const }), head: w.head } : {}),
+      ...(heights
+        ? {
+            sill: sillAboveStorey(w),
+            ...(w._sillAuthored ? {} : { sill_default: true as const }),
+            head: headAboveStorey(w),
+          }
+        : {}),
     };
   });
 }
@@ -127,7 +134,7 @@ export function openingSummaries(
       ...(straddles ? { straddles } : {}),
       width: o.width,
       ...(o._relation ? { relation: relationText(o._relation) } : {}),
-      ...(heights ? { head: o.head } : {}),
+      ...(heights ? { head: headAboveStorey(o) } : {}),
       ...centrelineAt(o),
     };
   });
