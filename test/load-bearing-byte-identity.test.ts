@@ -734,7 +734,8 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/storeys-eaves-overflow.arch", "a8263b0599801344b6f2193e3205ded85c8cb94f008ad774cfed3c61d73a20a3"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 56e36c71). RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default`; RM9.551: lint hints name a change that was tried (was fc0be8ba)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b9a594bc).
-  // RM9.1071: the note on room areas is moved off the garage door, and no other byte (was 08b66b69).
+  // RM9.1071: the note on room areas is moved off the garage door (was 08b66b69). This follows from the page's DXF pin
+  // above, which `test/dxf-area-note.test.ts` puts back to its old value; no test puts this one back by itself.
   ["test/fixtures/wall-closure/annex-garage.arch", "5deb4980d1bd00365b5a01b2e22ebe58a06d1f04f382cab3ded9e7ef42489e7b"], // RM9.510: a free wall end stops on its last point (was 9906d40d). RM1.5b: a printed negative half rounds away from zero (was 34d69cad)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 56df68a5).

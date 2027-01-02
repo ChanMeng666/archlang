@@ -11,7 +11,7 @@ import type { ScenePrim } from "../src/scene.js";
 import { corpusFiles } from "./helpers/corpus.js";
 import { sha256 } from "./helpers/digest.js";
 import { areaNoteOver } from "./helpers/dxf-area-note.js";
-import { dxfStructureProblems } from "./helpers/dxf.js";
+import { dxfSection, dxfStructureProblems } from "./helpers/dxf.js";
 
 const DOOR = "door id=d at (1000,4000) width 900 wall e swing out";
 const plan = (body: string, head = "") => `plan "Note" {
@@ -24,37 +24,64 @@ const scenes = (src: string, dir: string): Scene[] => {
   const r = compile(src, { world: makeNodeWorld(dir) });
   return r.pages?.map((p) => p.scene) ?? (r.scene ? [r.scene] : []);
 };
-const read = (src: string) => {
+const written = (src: string): string => {
   const r = compile(src, { noCache: true });
   expect(r.errors).toEqual([]);
   const dxf = toDxf(r.scene!);
   expect(dxfStructureProblems(dxf)).toEqual([]);
-  return areaNoteOver(dxf)!;
+  return dxf;
+};
+const read = (src: string) => areaNoteOver(written(src))!;
+/** The two corners `$EXTMIN` and `$EXTMAX` state. */
+const extents = (dxf: string) => {
+  const header = dxfSection(dxf, "HEADER");
+  const corner = (name: string) => {
+    const at = header.findIndex(([code, v]) => code === 9 && v === name);
+    expect(header.slice(at + 1, at + 3).map(([code]) => code)).toEqual([10, 20]);
+    return [Number(header[at + 1]![1]), Number(header[at + 2]![1])] as const;
+  };
+  const [minX, minY] = corner("$EXTMIN");
+  const [maxX, maxY] = corner("$EXTMAX");
+  return { minX, minY, maxX, maxY };
 };
 
 describe("the DXF's note on room areas", () => {
-  const row = ["hinge left", "hinge right", "hinge left"].map(
-    (hinge, i) => `door id=d${i} at (${900 + i * 1600},4000) width 1200 wall e swing out ${hinge}`,
-  );
+  const doors = (y: number, id: string) =>
+    ["hinge left", "hinge right", "hinge left"]
+      .map((hinge, i) => `door id=${id}${i} at (${900 + i * 1600},${y}) width 1200 wall e swing out ${hinge}`)
+      .join("\n  ");
+  const front = doors(4000, "d");
+  const TITLE = 'title { project "Tower" drawn_by "ABC" date "2026-01-01" }';
+  const TABLES = 'title { project "T" }\n  schedule rooms\n  schedule openings\n  legend';
   it.each([
-    ["one door (HUNT-66, finding 3)", plan(DOOR)],
-    ["the other hinge", plan(`${DOOR} hinge right`)],
-    ["doors all along the front", plan(row.join("\n  "))],
-    ["a title block", plan(DOOR, 'title { project "Tower" drawn_by "ABC" date "2026-01-01" }')],
-    [
-      "doors all along, a title block and tables",
-      plan(row.join("\n  "), 'title { project "T" }\n  schedule rooms\n  schedule openings\n  legend'),
-    ],
-    ["a small sheet", plan(row.join("\n  "), "paper a4 landscape\n  scale 1:50")],
-  ])("is clear of %s", (_, src) => {
-    const plain = read(plan(""));
-    const note = read(src);
+    ["one door (HUNT-66, finding 3)", DOOR, ""],
+    ["the other hinge", `${DOOR} hinge right`, ""],
+    ["doors all along the front", front, ""],
+    ["a title block", DOOR, TITLE],
+    ["doors all along, a title block and tables", front, TABLES],
+    ["a small sheet", front, "paper a4 landscape\n  scale 1:50"],
+  ])("is clear of %s, at the size it has without doors", (_, body, head) => {
+    const plain = read(plan("", head));
+    const note = read(plan(body, head));
     expect(note.over).toEqual([]);
     expect(note.others).toBeGreaterThan(plain.others);
-    // Close by, and never made smaller to fit.
-    const size = /paper/.test(src) ? note.size : plain.size;
-    expect(note.size).toBeCloseTo(size, 3);
-    expect(note.rest.minY - note.box.maxY).toBeLessThan(2 * note.size);
+    expect(note.size).toBeCloseTo(plain.size, 3);
+  });
+
+  it("goes under everything drawn when doors fill the front and the back, and the extents hold it", () => {
+    const plain = read(plan(""));
+    const dxf = written(plan(`${front}\n  ${doors(0, "b")}`));
+    const note = areaNoteOver(dxf)!;
+    expect(note.over).toEqual([]);
+    expect(note.size).toBeCloseTo(plain.size, 3);
+    // The file's y is up: under is below the lowest thing drawn, and not far below it.
+    expect(note.box.maxY).toBeLessThan(note.rest.minY);
+    expect(note.rest.minY - note.box.maxY).toBeLessThan(4 * note.size);
+    const ext = extents(dxf);
+    expect(note.box.minX).toBeGreaterThanOrEqual(ext.minX);
+    expect(note.box.minY).toBeGreaterThanOrEqual(ext.minY);
+    expect(note.box.maxX).toBeLessThanOrEqual(ext.maxX);
+    expect(note.box.maxY).toBeLessThanOrEqual(ext.maxY);
   });
 
   it("gives way to each kind of linework through its place, and to none beside it", () => {
@@ -95,18 +122,18 @@ describe("the DXF's note on room areas", () => {
       { t: "arc", ...arc, start: p(cx + 300, cy + 300.1), end: p(cx - 300, cy + 300.1), sweep: 1 },
       { ...fill, region: [around, box(b.x0 - 9, b.y0 - 9, b.x1 + 9, b.y1 + 9)] }, // in the hatch's hole
     ];
-    const written = (prim: ScenePrim) => {
+    const withNode = (prim: ScenePrim) => {
       const scene = base();
       scene.nodes.push({ layer: "annotations", prim, paint: { stroke: "#000" } });
       return areaNoteOver(toDxf(scene))!;
     };
     for (const prim of through) {
-      const note = written(prim);
+      const note = withNode(prim);
       expect(note.over, JSON.stringify(prim)).toEqual([]);
       expect(note.box, JSON.stringify(prim)).not.toEqual(before.box);
       expect(note.size).toBeCloseTo(before.size, 3);
     }
-    for (const prim of beside) expect(written(prim).box, JSON.stringify(prim)).toEqual(before.box);
+    for (const prim of beside) expect(withNode(prim).box, JSON.stringify(prim)).toEqual(before.box);
   });
 
   it("moves only the note: with its place put back, the pinned DXF it moved is the one before", () => {
