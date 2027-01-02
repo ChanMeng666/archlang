@@ -77,7 +77,7 @@ export const doorwayBlocked: LintRule = {
       if (d.doorKind === "garage") continue;
       const hit = blockedApproach(d, ctx);
       if (!hit) continue;
-      const { blocker, depth, gap, short } = hit;
+      const { blocker, depth, gap, short, astride } = hit;
       if (blocker.kind === "column") {
         out.push(columnBlocks(ctx, d, blocker, hit, () => true));
         continue;
@@ -91,7 +91,7 @@ export const doorwayBlocked: LintRule = {
           ...ctx.at(d),
           message: `Doorway is blocked — the approach needs ${mm(depth)} mm clear on each side but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
           hints: [
-            moveClear(`"${gn}"`, blocker, short, others),
+            moveClear(`"${gn}"`, blocker, short, others, astride),
             ...othersToo(blocker, others),
             ...shrinks(
               ctx,
@@ -123,7 +123,7 @@ export const doorwayBlocked: LintRule = {
       const counts = (f: RFurniture): boolean => !isServiceCounter(f.category);
       const hit = blockedApproach(o, ctx, counts);
       if (!hit) continue;
-      const { blocker, depth, gap, short } = hit;
+      const { blocker, depth, gap, short, astride } = hit;
       if (blocker.kind === "column") {
         out.push(columnBlocks(ctx, o, blocker, hit, counts));
         continue;
@@ -139,7 +139,7 @@ export const doorwayBlocked: LintRule = {
           ...ctx.at(o),
           message: `${name[0]!.toUpperCase()}${name.slice(1)} is blocked — the approach needs ${mm(depth)} mm clear on each side but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
           hints: [
-            moveClear(ref, blocker, short, others),
+            moveClear(ref, blocker, short, others, astride),
             ...othersToo(blocker, others),
             ...shrinks(
               ctx,
@@ -176,9 +176,21 @@ type PieceShort = ReturnType<typeof piecesInApproach>[number];
 const MAX_OTHERS_NAMED = 3;
 
 /** The line that moves `f`, which the source calls `ref`, `short` mm clear of the opening. An island and its stools move
- *  as one, as far as the one of them that is furthest in, and `repair` moves an island by its worktop alone. */
-function moveClear(ref: string, f: RFurniture, short: number, others: readonly PieceShort[]): string {
+ *  as one, as far as the one of them that is furthest in, and `repair` moves an island by its worktop alone. An outline
+ *  on both sides of the wall (`astride`) gets clear only along it. */
+function moveClear(
+  ref: string,
+  f: RFurniture,
+  short: number,
+  others: readonly PieceShort[],
+  astride: boolean | undefined,
+): string {
   const own = others.filter((o) => sameIsland(o.piece, f));
+  if (astride || own.some((o) => o.astride)) {
+    const stools = f._seat || own.length > 0;
+    const what = stools ? (islandOf(f) ?? `island "${f.id}" and its stools`) : ref;
+    return `Move ${what} along the wall until no part of it is in front of the opening: it stands on both sides of the wall, so moving it off one face brings it nearer the other.`;
+  }
   if (!f._seat && own.length === 0)
     return `Move ${ref} ${mm(short)} mm clear of the opening — \`${CLI_NAME} repair\` computes the smallest clearing shift.`;
   const by = mm(maxOf([short, ...own.map((o) => o.short)]));
@@ -196,7 +208,11 @@ function othersToo(f: RFurniture, all: readonly PieceShort[]): string[] {
     else if (o.short > others[k]!.short) others[k] = o;
   }
   if (others.length === 0) return [];
-  const named = others.slice(0, MAX_OTHERS_NAMED).map(({ piece, short }) => `${pieceRef(piece)} ${mm(short)} mm`);
+  const named = others
+    .slice(0, MAX_OTHERS_NAMED)
+    .map(({ piece, short, astride }) =>
+      astride ? `${pieceRef(piece)} along the wall` : `${pieceRef(piece)} ${mm(short)} mm`,
+    );
   const rest = others.length - named.length;
   const list = [...named, ...(rest > 0 ? [`${rest} other piece${rest > 1 ? "s" : ""}`] : [])];
   return [
