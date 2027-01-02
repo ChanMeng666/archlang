@@ -61,13 +61,11 @@ jobs:
   # `scripts/ci-push-range.mjs` finds the range usable: `before` a full non-zero SHA, the push
   # not forced, `before` a strict ancestor of the pushed commit, at least one changed file, and
   # every push run of this workflow for `before` completed `success` (so a docs push onto a
-  # `before` whose run is red runs in full, stays red and deploys nothing). Any doubt, error or
-  # failed step: the push runs in full, as before. A records run re-reads the run of its direct
-  # `before` when it ends (the `Node 22` aggregator, newest attempt) and fails if that run has been
-  # re-run and is red or still running, or if GitHub gives no answer. It does not follow a chain
-  # of records runs back to the last full run: a full run re-run to red after a records run leaned
-  # on it is seen by that re-run's own red result and by nightly's `full-matrix`, not by later
-  # records runs. A records push run
+  # `before` whose run is red runs in full, stays red and deploys nothing), and, when `before`'s run
+  # is itself records-only, so did each one behind it on the first-parent line, back to the last
+  # full or proven run. Any doubt, error or failed step: the push runs in full, as before. A
+  # records run re-reads the same runs when it ends (the `Node 22` aggregator, newest attempts) and
+  # fails if one has been re-run and is red or still running, or if GitHub gives no answer. A records push run
   # proves nothing for ci-proven.mjs: it reads only `pull_request` runs, and its skipped leaves
   # run a "nothing to run on this leg" step.
   #
@@ -157,8 +155,8 @@ jobs:
         run: node scripts/ci-proven.mjs
 
       # Fail-open conditions (scripts/ci-push-range.mjs states them): `before` a full non-zero SHA,
-      # not forced, a strict ancestor of the pushed commit, a non-empty diff, and `before`'s own push
-      # run of this workflow green.
+      # not forced, a strict ancestor of the pushed commit, a non-empty diff, and the push runs of this
+      # workflow green from `before` back to the last full or proven one.
       - name: Can the push's changed paths be classified?
         id: range
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -282,9 +280,8 @@ jobs:
   # (about 0.6 min), so it is the leg's pole by about that much: test/sequencer.ts balances only
   # the tests, by ESTIMATED cost (recorded seconds, a file the table lacks at its median), to
   # within one file's estimate. test/sequencer.test.ts pins the extra steps to the last shard.
-  # `node-20-tests` is the same job
-  # on Node 20; two job ids, not one matrix, so each `Node <n>` aggregator below reads only
-  # its own shards' result (a matrix job's result combines every leg).
+  # Node 18 uploads its own timings. Node 20 uses the Node 22 table.
+  # Separate job ids let each `Node <n>` aggregator read only its own shards' result.
   node-18-tests:
     name: Node ${{ matrix.node }} tests ${{ matrix.shard }}/7
     runs-on: ubuntu-latest
@@ -327,13 +324,27 @@ jobs:
       # is still report-only. Every leg runs the plain suite, the pass/fail signal.
       # `--shard` balances by recorded duration (test/sequencer.ts), as on Node 22.
       - name: Test
-        run: npx vitest run --shard=${{ matrix.shard }}/7
+        env:
+          TEST_DURATIONS_OUT: node18-test-durations-${{ matrix.shard }}.json
+        run: npx vitest run --shard=${{ matrix.shard }}/7 --reporter=default --reporter=github-actions --reporter=./test/durations-reporter.ts
+
+      # Only timing uploads may fail without failing a test shard.
+      - name: Upload the shard's per-file durations
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: node18-test-durations-${{ matrix.shard }}
+          path: node18-test-durations-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
       - name: Authorability eval (offline golden regression guard)
         if: matrix.shard == 7
         run: npm run eval:ci
 
-  # `node-18-tests` on Node 20, step for step.
+  # Node 20 uses the default CI table and does not upload a timing map.
   node-20-tests:
     name: Node ${{ matrix.node }} tests ${{ matrix.shard }}/7
     runs-on: ubuntu-latest
@@ -608,12 +619,11 @@ jobs:
             exit 1
           fi
 
-      # The end of a records-only push run (header): every Node 22 job is done, so the push run of
-      # the direct `before` is read once more, its newest attempt (no further back: an earlier full
-      # run re-run to red is not seen here). A failure fails this required check and with it the
+      # The end of a records-only push run (header): every Node 22 job is done, so the push runs from
+      # `before` back to the last full or proven one are read once more, newest attempts. A failure fails this required check and with it the
       # run, which deploy.yml and main-red.yml read. The start's read (`changes`) fails open, since
       # doubt there still runs every leg; this one fails closed, since the platform legs were already
-      # skipped on `before`'s word.
+      # skipped on their word.
       - name: Check out the push scripts
         if: needs.changes.outputs.records_push == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -893,7 +903,21 @@ jobs:
         run: npm ci
 
       - name: Test
-        run: npx vitest run --shard=${{ matrix.shard }}/7
+        env:
+          TEST_DURATIONS_OUT: windows-test-durations-${{ matrix.shard }}.json
+        run: npx vitest run --shard=${{ matrix.shard }}/7 --reporter=default --reporter=github-actions --reporter=./test/durations-reporter.ts
+
+      # Only timing uploads may fail without failing a test shard.
+      - name: Upload the shard's per-file durations
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-test-durations-${{ matrix.shard }}
+          path: windows-test-durations-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
       - name: Generated artifacts are in sync
         if: matrix.shard == 7

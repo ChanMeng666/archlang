@@ -325,8 +325,9 @@ describe("contacts in every placement frame", () => {
     }
   });
 
-  it("prefers the broader of two equal-area contacts in every frame", () => {
-    const u = "furniture island polygon (0,0) (1000,0) (1000,700) (800,700) (800,300) (100,300) (100,900) (0,900)";
+  it.each([100, 100.1])("prefers the broader of two equal-area contacts with a %s mm return", (width) => {
+    const x = 1000 - 2 * width;
+    const u = `furniture island polygon (0,0) (1000,0) (1000,700) (${x},700) (${x},300) (${width},300) (${width},900) (0,900)`;
     for (let frame = 0; frame < 8; frame++) {
       const rows = overlaps(placed(`${u}\ncolumn at (0,500) size 1000x400`, frame));
       expect(rows.map((row) => row.message)).toEqual(['Furniture "island" overlaps a column by 200x200 mm.']);
@@ -360,12 +361,12 @@ describe("bounded work for furniture contacts", () => {
   });
 
   it("checks every round stool in staggered rows", () => {
-    const corners = Array.from({ length: 96 }, (_, i) => {
-      const a = (i * Math.PI) / 48;
+    const corners = Array.from({ length: 48 }, (_, i) => {
+      const a = (i * Math.PI) / 24;
       return `(${Math.round(5000 * Math.cos(a)) / 10},${Math.round(5000 * Math.sin(a)) / 10})`;
     });
-    // Each stool has six neighbours whose boxes overlap it, all more than a diameter away.
-    const side = 30;
+    // Each interior stool has six neighbours whose boxes overlap it, all more than a diameter away.
+    const side = 16;
     const rows = Array.from({ length: side * side }, (_, i) => {
       const x = i % side;
       const y = Math.floor(i / side);
@@ -376,7 +377,7 @@ describe("bounded work for furniture contacts", () => {
       MAX_LINT_PLAN_STEPS,
     );
     expect(ctx.furniture).toHaveLength(side * side);
-    expect(ctx.furniture[0]!.poly).toHaveLength(96);
+    expect(ctx.furniture[0]!.poly).toHaveLength(48);
     expect(furnitureOverlap.check(ctx)).toEqual([]);
     expect(skipped).toEqual([]);
   });

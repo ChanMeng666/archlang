@@ -85,14 +85,17 @@ interface Contact {
   patch: BBox;
 }
 
-/** Break equal areas by the shorter side, then by width for congruent spans. */
+/** Compare measured sizes at vertex precision so placement rounding cannot decide a tie.
+ *  Break equal areas by the shorter side, then by width for congruent spans. */
 function broader(a: BBox, b: BBox): boolean {
-  const area = a.w * a.h - b.w * b.h;
-  const short = Math.min(a.w, a.h) - Math.min(b.w, b.h);
-  return (area || short || a.w - b.w) > 0;
+  const aw = Math.round(a.w / VERTEX_EPS);
+  const ah = Math.round(a.h / VERTEX_EPS);
+  const bw = Math.round(b.w / VERTEX_EPS);
+  const bh = Math.round(b.h / VERTEX_EPS);
+  return (aw * ah - bw * bh || Math.min(aw, ah) - Math.min(bw, bh) || aw - bw) > 0;
 }
 
-/** Two simple rings only cross between their own edges. Charge the reads together and
+/** Only edges from different simple rings can cross. Charge the reads together and
  *  each new cut before storing it. The same crossing supplies both axis projections. */
 function contactCuts(a: readonly Point[], b: readonly Point[], pairs: StoreyAllowance): Point[] | undefined {
   if (!pairs.take(pairReads(a.length * b.length))) return undefined;
