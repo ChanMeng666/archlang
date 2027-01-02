@@ -183,11 +183,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   they check where it stopped and which sidebar group is open. A digest row whose plan name starts with `access`
   keeps its comment on the line above, and a test says so, because the nightly secret scan read such a row with a
   comment after it as a key.
-- `suggest` can judge by the rules you lint with. `archlang suggest --profile <name>`, the MCP tool's `profile`
-  and `suggestTopology(source, { profile, ruleset })` take what `lint` takes. Openings are then tried and
-  ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
-  `accessibility-advisory`) and walls and rooms are matched at their `tolMm`. The playground uses the profile
-  chosen in Lint. With no profile or ruleset you get the suggestions the default rules give.
 
 ## [1.91.0] - 2027-01-02
 
