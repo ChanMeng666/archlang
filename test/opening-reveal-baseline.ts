@@ -141,7 +141,8 @@ export const PLAN_JSON_FMT: readonly (readonly [digest: string, plan: string])[]
   // RM9.995: Plan JSON marks what the plan did not write, and keeps `on` and `circle` (was a109df3e).
   ["75f14161b398dbc03eff50c7b922d0845dde9e86799a0ad36b23508512692fdb", "examples/garden-loft.arch"],
   // RM9.995: Plan JSON marks what the plan did not write, and keeps `on` and `circle` (was 9472a2c7).
-  ["0a9d45ffdf6342a5f3945b3b4c9123c200bf33e0767cc82d1034b023460b8f69", "examples/hexagon-pavilion.arch"],
+  // RM9.1103: this example's sliding door writes `slide right` (was 0a9d45ff).
+  ["2986f853cd5d21d3309a500f2a0c74dce261893f4ba49568effe6eb235a08fe8", "examples/hexagon-pavilion.arch"],
   // RM9.995: Plan JSON marks what the plan did not write, and keeps `on` and `circle` (was a9a20d6d).
   ["3af263ef90fda1f7968e3369062f9500d74555384ffd6bf6d75eb4c3fbb0ebdf", "examples/hillside-villa.arch"],
   // RM9.995: Plan JSON marks what the plan did not write, and keeps `on` and `circle` (was 1bf08719).
@@ -221,7 +222,8 @@ export const PLAN_JSON_FMT: readonly (readonly [digest: string, plan: string])[]
   // RM9.995: Plan JSON marks what the plan did not write, and keeps `on` and `circle` (was 64688cf1).
   ["bf408d4b26a0907e77e8f3c1ce8b1437c8c9e3cb7c382fa76e25e655400f8282", "examples/showcase/first-room.arch"],
   // RM9.995: Plan JSON marks what the plan did not write, and keeps `on` and `circle` (was 9b81d593).
-  ["dafcf7abb372c3163f6c791453195ee2d20234a9cf3b1a1b7d6259bb3a07e46e", "examples/showcase/garden-cottage.arch"],
+  // RM9.1103: this example's sliding door writes `slide right` (was dafcf7ab).
+  ["186a31398644bca078e357faa4dbdf8c1e61cadd430c66fe4392664ce5789ec9", "examples/showcase/garden-cottage.arch"],
   // RM9.995: Plan JSON marks what the plan did not write, and keeps `on` and `circle` (was 461af91d).
   ["020ebb7f9ba2a0ae00a887058cbe3e34160ab6afbea838137a817a071fe9c84f", "examples/showcase/garden-courtyard.arch"],
   // RM9.995: Plan JSON marks what the plan did not write, and keeps `on` and `circle` (was 6d85cd17).

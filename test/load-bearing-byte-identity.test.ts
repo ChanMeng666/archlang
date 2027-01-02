@@ -105,7 +105,8 @@ const WRITER_DXF = new Map<string, string>([
 
   // RM9.641 DXF with RM9.630 parallel jambs (was 2ed63973).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6c674bd3).
-  ["examples/hexagon-pavilion.arch", "a67a5af33e09e89acb2d31a595a159029c887a0fd369bc84f8640770a0ea1c57"], // RM9.949 (was 103fd16b)
+  // RM9.1103: this example's sliding door writes `slide right` (was a67a5af3).
+  ["examples/hexagon-pavilion.arch", "250b59e0fe73aa51c1a12f969e47f7984eb4aef6062a77214c8597ab2e274e35"], // RM9.949 (was 103fd16b)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 882eab9e).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was ae242f63).
@@ -217,7 +218,8 @@ const WRITER_DXF = new Map<string, string>([
   ["examples/showcase/first-room.arch", "6133f7e144a7c96c192d88c7780394ba7c79a286ab4e3b0b4b40f69a3f45261a"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was c4a547c9).
-  ["examples/showcase/garden-cottage.arch", "2ecfa2e6046f296c8a9be3af0892a564f698c20a5e68ec7d095a86bdd8d43f8c"],
+  // RM9.1103: this example's sliding door writes `slide right` (was 2ecfa2e6).
+  ["examples/showcase/garden-cottage.arch", "95194a03cd99725445cad0c69468f130598f73334c0c5c43d9e537bf7a7ea66c"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b12eecab).
   ["examples/showcase/garden-courtyard.arch", "286374a6ac118a665bc7028fb922409f82515133803bdbedabd7c861dea8f4cf"], // RM9.949 (was 135430c0)

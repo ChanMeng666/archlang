@@ -1023,7 +1023,8 @@ const worldOf = (name: string) => {
 // RM9.914: colours and pens come before the path; the same operators and pixels (was 37dd48b9).
 // RM9.1070: the walls of four rows have their material, and nothing else moves (was a211e353).
 // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 3cba4319).
-const PDF_CONTENT = "369630477f485638cf8b8051816a9a5d33010a0309f05b20231f97c0fee40c13"; // RM9.949 (was c5514443); RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+// RM9.1103: hexagon-pavilion's sliding door writes `slide right` (was 36963047).
+const PDF_CONTENT = "42182128aa1bc4c5efca56e7a9c01944c0e2714e378991c777d9a7fe7d9b3d01"; // RM9.949 (was c5514443); RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {
