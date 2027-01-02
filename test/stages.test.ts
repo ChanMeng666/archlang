@@ -157,6 +157,7 @@ describe("the stage ladder and the per-rule table", () => {
       W_WALL_FACE_OVERRUN: "walls",
       W_DOOR_OFF_WALL: "openings",
       W_WINDOW_OFF_WALL: "openings",
+      W_OPENING_HOST_TIE: "openings",
       W_OPENING_OFF_WALL: "openings",
       W_SWING_ROOM_NOT_ADJACENT: "openings",
       W_UNKNOWN_FURNITURE: "fixtures",

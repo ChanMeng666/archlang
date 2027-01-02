@@ -750,6 +750,20 @@ itself.** A component that needs to touch its surroundings takes the reference
 as a parameter, or the parent draws the connecting element — as
 `examples/museum-wings.arch` does with its hall doors.
 
+**One exception: a door with no wall of its own.** A `door`, `window` or `opening`
+written at a point (`at (x,y)`) in a component, which lies on none of the walls
+that component can see, is hosted after placement by the nearest wall of the plan
+within reach of its placed point, as the same statement written in the plan would
+be. The wall is cut, the door is `between` the rooms on its two sides, and
+`W_NO_ENTRANCE` counts it. So a component can be an entrance set or a bay of
+windows, and the plan draws the walls. The component's statements still see
+nothing outside: `wall <id>` and `on <wall>` name only its own walls, and
+`swing into`, `swing inward` and an inherited head read only what it can see
+(`wall exterior` and the other categories do filter the plan's walls). Where two
+different walls are equally near, neither is cut and `W_OPENING_HOST_TIE` says how
+to choose. A curved wall segment does not host this way. Too far from every wall,
+the opening is as it was.
+
 Reaching in is not only by id. Every rule that searches walls or rooms by position
 or category finds the instances a component places, exactly as the same rule at
 the plan level finds the plan's instances: a door, window or opening hosted by

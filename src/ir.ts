@@ -87,6 +87,7 @@ import { idToken } from "./identity.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
 import type { WallSegment } from "./geometry.js";
 import { hostInfoForWalls, WallGrid } from "./geometry.js";
+import { hostAfterPlacement, OFF_WALL_CODES } from "./ir/late-host.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
 import type { ResolvedSheet, SheetFitInput } from "./sheet.js";
@@ -2631,6 +2632,26 @@ function resolveBody(
   let oldWindow: RRoofWindow | undefined, standingWindow: RRoofWindow | undefined;
   let oldRoofs = 0,
     standingRoofs = 0;
+  // An opening born in an instance that lies on none of its component's walls is asked of the
+  // plan's, now that every wall is carried and the root has resolved (RM9.996, ADR 0016 §3).
+  hostAfterPlacement(
+    entries,
+    walls,
+    // One that read the error value is dropped below with its reports: it is asked nothing.
+    (e) => dropped.has(e) || e.poisoned === true,
+    (e) => {
+      chargeSteps(diagnostics.length);
+      for (let i = diagnostics.length - 1; i >= 0; i--) {
+        const d = diagnostics[i]!;
+        if (d.code !== undefined && OFF_WALL_CODES.has(d.code) && ownerOf.get(d) === e) diagnostics.splice(i, 1);
+      }
+    },
+    (d, e) => {
+      activeEntry = e;
+      pushDiag(d);
+      activeEntry = undefined;
+    },
+  );
   const bind = doorRuns(walls);
   const resolvedElements = entries
     .filter((e) => !dropped.has(e))

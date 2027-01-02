@@ -123,6 +123,7 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_DOOR_OFF_WALL: "openings",
   W_WINDOW_OFF_WALL: "openings",
   W_OPENING_OFF_WALL: "openings",
+  W_OPENING_HOST_TIE: "openings",
   W_SWING_ROOM_NOT_ADJACENT: "openings",
   // A furniture word that is close to a catalogued kind (RM1.4, U.3).
   W_UNKNOWN_FURNITURE: "fixtures",
