@@ -300,9 +300,12 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
   // The storey's wall segments, connectors, open runs and furniture, each read once below; each
   // index's build and every query are charged by the index itself (`costedOverlapIndex`).
   chargeBoundaryReads(ctx.wallSegs.length + ctx.connectors.length + ctx.openRuns.length + ctx.furniture.length);
-  const straight: PerimeterSegment[] = [];
   const curves: PerimeterSegment[] = [];
-  for (const s of ctx.wallSegs) (s.arc ? curves : straight).push(s);
+  const straight = ctx.wallSegs.filter((s) => {
+    if (!s.arc) return true;
+    curves.push(s);
+    return false;
+  });
   const links = [...ctx.connectors, ...ctx.openRuns];
   const grow = (minX: number, minY: number, maxX: number, maxY: number, by: number): GridBox => ({
     minX: minX - by,
@@ -310,7 +313,15 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
     maxX: maxX + by,
     maxY: maxY + by,
   });
-  const segBoxes = straight.map((s) => segmentBox(s, s.thickness / 2 + WALL_BODY_SLACK_MM + pad));
+  const segBoxes = straight.map((s) =>
+    grow(
+      Math.min(s.a.x, s.b.x),
+      Math.min(s.a.y, s.b.y),
+      Math.max(s.a.x, s.b.x),
+      Math.max(s.a.y, s.b.y),
+      s.thickness / 2 + WALL_BODY_SLACK_MM + pad,
+    ),
+  );
   const linkBoxes = links.map((c) =>
     grow(
       c.at.x,

@@ -804,8 +804,8 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM9.718 (was 2a4f7f04). W_HABITABLE_NO_WINDOW hint only. RM9.893 (was 719bed5e): a gap of ~2800 mm, was ~3000.
+  // RM9.909 (was b72f5818). W_BOUNDARY_NO_WALL measures to end-wall faces.
   [
-    // RM9.909 (was b72f5818). W_BOUNDARY_NO_WALL measures to end-wall faces.
     "3f4d5725a4e5e77b7c15038a195823b8a1e573fa8af729db2784cf511ad1d806",
     "table:floor-materials-plans#FLOOR_MATERIALS_INLINE_ROWS[inline:floor-old-words-rendered]",
   ],
@@ -860,8 +860,8 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 34066543)
+  // RM9.909 (was 6ab2ec5b). The 900 mm clear opening no longer raises W_BOUNDARY_NO_WALL.
   [
-    // RM9.909 (was 6ab2ec5b). The 900 mm clear opening no longer raises W_BOUNDARY_NO_WALL.
     "4a85c09a3c8d677355fab5b46ca8f2434527e1fa31daacf8c6dc5953d46d5b32",
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:floor-on-the-next-line]",
   ],
@@ -1550,8 +1550,8 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 3889d762)
+  // RM9.909 (was bf86abda). W_BOUNDARY_NO_WALL measures to end-wall faces.
   [
-    // RM9.909 (was bf86abda). W_BOUNDARY_NO_WALL measures to end-wall faces.
     "9efa5aecaba922a4eb98f55035646b709fbe26f9da28a3fe3c15111b187c6c2f",
     "table:slab-clear-plans#SLAB_CLEAR_INLINE_ROWS[inline:slab-clear-words-as-names]",
   ],
@@ -1632,8 +1632,8 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM1.5b: a printed negative half rounds away from zero (was 48878edb)
+  // RM9.909 (was b1891472). W_BOUNDARY_NO_WALL measures to end-wall faces.
   [
-    // RM9.909 (was b1891472). W_BOUNDARY_NO_WALL measures to end-wall faces.
     "661b87f9ec98ae9a61a1b3dd1b09183cdc1fe48a58c55e1ce03ab403033f39ce",
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-words-as-names]",
   ],
