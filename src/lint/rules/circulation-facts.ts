@@ -93,9 +93,9 @@ import { doorLandingRect } from "../../geometry/door-rects.js";
 import { maxOf, pushAll } from "../../many.js";
 import { pieceName } from "../../element-name.js";
 
-/** The entrance that holds each room's width, beside the model it was read with. */
 /** What holds a model's walks between two sides of a passage (RM9.984), by room or {@link routeKey}. */
 const passagesOf = new WeakMap<CirculationModel, ReadonlyMap<string, PassageHold>>();
+/** The entrance that holds each room's width, beside the model it was read with. */
 const waysOf = new WeakMap<CirculationModel, ReadonlyMap<string, WayIn>>();
 const modelCache = new WeakMap<LintContext, CirculationModel | null>();
 const nearestCache = new WeakMap<LintContext, CirculationModel | null>();
@@ -2131,9 +2131,6 @@ export const pathTooNarrow: LintRule = {
       if (already(doors ?? (crowd ? [crowd] : null))) continue;
       for (const e of doors ?? (crowd ? [crowd] : [])) reported.add(e.doorId);
       const w = rc.bottleneckClearWidthMm;
-      const sides = doors === null ? sidesOf(r.id, own.has(r.id) ? "full" : "walk") : undefined;
-      if (sides && reported.has(sidesKey(sides))) continue;
-      if (sides) reported.add(sidesKey(sides));
       // On a storey reached only by runs all narrower than the minimum, no door can clear the
       // walk (so none is named), and the hint says the run is what must widen (RM1.3b). The message
       // names the run as THE bottleneck only as it names a door: where widening it alone clears
@@ -2158,6 +2155,9 @@ export const pathTooNarrow: LintRule = {
           ? openRunPinch(ctx, viewOf(r.id), r.id, w, min, undefined, flight ?? undefined)
           : null;
       if (gap && !firstOf(gap)) continue;
+      const sides = doors === null && !gap ? sidesOf(r.id, own.has(r.id) ? "full" : "walk") : undefined;
+      if (sides && reported.has(sidesKey(sides))) continue;
+      if (sides) reported.add(sidesKey(sides));
       out.push({
         severity: "warning",
         code: "W_PATH_TOO_NARROW",

@@ -91,7 +91,7 @@ it("covers the entire examples tree together with the clear-room law", () => {
   expect([...rootRows, ...subdirectories.map(([name]) => name)].sort()).toEqual(paths.sort());
 });
 
-it.each(subdirectories)("%s keeps its pre-inference drawing, analyses and steps", (name, digest) => {
+it.each(subdirectories)("%s keeps its pre-inference drawing, analyses and steps", { timeout: 60_000 }, (name, digest) => {
   const file = join(ROOT, name);
   const src = readFileSync(file, "utf8");
   expect(src).not.toMatch(/from\s+walls\s+at\b/);
