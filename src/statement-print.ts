@@ -299,13 +299,15 @@ export function statementText(s: LeafStatement): Doc {
     case "opening":
       return openingText(s);
     case "furniture": {
-      const pos = s.againstEdge
-        ? `against ${s.againstEdge.edge}${s.againstEdge.offset !== undefined ? ` offset ${exprStr(s.againstEdge.offset)}` : ""}`
-        : s.against
-          ? againstStr(s.against)
-          : s.place
-            ? placeStr(s.place, s.room!)
-            : `at ${ptStr(s.at!)}`;
+      const pos = s.polygon
+        ? `polygon ${s.polygon.map(ptStr).join(" ")}`
+        : s.againstEdge
+          ? `against ${s.againstEdge.edge}${s.againstEdge.offset !== undefined ? ` offset ${exprStr(s.againstEdge.offset)}` : ""}`
+          : s.against
+            ? againstStr(s.against)
+            : s.place
+              ? placeStr(s.place, s.room!)
+              : `at ${ptStr(s.at!)}`;
       const roomTail = s.place ? "" : s.room ? ` in ${s.room}` : "";
       // ADR 0029: `rotate` before `facing` (the pair parses so that resolve can refuse it), then
       // the `clear` zones in their canonical order, then the trailing `in`.
@@ -318,7 +320,8 @@ export function statementText(s: LeafStatement): Doc {
         const depth = s.clear?.[zone];
         return depth === undefined ? "" : ` clear ${zone} ${exprStr(depth)}${allowed(s.clear?.[`${zone}Allow`])}`;
       }).join("");
-      return `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${roomTail}`;
+      const corners = s.clear?.corners ? ` clear corners${allowed(s.clear.cornersAllow)}` : "";
+      return `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${corners}${roomTail}`;
     }
     case "strip": {
       const head = stripHeadStr(s);

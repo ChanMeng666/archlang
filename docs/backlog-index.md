@@ -50,7 +50,7 @@ The `/loop` driver takes the topmost `todo` row and opens that one entry through
 | S.3 | `strip` cannot nest inside `zone`, so strip rooms fall out of the schedule | `todo` | Found while redrawing the showcase | [↗](backlog.md#s3--strip-cannot-nest-inside-zone-so-strip-rooms-fall-out-of-the-schedule--todo) |
 | G.10 | A `place`d plan does not round-trip through Plan JSON (the projection half is done) | `todo` | Found while burning down the gallery items (2026-09-02) | [↗](backlog.md#g10--a-placed-plan-does-not-round-trip-through-plan-json-the-projection-half-is-done--todo) |
 | G.8 | A per-category `style` | `todo` | Found while burning down the gallery items (2026-09-02) | [↗](backlog.md#g8--a-per-category-style--todo) |
-| E.5 | `facing-tie` — a corner or 45° window resolves its tie N/S-first | `declared` | Equivariance findings | [↗](backlog.md#e5--facing-tie--a-corner-or-45-window-resolves-its-tie-ns-first--declared) |
+| E.5 | `facing-tie` — a window on a 45° wall resolves its tie N/S-first | `declared` | Equivariance findings | [↗](backlog.md#e5--facing-tie--a-window-on-a-45-wall-resolves-its-tie-ns-first--declared) |
 | E.11 | `float-translation` — facts change under a pure translation (circulation half closed by W3b) | `todo` | Equivariance findings | [↗](backlog.md#e11--float-translation--facts-change-under-a-pure-translation-circulation-half-closed-by-w3b--todo) |
 | E.15 | `dim-tick-hand` — a mirrored dim draws its ticks on the other diagonal | `declared` | Equivariance findings | [↗](backlog.md#e15--dim-tick-hand--a-mirrored-dim-draws-its-ticks-on-the-other-diagonal--declared) |
 | E.19 | `annotation-overlap-far-translation` — `W_ANNOTATION_OVERLAP` changes under a translation of 1.5 × 10⁶ mm or more | `todo` | Equivariance findings | [↗](backlog.md#e19--annotation-overlap-far-translation--w_annotation_overlap-changes-under-a-translation-of-15--10⁶-mm-or-more--todo) |
@@ -60,7 +60,7 @@ The `/loop` driver takes the topmost `todo` row and opens that one entry through
 | V.5 | 2.0 removal of the axonometric view (phase B) | `todo` | Axonometric view findings | [↗](backlog.md#v5--20-removal-of-the-axonometric-view-phase-b--todo) |
 | V.6 | 2.0 raises the Node floor to 22 | `todo` | Axonometric view findings | [↗](backlog.md#v6--20-raises-the-node-floor-to-22--todo) |
 | N.3 | A tag with every candidate place taken keeps its first place | `todo` | Found while landing the issued-sheet statements (notes, schedule openings) | [↗](backlog.md#n3--a-tag-with-every-candidate-place-taken-keeps-its-first-place--todo) |
-| N.6 | Wide glyphs overrun the NOTES column | `todo` | Found while landing the issued-sheet statements (notes, schedule openings) | [↗](backlog.md#n6--wide-glyphs-overrun-the-notes-column--todo) |
+| N.6 | Letters the width tables do not hold | `todo` | Found while landing the issued-sheet statements (notes, schedule openings) | [↗](backlog.md#n6--letters-the-width-tables-do-not-hold--todo) |
 | N.7 | Sheet tables at extreme sizes | `declared` | Found while landing the issued-sheet statements (notes, schedule openings) | [↗](backlog.md#n7--sheet-tables-at-extreme-sizes--declared) |
 | 6.1 | D4-orbit `reroll` for a component or a `place … mirror` | `todo` | Parked from the algebra programme (2026-09, ADR 0020) | [↗](backlog.md#61--d4-orbit-reroll-for-a-component-or-a-place--mirror--todo) |
 | 6.2 | A `mirror` fact on `describe()` furniture | `todo` | Parked from the algebra programme (2026-09, ADR 0020) | [↗](backlog.md#62--a-mirror-fact-on-describe-furniture--todo) |

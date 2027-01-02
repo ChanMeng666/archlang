@@ -32,8 +32,9 @@ import {
   type RWindow,
 } from "@chanmeng666/archlang";
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine, tessellateLoops } from "../curves.js";
+import { windowSides } from "../mesh/openings.js";
 import { SlabCuts } from "../mesh/slab-cuts.js";
-import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
+import { assetFor, handedAt, isHandedAsset, seatingUnread } from "../mesh/t0.js";
 import { um, umPoint, roundUm } from "../units.js";
 import {
   type Beside,
@@ -258,7 +259,19 @@ function floorOf(r: RRoom, tol: number): Floor {
  */
 function furnitureOf(f: RFurniture, mirrored: ReadonlySet<string> | null, ledger: Assumption[]): Furniture {
   const rotate = f.rotate ?? 0;
-  let asset = assetFor(f.category);
+  let asset = f.poly ? "greybox" : assetFor(f.category);
+  const unread = f.poly ? "furniture-polygon-as-bounding-block" : seatingUnread(asset) && "furniture-seats-not-read";
+  if (unread) {
+    asset = "greybox";
+    ledger.push({
+      kind: "furniture",
+      id: f.id,
+      field: "asset",
+      value: "greybox",
+      provenance: "default",
+      rule: unread,
+    });
+  }
   // Handed at THIS piece's size (its own width and depth: the plan box turned back), so a bicycle
   // stood along its depth, symmetric there, is never greyed for want of its reflection (red-team
   // N3, PR #463).
@@ -953,7 +966,7 @@ function levelOf(
     }
   }
   const voidRails = of("void").flatMap((v) => voidRailOf(v) ?? []);
-  return {
+  const result: Level = {
     level: s.level,
     ...(s.name ? { name: s.name } : {}),
     elevation: um(ir.elevation),
@@ -982,6 +995,23 @@ function levelOf(
     // The axes the plan declares, in the core's label order (DS12); none declared, none written.
     ...(ir.axes?.length ? { axes: ir.axes.map((a): Axis => ({ axis: a.axis, pos: um(a.pos), label: a.label })) } : {}),
   };
+  // Between two chord vertices the point just inside a thick face can
+  // miss a curved floor. Keep the plan's answer through a Scene3D round trip.
+  // An older peer has only the polygon reading.
+  const read = (core as Partial<typeof core>).windowFloorSide;
+  if (read && els.some((r) => r.kind === "room" && (r.circle || r.edges))) {
+    const meshSide = windowSides(result);
+    let sideOf: ReturnType<typeof read> | undefined;
+    for (const o of openings) {
+      if (o.kind !== "window") continue;
+      const w = byId.get(o.id);
+      if (w?.kind !== "window" || !w.host || w.host.thickness < 2 * core.DEFAULT_RULESET.tolMm) continue;
+      sideOf ??= read(els);
+      const side = sideOf(w);
+      if (side !== meshSide(o, um(w.host.thickness))) o.floorSide = side ?? "neither";
+    }
+  }
+  return result;
 }
 
 /** Keep the core objects and ids. Carries name the object, windows name its id. */

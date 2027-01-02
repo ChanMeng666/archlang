@@ -195,7 +195,7 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       courts ??= walledCourts(ir, outdoors, floorOf(ir), MAX_GROUND_WORK);
       return courts.wetKeys?.size ? courts : undefined;
     };
-    const wetCourt = (key: string): boolean => wetCourts()?.wetKeys!.has(key) === true;
+    const wetCourt = (key: string): boolean => wetCourts()?.wetKeys?.has(key) === true;
     const wetAt = (p: Point): string | undefined => {
       const key = wetCourts()?.at(p);
       return key !== undefined && wetCourt(key) ? key : undefined;

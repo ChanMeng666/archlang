@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyLetOverride, compile, describe, impact } from "@chanmeng666/archlang";
-import { diagnosticList, presentDiagnostics } from "./changes.mjs";
+import { diagnosticList, netAreaRows, netAreasText, presentDiagnostics } from "./changes.mjs";
 import { runRevision } from "./host.mjs";
 
 /**
@@ -21,7 +21,8 @@ import { runRevision } from "./host.mjs";
  *
  * - `original-cannot-draw`: the document as it stands does not compile.
  * - `multi-storey`: the plan has two or more `level` blocks; `impact()` lists the storeys above the
- *   lowest in `other_storeys`, which this host does not read, so the reach of the edit cannot be shown. The plan is view-only here.
+ *   lowest in `other_storeys`, and this host reads only `net_areas` there, so the reach of the edit
+ *   cannot be shown in full. The plan is view-only here.
  * - `request`: the request itself is malformed (no target, the target is also protected, or
  *   `protect` is not a list of ids); `field` names the part.
  * - `no-change`: the value is the text the parameter already has; there is nothing to write.
@@ -56,7 +57,8 @@ import { runRevision } from "./host.mjs";
  *   it moved is not known.
  * - `keep-added-or-removed`: the edit makes a `keep` appear or vanish (one inside an `if` that
  *   reads the parameter).
- * - `also-changes`: something other than the target changes; the ids are listed.
+ * - `also-changes`: something other than the target changes, a room that only gains or loses net area
+ *   included; the ids are listed.
  * - `protected-changed`: a protected element changes (`impact()`'s lock); the ids are listed.
  * - `protected-unchecked`: a protected element could not be checked (the lock refused it).
  * - `scope-unproven`: `impact()` could not compare the sides, an element held still that depends
@@ -375,7 +377,12 @@ export function previewEdit(source, request, opts = {}) {
       if (!was.jambs || !now.jambs) block("door-shape-unread", { ids: [req.target] });
       else if (!widenedInPlace(was.jambs, now.jambs)) block("door-moved", { ids: [req.target] });
     }
-    const others = report.changed.filter((c) => c !== mine).map((c) => c.id ?? c.name);
+    const lowest = report.coverage?.elements?.after?.[0] ?? null;
+    const others = [
+      ...report.changed.filter((c) => c !== mine).map((c) => c.id ?? c.name),
+      // Two storeys can use one id, so a room above the lowest is named with its storey.
+      ...netAreaRows(report).map((r) => `${r.id ?? r.name}${r.level === lowest ? "" : ` on storey ${r.level}`}`),
+    ];
     if (others.length > 0) block("also-changes", { ids: others });
     const lock = report.lock;
     if (lock.violations.length > 0) block("protected-changed", { ids: lock.violations.map((v) => v.id) });
@@ -390,8 +397,8 @@ export function previewEdit(source, request, opts = {}) {
   preview.diagnostics = list;
   if (!list.compared) block("diagnostics-not-compared", { notes: [...new Set(list.notes.map((n) => n.kind))] });
   if (list.notes.some((n) => n.kind === "coverage-changed")) block("coverage-changed");
-  // `impact()` compares rooms, walls and elements. A grid axis, the site boundary, a demolished wall or
-  // a condition that reads the parameter too has no row there, and a door that also moves or changes
+  // `impact()` compares rooms, walls and elements. The site boundary, a demolished wall
+  // or a condition that reads the parameter too has no row there, and a door that also moves or changes
   // height is only `resized`. So the plan's text must read the name once, in the target's width.
   if (blocked.length === 0) {
     const reads = readsOf(compile(source).ast, req.name, req.target);
@@ -534,6 +541,8 @@ export function presentPreview(preview) {
     );
   if (report?.ok && report.changed.length > 0)
     parts.push(`changes ${report.changed.map((c) => `${c.id ?? c.name} (${c.detail})`).join(", ")}`);
+  const nets = report?.ok ? netAreaRows(report) : [];
+  if (nets.length > 0) parts.push(`net area of ${netAreasText(nets)}`);
   if (report?.lock?.checked && report.lock.locked.length > 0) {
     const moved = new Set([...report.lock.violations, ...report.lock.refused].map((v) => v.id));
     const still = report.lock.locked.filter((id) => !moved.has(id));

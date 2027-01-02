@@ -87,7 +87,7 @@ export const DEFAULT_THEME: Theme = {
 };
 
 /** Friendly directive aliases → canonical {@link Theme} keys. */
-const ALIASES: Record<string, keyof Theme> = {
+export const THEME_ALIASES: Record<string, keyof Theme> = {
   background: "bg",
   wall: "wallStroke",
   wallFill: "pocheBase",
@@ -98,13 +98,16 @@ const ALIASES: Record<string, keyof Theme> = {
   window: "windowPane",
 };
 
+/** Every key a `theme { … }` block reads: the aliases, then the canonical names. */
+export const themeKeys = (): string[] => [...Object.keys(THEME_ALIASES), ...Object.keys(DEFAULT_THEME)];
+
 /** Resolve a directive key (canonical or alias) to a Theme key, or null. Uses
  *  own-property checks so prototype keys (`__proto__`, `constructor`) resolve to
  *  null (rejected as unknown) rather than slipping through `in`. */
 export function resolveThemeKey(key: string): keyof Theme | null {
   const owns = (o: object, k: string): boolean => Object.hasOwn(o, k);
   if (owns(DEFAULT_THEME, key)) return key as keyof Theme;
-  if (owns(ALIASES, key)) return ALIASES[key]!;
+  if (owns(THEME_ALIASES, key)) return THEME_ALIASES[key]!;
   return null;
 }
 

@@ -238,10 +238,10 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   ["inline:grid-keep-a-room", "6325c4f4289cfda123811182522813a128973d53e1633f086a92884a4d9da7bc"],
   ["inline:grid-keep-unknown-label", "7af7a431b01736f8e2002ef969fd27eb0d1452c9d2a8dd144ba373fc5c702f19"],
   // RM9.2, see ./byte-identity-baseline.ts
-  ["inline:grid-two-storeys", "c989d0a85c431cc7ef6505493848069a54c6fdfb059b119d5addcc5b242324e5"], // RM9.510: a free wall end stops on its last point (was 4f7b4231).
+  ["inline:grid-two-storeys", "4462f91ff63b164a0e4e4f4188eec7ca75e3576a8a060620ef4ed3806c7b5e9b"], // RM9.510: a free wall end stops on its last point (was 4f7b4231). RM9.715: the title block stands beside the scale bar, which it printed over (was c989d0a8).
   // RM9.2, see ./byte-identity-baseline.ts
-  ["inline:grid-two-storeys-one-value", "933221711fbe8e5127c2e55c608f06f8e42b8f9cd9e9093e9bf883fe349a0abf"], // RM9.510: a free wall end stops on its last point (was 7a95da44).
-  ["inline:grid-a-placed-wall", "6c460896618591e9f4f08fa9b43ff79481762b335ce6e50fca08578d93115967"], // RM9.510: a free wall end stops on its last point (was b6860b36).
+  ["inline:grid-two-storeys-one-value", "f65ab33444341edb15338bf4a4264780370a8ca4782b7fa7c25cbc2f737eb1cb"], // RM9.510: a free wall end stops on its last point (was 7a95da44). RM9.715: the title block stands beside the scale bar, which it printed over (was 93322171).
+  ["inline:grid-a-placed-wall", "2382ac694becdcb64095d7008a1b6415c1d2968e9d7557df7eb790f6db9a9a97"], // RM9.510: a free wall end stops on its last point (was b6860b36). RM9.715: the page holds the scale bar's label, which its edge cut (was 6c460896).
   // AF3 (was 473e30db): `room b at (a.right, 0)` reads a datum in the room pass, which is refused and
   // now reads as the error value, so `b` is dropped and the `W_ROOM_OVERLAP` its garbage 0 made with
   // `a` goes; `E_DATUM_BEFORE_ROOMS` is its one report. Only compile().diagnostics and describe()'s

@@ -479,7 +479,14 @@ describe("a parameter read in a clause the table once missed (RM9.338)", () => {
     expect(facts.depends!.elements.find((e) => e.id === id)!.params).toEqual(["p"]);
 
     const row = impact(src, withP(body, other)).changed.find((c) => c.id === id);
-    expect(row?.why?.map((w) => [w.via, w.name])).toEqual([["param", "p"]]);
+    // A clear size follows the wall the thickness is written for, and that wall the parameter (RM9.932).
+    const wall = /^the (exterior|partition|pair) thickness/.test(_name) ? row?.why?.[0] : undefined;
+    if (wall)
+      expect(wall).toMatchObject({
+        via: "on",
+        name: expect.stringMatching(/^the exterior wall derived|^the partition between/),
+      });
+    expect(row?.why?.slice(wall ? 1 : 0).map((w) => [w.via, w.name])).toEqual([["param", "p"]]);
 
     // The binding and its one read: an editor that renames only the first breaks the plan.
     expect(rename(src, src.indexOf("p ="), "q")).toHaveLength(2);

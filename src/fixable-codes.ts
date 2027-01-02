@@ -62,8 +62,8 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
       W_OPENING_OFF_WALL: "opening-off-wall",
     },
     when: {
-      [MA]: "a single-line statement has a literal point with one nearest placement written as a percentage",
-      [MI]: "the statement spans lines or the fix breaks a tie or changes the nearest wall or needs a distance",
+      [MA]: "a single-line statement has a literal point with one nearest placement written as a percentage on a wall it names or that divides the two rooms it stands between",
+      [MI]: "the statement spans lines or does not show which wall was meant or the fix breaks a tie or changes the nearest wall or needs a distance or a column stands in front",
     },
   },
   {
@@ -111,15 +111,27 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     applicability: [MA, MI],
     codes: { E_PARSE: "spelling" },
     when: {
-      [MA]: "either the word is none the language or the plan knows and one word of a closed list alone is within the distance limit or a room's `id` is followed by its name with no `=`",
-      [MI]: "the position expected one word or the word is one the language or the plan knows or another candidate is within the limit or the word is a closed-list word glued to the number after it",
+      [MA]: "either the word is none the language or the plan knows and one word of a closed list alone is within the distance limit or a room's `id` is followed by its name with no `=` and a trial of that edit alone clears the error and sets nothing for the whole plan and adds no error but a repeated id or an import that cannot be read or a later misspelt word with a fix of its own",
+      [MI]: "the position expected one word or the word is one the language or the plan knows or another candidate is within the limit or the word is a closed-list word glued to the number after it or the edit leaves or adds an error or would set something for the whole plan or no trial was made as in `parse()` and the embed and past the step budget",
     },
   },
   {
     producer: "src/fix-producers.ts#idSpellingFix",
     stage: "compile",
     applicability: [MI],
-    codes: { E_LAYOUT_REF: "spelling" },
+    codes: {
+      E_ATTACH_WALL_REF: "spelling",
+      E_DIM_CURVE_REF: "spelling",
+      E_DOOR_LANDING: "spelling",
+      E_FACING_TARGET: "spelling",
+      E_FURN_AGAINST: "spelling",
+      E_FURN_ROOM: "spelling",
+      E_LAYOUT_REF: "spelling",
+      E_PLACE_REF: "spelling",
+      E_ROOF_WALL: "spelling",
+      E_WALL_BETWEEN_ROOM: "spelling",
+      W_SWING_ROOM_NOT_ADJACENT: "spelling",
+    },
   },
   {
     producer: "src/fix-producers.ts#furnitureCategoryFix",
@@ -136,8 +148,12 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
   {
     producer: "src/attach-pos-fix.ts#attachPosFix",
     stage: "compile",
-    applicability: [MA],
+    applicability: [MA, MI],
     codes: { E_ATTACH_POS_RANGE: "attach-pos-range" },
+    when: {
+      [MA]: "no other wall meets the host between its ends and no column stands in front",
+      [MI]: "another wall meets the host between its ends or a column stands in front",
+    },
   },
   {
     producer: "src/datum.ts#heightRangeDiagnostic",

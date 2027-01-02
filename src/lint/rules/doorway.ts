@@ -4,6 +4,7 @@
  * must not import doorway.ts; both modules read the shared blockedApproach measure from clearance-measure.ts.
  */
 
+import { partsAlong } from "../outline-steps.js";
 import { type AccessEdge, EXTERIOR_NODE } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { edgeIds } from "../../analyze/edge-ids.js";
@@ -270,7 +271,12 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
     return null;
   }
   const parts = columnsInApproach(ctx, o, landing) ?? [];
-  const block = openingBlock(o, depth, [...pieces.map(rectOf), ...parts.map((p) => p.rect)])!;
+  const bodies = partsAlong(ctx, pieces, landing, spanAxis(o, depth)!);
+  const block = openingBlock(
+    o,
+    depth,
+    [...bodies, ...parts].map((p) => p.rect),
+  )!;
   if (!block.blocked) return null;
   const columns = [...new Set(parts.map((p) => p.column))];
   const stands = openingBlock(
@@ -279,10 +285,11 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
     parts.map((p) => p.rect),
   )!;
   if (stands.blocked) return wideColumnBlocks(ctx, o, columns, stands.stretch);
-  const blocker = pieces[block.inside[0]!]!;
+  const inside = [...new Set(block.inside.flatMap((i) => bodies[i]?.piece ?? []))];
+  const blocker = inside[0]!;
   const gn = pieceName(blocker);
   const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
-  const others = block.inside.filter((i) => i < pieces.length).length - 1;
+  const others = inside.length - 1;
   const more = [
     ...(others > 0 ? [`${others} other piece${others > 1 ? "s" : ""}`] : []),
     ...(columns.length > 0 ? [columnsPhrase(columns.length)] : []),

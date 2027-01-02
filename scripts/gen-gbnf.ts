@@ -710,7 +710,9 @@ function rules(): [string, string][] {
      * already named the room, it is a repeat the parser reports (`E_DUP_CLAUSE`), as any
      * other repeat. An `id=` may follow the category word.
      */
-    ["furniture-stmt", `"furniture" rws id-opt ident rws id-after ( furn-placed | furn-roomed )`],
+    ["furniture-stmt", `"furniture" rws id-opt ident rws id-after ( furn-placed | furn-roomed | furn-poly )`],
+    ["furn-poly", `outdoor-poly ${anyOrder("furn-poly-clause")}`],
+    ["furn-poly-clause", `"label" ws string | "in" rws ref`],
     ["furn-placed", `( furn-at | furn-against | furn-against-edge ) ${anyOrder("furniture-clause")}`],
     ["furn-roomed", `"in" rws ref rws in-place ${anyOrder("furniture-clause")}`],
     ["furn-at", `"at" ws point`],
@@ -731,11 +733,11 @@ function rules(): [string, string][] {
     // ADR 0029 §3), a catalogued code, and an order-free run cannot leave one out without the other.
     [
       "furniture-clause",
-      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( ${CLEAR_ZONES.map((z) => `"${z}"`).join(" | ")} ) ws expr furn-allow* | "in" rws ref`,
+      `"size" ws dims | "label" ws string | "rotate" ws expr | "facing" rws ref | "mirror" | "clear" rws ( ${CLEAR_ZONES.map((z) => `"${z}"`).join(" | ")} ) ws expr furn-allow* | "clear" rws "corners" furn-allow* | "in" rws ref`,
     ],
     // `ident` also takes the furniture clause words the parser refuses (ALLOW_NO_KIND, including
     // `mirror`, `allow` and `within`). The resolver refuses ALLOW_KEPT, a repeated family and
-    // `within` on `front` or outside the positive range. The header gives both word lists.
+    // `within` on `front` or `corners` or outside the positive range. The header gives both word lists.
     ["furn-allow", `blank "allow" blank ident ( blank "within" ws expr )?`],
     [
       "dim-stmt",

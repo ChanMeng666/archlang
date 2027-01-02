@@ -145,7 +145,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   {
     form: "wall … face left|right",
     status: "by-result",
-    note: "RM9.700 exports the resolved centreline and imports an ordinary point wall",
+    note: "RM9.700 exports the resolved centreline and imports an ordinary point wall; where runs change thickness on one face, the run as written travels too (`walls[].face`, RM9.928), except in an instance that is only flattened (an import, a nested `place`)",
   },
   {
     form: "wall … between|around (a relational wall)",
@@ -197,9 +197,9 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     note: "`against_wall` (`segment`, `segment_select`, `offset`, `side`) or `against_edge`; `rotate` un-turns the size",
   },
   {
-    form: "furniture … facing <id> | clear front|sides|left|right [allow <kind> [within <mm>]]",
+    form: "furniture … facing <id> | clear front|sides|left|right [allow <kind> [within <mm>]] | clear corners",
     status: "round-trips",
-    note: "`facing` on a piece of the plan itself (inside a `place`, its resolved `rotate`), `clear_front`, `clear_sides`, `clear_left`, `clear_right`, `clear_allow`",
+    note: "`facing` on a piece of the plan itself (inside a `place`, its resolved `rotate`), `clear_front`, `clear_sides`, `clear_left`, `clear_right`, `clear_corners`, `clear_allow`",
   },
   { form: "dim (x,y)->(x,y)", status: "round-trips", note: "`dims[]`" },
   { form: "dim faces|clear", status: "by-result", note: "its resolved two ends; the law fixtures hold the bytes" },

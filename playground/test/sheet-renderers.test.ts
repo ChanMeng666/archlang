@@ -52,7 +52,15 @@ it("shares a single load and never caches a sheet missing a table or ground laye
   const tags = plan(
     "schedule openings sizes\n  walls from rooms exterior 200 partition 100\n  window on a.top at 1500 from start width 800",
   );
-  for (const source of [notes, lawn, roofNotes, tags]) {
+  // Two narrow windows side by side: the chain's numbers clash, so the drawing has to move some (RM9.713).
+  const chain = `plan "K" {
+  paper A4 scale 1:200
+  dims auto all
+  wall id=w exterior thickness 200 { (0,0) (3000,0) }
+  window on w at 600 width 200
+  window on w at 1000 width 200
+}`;
+  for (const source of [notes, lawn, roofNotes, tags, chain]) {
     let thrown: unknown;
     try {
       draw(source);
@@ -74,7 +82,7 @@ it("shares a single load and never caches a sheet missing a table or ground laye
   const crossed = plan(
     "outdoor deck at (9000,0) size 1000x1000\noutdoor lawn at (4000,0) size 4000x3000\nfence { (4500,1000) (6500,1000) }",
   );
-  for (const source of [notes, lawn, plan("schedule rooms"), plan("legend all"), tags, crossed]) {
+  for (const source of [notes, lawn, plan("schedule rooms"), plan("legend all"), tags, chain, crossed]) {
     const preview = draw(source);
     expect(preview.errors).toEqual([]);
     expect(preview.svg).toContain("<svg");

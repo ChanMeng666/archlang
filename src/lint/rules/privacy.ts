@@ -29,6 +29,8 @@
  * rule by cutting a room down to a sliver.
  */
 
+import { takeOutline } from "../outline-steps.js";
+import { pieceMid } from "../../outline-reads.js";
 import type { Point, UseKind } from "../../ast.js";
 import {
   type AccessEdge,
@@ -62,6 +64,7 @@ import {
   polygonEdges,
   polygonSignedArea2,
   rectRing,
+  pointInPolygon,
 } from "../../geometry/polygon.js";
 import type { RDoor, RRoom } from "../../ir.js";
 import { fmt0, fmt2, roundAway } from "../../num-format.js";
@@ -344,14 +347,10 @@ function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
  * Exact for a convex rectangle: a crossing or a path point inside is 0, otherwise the nearest
  * pair is an endpoint of one side against a segment of the other.
  */
-function pathToRectMm(path: readonly Point[], r: { x: number; y: number; w: number; h: number }): number {
-  const corners = rectRing(r);
-  const inside = (p: Point): boolean => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
-  if (path.some(inside)) return 0;
+function pathToRingMm(path: readonly Point[], corners: readonly Point[]): number {
+  if (path.some((p) => pointInPolygon(p.x, p.y, corners))) return 0;
   let best = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < 4; i++) {
-    const c = corners[i]!;
-    const d = corners[(i + 1) % 4]!;
+  for (const [c, d] of polygonEdges(corners)) {
     for (const a of path) best = Math.min(best, distPointToSegment(a, c, d));
     for (let k = 0; k + 1 < path.length; k++) {
       const a = path[k]!;
@@ -380,8 +379,7 @@ function kitchenNearDoor(ctx: LintContext, e: AccessEdge, to: RRoom): { mm: numb
   const box = ctx.roomRects.get(to.id)!;
   const pieces = ctx.furniture.filter((p) => {
     if (!KITCHEN_FAMILIES.has(canonicalFixture(p.category) ?? "")) return false;
-    const r = rectOf(p);
-    return pointInRoomBox({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, box);
+    return pointInRoomBox(pieceMid(p), box);
   });
   if (pieces.length === 0) return null;
   const c = edgeConnector(e, connectorsById(ctx));
@@ -396,7 +394,9 @@ function kitchenNearDoor(ctx: LintContext, e: AccessEdge, to: RRoom): { mm: numb
   }
   let best: { mm: number; category: string } | null = null;
   for (const p of pieces) {
-    const d = pathToRectMm(path, rectOf(p));
+    // Past the allowance the outline's box stands for it, and the coverage report says so.
+    const ring = p.poly && takeOutline(ctx)(p.poly.length) ? p.poly : rectRing(rectOf(p));
+    const d = pathToRingMm(path, ring);
     if (!best || d < best.mm) best = { mm: d, category: p.category };
   }
   return best && { mm: Number(fmt0(best.mm)), category: best.category };

@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync, utimesSync, writeFileS
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { scaleSource, type TransformDraft } from "../src/cli/transform.js";
+import { impactOf } from "../src/impact.js";
 import { sha256Hex } from "../src/cli/source-hash.js";
 import { compile, parse } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
@@ -224,6 +225,11 @@ describe("arch transform --scale: which numbers scale", () => {
       "furniture: a clear side stays",
       "  furniture bed at (1000, 2000) size 900x2000 clear left 700 clear right 600",
       "  furniture bed at (500, 1000) size 900x2000 clear left 700 clear right 600",
+    ],
+    [
+      "furniture: clear corners stay",
+      "  furniture bed at (1000, 2000) size 900x2000 clear front 700 clear sides 600 clear corners rotate 180",
+      "  furniture bed at (500, 1000) size 900x2000 clear front 700 clear sides 600 clear corners rotate 180",
     ],
     ["column: size stays", "  column at (3000, 3000) size 300x300", "  column at (1500, 1500) size 300x300"],
     [
@@ -704,6 +710,64 @@ describe("arch transform --scale: rounding", () => {
     }
     expect((await runArch(["transform", file])).status).toBe(3);
     expect(readFileSync(file, "utf8")).toBe(H2);
+  });
+});
+
+describe("arch transform: a report that lists a row for each pair", () => {
+  const rooms = Array.from(
+    { length: 60 },
+    (_, i) =>
+      `  room id=r${i} at (${i * 4000},0) size 4000x3000\n  door on r${i}.top at 700 from start width 900\n` +
+      `  furniture sofa at (${100 + i * 50},1000) size 2000x900`,
+  ).join("\n");
+  const sofas = (n: number, step: number) =>
+    plan(
+      `  room at (0,0) size 60000x40000 label "Hall"\n  for i in 0..${n} { furniture sofa at (5000 + i*${step}, 5000) size 2000x900 }`,
+    );
+  // [what, the plan, the factor, the rows left out of each list]. Of a draft that does not resolve no warning is
+  // compared (RM9.932), so none of the last one's is healed.
+  it.each<[string, string, string, number | undefined, number | undefined]>([
+    ["pairs that part", sofas(20, 100), "10", undefined, 121],
+    ["pairs that meet", sofas(20, 2000), "0.05", 140, undefined],
+    ["errors, and a refusal", plan(`  walls from rooms exterior 200 partition 100\n${rooms}`), "0.5", 10, undefined],
+  ])("lists 50 of %s and counts the rest", { timeout: 60_000 }, async (_what, source, k, broke, healed) => {
+    const draft = scaleSource(source, k);
+    if (!draft.ok) throw new Error(draft.error);
+    writeFileSync(file, source);
+    // The comparison `transform` makes: a plan that scaled is compared as the old one times the factor.
+    const all = impactOf(source, draft.source, {
+      numbersOnly: compile(draft.source).diagnostics.every((d) => d.severity !== "error"),
+    });
+    const run = ["transform", file, "--scale", k, "--dry-run"];
+    const { impact } = json((await runArch([...run, "--json"])).stdout);
+    for (const [key, title, more] of [
+      ["broke", "Broke", broke],
+      ["healed", "Healed", healed],
+    ] as const) {
+      const rows = all.diagnostics[key];
+      expect(all.summary).not.toContain(`  and ${more} more`);
+      const errorsFirst = [
+        ...rows.filter((d) => d.severity === "error"),
+        ...rows.filter((d) => d.severity !== "error"),
+      ];
+      expect(impact.diagnostics[key]).toEqual(more === undefined ? rows : errorsFirst.slice(0, 50));
+      expect(impact.diagnostics[`${key}_omitted`]).toBe(more);
+      if (more === undefined) {
+        if (!all.ok) expect(rows).toEqual([]);
+        continue;
+      }
+      expect(rows).toHaveLength(50 + more);
+      const at = impact.summary.indexOf(`${title} (${rows.length}):`);
+      expect(at).toBeGreaterThan(-1);
+      for (const [i, d] of impact.diagnostics[key].entries())
+        expect(impact.summary[at + 1 + i]).toContain(`: ${d.message}`);
+      expect(impact.summary[at + 51]).toBe(`  and ${more} more`);
+      expect(impact.summary[at + 52]).toMatch(/^\S/);
+      // The text a person reads: the rows once, then the count.
+      const said = (await runArch(run)).stderr;
+      if (key === "broke" || all.ok) expect(said).toContain(`  and ${more} more\n`);
+      if (!all.ok && key === "broke") expect(said).toContain(`(${rows.length} errors)`);
+    }
   });
 });
 

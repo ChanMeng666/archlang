@@ -16,14 +16,16 @@ const uncertain = (id: string, change: string) =>
 const gone = row("bed_1", "removed");
 const kept = row("bed_1", "moved", right + " (previously bed_2)");
 
-function check(a: string, b: string, expected: ReturnType<typeof row>[], unchanged = 0) {
+function check(a: string, b: string, expected: ReturnType<typeof row>[], unchanged = 0, zone?: string[]) {
   const r = impact(a, b);
   const d = diffReport(a, b);
   expect(r.ok).toBe(true);
   expect(d.ok).toBe(true);
-  expect(r.changed).toMatchObject(expected);
+  // A zone the edit wrote has its own row (RM9.917), after the beds.
+  const zones = zone ? [{ kind: "zone", name: zone[0], change: zone[1] }] : [];
+  expect(r.changed).toMatchObject([...expected, ...zones]);
   expect(d.furniture).toEqual({ changed: expected, unchanged });
-  expect(r.summary).toContain(`Changed (${expected.length})${expected.length ? ":" : ": none"}`);
+  expect(r.summary).toContain(`Changed (${r.changed.length})${expected.length ? ":" : ": none"}`);
   expect(d.summary).toContain(
     `Furniture (${expected.length} changed, ${unchanged} unchanged)${expected.length ? ":" : ""}`,
   );
@@ -222,6 +224,7 @@ const comparisons = [
     b: plan("zone west { wing(5000) }\nwing(5200)"),
     extra: 2,
     held: 1,
+    zone: "west",
   },
   {
     name: "list correction beside a call at the original position",
@@ -267,12 +270,12 @@ const comparisons = [
 for (const reverse of [false, true]) {
   it.each(comparisons)(
     "compares $name " + (reverse ? "backward" : "forward"),
-    ({ a, b, moved, held, deleted, extra }) => {
+    ({ a, b, moved, held, deleted, extra, zone }) => {
       const expected = (moved ?? []).map((n) => row("bed_" + n, "moved", reverse ? left : right));
       if (extra) expected.push(row("bed_" + extra, reverse ? "removed" : "added"));
       if (!moved && !extra) expected.push(uncertain("bed_1", "added"), uncertain("bed_1", "removed"));
       if (deleted) expected.push(uncertain("bed_2", reverse ? "added" : "removed"));
-      check(reverse ? b : a, reverse ? a : b, expected, held);
+      check(reverse ? b : a, reverse ? a : b, expected, held, zone ? [zone, reverse ? "removed" : "added"] : undefined);
     },
   );
 }

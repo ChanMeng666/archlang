@@ -25,11 +25,15 @@ imports `archlang-3d` or `three`.
 | `playground/tsconfig.json` | `paths archlang/compile-path` | types for the compiler door's build entry come from src/: the build emits no declaration for dist/compile-path.js (card 3.19) |
 | `playground/tsconfig.json` | `paths archlang/site-keeps-path` | types for the site keeps' build entry come from src/: the build emits no declaration for dist/site-keeps-path.js (ADR 0038) |
 | `playground/tsconfig.json` | `paths archlang/opening-measure` | the playground loads the near-jamb calculation from its own build entry (RM9.845) |
+| `playground/tsconfig.json` | `paths archlang/annotation-settle` | every drawing of the playground's page clears its printed numbers, which its first use loads without the tables beside them (RM9.713) |
+| `playground/tsconfig.json` | `paths archlang/scene-annotations` | every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926) |
+| `playground/tsconfig.json` | `paths archlang/lint-path` | types for the lint door's build entry come from src/: the build emits no declaration for dist/lint-path.js (card RM9.704) |
 | `playground/tsconfig.json` | `paths archlang/keep-measures-path` | types for the keep measures' build entry come from src/: the build emits no declaration for dist/keep-measures-path.js (card RM9.627) |
 | `playground/tsconfig.json` | `paths archlang/describe-path` | types for the describe door's build entry come from src/: the build emits no declaration for dist/describe-path.js (card RM9.285) |
 | `playground/tsconfig.json` | `paths archlang/pdf-path` | types for the PDF door's build entry come from src/: the build emits no declaration for dist/pdf-path.js (backlog U.18) |
 | `playground/tsconfig.json` | `paths @chanmeng666/archlang-3d` | mirrors the Vite alias: archlang-3d is read from source, its published exports name a dist/ that may not be built |
 | `playground/tsconfig.json` | `paths @chanmeng666/archlang-3d/browser` | the browser entry is a second exports subpath of archlang-3d whose dist/ may not be built; without this mapping tsc cannot resolve what the Vite alias serves |
+| `playground/vite.config.js` | `alias archlang/annotation-settle` | every drawing of the playground's page clears its printed numbers, which its first use loads without the tables beside them (RM9.713) |
 | `playground/vite.config.js` | `alias archlang` | the playground consumes the built core (dist/index.js), keeping one import path |
 | `playground/vite.config.js` | `alias archlang/inspect-path` | the 3D inspector imports dist/inspect-path.js independently of the Checks overlay |
 | `playground/vite.config.js` | `alias archlang/review` | Checks overlay reads the review sheet, a CLI file with no export; listed before the bare name (prefix match) |
@@ -38,6 +42,8 @@ imports `archlang-3d` or `three`.
 | `playground/vite.config.js` | `alias archlang/compile-path` | the compiler door reads compileDrawing from its build entry (dist/compile-path.js), which dist/index.js does not export, so the compiler chunk carries no error card (card 3.19); listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias archlang/site-keeps-path` | the site keeps' door reads siteKeepReader from its build entry (dist/site-keeps-path.js), which dist/index.js does not export, so no compile or describe chunk carries the lot's geometry (ADR 0038); listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias archlang/opening-measure` | the playground loads the near-jamb calculation from its own build entry (RM9.845) |
+| `playground/vite.config.js` | `alias archlang/scene-annotations` | every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926) |
+| `playground/vite.config.js` | `alias archlang/lint-path` | the lint door reads WALL_ADVICE from its build entry (dist/lint-path.js), which dist/index.js does not export (card RM9.704); listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias archlang/keep-measures-path` | the keep measures' door reads KEEP_MEASURES from its build entry (dist/keep-measures-path.js), which dist/index.js does not export, so the compiler chunk carries none of it (card RM9.627); listed before the bare name (prefix match) |
 | `playground/vite.config.js` | `alias archlang/describe-path` | the describe door reads describeWithoutClearHeights from its build entry (dist/describe-path.js), which dist/index.js does not export, so the embed page loads none of describe() (card RM9.285); listed before the bare name (prefix match) |
 | `playground/tsconfig.json` | `paths archlang/text-cuts` | types for the rule that cuts a name come from src/: the build emits no declaration for dist/text-cuts.js (RM9.900) |
@@ -65,6 +71,7 @@ imports `archlang-3d` or `three`.
 | `packages/mcp-worker/tsconfig.json` | `paths @chanmeng666/archlang/link` | tsc must type the Worker's /link import from the same build the bundler inlines (scripts/build.mjs), not an installed copy that could differ |
 | `packages/mcp-worker/tsconfig.json` | `paths @chanmeng666/archlang/share` | types the Worker's ./share import from the same build the bundler inlines, as for /link |
 | `packages/mcp/src/tools.ts` | `../../../src/element-name.js` | an error quotes a caller's name as the core's diagnostics do; bundled from the one dependency-free function, which no package export names (RM9.900) |
+| `packages/mcp-worker/src/app.ts` | `../../../src/text-cuts.js` | a refusal cuts the caller's profile name by the compiler's rule; bundled from the dependency-free source, which no package export names (RM9.925) |
 | `packages/mcp/scripts/gen-capabilities.ts` | `../../mcp-worker/src/limits.js` | the capabilities resource states the hosted caps from the Worker's own constants, not a retyped copy |
 | `packages/mcp/scripts/gen-capabilities.ts` | `../../mcp-worker/src/server.js` | the capabilities resource lists the tools only the hosted server adds, read off createHostedServer's tools/list |
 | `packages/mcp/scripts/gen-capabilities.ts` | `../../../src/fixable-codes.js` | the capabilities resource lists the codes fix resolves from FIX_PRODUCERS, a table of the fix producers that is held to their source by a test and is not a package export (no library API) |
@@ -92,6 +99,9 @@ imports `archlang-3d` or `three`.
 | `vitest.config.ts` | `alias archlang/compile-path` | the playground's compiler door imports its build entry by name; to src/compile-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/site-keeps-path` | the playground's site keeps door imports its build entry by name; to src/site-keeps-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/opening-measure` | the playground loads the near-jamb calculation from its own build entry (RM9.845) |
+| `vitest.config.ts` | `alias archlang/annotation-settle` | every drawing of the playground's page clears its printed numbers, which its first use loads without the tables beside them (RM9.713) |
+| `vitest.config.ts` | `alias archlang/scene-annotations` | every drawing of the playground's page carries the annotations, which its first use loads without the tables beside them (RM9.926) |
+| `vitest.config.ts` | `alias archlang/lint-path` | the playground's lint door imports its build entry by name; to src/lint-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/keep-measures-path` | the playground's keep measures door imports its build entry by name; to src/keep-measures-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/describe-path` | the playground's describe door imports its build entry by name; to src/describe-path.ts, listed before the bare name (prefix match) |
 | `vitest.config.ts` | `alias archlang/pdf-path` | the playground's PDF door imports its build entry by name; to src/pdf-path.ts, listed before the bare name (prefix match) |

@@ -91,7 +91,7 @@ exit code `2` and this JSON (output trimmed):
       "message": "Door \"door_2\" names \"livng\", which is not a room this plan or component can see",
       "line": 11,
       "col": 25,
-      "fix": "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it).",
+      "fix": "Fix the typo, or declare the name: a `let`, a parameter, an `axes` label or a room (the id before the last dot of a datum). An error on a room's line can leave it missing.",
       "hints": ["did you mean \"living\"?"]
     }
   ]

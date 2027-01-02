@@ -64,9 +64,9 @@ it.each(samples)(
     const bed = source(wall, "furniture bed at (500,0)");
     check(bed, repair(bed).source, bed.replace("(500,0)", "(500,100)"));
 
-    const door = source(wall, `door at (1500,500) width 1/${fraction}`);
+    const door = source(wall, `door at (1500,500) wall w width 1/${fraction}`);
     const off = compile(door).diagnostics.find((d) => d.code === "W_DOOR_OFF_WALL")!;
-    check(door, applyFixes(door, off.fixes!).output, door.replace("at (1500,500)", "on w at 37.5%"));
+    check(door, applyFixes(door, off.fixes!).output, door.replace("at (1500,500) wall w", "on w at 37.5%"));
 
     const dim = source(room, `dim (0,0)->(3000,0) offset 0.5/${fraction}`);
     const inside = lint(dim).find((d) => d.code === "W_DIM_INSIDE")!;

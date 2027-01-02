@@ -168,13 +168,13 @@ describe("size-optional placement matches the catalog, under every placement", (
   });
 
   /**
-   * The two lists the furniture line prints after "Any placement may omit `size`": the kinds an
+   * The two lists the furniture line prints after "Any form may omit `size`": the kinds an
    * `anchor` lays along its one walled edge, then those it never does. Sliced by `indexOf`, not a
    * lazy regex, over the generator's own output.
    */
   function spokenGroups(line: string): { turned: string[]; unturned: string[] } {
     const lead = "the one walled edge it names): ";
-    const mid = "; never laid along an edge: ";
+    const mid = "; never along an edge: ";
     const a = line.indexOf(lead);
     const b = line.indexOf(mid, a);
     const end = line.indexOf(". ", b);

@@ -10,7 +10,8 @@
  * Both charge the step meter room by room, BEFORE the room's work: its scan for candidates (each
  * bound or key read, {@link RING_READS_PER_STEP} reads to a step), then the sort of its
  * candidates and their pair tests (a pair of rectangles {@link ADJACENCY_RECT_PAIR_READS} read; a
- * pair with a ring side its edge pairs, {@link ADJACENCY_EDGE_PAIRS_PER_STEP} to a step).
+ * pair with a ring side its edge pairs, and the reads that follow its facets along a curve
+ * (`traceReads`), {@link ADJACENCY_EDGE_PAIRS_PER_STEP} to a step).
  * Overlapping round rooms are quadratic in rooms and in their 48 edges: 300 of them took
  * `describe()` 10 s. Outside a meter nothing is counted, as before; `describe()` runs it under a
  * storey meter and a whole-plan total ({@link meteredAdjacency}).
@@ -18,7 +19,7 @@
 
 import type { RRoom } from "../ir.js";
 import type { RoomBox } from "../analyze.js";
-import { roomsAdjacent } from "../analyze/room-kinds.js";
+import { roomsAdjacent, traceReads } from "../analyze/room-kinds.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { drawStorey, type PlanSteps, type StepStop } from "../lint/plan-steps.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
@@ -47,27 +48,44 @@ const sortReads = (c: number): number => (c > 1 ? Math.ceil((c * Math.ceil(Math.
 /** The charged ring size also covers the exact edges of a curved room. */
 const ringLength = (b: RoomBox): number => (b.poly ? b.poly.length : 4);
 
+/** How many straight and curved edges a room's exact floor has. */
+interface EdgeCounts {
+  lines: number;
+  arcs: number;
+}
+
+function edgeCounts(b: RoomBox): EdgeCounts {
+  const arcs = b.edges?.filter((e) => e.t === "arc").length ?? 0;
+  return { lines: (b.edges?.length ?? ringLength(b)) - arcs, arcs };
+}
+
 /** Charge `reads` cheap reads and `edgePairs` ring edge pairs, before the work they pay for. */
 function charge(reads: number, edgePairs: number): void {
   chargeSteps(Math.ceil(reads / RING_READS_PER_STEP) + Math.ceil(edgePairs / ADJACENCY_EDGE_PAIRS_PER_STEP));
 }
 
-/** Charge room `b`'s pair tests against `cand` (indexes into `boxes`; `self` is skipped), and
- *  `reads` more (the sort of `cand`, on the fast path). */
+/** Charge room `i`'s pair tests against `cand` (indexes into `boxes`; rooms of its own id are skipped),
+ *  and `reads` more (the sort of `cand`, on the fast path). Following one ring's facets along the
+ *  other's curves is charged besides the edge pairs, both ways round. */
 function chargePairs(
-  b: RoomBox,
-  self: string,
+  i: number,
   cand: readonly number[],
   boxes: readonly RoomBox[],
+  counts: readonly EdgeCounts[],
   ids: readonly string[],
   reads: number,
 ): void {
+  const b = boxes[i]!;
+  const mine = counts[i]!;
   let edgePairs = 0;
   for (const j of cand) {
-    if (ids[j] === self) continue;
+    if (ids[j] === ids[i]) continue;
     const o = boxes[j]!;
-    if (b.poly || o.poly) edgePairs += ringLength(b) * ringLength(o);
-    else reads += ADJACENCY_RECT_PAIR_READS;
+    if (b.poly || o.poly) {
+      const theirs = counts[j]!;
+      edgePairs += ringLength(b) * ringLength(o);
+      edgePairs += traceReads(mine.lines, theirs.arcs) + traceReads(theirs.lines, mine.arcs);
+    } else reads += ADJACENCY_RECT_PAIR_READS;
   }
   charge(reads, edgePairs);
 }
@@ -145,6 +163,7 @@ function adjacencyRows(
 ): void {
   const boxes = roomEls.map((r) => roomRects.get(r.id)!);
   const ids = roomEls.map((r) => r.id);
+  const counts = boxes.map(edgeCounts);
   const n = boxes.length;
   // Curved rooms carry the exact extent of their arcs. Keep the vertex bounds for straight polygons.
   const minX = new Float64Array(n);
@@ -246,7 +265,7 @@ function adjacencyRows(
       for (const j of rings) if (near(i, j)) take(j);
     }
     const id = roomEls[i]!.id;
-    chargePairs(b, id, cand, boxes, ids, sortReads(cand.length));
+    chargePairs(i, cand, boxes, counts, ids, sortReads(cand.length));
     cand.sort((p, q) => p - q);
     const adjacent: string[] = [];
     for (const j of cand) {
@@ -262,11 +281,12 @@ function adjacencyRows(
  *  room's pairs charged before they are tested, as the fast path charges them. */
 function adjacencyAllPairs(roomEls: readonly RRoom[], boxes: readonly RoomBox[], tol: number, out: string[][]): void {
   const ids = roomEls.map((r) => r.id);
+  const counts = boxes.map(edgeCounts);
   const all = boxes.map((_, j) => j);
   for (let i = 0; i < roomEls.length; i++) {
     const r = roomEls[i]!;
     const rect = boxes[i]!;
-    chargePairs(rect, r.id, all, boxes, ids, 0);
+    chargePairs(i, all, boxes, counts, ids, 0);
     const adjacent: string[] = [];
     for (let j = 0; j < roomEls.length; j++) {
       const other = roomEls[j]!;

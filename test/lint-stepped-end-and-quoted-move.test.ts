@@ -5,7 +5,7 @@
  * Every hint here is pasted into the source and linted again.
  */
 import { describe as suite, expect, it } from "vitest";
-import { compile, lint } from "../src/index.js";
+import { compile, describe, lint } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { pairReads } from "../src/lint/pair-steps.js";
 import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
@@ -416,6 +416,104 @@ suite("a quoted move of an opening another is measured from", () => {
       .hints!.find((h) => h.startsWith("Move "))!;
     const fixed = apart.replace("on w at 300", /`(on w at [^`]+)`/.exec(hint)![1]!);
     expect(codes(fixed).filter((c) => OPENING.test(c))).toEqual([]);
+  });
+});
+
+/** The rooms are asked of the place as it is written, and the full figure is the way out there too. */
+suite("a quoted move stays in its room", () => {
+  const BAD = /^W_OPENING_|^W_CONNECTOR_AMBIGUOUS$/;
+  /** Pastes the move of `o`, written at `lead`, and says whether whole millimetres did. */
+  const settled = (src: string, lead: string): boolean => {
+    expect(errors(src), src).toEqual([]);
+    const hints = lint(src).flatMap((d) => (BAD.test(d.code!) ? d.hints! : []));
+    const clause = hints.map((h) => /^Move .*`((?:at|on) [^`]+)`/.exec(h)?.[1]).find((c) => c);
+    expect(clause, `${hints.join("\n")}\n${src}`).toBeDefined();
+    const fixed = src.replace(lead, clause!);
+    expect(errors(fixed), fixed).toEqual([]);
+    const serves = (text: string) => describe(text).openings!.find((w) => w.id === "o")!.between;
+    expect([...serves(fixed)].sort(), fixed).toEqual(["a", "exterior"]);
+    expect(
+      codes(fixed).filter((c) => BAD.test(c)),
+      `${clause}\n${src}`,
+    ).toEqual([]);
+    return !/\.\d/.test(clause!);
+  };
+
+  it.each(TURNS)("between a wall and the next room, $name", (turn) => {
+    const at = (x: number, y: number): string => `(${turn.of([x, y]).map(r4).join(",")})`;
+    // A nib of 100 mm from the face at 250.3, and a jamb read 50 mm in: the opening fits at 750.6, and at
+    // 751 only where the next room starts from 1101 on.
+    for (const back of [false, true])
+      for (const on of [false, true])
+        for (const edge of [1100.8, 1100.9, 1101.1, 1140]) {
+          const lead = on ? `on w at ${back ? 8499.4 : 500.6}` : `at ${at(500.6, 0)}`;
+          const src = `plan "P" {
+  grid 0
+  room id=a polygon ${at(0, 0)} ${at(edge, 0)} ${at(edge, 3000)} ${at(0, 3000)}
+  room id=b polygon ${at(edge, 0)} ${at(4000, 0)} ${at(4000, 3000)} ${at(edge, 3000)}
+  wall id=w exterior thickness 200 { ${back ? `${at(9000, 0)} ${at(0, 0)}` : `${at(0, 0)} ${at(9000, 0)}`} }
+  wall id=p partition thickness 100 { ${at(200.3, 0)} ${at(200.3, -3000)} }
+  opening id=o ${lead} width 800
+}`;
+          expect(settled(src, lead), src).toBe(edge > 1101);
+        }
+  });
+
+  it.each([0, 1, 2, 3])("on a curved wall, either way round, quarter %s", (quarter) => {
+    for (const back of [false, true])
+      for (const on of [false, true])
+        for (const edge of [757.8, 757.9, 758.1, 758.6, 790]) {
+          const at = (s: number): string => {
+            const t = ((back ? -1 : 1) * s) / 6000 + (quarter * Math.PI) / 2;
+            return `(${Number((6000 * Math.cos(t)).toFixed(6))},${Number((6000 * Math.sin(t)).toFixed(6))})`;
+          };
+          const arc = (from: number, to: number): string =>
+            `${at(from)} arc ${at(to)} radius 6000 ${back ? "ccw" : "cw"}`;
+          // Its straight jambs need 407.7 along the wall, and at 408 it reaches past a room that ends short of 758.
+          // Written as a point, it goes back a fraction and keeps its room.
+          const lead = on ? "on w at 299.7" : `at ${at(299.7)}`;
+          const src = `plan "P" {
+  grid 0
+  room id=a polygon (0,0) ${arc(0, edge)}
+  room id=b polygon (0,0) ${arc(edge, 9000)}
+  wall id=w exterior thickness 200 { ${arc(0, 9000)} }
+  opening id=o ${lead} width 800
+}`;
+          expect(settled(src, lead), src).toBe(!on || edge > 758);
+        }
+  });
+
+  it.each(TURNS)("one leaf of a double door measured from the other, $name", (turn) => {
+    const at = (x: number, y: number): string => `(${turn.of([x, y]).map(r4).join(",")})`;
+    for (const back of [false, true])
+      for (const on of [false, true])
+        for (const other of [false, true])
+          for (const from of [500, 500.3, 500.6]) {
+            // `other`: the warning is on the leaf that is measured, not on the one it is measured from.
+            const root = other ? from + 800 : from;
+            const lead = on ? `on w at ${r4(back ? 9000 - root : root)}` : `at ${at(root, 0)}`;
+            const near = back === other ? "end" : "start";
+            const src = `plan "P" {
+  grid 0
+  wall id=w exterior thickness 200 { ${back ? `${at(9000, 0)} ${at(0, 0)}` : `${at(0, 0)} ${at(9000, 0)}`} }
+  wall id=p partition thickness 100 { ${at(200.3, 0)} ${at(200.3, 3000)} }
+  door id=o ${lead} width 800 hinge ${back === other ? "left" : "right"}
+  door id=n on w at 0 from o.${near} to jamb width 800 hinge ${back === other ? "right" : "left"}
+}`;
+            expect(errors(src), src).toEqual([]);
+            const hints = lint(src).flatMap((d) => (BAD.test(d.code!) ? d.hints! : []));
+            const hint = hints.find((h) => h.startsWith("Move "))!;
+            expect(hint, src).toContain("(one double door)");
+            expect(hint).toContain('This also moves door "n"');
+            const clause = /`((?:at|on) [^`]+)` for "o"/.exec(hint)![1]!;
+            expect(clause, src).not.toMatch(/\.\d/);
+            const fixed = src.replace(lead, clause);
+            expect(errors(fixed), fixed).toEqual([]);
+            expect(
+              codes(fixed).filter((c) => BAD.test(c)),
+              `${hint}\n${src}`,
+            ).toEqual([]);
+          }
   });
 });
 

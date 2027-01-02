@@ -326,7 +326,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
   "furniture": {
     "forms": [
       {
-        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate <deg> | facing <id>] [mirror] [clear front|sides|left|right <mm> [allow <kind> [within <mm>]]…] [in <roomId>]",
+        "usage": "furniture [id=…] <category> (at (x,y) | against wall <id|category> [segment <n>] [offset <mm>] [side left|right] | against <room>.<edge> [offset <mm>] | in <roomId> (centered | anchor <a> [flush] [inset <mm>])) [size <W>x<H>] [label \"…\"] [rotate <deg> | facing <id>] [mirror] [clear front|sides|left|right <mm> [allow <kind> [within <mm>]]…] [clear corners [allow <kind>]…] [in <roomId>]",
         "params": [
           {
             "name": "id",
@@ -374,6 +374,11 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
             "required": false
           },
           {
+            "name": "clear",
+            "syntax": "corners [allow <kind>]…",
+            "required": false
+          },
+          {
             "name": "in",
             "syntax": "<roomId>",
             "required": false,
@@ -407,6 +412,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_FURN_AGAINST_DEMOLISHED_WALL",
       "E_FURN_CLEAR",
       "E_FURN_FLUSH",
+      "E_FURN_POLYGON",
       "E_FURN_ROOM",
       "E_FURN_ROTATE",
       "E_FURN_SIZE",

@@ -22,7 +22,7 @@ The one-line grammar lives in the
 
 A piece is positioned **absolutely** by its top-left corner, **snapped against a
 wall** so its back sits on the wall face, or **anchored inside a room**'s box. The two
-non-absolute modes derive the piece's rotation for you. In any mode, the depth of
+non-absolute modes derive the piece's rotation for you. For rectangular placements, the depth of
 a `clear` zone can be followed by `allow <kind>` on the same line. Every zone but `clear front`
 accepts `within <mm>` after the kind.
 
@@ -122,6 +122,36 @@ furniture wc in r_bath anchor bottom flush size 400x700
   [`W_FIXTURE_BACK_TO_ROOM`](error-codes.md) asks you to pick. An explicit `rotate`
   always wins.
 
+## Polygonal footprints
+
+List the vertices in perimeter order. The last vertex joins back to the first. Coordinates
+accept the same expressions and variables as `at (x,y)`.
+
+```arch
+plan "Island" {
+  furniture island id=kitchen_island polygon
+    (0,483) (0,0) (2007,0) (2007,1422) (940,1422)
+}
+```
+
+The plan draws a filled footprint and uses it as an obstacle in furniture overlap,
+clearance, and walking checks. A polygon draws without built-in fittings, so use four
+corners to draw a rectangular island without a sink or hob. A polygon can take an
+optional `label` and `in <room>`. Set orientation and placement in the vertices.
+
+Lint reads the shape you drew, so a doorway, a window or a `clear` zone in the empty corner of an L is clear.
+A piece drawn this way has no front, back or sides. The checks that need one leave it out: the space in front of
+a fixture, a fixture's back to the room, the sides of a WC, the worktop beside a hob, and the way a seat faces.
+`in <room>` allows it the same 100 mm past the room's edge as a rectangle. A U-shaped worktop in front of a sink, basin or
+WC can still be reported by `W_FURN_CLEARANCE` when the middle is clear.
+
+`archlang transform --scale` scales the points with the plan; a `size` stays as written.
+
+`archlang repair` does not move a piece drawn by its outline. Where lint flags one for an overlap, a wall, a doorway, a door
+swing, a stair or the wrong room, `unresolved` names the piece: rewrite the points of its `polygon`. A plan with more
+outline comparisons than `repair` has steps for is returned unchanged, and `unresolved` says so.
+
+
 ## Relations: `facing`, `against <room>.<edge>`, `clear`
 
 Placement says where a piece is; a relation says what it is for (ADR 0029). Each is declared by
@@ -150,7 +180,8 @@ furniture wardrobe against bed.right clear front 600
   correct plans. Declared, it is measured against solid pieces, wall bodies, door swings and columns (an
   obstacle that only touches the zone at a point or along a line leaves it clear). A catalogued
   clearance is a floor: a declared `clear front` shallower than it does not silence
-  `W_FURN_CLEARANCE`; both are measured.
+  `W_FURN_CLEARANCE`; both are measured. A program that calls `lint()` can set another figure for a
+  category ([analysis](analysis.md#the-clear-depth-in-front-of-a-piece)).
 - **`clear left <mm>` and `clear right <mm>`** ask for one side only, such as the open side of a single bed
   in a corner: `clear right 750`. Write both to give each side its own depth; `clear sides` with either is
   `E_FURN_CLEAR`. Left and right are the piece's own, the left and right of its symbol at `rotate 0` with its
@@ -165,6 +196,16 @@ furniture wardrobe against bed.right clear front 600
 
   A turn that `facing` or `against` derives counts the same, and `mirror` swaps the two. In
   `against wall … side left`, `left` is a side of the wall, not of the piece.
+- **`clear corners`** asks for the floor where the front meets each side you wrote, so you can walk round the
+  foot of a bed: `clear front 750 clear sides 750 clear corners`. It takes no number, since each corner is as
+  deep as its side and the front. It needs `clear front` and a side. Nothing asks for it by default. A chair
+  beyond the foot and to the side stands in neither strip, and only `clear corners` finds it. The warning is
+  `W_FURN_CLEAR_SIDES`, once for a piece, for the worse corner. It gives the shortest straight move that clears
+  the corner, and the hint says which way. It tells you to move a piece only where that piece would fit, and not
+  when a `keep` measures it or a component draws it in several places. It does not name again what the front or
+  the side already reports.
+  An `allow` on the front or the sides does not reach the corners: write `clear corners allow bench` for a bench
+  that is longer than the bed is wide.
 - **`allow <kind> [within <mm>]`** after a `clear` zone names a kind of piece that may stand in it, such
   as a bedside table beside a bed: `clear sides 750 allow bedside_table within 600`. Everything else is
   still an obstacle, a wardrobe behind the table included. `within`, on any zone but `clear front`, is measured from the piece's own back
@@ -781,6 +822,16 @@ otherwise leaves the first layout as it was.
     and no sofa) is named in `unresolved` with the missing pieces, and is not filled. A piece
     that does the job counts: a `double_bed` for a `bed`, and a `urinal` for a `wc` in any
     wet room, a dwelling bathroom included.
+  - `finish` and `lint` ask for different pieces, both read from the table above. `finish` names
+    each piece the table does not mark optional. `W_ROOM_MISSING_DEFINING` warns only where the
+    piece that makes the room what it is is missing. So `finish` names a `sofa` or a `desk` that
+    `lint` never asks for, and a `basin` that `lint` does not miss when one stands in the next room.
+    `lint` warns of a bathroom with no `bathtub` or `shower`, which the table marks optional because
+    a small bathroom may have no space for one. `finish` names such a piece too, after its own list, as
+    one `lint` also warns of, with that code in `codes`. So a furnished room with no note gets no
+    `W_ROOM_MISSING_DEFINING` but one you marked with `expect`. This holds for that code alone: in a
+    room called "Piano room", `lint` can ask for the piano (`W_LABEL_PIECE_MISSING`) and `finish` says
+    nothing of it.
   - A room whose only pieces are declared `in` it but stand outside it is named in
     `unresolved` as holding no piece on its floor, with `W_FIXTURE_WRONG_ROOM`, and is not
     filled: fix the piece's position or its `in` first.
@@ -853,7 +904,7 @@ furniture and fixture rules (each documented in the [error catalog](error-codes.
 | `W_FURN_CLEARANCE` | furniture blocks the space in front of a fixture. A kitchen sink, basin or WC also needs clearance from a washer, dryer, dishwasher, fridge or stove, unless walls hide it completely. Another sanitary fixture, a worktop or a `column` counts only when it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`), so a compact bathroom or a galley kitchen stays quiet. Pieces and columns that touch are read as one. At a WC an edge on the centreline counts; at a sink or basin the piece must pass the middle. Where a curved wall crosses the middle of the space, no other sanitary fixture or worktop there is judged; an appliance or a `column` is not judged where a curved wall could hide the whole of it (`curved-front-wall` in the coverage report). Underlays and overhead pieces are exempt. If the sink, basin or WC overlaps the blocker, that pair gets only `W_FURNITURE_OVERLAP` |
 | `W_ROOM_NO_FIXTURE` | a bath / WC / kitchen room with none of the relevant fixtures |
 | `W_SWING_OBSTRUCTED` | a door leaf or swing arc sweeping onto a fixture or into a `column` |
-| `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` depth / a declared `clear sides`, `clear left` or `clear right` depth with a solid piece, a wall body, a door swing or a column inside it |
+| `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` depth / a declared `clear sides`, `clear left` or `clear right` depth, or a `clear corners` area, with a solid piece, a wall body, a door swing or a column inside it |
 | `W_FURNITURE_ON_VOID` | a piece, a rug as much as a wardrobe, standing on a `void` of its own storey, a lift shaft or an escalator: there is no floor there |
 | `W_SEAT_FACING_AWAY` | a chair, office chair or outdoor chair within 600 mm of a table or desk whose front faces away from every one of them (`seatTableReachMm`) |
 | `W_FOOTPRINT_TRANSPOSED` | a piece of a family that comes in one shape (`wc`, `bathtub`, `bed`, `sofa_l`, `bidet`, `mirror`, `bar_counter`, `bunk_bed`, `crib`, `loveseat`, `tv`, `treadmill`, `console_table`, `towel_rail`, `slide`, `whiteboard`, `hospital_bed`, `wall_ac`, `wall_art`) whose symbol frame has its long side where the catalogue footprint has its short one, by at least 5:4, so it draws turned a quarter: `sofa_l … size 900x2400` with no `rotate`. A family sold in both shapes (wardrobe, filing cabinet, locker, sink) is not judged |

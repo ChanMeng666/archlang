@@ -6,10 +6,11 @@ import type { Point } from "../ast.js";
 import { polygonEdges, collinearOverlapLength } from "./polygon.js";
 
 /**
- * Do two room rings share a boundary run longer than a point (within `tol`)? The
- * polygon generalisation of {@link import("../analyze.js").roomsAdjacent}: same
- * semantics — a shared *corner* alone never counts, and a partition-thickness gap
- * still counts — expressed over arbitrary edges instead of the four rect sides.
+ * Do two rings of straight edges share a boundary run longer than a point (within `tol`)?
+ * A shared *corner* alone never counts, and a partition-thickness gap still counts. Only
+ * balconies, decks and grounds are asked here. Rooms are asked by `roomsAdjacent`
+ * (`src/analyze/room-kinds.ts`), which also reads a curve as a curve and follows a
+ * faceted run along it. This reads a round slab as its tessellated ring, edge against edge.
  */
 export function ringsAdjacent(a: readonly Point[], b: readonly Point[], tol: number): boolean {
   // `b`'s edges once, not once per edge of `a`: the same pairs in the same order.

@@ -15,6 +15,13 @@ export const FURNITURE_ENTRIES = defineEntries({
     "furniture bed at (0,0) size 0x2000   # error",
     "furniture bed at (0,0) size 900x2000   # fixed: a positive size",
   ),
+  E_FURN_POLYGON: e(
+    "Furniture needs a simple polygon footprint with positive area.",
+    "The snapped vertices are collinear, collapse to fewer than three effective vertices, or form a self-intersection.",
+    "List at least three non-collinear vertices in perimeter order and use a finer grid if points snap together.",
+    "furniture island polygon (0,0) (1000,0) (2000,0)",
+    "furniture island polygon (0,0) (1000,0) (1000,1000)",
+  ),
   E_FURN_ROOM: e(
     "Furniture placed `in` an unknown room.",
     "A furniture item names a room with `in <roomId>`, but no room has that id.",
@@ -51,8 +58,8 @@ export const FURNITURE_ENTRIES = defineEntries({
   ),
   E_FURN_CLEAR: e(
     "Invalid furniture `clear` clause.",
-    "`clear front|sides|left|right <mm>` declares a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. `clear sides` is both sides, so it cannot stand beside `clear left` or `clear right`. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone. Name each kind once (an alias is the same kind). Use a positive `within`, and never on `front`. `allow any`, `allow door`, `allow wall` and `allow column` are refused. Door swings, walls and columns always count.",
-    "Write one positive depth per zone, e.g. `clear front 600`, keep either `clear sides` or the sides one by one, name a furniture kind after `allow`, or drop the clause.",
+    "`clear front|sides|left|right <mm>` declares a depth the piece needs kept free (ADR 0029 §4). The depth must be a positive number of millimetres within the modelling range, and each zone is written at most once on a piece. `clear sides` is both sides, so it cannot stand beside `clear left` or `clear right`. `clear corners` takes no depth: it asks for the rectangle where `clear front` meets each side written, so it needs both. After a depth, `allow <kind> [within <mm>]` names a kind of piece that may stand in that zone. Name each kind once (an alias is the same kind). Use a positive `within`, and never on `front` or after `clear corners`. `allow any`, `allow door`, `allow wall` and `allow column` are refused. Door swings, walls and columns always count.",
+    "Write one positive depth per zone, e.g. `clear front 600`, keep either `clear sides` or the sides one by one, write `clear front` and a side beside `clear corners`, name a furniture kind after `allow`, or drop the clause.",
     "furniture wardrobe at (0,0) size 1800x600 clear front 0   # error: a clear depth must be positive",
     "furniture wardrobe at (0,0) size 1800x600 clear front 600   # fixed: a positive depth",
   ),

@@ -16,6 +16,7 @@
  * that is too little. It never moves anything — see ADR 0006.
  */
 
+import { MAX_EVAL_STEPS } from "../expr.js";
 import type { Point } from "../ast.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RWall } from "../ir.js";
 import { roomBox } from "../analyze.js";
@@ -212,7 +213,7 @@ export function computeRoomClearances(
   // An underlay (a rug) is walked ON, not round, so it is not an obstacle here either — the
   // predicate is `fixtures-catalog.ts`'s, shared with the whole-plan nav grid so the two
   // cannot disagree about what a rug is.
-  const furnRects = solidFurniture(furniture).map((f) => rectOf(f));
+  const pieces = solidFurniture(furniture).map((f) => ({ rect: rectOf(f), poly: f.poly }));
   const connectors = [
     ...doors.filter((d) => !d._foot).map((d): { el: RDoor | ROpening } => ({ el: d })),
     ...openings.map((o) => ({ el: o })),
@@ -298,13 +299,14 @@ export function computeRoomClearances(
       Math.max(0, Math.floor((fr.y - rb.y) / cellH) - 1),
       Math.min(ny - 1, Math.ceil((fr.y + fr.h - rb.y) / cellH)),
     ];
-    const block = (free: Uint8Array, fr: BBox, keep?: ReadonlySet<number>): void => {
+    const block = (free: Uint8Array, fr: BBox, keep?: ReadonlySet<number>, poly?: Point[]): void => {
       const [ix0, ix1, iy0, iy1] = windowOf(fr);
       for (let iy = iy0; iy <= iy1; iy++) {
         const cy = rb.y + (iy + 0.5) * cellH;
         for (let ix = ix0; ix <= ix1; ix++) {
           const k = iy * nx + ix;
-          if (free[k] && pointInRect(rb.x + (ix + 0.5) * cellW, cy, fr) && !keep?.has(k)) free[k] = 0;
+          const cx = rb.x + (ix + 0.5) * cellW;
+          if (free[k] && !keep?.has(k) && (poly ? pointInPolygon(cx, cy, poly) : pointInRect(cx, cy, fr))) free[k] = 0;
         }
       }
     };
@@ -444,7 +446,17 @@ export function computeRoomClearances(
       return true;
     };
     const bare = stairs && climbed.size > 0 ? free.slice() : null;
-    for (const fr of furnRects) block(free, fr);
+    let polygonSteps = 0;
+    for (const { rect, poly } of pieces) {
+      if (!poly) continue;
+      const [ix0, ix1, iy0, iy1] = windowOf(rect);
+      polygonSteps += Math.max(0, ix1 - ix0 + 1) * Math.max(0, iy1 - iy0 + 1) * poly.length;
+    }
+    if (polygonSteps > MAX_EVAL_STEPS || (polygonSteps > 0 && stairs && !stairs.take(polygonSteps))) {
+      stairs?.short();
+      return { roomId: r.id, hasConnector: false, reachableClearAreaM2: 0, totalClearAreaM2: 0 };
+    }
+    for (const { rect, poly } of pieces) block(free, rect, undefined, poly);
     let read = flood(free);
     // Where the stair alone leaves less floor than a room is asked to have (a stairwell drawn round it), it is
     // no piece's doing: the room is read as if a person could walk under the stair, as any other room is.

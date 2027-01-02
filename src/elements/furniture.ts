@@ -42,7 +42,15 @@ import {
   type WallSegment,
 } from "../geometry.js";
 import type { BBox } from "../geometry/rect.js";
-import { clipHalfPlane, pointInPolygon } from "../geometry/polygon.js";
+import {
+  clipHalfPlane,
+  effectiveVertices,
+  pointInPolygon,
+  polygonBounds,
+  polygonLabelPoint,
+  polygonSelfIntersects,
+  rectInsidePolygon,
+} from "../geometry/polygon.js";
 import {
   defaultFootprint,
   drawingSpec,
@@ -52,7 +60,7 @@ import {
   orientationMatters,
 } from "./fixtures-glyphs.js";
 import { type ClearEntry, clearByFamily } from "../ir/side-tables.js";
-import { noteDimension, noteSnap } from "../ir/silent-accepts.js";
+import { noteDimension, noteFurnitureSize, noteSnap } from "../ir/silent-accepts.js";
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
@@ -114,6 +122,49 @@ function isMirrorClause(ctx: ParseCtx): boolean {
   return after !== "equals" && after !== "lparen";
 }
 
+function resolveFootprint(
+  n: FurnitureNode,
+  points: NonNullable<FurnitureNode["polygon"]>,
+  ctx: ResolveCtx,
+): RFurniture {
+  chargeSteps(points.length * 4);
+  const ring = points.map((p) => ctx.snapPt(ctx.evalPt(p)));
+  const poly = effectiveVertices(ring);
+  if (poly.length < 3 || polygonSelfIntersects(poly))
+    ctx.diag({
+      severity: "error",
+      code: "E_FURN_POLYGON",
+      message: `Furniture "${ctx.id}" needs three or more corners and no crossing edges`,
+      span: n.span,
+    });
+  const outline = poly.length < 3 ? ring : poly;
+  const b = polygonBounds(outline);
+  return {
+    kind: "furniture",
+    id: ctx.id,
+    category: n.category,
+    at: pointAt(b.x, b.y),
+    size: { w: b.w, h: b.h },
+    poly: outline,
+    label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
+    ...(n.room ? { room: n.room } : {}),
+    span: n.span,
+  };
+}
+
+function renderFootprint(f: RFurniture, points: Point[], centre: Point, { theme, sizes }: RenderCtx): SceneNode[] {
+  const nodes: SceneNode[] = [
+    {
+      layer: "furniture",
+      prim: { t: "polygon", pts: points },
+      paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
+    },
+  ];
+  const label = f.label ? furnitureLabelPrim(f.label, centre, f.size, sizes.furnFont, f.poly) : null;
+  if (label) nodes.push({ layer: "furniture", prim: label, paint: { fill: theme.furnitureLabel } });
+  return nodes;
+}
+
 /** Consume an optional `flush` modifier, recording its own UTF-16 span (so the
  *  "flush on a centred piece" diagnostic can point at the word, not the statement).
  *  Returns a spreadable partial so an absent `flush` adds no keys at all. */
@@ -139,13 +190,21 @@ export const furniture: ElementDef = {
     // Position: absolute `at (x,y)`, wall-anchored `against wall <id> …`, or
     // room-relative `in <room> centered|anchor …`.
     let at: FurnitureNode["at"];
+    let polygon: FurnitureNode["polygon"];
+    const straightOnly = () => ctx.fail("A furniture polygon takes straight edges, and only label and in <room>");
     let against: FurnitureNode["against"];
     let place: FurnitureNode["place"];
     let room: string | undefined;
     /** The `in <room>` of a room-relative placement: a trailing `in` says it again. */
     let roomSpan: Span | undefined;
     let againstEdge: FurnitureAgainstEdge | undefined;
-    if (ctx.isKeyword("against") && !ctx.isKeyword("wall", 1)) {
+    if (ctx.isKeyword("polygon")) {
+      ctx.next();
+      polygon = [];
+      do polygon.push(ctx.parsePoint());
+      while (ctx.isType("lparen"));
+      if (ctx.isKeyword("arc") && ctx.peek(1).type !== "equals") straightOnly();
+    } else if (ctx.isKeyword("against") && !ctx.isKeyword("wall", 1)) {
       // `against <room>.<edge> [offset <mm>]` (ADR 0028 §5a, ADR 0029 §2): the edge is read
       // through the group's datum reader at resolve, which refuses anything else.
       const agTok = ctx.next();
@@ -240,7 +299,7 @@ export const furniture: ElementDef = {
     const turn: Pick<FurnitureNode, "mirror" | "rotate" | "rotateSpan" | "facing"> = {};
     let clear: FurnitureClear | undefined;
     let trailingRoom: string | undefined;
-    readClauses(ctx, "furniture", [
+    const clauses: Parameters<typeof readClauses>[2] = [
       {
         word: "size",
         rank: 1,
@@ -305,7 +364,7 @@ export const furniture: ElementDef = {
         },
       },
       {
-        // `clear front|sides|left|right <mm>` (ADR 0029 §4): declarations, each at most once,
+        // `clear front|sides|left|right <mm>` and `clear corners` (ADR 0029 §4): declarations, each at most once,
         // a repeat recorded for resolve (`dupSpan`). `allow <kind> [within <mm>]` belongs to the zone it follows.
         word: "clear",
         rank: 4,
@@ -313,12 +372,29 @@ export const furniture: ElementDef = {
         read() {
           const kw = ctx.next();
           const z = ctx.eatIdent();
+          if (z.value === "corners") {
+            const after = ctx.peek();
+            if (after.line === z.line && !["ident", "rcurly", "equals", "eof"].includes(after.type))
+              ctx.fail(
+                "`clear corners` takes no depth: each corner is as deep as `clear front` and the side beside it. Write `clear front <mm> clear sides <mm> clear corners`",
+                after,
+              );
+            const span = { start: kw.start, end: z.end };
+            const allow = eatAllows(ctx);
+            clear ??= {};
+            if (clear.corners) clear.dupSpan ??= span;
+            else {
+              clear.corners = { span };
+              if (allow.length > 0) clear.cornersAllow = allow;
+            }
+            return;
+          }
           const zone = CLEAR_ZONES.find((w) => w === z.value);
           if (!zone)
             return failNear(
               ctx,
-              `Expected \`front\`, \`sides\`, \`left\` or \`right\` after \`clear\` but found "${z.value}"`,
-              CLEAR_ZONES,
+              `Expected \`front\`, \`sides\`, \`left\`, \`right\` or \`corners\` after \`clear\` but found "${z.value}"`,
+              [...CLEAR_ZONES, "corners"],
               z,
             );
           const v = ctx.parseExpr();
@@ -348,7 +424,15 @@ export const furniture: ElementDef = {
           if (room === undefined) pendRefSpan("room", r);
         },
       },
-    ]);
+    ];
+    // An outline has its own size and no front, so every other clause is refused at its word.
+    readClauses(
+      ctx,
+      "furniture",
+      polygon
+        ? clauses.map((c) => (c.word === "label" || c.word === "in" ? c : { ...c, read: straightOnly }))
+        : clauses,
+    );
     // A word that begins no statement here, so nothing that parsed is refused.
     if (isClause(ctx, "allow") && !ctx.isStatementStart("allow"))
       ctx.fail("`allow` follows the depth of a `clear` zone, e.g. `clear sides <mm>`, on the same line");
@@ -357,6 +441,7 @@ export const furniture: ElementDef = {
       id,
       category,
       ...(at ? { at } : {}),
+      ...(polygon ? { polygon } : {}),
       ...(against ? { against } : {}),
       ...(againstEdge ? { againstEdge } : {}),
       ...(place ? { place } : {}),
@@ -395,6 +480,7 @@ export const furniture: ElementDef = {
     if (backed !== undefined)
       noteIdUse("room", backed.slice(0, Math.max(0, backed.lastIndexOf("."))), n, "againstEdge");
     const id = ctx.id;
+    if (n.polygon) return resolveFootprint(n, n.polygon, ctx);
     // Authored dims: plan w×h for `at`/`in`, wall-relative along×depth for `against`. When
     // `size` is omitted, a fixture with a catalogued footprint takes it under every placement
     // (closed-form, never a guess); a kind with none is the E_FURN_SIZE error. `against` reads
@@ -412,7 +498,7 @@ export const furniture: ElementDef = {
       dw = ctx.snap(ww);
       const wh = evaluateIn(ctx, n.size.h);
       dh = ctx.snap(wh);
-      noteSnap(ctx, `Furniture "${id}"`, "size", [ww, wh], [dw, dh], n.sizeValueSpan ?? n.span);
+      noteFurnitureSize(ctx, `Furniture "${id}"`, [n.size.w, n.size.h], [ww, wh], [dw, dh], n.sizeValueSpan ?? n.span);
     } else {
       const fp = defaultFootprint(n.category);
       if (!fp) {
@@ -645,7 +731,7 @@ export const furniture: ElementDef = {
 
   bounds(resolved): Point[] {
     const f = resolved as RFurniture;
-    return rectCorners(f.at.x, f.at.y, f.size.w, f.size.h);
+    return f.poly ?? rectCorners(f.at.x, f.at.y, f.size.w, f.size.h);
   },
 
   /**
@@ -659,6 +745,7 @@ export const furniture: ElementDef = {
    */
   drawCost(resolved): number {
     const f = resolved as RFurniture;
+    if (f.poly) return f.poly.length + 2;
     const deg = f.rotate ?? 0;
     const swap = deg === 90 || deg === 270;
     const pw = swap ? f.size.h : f.size.w;
@@ -670,6 +757,7 @@ export const furniture: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const f = resolved as RFurniture;
     const { theme, sizes } = ctx;
+    if (f.poly) return renderFootprint(f, f.poly, polygonLabelPoint(f.poly), ctx);
     const deg = f.rotate ?? 0;
     const cx = f.at.x + f.size.w / 2;
     const cy = f.at.y + f.size.h / 2;
@@ -695,18 +783,7 @@ export const furniture: ElementDef = {
     // label is no exception: text is never mirrored, so it reads bottom to top on the plain
     // piece and on its reflection alike (`test/glyph-chirality.test.ts` pins both).
     if (nodes && f._mirror) nodes = mirrorGlyph(nodes, cx);
-    if (!nodes) {
-      nodes = [];
-      nodes.push({
-        layer: "furniture",
-        prim: { t: "polygon", pts: rectCorners(rect.x, rect.y, rect.w, rect.h) },
-        paint: { fill: theme.furnitureFill, stroke: theme.furnitureStroke, width: sizes.thin },
-      });
-      // The label stays at the centre (rotation-invariant), upright when it fits, turned along a
-      // tall piece when only that fits, and not drawn at all when neither does (card AL4).
-      const label = f.label ? furnitureLabelPrim(f.label, pointAt(cx, cy), f.size, sizes.furnFont) : null;
-      if (label) nodes.push({ layer: "furniture", prim: label, paint: { fill: theme.furnitureLabel } });
-    }
+    nodes ??= renderFootprint(f, rectCorners(rect.x, rect.y, rect.w, rect.h), pointAt(cx, cy), ctx);
     return deg === 0 ? nodes : nodes.map((n) => rotateNode(n, pointAt(cx, cy), deg));
   },
   /**
@@ -716,7 +793,7 @@ export const furniture: ElementDef = {
    */
   cadPart(resolved): CadPart | undefined {
     const f = resolved as RFurniture;
-    if (drawingSpec(f.category) === null) return undefined;
+    if (f.poly || drawingSpec(f.category) === null) return undefined;
     const deg = f.rotate ?? 0;
     const swap = deg === 90 || deg === 270;
     const name = `FURN-${f.category}-${swap ? f.size.h : f.size.w}x${swap ? f.size.w : f.size.h}`;
@@ -728,8 +805,14 @@ export const furniture: ElementDef = {
     const el = resolved as RFurniture;
     const { id, reflected } = t;
     const r = t.rect(el.at, el.size);
-    const deg = t.quarterTurn(el.rotate);
     const out: RFurniture = { ...el, id, at: r.at, size: r.size };
+    if (el.room !== undefined) out.room = t.nsId(el.room);
+    if (el.poly) {
+      chargeSteps(el.poly.length);
+      out.poly = el.poly.map((p) => t.point(p));
+      return out;
+    }
+    const deg = t.quarterTurn(el.rotate);
     if (deg) out.rotate = deg;
     else delete out.rotate;
     // TWO handed facts cross here, and they are INDEPENDENT — different fields,
@@ -761,7 +844,6 @@ export const furniture: ElementDef = {
     // reflecting `place` composes back to the plain symbol.
     if (reflected !== (el._mirror === true)) out._mirror = true;
     else delete out._mirror;
-    if (el.room !== undefined) out.room = t.nsId(el.room);
     if (el._facing !== undefined) out._facing = t.nsId(el._facing);
     if (el._againstWall !== undefined) out._againstWall = t.nsId(el._againstWall);
     return out;
@@ -1378,9 +1460,9 @@ function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
   return out;
 }
 
-/** The `allow` clauses of one zone, evaluated: a kind each once by family, `within` positive and never on `front`. */
+/** The `allow` clauses of one zone, evaluated: a kind each once by family, `within` positive and never on `front` or `corners`. */
 function resolveAllows(
-  zone: ClearZone,
+  zone: ClearZone | "corners",
   list: readonly FurnitureAllow[],
   ctx: ResolveCtx,
   refuse: (message: string, span: Span) => void,
@@ -1402,8 +1484,8 @@ function resolveAllows(
           : `allows "${before}" and "${a.kind}" in \`clear ${zone}\`, which are the same kind; keep one`,
         a.span,
       );
-    else if (within !== undefined && zone === "front")
-      refuse("has `within` on `clear front`, which starts where the piece ends; drop it", a.span);
+    else if (within !== undefined && (zone === "front" || zone === "corners"))
+      refuse(`has \`within\` on \`clear ${zone}\`, which starts where the piece ends; drop it`, a.span);
     else if (within !== undefined && (!Number.isFinite(within) || within <= 0 || within > MODEL_RANGE_MM))
       refuse(`needs a positive distance in mm after \`within\`, at most ${MODEL_RANGE_MM}`, a.span);
     else {
@@ -1416,8 +1498,8 @@ function resolveAllows(
   return out;
 }
 
-/** `clear front|sides|left|right <mm>` evaluated (ADR 0029 §4): positive, finite, in range, each once, and
- *  `sides` never beside the `left` or `right` it already states. */
+/** `clear front|sides|left|right <mm>` evaluated (ADR 0029 §4): positive, finite, in range, each once,
+ *  `sides` never beside the `left` or `right` it already states, and `corners` only where two of them meet. */
 function resolveClear(id: string, c: FurnitureClear, ctx: ResolveCtx): RFurniture["_clear"] {
   const refuse = (message: string, span: Span | undefined): void =>
     ctx.diag({ severity: "error", code: "E_FURN_CLEAR", message: `Furniture "${id}" ${message}`, span });
@@ -1441,6 +1523,18 @@ function resolveClear(id: string, c: FurnitureClear, ctx: ResolveCtx): RFurnitur
     }
     out[zone] = v;
     if (allow?.length) out[`${zone}Allow`] = allow;
+  }
+  if (c.corners) {
+    const allow = c.cornersAllow && resolveAllows("corners", c.cornersAllow, ctx, refuse);
+    if (c.front === undefined || (c.sides === undefined && !own))
+      refuse(
+        "has `clear corners`, which needs `clear front` and a side (`clear sides`, `clear left` or `clear right`): a corner is where the two meet",
+        c.corners.span,
+      );
+    else if (out.front !== undefined && (out.sides ?? out.left ?? out.right) !== undefined) {
+      out.corners = true;
+      if (allow?.length) out.cornersAllow = allow;
+    }
   }
   return CLEAR_ZONES.some((zone) => out[zone] !== undefined) ? out : undefined;
 }
@@ -1755,6 +1849,7 @@ export function furnitureLabelPrim(
   centre: Point,
   size: { w: number; h: number },
   furnFont: number,
+  ring?: readonly Point[],
 ): Extract<ScenePrim, { t: "text" }> | null {
   const prim: Extract<ScenePrim, { t: "text" }> = {
     t: "text",
@@ -1766,8 +1861,12 @@ export function furnitureLabelPrim(
   };
   const { w: estimate, h } = textExtent(prim);
   const w = Math.max(estimate, inkExtent(prim).w);
-  if (w <= size.w && h <= size.h) return prim;
-  if (size.h > size.w && w <= size.h && h <= size.w) return { ...prim, rotate: -90 };
+  const fits = (width: number, height: number): boolean =>
+    width <= size.w &&
+    height <= size.h &&
+    (!ring || rectInsidePolygon({ x: centre.x - width / 2, y: centre.y - height / 2, w: width, h: height }, ring));
+  if (fits(w, h)) return prim;
+  if (size.h > size.w && fits(h, w)) return { ...prim, rotate: -90 };
   return null;
 }
 

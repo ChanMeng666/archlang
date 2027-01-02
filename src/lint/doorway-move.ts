@@ -40,6 +40,7 @@ import { relationalClause } from "./relational-clause.js";
 import { carriedNames } from "./carried.js";
 import { blockedApproach, isServiceCounter, columnsInApproach } from "./clearance-measure.js";
 import type { LintContext } from "./context.js";
+import { outlinesUnread } from "./outline-steps.js";
 import { mm } from "./measure.js";
 import {
   carriedKeepouts,
@@ -230,6 +231,8 @@ export function doorwayMoves(
     }
     if (text !== undefined) found.push({ span: lead.span, text, shift: m.shift, ...also });
   }
+  // A piece that went unread may stand where the move lands.
+  if (outlinesUnread(ctx)) return [];
   const near = minOf(found.map((f) => f.shift));
   return found.filter((f) => f.shift === near);
 }

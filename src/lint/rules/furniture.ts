@@ -13,7 +13,7 @@ import { isDerivedWall, wallRef } from "../../wall-ref.js";
 import { backCandidateEdges, backEdgeForRotate, rotateForBackEdge, type RectEdge } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { backedEdgeList, wallBackedEdges } from "../../fixture-backing.js";
-import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
+import { outlineInRoomBox, rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import { frontClearanceRect, isAgainstWall } from "../../analyze/fixture-clearance.js";
 import type { D4 } from "../../algebra/d4.js";
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
@@ -24,12 +24,13 @@ import { chargeSteps, elementSite } from "../../expr.js";
 import { costedOverlapIndex, type GridBox } from "../../geometry/grid-index.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { doorLandingRect } from "../../geometry/door-rects.js";
-import { wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
+import { polygonWallIntrusionDepth, wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
 import { doorLeaves } from "../../geometry.js";
 import type { WallSegment } from "../../geometry.js";
 import type { RColumn, RFurniture } from "../../ir.js";
 import { hasColumnBox } from "../../plugin-shape.js";
-import { pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
+import { pointInPolygon, polygonsOverlap, rectRing, VERTEX_EPS } from "../../geometry/polygon.js";
+import { polygonsOverlapCost } from "../../geometry/polygon-extra.js";
 import { fmt2 } from "../../num-format.js";
 import { fixesFrom } from "../../fix-producers.js";
 import { fixtureRotateFix } from "../../lint-fix-producers.js";
@@ -42,7 +43,7 @@ import {
   requiresWall,
 } from "../../fixtures-catalog-facts.js";
 import type { LintContext, LintRule } from "../context.js";
-import { aboveAt, isWc, roomOf } from "../clearance-measure.js";
+import { aboveAt, frontEntry, frontNeedMm, isWc, roomOf } from "../clearance-measure.js";
 import {
   chargeFixtureReads,
   checksAppliances,
@@ -57,6 +58,7 @@ import {
   WALL_COLLISION_SLACK_MM,
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
+import { cite } from "../rule-ref.js";
 import { shrinkWords } from "../shrink-hint.js";
 import { floorColumns } from "../standing-columns.js";
 import { drawStorey } from "../plan-steps.js";
@@ -65,6 +67,7 @@ import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
 import { maxOf, minOf } from "../../many.js";
 import { pieceName, writtenLabel } from "../../element-name.js";
+import { clippedFootprintBounds } from "../../furniture-relation.js";
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
 export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance): void {
@@ -72,7 +75,13 @@ export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance)
 }
 
 function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
-  return collidesInPlan(a.category, b.category) && rectsOverlap(rectOf(a), rectOf(b));
+  const ar = rectOf(a);
+  const br = rectOf(b);
+  return (
+    collidesInPlan(a.category, b.category) &&
+    rectsOverlap(ar, br) &&
+    ((!a.poly && !b.poly) || polygonsOverlap(a.poly ?? rectRing(ar), b.poly ?? rectRing(br), VERTEX_EPS))
+  );
 }
 
 /** Furniture that overlaps another piece — a physical collision (each unordered
@@ -116,26 +125,31 @@ export const furnitureOverlap: LintRule = {
         if (!rectsOverlap(rects[i]!, rects[j]!)) continue; // before any catalogue lookup: most pairs stand apart
         const a = furniture[i]!;
         const b = furniture[j]!;
-        if (collidesInPlan(a.category, b.category)) {
-          if (!pairs.take(PAIR_WARNING_STEPS)) break scan;
-          const nameI = pieceName(a);
-          const nameJ = pieceName(b);
-          // A hung piece over a unit whose symbol already draws it: the plan shows two.
-          const [under, hung] = drawsAlready(a.category, b.category) !== null ? [a, b] : [b, a];
-          const without = drawsAlready(under.category, hung.category);
-          out.push({
-            severity: "warning",
-            code: "W_FURNITURE_OVERLAP",
-            ...at(b, undefined, a.id),
-            message: `Furniture "${nameJ}" overlaps "${nameI}".`,
-            hints:
-              without === null
-                ? ["Move or resize one piece so they don't intersect; leave a walkway between them."]
-                : [
-                    `${an(`\`${under.category}\``, "A")} already draws ${an(`\`${hung.category}\``)} on it, so the plan shows two: delete the \`${hung.category}\`, or draw the unit under a wall-hung \`${hung.category}\` as ${an(`\`${without}\``)}, which draws none.`,
-                  ],
-          });
+        if (!collidesInPlan(a.category, b.category)) continue;
+        if (a.poly || b.poly) {
+          const ar = a.poly ?? rectRing(rects[i]!);
+          const br = b.poly ?? rectRing(rects[j]!);
+          if (!pairs.take(ar.length + br.length + polygonsOverlapCost(ar, br, VERTEX_EPS))) break scan;
+          if (!polygonsOverlap(ar, br, VERTEX_EPS)) continue;
         }
+        if (!pairs.take(PAIR_WARNING_STEPS)) break scan;
+        const nameI = pieceName(a);
+        const nameJ = pieceName(b);
+        // A hung piece over a unit whose symbol already draws it: the plan shows two.
+        const [under, hung] = drawsAlready(a.category, b.category) !== null ? [a, b] : [b, a];
+        const without = drawsAlready(under.category, hung.category);
+        out.push({
+          severity: "warning",
+          code: "W_FURNITURE_OVERLAP",
+          ...at(b, undefined, a.id),
+          message: `Furniture "${nameJ}" overlaps "${nameI}".`,
+          hints:
+            without === null
+              ? ["Move or resize one piece so they don't intersect; leave a walkway between them."]
+              : [
+                  `${an(`\`${under.category}\``, "A")} already draws ${an(`\`${hung.category}\``)} on it, so the plan shows two: delete the \`${hung.category}\`, or draw the unit under a wall-hung \`${hung.category}\` as ${an(`\`${without}\``)}, which draws none.`,
+                ],
+        });
       }
     }
     const floor = furniture.length > 0 && columns.length > 0 ? floorColumns(ctx) : { parts: [] };
@@ -151,14 +165,20 @@ export const furnitureOverlap: LintRule = {
         const c = parts[k]!.column;
         // A column cut by a wall has parts of its own, next to each other: one warning for them all.
         if (c === last || !intoColumn(rects[i]!, parts[k]!)) continue;
+        if (f.poly) {
+          const part = rectRing(parts[k]!.rect);
+          if (!pairs.take(f.poly.length + polygonsOverlapCost(f.poly, part, VERTEX_EPS))) break onColumns;
+          if (!polygonsOverlap(f.poly, part, VERTEX_EPS)) continue;
+        }
         last = c;
-        if (!pairs.take(PAIR_WARNING_STEPS)) break onColumns;
-        const [ox, oy] = drawnBy(rects[i]!, parts, k);
+        if (!pairs.take(PAIR_WARNING_STEPS + (f.poly ? 8 * f.poly.length : 0))) break onColumns;
+        const { x, y, w, h } = drawnBy(rects[i]!, parts, k);
+        const into = (f.poly && clippedFootprintBounds(f.poly, { x, y, w, h })) || { w, h };
         out.push({
           severity: "warning",
           code: "W_FURNITURE_OVERLAP",
           ...at(f),
-          message: `Furniture "${pieceName(f)}" overlaps a column by ${mm(ox)}x${mm(oy)} mm.`,
+          message: `Furniture "${pieceName(f)}" overlaps a column by ${mm(into.w)}x${mm(into.h)} mm.`,
           hints: [`${move(f, c)}, or make it smaller: whether a column can move is not in the plan.`],
         });
       }
@@ -169,9 +189,9 @@ export const furnitureOverlap: LintRule = {
   },
 };
 
-/** How far a footprint is drawn into a column, along x and y: what it shares with the column's parts from
+/** Where a footprint is drawn into a column: what it shares with the column's parts from
  *  the `k`th on, which stand next to each other in `parts`. */
-function drawnBy(r: BBox, parts: readonly ColumnPart[], k: number): [number, number] {
+function drawnBy(r: BBox, parts: readonly ColumnPart[], k: number): BBox {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (let i = k; parts[i]?.column === parts[k]!.column; i++) {
     const p = parts[i]!;
@@ -181,7 +201,7 @@ function drawnBy(r: BBox, parts: readonly ColumnPart[], k: number): [number, num
     x1 = Math.max(x1, Math.min(r.x + r.w, p.rect.x + p.rect.w));
     y1 = Math.max(y1, Math.min(r.y + r.h, p.rect.y + p.rect.h));
   }
-  return [x1 - x0, y1 - y0];
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
 /**
@@ -253,7 +273,7 @@ const IN_FRONT_STEPS = 2;
  * fixture, a worktop or a column that leaves nobody room to get there ({@link frontBlockers}). Other fixtures
  * retain the free-standing check.
  *
- * The message states the catalogued clearance, the depth actually left, and the
+ * The message states the clearance asked ({@link frontNeedMm}), the depth actually left, and the
  * shortfall. Every remedy stays a **hint**: moving or shrinking the obstruction is a
  * choice of geometry, and turning the fixture is not the bounded rewrite it looks
  * like — for a fixture whose facing means anything, the back-against-a-wall rule
@@ -284,12 +304,12 @@ export const furnClearance: LintRule = {
       );
     };
     for (const f of furniture) {
-      const clear = frontClearanceMm(f.category);
+      const clear = f.poly ? 0 : frontNeedMm(ctx.rules, f.category);
       if (clear <= 0) continue;
-      // The catalogue's number is a FLOOR (ADR 0029 §4, amended 2026-10-23): a declared `clear
+      // The number, the ruleset's own or else the catalogue's, is a FLOOR (ADR 0029 §4, amended 2026-10-23): a declared `clear
       // front` at least as deep replaces it (that piece is judged by `W_FURN_CLEAR_FRONT`); a
       // shallower one cannot silence it, and both are measured. Nor can one with an `allow`: what it
-      // lets into the declared zone would otherwise be let into the catalogue's.
+      // lets into the declared zone would otherwise be let into this one.
       if (f._clear?.front !== undefined && f._clear.front >= clear && !f._clear.frontAllow) continue;
       const zone = frontClearanceRect(f, clear);
       // The pieces that meet the zone at all: no other can block it ({@link frontBlockers}).
@@ -312,7 +332,10 @@ export const furnClearance: LintRule = {
       let beside: { piece: RFurniture; gap: number } | undefined;
       const blockers = frontBlockers(metered, f, clear, others, curved);
       for (const g of blockers) {
-        const rect = rectOf(g);
+        const poly = g.kind === "furniture" ? g.poly : undefined;
+        if (poly && !pairs.take(pairReads(8 * poly.length))) break;
+        const rect = poly ? clippedFootprintBounds(poly, zone, 2 * VERTEX_EPS) : rectOf(g);
+        if (!rect) continue;
         // So does it a column the fixture is drawn into.
         if (g.kind === "column" && drawnInto(f, g)) continue;
         // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
@@ -348,7 +371,7 @@ export const furnClearance: LintRule = {
         beside && body !== null && pieces.length > 0 && opensWithout(metered, f, clear, pieces, beside.piece)
           ? { name: pieceName(beside.piece), by: deficitMm(body, beside.gap).short }
           : undefined;
-      out.push({
+      const found: Diagnostic = {
         severity: "warning",
         code: "W_FURN_CLEARANCE",
         ...at(f),
@@ -368,7 +391,9 @@ export const furnClearance: LintRule = {
           `${column && !away ? "Turn" : "Or turn"} "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
           `Or move "${fn}" to a wall run with ${required} mm of free floor in front of it${column ? `, clear of column "${column.id}"` : ""}.`,
         ],
-      });
+      };
+      const entry = frontEntry(ctx.rules, f.category);
+      out.push(entry === undefined ? found : cite(ctx.rules, `frontClearanceByCategoryMm.${entry}`, found));
     }
     for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "front-budget" : stop);
     filePairSkips(ctx.skip, pairs);
@@ -398,7 +423,7 @@ export const fixtureFloating: LintRule = {
     const reads = pairReads(againstReads(wallSegs));
     const pay = (n: number): boolean => pairs.take(pairReads(n));
     for (const f of furniture) {
-      if (!requiresWall(f.category)) continue;
+      if (f.poly || !requiresWall(f.category)) continue;
       if (!pairs.take(reads)) break;
       if (!isAgainstWall(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs, f.rotate ?? 0, pay)) {
         const name = pieceName(f);
@@ -489,7 +514,7 @@ export const fixtureBackToRoom: LintRule = {
     const reads = polyRooms.reduce((n, r) => n + r.poly!.length, backingReads(wallSegs.length));
     const pairs = pairAllowance(building.planSteps);
     for (const f of furniture) {
-      if (!orientationMatters(f.category)) continue;
+      if (f.poly || !orientationMatters(f.category)) continue;
       if (!pairs.take(pairReads(reads))) break;
       const cx = f.at.x + f.size.w / 2;
       const cy = f.at.y + f.size.h / 2;
@@ -569,8 +594,13 @@ export const fixtureWrongRoom: LintRule = {
       const rect = roomRects.get(f.room);
       if (!rect) continue;
       // Four point tests and four edge crossings per ring edge, then the name lookup on a miss.
-      if (!pairs.take(pairReads(8 * (rect.poly?.length ?? 4)))) break;
-      if (!rectInRoomBox(rectOf(f), rect)) {
+      const inside = f.poly
+        ? outlineInRoomBox(f.poly, rect, (reads) => pairs.take(pairReads(reads)))
+        : pairs.take(pairReads(8 * (rect.poly?.length ?? 4)))
+          ? rectInRoomBox(rectOf(f), rect)
+          : undefined;
+      if (inside === undefined) break;
+      if (!inside) {
         if (!pairs.take(PAIR_WARNING_STEPS + pairReads(rooms.length))) break;
         const name = pieceName(f);
         const declared = rooms.find((r) => r.id === f.room);
@@ -612,7 +642,9 @@ export const furnitureWallCollision: LintRule = {
       let hit: WallSegment | undefined;
       let depth = 0;
       for (const s of wallSegs) {
-        const d = wallIntrusionDepth(fr, s, wallOpenings, chargeSteps);
+        const d = f.poly
+          ? polygonWallIntrusionDepth(f.poly, fr, s, wallOpenings, chargeSteps)
+          : wallIntrusionDepth(fr, s, wallOpenings, chargeSteps);
         if (d > WALL_COLLISION_SLACK_MM) {
           hit = s;
           depth = d;
@@ -632,7 +664,7 @@ export const furnitureWallCollision: LintRule = {
           message: `Furniture "${name}" penetrates ${where ? `the ${hit.category}` : an(hit.category)} wall${where} — ${mm(depth)} mm into its ${mm(hit.thickness)} mm thickness.`,
           hints: offer(
             "Move or resize it so it clears the wall.",
-            (generic) => collisionHint(f, fr, wall, ctx, search, generic),
+            (generic) => (f.poly ? generic : collisionHint(f, fr, wall, ctx, search, generic)),
             () => moveHint(ctx, wall),
           ),
         });
@@ -642,7 +674,7 @@ export const furnitureWallCollision: LintRule = {
   }),
 };
 
-/** No front crosses farther than the catalogue's deepest one. WC and hob side strips
+/** No front crosses farther than the catalogue's deepest one, or the ruleset's own. WC and hob side strips
  *  use the active profile instead. A hob drawn into a piece lies inside its footprint. */
 const MAX_FRONT = maxOf(CATALOG_CATEGORIES.map(frontClearanceMm));
 
@@ -671,7 +703,8 @@ export function offsetSearch(ctx: LintContext) {
     return glass({ minX: x, minY: y, maxX: x + w, maxY: y + h }).map((i) => ctx.windows[i]!);
   };
   const wc = ctx.rules.wcSideClearanceMm ?? 0;
-  const pad = Math.max(MAX_FRONT, wc, ctx.rules.hobLandingMm ?? 0) + VERTEX_EPS;
+  const fronts = Object.values(ctx.rules.frontClearanceByCategoryMm).map((front) => front ?? 0);
+  const pad = Math.max(MAX_FRONT, maxOf([0, ...fronts]), wc, ctx.rules.hobLandingMm ?? 0) + VERTEX_EPS;
   /** Is `f` clear of everything where it stands as `moved`? `beside`: pieces the same hint adds, few enough to
    *  read each time. */
   const clear = (moved: BBox, f: RFurniture, beside: readonly RFurniture[] = []): boolean => {
@@ -686,7 +719,7 @@ export function offsetSearch(ctx: LintContext) {
       if (g === f || liesUnder(f.category, g.category)) continue;
       const r = rectOf(g);
       if (rectsOverlap(moved, r)) return false;
-      const reach = Math.max(frontClearanceMm(g.category), isWc(g.category) ? wc : 0);
+      const reach = Math.max(frontNeedMm(ctx.rules, g.category), isWc(g.category) ? wc : 0);
       if (!reach) continue;
       box.minX = Math.min(box.minX, r.x - reach - VERTEX_EPS);
       box.minY = Math.min(box.minY, r.y - reach - VERTEX_EPS);

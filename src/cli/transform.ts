@@ -8,7 +8,7 @@
  * relational `gap`, an opening's or a piece's position along its wall (`at <mm>`, `offset <mm>`), `axes`
  * positions and the `site` boundary. A number stays when it is a manufactured or regulated size, a height,
  * a count, an angle, a ratio or a sheet setting: wall `thickness`, an opening's `width`/`head`/`sill`,
- * a furniture, column, stair, elevator or escalator `size`, risers and goings, every `height`, `grid`,
+ * a furniture, column, stair, elevator or escalator `size` (a furniture `polygon` is points, which scale), risers and goings, every `height`, `grid`,
  * `scale` and `paper`, and an opening placed by `%`. The numbers of a `keep` statement are never
  * rewritten: scaling may break the keep, and then the command refuses. A quoted text is never rewritten:
  * the ones that hold a digit are listed in the answer.
@@ -1210,6 +1210,12 @@ class Reader {
         const named = lifts && !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "");
         const clause = named ? undefined : (table[t.value] ?? CLAUSES[t.value]);
         const afterOperator = prev !== undefined && OPENERS.has(prev.type);
+        // `clear corners` takes no number, and its word is no name.
+        if (owner.kind === "furniture" && t.value === "clear" && this.peek(1)?.value === "corners") {
+          cls = "-";
+          this.i += 2;
+          continue;
+        }
         if (clause !== undefined && !afterOperator) {
           // The void over a stair keeps the stair's size.
           cls = owner.follows && t.value === "size" ? "F" : clause;

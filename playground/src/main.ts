@@ -53,10 +53,9 @@ import { mountKnobsPanel } from "./knobs-panel.js";
 import { isNarrow, mountMobileViews, VIEW_TAB } from "./mobile-views.js";
 import { LINK_TOO_LARGE_NOTICE, readHash, unreadableLink } from "./share.js";
 import { has3dFlag, hasEditFlag, set3dFlag, setEditFlag, updateHash } from "./share-write.js";
-import { SHARED_PLAN_NOTICE, shouldShowSharedNotice } from "./share-attribution.js";
 import { createSharedNotice } from "./shared-notice.js";
 import { lazyOnce } from "./lazy-once.js";
-import { openingUrlFor, siteKeepsUrlFor } from "./site-keeps-page.js";
+import { openingUrlFor } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -1982,9 +1981,11 @@ function up(): Promise<void> {
 async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
   const compilerPending = loadCompiler();
   const jobsPending = loadJobs();
-  // Both imports can reject. Observe them now without making the
+  // The imports can reject. Observe them now without making the
   // gallery wait for the compiler. The awaits below still report a failure to up().
-  void Promise.allSettled([compilerPending, jobsPending]);
+  // A plan from a link or a draft may need the tables, the keeps' measures and the edit checks: they load beside
+  // the compiler, and a render that misses them says so. The built-in plan needs none of them (drawing-tools.ts).
+  void Promise.allSettled([compilerPending, jobsPending, built || import("./keep-measures-core.js")]);
   const examples = await loadExamples();
   const { DEFAULT_EXAMPLE, EXAMPLES } = examples;
   fillGallery(examples);
@@ -2023,28 +2024,30 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
     if (
       !document.querySelector(".shared-notice") &&
       builtIn === undefined &&
-      shouldShowSharedNotice(sharedSrc, [...Object.values(EXAMPLES), ...examples.samples.SAMPLES.map((s) => s.source)])
+      examples.isThirdParty(sharedSrc, examples.samples.SAMPLES)
     ) {
-      stageSwitchRow.before(createSharedNotice(SHARED_PLAN_NOTICE, document, leaveStrip));
+      stageSwitchRow.before(createSharedNotice(examples.SHARED_PLAN_NOTICE, document, leaveStrip));
     }
     doc = initialDoc;
     docChosen();
   }
 
+  // The built-in plan may have been changed, or another picked, since the page opened.
+  examples.warmTools(currentSource(), !built);
   await compilerPending;
   jobs = await jobsPending;
   // Renders compile in the worker from here on; on a browser where it cannot run, on the page. A
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
   compiler ??= jobs.createCompileClient(undefined, {
-    filesFor: examples.libFilesFor,
-    openingsReady: examples.openingsReady,
+    // So does one that writes `keep site` or a terrain for the reader of it, and one with a table, a ground
+    // layer, a keep or an edit to check for what does that (tools-page.ts).
+    ...examples.CLIENT_LOADS,
     async onOpeningReady(seq, source) {
       if (inFlight?.seq === seq) await inFlight.done;
       if (seq !== renderSeq || source !== currentSource()) return;
+      onScreen = undefined; // drawn without the reader: the same request again is no repeat
       await render(source);
     },
-    // A source that writes `keep site` or a terrain waits for the reader of it too (site-keeps-page.ts).
-    siteKeepsFor: siteKeepsUrlFor,
     onSiteReady: siteReady,
     onFrames: framePlan,
     onFacts: factsLanded,

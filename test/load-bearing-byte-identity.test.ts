@@ -588,7 +588,7 @@ const BASELINE: [string, string][] = [
 
   ["test/fixtures/zones-levels.arch", "5965da4d4b0477608a3ef88a7d445f67d336038f520c240da90181046a7a5c97"],
 
-  ["test/fixtures/zones-wings.arch", "e4c1fdaf43adac40909cc5c42dc654542d4f48ac591ff4f035165457c2549330"],
+  ["test/fixtures/zones-wings.arch", "22711bdee4b8e4247700207b6bf061d209a341261604553dc4a7c52c3bebabba"],
 
   // RM9.667: round deducted stamps once (was 3c6ec179).
   ["test/stair-facts-fixtures/haus_winders.arch", "6c17a5af10793743c31b713214695c59143e5344bae1f84e1b97829676dfab80"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6c8bba84). RM9.516: a default sill is marked `sill_default` (was 71eaf509)

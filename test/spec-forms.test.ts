@@ -481,6 +481,14 @@ const POSITIVE: Snippet[] = [
         `  furniture id=b bed against r1.top offset 2000 clear left 700 clear right 500 allow nightstand within 600`,
     ),
   },
+  {
+    keyword: "furniture",
+    note: "the corners between the front and the sides: `clear corners`",
+    src: plan(
+      `${BOX}\n  room id=r1 at (0,0) size 8000x5000 uses bedroom\n` +
+        `  furniture id=b bed against r1.top offset 2000 clear front 700 clear sides 600 clear corners allow bench`,
+    ),
+  },
 
   // --- dim -------------------------------------------------------------------
   {
@@ -1915,7 +1923,7 @@ describe("spec.llm.md — the gate is not vacuous", () => {
     // The whole point of the coverage case above. Plant a clause on a real grammar line and
     // prove the same computation reports it — if this passes vacuously, so does the gate.
     const keyword = "column";
-    const planted = `${DOCUMENTED[keyword]} [bollard <mm>]`;
+    const planted = DOCUMENTED[keyword]!.replace(/(?=\s+#|$)/, " [bollard <mm>]");
     const exercise = POSITIVE.filter((s) => s.keyword === keyword)
       .map((s) => s.src)
       .join("\n");
