@@ -314,8 +314,9 @@ describe.skipIf(!HAS_PDFKIT)("PDF: CJK labels", () => {
     expect(ys).toHaveLength(3);
     expect(ys[0]).toBe(ys[1]);
     expect(ys[0]! - ys[2]!).toBeCloseTo(1.2 * prim.size, 5);
-    // The first line starts half a pitch above the label centre. Use the CJK face's ascender.
-    expect(ys[0]).toBeCloseTo(scene.height - prim.at.y + (0.6 + 0.5 - 1.16) * prim.size, 5);
+    // The first line starts half a pitch above the label centre, set by the bundled face's metrics.
+    // RM9.940: the baseline is the PNG's (was `0.6 + 0.5 - 1.16`, from the CJK face's ascender).
+    expect(ys[0]).toBeCloseTo(scene.height - prim.at.y + (0.6 - (2146 - 555) / 2 / 2048) * prim.size, 5);
   });
 
   it("uses the collapsed line for mixed-font lookup and the next line's baseline", async () => {
