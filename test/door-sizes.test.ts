@@ -116,14 +116,15 @@ suite("sizes that cannot be are refused, each at its own clause", () => {
     ["width 900 clear opening 930", "", "clear opening 930"],
     ["width 900 clear opening 0", "", "clear opening 0"],
     ["width 1600 leaf 801", "double", "leaf 801"],
-    ["width 1600 clear opening 801", "double", "clear opening 801"],
+    ["width 1600 clear opening 1601", "double", "clear opening 1601"],
+    ["width 1600 leaf 700 clear opening 1401", "double", "clear opening 1401"],
   ])("%s %s", (clauses, kind, at) => {
     expect(errors(inner(clauses, kind))).toEqual([["E_DOOR_LEAF", at]]);
   });
 
   it("the largest that fits is taken", () => {
     expect(errors(inner("width 900 leaf 900 clear opening 900"))).toEqual([]);
-    expect(errors(inner("width 1600 leaf 800 clear opening 800", "double"))).toEqual([]);
+    expect(errors(inner("width 1600 leaf 800 clear opening 1600", "double"))).toEqual([]);
   });
 
   it.each(["sliding", "glazed_sliding", "barn", "bifold", "pocket", "garage"])("%s takes neither", (kind) => {
@@ -158,6 +159,26 @@ suite("the checks", () => {
     expect(width(inner("width 900 leaf 826 clear opening 800"))).toBe(800);
   });
 
+  it("on a double door the written figure is both leaves', and the estimate stays one leaf's", () => {
+    const src = (more = ""): string =>
+      // A way in from outside wide enough to hold nothing up.
+      plan("  door id=d double at (3000,2000) width 1800 leaf 850 clear opening 1580 wall p", more).replace(
+        "width 1000 swing",
+        "width 2500 swing",
+      );
+    expect(edge(src())).toMatchObject({ estimatedClearWidth: 790, clearOpening: 1580 });
+    const width = (s: string) => describePlan(s).access.rooms.find((r) => r.id === "b")!.bottleneckClearWidth;
+    const walk = (s: string) =>
+      describePlan(s).circulation!.rooms.find((r) => r.roomId === "b")!.bottleneckClearWidthMm;
+    expect(width(src())).toBe(1580);
+    expect(walk(src())).toBe(1580);
+    // Chests before the leaf from 1100 to 2000, on either side of the wall, leave the other leaf: half of 1580.
+    for (const x of [2450, 3050])
+      expect(walk(src(`  furniture id=c dresser at (${x},1050) size 500x900`)), String(x)).toBe(790);
+    // One that stands clear of the doorway takes nothing from it.
+    expect(walk(src("  furniture id=c dresser at (6400,3400) size 500x500"))).toBe(1580);
+  });
+
   it("W_PATH_TOO_NARROW names what to change, and the change clears it", () => {
     const narrow = (clauses: string, kind = "") => warned(inner(clauses, kind), "W_PATH_TOO_NARROW");
     const hint = (clauses: string, kind = "") => narrow(clauses, kind)[0]!.hints![0];
@@ -171,6 +192,13 @@ suite("the checks", () => {
     expect(narrow("width 800 leaf 760 clear opening 700")).toEqual([]);
     expect(hint("width 1300 leaf 640", "double")).toContain("`width 1550` (now 1300) and `leaf 760` (now 640),");
     expect(narrow("width 1550 leaf 760", "double")).toEqual([]);
+    // The written figure is both leaves', so each needs half of the 700, and the 700 a door needs.
+    const both = "width 1300 leaf 640 clear opening 650";
+    expect(hint(both, "double")).toContain(
+      "`width 1400` (now 1300), `leaf 700` (now 640) and `clear opening 700` (now 650),",
+    );
+    expect(narrow(both, "double")[0]!.message).not.toContain("one of its two leaves");
+    expect(narrow("width 1400 leaf 700 clear opening 700", "double")).toEqual([]);
   });
 
   it("W_DOOR_CLEARANCE and W_LEAF_TOO_WIDE read the leaf", () => {

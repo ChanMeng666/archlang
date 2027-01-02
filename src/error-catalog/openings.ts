@@ -47,8 +47,8 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   E_DOOR_LEAF: e(
     "A door's `leaf` or `clear opening` does not fit.",
-    "`width` is the hole in the wall. `leaf <mm>` is the door that hangs in it, centred, and `clear opening <mm>` is what it leaves to walk through. So the leaf can be no wider than the hole, and the clear opening no wider than the leaf (or than the hole, with no `leaf` written). On a `double` door both are about one leaf, and two leaves together can be no wider than the hole. Each must be more than 0.",
-    "Write the sizes so that `width` ≥ `leaf` ≥ `clear opening` (on a `double` door, `width` ≥ twice the `leaf`), or leave out the one you do not know: without `leaf` the door fills the hole, and without `clear opening` the clear width is estimated.",
+    "`width` is the hole in the wall. `leaf <mm>` is the door that hangs in it, centred, and `clear opening <mm>` is what it leaves to walk through. So the leaf can be no wider than the hole, and the clear opening no wider than the leaf (or than the hole, with no `leaf` written). On a `double` door `leaf` is one leaf, and two together can be no wider than the hole; `clear opening` is the width with both open, no wider than the two leaves. Each must be more than 0.",
+    "Write the sizes so that `width` ≥ `leaf` ≥ `clear opening` (on a `double` door, `width` ≥ twice the `leaf` ≥ `clear opening`), or leave out the one you do not know: without `leaf` the door fills the hole, and without `clear opening` the clear width is estimated.",
     "wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\ndoor on w1 at 50% width 900 leaf 926   # error: wider than the hole",
     "wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\ndoor on w1 at 50% width 1000 leaf 926 clear opening 865   # fixed: each fits in the one before",
   ),
@@ -117,8 +117,8 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   E_OPENING_ABOVE_WALL: e(
     "An opening's head is above the wall it is cut in.",
-    "A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head.",
-    "Keep the `head` at or below the wall top and above the `sill`, or raise the wall with `wall … height`. The automatic fix can lower a written `head` to the wall top only for a single opening with a valid sill below that height.",
+    "A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head. In a room with a `floor_offset` the head is counted from that room's floor, between two rooms from the higher one, and the wall still from the storey floor.",
+    "Keep the `head` at or below the wall top and above the `sill`, or raise the wall with `wall … height`. The automatic fix can lower a written `head` to the wall top, counted from the floor the opening stands on, only for a single opening with a valid sill below that height.",
     "wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }\n  door id=d on w1 at 50% width 900 head 2400   # error: head above a 2200 wall",
     "wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }\n  door id=d on w1 at 50% width 900 head 2100   # fixed: the head is under the wall top",
   ),
@@ -138,7 +138,7 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   E_SWING_SIDE: e(
     "`swing inward` or `swing outward` on a wall with no single inside.",
-    "`swing inward|outward` is relative to the building: `inward` opens the leaf towards the one face of the host wall that has floor (on a wall at least 400 mm thick, check 1 mm past each face first, then one wall thickness from the centreline if both sides agree. On thinner walls use only the latter distance), `outward` away from it. A wall between two rooms (or one free-standing inside a room) has floor on both faces, a garden wall has it on neither, and a door with no host wall has no faces at all, so neither word picks a side, and guessing one would put the leaf where the author did not mean it. The door falls back to its default swing. A door whose placement was refused is not told this as well: the refusal is the report.",
+    "`swing inward|outward` is relative to the building: `inward` opens the leaf towards the one face of the host wall that has floor (on a wall at least 400 mm thick, or beside a `polygon` or `circle` room, check just past each face first, then one wall thickness from the centreline if both sides agree. Beside such a room, floor anywhere between the two counts if neither finds any. On a thinner wall with only rectangular rooms beside the door, use only the second distance), `outward` away from it. A wall between two rooms (or one free-standing inside a room) has floor on both faces, a garden wall has it on neither, and a door with no host wall has no faces at all, so neither word picks a side, and guessing one would put the leaf where the author did not mean it. The door falls back to its default swing. A door whose placement was refused is not told this as well: the refusal is the report.",
     "Name the room the leaf opens into with `swing into <room>`, or write the wall-relative `swing in|out` (`in` is the right-hand side of the wall's drawn direction on the page, `out` the left).",
     "wall id=w1 partition thickness 100 { (3000,0) (3000,3000) }\nroom id=a at (0,0) size 3000x3000\nroom id=b at (3000,0) size 3000x3000\ndoor on w1 at 50% width 800 swing inward   # error: floor on both faces",
     "wall id=w1 partition thickness 100 { (3000,0) (3000,3000) }\nroom id=a at (0,0) size 3000x3000\nroom id=b at (3000,0) size 3000x3000\ndoor on w1 at 50% width 800 swing into a   # fixed: the room the leaf opens into",

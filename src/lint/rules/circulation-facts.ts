@@ -1044,7 +1044,9 @@ function narrowRunHint(lead: string, min: number, runs: readonly NarrowRun[]): s
 function clearingWidth(e: AccessEdge, ctx: LintContext): number {
   // A `double` door passes through one leaf: both leaves must be the passable width.
   const need =
-    e.kind === "door" ? edgeLeaves(e, ctx) * passableDoorWidthMm(ctx.rules) : Math.ceil(ctx.rules.minPathClearWidthMm);
+    e.kind === "door"
+      ? edgeLeaves(e, ctx) * passableLeafMm(sizedDoor(e, ctx), ctx)
+      : Math.ceil(ctx.rules.minPathClearWidthMm);
   if (need <= e.nominalWidth && (e.on || sizedDoor(e, ctx) || shared(ctx).columnGaps?.has(e.doorId)))
     return e.nominalWidth;
   const grid = ctx.ir.grid;
@@ -1057,12 +1059,22 @@ const sizedDoor = (e: AccessEdge, ctx: LintContext): RDoor | undefined => {
   return d && (d.leaf !== undefined || d.clearOpening !== undefined) ? d : undefined;
 };
 
+/** The least width of one leaf the minimum lets through. Where a `double` door writes its `clear opening`, the width
+ *  with both leaves open, each leaf has half the minimum to leave. */
+const passableLeafMm = (d: RDoor | undefined, ctx: LintContext): number =>
+  passableDoorWidthMm(
+    opensBoth(d) ? { ...ctx.rules, minPathClearWidthMm: ctx.rules.minPathClearWidthMm / 2 } : ctx.rules,
+  );
+
+/** Is the door's clear width read with both its leaves open? */
+const opensBoth = (d: RDoor | undefined): boolean => d?.doorKind === "double" && d.clearOpening !== undefined;
+
 /** `d` in a doorway `width` wide, with each size it writes of its own brought up to what the minimum needs. */
 function refitted(d: RDoor, width: number, ctx: LintContext): RDoor {
   return {
     ...d,
     width,
-    ...(d.leaf !== undefined ? { leaf: Math.max(d.leaf, passableDoorWidthMm(ctx.rules)) } : {}),
+    ...(d.leaf !== undefined ? { leaf: Math.max(d.leaf, passableLeafMm(d, ctx)) } : {}),
     ...(d.clearOpening !== undefined
       ? { clearOpening: Math.max(d.clearOpening, Math.ceil(ctx.rules.minPathClearWidthMm)) }
       : {}),
@@ -1674,12 +1686,15 @@ function connectorPhrase(e: AccessEdge, ctx: LintContext, view: View): string {
     const hit = byId.get(id);
     return hit !== undefined ? ctx.nameOf(ctx.rooms[hit]!) : "another room";
   };
-  // A `double` door is passed through one leaf, so the phrase says so (its clear width is a leaf's).
+  // A `double` door is passed through one leaf, so the phrase says so (its clear width is a leaf's, unless written).
   const pair = edgeLeaves(e, ctx) === 2 ? pairOf(e, ctx) : null;
   // Where the flight below a landing door is what holds the way in, the phrase leads with the stair.
   const flight = e.on !== undefined && clearOf(e) < ownClear(e, ctx);
   const what = `${flight ? "stair to the " : ""}${pair ? pair.name.replace(/^a /, "") : e.kind}`;
-  const leaf = pair && !flight ? ` (one of its two ${pair.leaf === "leaf" ? "leaves" : "panels"})` : "";
+  const leaf =
+    pair && !flight && !opensBoth(doorOf(e, ctx))
+      ? ` (one of its two ${pair.leaf === "leaf" ? "leaves" : "panels"})`
+      : "";
   if (e.exterior) {
     const inside = e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0];
     return `the ${what} from outside into ${name(inside)}${leaf}`;

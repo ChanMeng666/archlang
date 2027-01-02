@@ -397,6 +397,8 @@ export interface RRoom extends RBase {
   floor?: FloorMaterial;
   /** `floor boards …`, read only by the drawing and the legend, as {@link RRoom.floor}. */
   boards?: RBoards;
+  /** `floor_offset <mm>`, signed, relative to this storey's floor. Absent when omitted (reads as 0). */
+  floorOffset?: number;
   /** Top-left of the room. For a {@link RRoom.poly} room this is the ring's BOUNDING
    *  BOX corner, so a rect-shaped consumer still reads a truthful extent. */
   at: Point;
@@ -509,7 +511,7 @@ export interface RDoor extends RBase {
    * the hole alone: the leaves hang centred in it ({@link import("../geometry.js").doorLeaves}).
    */
   leaf?: number;
-  /** What the door leaves to walk through, mm, as written (`clear opening`): one leaf's, on a `double` door.
+  /** What the door leaves to walk through, mm, as written (`clear opening`): with both leaves open, on a `double` door.
    *  The checks read it in place of the estimate. */
   clearOpening?: number;
   /**
@@ -598,6 +600,12 @@ export interface RDoor extends RBase {
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */
   _head?: number;
+  /** The floor its heights are measured from, in mm above this storey's floor: the higher `floor_offset` of the
+   *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
+   *  {@link RDoor.head} stays as written. */
+  _floor?: number;
+  /** The `head` clause where the floor decides whether it fits its wall, for that fix (`src/opening-floor.ts`). */
+  _headSpan?: Span;
 }
 /** A window run out to a corner of two walls (`at corner <room>.<edge>`): its span ends on the
  *  other wall's outer face, so with the window on that wall no wall stands at the corner. */
@@ -659,6 +667,12 @@ export interface RWindow extends RBase {
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */
   _head?: number;
+  /** The floor its heights are measured from, in mm above this storey's floor: the higher `floor_offset` of the
+   *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
+   *  {@link RWindow.head} stays as written. */
+  _floor?: number;
+  /** The `head` clause where the floor decides whether it fits its wall, for that fix (`src/opening-floor.ts`). */
+  _headSpan?: Span;
 }
 export interface ROpening extends RBase {
   _jamb?: import("../opening-measure.js").JambReading;
@@ -706,6 +720,12 @@ export interface ROpening extends RBase {
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */
   _head?: number;
+  /** The floor its heights are measured from, in mm above this storey's floor: the higher `floor_offset` of the
+   *  rooms on its two faces (`src/opening-floor.ts`). Absent at 0, and on a plan that writes none. Internal:
+   *  {@link ROpening.head} stays as written. */
+  _floor?: number;
+  /** The `head` clause where the floor decides whether it fits its wall, for that fix (`src/opening-floor.ts`). */
+  _headSpan?: Span;
 }
 export interface RFurniture extends RBase {
   /** The actual footprint for a polygon placement. Its extent is stored in at/size. */

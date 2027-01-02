@@ -35,6 +35,7 @@ import { boxesMeet } from "./geometry/grid-index.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
 import { maxOf, minOf } from "./many.js";
+import { arcKey, type BayLines, bayLines, baySide } from "./facade-bays.js";
 
 /** The four facades a dimension chain can run along. */
 export type Side = "bottom" | "left" | "top" | "right";
@@ -468,16 +469,23 @@ function wallCorners(ir: ResolvedPlan): Bounds {
   return b;
 }
 
+/** How many readings of rooms against walls one plan's outline may take, shared by its storeys. */
+const READ_LIMIT = 1_000_000;
+
+/** `unread`: too many curves to tell a bay from the end of the building, so no overall span is known. */
+export type Extent = Bounds & { unread?: true };
+
 /** The measurement coordinate space: room rectangles when there are rooms (the
  *  coordinate space room boundaries live in), else the wall centerlines. Null when
  *  there is nothing to measure.
  *
  *  An arc-edged room (card ARC2) is measured side by side ({@link arcRoomSides}). */
-export function measureExtent(ir: ResolvedPlan): Bounds | null {
+export function measureExtent(ir: ResolvedPlan): Extent | null {
   const rooms = roomsOf(ir);
   const b = rooms.length ? emptyBounds() : wallCorners(ir);
+  const bays = bayLines(ir, rooms, READ_LIMIT / (ir._storeyCount ?? 1));
   for (const r of rooms) {
-    const s = arcRoomSides(r);
+    const s = arcRoomSides(r, bays ?? new Map());
     extendBounds(b, s.minX, s.minY);
     extendBounds(b, s.maxX, s.maxY);
   }
@@ -485,7 +493,7 @@ export function measureExtent(ir: ResolvedPlan): Bounds | null {
     for (const w of ir.walls)
       if (w.arcs)
         for (const s of segmentsOfWall(w)) if (s.arc) for (const p of arcExtremes(s.arc)) extendBounds(b, p.x, p.y);
-  return Number.isFinite(b.minX) ? b : null;
+  return Number.isFinite(b.minX) ? (bays ? b : { ...b, unread: true }) : null;
 }
 
 /**
@@ -499,11 +507,29 @@ export function measureExtent(ir: ResolvedPlan): Bounds | null {
  * a half disc), and a vertex there would understate it. An axis whose written vertices are
  * collinear on it (a half disc on its diameter, a lens) has no corner box and takes the true
  * extent on both sides.
+ *
+ * A curve that is a bay on a straight facade ({@link bayLines}) ends its room at that facade,
+ * so the house reads the same with the bay a room of its own and without one.
  */
-function arcRoomSides(r: RRoom): Bounds {
+function arcRoomSides(r: RRoom, bays: BayLines): Bounds {
   const { at, size, edges } = r;
   const s = roomExtent({ at, size });
   if (!edges) return s;
+  if (bays.size)
+    for (const [side, far] of [
+      ["minX", minOf],
+      ["minY", minOf],
+      ["maxX", maxOf],
+      ["maxY", maxOf],
+    ] as const)
+      if (edges.some((e) => e.t === "arc" && bays.get(arcKey(e.arc))?.[side] !== undefined))
+        s[side] = far(
+          edges.flatMap((e) =>
+            e.t === "arc"
+              ? arcExtremes(e.arc).map((p) => baySide(p, side, bays.get(arcKey(e.arc))))
+              : [e.a, e.b].map((p) => baySide(p, side, bays.get(pointKey(p)))),
+          ),
+        );
   const c = emptyBounds();
   for (const p of roomCorners(r)) extendBounds(c, p.x, p.y);
   // A straight edge along the line axis = v must have length across it.
@@ -699,7 +725,7 @@ function outlineOuter(
 }
 
 /** The four facades' chain geometry, derived once. */
-export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom> {
+export function sideGeoms(ir: ResolvedPlan, ext: Extent): Record<Side, SideGeom> {
   const probes = {} as Record<Side, ReturnType<typeof probeSide>>;
   // One profile per AXIS (not per side) — the two facades facing each other read the
   // same segments from opposite directions.
@@ -766,7 +792,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
       cost += 2 * edges.length;
       return [{ b, sides, edges }];
     });
-    let left = 1_000_000 / (ir._storeyCount ?? 1);
+    let left = READ_LIMIT / (ir._storeyCount ?? 1);
     // Bridges close the winding test only. Only actual arcs supply witnesses.
     const open: Bounds[] = [];
     for (const { edges, closed, straight } of chains) {
@@ -830,6 +856,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
       }
     }
   }
+  if (ext.unread) for (const s of SIDES) contact[s] = null;
   const mk = (side: Side, lo: Side, hi: Side, sign: 1 | -1): SideGeom => ({
     axis: SIDE_AXIS[side],
     out: SIDE_OUT[side],

@@ -194,6 +194,27 @@ def family(layers, blocks):
     return "wall" if on("A-WALL") else None
 
 
+def only_finite(out):
+    """Take out what has a coordinate that is no finite number, saying so once for each, as onlyFinite() does."""
+    numbers = {
+        "strokes": lambda e: [n for p in e["ends"] for n in p],
+        "arcs": lambda e: [*e["centre"], e["radius"], *(n for p in e["ends"] for n in p), *e["middle"]],
+        "runs": lambda e: [n for p in e["points"] for n in p],
+        "dimensions": lambda e: [e["span"]],
+    }
+    said = {}
+    for key, read_numbers in numbers.items():
+        kept = []
+        for e in out[key]:
+            if all(math.isfinite(n) for n in read_numbers(e)):
+                kept.append(e)
+                continue
+            name = f"{e['type']} {e['handle']} on {e['layers'][-1]}" if key != "dimensions" else f"DIMENSION {e['handle']}"
+            said[f"{name}: a coordinate is not a finite number"] = None
+        out[key] = kept
+    out["problems"].extend(said)
+
+
 def drawn(doc, data):
     """What door-move.ts draw() takes, with the placing of blocks left to ezdxf's own matrices."""
     out = {
@@ -307,6 +328,7 @@ def drawn(doc, data):
     walk(doc.modelspace(), Matrix44(), [], [])
     if count > MAX_DRAWN:
         out["problems"].append(f"the file draws more than {MAX_DRAWN} entities")
+    only_finite(out)
     return out
 
 

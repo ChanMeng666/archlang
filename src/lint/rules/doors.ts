@@ -456,10 +456,13 @@ export function widestClearingWidth(
   return lo * step;
 }
 
+/** The most `d` can leave to walk through once narrowed to `to`: both leaves of a `double` door that writes `leaf`. */
+const openOf = (d: RDoor, to: number): number => (d.leaf !== undefined && d.doorKind === "double" ? 2 * to : to);
+
 /** What a hint says to narrow a door's leaf to: its `width`, or its own `leaf` where it writes one. */
 const narrowTold = (d: RDoor, to: number): string =>
   `Narrow the door${d.leaf === undefined ? "" : "'s `leaf`"} to ${mm(to)} mm or less` +
-  (d.clearOpening !== undefined && d.clearOpening > to ? ", and its `clear opening` to match" : "");
+  (d.clearOpening !== undefined && d.clearOpening > openOf(d, to) ? ", and its `clear opening` to match" : "");
 
 /** What the author would write instead: a clause of the door's own statement, as it is WRITTEN (a mirrored
  *  `place` draws the opposite `swing`), or the kind of a door with no swinging leaf. */
@@ -1206,7 +1209,9 @@ function changed(ctx: LintContext, d: RDoor, c: DoorChange): RDoor {
     ...(c.width !== undefined ? (c.kind || d.leaf === undefined ? { width: c.width } : { leaf: c.width }) : {}),
     // Another kind is written without the sizes of this one's leaf; a narrower leaf, with what fits it.
     ...(c.kind ? { leaf: undefined } : {}),
-    ...(c.kind || (c.width !== undefined && (d.clearOpening ?? 0) > c.width) ? { clearOpening: undefined } : {}),
+    ...(c.kind || (c.width !== undefined && (d.clearOpening ?? 0) > openOf(d, c.width))
+      ? { clearOpening: undefined }
+      : {}),
     ...(c.kind === "double" ? { doorKind: c.kind } : c.kind ? { doorKind: c.kind, slide: c.slide ?? "left" } : {}),
   };
 }

@@ -502,6 +502,7 @@ const READS: [name: string, id: string, value: string, other: string, body: stri
     "715",
     "wall id=w exterior thickness 200 { (0,0) (6000,0) }\n  door id=d on w at 3000 width 900 clear opening p",
   ],
+  ["a room's floor offset", "k", "300", "280", "room id=k at (0,0) size 3000x3000 floor_offset p"],
 ];
 const withP = (body: string, value: string): string => `plan "P" {\n  let p = ${value}\n  ${body}\n}\n`;
 

@@ -5,6 +5,7 @@
 
 import type { AccessEdge } from "../analyze.js";
 
-/** The clear width a check holds an edge to: the door's written `clear opening`, or the estimate. */
+/** The clear width a check holds an edge to: the door's written `clear opening` (with both leaves open, on a
+ *  `double` door), or the estimate (of one leaf). */
 export const clearOf = (e: Pick<AccessEdge, "estimatedClearWidth" | "clearOpening">): number =>
   e.clearOpening ?? e.estimatedClearWidth;

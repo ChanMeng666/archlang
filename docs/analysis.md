@@ -91,7 +91,7 @@ matter — run it yourself for the full object):
 | `doors[].instance` / `windows[].instance` / `openings[].instance` | the name of the [placed instance](#instances--the-composition-as-facts-v122) that created the element, including the full path for a nested placement (such as `east.inner`). Absent on a plan-level element, even if its wall belongs to an instance. |
 | `doors[].between` / `openings[].between` | the one or two spaces the connector joins. The [access graph](#the-access-graph) distinguishes the outside from a room whose id is `exterior`. On a wall at least twice as thick as the contact tolerance (400 mm by default), the centre and jamb probes read the floor 1 mm past each face. On thinner walls they stand one wall thickness from the centreline. On a thick wall, if the centre misses the floor on one side but the clear span covers just one room there, that room counts if the opening centre touches its edge within the original tolerance. See [how ties are resolved](#the-access-graph) |
 | `doors[].straddles` / `openings[].straddles` | every room the opening covers on one side of its wall when that is more than one: a wall runs into the opening (measured just inside each jamb). Listed even when those rooms are the `between` pair. **Present only then** |
-| `doors[].leaf` / `doors[].clear_opening` | the door's own width and what it leaves to walk through, mm, one leaf's on a `double` door. **Present only on a door that writes [`leaf` or `clear opening`](language-reference.md#door).** `width` stays the hole in the wall |
+| `doors[].leaf` / `doors[].clear_opening` | the door's own width and what it leaves to walk through, mm. On a `double` door `leaf` is one leaf and `clear_opening` the width with both open. **Present only on a door that writes [`leaf` or `clear opening`](language-reference.md#door).** `width` stays the hole in the wall |
 | `doors[].lift` | `{ kind, rises_mm, overhead_depth_mm, clear_depth_mm, headroom_mm, headroom_to }`: where the open panel of a `garage` door goes. **Present only on a door that writes [`lift`](language-reference.md#door-kinds-v125).** `rises_mm` is how far the panel goes up the wall above the head (absent on `lift vertical` with no `head` written) and `overhead_depth_mm` how far it reaches into the room there: the panel alone, with no allowance for track or springs. `clear_depth_mm` runs from the inner face of the door's wall to the nearest wall face opposite, the least over the door's width: any wall counts, whatever its height and whatever opening is cut in it, a `status demolish` wall and a wall that only touches the line of a jamb do not. It is `0` where a wall meets the door's own wall between the jambs, and absent where no wall stands opposite. Nothing compares the two depths for you. `clear_depth_omitted: "budget"` stands in its place when the plan's `lift` doors times their storey's wall edges come to more than 1,000,000. [`headroom_mm`](#the-headroom-over-a-sectional-door) runs from the head to the lowest point above the panel and `headroom_to` says what that point is on |
 | `doors[].on` | `{ stair, landing }`: the landing of a turning stair the door stands on (`on <stair>.landing [<n>]`), counted from 1 as a person climbs. **Present only on such a door.** Where the plan writes a height, the door also has `sill` (its threshold above this storey's floor) and `level`, which is the landing's `level_mm` in `--facts stairs` value for value, and `head` is measured from the same floor. `between` names the room the stair climbs from (where its first flight stands), not the one drawn under the landing |
 | `doors[].centreline_at` / `openings[].centreline_at` | where an opening placed `between` two rooms landed: `{x, y}`, the centre of its span on its host wall's centreline, in plan mm. Its `from start` counts from the shared run, so the source alone does not show this. **Present only on a `between` door or cased opening** |
@@ -347,12 +347,12 @@ openings) and walks it from the exterior. For the studio:
 | `entrances` / `hasEntrance` | the door(s) that connect the exterior to a room, and whether any exist at all |
 | `edges[].doorId` | the door's or opening's id; on the run a `status demolish` wall leaves open between two rooms, the **wall's** id with `kind: "opening"` (one edge per pair of rooms along it, or per stretch where a wall that stays divides it, as wide as the clear run between the faces of the walls that stay). Demolished walls end to end on one line, or either side of an old doorway, are one passage, named by the wall written first. A wall with the same room on both its faces joins nothing. Rooms are read where they are drawn against the old line: one whose edge is farther from that wall's centreline than the wall is thick, or than 200 mm, is not joined through it; and where the rooms are left as they were and a new wall is written beside the old line, clear of its thickness, the passage is still read on the old line, so move the rooms' edges to the new wall. A walk is held to the passage's width unless a gap with no wall drawn beside it is wider; `circulation.ways_around_omitted` says where that was not looked for |
 | `closed_ground_omitted` | **Present only when checking access to a drawn street or path would exceed 1,000,000 steps on this storey.** The value is `"budget"`. The graph treats walkable ground as open even where a barrier might cut it off. Doors onto water still lead nowhere. The human-readable output of `archlang describe` and the playground Facts tab flag the fallback. `lint` records one [coverage skip](#coverage-what-lint-did-not-check) |
-| `walled_courts_omitted` | **Present only when a courtyard access check on a storey with no drawn street or path hits a work limit.** The value is `"budget"`. A door to a courtyard may still count as an entrance. The limit can come from the walls or floors of another storey used in the check. |
+| `walled_courts_omitted` | **Present only when a courtyard access check hits a work limit.** That check runs on a storey with no drawn street or path, and on one with a street where a gate opens onto water. The value is `"budget"`. A door to a courtyard may still count as an entrance. The limit can come from the walls or floors of another storey used in the check. |
 | `open_runs_omitted` | **Present only when the storey's demolished walls were too many to read**, so which rooms they leave joined is not known: `"budget"` for the storey's own step budget, `"plan-budget"` for its share of the total across storeys (16,041,000 steps, in equal parts). `rooms` is then empty, `circulation` is `null`, `--overlay circulation` draws one line that says so in place of the walks, and the storey's `syntax` is `{ "omitted": "budget" }`; `edges` holds the doors and openings only. `lint` files a [coverage skip](#coverage-what-lint-did-not-check) and reports no room as cut off, a brief's `reachable` and an unmet `adjacency` there are `E_INTENT_UNMEASURED`, and `validate --graph` lists the pair under `unread_connections`, not as missing |
 | `edges[].leaves` | both ids of a **pair of leaves** written as two `door`s: two hinged doors on one straight run of wall (points of the wall where it does not turn may lie on it), each hinged on its outer jamb and closing onto the same point, joining the same two spaces and opening onto the same balcony or none. They are one doorway, so one edge and at most one entrance, read as a `door double` of the same span is, except that the walk always looks across both leaves; at a `door double` it looks past the middle only where furniture leaves less than one leaf's width of it, so a piece put before the middle can shorten a walk by up to about the width of a leaf. Either way furniture before one leaf leaves the other to walk through; `doorId` is the leaf written first. Leaves a millimetre apart, or hinged on the shared jamb, are two doors. `doors[]` still lists both |
 | `edges[].nominalWidth` | the connector's drawn width; of a pair of leaves, both widths together |
 | `edges[].estimatedClearWidth` | the connector's width before accounting for columns or furniture. A door loses about 60 mm to its leaf and stop, measured on one leaf of a `double` door, the moving panel of a `sliding` or `glazed_sliding` door or the wider leaf of a pair. An `opening` keeps its full width |
-| `edges[].clearOpening` | present on a door that writes [`clear opening`](language-reference.md#door): what it leaves to walk through, as written, and no more than the flight's width on a landing. The checks and every width along a route read it in place of `estimatedClearWidth`, which stays the estimate (a written `leaf` less the 60 mm) |
+| `edges[].clearOpening` | present on a door that writes [`clear opening`](language-reference.md#door): what it leaves to walk through, as written (with both leaves open, on a `double` door), and no more than the flight's width on a landing. The checks and every width along a route read it in place of `estimatedClearWidth`, which stays the estimate (a written `leaf` less the 60 mm) |
 | `edges[].exterior` | whether this connector reaches the outside. When true, the first end of the edge is the outside. See below for how to read `"exterior"` in the door and opening lists. |
 | `edges[].straddles` | as `doors[].straddles` |
 | `edges[].onto` | `"water"` when the connector opens onto an `outdoor water` surface and onto no walkable one drawn over it (a `deck` or `paving` bridge keeps it a way out): nobody walks in or out there, so its outside end is `""`, `exterior` is `false`, and it is no entrance and joins nothing. Which ground can be walked on is a property of the kind (every kind but `water`), and the topmost surface at the door decides: the last one drawn there, so a pond drawn inside a lawn is water at its door and a deck drawn over the pond is walked on. `doors[].between` still names `exterior` (the side with no room). Plan JSON's output-only `edges` leave the door out, as they do every connector that joins nothing, and `input_graph` and Plan JSON's own reachability check count it as no way in. **Present only then** |
@@ -1447,7 +1447,7 @@ nothing proves, which `depends.unknown` lists instead), sorted by `id`:
 | `axes` | the positioning-axis labels it is placed at (`at axis 3`, `at axis B`) or reads (`axis.3`), sorted. Always present, like `on` and `params`, and empty when it reads none |
 | `hostWallIds` | only for `roof overhang` with two or more walls, such as `wall (wn,we,ws,ww)`. The complete list of resolved ids in traversal order replaces `hostWallId` |
 | `hostWallId` | the wall it is hosted on or backed onto, authored or derived: a door's, window's or cased opening's host (as in `access.edges[]`), an `against wall` piece's wall, the single ring a `roof overhang` follows (including `wall (ring)`). Absent when there is no single host |
-| `contacts` | on an authored wall or a furniture piece only: the rectangular rooms' edges it lies ON, as `{ room, edge }` sorted by room then edge. A wall's straight segment lies on an edge when its centreline is on the edge's line and overlaps it by a positive length; a piece's back edge (the footprint side its `rotate` puts the back on) the same way. "On the line" is equal on the 0.001 mm lattice, so even 0.001 mm off is not a contact; each value is put on the lattice by itself, not the difference rounded once as a `keep` residual is. A room already in `on` is left out (the element follows it), and so are a curved segment, a corner-only touch, and polygon or circle rooms (they have no named edges). The edge is spelled as the datum reads at the plan root (`top` is the smaller `y`), not as a turned component spells it, so in a turned instance it turns with the instance. At most 64 per element, taken as whole rooms in room-id order (so the room set does not depend on how the plan is turned). Absent when there is none; a derived wall never has one. When a contact was left out (an element past 64, or a storey past the search's budget), `depends.contacts_truncated` is `true` |
+| `contacts` | on an authored wall or a furniture piece only: the rectangular rooms' edges it lies ON, as `{ room, edge }` sorted by room then edge. A wall's straight segment lies on an edge when its centreline is on the edge's line and overlaps it by a positive length; a piece's back edge (the footprint side its `rotate` puts the back on) the same way. A piece drawn with `polygon` has no back: each of its own straight edges along x or y is read, never a side of its bounding box. "On the line" is equal on the 0.001 mm lattice, so even 0.001 mm off is not a contact; each value is put on the lattice by itself, not the difference rounded once as a `keep` residual is. A room already in `on` is left out (the element follows it), and so are a curved segment, a corner-only touch, and polygon or circle rooms (they have no named edges). The edge is spelled as the datum reads at the plan root (`top` is the smaller `y`), not as a turned component spells it, so in a turned instance it turns with the instance. At most 64 per element, taken as whole rooms in room-id order (so the room set does not depend on how the plan is turned). Absent when there is none; a derived wall never has one. When a contact was left out (an element past 64, or a storey past the search's budget), `depends.contacts_truncated` is `true` |
 
 `depends.unknown[]`, present only when needed, lists elements whose dependencies
 could not be established, as `{ id, kind, reason, span?, file? }` sorted by `id`.
@@ -1610,13 +1610,63 @@ Without `--json` the human summary gains one line, counting every storey it desc
 element(s) on 2 storeys: …` when there are several). For `examples/two-bed.arch`:
 `provenance: 34 element(s): 10 at written numbers, 0 computed, 23 relative, 1 derived; 8 derived wall(s); 3 room(s) a relation would place exactly (--json for the rows)`.
 
+## Sources — where each element is written
+
+`describe(src, { sources: true })` — `archlang describe plan.arch --sources --json` — adds
+`sources`: for every element, the text that wrote it. A program that works out a better place for a
+piece can then replace that text. It is asked for by its own option, not by `--facts`. Without it the key is absent and no other
+byte changes. On a plan with storeys each `levels[]` entry has its own, and ids repeat across
+storeys, so read the one beside the storey.
+
+```sh
+archlang describe examples/two-bed.arch --sources --select furniture --json
+```
+
+Two rows of `sources.elements` from that command, then the first from `examples/imports.arch`:
+
+```json
+{ "id": "bed_1", "kind": "furniture", "span": { "start": 1913, "end": 2000 }, "written_as": "statement", "placement": { "start": 1932, "end": 1973 } }
+{ "id": "r_living|r_hall:open", "kind": "opening", "span": { "start": 1115, "end": 1147 }, "written_as": "open-between" }
+{ "id": "bed_1", "kind": "furniture", "span": { "start": 886, "end": 924 }, "file": "lib/furniture.arch", "written_as": "statement", "repeats": true, "placement": { "start": 900, "end": 909 } }
+```
+
+| Field | Meaning |
+|---|---|
+| `span` | `start` and `end` in UTF-16 code units, as in a diagnostic: in JavaScript `source.slice(start, end)` is the text |
+| `file` | the imported file the offsets are measured in, named as a diagnostic names it. **Absent: the source you gave.** Never use a span without reading `file` first |
+| `written_as` | what the span covers: the element's own `statement`, its line of a `strip`, the `open between` clause that makes an opening, or `unknown` (a plugin's element whose statement is not found), which has no span |
+| `repeats` | `true` when the statement stands in a loop or a component. The same text can make other elements, so a change to it changes them all. A row of `derived_walls[]` or `instances[]` says it too. To move one placed copy, see below |
+| `placement` | the clause that places a door, window, opening or piece of furniture: `at (500,500)`, `on w1 at 900`, `in bath anchor top flush`, `against bath.top offset 600`. It is in the same file as `span`. A piece placed `against wall` or drawn with `polygon`, and every other kind, have none |
+
+Elements that no statement of their own draws:
+
+- **In a loop**, each copy has the span of the one statement in the loop's body.
+- **In a component**, an element has the span of the statement in the component's body. For an
+  element made by `place`, `sources.instances[]` gives the span of the `place` under the instance's
+  name. A component called by name (`bed(3000, 300)`) has no such row: the call is not listed.
+  Changing the `place` moves that copy alone when its row has no `repeats`. When it has, the `place` stands in a loop or in
+  another component, and the change moves every copy made there: change the outermost `place` that has no `repeats` to move one
+  whole group, or write the element out on its own.
+- **A wall `walls from rooms` derives** is in `sources.derived_walls[]` by its name in
+  `derived_walls[]`, with the span of the whole statement, and `repeats` when that stands in a component. Move the rooms to move it.
+
+`--select` always keeps `sources`, and `--room` and `--zone` do not narrow it. `--level` gives that
+storey's.
+
+To write several changes back, apply them from the last span to the first, each to its own file.
+
+The rows are charged to a step budget of their own, shared by the storeys: the plan's statements first,
+then one step per row and per character of its `file`. A row that does not fit keeps its `id` and `kind` (a wall or an instance its
+`name`) and says `omitted: "budget"`, as `sources.omitted` then does. When the statements
+themselves do not fit, both lists are empty.
+
 ## Clearances — what each clearance rule measured
 
 `describe(src, { facts: ["clearances"] })` — `archlang describe plan.arch --facts clearances --json`
 — adds `clearances`: per storey, the figures the clearance rules measure, read through the
 rules' own measures under the default ruleset, so a warning (or its absence) can be checked
 from the CLI instead of re-measuring the geometry. The `furniture` rows are the exception: they
-carry the catalogue's number and no measured depth, so they cannot show whether a warning would
+carry the catalogue's figures and no measured depth, so they cannot show whether a warning would
 fire (only a missing number says it cannot). Opt-in like `symmetry`; without `--facts`
 the key is absent. Lengths are whole millimetres, rounded as the messages round them. A piece drawn by its outline is
 measured by that outline. It has no back, so it has no row in `wcs[]`, no `tall_unit_gap` and no `catalogue_front_mm`.
@@ -1629,7 +1679,7 @@ measured by that outline. It has no back, so it has no row in `wcs[]`, no `tall_
 | `low_units[]` | `W_FURNITURE_OVER_WINDOW` | low units against a `sill 0` window, with the same fields as `tall_units[]`. For an outline, `covered_mm` adds the stretches within the window span that stand against the wall. A cooking surface goes in `hobs[]`. A long rectangular `island` is measured here by its body and in `hobs[]` by its plate. The key is absent when there are no low units against the glass |
 | `hobs[]` | `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` | each cooking surface and each long `island` with a drawn hob plate. For each window band the hob reaches, `off_face_mm` measures from the wall face to the nearest solid part of the outline in that band, or to the supporting island for an inset plate. `under` says whether the hob stands against the window. For an outline, `covered_mm` and `across_mm` describe the contact when `under` is true and the part in the band otherwise. `tall_unit_gap` gives the nearest tall unit inside a side's landing |
 | `doorways[]` | `W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` | `width_mm`, `clear_width_mm` (the connector estimate capped at a pedestrian door or cased opening on a straight, axis-aligned wall by the longest continuous span clear of columns at the threshold, including those within 1 mm of either face. Each separately drawn leaf has its own row) and `approach` (`need_mm`, `blocked_by` with the depth left from the wall's face and `kind: "column"` for a column). `columns_unread: true` means the storey has too many columns to read or a plugin draws one with no size. For a measured cased opening wider than 1200 mm, `approach.blocked_by` is always `null`. Read `stretch.clear_mm` (longest clear gap) against `stretch.need_mm` (1200 mm), with `pieces` and any `columns` in the approach. An unread approach has `approach: null` with `unmeasured` (`garage`, `landing` for a door on a stair landing with no column in front of it, or `host`). |
-| `furniture[]` | `W_FURN_CLEARANCE` | each piece of furniture (`id`, `category`, `room`) and `catalogue_front_mm`, the front clearance the catalogue lists for its category, read through the function the rule reads; the key is absent when the catalogue lists none, never `0`; the row list is absent when the storey has no furniture. It is what the catalogue lists: not a building standard, and not a finding that the piece fits. Nor does the rule say the space in front is free: `W_FURN_CLEARANCE` reports a freestanding piece standing in that depth and, in front of a kitchen sink, basin or WC, two kinds that need a wall: a washer, dryer, dishwasher, fridge or stove, and a sanitary fixture or worktop that leaves less than 330 mm at the middle of the front. It never reports a rug or other underlay, an overhead piece, a wall or a door leaf, so no warning does not mean the space is clear. A declared `clear front` at least as deep, with no `allow`, takes the number's place: `W_FURN_CLEAR_FRONT` judges that piece; with an `allow`, both rules judge it. Either way the declared depth is in `describe().furniture[].clear` |
+| `furniture[]` | `W_FURN_CLEARANCE` | each piece of furniture (`id`, `category`, `room`) and `catalogue_front_mm`, the front clearance the catalogue lists for its category, read through the function the rule reads; the key is absent when the catalogue lists none, never `0`; the row list is absent when the storey has no furniture. It is what the catalogue lists: not a building standard, and not a finding that the piece fits. Nor does the rule say the space in front is free: `W_FURN_CLEARANCE` reports a freestanding piece standing in that depth and, in front of a kitchen sink, basin or WC, two kinds that need a wall: a washer, dryer, dishwasher, fridge or stove, and a sanitary fixture or worktop that leaves less than 330 mm at the middle of the front. It never reports a rug or other underlay, an overhead piece, a wall or a door leaf, so no warning does not mean the space is clear. A declared `clear front` at least as deep, with no `allow`, takes the number's place: `W_FURN_CLEAR_FRONT` judges that piece; with an `allow`, both rules judge it. Either way the declared depth is in `describe().furniture[].clear`. `sits` is there when the catalogue marks the piece as lying under others or off the floor: `underlay` (a rug: other pieces stand on it), `hung` (a `tv`: on the wall at the height the plan is cut at, with room for a low unit under it) or `overhead` (a wall cabinet, an extract hood). Without it, the piece is not marked, and the overlap check takes it as standing on the floor; that is no claim that it does (a `urinal` or a `whiteboard` hangs on a wall and has no `sits`). A word the catalogue does not have has none either; [`manifest --fixtures`](furniture.md#the-sizes-as-data) gives it for every word |
 | `stairs[]` | `W_STAIR_NO_LANDING`, `W_STAIR_TOO_STEEP` | `run_mm`, `min_run_mm` (on a `dir up` flight of a plan that authors heights, but not on the last stop of its shaft; on a block stair whose flights cannot hold the goings whole, their run once lengthened to hold them), and per landing this storey owes, `end` (`foot`, `head`, or `turn` for a landing between a block stair's flights, its shorter leg, on the stop the climb starts from), `need_mm`, `clear_mm` and `by` (a wall, a void, `no-floor`, `own-piece`, or `landing-end` where a landing between the flights simply stops); `null` past the stair rules' work budget |
 
 ```bash
@@ -1952,7 +2002,7 @@ weights them (a schedule, a counted area) works from the unrounded figures, not 
 | `uncovered_m2`, `uncovered_reason` | floor of the room no lining covers, and why: `no-lining`, or `roof-junction` (past that line, where another roof stands against the eaves), or an array of both; present only when it rounds to at least 0.01 m² |
 | `uncovered_by_reason_m2` | only when `uncovered_reason` is an array, an object with the area in m² under each key, `no-lining` and `roof-junction`. Each figure rounds independently, so their sum can differ from `uncovered_m2` by 0.01 m² |
 | `lines[]` | each boundary between two different bands, and at `threshold_mm: 0` the line where a lower storey's roof meets the floor: `threshold_mm`, `from` and `to` (mm, plan coordinates, to 0.01 mm), ordered by threshold, then `from.x`, then `from.y` |
-| `omitted` | instead of every figure, why the room is not measured: `slab-above-too-thick` (the slab above leaves no clear height and the level writes no `clear`), `no-lining` (no lining over it), `roof-demolished` (no lining over it, and the only roof of its storey over it is marked `status demolish`), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `roof-not-carried` (a lower roof reaches this storey but has a nonrectangular patch), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
+| `omitted` | instead of every figure, why the room is not measured: `slab-above-too-thick` (the slab above leaves no clear height and the level writes no `clear`), `no-lining` (no lining over it), `roof-demolished` (no lining over it, and the only roof of its storey over it is marked `status demolish`), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `roof-not-carried` (a lower roof reaches this storey but has a nonrectangular patch), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, `floor-offset` (the room writes a `floor_offset` other than 0, and the headroom is measured from the storey floor), or `budget` |
 
 A line is where the lining crosses a threshold inside a sloped patch, or a seam between two patches
 whose sides fall in different bands (a flat collar at exactly 2.00 m beside its slope). A room's
@@ -2210,7 +2260,7 @@ other reasons in `withheld` and what they rest on in `withheld_by`.
 
 | `withheld` | When | `withheld_by` |
 |-----|-------|-------|
-| `coverage` | the room is not measured, some of its floor has no lining over it (where `headroom` prints `uncovered_m2`), or `headroom` marks it `unlined` | the `headroom` reason (`no-lining`, `roof-demolished`, `curved-room`, …), `uncovered`, `unlined`, or `budget` |
+| `coverage` | the room is not measured, some of its floor has no lining over it (where `headroom` prints `uncovered_m2`), or `headroom` marks it `unlined` | the `headroom` reason (`no-lining`, `roof-demolished`, `curved-room`, `floor-offset`, …), `uncovered`, `unlined`, or `budget` |
 | `use` | the room is not known to be an ordinary room of the dwelling: no use is known (from `uses`, else the label or id), one is not `living`, `kitchen`, `dining`, `bedroom`, `bath`, `wc`, `hall`, `circulation`, `entry` or `office` (storage behind a kneewall counts only once its use is settled), or it is open to the sky (balconies and terraces have weights of their own) | the other uses, `open-air`, or nothing when no use is known |
 | `deduction` | something WoFlV §3 may deduct before weighting stands on its floor: a stair (deducted with its landings when it has more than three risers), a `fireplace` (a chimney is deducted when over 1.50 m high and over 0.10 m²) or a `column`, and, though WoFlV does not name them, a lift or escalator. The plan does not settle which a surveyor deducts, so any of them withholds. A stair is its flights and landings, never the box round them, and floor the bands do not hold (inside a wall's band, or a `void` such as a stairwell) deducts nothing. An object stands on floor when what it covers of it, summed over its pieces, is 0.005 m² or more, the line `headroom` prints `uncovered_m2` by; on less it deducts nothing | their ids |
 
@@ -2903,11 +2953,11 @@ plan. It has `hints` and a `fix` but no position or edits. Warnings never block 
 | Wet rooms | `W_ROOM_NOT_ENCLOSED`, `W_ROOM_NO_FIXTURE` |
 | Garage | `W_GARAGE_TOO_NARROW` |
 | Stairs | `W_STAIR_DIR_MISMATCH`, `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH`, `W_STAIR_NO_LANDING`, `W_STAIR_NO_VOID`, `W_STAIR_PAST_ROOF`, `W_STAIR_HEADROOM_LOW`, `W_SWING_OVER_STAIR` |
-| Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_BED_HEAD_AT_WINDOW`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE`, `W_SEAT_SPACING` |
+| Furniture / fixtures | `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_WC_SIDE_CLEARANCE`, `W_ACCESSIBLE_WC_SIDE_WALL`, `W_ACCESSIBLE_WC_NO_SEAT`, `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP`, `W_HOB_NO_LANDING`, `W_FOOTPRINT_TRANSPOSED`, `W_BED_UNDERSIZED`, `W_BED_HEAD_AT_WINDOW`, `W_FURNITURE_ON_STAIR`, `W_FURNITURE_ON_VOID`, `W_SEAT_FACING_WALL`, `W_SEAT_DRAWN_TWICE`, `W_SEAT_SPACING` |
 | Circulation quality | `W_ROOM_NO_CLEAR_PATH`, `W_PATH_TOO_NARROW`, `W_CIRCUITOUS_PATH` |
 | Circulation and privacy | `W_ROOM_VIA_PRIVATE`, `W_WET_ROOM_DOOR`, `W_ENTRANCE_INTO_PRIVATE`, `W_CORRIDOR_DRAWN_INSIDE` |
 | Enclosure | `W_BOUNDARY_NO_WALL`, `W_FLOOR_UNASSIGNED`, `W_ROOF_CONFLICT`, `W_ROOM_OUTSIDE_SHELL`, `W_ROOM_PAST_ROOF`, `W_WALL_OUTSIDE_SHELL` |
-| Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER`, `W_EXPECT_UNFULFILLED` |
+| Annotation | `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DIM_TEXT_MISMATCH`, `W_OPENING_NOT_DIMENSIONED`, `W_OVERALL_NOT_DIMENSIONED`, `W_DIM_THICKNESS_UNPLACED`, `W_SCALE_WITHOUT_PAPER`, `W_EXPECT_UNFULFILLED` |
 
 Standalone `lint()` reports `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` and `W_OPENING_OFF_WALL`
 when the door, window or cased opening has no host. A distant point can still have a host.
@@ -2948,7 +2998,9 @@ door and the only way in reads as the balcony. It reports; it does not read the 
 The enclosure rules compare the rooms with the walls. `W_BOUNDARY_NO_WALL` fires when two
 rooms share an edge and more than a doorway's width of it (900 mm) has no wall, door, cased
 opening or fixed counter on it. The clear width ends at the wall face, including where
-a partition turns along the shared edge or meets a curved end wall. With only end walls,
+a partition turns along the shared edge or meets a curved end wall. A wall that
+meets the shared line square and ends on it closes its thickness of it, as it would 10 mm past it. Where
+the two rooms are drawn to a partition's faces, that line is midway between them. With only end walls,
 the rooms still have no wall between them. The suggested partition reaches the wall
 centreline so rounding cannot leave a sliver open. Two rooms that are each kitchen,
 dining or living are an open-plan pair and are exempt. An outlined counter closes only
@@ -3265,11 +3317,15 @@ hint gives the distance and direction. Correct a `W_FOOTPRINT_TRANSPOSED` bed fi
 Lint coverage records curved and oblique hosts that the check cannot measure. A floor-length window can also raise `W_FURNITURE_OVER_WINDOW`.
 
 `W_ACCESSIBLE_WC_SIDE_WALL` reads the other end of the same band, in a room whose label says
-"accessible", "wheelchair" or "disabled" (not "Non-accessible"): it fires when the pan's centreline stands farther than
+"accessible", "wheelchair", "disabled" or 「无障碍」 (not "Non-accessible", "not wheelchair accessible" or 「非无障碍」): it fires when the pan's centreline stands farther than
 `wcAccessibleSideWallMaxMm` (500 mm) from the face of the wall on either side, so no grab rail can
 be fixed within reach (Approved Document M4(2) Diagram 2.5 and M4(3) Diagrams 3.11, 3.16: 400–500
 mm; the ADA 2010 Standards 604.2's 16–18 in lies inside it). Only a straight wall counts; a basin
 beside the pan holds no rail. Measured as the side-clearance rule measures, hint only.
+
+`W_ACCESSIBLE_WC_NO_SEAT` reads the same labels: it fires once for a room that holds a `squat_wc` and no `wc`, since
+there is no seat to transfer onto. It measures nothing. Neither WC figure above was read for a squat pan, so neither rule
+judges one; lint coverage files `squat-pan` where one stands.
 
 Three more read a cooking surface (`stove`, `hob`, `cooktop`; the first two also the hob plate a
 long `island` draws, measured where it is drawn). `W_HOB_UNDER_WINDOW` fires when one
@@ -3281,7 +3337,7 @@ fires when the worktop itself is missing: a side's landing is the run of `counte
 pieces abutting the hob with no gap, and the NKBA guidelines (guideline 17) ask for 305 mm on one
 side and 381 mm (`hobLandingLongMm`) on the other. A hob `W_HOB_FRIDGE_GAP` reports is judged here too, so both
 warnings come at once. One whose side walls leave no room for the pair is not judged, and neither is a plan that reads as non-residential
-or an island's hob plate (the island draws it on its own worktop, at least 305 mm from its end).
+or an island's hob plate (the island draws it on its own worktop, and how much is left beside it is not checked).
 Its hint quotes the `counter` statements that land the hob where they fit; `finish` never leaves a
 kitchen empty for it, and names it in `unresolved` where no layout it tries lands both sides (owner
 ruling RM-D150).
@@ -3430,6 +3486,10 @@ A work limit that prevents a conclusion is reported in
 `validate` also shows these skips on stderr. Its JSON result and the MCP `validate`
 result include the corresponding `coverage.families` entry only when expectations
 could not be judged. A skip alone does not fail strict validation.
+`validate --strict --json`, and the MCP `validate` with `strict: true`, also list, in `skipped_checks`, every rule family that did not fully run:
+its `status` (`skipped` or `partial`) and each `reason` once, with its `why`. The list is empty when every family
+ran, and absent when the plan has errors. With `--profile` it is that ruleset's list. The rooms, storeys and codes behind a reason are in `lint --json`'s
+[`coverage`](#coverage-what-lint-did-not-check).
 Delete a stale prefix after changing the design, including after `finish`.
 Plan JSON v1 omits these prefixes and reports them in
 [`dropped[]`](language-reference.md) with `annotation: "expect"`.
@@ -3520,6 +3580,7 @@ label, as in every lint message. The reasons:
 | `chain-line-budget` | annotation checks | the lines and ticks of the `dims auto` chains are too many to read against the symbols, section marks and ground labels: `W_ANNOTATION_OVERLAP` reports none of those lines. Its other reports stand |
 | `curved-wc-wall` | furniture checks | a curved wall stands beside a WC: `W_WC_SIDE_CLEARANCE` and `W_ACCESSIBLE_WC_SIDE_WALL` do not judge that WC |
 | `wide-wc-pan` | furniture checks | a WC in a room whose label says it is accessible is so wide that no side wall can stand within the profile's distance of its centreline: `W_ACCESSIBLE_WC_SIDE_WALL` does not judge it |
+| `squat-pan` | furniture checks | a squat WC stands on the storey: the figure of `W_WC_SIDE_CLEARANCE` was read for a seated WC, so its sides are not measured |
 | `block-stair` | stair checks, furniture checks | a turning stair is read in part: the head of the flight from below is not read where that stair and the one on this storey differ, or `W_STAIR_TOO_STEEP` has more riser counts to try than it tries |
 | `curved-landing-wall` | stair checks | a curved wall stands near a stair's landing: `W_STAIR_NO_LANDING` does not judge that landing |
 | `non-rectangular-room` | room and furniture checks | a polygon room: the garage-width and garage-depth checks decline a `uses garage` one (the depth check a circle one too), the fixture-orientation check (`W_FIXTURE_BACK_TO_ROOM`) any one, and under a residential-advisory profile `W_ROOM_TOO_NARROW` a polygon or circle room it would ask a width |
@@ -4037,6 +4098,7 @@ writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
 |---|---|
 | `section A (x,y)->(x,y) look east` | `describe --json` `sections[]`: `id`, `from`, `to`, `look`, and `toward` (the page direction) |
 | `height`, and `level … height … slab … clear` | `describe --json` `heights` (per storey in `levels[]`): `storey_height`, `elevation` (the sum of the storeys between it and the datum storey, negative below it), `slab`, `clear_height` (or `clear_height_omitted` with the reason), and the height of each wall |
+| `room … floor_offset <mm>` | `describe --json` `heights.rooms[]`, on a storey where a room writes it: every room's `floor_offset`, its `elevation` (the finished floor from the datum) and, where the storey reports a `clear_height`, that less the offset. It opens the `heights` block, draws nothing, and the [`sill` and `head`](./language-reference.md#room) of the openings beside the room are counted from its floor |
 | `datum level <n>` and `site { … ground <mm> }` | `describe --json` `heights`: the storey `datum` names reports `elevation` `0` (without a `datum`, the lowest storey does), and every storey reports the same `ground`, the outdoor ground level relative to that floor (up is positive). Both open the `heights` block and draw nothing |
 | `site { … datum <mm> "<system>" }` | `describe --json` `heights`: every storey reports `datum_absolute` (±0's absolute elevation, mm) and `datum_system` (the vertical datum's name, as written), right after `elevation`. A label added to no other number; it opens the `heights` block and draws nothing |
 | `site { … terrain { tri … } }` | `describe --json` `heights.walls[]`: each wall's `ground_at` (the ground at each of its points), `ground_max` (the highest ground along it, crossings of the triangles' edges included) and `embedment` (`max(0, ground_max − elevation)`, per storey), mm relative to ±0, exact and rounded to 0.001 mm; or `ground_omitted` (`outside-terrain`, `arc`: a curved wall has `ground_at` only; `interior`: rooms, or the bodies of standing wall edges that do not run alongside the edge (the wall's own other edges included), on both faces along the whole wall, no ground key, never on a `retaining` wall). It opens the `heights` block and draws nothing; `W_TERRAIN_MISSES_PLAN` when no wall stands on it, `W_DATUM_LOWEST_STOREY` when a storey is below level 0, one is at or above it, and no `datum level` is written (±0 is then the lowest storey's floor; also for a `site` `datum`, and for a `ground` on a plan with outside `steps`) |

@@ -93,6 +93,12 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         optional: true,
         doc: "Explicit label/area anchor — overrides the automatic centroid/pole placement.",
       },
+      {
+        name: "floor_offset",
+        type: "number",
+        optional: true,
+        doc: "Signed floor height in mm relative to this storey (positive up). Not grid-snapped.",
+      },
     ],
   },
   door: {
@@ -141,7 +147,7 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         name: "clear",
         type: "opening <mm>",
         optional: true,
-        doc: "What the door leaves to walk through (hinged and double only), which the checks then read.",
+        doc: "What the door leaves to walk through, all leaves open (hinged and double only), which the checks then read.",
       },
       {
         name: "on",

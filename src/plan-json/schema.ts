@@ -266,6 +266,11 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               "`floor <pattern>`: the hatch the room's floor is drawn with. A drawing fact: no area, use or rule reads it. Omitted when not written.",
           },
+          floor_offset: {
+            type: "number",
+            description:
+              "`floor_offset <mm>`: signed height of this room's floor relative to its storey, in millimetres. Positive is up. Omitted when not written (the storey floor).",
+          },
           floor_boards: {
             type: "object",
             additionalProperties: false,
@@ -580,21 +585,21 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             type: "number",
             exclusiveMinimum: 0,
             description:
-              "What the door leaves to walk through, in mm, as its maker or designer states it: past one leaf on a `double` door. Hinged and double doors only; no wider than `leaf`. The checks read it in place of their estimate.",
+              "What the door leaves to walk through, in mm, as its maker or designer states it: with both leaves open on a `double` door. Hinged and double doors only; no wider than `leaf`, or the two leaves together. The checks read it in place of their estimate.",
           },
           sill: {
             type: "number",
             minimum: 0,
             maximum: MAX_HEIGHT,
             description:
-              "Bottom of the glazing above this storey's floor, in millimetres (default 900 — GB 50352-2019's minimum for a residential external window). WINDOW ONLY: a door and a cased opening start at the floor. 0 is legal and means a floor-length window. Draws nothing.",
+              "Bottom of the glazing above this storey's floor (beside a room with `floor_offset`, above the higher floor next to it), in millimetres (default 900 — GB 50352-2019's minimum for a residential external window). WINDOW ONLY: a door and a cased opening start at the floor. 0 is legal and means a floor-length window. Draws nothing.",
           },
           head: {
             type: "number",
             exclusiveMinimum: 0,
             maximum: MAX_HEIGHT,
             description:
-              "Top of the opening above this storey's floor, in millimetres — 2100 for a door or a window, the host wall's own height for a cased opening. Must be above `sill` and no higher than the host wall. Draws nothing.",
+              "Top of the opening above this storey's floor (beside a room with `floor_offset`, above the higher floor next to it), in millimetres — 2100 for a door or a window. Left out of a cased opening that writes none, which ends at the top of its wall. Must be above `sill` and no higher than the host wall. Draws nothing.",
           },
         },
       },
@@ -662,7 +667,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           },
           offset: {
             type: "number",
-            description: "Distance (mm) along the segment (for against_wall) or the room edge (for against_edge).",
+            description:
+              "Distance (mm) to the piece's centre, never negative. For against_wall, from the segment's first point towards its second. For against_edge, from the edge's left end (top, bottom; positive to the right) or top end (left, right; positive down). Absent: the middle.",
           },
           side: { enum: ["left", "right"], description: "Which wall face to back onto (for against_wall)." },
           against_edge: {
@@ -748,7 +754,11 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           instance: INSTANCE_MARKER,
           from: { ...POINT_SCHEMA, description: "Start point." },
           to: { ...POINT_SCHEMA, description: "End point." },
-          offset: { type: "number", description: "Perpendicular offset of the dimension line in millimetres." },
+          offset: {
+            type: "number",
+            description:
+              "Distance (mm) of the dimension line from the line through `from` and `to`, at right angles to it. With y down, positive is below a dimension that runs left to right and to the left of one that runs down; swapping `from` and `to`, or a negative value, gives the other side.",
+          },
           text: { type: "string", description: "Override text; defaults to the measured length." },
           mirror: {
             type: "boolean",
