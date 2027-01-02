@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `facing <id>` now reads the outline of a target drawn with `polygon`. A chair in the empty corner of an
   L-shaped island was refused with `E_FACING_TIE` as if it stood on the island; it now turns to the nearer arm,
   as it does beside the same shape laid as rectangles. Equally far from both arms is still `E_FACING_TIE`,
-  and the message gives the distance. The hint of `W_SEAT_FACING_AWAY` names the same turn.
+  and the message gives the distance. The hint of `W_SEAT_FACING_AWAY` names that turn when one arm alone is within a seat's reach.
 - An unlabelled piece drawn with `polygon` whose kind is a near miss of a catalogued one (`islnd`, `WC`)
   now raises `W_UNKNOWN_FURNITURE` with the same rewrite of the kind word as a piece with a `size`.
   An existing plan with such a word can gain this warning and fail `lint --strict`.

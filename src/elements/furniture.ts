@@ -535,7 +535,7 @@ export const furniture: ElementDef = {
     const id = ctx.id;
     if (n.polygon) {
       // The word still decides which checks read an outline, so a slip in it is said (HUNT-59, item 12).
-      if (n.label === undefined) noteUnknownCategory(ctx, id, n);
+      noteUnknownCategory(ctx, id, n);
       return seated(n, resolveFootprint(n, n.polygon, ctx), ctx);
     }
     // Authored dims: plan w×h for `at`/`in`, wall-relative along×depth for `against`. When
@@ -754,7 +754,7 @@ export const furniture: ElementDef = {
     } else {
       at = ctx.snapPt(ctx.evalPt(n.at!));
     }
-    if (n.label === undefined) noteUnknownCategory(ctx, id, n);
+    noteUnknownCategory(ctx, id, n);
     const piece: RFurniture = {
       kind: "furniture",
       id,
@@ -2099,6 +2099,7 @@ function nearestFurniture(word: string): string | null {
  * as a rewrite of that word alone ({@link furnitureCategoryFix}, AF2), never auto-applied.
  */
 function noteUnknownCategory(ctx: ResolveCtx, id: string, n: FurnitureNode): void {
+  if (n.label !== undefined) return;
   const { set } = known();
   const category = n.category;
   if (set.has(category)) return;

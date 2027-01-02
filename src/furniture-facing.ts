@@ -72,9 +72,7 @@ export function frontRayHit(rect: BBox, turn: number, target: BBox): number | nu
 
 /** What `facing` derives: one turn, or the reason there is none. */
 export type FacingResult =
-  | { kind: "turn"; turn: Turn; distance: number }
-  | { kind: "miss" }
-  | { kind: "tie"; turns: Turn[]; distance: number };
+  { kind: "turn"; turn: Turn; distance: number } | { kind: "miss" } | { kind: "tie"; turns: Turn[]; distance: number };
 
 /**
  * {@link frontRayHit} on an outline (`furniture <kind> polygon …`): how far the front ray runs

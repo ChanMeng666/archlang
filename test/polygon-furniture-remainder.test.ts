@@ -30,7 +30,7 @@ place kit() as u at (5000,5000) rotate ${90 * (frame % 4)}${frame >= 4 ? " mirro
   return `plan "Kitchen" {\n${placed}\n}`;
 }
 
-const codes = (src: string): string[] => compile(src).diagnostics.map((d) => d.code);
+const codes = (src: string): (string | undefined)[] => compile(src).diagnostics.map((d) => d.code);
 const chairTurn = (src: string): number | undefined =>
   describe(src)!.furniture.find((f) => f.category === "chair")!.rotate;
 
@@ -145,21 +145,25 @@ suite("facing an outline (HUNT-59, item 2)", () => {
   });
 
   it.each(frames)("lint's hint for a seat in the corner names the turn `facing` then takes (frame %i)", (frame) => {
-    const body = (chair: string): string =>
-      plan(
-        `furniture table id=i polygon (1000,1000) (3000,1000) (3000,1400) (1400,1400) (1400,3000) (1000,3000)\n  furniture chair at (1500,1900) size 400x400${chair}`,
-        frame,
-      );
+    const table =
+      "furniture table id=i polygon (1000,1000) (3000,1000) (3000,1400) (1400,1400) (1400,3000) (1000,3000)";
+    const body = (chair: string, y = 2200): string =>
+      plan(`${table}\n  furniture chair at (1500,${y}) size 400x400${chair}`, frame);
     const away = (src: string) => lint(src).filter((d) => d.code === "W_SEAT_FACING_AWAY");
+    // Only the left arm is within a seat's reach: the hint names the turn toward it, in the component's own frame.
     const [d] = away(body(""));
-    const turn = /add `facing i` \(it turns to `rotate (\d+)`\)/.exec(d!.hints![0]!);
-    expect(turn).not.toBeNull();
+    expect(d!.hints![0]).toContain("add `facing i` (it turns to `rotate 90`)");
     const fixed = body(" facing i");
     expect(codes(fixed)).toEqual([]);
     expect(away(fixed)).toEqual([]);
-    // The hint speaks in the component's own frame, where the left arm is at `rotate 90`.
-    expect(turn![1]).toBe("90");
     expect(chairTurn(fixed)).toBe(chairTurn(body(" rotate 90")));
+    // Both arms within reach: the hint names no turn, and `facing i` still settles on the nearer arm.
+    const [both] = away(body("", 1900));
+    expect(both!.hints![0]).not.toContain("it turns to");
+    const nearer = body(" facing i", 1900);
+    expect(codes(nearer)).toEqual([]);
+    expect(away(nearer)).toEqual([]);
+    expect(chairTurn(nearer)).toBe(chairTurn(body(" rotate 90", 1900)));
   });
 });
 
