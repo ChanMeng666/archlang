@@ -342,6 +342,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raises `W_LENGTH_IN_METRES`, as a `width` does. The frame was drawn a fraction of a millimetre deep without a word. Where the
   length is written as a number and would fit the wall, the hint gives it in millimetres. A length with its unit, such as
   `0.1m`, is not reported. See [`W_LENGTH_IN_METRES`](https://archlang.uk/error-codes#w_length_in_metres).
+- A room label that says it is not accessible is no longer read as accessible in more wordings: 「未设无障碍」, 「不设无障碍」,
+  「不适合无障碍」 and the like in Chinese, "not suitable for wheelchair users" in English, and "pas", "sans", "kein", "nicht",
+  "ohne", "sin", "não", "sem" or "senza" before the word. Such a room no longer raises `W_ACCESSIBLE_WC_SIDE_WALL` or
+  `W_ACCESSIBLE_WC_NO_SEAT`. See [`W_ACCESSIBLE_WC_SIDE_WALL`](https://archlang.uk/error-codes#w_accessible_wc_side_wall).
 
 ### Added
 

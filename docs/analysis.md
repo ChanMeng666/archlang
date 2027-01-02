@@ -3318,11 +3318,17 @@ hint gives the distance and direction. Correct a `W_FOOTPRINT_TRANSPOSED` bed fi
 Lint coverage records curved and oblique hosts that the check cannot measure. A floor-length window can also raise `W_FURNITURE_OVER_WINDOW`.
 
 `W_ACCESSIBLE_WC_SIDE_WALL` reads the other end of the same band, in a room whose label says
-"accessible", "wheelchair", "disabled" or 「无障碍」 (not "Non-accessible", "not wheelchair accessible" or 「非无障碍」): it fires when the pan's centreline stands farther than
+"accessible", "wheelchair", "disabled" or 「无障碍」: it fires when the pan's centreline stands farther than
 `wcAccessibleSideWallMaxMm` (500 mm) from the face of the wall on either side, so no grab rail can
 be fixed within reach (Approved Document M4(2) Diagram 2.5 and M4(3) Diagrams 3.11, 3.16: 400–500
 mm; the ADA 2010 Standards 604.2's 16–18 in lies inside it). Only a straight wall counts; a basin
 beside the pan holds no rail. Measured as the side-clearance rule measures, hint only.
+
+A negation before the word takes the label out. In English these are "non", "no", "not", "never", "without",
+"cannot", "isn't" and the like, "unsuitable" and "inaccessible", also in "not suitable for wheelchair users". "pas", "sans",
+"kein", "nicht", "ohne", "sin", "não", "sem" and "senza" count too. In Chinese, 非, 不, 无, 没有, 未 and 缺 count, alone or with a
+verb of providing or suiting: 「未设无障碍」, 「不设无障碍」, 「不适合无障碍」. Any other word in between ends the negation, so
+「无性别无障碍卫生间」 is an accessible room. A negation after the word, as in 「无障碍：无」, is not read.
 
 `W_ACCESSIBLE_WC_NO_SEAT` reads the same labels: it fires once for a room that holds a `squat_wc` and no `wc`, since
 there is no seat to transfer onto. It measures nothing. Neither WC figure above was read for a squat pan, so neither rule

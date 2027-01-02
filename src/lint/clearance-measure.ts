@@ -522,19 +522,38 @@ export function measureWcSides(
 const ACCESSIBLE = String.raw`(?:\b(?:accessible|wheelchair|disabled)\b|[无無]障[碍礙])`;
 const ACCESSIBLE_RE = new RegExp(ACCESSIBLE, "i");
 
+/** What may stand between two words of a negated run. */
+const GAP = String.raw`[\s\-\u2010\u2011]`;
+
+/**
+ * The negations read before an accessible word, in the languages whose labels write one of {@link ACCESSIBLE}'s words
+ * ("accessible" is French too): English `no`, `not`, `non`, `never`, `without`, `cannot`, `…n't`, `unsuitable` and
+ * `inaccessible`; French `non`, `pas`, `sans`; German `kein` and its endings, `nicht`, `ohne`; Spanish `no`, `sin`;
+ * Portuguese `não`, `sem`; Italian `non`, `senza`. Up to four of the small words after it may stand between: "not
+ * suitable for wheelchair users", "not yet accessible".
+ */
+const NEGATION = String.raw`\b(?:non|not|no|never|without|cannot|[a-z]{2,6}n['’]t|unsuitable|inaccessible|pas|sans|kein(?:e[nmrs]?)?|nicht|ohne|sin|sem|n[aã]o|senza)\b(?:${GAP}+(?:an?|the|any|be|is|yet|currently|fully|suitable|suited|adapted|designed|equipped|intended|meant|for|to|by|with|as)\b){0,4}`;
+
+/**
+ * The Chinese ones, simplified or traditional: 非, 不, 不是, 无, 没, 没有, 未 or 缺, alone or with a verb of providing or
+ * suiting between it and the word: 未设, 未设置, 不设, 没有配备, 不提供, 不具备, 不适合, 不符合, 不可作为. Any other word between
+ * ends the negation, which is then of that word: 「无性别无障碍卫生间」 and 「不锈钢无障碍扶手」 are accessible.
+ */
+const NEGATION_ZH = String.raw`(?:非|不是?|[无無]|[没沒]有?|未|缺[少乏]?)(?:能[够夠]?|可以?|[宜曾另单單][独獨]?)?(?:[设設][置有立计計]?|配[备備置有]?|提供|具[备備有]|[适適][合用宜]|符合|[满滿]足|[达達]到|支[持援]|[按依]|安[装裝]|[预預]留|[带帶]有?|[属屬]|[作做用供][为為]?)?[于於]?(?:任何)?`;
+
 /**
  * A negation and every accessible word that follows it with nothing between but a space, a hyphen or an "or":
- * "Non-accessible", "not wheelchair accessible", "No disabled or wheelchair access", 「非无障碍」, 「无无障碍」.
+ * "Non-accessible", "not wheelchair accessible", "No disabled or wheelchair access", 「非无障碍」, 「未设无障碍」.
  */
 const NEGATED_RE = new RegExp(
-  String.raw`(?:\b(?:non|not|no|without)\b|非|不是?|[无無]|[没沒]有?)(?:[\s\-\u2010\u2011]*(?:\bn?or\b\s*)?${ACCESSIBLE})+`,
+  String.raw`(?:${NEGATION}|${NEGATION_ZH})(?:${GAP}*(?:\bn?or\b\s*)?${ACCESSIBLE})+`,
   "gi",
 );
 
 /**
  * Does a room's label say it is accessible? One of {@link ACCESSIBLE}'s words, as a whole word (so
  * "Inaccessible" is not one) and outside every negated run ({@link NEGATED_RE}): "Non-accessible store /
- * Wheelchair WC" is one. The language has no `uses` word for it, so the label is what says it.
+ * Wheelchair WC" is one. A negation written after the word (「无障碍：无」) is not read. The language has no `uses` word for it, so the label is what says it.
  */
 export function labelSaysAccessible(label: string | undefined): boolean {
   return label !== undefined && ACCESSIBLE_RE.test(label.replace(NEGATED_RE, " "));
