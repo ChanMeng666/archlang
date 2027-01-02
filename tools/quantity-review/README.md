@@ -192,6 +192,8 @@ drawings. The script reads no drawing. [reissue.json](reissue.json) lists, in th
   structural sheet and counts once. `beam-2` has the same mark and is a second beam.
 - `references`, the callouts from a place to a detail. A detail can point to another. If a reissue gave
   a detail number to other content, a callout without a `revision` can mean either one and is asked about.
+  This only knows numbers that appear in the record. If nothing mentions the old detail 6, a callout to
+  detail 6 leads straight to the new one.
 - `statements`, each with a place, a property, a value, a unit, a kind and a scope. The scope is a list of
   objects, or whatever is `referring` to that place, with an optional `except`. An object that is both
   named and left out is refused. Properties are compared letter by letter, so `Layers` is not `layers`.

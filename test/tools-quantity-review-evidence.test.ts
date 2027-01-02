@@ -762,6 +762,8 @@ it("agrees with a slow reading by hand on small random records", () => {
     const open = Object.values(hand).flatMap((h: Json) => h.open);
     const where = `seed ${seed}: ${open.join(", ")}`;
     expect(report.settled, where).toBe(report.complete && !open.length);
+    const holding = Object.values(hand).flatMap((h: Json) => h.holds);
+    expect(holds(report).sort(), where).toEqual(holding.sort());
     if (!report.settled) continue;
     settled++;
     for (const f of report.facts) expect(f.value, where).toBe(hand[f.object].value);
@@ -920,6 +922,65 @@ it("does not revive a confirmation when a callout leaves and comes back", () => 
     r.confirmations[2].saw.push(at("A-1", "P3", "upper, grid A"));
   }, plan("detail 5"));
   expect(review(looked)).toMatchObject({ settled: true, toClarify: [] });
+});
+
+it("reads a moved page by the callouts that are on it, whichever object they name", () => {
+  const moved = (back: boolean, other = "detail 6") =>
+    edit((r) => {
+      for (const [old, now] of back
+        ? [
+            ["A-1", "A-2"],
+            ["A-2", "A-3"],
+          ]
+        : [["A-1", "A-2"]]) {
+        r.issues.push({ sheet: now, revision: "P1", received: true, replaces: { sheet: old, revision: "P1" } });
+        for (const place of ["grid A", "grid B", "upper, grid A"])
+          r.moves.push({ from: at(old!, "P1", place), to: at(now!, "P1", place), checkedBy: "reviewer" });
+      }
+      r.references.push({ object: "beam-3", in: at("A-2", "P1", "grid B"), to: { sheet: "D-5", at: other } });
+      if (back)
+        r.references.push({ object: "beam-2", in: at("A-3", "P1", "grid B"), to: { sheet: "D-5", at: "detail 5" } });
+    }, first);
+  expect(fact(review(moved(false)), "beam-2").status).toBe("withdrawn");
+  const report = review(moved(true));
+  expect(holds(report)).not.toContain("c2");
+  expectOpen(report, "confirmation", "beam-2");
+  // A callout of beam-3 to the same detail is not one of beam-2.
+  expect(holds(review(moved(true, "detail 5")))).not.toContain("c2");
+  // Somebody looked at the callout once it was back.
+  const looked = edit((r) => {
+    r.confirmations[1].saw.push(at("A-3", "P1", "grid B"));
+  }, moved(true));
+  expect(holds(review(looked))).toContain("c2");
+});
+
+it("sees that a callout came back to a detail whose number changed", () => {
+  const plan = (middle: string) =>
+    renumberedOnB(
+      [
+        ["detail 6", "detail 7"],
+        ["detail 5", "detail 5"],
+      ],
+      (r) => {
+        for (const [old, now, place] of [
+          ["P1", "P2", middle],
+          ["P2", "P3", "detail 7"],
+        ]) {
+          r.issues.push({ sheet: "A-1", revision: now, received: true, replaces: { sheet: "A-1", revision: old } });
+          for (const [i, spot] of ["grid A", "grid B", "upper, grid A"].entries())
+            r.drawn.push({ object: `beam-${i + 1}`, in: at("A-1", now!, spot) });
+          r.references.push(
+            { object: "beam-2", in: at("A-1", now!, "grid B"), to: { sheet: "D-5", at: "detail 5" } },
+            { object: "beam-3", in: at("A-1", now!, "upper, grid A"), to: { sheet: "D-5", at: place } },
+          );
+        }
+      },
+    );
+  expect(holds(review(plan("detail 5")))).toEqual(["c1", "c2"]);
+  expectOpen(review(plan("detail 5")), "confirmation", "beam-3");
+  // Another number for the same detail is not another detail.
+  for (const same of ["detail 6", "detail 7"])
+    expect(review(plan(same))).toMatchObject({ settled: true, toClarify: [] });
 });
 
 it("keeps what relies on an unsettled sheet pending, also after a move", () => {

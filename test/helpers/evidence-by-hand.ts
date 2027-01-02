@@ -5,8 +5,8 @@
 type Json = any;
 const id = (p: Json) => `${p.sheet}|${p.revision}|${p.at}`;
 
-/** What is still open about one object, and its value if nothing is. */
-export function byHand(r: Json, object: string): { open: string[]; value?: number } {
+/** What is still open about one object, its value if nothing is, and the confirmations that hold. */
+export function byHand(r: Json, object: string): { open: string[]; value?: number; holds: string[] } {
   const open: string[] = [];
   const replaced = (sheet: string, revision: string) =>
     r.issues.filter((i: Json) => i.replaces?.sheet === sheet && i.replaces.revision === revision);
@@ -87,9 +87,9 @@ export function byHand(r: Json, object: string): { open: string[]; value?: numbe
   // Every page an old or current callout of this object ever meant, and the plain callouts on those.
   const past = new Set<string>();
   const remember = (c: Json) => {
-    const now = callouts.some(({ row }) => row === c);
+    const now = callouts.some(({ row }) => row === c) && leadsTo(c.to);
     const meant = c.to.revision ? [c.to] : called(c.to);
-    for (const p of now ? [leadsTo(c.to)].filter(Boolean) : meant) {
+    for (const p of now ? [now] : meant) {
       // A number that other content took over is not what an old callout meant.
       if (!now && !c.to.revision && current(p) && !meant.every((q) => onTrail(q, p))) continue;
       const own = [...trail(p, becomes), ...pages.filter((q) => onTrail(q, p)).flatMap((q) => trail(q, becomes))];
@@ -126,32 +126,44 @@ export function byHand(r: Json, object: string): { open: string[]; value?: numbe
         return told.every((s) => s.value === row.value) && told.some((s) => scope(s) === scope(row));
       });
     });
-  // A callout that was away for a while has to be looked at again.
+  // Walk from each earlier page to today's. Once the callout was there, a page on which it leads elsewhere,
+  // or is not drawn, sends the reader back to it. Which callouts are on a page is read page by page.
+  const drawnOn = (page: Json): Json[] => {
+    const own = r.references.filter((c: Json) => id(c.in) === id(page));
+    if (own.length) return own;
+    return r.moves.filter((m: Json) => m.checkedBy && id(m.to) === id(page)).flatMap((m: Json) => drawnOn(m.from));
+  };
+  const nowAt = (to: Json) => {
+    const named = to.revision ? [to] : called(to);
+    const meant = named.length ? named : [leadsTo(to)].filter(Boolean);
+    return [...new Set(meant.map((p: Json) => id(trail(p, becomes).at(-1))))];
+  };
   const sawReturn = (c: Json) =>
     used.every(({ row, page }) => {
-      const same = (o: Json) => o.object === row.object && o.to.sheet === row.to.sheet && o.to.at === row.to.at;
-      return r.references
-        .filter((o: Json) => same(o) && onTrail(o.in, page))
-        .every((o: Json) => {
-          const way = trail(o.in, becomes);
-          const until = way.slice(0, way.findIndex((p) => id(p) === id(page)) + 1);
-          const away = until
-            .map((p: Json, i: number) => {
-              const there = r.references.filter((q: Json) => id(q.in) === id(p) && q.object === row.object);
-              const bySheet = i > 0 && !moveOf(until[i - 1]);
-              return there.length ? !there.some(same) : bySheet;
-            })
-            .lastIndexOf(true);
-          return away < 0 || until.slice(away + 1).some((p) => c.saw.some((s: Json) => id(s) === id(p)));
-        });
+      const end = leadsTo(row.to);
+      if (!end) return true;
+      const goal = id(end);
+      const starts = r.references.filter((o: Json) => o.object === row.object && onTrail(o.in, page));
+      return starts.every((start: Json) => {
+        if (!nowAt(start.to).includes(goal)) return true;
+        let needed: string[] | undefined;
+        for (const p of trail(start.in, becomes).slice(1)) {
+          const there = drawnOn(p).filter((o) => o.object === row.object);
+          if (!there.some((o) => nowAt(o.to).join() === goal)) needed = [];
+          else needed?.push(id(p));
+          if (id(p) === id(page)) break;
+        }
+        return !needed || c.saw.some((p: Json) => needed.includes(id(p)));
+      });
     });
 
+  const lost = open.includes("circle") || open.some((why) => why.startsWith("callout"));
   const answers = r.confirmations.filter((c: Json) => c.object === object);
   const weighed = answers.filter(sawReturn).map((c: Json) => {
     const seen = sources.filter((s) => covers(c, s));
     const agrees = seen.some(({ row }) => row.value === c.value);
     const all = sources.length > 0 && seen.length === sources.length;
-    return { value: c.value, holds: all && agrees, counts: all || (seen.length > 0 && !agrees) };
+    return { id: c.id, value: c.value, holds: !lost && all && agrees, counts: all || (seen.length > 0 && !agrees) };
   });
   const voices = new Set(weighed.filter((c: Json) => c.counts).map((c: Json) => c.value));
   const good = weighed.filter((c: Json) => c.holds);
@@ -160,7 +172,8 @@ export function byHand(r: Json, object: string): { open: string[]; value?: numbe
   const values = new Set(sources.map(({ row }) => row.value));
   if (!good.length && values.size > 1) open.push("sources disagree");
   if (!good.length && spoke.some((s: Json) => !values.has(s.value))) open.push("changed");
-  return { open, value: good.length ? good[0].value : [...values][0] };
+  const holds = voices.size > 1 ? [] : good.map((c: Json) => c.id);
+  return { open, holds, value: good.length ? good[0].value : [...values][0] };
 }
 
 /** A small record of reissues, moves, callouts and answers. The same seed gives the same record. */
@@ -192,7 +205,10 @@ export function smallRecord(seed: number): Json {
     ],
   ];
   const details = pick(sets).map(chain);
-  const plans = chain(["S-1 A", "S-1 B", "S-1 C"].slice(0, pick([1, 1, 1, 2, 3])));
+  // The plan is reissued under its own number or under a new one.
+  const plans = chain(
+    (upTo(2) ? ["S-1 A", "S-1 B", "S-1 C"] : ["S-1 A", "S-2 A", "S-3 A"]).slice(0, pick([1, 1, 2, 3, 3])),
+  );
   const r: Json = {
     project: "p",
     issues: [{ sheet: "A-1", revision: "A", received: true }, ...plans, ...details.flat()],
@@ -211,9 +227,16 @@ export function smallRecord(seed: number): Json {
   for (const plan of plans)
     for (const object of ["b1", "b2"] as const) {
       if (!upTo(14)) continue;
+      // A moved page can stay silent, and then it keeps its callouts.
+      if (plan.sheet !== "S-1" && !upTo(3)) continue;
       const to = at(upTo(8) ? end : pick(issues), upTo(6) ? usual[object] : pick(spots));
       const { revision, ...name } = to;
-      r.references.push({ object, in: at(plan, object), to: upTo(3) ? name : { ...name, revision } });
+      const spot = upTo(9) ? object : pick(["b1", "b2"]);
+      r.references.push({ object, in: at(plan, spot), to: upTo(3) ? name : { ...name, revision } });
+      if (!upTo(10)) {
+        const more = { sheet: end.sheet, at: pick(spots) };
+        r.references.push({ ...(upTo(3) && { object: pick(["b1", "b2"]) }), in: at(plan, spot), to: more });
+      }
     }
   if (!upTo(5)) {
     const { revision, ...name } = upTo(4) ? at(end, pick(spots)) : at(plans.at(-1)!, pick(["b1", "b2"]));
@@ -270,7 +293,22 @@ export function smallRecord(seed: number): Json {
       for (const [from, to] of renamed && upTo(6) ? shapes[0]! : pick(shapes))
         r.moves.push({ from: at(list[i], from!), to: at(next, to!), ...(upTo(12) && { checkedBy: "q" }) });
     }
-  const seen = [...issues.flatMap((i) => spots.slice(0, busy).map((p) => at(i, p))), ...plans.map((p) => at(p, "b1"))];
+  for (const [i, next] of plans.slice(1).entries())
+    if (next.sheet !== plans[i]!.sheet)
+      for (const [from, to] of upTo(8)
+        ? [
+            ["b1", "b1"],
+            ["b2", "b2"],
+          ]
+        : [
+            ["b1", "b2"],
+            ["b2", "b1"],
+          ])
+        r.moves.push({ from: at(plans[i], from!), to: at(next, to!), ...(upTo(15) && { checkedBy: "q" }) });
+  const seen = [
+    ...issues.flatMap((i) => spots.slice(0, busy).map((p) => at(i, p))),
+    ...plans.flatMap((p) => [at(p, "b1"), at(p, "b2")]),
+  ];
   for (let i = upTo(4); i > 0; i--) {
     const object = pick(["b1", "b2"]);
     const saw = Array.from({ length: 1 + upTo(3) }, () => pick(seen));

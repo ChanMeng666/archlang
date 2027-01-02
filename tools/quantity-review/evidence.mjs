@@ -369,6 +369,32 @@ export function review(record) {
     return lines.get(k);
   }
 
+  /**
+   * The rows that count at a place, for callouts and statements alike. A page with rows of its own speaks for
+   * itself, whichever objects they name. A checked move carries them onto a page without any. A new revision
+   * does not. `rowsAt` gives a place's own rows by its key.
+   */
+  function counting(rowsAt) {
+    const known = new Map();
+    return (place) => {
+      if (!known.has(place)) known.set(place, find(place));
+      return known.get(place);
+    };
+    function find(place) {
+      const found = [];
+      const seen = new Set();
+      for (const work = [place]; work.length; ) {
+        const k = work.pop();
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const own = rowsAt(k);
+        if (own) found.push(...own);
+        else for (const old of before.get(k) ?? []) if (old.moved) work.push(placeKey(old.at));
+      }
+      return new Set(found);
+    }
+  }
+
   // ---- Where each callout leads ----
 
   const isLive = (place) => issues.live(place.sheet, place.revision);
@@ -410,22 +436,22 @@ export function review(record) {
 
   const startOf = new Map(objects.map((o) => [o.id, []]));
   const from = new Map();
-  const callsAt = new Map();
-  const callsTo = new Map();
-  const redrawn = new Set(references.map((row) => placeKey(row.in)));
-  for (const row of references) {
-    add(callsAt, key(placeKey(row.in), row.object), named(row.to));
-    add(callsTo, key(named(row.to), row.object), row);
-  }
+  const ownCalls = new Map();
+  for (const row of references) add(ownCalls, placeKey(row.in), row);
+  const callsAt = counting((k) => ownCalls.get(k));
   const plainAt = new Map();
   for (const row of references) if (row.object === undefined) add(plainAt, placeKey(row.in), row);
+  // The callouts of one object, by the page they are on today.
+  const callsOn = new Map();
+  for (const row of references) add(callsOn, key(placeKey(latest(row.in)), row.object), row);
   const returned = new Map();
+  const endsFor = new Map();
   const edgeOf = new Map();
   for (const row of references) {
-    const { at: here, path } = follow(row.in);
-    // A page that draws its callouts again speaks for itself, also where it was moved on since.
-    if (!here || path.slice(1).some((p) => redrawn.has(placeKey(p)))) continue;
-    const edge = { ...target(row.to), row, here, since: backSince(row, placeKey(here)) };
+    const { at: here } = follow(row.in);
+    if (!here || !callsAt(placeKey(here)).has(row)) continue;
+    const edge = { ...target(row.to), row, here };
+    if (edge.at) edge.since = backSince(edge);
     edgeOf.set(row, edge);
     if (row.object === undefined) add(from, placeKey(here), edge);
     else startOf.get(row.object).push(edge);
@@ -449,26 +475,40 @@ export function review(record) {
     return meant.get(k);
   }
 
-  /** Did this callout lead elsewhere for a while? Then these are its places since it came back. */
-  function backSince(row, end) {
-    const to = named(row.to);
-    const id = key(to, row.object, end);
+  /** What a callout leads to by today's numbers, by key. There are several if its number can mean several. */
+  function endsOf({ to }) {
+    const k = key(to.sheet, to.revision, to.at);
+    if (!endsFor.has(k)) {
+      const [own] = issues.heads.get(to.sheet) ?? [];
+      const all = to.revision === undefined ? mentions.get(named(to)) : [to];
+      endsFor.set(
+        k,
+        new Set((all ?? (own ? [{ ...to, revision: own.revision }] : [])).map((p) => placeKey(latest(p)))),
+      );
+    }
+    return endsFor.get(k);
+  }
+  /** Did this callout lead elsewhere for a while? Then these are its pages since it came back. */
+  function backSince({ row: { object }, here, at }) {
+    const [page, end] = [placeKey(here), placeKey(latest(at))];
+    const id = key(page, object, end);
     if (!returned.has(id)) returned.set(id, find());
     return returned.get(id);
     function find() {
-      for (const old of callsTo.get(key(to, row.object))) {
-        const path = history(old.in);
-        if (!path.has(end)) continue;
-        let since;
-        for (const [k, { moved }] of path) {
-          const calls = callsAt.get(key(k, row.object));
-          if (calls ? !calls.includes(to) : !moved) since = new Set();
-          else since?.add(k);
-          if (k === end) break;
-        }
-        if (since) return since;
+      // Two pages can have become one. Then each way back to them counts.
+      const since = new Map();
+      for (const old of callsOn.get(key(placeKey(latest(here)), object))) {
+        if (!endsOf(old).has(end)) continue;
+        const path = [...history(old.in).keys()];
+        path.length = path.indexOf(page) + 1;
+        // Where the number can also mean something else, nobody can say that it stayed.
+        const away = path.findLastIndex((k) => !stays(k));
+        if (away > 0) since.set(path[away], new Set(path.slice(away + 1)));
       }
-      return undefined;
+      return [...since.values()];
+    }
+    function stays(k) {
+      return [...callsAt(k)].some((c) => c.object === object && endsOf(c).size === 1 && endsOf(c).has(end));
     }
   }
 
@@ -497,7 +537,7 @@ export function review(record) {
           open.delete(edge.close);
           continue;
         }
-        if (edge.since) since.push(edge.since);
+        since.push(...(edge.since ?? []));
         if (!edge.at) {
           broken.set(edge.reason, `a callout in ${where(edge.row.in)} that leads to a current place`);
           continue;
@@ -531,17 +571,23 @@ export function review(record) {
   // Also those of earlier revisions, by place and property.
   const stated = new Map();
   for (const s of statements) add(stated, key(placeKey(s.in), s.property), s);
+  const contents = new Map();
+  for (const { property } of statements)
+    if (!contents.has(property))
+      contents.set(
+        property,
+        counting((k) => stated.get(key(k, property))),
+      );
   const at = new Map();
   for (const s of statements) {
     const { at: here, path, unchecked } = follow(s.in);
-    // A page that states the property again speaks for itself, for whichever objects it says.
-    const again = path.slice(1).some((p) => stated.has(key(placeKey(p), s.property)));
+    const counts = here && contents.get(s.property)(placeKey(here)).has(s);
     at.set(s.id, {
       statement: s,
       path,
       unchecked,
       unsure: path.find((p) => issues.unsure.has(p.sheet))?.sheet,
-      ...(!again && { at: here, ...(path.length > 1 && here && { carriedTo: here }) }),
+      ...(counts && { at: here, ...(path.length > 1 && { carriedTo: here }) }),
     });
   }
 
@@ -693,7 +739,7 @@ export function review(record) {
     const end = placeKey(s.in);
     if (!path.has(end)) return false;
     for (const [k] of path) {
-      const own = content(k, s.property).filter(
+      const own = [...contents.get(s.property)(k)].filter(
         (o) => (o.kind !== "host default" || s.kind === o.kind) && mayApply(o, id),
       );
       if (!own.every((o) => same(o, s)) || !own.some((o) => o.kind === s.kind && sameScope(o, s))) return false;
@@ -701,21 +747,6 @@ export function review(record) {
     }
     return true;
   }
-  /** What a place said. A checked move carries what nobody restated. A new revision does not. */
-  function content(k, property) {
-    const found = [];
-    const seen = new Set();
-    for (const work = [k]; work.length; ) {
-      const here = work.pop();
-      if (seen.has(here)) continue;
-      seen.add(here);
-      const own = stated.get(key(here, property));
-      if (own) found.push(...own);
-      else for (const old of before.get(here) ?? []) if (old.moved) work.push(placeKey(old.at));
-    }
-    return found;
-  }
-
   const verdicts = new Map();
   for (const c of confirmations) {
     const f = facts.get(key(c.object, c.property));
