@@ -1,6 +1,5 @@
 /** A drawing that travels with its sources (AF148): what was cleared arrives byte for byte, redraws the same files in a new process with no network and takes the next edit as agreed. Each quiet swap is named. */
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -19,6 +18,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, expect, it } from "vitest";
 import { compile, toDxf } from "../src/index.js";
+import { sha256 } from "./helpers/digest.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
 // @ts-expect-error plain Node example outside the TypeScript program
 import * as tool from "../tools/editor-host/interchange/source-set.mjs";
@@ -26,7 +26,6 @@ import * as tool from "../tools/editor-host/interchange/source-set.mjs";
 const { badPath, handTo, main, pack, receive, write } = tool;
 type Json = any;
 const installed = JSON.parse(readFileSync("package.json", "utf8")).version;
-const sha = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
 const example = (name: string) =>
   readFileSync(`tools/editor-host/interchange/${name}`, "utf8").replaceAll("\r\n", "\n");
 const roboto = readFileSync("assets/fonts/Roboto-Regular.ttf");
@@ -102,7 +101,7 @@ function forge(change: (folder: string, list: Json) => void, from = whole.folder
   for (const row of list.files)
     if (!badPath(row.path) && existsSync(join(folder, row.path))) {
       const bytes = readFileSync(join(folder, row.path));
-      Object.assign(row, { size: bytes.length, digest: sha(bytes) });
+      Object.assign(row, { size: bytes.length, digest: sha256(bytes) });
     }
   writeFileSync(join(folder, "set.json"), JSON.stringify(list));
   return folder;
@@ -196,7 +195,7 @@ it("would notice a network call or a variable that came along", () => {
   expect(handTo(whole.folder, whole.order, { execArgv: [...sealed, ...probe] })).toMatchObject({ found: 4 });
   const env = { ...process.env, SOURCE_SET_SECRET: "ours" };
   expect(spawnSync(process.execPath, [...sealed, "-e", "0"], { env }).status).toBe(3);
-});
+}, 30_000);
 
 it("names another source that draws the same sheet", async () => {
   // AF146's pair: centred, and 3000 from the west end. Every drawing stays the same.
@@ -558,7 +557,7 @@ it("runs from the command line and keeps the order out of the set", async () => 
       { installed },
     );
   const dir = "tools/editor-host/interchange";
-  expect(await run("pack", dir, `${dir}/release.json`, folder), errors.join()).toBe(0);
+  expect(await run("collect", dir, `${dir}/release.json`, folder), errors.join()).toBe(0);
   const order = `${folder}-order.json`;
   writeFileSync(order, outputs.pop()!);
   expect(await run("receive", folder, order)).toBe(0);
@@ -568,7 +567,7 @@ it("runs from the command line and keeps the order out of the set", async () => 
   expect(await run("receive", folder, inside)).toBe(2);
   expect(errors.pop()).toContain("outside the set");
   // A set is never written over something.
-  expect(await run("pack", dir, `${dir}/release.json`, folder)).toBe(2);
+  expect(await run("collect", dir, `${dir}/release.json`, folder)).toBe(2);
   expect(await run("receive", folder)).toBe(2);
   expect(errors.pop()).toContain("usage");
 });

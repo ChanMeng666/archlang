@@ -85,7 +85,7 @@ A drawing can also travel with its sources, in a plain folder. The sender says i
 way, such as by message. From this folder, with a new folder of your own in place of `../../../../studio-set`:
 
 ```sh
-node source-set.mjs pack . release.json ../../../../studio-set > ../../../../studio-order.json
+node source-set.mjs collect . release.json ../../../../studio-set > ../../../../studio-order.json
 node source-set.mjs receive ../../../../studio-set ../../../../studio-order.json
 ```
 
@@ -101,9 +101,9 @@ through `cmd /c "..."` there.
 | `options`, `products` | `width`, `overlays` and `drawingOnly` of `compile()`, and which of `svg`, `dxf` and `pdf` to draw |
 | `next` | The width of the next edit to agree on |
 
-`pack` follows the imports itself. If the plan needs a file that is not in `sources`, or one source has a comment
+`collect` follows the imports itself. If the plan needs a file that is not in `sources`, or one source has a comment
 or a storey that was not cleared, all the sources stay behind and only the cleared drawings, resources and font go.
-Nothing is cut out of a source, since the rest would be another file. `pack` then exits 1 and tells the
+Nothing is cut out of a source, since the rest would be another file. `collect` then exits 1 and tells the
 sender which file it was. The set and the order give the reason only, under `withheld`.
 
 `receive` answers three questions apart:

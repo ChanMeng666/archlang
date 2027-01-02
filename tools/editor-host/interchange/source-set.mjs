@@ -1,4 +1,4 @@
-// node tools/editor-host/interchange/source-set.mjs pack <project> <release.json> <new folder> > order.json
+// node tools/editor-host/interchange/source-set.mjs collect <project> <release.json> <new folder> > order.json
 // node tools/editor-host/interchange/source-set.mjs receive <folder> <order.json>
 // A drawing may travel with its sources, as a plain folder. pack() lets out only what was cleared. receive()
 // says apart whether the sources came back, whether they redraw the same files, and how they take the next edit.
@@ -498,13 +498,13 @@ export function handTo(folder, order, { cwd, execArgv = [] } = {}) {
   }
 }
 
-const USAGE = "usage: source-set.mjs pack <project> <release.json> <new folder> | receive <folder> <order.json>";
+const USAGE = "usage: source-set.mjs collect <project> <release.json> <new folder> | receive <folder> <order.json>";
 
 /** Exit 0 when nothing is wrong or open, 1 when something is, 2 when the command cannot run. */
 export async function main(args, out = console.log, err = console.error, host) {
   try {
     const [command, folder, file, target] = args;
-    if (command === "pack" && args.length === 4) {
+    if (command === "collect" && args.length === 4) {
       const set = await pack(folder, jsonFile(file), host);
       write(target, set);
       for (const s of set.stopped) err(`held back: ${JSON.stringify(s)}`);
