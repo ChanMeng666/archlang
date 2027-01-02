@@ -43,7 +43,7 @@ const places: [string, string[], (room: string) => string][] = [
     hall,
     (room) =>
       plan(
-        `component wing() {\n${shell}\n${room}\n}\nplace wing() as west at (0,0)\nplace wing() as east at (9000,0) rotate 90`,
+        `component wing() {\n${shell}\n${room}\n}\nplace wing() as west at (0,0)\nplace wing() as east at (12000,0) rotate 90`,
       ),
   ],
   [
