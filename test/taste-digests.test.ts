@@ -410,7 +410,8 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was c5be8c8f)
   ["11e16cdb7f4d85079013653615f7feb67201ff5157b69fc071735766550b0fa1", "generic", "examples/hexagon-pavilion.arch"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was cad9d8ca). RM9.510: a free wall end stops on its last point (was 11e16cdb). RM9.41 (was 4177b958): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was bf52c1d6)
-  ["11b8df0ed7afebd33004123576fbdb1562983a44d060230938e6a2d272cea256", "generic", "examples/hillside-villa.arch"],
+  // RM9.936 (RM-D487, was 11b8df0e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  ["7c05b4022d118b7e02cf030630d4985379451d0a79aa19242f46d45aa45cc0ef", "generic", "examples/hillside-villa.arch"],
   // RM9.21 (was c3ef0fdc)
   ["d525950a34a14c27adb4f040e340d555ba81863b9d8dc95079ec0cdd10319213", "generic", "examples/imports.arch"], // RM9.41 (was d1e9e2ae): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was 6773eab8)
@@ -1950,7 +1951,8 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was bc1c7715)
   [
-    "96be813bd4c330d6b97fce9f574e80b5b6c039b577029be2ad0fffaa433b13bf",
+    // RM9.936 (RM-D487, was 96be813b): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    "fcf0eb5317cd7e6e97938460badd098072cefc61206192f7eae16f6fec3c8a35",
     "cn-residential-advisory",
     "examples/hillside-villa.arch",
   ],
@@ -3585,7 +3587,8 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was d4fc52d5)
   [
-    "e76d1df02bc9837c39e42be2ad5c64ac305a45bb819942ef5d84fa2297bcfd5c",
+    // RM9.936 (RM-D487, was e76d1df0): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    "cadc22bce51c7c62b19122e43fe9a6d65c992317cbba21b91bc5667de0bb7458",
     "us-residential-advisory",
     "examples/hillside-villa.arch",
   ],

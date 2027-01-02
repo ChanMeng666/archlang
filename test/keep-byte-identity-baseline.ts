@@ -505,8 +505,9 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/hillside-villa.arch",
-    "bb236a1ec7a2cb8b3316262a7381fd7996c2b1d019c990da48a43693cb6727f0",
-    5404,
+    // RM9.936 (RM-D487, was bb236a1e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    "5de0008a94c190c2f63dbd840c32fb1d7ae3733f6796492fd74e7488bbb679c4",
+    5554, // RM9.936 (RM-D487, was 5404)
   ],
   [
     "examples/imports.arch",
