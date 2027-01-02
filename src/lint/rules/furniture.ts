@@ -895,7 +895,12 @@ export const fixtureBackToRoom: LintRule = {
         // A back line with a bend: one segment with its back on a wall is enough, and none is a turn of its own. It is
         // wrong where no back is on a wall and a front is: the line was drawn along the front.
         if (polyRooms.length > 0) {
-          const inPoly = polyRooms.find((r) => backsOf(f).some((b) => pointInPolygon(...middleOfBox(b), r.poly!)));
+          const inPoly = polyRooms.find((r) =>
+            backsOf(f).some((b) => {
+              const [x, y] = middleOfBox(b);
+              return pointInPolygon(x, y, r.poly!);
+            }),
+          );
           if (inPoly) {
             skip("non-rectangular-room", inPoly);
             continue;

@@ -254,6 +254,7 @@ export type {
   ClearFact,
   SeatingFact,
   SectionFact,
+  FrontFact,
   CornerFact,
   VerticalSummary,
   StairFlightSummary,
