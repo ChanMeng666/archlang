@@ -254,6 +254,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         properties: {
           instance: INSTANCE_MARKER,
           id: { type: "string", description: "Unique room id (referenced by furniture/openings)." },
+          defaults: {
+            type: "array",
+            items: { enum: ["id"] },
+            description:
+              "The fields of this row whose value the plan did not write: `id` named here is the one the plan gave a statement that wrote none. On input it is not written back where the plan would give the statement the same id again; to keep the id as written, remove its name from `defaults`.",
+          },
           label: { type: "string", description: "Human-readable room label drawn in the room." },
           room_type: {
             enum: [...ROOM_TYPES],
@@ -443,9 +449,9 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           },
           defaults: {
             type: "array",
-            items: { enum: ["height"] },
+            items: { enum: ["height", "id"] },
             description:
-              "The fields of this wall whose value the plan did not write: `height` here is the default that applied, reported for a reader. On input a field named here is not written back, so it stays the default; to set it, remove its name from `defaults`.",
+              "The fields of this wall whose value the plan did not write: `height` here is the default that applied, reported for a reader. On input a field named here is not written back, so it stays the default; to set it, remove its name from `defaults`. `id` named here is the one the plan gave a statement that wrote none; on input it is not written back where the plan would give the same id again.",
           },
           status: {
             type: "string",
@@ -610,9 +616,9 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           },
           defaults: {
             type: "array",
-            items: { enum: ["head"] },
+            items: { enum: ["head", "id"] },
             description:
-              "The fields of this opening whose value the plan did not write: `head` here is the default that applied, reported for a reader. On input a field named here is not written back, so it stays the default; to set it, remove its name from `defaults`.",
+              "The fields of this opening whose value the plan did not write: `head` here is the default that applied, reported for a reader. On input a field named here is not written back, so it stays the default; to set it, remove its name from `defaults`. `id` named here is the one the plan gave a statement that wrote none; on input it is not written back where the plan would give the same id again.",
           },
         },
       },
@@ -632,6 +638,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
               "Furniture category, e.g. bed, sofa, wc, basin, stove. The category `id` requires a nonempty id field.",
           },
           id: { type: "string", description: "Unique furniture id." },
+          defaults: {
+            type: "array",
+            items: { enum: ["id"] },
+            description:
+              "The fields of this row whose value the plan did not write: `id` named here is the one the plan gave a statement that wrote none. On input it is not written back where the plan would give the statement the same id again; to keep the id as written, remove its name from `defaults`.",
+          },
           polygon: {
             type: "array",
             items: POINT_SCHEMA,
@@ -823,6 +835,12 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         properties: {
           instance: INSTANCE_MARKER,
           id: { type: "string", description: "Unique surface id." },
+          defaults: {
+            type: "array",
+            items: { enum: ["id"] },
+            description:
+              "The fields of this row whose value the plan did not write: `id` named here is the one the plan gave a statement that wrote none. On input it is not written back where the plan would give the statement the same id again; to keep the id as written, remove its name from `defaults`.",
+          },
           kind: {
             enum: [...OUTDOOR_KINDS],
             description: "Which ground surface: decides the hatch, the tint and the CAD layer.",

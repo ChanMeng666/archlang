@@ -67,7 +67,8 @@ suite("the card's plan", () => {
     const point = { kind: "door", id: "d", x: 1350, y: 0, width: 900, wall: "exterior", hinge: "left", swing: "in" };
     const bare = exported(src(900).replace("id=p ", "").replace("on p", "on exterior"));
     expect(row(bare.json, "d")).toEqual(point);
-    expect(bare.dropped).toEqual(["opening on", "auto id"]);
+    // RM9.1024: the wall's id comes back unwritten (`defaults`), so it is not reported.
+    expect(bare.dropped).toEqual(["opening on"]);
     for (const at of ["1350", "27%", "1350 from start", "3650 from end"])
       expect(row(exported(src(900).replace("900 from start to jamb", at)).json, "d")).toEqual({
         ...point,

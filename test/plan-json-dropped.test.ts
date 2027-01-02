@@ -18,7 +18,7 @@ import { cmdCompile } from "../src/cli/commands-render.js";
 import { type Args, makeNodeWorld, nodeIo, parseArgs } from "../src/cli/io.js";
 import { renderArtifact } from "../src/cli/serialize.js";
 import { BUILTIN_DEFS } from "../src/elements/defs.js";
-import { UNPROJECTED_KINDS } from "../src/plan-json.js";
+import { type PlanJson, UNPROJECTED_KINDS } from "../src/plan-json.js";
 import { CANNOT_ROUND_TRIP } from "./tables/plan-json-gaps.js";
 
 /**
@@ -40,7 +40,7 @@ const planWith = (line: string): string => `plan "p" {\n  units mm\n  ${WALL}\n 
 const REPORTED = planWith("legend\n  axes { x at 0, 4000 y at 0 }");
 
 /** One line per clause: each is the only thing its plan drops. */
-const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum">, string]> = [
+const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum" | "auto id">, string]> = [
   ["poche hatch", "wall id=h exterior thickness 200 material poche scale 2 { (0,4000) (4000,4000) }"],
   // BW15.4: an annotation the document has no field for.
   ["wall retaining", "wall id=k garden thickness 250 retaining left { (0,4000) (4000,4000) }"],
@@ -88,7 +88,6 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
     "opening order",
     "component bay() { column id=k at (0,0) size 300x300 }\n  place bay() as a at (12000,0)\n  room id=p at (4000,0) size 3000x3000\n  room id=q at (7000,0) size 3000x3000\n  opening id=ro on q.bottom at center width 900\n  walls from rooms exterior 200 partition 100 { open id=o between p and q }",
   ],
-  ["auto id", "furniture bed at (5500,0) size 1000x2000"],
   ["zone", 'zone west "West" { room id=z at (5000,0) size 2000x2000 }'],
   ["axes", "axes { x at 0, 4000 y at 0 }"],
   ["site boundary", "site { street south boundary (0,0) (5000,0) (5000,4000) }"],
@@ -171,29 +170,50 @@ describe("every clause is reported on the plan that has it, and alone", () => {
       );
     else
       expect(rendered.notes?.[0]).toMatch(
-        clause === "auto id"
-          ? /^note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes 1 auto id: .+ \(the \.arch source still leaves it unwritten\)$/
-          : /^note: Plan JSON carries no .+; this export .+ \(the \.arch source still holds (it|them)\)$/,
+        /^note: Plan JSON carries no .+; this export .+ \(the \.arch source still holds (it|them)\)$/,
       );
   });
 
-  it("an `opening` with no `id=` is an auto id, a written one is not (card RM9.450)", () => {
-    const wall = "wall id=q partition thickness 100 { (5000,0) (5000,4000) }";
-    const dropped = (id: string) =>
-      planToJson(planWith(`${wall}\n  opening${id} at (5000,2000) width 900 wall q`)).dropped;
-    expect(dropped("")).toEqual([{ clause: "auto id", count: 1, ids: ["opening_1"] }]);
-    expect(dropped(" id=opening_1")).toBeUndefined();
+  // RM9.1024: a statement of the plan's own, and one in a carried component, comes back without its id
+  // (`defaults`). `auto id` is left to an element of an instance the record cannot hold, beside its `place`.
+  it("auto id: only beside a `place` the record cannot hold", async () => {
+    const pod = "component pod() { furniture bed at (500,500) size 1000x2000 }";
+    const own = planWith("furniture bed at (5500,0) size 1000x2000");
+    expect(planToJson(own).dropped).toBeUndefined();
+    const carried = planWith(`${pod}\n  place pod() as a at (5500,0)`);
+    expect(planToJson(carried).dropped).toBeUndefined();
+    const nested = planWith(`${pod}\n  component two() { place pod() as p at (0,0) }\n  place two() as a at (5500,0)`);
+    expect(planToJson(nested).dropped).toEqual([
+      { clause: "auto id", count: 1, ids: ["a.p.bed_1"] },
+      { clause: "place", count: 1, ids: ["a.p"] },
+    ]);
+    const rendered = await renderArtifact(nested, "json", ARGS, ".", "all");
+    expect(rendered.notes?.[0]).toMatch(
+      /^note: Plan JSON writes the id of an element that a flattened `place` made, so an id the plan did not write comes back as a written id; this export writes 1 auto id: a\.p\.bed_1 \(the \.arch source still leaves it unwritten\)$/,
+    );
   });
 
-  it("reports an outdoor surface's generated id even when the same spelling can be written", async () => {
+  // RM9.1024: the row says so (`defaults`) and the id comes back unwritten, so nothing is reported.
+  it("an `opening` with no `id=` is named as unwritten, a written one is not (cards RM9.450, RM9.1024)", () => {
+    const wall = "wall id=q partition thickness 100 { (5000,0) (5000,4000) }";
+    const out = (id: string) => planToJson(planWith(`${wall}\n  opening${id} at (5000,2000) width 900 wall q`));
+    expect(out("").dropped).toBeUndefined();
+    expect(out("").json!.openings.map((o) => [o.id, o.defaults])).toEqual([["opening_1", ["id"]]]);
+    expect(out(" id=opening_1").dropped).toBeUndefined();
+    expect(out(" id=opening_1").json!.openings.map((o) => [o.id, o.defaults])).toEqual([["opening_1", undefined]]);
+  });
+
+  it("names an outdoor surface's generated id as unwritten even when the same spelling can be written", async () => {
     const source = planWith("outdoor lawn at (5000,0) size 2000x2000");
-    expect(planToJson(source).dropped).toEqual([{ clause: "auto id", count: 1, ids: ["lawn_1"] }]);
-    expect((await renderArtifact(source, "json", ARGS, ".", "all")).notes).toEqual([
-      expect.stringContaining("this export writes 1 auto id: lawn_1 "),
-    ]);
+    // RM9.1024: the row's `defaults` names the id, and nothing is reported.
+    expect(planToJson(source).dropped).toBeUndefined();
+    expect((await renderArtifact(source, "json", ARGS, ".", "all")).notes).toBeUndefined();
+    expect(planToJson(source).json!.outdoor!.map((o) => o.defaults)).toEqual([["id"]]);
     const written = source.replace("outdoor lawn", "outdoor id=lawn_1 lawn");
     expect(planToJson(written).dropped).toBeUndefined();
-    expect(planToJson(source).json).toEqual(planToJson(written).json);
+    const bare = JSON.parse(JSON.stringify(planToJson(source).json));
+    delete bare.outdoor[0].defaults;
+    expect(bare).toEqual(planToJson(written).json);
   });
 
   it("counts a `sheet text`'s words and says its decimal mark apart", async () => {
@@ -413,7 +433,7 @@ describe("a multi-storey plan answers for the export in hand", () => {
     );
   });
 
-  it("reports only the selected storey's unwritten surface ids, in source order", async () => {
+  it("names only the selected storey's unwritten surface ids, in source order", async () => {
     const source = `plan "Surfaces" {
   units mm
   legend
@@ -427,8 +447,12 @@ describe("a multi-storey plan answers for the export in hand", () => {
 }`;
     const upper = await renderArtifact(source, "json", ARGS, ".", { level: 2 });
     // The first lawn's written id is reserved even when only the upper storey is exported.
-    expect(upper.dropped?.filter((r) => r.clause === "auto id")).toEqual([
-      { clause: "auto id", count: 2, ids: ["paving_1", "lawn_2"], level: 2 },
+    // RM9.1024: in the rows' `defaults`, no longer a report.
+    expect(upper.dropped?.filter((r) => r.clause === "auto id")).toEqual([]);
+    const page = JSON.parse(upper.bytes as string) as PlanJson;
+    expect(page.outdoor!.map((o) => [o.id, o.defaults])).toEqual([
+      ["paving_1", ["id"]],
+      ["lawn_2", ["id"]],
     ]);
     const lower = await renderArtifact(source, "json", ARGS, ".", { level: 1 });
     expect(clauses(lower.dropped)).toEqual(["level", "legend"]);

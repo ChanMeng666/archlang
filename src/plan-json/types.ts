@@ -103,6 +103,10 @@ export interface FloorBoardsJson {
 
 export interface RoomJson extends InstanceMark {
   id?: string;
+  /** The fields of this row whose value the plan did not write (RM9.1024): `id` named here is the one
+   *  the plan gave a statement that wrote none. On input it is not written back where the plan would
+   *  give the statement the same id again, so the statement comes back writing none. */
+  defaults?: "id"[];
   label?: string;
   room_type: RoomType;
   uses?: UseKind[];
@@ -189,7 +193,7 @@ export interface WallJson extends InstanceMark {
    * storey's, which the wall inherits. On input a field named here is not written back, so a wall
    * that wrote no `height` comes back writing none. Absent when the wall wrote its own.
    */
-  defaults?: "height"[];
+  defaults?: ("height" | "id")[];
   /**
    * `status existing|demolish|new` (preview-and-remodel B3a): what becomes of the wall in a
    * remodel. Emitted only when the source writes it, and honoured on input; absent is `existing`.
@@ -295,7 +299,7 @@ export interface OpeningJson extends InstanceMark {
   head?: number;
   /** The fields above whose value the plan did not write (RM9.995): `head` named here is the
    *  default that applied, and on input it is not written back. Absent when the statement wrote it. */
-  defaults?: "head"[];
+  defaults?: ("head" | "id")[];
 }
 
 /**
@@ -320,6 +324,10 @@ export interface FurnitureJson extends InstanceMark {
   category: string;
   id?: string;
   room?: string;
+  /** The fields of this row whose value the plan did not write (RM9.1024): `id` named here is the one
+   *  the plan gave a statement that wrote none. On input it is not written back where the plan would
+   *  give the statement the same id again, so the statement comes back writing none. */
+  defaults?: "id"[];
   x?: number;
   y?: number;
   width?: number;
@@ -433,6 +441,10 @@ export interface ColumnJson extends InstanceMark {
  */
 export interface OutdoorJson extends InstanceMark {
   id?: string;
+  /** The fields of this row whose value the plan did not write (RM9.1024): `id` named here is the one
+   *  the plan gave a statement that wrote none. On input it is not written back where the plan would
+   *  give the statement the same id again, so the statement comes back writing none. */
+  defaults?: "id"[];
   /** The ground surface word (`lawn`, `paving`, `balcony`, …), as `describe().outdoor[].kind`. */
   kind: OutdoorKind;
   x?: number;

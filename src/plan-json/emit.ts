@@ -36,15 +36,59 @@ import { num, q } from "./source-tokens.js";
 import { noteUnknownKeys, omitNullOptions } from "./unknown-keys.js";
 import { placeOrder } from "./place-order.js";
 import { renameRepeatedIds, swingConflicts } from "./import-notes.js";
+import { planToJson } from "./to-json.js";
 import { unreadEdits } from "./unread-edits.js";
 
 /** The parameter of a component printed with several bodies (`ComponentJson.variants`). */
 const VARIANT = "variant";
 
-const idAttr = (id: string | undefined): string => (id ? `id=${id} ` : "");
+/** Whether a row that names `id` in its `defaults` is written without one (RM9.1024). Set for one
+ *  emission at a time: `emitArch` is synchronous and sets it on entry. */
+let bare = false;
+/** A row's `id=`: none for one with no id, or whose id the plan gave it where `bare` is set. */
+const idAttr = (row: { id?: string; defaults?: readonly string[] }): string =>
+  row.id && !(bare && row.defaults?.includes("id")) ? `id=${row.id} ` : "";
+
+/** The lists whose rows may name `id` in `defaults`. */
+const ID_LISTS = ["rooms", "walls", "openings", "furniture", "outdoor"] as const;
+const frames = (p: PlanJson): PlanBodyJson[] => [
+  p,
+  ...(p.components ?? []).flatMap((c) => [c.body, ...(c.variants ?? [])]),
+];
+const namesIdDefault = (p: PlanJson): boolean =>
+  frames(p).some((f) => ID_LISTS.some((k) => (f[k] ?? []).some((r) => r.defaults?.includes("id"))));
+/** Every id of those lists, frame by frame, in order. */
+const idsOf = (p: PlanJson): string =>
+  JSON.stringify(frames(p).map((f) => ID_LISTS.map((k) => (f[k] ?? []).map((r) => r.id ?? null))));
+
+/**
+ * The source of a document, its unwritten ids left unwritten where that gives every element the id
+ * its row has (RM9.1024). The plan numbers a statement with no id by its place among its kind, so a
+ * document whose rows were added to, removed or reordered could come back with other ids, and a
+ * reference would then name another element. So the bare source is resolved once and its ids are
+ * compared with the document's; on any difference every id is written, as before, and a warning says
+ * so. One more resolve of a source the step budget bounds, only for a document that names an `id`.
+ */
+function emitChecked(p: PlanJson): { source: string; note?: Diagnostic } {
+  const written = emitArch(p, false);
+  if (!namesIdDefault(p)) return { source: written };
+  const source = emitArch(p, true);
+  const back = planToJson(source).json;
+  if (back && idsOf(back) === idsOf(p)) return { source };
+  return {
+    source: written,
+    note: {
+      severity: "warning",
+      code: "W_JSON_IGNORED_FIELD",
+      message:
+        "plan JSON: a `defaults` that names `id` ignored, because the statements left without an id would not get the ids these rows have. Every id is written, as if the plan had written it. To leave an id unwritten, keep the rows of its list as the export wrote them; to keep the ids as they are and end this warning, remove `id` from each `defaults`.",
+    },
+  };
+}
 
 /** Emit canonical `.arch` source for a validated {@link PlanJson}. */
-function emitArch(p: PlanJson): string {
+function emitArch(p: PlanJson, unwritten = false): string {
+  bare = unwritten;
   const L: string[] = [];
   L.push(`plan ${q(p.plan ?? "")} {`);
   L.push(`  units mm`);
@@ -184,7 +228,7 @@ function emitRows(
     row();
     const parts = [
       `${prefix(w)}  wall`,
-      `${idAttr(w.id)}${w.category ?? "partition"}`.trim(),
+      `${idAttr(w)}${w.category ?? "partition"}`.trim(),
       `thickness ${num(w.thickness ?? 100)}`,
     ];
     if (w.material && w.material !== DEFAULT_MATERIAL) {
@@ -222,7 +266,7 @@ function emitRows(
         : r.polygon && r.polygon.length >= 3
           ? `polygon ${r.polygon.map((pt) => `(${num(pt.x)},${num(pt.y)})`).join(" ")}`
           : `at (${num(r.x)},${num(r.y)}) size ${num(r.width)}x${num(r.height)}`;
-    let line = `  room ${idAttr(r.id)}${shape}`;
+    let line = `  room ${idAttr(r)}${shape}`;
     if (r.label !== undefined) line += ` label ${q(r.label)}`;
     // After `label`, before `uses`: one of the two places the grammar reads it.
     if (r.floor !== undefined) line += ` floor ${r.floor}`;
@@ -242,7 +286,7 @@ function emitRows(
       o.polygon && o.polygon.length >= 3
         ? `polygon ${o.polygon.map((pt) => `(${num(pt.x)},${num(pt.y)})`).join(" ")}`
         : `at (${num(o.x ?? 0)},${num(o.y ?? 0)}) size ${num(o.width ?? 0)}x${num(o.height ?? 0)}`;
-    let line = `  outdoor ${idAttr(o.id)}${o.kind} ${shape}`;
+    let line = `  outdoor ${idAttr(o)}${o.kind} ${shape}`;
     if (o.label !== undefined) line += ` label ${q(o.label)}`;
     // An empty list is the written `rail none`, a rail that is there and rails nothing.
     if (o.rail) line += ` rail ${o.rail.length > 0 ? o.rail.join(" ") : "none"}`;
@@ -269,14 +313,14 @@ function emitRows(
 
   for (const c of (p.columns ?? []).filter(own)) {
     row();
-    L.push(`  column ${idAttr(c.id)}at (${num(c.x)},${num(c.y)}) size ${num(c.width)}x${num(c.height)}`);
+    L.push(`  column ${idAttr(c)}at (${num(c.x)},${num(c.y)}) size ${num(c.width)}x${num(c.height)}`);
   }
 
   // The fences after the columns (RM3.1): the three share the `furniture` pass.
   for (const f of (p.fences ?? []).filter(own)) {
     row();
     const pts = (f.points ?? []).map((pt) => `(${num(pt.x)},${num(pt.y)})`).join(" ");
-    L.push(`  fence ${idAttr(f.id)}${f.style ?? "picket"} { ${pts}${f.closed ? " close" : ""} }`);
+    L.push(`  fence ${idAttr(f)}${f.style ?? "picket"} { ${pts}${f.closed ? " close" : ""} }`);
   }
 
   dimLines((p.dims ?? []).filter(own), L, before, left, placed);
@@ -348,7 +392,7 @@ function usesForRoom(r: RoomJson): UseKind[] {
 
 function emitOpening(o: OpeningJson): string {
   const kw = o.kind;
-  let line = `  ${kw} ${idAttr(o.id)}`;
+  let line = `  ${kw} ${idAttr(o)}`;
   // The KIND word leads, after any `id=` — `door pocket on w1 at 40% width 900`.
   if (o.kind === "door" && o.door_kind) line += `${o.door_kind} `;
   if (o.kind === "window" && o.window_kind) line += `${o.window_kind} `;
@@ -389,7 +433,7 @@ function emitSeating(f: FurnitureJson): string {
 }
 
 function emitFurniture(f: FurnitureJson): string {
-  let line = `  furniture ${idAttr(f.id)}${f.category}`;
+  let line = `  furniture ${idAttr(f)}${f.category}`;
   const labelClause = f.label !== undefined ? ` label ${q(f.label)}` : "";
   if (f.polygon) {
     line += ` polygon ${f.polygon.map((p) => `(${num(p.x)},${num(p.y)})`).join(" ")}`;
@@ -472,7 +516,9 @@ export function planJsonToArch(json: unknown): { source?: string; diagnostics: D
   if (!model || val.hasError()) return { diagnostics: val.capped() };
   const renamed = renameRepeatedIds(model);
   if (renamed.note) val.push(renamed.note);
-  const source = emitArch(renamed.model);
+  const emitted = emitChecked(renamed.model);
+  const source = emitted.source;
+  if (emitted.note) val.push(emitted.note);
   const swings = swingConflicts(renamed.model, source);
   if (swings) val.push(swings);
   for (const d of unreadEdits(renamed.model, source)) val.push(d);

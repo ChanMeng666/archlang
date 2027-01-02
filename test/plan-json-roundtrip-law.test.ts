@@ -416,18 +416,21 @@ describe("what does not come back is reported, never silent", () => {
     },
   );
 
-  it("an element with no `id=` reports `auto id`, and the hint that named it by size names it by id", () => {
+  // RM9.1024: was reported as `auto id`, and its hint came back naming `window_1`.
+  it("an element with no `id=` comes back with none, and the hint names it by size both ways", () => {
     const src = plan(
       "  height 2800\n",
       `  room id=r1 at (0,0) size 8000x5000 label "Living"\n  window at (3500,5000) width 1500 sill 900\n  outdoor id=bal balcony at (2000,5000) size 3000x1500\n`,
     );
     const out = planToJson(src);
-    expect(out.dropped).toEqual([{ clause: "auto id", count: 1, ids: ["window_1"] }]);
+    expect(out.dropped).toBeUndefined();
+    expect(out.json!.openings.map((o) => [o.id, o.defaults])).toEqual([["window_1", ["head", "id"]]]);
     const hint = (s: string): string | undefined => lint(s).find((d) => d.code === "W_BALCONY_NO_DOOR")?.hints?.[0];
     const conv = sourceFromJson(JSON.stringify(out.json));
     if ("error" in conv) throw new Error("refused");
     expect(hint(src)).toContain("the 1500 mm window");
-    expect(hint(conv.source)).toContain("window `window_1`");
+    expect(hint(conv.source)).toBe(hint(src));
+    expect(hint(conv.source)).not.toContain("window_1");
   });
 
   // RM3.1c item 2. The circle room is lost and reported; its call-out is not: the same two ends and

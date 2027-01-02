@@ -775,7 +775,32 @@ function frameJson(
   // `windowEls` intentionally unused beyond its inclusion in `openings`; keep the
   // binding for symmetry with the resolved-element filters above.
   void windowEls;
+  // An id the plan did not write is named as not written (RM9.1024): a statement of this frame that
+  // writes no `id=`. One pass over the elements and one over the rows.
+  const unwritten = new Set(ir.elements.filter(idUnwritten).map((e) => e.id));
+  if (unwritten.size > 0)
+    for (const rows of [rooms, walls, openings, furniture, outdoor] as Array<Array<IdRow>>)
+      for (const row of rows)
+        if (row.instance === undefined && row.id !== undefined && unwritten.has(row.id))
+          row.defaults = [...(row.defaults ?? []), "id"];
   return out;
+}
+
+/** A row of a list whose `defaults` may name `id`. */
+interface IdRow {
+  id?: string;
+  instance?: string;
+  defaults?: string[];
+}
+
+/** Did the plan's own statement for this element write no id (RM9.1024)? Not a derived element, and
+ *  not one a `place` made, whose id is its instance's name and the body's. */
+function idUnwritten(e: ResolvedElement): boolean {
+  const facets = facetsOf(e.kind);
+  if (!facets?.tracksId || facets.unprojected) return false;
+  if ("_derived" in e && e._derived !== undefined) return false;
+  if ("_instance" in e && e._instance !== undefined) return false;
+  return !("_idAuthored" in e && e._idAuthored === true);
 }
 
 /** The title block, one JSON key per `TITLE_FIELDS` word (`drawn_by`, not `drawnBy`). */
@@ -1005,11 +1030,15 @@ function droppedFromStorey(
   // its result, so `at (x, y)` is the clause the way back has and its hints quote what its author
   // would edit. An id has no such restatement: written,
   // it claims an author who did not write it. A wall the point no longer finds is `opening host`.
+  // One named in its row's `defaults` comes back unwritten (RM9.1024), in the root or in the body of a
+  // carried component. So only the others are reported: an element a `place` made where its component
+  // is not carried, whose flattened row writes its id.
   const autoIds = elements
     .filter((e) => {
       const facets = facetsOf(e.kind);
       if (!facets?.tracksId || facets.unprojected) return false;
       if ("_derived" in e && e._derived !== undefined) return false;
+      if (idUnwritten(e) || carried) return false;
       return !("_idAuthored" in e && e._idAuthored === true);
     })
     .map((e) => e.id);

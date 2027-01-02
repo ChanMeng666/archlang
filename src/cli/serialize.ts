@@ -332,7 +332,7 @@ export function droppedNotes(rows: PlanJsonDropped[]): string[] {
     // The document does carry the ids; what it cannot say is that the resolver made them.
     if (clause === "auto id")
       return [
-        `note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes ${counted}${named} (the .arch source still leaves ${count === 1 ? "it" : "them"} unwritten)`,
+        `note: Plan JSON writes the id of an element that a flattened \`place\` made, so an id the plan did not write comes back as a written id; this export writes ${counted}${named} (the .arch source still leaves ${count === 1 ? "it" : "them"} unwritten)`,
       ];
     // The document lists these, with the floor they take, but has no way back for them (RM9.12).
     const listed = LISTED_ONLY[clause];

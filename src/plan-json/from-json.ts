@@ -398,7 +398,7 @@ export function validatePlanJson(json: unknown, val: Validator): PlanJson | null
   if (json.storey_height !== undefined && !(isNum(json.storey_height) && isDrawableHeight(json.storey_height)))
     val.err("/storey_height", `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
 
-  validateDefaults(json.defaults, "/defaults", "storey_height", val);
+  validateDefaults(json.defaults, "/defaults", ["storey_height"], val);
 
   const names = validateInstances(json, val);
   validateRows(json, "", names, val);
@@ -409,13 +409,17 @@ export function validatePlanJson(json: unknown, val: Validator): PlanJson | null
 
 /** `defaults`: the names of the row's fields that its plan did not write, each the one `field` a row of
  *  this kind can have so (RM9.995). */
-function validateDefaults(v: unknown, path: string, field: string, val: Validator): void {
+function validateDefaults(v: unknown, path: string, fields: readonly string[], val: Validator): void {
   if (v === undefined) return;
-  if (!Array.isArray(v)) val.err(path, `expected an array of field names: ["${field}"]`);
+  const list = fields.map((f) => `"${f}"`).join(" or ");
+  if (!Array.isArray(v)) val.err(path, `expected an array of field names: [${fields.map((f) => `"${f}"`).join(", ")}]`);
   else
     v.forEach((name, i) => {
-      if (name !== field)
-        val.err(`${path}/${i}`, `expected "${field}", the one field of this row that can be a default`);
+      if (!fields.includes(name as string))
+        val.err(
+          `${path}/${i}`,
+          `expected ${list}, ${fields.length === 1 ? "the one field" : "the fields"} of this row that can be a default`,
+        );
     });
 }
 
@@ -640,6 +644,7 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
     val.err(path, "expected an object");
     return;
   }
+  validateDefaults(r.defaults, `${path}/defaults`, ["id"], val);
   // A circle is the room (RM9.989): its centre and a radius above 0, as `room circle` reads them.
   // The polygon and the box beside it are then only reported, and still held to their types.
   if (r.circle !== undefined) {
@@ -737,6 +742,7 @@ function validateOutdoor(o: unknown, path: string, val: Validator): void {
   }
   if (!(isStr(o.kind) && (OUTDOOR_KINDS as readonly string[]).includes(o.kind)))
     val.err(`${path}/kind`, `expected ${enumList(OUTDOOR_KINDS)}`);
+  validateDefaults(o.defaults, `${path}/defaults`, ["id"], val);
   if (o.polygon !== undefined) {
     if (!Array.isArray(o.polygon)) val.err(`${path}/polygon`, "expected an array of points");
     else {
@@ -821,7 +827,7 @@ function validateWall(w: unknown, path: string, val: Validator, inComponent: boo
   // A VERTICAL height, not a plan extent — see `WallJson.height`.
   if (w.height !== undefined && !(isNum(w.height) && isDrawableHeight(w.height)))
     val.err(`${path}/height`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
-  validateDefaults(w.defaults, `${path}/defaults`, "height", val);
+  validateDefaults(w.defaults, `${path}/defaults`, ["height", "id"], val);
   validateWallStatus(w.status, `${path}/status`, val);
   const { face } = w;
   if (face === undefined) return;
@@ -1154,7 +1160,7 @@ function validateOpening(
     val.err(`${path}/sill`, "only a window has a sill — a door and a cased opening start at the floor");
   if (o.head !== undefined && !(isNum(o.head) && isDrawableHeight(o.head)))
     val.err(`${path}/head`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
-  validateDefaults(o.defaults, `${path}/defaults`, "head", val);
+  validateDefaults(o.defaults, `${path}/defaults`, ["head", "id"], val);
 }
 
 /** `seating`: printed as the clause, so its one row names a side of a rectangle or both ends of a polygon's edge. */
@@ -1193,6 +1199,7 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
     val.err(path, "expected an object");
     return;
   }
+  validateDefaults(f.defaults, `${path}/defaults`, ["id"], val);
   if (f.category === undefined) val.err(`${path}/category`, "expected a fixture category");
   else category(f, `${path}/category`, "a fixture category", val, inComponent);
   // A reflected dotted piece is refused below with its own, more specific `E_JSON_MIRROR`.

@@ -795,6 +795,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/plan-json-sparse.test.ts` — RM9.929: a hole in an array of a Plan JSON document is an `E_JSON_*` diagnostic, never a throw. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/plan-json-unknown-keys.test.ts` — Plan JSON keys nothing reads are named by `W_JSON_UNKNOWN_KEY` (card RM9.548). Imports `src/diagnostics.ts`, `src/index.ts`, `src/plan-json/unknown-keys.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`, `test/helpers/event-loop.ts`.
 - `test/plan-json-unread-edits.test.ts` — RM9.953: an edit to a Plan JSON number that its way back does not read is named, and a dimension comes back with the warnings it had. Imports `src/index.ts`.
+- `test/plan-json-unwritten-id.test.ts` — An id the plan did not write comes back unwritten (RM9.1024). Imports `src/index.ts`, `src/plan-json.ts`, `test/helpers/corpus.ts`.
 - `test/plan-json-uses-roundtrip.test.ts` — A room's uses survive a Plan JSON round trip (checker-reach CR2 group B). Imports `src/cli/io.ts`, `src/index.ts`.
 - `test/plan-json-wall-face.test.ts` — RM9.928: a flush change of thickness between `face` walls comes back from Plan JSON as it was drawn, in every orientation, and a document without one is unchanged. Imports `src/index.ts`.
 - `test/plan-json-written-defaults.test.ts` — Plan JSON tells a written number from a default, and keeps `on <wall> at <pos>` (RM9.995). Imports `src/index.ts`, `src/plan-json.ts`.

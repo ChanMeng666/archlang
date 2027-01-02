@@ -143,8 +143,11 @@ function stripped(src: string): [docs: number, sha: string] {
       const { on, ...point } = o as typeof o & { on?: { at: string } };
       return on && !on.at.endsWith(" to jamb") ? point : o;
     });
-    const rooms = rest.rooms.map(({ circle: _c, ...room }) => room);
-    return { ...rest, rooms, walls, openings } as PlanJson;
+    // And less the `defaults` of a room, a piece and a surface, which name an unwritten `id` (RM9.1024).
+    const rooms = rest.rooms.map(own).map(({ circle: _c, ...room }) => room);
+    const furniture = rest.furniture.map(own);
+    const outdoor = rest.outdoor?.map(own);
+    return { ...rest, rooms, walls, openings, furniture, ...(outdoor ? { outdoor } : {}) } as PlanJson;
   };
   const r = exampleJson(src);
   const docs = r.json ? [r.json, ...(r.pages ?? []).map((p) => p.json)] : [];

@@ -269,6 +269,6 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     form: "a wall, room, door, window, cased opening, piece of furniture or outdoor surface with no `id=` (an auto id)",
     status: "partial",
     dropped: ["auto id"],
-    note: "written as `id=<auto id>`, so it comes back authored: a lint hint that names only an authored id (a window's, a piece's) then names it",
+    note: "the plan's own statement is named in its row's `defaults` and comes back with no id (RM9.1024); an element a `place` made is reported, its row written as `id=<auto id>`",
   },
 ];
