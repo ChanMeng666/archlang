@@ -73,6 +73,24 @@ const SHIM = pathToFileURL(join(dirname(SELF), "digest-preview", "vitest-shim.ts
 const RESULT_MARK = "@@digest-preview-result@@";
 
 const argv = process.argv.slice(2);
+if (argv.includes("--help") || argv.includes("-h")) {
+  console.log(`Usage: npm run digest:preview -- [flags]
+
+Runs the tests that hold a 64-hex digest pin, without vitest, and lists the pins that moved (minutes, not seconds).
+
+  --jobs <n>          worker processes, 1 to 8 (default 1)
+  --only <substring>  only the files whose path contains it (repeatable)
+  --all               run every file, even where the change can move no pin
+  --base <ref>        what the change is measured against (default origin/main)
+  --no-replay         skip the comparison of the output behind a moved pin
+  --list              print the selected files, run nothing
+  --json              one JSON object on stdout
+  --root <dir>        the tree to read (default this checkout)
+  --help, -h          print this and run nothing
+
+Exit: 0 nothing moved or failed, 1 a pin moved or a test failed, 2 nothing ran or a file could not run.`);
+  process.exit(0);
+}
 const flag = (name: string) => argv.includes(name);
 const values = (name: string) => argv.flatMap((a, i) => (argv[i - 1] === name ? [a] : []));
 const ROOT = resolve(values("--root")[0] ?? join(dirname(SELF), ".."));

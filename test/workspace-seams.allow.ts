@@ -25,6 +25,11 @@ export const ALLOW: readonly Seam[] = [
     why: "writeGlb is exported only from archlang-3d's Node entry, but the writer is browser-agnostic; read from source",
   },
   {
+    file: "playground/src/lint-profile-suggest.ts",
+    specifier: "../../src/analyze/dwelling.js",
+    why: "whether a plan reads as a home is the lint rules' own judgement, which no package name or build entry exports; read from source so the editor keeps no second copy (RM9.1056)",
+  },
+  {
     file: "playground/tsconfig.json",
     specifier: "paths archlang",
     why: "mirrors the Vite alias: a root node_modules/archlang symlink points at the vscode extension",

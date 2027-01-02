@@ -132,6 +132,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bedroom (`W_BATH_VIA_BEDROOM`). `suggest` had openings to offer for them, and the button stayed hidden.
 - When the playground picks a lint profile for you, the Lint list follows at once. It showed the default profile's
   list beside the new name until the next redraw.
+- The [playground](https://playground.archlang.uk) no longer picks `residential-basic` for a kitchen in a building that
+  is not a home, such as one beside a "Staff room" or a "Cafe". It now reads the plan as the default lint rules do, and
+  reads every storey whichever is on screen. The note beside the heading of **Suggest topology**'s list is smaller.
 - On a storey that draws a street, a walled yard whose only gate opens onto water counts as closed. Where such a yard
   was too much to read, nothing said so, and a door into it was listed as an entrance. `describe` now gives
   `access.walled_courts_omitted`, `lint` lists the check as skipped and `suggest` answers `incomplete: true`.

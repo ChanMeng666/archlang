@@ -85,7 +85,7 @@
  *
  * It also refuses an unfinished merge (MERGE_HEAD or SQUASH_MSG) or missing required guards; every refusal is exit 2.
  *
- * Flags: `--base <ref>` (default origin/main), `--max <n>` (default 20), `--pins <secs>` (default 35),
+ * Flags: `--help` (print the flags, run nothing), `--base <ref>` (default origin/main), `--max <n>` (default 20), `--pins <secs>` (default 35),
  * `--fix` (let Biome write its fixes), `--no-drift`, `--no-tests`, `--digests` (last, also run the optional
  * `npm run digest:preview`: the 64-hex digest pins of the core's and the 3D package's tests, without vitest; snapshot laws
  * are not covered; minutes, not seconds; card TR12), `--list` (print the plan, run nothing). Without
@@ -133,6 +133,27 @@ import {
 import { playgroundInputs } from "./import-closure.mjs";
 import { CODE, gitPaths, isTest, nearestTests as nearestTestsOf, selectionInputs } from "./nearest-tests.mjs";
 import { checkQuickWorkspaces } from "./workspaces.mjs";
+
+// Before anything else, and without the last line a reader takes for the gate's verdict (RM9.1056).
+if (process.argv.includes("--help") || process.argv.includes("-h")) {
+  console.log(`Usage: npm run check:quick -- [flags]
+
+The gate before a push: Biome, drift, typechecks and the tests nearest to what this branch changed.
+
+  --base <ref>           what the branch is compared with (default origin/main)
+  --only <test file>...  run the named test files and nothing else; this is not the gate
+  --list                 print the plan, run nothing
+  --max <n>              cap of the nearest tests (default 20)
+  --pins <secs>          recorded seconds of corpus pins (default ${DEFAULT_PIN_SECS})
+  --fix                  let Biome write its fixes
+  --no-drift             skip the drift check
+  --no-tests             skip the tests
+  --digests              last, run digest:preview too (minutes)
+  --help, -h             print this and run nothing
+
+Exit: 0 passed, 2 refused before any step, else the first failing step's.`);
+  process.exit(0);
+}
 
 // Keep refusals through a later exception (for example, an invalid workspace or tool manifest).
 // Print them once on exit, even if the rest of preflight could not finish.

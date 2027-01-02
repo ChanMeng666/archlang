@@ -50,7 +50,7 @@ import { suggestLintProfile } from "./lint-profile-suggest.js";
 export interface EditCtx {
   /** The document the editor opens on (the plan on screen). */
   doc: string;
-  /** What `describe()` said of that plan, on the storey on screen; null while it is not in. */
+  /** What `describe()` said of that plan, every storey of it; null while it is not in. */
   facts: SceneSummary | null;
   inspectAt: (offset: number) => void;
   /** Told of every document change (an edit, an undo, a replacement). */
@@ -229,11 +229,11 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     lintProfileSelect.value = savedProfile!;
     syncLintCaption();
   }
-  /** The profile the plan's facts recommend: marked, and selected once where the visitor has saved none. */
+  /** The profile the whole plan's facts recommend (RM9.1056): marked, and selected once where the visitor has saved none. */
   function recommendProfile(facts: SceneSummary | null): void {
     if (facts)
       suggestedProfile = suggestLintProfile({
-        rooms: facts.rooms.map((r) => ({ uses: r.uses, label: r.label })),
+        rooms: facts.levels?.flatMap((l) => l.rooms) ?? facts.rooms,
         storeys: facts.levels,
       });
     paintSuggestionMarks();
@@ -613,7 +613,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       // Soft profile recommendation from the plan's rooms (Priority 3 UX). Pre-select once when
       // there was no saved preference; always mark the option and refresh the caption. Manual
       // override stays a single select change.
-      recommendProfile(summary);
+      recommendProfile(whole ?? summary);
 
       // Lint — architectural soundness warnings (habitability rules), under the chosen
       // advisory profile. Run over the WHOLE plan, always: `ok`, the status text and the

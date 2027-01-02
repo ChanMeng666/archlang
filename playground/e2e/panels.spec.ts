@@ -545,25 +545,37 @@ test.describe("output tabs", () => {
     await expect(page.locator("#suggestPanel")).toBeVisible();
     // Advisory, never applied: it proposes statements you choose to insert.
     await expect(page.locator("#suggestPanel")).not.toBeEmpty();
+    // The note beside the heading is no larger than it (RM9.1056).
+    const px = (selector: string) =>
+      page.locator(`#suggestPanel ${selector}`).evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+    expect(await px(".repair-note")).toBeLessThan(await px(".repair-head strong"));
   });
 
-  // The default rules read the staff room as no home's, the pre-selected profile does not: the kitchen's list differs.
-  const CANTEEN = `plan "E2E" {
+  const kitchenBeside = (label: string) => `plan "E2E" {
   walls from rooms exterior 200 partition 100
   room id=a at (0,0) size 5000x4000 label "Kitchen" uses kitchen
-  room id=b at (5000,0) size 4000x4000 label "Staff room"
+  room id=b at (5000,0) size 4000x4000 label "${label}"
   door on a.top at center width 900
 }`;
+  const KITCHEN = kitchenBeside("Store");
+
+  // The default rules read a staff room as no home's, and so does what the editor picks (RM9.1056).
+  test("a kitchen beside a staff room is offered no home's rule set", async ({ page }) => {
+    await gotoEdit(page, await shareHash(kitchenBeside("Staff room")));
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#lintOutput")).toContainText("W_ROOM_DISCONNECTED");
+    await expect(page.locator("#lintProfile")).toHaveValue("");
+    await expect(page.locator("#lintOutput")).not.toContainText("W_HABITABLE_NO_WINDOW");
+  });
 
   for (const width of [1280, 390]) {
     test(`Suggest answers a room with no door at all, and Lint reads the profile picked for the visitor, at ${width} px (RM9.1017)`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 844 });
-      await gotoEdit(page, await shareHash(CANTEEN));
+      await gotoEdit(page, await shareHash(KITCHEN));
       await page.locator(width < 500 ? '.mview[data-mview="checks"]' : "#tab-checks").click();
       await expect(page.locator("#lintProfile")).toHaveValue("residential-basic");
-      // Only that profile reports the kitchen's window here, and nothing has been typed or picked since.
       await expect(page.locator("#lintOutput")).toContainText("W_HABITABLE_NO_WINDOW");
       await expect(page.locator("#lintOutput")).toContainText("W_ROOM_DISCONNECTED");
       await page.locator("#suggest").click();
@@ -578,7 +590,7 @@ test.describe("output tabs", () => {
     page,
   }) => {
     const compiles = await countCompiles(page);
-    await page.goto(`/${await shareHash(CANTEEN)}`);
+    await page.goto(`/${await shareHash(KITCHEN)}`);
     await waitForPlan(page);
     await compiles.reset();
     await enterEdit(page);
