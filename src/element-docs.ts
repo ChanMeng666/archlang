@@ -147,7 +147,7 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         name: "clear",
         type: "opening <mm>",
         optional: true,
-        doc: "What the door leaves to walk through, all leaves open (hinged and double only), which the checks then read.",
+        doc: "What the door leaves to walk through, all leaves open (hinged and double only). The checks then read it, half of it on a `double` door.",
       },
       {
         name: "on",
