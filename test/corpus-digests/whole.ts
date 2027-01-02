@@ -163,6 +163,11 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 02be4d1f). RM9.516: a default sill is marked `sill_default` (was e40b0696); RM9.438: example source edited (was 626ffd42); RM9.299: fridge redrawn (was b021c696). net room stamps and basis note (was 9eb43412); RM1.3a, see test/byte-identity-baseline.ts; RM1.2a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV11-examples (was 92a71843): example source edited (hob landings added); RM1.2a, see the header of test/while-byte-identity-baseline.ts
   ["0f2e2736b21a12a7e0a5f02f4cafd89876115cfd12beecf28e9bdbed26b009a9", "examples/two-storey.arch"],
 
+  // RM9.1047: the library files without an element report W_EMPTY_PLAN, and its sentence, which the rows hash, changed.
+  // With the old sentence put back, compile, describe and lint of all 68 examples are byte-identical. They were:
+  //   lib/doors.arch  f57eaea084d2e6e62b85b8450ef96675e9f1466bea9aff24e2869f2d6f0c9804
+  //   lib/fixtures.arch  57d6c78e2eea8451a9b32a5828f3babb24b0251cc5c3b72675b431be22b3f310
+  //   lib/furniture.arch  adf16d60e17d76d76f092f95fb24dab4b7ba5ebaa977ed32bcc3a8eaddc7e05b
   ["383cfa0d9c604533df972d5e990f57b0f82c72f5d5587b4c4339f8d17dd7a1cc", "examples/lib/doors.arch"],
 
   ["8be6fb382ec2513fe3988923752722c4708cd5e5bc06367fb6a466b0020cd049", "examples/lib/fixtures.arch"],
@@ -278,6 +283,11 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.667: round deducted stamps once (was 4c0cc7f7).
   ["d1f564467433bba3418d8c1c1ec1d0470656464a72754350e22ae62c5cc7d3d8", "examples/showcase/kit-of-parts.inline.arch"],
 
+  // RM9.1047: the library files without an element report W_EMPTY_PLAN, and its sentence, which the rows hash, changed.
+  // With the old sentence put back, compile, describe and lint of all 68 examples are byte-identical. They were:
+  //   showcase/lib/bathrooms.arch  3a82849517b2be87feaacf26f839adb6cc2a4ce37dc5ce0f48b50fc5be1b2dab
+  //   showcase/lib/furniture-sets.arch  55be5f354a09b0b6515210be793da674401a7937cf007072e502e61516a5e0f6
+  //   showcase/lib/kitchens.arch  5e2a982bff2bf07b886814c479afddd7eca4ad23d2b138b0381a55bf12ca9165
   // SR2: new showcase file, measured on this tree
   ["29178618ccc09463bed7539cd69dfeaa780c1296d96ab43f03ea1b76cf9fd5ba", "examples/showcase/lib/bathrooms.arch"],
 

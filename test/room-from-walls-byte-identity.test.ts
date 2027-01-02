@@ -32,6 +32,11 @@ const stepsOf = (src: string, world: World | undefined): number => {
 };
 
 const subdirectories: [string, string][] = [
+  // RM9.1047: the library files without an element report W_EMPTY_PLAN, and its sentence, which the rows hash, changed.
+  // With the old sentence put back, compile, describe and lint of all 68 examples are byte-identical. They were:
+  //   lib/doors.arch  2928de3e901a805e594f4e34f83086fdbc055368af8b00649f4c165e1c5140d1
+  //   lib/fixtures.arch  80a8255096c22f8c00b13eefce68f55a6e24b13213b93859d77a3050699d9987
+  //   lib/furniture.arch  d580f515d7820f3c06a1e8828099e15c67248dbf43c9b0b35932b744c2be8d1c
   ["examples/lib/doors.arch", "8d4f4598786a6a64f41610da7ab246ef486d7a79dcd4c29a32813652ea484f04"],
   ["examples/lib/fixtures.arch", "22665aaea8187ba5e08b1b0e7bf641db864c3c4da8dcff95ce1f9ef85d356952"],
   ["examples/lib/furniture.arch", "3d0bb5b94d7cd48ce925aaf3819d5094221e7dfe614774e57d456eccc5be6ac3"],
@@ -73,6 +78,11 @@ const subdirectories: [string, string][] = [
   ["examples/showcase/health-centre.arch", "30457140816ac6837e4ea03a86318c6e46e69cb9accca84d2078d2ccf440b8be"], // RM9.949 (was efbc2e62)
   ["examples/showcase/kit-of-parts.arch", "c0d6e21c8d5837f776122e9d98d46ea9206b3415e2543c82b17fc0a3a6abaaf1"],
   ["examples/showcase/kit-of-parts.inline.arch", "6d11f60c8f66bbae71ce6d966be418b40a5edf19c0fb141e42679e6cae36ffe8"],
+  // RM9.1047: the library files without an element report W_EMPTY_PLAN, and its sentence, which the rows hash, changed.
+  // With the old sentence put back, compile, describe and lint of all 68 examples are byte-identical. They were:
+  //   showcase/lib/bathrooms.arch  586c739e8035a7139f8af511fbefb5cd37e1322943896e56c81ce703a73a58ad
+  //   showcase/lib/furniture-sets.arch  9f46c15f1abb958af709acbfc5136b248ce2b4d294cc314cf32222d6105fea8c
+  //   showcase/lib/kitchens.arch  821a0a3cb90eaca179be9591bf1341a36f77f52e6f9f50223165bda3672dcb30
   ["examples/showcase/lib/bathrooms.arch", "17944eb0f4846ef63979bb26c57a040f4b92235c6814caf8ae8c587ee6ae8edb"],
   ["examples/showcase/lib/furniture-sets.arch", "5ee07a40c5b0963a7e5da0a337b908c13038b766b9f5c7bf10dccda62b246983"],
   ["examples/showcase/lib/kitchens.arch", "da465eae9f0c9c19ecac6d3219d97971d26f90ba5eea0527fd8b0ad8c72fa14d"],
