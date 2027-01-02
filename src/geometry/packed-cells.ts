@@ -61,17 +61,17 @@ export class PackedCells {
 
   /** The cells held: every populated one or, once any was asked for, every one asked for. */
   get size(): number {
-    return (this.cells ??= this.lay()).rows.length;
+    return this.laid().rows.length;
   }
 
   /** The entries held, over every cell. */
   get held(): number {
-    return (this.cells ??= this.lay()).ids.length;
+    return this.laid().ids.length;
   }
 
   /** The place of a cell among the cells held, which run from 0 to {@link size}, or -1. */
   at(cx: number, cy: number): number {
-    const { cols, colStart, rows } = (this.cells ??= this.lay());
+    const { cols, colStart, rows } = this.laid();
     const c = firstFrom(cols, 0, cols.length, cx);
     if (cols[c] !== cx) return -1;
     const r = firstFrom(rows, colStart[c]!, colStart[c + 1]!, cy);
@@ -96,7 +96,7 @@ export class PackedCells {
       this.asked = undefined;
       this.cells = undefined;
     }
-    const { cols, colStart, rows, start, ids } = (this.cells ??= this.lay());
+    const { cols, colStart, rows, start, ids } = this.laid();
     const first = firstFrom(cols, 0, cols.length, x0);
     if (pay) {
       pay(cols.length);
@@ -113,13 +113,18 @@ export class PackedCells {
   private misses(x0: number, x1: number, y0: number, y1: number): boolean {
     if (x1 < x0 || y1 < y0) return false;
     if (x0 === x1 && y0 === y1) return this.at(x0, y0) < 0;
-    const { cols, colStart, rows } = (this.cells ??= this.lay());
+    const { cols, colStart, rows } = this.laid();
     let held = 0;
     for (let c = firstFrom(cols, 0, cols.length, x0); c < cols.length && cols[c]! <= x1; c++) {
       const end = colStart[c + 1]!;
       held += firstFrom(rows, colStart[c]!, end, y1 + 1) - firstFrom(rows, colStart[c]!, end, y0);
     }
     return (x1 - x0 + 1) * (y1 - y0 + 1) > held;
+  }
+
+  private laid(): typeof NO_CELLS {
+    this.cells ??= this.lay();
+    return this.cells;
   }
 
   private lay(): typeof NO_CELLS {

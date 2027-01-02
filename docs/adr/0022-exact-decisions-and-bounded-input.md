@@ -469,5 +469,8 @@ decisions above.
    - `lint()` holds the label total per run of its own drawing, not per rule. A plan of six storeys
      each at the label cap still compiles in about 8 s, most of it label relocation up to the
      run's cap, and lints in about 13 s, most of which is not.
-   - Memory at the caps is above the 512 MB item 4 states: about 0.6 to 0.8 GB at the split cap,
-     and about 3.3 GB at the classification cap.
+   - Memory: the wall indices no longer take a compile past the 512 MB item 4 states. The storeys measured
+     just under each cap peak at most about 0.3 GB above an empty compile (0.5 GB at the split cap and
+     3.1 GB at the classification cap while the indices held an array a cell). A storey refused at either cap can still pass
+     512 MB before it is refused, about 1.6 GB at the most measured: that is the cut edges and their
+     groups, not the indices.

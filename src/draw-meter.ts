@@ -34,8 +34,9 @@
  *    are edges takes one slot in a separate list instead. A check against that list or by a
  *    listed arc costs an eighth per entry read. A new interior split of an arc costs five more
  *    units for the sub-arc and its grouping key (RM9.182). A pair cut in
- *    holds some 130 to 150 bytes and a filled cell about 20 (`src/geometry/packed-cells.ts`); a cell takes about 200 ns, eight box tests 0.6 to
- *    1.2 µs, a pair cut in about 1 µs. A count of its own, not the classification's: the corpus's largest
+ *    holds some 130 to 150 bytes and a filled cell about 20 (`src/geometry/packed-cells.ts`). When the
+ *    units were set a cell took about 200 ns, eight box tests 0.6 to 1.2 µs, a pair cut in about 1 µs.
+ *    A count of its own, not the classification's: the corpus's largest
  *    storey is the same plan for both, at a tenth of the classification's cap already, so any charge
  *    added to that count would take the cap below ten times the corpus.
  *

@@ -350,7 +350,9 @@ export class GridIndex<T> {
    * before it did — bounded, and no corpus plan has a box near {@link MAX_CELLS_PER_BOX}.)
    */
   private sparse(x0: number, x1: number, y0: number, y1: number): boolean {
-    return unsafeCells(x0, x1, y0, y1) || !((x1 - x0 + 1) * (y1 - y0 + 1) <= (this.packed?.size ?? this.bucketCount) + 64);
+    return (
+      unsafeCells(x0, x1, y0, y1) || !((x1 - x0 + 1) * (y1 - y0 + 1) <= (this.packed?.size ?? this.bucketCount) + 64)
+    );
   }
 
   /**
