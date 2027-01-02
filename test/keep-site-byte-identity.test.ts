@@ -117,7 +117,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.528: a stair brings people to a room; RM9.9 pinned the row before it (was 8dead2d8)
   // RM9.718 (was dbf74359). W_HABITABLE_NO_WINDOW hint only.
   // RM9.909 (was 8e4256e4). W_BOUNDARY_NO_WALL measures to the end faces.
-  ["test/keep-corpus/paper.arch", "1a1b288ed93e5b7f0752ffa3c6969bb599aaed544d219a72f3720e6f65d52116"],
+  // RM9.905 (was 1a1b288e): W_HABITABLE_NO_WINDOW hint and JSON fix only.
+  ["test/keep-corpus/paper.arch", "7c29dd57d45a634e0582de9df2b7dfe7d3ee6e7df5ef8e42f27d49568dfbbc3d"],
   ["test/keep-corpus/refused-limit.arch", "aa9205b540a3532d3f86b03a0a86e0ef96cc87e6f91c66ec88594d938c7bd900"],
   ["test/keep-corpus/refused-placement.arch", "d20aded34f23672cb7db1f141016cff687e6fa8e3b64a852c87fd6fe6d38eb3a"],
   ["test/keep-corpus/refused.arch", "5092101cc42915e4a5f5eca98dfafdad47c72dc9ee8836d1afa58838a40397ad"],
@@ -126,7 +127,8 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.347: bed-head warning added (was 4d32a4a3).
   // RM9.718 (was 1d2ca414). W_HABITABLE_NO_WINDOW hint only.
   // RM9.909 (was 1b7ed80e). W_BOUNDARY_NO_WALL measures to the end faces.
-  ["test/keep-corpus/widen-after.arch", "4decc2e057baeb4309ce2b5e772bb581d268c20f28c086d2f0cd41b186d0d95a"],
+  // RM9.905 (was 4decc2e0): W_HABITABLE_NO_WINDOW hint and JSON fix only.
+  ["test/keep-corpus/widen-after.arch", "31bea9e0ce3059b97866ad63eee4a89eea447972c415d5e716c96a3f2f22dfb6"],
   // RM9.347: bed-head warning added (was 29730b42).
   // RM9.718 (was 18486306). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 4951b338). W_HABITABLE_NO_WINDOW hint only.

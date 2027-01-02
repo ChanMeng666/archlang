@@ -73,7 +73,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96602d89). RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
   // RM9.936 (RM-D487, was 3779f8e0): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-  ["6c495a0cf9a75c4f30c43d50f8f45433bffa43adb7f2d0e1426dee3bbfaf6535", "examples/hillside-villa.arch"],
+  // RM9.949 (was 6c495a0c): a sliding door is read by its one moving panel, or the example door changed.
+  // RM9.820 (was 6c495a0c): overall size rounded to 0.01 mm.
+  ["130588f935d719080d80ed47ede05c6dcbe28e6b3fa36faa50e9fd729a361637", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -847,8 +849,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.718 (was 2a4f7f04). W_HABITABLE_NO_WINDOW hint only. RM9.893 (was 719bed5e): a gap of ~2800 mm, was ~3000.
   // RM9.909 (was b72f5818). W_BOUNDARY_NO_WALL measures to end-wall faces.
+  // RM9.905 (was 3f4d5725): W_HABITABLE_NO_WINDOW hint and JSON fix only.
   [
-    "3f4d5725a4e5e77b7c15038a195823b8a1e573fa8af729db2784cf511ad1d806",
+    "b7ae3ef7de64e7289ef9f2f2ad9238b00d404affad954a4e10e76921ac20397c",
     "table:floor-materials-plans#FLOOR_MATERIALS_INLINE_ROWS[inline:floor-old-words-rendered]",
   ],
 
@@ -1428,8 +1431,9 @@ export const WHOLE = digestTable("WHOLE", [
   // net room stamps and basis note (was b0e71529); PS2.29: message text only, same code, same span
   // RM9.718 (was f9511d53). W_HABITABLE_NO_WINDOW hint only.
   // RM9.909 (was 70d627e6). W_BOUNDARY_NO_WALL measures to the end faces.
+  // RM9.905 (was d7082c66): W_HABITABLE_NO_WINDOW hint and JSON fix only.
   [
-    "d7082c66610e92af0f26b5b14e89270127ee541cbfb7e1c95af2d7b288416370",
+    "ea51d0b48934237fc535fe86eaf350a3b5f4ddfa1759cb766cc8f609046dc177",
     "table:segment-select-plans#SEGMENT_SELECT_PLANS[0][1]",
   ],
 

@@ -5,7 +5,7 @@
  * keeps its whole width.
  */
 import { afterEach, describe as suite, expect, it, vi } from "vitest";
-import { describe, lint } from "../src/index.js";
+import { describe, diagnosticValues, lint } from "../src/index.js";
 
 const CLEARANCE = "W_DOOR_CLEARANCE";
 const PATH = "W_PATH_TOO_NARROW";
@@ -200,6 +200,8 @@ suite("the door-by-door readings (tools/door-widths)", () => {
   it("say `not measured` for a kind whose number of panels is not known", async () => {
     vi.resetModules();
     vi.doMock("@chanmeng666/archlang", () => ({
+      diagnosticValues,
+      lint,
       describe: (src: string) => {
         const s = describe(src);
         return { ...s, doors: s.doors.map((d) => (d.id === "u.d" ? { ...d, kind: "telescopic" } : d)) };

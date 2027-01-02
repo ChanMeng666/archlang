@@ -67,7 +67,9 @@ export const LINING = digestTable("LINING", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a32c0df). RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
   // RM9.936 (RM-D487, was be43ad72): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-  ["0a661fe0013aefb85a384dba7da718d86d5e78ee2d9e56f8d55c47973fcf5a45", "examples/hillside-villa.arch"],
+  // RM9.949 (was 0a661fe0): a sliding door is read by its one moving panel, or the example door changed.
+  // RM9.820 (was 0a661fe0): overall size rounded to 0.01 mm.
+  ["cff371e055d95941a6143b0b043fd9b3a44f30e223cf6ba80d1dd33f77f1c4c3", "examples/hillside-villa.arch"],
 
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 

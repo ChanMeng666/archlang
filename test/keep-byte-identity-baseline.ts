@@ -10,9 +10,25 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.909 on 6958f8bae with batch-0102g ed273b822. Five of the 359 rows change from the train.
+ * Taken: RM9.949 (with RM9.905 and RM9.820) merged with integration/batch-0102i 78fa5ee4, same 359 inputs. Where both sides moved a row the two changes combine; every other row has the value of the side that moved it. No step count moves against the batch, which took hillside-villa to 5554 (RM9.936, was 5404).
+ * Before that: RM9.909 on 6958f8bae with batch-0102g ed273b822. Five of the 359 rows change from the train.
  * W_BOUNDARY_NO_WALL measures to the end faces in lint and validate. The family-apartment row
  * also retains RM9.952's related opening. SVG, describe and resolution steps stay unchanged.
+ * Before that: RM9.949 merged with RM9.905 and RM9.820, on main 32b839f5b. Three causes, none of them keep code: a sliding door is read by its one moving panel (describe, lint and the error texts validate prints, the stair hint included) and the example plans whose sliding door was too narrow changed it (RM9.949); the W_HABITABLE_NO_WINDOW hint (RM9.905, below); overall sizes round to 0.01 mm (RM9.820). Every row that one card moves alone has the digest it has on that card's own tree. All step counts match.
+ * Before that: RM9.820 on integration/batch-0102g ed273b822. describe() prints the overall size (bbox, bbox_outer) to 0.01 mm. Ten rows move by that alone:
+ * with the rounding taken out every previous digest returns. No SVG, lint() or step count moves. Widths and heights below are bbox_outer, in mm.
+ * examples/gallery-l.arch. w 12361.260851889278 is 12361.26, h 14361.260851889278 is 14361.26. Previous digest a23df70d.
+ * examples/hillside-villa.arch. h 11071.71431429143 is 11071.71. Previous digest bb236a1e.
+ * test/defect-corpus/daylight/living-bay-no-window.arch. h 6680.131584642933 is 6680.13. Previous digest ff14c6d2.
+ * test/defect-corpus/daylight/living-bay-no-window.clean.arch. The same height. Previous digest 5461d4a5.
+ * test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.arch. w and h 6241.42135623731 are 6241.42. Previous digest 01ba3baf.
+ * test/defect-corpus/openings-ignore-walls/door-window-overlap-chamfer.clean.arch. The same two. Previous digest 01c271b7.
+ * test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.arch. The same two. Previous digest 905644a3.
+ * test/defect-corpus/openings-ignore-walls/double-leaf-pier-chamfer.clean.arch. The same two. Previous digest 4706c7c4.
+ * test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch. h 5716.685226452118 is 5716.69. Previous digest c164bc6b.
+ * test/plans/plan-soundness/repro/gallery-bench-pinch.arch. h 20333.370452904237 is 20333.37. Previous digest e44af01d.
+ * Before that: RM9.905 on 929118011 with main 0bbe59260, original 359 inputs. Only the W_HABITABLE_NO_WINDOW hint and JSON fix move, in 23 rows: they name a light well, a courtyard and a wall close in front of the door.
+ * Restoring the old wording recovers every previous digest. All step counts match.
  * Before that: RM9.985 on eb953abf5, original 359 inputs. One moves, by lint() alone; its SVG, describe() and steps stay.
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/6-clinic.arch. The reception desk placed against waiting.left has its visitor side at the wall, and W_FIXTURE_BACK_TO_ROOM now says so.
  * Previous digest 9fdfcd270f68ec3aad6525a111d48307d1328a46e26101e1ed63876a72fedd08.
@@ -509,8 +525,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "examples/hillside-villa.arch",
     // RM9.936 (RM-D487, was bb236a1e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-    "5de0008a94c190c2f63dbd840c32fb1d7ae3733f6796492fd74e7488bbb679c4",
-    5554, // RM9.936 (RM-D487, was 5404)
+    "5173e6b39aa3a0517056cd659ee7a1586f665326a454161834c71263b0c2a82b",
+    5554,
   ],
   [
     "examples/imports.arch",
@@ -1563,7 +1579,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bath-open-side.arch",
-    "3ea1b2945a7d0221111abad9c8dc59bc1f63014181c994356d3e76d0b0f1b54e",
+    "6e55e9913ffc19bc0fbb6e83b4532b188d0e07a5df9f59bf41006a1c74a13f22",
     191,
   ],
   [
@@ -1643,7 +1659,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/widen-after-outside-shell.arch",
-    "8eb8d91c3b8cdf91409f8cc906fa964cbc912bda09dd7b7e2ec0be2951877d77",
+    "fdf3e984e565676fef4f896c02a7852b7e8883c41234ec73e291ce0d196550e6",
     143,
   ],
   [
@@ -2242,7 +2258,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/widen-after.arch",
-    "24bae6516eae82022b593c27cd12d4e66dfaf0949e5db8388e95e9a7c3de8327",
+    "acd3f4a195951aad3e42534512374aaeadc68bdcc33722cf6be21f30151f772a",
     143,
   ],
   [

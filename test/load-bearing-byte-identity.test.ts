@@ -440,7 +440,9 @@ const BASELINE: [string, string][] = [
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b00f94c8).
   // RM9.936 (RM-D487, was 5be35231): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-  ["examples/hillside-villa.arch", "58a66527bb41ef4a4f0ff795ebe7641ed5bedaecfa55b305a867623e1489706c"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
+  // RM9.949 (was 58a66527): a sliding door is read by its one moving panel, or the example door changed.
+  // RM9.820 (was 58a66527): overall size rounded to 0.01 mm.
+  ["examples/hillside-villa.arch", "fc470eae654d14841f071d950c29964c3028d62e5302d53709afbd9cb9b7da07"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
