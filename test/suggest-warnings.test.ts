@@ -68,18 +68,23 @@ const behindTable = (i: number, extra = "", loops = "") => {
 const toB = (found: readonly Suggestion[]) =>
   found.find((s) => s.roomId === "b" && s.code === "W_ROOM_UNREACHABLE")?.candidates ?? [];
 
-it("says what each choice adds, in eight directions, in the library and in both CLI outputs", async () => {
-  for (let i = 0; i < 8; i++) {
-    const source = behindTable(i);
-    const before = warningsOf(source);
-    const hints = suggestTopology(source);
-    expect(toB(hints).map(codes), source).toEqual([["W_PATH_TOO_NARROW"], [], []]);
-    expect(Object.keys(toB(hints)[1]!)).toEqual(["insertText", "rationale"]);
-    for (const h of hints) for (const c of h.candidates) checkChoice(source, before, h, c);
-  }
+it.each([0, 1, 2, 3, 4, 5, 6, 7])("says what each choice adds, direction %i", (i) => {
+  const source = behindTable(i);
+  const before = warningsOf(source);
+  const hints = suggestTopology(source);
+  expect(toB(hints).map(codes), source).toEqual([["W_PATH_TOO_NARROW"], [], []]);
+  expect(Object.keys(toB(hints)[1]!)).toEqual(["insertText", "rationale"]);
+  for (const h of hints) for (const c of h.candidates) checkChoice(source, before, h, c);
+});
+
+it("says it in the CLI's JSON", async () => {
   const input = behindTable(1);
   const json = JSON.parse((await runArch(["suggest", "-", "--json"], { input })).stdout);
   expect(json.suggestions).toEqual(suggestTopology(input));
+});
+
+it("says it in the CLI's printed answer", async () => {
+  const input = behindTable(1);
   const text = (await runArch(["suggest", "-"], { input })).stdout;
   expect(text.match(/^ {4}! adds W_PATH_TOO_NARROW: The walk/gm)).toHaveLength(1);
 });
