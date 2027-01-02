@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** The passage a wall marked `status demolish` leaves is measured to the faces the walls that
+  stay are drawn with. A wall in line with the one that came out is drawn half its thickness past its last point
+  where another wall touches that end, and this was left out: in the case we checked `describe()` gave 700 mm where
+  300 mm is clear. Such a plan can now raise `W_PATH_TOO_NARROW` and fail `lint --strict`. A gap those ends would
+  close altogether still gives its written width. [Plan facts](https://archlang.uk/analysis).
+- **Behaviour change.** A wall written as two, end to end on the line two rooms share, now counts at its full
+  thickness there, as the same wall written as one does. `W_BOUNDARY_NO_WALL` and `W_ROOM_NOT_ENCLOSED` no longer
+  report a gap of 940 mm where 240 mm is clear beside a 1400 mm wall. [Error codes](https://archlang.uk/error-codes).
+- **Behaviour change.** `W_STAIR_NO_LANDING` no longer says there is no floor under a lawn at a stair's head when a
+  pitched roof, or a roof with no `eaves`, lies under it and no room does. Its height there is not known, so nothing is
+  claimed, as was already so over a room. A flat roof that writes its `eaves` is judged as before.
+  [Error codes](https://archlang.uk/error-codes).
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the

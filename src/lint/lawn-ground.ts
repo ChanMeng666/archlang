@@ -5,7 +5,8 @@
  *
  * A height speaks only where every figure it needs is written (RM9.947): the roof is flat with its `eaves`, and each
  * storey from the roof's own up to the one below the lawn's has a `height`. Then
- *  - over no footprint, a roof level with the lawn holds it up;
+ *  - over no footprint, a roof level with the lawn holds it up. So does a pitched roof or an outline with no height
+ *    (RM9.1001): it may be level with the lawn there, so nothing is claimed;
  *  - over one, a lawn whose roofs all stand lower hangs in the air. Those read are the roofs of the highest storey with a
  *    footprint there and of each storey between it and the lawn. A pitched roof among them, an outline with no height
  *    or a storey with none leaves the lawn held up, as no one height is known.
@@ -48,10 +49,12 @@ export function lawnReader(levels: readonly ResolvedLevel[], costs: readonly num
     ir.elements.filter(standingRoof).map(({ ring, eaves }) => ({ ring, eaves, box: polygonBounds(ring) })),
   );
   const firstFlat = roofs.findIndex((on) => on.some((r) => r.eaves !== undefined));
+  const firstRoof = roofs.findIndex((on) => on.length > 0);
   return (i: number) =>
     (p: Point, spend: (n: number) => boolean, lawn?: LawnAsker): boolean => {
       // With no height written on a lower roof, the footprints alone decide, and the first one found does.
       const heights = firstFlat >= 0 && firstFlat < i;
+      const roofed = firstRoof >= 0 && firstRoof < i;
       let covered = false;
       /** The highest storey so far with no written `height`: what it or a lower one draws is at no known depth. */
       let unwritten = -1;
@@ -66,7 +69,7 @@ export function lawnReader(levels: readonly ResolvedLevel[], costs: readonly num
           over = [];
         }
         if (!ir._heightWritten) unwritten = j;
-        for (const { ring, eaves, box } of heights ? roofs[j]! : []) {
+        for (const { ring, eaves, box } of roofed ? roofs[j]! : []) {
           if (!pointInRect(p.x, p.y, box, LEVEL_MM)) continue;
           if (!spend(ring.length)) return false;
           if (pointInPolygon(p.x, p.y, ring)) over.push({ j, eaves });
@@ -74,17 +77,19 @@ export function lawnReader(levels: readonly ResolvedLevel[], costs: readonly num
       }
       const here = () => !lawn || lawn.here();
       let top: LawnDrop | undefined;
+      let unknown = false;
       for (const { j, eaves } of over) {
         const { level, ir } = levels[j]!;
         if (eaves === undefined || j <= unwritten) {
           if (covered) return false;
+          if (eaves === undefined) unknown = true;
           continue;
         }
         const rise = levels[i]!.ir.elevation - ir.elevation;
         if (!covered && Math.abs(rise - eaves) <= LEVEL_MM) return !here();
         if (!top || rise - eaves < top.lawn - top.roof) top = { level, roof: eaves, lawn: rise };
       }
-      if (!covered) return true;
+      if (!covered) return !unknown || !here();
       if (!top || top.lawn - top.roof <= LEVEL_MM || !here()) return false;
       lawn?.drop(top);
       return true;

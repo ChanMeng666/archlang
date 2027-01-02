@@ -1,10 +1,18 @@
 /** What a demolished wall leaves open: less every wall that stays, to that wall's face, on a curve too (RM9.543). */
 
 import { describe, expect, it } from "vitest";
-import { closedStretches } from "../src/analyze/open-runs.js";
+import { closedAcross, closedStretches, partsOf } from "../src/analyze/open-runs.js";
 import { arcContainsRay, arcFromChord, distPointToArc } from "../src/geometry/arc.js";
-import { distPointToSegment, segmentLength, segmentPointAlong, wallFaceProbes } from "../src/geometry.js";
+import {
+  distPointToSegment,
+  segmentLength,
+  segmentPointAlong,
+  segmentsOfWall,
+  wallFaceProbes,
+} from "../src/geometry.js";
 import type { WallSegment } from "../src/geometry.js";
+import { PointInterner, tessellateLoops, wallBand } from "../src/geometry/band.js";
+import { pointInPolygon } from "../src/geometry/polygon.js";
 import {
   checkGraph,
   compile,
@@ -686,5 +694,126 @@ describe("the work is bounded", () => {
   it("a storey read to the end has no such key", () => {
     expect(describePlan(pair("")).access).not.toHaveProperty("open_runs_omitted");
     expect(JSON.stringify(lintWithCoverage(pair("")).coverage)).not.toContain("budget");
+  });
+});
+
+describe("a wall that stays is read to the faces it is drawn with (RM9.1005)", () => {
+  const TO_CAP = "wall id=q partition thickness 100 { (4300,600) (8000,600) }";
+  const inLine = (rest: string, thick = 800) =>
+    pair(`wall id=k partition thickness ${thick} { (4000,800) (4000,4000) }\n  ${rest}`).replace(
+      "demolish { (4000,0) (4000,4000) }",
+      "demolish { (4000,0) (4000,800) }",
+    );
+  const width = (src: string) => edges(src).map((e) => e[2]);
+
+  it("in line with the wall that came out: to the end it is drawn with, square cap and all", () => {
+    // 100 is the shell's face. A free end stops on its point; one another wall touches stands 400 past it.
+    expect(width(inLine(""))).toEqual([700]);
+    expect(width(inLine(TO_CAP))).toEqual([300]);
+    expect(width(inLine(TO_CAP.replace(/600\)/g, "300)")))).toEqual([700]);
+    expect(width(inLine(TO_CAP, 600))).toEqual([400]);
+  });
+
+  it("the narrow way is warned of, and the whole line taken out reads alike", () => {
+    expect(codes(inLine(TO_CAP))).toContain("W_PATH_TOO_NARROW");
+    const whole = pair(`wall id=k partition thickness 800 { (4000,800) (4000,4000) }\n  ${TO_CAP}`);
+    expect(width(whole)).toEqual([300]);
+  });
+
+  it("three ends on one point, and a curve that runs on from it, keep the cap", () => {
+    const arms = ["(8000,800)", "(0,800)"].map((to, i) => `wall id=q${i} partition thickness 100 { (4000,800) ${to} }`);
+    expect(width(inLine(arms.join("\n  ")))).toEqual([300]);
+    expect(width(inLine("wall id=q partition thickness 100 { (4000,800) arc (6000,2800) radius 2000 cw }"))).toEqual([
+      300,
+    ]);
+  });
+
+  /** A wall's drawn band, asked point by point: what {@link partsOf} adds, with the segments, must close, by another road. */
+  it("closes what the drawn outline covers, and nothing else, at every bend and corner", () => {
+    const walls = [
+      "{ (4000,4000) (4000,2000) (6000,3000) }",
+      "{ (4000,4000) (4000,2000) (6000,1000) }",
+      "{ (4000,4000) (4000,2000) (4500,3900) }",
+      "{ (4000,4000) (4000,2000) }\n  wall id=j partition thickness 200 { (4000,2000) (6000,3000) }",
+      "{ (4000,4000) (4000,2000) }\n  wall id=j partition thickness 400 { (4000,2000) (4500,3900) }",
+      "{ (4000,4000) (4000,2000) }\n  wall id=j partition thickness 200 { (6000,3500) arc (4000,2000) radius 3000 cw }",
+      "{ (6000,3500) arc (4000,2000) radius 3000 cw (2500,2600) }",
+      "{ (4000,2000) arc (5000,3000) radius 1000 ccw }\n  wall id=j partition thickness 100 { (4050,1950) (2000,1950) }",
+    ];
+    let compared = 0;
+    let cut = 0;
+    for (const more of walls)
+      for (const thick of [150, 400, 700]) {
+        const src = `plan "B" {\n  units mm\n  wall id=k partition thickness ${thick} ${more}\n}`;
+        const { ir } = resolvePlan(src);
+        if (!ir) throw new Error(more);
+        const loops = ir.walls.flatMap((w) => tessellateLoops(wallBand(w, new PointInterner())));
+        const segs = ir.walls.flatMap(segmentsOfWall);
+        const solids = [...segs, ...ir.walls.flatMap(partsOf)];
+        for (const [a, b] of [
+          [
+            { x: 4000, y: 0 },
+            { x: 4000, y: 4000 },
+          ],
+          [
+            { x: 2000, y: 2100 },
+            { x: 7000, y: 2100 },
+          ],
+          [
+            { x: 2500, y: 500 },
+            { x: 5500, y: 3500 },
+          ],
+        ] as const) {
+          const run = { a, b, thickness: 100 };
+          const closed = closedStretches(run, solids);
+          const byPoints = closedStretches(run, segs);
+          const len = segmentLength(run);
+          for (let s = 6.5; s < len; s += 13) {
+            // Near an edge of a stretch the two readings differ by how they round.
+            if (closed.some(([from, to]) => Math.abs(s - from) < 3 || Math.abs(s - to) < 3)) continue;
+            const { plus, minus } = wallFaceProbes(run, segmentPointAlong(run, s), 100);
+            let drawn = false;
+            for (let t = 0.5; t < 100 && !drawn; t++) {
+              const [x, y] = [minus.x + ((plus.x - minus.x) * t) / 100, minus.y + ((plus.y - minus.y) * t) / 100];
+              drawn = loops.some((l) => pointInPolygon(x, y, l, 0));
+            }
+            const at = closed.some(([from, to]) => s > from && s < to);
+            // An inside mitre cuts a segment back from its square end, and the segment is read whole.
+            if (at && !drawn && byPoints.some(([from, to]) => s > from && s < to)) cut++;
+            else if (at !== drawn) expect([more, thick, a, s, at]).toEqual([more, thick, a, s, drawn]);
+            compared++;
+          }
+        }
+      }
+    expect(compared).toBeGreaterThan(15000);
+    expect(cut).toBeLessThan(compared / 100);
+  });
+
+  it("a gap the caps alone would shut stays as it is written; one they narrow does not", () => {
+    const run = { a: { x: 0, y: 0 }, b: { x: 1000, y: 0 }, thickness: 100 };
+    const wall = (from: number, to: number) => ({ a: { x: from, y: 0 }, b: { x: to, y: 0 }, thickness: 100 });
+    const cap = (from: number, to: number) => [
+      { x: from, y: -50 },
+      { x: to, y: -50 },
+      { x: to, y: 50 },
+      { x: from, y: 50 },
+    ];
+    const at = (...parts: ReturnType<typeof cap>[]) =>
+      closedAcross(run, [wall(0, 200), wall(300, 600), wall(900, 1000)], parts, 1);
+    const written = [
+      [0, 200],
+      [300, 600],
+      [900, 1000],
+    ];
+    expect(at()).toEqual(written);
+    expect(at(cap(200, 300))).toEqual(written);
+    expect(at(cap(200, 260), cap(240, 299.5))).toEqual(written);
+    expect(at(cap(200, 250))).toEqual([[0, 250], written[1], written[2]]);
+    expect(at(cap(600, 700), cap(850, 900), cap(200, 300))).toEqual([
+      [0, 200],
+      [300, 700],
+      [850, 1000],
+    ]);
+    expect(at(cap(700, 800))).toEqual([written[0], written[1], [700, 800], written[2]]);
   });
 });

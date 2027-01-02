@@ -33,6 +33,7 @@ import {
 } from "../geometry.js";
 import { type Arc, arcAngleOffset, arcLength, polarPoint } from "../geometry/arc.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
+import { polygonBounds } from "../geometry/polygon.js";
 import { roomCorners } from "../geometry/room-ring.js";
 import type { ResolvedPlan, RRoom } from "../ir.js";
 import { maxOf, minOf } from "../many.js";
@@ -45,7 +46,7 @@ import {
   type FaceReading,
   JAMB_PROBE_INSET_MM,
 } from "./connectors.js";
-import { closedStretches, stationOn } from "./open-runs.js";
+import { closedAcross, partsOf, stationOn, type Stretch } from "./open-runs.js";
 import { pointOnRoomEdge, roomBox, type RoomBox, roomRing } from "./rooms.js";
 
 /** A run left open; its `openRun.between` is what every access graph reads. */
@@ -68,6 +69,8 @@ const MAX_SWEEP_RAD = 1.9 * Math.PI;
 
 /** Ring reads (`charge`, about 10 ns each) one room corner against one length is charged. */
 const CORNER_READS = 4;
+/** Ring reads one standing segment is charged for the parts it is drawn with past its ends (`partsOf`). */
+const PART_READS = 100;
 /** Ring reads one piece is charged beside what {@link connectorFaces} pays. */
 const PIECE_READS = 100;
 
@@ -211,7 +214,7 @@ interface Around {
   tol: number;
   rooms: Map<string, RoomBox>;
   /** The walls that stay across `run`, as stretches of it. */
-  closed(run: Run): ReturnType<typeof closedStretches>;
+  closed(run: Run): Stretch[];
 }
 
 const grownBox = (s: Run, by: number): GridBox => {
@@ -329,14 +332,27 @@ function readRuns(ir: ResolvedPlan, demolished: readonly WallSegment[], tol: num
     standing.map((s) => grownBox(s, s.thickness / 2)),
     charge,
   );
+  charge(standing.length * PART_READS);
+  const parts = ir.walls.flatMap(partsOf);
+  const partsNear = costedOverlapIndex(
+    parts.map((p): GridBox => {
+      const b = polygonBounds(p);
+      return { minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h };
+    }),
+    charge,
+  );
   const around: Around = {
     tol,
     rooms,
-    closed: (run) =>
-      closedStretches(
+    closed: (run) => {
+      const box = grownBox(run, Math.max(run.thickness, 1));
+      return closedAcross(
         run,
-        near(grownBox(run, Math.max(run.thickness, 1))).map((i) => standing[i]!),
-      ),
+        near(box).map((i) => standing[i]!),
+        partsNear(box).map((i) => parts[i]!),
+        SLIVER_MM,
+      );
+    },
   };
   const found: ReturnType<typeof connectorOf>[] = [];
   for (const line of linesOf(demolished)) {
