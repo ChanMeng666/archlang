@@ -422,6 +422,8 @@ function runsOf(edges: readonly Band[], pay: (reads: number) => boolean): string
     return Math.hypot(p.x - q.x, p.y - q.y) < TOUCH_MM && dot2(u, v) > 0 && Math.abs(cross2(u, v)) < SMOOTH;
   };
   const before = new Map(edges.map(({ next }, i) => [next, i]));
+  /** The straight faces taken as the tail of a curve: one is its curve's, and no part of a line it lies in. */
+  const tails = new Set<number>();
   for (const [i, { e, next, thickness }] of edges.entries()) {
     const f = edges[next]!.e;
     if (e.t === f.t) continue;
@@ -429,11 +431,15 @@ function runsOf(edges: readonly Band[], pay: (reads: number) => boolean): string
     if (Math.hypot(tail.b.x - tail.a.x, tail.b.y - tail.a.y) > thickness / 2 + TOUCH_MM || !smooth(i)) continue;
     // The tail stops at the corner of the wall's end. One that runs on there links two curves.
     const beyond = e.t === "line" ? before.get(i) : next;
-    if (beyond === undefined || !smooth(beyond)) join(i, next);
+    if (beyond !== undefined && smooth(beyond)) continue;
+    join(i, next);
+    tails.add(e.t === "line" ? i : next);
   }
   const lines = new Map<number, Line>();
   const arcs = new Map<number, Arc>();
-  for (const [i, { e }] of edges.entries()) e.t === "line" ? lines.set(i, e) : arcs.set(i, e.arc);
+  for (const [i, { e }] of edges.entries())
+    if (e.t === "arc") arcs.set(i, e.arc);
+    else if (!tails.has(i)) lines.set(i, e);
 
   const turn = (i: number): number => {
     const { a, b } = lines.get(i)!;

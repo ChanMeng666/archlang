@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `W_PATH_TOO_NARROW` or `W_CIRCUITOUS_PATH` and fail `lint --strict`.
 - **Behaviour change.** `detourRatio` in `describe().circulation`, which `W_CIRCUITOUS_PATH` reads, now takes the
   walk and the straight line from the inner face of the entrance's wall, not from the middle of the first grid
-  cell. It reads the same or a little less. The limit of 3 is unchanged.
+  cell. It reads the same or a little less. The limit of 3 is unchanged, so a plan just over it can lose
+  `W_CIRCUITOUS_PATH`.
 - **Behaviour change.** `W_ROOM_NO_CLEAR_PATH` now reports a rectangular room whose doorway is closed from
   jamb to jamb, as it did for a polygon. A door with floor open beside the piece is no longer called
   closed because its middle is covered. Existing plans can gain or lose this warning, and one that gains

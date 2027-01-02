@@ -410,12 +410,14 @@ can move from one doorway of it to the next without touching a wall or a column.
 - **The overlay's mark** moves onto a line only where the line narrows the walk. Elsewhere it stays at the doorway.
 - **No new code, and no changed threshold.** `W_PATH_TOO_NARROW` names the passage and the two faces. A width equal
   to the minimum is not reported.
-- **One warning for each narrow place.** Two places between the same two walls are both reported; one stretch of even
-  width is reported once, also where its walls are drawn in several pieces end to end, on
-  a slant with points in whole millimetres too. The pieces of one curve count as one where their radii and centres agree
+- **One warning for each narrow place.** Two places between the same two walls are both reported where they lie on
+  different ways; one stretch of even width is reported once, also where its walls are drawn in several pieces end to
+  end, on a slant with points in whole millimetres too. The pieces of one curve count as one where their radii and centres agree
   within 2 mm; a large arc drawn in short pieces can miss that, and may then be reported twice. The arms either side of
-  a bay are two places, whether its corners are square or round, and so are the crests of a wall that waves. The report
-  stands on the room fewest doors in, and names the others past the place.
+  a bay are two places, whether its corners are square or round, and so are the crests of a wall that waves. Of several
+  places on one way, the narrowest is reported: one that is less narrow and lies behind it, or before it, is said only
+  for a room whose way passes that one alone. The report stands on the room fewest doors in, and names the others past
+  the place.
 - **The work is counted.** All the grids of a run, over all its storeys, share 3,000,000 reads, paid for before they are made. Past them the
   storey's lines are left out whole, `circulation.sides_omitted` says so, and `lint` files `plan-budget`.
 

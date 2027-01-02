@@ -81,4 +81,28 @@ it("still guards a room it reads where another of the storey is too much to read
 it("asks nothing of a room it could not read as it was written, and throws nothing", { timeout: 60_000 }, () => {
   given.steps = 0;
   expect(said(SHUT)).not.toMatch(/too much to read|off at its door/);
+  expect(repair(SHUT).changes.length).toBeGreaterThan(0);
+});
+
+it("moves a piece in one room where another has become too much to read", { timeout: 60_000 }, () => {
+  // The bed stands across the partition of a room that takes few steps to read; the living room takes most of them.
+  const source = `plan "P" {
+  wall id=shell exterior thickness 100 { (0,0) (3500,0) (3500,4000) (0,4000) close }
+  room id=small at (0,0) size 3500x4000 uses bedroom
+  door on shell at 9000 width 900
+  furniture bed id=b at (-300,1000) size 1500x2000
+  wall id=far exterior thickness 100 { (5000,0) (14000,0) (14000,6000) (5000,6000) close }
+  room id=big polygon (5000,0) (13000,0) (14000,1000) (14000,6000) (5000,6000) uses living
+  opening on far at 4500 width 7000
+  furniture widget at (8000,2000) size 2000x200
+  furniture widget at (8000,3800) size 2000x200
+  furniture widget at (8000,2200) size 200x1600
+  furniture widget at (9800,2200) size 200x1600
+}
+`;
+  // Enough to read both rooms as they were written, and of the next arrangement only the small one.
+  given.steps = 1000;
+  const r = repair(source);
+  expect(r.changes.map((c) => c.id)).toEqual(["b"]);
+  expect(r.unresolved).toEqual([]);
 });

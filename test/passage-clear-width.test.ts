@@ -891,6 +891,20 @@ suite("a narrow place names every room it holds, as a narrow door does (RM9.984,
         );
       }
   });
+
+  it("says the narrowest of two places one behind the other on one way, and not the other", () => {
+    // From the front door at 1000 the rooms past 9000 are past both stubs: 650 there holds no walk that 600 does not.
+    const plan = row(1000, 600, 650);
+    for (const [how, turn] of EIGHT)
+      for (const p of [plan, back(plan)]) {
+        const found = said(p, turn);
+        expect([how, found.length]).toEqual([how, 1]);
+        expect(found[0]).toMatch(/^c: .* squeezes to 600 mm /);
+        expect(
+          found[0]!.endsWith(`${place(600, "s1")} The walk to "d", "e", "f" and "attic" meets the same bottleneck.`),
+        ).toBe(true);
+      }
+  });
 });
 
 suite("RM9.984: several narrow places in one passage", () => {
@@ -967,22 +981,33 @@ suite("RM9.984: several narrow places in one passage", () => {
       `(${x[3]},${low}) arc (${x[2]},${low}) radius 1500 cw`,
       `(${x[1]},${y}) arc (${x[0]},${y}) radius 1500 ccw`,
     ].join(" ");
-    const wave = `plan "Wave" {
+    const inOne = `wall id=p partition thickness 200 { (0,${y}) ${left} ${right} (9500,${y}) }`;
+    const curve = (id: string, a: string, b: string, turn: string): string =>
+      `wall id=${id} partition thickness 200 { ${a} arc ${b} radius 1500 ${turn} }`;
+    const inMany = [
+      `wall id=p partition thickness 200 { (0,${y}) (${x[0]},${y}) }`,
+      curve("c1", `(${x[0]},${y})`, `(${x[1]},${y})`, "cw"),
+      curve("t1", `(${x[2]},${low})`, `(${x[3]},${low})`, "ccw"),
+      curve("c2", `(${x[4]},${y})`, `(${x[5]},${y})`, "cw"),
+      `wall id=p2 partition thickness 200 { (${x[5]},${y}) (9500,${y}) }`,
+    ].join("\n");
+    const wave = (drawn: string, last: string): string => `plan "Wave" {
       units mm
       wall id=ext exterior thickness 200 { (0,0) (9500,0) (9500,6000) (0,6000) close }
-      wall id=p partition thickness 200 { (0,${y}) ${left} ${right} (9500,${y}) }
+      ${drawn}
       room id=corr polygon (0,0) (9500,0) (9500,${y}) ${back} (0,${y}) uses hall
       wall id=m partition thickness 100 { ${trough} (${mid},6000) }
       room id=l polygon (0,${y}) ${left} (${mid},6000) (0,6000) label "Left" uses bedroom
       room id=r polygon ${trough} ${right} (9500,${y}) (9500,6000) (${mid},6000) label "Right" uses bedroom
       door on ext at 4750 width 1000
       door at (700,${y}) width 1000 wall p
-      door at (8800,${y}) width 1000 wall p
+      door at (8800,${y}) width 1000 wall ${last}
     }`;
-    expect(narrow(wave)).toEqual([
-      expect.stringMatching(/"Left" squeezes to 600 mm/),
-      expect.stringMatching(/"Right" squeezes to 600 mm/),
-    ]);
+    for (const src of [wave(inOne, "p"), wave(inMany, "p2")])
+      expect(narrow(src)).toEqual([
+        expect.stringMatching(/"Left" squeezes to 600 mm/),
+        expect.stringMatching(/"Right" squeezes to 600 mm/),
+      ]);
   });
 
   /** Turned on the page, its points written in whole millimetres, one stretch is still one, and the hall's. */
