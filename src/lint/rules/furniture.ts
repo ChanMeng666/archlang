@@ -77,10 +77,11 @@ export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance)
   for (const stop of pairs.refused) skip(stop === "budget" ? "furniture-budget" : stop);
 }
 
-/** A connected patch of common floor, and the vertical intervals where it reaches a slab edge. */
+/** A span of common floor, with the interval where it reaches the right edge of a slab. */
 interface Contact {
   lo: number;
   hi: number;
+  flat: boolean;
   patch: BBox;
 }
 
@@ -127,14 +128,13 @@ function footprintContact(
   for (let i = 1; i < cuts.length; i++) {
     const x = cuts[i - 1]!;
     const end = cuts[i]!;
-    if (!pairs.take(n + sort(n) + previous.length)) return undefined;
+    if (!pairs.take(n + sort(n))) return undefined;
     const live = edges
       .filter((e) => Math.min(e.ax, e.bx) <= x && Math.max(e.ax, e.bx) >= end)
       .map((e) => ({ e, left: yAt(e, x), right: yAt(e, end) }))
       .sort((a, b) => a.left + a.right - (b.left + b.right));
     const winding = [0, 0];
     const next: Contact[] = [];
-    let first = 0;
     for (let j = 0; j + 1 < live.length; j++) {
       const low = live[j]!;
       const high = live[j + 1]!;
@@ -144,40 +144,28 @@ function footprintContact(
       const y = Math.min(low.left, low.right);
       const bottom = Math.max(high.left, high.right);
       const patch = { x, y, w: end - x, h: bottom - y };
-      if (!diagonal) {
-        // Keep each rectangular span that can continue across this cut. A step can
-        // narrow a span. Its two thin perpendicular arms cannot lend each other depth.
-        if (!pairs.take(previous.length)) return undefined;
-        let start = x;
-        for (const prev of previous) {
-          const lo = Math.max(prev.lo, y);
-          const hi = Math.min(prev.hi, bottom);
-          if (hi <= lo) continue;
-          if (lo === y && hi === bottom) start = Math.min(start, prev.patch.x);
-          else next.push({ lo, hi, patch: { x: prev.patch.x, y: lo, w: end - prev.patch.x, h: hi - lo } });
+      // Read the slopes at the contact. A bevel elsewhere cannot change the depth here.
+      const flat = low.left === low.right && high.left === high.right;
+      if (!pairs.take(previous.length)) return undefined;
+      for (const prev of previous) {
+        const lo = Math.max(prev.lo, low.left);
+        const hi = Math.min(prev.hi, high.left);
+        if (hi - lo <= VERTEX_EPS) continue;
+        if (flat && prev.flat) {
+          // A step can narrow a rectangular span. Keep only the height that carries
+          // through, so perpendicular arms cannot lend each other depth.
+          if (lo === y && hi === bottom) patch.x = Math.min(patch.x, prev.patch.x);
+          else next.push({ lo, hi, flat, patch: { x: prev.patch.x, y: lo, w: end - prev.patch.x, h: hi - lo } });
+        } else {
+          // The sloping band can move vertically as it crosses the slab.
+          const lastY = Math.max(patch.y + patch.h, prev.patch.y + prev.patch.h);
+          patch.x = Math.min(patch.x, prev.patch.x);
+          patch.y = Math.min(patch.y, prev.patch.y);
+          patch.h = lastY - patch.y;
         }
-        patch.x = start;
-        patch.w = end - start;
-        next.push({ lo: y, hi: bottom, patch });
-        continue;
       }
-      while (first < previous.length && previous[first]!.hi <= low.left) first++;
-      for (let k = first; k < previous.length && previous[k]!.lo < high.left; k++) {
-        const prev = previous[k]!;
-        if (Math.min(prev.hi, high.left) - Math.max(prev.lo, low.left) <= VERTEX_EPS) continue;
-        const old = prev.patch;
-        if (old === patch) continue;
-        const lastY = Math.max(patch.y + patch.h, old.y + old.h);
-        patch.x = Math.min(patch.x, old.x);
-        patch.y = Math.min(patch.y, old.y);
-        patch.w = end - patch.x;
-        patch.h = lastY - patch.y;
-        // A band can split, then rejoin. Keep only the active frontier.
-        if (!pairs.take(pairReads(previous.length + next.length))) return undefined;
-        for (const c of previous) if (c.patch === old) c.patch = patch;
-        for (const c of next) if (c.patch === old) c.patch = patch;
-      }
-      next.push({ lo: low.right, hi: high.right, patch });
+      patch.w = end - patch.x;
+      next.push({ lo: low.right, hi: high.right, flat, patch });
     }
     if (!pairs.take(pairReads(next.length))) return undefined;
     for (const { patch } of next) {

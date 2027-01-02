@@ -193,6 +193,15 @@ describe("shared bands around an inside corner", () => {
     }
   });
 
+  it("keeps the same contact when either piece has a bevel elsewhere", () => {
+    const bevel = shape.replace("(0,0)", "(0,50) (50,0)");
+    const other = "furniture bench polygon (399,399) (899,399) (899,899) (399,899)";
+    const cut = other.replace("(899,899)", "(899,800) (800,899)");
+    for (const frame of [0, 1, 6, 7])
+      for (const body of [`${bevel}\n${other}`, `${cut}\n${shape}`, `${shape}\n${cut}`])
+        expect(overlaps(placed(body, frame))).toEqual([]);
+  });
+
   it("joins the common span across a change in depth", () => {
     const step = "furniture bench polygon (398.5,800) (399.25,800) (399.25,900) (800,900) (800,1200) (398.5,1200)";
     for (const frame of [0, 1, 6, 7]) {
