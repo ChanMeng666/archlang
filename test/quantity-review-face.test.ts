@@ -1,5 +1,7 @@
 /** One face of one straight wall (AF140): gross, openings and net from two stated ends, and no net area where an end, height, top or opening is left open. */
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { compile, describe as facts } from "../src/index.js";
 // @ts-expect-error plain Node example outside the TypeScript program
@@ -174,7 +176,12 @@ it("takes an opening off once, and not at all when its height or outline is open
   );
   noNet(only(second("3000 from start width 1200 sill 900 head 2400")), "openings", /W and V overlap/);
   expect(only(second("3000 from start width 1200 sill 900 head 2400")).grossMm2).toBe(16_200_000);
-  // Side by side, and one above the other.
+  // Side by side, and one above the other. They are listed from the first end, in whatever order they are drawn.
+  const before = only(second("1000 from start width 1200 sill 900 head 2400")).deductions;
+  expect(before.map((d: Json) => [d.id, d.fromFirstEndMm])).toEqual([
+    ["V", 400],
+    ["W", 1900],
+  ]);
   expect(only(second("3700 from start width 1200 sill 900 head 2400")).netMm2).toBe(12_600_000);
   expect(only(second("2500 from start width 1200 sill 2400 head 2600")).netMm2).toBe(14_160_000);
 
@@ -302,6 +309,249 @@ room id=r polygon ${corners.map((c) => `(${c})`).join(" ")} label "Room" uses li
     noNet(only(source, ask([basis(end(0, 0), end(3000, 0))], { side: { toward: [4000, y] } })), "ends", /slant/);
 });
 
+it("waits when an opening of another wall cuts into this one", () => {
+  const far = "window id=V on j at 300 from start width 1200 sill 900 head 2400";
+  const next = (line: string, opening = far) =>
+    alone(`wall id=j partition thickness 100 height 2700 { ${line} }\n${opening}`);
+  // The window reaches 300 mm into n. The net is 15,750,000 at most, and never the whole 16,200,000.
+  const report = measure(next("(6000,0) (9000,0)"));
+  noNet(report.bases[0], "openings", /V, in another stretch of wall, cuts into this one/);
+  expect(report.openings).toEqual({ status: "only from another wall", fromOtherWalls: "V", rows: [] });
+  // A stretch the window does not reach keeps its net area.
+  expect(only(next("(6000,0) (9000,0)"), ask([basis(end(0, 0), end(5700, 0))])).netMm2).toBe(5700 * 2700);
+  // On its own jamb it cuts nothing.
+  const clear = measure(next("(6000,0) (9000,0)", far.replace("300 from", "600 from")));
+  expect([clear.openings.status, clear.bases[0].netMm2]).toEqual(["none in this wall", 16_200_000]);
+
+  // A door through the corner, from either side of the north wall.
+  const corner = example.replace("at 3000 from start", "at 300 from start");
+  for (const y of [-1000, 1000]) {
+    const { openings, bases } = measure(corner, { ...order, side: { toward: [3000, y] } });
+    expect(openings).toMatchObject({ status: "found", fromOtherWalls: "D1" });
+    for (const row of bases) noNet(row, "openings", /D1, in another/);
+  }
+  // Round a bend of one wall, at a slant and in a curve.
+  const bent = plan(
+    `wall id=n partition thickness 100 height 2700 { (0,0) (6000,0) (6000,4000) }\nwindow id=V on n at 6200 from start width 900 sill 900 head 2400`,
+  );
+  noNet(only(bent, ask([basis(end(0, 0), end(6000, 0, { meets: ["n"] }))])), "openings", /V, in another/);
+  for (const line of ["(6000,0) (9000,-1500)", "(6000,0) arc (9000,-3000) radius 3000"])
+    expect(measure(next(line, far.replace("at 300", "at 400"))).openings.fromOtherWalls).toBe("V");
+  for (const line of ["(6000,0) (9000,-1500)", "(6000,0) arc (9000,-3000) radius 3000"])
+    expect(measure(next(line, far.replace("at 300", "at 1600"))).openings.status).toBe("none in this wall");
+});
+
+it("stops an extension where no wall carries the face on", () => {
+  const to = (extend: number, meets?: string[]) => basis(end(0, 0), end(6000, 0, { extend, meets }));
+  // A free end, and 75 mistyped as 750 at a corner.
+  noNet(only(alone(), ask([to(10_000)])), "ends", /end 2 runs on past the end of n, where no wall/);
+  noNet(only(alone(), ask([to(1)])), "ends", /end 2 runs on past the end of n, where no wall/);
+  const typo = structuredClone(order);
+  typo.bases[1].ends[0].extend = 750;
+  noNet(measure(example, typo).bases[1], "ends", /end 1 runs on past the far side of west/);
+  typo.bases[1].ends[0].extend = 76;
+  noNet(measure(example, typo).bases[1], "ends", /end 1 runs on past the far side of west/);
+  // Short of the far side is the request's own choice.
+  typo.bases[1].ends[0].extend = 40;
+  expect(measure(example, typo).bases[1].netMm2).toBe(6115 * 2700 - 1_800_000);
+  // Inside the wall itself an extension is only another way to write the end.
+  expect(only(alone(), ask([basis(end(0, 0), end(5000, 0, { extend: 1000 }))])).netMm2).toBe(14_400_000);
+
+  // A wall with a gap before it, or that stops behind the face, carries nothing on.
+  const j = (line: string, thickness = 100) =>
+    alone(`${WINDOW}\nwall id=j partition thickness ${thickness} { ${line} }`);
+  noNet(only(j("(6300,-1000) (6300,2000)"), ask([to(300, ["j"])])), "ends", /where no wall carries the face on/);
+  noNet(only(j("(6000,-3000) (6000,-50)", 60), ask([to(30, ["j"])])), "ends", /where no wall carries the face on/);
+  noNet(only(j("(6000,90) (6000,2000)"), ask([to(50, ["j"])])), "ends", /where no wall carries the face on/);
+  // The outside corner of a thinner wall is a real one.
+  const thin = ask([to(30, ["j"])], { side: { toward: [3000, -1000] } });
+  expect(only(j("(6000,0) (6000,3000)", 60), thin).netMm2).toBe(6030 * 2700 - 1_800_000);
+
+  // Naming a partition does not join the two stretches beside it.
+  const tee = j("(4500,0) (4500,3000)");
+  noNet(
+    only(tee, ask([basis(end(0, 0), end(4400, 0, { extend: 1600, meets: ["j"] }))])),
+    "ends",
+    /j stands against it between the ends/,
+  );
+  // An end in the partition itself can name it.
+  expect(only(tee, ask([basis(end(0, 0), end(4500, 0, { meets: ["j"] }))])).netMm2).toBe(4500 * 2700 - 1_800_000);
+});
+
+it("looks for a pitched roof on every storey the wall can reach", () => {
+  const house = (wall: string, storey: string, roof = "ridge x pitch 35 eaves 2400", status = "") => `plan "P" {
+  units mm
+  level 0 { wall id=n partition thickness 100 height 2700 { (0,0) (6000,0) } }
+  level 1${storey} {
+    wall id=n partition thickness 100 height ${wall} { (0,0) (6000,0) }
+    ${WINDOW}
+  }
+  level 2 height 2700 {
+    wall id=up partition thickness 100 { (0,0) (6000,0) }
+    roof polygon (-500,-500) (6500,-500) (6500,4500) (-500,4500) ${roof}${status}
+  }
+}`;
+  const on = (level: number) => ask(undefined, { level });
+  const low = measure(house("2700", " height 2700"), on(1));
+  expect(low.bases[0].netMm2).toBe(14_400_000);
+  // It names the storeys it looked at, not the whole plan.
+  expect(low.top).toEqual({ shape: "level", source: "no pitched roof on storey 0, 1" });
+  noNet(only(house("2701", " height 2700"), on(1)), "top", /roof_1 may cut the top/);
+  noNet(only(house("2700", ""), on(1)), "top", /roof_1 may cut the top/);
+  const stated = { ...on(1), top: { shape: "level", source: "Section 2" } };
+  expect(only(house("5400", " height 2700"), stated).netMm2).toBe(6000 * 5400 - 1_800_000);
+  // A roof on a storey below may be carried up past this one.
+  const below = house("2700", " height 2700").replace("level 2 height", "level -1 height");
+  noNet(only(below, on(1)), "top", /roof_1 may cut the top/);
+  // A flat roof with a height, or one to be taken down, cuts nothing.
+  expect(only(house("5400", " height 2700", "eaves 2800"), on(1)).netMm2).toBe(6000 * 5400 - 1_800_000);
+  noNet(only(house("5400", " height 2700", ""), on(1)), "top", /roof_1 may cut the top/);
+  const down = house("5400", " height 2700", undefined, " status demolish");
+  expect(only(down, on(1)).netMm2).toBe(6000 * 5400 - 1_800_000);
+});
+
+it("rounds each area once, to the whole mm²", () => {
+  for (const [x, y] of [
+    [5000, 3333],
+    [4999, 1777],
+    [-3001, 5003],
+  ] as const) {
+    const source = alone(
+      "window id=W on n at center width 1201 sill 901 head 2402",
+      "height 2701",
+      `(0,0) (${x},${y})`,
+    );
+    const row = only(source, ask([basis(end(0, 0), end(x, y))], { side: { toward: [-y * 2, x * 2] } }));
+    // Integer arithmetic under one root: gross² = (x² + y²) × 2701².
+    const gross = Math.sqrt((x * x + y * y) * 2701 * 2701);
+    expect(row.grossMm2).toBe(Math.round(gross));
+    expect(row.deductions[0].areaMm2).toBe(1201 * 1501);
+    expect(row.netMm2).toBe(Math.round(gross - 1201 * 1501));
+  }
+
+  // 2700.5 × 6000.5 is 16,204,350.25 and the window 0.7 × 1501 is 1050.7. The net is 16,203,299.55, so 16,203,300.
+  const halves = alone("window id=W on n at center width 0.7 sill 900 head 2401", "height 2700.5", "(0,0) (6000.5,0)");
+  const row = only(halves, ask([basis(end(0, 0), end(6000.5, 0))]));
+  expect([row.grossMm2, row.deductions[0].areaMm2, row.netMm2]).toEqual([16_204_350, 1051, 16_203_300]);
+});
+
+it("checks each opening against the wall it stands in", () => {
+  const openings: [string, RegExp][] = [
+    ["window id=V on n at 300 from start width 1200 sill 900 head 2400", /V runs past the wall/],
+    ["window id=V on n at 5700 from start width 1200 sill 900 head 2400", /V runs past the wall/],
+    ["window id=V at (2500,900) width 1200 sill 900 head 2400", /V does not stand in the wall/],
+  ];
+  for (const [clause, reason] of openings) noNet(only(alone(clause)), "openings", reason);
+  const lost = measure(alone("window id=V at (2500,0) width 1200 wall other sill 900 head 2400"));
+  noNet(lost.bases[0], "openings", /no wall is known for V/);
+  expect(lost.openings.status).toBe("not checked");
+
+  // Right up to the top of the wall, and down to the floor.
+  expect(only(alone("window id=V on n at center width 1000 sill 0 head 2700")).netMm2).toBe(5000 * 2700);
+  expect(only(alone("opening id=V on n at center width 1000 head 2700")).netMm2).toBe(5000 * 2700);
+
+  // A side wall stands in front of part of the window.
+  const hidden = example.replace("W1 on north at 2500", "W1 on north at 650");
+  const inside = { ...order, side: { toward: [3000, 1000] } };
+  for (const row of measure(hidden, inside).bases) noNet(row, "openings", /a wall stands in front of W1/);
+  expect(measure(hidden, order).bases[0].netMm2).toBe(14_400_000);
+
+  // A long list of questions is cut short, and says so.
+  const rows = Array.from({ length: 12 }, (_, i) => `window id=V${i} on n at ${300 + i * 450} from start width 300`);
+  const { pending } = only(alone(rows.join("\n")));
+  expect(pending).toHaveLength(9);
+  expect(pending[8].reason).toBe("4 more");
+  const name = "V".repeat(129);
+  expect(measure(alone(WINDOW.replace("id=W", `id=${name}`))).openings.reason).toMatch(/an opening name over 128/);
+  expect(only(alone(WINDOW.replace("id=W", `id=${name.slice(1)}`))).netMm2).toBe(14_400_000);
+});
+
+it("starts a door on a stair landing at the landing", () => {
+  // The landing is 6 of 13 risers up a 2350 climb.
+  const source = (head: number) => `plan "P" {
+  units mm
+  level -1 height 2350 {
+    wall id=n exterior thickness 300 height 2350 { (8000,150) (11000,150) }
+    stair id=st6 dir up width 1000 {
+      flight at (8300,2000) size 1000x1300
+      landing at (8300,300) size 2260x1700
+      flight at (9560,2000) size 1000x1560
+    }
+    door id=front at (9430,150) width 1010 wall n on st6.landing swing in head ${head}
+  }
+  level 0 { wall id=g exterior thickness 300 { (8000,150) (11000,150) } }
+}`;
+  const request = ask([basis(end(8000, 150), end(11000, 150))], { level: -1, side: { toward: [9000, 2000] } });
+  const row = only(source(1200), request);
+  expect(row.deductions).toMatchObject([{ id: "front", widthMm: 1010, heightMm: 1200, areaMm2: 1_212_000 }]);
+  expect(measure(source(1200), request).openings.rows[0].sillMm).toBeCloseTo((6 * 2350) / 13, 2);
+  noNet(only(source(2100), request), "openings", /front is higher than the wall/);
+});
+
+it("measures one straight run of a wall that has more", () => {
+  const bend = (rest: string) => alone(WINDOW, "height 2700", rest);
+  const near = ask([basis(end(0, 0), end(5950, 0))]);
+  expect(only(bend("(0,0) (6000,0) (6000,4000)"), near).netMm2).toBe(5950 * 2700 - 1_800_000);
+  // The ends are on two runs, and then on the curved one.
+  noNet(only(bend("(0,0) (6000,0) (6000,4000)"), ask([basis(end(0, 0), end(6000, 3000))])), "ends", /not all on one/);
+  const curve = bend("(0,0) (6000,0) arc (9000,3000) radius 3000");
+  noNet(only(curve, ask([basis(end(6000, 0), end(9000, 3000))])), "ends", /no one straight run/);
+  noNet(only(bend("(0,0) arc (6000,0) radius 4000")), "ends", /no one straight run/);
+
+  // Only walls that stand on this storey count as neighbours.
+  const upstairs = `plan "P" {\n  units mm\n  level 1 height 2700 {\n${alone().split("\n").slice(2, -2).join("\n")}\n}
+  level 2 { wall id=p partition thickness 100 { (4500,0) (4500,3000) } }\n}`;
+  expect(only(upstairs, ask(undefined, { level: 1 })).netMm2).toBe(14_400_000);
+
+  // A boundary opened along its whole length is no wall, whether it is measured or meets the one that is.
+  const rooms = `room id=a at (0,0) size 3000x3000 label "A" uses living
+room id=b at (3000,0) size 3000x3000 label "B" uses kitchen
+room id=c at (0,3000) size 6000x2000 label "C" uses hall`;
+  const derived = (open: string) => `${rooms}\nwalls from rooms exterior 200 partition 100 {\n${open}\n}`;
+  const open = "open between a and b";
+  const along = ask([basis(end(3000, 200), end(3000, 2800))], { wall: "a|b", side: { toward: [1000, 1000] } });
+  noNet(only(plan(derived(open)), along), "wall", /left open between two rooms/);
+  noNet(only(plan(derived(`${open} width 1200`)), along), "wall", /left open between two rooms/);
+  const beside = ask([basis(end(100, 0), end(5900, 0))], { side: { toward: [2000, 1000] } });
+  noNet(only(alone(`${WINDOW}\n${derived("")}`), beside), "ends", /a\|b stands against it/);
+  expect(only(alone(`${WINDOW}\n${derived(open)}`), beside).netMm2).toBe(5800 * 2700 - 1_800_000);
+});
+
+it("holds every part of a request to its limit", () => {
+  const long = "x".repeat(129);
+  const ends = (more: Json) => ask([basis(end(0, 0, more))]);
+  const wrong: [Json, RegExp][] = [
+    [null, /the request must be an object/],
+    [[], /the request must be an object/],
+    [ask(undefined, { level: 1.5 }), /level must be/],
+    [ask([], {}), /expected 1 to 8 bases/],
+    [ask(Array.from({ length: 9 }, (_, i) => basis(undefined, undefined, `B${i}`))), /expected 1 to 8 bases/],
+    [ask([{ name: "B", ends: [end(0, 0)] }]), /B needs two ends/],
+    [ask([basis(undefined, undefined, long)]), /name must be 1 to 128/],
+    [ask(undefined, { wall: long }), /wall must be 1 to 128/],
+    [ask(undefined, { project: 7 }), /project must be 1 to 128/],
+    [ask(undefined, { side: { toward: [1, Number.NaN] } }), /toward must be a point/],
+    [ask(undefined, { side: { toward: [1, 2, 3] } }), /toward must be a point/],
+    [ask(undefined, { top: { shape: "flat", source: "x" } }), /top.shape must be level or sloping/],
+    [ask(undefined, { top: { shape: "level" } }), /top needs source/],
+    [ends({ extend: 10_001 }), /extend must be 0 to 10000/],
+    [ends({ extend: "75" }), /extend must be 0 to 10000/],
+    [ends({ source: long }), /source must be 1 to 128/],
+    [ends({ meets: "west" }), /meets must list up to 8/],
+    [ends({ meets: Array.from({ length: 9 }, (_, i) => `w${i}`) }), /meets must list up to 8/],
+    [ends({ meets: [""] }), /meets must be 1 to 128/],
+  ];
+  for (const [request, reason] of wrong) expect(() => measureFace(alone(), request)).toThrow(reason);
+  // At the limit each of them is read.
+  const eight = Array.from({ length: 8 }, (_, i) => basis(undefined, undefined, `${i}${"x".repeat(127)}`));
+  expect(measure(alone(), ask(eight)).bases.map((b: Json) => b.netMm2)).toEqual(eight.map(() => 14_400_000));
+  const full = Array.from(
+    { length: 64 },
+    (_, i) => `window on n at ${50 + i * 90} from start width 60 sill 900 head 2400`,
+  );
+  expect(only(alone(full.join("\n"))).netMm2).toBe(16_200_000 - 64 * 60 * 1500);
+});
+
 it("prints the report and fails the command while a net area is missing", () => {
   const [out, err] = [vi.fn(), vi.fn()];
   expect(main([`${dir}face.arch`, `${dir}face.json`], out, err)).toBe(0);
@@ -314,4 +564,25 @@ it("prints the report and fails the command while a net area is missing", () => 
   expect(main([`${dir}face.arch`, `${dir}face.arch`], out, err)).toBe(1);
   expect(err).toHaveBeenCalledTimes(2);
   expect(out).toHaveBeenCalledTimes(2);
+
+  const folder = mkdtempSync(join(tmpdir(), "face-"));
+  const file = (name: string, text: string) => {
+    writeFileSync(join(folder, name), text);
+    return join(folder, name);
+  };
+  const json = JSON.stringify(order);
+  const sizes: [string, string, number, RegExp | undefined][] = [
+    [example, json.padEnd(8192), 0, undefined],
+    [example, json.padEnd(8193), 1, /the request is too large/],
+    [example, json.padEnd(8192 * 3 + 1), 1, /the request is too large/],
+    [example.padEnd(65_536 * 3 + 1), json, 1, /the plan is too large/],
+  ];
+  for (const [source, request, code, reason] of sizes) {
+    const fail = vi.fn();
+    expect(main([file("plan.arch", source), file("request.json", request)], vi.fn(), fail)).toBe(code);
+    if (reason) expect(fail.mock.calls[0]![0]).toMatch(reason);
+    else expect(fail).not.toHaveBeenCalled();
+  }
+  // A plan of more characters than that is read as a file and refused as a plan.
+  expect(measureFace(example.padEnd(65_537), order).openings.reason).toMatch(/oversized/);
 });

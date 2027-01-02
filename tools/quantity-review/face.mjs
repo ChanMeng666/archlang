@@ -131,11 +131,31 @@ function neighboursOf(wall, run, walls) {
   );
 }
 
+// A straight piece `half` wide on each side of p-q, and `past` longer at each end, as four corners.
+function bodyOf(p, q, d, half, past) {
+  return [p, q].flatMap((v, k) =>
+    [-1, 1].map((m) => ({
+      s: v.s + (k ? 1 : -1) * d.s * past - m * d.c * half,
+      c: v.c + (k ? 1 : -1) * d.c * past + m * d.s * half,
+    })),
+  );
+}
+// Two such shapes, one along the frame and one along `d`, overlap unless a line along either separates them.
+function overlapping(body, box, d) {
+  return [(v) => v.c, (v) => v.s, (v) => v.s * d.s + v.c * d.c, (v) => v.c * d.s - v.s * d.c].every((axis) => {
+    const [a, b] = [body.map(axis), box.map(axis)];
+    return Math.min(...a) < Math.max(...b) - SAME && Math.max(...a) > Math.min(...b) + SAME;
+  });
+}
+
+// The two ends of the run in a frame, the lower station first.
+const endsIn = (frame, run) => [run.from, run.to].map((e) => frame.place(e).s).sort((a, b) => a - b);
+
 // How one neighbour stands against the face between `lo` and `hi`. `half` is half this wall's thickness, so
 // the face is the line `c = half`. A wall can be drawn up to half its thickness past its last point.
 function contactOf(edge, frame, half, lo, hi, run) {
   const [p, q] = [frame.place(edge.from), frame.place(edge.to)];
-  const ends = [run.from, run.to].map((e) => frame.place(e).s).sort((a, b) => a - b);
+  const ends = endsIn(frame, run);
   // A bend or corner that is not square has no one end, once the measurement reaches the end of the wall.
   const atCorner = () =>
     [p, q].some(({ s, c }) =>
@@ -161,30 +181,35 @@ function contactOf(edge, frame, half, lo, hi, run) {
     if (!overlaps(s0, s1) || c0 - edge.half > half + SAME) return undefined;
     const covers = c1 + edge.half > half + SAME;
     const corner = c1 + edge.half >= -half - SAME && ends.some((e) => s0 <= e + SAME && s1 >= e - SAME);
-    return covers || corner ? { s0, s1, covers } : undefined;
+    if (!covers && !corner) return undefined;
+    // At which ends of the run it carries the face on past the last point: it touches the wall there, and is
+    // as far forward as the face or turns the corner from that very point.
+    const touches = c0 <= half + SAME && c1 >= -half - SAME;
+    const carries = ends.map(
+      (e) =>
+        touches &&
+        s0 <= e + SAME &&
+        s1 >= e - SAME &&
+        (c1 + edge.half >= half - SAME || [p, q].some((v) => Math.hypot(v.s - e, v.c) <= SAME)),
+    );
+    return { s0, s1, covers, carries };
   }
-  // At a slant: the face meets the wall's body unless a line along either of them separates the two.
-  const body = [p, q].flatMap((v, k) =>
-    [-1, 1].map((m) => ({
-      s: v.s + ((k ? 1 : -1) * d.s - m * d.c) * edge.half,
-      c: v.c + ((k ? 1 : -1) * d.c + m * d.s) * edge.half,
-    })),
-  );
-  const face = [lo, hi].map((s) => ({ s, c: half }));
-  const apart = [(v) => v.c, (v) => v.s, (v) => v.s * d.s + v.c * d.c, (v) => v.c * d.s - v.s * d.c].some((axis) => {
-    const [a, b] = [body.map(axis), face.map(axis)];
-    return Math.min(...a) >= Math.max(...b) - SAME || Math.max(...a) <= Math.min(...b) + SAME;
-  });
-  return apart && !atCorner() ? undefined : { unsettled: "meets it at a slant" };
+  const body = bodyOf(p, q, d, edge.half, edge.half);
+  // The face is a line, so give it the depth of a length that counts as nothing.
+  const face = [lo, hi].flatMap((s) => [-2, 2].map((m) => ({ s, c: half + m * SAME })));
+  return overlapping(body, face, d) || atCorner() ? { unsettled: "meets it at a slant" } : undefined;
 }
 
 // ── The openings. Width, sill and head must all be written. ──
+// An opening in another wall, or round a bend of this one, can still cut into this wall where they meet.
 function openingsOf(elements, wall, run) {
-  const unhosted = elements.filter((e) => ["door", "window", "opening"].includes(e.kind) && !e.host);
-  const hosted = elements.filter((e) => e.host?.wallId === wall.id && onRun(run, e.host.a) && onRun(run, e.host.b));
-  check(!unhosted.length, `no wall is known for ${listed(unhosted.map((e) => e.id))}`);
+  const all = elements.filter((e) => ["door", "window", "opening"].includes(e.kind));
+  const unhosted = all.filter((e) => !e.host);
+  check(!unhosted.length, `no wall is known for ${listed(unhosted.map((e) => e.id.slice(0, maxName)))}`);
+  const mine = (e) => e.host.wallId === wall.id && onRun(run, e.host.a) && onRun(run, e.host.b);
+  const hosted = all.filter(mine);
   check(hosted.length <= maxOpenings, `more than ${maxOpenings} openings in this wall`);
-  return hosted.map((e) => {
+  const own = hosted.map((e) => {
     check(e.id.length <= maxName, `an opening name over ${maxName} characters`);
     const missing = [
       ...(e.kind === "window" && !e._sillAuthored ? ["sill"] : []),
@@ -193,10 +218,28 @@ function openingsOf(elements, wall, run) {
     // A door stands on the floor, or on the stair landing it was placed on.
     return { id: e.id, kind: e.kind, at: e.at, width: e.width, bottom: e.sill ?? 0, top: e.head, missing };
   });
+  return { own, others: all.filter((e) => !mine(e)) };
+}
+
+// The openings of other walls whose cut reaches into this wall between `lo` and `hi`.
+function cutInto(others, frame, half, lo, hi) {
+  const wall = [lo, hi].flatMap((s) => [-half, half].map((c) => ({ s, c })));
+  const hit = others.filter(({ at, width, host }) => {
+    const o = frame.place(at);
+    const [deep, wide] = [host.thickness / 2, width / 2];
+    // In a curved wall the jambs turn with it. Nothing of the cut is farther out than this.
+    if (host.arc)
+      return Math.hypot(Math.max(lo - o.s, 0, o.s - hi), Math.max(Math.abs(o.c) - half, 0)) < deep + wide - SAME;
+    const [a, b] = [frame.place(host.a), frame.place(host.b)];
+    const length = Math.hypot(b.s - a.s, b.c - a.c);
+    const d = { s: (b.s - a.s) / length, c: (b.c - a.c) / length };
+    return overlapping(bodyOf(o, o, d, deep, wide), wall, d);
+  });
+  return hit.map((e) => e.id.slice(0, maxName));
 }
 
 // ── One basis: two ends, one length, one gross area, its openings and the net. ──
-function measure(basis, { wall, run, neighbours, toward, openings, shared }) {
+function measure(basis, { wall, run, neighbours, toward, openings, others, shared }) {
   const pending = [];
   const wait = (about, reason) => pending.push({ about, reason });
   const [first, second] = basis.ends;
@@ -220,25 +263,32 @@ function measure(basis, { wall, run, neighbours, toward, openings, shared }) {
 
   const frame = frameOf(first.at, second.at, toward);
   const [lo, hi] = [-first.extend, frame.length + second.extend];
-  const met = [new Set(), new Set()];
-  const unnamed = [new Set(), new Set()];
+  const reach = endsIn(frame, run);
+  const [met, unnamed, past] = [0, 1, 2].map(() => [new Set(), new Set()]);
+  const carried = [false, false];
   const unsettled = new Map();
   const covered = [];
+  const outside = (k, e) => (k ? e > reach[1] + SAME : e < reach[0] - SAME);
   for (const edge of neighbours) {
     const contact = contactOf(edge, frame, half, lo, hi, run);
     if (!contact) continue;
-    const { s0, s1 } = contact;
-    const near = contact.unsettled
+    const { s0, s1, covers, carries } = contact;
+    // Only a wall the measurement stops in can be named. One it passes through splits the face.
+    const near = contact.unsettled ? [] : [0, 1].filter((k) => s0 <= [lo, hi][k] + SAME && s1 >= [lo, hi][k] - SAME);
+    const beyond = contact.unsettled
       ? []
-      : [s0 <= SAME && s1 >= lo - SAME, s1 >= frame.length - SAME && s0 <= hi + SAME].flatMap((hit, k) =>
-          hit ? [k] : [],
-        );
-    if (!near.length) {
-      const why = contact.unsettled ?? "stands against it between the ends";
-      unsettled.set(why, new Set(unsettled.get(why)).add(edge.id));
+      : [0, 1].filter((k) => carries[k] && outside(k, [lo, hi][k]) && !near.includes(k));
+    for (const k of near) {
+      (basis.ends[k].meets.includes(edge.id) ? met : unnamed)[k].add(edge.id);
+      if (carries[k]) carried[k] = true;
     }
-    for (const k of near) (basis.ends[k].meets.includes(edge.id) ? met : unnamed)[k].add(edge.id);
-    if (near.length && contact.covers) covered.push(contact);
+    for (const k of beyond) past[k].add(edge.id);
+    if (near.length && covers) covered.push(contact);
+    if (!near.length && !beyond.length) {
+      const why = contact.unsettled ?? "stands against it between the ends";
+      if (!unsettled.has(why)) unsettled.set(why, new Set());
+      unsettled.get(why).add(edge.id);
+    }
   }
   for (const [why, ids] of unsettled) {
     const fix = why.startsWith("stands") ? ". Measure the face on each side of it as a basis of its own" : "";
@@ -250,28 +300,33 @@ function measure(basis, { wall, run, neighbours, toward, openings, shared }) {
         "ends",
         `end ${k + 1} falls where ${listed([...unnamed[k]])} joins. Name it in meets if the measurement does run to this point`,
       );
-    const idle = end.meets.filter((id) => !met[k].has(id) && !unnamed[k].has(id));
+    if (past[k].size) wait("ends", `end ${k + 1} runs on past the far side of ${listed([...past[k]])}`);
+    else if (outside(k, [lo, hi][k]) && !carried[k])
+      wait("ends", `end ${k + 1} runs on past the end of ${wall.id}, where no wall carries the face on`);
+    const idle = end.meets.filter((id) => ![met, unnamed, past].some((ids) => ids[k].has(id)));
     if (idle.length) wait("ends", `end ${k + 1} names ${listed(idle)}, which does not join there`);
   }
   if (!pending.length) row.lengthMm = thousandth(hi - lo);
   pending.push(...shared);
   if (pending.length) return row;
-  row.grossMm2 = thousandth(row.lengthMm * wall.height.mm);
+  // Every figure is rounded once, from the exact lengths, to the whole mm².
+  const gross = (hi - lo) * wall.height.mm;
+  row.grossMm2 = Math.round(gross);
 
+  const foreign = cutInto(others, frame, half, lo, hi);
+  if (foreign.length) wait("openings", `${listed(foreign)}, in another stretch of wall, cuts into this one`);
   const cuts = [];
   for (const { id, at, width, bottom, top, missing } of openings) {
     const { s, c } = frame.place(at);
     const [from, to] = [s - width / 2, s + width / 2];
     if (Math.min(hi, to) - Math.max(lo, from) <= SAME) continue;
-    const ends = [run.from, run.to].map((p) => frame.place(p).s).sort((a, b) => a - b);
-    if (Math.abs(c) > SAME || from < ends[0] - SAME || to > ends[1] + SAME)
-      wait("openings", `${id} runs past the wall`);
+    if (Math.abs(c) > SAME) wait("openings", `${id} does not stand in the wall`);
+    else if (from < reach[0] - SAME || to > reach[1] + SAME) wait("openings", `${id} runs past the wall`);
     else if (from < lo - SAME || to > hi + SAME) wait("openings", `an end of this basis cuts through ${id}`);
     else if (covered.some((j) => Math.min(to, j.s1) - Math.max(from, j.s0) > SAME))
       wait("openings", `a wall stands in front of ${id}`);
     if (missing.length) wait("openings", `${id} has no written ${missing.join(" or ")}`);
-    else if (!(bottom >= 0 && top > bottom && top <= wall.height.mm))
-      wait("openings", `${id} does not fit the wall's height`);
+    else if (top > wall.height.mm + SAME) wait("openings", `${id} is higher than the wall`);
     cuts.push({ id, from, to, bottom, top, missing });
   }
   for (const [i, a] of cuts.entries())
@@ -289,13 +344,15 @@ function measure(basis, { wall, run, neighbours, toward, openings, shared }) {
         : pending;
     return row;
   }
-  row.deductions = cuts
-    .sort((a, b) => a.from - b.from || a.bottom - b.bottom)
-    .map(({ id, from, to, bottom, top }) => {
-      const [widthMm, heightMm] = [thousandth(to - from), thousandth(top - bottom)];
-      return { id, fromFirstEndMm: thousandth(from - lo), widthMm, heightMm, areaMm2: thousandth(widthMm * heightMm) };
-    });
-  row.netMm2 = thousandth(row.deductions.reduce((mm2, d) => mm2 - d.areaMm2, row.grossMm2));
+  cuts.sort((a, b) => a.from - b.from || a.bottom - b.bottom);
+  row.deductions = cuts.map(({ id, from, to, bottom, top }) => ({
+    id,
+    fromFirstEndMm: thousandth(from - lo),
+    widthMm: thousandth(to - from),
+    heightMm: thousandth(top - bottom),
+    areaMm2: Math.round((to - from) * (top - bottom)),
+  }));
+  row.netMm2 = Math.round(cuts.reduce((mm2, { from, to, bottom, top }) => mm2 - (to - from) * (top - bottom), gross));
   return row;
 }
 
@@ -317,19 +374,24 @@ function bareLength({ wall, run, neighbours, toward }) {
   return hi - lo > SAME ? { mm: thousandth(hi - lo) } : { mm: null, reason: "other walls cover it" };
 }
 
-// A wall has one height in the plan, so a roof that is not flat leaves its top edge open.
-function roofsOver(storeys, level) {
-  return storeys
-    .filter((s) => level === null || s.level <= level)
-    .flatMap(({ ir }) => ir.elements)
+// A wall has one height in the plan, so a roof that is not flat leaves its top edge open. A wall that may
+// stand higher than its own storey can reach a roof written on one above.
+function roofsOver(storeys, { level, height }) {
+  const { ir } = storeys.find((s) => s.level === level);
+  const taller = !ir._heightWritten || height.mm > ir.storeyHeight + SAME;
+  const looked = storeys.filter((s) => taller || s.level <= level);
+  const roofs = looked
+    .flatMap((s) => s.ir.elements)
     .filter((e) => e.kind === "roof" && e.status !== "demolish" && !(e.eaves !== undefined && !e.surfaces));
+  const where = level === null ? "the plan" : `storey ${listed(looked.map((s) => s.level))}`;
+  return { roofs, where };
 }
 
-const notRead = [
-  "columns, fittings and finishes on the face",
-  "the sides and head of an opening",
-  "the ceiling, so the height is the wall's own",
-];
+// What the net area passes over, and which way that leaves it.
+const notCounted = {
+  notAdded: ["the sides, sill and head of each opening"],
+  notTakenOff: ["columns and fittings against the face", "the part of the face above a ceiling"],
+};
 
 export function measureFace(text, asked) {
   const request = requestOf(asked);
@@ -348,7 +410,7 @@ export function measureFace(text, asked) {
       netMm2: null,
       pending,
     })),
-    notRead,
+    ...notCounted,
   });
   const unread = (about, reason, rest) => report({ status: "not checked", reason }, [{ about, reason }], rest);
 
@@ -397,7 +459,7 @@ export function measureFace(text, asked) {
           ? "no height is written"
           : `the height is the ${height.from}'s, from floor to floor. Write this wall's own`,
     });
-  const roofs = roofsOver(layers, level);
+  const { roofs, where } = roofsOver(layers, wall);
   if (top?.shape === "sloping") shared.push({ about: "top", reason: "the top slopes, so the face is not a rectangle" });
   else if (roofs.length && !top)
     shared.push({
@@ -405,13 +467,15 @@ export function measureFace(text, asked) {
       reason: `${listed(roofs.map((r) => r.id))} may cut the top at a slope. Say in top whether it is level, and the source`,
     });
 
-  let openings = [];
+  let openings = { own: [], others: [] };
   let status;
   try {
     openings = openingsOf(layers.find((l) => l.level === level).ir.elements, wall, run);
+    const fromOtherWalls = cutInto(openings.others, side, half, 0, run.length);
     status = {
-      status: openings.length ? "found" : "none in this wall",
-      rows: openings.map((o) => ({
+      status: openings.own.length ? "found" : fromOtherWalls.length ? "only from another wall" : "none in this wall",
+      ...(fromOtherWalls.length && { fromOtherWalls: listed(fromOtherWalls) }),
+      rows: openings.own.map((o) => ({
         id: o.id,
         kind: o.kind,
         centre: [thousandth(o.at.x), thousandth(o.at.y)],
@@ -431,15 +495,17 @@ export function measureFace(text, asked) {
     thicknessMm: wall.thickness,
     side: { toward: [request.toward.x, request.toward.y], normal: [thousandth(side.n.x), thousandth(side.n.y)] },
     height: height.from === "wall" ? { mm: height.mm, from: height.from } : { mm: null, from: height.from },
-    top: top ?? (roofs.length ? null : { shape: "level", source: "no pitched roof in the plan" }),
+    top: top ?? (roofs.length ? null : { shape: "level", source: `no pitched roof on ${where}` }),
     lengths: {
       centreline,
       face: { ...bareLength(context), answers: "how much of this side no other wall covers, through its openings" },
       bases: { answers: "what the request asks to be measured, from its first end to its second" },
     },
     openings: status,
-    bases: request.bases.map((basis) => measure(basis, { ...context, openings, shared })),
-    notRead,
+    bases: request.bases.map((basis) =>
+      measure(basis, { ...context, openings: openings.own, others: openings.others, shared }),
+    ),
+    ...notCounted,
   };
 }
 
