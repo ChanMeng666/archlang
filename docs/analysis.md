@@ -1633,8 +1633,8 @@ Two rows of `sources.elements` from that command, then the first from `examples/
 | `span` | `start` and `end` in UTF-16 code units, as in a diagnostic: in JavaScript `source.slice(start, end)` is the text |
 | `file` | the imported file the offsets are measured in, named as a diagnostic names it. **Absent: the source you gave.** Never use a span without reading `file` first |
 | `written_as` | what the span covers: the element's own `statement`, its line of a `strip`, the `open between` clause that makes an opening, or `unknown` (a plugin's element whose statement is not found), which has no span |
-| `repeats` | `true` when the statement stands in a loop or a component. The same text can make other elements, so a change to it changes them all. To move one copy, change the `place` or the call, or write that element out on its own |
-| `placement` | the clause that places a door, window, opening or piece of furniture: `at (500,500)`, `on w1 at 900`, `in bath anchor top flush`, `against bath.top offset 600`. It is in the same file as `span`. A piece placed `against wall` and every other kind have none |
+| `repeats` | `true` when the statement stands in a loop or a component. The same text can make other elements, so a change to it changes them all. A row of `derived_walls[]` or `instances[]` says it too. To move one placed copy, see below |
+| `placement` | the clause that places a door, window, opening or piece of furniture: `at (500,500)`, `on w1 at 900`, `in bath anchor top flush`, `against bath.top offset 600`. It is in the same file as `span`. A piece placed `against wall` or drawn with `polygon`, and every other kind, have none |
 
 Elements that no statement of their own draws:
 
@@ -1642,8 +1642,11 @@ Elements that no statement of their own draws:
 - **In a component**, an element has the span of the statement in the component's body. For an
   element made by `place`, `sources.instances[]` gives the span of the `place` under the instance's
   name. A component called by name (`bed(3000, 300)`) has no such row: the call is not listed.
+  Changing the `place` moves that copy alone when its row has no `repeats`. When it has, the `place` stands in a loop or in
+  another component, and the change moves every copy made there: change the outermost `place` that has no `repeats` to move one
+  whole group, or write the element out on its own.
 - **A wall `walls from rooms` derives** is in `sources.derived_walls[]` by its name in
-  `derived_walls[]`, with the span of the whole statement. Move the rooms to move it.
+  `derived_walls[]`, with the span of the whole statement, and `repeats` when that stands in a component. Move the rooms to move it.
 
 `--select` always keeps `sources`, and `--room` and `--zone` do not narrow it. `--level` gives that
 storey's.

@@ -424,11 +424,11 @@ semantic facts: rooms, areas, adjacency, what doors connect
 **Examples**
 
 ```bash
-# each piece with the span of its statement and of the clause that places it, to write a change back
-$ archlang describe plan.arch --sources --select furniture --json
-
 # rooms, areas, adjacency, door connections, caption, freedom — confirm the plan means what you intended
 $ archlang describe plan.arch --json
+
+# each piece with the span of its statement and of the clause that places it, to write a change back
+$ archlang describe plan.arch --sources --select furniture --json
 
 # describe source piped on stdin, no temp file
 $ archlang describe - --json < plan.arch

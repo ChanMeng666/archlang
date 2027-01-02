@@ -38,6 +38,41 @@ suite("fixtureSizes", () => {
     expect(sized.front).toBeGreaterThan(10);
   }, 30_000);
 
+  it("`front_clear` is the depth at which `lint` starts to warn, for every word", () => {
+    const asked = { some: 0, none: 0 };
+    for (const f of sizes.fixtures) {
+      const { along, depth } = f.default_size ?? { along: 1000, depth: 500 };
+      // A plain box in front, `gap` mm from the edge opposite the back.
+      const warns = (gap: number) =>
+        lint(`plan "F" { room id=r at (0,0) size 30000x30000
+          furniture id=f ${f.category} at (9000,9000) size ${along}x${depth}
+          furniture id=g box at (9000,${9000 + depth + gap}) size ${along}x500 }`).some(
+          (d) => d.code === "W_FURN_CLEARANCE",
+        );
+      if (f.front_clear === null) {
+        asked.none++;
+        expect(warns(1), f.category).toBe(false);
+        continue;
+      }
+      asked.some++;
+      expect(warns(f.front_clear), `${f.category} with its clearance`).toBe(false);
+      // `lint` lets a front be 1 mm short, in every kind.
+      expect(warns(f.front_clear - 2), `${f.category} 2 mm short`).toBe(true);
+    }
+    expect(asked.some).toBeGreaterThan(10);
+    expect(asked.none).toBeGreaterThan(10);
+  }, 30_000);
+
+  it("the sizes are the ones before the plan's `grid` rounds them", () => {
+    const on50 = (size: string) =>
+      compile(`plan "F" { grid 50 furniture id=f desk at (0,0) size ${size} }`).diagnostics.map((d) => d.code);
+    expect(on50("20x600")).toContain("E_FURN_SIZE");
+    expect(on50("30x600")).not.toContain("E_FURN_SIZE");
+    const odd = sizes.fixtures.find((f) => f.default_size !== null && f.default_size.depth === 80)!;
+    const src = `plan "F" { grid 50 furniture id=f ${odd.category} at (0,0) }`;
+    expect(planToJson(src).json!.furniture[0]!.height).toBe(100);
+  });
+
   it("an alias has the figures of its family", () => {
     const by = new Map(sizes.fixtures.map((f) => [f.category, f]));
     const aliases = sizes.fixtures.filter((f) => f.alias_of !== undefined);

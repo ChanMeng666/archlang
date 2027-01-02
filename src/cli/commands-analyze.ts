@@ -51,7 +51,7 @@ import type {
   NextInput,
   NextItem,
 } from "../index.js";
-import { DESCRIBE_KEYS } from "../describe/select-keys.js";
+import { DESCRIBE_KEYS, SOURCES_KEY } from "../describe/select-keys.js";
 import { diffReport } from "../diff-report.js";
 import { keepResultsOf } from "../ir/side-table-reads.js";
 import { withSee } from "../spec-reference.js";
@@ -261,6 +261,9 @@ export function cmdDescribe(args: Args, io: CliIo): number {
     const flag = missingSelection ? "--select" : "--waste";
     return usageError(io, `${flag} requires more facts, ${action} --facts ${[...needed].join(",")}`);
   }
+  // The same for the sources, which a flag of their own asks for.
+  if (selected?.includes(SOURCES_KEY) && !args.sources)
+    return usageError(io, `--select ${SOURCES_KEY} requires --sources, add it`);
   // `--waste` feeds the quantities fact alone; asked for without it, it would silently do nothing.
   if (args.waste !== undefined) {
     const bad = wasteError(args.waste);
@@ -320,10 +323,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
         ...summary,
         diagnostics: summary.diagnostics.map((d) => diagnosticToJson(source, d)),
       };
-      // `--sources` names one key by itself, so `--select` never drops it.
-      const shaped = selected
-        ? { ...describeKeys(base, selected), ...(summary.sources ? { sources: summary.sources } : {}) }
-        : base;
+      const shaped = selected ? describeKeys(base, selected) : base;
       // The markers ride OUTSIDE `--select` — a narrowed read must always be able to
       // tell that it is narrowed.
       emitJson(

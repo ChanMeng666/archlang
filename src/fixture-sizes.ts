@@ -4,12 +4,12 @@
  * program that places pieces and has to know how large one is before it stands in a plan.
  *
  * Nothing is stated here: each figure is read from where the compiler and `lint` read it (`src/fixtures-catalog.ts`,
- * the default ruleset, `MODEL_RANGE_MM`). Built on call, so a bundle that never calls it carries none of it, and no
+ * the default ruleset, `MODEL_RANGE_MM`), and is the one before the plan's `grid` rounds it. Built on call, so a bundle that never calls it carries none of it, and no
  * page of the playground does.
  */
 import { canonicalFixture } from "./elements/fixture-families.js";
-import { frontClearanceMm } from "./fixtures-catalog-facts.js";
 import { CATALOG_CATEGORIES, defaultFootprint } from "./fixtures-catalog.js";
+import { frontNeedMm } from "./lint/clearance-measure.js";
 import { DEFAULT_RULESET } from "./lint/ruleset.js";
 import { ADULT_BEDS, judgedFootprint } from "./lint/rules/footprint.js";
 import { MODEL_RANGE_MM } from "./num-format.js";
@@ -37,7 +37,8 @@ export interface FixtureSize {
 /** {@link fixtureSizes}: the catalogue's figures, and the limits every size is held to. */
 export interface FixtureSizes {
   units: "mm";
-  /** A written side is more than `over` (`E_FURN_SIZE`) and at most `up_to` (`E_OUT_OF_RANGE`), whatever the word. */
+  /** A written side is more than `over` (`E_FURN_SIZE`) and at most `up_to` (`E_OUT_OF_RANGE`), whatever the word,
+   *  once the plan's `grid` has rounded it: on `grid 50` a written 20 becomes 0 and is refused. */
   size_limits: { over: number; up_to: number };
   /** One row a word, aliases included, in the order of `buildManifest().fixtureCategories`' catalogue. */
   fixtures: FixtureSize[];
@@ -59,7 +60,7 @@ export function fixtureSizes(): FixtureSizes {
       const family = canonicalFixture(category);
       const size = defaultFootprint(category);
       const judged = judgedFootprint(category);
-      const front = frontClearanceMm(category);
+      const front = frontNeedMm(DEFAULT_RULESET, category);
       return {
         category,
         ...(family !== undefined && family !== category ? { alias_of: family } : {}),

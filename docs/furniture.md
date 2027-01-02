@@ -759,6 +759,9 @@ use. There is one row a word, in `fixtures`:
 
 `size_limits` holds for every kind: each side is more than `over` and at most `up_to` mm.
 
+Every size here is the one before the plan's `grid` rounds it, and the limits are checked after. On `grid 50` a written
+side of 20 becomes 0, which is refused ([`E_FURN_SIZE`](error-codes.md)), and the default 80 of a kind becomes 100.
+
 ### The fixture libraries
 
 Two importable libraries package the standard pieces at typical residential sizes, for

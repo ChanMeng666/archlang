@@ -855,12 +855,12 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     output: "facts (JSON or a summary), narrowed by --room/--zone/--select/--level",
     examples: [
       {
-        cmd: "archlang describe plan.arch --sources --select furniture --json",
-        note: "each piece with the span of its statement and of the clause that places it, to write a change back",
-      },
-      {
         cmd: "archlang describe plan.arch --json",
         note: "rooms, areas, adjacency, door connections, caption, freedom — confirm the plan means what you intended",
+      },
+      {
+        cmd: "archlang describe plan.arch --sources --select furniture --json",
+        note: "each piece with the span of its statement and of the clause that places it, to write a change back",
       },
       { cmd: "archlang describe - --json < plan.arch", note: "describe source piped on stdin, no temp file" },
       {

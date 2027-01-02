@@ -312,6 +312,12 @@ describe("describe with `select`", () => {
       expect(real).not.toContain(fact);
       expect(await refusal({ select: fact })).toContain("this tool does not compute");
     }
+    // `sources` is asked for by an option of its own, which the sentence names.
+    expect(real).not.toContain("sources");
+    const sources = await refusal({ select: "rooms,sources" });
+    expect(sources).toContain("this tool does not compute");
+    expect(sources).toContain("`archlang describe --sources`");
+    expect(await refusal({ select: "source" })).not.toContain("did you mean");
     expect(await refusal({ select: "levels", room: "hall" })).toContain("leave out `room` and `level`");
     for (const select of ["", " , "]) expect(await refusal({ select })).toContain("names no field");
   });
