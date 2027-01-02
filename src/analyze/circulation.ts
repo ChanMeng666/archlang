@@ -65,7 +65,7 @@ import {
   isLivingOrDining,
   r2,
   landedOn,
-  runsInFrame,
+  passageStorey,
   shaftsInFrame,
   bfsNearest,
   widestBottleneck,
@@ -266,6 +266,7 @@ function pinchOn(
   widest: Float64Array,
   pred: Int32Array,
   cells: readonly number[],
+  starts?: WidthStarts,
 ): { line: PassagePinch; room: number } | undefined {
   if (!g.pinches) return undefined;
   let at = -1;
@@ -275,6 +276,8 @@ function pinchOn(
   for (; at >= 0; at = pred[at]!) {
     const line = g.pinches.get(at);
     if (line?.width === width) return { line, room: g.roomIdx[at]! };
+    const first = pred[at]! < 0 ? starts?.lines.get(at) : undefined;
+    if (first?.width === width) return { line: first, room: g.roomIdx[at]! };
   }
   return undefined;
 }
@@ -404,6 +407,7 @@ export function computeCirculation(
   // Every sample in the nav extent's own frame, so a translation moves no fact (see
   // `toExtentFrame` for the one ulp-level exception).
   const origin = extentOrigin(rooms);
+  const written = walls;
   ({ rooms, walls, doors, openings, furniture, verticals, voids } = toExtentFrame(origin, {
     rooms,
     walls,
@@ -414,7 +418,7 @@ export function computeCirculation(
     voids,
   }));
   const shafts = shaftsInFrame(origin, landed);
-  const runGaps = runsInFrame(origin, openRuns);
+  const storey = passageStorey(origin, written, openRuns);
   const noteSides = (key: string, held: ReturnType<typeof pinchOn>): void => {
     if (!held || !share.passages) return;
     const back = (p: Point): Point => ({ x: p.x + origin.x, y: p.y + origin.y });
@@ -437,7 +441,7 @@ export function computeCirculation(
     stats,
     share.deadEnds,
     solids,
-    runGaps,
+    storey,
   );
   if (nav.kind === "none") return null;
   // Rooms the modeled doors reach: the only ones a walkability verdict is meaningful
@@ -514,7 +518,7 @@ export function computeCirculation(
       stats,
       share.deadEnds,
       undefined,
-      runGaps,
+      storey,
     );
     if (control.kind === "none") return null;
     const from = entrancesInto(control, cand);
@@ -574,7 +578,7 @@ export function computeCirculation(
       stats,
       share.deadEnds,
       undefined,
-      runGaps,
+      storey,
     );
     if (control.kind === "none") return null;
     const out = new Map<string, string[]>();
@@ -596,6 +600,7 @@ export function computeCirculation(
    * ladder (at most six grids at the default radius, including a point) rather than multiplied by the rooms,
    * and it is paid only on a plan that has something sealed.
    */
+  let sidesUnread = nav.g.sidesUnread === true;
   const measureWaysIn = (ids: string[], cell: number): BlockedRoom[] | null => {
     if (ids.length === 0) return [];
     chargeSteps(rooms.length + access.rooms.length + ids.length);
@@ -617,7 +622,7 @@ export function computeCirculation(
     const unlimited = several ? new Float64Array(nav.g.free.length).fill(Infinity) : undefined;
     if (tight.length > 0) {
       chargeSteps(2 * nav.g.free.length + ids.length);
-      const starts: WidthStarts = { cells: [], clear: [], ids: [], gaps: [], over: new Map() };
+      const starts: WidthStarts = { cells: [], clear: [], ids: [], gaps: [], over: new Map(), lines: new Map() };
       for (const t of tight)
         for (const k of t.cells) {
           starts.cells.push(k);
@@ -657,9 +662,10 @@ export function computeCirculation(
         stats,
         share.deadEnds,
         solids,
-        runGaps,
+        storey,
       );
       if (nv.kind === "none") return null;
+      if (nv.g.sidesUnread) sidesUnread = true;
       if (nv.kind === "empty") continue;
       // A wider door elsewhere might itself be blocked. Read the widths of the entrances
       // and carved thresholds actually used, just as for a full-size walk.
@@ -680,7 +686,7 @@ export function computeCirculation(
         if (best <= 0) continue;
         const cap = caps?.get(id) ?? Infinity;
         // The bodies tried are two cells apart at most; the sides of a passage are measured.
-        const line = pinchOn(nv.g, widest, pred, nv.roomCells[ri]!);
+        const line = pinchOn(nv.g, widest, pred, nv.roomCells[ri]!, nv.starts);
         const sides = line && best <= Math.min(cap, 2 * (r + step)) ? best : 0;
         const width = Math.max(found.get(id) ?? 0, Math.min(2 * r || 1, best, cap), sides);
         if (line && width === best) noteSides(id, line);
@@ -762,6 +768,7 @@ export function computeCirculation(
       routes: [],
       ...(blocked.length > 0 ? { blocked } : {}),
       ...(unmeasured.length > 0 ? { unmeasured } : {}),
+      ...(sidesUnread ? { sides_omitted: "plan-budget" as const } : {}),
     };
   }
   const { g, roomCells, seed, poles, sources, sourceIds, starts, entranceId } = nav;
@@ -819,7 +826,7 @@ export function computeCirculation(
     const walkExact = dist[a]! * g.cell;
     const way = pred && wayTo(widest, pred, starts, roomCells[ri]!);
     if (way && way.width === roomWidest[ri]) share.ways?.set(rooms[ri]!.id, way);
-    if (pred) noteSides(rooms[ri]!.id, pinchOn(g, widest, pred, roomCells[ri]!));
+    if (pred) noteSides(rooms[ri]!.id, pinchOn(g, widest, pred, roomCells[ri]!, starts));
     // Walk & straight-line share the threshold origin: this room's own entrance (the
     // nearest of its seed cells, when it seeds both sides of a lattice line).
     const straight = aim.straight(a, from[a]!);
@@ -895,7 +902,7 @@ export function computeCirculation(
     ...(blocked.length > 0 ? { blocked } : {}),
     // Same rule, same reason: a plan whose every room measures emits no key at all.
     ...(unmeasured.length > 0 ? { unmeasured } : {}),
-    ...(g.sidesUnread ? { sides_omitted: "plan-budget" as const } : {}),
+    ...(sidesUnread ? { sides_omitted: "plan-budget" as const } : {}),
     ...(unsearched ? { ways_around_omitted: "budget" as const } : {}),
   };
 }

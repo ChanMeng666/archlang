@@ -18,6 +18,7 @@
  * also bounds the work without a caller's meter.
  */
 
+import { cross2, sub2 } from "../geometry/intersect.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { roundAway } from "../num-format.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
@@ -55,6 +56,7 @@ import {
   whatStands,
 } from "./entrance-left.js";
 import {
+  type Jamb,
   type RunGap,
   MAX_PASSAGE_MM,
   type PassagePinch,
@@ -194,6 +196,8 @@ export interface WidthStarts {
   /** By cell, the gap of such a doorway that a walk over it goes through, and the entrance: the narrowest there. Its
    *  width is in the grid's `clearMm`. */
   over: Map<number, { id: string; gap: Gap }>;
+  /** By cell, the line between two sides of a passage ({@link NavGrid.pinches}) already crossed on the way in to it. */
+  lines: Map<number, PassagePinch>;
 }
 
 /** A nav grid built once and shared ({@link computeCirculation}'s `navCache`). */
@@ -1827,14 +1831,45 @@ function buildGrid(
   g.openedBy = openedBy;
   g.floorEroded = floorEroded;
 
+  const hold = (k: number, line: PassagePinch): void => {
+    g.pinches ??= new Map();
+    const was = g.pinches.get(k);
+    if (!was || line.width < was.width) g.pinches.set(k, line);
+  };
+  const jambs = new Map<string, { door: Jamb; end: 0 | 1; line: PassagePinch }>();
   for (const { room, lines } of passages ?? [])
-    for (const line of lines)
-      for (const k of cellsAlong(g, line.ends[0], line.ends[1])) {
-        if (roomIdx[k] !== room || opened[k]) continue;
-        g.pinches ??= new Map();
-        const was = g.pinches.get(k);
-        if (!was || line.width < was.width) g.pinches.set(k, line);
+    for (const line of lines) {
+      // A line to a jamb runs on over the doorway's own cells, or a walk would slip past its end there. One that
+      // stands in the room beyond holds nothing of the doorway.
+      const mid = { x: (line.from.x + line.to.x) / 2, y: (line.from.y + line.to.y) / 2 };
+      const here = cellsAt(g, mid).some((k) => roomIdx[k] === room);
+      for (const k of cellsAlong(g, line.ends[0], line.ends[1]))
+        if (opened[k] ? here : roomIdx[k] === room) hold(k, line);
+      for (const end of here ? ([0, 1] as const) : []) {
+        const door = line.jambs[end];
+        if (door === undefined) continue;
+        const at = end === 0 ? line.from : line.to;
+        const key = [door.id, Math.round(at.x), Math.round(at.y)].join(" ");
+        const was = jambs.get(key);
+        if (!was || line.width < was.line.width) jambs.set(key, { door, end, line });
       }
+    }
+  // In a slanted wall a doorway's cells stand partly in the wall beside it. Who walks over those comes round the
+  // jamb: the narrowest line to it holds them too.
+  const byDoor = new Map<string, number[]>();
+  if (jambs.size > 0)
+    for (const [k, ids] of openedBy)
+      for (const id of ids) {
+        const cells = byDoor.get(id);
+        if (cells) cells.push(k);
+        else byDoor.set(id, [k]);
+      }
+  for (const { door, end, line } of jambs.values()) {
+    const at = end === 0 ? line.from : line.to;
+    const into = sub2(line.ends[end], at);
+    const side = cross2(into, sub2(door.middle, at));
+    for (const k of byDoor.get(door.id) ?? []) if (cross2(into, sub2(cellCentre(g, k), at)) * side < 0) hold(k, line);
+  }
   holdPinches(g);
 
   return g;
@@ -1853,10 +1888,32 @@ function holdPinches(g: NavGrid): void {
   }
 }
 
-/** The open runs in the frame whose origin stands at `o`, as {@link buildNav} reads them. */
-export function runsInFrame(o: Point, runs: readonly RunGap[]): RunGap[] {
+/** The narrowest line across a passage on the way straight in from a doorway at `at` to the cell `k` it is started
+ *  from, that cell's own included. */
+function lineOnWayIn(g: NavGrid, at: Point, alongX: boolean | undefined, k: number): PassagePinch | undefined {
+  if (!g.pinches) return undefined;
+  const to = cellCentre(g, k);
+  const from = alongX === undefined ? at : alongX ? { x: to.x, y: at.y } : { x: at.x, y: to.y };
+  let best: PassagePinch | undefined;
+  for (const c of [k, ...cellsAlong(g, from, to)]) {
+    const line = g.pinches.get(c);
+    if (line && line.width < (best?.width ?? Number.POSITIVE_INFINITY)) best = line;
+  }
+  return best;
+}
+
+/** What {@link buildNav} is told of the storey for the sides of its passages. */
+export interface PassageStorey {
+  /** The storey's own walls, as it is written: what is read of them is known again by this list. */
+  walls: readonly RWall[];
+  /** The stretches demolished walls leave open, in the grid's frame. */
+  gaps: readonly RunGap[];
+}
+
+/** The storey with those walls and open runs, in the frame whose origin stands at `o`. */
+export function passageStorey(o: Point, walls: readonly RWall[], runs: readonly RunGap[]): PassageStorey {
   const by = (p: Point): Point => ({ x: p.x - o.x, y: p.y - o.y });
-  return runs.map(({ at, width, host }) => ({
+  const gaps = runs.map(({ at, width, host }) => ({
     at: by(at),
     width,
     host: host && {
@@ -1866,6 +1923,7 @@ export function runsInFrame(o: Point, runs: readonly RunGap[]): RunGap[] {
       ...(host.arc ? { arc: { ...host.arc, center: by(host.arc.center) } } : {}),
     },
   }));
+  return { walls, gaps };
 }
 
 /** A hall, a circulation space or an entry, by its index, with the lines across it ({@link passagePinches}) and the
@@ -1876,8 +1934,9 @@ interface PassageLines {
   lines: readonly PassagePinch[];
 }
 
-/** By the run that pays, and the storey, the lines read: every grid of one storey has the same. */
-const LINES = new WeakMap<PassageWork, WeakMap<AccessGraph, { columns: string; read: PassageLines[] | null }>>();
+/** By the run that pays, and the storey's walls, the lines read, by what else they are read from: every grid of one
+ *  storey has the same, the trial grids and the plan's own repeat of its lowest storey included. */
+const LINES = new WeakMap<PassageWork, WeakMap<readonly RWall[], Map<string, PassageLines[] | null>>>();
 
 /** The storey's passages with the lines across them, read once a run; `null` where the work is refused. */
 function passagesOf(
@@ -1888,16 +1947,13 @@ function passagesOf(
   furniture: readonly RFurniture[],
   shafts: readonly ShaftArrival[],
   work: PassageWork,
-  openRuns: readonly RunGap[],
+  storey: PassageStorey,
 ): PassageLines[] | null {
   const halls = rooms.flatMap((r, room) => (isCirculation(r) ? [room] : []));
   if (halls.length === 0) return [];
   const posts = furniture.filter((f) => WALK_COLUMN in f).map((f) => rectOf(f));
-  const columns = JSON.stringify(posts);
-  const storeys = LINES.get(work) ?? new WeakMap();
+  const storeys = LINES.get(work) ?? new WeakMap<readonly RWall[], Map<string, PassageLines[] | null>>();
   LINES.set(work, storeys);
-  const known = storeys.get(access);
-  if (known?.columns === columns) return known.read;
   const widest = Math.min(
     MAX_PASSAGE_MM,
     maxOf([
@@ -1906,16 +1962,15 @@ function passagesOf(
       ...shafts.map((a) => runWidth(a.flight, a.edges[0]!)),
     ]),
   );
-  const lines = passagePinches(
-    halls.map((room) => ({ box: roomBox(rooms[room]!), widest })),
-    walls,
-    doorways,
-    posts,
-    passagePay(work),
-    openRuns,
-  );
+  const passages = halls.map((room) => ({ box: roomBox(rooms[room]!), widest }));
+  const known = storeys.get(storey.walls) ?? new Map<string, PassageLines[] | null>();
+  storeys.set(storey.walls, known);
+  const key = JSON.stringify([passages, posts, storey.gaps, doorways.map((d) => [d.at, d.width])]);
+  const done = known.get(key);
+  if (done !== undefined) return done;
+  const lines = passagePinches(passages, walls, doorways, posts, passagePay(work), storey.gaps);
   const read = lines && halls.map((room, i) => ({ room, widest, lines: lines[i]! }));
-  storeys.set(access, { columns, read });
+  known.set(key, read);
   return read;
 }
 
@@ -2124,8 +2179,8 @@ export function buildNav(
   deadEnds?: ReadonlySet<string>,
   /** The plan's furniture this walk is measured with, as one object for every grid of it: its doorways are read once. */
   solids?: readonly RFurniture[],
-  /** The stretches demolished walls leave open, in the grid's frame ({@link runsInFrame}). Append-only. */
-  openRuns: readonly RunGap[] = [],
+  /** The storey as its passages are read ({@link passageStorey}). Append-only. */
+  storey: PassageStorey = { walls, gaps: [] },
 ): Nav {
   // A storey with an exterior entrance walks from it, whatever shafts land here; one
   // without walks from where its shafts land, or not at all.
@@ -2226,7 +2281,7 @@ export function buildNav(
       viaShaft ? arrivals : [],
       lifts,
       stats?.reserveNavCells,
-      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, stats ?? {}, openRuns),
+      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, stats ?? {}, storey),
     );
     if (cache) cache.grid = built;
     if (stats && built) stats.navCells += built.nx * built.ny;
@@ -2272,7 +2327,7 @@ export function buildNav(
   // `sourceEntrance` maps each back to its entrance's ordinal.
   const sources: number[] = [];
   const sourceIds: string[] = [];
-  const starts: WidthStarts = { cells: [], clear: [], ids: [], gaps: [], over: new Map() };
+  const starts: WidthStarts = { cells: [], clear: [], ids: [], gaps: [], over: new Map(), lines: new Map() };
   const startAt = (k: number, width: number, id: string, gap?: Gap): void => {
     starts.cells.push(k);
     starts.clear.push(width);
@@ -2475,8 +2530,14 @@ export function buildNav(
       sourceIds.push(id);
       sourceEntrance.push(ordinal);
       // The seed a widest-path search starts this entrance at. A single entrance reads the
-      // cell's stamped width, exactly as its seed always did.
-      startAt(k, width, id, behind[i]);
+      // cell's stamped width, exactly as its seed always did. A line across the passage that the way from the
+      // doorway to the cell has crossed holds it already.
+      const line = foot ? undefined : lineOnWayIn(g, at, alongXById.get(id), k);
+      if (line && line.width < width) {
+        const was = starts.lines.get(k);
+        if (!was || line.width > was.width) starts.lines.set(k, line);
+      }
+      startAt(k, Math.min(width, line?.width ?? width), id, behind[i]);
     }
   }
 

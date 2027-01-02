@@ -149,6 +149,18 @@ const house = (c: number, more: Partial<Plan> = {}, uses = "circulation"): Plan 
 const nib = (...points: Wall["points"]): Partial<Plan> => ({ walls: [{ id: "nib", thickness: 100, points }] });
 const BED = 4000;
 
+/** A hall with many short walls in it, one storey of it; every wall is a side the work has to count. */
+const stubbed = (stubs: number, more = ""): string => `
+  wall id=ext exterior thickness 200 { (0,0) (60000,0) (60000,12000) (0,12000) close }
+  wall id=p partition thickness 100 { (0,8000) (60000,8000) }
+  room id=corr at (0,0) size 60000x8000 uses hall
+  room id=bed at (0,8000) size 60000x4000 uses bedroom
+  door on ext at 1000 width 1000
+  door on p at 59000 width 1000
+  for i in 0..${stubs} { wall partition thickness 60 { (2000 + (i % 100) * 500, 1500 + floor(i / 100) * 140) (2200 + (i % 100) * 500, 1700 + floor(i / 100) * 140) } }
+  ${more}`;
+const hall = (stubs: number, more = ""): string => `plan "Big" {\n  units mm\n${stubbed(stubs, more)}\n}`;
+
 /** An L: 8000 along the top and 8000 down the right, `a` and `b` between the centrelines of its two legs. */
 const elbow = (a: number, b: number): Plan => ({
   walls: [
@@ -545,21 +557,30 @@ suite("RM9.984: what the lint says of it", () => {
   });
 
   it("says so where the walls beside the passages are too many to read", { timeout: 60_000 }, () => {
-    const hall = (stubs: number): string => `plan "Big" {
-      units mm
-      wall id=ext exterior thickness 200 { (0,0) (60000,0) (60000,12000) (0,12000) close }
-      wall id=p partition thickness 100 { (0,8000) (60000,8000) }
-      room id=corr at (0,0) size 60000x8000 uses hall
-      room id=bed at (0,8000) size 60000x4000 uses bedroom
-      door on ext at 1000 width 1000
-      door on p at 59000 width 1000
-      for i in 0..${stubs} { wall partition thickness 60 { (2000 + (i % 100) * 500, 1500 + floor(i / 100) * 140) (2200 + (i % 100) * 500, 1700 + floor(i / 100) * 140) } }
-    }`;
     expect(describe(hall(100)).circulation).not.toHaveProperty("sides_omitted");
     const many = hall(1500);
     expect(describe(many).circulation?.sides_omitted).toBe("plan-budget");
     const skipped = JSON.stringify(lintWithCoverage(many).coverage!.families.find((f) => f.family === "circulation"));
     expect(skipped).toContain("plan-budget");
+  });
+
+  it("names the two sides for a room that only its own door from outside opens to", () => {
+    // 300 by 400 between the two columns: a 3-4-5 triangle.
+    const said = narrow(`plan "P" {
+      units mm
+      wall id=ext exterior thickness 200 { (0,0) (8000,0) (8000,5400) (0,5400) close }
+      wall id=p partition thickness 100 { (0,2400) (8000,2400) }
+      room id=corr at (0,0) size 8000x2400 uses entry
+      room id=bed at (0,2400) size 8000x3000 uses bedroom
+      door id=front on ext at 1000 width 1000
+      door id=back on ext at 17000 width 1000
+      door on p at 7000 width 1000
+      column id=c1 at (3500,100) size 300x900
+      column id=c2 at (4100,1400) size 300x950
+    }`);
+    expect(said).toEqual([
+      'From the main entrance the walk to the bedroom squeezes to 500 mm and stops there (200 mm below the 700 mm minimum) — the bottleneck is the entry, 500 mm clear between column "c1" and column "c2", near (3950,1200); the room is reached only through its own door from outside.',
+    ]);
   });
 
   it("calls a passage without a label by what it is", () => {
@@ -598,5 +619,147 @@ suite("RM9.984: what the lint says of it", () => {
       expect([x, width(300, 400)]).toEqual([x, undefined]);
       expect([x, facts(x, 300, 400).blocked]).toEqual([x, [{ roomId: "bed", widestWayInMm: 500 }]]);
     }
+  });
+
+  it("counts what the grids that try a smaller body read, and never gives a width they could not", {
+    timeout: 60_000,
+  }, () => {
+    // No way through for a body of 600: a cabinet reaches to 350 off the partition at x = 57000, and a wall to 350
+    // off it at x = 55000.
+    const src = hall(
+      900,
+      `wall partition thickness 100 { (55000,0) (55000,7600) }
+       furniture cabinet at (57000,100) size 600x7500
+       column at (58500,3000) size 300x300`,
+    );
+    const walk = describe(src).circulation!;
+    expect(walk.blocked!.find((r) => r.roomId === "bed")!.widestWayInMm).toBe(350);
+    expect(walk).not.toHaveProperty("sides_omitted");
+  });
+
+  it("says what it left out where no way in is open either", { timeout: 60_000 }, () => {
+    const src = hall(1500, "furniture cabinet at (850,100) size 750x600");
+    const walk = describe(src).circulation!;
+    expect(walk.rooms).toEqual([]);
+    expect(walk.sides_omitted).toBe("plan-budget");
+    const skipped = JSON.stringify(lintWithCoverage(src).coverage!.families.find((f) => f.family === "circulation"));
+    expect(skipped).toContain("plan-budget");
+  });
+
+  it("counts the storeys of a plan together, and the plan's repeat of its lowest one once", { timeout: 60_000 }, () => {
+    const stair = (dir: string) => `stair id=s at (20000,9000) size 1200x2500 dir ${dir}`;
+    const facts = describe(`plan "Two" {
+      units mm
+      level 1 "Ground" { ${stubbed(700, stair("up"))} }
+      level 2 "First" { ${stubbed(700, stair("down"))} }
+    }`);
+    expect(facts.levels!.map((l) => l.circulation!.sides_omitted)).toEqual([undefined, "plan-budget"]);
+    expect(facts.circulation).toEqual(facts.levels![0]!.circulation);
+  });
+});
+
+suite("RM9.984: a wall or column that stands in front of a door", () => {
+  /** A short wall down from the outer wall towards the bedroom's door, its end at (7000 ± 50, 1100). */
+  const facing = (thickness: number): Plan => {
+    const plan = house(1500, nib([7000, 0], [7000, 1100]));
+    plan.walls[1] = { ...plan.walls[1]!, thickness };
+    return plan;
+  };
+  // The doorway's near jamb is at 6500. From the corner (6950, 1100) to (6500, 1500 - half the partition):
+  // 450 by 350, by 250 and by 150.
+  const WIDTHS: Array<[number, number]> = [
+    [100, Math.hypot(450, 350)],
+    [300, Math.hypot(450, 250)],
+    [500, Math.hypot(450, 150)],
+  ];
+
+  it("holds the walk to the jamb, in every lie and however the grid falls", { timeout: 60_000 }, () => {
+    for (const [thickness, width] of WIDTHS) {
+      const plan = facing(thickness);
+      for (const [lie, turn] of EIGHT)
+        for (const [dx, dy] of [
+          [0, 0],
+          [50, 0],
+          [0, 50],
+          [-50, 50],
+          [25, -75],
+        ] as const) {
+          const src = source(plan, (p) => {
+            const [x, y] = turn(p);
+            return [x + dx, y + dy];
+          });
+          expect([thickness, lie, dx, dy, clear(src)]).toEqual([thickness, lie, dx, dy, Math.round(width)]);
+        }
+      for (const degrees of [17, 45, 71.5])
+        expect([thickness, degrees, clear(source(plan, by(degrees)))]).toEqual([thickness, degrees, Math.round(width)]);
+    }
+  });
+
+  it("names both, and passes where the jamb stands 700 off", () => {
+    const [d] = lint(source(facing(100))).filter((x) => x.code === "W_PATH_TOO_NARROW");
+    expect(d!.message).toContain('570 mm clear between wall "p" and wall "nib"');
+    // 450 by 536.2 is 700: the wall's end at 913.8.
+    const at = (y: number) => narrow(source(house(1500, nib([7000, 0], [7000, y]))));
+    expect(at(913)).toEqual([]);
+    expect(at(915)).toHaveLength(1);
+  });
+
+  it("holds the walk in from outside too, past a column or a wall", { timeout: 60_000 }, () => {
+    // The front door's jambs are at 500 and 1500, on the face y = 100. A column from 450 to 1080, 436 below the
+    // face, leaves 420 by 336 to the right-hand one.
+    const column = house(2000, { columns: [{ at: [765, 586], w: 630, h: 300 }] });
+    for (const [lie, turn] of EIGHT)
+      expect([lie, clear(source(column, turn))]).toEqual([lie, Math.round(Math.hypot(420, 336))]);
+    // A wall up from the partition, closed to the left: (1050, 400) to (1500, 100).
+    const wall = house(1500, nib([1000, 1500], [1000, 400]));
+    for (const [lie, turn] of EIGHT)
+      expect([lie, clear(source(wall, turn))]).toEqual([lie, Math.round(Math.hypot(450, 300))]);
+  });
+});
+
+suite("RM9.984: several narrow places in one passage", () => {
+  /** A hall with a wide bay in the middle and an arm either side, `left` and `right` wide between the faces. */
+  const arms = (left: number, right: number): string => {
+    const [a, b] = [left + 150, right + 150];
+    return `plan "T" {
+      units mm
+      wall id=ext exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+      wall id=p partition thickness 100 { (0,${a}) (3000,${a}) (3000,2000) (5000,2000) (5000,${b}) (8000,${b}) }
+      wall id=m partition thickness 100 { (4000,2000) (4000,5000) }
+      room id=corr polygon (0,0) (8000,0) (8000,${b}) (5000,${b}) (5000,2000) (3000,2000) (3000,${a}) (0,${a}) uses hall
+      room id=l polygon (0,${a}) (3000,${a}) (3000,2000) (4000,2000) (4000,5000) (0,5000) label "Left" uses bedroom
+      room id=r polygon (5000,${b}) (8000,${b}) (8000,5000) (4000,5000) (4000,2000) (5000,2000) label "Right" uses bedroom
+      door on ext at 4000 width 1000
+      door at (1000,${a}) width 1000 wall p
+      door at (7000,${b}) width 1000 wall p
+    }`;
+  };
+
+  it("says each of two places between the same two walls", () => {
+    expect(narrow(arms(600, 650))).toEqual([
+      expect.stringMatching(/"Left" squeezes to 600 mm .*600 mm clear between wall "ext" and wall "p"/),
+      expect.stringMatching(/"Right" squeezes to 650 mm .*650 mm clear between wall "ext" and wall "p"/),
+    ]);
+    expect(narrow(arms(600, 600))).toHaveLength(2);
+    expect(narrow(arms(600, 700))).toHaveLength(1);
+  });
+
+  it("says one stretch once, whichever of its doors a room is past", () => {
+    const said = narrow(`plan "Row" {
+      units mm
+      wall id=ext exterior thickness 200 { (0,0) (9000,0) (9000,4750) (0,4750) close }
+      wall id=p partition thickness 100 { (0,750) (9000,750) }
+      wall partition thickness 100 { (3000,750) (3000,4750) }
+      wall partition thickness 100 { (6000,750) (6000,4750) }
+      room id=corr at (0,0) size 9000x750 uses hall
+      room id=a at (0,750) size 3000x4000 uses bedroom
+      room id=b at (3000,750) size 3000x4000 uses bedroom
+      room id=c at (6000,750) size 3000x4000 uses bedroom
+      door on ext at 600 width 1000
+      door on p at 2200 width 1000
+      door on p at 4500 width 1000
+      door on p at 8000 width 1000
+    }`);
+    expect(said).toHaveLength(1);
   });
 });

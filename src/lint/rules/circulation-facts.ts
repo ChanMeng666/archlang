@@ -1903,11 +1903,12 @@ export const pathTooNarrow: LintRule = {
       const tail = "the room is reached only through its own door from outside";
       const failed = failedBodyWidth(sealed, circ);
       const across = acrossOf(r.id, "walk");
+      const sides = sidesOf(r.id, "walk");
       const message =
         failed !== undefined
           ? `From the main entrance the walk to ${nameOf(r)} is blocked at the ${mm(min)} mm minimum. Even a body ${mm(failed)} mm wide cannot pass on the grid. Only a point gets through. The room is reached only through its own door from outside.`
           : sealed > 0
-            ? `From the main entrance the walk to ${nameOf(r)} squeezes to ${mm(sealed)} mm and stops there (${mm(shortfall(min, sealed))} mm below the ${mm(min)} mm minimum); ${tail}.`
+            ? `From the main entrance the walk to ${nameOf(r)} squeezes to ${mm(sealed)} mm and stops there (${mm(shortfall(min, sealed))} mm below the ${mm(min)} mm minimum)${sides ? sidesClause(ctx, sides) : ""}; ${tail}.`
             : `From the main entrance the walk to ${nameOf(r)} is blocked: ${across !== undefined ? `${across} and no way past was found` : `${sealedBy(ctx)} leave no gap at all`} (0 mm against the ${mm(min)} mm minimum); ${tail}.`;
       const ids = [...new Set((own.get(r.id) ?? []).map((id) => wayName(id, ctx)))].join(", ");
       return {
@@ -2043,8 +2044,16 @@ export const pathTooNarrow: LintRule = {
     };
     /** The clause for a passage that holds the walk. */
     const sidesSaid = (held: PassageHold | undefined): string | undefined => held && sidesClause(ctx, held);
-    const sidesKey = ({ roomId, sides }: PassageHold): string =>
-      ["sides", roomId, ...sides.map((s) => JSON.stringify(s)).sort()].join(" ");
+    /** Is this narrow place said already? A stretch between two faces that stay as far apart is one place, whichever
+     *  doorway along it is walked to; so is a spot two faces meet at. */
+    const sidesKnown = ({ roomId, sides, faces, width, from, to }: PassageHold): boolean => {
+      const ends = sides.map((s, i) => `${JSON.stringify(s)}#${faces[i]}`).sort();
+      const spot = [from, to].map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).sort();
+      const keys = [ends, spot].map((k) => ["sides", roomId, Math.round(width), ...k].join(" "));
+      const known = keys.some((k) => reported.has(k));
+      for (const k of keys) reported.add(k);
+      return known;
+    };
     const routePart = clearParts(ctx.access().edges, min, false);
     const wayInFlight = (c: CirculationModel, rc: CirculationModel["rooms"][number]): string[] => {
       const e = ctx.access().edges.find((x) => x.doorId === (rc.entranceId ?? c.entranceId));
@@ -2077,8 +2086,7 @@ export const pathTooNarrow: LintRule = {
           reported.add(shut);
         }
         const sides = sidesOf(r.id, own.has(r.id) ? "full" : "walk");
-        if (sides && reported.has(sidesKey(sides))) continue;
-        if (sides) reported.add(sidesKey(sides));
+        if (sides && sidesKnown(sides)) continue;
         // Two different claims, and saying the stronger one when the weaker is true is
         // the whole of 5.8. A room with a real but too-narrow way in gets that width, in
         // the same measured-deficit style as every other rule; only a room with no gap
@@ -2156,8 +2164,7 @@ export const pathTooNarrow: LintRule = {
           : null;
       if (gap && !firstOf(gap)) continue;
       const sides = doors === null && !gap ? sidesOf(r.id, own.has(r.id) ? "full" : "walk") : undefined;
-      if (sides && reported.has(sidesKey(sides))) continue;
-      if (sides) reported.add(sidesKey(sides));
+      if (sides && sidesKnown(sides)) continue;
       out.push({
         severity: "warning",
         code: "W_PATH_TOO_NARROW",
@@ -2219,8 +2226,7 @@ export const pathTooNarrow: LintRule = {
       if (gap && !firstOf(gap)) continue;
       const between = gap ? undefined : passagesOf.get(circ)?.get(routeKey(rt.fromRoomId, rt.toRoomId));
       const sides = between && Math.round(between.width) === w ? between : undefined;
-      if (sides && reported.has(sidesKey(sides))) continue;
-      if (sides) reported.add(sidesKey(sides));
+      if (sides && sidesKnown(sides)) continue;
       out.push({
         severity: "warning",
         code: "W_PATH_TOO_NARROW",

@@ -47,6 +47,12 @@ export interface PassageSide {
   column?: number;
 }
 
+/** The doorway a jamb is of, and the middle of it. */
+export interface Jamb {
+  id: string;
+  middle: Point;
+}
+
 /** The shortest line between two sides of a passage. */
 export interface PassagePinch {
   width: number;
@@ -56,6 +62,10 @@ export interface PassagePinch {
   /** The line run on into the two sides, to the middle of the wall or column: on the grid it then leaves no cell
    *  beside a face to slip through. */
   ends: readonly [Point, Point];
+  /** Which drawn face of each side: the stretches a doorway leaves of one are the same face. */
+  faces: readonly [number, number];
+  /** The doorway each end stands at the jamb of, where it does. */
+  jambs: readonly [Jamb | undefined, Jamb | undefined];
 }
 
 /** No line longer than this is read, in millimetres: where the sides of a passage stand further apart, the walk reads
@@ -96,6 +106,8 @@ interface Face {
   e: Edge;
   box: Box;
   side: PassageSide;
+  /** Its number among the faces of that side, before any doorway is cut in it. */
+  no: number;
   /** The middle of the wall or column behind a point of the face. */
   core: (p: Point) => Point;
 }
@@ -164,9 +176,21 @@ function inCut(p: Point, loop: EdgeLoop): boolean {
 }
 
 interface Cut {
+  door: Jamb;
   loop: EdgeLoop;
   box: Box;
 }
+
+/** The doorway whose jamb the point `p` of a face is at. */
+const jambAt = (p: Point, cuts: readonly Cut[]): Jamb | undefined =>
+  cuts.find(
+    ({ box, loop }) =>
+      !apart(box, { x0: p.x, y0: p.y, x1: p.x, y1: p.y }, CUT_OVER_MM) &&
+      loop.some((e) => {
+        const q = nearestOn(e, p);
+        return Math.hypot(p.x - q.x, p.y - q.y) < CUT_OVER_MM / 2;
+      }),
+  )?.door;
 
 /** A stretch a demolished wall leaves open, as {@link AccessConnector} gives it. */
 export type RunGap = Pick<AccessConnector, "at" | "width" | "host">;
@@ -352,7 +376,11 @@ export function passagePinches(
       w.thickness + 2 * CUT_OVER_MM,
     );
     if (loop && loop.length > 0)
-      cuts.push({ loop, box: boxOf(loop.flatMap((e) => (e.t === "line" ? [e.a, e.b] : arcExtremes(e.arc)))) });
+      cuts.push({
+        door: { id: o.id, middle: o.at },
+        loop,
+        box: boxOf(loop.flatMap((e) => (e.t === "line" ? [e.a, e.b] : arcExtremes(e.arc)))),
+      });
   }
 
   const faces: Face[] = [];
@@ -360,11 +388,11 @@ export function passagePinches(
     if (!pay(8 * w.points.length * (1 + cuts.length + passages.length))) return null;
     const segs = segmentsOfWall(w);
     const core = (p: Point): Point => onCentreline(segs, p);
-    for (const e of wallBand(w, new PointInterner()).flat())
+    for (const [no, e] of wallBand(w, new PointInterner()).flat().entries())
       for (const part of turns(e))
         for (const x of outside(part, cuts)) {
           const box = edgeBox(x);
-          if (near(box)) faces.push({ e: x, box, side: { wall }, core });
+          if (near(box)) faces.push({ e: x, box, side: { wall }, no, core });
         }
   }
   columns.forEach((r, column) => {
@@ -376,10 +404,10 @@ export function passagePinches(
       { x: r.x, y: y1 },
     ];
     const mid = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
-    ring.forEach((a, i) => {
-      for (const x of outside({ t: "line", a, b: ring[(i + 1) % 4]! }, cuts)) {
+    ring.forEach((a, no) => {
+      for (const x of outside({ t: "line", a, b: ring[(no + 1) % 4]! }, cuts)) {
         const box = edgeBox(x);
-        if (near(box)) faces.push({ e: x, box, side: { column }, core: () => mid });
+        if (near(box)) faces.push({ e: x, box, side: { column }, no, core: () => mid });
       }
     });
   });
@@ -404,7 +432,7 @@ export function passagePinches(
         // is the gap a demolished wall leaves (`open-run-widths.ts`).
         const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
         const at = { x0: mid.x, y0: mid.y, x1: mid.x, y1: mid.y };
-        if (!pay(cuts.length + gaps.length)) return null;
+        if (!pay(3 * cuts.length + gaps.length)) return null;
         if (cuts.some((c) => !apart(c.box, at, 0) && inCut(mid, c.loop)) || gaps.some((g) => inGap(mid, g))) continue;
         if (a.side.wall !== undefined && !pay(walls[a.side.wall]!.points.length)) return null;
         if (b.side.wall !== undefined && !pay(walls[b.side.wall]!.points.length)) return null;
@@ -413,7 +441,15 @@ export function passagePinches(
         const ends = [f.core(from), g.core(to)] as const;
         // Every grid marks the cells the line runs over, none of them under 100 mm.
         if (!pay(2 + Math.ceil(Math.hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y) / 50))) return null;
-        lines.push({ width: d, from, to, sides: [f.side, g.side], ends });
+        lines.push({
+          width: d,
+          from,
+          to,
+          sides: [f.side, g.side],
+          ends,
+          faces: [f.no, g.no],
+          jambs: [jambAt(from, cuts), jambAt(to, cuts)],
+        });
       }
     }
     out.push(lines);

@@ -21,7 +21,7 @@ import type { NavGrid } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
   landedOn,
-  runsInFrame,
+  passageStorey,
   shaftsInFrame,
   isLivingOrDining,
   centreOf,
@@ -150,6 +150,7 @@ export function computeCirculationOverlay(
     : null;
   // From a door on a stair landing the walk starts at the foot of the stair, as it does from a shaft.
   const doorAt = first === null || (first?.kind === "door" && first._foot) ? null : first?.at;
+  const written = walls;
   ({ rooms, walls, doors, openings, furniture, verticals, voids } = toExtentFrame(o, {
     rooms,
     walls,
@@ -177,7 +178,7 @@ export function computeCirculationOverlay(
     undefined,
     undefined,
     undefined,
-    runsInFrame(o, openRuns),
+    passageStorey(o, written, openRuns),
   );
   if (nav.kind !== "ok") return null;
   // A storey walked from its shafts is anchored at the first run's arrival edge, as its facts are.

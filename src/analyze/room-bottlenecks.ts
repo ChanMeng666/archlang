@@ -13,7 +13,7 @@ import type { NavStats } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
   landedOn,
-  runsInFrame,
+  passageStorey,
   shaftsInFrame,
   widestBottleneck,
   toExtentFrame,
@@ -77,6 +77,7 @@ export function roomBottlenecks(
   if (rooms.length === 0 || (!access.hasEntrance && landed.length === 0)) return out;
   const solids = furniture;
   const origin = extentOrigin(rooms);
+  const written = walls;
   ({ rooms, walls, doors, openings, furniture, verticals, voids } = toExtentFrame(origin, {
     rooms,
     walls,
@@ -103,7 +104,7 @@ export function roomBottlenecks(
     stats,
     deadEnds,
     solids,
-    runsInFrame(origin, openRuns),
+    passageStorey(origin, written, openRuns),
   );
   // Read for what a wider door would clear, a walk whose passages were too many to read proves nothing.
   if (nav.kind !== "ok" || (avoiding && nav.g.sidesUnread)) return out;
