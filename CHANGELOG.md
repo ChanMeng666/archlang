@@ -67,15 +67,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   last full one, when it starts and when it ends. If one of them was run again and is not green, the push runs
   every leg or fails, and it no longer closes the issue that says `main` is red.
 - **Behaviour change.** On a thick wall drawn in feet and inches, `compile` now goes by the lengths as written,
-  as `describe` and `lint` do. A room that stands on the face of a `16in` wall could be drawn 1 mm off it. Then the
-  opening schedule left the room out of ROOM(S), a door could open to the other side or stop with `E_SWING_SIDE`,
-  `flush` measured from the room's edge, and a fixture was not turned to its wall. Room edges with an `arc` and
-  edges partly shared with another room are now read this way too, also by `describe` and `lint`. A plan whose `if`
-  chooses a place by the rounded length is read as drawn, also with three branches, where `describe` used to
-  report a contact that was not there. So is a plan that alone spends more than a fifth of the evaluation step
-  budget, which no ordinary plan does. Plans in millimetres are unchanged. The playground and the embed page load
-  the code that compares the lengths only for a plan in feet and inches. If it does not load, the page says so
-  and does not draw the plan without it.
+  as `describe` and `lint` do. A room that stands on the face of a `16in` wall could be drawn 1 mm off it, and the
+  opening schedule then left the room out of ROOM(S). On a wall thicker than 600 mm, `flush` measured from the
+  room's edge and a fixture was not turned to its wall; both now go by the wall's face, in `repair` and `finish` too.
+  Where sums of inches draw a shallow room several millimetres off the face, a door could open to the other side or
+  stop with `E_SWING_SIDE`; it now opens to the room. The reverse also happens: a plan that compiled because only
+  one of two rooms was drawn on its wall now stops with `E_SWING_SIDE`, for the door has floor on both faces. Name
+  the room, as in `swing into hall`. Room edges with an `arc` and edges partly shared with another room are read this
+  way too, also by `describe` and `lint`. A plan whose `if` chooses a place by the rounded length is read as drawn,
+  also with three branches, where `describe` used to report a contact that was not there. Every further reading
+  counts toward the plan's one evaluation step budget; a plan that leaves too little of it is read as drawn. Plans
+  in millimetres are unchanged. The playground and the embed page load the code that compares the lengths only for a
+  plan in feet and inches. If it does not load, the page says so and does not draw the plan without it.
 
 ## [1.90.0] - 2027-01-01
 

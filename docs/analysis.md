@@ -381,7 +381,7 @@ lengths and another for the written ones, the room and wall are read as drawn.
 An edge drawn further from the face than half the wall's thickness is also read
 as drawn. If the written lengths give a storey another number of rooms or of wall
 segments, that whole storey is read as drawn. The comparison is bounded work: a
-plan past its step budget, or that spends more than a fifth of it as drawn, is read as drawn.
+plan is read as drawn when its step budget, which the further readings share, runs out.
 
 `compile()` reads the same contact where it has to know which room a wall meets: `flush`, a
 fixture's derived rotation, the side a door opens to, and the rooms named in the

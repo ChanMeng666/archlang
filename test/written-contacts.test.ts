@@ -208,7 +208,12 @@ place C(8ft9in) as v at (12000,0) mirror x
   room id=b at (4203,0) size 1797x8ft8in uses hall
 }`;
     expect(describe(src).rooms.find((x) => x.id === "r")!.adjacent).toEqual(["b"]);
-    expect(room(src)._contact).toBeDefined();
+    const corners = "0,2641 4000,2641 4000,2642 6000,2642 6000,5642 0,5642";
+    expect(room(src)._contact).toMatchObject({
+      at: { x: 0, y: 2641 },
+      size: { w: 6000, h: 3001 },
+      poly: corners.split(" ").map((c) => ({ x: Number(c.split(",")[0]), y: Number(c.split(",")[1]) })),
+    });
   });
 });
 

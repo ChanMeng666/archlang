@@ -24,6 +24,18 @@ export interface WrittenRoom {
 /** Those rooms, by storey (`undefined` for a plan without `level`) and by id. */
 export type WrittenRooms = Map<number | undefined, ReadonlyMap<string, WrittenRoom>>;
 
+const gapsOfShape = new WeakMap<WrittenRoom["shape"], WrittenRoom["gaps"]>();
+/** Mark a resolved room as one the written lengths put on a wall's face. */
+export const markOnFaces = (room: RRoom, { shape, gaps }: WrittenRoom): void => {
+  room._onFaces = shape;
+  gapsOfShape.set(shape, gaps);
+};
+/** How far off the face of a wall segment the edge of a resolved room is drawn, for `innerFaceOfRoomEdge`. */
+export const gapOfResolved = (room: RRoom | undefined) => {
+  const gaps = room?._onFaces && gapsOfShape.get(room._onFaces);
+  return gaps && ((s: Pick<WallSegment, "wallId" | "index">) => gaps.get(segKey(s.wallId, s.index)));
+};
+
 export const segKey = (wallId: string, index: number): string => `${wallId}#${index}`;
 
 const answers = new WeakMap<World, WrittenRooms>();

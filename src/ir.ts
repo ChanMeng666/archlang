@@ -39,7 +39,7 @@ import { ELEMENT_EXPRS, readRow } from "./cursor.js";
 import { numberAxes } from "./axes.js";
 import type { Frame } from "./frame.js";
 import { nsId, tryTransformElement } from "./frame.js";
-import { noteAsked, segKey, setWrittenGap, writtenAnswers } from "./written-faces.js";
+import { markOnFaces, noteAsked, segKey, setWrittenGap, writtenAnswers } from "./written-faces.js";
 import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnostics.js";
 import type { Env, Expr, Value } from "./expr.js";
 import type { Dim } from "./dimension.js";
@@ -512,6 +512,7 @@ function memoised<V extends { diagnostics: Diagnostic[] }>(
  *
  * `checks` is `PLUGIN_CHECKS` (`src/plugin-shape-check.ts`), handed in for the same reason. It is no part of
  * the memo's key: every entry that takes plugins passes it, and the built-ins never meet it.
+ * `stepsBefore` is the evaluation steps already spent, so that several resolutions share one budget.
  */
 export function resolveAllWith(
   site: SiteKeepReader | undefined,
@@ -521,13 +522,16 @@ export function resolveAllWith(
   attachPosFix?: PositionAdvice["attachPosFix"],
   keeps?: KeepMeasures,
   checks?: PluginChecks,
+  stepsBefore = 0,
 ): PlanResolution {
   const blocks = levelBlocks(ast);
   if (blocks.length === 0) {
-    const { ir, diagnostics } = resolveCached(ast, registry, world, siteExtras(site, attachPosFix, keeps, checks));
+    const extras = siteExtras(site, attachPosFix, keeps, checks);
+    const from = stepsBefore ? { ...extras, stepsBefore } : extras;
+    const { ir, diagnostics } = resolveCached(ast, registry, world, from);
     return { ir, diagnostics, levels: [] };
   }
-  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}${servicesKey(keeps, attachPosFix)}`;
+  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${stepsBefore}${servicesKey(keeps, attachPosFix)}`;
   return memoised(levelsCache, key, site, keeps, () =>
     twoReadings((before) =>
       before !== undefined
@@ -552,7 +556,7 @@ export function resolveAllWith(
             world,
             resolveCached,
             levelPlanFor,
-            0,
+            stepsBefore,
             attachPosFix,
             keeps,
             checks,
@@ -2808,8 +2812,8 @@ function resolveBody(
   const elements = outside.size > 0 ? resolvedElements.filter((e) => !outside.has(e)) : resolvedElements;
   if (onFaces) {
     for (const e of elements) {
-      const shape = e.kind === "room" ? onFaces.get(e.id)?.shape : undefined;
-      if (shape) (e as RRoom)._onFaces = shape;
+      const met = e.kind === "room" && onFaces.get(e.id);
+      if (met) markOnFaces(e as RRoom, met);
     }
   }
 

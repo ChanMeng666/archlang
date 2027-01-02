@@ -22,18 +22,19 @@
  * with every literal half way between its rounded and its exact value, a sum or product lands half way
  * too ({@link onTheWay}), where a grid snap, which is no choice of the source's, lands on one side.
  *
- * Pure. Each resolution and each {@link contactsOf} opens its own step meter, and all of them are
- * noted (`writtenRoomsOf`, `src/written-reading.ts`). Past any of them the drawn reading stands.
+ * Pure. Each resolution and each {@link contactsOf} counts on from the last on the plan's one step budget,
+ * and all of them are noted (`writtenRoomsOf`, `src/written-reading.ts`). Past it the drawn reading stands.
  */
 
 import type { Point } from "../ast.js";
-import { chargeSteps, withStepMeter } from "../expr.js";
+import { chargeSteps } from "../expr.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
-import { CELL_FILL_READS, cellsFilled, type GridBox, GridIndex } from "../geometry/grid-index.js";
-import { VERTEX_EPS } from "../geometry/polygon.js";
-import { type Arc, arcAngleOffset, arcContainsRay, arcPointAt } from "../geometry/arc.js";
+import { costedOverlapIndex } from "../geometry/grid-index.js";
+import { polygonEdges, VERTEX_EPS } from "../geometry/polygon.js";
+import { type Arc, arcAngleOffset, arcContainsRay, arcOffset, arcPointAt } from "../geometry/arc.js";
 import type { Edge } from "../geometry/band.js";
-import { ringOfCircle, ringOfEdges, roomEdges, roomExtent, roomRing, type RoomShape } from "../geometry/room-ring.js";
+import { subArc } from "../geometry/intersect.js";
+import { ringOfEdges, roomEdges, roomExtent, roomRing, type RoomShape } from "../geometry/room-ring.js";
 import type { PlanResolution, ResolvedPlan, RRoom, RWall } from "../ir.js";
 import { type WrittenRoom, type WrittenRooms, segKey } from "../written-faces.js";
 import { lex } from "../lexer.js";
@@ -146,8 +147,6 @@ function alongside(l: Line, a: Point, b: Point): boolean {
   return Math.min(l.len, Math.max(s, t)) - Math.max(0, Math.min(s, t)) > VERTEX_EPS;
 }
 
-const sidesOf = (ring: readonly Point[]) => ring.map((a, i) => [a, ring[(i + 1) % ring.length]!] as const);
-
 /** A run of a room's boundary, and how far across itself it moves. An arc is given where it goes. */
 interface Piece {
   edge: Edge;
@@ -209,28 +208,32 @@ function moved(pieces: Piece[]): Edge[] {
   return out;
 }
 
-/** The arc from the ray of `p` to the ray of `q` about `c`, turning as `like` does. */
-function arcBetween(c: Point, r: number, p: Point, q: Point, like: Arc): Arc {
-  const start = Math.atan2(p.y - c.y, p.x - c.x);
-  const on = (to: Point): Point => {
-    const d = Math.hypot(to.x - c.x, to.y - c.y) || 1;
-    return { x: c.x + ((to.x - c.x) / d) * r, y: c.y + ((to.y - c.y) / d) * r };
-  };
-  const arc: Arc = { center: c, r, a: on(p), b: on(q), start, sweep: Math.sign(like.sweep) };
-  return { ...arc, sweep: Math.sign(like.sweep) * arcAngleOffset(arc, q) };
+/** A stretch of a side, and how far across itself the face of a wall moves it. Lengths along the side, mm. */
+interface Run {
+  lo: number;
+  hi: number;
+  move: number;
 }
 
-/** The most runs of one side that move on their own. Past it the whole span between them moves. */
-const MAX_RUNS = 8;
-
-/** `runs` of a side `len` long, in order and apart; those that touch and move alike are one. */
-function apart<T extends { lo: number; hi: number }>(runs: T[], alike: (a: T, b: T) => boolean): T[] {
-  const out: T[] = [];
-  for (const r of runs.sort((a, b) => a.lo - b.lo || b.hi - a.hi)) {
+/**
+ * A side `len` long cut where the walls along it start and end. Where several run, the one that moves it
+ * furthest counts, and of two the one written first, whichever way the side is walked.
+ */
+function cutAt(len: number, runs: readonly Run[]): Run[] {
+  chargeSteps(4 * (runs.length + 1) ** 2);
+  const ends = [0, len, ...runs.flatMap((r) => [r.lo, r.hi])].filter((t) => t >= 0 && t <= len).sort((a, b) => a - b);
+  const out: Run[] = [];
+  let lo = 0;
+  for (const hi of ends) {
+    if (hi - lo <= VERTEX_EPS) continue;
+    const at = (lo + hi) / 2;
+    const move = runs.reduce((m, r) => (r.lo < at && at < r.hi && Math.abs(r.move) > Math.abs(m) ? r.move : m), 0);
     const last = out[out.length - 1];
-    if (last && alike(last, r) && r.lo <= last.hi + VERTEX_EPS) last.hi = Math.max(last.hi, r.hi);
-    else if (!last || r.lo >= last.hi - VERTEX_EPS) out.push({ ...r });
+    if (last?.move === move) last.hi = hi;
+    else out.push({ lo, hi, move });
+    lo = hi;
   }
+  if (out.length) out[out.length - 1]!.hi = len;
   return out;
 }
 
@@ -262,32 +265,6 @@ const explained = (drawn: number[], exact: number[], half: number[]): boolean =>
   drawn.length === exact.length &&
   drawn.length === half.length &&
   drawn.every((v, i) => onTheWay(v, exact[i]!, half[i]!));
-
-/** An index of `boxes`, its cell their mean side. Each cell is paid for before it is filled. */
-function indexOf(boxes: ReadonlyArray<GridBox | undefined>): (q: GridBox) => number[] {
-  const present = boxes.filter((b) => b !== undefined);
-  chargeSteps(boxes.length + 1);
-  const sides = present.reduce((n, b) => n + b.maxX - b.minX + b.maxY - b.minY, 0);
-  const grid = new GridIndex<number>(sides / Math.max(1, 2 * present.length));
-  boxes.forEach((b, i) => {
-    if (!b) return;
-    chargeSteps(CELL_FILL_READS * cellsFilled(b, grid.cellSize));
-    grid.insert(b, i);
-  });
-  return (q) => {
-    const seen = new Set<number>();
-    chargeSteps(1 + (grid.takesFallback(q) ? 0 : grid.rangeCells(q)));
-    grid.forEachBucket(
-      q,
-      (bucket) => {
-        chargeSteps(bucket.length);
-        for (const i of bucket) seen.add(i);
-      },
-      chargeSteps,
-    );
-    return [...seen];
-  };
-}
 
 /** One storey under another reading, and where each of its elements was written. */
 interface StoreyTwin {
@@ -342,9 +319,9 @@ export function contactsOf(
     );
   };
 
-  const walls = indexOf(
+  const walls = costedOverlapIndex(
     exactSegs.map(({ s: { a, b, arc, thickness } }, i) => {
-      if (!sameWall(i)) return undefined;
+      if (!sameWall(i)) return null;
       const by = thickness / 2 + 1;
       const [p, q] = arc
         ? [
@@ -359,9 +336,13 @@ export function contactsOf(
         maxY: Math.max(p.y, q.y) + by,
       };
     }),
+    chargeSteps,
   );
   chargeSteps(rooms.reduce((n, r, i) => n + roomRing(r).length + roomRing(exact[i]!).length, 0));
-  const floors = indexOf(rooms.map((r) => (r._unplaced ? undefined : roomExtent(r))));
+  const floors = costedOverlapIndex(
+    rooms.map((r) => (r._unplaced ? null : roomExtent(r))),
+    chargeSteps,
+  );
   /** The walls near `box`, drawn and written. */
   const near = (box: RoomShape): Array<[WallSegment, WallSegment]> =>
     walls(roomExtent(box)).map((i) => [segs[i]!.s, exactSegs[i]!.s]);
@@ -371,7 +352,9 @@ export function contactsOf(
       if (j === k) return false;
       const o = rooms[j]!;
       chargeSteps(roomRing(o).length);
-      return sidesOf(roomRing(o)).some(([p, q]) => Math.abs(across(side, p)) <= VERTEX_EPS && alongside(side, p, q));
+      return polygonEdges(roomRing(o)).some(
+        ([p, q]) => Math.abs(across(side, p)) <= VERTEX_EPS && alongside(side, p, q),
+      );
     });
 
   /** The runs of a straight side the faces of `walls` move, and how far off each wall it is drawn. */
@@ -382,7 +365,7 @@ export function contactsOf(
     gaps: Map<string, number>,
   ) => {
     const [side, line] = [lineOf(drawn.a, drawn.b), lineOf(exact.a, exact.b)];
-    const runs: Array<{ lo: number; hi: number; move: number }> = [];
+    const runs: Run[] = [];
     for (const [s, e] of walls) {
       if (s.arc || e.arc || !alongside(line, e.a, e.b)) continue;
       if (Math.abs(across(line, e.a)) > e.thickness / 2 + VERTEX_EPS) continue;
@@ -411,51 +394,17 @@ export function contactsOf(
     const { side, runs } = lineRuns(drawn, exact, walls, gaps);
     const most = runs.reduce((m, r) => (Math.abs(r.move) > Math.abs(m) ? r.move : m), 0);
     if (!most || !isShared(k, side)) return [{ edge: drawn, move: most }];
-    let own = apart(
-      runs.filter((r) => r.hi > r.lo + VERTEX_EPS),
-      (a, b) => a.move === b.move,
-    );
-    if (own.length > MAX_RUNS) own = [{ lo: own[0]!.lo, hi: maxOf(own.map((r) => r.hi)), move: most }];
     const at = (t: number): Point =>
-      t <= VERTEX_EPS
-        ? drawn.a
-        : t >= side.len - VERTEX_EPS
-          ? drawn.b
-          : { x: side.a.x + side.u.x * t, y: side.a.y + side.u.y * t };
-    const pieces: Piece[] = [];
-    let from = 0;
-    const cut = (to: number, move: number): void => {
-      if (to <= from + VERTEX_EPS) return;
-      pieces.push({ edge: { t: "line", a: at(from), b: at(to) }, move, held: true });
-      from = to;
-    };
-    for (const r of own) {
-      cut(r.lo, 0);
-      cut(r.hi, r.move);
-    }
-    cut(side.len, 0);
-    return pieces;
+      t === 0 ? drawn.a : t === side.len ? drawn.b : { x: side.a.x + side.u.x * t, y: side.a.y + side.u.y * t };
+    return cutAt(side.len, runs).map(({ lo, hi, move }) => ({
+      edge: { t: "line", a: at(lo), b: at(hi) },
+      move,
+      held: true,
+    }));
   };
 
   /** How far apart the centres of two arcs are. */
   const off = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
-  /** How far off the face of a concentric wall an arc is drawn, where the written ones meet. */
-  const arcGap = (
-    drawn: { c: Point; r: number },
-    exact: { c: Point; r: number },
-    s: WallSegment & { arc: Arc },
-    e: WallSegment & { arc: Arc },
-  ): { gap: number; by: number } | undefined => {
-    if (Math.abs(e.arc.r - exact.r) + off(e.arc.center, exact.c) - e.thickness / 2 > VERTEX_EPS) return undefined;
-    const by = s.arc.r - drawn.r;
-    const centres = off(s.arc.center, drawn.c);
-    if (Math.abs(by) <= wallReach(s.thickness, DEFAULT_TOL, centres)) return undefined;
-    const gap = Math.abs(by) + centres - s.thickness / 2;
-    return gap > s.thickness / 2 ? undefined : { gap, by };
-  };
-  const curved = (pair: [WallSegment, WallSegment]): pair is [WallSegment & { arc: Arc }, WallSegment & { arc: Arc }] =>
-    pair[0].arc !== undefined && pair[1].arc !== undefined;
-
   /** An arc edge as its pieces: what a wall's curve runs beside goes onto that wall's drawn face. */
   const arcPieces = (
     drawn: Arc,
@@ -463,44 +412,31 @@ export function contactsOf(
     walls: Array<[WallSegment, WallSegment]>,
     gaps: Map<string, number>,
   ): Piece[] => {
-    const size = Math.abs(drawn.sweep);
-    const runs: Array<{ lo: number; hi: number; c: Point; r: number }> = [];
-    for (const pair of walls) {
-      if (!curved(pair)) continue;
-      const [s, e] = pair;
-      const hit = arcGap({ c: drawn.center, r: drawn.r }, { c: exact.center, r: exact.r }, s, e);
-      if (!hit) continue;
-      const cuts = [0, size, ...[s.arc.a, s.arc.b].map((p) => arcAngleOffset(drawn, p)).filter((t) => t < size)];
+    const len = Math.abs(drawn.sweep) * drawn.r;
+    const runs: Run[] = [];
+    for (const [s, e] of walls) {
+      if (!s.arc || !e.arc) continue;
+      if (Math.abs(e.arc.r - exact.r) + off(e.arc.center, exact.center) - e.thickness / 2 > VERTEX_EPS) continue;
+      const by = s.arc.r - drawn.r;
+      const centres = off(s.arc.center, drawn.center);
+      if (Math.abs(by) <= wallReach(s.thickness, DEFAULT_TOL, centres)) continue;
+      const gap = Math.abs(by) + centres - s.thickness / 2;
+      if (gap > s.thickness / 2) continue;
+      const wall = s.arc;
+      const cuts = [0, len];
+      for (const p of [wall.a, wall.b]) cuts.push(Math.min(len, arcAngleOffset(drawn, p) * drawn.r));
       cuts.sort((a, b) => a - b);
       for (let i = 1; i < cuts.length; i++) {
         const [lo, hi] = [cuts[i - 1]!, cuts[i]!];
-        if ((hi - lo) * drawn.r <= VERTEX_EPS || !arcContainsRay(s.arc, arcPointAt(drawn, (lo + hi) / 2 / size)))
-          continue;
-        gaps.set(segKey(s.wallId, s.index), hit.gap);
-        runs.push({ lo, hi, c: s.arc.center, r: s.arc.r - (Math.sign(hit.by) * s.thickness) / 2 });
+        if (hi - lo <= VERTEX_EPS || !arcContainsRay(wall, arcPointAt(drawn, (lo + hi) / 2 / len))) continue;
+        gaps.set(segKey(s.wallId, s.index), gap);
+        runs.push({ lo, hi, move: Math.sign(by) * gap });
       }
     }
-    const own = apart(runs, (a, b) => a.c.x === b.c.x && a.c.y === b.c.y && a.r === b.r);
-    const pieces: Piece[] = [];
-    let from = 0;
-    const cut = (to: number, face?: { c: Point; r: number }): void => {
-      if ((to - from) * drawn.r <= VERTEX_EPS) return;
-      const [p, q] = [arcPointAt(drawn, from / size), arcPointAt(drawn, to / size)];
-      const arc = face
-        ? arcBetween(face.c, face.r, p, q, drawn)
-        : from === 0 && to === size
-          ? drawn
-          : { ...arcBetween(drawn.center, drawn.r, p, q, drawn), a: p, b: q };
-      pieces.push({ edge: { t: "arc", arc }, move: 0 });
-      from = to;
-    };
-    own.forEach((r, i) => {
-      if (i >= MAX_RUNS) return;
-      cut(r.lo);
-      cut(r.hi, r);
-    });
-    cut(size);
-    return pieces;
+    return cutAt(len, runs).map(({ lo, hi, move }) => ({
+      edge: { t: "arc", arc: arcOffset(subArc(drawn, lo / len, hi / len), move) },
+      move: 0,
+    }));
   };
 
   rooms.forEach((r, k) => {
@@ -510,26 +446,6 @@ export function contactsOf(
     if (!sameRoom(k)) return;
     const walls = near(twin);
     const gaps = new Map<string, number>();
-    if (r.circle && twin.circle) {
-      const { c } = r.circle;
-      let radius: number | undefined;
-      for (const pair of walls) {
-        const hit = curved(pair) && arcGap(r.circle, twin.circle, pair[0], pair[1]);
-        if (!hit) continue;
-        const s = pair[0] as WallSegment & { arc: Arc };
-        gaps.set(segKey(s.wallId, s.index), hit.gap);
-        radius ??= s.arc.r - Math.sign(hit.by) * (s.thickness / 2 - off(s.arc.center, c));
-      }
-      if (radius === undefined) return;
-      const shape = {
-        at: { x: c.x - radius, y: c.y - radius },
-        size: { w: 2 * radius, h: 2 * radius },
-        circle: { c, r: radius },
-        poly: ringOfCircle(c, radius),
-      };
-      out.set(r.id, { shape, gaps });
-      return;
-    }
     chargeSteps(walls.length * sides.length);
     const pieces: Piece[] = [];
     sides.forEach((e, i) => {
@@ -539,15 +455,17 @@ export function contactsOf(
     });
     if (gaps.size === 0) return;
     const loop = moved(pieces);
-    const edges = r.edges ? loop : undefined;
+    const round = r.circle && loop.length === 1 && loop[0]!.t === "arc" ? loop[0]!.arc : undefined;
+    const edges = (r.edges || r.circle) && !round ? loop : undefined;
     const poly = ringOfEdges(loop);
     const box = roomExtent({ at: r.at, size: r.size, poly, ...(edges ? { edges } : {}) });
     out.set(r.id, {
       shape: {
         at: { x: box.minX, y: box.minY },
         size: { w: box.maxX - box.minX, h: box.maxY - box.minY },
-        ...(r.poly || loop.length > sides.length ? { poly } : {}),
+        ...(r.poly || round || loop.length > sides.length ? { poly } : {}),
         ...(edges ? { edges } : {}),
+        ...(round ? { circle: { c: round.center, r: round.r } } : {}),
       },
       gaps,
     });
@@ -560,14 +478,14 @@ const storeysOf = ({ ir, levels }: PlanResolution): ResolvedPlan[] => (levels.le
 /**
  * The rooms of `drawn` the written lengths put on a wall's face, by storey, or `undefined` for none.
  * `twinOf` resolves the plan under a reading, and `chosenAs` as it is drawn with the choices the exact
- * reading made; each returns null for a plan that cannot be compared. `note` is told the steps each
- * comparison spent.
+ * reading made; each returns null for a plan that cannot be compared. `metered` runs a comparison, or
+ * returns null for one the budget does not hold: no storey is then read so.
  */
 export function writtenRooms(
   drawn: PlanResolution,
   twinOf: (reading: Reading) => Twin | null,
   chosenAs: () => PlanResolution | null,
-  note: (steps: number) => void,
+  metered: <T>(compare: () => T) => T | null,
 ): WrittenRooms | undefined {
   const exact = twinOf("exact");
   if (!exact) return undefined;
@@ -577,14 +495,18 @@ export function writtenRooms(
     const [halves, choices] = [half && storeysOf(half.res), chosen && storeysOf(chosen)];
     for (const all of [twins, halves, choices]) if (all && all.length !== storeys.length) return undefined;
     const found: WrittenRooms = new Map();
-    storeys.forEach((ir, i) => {
-      const proof =
-        half && halves && choices ? { half: { ir: halves[i]!, origin: half.origin }, chosen: choices[i]! } : undefined;
-      const run = withStepMeter(0, () => contactsOf(ir, { ir: twins[i]!, origin: exact.origin }, proof));
-      note(run.used);
-      if ("value" in run && run.value.size) found.set(ir.level, run.value);
+    const done = metered(() => {
+      storeys.forEach((ir, i) => {
+        const proof =
+          half && halves && choices
+            ? { half: { ir: halves[i]!, origin: half.origin }, chosen: choices[i]! }
+            : undefined;
+        const rooms = contactsOf(ir, { ir: twins[i]!, origin: exact.origin }, proof);
+        if (rooms.size) found.set(ir.level, rooms);
+      });
+      return true;
     });
-    return found.size ? found : undefined;
+    return done && found.size ? found : undefined;
   };
   // Most plans stop here, with no edge to move and no need of a proof.
   if (!read()) return undefined;

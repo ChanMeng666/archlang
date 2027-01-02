@@ -101,6 +101,8 @@ import {
   roomBox,
   type BBox,
 } from "./analyze.js";
+import type { SegmentGap } from "./fixture-orientation.js";
+import { gapOfResolved } from "./written-faces.js";
 import { buildDoorAccessGraph } from "./analyze/access-graph.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { buildingGround } from "./analyze/storey-walk.js";
@@ -1340,6 +1342,7 @@ function placeModel(
   h: number,
   inset: number,
   walls: RWall[],
+  gap: SegmentGap | undefined,
 ): PlaceModel {
   const flush = place.flush === true;
   const cx = room.x + room.w / 2;
@@ -1356,7 +1359,9 @@ function placeModel(
   }
   const a = place.anchor;
   const face = (e: RectEdge): number | null =>
-    flush && ANCHOR_BACK_EDGES[a].includes(e) ? innerFaceOfRoomEdge(room, e, walls, FIXTURE_WALL_TOL_MM) : null;
+    flush && ANCHOR_BACK_EDGES[a].includes(e)
+      ? innerFaceOfRoomEdge(room, e, walls, FIXTURE_WALL_TOL_MM, undefined, gap)
+      : null;
   let x: InsetAxis;
   if (a === "top-left" || a === "left" || a === "bottom-left") x = { base: face("left") ?? room.x, coef: 1 };
   else if (a === "top-right" || a === "right" || a === "bottom-right")
@@ -3012,6 +3017,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
   const swingHits = swingQuery(swings, takeSwing);
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const polyRoomEls = roomEls.filter((r) => r.poly !== undefined);
+  const roomOf = new Map(roomEls.map((r) => [r.id, r]));
   const roomRects = new Map<string, BBox>(
     roomEls.map((r) => [r.id, { x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }]),
   );
@@ -3108,6 +3114,7 @@ function placementChecks(ir: ResolvedPlan, standing: RFurniture[], stairs: reado
     walls,
     doors,
     lintCtx,
+    roomOf,
     roomRects,
     frames,
     viewFor,
@@ -3171,6 +3178,7 @@ function repairStorey(
     walls,
     doors,
     lintCtx,
+    roomOf,
     roomRects,
     frames,
     viewFor,
@@ -3299,6 +3307,7 @@ function repairStorey(
               size.h,
               (f.place.mode === "anchor" ? litNum(f.place.inset) : 0) ?? 0,
               f.place.flush ? (own ? wallsSeenBy(own) : walls) : [],
+              gapOfResolved(roomOf.get(rf.room ?? "")),
             ),
           }
         : {}),

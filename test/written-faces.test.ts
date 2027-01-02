@@ -5,9 +5,10 @@
  * rounds and so never needs the reading under test, and the answer worked out by hand beside it.
  */
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, lint, resolvePlan } from "../src/index.js";
+import { clearCache, compile, describe, finish, lint, repair, registerElement, resolvePlan } from "../src/index.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { evaluationSteps } from "../src/ir/side-table-reads.js";
+import type { RRoom } from "../src/ir/types.js";
 import { makeVirtualWorld } from "../src/world.js";
 
 type Write = (inches: number) => string;
@@ -46,7 +47,9 @@ function facts(src: string): Facts {
     lint: lint(src)
       .map((x) => x.code ?? "")
       .sort(),
-    errors: diagnostics.filter((x) => x.severity === "error").map((x) => x.code ?? ""),
+    errors: diagnostics
+      .filter((x) => x.severity === "error" || x.code === "W_SWING_ROOM_NOT_ADJACENT")
+      .map((x) => x.code ?? ""),
   };
 }
 const POSES = ["", "rotate 90", "mirror x", "rotate 270 mirror y"];
@@ -78,6 +81,12 @@ const SHAPES: [string, (m: Write) => string, string[]][] = [
     ["exterior / u.r"],
   ],
   [
+    "a shallow polygon room 5 mm off the face, named by the door",
+    (m) =>
+      `${wall(m)}\nroom id=r polygon (0,${m(96)}+16*${m(0.5)}) (8000,${m(96)}+16*${m(0.5)}) (8000,${m(111)}) (0,${m(111)})\ndoor id=d on w at 50% width 900 swing into r`,
+    ["exterior / u.r"],
+  ],
+  [
     "a room across the wall and short of its other face",
     (m) =>
       `${wall(m)}\nroom id=r at (0,${m(104)}) size 8000x3000\nroom id=q at (0,0) size 8000x${m(82)}\ndoor id=d on w at 50% width 900 swing inward`,
@@ -88,6 +97,13 @@ const SHAPES: [string, (m: Write) => string, string[]][] = [
     (m) =>
       `${wall(m, 23, 6000)}\nroom id=r at (0,${m(107.5)}) size 6272x${m(6)}\nroom id=q at (1459,0) size 4000x${m(84.5)}\ndoor id=d on w at 50% width 900 swing inward`,
     ["u.r / u.q"],
+  ],
+  [
+    // Sixteen half inches round up by 5 mm: past the millimetre that the reading beside a wall still touches.
+    "a shallow room drawn 5 mm off the face, which the door's swing alone cannot reach",
+    (m) =>
+      `${wall(m)}\nroom id=r at (0,${m(96)}+16*${m(0.5)}) size 8000x${m(7)}\ndoor id=d on w at 50% width 900 swing inward`,
+    ["exterior / u.r"],
   ],
   [
     "an edge that runs on past the wall, shared with another room",
@@ -138,6 +154,60 @@ suite("a room on a thick wall's face, in inches", () => {
   });
 });
 
+suite("an edit that reads `flush` back", () => {
+  const src = (m: Write, pieces: string) => `plan "p" {
+${wall(m, 26)}
+wall exterior thickness 200 { (0,8000) (8000,8000) }
+wall exterior thickness 200 { (0,${m(96)}) (0,8000) }
+wall exterior thickness 200 { (8000,${m(96)}) (8000,8000) }
+room id=r at (100,${m(109)}) size 7800x5131 uses bedroom
+${pieces}
+}`;
+  const pieces = (out: string) => out.split("\n").filter((l) => l.trim().startsWith("furniture"));
+  it("repair writes the inset from the face the piece is measured from", () => {
+    const at = (inset: number) => `furniture wardrobe id=b in r anchor top flush inset ${inset} size 2000x900`;
+    const bed = "furniture bed id=a in r anchor top flush inset 0 size 2000x900";
+    for (const m of [inch, exact]) expect(pieces(repair(src(m, `${bed}\n${at(300)}`)).source)).toEqual([bed, at(900)]);
+  });
+  it("finish backs a piece onto the same wall as in exact millimetres", () => {
+    const [a, b] = [inch, exact].map((m) => pieces(finish(src(m, "")).source));
+    expect(b!.length).toBeGreaterThan(0);
+    expect(a).toEqual(b);
+  });
+});
+
+suite("two walls that overlap along a shared edge", () => {
+  // Wall `a` is drawn 1 mm off the edge of `r` and `b` 4 mm: where both run, 2000 to 3000, the further one counts.
+  const src = (pose: string) => `plan "p" {
+component K() {
+  wall id=a exterior thickness 16in { (0,8ft) (3000,8ft) }
+  wall id=b exterior thickness 26in { (2000,8ft-10*0.5in) (6000,8ft-10*0.5in) }
+  room id=r at (0,8ft8in) size 8000x3000
+  room id=q at (7000,0) size 1000x8ft8in
+}
+place K() as u at (0,0) ${pose}
+}`;
+  const turns = ["rotate 0", "rotate 90", "rotate 180", "rotate 270"];
+  const back: ((p: { x: number; y: number }) => number[])[] = [
+    (p) => [p.x, p.y],
+    (p) => [p.y, -p.x],
+    (p) => [-p.x, -p.y],
+    (p) => [-p.y, p.x],
+  ];
+  const ring = (pose: string, k: number, mirror: boolean) => {
+    const r = resolvePlan(src(pose)).ir!.elements.find((e): e is RRoom => e.kind === "room" && e.id === "u.r")!;
+    const own = r._contact!.poly!.map((p) => back[k]!(p)).map(([x, y]) => [mirror ? -x! : x!, y!]);
+    return own.map(([x, y]) => `${Math.round(x!)},${Math.round(y!)}`).sort();
+  };
+  it("reads one floor in all eight poses", () => {
+    const want = ["0,2641", "2000,2641", "2000,2638", "6000,2638", "6000,2642", "8000,2642", "8000,5642", "0,5642"];
+    turns.forEach((turn, k) => {
+      expect(ring(turn, k, false), turn).toEqual([...want].sort());
+      expect(ring(`${turn} mirror x`, k, true), `${turn} mirror x`).toEqual([...want].sort());
+    });
+  });
+});
+
 suite("furniture on a 26in wall, in inches", () => {
   const piece = (src: string) => {
     const f = resolvePlan(src).ir!.elements.find((e) => e.kind === "furniture")!;
@@ -173,25 +243,132 @@ suite("furniture on a 26in wall, in inches", () => {
   });
 });
 
+suite("a wall with floor on both faces, one of them drawn off it", () => {
+  const src = (m: Write) => `plan "p" {
+${wall(m)}
+room id=r at (0,${m(96)}+16*${m(0.5)}) size 8000x3000
+room id=q at (0,0) size 8000x${m(88)}
+door id=d on w at 50% width 900 swing inward
+}`;
+  it("has no building side to swing to, as in exact millimetres", () => {
+    for (const m of [inch, exact]) expect(compile(src(m)).diagnostics.map((d) => d.code)).toContain("E_SWING_SIDE");
+  });
+});
+
+suite("an arc edge beside many walls", () => {
+  // Twelve curves about one centre, thicker in turn, and a room whose edge is on the inner face of each.
+  // Eight times 13.875in rounds down by 3.4 mm.
+  const src = (m: Write, face: string) => {
+    const on = (r: number, i: number) =>
+      `(${[Math.cos, Math.sin].map((f) => (r * f((i * Math.PI) / 24)).toFixed(9)).join(",")})`;
+    const walls = Array.from({ length: 12 }, (_, i) => {
+      const [r, t] = i % 2 ? [3073.4, 20] : [3022.6, 16];
+      return `wall exterior thickness ${m(t)} { ${on(r, i)} arc ${on(r, i + 1)} radius ${r} cw }`;
+    });
+    return `plan "p" {\n${walls.join("\n")}\nroom id=r polygon (0,0) (${face},0) arc (0,${face}) radius ${face} cw\n}`;
+  };
+  it("reads each of them, past the eighth too", () => {
+    const r = resolvePlan(src(inch, "8*13.875in")).ir!.elements.find((e): e is RRoom => e.kind === "room")!;
+    const radii = r._contact!.edges!.flatMap((e) => (e.t === "arc" ? [e.arc.r] : []));
+    expect(radii).toHaveLength(12);
+    for (const [i, radius] of radii.entries()) expect(radius).toBeCloseTo(i % 2 ? 2819.4 : 2819.6, 6);
+  });
+});
+
 suite("bounded work", () => {
-  it("a plan that spends a fifth of the step budget alone is read as drawn, by every reader", () => {
-    const src = (turns: number) => `plan "p" {
+  const src = (heavy: string) => `plan "p" {
 schedule openings
 ${wall(inch)}
 room id=r at (0,8ft8in) size 8000x3000
 door id=d on w at 50% width 900
-for i in 0..${turns} { for j in 0..1000 { let k = if i < j { i } else { j } } }
+${heavy}
 }`;
-    const read = (s: string) => {
-      const { ir, levels } = resolvePlan(s);
-      return [
-        evaluationSteps({ ir: ir!, levels }) * 5 > MAX_EVAL_STEPS,
-        describe(s).doors[0]!.between,
-        compile(s).svg.includes(">exterior / r<"),
-      ];
-    };
-    expect(read(src(10))).toEqual([false, ["exterior", "r"], true]);
-    expect(read(src(80))).toEqual([true, ["exterior"], false]);
+  const loop = (turns: string) => `for i in 0..${turns} { for j in 0..1000 { let k = if i < j { i } else { j } } }`;
+  const read = (s: string) => {
+    clearCache();
+    const { value, steps } = countAnalysisSteps(() => compile(s));
+    return { cell: value.svg.includes(">exterior / r<"), between: describe(s).doors[0]!.between, steps };
+  };
+
+  it("every further reading is paid from what one budget has left, and past it the plan is read as drawn", () => {
+    expect(read(src(loop("10")))).toMatchObject({ cell: true, between: ["exterior", "r"] });
+    const metric = countAnalysisSteps(() => compile(src(loop("80")).replace("16in", "406")));
+    expect(metric.value.errors).toEqual([]);
+    for (const heavy of [
+      loop("80"),
+      // Cheap as it is drawn, at 2642, and dear by the lengths written, at 2641.6: past the budget in one
+      // reading, and then within it in each of the three but not in all of them together.
+      `let n = if 8ft8in < 2642 { 300 } else { 1 }\n${loop("n")}`,
+      `let n = if 8ft8in < 2642 { 150 } else { 1 }\n${loop("n")}`,
+      // Dear only half way, at 2641.8.
+      `let n = if 8ft8in < 2642 { if 8ft8in > 2641.7 { 300 } else { 1 } } else { 1 }\n${loop("n")}`,
+    ]) {
+      const got = read(src(heavy));
+      expect(got, heavy).toMatchObject({ cell: false, between: ["exterior"] });
+      expect(got.steps, heavy).toBeLessThanOrEqual(MAX_EVAL_STEPS + 1000);
+    }
+  });
+});
+
+suite("a plugin that throws at lengths it was not drawn with", () => {
+  const plan = (body: string) => `plan "p" {
+schedule openings
+${wall(inch)}
+room id=r at (0,8ft8in) size 8000x3000
+door id=d on w at 50% width 900
+${body}
+}`;
+  const post = (throws: (mm: number, calls: number) => boolean, again = (_: number) => false) => {
+    let calls = 0;
+    const element = registerElement({
+      kind: "post",
+      keyword: "post",
+      parse: (ctx) => {
+        const { line } = ctx.eatKeyword("post");
+        return { kind: "post", id: "", mm: ctx.parseExpr(), line } as never;
+      },
+      idPrefix: () => "post",
+      resolve: (node, ctx) => {
+        const { mm } = node as unknown as { mm: Parameters<typeof ctx.evaluate>[0] };
+        const at = ctx.evaluate(mm);
+        if (throws(at, ++calls)) throw new Error("no such post");
+        if (again(at)) ctx.evaluate(mm);
+        return { kind: "post", id: ctx.id, span: node.span } as never;
+      },
+      bounds: () => [],
+      render: () => [],
+    });
+    return { plugins: [element], noCache: true };
+  };
+  it("is read as drawn, in every reading", () => {
+    expect(
+      compile(
+        plan("post 8ft8in"),
+        post(() => false),
+      ).svg,
+    ).toContain(">exterior / r<");
+    // The exact reading, the one with its choices on the rounded lengths, and the one that places.
+    const chosen = plan("if 8ft8in < 2642 { post 8ft8in }");
+    for (const [src, opts] of [
+      [plan("post 8ft8in"), post((mm) => mm !== 2642)],
+      [chosen, post((mm) => mm === 2642)],
+      [plan("post 8ft8in"), post((_, calls) => calls > 4)],
+    ] as const) {
+      const { svg, errors } = compile(src, opts);
+      expect(errors).toEqual([]);
+      expect(svg).toContain(">exterior<");
+    }
+  });
+  it("is read as drawn where the exact reading made choices the plan as drawn never comes to", () => {
+    const src = plan("post (if 1 < 2 { 8ft8in } else { 1 })");
+    const never = () => false;
+    expect(compile(src, post(never)).svg).toContain(">exterior / r<");
+    expect(
+      compile(
+        src,
+        post(never, (mm) => mm !== 2642),
+      ).svg,
+    ).toContain(">exterior<");
   });
 });
 

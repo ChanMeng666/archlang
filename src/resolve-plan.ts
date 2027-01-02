@@ -3,7 +3,6 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and `compile()` runs these steps itself (`src/pipeline.ts`).
  */
 import { parse, type ParseResult } from "./parser.js";
-import { link } from "./import.js";
 import { EDIT_ADVICE, type EditAdvice, publishFixes } from "./publish-fixes.js";
 import { resolveAllWith, type PlanResolution, type ResolvedLevel, type ResolvedPlan, type RRoom } from "./ir.js";
 import type { SiteKeepReader } from "./keep.js";
@@ -17,8 +16,8 @@ import type { AnalyzeOptions } from "./analyze.js";
 import { withPluginInput } from "./plugin-input.js";
 import { PLUGIN_CHECKS } from "./plugin-shape-check.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
-import { asksReading } from "./written-faces.js";
-import { onWrittenFaces, resolvedOn, writtenRoomsOf } from "./written-reading.js";
+import { resolvedOn, writtenRoomsOf } from "./written-reading.js";
+import { type ResolvedBy, resolvedBy, resolveWritten } from "./written-resolve.js";
 import { evaluationSteps } from "./ir/evaluation-steps.js";
 
 /**
@@ -50,14 +49,23 @@ export function resolvePlanWith(
     const registry = plugins?.length ? createRegistry(plugins) : BUILTIN_REGISTRY;
     const world = opts.world ?? NULL_WORLD;
     const fix = advice.attachPosFix;
-    const resolve = (a: PlanNode, r: Registry, w: World) =>
-      resolveAllWith(site, a, r, w, fix, KEEP_MEASURES, PLUGIN_CHECKS);
-    return resolveParsed(source, parse(source, registry), registry, world, resolve, parse, (a, spent) =>
-      advice.resolveAllUnmemoisedWith(site, a, registry, world, spent, fix, KEEP_MEASURES, PLUGIN_CHECKS),
+    return resolveParsed(
+      source,
+      parse(source, registry),
+      registry,
+      world,
+      resolverOf(site, advice),
+      parse,
+      (a, spent) => advice.resolveAllUnmemoisedWith(site, a, registry, world, spent, fix, KEEP_MEASURES, PLUGIN_CHECKS),
     );
   });
   return readAsWritten(site, source, drawn, opts, advice);
 }
+
+const resolverOf =
+  (site: SiteKeepReader | undefined, advice: EditAdvice): ResolvedBy["resolve"] =>
+  (a, r, w, before) =>
+    resolveAllWith(site, a, r, w, advice.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS, before);
 
 /** The steps {@link readAsWritten} noted for each resolution it has read. It reads none twice, and notes
  *  them again, so a count does not depend on what was read before (as `meteredScene` does). */
@@ -85,22 +93,17 @@ export function readAsWritten<
     return drawn;
   }
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  const world = opts.world ?? NULL_WORLD;
-  const resolve = (a: PlanNode, r: Registry, w: World) =>
-    resolveAllWith(site, a, r, w, advice.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS);
-  const by = { registry, world, resolve, parse, link, plugins: registry !== BUILTIN_REGISTRY };
-  const { rooms, steps } = writtenRoomsOf(source, plan, { ir, levels, diagnostics }, by);
-  if (!rooms) {
-    read.set(ir, steps);
+  const by = resolvedBy(registry, opts.world ?? NULL_WORLD, resolverOf(site, advice));
+  const reading = writtenRoomsOf(source, plan, { ir, levels, diagnostics }, by);
+  // What the stage memo holds, and what a compile drew, is shared and never marked.
+  const fresh = resolvedOn(reading, plan, by);
+  if (!fresh) {
+    read.set(ir, reading.steps + (reading.refused ?? 0));
     return drawn;
   }
-  // What the stage memo holds, and what a compile drew, is shared and never marked.
-  const fresh = resolvedOn(rooms, plan, by);
-  const again = evaluationSteps(fresh);
-  noteAnalysisSteps(again);
   for (const { elements } of fresh.levels.length ? fresh.levels.map((l) => l.ir) : [fresh.ir])
     for (const e of elements) if (e.kind === "room" && e._onFaces) (e as RRoom)._contact = e._onFaces;
-  read.set(fresh.ir, steps + again);
+  read.set(fresh.ir, reading.steps + evaluationSteps(fresh));
   return { ...drawn, ir: fresh.ir, levels: fresh.levels };
 }
 
@@ -108,27 +111,15 @@ export function readAsWritten<
  *  report a person reads: its spelling fixes are tried (`proveSpelling`), and elsewhere they stay suggestions. */
 export function resolveParsed(
   source: string,
-  { plan, diagnostics: parseDiags }: ParseResult,
+  parsed: ParseResult,
   registry: Registry,
   world: World,
-  resolve: (ast: PlanNode, registry: Registry, world: World) => PlanResolution,
+  resolve: ResolvedBy["resolve"],
   parseModule = parse,
   trial?: (ast: PlanNode, stepsBefore: number) => PlanResolution,
 ): ReturnType<typeof resolvePlanWith> {
-  const linked = plan ? link(plan, world, registry, parseModule) : null;
-  const asDrawn = linked ? resolve(linked.plan, registry, world) : null;
-  const sound = ![...parseDiags, ...(linked?.diagnostics ?? [])].some((d) => d.severity === "error");
-  const resolved =
-    linked && asDrawn && sound && asksReading(linked.plan, asDrawn)
-      ? onWrittenFaces(source, linked.plan, asDrawn, {
-          registry,
-          world,
-          resolve,
-          parse: parseModule,
-          link,
-          plugins: registry !== BUILTIN_REGISTRY,
-        })
-      : asDrawn;
+  const parseDiags = parsed.diagnostics;
+  const { linked, resolved } = resolveWritten(source, parsed, resolvedBy(registry, world, resolve, parseModule));
   // Capped as `compile()` caps them (EH-D8): at most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT`;
   // a terrain no wall stands on yields to every error, a parse or import error included (RM9.112).
   const diagnostics: Diagnostic[] = capDiagnostics(
