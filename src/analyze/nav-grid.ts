@@ -186,6 +186,11 @@ export interface TightEntrance {
   more: boolean;
 }
 
+/** A line across a passage as the grid holds it: of which room, by its index. A doorway's own cells can lie in another. */
+export interface HeldPinch extends PassagePinch {
+  passage: number;
+}
+
 /** Where the widest walks from outside start: a cell and the width the walk has there. Every cell the walk is
  *  measured from, and one in each further gap of a doorway that something divides. */
 export interface WidthStarts {
@@ -198,7 +203,7 @@ export interface WidthStarts {
    *  width is in the grid's `clearMm`. */
   over: Map<number, { id: string; gap: Gap }>;
   /** By cell, the line between two sides of a passage ({@link NavGrid.pinches}) already crossed on the way in to it. */
-  lines: Map<number, PassagePinch>;
+  lines: Map<number, HeldPinch>;
 }
 
 /** A nav grid built once and shared ({@link computeCirculation}'s `navCache`). */
@@ -266,7 +271,7 @@ export interface NavGrid {
   deadEnd?: Uint8Array;
   /** On a cell of a passage that a line between two of its sides runs over, the shortest such line
    *  ({@link passagePinches}): no walk is wider there. */
-  pinches?: Map<number, PassagePinch>;
+  pinches?: Map<number, HeldPinch>;
   /** What each cell read that those lines narrowed, before they did. */
   unheld?: Map<number, number>;
   /** The sides of the storey's passages were too many to read: `pinches` is not there, and a walk may be narrower. */
@@ -1897,14 +1902,15 @@ function buildGrid(
   g.openedBy = openedBy;
   g.floorEroded = floorEroded;
 
-  const hold = (k: number, line: PassagePinch): void => {
+  const hold = (k: number, line: HeldPinch): void => {
     g.pinches ??= new Map();
     const was = g.pinches.get(k);
     if (!was || line.width < was.width) g.pinches.set(k, line);
   };
-  const jambs = new Map<string, { door: Jamb; end: 0 | 1; line: PassagePinch }>();
+  const jambs = new Map<string, { door: Jamb; end: 0 | 1; line: HeldPinch }>();
   for (const { room, lines } of passages ?? [])
-    for (const line of lines) {
+    for (const across of lines) {
+      const line: HeldPinch = { ...across, passage: room };
       // A line to a jamb runs on over the doorway's own cells, or a walk would slip past its end there. One that
       // stands in the room beyond holds nothing of the doorway.
       const mid = { x: (line.from.x + line.to.x) / 2, y: (line.from.y + line.to.y) / 2 };
@@ -1960,11 +1966,11 @@ function holdPinches(g: NavGrid): void {
 
 /** The narrowest line across a passage on the way straight in from a doorway at `at` to the cell `k` it is started
  *  from, that cell's own included. */
-function lineOnWayIn(g: NavGrid, at: Point, alongX: boolean | undefined, k: number): PassagePinch | undefined {
+function lineOnWayIn(g: NavGrid, at: Point, alongX: boolean | undefined, k: number): HeldPinch | undefined {
   if (!g.pinches) return undefined;
   const to = cellCentre(g, k);
   const from = alongX === undefined ? at : alongX ? { x: to.x, y: at.y } : { x: at.x, y: to.y };
-  let best: PassagePinch | undefined;
+  let best: HeldPinch | undefined;
   for (const c of [k, ...cellsAlong(g, from, to)]) {
     const line = g.pinches.get(c);
     if (line && line.width < (best?.width ?? Number.POSITIVE_INFINITY)) best = line;

@@ -59,7 +59,7 @@ import { reachFrom } from "./reach-from.js";
 import type { Gap } from "./entrance-left.js";
 import type { PassagePinch } from "./passage-sides.js";
 import type { Point } from "../ast.js";
-import type { NavCache, Nav, NavGrid, NavStats, WidthStarts } from "./nav-grid.js";
+import type { HeldPinch, NavCache, Nav, NavGrid, NavStats, WidthStarts } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
   isLivingOrDining,
@@ -267,7 +267,7 @@ function pinchOn(
   pred: Int32Array,
   cells: readonly number[],
   starts?: WidthStarts,
-): { line: PassagePinch; room: number } | undefined {
+): HeldPinch | undefined {
   if (!g.pinches) return undefined;
   let at = -1;
   for (const k of cells) if (widest[k]! > (at < 0 ? 0 : widest[at]!)) at = k;
@@ -275,9 +275,9 @@ function pinchOn(
   const width = widest[at]!;
   for (; at >= 0; at = pred[at]!) {
     const line = g.pinches.get(at);
-    if (line?.width === width) return { line, room: g.roomIdx[at]! };
+    if (line?.width === width) return line;
     const first = pred[at]! < 0 ? starts?.lines.get(at) : undefined;
-    if (first?.width === width) return { line: first, room: g.roomIdx[at]! };
+    if (first?.width === width) return first;
   }
   return undefined;
 }
@@ -422,8 +422,7 @@ export function computeCirculation(
   const noteSides = (key: string, held: ReturnType<typeof pinchOn>): void => {
     if (!held || !share.passages) return;
     const back = (p: Point): Point => ({ x: p.x + origin.x, y: p.y + origin.y });
-    const { line, room } = held;
-    share.passages.set(key, { ...line, from: back(line.from), to: back(line.to), roomId: rooms[room]!.id });
+    share.passages.set(key, { ...held, from: back(held.from), to: back(held.to), roomId: rooms[held.passage]!.id });
   };
   const nav = buildNav(
     rooms,

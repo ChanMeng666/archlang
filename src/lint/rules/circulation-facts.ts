@@ -2070,9 +2070,12 @@ export const pathTooNarrow: LintRule = {
     const sidesKnown = ({ roomId, faces, width, from, to }: PassageHold): boolean => {
       const spot = [from, to].map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).sort();
       const ends = faces[0].flatMap((a) => faces[1].map((b) => [a, b].sort()));
-      const keys = [...ends, spot].map((k) => ["sides", roomId, Math.round(width), ...k].join(" "));
-      const known = keys.some((k) => reported.has(k));
-      for (const k of keys) reported.add(k);
+      // A slanted stretch is not as wide to the millimetre all along: a point in whole millimetres stands up to 0.7 off
+      // its place, so two readings of one stretch differ by up to 2.8.
+      const keys = (w: number): string[] => [...ends, spot].map((k) => ["sides", roomId, w, ...k].join(" "));
+      const w = Math.round(width);
+      const known = [-3, -2, -1, 0, 1, 2, 3].some((by) => keys(w + by).some((k) => reported.has(k)));
+      for (const k of keys(w)) reported.add(k);
       return known;
     };
     const routePart = clearParts(ctx.access().edges, min, false);

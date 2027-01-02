@@ -343,85 +343,115 @@ function grouped<T>(xs: readonly T[], of: (x: T) => number, by: number): T[][] {
   return out;
 }
 
-/** Two directions nearer than this (radians) are one. */
-const SAME_TURN = 1e-5;
-
-/** A turn less than this (radians) is no corner. */
+/** A turn less than this (radians) is no corner: a slanted wall drawn in pieces, its points written in whole
+ *  millimetres, turns a little at each. */
 const SMOOTH = 0.01;
+
+/** How far apart the lines of two such pieces may stand where they meet, and how far the radii and the centres of two
+ *  pieces of one curve. */
+const ROUNDED_MM = 1;
+const ROUNDED_CURVE_MM = 2;
+
+/** A face as it is drawn, before any doorway is cut in it. */
+interface Band {
+  e: Edge;
+  name: string;
+  /** The face it runs on into, by its index. */
+  next: number;
+  /** Of its wall. */
+  thickness: number;
+}
+
+/** Do two straight faces with their solid on the same side run on into each other, or over each other? */
+function runsOn(a: Line, b: Line): boolean {
+  const d = unit2(sub2(a.b, a.a));
+  const f = unit2(sub2(b.b, b.a));
+  if (dot2(d, f) <= 0 || Math.abs(cross2(d, f)) > SMOOTH) return false;
+  const len = dot2(sub2(a.b, a.a), d);
+  const from = dot2(sub2(b.a, a.a), d);
+  const to = dot2(sub2(b.b, a.a), d);
+  const [lo, hi] = [Math.max(0, from), Math.min(len, to)];
+  if (!(to > from) || lo > hi + TOUCH_MM) return false;
+  return [lo, hi].every((at) => {
+    const q = along(b, Math.min(1, Math.max(0, (at - from) / (to - from))));
+    return Math.abs(cross2(d, sub2(q, a.a))) <= ROUNDED_MM;
+  });
+}
 
 /** The name of each face's run: that of the first face of it. Faces in one line, or round one centre, are one run where
  *  they meet end to end or overlap, as two walls drawn end to end do by half their thickness; apart they are two. So is
- *  a face with the one it runs on into (`next`) where a curve leaves a line without a corner. */
-function runsOf(edges: readonly { e: Edge; name: string; next: number }[]): string[] {
+ *  a curve with the straight tail its wall's square end leaves of it, and with no longer straight: the arms either side
+ *  of a bay with round corners are two places. `null` when `pay` refuses. */
+function runsOf(edges: readonly Band[], pay: (reads: number) => boolean): string[] | null {
   const first = edges.map((_, i) => i);
   const root = (i: number): number => {
     let at = i;
     while (first[at] !== at) at = first[at] = first[first[at]!]!;
     return at;
   };
-  const join = (run: readonly number[]): void => {
-    for (const i of run) {
-      const [a, b] = [root(run[0]!), root(i)];
-      first[Math.max(a, b)] = Math.min(a, b);
-    }
+  const join = (x: number, y: number): void => {
+    const [a, b] = [root(x), root(y)];
+    first[Math.max(a, b)] = Math.min(a, b);
   };
   const travel = (e: Edge, p: Point): Point => (e.t === "arc" ? arcTangentAt(e.arc, p) : unit2(sub2(e.b, e.a)));
-  for (const [i, { e, next }] of edges.entries()) {
+  for (const [i, { e, next, thickness }] of edges.entries()) {
     const f = edges[next]!.e;
     if (e.t === f.t) continue;
+    const tail = e.t === "line" ? e : (f as Line);
+    if (Math.hypot(tail.b.x - tail.a.x, tail.b.y - tail.a.y) > thickness / 2 + TOUCH_MM) continue;
     const [p, q] = [edgeEnd(e), edgeStart(f)];
     const [u, v] = [travel(e, p), travel(f, q)];
-    if (Math.hypot(p.x - q.x, p.y - q.y) < TOUCH_MM && dot2(u, v) > 0 && Math.abs(cross2(u, v)) < SMOOTH)
-      join([i, next]);
+    if (Math.hypot(p.x - q.x, p.y - q.y) < TOUCH_MM && dot2(u, v) > 0 && Math.abs(cross2(u, v)) < SMOOTH) join(i, next);
   }
-  /** The runs along one line or curve, each face from `lo` to `hi` on it. */
-  const runs = (is: readonly number[], span: (i: number) => [number, number], by: number): number[][] => {
-    const found: number[][] = [];
-    let end = Number.NEGATIVE_INFINITY;
-    for (const [[lo, hi], i] of is.map((i) => [span(i), i] as const).sort((a, b) => a[0][0] - b[0][0])) {
-      if (lo > end + by) found.push([]);
-      found.at(-1)!.push(i);
-      end = Math.max(end, hi);
-    }
-    return found;
-  };
   const lines = new Map<number, Line>();
   const arcs = new Map<number, Arc>();
   for (const [i, { e }] of edges.entries()) e.t === "line" ? lines.set(i, e) : arcs.set(i, e.arc);
+
   const turn = (i: number): number => {
     const { a, b } = lines.get(i)!;
-    const t = Math.atan2(b.y - a.y, b.x - a.x);
-    const half = t < 0 ? t + Math.PI : t;
-    return half > Math.PI - SAME_TURN / 2 ? half - Math.PI : half;
+    return Math.atan2(b.y - a.y, b.x - a.x);
   };
-  for (const level of grouped([...lines.keys()], turn, SAME_TURN)) {
+  const levels = grouped([...lines.keys()], turn, SMOOTH);
+  // The last can lie across the half turn the angles start at from the first.
+  if (levels.length > 1 && turn(levels[0]![0]!) + 2 * Math.PI - turn(levels.at(-1)!.at(-1)!) <= SMOOTH)
+    pushAll(levels[0]!, levels.pop()!);
+  for (const level of levels) {
     const { a, b } = lines.get(level[0]!)!;
     const d = unit2(sub2(b, a));
-    for (const line of grouped(level, (i) => cross2(d, sub2(lines.get(i)!.a, a)), TOUCH_MM))
-      for (const run of runs(
-        line,
-        (i) => {
-          const [s, t] = [dot2(sub2(lines.get(i)!.a, a), d), dot2(sub2(lines.get(i)!.b, a), d)];
-          return [Math.min(s, t), Math.max(s, t)];
-        },
-        TOUCH_MM,
-      ))
-        join(run);
+    // Two that meet are as far across the level as each other there: only those are compared.
+    const spans = level
+      .map((i) => {
+        const [s, t] = [cross2(d, sub2(lines.get(i)!.a, a)), cross2(d, sub2(lines.get(i)!.b, a))];
+        return { i, lo: Math.min(s, t) - ROUNDED_MM, hi: Math.max(s, t) + ROUNDED_MM };
+      })
+      .sort((x, y) => x.lo - y.lo);
+    let open: typeof spans = [];
+    for (const x of spans) {
+      if (!pay(1 + open.length)) return null;
+      open = open.filter(({ hi }) => hi >= x.lo);
+      for (const y of open) if (runsOn(lines.get(x.i)!, lines.get(y.i)!)) join(x.i, y.i);
+      open.push(x);
+    }
   }
+
   const from = (i: number): number => {
     const { a, b, center, sweep } = arcs.get(i)!;
     const at = sweep < 0 ? b : a;
     return Math.atan2(at.y - center.y, at.x - center.x);
   };
-  for (const r of grouped([...arcs.keys()], (i) => arcs.get(i)!.r, LEVEL_MM))
-    for (const x of grouped(r, (i) => arcs.get(i)!.center.x, LEVEL_MM))
-      for (const round of grouped(x, (i) => arcs.get(i)!.center.y, LEVEL_MM)) {
-        const by = TOUCH_MM / arcs.get(round[0]!)!.r;
-        const found = runs(round, (i) => [from(i), from(i) + Math.abs(arcs.get(i)!.sweep)], by);
-        // The last can run on past the half turn the angles start at, into the first.
-        const end = maxOf(found.at(-1)!.map((i) => from(i) + Math.abs(arcs.get(i)!.sweep)));
-        if (found.length > 1 && end - 2 * Math.PI >= from(found[0]![0]!) - by) pushAll(found[0]!, found.pop()!);
-        for (const run of found) join(run);
+  const to = (i: number): number => from(i) + Math.abs(arcs.get(i)!.sweep);
+  for (const r of grouped([...arcs.keys()], (i) => arcs.get(i)!.r, ROUNDED_CURVE_MM))
+    for (const x of grouped(r, (i) => arcs.get(i)!.center.x, ROUNDED_CURVE_MM))
+      for (const round of grouped(x, (i) => arcs.get(i)!.center.y, ROUNDED_CURVE_MM)) {
+        const by = ROUNDED_CURVE_MM / arcs.get(round[0]!)!.r;
+        const order = [...round].sort((i, j) => from(i) - from(j));
+        let far = order[0]!;
+        for (const i of order) {
+          if (from(i) <= to(far) + by) join(far, i);
+          if (to(i) > to(far)) far = i;
+        }
+        // The furthest can run on past the half turn the angles start at, into the first.
+        if (to(far) - 2 * Math.PI >= from(order[0]!) - by) join(far, order[0]!);
       }
   return edges.map((_, i) => edges[root(i)]!.name);
 }
@@ -501,7 +531,7 @@ export function passagePinches(
   }
 
   const faces: Face[] = [];
-  const bands: Array<{ e: Edge; name: string; next: number; wall: number; core: (p: Point) => Point }> = [];
+  const bands: Array<Band & { wall: number; core: (p: Point) => Point }> = [];
   for (const { w, wall } of held) {
     if (!pay(8 * w.points.length * (1 + cuts.length + passages.length))) return null;
     const segs = segmentsOfWall(w);
@@ -514,13 +544,15 @@ export function passagePinches(
           e,
           name: `wall ${wall} ${bands.length - from}`,
           next: start + ((i + 1) % loop.length),
+          thickness: w.thickness,
           wall,
           core,
         });
     }
   }
   if (!pay(bands.length * (4 + Math.ceil(Math.log2(bands.length + 1))))) return null;
-  const runs = runsOf(bands);
+  const runs = runsOf(bands, pay);
+  if (!runs) return null;
   const previous = new Map(bands.map(({ next }, i) => [next, i]));
   for (const [i, { e, next, wall, core }] of bands.entries()) {
     const corners = [

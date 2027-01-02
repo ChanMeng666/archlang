@@ -777,6 +777,48 @@ suite("RM9.984: several narrow places in one passage", () => {
     expect(narrow(arms(600, 700))).toHaveLength(1);
   });
 
+  it("says each of two places either side of a bay with round corners", () => {
+    // The wall runs on without a corner from one arm to the other. The rooms follow it, or their square corners would
+    // reach past it into the hall.
+    const left = "(2500,750) arc (3000,1250) radius 500 cw (3000,1500) arc (3500,2000) radius 500 ccw";
+    const right = "(4500,2000) arc (5000,1500) radius 500 ccw (5000,1250) arc (5500,750) radius 500 cw";
+    const back =
+      "(5500,750) arc (5000,1250) radius 500 ccw (5000,1500) arc (4500,2000) radius 500 cw " +
+      "(3500,2000) arc (3000,1500) radius 500 cw (3000,1250) arc (2500,750) radius 500 ccw";
+    const bay = `plan "Bay" {
+      units mm
+      wall id=ext exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+      wall id=p partition thickness 100 { (0,750) ${left} ${right} (8000,750) }
+      wall id=m partition thickness 100 { (4000,2000) (4000,5000) }
+      room id=corr polygon (0,0) (8000,0) (8000,750) ${back} (0,750) uses hall
+      room id=l polygon (0,750) ${left} (4000,2000) (4000,5000) (0,5000) label "Left" uses bedroom
+      room id=r polygon ${right} (8000,750) (8000,5000) (4000,5000) (4000,2000) label "Right" uses bedroom
+      door on ext at 4000 width 1000
+      door at (1000,750) width 1000 wall p
+      door at (7000,750) width 1000 wall p
+    }`;
+    expect(narrow(bay)).toEqual([
+      expect.stringMatching(/"Left" squeezes to 600 mm/),
+      expect.stringMatching(/"Right" squeezes to 600 mm/),
+    ]);
+  });
+
+  /** Turned on the page, its points written in whole millimetres, one stretch is still one, and the hall's. */
+  const onceTurned = (how: string, src: string): void => {
+    for (const degrees of [6.3, 21.3, 46.3, 121.3, 171.3, 186.3, 276.3]) {
+      const at = by(degrees);
+      const turned = src.replace(/\((-?[\d.]+),(-?[\d.]+)\)/g, (_, x, y) => {
+        const [u, v] = at([Number(x), Number(y)]);
+        return `(${Math.round(u) + ORIGIN},${Math.round(v) + ORIGIN})`;
+      });
+      expect([how, degrees, narrow(turned)]).toEqual([
+        how,
+        degrees,
+        [expect.stringContaining("the bottleneck is the hall")],
+      ]);
+    }
+  };
+
   it("says one stretch once, whichever of its doors a room is past, and however its wall is drawn", () => {
     const row = (partition: string, doors: readonly [string, number][]): string => `plan "Row" {
       units mm
@@ -784,10 +826,10 @@ suite("RM9.984: several narrow places in one passage", () => {
       ${partition}
       wall partition thickness 100 { (3000,750) (3000,4750) }
       wall partition thickness 100 { (6000,750) (6000,4750) }
-      room id=corr at (0,0) size 9000x750 uses hall
-      room id=a at (0,750) size 3000x4000 uses bedroom
-      room id=b at (3000,750) size 3000x4000 uses bedroom
-      room id=c at (6000,750) size 3000x4000 uses bedroom
+      room id=corr polygon (0,0) (9000,0) (9000,750) (0,750) uses hall
+      room id=a polygon (0,750) (3000,750) (3000,4750) (0,4750) uses bedroom
+      room id=b polygon (3000,750) (6000,750) (6000,4750) (3000,4750) uses bedroom
+      room id=c polygon (6000,750) (9000,750) (9000,4750) (6000,4750) uses bedroom
       door on ext at 600 width 1000
       ${doors.map(([wall, at]) => `door on ${wall} at ${at} width 1000`).join("\n")}
     }`;
@@ -814,7 +856,10 @@ suite("RM9.984: several narrow places in one passage", () => {
         ],
       ),
     };
-    for (const [how, src] of Object.entries(drawn)) expect([how, narrow(src).length]).toEqual([how, 1]);
+    for (const [how, src] of Object.entries(drawn)) {
+      expect([how, narrow(src).length]).toEqual([how, 1]);
+      onceTurned(how, src);
+    }
   });
 
   it("says a curved stretch once too, its wall drawn in one piece or in three", () => {
@@ -831,7 +876,7 @@ suite("RM9.984: several narrow places in one passage", () => {
     // The two walls round one centre, 6000 and 5250 out: 750 less half of 200 and half of 100.
     const ring = (walls: string[], [a, b, c]: [string, string, string]): string => `plan "Ring" {
       units mm
-      wall id=o exterior thickness 200 { ${p(6000, 0)} arc ${p(6000, 180)} radius 6000 ccw ${p(1500, 180)} ${p(1500, 0)} close }
+      wall id=o exterior thickness 200 { ${p(6000, 0)} arc ${p(6000, 90)} radius 6000 ccw arc ${p(6000, 180)} radius 6000 ccw ${p(1500, 180)} ${p(1500, 0)} close }
       ${walls.join("\n")}
       wall partition thickness 100 { ${p(5225, 60)} ${p(1500, 60)} }
       wall partition thickness 100 { ${p(5225, 120)} ${p(1500, 120)} }
@@ -844,8 +889,10 @@ suite("RM9.984: several narrow places in one passage", () => {
       door at ${p(5250, 90)} width 1000 wall ${b}
       door at ${p(5250, 145)} width 1000 wall ${c}
     }`;
-    expect(narrow(ring([arc("i", 0, 180)], ["i", "i", "i"]))).toEqual([expect.stringContaining("600 mm clear")]);
-    const three = [arc("i0", 0, 60), arc("i1", 60, 120), arc("i2", 120, 180)];
-    expect(narrow(ring(three, ["i0", "i1", "i2"]))).toEqual([expect.stringContaining("600 mm clear")]);
+    const one = ring([arc("i", 0, 180)], ["i", "i", "i"]);
+    const three = ring([arc("i0", 0, 60), arc("i1", 60, 120), arc("i2", 120, 180)], ["i0", "i1", "i2"]);
+    expect(narrow(one)).toEqual([expect.stringContaining("600 mm clear")]);
+    expect(narrow(three)).toEqual([expect.stringContaining("600 mm clear")]);
+    onceTurned("three curved pieces", three);
   });
 });
