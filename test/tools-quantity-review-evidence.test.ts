@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 // @ts-expect-error plain Node example outside the TypeScript program
 import { load, main, review } from "../tools/quantity-review/evidence.mjs";
+import { byHand, smallRecord } from "./helpers/evidence-by-hand";
 
 type Json = any;
 const file = "tools/quantity-review/reissue.json";
@@ -602,6 +603,205 @@ it("asks when content is said to have left a sheet that is still current", () =>
   );
   expect(asked(report, "move")[0].values).toEqual([five("A"), at("D-7", "A", "detail 5")]);
   expect(report.settled).toBe(false);
+});
+
+/** Revision B of D-5 gives its details other numbers, and every move was checked. */
+const renumberedOnB = (pairs: [string, string][], change: (r: Json) => void = () => {}) =>
+  edit((r) => {
+    r.issues.push({ sheet: "D-5", revision: "B", received: true, replaces: { sheet: "D-5", revision: "A" } });
+    for (const [old, now] of pairs)
+      r.moves.push({ from: at("D-5", "A", old), to: at("D-5", "B", now), checkedBy: "reviewer" });
+    change(r);
+  }, first);
+const shift: [string, string][] = [
+  ["detail 5", "detail 6"],
+  ["detail 6", "detail 7"],
+];
+const swapped: [string, string][] = [
+  ["detail 5", "detail 6"],
+  ["detail 6", "detail 5"],
+];
+const sixIs = (value: number) => (r: Json) => {
+  r.statements[1].value = value;
+};
+
+it("asks which detail a number means after the numbers moved along or changed places", () => {
+  const along = (revision?: string) =>
+    renumberedOnB(shift, (r) => {
+      sixIs(3)(r);
+      unconfirmed(r);
+      for (const row of r.references) row.to = { sheet: "D-5", at: "detail 6", ...(revision && { revision }) };
+    });
+  const report = review(along());
+  expect(states(report).map((v: Json) => v.slice(1))).toEqual(Array(3).fill(["pending", null]));
+  expectOpen(report, "callout", "beam-1");
+  expect(asked(report, "callout")[0].reason).toContain("can mean");
+  // A callout that names its revision has one meaning.
+  expect(review(along("B"))).toMatchObject({ settled: true, facts: Array(3).fill({ status: "stated", value: 1 }) });
+  expect(review(along("A"))).toMatchObject({ settled: true, facts: Array(3).fill({ status: "stated", value: 3 }) });
+  const places = review(
+    renumberedOnB(swapped, (r) => {
+      sixIs(2)(r);
+      r.confirmations[2].value = 2;
+    }),
+  );
+  expect(holds(places)).toEqual([]);
+  for (const beam of ["beam-1", "beam-2", "beam-3"]) expectOpen(places, "callout", beam);
+  // Only a confirmation still tells that there was another detail 6.
+  const looked = renumberedOnB([["detail 5", "detail 6"]], (r) => {
+    r.statements = without(r.statements, "six-A");
+    r.references = [{ ...r.references[0], to: { sheet: "D-5", at: "detail 6" } }];
+  });
+  expectOpen(review(looked), "callout", "beam-1");
+  // Two sheets that take each other's number.
+  const sheets = (moved: boolean) =>
+    review(
+      edit((r) => {
+        unconfirmed(r);
+        r.issues.push(
+          { sheet: "D-4", revision: "A", received: true },
+          { sheet: "D-4", revision: "B", received: true, replaces: { sheet: "D-5", revision: "A" } },
+          { sheet: "D-5", revision: "B", received: true, replaces: { sheet: "D-4", revision: "A" } },
+        );
+        r.expected.push("D-4");
+        r.references = r.references.slice(0, 2);
+        r.statements = [say("old-5", five("A"), 1), say("old-4", at("D-4", "A", "detail 5"), 2)];
+        if (moved)
+          r.moves.push(
+            { from: five("A"), to: at("D-4", "B", "detail 5"), checkedBy: "reviewer" },
+            { from: at("D-4", "A", "detail 5"), to: five("B"), checkedBy: "reviewer" },
+          );
+        else r.statements.push(say("new-5", five("B"), 2), say("new-4", at("D-4", "B", "detail 5"), 1));
+      }, first),
+    );
+  for (const moved of [true, false]) {
+    expectOpen(sheets(moved), "callout", "beam-1");
+    expect(fact(sheets(moved), "beam-1")).toMatchObject({ status: "pending", value: null });
+  }
+});
+
+it("lets a new page say whom a statement is for, as a new revision does", () => {
+  const moved = review(
+    edit((r) => {
+      unconfirmed(r);
+      r.statements.push(
+        say("seven", at("D-7", "A", "detail 5"), 1, { scope: { referring: true, except: ["beam-2"] } }),
+      );
+    }, renumbered(true)),
+  );
+  expect(fact(moved, "beam-1")).toMatchObject({ status: "stated", value: 1 });
+  expect(fact(moved, "beam-2")).toMatchObject({ status: "withdrawn", value: null });
+  expectOpen(moved, "withdrawn", "beam-2");
+  const named = review(
+    edit((r) => {
+      r.statements.push(say("middle", at("D-7", "A", "detail 5"), 2, { scope: { objects: ["beam-1", "beam-2"] } }));
+    }, twiceMoved()),
+  );
+  expect(states(named)).toEqual([
+    ["beam-1", "changed", 2],
+    ["beam-2", "changed", 2],
+    ["beam-3", "confirmed", 1],
+  ]);
+  // Somebody looked before the page took this beam out and a later one put it back.
+  const back = review(
+    edit((r) => {
+      const scope = { referring: true, except: ["beam-2"] };
+      r.statements.push(say("seven", at("D-7", "A", "detail 5"), 1, { scope }));
+      r.statements.push(say("nine", at("D-9", "A", "detail 5"), 1));
+    }, twiceMoved()),
+  );
+  expect(holds(back)).not.toContain("c2");
+  expectOpen(back, "confirmation", "beam-2");
+});
+
+it("follows numbers revision by revision", () => {
+  const report = review(
+    renumberedOnB(shift, (r) => {
+      sixIs(3)(r);
+      unconfirmed(r);
+    }),
+  );
+  expect(fact(report, "beam-1")).toMatchObject({ status: "stated", value: 1 });
+  expect(fact(report, "beam-1").withdrawn).toBeUndefined();
+  expect(asked(report, "changed")).toEqual([]);
+  // The old plan called the last one 6, and the new plan calls it 7.
+  const plan = review(
+    renumberedOnB(shift, (r) => {
+      sixIs(3)(r);
+      unconfirmed(r);
+      r.statements.push(say("seven-B", at("D-5", "B", "detail 7"), 4));
+      for (const row of r.references) row.to.revision = "B";
+      r.references[0].to.at = r.references[1].to.at = "detail 6";
+      r.references[2].to.at = "detail 7";
+    }),
+  );
+  expect(fact(plan, "beam-1")).toMatchObject({ status: "stated", value: 1 });
+  expect(fact(plan, "beam-3")).toMatchObject({ status: "changed", value: 4 });
+  expect(fact(plan, "beam-3").withdrawn.map((v: Json) => v.statement)).toEqual(["six-A"]);
+});
+
+it("names who relies on a page that may hold moved content", () => {
+  const report = review(
+    edit((r) => {
+      for (const row of r.references) row.to.sheet = "D-7";
+      r.statements.push(say("seven", at("D-7", "A", "detail 5"), 2), say("eight", at("D-7", "A", "detail 6"), 1));
+    }, renumbered(false)),
+  );
+  const objects = Object.fromEntries(
+    asked(report, "unchecked move").map((q: Json) => [q.values[0].statement, q.objects]),
+  );
+  expect(objects).toEqual({ "five-A": ["beam-1", "beam-2"], "six-A": ["beam-3"] });
+});
+
+it("agrees with a slow reading by hand on small random records", () => {
+  let settled = 0;
+  for (let seed = 1; seed <= 1500; seed++) {
+    const small = smallRecord(seed);
+    const report = review(small);
+    const hand = Object.fromEntries(small.objects.map((o: Json) => [o.id, byHand(small, o.id)]));
+    const open = Object.values(hand).flatMap((h: Json) => h.open);
+    const where = `seed ${seed}: ${open.join(", ")}`;
+    expect(report.settled, where).toBe(report.complete && !open.length);
+    if (!report.settled) continue;
+    settled++;
+    for (const f of report.facts) expect(f.value, where).toBe(hand[f.object].value);
+  }
+  // Too few settled records would prove little.
+  expect(settled).toBeGreaterThan(100);
+});
+
+it("accepts a look at a moved page that the next revision repeats", () => {
+  const repeated = (value: number) =>
+    review(
+      edit((r) => {
+        r.issues.push({ sheet: "D-7", revision: "B", received: true, replaces: { sheet: "D-7", revision: "A" } });
+        r.statements.push(
+          say("five-7", at("D-7", "B", "detail 5"), value),
+          say("six-7", at("D-7", "B", "detail 6"), 1),
+        );
+        for (const row of r.confirmations) for (const place of row.saw) place.sheet = "D-7";
+      }, renumbered(true)),
+    );
+  expect(repeated(1)).toMatchObject({ settled: true, toClarify: [] });
+  expect(states(repeated(2))[0]).toEqual(["beam-1", "changed", 2]);
+  expect(holds(repeated(2))).toEqual(["c3"]);
+});
+
+it("does not join the callouts of two objects into a circle", () => {
+  const two = edit((r) => {
+    unconfirmed(r);
+    r.references = [
+      { object: "beam-1", in: at("S-1", "P1", "line 1"), to: { sheet: "S-1", at: "line 2" } },
+      { object: "beam-2", in: at("S-1", "P1", "line 2"), to: { sheet: "S-1", at: "line 1" } },
+      r.references[2],
+    ];
+    r.statements.push(say("one", at("S-1", "P1", "line 1"), 1), say("two", at("S-1", "P1", "line 2"), 1));
+  }, first);
+  expect(review(two)).toMatchObject({ settled: true, toClarify: [] });
+  const same = edit((r) => {
+    r.references[1].object = "beam-1";
+  }, two);
+  expectOpen(review(same), "callout", "beam-1");
 });
 
 it("needs a list of sheets that says something, and compares it both ways", () => {

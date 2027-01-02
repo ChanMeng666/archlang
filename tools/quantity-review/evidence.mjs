@@ -302,126 +302,173 @@ export function review(record) {
   // The same place through every reissue: along a move, or else under the same number. Once content moved
   // out of a number or into it, the number alone no longer says that it is the same place.
   const movedTo = new Set(moves.map((m) => placeKey(m.to)));
-  const walked = new Map();
-  function history(start) {
-    const first = placeKey(start);
-    if (walked.has(first)) return walked.get(first);
-    const path = new Map([[first, { at: start, moved: false }]]);
-    for (let here = start; ; ) {
-      const move = moveFrom.get(placeKey(here));
+  const add = (map, k, v) => (map.has(k) ? map.get(k).push(v) : map.set(k, [v]));
+  const named = ({ sheet, at }) => key(sheet, at);
+  const steps = new Map();
+  function step(here) {
+    const k = placeKey(here);
+    if (!steps.has(k)) steps.set(k, take());
+    return steps.get(k);
+    function take() {
+      const move = moveFrom.get(k);
+      if (move) return move.checkedBy !== undefined && { at: move.to, moved: true };
       const [next, ...others] = (issues.replacedBy.get(key(here.sheet, here.revision)) ?? []).filter(
         (i) => i.sheet === here.sheet,
       );
-      const to = move ? move.checkedBy !== undefined && move.to : next && { ...here, revision: next.revision };
-      const k = to && placeKey(to);
-      if (!to || path.has(k) || (!move && (others.length || movedTo.has(k)))) break;
-      path.set(k, { at: to, moved: Boolean(move) });
-      here = to;
+      const to = next && { ...here, revision: next.revision };
+      return to && !others.length && !movedTo.has(placeKey(to)) && { at: to, moved: false };
     }
-    walked.set(first, path);
+  }
+  /** A place and what it became, by key. `moved` says that a move led there. */
+  function history(start) {
+    const path = new Map([[placeKey(start), { at: start, moved: false }]]);
+    for (let next = step(start); next && !path.has(placeKey(next.at)); next = step(next.at))
+      path.set(placeKey(next.at), next);
     return path;
+  }
+
+  // Every place the record mentions, under its sheet and number, and what each one was before.
+  const mentions = new Map();
+  const before = new Map();
+  {
+    const all = new Map();
+    const mention = (place) => {
+      for (let here = place; here && !all.has(placeKey(here)); here = step(here)?.at) {
+        all.set(placeKey(here), here);
+        const next = step(here);
+        if (next) add(before, placeKey(next.at), { at: here, moved: next.moved });
+      }
+    };
+    const places = [
+      ...[...drawn, ...references, ...statements].map((r) => r.in),
+      ...references.flatMap((r) => (r.to.revision === undefined ? [] : [r.to])),
+      ...moves.flatMap((m) => [m.from, m.to]),
+      ...confirmations.flatMap((c) => c.saw),
+    ];
+    for (const place of places) mention(place);
+    const own = new Map(places.map((place) => [placeKey(place), place]));
+    for (const k of [...own.keys()].sort()) add(mentions, named(own.get(k)), own.get(k));
+  }
+  const lines = new Map();
+  /** A place with everything it was before and became since. Two details that only share a number stay apart. */
+  function line(place) {
+    const k = placeKey(place);
+    if (lines.has(k)) return lines.get(k);
+    const found = history(place);
+    const back = [place];
+    const seen = new Set([k]);
+    while (back.length)
+      for (const { at } of before.get(placeKey(back.pop())) ?? []) {
+        const old = placeKey(at);
+        if (seen.has(old)) continue;
+        seen.add(old);
+        found.set(old, { at });
+        back.push(at);
+      }
+    lines.set(k, [...found.keys()]);
+    return lines.get(k);
   }
 
   // ---- Where each callout leads ----
 
-  // A callout names a sheet and a place. Follow what it names on the current revision.
-  const places = new Set([...statements, ...references].map((r) => placeKey(r.in)));
-  const earlier = new Map();
-  for (const m of moves) {
-    const named = key(m.from.sheet, m.from.at);
-    earlier.set(named, [...(earlier.get(named) ?? []), m]);
-  }
+  const isLive = (place) => issues.live(place.sheet, place.revision);
+  const ends = new Map();
+  const latest = (place) => {
+    const k = placeKey(place);
+    if (!ends.has(k)) ends.set(k, [...history(place).values()].at(-1).at);
+    return ends.get(k);
+  };
+  // A callout names a sheet and a place. Without a revision it can mean that number on any revision, so each
+  // of them is followed to what it is now, including a number that other content moved into.
   function target(to) {
     const { sheet, at, revision } = to;
     if (revision !== undefined) {
       const { at: found } = follow(to);
       return found ? { at: found } : { reason: `${where(to)} is not current and no checked move says where it went` };
     }
-    const own = issues.heads.get(sheet);
-    if (!own && !record.issues.some((i) => i.sheet === sheet)) return { reason: `${sheet} was not received` };
+    if (!record.issues.some((i) => i.sheet === sheet)) return { reason: `${sheet} was not received` };
     if (issues.unsure.has(sheet)) return { reason: `the current revision of ${sheet} is not settled` };
     const found = new Map();
-    const direct = own && { sheet, revision: own[0].revision, at };
-    const gone = (earlier.get(key(sheet, at)) ?? []).filter((m) => !direct || placeKey(m.to) !== placeKey(direct));
-    for (const move of gone) {
-      const end = follow(move.from);
-      if (end.at) found.set(placeKey(end.at), end.at);
-      else if (end.unchecked) return { reason: `nobody checked that ${where(move.from)} is now ${where(move.to)}` };
-      else return { reason: `${where(move.to)} is not current and no checked move says where it went` };
+    for (const place of mentions.get(key(sheet, at)) ?? []) {
+      const end = latest(place);
+      if (isLive(end)) {
+        found.set(placeKey(end), end);
+        continue;
+      }
+      const move = moveFrom.get(placeKey(end));
+      if (move && move.checkedBy === undefined)
+        return { reason: `nobody checked that ${where(move.from)} is now ${where(move.to)}` };
+      if (issues.unsure.has(end.sheet)) return { reason: `the current revision of ${end.sheet} is not settled` };
+      return { reason: `${where(end)} is not current and no checked move says where it went` };
     }
-    if (direct && (!found.size || places.has(placeKey(direct)))) found.set(placeKey(direct), direct);
-    if (found.size > 1) return { reason: `${at} on ${sheet} can mean ${[...found.values()].map(where).join(" or ")}` };
-    const [only] = found.values();
-    return only ? { at: only } : { reason: `no checked move says where ${at} on ${sheet} went` };
+    const [own] = issues.heads.get(sheet) ?? [];
+    if (!found.size && own) return { at: { sheet, revision: own.revision, at } };
+    const all = [...found.keys()].sort().map((k) => found.get(k));
+    if (all.length > 1) return { reason: `${at} on ${sheet} can mean ${all.map(where).join(" or ")}` };
+    return all.length ? { at: all[0] } : { reason: `no checked move says where ${at} on ${sheet} went` };
   }
 
   const startOf = new Map(objects.map((o) => [o.id, []]));
   const from = new Map();
-  const everStart = new Map(objects.map((o) => [o.id, []]));
-  const everFrom = new Map();
-  const add = (map, k, v) => map.set(k, [...(map.get(k) ?? []), v]);
-  const named = ({ sheet, at }) => key(sheet, at);
   const callsAt = new Map();
   const callsTo = new Map();
+  const redrawn = new Set(references.map((row) => placeKey(row.in)));
   for (const row of references) {
     add(callsAt, key(placeKey(row.in), row.object), named(row.to));
     add(callsTo, key(named(row.to), row.object), row);
   }
-  const edges = [];
+  const plainAt = new Map();
+  for (const row of references) if (row.object === undefined) add(plainAt, placeKey(row.in), row);
+  const returned = new Map();
+  const edgeOf = new Map();
   for (const row of references) {
-    // `ever` ignores revisions, so an object whose callout disappeared is still asked about.
-    if (row.object === undefined) add(everFrom, named(row.in), named(row.to));
-    else everStart.get(row.object).push(named(row.to));
     const { at: here, path } = follow(row.in);
-    // A page that draws the callouts again speaks for itself, also where it was moved on since.
-    if (!here || path.slice(1).some((p) => callsAt.has(key(placeKey(p), row.object)))) continue;
+    // A page that draws its callouts again speaks for itself, also where it was moved on since.
+    if (!here || path.slice(1).some((p) => redrawn.has(placeKey(p)))) continue;
     const edge = { ...target(row.to), row, here, since: backSince(row, placeKey(here)) };
-    edges.push(edge);
+    edgeOf.set(row, edge);
     if (row.object === undefined) add(from, placeKey(here), edge);
     else startOf.get(row.object).push(edge);
   }
-  for (const m of moves) add(everFrom, named(m.from), named(m.to));
+  const meant = new Map();
+  /**
+   * Every place a callout means or once meant, on each of its revisions, by key. An old callout does not
+   * mean content that took over its number. Callouts that say the same share one list.
+   */
+  function meanings(row) {
+    const now = edgeOf.get(row)?.at;
+    const only = now ?? (row.to.revision === undefined ? undefined : row.to);
+    const k = only ? placeKey(only) : named(row.to);
+    if (!meant.has(k)) {
+      const all = only ? [only] : (mentions.get(k) ?? []);
+      const own = all.filter(
+        (p) => only || !isLive(p) || all.every((other) => placeKey(latest(other)) === placeKey(p)),
+      );
+      meant.set(k, [...new Set(own.flatMap(line))]);
+    }
+    return meant.get(k);
+  }
 
   /** Did this callout lead elsewhere for a while? Then these are its places since it came back. */
   function backSince(row, end) {
     const to = named(row.to);
-    for (const old of callsTo.get(key(to, row.object))) {
-      const path = history(old.in);
-      if (!path.has(end)) continue;
-      let since;
-      for (const [k, { moved }] of path) {
-        const calls = callsAt.get(key(k, row.object));
-        if (calls ? !calls.includes(to) : !moved) since = new Set();
-        else since?.add(k);
-        if (k === end) break;
+    const id = key(to, row.object, end);
+    if (!returned.has(id)) returned.set(id, find());
+    return returned.get(id);
+    function find() {
+      for (const old of callsTo.get(key(to, row.object))) {
+        const path = history(old.in);
+        if (!path.has(end)) continue;
+        let since;
+        for (const [k, { moved }] of path) {
+          const calls = callsAt.get(key(k, row.object));
+          if (calls ? !calls.includes(to) : !moved) since = new Set();
+          else since?.add(k);
+          if (k === end) break;
+        }
+        if (since) return since;
       }
-      if (since) return since;
-    }
-    return undefined;
-  }
-
-  // Drop each place without a way in or a way out until nothing changes. What is left goes round. This
-  // takes the callouts of all objects together, since a circle can pass through one that names an object.
-  const circling = new Set(edges.filter((e) => e.at));
-  {
-    const [out, into] = [new Map(), new Map()];
-    for (const e of circling) {
-      add(out, placeKey(e.here), e);
-      add(into, placeKey(e.at), e);
-    }
-    const count = (map) => new Map([...map].map(([k, list]) => [k, list.length]));
-    const [outs, ins] = [count(out), count(into)];
-    const work = [...new Set([...out.keys(), ...into.keys()])].filter((k) => !outs.get(k) || !ins.get(k));
-    while (work.length) {
-      const k = work.pop();
-      for (const e of [...(out.get(k) ?? []), ...(into.get(k) ?? [])]) {
-        if (!circling.delete(e)) continue;
-        const [a, b] = [placeKey(e.here), placeKey(e.at)];
-        outs.set(a, outs.get(a) - 1);
-        ins.set(b, ins.get(b) - 1);
-        if (!outs.get(a)) work.push(a);
-        if (!ins.get(b)) work.push(b);
-      }
+      return undefined;
     }
   }
 
@@ -429,28 +476,52 @@ export function review(record) {
     const reached = new Set();
     const broken = new Map();
     const since = [];
-    const work = [...startOf.get(id)];
-    while (work.length) {
-      const edge = work.pop();
-      if (edge.since) since.push(edge.since);
-      if (!edge.at) {
-        broken.set(edge.reason, `a callout in ${where(edge.row.in)} that leads to a current place`);
-        continue;
+    // The callouts of one object, and those that name none. Two objects can point past each other.
+    const own = new Map();
+    for (const edge of startOf.get(id)) add(own, placeKey(edge.here), edge);
+    const open = new Set();
+    const done = new Set();
+    for (const start of own.keys()) {
+      // An entry is a callout to follow, or a place to close once everything behind it is done.
+      const work = [];
+      const enter = (k) => {
+        if (done.has(k)) return;
+        done.add(k);
+        open.add(k);
+        work.push({ close: k }, ...(from.get(k) ?? []), ...(own.get(k) ?? []));
+      };
+      enter(start);
+      while (work.length) {
+        const edge = work.pop();
+        if (edge.close) {
+          open.delete(edge.close);
+          continue;
+        }
+        if (edge.since) since.push(edge.since);
+        if (!edge.at) {
+          broken.set(edge.reason, `a callout in ${where(edge.row.in)} that leads to a current place`);
+          continue;
+        }
+        const k = placeKey(edge.at);
+        if (open.has(k))
+          broken.set("the callouts lead round in a circle", `a corrected callout in ${where(edge.row.in)}`);
+        reached.add(k);
+        enter(k);
       }
-      if (circling.has(edge))
-        broken.set("the callouts lead round in a circle", `a corrected callout in ${where(edge.row.in)}`);
-      const k = placeKey(edge.at);
-      if (reached.has(k)) continue;
-      reached.add(k);
-      work.push(...(from.get(k) ?? []));
     }
+    // Every place the callouts lead or led to, on each of its revisions.
     const ever = new Set();
-    const back = [...everStart.get(id)];
+    const lists = new Set();
+    const back = references.filter((row) => row.object === id);
     while (back.length) {
-      const k = back.pop();
-      if (ever.has(k)) continue;
-      ever.add(k);
-      back.push(...(everFrom.get(k) ?? []));
+      const list = meanings(back.pop());
+      if (lists.has(list)) continue;
+      lists.add(list);
+      for (const k of list) {
+        if (ever.has(k)) continue;
+        ever.add(k);
+        back.push(...(plainAt.get(k) ?? []));
+      }
     }
     return { reached, broken, ever, since };
   }
@@ -463,10 +534,8 @@ export function review(record) {
   const at = new Map();
   for (const s of statements) {
     const { at: here, path, unchecked } = follow(s.in);
-    // A page that states the property again speaks for itself, also where it was moved on since.
-    const again = path
-      .slice(1)
-      .some((p) => stated.get(key(placeKey(p), s.property))?.some((other) => sameScope(other, s)));
+    // A page that states the property again speaks for itself, for whichever objects it says.
+    const again = path.slice(1).some((p) => stated.has(key(placeKey(p), s.property)));
     at.set(s.id, {
       statement: s,
       path,
@@ -490,9 +559,7 @@ export function review(record) {
     check(list.length < maxSources, `more than ${maxSources} statements about one property of one object`);
     list.push(row);
   };
-  // After "5" became "7", a new "5" is another detail.
-  const reused = (at) =>
-    (earlier.get(named(at)) ?? []).some((m) => m.from.revision !== at.revision && named(m.to) !== named(at));
+  const mayApply = ({ scope }, id) => !scope || (!scope.except?.includes(id) && (scope.objects?.includes(id) ?? true));
   // An object is at a place if it is drawn there or has a callout there.
   const present = new Map();
   for (const row of [...drawn, ...references]) {
@@ -512,7 +579,7 @@ export function review(record) {
     for (const { id } of objects) {
       const { reached, ever } = reaches.get(id);
       const leads = row.at && reached.has(placeKey(row.at));
-      const led = ever.has(named(s.in)) && !(row.at && reused(s.in));
+      const led = ever.has(placeKey(s.in));
       if (s.scope?.except?.includes(id)) continue;
       if (!s.scope) {
         if (!here || !(loose || linked(id))) continue;
@@ -535,15 +602,19 @@ export function review(record) {
     if (row.unchecked)
       ask("unchecked move", {
         property: s.property,
-        objects: objects.map((o) => o.id).filter((id) => applied(s, id)),
+        objects: objects.map((o) => o.id).filter((id) => applied(s, id) || uses(row.unchecked.to, s, id)),
         values: [cited(row)],
         reason: `nobody checked that ${where(row.unchecked.from)} is now ${where(row.unchecked.to)}`,
         settledBy: "a checked move",
       });
   }
+  /** Does this object rely on the place that `s` may have moved to? */
+  function uses(to, s, id) {
+    return mayApply(s, id) && reaches.get(id).reached.has(placeKey(latest(to)));
+  }
   function applied(s, id) {
     if (!s.scope || s.scope.except?.includes(id)) return false;
-    return s.scope.objects ? s.scope.objects.includes(id) : reaches.get(id).ever.has(named(s.in));
+    return s.scope.objects ? s.scope.objects.includes(id) : reaches.get(id).ever.has(placeKey(s.in));
   }
   for (const { id } of objects)
     for (const [reason, settledBy] of reaches.get(id).broken) ask("callout", { objects: [id], reason, settledBy });
@@ -556,7 +627,9 @@ export function review(record) {
     const own = factsOf.get(id) ?? [];
     // Where an earlier revision did state something and nothing else does, that question is asked below.
     const withdrawn = new Set(
-      own.filter((f) => !f.live.length && !f.unscoped.length).flatMap((f) => f.was.map((w) => named(w.statement.in))),
+      own
+        .filter((f) => !f.live.length && !f.unscoped.length)
+        .flatMap((f) => f.was.flatMap((w) => [...history(w.statement.in).keys()])),
     );
     for (const k of reaches.get(id).reached) {
       const [sheet, revision, spot] = JSON.parse(k);
@@ -574,7 +647,7 @@ export function review(record) {
         });
         continue;
       }
-      if (from.has(k) || (withdrawn.has(named(empty)) && !reaches.get(id).broken.size)) continue;
+      if (from.has(k) || (withdrawn.has(k) && !reaches.get(id).broken.size)) continue;
       ask("nothing read", {
         objects: [id],
         values: [empty],
@@ -603,8 +676,10 @@ export function review(record) {
     const seen = new Set(c.saw.map(placeKey));
     if (reaches.get(c.object).since.some((places) => ![...places].some((k) => seen.has(k))))
       return { reason: "a callout led elsewhere and came back, and it did not look at it since" };
+    const paths = c.saw.map(history);
     const looked = values.filter(
-      (row) => row.path.some((p) => seen.has(placeKey(p))) || c.saw.some((p) => unchanged(p, row.statement, c.object)),
+      (row) =>
+        row.path.some((p) => seen.has(placeKey(p))) || paths.some((path) => unchanged(path, row.statement, c.object)),
     );
     const agrees = looked.some((r) => same(r.statement, c));
     const missed = values.find((r) => !looked.includes(r));
@@ -614,25 +689,32 @@ export function review(record) {
     return { counts, ...(!agrees && { reason: "no current statement has this value" }) };
   }
   /** Did the place that was looked at say the same for this object on every revision up to `s`? */
-  function unchanged(saw, s, id) {
-    const path = history(saw);
+  function unchanged(path, s, id) {
     const end = placeKey(s.in);
     if (!path.has(end)) return false;
-    let first = true;
-    for (const [k, { moved }] of path) {
-      const own = (stated.get(key(k, s.property)) ?? []).filter(
+    for (const [k] of path) {
+      const own = content(k, s.property).filter(
         (o) => (o.kind !== "host default" || s.kind === o.kind) && mayApply(o, id),
       );
-      // A checked move carries a place that nobody restated. A new revision does not.
-      if (!own.length && (first || !moved)) return false;
-      if (own.length && !(own.every((o) => same(o, s)) && own.some((o) => o.kind === s.kind && sameScope(o, s))))
-        return false;
-      if (k === end) return true;
-      first = false;
+      if (!own.every((o) => same(o, s)) || !own.some((o) => o.kind === s.kind && sameScope(o, s))) return false;
+      if (k === end) break;
     }
-    return false;
+    return true;
   }
-  const mayApply = ({ scope }, id) => !scope || (!scope.except?.includes(id) && (scope.objects?.includes(id) ?? true));
+  /** What a place said. A checked move carries what nobody restated. A new revision does not. */
+  function content(k, property) {
+    const found = [];
+    const seen = new Set();
+    for (const work = [k]; work.length; ) {
+      const here = work.pop();
+      if (seen.has(here)) continue;
+      seen.add(here);
+      const own = stated.get(key(here, property));
+      if (own) found.push(...own);
+      else for (const old of before.get(here) ?? []) if (old.moved) work.push(placeKey(old.at));
+    }
+    return found;
+  }
 
   const verdicts = new Map();
   for (const c of confirmations) {

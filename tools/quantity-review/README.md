@@ -190,7 +190,8 @@ drawings. The script reads no drawing. [reissue.json](reissue.json) lists, in th
   letter or a higher number on its own proves nothing.
 - `objects` with a storey, and `drawn`, each place where one is shown. `beam-1` is on the plan and on the
   structural sheet and counts once. `beam-2` has the same mark and is a second beam.
-- `references`, the callouts from a place to a detail. A detail can point to another.
+- `references`, the callouts from a place to a detail. A detail can point to another. If a reissue gave
+  a detail number to other content, a callout without a `revision` can mean either one and is asked about.
 - `statements`, each with a place, a property, a value, a unit, a kind and a scope. The scope is a list of
   objects, or whatever is `referring` to that place, with an optional `except`. An object that is both
   named and left out is refused. Properties are compared letter by letter, so `Layers` is not `layers`.
@@ -229,7 +230,8 @@ callout that led elsewhere for a while: look at the callout once it is back. Onc
 detail number, or other content moved in, the number alone no longer says it is the same detail.
 
 If only the page number changed, the value stays and `carriedTo` gives the new place. Over several moves,
-the last page that states the property or draws the callouts again is the one that counts.
+the last page that states the property or draws the callouts again is the one that counts, for the objects
+it names. An object that the new page leaves out is not covered by the old one.
 
 `count.total` is null while a sheet is missing, a drawn object has no name or an object appears on no
 current sheet. `atLeast` is what has been seen so far.

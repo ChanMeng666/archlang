@@ -48,6 +48,8 @@ distance along that wall alone, so `agrees` says nothing there about its reason.
 | `cannot tell` | The source gave no reason, a plan uses a form that is not read here, such as `at 50%`, or the sheet has no scale that fits |
 | `changed` | The receiver's copy says something else, or has an opening the source does not |
 
+A barn door and a hinged door are the same `kind`. `door type` tells them apart.
+
 Positions are whole millimetres after rounding, so distances up to 1 mm apart count as the same. `11ft` is
 3352.8 mm and a window placed by it stands at 3353. `agrees` allows the same 1 mm.
 

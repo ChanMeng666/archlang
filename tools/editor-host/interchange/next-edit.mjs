@@ -128,6 +128,7 @@ export function read(source) {
     const height = (key) => ({ mm: e[key] ?? null, written: stmt[key] !== undefined });
     openings.set(e.id, {
       kind: e.kind,
+      type: e.kind === "door" ? (e.doorKind ?? "hinged") : null,
       side,
       centre,
       width: e.width,
@@ -254,6 +255,14 @@ function wallRows(before, after) {
   ];
 }
 
+/** Two doors are the same kind. A sliding one that came back hinged is another type of door. */
+const kindRows = (id, a, b) =>
+  ["kind", "type"]
+    .filter((field) => field === "kind" || (a.type && b.type))
+    .map((field) =>
+      row(id, field === "kind" ? field : "door type", a[field] === b[field] ? KEPT : CHANGED, a[field], b[field]),
+    );
+
 const sizeRows = (a, b, status, mm) =>
   Object.entries({ width: ["west", "east"], depth: ["north", "south"] }).map(([property, [from, to]]) => {
     const [x, y] = [a, b].map((box) => round(box[to] - box[from]));
@@ -269,7 +278,7 @@ export function compareReturned(source, returned) {
     const number = (property, x, y) =>
       row(id, property, JSON.stringify(x) === JSON.stringify(y) ? KEPT : CHANGED, x, y);
     return [
-      number("kind", o.kind, back.kind),
+      ...kindRows(id, o, back),
       position(id, o, back),
       number("centre", o.centre, back.centre),
       number("width", o.width, back.width),
@@ -329,7 +338,9 @@ export function fromTracing(record, source, width) {
       );
       // The tracing starts at the northwest corner of the walls.
       const centre = [round(mm("x") + plan.box.west), round(mm("y") + plan.box.north)];
-      rows.push(row(id, "kind", o.kind === held.kind ? KEPT : CHANGED, o.kind, held.kind));
+      // The record calls a door by its type, as in "barn door".
+      const [, type] = /^(.+) door$/.exec(held.kind) ?? [];
+      rows.push(...kindRows(id, o, type ? { kind: "door", type } : { kind: held.kind, type: null }));
       const fits = (a, b) => (near(a, b, 1) ? NUMBER : CHANGED);
       rows.push(
         row(id, "centre", centre.every((c, i) => near(c, o.centre[i], POSITION)) ? NUMBER : CHANGED, o.centre, centre),

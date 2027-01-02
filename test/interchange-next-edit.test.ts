@@ -283,6 +283,25 @@ it("lists an opening that became another kind and one that only the tracing has"
   expect(row.reason).toContain("not in the source");
 });
 
+it("compares a traced kind with the source, and a barn door with a hinged one", () => {
+  const [window, hinged] = [A, swap(A, "window id=W1", "door id=W1")];
+  const barn = swap(hinged, "at center", "at center barn");
+  const asDoor = edit(traced, (r) => {
+    r.openings[0].kind = "barn door";
+  });
+  const traces = (record: Json, source: string) =>
+    ["kind", "door type"].map((p) => status(fromTracing(record, source, 8000).properties, "W1", p));
+  expect(traces(asDoor, barn)).toEqual(["kept", "kept"]);
+  expect(traces(asDoor, hinged)).toEqual(["kept", "changed"]);
+  expect(traces(asDoor, window)).toEqual(["changed", undefined]);
+  expect(traces(traced, window)).toEqual(["kept", undefined]);
+  expect(traces(traced, barn)).toEqual(["changed", undefined]);
+  const returned = (a: string, b: string) => ["kind", "door type"].map((p) => status(compareReturned(a, b), "W1", p));
+  expect(returned(barn, barn)).toEqual(["kept", "kept"]);
+  expect(returned(barn, hinged)).toEqual(["kept", "changed"]);
+  expect(returned(window, hinged)).toEqual(["changed", undefined]);
+});
+
 it("lists PNG as not run when its package is missing", async () => {
   vi.doMock("@resvg/resvg-js", () => {
     throw new Error("Cannot find package '@resvg/resvg-js'");
