@@ -164,32 +164,50 @@ export function resolved({ entry, files }) {
   return { world, reads, storeys, diagnostics, ok: Boolean(ir) && !diagnostics.some((d) => d.severity === "error") };
 }
 
+/** Everything one storey of a resolved plan holds, by the id its row has. */
+function itemsOf(side, level) {
+  const { drawn, ...ir } = side.storeys.find((s) => s.level === level)?.ir ?? {};
+  const { elements: standing, walls: up, instances = [], ...rest } = ir;
+  // Only a storey with a wall to demolish has `drawn`. It lists that wall as well as all the others.
+  const { elements = [], walls = [] } = drawn ?? { elements: standing, walls: up };
+  const items = new Map();
+  for (const [kind, list] of [
+    ["", elements],
+    ["wall ", walls],
+    ["instance ", instances],
+  ])
+    for (const item of list) {
+      const key = kind + (item.id ?? item.name);
+      items.set(key, [...(items.get(key) ?? []), bare(item)]);
+    }
+  return items.set("storey settings", bare(rest));
+}
+
 /** Every difference between two resolved plans, on every storey. Rows of one id are set against each other, never by order. */
 export function differences(before, after) {
   const rows = [];
   for (const level of new Set([...before.storeys, ...after.storeys].map((s) => s.level))) {
-    const [was, now] = [before, after].map((side) => {
-      const { drawn, ...ir } = side.storeys.find((s) => s.level === level)?.ir ?? {};
-      const { elements: standing, walls: up, instances = [], ...rest } = ir;
-      // Only a storey with a wall to demolish has `drawn`. It lists that wall as well as all the others.
-      const { elements = [], walls = [] } = drawn ?? { elements: standing, walls: up };
-      const items = new Map();
-      for (const [kind, list] of [
-        ["", elements],
-        ["wall ", walls],
-        ["instance ", instances],
-      ])
-        for (const item of list) {
-          const key = kind + (item.id ?? item.name);
-          items.set(key, [...(items.get(key) ?? []), bare(item)]);
-        }
-      return items.set("storey settings", bare(rest));
-    });
+    const [was, now] = [before, after].map((side) => itemsOf(side, level));
     for (const id of new Set([...was.keys(), ...now.keys()]))
       if (!same(was.get(id), now.get(id)))
         rows.push({ level, id, change: !was.has(id) ? "added" : !now.has(id) ? "removed" : "changed" });
   }
   return rows;
+}
+
+/**
+ * The doors, windows and openings a changed wall differs by, when its openings are all that differs: a wall is cut
+ * by what stands in it, in a placed set or out of it. Undefined for any other row, and for a wall that changed
+ * itself. Read from the openings the resolved wall lists, each with the id of what it was cut for.
+ */
+export function cutFor(before, after, row) {
+  const [was, now] = [before, after].map((side) => itemsOf(side, row.level).get(row.id) ?? []);
+  if (was.length !== 1 || now.length !== 1) return undefined;
+  const [a, b] = [was[0], now[0]];
+  if (a.kind !== "wall" || b.kind !== "wall" || !same({ ...a, openings: [] }, { ...b, openings: [] })) return undefined;
+  const gone = (list, other) => list.filter((cut) => !other.some((c) => same(c, cut))).map((cut) => cut.ownerId);
+  const owners = [...new Set([...gone(a.openings, b.openings), ...gone(b.openings, a.openings)])];
+  return owners.length && owners.every((id) => typeof id === "string") ? owners : undefined;
 }
 
 /** The id a row stands for, without the word that tells a wall or a placed set from an element. */
@@ -225,7 +243,10 @@ function inspect(parent, edits, scope, protect, compare) {
   // An instance sees only its own rooms, so a wall drawn from them carries its name: `set.a|b`.
   const outside = changed.filter((row) => {
     const sets = allowed.filter((a) => a.level === row.level).map((a) => a.instance);
-    return !sets.some((set) => row.id === `instance ${set}` || named(row).startsWith(`${set}.`));
+    const inside = (id) => sets.some((set) => id.startsWith(`${set}.`));
+    if (sets.some((set) => row.id === `instance ${set}`) || inside(named(row))) return false;
+    // The wall a door of the set stands in is cut anew with it. Any other change of that wall is outside.
+    return !cutFor(before, after, row)?.every(inside);
   });
   if (outside.length) reasons.push({ code: "outside-scope", rows: outside });
 

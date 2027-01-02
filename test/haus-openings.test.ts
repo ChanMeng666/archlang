@@ -71,7 +71,13 @@ it.each(kitchens)(
       { tag: "D02", id: "haustuer", rooms: "exterior / Flur", width: "1010", hand: "right" },
     ]);
     expect(expected.annotations).toEqual(expect.arrayContaining(["D01 84", "D02 101", "840", "1010"]));
-    const openings = planToJson(control).json!.openings;
+    const written = planToJson(control).json!.openings!;
+    // The control places its doors by their centres on the walls, and the document says so (RM9.995).
+    expect(written.map(({ on }) => on)).toEqual([
+      { wall: "w_kuecheflur", at: gap === 2800 ? "3220" : "2860" },
+      { wall: "w_aussenflur", at: "3535" },
+    ]);
+    const openings = written.map(({ on: _on, ...rest }) => rest);
     expect(openings).toMatchObject([
       { id: "kitchen", x: centre, y: 2660, width: 840, hinge: "right", swing: "out" },
       { id: "haustuer", x: 3895, y: 360, width: 1010, hinge: "right", swing: "in" },

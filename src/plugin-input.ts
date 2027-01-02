@@ -16,10 +16,9 @@
 import { an } from "./article.js";
 import type { AstElement, KeepNode, KeepRef, OpeningAttach, Statement } from "./ast.js";
 import { hasStatementRow, statementReads } from "./cursor-reads.js";
-import type { Diagnostic } from "./diagnostics.js";
+import { type Diagnostic, ParseError } from "./diagnostics.js";
 import { echoName } from "./element-name.js";
 import { StepLimitSignal } from "./expr.js";
-import { ParseError } from "./parser.js";
 import { BUILTIN_REGISTRY, type ElementDef, pluginDefOf } from "./registry.js";
 import { ELEMENT_METHODS, OPTIONAL_METHODS, undrawable } from "./plugin-shape-check.js";
 import { pluginStatements } from "./while-deprecation.js";
