@@ -178,8 +178,7 @@ it("still ends at a full-width apse, whose chord is no facade", () => {
 
 it("counts its work first, and past the limit no span is drawn rather than a wrong one", () => {
   const ir = resolvePlan(
-    parse(`plan "P" {\n dims auto overall\n${houses["closed house, exterior arc"]}\n${living}\n${bays["one room"]}\n}`)
-      .ast!,
+    `plan "P" {\n dims auto overall\n${houses["closed house, exterior arc"]}\n${living}\n${bays["one room"]}\n}`,
   ).ir!;
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   expect(bayLines(ir, rooms, 100)!.size).toBe(1);
