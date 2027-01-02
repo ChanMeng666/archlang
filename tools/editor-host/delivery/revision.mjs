@@ -5,7 +5,7 @@ import { realpathSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
-import { applyLetOverride, describe, doorSwing, impact } from "@chanmeng666/archlang";
+import { applyLetOverride, compile, describe, doorSwing, impact, parse } from "@chanmeng666/archlang";
 import { diagnosticList } from "../changes.mjs";
 import { digest } from "../digest.mjs";
 import { NOT_RUN, PASSED, resume, sourceHash, start, TOOLS, UNKNOWN } from "../receipts.mjs";
@@ -191,9 +191,45 @@ function fieldsOf(element, facts, tied) {
   const leaf = element.kind === "door" ? doorSwing(element) : null;
   if (leaf) fields.swing = `hinged ${heading(element.at, leaf.hinge)}, opens ${heading(leaf.hinge, leaf.leafEnd)}`;
   else if (hinge !== undefined || swing !== undefined) fields.swing = clean({ hinge, swing });
+  if (element._zone !== undefined) fields.zone = element._zone;
   const between = facts?.between ?? (facts?.room === undefined ? undefined : [facts.room]);
   if (between) fields.rooms = [...between].sort();
   return fields;
+}
+
+/** The text of a zone up to its brace. What it holds has rows of its own. */
+function headOf(source, { start, end }) {
+  let quoted = false;
+  for (let i = start; i < end; i++) {
+    if (source[i] === "\\") i++;
+    else if (source[i] === '"') quoted = !quoted;
+    else if (source[i] === "{" && !quoted) return { start, end: i };
+  }
+  return { start, end };
+}
+
+/** Where each zone and each placed component is written, by storey and name. Two places for one name give none. */
+function writtenPlaces(source) {
+  const found = new Map();
+  const note = (level, kind, id, span) => push(found, JSON.stringify([level, kind, id]), span);
+  const walk = (body, level, path) => {
+    for (const node of body ?? []) {
+      if (node.kind === "level") walk(node.body, node.level, path);
+      else if (node.kind === "zone") {
+        const inner = [...path, node.id];
+        note(level, "zone", inner.join("."), headOf(source, node.span));
+        walk(node.body, level, inner);
+      } else if (node.kind === "place") note(level, "place", node.alias, node.span);
+      else if (node.kind !== "component")
+        for (const part of [node.body, node.then, node.else]) if (Array.isArray(part)) walk(part, level, path);
+    }
+  };
+  const { plan } = parse(source);
+  walk(plan?.body, 1, []);
+  return (level, kind, id) => {
+    const spans = found.get(JSON.stringify([level, kind, id])) ?? [];
+    return spans.length === 1 ? spans[0] : null;
+  };
 }
 
 /** One draft: every object that has an id of its own by storey, kind and id, and the rest as a bag without order. */
@@ -203,6 +239,7 @@ function readDraft(revision) {
   const floors = new Map((described.levels ?? [{ ...described, level: 1 }]).map((l) => [l.level, l]));
   const objects = new Map();
   const loose = new Map();
+  const written = writtenPlaces(plan.source);
   let count = 0;
   for (const { level, ir } of plan.storeys) {
     const floor = floors.get(level);
@@ -239,10 +276,31 @@ function readDraft(revision) {
         id: e.id,
         fields,
         place,
+        span: e.span,
         statement: plan.source.slice(e.span.start, e.span.end),
       };
       if (isTied(e)) objects.set(JSON.stringify([level, e.kind, e.id]), { ...row, derived: Boolean(e._derived) });
       else push(loose, JSON.stringify([level, e.kind]), row);
+    }
+    const named = [
+      // A placed component is a zone to the compiler too. Here it is listed once, with its position.
+      ...(ir.zones ?? []).filter((z) => !z.instance).map(({ id: _, path, ...z }) => ["zone", path, z]),
+      ...(ir.instances ?? []).map(({ name, ...i }) => ["place", name, i]),
+    ];
+    count += named.length;
+    if (count > MAX_ELEMENTS) fail(`Revision ${plan.revision.id} has over ${MAX_ELEMENTS} objects`);
+    for (const [kind, id, { at, ...rest }] of named) {
+      if (id.length > MAX_TEXT) fail(`An id on level ${level} is over ${MAX_TEXT} characters`);
+      const span = written(level, kind, id);
+      objects.set(JSON.stringify([level, kind, id]), {
+        level,
+        kind,
+        id,
+        fields: clean(at ? { position: at, ...rest } : rest),
+        place: span && plan.place(span),
+        span,
+        statement: span && plan.source.slice(span.start, span.end),
+      });
     }
     const { elements: _, walls: __, drawn: ___, instances: ____, zones: _____, title, level: ______, ...own } = ir;
     const fields = clean({ ...own, title_block: title });
@@ -393,75 +451,130 @@ function otherText(was, now, rows) {
   return { before: only[0], after: only[1], order };
 }
 
-/** Why a row is there: the host asked for it, it follows from what the host asked, or nobody did. */
-function explain(rows, brief, was, now, report) {
+/** "same", "order" where just the order of the marks differs, or "other". */
+function drawnAlike(one, two) {
+  if (one === two) return "same";
+  const [a, b] = [one, two].map((source) => compile(source).svg);
+  if (a === b) return "same";
+  const marks = (svg) =>
+    svg
+      .split("<")
+      .map((m) => m.trim())
+      .sort();
+  return same(marks(a), marks(b)) ? "order" : "other";
+}
+
+/** The plan's own `let` of that name, as its span after the `=`. One inside a component or a block is another one. */
+function ownLet(source, name, value) {
+  const set = applyLetOverride(source, name, "0");
+  if (!set.ok || set.before.trim() !== String(value).trim()) return null;
+  const { span } = parse(source).plan.body.find((n) => n.kind === "let" && n.name === name);
+  return { start: span.end - set.before.length, end: span.end, text: set.before };
+}
+
+/** The parent with these stretches replaced, or null where two of them meet or the result is no plan. */
+function rewritten(was, edits) {
+  let draft = "";
+  let at = 0;
+  for (const { start, end, text: put } of [...edits].sort((a, b) => a.start - b.start)) {
+    if (start < at) return null;
+    draft += was.source.slice(at, start) + put;
+    at = end;
+  }
+  draft += was.source.slice(at);
+  if (draft === was.source) return was;
+  try {
+    return readDraft({ id: "as asked", file: was.revision.file, source: draft });
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return null;
+  }
+}
+
+/**
+ * Why a row is there. The parent is rewritten with what the host asked for and nothing else, and read like any
+ * draft. What it gives too was asked for or follows from it. Nobody asked for the rest, whatever led to it.
+ */
+function explain(rows, open, brief, was, now, report) {
   const asks = new Map();
   for (const ask of brief.changes)
-    push(
-      asks,
-      JSON.stringify(ask.parameter ? [null, ask.parameter, "value"] : [ask.level, ask.object, ask.field]),
-      ask,
-    );
+    asks.set(JSON.stringify(ask.parameter ? [null, ask.parameter, "value"] : [ask.level, ask.object, ask.field]), ask);
   const met = new Set();
   const says = (v) => (v === null ? null : String(v).trim());
+  const lets = [];
+  const statements = new Map();
+  let whole = true;
   for (const row of rows) {
-    const [ask] = asks.get(JSON.stringify([row.level, row.object, row.field])) ?? [];
+    const ask = asks.get(JSON.stringify([row.level, row.object, row.field]));
     const fits = (x, y) => (row.kind === "let" ? says(x) === says(y) : same(clean(x), y));
-    if (!ask || !fits(ask.from, row.before) || !fits(ask.to, row.after)) continue;
+    // One line of the brief asks for one change. A second one that looks the same is not it.
+    if (!ask || met.has(ask) || !fits(ask.from, row.before) || !fits(ask.to, row.after)) continue;
+    if (row.kind === "let") {
+      const [from, to] = [ownLet(was.source, row.object, ask.from), ownLet(now.source, row.object, ask.to)];
+      if (!from || !to) continue;
+      lets.push({ ...from, text: to.text });
+    } else if (row.a?.span && (row.b?.span || !row.b))
+      statements.set(row.a.span.start, { ...row.a.span, text: row.b ? row.b.statement : "" });
+    else whole = false;
     met.add(ask);
     row.cause = { how: "asked", text: ask.reason, cite: `${brief.file} ${ask.cite}` };
   }
-  // The parent with nothing but the parameters the host asked for. What already differs there follows from them.
-  const moved = brief.changes.filter((a) => a.parameter && met.has(a));
-  let expected = null;
-  if (moved.length) {
-    let draft = was.source;
-    for (const { parameter, to } of moved) {
-      const set = applyLetOverride(draft, parameter, String(to));
-      draft = set.ok ? set.source : null;
-      if (draft === null) break;
-    }
-    if (draft === now.source) expected = now.objects;
-    else if (draft !== null)
-      try {
-        expected = readDraft({ id: "expected", file: was.revision.file, source: draft }).objects;
-      } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
-      }
-  }
+  const first = rewritten(was, lets);
+  const full = statements.size ? rewritten(was, [...lets, ...statements.values()]) : first;
+  if (!full) whole = false;
+  const expected = full ?? first ?? was;
+
   const links = new Map();
   const reported = [
     ...report.changed.map((c) => [report.coverage.elements.after[0] ?? 1, c]),
     ...(report.other_storeys ?? []).flatMap((s) => s.changed.map((c) => [s.level, c])),
   ];
   for (const [level, c] of reported) if (c.id) links.set(JSON.stringify([level, c.kind, c.id]), c);
-  const by = moved.map((a) => a.parameter);
-  // `walls from rooms` makes many walls out of one statement. It has to be the same one in both drafts.
-  const sameMaker = (row) =>
-    [row.a, row.b].every((e) => !e || (was.source.includes(e.statement) && now.source.includes(e.statement)));
-  const follow = (via) => ({ how: "follows", text: via, cite: null });
+  const by = names([...met].map((a) => a.parameter ?? `${a.object} ${a.field}`));
   for (const row of rows) {
     if (row.cause) continue;
     const key = JSON.stringify([row.level, row.kind, row.object]);
-    const value = (d) => (row.field === "exists" ? d !== undefined : d?.fields[row.field]);
-    if (row.reads) row.cause = follow(clip(`it reads ${names(row.reads)}`));
-    else if (
-      row.kind !== "let" &&
-      expected &&
-      (row.field === "exists" || expected.has(key)) &&
-      same(value(expected.get(key)) ?? null, row.after)
-    )
-      row.cause = follow(`${names(by)} as asked`);
-    else if (row.derived && sameMaker(row)) row.cause = follow("it is made from the rooms");
-    else if (row.a && row.b && row.a.statement !== null && row.a.statement === row.b.statement) {
-      const c = links.get(key);
-      const via = c && c.root !== "unexplained" ? c.why.at(-1) : null;
-      row.cause = via
-        ? follow(`${clip(via.name)}: ${clip(via.change)}`)
-        : { how: "unexplained", text: "its own line is the same, and what moved it is not known", cite: null };
-    } else row.cause = { how: "not asked", text: "the brief does not ask for this", cite: null };
+    // The line of an object that was asked about came over whole, so it cannot vouch for its other fields.
+    const own = row.a?.span && statements.has(row.a.span.start);
+    const there = (own ? (first ?? was) : expected).objects.get(key);
+    const given =
+      row.field === "exists" ? Boolean(there) === row.after : there && same(there.fields[row.field] ?? null, row.after);
+    if (row.kind !== "let" && given) {
+      row.cause = { how: "follows", text: `${by} as asked`, cite: null };
+      continue;
+    }
+    const via = links.get(key)?.why?.at(-1);
+    const line = row.a?.statement;
+    if (row.reads) row.cause = { how: "not asked", text: clip(`it reads ${names(row.reads)}`), cite: null };
+    else if (row.derived || !line || line !== row.b?.statement)
+      row.cause = { how: "not asked", text: "the brief does not ask for this", cite: null };
+    else if (via)
+      row.cause = { how: "not asked", text: `it comes from ${clip(via.name)}: ${clip(via.change)}`, cite: null };
+    else
+      row.cause = { how: "unexplained", text: "its own line is the same, and nothing asked for moves it", cite: null };
   }
-  return brief.changes.filter((a) => !met.has(a));
+  const bag = (d, key) => (d.loose.get(key) ?? []).map((e) => digest(e.fields)).sort();
+  for (const o of open) {
+    const key = JSON.stringify([o.level, o.kind]);
+    o.asked = same(bag(expected, key), bag(now, key));
+  }
+  // A parameter whose own text stayed follows, unless one it reads, at any remove, was not asked for.
+  const readers = new Map();
+  for (const row of rows) for (const name of row.reads ?? []) push(readers, name, row);
+  const astray = rows.filter((r) => r.kind === "let" && !r.reads && r.cause.how !== "asked").map((r) => r.object);
+  const seen = new Set(astray);
+  for (const name of astray)
+    for (const { object } of readers.get(name) ?? [])
+      if (!seen.has(object)) {
+        seen.add(object);
+        astray.push(object);
+      }
+  for (const row of rows) if (row.reads && !seen.has(row.object)) row.cause.how = "follows";
+  return {
+    undone: brief.changes.filter((a) => !met.has(a)),
+    // The last word is the drawing's: it holds what no row above reads.
+    drawn: whole ? drawnAlike(expected.source, now.source) : null,
+  };
 }
 
 /** The warnings of both drafts. One that stood before still stands, and "nothing new" must not hide it. */
@@ -522,7 +635,12 @@ function warningRows(was, now, report) {
     for (const r of after) r.state ??= "stood before and still does";
     rows.push(...after, ...before.filter((r) => r.state === "gone"));
   } else {
-    for (const r of after) rows.push({ ...r, state: `in ${now.revision.id}, ${NOT_COMPARED}` });
+    // Not told apart by their objects. One whose words the earlier draft does not have may still be new.
+    const said = new Map();
+    const words = (r) => JSON.stringify([r.level, r.code, r.message]);
+    for (const r of before) push(said, words(r), r);
+    for (const r of after)
+      rows.push({ ...r, state: `in ${now.revision.id}, ${NOT_COMPARED}`, maybe_new: !said.get(words(r))?.pop() });
     for (const r of before) rows.push({ ...r, state: `in ${was.revision.id}, ${NOT_COMPARED}` });
   }
   return { compared: list.compared, rows, why: [...new Set(list.notes.map((n) => n.kind))] };
@@ -611,7 +729,7 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
 
   const report = impact(was.source, now.source);
   const { rows, unchanged, open } = compare(was, now, report);
-  const undone = explain(rows, brief, was, now, report);
+  const { undone, drawn } = explain(rows, open, brief, was, now, report);
   const text_only = otherText(was, now, rows);
   const quantities = quantityTable(b, current.evidence ?? [], { revision: a, evidence: earlier.evidence ?? [] });
   const counted = quantities.rows.filter((r) => r.change !== 0);
@@ -642,9 +760,7 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
       ["change", r.level, r.kind, r.object, r.field].filter((v) => v !== null).join(".") + (nth > 1 ? `.${nth}` : "");
     const sheets = r.kind === "let" ? [] : sheetsFor(r.level, [r.object]);
     const asked = r.cause.how === "asked" || r.cause.how === "follows";
-    if (r.cause.how === "not asked")
-      problem("change-not-asked", no, `${r.kind} ${r.object} ${r.field}: ${shown[0]} → ${shown[1]}`);
-    if (r.cause.how === "unexplained") need(no, r.cause.text);
+    if (!asked) problem("change-not-asked", no, `${r.kind} ${r.object} ${r.field}: ${shown[0]} → ${shown[1]}`);
     return {
       no,
       revision: b.id,
@@ -670,12 +786,10 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
       `${brief.file} ${ask.cite} asks for ${ask.parameter ?? `${ask.object} ${ask.field}`} ${clip(ask.from, 60)} → ${clip(ask.to, 60)}, and no change is that one`,
     );
   const bag = (list) => list.slice(0, MAX_NAMED).map((e) => ({ id: e.id, source: e.place, fields: clip(e.fields) }));
-  const unpaired = open.map(({ level, kind, gone, fresh }) => {
+  const unpaired = open.map(({ level, kind, gone, fresh, asked }) => {
     const no = `unpaired.${level}.${kind}`;
-    // Text that one draft does not have is an edit. The same text can still draw at another place.
-    const edited = (list, other) => [...new Set(list.map((e) => e.statement))].some((s) => !other.source.includes(s));
-    if (edited(fresh, was) || edited(gone, now))
-      problem("change-not-asked", no, `${kind} without an id, so the brief cannot name it`);
+    // The brief cannot name these. They may differ only as the changes asked for make them differ.
+    if (!asked) problem("change-not-asked", no, `${kind} without an id, and the changes asked for do not give this`);
     need(no, `${gone.length} only in ${a.id} and ${fresh.length} only in ${b.id} have no id of their own`);
     return {
       no,
@@ -683,10 +797,17 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
       kind,
       only_before: { count: gone.length, first: bag(gone) },
       only_after: { count: fresh.length, first: bag(fresh) },
+      asked,
       sheets: sheetsFor(level, []),
       next: "Write ids, or compare these by eye",
     };
   });
+  if (drawn === "other" && !problems.some((p) => p.code === "change-not-asked"))
+    problem("drawing-differs", null, "the drawing is not the one the changes asked for give, and no row says where");
+  if (drawn === "order")
+    need("drawing", "the same marks are drawn in another order, so look where two of them overlap");
+  if (drawn === null)
+    need("drawing", "the parent could not be redrawn with just the changes asked for, so compare the drawings by eye");
   if (text_only.before.length || text_only.after.length || text_only.order)
     need("text", "the texts differ on lines that no row stands on");
 
@@ -712,6 +833,7 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
     const because = [...new Set(ids.flatMap((id) => byObject.get(JSON.stringify([r.level, id])) ?? []))];
     const unknown = r.change === null;
     const settled = because.length || inside.length;
+    if (!unknown && !settled) need(`quantity.${r.no}`, "it moved, and no change above names its objects");
     quantity.push({
       no: `quantity.${r.no}`,
       row: r.no,
@@ -750,7 +872,11 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
 
   const keep = brief.keep.map((k) => {
     const no = ["keep", k.level, k.object, k.field].filter((v) => v !== null).join(".");
-    const find = (d) => [...d.objects.values()].filter((o) => o.level === k.level && o.id === k.object);
+    // A zone may share its name with a room. The room is meant then.
+    const frame = (o) => o.kind === "zone" || o.kind === "place";
+    const all = (d) => [...d.objects.values()].filter((o) => o.level === k.level && o.id === k.object);
+    const real = [...all(was), ...all(now)].some((o) => !frame(o));
+    const find = (d) => all(d).filter((o) => !real || !frame(o));
     const [old, mine] = [find(was), find(now)];
     const row = { no, level: k.level, object: k.object, field: k.field, asked: `${brief.file} ${k.cite}` };
     const end = (status, more) => ({ ...row, status, before: null, after: null, changes: [], sources: [], ...more });
@@ -769,7 +895,10 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
     const said = k.field === null ? {} : { before: carried(x?.[k.field]), after: carried(y?.[k.field]) };
     const hit = changes.filter(
       (c) =>
-        c.level === k.level && c.object === k.object && (k.field === null || [k.field, "exists"].includes(c.field)),
+        c.level === k.level &&
+        c.object === k.object &&
+        [old[0]?.kind, mine[0]?.kind].includes(c.kind) &&
+        (k.field === null || [k.field, "exists"].includes(c.field)),
     );
     // The agreed figure counts, also where both drafts have another one.
     const other = k.value !== undefined && !same(clean(k.value), y?.[k.field]);
@@ -784,12 +913,15 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
   const warnings = warningRows(was, now, report);
   if (!warnings.compared) need("warning", `the two drafts' warnings are not compared: ${names(warnings.why)}`);
   const numbered = new Map();
-  const warning = warnings.rows.map(({ place, ...w }) => {
+  const warning = warnings.rows.map(({ place, maybe_new = false, ...w }) => {
     const base = ["warning", w.level, w.code, w.objects[0] ?? null].filter((v) => v !== null).join(".");
     const n = (numbered.get(base) ?? 0) + 1;
     numbered.set(base, n);
+    const no = n === 1 ? base : `${base}.${n}`;
+    if (!w.expected && (w.state === "new" || maybe_new))
+      problem("new-warning", no, w.message ?? `${w.code} is only in ${b.id}`);
     return {
-      no: n === 1 ? base : `${base}.${n}`,
+      no,
       ...w,
       sheets: w.objects.length ? sheetsFor(w.level ?? now.storeys[0].level, w.objects) : [],
       sources: place ? [place] : [],
@@ -815,7 +947,9 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
   // A lock check that passed speaks only for the ids it was given.
   const locks = check.find((c) => c.name === "locks");
   const uncovered = brief.keep.filter((k) => k.field === null && !checks.lock.includes(k.object)).map((k) => k.object);
-  if (locks.status === PASSED && uncovered.length) need(locks.no, `the lock check did not name ${names(uncovered)}`);
+  if (locks.status === PASSED && !checks.lock.length) need(locks.no, "no lock was checked, as the record names none");
+  else if (locks.status === PASSED && uncovered.length)
+    need(locks.no, `the lock check did not name ${names(uncovered)}`);
   for (const [name, why] of OUTSIDE)
     check.push({
       no: `check.${name}`,
@@ -860,7 +994,7 @@ export function revisionTable({ now: current, was: earlier, brief: given, record
       checks: check,
       requests: checks.requests,
       // The text to go back to. Nothing here says that somebody accepted it.
-      last_checked: { revision, from: last.from, source_hash: hash, source: last.source },
+      last_checked: { revision, from: last.from, locked: checks.lock, source_hash: hash, source: last.source },
       evidence: { now: quantities.evidence, was: quantities.parent.evidence },
       problems,
       to_check,
@@ -915,7 +1049,8 @@ export function checkSheet(sent, inputs) {
   for (const field of new Set([...Object.keys(own), ...Object.keys(sent).slice(0, 40)]))
     if (!LISTS.includes(field) && !same(sent[field], own[field]))
       say("other-input", null, clip(field, 80), own[field], sent[field]);
-  return { ok: !found.length, problems: found };
+  // An honest sheet can still say that something is wrong.
+  return { ok: !found.length, problems: found, to_settle: own.problems };
 }
 
 const from = (sources) => sources.map((s) => `${s.file} v${s.version} line ${s.line}`).join(", ");
@@ -988,7 +1123,7 @@ export function toText(r) {
   const { last_checked: last } = r;
   head("Draft to go back to");
   add(
-    `  ${last.revision ?? "another draft"} ${last.source_hash.slice(0, 12)}, ${last.from === "checks" ? "every check in the record passed" : "the host's own, not checked here"}`,
+    `  ${last.revision ?? "another draft"} ${last.source_hash.slice(0, 12)}, ${last.from === "checks" ? `every check in the record passed${last.locked.length ? "" : ". No lock was checked, as the record names none"}` : "the host's own, not checked here"}`,
   );
   if (r.problems.length) head("To settle first");
   for (const p of r.problems) add(`  ${p.code}: ${p.no ? `${p.no}, ` : ""}${p.detail}`);
@@ -1040,7 +1175,7 @@ function briefOf(file, body) {
   return { file, value: records[0]?.value ?? fail(`${file} is empty`) };
 }
 
-/** Code 1 means there is something to settle first, or that the sheet sent back differs. */
+/** Code 1 means there is something to settle first, or that the sheet sent back differs. The output says which. */
 export function main(args) {
   const { files, options } = commandLine(args, OPTIONS, USAGE);
   const [name = "C", ...rest] = files;
@@ -1073,8 +1208,13 @@ export function main(args) {
     } catch (error) {
       fail(error instanceof RangeError ? error.message : "The sheet is not JSON");
     }
-    const { ok, problems } = checkSheet(sent, inputs);
-    if (ok) return { output: "The sheet agrees with the drafts, the brief and the record.", code: 0 };
+    const { ok, problems, to_settle } = checkSheet(sent, inputs);
+    if (ok) {
+      const agrees = "The sheet agrees with the drafts, the brief and the record.";
+      if (!to_settle.length) return { output: agrees, code: 0 };
+      const left = to_settle.map((p) => `${p.code}: ${p.no ? `${p.no}, ` : ""}${p.detail}`);
+      return { output: [`${agrees} It is not settled:`, ...left].join("\n"), code: 1 };
+    }
     const said = problems.map(
       (p) => `${p.code}: ${[p.no, p.field].filter(Boolean).join(" ")}, expected ${p.expected}, found ${p.found}`,
     );

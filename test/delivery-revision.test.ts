@@ -362,7 +362,11 @@ group("other plans", () => {
     const s = pair(doors(1500, 6000), doors(6000));
     expect(nos(s.changes)).toEqual([]);
     expect(s.unpaired).toMatchObject([{ no: "unpaired.1.door", only_before: { count: 1 }, only_after: { count: 0 } }]);
-    expect(codes(s)).toEqual(["change-not-asked"]);
+    // Room a has lost its only door as well, and that is a warning of its own.
+    expect(s.problems.map((p: Any) => p.no)).toEqual([
+      "unpaired.1.door",
+      expect.stringMatching(/^warning\.1?\.?W_ROOM_/),
+    ]);
     expect(toText(s)).toContain("1 only in 1, 0 only in 2, without an id");
     // The same doors written in another order are the same doors.
     const turned = pair(doors(1500, 6000), doors(6000, 1500));
@@ -471,6 +475,182 @@ ${Array.from({ length: 100 }, (_, i) => `  place c() as i${i} at (${i * 600},200
   it("refuses a draft with more objects than it lists", () => {
     const many = plan("  for i in 0..2001 { furniture chair at (i * 10, 0) size 5x5 }");
     expect(() => pair(many, many)).toThrow("over 2000 objects");
+  });
+});
+
+group("a change nobody asked for", () => {
+  const room = "  room id=a at (0,0) size 4000x4000\n  room id=b at (4000,0) size 4000x4000";
+  const open = (s: Any) => s.problems.map((p: Any) => [p.code, p.no]);
+
+  it("lists a zone's label and fill, and the zone each object is in", () => {
+    const zones = (head: string, inner = "") =>
+      plan(
+        `  zone ${head} {\n    room id=a at (0,0) size 4000x4000\n${inner}  }\n  zone south { room id=c at (0,4000) size 4000x4000 }`,
+      );
+    const before = zones('north "Quiet" fill "#b9d9fa"');
+    const s = pair(before, zones('north "Loud" fill "#ffd5a3"'));
+    expect(open(s)).toEqual([
+      ["change-not-asked", "change.1.zone.north.label"],
+      ["change-not-asked", "change.1.zone.north.fill"],
+    ]);
+    expect(row(s.changes, "change.1.zone.north.fill")).toMatchObject({ before: "#b9d9fa", after: "#ffd5a3" });
+    expect(s.changes[0].sources[0]).toMatchObject({ line: 4 });
+    const fill = { object: "north", field: "fill", from: "#b9d9fa", to: "#ffd5a3" };
+    const asked = pair(before, zones('north "Quiet" fill "#ffd5a3"'), { changes: [fill] });
+    expect([asked.problems, asked.to_check.filter((c: Any) => c.no === "drawing")]).toEqual([[], []]);
+    // The same room in another zone, and a zone inside a zone.
+    const moved = pair(
+      plan(
+        "  zone n { room id=a at (0,0) size 4000x4000 }\n  zone s { zone t { room id=b at (4000,0) size 4000x4000 } }",
+      ),
+      plan(
+        "  zone n { }\n  zone s { zone t { room id=b at (4000,0) size 4000x4000\n room id=a at (0,0) size 4000x4000 } }",
+      ),
+    );
+    expect(row(moved.changes, "change.1.room.a.zone")).toMatchObject({
+      before: "n",
+      after: "s.t",
+      cause: { how: "unexplained" },
+    });
+    expect(codes(moved)).toContain("change-not-asked");
+  });
+
+  it.each([
+    [
+      "a door that is now a comment",
+      plan(`${shell}\n  door on w at 1500 width 900`),
+      plan(`${shell}\n  # door on w at 1500 width 900`),
+      "unpaired.1.door",
+    ],
+    [
+      "an upper window whose words also stand below",
+      plan(
+        `  level 1 "G" {\n${shell}\n  window on w at 1500 width 900\n  }\n  level 2 "U" {\n${shell}\n  window on w at 1500 width 900\n  }`,
+      ),
+      plan(`  level 1 "G" {\n${shell}\n  window on w at 1500 width 900\n  }\n  level 2 "U" {\n${shell}\n  }`),
+      "unpaired.2.window",
+    ],
+    [
+      "a longer loop",
+      plan("  for i in 0..3 { furniture chair at (i * 600, 0) size 500x500 }"),
+      plan("  for i in 0..9 { furniture chair at (i * 600, 0) size 500x500 }"),
+      "unpaired.1.furniture",
+    ],
+  ])("finds %s among objects without an id", (_, before, after, no) => {
+    expect(open(pair(before, after))).toContainEqual(["change-not-asked", no]);
+  });
+
+  it("lets objects without an id follow from what was asked", () => {
+    const row = (w: number, more = "") =>
+      plan(`  let w = ${w}\n  for i in 0..3 { furniture chair at (i * 900, 0) size w x 500 }${more}`);
+    const changes = [{ parameter: "w", from: 500, to: 600 }];
+    const s = pair(row(500), row(600), { changes });
+    expect([s.problems, s.unpaired.length]).toEqual([[], 1]);
+    expect(codes(pair(row(500), row(600, "\n  furniture bed at (0,2000) size 900x2000"), { changes }))).toEqual([
+      "change-not-asked",
+    ]);
+  });
+
+  it("follows a parameter through the ones that read it", () => {
+    const chain = (w: number, g: number) =>
+      plan(
+        `  let w = ${w}\n  let g = ${g}\n  let d = w * 2\n  let e = d + g\n  furniture chair id=s at (0,0) size e x 500`,
+      );
+    const changes = [{ parameter: "w", from: 500, to: 600 }];
+    expect(pair(chain(500, 1), chain(600, 1), { changes }).problems).toEqual([]);
+    const s = pair(chain(500, 1), chain(600, 2), { changes });
+    expect(row(s.changes, "change.let.d.value").cause.how).toBe("follows");
+    expect(nos(s.problems)).toEqual(["change.let.e.value", "change.let.g.value", "change.1.furniture.s.size"]);
+  });
+
+  it("takes a parameter as the plan's own, not one of that name in a component", () => {
+    const two = (inner: number, outer: number) =>
+      plan(`  component c() {\n    let w = ${inner}\n    furniture chair id=s at (0,0) size w x 500\n  }
+  let w = ${outer}\n  furniture desk id=t at (3000,0) size w x 500\n  place c() as one at (1000,1000)`);
+    const changes = [{ parameter: "w", from: 900, to: 1000 }];
+    const wrong = pair(two(900, 900), two(1000, 900), { changes });
+    expect(codes(wrong)).toContain("asked-not-done");
+    expect(row(wrong.changes, "change.let.w.value").cause.how).toBe("not asked");
+    expect(row(wrong.changes, "change.1.furniture.one.s.size").cause.how).not.toBe("follows");
+    expect(pair(two(900, 900), two(900, 1000), { changes }).problems).toEqual([]);
+    // Both changed alike, and only one of them was asked for.
+    const both = pair(two(900, 900), two(1000, 1000), { changes });
+    expect(nos(both.problems)).toContain("change.1.furniture.one.s.size");
+    expect(nos(both.problems)).not.toContain("change.1.furniture.t.size");
+  });
+
+  it("leads a moved component back to the line that places it", () => {
+    const at = (x: number, rotate = "") =>
+      plan(
+        `  component c() { furniture chair id=s at (0,0) size 500x500 }\n${room}\n  place c() as one at (${x},1000)${rotate}`,
+      );
+    const s = pair(at(1000), at(2000));
+    expect(row(s.changes, "change.1.place.one.position")).toMatchObject({
+      change: { x: 1000, y: 0 },
+      cause: { how: "not asked" },
+      sources: [{ line: 7 }, { line: 7 }],
+    });
+    expect(codes(s)).toContain("change-not-asked");
+    const P = (x: number) => ({ x, y: 1000 });
+    const changes = [{ object: "one", field: "position", from: P(1000), to: P(2000) }];
+    const asked = pair(at(1000), at(2000), { changes });
+    expect(asked.problems).toEqual([]);
+    expect(row(asked.changes, "change.1.furniture.one.s.position").cause).toMatchObject({
+      how: "follows",
+      text: "one position as asked",
+    });
+  });
+
+  it("does not let one asked field cover another field of the same object", () => {
+    const door = (rest: string) => plan(`${shell}\n  door id=d on p at 2000 ${rest}`);
+    const changes = [{ object: "d", field: "width", from: 900, to: 1000 }];
+    expect(pair(door("width 900"), door("width 1000"), { changes }).problems).toEqual([]);
+    const s = pair(door("width 900"), door("width 1000 hinge right"), { changes });
+    expect(open(s)).toEqual([["change-not-asked", "change.1.door.d.swing"]]);
+  });
+
+  it("raises a warning only the new draft has, and not one the plan expects", () => {
+    const window = "  window id=west on bedroom.left at center width 1200\n  window id=east";
+    const lit = C.source.replace("  window id=east", window);
+    const changes = [{ object: "west", field: "exists", from: true, to: false }];
+    const s = pair(lit, C.source, { changes });
+    expect(open(s)).toEqual([["new-warning", "warning.W_BEDROOM_NO_WINDOW.bedroom"]]);
+    const reason = C.source.replace("  room id=bedroom", '  expect W_BEDROOM_NO_WINDOW reason "later" room id=bedroom');
+    expect(codes(pair(lit, reason, { changes }))).not.toContain("new-warning");
+    expect(codes(pair(C.source, C.source))).toEqual([]);
+  });
+
+  it("says that no lock was looked at where the record named none", async () => {
+    const host: Any = start({ parent: B.source, lock: [] });
+    const client = fakeClient(host.record, server);
+    host.propose(C.source);
+    for (const tool of ["impact", "validate"]) await client(host.request(tool));
+    const s = sheet("C", { record: host.save() });
+    expect(s.last_checked).toMatchObject({ from: "checks", locked: [] });
+    expect(toText(s)).toContain("every check in the record passed. No lock was checked, as the record names none");
+  });
+
+  it("does not end with 0 for a sheet that agrees and has something to settle", async () => {
+    await withTmpDir((dir: string) => {
+      const put = (name: string, text: string) => {
+        writeFileSync(join(dir, name), text);
+        return join(dir, name);
+      };
+      const { brief } = exampleInputs("C");
+      const args = [
+        put("new.arch", C.source.replace("width 1049", "width 900")),
+        "--parent",
+        put("old.arch", B.source),
+        "--brief",
+        put("brief.json", JSON.stringify(brief.value)),
+      ];
+      const made = main([...args, "--json"]);
+      expect(made.code).toBe(1);
+      const { code, output } = main([...args, "--check", put("sent.json", made.output)]);
+      expect(code).toBe(1);
+      expect(output).toContain("agrees with the drafts, the brief and the record. It is not settled:");
+      expect(output).toContain("change-not-asked: change.1.door.inside.width");
+    });
   });
 });
 

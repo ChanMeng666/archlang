@@ -31,8 +31,9 @@ node tools/editor-host/delivery/revision.mjs new.arch --parent old.arch --brief 
 - `--record` is the `text` that `save()` returned in [receipts.mjs](../README.md#when-a-client-stops-a-check), and
   `--record-digest` its `digest`. Send the two by different routes. Without a record every check is unknown.
 - `--check` works the sheet out again from what you hold and names every row that differs. Give the same files.
-- Exit code 1 means there is something under `To settle first`, or that the sheet differs. A check that did not run
-  stands under `Still to check` and does not change the code. Exit code 2 means a wrong command, or a file that cannot be read.
+- Exit code 1 means there is something under `To settle first`, or that the sheet sent back differs. `--check` says which:
+  a sheet that agrees and still has something to settle ends with 1 too, and lists it. A check that did not run stands
+  under `Still to check` and does not change the code. Exit code 2 means a wrong command, or a file that cannot be read.
 
 ## The brief
 
@@ -56,23 +57,30 @@ Each row has a number, and the same object and field keep it in the next revisio
 | Number starts with | What it holds |
 |---|---|
 | `change` | One field of one object: both values, the difference, the line in each draft, the sheets to issue again |
-| `unpaired` | Objects without an id of their own that only one draft has. They are never paired by the number the compiler gave them |
+| `unpaired` | Objects without an id of their own that only one draft has. They are never paired by the number the compiler gave them. `asked` is true when the changes asked for give just these |
 | `quantity` | A [quantity](README.md#the-quantities-row-by-row) that moved or is not known. A total whose parts moved is listed with the parts |
 | `keep` | `same`, `changed` or `not compared` |
 | `warning` | Every warning of the new draft, and those that went. One that stood before still has its row |
 | `check` | What the record says of this very draft: `passed`, `failed`, `not run` or `unknown` |
 
-`cause.how` says why a change is there:
+A zone is listed by its path, as in `change.1.zone.north.wing.fill`, and an object by the zone it is in. A placed
+component is `place`, with its position.
+
+To say why a change is there, the sheet makes the parent over with what the brief asks for and nothing else.
+`cause.how` is what comes of it:
 
 | `how` | Meaning |
 |---|---|
-| `asked` | The brief asks for just this, from and to |
-| `follows` | It comes from a change in another line, or the parent gives the same value once the parameters asked for are set |
-| `unexplained` | Its own line is the same, and what moved it is not known |
-| `not asked` | Nobody asked. It stands under `To settle first` |
+| `asked` | The brief asks for just this, from and to. A parameter is the plan's own, never one of that name in a component |
+| `follows` | The parent made over that way has the same value |
+| `not asked` | It does not. The text says which changed line it comes from, if that is known |
+| `unexplained` | It does not, the object's own line is the same, and what moved it is not known |
+
+The last two stand under `To settle first`, and so does an `unpaired` row that the parent made over does not give.
 
 `last_checked` keeps the text to go back to: this draft if every check in the record passed, else the last one that
-did, else the parent. It is not an approval either.
+did, else the parent. `locked` is what the lock check was given. If that is nothing, the sheet says no lock was checked.
+It is not an approval either.
 
 ## What would otherwise go wrong unseen
 
@@ -87,6 +95,12 @@ did, else the parent. It is not an approval either.
 | The lock check passed and did not name a kept object | Listed under `Still to check` |
 | The old door width comes back with the moved wall | A `not asked` row of its own, and `keep-changed` |
 | One door moves and gets wider | Two rows |
+| A zone gets another name or fill, or an object another zone | A row for each |
+| An object without an id goes, and its words still stand in a comment or on another storey | `change-not-asked` |
+| A component's own `let` is changed in place of the plan's | `asked-not-done`, and the change is `not asked` |
+| A placed component moves, and the lines inside it stay | A `place` row, and `change-not-asked` |
+| A warning is new | `new-warning`, unless the plan gives its reason with `expect` |
+| The drawing differs and no row says where | `drawing-differs` |
 | What was asked for did not happen | `asked-not-done` |
 | The text is not the one the host selected, though it draws the same | `not-the-selected-draft`, and the draft stays a candidate |
 | The brief names an object or a field that is not there | `keep-not-compared`, never `same` |
