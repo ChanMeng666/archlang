@@ -7,6 +7,7 @@ import { resolvePlan } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type Shell, walkFloor } from "../src/index.js";
 import { MAX_FURNITURE_PARTS } from "../src/mesh/parts-budget.js";
+import { minOf } from "../src/many.js";
 import { spotOf } from "../src/mesh/outline.js";
 import { t0PartCount } from "../src/mesh/t0.js";
 import { buildScene3D } from "../src/scene3d/build.js";
@@ -248,6 +249,47 @@ describe("a worktop that turns a corner", () => {
     for (const room of ["", "floor_offset 150", "floor_offset -100"])
       for (const where of ["", " in k"])
         expect(low(house(L_ + where, room)), room).toBe(low(house(rect + where, room)));
+  });
+
+  it("builds each storey's own line on that storey's floor", () => {
+    const storey = (n: number, line: readonly P[]) => `level ${n} "L${n}" {
+      wall id=w${n} exterior thickness 200 { (-100,-100) (8100,-100) (8100,7100) (-100,7100) close }
+      room id=k${n} at (0,0) size 8000x7000 label "K"
+      furniture worktop id=t${n} back ${text(line)} depth 600 in k${n}
+    }`;
+    const r = adaptPlan(`plan "K" { units mm grid 0\n${storey(1, L)}\n${storey(2, STEPS)}\n}`);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const mesh = buildMesh(r.scene);
+    const shells = (n: number) => mesh.nodes.find((x) => x.kind === "furniture" && x.id === `t${n}`)!.shells;
+    const low = (n: number) => minOf(shells(n).flatMap((s) => s.positions.filter((_, i) => i % 3 === 1))) / 1000;
+    const rise = low(2) - low(1);
+    expect(rise).toBe((r.scene.levels[1]!.elevation - r.scene.levels[0]!.elevation) / 1000);
+    expect(rise).toBeGreaterThan(2000);
+    // Each covers its own line and not the other's.
+    for (const [n, own, other] of [
+      [1, L, STEPS],
+      [2, STEPS, L],
+    ] as const) {
+      const [here, there] = [arms(own, 1, 600), arms(other, 1, 600)];
+      let apart = 0;
+      for (const p of spread([0, 0, 6500, 4000]).slice(0, 400)) {
+        expect(count(shells(n), p, low(n) + 885), `storey ${n} ${p}`).toBe(over(here, p) ? 1 : 0);
+        apart += Number(over(there, p) && !over(here, p));
+      }
+      expect(apart).toBeGreaterThan(20);
+    }
+  });
+
+  it("is never left out: under 1 mm deep it is a block of its outline, and says so", () => {
+    for (const deep of [0.6, 1]) {
+      const { node, scene } = build(house(`furniture worktop id=t back ${text(L)} depth ${deep}`));
+      expect(node.shells.length, `${deep}`).toBeGreaterThan(0);
+      for (const shell of node.shells) expect(solid(shell)).toBeGreaterThan(0);
+      const rows = scene.meta.assumptions.filter(
+        (a) => a.id === "t" && a.rule === "furniture-polygon-as-outline-block",
+      );
+      expect(rows, `${deep}`).toHaveLength(deep < 1 ? 1 : 0);
+    }
   });
 
   it("leaves the aisle of a U to walk in", () => {

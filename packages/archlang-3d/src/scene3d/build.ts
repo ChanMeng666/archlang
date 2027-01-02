@@ -281,9 +281,11 @@ function furnitureOf(
   mirrored: ReadonlySet<string> | null,
   ledger: Assumption[],
   seating: SeatedSide | undefined,
-  back: BackLine | undefined,
+  line: BackLine | undefined,
 ): Furniture {
   const rotate = f.rotate ?? 0;
+  // Under 1 mm deep no part of a cabinet is left (`bentCounter`), and a piece is never left out: its outline stands.
+  const back = line && line.depth >= um(1) ? line : undefined;
   let asset = seating ? "t0:island" : f.poly && !back ? "greybox" : assetFor(f.category);
   const unread = seating
     ? false

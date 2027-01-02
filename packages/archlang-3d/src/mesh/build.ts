@@ -3323,7 +3323,7 @@ function levelNodes(
           })),
         };
   /** Trim and furniture use the same finish. The named room wins. At an absolute
-   * position take the highest finish under the centre, excluding holes in the floor. */
+   * position take the highest finish under the piece's own spot (`spotOf`), excluding holes in the floor. */
   const pieceOn = (f: Level["furniture"][number]): { down: number; outside: boolean } => {
     if (f.room) return { down: floorLifts.get(f.room) ?? 0, outside: false };
     const spot = spotOf(f);
