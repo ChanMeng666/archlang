@@ -1569,9 +1569,10 @@ interface PairNote {
   reason: string;
   peer: string;
   blocked?: string;
-  recheck?: boolean;
 }
 type NoteReason = string | Refusal | PairNote;
+/** What a trial move changed or read. A walk or a snap tie reads the whole floor. */
+type TrialStep = "moved" | "layout" | { peer: string };
 const heldPosition = (reason: string): Refusal => ({ reason, refused: "moved" });
 
 /** Pieces held where a run found them, keyed `${level}|${resolved id}`. */
@@ -1700,7 +1701,7 @@ function hardConflictsOf(
     for (const c of hit!) drawn.push([f, c.column]);
   }
   for (const [f, c] of short ? [] : drawn)
-    add(`column|${echoName(c.id)}|${name(f)}`, `column|${echoName(c.id)}|${f.id}`, [f], {
+    add(`column|${c.id}|${name(f)}`, `column|${c.id}|${f.id}`, [f], {
       refs: [f.id],
       would: () => `${f._seat ? "leave a stool of it in" : "push it into"} column "${echoName(c.id)}"`,
     });
@@ -1765,8 +1766,8 @@ function hardConflictsOf(
               ? `leave a stool of it in the clear approach through ${d.kind} "${echoName(d.id)}"`
               : `block the clear approach through ${d.kind} "${echoName(d.id)}"`,
         });
-      if (f.poly ? once(`swing|${echoName(d.id)}|${name(f)}`, () => inSwing(f, leaves)) : inSwing(f, leaves))
-        add(`swing|${echoName(d.id)}|${name(f)}`, `swing|${echoName(d.id)}|${f.id}`, [f], {
+      if (f.poly ? once(`swing|${d.id}|${name(f)}`, () => inSwing(f, leaves)) : inSwing(f, leaves))
+        add(`swing|${d.id}|${name(f)}`, `swing|${d.id}|${f.id}`, [f], {
           refs: [f.id],
           would: () => `${f._seat ? "leave a stool of it" : "put it"} in door "${echoName(d.id)}"'s swing`,
         });
@@ -1776,7 +1777,7 @@ function hardConflictsOf(
     for (const z of stairs)
       if (zoneReads(z, f.category) && overlapSeen(f, z.rect)) {
         const s = z.sf.v.id;
-        add(`stair|${echoName(s)}|${name(f)}`, `stair|${echoName(s)}|${f.id}`, [f], {
+        add(`stair|${s}|${name(f)}`, `stair|${s}|${f.id}`, [f], {
           refs: [f.id],
           would: () => `${f._seat ? "leave a stool of it" : "put it"} on stair "${echoName(s)}"`,
         });
@@ -2196,7 +2197,9 @@ interface RepairContext {
   world: World;
   book: SpanBook;
   /** Keep proposal details out of the public report. */
-  proposals: WeakMap<RepairNote, Refusal | PairNote>;
+  proposals: WeakMap<RepairNote, Refusal | PairNote | { recheck: true; blocked?: string }>;
+  /** Recording and following trial pushes draws on the final check, never on movement. */
+  review: TakeSteps;
   /** One allowance for the outlines every round of the run compares. */
   pay: PayOutline;
 }
@@ -2247,7 +2250,13 @@ export function repair(source: string, worldOrIndex: World | number = NULL_WORLD
   return inDoubles(
     () =>
       withinSteps(() =>
-        repaired(source, { world, book: new Map(), proposals: new WeakMap(), pay: outlinePurse() }),
+        repaired(source, {
+          world,
+          book: new Map(),
+          proposals: new WeakMap(),
+          pay: outlinePurse(),
+          review: ownAllowance(),
+        }),
       ) ?? {
         source,
         changes: [],
@@ -2315,7 +2324,10 @@ export const CONFLICT_CODE: Readonly<Record<string, string>> = {
 
 /** Reconcile refusals with the final edits before checking for missing notes
  * on fixed wall/edge placements and facing pieces left behind by a moved target. */
-function noteDependentPlacements(result: RepairResult, { book, world, proposals, pay }: RepairContext): void {
+function noteDependentPlacements(
+  result: RepairResult,
+  { book, world, proposals, pay, review: take }: RepairContext,
+): void {
   const { ir, levels } = resolvePlan(result.source, { world });
   if (!ir) return;
   const key = (level?: number, span?: Span) => `${level ?? ""}|${span?.start}|${span?.end}`;
@@ -2326,6 +2338,8 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
     if (c.kind === "moved") moved.add(at);
     else turned.add(at);
   }
+  // A loop can draw several pieces with identical spans and identical advice.
+  // Deduplicate findings by resolved piece, keeping spans for source edits and lint.
   // A note of a column says nothing of the piece's other faults.
   const onColumn = new Set<string>();
   const noted = new Map<string, Set<string>>();
@@ -2334,7 +2348,6 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
     if (reasons) reasons.add(reason);
     else noted.set(at, new Set([reason]));
   };
-  const take = ownAllowance();
   const payFinal = outlinePurse(take);
   const recheck = new Map<string, RepairNote>();
   const held = new Map<string, RepairNote>();
@@ -2344,7 +2357,7 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
   result.unresolved = result.unresolved.filter((u) => {
     const at = key(u.level, u.span);
     const pin = proposals.get(u);
-    if (pin && "peer" in pin && pin.recheck) {
+    if (pin && "recheck" in pin) {
       if (take(1)) {
         neighbours.set(resolvedKey(book, u.level, u.id), { note: u, blocked: pin.blocked });
         return false;
@@ -2368,8 +2381,9 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
         else u.reason = `${FINAL_CHECK_LIMIT} — ${u.reason}`;
       }
     }
-    if (u.reason.startsWith(COLUMN_NOTE)) onColumn.add(at);
-    else remember(at, u.reason);
+    const ref = resolvedKey(book, u.level, u.id);
+    if (u.reason.startsWith(COLUMN_NOTE)) onColumn.add(ref);
+    else remember(ref, u.reason);
     return true;
   });
   let diagnostics: Diagnostic[] | undefined;
@@ -2405,10 +2419,11 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
     };
     for (const [ord, f] of pieces.entries()) {
       const span = original(f);
+      const ref = `${st.level ?? ""}|${f.id}`;
       // What an island's stools are left in is no pass's to put right: the passes move the worktop by its own faults.
       if (f.poly || (f._seating && span)) {
         // Another note says nothing of the stools.
-        const seats = !f.poly && noted.has(key(st.level, span));
+        const seats = !f.poly && noted.has(ref);
         // No pass moves an outline, and most of these findings stand at the door or the other piece.
         if (!left) {
           left = new Map();
@@ -2423,9 +2438,8 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
             }
         }
         const codes = new Set<string>();
-        for (const kind of left.get(`${st.level ?? ""}|${f.id}`)?.[seats ? "seats" : "all"] ?? [])
-          if (kind in CONFLICT_CODE && (kind !== "column" || !onColumn.has(key(st.level, span))))
-            codes.add(CONFLICT_CODE[kind]!);
+        for (const kind of left.get(ref)?.[seats ? "seats" : "all"] ?? [])
+          if (kind in CONFLICT_CODE && (kind !== "column" || !onColumn.has(ref))) codes.add(CONFLICT_CODE[kind]!);
         for (const d of f._file || seats ? [] : warningsAt(st.level, f))
           if (d.code === "W_FIXTURE_WRONG_ROOM") codes.add(d.code);
         if (codes.size > 0)
@@ -2437,19 +2451,17 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
           });
         if (f.poly) continue;
       }
-      const ref = `${st.level ?? ""}|${f.id}`;
       const neighbour = neighbours.get(ref);
       const withdrawn = neighbour?.note ?? recheck.get(ref);
       const kept = held.get(ref);
-      const at = key(st.level, span);
       // The proposal explains a refusal. Only the returned placement can explain a withdrawn note.
       const actual = withdrawn || kept ? faultAt(f) : null;
       if (kept && actual) kept.reason = `${actual} — ${kept.reason}`;
       if (withdrawn) {
         const report = (reason: string) => {
-          if (span && noted.get(at)?.has(reason)) return;
+          if (noted.get(ref)?.has(reason)) return;
           result.unresolved.push({ ...withdrawn, reason });
-          if (span) remember(at, reason);
+          remember(ref, reason);
         };
         const blocked = neighbour?.blocked;
         const advice = blocked ?? "adjust manually";
@@ -2488,9 +2500,9 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
           `its target "${f._facing}" moved; its position was left in place and its \`facing\` direction was recompiled`,
         );
       const anchor = f._againstWall ? `against wall ${f._againstWall}` : f._relation;
-      if (!anchor || noted.has(at)) continue;
+      if (!anchor || noted.has(ref)) continue;
       for (const d of warningsAt(st.level, f))
-        if (!(d.code === "W_FURNITURE_OVERLAP" && onColumn.has(at) && / overlaps a column by /.test(d.message)))
+        if (!(d.code === "W_FURNITURE_OVERLAP" && onColumn.has(ref) && / overlaps a column by /.test(d.message)))
           note(`${d.code}: ${d.message} — anchored with \`${anchor}\`; adjust the placement manually`);
     }
   }
@@ -2729,7 +2741,7 @@ function cycleNotes(members: string[], { book, world }: RepairContext): RepairNo
  */
 function repairPass(
   source: string,
-  { book, world, proposals, pay }: RepairContext,
+  { book, world, proposals, pay, review }: RepairContext,
   record: boolean,
   pins: Pins,
   /** Filled with the pieces whose move did not stand: off a stair, or one that not every storey
@@ -2795,6 +2807,10 @@ function repairPass(
   const floors = stairFloorsOf(ir, levels);
   const drawnBy = drawnByStatement(storeys);
   const asked: FurnitureEdit[] = [];
+  // A cycle may end at a wall even when it began with a push. Keep the order:
+  // an earlier walk refusal cannot depend on a move tried later.
+  const trail: { level?: number; ref: string; step: TrialStep }[] = [];
+  let incompleteTrail = false;
   for (const st of storeys) {
     // Preserve every placement on a storey whose access routes cannot be guarded.
     // drawnBy still includes it, so a shared statement cannot be moved elsewhere either.
@@ -2817,6 +2833,11 @@ function repairPass(
         drawnBy,
         st.level,
         (id, reason, span) => note(id, reason, span, st.level, seenIds),
+        (id, step) => {
+          // Reserve recording and replay before keeping each entry.
+          if (review(3)) trail.push({ level: st.level, ref: `${st.level ?? ""}|${id}`, step });
+          else incompleteTrail = true;
+        },
         seenIds,
         book,
         record,
@@ -2934,12 +2955,36 @@ function repairPass(
     return false;
   }
   replay(edits, proposed.errors, proposed);
-  // A cycle note can describe where the trial parked a piece. Keep its original
-  // fault, but make clear that position belonged to the discarded arrangement.
-  for (const u of unresolved.slice(0, trialNoteCount)) {
+  // A refused piece keeps its own trial history. A neighbour stopped by that trial
+  // needs a fresh diagnosis, even if its last note no longer names the piece it yielded to.
+  const changedFloors = new Set<number | undefined>();
+  const displaced = new Set<string>();
+  for (const { level, ref, step } of trail) {
+    if (step === "moved") {
+      if (refused.has(ref)) {
+        displaced.add(ref);
+        changedFloors.add(level);
+      }
+    } else if (step === "layout" ? changedFloors.has(level) : displaced.has(`${level ?? ""}|${step.peer}`)) {
+      displaced.add(ref);
+    }
+  }
+  for (let i = 0; i < trialNoteCount; i++) {
+    const u = unresolved[i]!;
+    const ref = resolvedKey(book, u.level, u.id);
+    if (refused.has(ref)) {
+      u.reason = `during the proposed edit: ${u.reason}`;
+      continue;
+    }
+    if (u.reason.startsWith(COLUMN_NOTE)) continue;
     const detail = proposals.get(u);
-    if (refused.has(resolvedKey(book, u.level, u.id))) u.reason = `during the proposed edit: ${u.reason}`;
-    else if (detail && "peer" in detail && refused.has(`${u.level ?? ""}|${detail.peer}`)) detail.recheck = true;
+    const pair = detail && "peer" in detail ? detail : undefined;
+    if (
+      displaced.has(ref) ||
+      (pair && displaced.has(`${u.level ?? ""}|${pair.peer}`)) ||
+      (incompleteTrail && u.id !== "plan")
+    )
+      proposals.set(u, { recheck: true, blocked: pair?.blocked });
   }
   return { source: accepted, changes, unresolved, changed: accepted !== source };
 }
@@ -3314,7 +3359,10 @@ function placementChecks(
     const why = o.blocked;
     const say = (v: { problem: string; ambiguous?: string }): string =>
       why === undefined
-        ? (v.ambiguous ?? `${v.problem} — repair's fixpoint ended before it could be placed; adjust manually`)
+        ? (v.ambiguous ??
+          (final
+            ? `${v.problem} — repair stopped it during a discarded trial. Adjust it manually.`
+            : `${v.problem} — repair's fixpoint ended before it could be placed; adjust manually`))
         : `${v.problem} — ${why}`;
     const view = viewFor(own);
     if (review) {
@@ -3389,6 +3437,7 @@ function repairStorey(
   drawnBy: DrawnBy,
   level: number | undefined,
   note: (id: string, reason: NoteReason, span?: Span) => void,
+  trial: (id: string, step: TrialStep) => void,
   notedIds: Set<string>,
   book: SpanBook,
   record: boolean,
@@ -3705,14 +3754,22 @@ function repairStorey(
       if (p.stuck) continue;
       const at = rectOfPiece(p);
       const view = viewFor(p.own);
+      const ref = irFurniture[p.ord]!.id;
+      let readLayout = false;
+      const free = freeFor(p);
       const fix = nextFix(view.rect(at), {
         ...around(p.own, at, p.ord, p.f.category, p.room),
         category: p.f.category,
         rotate: p.rotate,
         pay: payCurves,
-        isFreeAt: freeFor(p),
+        isFreeAt: (r) => {
+          readLayout = true;
+          return free(r);
+        },
       });
       if (fix === null) continue;
+      if (fix.peer !== undefined) trial(ref, { peer: fix.peer });
+      else if (readLayout) trial(ref, "layout");
       if ("ambiguous" in fix) {
         note(p.id, fix.peer ? { reason: fix.ambiguous, peer: fix.peer } : fix.ambiguous, spanOf(p.id, p.f.span));
         p.stuck = true;
@@ -3769,6 +3826,7 @@ function repairStorey(
         const after = circWith(i, next);
         const pinched = firstNewPinch(beforeCirc, after, minPathClear);
         if (pinched !== null) {
+          trial(ref, "layout");
           const label = labelOf.get(pinched) ?? pinched;
           note(
             p.id,
@@ -3782,6 +3840,7 @@ function repairStorey(
         }
         beforeCirc = after; // accepted → this arrangement is the new baseline
       }
+      if (p.trail.length === 1) trial(ref, "moved");
       p.cur = next;
       p.trail.push(key);
       if (!p.reasons.includes(fix.reason)) p.reasons.push(fix.reason);
