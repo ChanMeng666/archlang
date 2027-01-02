@@ -235,6 +235,8 @@ it("measures a roomless curved shell past a partition, including an unmarked out
     const wall = apseWall.replace("exterior", category);
     overall(drawing(wall), "8200", "4200");
     overall(drawing(`${wall}\n${divider}`), "8200", "4200");
+    const inner = "wall partition thickness 100 { (1000,1000) (6000,1000) (6000,3000) (1000,3000) close }";
+    overall(drawing(`${wall}\n${inner}`), "8200", "4200");
   }
 });
 
@@ -247,6 +249,12 @@ it("includes declared axes out to the arc and offsets their chain from the curve
     "rooms",
   );
   expect(figures(east)).toEqual(["6000", "1500", "R1500"]);
+  const drum = drawing(
+    `axes { y at -2500,0,2500 }
+    wall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 arc (0,0) radius 2500 }`,
+    "rooms",
+  );
+  expect(figures(drum)).toEqual(["2500", "2500", "R2500"]);
   const south = drawing(
     `axes { x at 0, 4000 }
     wall exterior thickness 200 { (0,0) (0,6000) arc (4000,6000) radius 2000 ccw (4000,0) close }`,

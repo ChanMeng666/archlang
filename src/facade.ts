@@ -89,6 +89,7 @@ export interface SideGeom {
  * The finite wall's faces end where its drawn band ends, which is what `faces` holds.
  */
 export interface ProfileSeg {
+  /** A straight leg that can take precedence over an arc on this side. */
   shell: boolean;
   lo: number;
   hi: number;
@@ -191,7 +192,9 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
       if (dAl === 0) return; // perpendicular to this axis: no cross value at a given `along`
       const m = (crossOf(s.b) - crossOf(s.a)) / dAl;
       profile.segs.push({
-        shell: shell && (marked || !!hole || !!w.arcs),
+        // In an unmarked plan a separate inner ring can reach the chord.
+        // Only a straight leg of a curved wall can then identify a bay.
+        shell: marked ? shell : !!w.arcs,
         lo: Math.min(a0, a0 + dAl),
         hi: Math.max(a0, a0 + dAl),
         a0,
@@ -416,8 +419,7 @@ export function measureExtent(ir: ResolvedPlan): Bounds | null {
   if (!rooms.length)
     for (const w of ir.walls)
       if (w.arcs)
-        for (const s of segmentsOfWall(w))
-          if (s.arc) for (const p of segmentFaceExtremes(s, 0)) extendBounds(b, p.x, p.y);
+        for (const s of segmentsOfWall(w)) if (s.arc) for (const p of arcExtremes(s.arc)) extendBounds(b, p.x, p.y);
   return Number.isFinite(b.minX) ? b : null;
 }
 
@@ -566,7 +568,8 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
   const hasRooms = rooms.length > 0;
   // Probe across the full sweep, but compare straight facades at the
   // written corners first. A partition at the chord cannot stand in for a bay.
-  const straight = !hasRooms && h.curves.length ? wallCorners(ir) : ext;
+  const mixed = h.curves.length && (h.segs.length || v.segs.length);
+  const straight = !hasRooms && mixed ? wallCorners(ir) : ext;
   const missed = SIDES.filter((s) => {
     const profile = profiles[SIDE_AXIS[s]];
     probes[s] = probeSide(ir.walls, ext, s, profile);
@@ -590,7 +593,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
         Math.abs(seg.c0 + sign * seg.half - o[s]) <= CONTACT_EPS,
     );
   });
-  if ((h.segs.length || v.segs.length) && missed.length && h.curves.length) {
+  if (mixed && missed.length) {
     const omit = (s: Side) => {
       contact[s] = null;
     };
