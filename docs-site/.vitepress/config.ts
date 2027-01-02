@@ -889,6 +889,11 @@ export default defineConfig({
   markdown: {
     languages: [{ ...archGrammar, name: "arch", aliases: ["archlang"] }],
     theme: archlangLight,
+    // Every live fence carries the drawing made here, at build time (fence-drawings.ts).
+    preConfig(md) {
+      const render = md.render.bind(md);
+      md.render = (src, env) => drawings.withDrawings(render(src, env));
+    },
     // Auto-live `arch` fences (T3.1). Like mermaid's docs, every plain ```arch
     // fenced block in a page becomes a live, editable <ArchLive> widget rather
     // than a static highlighted block — with the original Shiki-highlighted
@@ -899,11 +904,6 @@ export default defineConfig({
     // Escape hatch: a fence with an extra `static` info token (```arch static)
     // stays a plain highlighted block. `arch` is still the first info token so
     // Shiki highlights it as ArchLang either way.
-    // Every live fence carries the drawing made here, at build time (fence-drawings.ts).
-    preConfig(md) {
-      const render = md.render.bind(md);
-      md.render = (src, env) => drawings.withDrawings(render(src, env));
-    },
     config(md) {
       // A page names the core's version as `%ARCHLANG_VERSION%` (the `/embed` page's pinned
       // jsDelivr URL), never as a typed number: substituted before parsing, so fences get it too.
