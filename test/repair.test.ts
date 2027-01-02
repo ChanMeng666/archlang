@@ -494,6 +494,13 @@ describe("arch repair", () => {
         reason: expect.stringContaining('at its final position it overlaps "bench" — its placement is scripted'),
       },
     ]);
+    const both = src.replace("i*1000", "i*100");
+    expect(compile(both).errors).toEqual([]);
+    expect(lint(both).filter((d) => d.code === "W_FURNITURE_OVERLAP")).toHaveLength(3);
+    const neighbours = repair(both).unresolved.filter((u) => u.id.startsWith("table"));
+    expect(neighbours.map((u) => u.id)).toEqual(["table_2", "table_3"]);
+    for (const u of neighbours) expect(u.reason).toContain('overlaps "bench" and 1 more — its placement is scripted');
+
     const clear = src.replace("2900+i", "3350+i");
     expect(compile(clear).errors).toEqual([]);
     expect(has(clear, "W_FURNITURE_OVERLAP")).toBe(false);
@@ -520,7 +527,9 @@ describe("arch repair", () => {
         return left >= 0;
       })(pieces[0]!),
     );
-    expect(partial.some((s) => s?.includes('overlaps "late"') && s.includes("work limit"))).toBe(true);
+    expect(partial.some((s) => s?.includes('overlaps "late" and at least 1 more') && s.includes("work limit"))).toBe(
+      true,
+    );
   });
 
   it("keeps the statement name but finds the resolved blocker of an unnamed piece", () => {

@@ -68,6 +68,24 @@ describe("repair — circulation guard", () => {
     expect(r.unresolved.filter((u) => u.id === "late")).toEqual([]);
   });
 
+  it("keeps a real walk refusal reached before a later move was even tried", () => {
+    const src = replay
+      .replace("2600,1500", "2800,1500")
+      .replace(" facing bench", "")
+      .replace(
+        "\n}",
+        `
+  wall id=other partition thickness 100 { (2750,4500) (2750,4850) }
+  furniture armchair id=second at (2600,4500) size 600x600
+  furniture chair id=otherReader at (2500,5400) size 400x400 facing second
+}`,
+      );
+    const r = repair(src);
+    expect(r.source).toBe(src);
+    expect(r.unresolved.some((u) => u.id === "second" && u.reason.includes("E_FACING_MISS"))).toBe(true);
+    expect(r.unresolved.find((u) => u.id === "late")?.reason).toContain('would pinch the walk to "bed"');
+  });
+
   it("reports a real wall fault on a fixture stopped during the discarded trial", () => {
     const src = replay.replace("table id=late", "wc id=late");
     const r = repair(src);
