@@ -1916,11 +1916,11 @@ it always did, so each draws, describes and lints byte for byte as its `on <wall
 ### Room
 
 ```
-room [id=<id>] at (x,y) size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] from walls at (x,y) [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] <right-of|left-of|below|above> <ref> [align <edge>] [gap <mm>] size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
-room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>]
+room [id=<id>] at (x,y) size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] from walls at (x,y) [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] <right-of|left-of|below|above> <ref> [align <edge>] [gap <mm>] size <w>x<h> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
+room [id=<id>] circle at (cx,cy) radius <mm> [label "<text>" [at (x,y)]] [uses <kind>…] [floor <pattern>] [floor_offset <mm>]
 ```
 
 A rectangle — or [any simple polygon](#polygonal-rooms-v123), or a
@@ -2035,6 +2035,15 @@ of furniture; the fitted floor is `carpeting`.)
 A floor is a drawing fact: `describe()` and `lint()` read the plan as if it were not there, and Plan
 JSON carries it as `rooms[].floor`. A word that is not one of the seven draws no pattern and raises
 `W_UNKNOWN_MATERIAL`, a compile warning that `describe --json` and `validate` report and `lint()` does not.
+
+**`floor_offset` raises or lowers the room's floor.** `floor_offset <mm>` is a signed length
+relative to the room's own storey: positive is up, omitted is 0. It is not grid-snapped.
+The storey's `elevation`, the datum, `site { ground }` and `terrain` never set it. A magnitude
+at least the storey height, or one that leaves no clear height, is `E_ROOM_FLOOR_OFFSET`. Overlapping
+rooms at different offsets are `E_ROOM_FLOOR_OFFSET_OVERLAP`. Writing the clause opens
+`describe().heights` and adds `heights.rooms[]` (`id`, `floor_offset`, `elevation`, and
+`clear_height` when known). The plan draws nothing new for the clause: no change-of-level
+line and no level tag (ADR 0021). Plan JSON carries the written value as `rooms[].floor_offset`.
 
 **Where the name goes.** By default at the room's own centre — the rectangle's, the
 circle's, or [a polygon's area centroid](#polygonal-rooms-v123) — and a name that would

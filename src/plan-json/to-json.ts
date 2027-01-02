@@ -377,6 +377,7 @@ function frameJson(
       // As written (RM3.1): the key exists only on a room that writes `floor`, so every other
       // payload is unchanged.
       ...(r.floor !== undefined ? { floor: r.floor } : {}),
+      ...(r.floorOffset !== undefined ? { floor_offset: r.floorOffset } : {}),
       ...(r.boards
         ? {
             floor_boards: {

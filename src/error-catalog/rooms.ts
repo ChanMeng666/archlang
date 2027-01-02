@@ -148,6 +148,20 @@ export const ROOMS_ENTRIES = defineEntries({
     "room at (0,0) size 4000x3000 floor boards 0x7000   # error: width is 0",
     "room at (0,0) size 4000x3000 floor boards 240x7000 joint 1 along y   # fixed: a positive width",
   ),
+  E_ROOM_FLOOR_OFFSET: e(
+    "A room's floor offset cannot be used.",
+    "`floor_offset <mm>` is a signed height relative to the room's own storey. It is refused when it is not a finite number, when its magnitude is at least the storey height, when it leaves no clear height below the ceiling, or when it lies outside the modelling range. The room is kept at the storey floor.",
+    "Write a finite offset whose magnitude is less than the storey height, for example `floor_offset 300` or `floor_offset -150`.",
+    'plan "P" {\n  height 3000\n  room id=k at (0,0) size 3000x3000 floor_offset 3000\n}',
+    'plan "P" {\n  height 3000\n  room id=k at (0,0) size 3000x3000 floor_offset 300\n}',
+  ),
+  E_ROOM_FLOOR_OFFSET_OVERLAP: e(
+    "Overlapping rooms stand at different floor offsets.",
+    "Two rooms of one storey share floor and write different `floor_offset` values, so the overlap has no single finished floor. The rooms are kept; the plan is refused rather than guessing a height.",
+    "Move the rooms apart, or give them the same `floor_offset`.",
+    'plan "P" {\n  room id=a at (0,0) size 3000x3000\n  room id=b at (1000,0) size 3000x3000 floor_offset 300\n}',
+    'plan "P" {\n  room id=a at (0,0) size 3000x3000\n  room id=b at (3000,0) size 3000x3000 floor_offset 300\n}',
+  ),
   W_ROOM_OVERLAP: w(
     "Rooms overlap.",
     "Two room rectangles intersect. At most the first 200 overlapping pairs are listed; one final warning counts the rest (`…and N more room pairs overlap`).",

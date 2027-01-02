@@ -105,6 +105,7 @@ import {
   MIN_BOARDS_PITCH_MM,
 } from "../hatches.js";
 import { LABEL_AREA_DROP, LABEL_LINE_PITCH, LABEL_NAME_RISE } from "../text-layout.js";
+import { floorOffsetClause, resolveFloorOffset } from "../floor-offset.js";
 import type { Theme } from "../theme.js";
 import type { FixtureMaterial } from "./fixtures-glyphs.js";
 import { parseHexColor } from "./glyph-lib.js";
@@ -384,6 +385,7 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
       },
     },
     floorClause(ctx, 2, node),
+    floorOffsetClause(ctx, 2, node),
     usesClause(ctx, node),
   ];
   // A word at the cursor that this room cannot take (`clear` beside `size` or on a ring, `faces`
@@ -683,6 +685,12 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
   return { size: centre, clear: { edges, span } };
 }
 
+/** A written `floor_offset`, resolved onto the room; omitted stays absent. */
+function offsetOf(n: RoomNode, id: string, ctx: ResolveCtx): Pick<RRoom, "floorOffset"> {
+  const v = resolveFloorOffset(n, id, ctx);
+  return v === undefined ? {} : { floorOffset: v };
+}
+
 /** A room's `floor` word held to the patterns; another is `W_UNKNOWN_MATERIAL` and draws none. */
 export function floorOf(n: RoomNode, ctx: ResolveCtx): Pick<RRoom, "floor" | "boards"> {
   if (n.floor === undefined) return {};
@@ -963,6 +971,7 @@ export const room: ElementDef = {
         label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
         ...(n.uses ? { uses: n.uses } : {}),
         ...floorOf(n, ctx),
+        ...offsetOf(n, id, ctx),
         span: n.span,
       };
       boardsWithinBound(room, n, ctx);
@@ -1041,6 +1050,7 @@ export const room: ElementDef = {
         label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
         ...(n.uses ? { uses: n.uses } : {}),
         ...floorOf(n, ctx),
+        ...offsetOf(n, id, ctx),
         span: n.span,
         _rel: relConstraint(rel, gap, n.span),
       },
@@ -1072,6 +1082,7 @@ export const room: ElementDef = {
       const seam = boardsSeamPoint(r.boards, r.boards.width + r.boards.joint);
       out.push(r.boards.origin.x, r.boards.origin.y, seam.x, seam.y, r.boards.width + r.boards.joint);
     }
+    if (r.floorOffset !== undefined) out.push(r.floorOffset);
     return out;
   },
 
@@ -1266,6 +1277,7 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
       label,
       ...(n.uses ? { uses: n.uses } : {}),
       ...floorOf(n, ctx),
+      ...offsetOf(n, id, ctx),
       span: n.span,
     },
     n,
@@ -1360,6 +1372,7 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
       label,
       ...(n.uses ? { uses: n.uses } : {}),
       ...floorOf(n, ctx),
+      ...offsetOf(n, id, ctx),
       span: n.span,
     },
     n,

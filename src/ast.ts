@@ -394,6 +394,8 @@ export interface RoomNode extends NodeBase {
   kind: "room";
   /** `floor tile`: a hatch over the room's floor. A drawing fact. */
   floor?: FloorClause;
+  floorOffset?: Expr;
+  floorOffsetSpan?: Span;
   /** One shape per room: at, rel, polygon, circle or seed. The seed is never a corner. */
   seed?: { point: ExprPoint; span: Span; clauseSpan: Span };
   /** Absolute top-left corner. */
@@ -1307,6 +1309,9 @@ export interface RouteNode extends NodeBase {
 export interface StripRoomChild {
   /** `floor <pattern>`, carried to the room the strip expands to. */
   floor?: FloorClause;
+  /** `floor_offset <mm>`, carried to the room the strip expands to. */
+  floorOffset?: Expr;
+  floorOffsetSpan?: Span;
   id: string;
   /** Main-axis extent (width for a right/left strip, height for a down/up strip). */
   main: Expr;

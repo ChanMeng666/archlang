@@ -205,6 +205,7 @@ import {
   checkRoomOverlaps,
   checkFurnitureRooms,
 } from "./ir/checks.js";
+import { checkFloorOffsetOverlaps, plansAuthorFloorOffsets } from "./floor-offset.js";
 import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
 import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
@@ -360,6 +361,8 @@ interface ResolveExtras extends PositionAdvice {
    * which is exactly right for a single-storey plan.
    */
   heightsAuthored?: boolean;
+  /** Whole-plan: any room wrote `floor_offset`. Same reason as {@link heightsAuthored}. */
+  floorOffsetsAuthored?: boolean;
   /**
    * The evaluation steps the storeys below this one already spent (`MAX_EVAL_STEPS`,
    * `src/expr.ts`): the budget is one counter across the whole building, so a storey starts
@@ -418,7 +421,7 @@ export function extrasKey(extras: ResolveExtras | undefined): string {
   // The vertical datum rides in the key too — two storeys of the same shape at different
   // elevations are different resolutions, and a memo that could not tell them apart would
   // hand the upper floor the ground floor's facts.
-  const h = `E${extras.elevation ?? 0}/${extras.heightsAuthored === undefined ? "-" : extras.heightsAuthored ? 1 : 0}`;
+  const h = `E${extras.elevation ?? 0}/${extras.heightsAuthored === undefined ? "-" : extras.heightsAuthored ? 1 : 0}${extras.floorOffsetsAuthored ? "/F" : ""}`;
   // Where the step counter starts decides whether the storey crosses the budget, so it is
   // part of what the resolution is a function of.
   // The keep seam: absent on a plan with no keep, so its keys are what they were.
@@ -815,6 +818,7 @@ export function resolveLevelsImpl(
   // for page 2 and off for page 1, and the two pages would disagree about whether the third
   // dimension exists.
   const heightsAuthored = plansAuthorHeights(ast);
+  const floorOffsetsAuthored = plansAuthorFloorOffsets(ast);
   const heightsBelow: number[] = [];
   // The evaluation-step budget is one counter across the building: each storey starts where
   // the one below it stopped, and once a storey crosses it the storeys above are not
@@ -844,6 +848,7 @@ export function resolveLevelsImpl(
       ...(sheet ? { sheet, openingTags: extents[i]!.tagsAt(sheet.denom) } : {}),
       elevation: elevationOf(heightsBelow),
       heightsAuthored,
+      floorOffsetsAuthored,
       stepsBefore: steps,
       adviceBefore: advice,
       ...keepsBeforeOf(keeps),
@@ -1398,6 +1403,7 @@ function unresolvedPlan(ast: PlanNode, extras: ResolveExtras): ResolvedPlan {
     storeyHeight: STOREY_HEIGHT,
     elevation: extras.elevation ?? 0,
     _heightsAuthored: extras.heightsAuthored ?? plansAuthorHeights(ast),
+    ...((extras.floorOffsetsAuthored ?? plansAuthorFloorOffsets(ast)) ? { _floorOffsetsAuthored: true as const } : {}),
     elements: [],
     walls: [],
   };
@@ -2941,6 +2947,10 @@ function resolveBody(
     ast.grid,
   );
   stepSite(siteBeforeOverlaps?.span, siteBeforeOverlaps?.file, siteBeforeOverlaps?.frame);
+  checkFloorOffsetOverlaps(
+    elements.filter((e): e is RRoom => e.kind === "room"),
+    diagnostics,
+  );
   checkFurnitureRooms(resolvedElements, diagnostics, refusedIds);
   extras.keepMeasures?.near?.()?.rooms(diagnostics, resolvedElements, entries);
 
@@ -3109,6 +3119,7 @@ function resolveBody(
     storeyHeight,
     elevation: extras.elevation ?? 0,
     _heightsAuthored: extras.heightsAuthored ?? plansAuthorHeights(ast),
+    ...((extras.floorOffsetsAuthored ?? plansAuthorFloorOffsets(ast)) ? { _floorOffsetsAuthored: true as const } : {}),
     ...(heightWritten ? { _heightWritten: true as const } : {}),
     // Only on a plan that writes a `slab` or a `clear`, so every other IR is the one it was.
     ...(ceiling ? { _ceiling: ceiling } : {}),

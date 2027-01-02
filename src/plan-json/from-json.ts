@@ -679,6 +679,7 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
   // refused with its path rather than drawn as no pattern (`W_UNKNOWN_MATERIAL`).
   if (r.floor !== undefined && !(isStr(r.floor) && (FLOOR_MATERIALS as readonly string[]).includes(r.floor)))
     val.err(`${path}/floor`, `expected ${enumList(FLOOR_MATERIALS)}`);
+  if (r.floor_offset !== undefined && !isNum(r.floor_offset)) val.err(`${path}/floor_offset`, "expected a number");
   // Printed as `floor boards <w>x<l> joint <j> along <a> origin (x,y)`: every number checked, the
   // magnitudes held to their domains, so the emitted clause always reads back.
   if (r.floor_boards !== undefined) {

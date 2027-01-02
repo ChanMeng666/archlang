@@ -516,7 +516,7 @@ function rules(): [string, string][] {
     // `room-label`. Its clauses come in any order, as a `room`'s do, `size` once among them.
     ["strip-room", `"room" rws id-opt ${anyOrder("strip-room-clause", "strip-room-size")}`],
     ["strip-room-size", `"size" ws strip-size`],
-    ["strip-room-clause", `strip-label | room-uses | room-floor`],
+    ["strip-room-clause", `strip-label | room-uses | room-floor | room-floor-offset`],
     ["strip-label", `"label" ws string`],
     ["strip-size", `expr ( ws "x" ws expr )?`],
 
@@ -580,7 +580,8 @@ function rules(): [string, string][] {
     ["room-clear-clause", `room-clause | room-faces`],
     ["room-faces", `"faces" rws ( ${litAlt(ROOM_EDGES)} ) rws ( ${litAlt(ROOM_FACE_CLASSES)} )`],
     ["room-tail", anyOrder("room-clause")],
-    ["room-clause", `room-label | room-uses | room-floor`],
+    ["room-clause", `room-label | room-uses | room-floor | room-floor-offset`],
+    ["room-floor-offset", `"floor_offset" ws expr`],
     // THREE vertices minimum, not two — `parseRoom` fails outright below three
     // ("A polygon room needs at least three vertices"), and a two-point ring is
     // exactly the degenerate thing a decoder would otherwise be free to emit.
